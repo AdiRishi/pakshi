@@ -3,6 +3,7 @@ import type { InputOf } from "@repo/module/contract";
 import type { Visitor } from "@repo/module/runtime";
 
 import type { pricing } from "../src/contract/pricing.ts";
+import type { DeliveryInput } from "../src/contract/staff/deliveries.ts";
 import { day, pounds, type Shop } from "./site.ts";
 
 const pageOf = async (response: Response) => {
@@ -251,8 +252,8 @@ export async function addDeliveries(shop: Shop) {
     price: { by: "order", price: pounds(395) } as const,
     freeFrom: pounds(10_000),
   };
-  await shop.staff("shop.save_delivery", { id: "post", ...way });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, { id: "post", ...way });
+  await setDelivery(shop, {
     ...way,
     id: "ireland",
     name: { "en-GB": "An Post" },
@@ -260,7 +261,7 @@ export async function addDeliveries(shop: Shop) {
     price: { by: "order", price: pounds(900) } as const,
     freeFrom: null,
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...way,
     id: "collect",
     name: { "en-GB": "Collect it in Hebden" },
@@ -294,3 +295,19 @@ export const allowCash = (
     onlyWhole: true,
     deliveries: null,
   });
+
+type Unseen<Name extends "save_delivery" | "save_zone"> = Omit<DeliveryInput<Name>, "revision">;
+
+/** Staff look at the method as it is now, and save it. */
+export async function setDelivery(shop: Shop, method: Unseen<"save_delivery">) {
+  const { id, market } = method;
+  const all = await shop.staff("shop.deliveries", market === undefined ? {} : { market });
+  const revision = all.find((one) => one.id === id)?.revision ?? 0;
+  return shop.staff("shop.save_delivery", { ...method, revision });
+}
+
+/** Staff look at the zone as it is now, and save it. */
+export async function setZone(shop: Shop, zone: Unseen<"save_zone">) {
+  const known = (await shop.staff("shop.zones", {})).find(({ id }) => id === zone.id);
+  return shop.staff("shop.save_zone", { ...zone, revision: known?.revision ?? 0 });
+}

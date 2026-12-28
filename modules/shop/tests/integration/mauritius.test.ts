@@ -1,7 +1,7 @@
 import { wireMoney } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
-import { addProduct, browserOf } from "../buyer.ts";
+import { addProduct, browserOf, setDelivery, setZone } from "../buyer.ts";
 import { openShop } from "../site.ts";
 
 const rs = (cents: number) => wireMoney(cents, "MUR");
@@ -72,14 +72,14 @@ async function retailer() {
 
 it("charges the driver's fee through Rs 2,000 and prices Rodrigues separately", async () => {
   const { shop, buyer, open, method, ids } = await retailer();
-  await shop.staff("shop.save_zone", {
+  await setZone(shop, {
     id: "rodrigues",
     name: "Rodrigues",
     countries: ["MU"],
     regions: [],
     postcodes: ["R"],
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...method,
     id: "local",
     name: { "en-GB": "Our drivers" },
@@ -94,7 +94,7 @@ it("charges the driver's fee through Rs 2,000 and prices Rodrigues separately", 
       ],
     },
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...method,
     id: "island",
     name: { "en-GB": "Rodrigues" },
@@ -146,7 +146,7 @@ it("charges the driver's fee through Rs 2,000 and prices Rodrigues separately", 
 
 it("tells staff what each island is offered, and follows a new threshold and tax rate at once", async () => {
   const { shop, open, method } = await retailer();
-  await shop.staff("shop.save_zone", {
+  await setZone(shop, {
     id: "rodrigues",
     name: "Rodrigues",
     countries: ["MU"],
@@ -163,8 +163,8 @@ it("tells staff what each island is offered, and follows a new threshold and tax
     price: { by: "order", price: rs(15000) },
     freeFrom: rs(200000),
   } as const;
-  await shop.staff("shop.save_delivery", local);
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, local);
+  await setDelivery(shop, {
     ...method,
     id: "island",
     name: { "en-GB": "Rodrigues" },
@@ -195,7 +195,7 @@ it("tells staff what each island is offered, and follows a new threshold and tax
 
   expect(await tried("11328", 199999)).toMatchObject({ offered: [{ price: rs(15000) }] });
   expect(await tried("11328", 200000)).toMatchObject({ offered: [{ price: rs(0) }] });
-  await shop.staff("shop.save_delivery", { ...local, freeFrom: rs(100000) });
+  await setDelivery(shop, { ...local, freeFrom: rs(100000) });
   expect(await tried("11328", 115000)).toMatchObject({ offered: [{ price: rs(0) }] });
   expect(await open("11328")).toMatchObject({ deliveries: [{ id: "local", price: rs(0) }] });
 
@@ -230,7 +230,7 @@ it("keeps the chosen store and pickup instructions after the store closes", asyn
     instructions: "Ring the bell",
   });
   for (const id of ["city", "second"])
-    await shop.staff("shop.save_delivery", {
+    await setDelivery(shop, {
       ...method,
       id,
       location: id,
@@ -253,7 +253,7 @@ it("keeps the chosen store and pickup instructions after the store closes", asyn
   });
   await buyer.add(ids["S"] ?? "");
   expect(await open("")).toMatchObject({ deliveries: [{ id: "second" }] });
-  await shop.staff("shop.delete_delivery", { id: "city" });
+  await shop.staff("shop.delete_delivery", { id: "city", revision: 1 });
   expect(await buyer.order(order)).toMatchObject({
     collect: { place: expect.stringContaining("garden gate") },
   });
@@ -264,7 +264,7 @@ it("keeps the chosen store and pickup instructions after the store closes", asyn
 
 it("accepts a per-piece tax threshold in an additional market's currency", async () => {
   const { shop, open, method } = await retailer();
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...method,
     id: "local",
     name: { "en-GB": "Our drivers" },

@@ -1,6 +1,10 @@
-import { queryOptions, useQuery } from "@tanstack/react-query";
+import { StaffRefusal } from "@repo/staff-client";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 
 import { api, ask, type Answer, loadPlaceForm } from "../../api.ts";
+import { refreshShopAndMoney } from "../../money/data.ts";
+import { atFields } from "../../saving/refused.ts";
 import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import { couriersQuery } from "../../shop/couriers/data.ts";
@@ -53,6 +57,47 @@ export const placeFormQuery = (country: string) =>
     queryFn: () => loadPlaceForm(country),
     staleTime: Infinity,
   });
+
+/** What a page opened. It stays when a colleague deletes it, so that nobody loses what they typed. */
+export function useOpened<One extends { readonly id: string }>(id: string, found: One | undefined) {
+  const [last, setLast] = useState(found);
+  if (found && found !== last) setLast(found);
+  const opened = found ?? (last?.id === id ? last : undefined);
+  return { opened, isGone: opened !== undefined && !found };
+}
+
+/**
+ * Saves or deletes. If that is refused, a colleague may have been faster, so the page gets what is stored
+ * now before anybody reads why.
+ */
+export async function onLatest<Answered>(client: QueryClient, change: () => Promise<Answered>) {
+  try {
+    return await change();
+  } catch (error) {
+    if (error instanceof StaffRefusal) await refreshShopAndMoney(client);
+    throw error;
+  }
+}
+
+/**
+ * Saves a form. `changed` says that a colleague was faster, once the form has what they stored beside
+ * what somebody typed.
+ */
+export async function saveLatest(
+  client: QueryClient,
+  changed: string,
+  save: () => Promise<Delivery | Zone>,
+) {
+  try {
+    return await atFields(async () => {
+      await onLatest(client, save);
+      await refreshShopAndMoney(client);
+    });
+  } catch (error) {
+    if (error instanceof StaffRefusal && error.code === "condition") return { problem: changed };
+    throw error;
+  }
+}
 
 /** Where parcels leave from, and who takes them. Empty while it loads. */
 export function useShipping() {

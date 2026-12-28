@@ -83,12 +83,14 @@ export const migrations: Migrations = [
 
     `CREATE TABLE shop_zones (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, countries TEXT NOT NULL,
-      regions TEXT NOT NULL, postcodes TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+      regions TEXT NOT NULL, postcodes TEXT NOT NULL,
+      revision INTEGER NOT NULL CHECK (revision > 0)) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_deliveries (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, help TEXT NOT NULL, goes_to TEXT NOT NULL,
       not_to TEXT NOT NULL, collects INTEGER NOT NULL, market TEXT NOT NULL, currency TEXT NOT NULL,
       location TEXT REFERENCES shop_locations(id), carrier TEXT, priced_by TEXT NOT NULL, steps TEXT NOT NULL, grams_without INTEGER NOT NULL,
-      free_from INTEGER, not_for TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+      free_from INTEGER, not_for TEXT NOT NULL,
+      revision INTEGER NOT NULL CHECK (revision > 0)) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_ways (
       way TEXT NOT NULL, currency TEXT NOT NULL, is_on INTEGER NOT NULL, fee INTEGER NOT NULL,
       most INTEGER, unit INTEGER NOT NULL, deliveries TEXT,

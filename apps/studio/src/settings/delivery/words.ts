@@ -69,6 +69,12 @@ export const words = inLanguages({
       short: (amount: string) => `You pay ${amount} of it.`,
     },
 
+    changedMeanwhile:
+      "Somebody changed or deleted this while you had it open. What you typed is still here, beside what is stored now. Look at both, then save again.",
+    goneTitle: "Somebody deleted this delivery",
+    gone: "Buyers can't choose it any more. What you see here is how it was, with what you typed. Save adds it again.",
+    goneZoneTitle: "Somebody deleted this zone",
+    goneZone: "What you see here is how it was, with what you typed. Save adds it again.",
     noAmounts: "Your role doesn't show amounts",
     noAmountsWhy:
       "The price is a part of every delivery. Ask somebody who sees amounts to change it, or to change your role in Settings, Roles.",
@@ -135,11 +141,12 @@ export const words = inLanguages({
     placesHint: "For a part of a country, make a zone first.",
     nowhere: "Choose at least one of them.",
     except: "But not to",
-    exceptHint: "Buyers there can't choose this delivery.",
+    exceptHint:
+      "Buyers there can't choose this one. Otherwise they can, beside every other delivery that goes there.",
 
     zones: "Zones",
     zonesWhy:
-      "A zone is a part of a country, or several countries together. Use it for a delivery that costs something else there, or that doesn't go there.",
+      "A zone is a part of a country, or several countries together. Use it for a delivery that costs something else there, or that doesn't go there. A delivery to the whole country goes there too, unless it leaves the zone out.",
     addZone: "New zone",
     zoneNameHint: "Only your team sees it. Such as “Highlands and islands”.",
     countries: "Countries",
@@ -159,11 +166,15 @@ export const words = inLanguages({
     isIn: (what: string) => `In this zone, by ${what}`,
     isInCountry: "In this zone",
     isOut: "Not in this zone",
-    usedBy: "Deliveries that name it",
-    goesHere: "Goes here",
-    leavesOut: "Leaves it out",
+    usedBy: "Deliveries here",
+    usedByWhy: "Buyers in this zone choose between all that go here.",
+    reach: {
+      named: "Goes here",
+      around: "Goes to the whole country, so here too",
+      left_out: "Leaves this zone out",
+    },
     used: (count: number) =>
-      count === 0 ? "Not used" : count === 1 ? "1 delivery" : `${count} deliveries`,
+      count === 0 ? "No delivery" : count === 1 ? "1 delivery" : `${count} deliveries`,
     pricedBy: "What the price depends on",
     byKind: {
       order: "One price for every order",
@@ -273,6 +284,13 @@ export const words = inLanguages({
       short: (amount) => `Vous en payez ${amount}.`,
     },
 
+    changedMeanwhile:
+      "Quelqu'un l'a modifiée ou supprimée pendant que vous l'aviez ouverte. Votre saisie est toujours là, avec ce qui est enregistré maintenant. Regardez les deux, puis enregistrez de nouveau.",
+    goneTitle: "Quelqu'un a supprimé cette livraison",
+    gone: "Les acheteurs ne peuvent plus la choisir. Vous voyez son dernier état, avec ce que vous avez saisi. Enregistrer l'ajoute de nouveau.",
+    goneZoneTitle: "Quelqu'un a supprimé cette zone",
+    goneZone:
+      "Vous voyez son dernier état, avec ce que vous avez saisi. Enregistrer l'ajoute de nouveau.",
     noAmounts: "Votre rôle ne montre pas les montants",
     noAmountsWhy:
       "Le prix fait partie de chaque livraison. Demandez à une personne qui voit les montants de le changer, ou de modifier votre rôle dans Réglages, Rôles.",
@@ -340,11 +358,12 @@ export const words = inLanguages({
     placesHint: "Pour une partie d'un pays, créez d'abord une zone.",
     nowhere: "Choisissez-en au moins un.",
     except: "Mais pas vers",
-    exceptHint: "Les acheteurs qui y habitent ne peuvent pas choisir cette livraison.",
+    exceptHint:
+      "Les acheteurs de ces lieux ne peuvent pas la choisir. Sinon ils le peuvent, à côté de toute autre livraison qui y va.",
 
     zones: "Zones",
     zonesWhy:
-      "Une zone est une partie d'un pays, ou plusieurs pays ensemble. Elle sert quand une livraison y coûte un autre prix, ou n'y va pas.",
+      "Une zone est une partie d'un pays, ou plusieurs pays ensemble. Elle sert quand une livraison y coûte un autre prix, ou n'y va pas. Une livraison vers tout le pays y va aussi, sauf si elle exclut la zone.",
     addZone: "Nouvelle zone",
     zoneNameHint: "Seule votre équipe le voit. Par exemple « Corse ».",
     countries: "Pays",
@@ -364,11 +383,15 @@ export const words = inLanguages({
     isIn: (what) => `Dans cette zone, par ${what}`,
     isInCountry: "Dans cette zone",
     isOut: "Pas dans cette zone",
-    usedBy: "Livraisons qui la nomment",
-    goesHere: "Y va",
-    leavesOut: "L'exclut",
+    usedBy: "Livraisons ici",
+    usedByWhy: "Les acheteurs de cette zone choisissent entre toutes celles qui y vont.",
+    reach: {
+      named: "Y va",
+      around: "Va dans tout le pays, donc ici aussi",
+      left_out: "Exclut cette zone",
+    },
     used: (count) =>
-      count === 0 ? "Pas utilisée" : count === 1 ? "1 livraison" : `${count} livraisons`,
+      count === 0 ? "Aucune livraison" : count === 1 ? "1 livraison" : `${count} livraisons`,
     pricedBy: "De quoi dépend le prix",
     byKind: {
       order: "Un seul prix pour toutes les commandes",

@@ -6,6 +6,7 @@ import {
   Loaded,
   LongTextField,
   Mark,
+  Notice,
   Section,
   TextField,
   toast,
@@ -20,16 +21,19 @@ import { useState } from "react";
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
-import { atFields } from "../../saving/refused.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
+import { reachOf } from "./coverage.ts";
 import {
   byMarketQuery,
   type MarketDeliveries,
+  onLatest,
   placeFormQuery,
+  saveLatest,
   useMarketName,
+  useOpened,
   type Zone,
   zonesQuery,
 } from "./data.ts";
@@ -39,20 +43,30 @@ import { words } from "./words.ts";
 
 export function NewZone() {
   const markets = useQuery(byMarketQuery);
-  return <Loaded from={markets}>{(all) => <ZoneForm markets={all} />}</Loaded>;
+  return <Loaded from={markets}>{(all) => <ZoneForm markets={all} zones={[]} />}</Loaded>;
 }
 
 export function ZonePage() {
   const { id } = getRouteApi("/studio/settings/delivery/zones/$id").useParams();
   const markets = useQuery(byMarketQuery);
   const query = useQuery(zonesQuery);
+  const { opened: zone, isGone } = useOpened(
+    id,
+    query.data?.find((one) => one.id === id),
+  );
   return (
     <Loaded from={query}>
-      {(zones) => {
-        const zone = zones.find((one) => one.id === id);
-        if (!zone) return <NotFound />;
-        return <Loaded from={markets}>{(all) => <ZoneForm markets={all} zone={zone} />}</Loaded>;
-      }}
+      {() =>
+        zone ? (
+          <Loaded from={markets}>
+            {(all) => (
+              <ZoneForm markets={all} zones={query.data ?? []} zone={zone} isGone={isGone} />
+            )}
+          </Loaded>
+        ) : (
+          <NotFound />
+        )
+      }
     </Loaded>
   );
 }
@@ -77,11 +91,14 @@ const linesOf = (typed: string) => typed.split(/[\n,;]/u).filter((line) => line.
 
 interface ZoneFormProps {
   markets: readonly MarketDeliveries[];
+  zones: readonly Zone[];
   zone?: Zone;
+  /** A colleague deleted it while it was open here. */
+  isGone?: boolean;
 }
 
 /** Some places under one name, for ways of delivery. Without `zone` it is a new one. */
-function ZoneForm({ markets, zone }: ZoneFormProps) {
+function ZoneForm({ markets, zones, zone, isGone = false }: ZoneFormProps) {
   const text = useWords(words);
   const { texts } = useUi();
   const client = useQueryClient();
@@ -102,26 +119,28 @@ function ZoneForm({ markets, zone }: ZoneFormProps) {
     check: ({ countries }) => ({
       countries: countries.length ? undefined : texts.form.missing,
     }),
-    save: ({ name, countries, regions, postcodes }) =>
-      atFields(async () => {
-        const isPart = countries.length === 1;
-        await api.call("shop.save_zone", {
+    save: ({ name, countries, regions, postcodes }) => {
+      const isPart = countries.length === 1;
+      return saveLatest(client, text.changedMeanwhile, () =>
+        api.call("shop.save_zone", {
           id,
+          revision: isGone ? 0 : (zone?.revision ?? 0),
           name,
           countries,
           regions: isPart ? regions : [],
           postcodes: isPart ? linesOf(postcodes) : [],
-        });
-        await refreshShopAndMoney(client);
-      }),
+        }),
+      );
+    },
   });
   const { countries } = form.values;
   const country = countries.length === 1 ? (countries[0] ?? "") : "";
   const { data: place } = useQuery({ ...placeFormQuery(country), enabled: country !== "" });
   const using = markets.flatMap((market) =>
-    market.deliveries
-      .filter(({ goesTo, notTo }) => goesTo.includes(id) || notTo.includes(id))
-      .map((delivery) => ({ market, delivery })),
+    market.deliveries.flatMap((delivery) => {
+      const reach = zone && reachOf(delivery, zone, zones);
+      return reach ? [{ market, delivery, reach }] : [];
+    }),
   );
 
   return (
@@ -130,7 +149,7 @@ function ZoneForm({ markets, zone }: ZoneFormProps) {
       back={{ label: text.title, link: <Link to="/settings/delivery" /> }}
       saving={{
         done: text.zoneDone,
-        isNew: !zone,
+        isNew: !zone || isGone,
         onSaved: () => {
           goBack().catch(reportError);
         },
@@ -140,34 +159,41 @@ function ZoneForm({ markets, zone }: ZoneFormProps) {
         aside: (
           <>
             {place?.postcode && <CheckPostcode place={place} values={form.values} />}
-            {using.length > 0 && <Using id={id} using={using} isOne={markets.length === 1} />}
+            {using.length > 0 && <Using using={using} isOne={markets.length === 1} />}
           </>
         ),
       })}
-      {...(zone && {
-        more: [
-          [
-            {
-              label: text.delete,
-              icon: <Trash2 aria-hidden />,
-              asks: {
-                kind: "delete",
-                question: text.deleteTitle(zone.name),
-                consequence: text.deleteZoneWhy,
-                confirm: text.delete,
+      {...(zone &&
+        !isGone && {
+          more: [
+            [
+              {
+                label: text.delete,
+                icon: <Trash2 aria-hidden />,
+                asks: {
+                  kind: "delete",
+                  question: text.deleteTitle(zone.name),
+                  consequence: text.deleteZoneWhy,
+                  confirm: text.delete,
+                },
+                onAction: async () => {
+                  const { revision } = zone;
+                  await onLatest(client, () => api.call("shop.delete_zone", { id, revision }));
+                  toast.success(text.deleted(zone.name));
+                  await goBack();
+                  await refreshShopAndMoney(client);
+                },
               },
-              onAction: async () => {
-                await api.call("shop.delete_zone", { id });
-                toast.success(text.deleted(zone.name));
-                await goBack();
-                await refreshShopAndMoney(client);
-              },
-            },
+            ],
           ],
-        ],
-      })}
+        })}
     >
-      <div className="max-w-2xl">
+      <div className="grid max-w-2xl gap-4">
+        {isGone && (
+          <Notice tone="waiting" title={text.goneZoneTitle}>
+            {text.goneZone}
+          </Notice>
+        )}
         <Form form={form}>
           <TextField label={text.name} hint={text.zoneNameHint} {...form.field("name")} />
           {deliverTo.length > 1 && (
@@ -232,34 +258,29 @@ function CheckPostcode({ place, values }: { place: PlaceForm; values: Values }) 
 }
 
 interface UsingProps {
-  id: string;
   using: readonly {
     readonly market: MarketDeliveries;
     readonly delivery: MarketDeliveries["deliveries"][number];
+    readonly reach: NonNullable<ReturnType<typeof reachOf>>;
   }[];
   isOne: boolean;
 }
 
-/** The methods that a change of the zone changes too. */
-function Using({ id, using, isOne }: UsingProps) {
+/** What buyers in the zone can choose, and what leaves them out. */
+function Using({ using, isOne }: UsingProps) {
   const text = useWords(words);
   const [language] = useSite().languages;
   const marketName = useMarketName();
   const priceText = usePriceText();
   return (
-    <Section title={text.usedBy}>
+    <Section title={text.usedBy} description={text.usedByWhy}>
       <LinkList
         label={text.usedBy}
-        rows={using.map(({ market, delivery }) => ({
+        rows={using.map(({ market, delivery, reach }) => ({
           id: delivery.id,
           label: delivery.name[language] ?? "",
-          detail: [
-            delivery.goesTo.includes(id) ? text.goesHere : text.leavesOut,
-            !isOne && marketName(market),
-          ]
-            .filter(Boolean)
-            .join(". "),
-          ...(delivery.goesTo.includes(id) && {
+          detail: [text.reach[reach], !isOne && marketName(market)].filter(Boolean).join(". "),
+          ...(reach !== "left_out" && {
             end:
               delivery.carrier?.charge === "carrier"
                 ? text.courierPrice

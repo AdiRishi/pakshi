@@ -25,7 +25,6 @@ import { useState } from "react";
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
-import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
@@ -37,7 +36,10 @@ import {
   type Delivery,
   inMarket,
   type Market,
+  onLatest,
+  saveLatest,
   useMarketName,
+  useOpened,
   usualMarket,
   useShipping,
   type Zone,
@@ -99,14 +101,21 @@ export function DeliveryPage() {
   const { id } = getRouteApi("/studio/settings/delivery/$id").useParams();
   const markets = useQuery(byMarketQuery);
   const zonesFound = useQuery(zonesQuery);
+  const all = markets.data ?? [];
+  const found = all.find(({ deliveries }) => deliveries.some((one) => one.id === id));
+  const { opened: delivery, isGone } = useOpened(
+    id,
+    found?.deliveries.find((one) => one.id === id),
+  );
+  // Without the method, only the market that had it still says where it belongs.
+  const [lastMarket, setLastMarket] = useState(found?.id);
+  if (found && found.id !== lastMarket) setLastMarket(found.id);
+  const market = found ?? all.find((one) => one.id === lastMarket);
   if (!seesAmounts) return <NoAmounts />;
   return (
     <Loaded from={markets}>
-      {(all) => {
-        const market = all.find(({ deliveries }) => deliveries.some((one) => one.id === id));
-        const delivery = market?.deliveries.find((one) => one.id === id);
-        if (!market || !delivery) return <NotFound />;
-        return (
+      {() =>
+        market && delivery ? (
           <Loaded from={zonesFound}>
             {(zones) => (
               <DeliveryForm
@@ -114,12 +123,15 @@ export function DeliveryPage() {
                 isOnly={all.length === 1}
                 zones={zones}
                 delivery={delivery}
+                isGone={isGone}
                 begin={{ goesTo: delivery.goesTo, location: null }}
               />
             )}
           </Loaded>
-        );
-      }}
+        ) : (
+          <NotFound />
+        )
+      }
     </Loaded>
   );
 }
@@ -131,10 +143,19 @@ interface DeliveryFormProps {
   zones: readonly Zone[];
   begin: Beginning;
   delivery?: Delivery;
+  /** A colleague deleted it while it was open here. */
+  isGone?: boolean;
 }
 
 /** A way to get an order to the buyer, and what it costs. Without `delivery` it is a new one. */
-function DeliveryForm({ market, isOnly, zones, begin, delivery }: DeliveryFormProps) {
+function DeliveryForm({
+  market,
+  isOnly,
+  zones,
+  begin,
+  delivery,
+  isGone = false,
+}: DeliveryFormProps) {
   const text = useWords(words);
   const { texts } = useUi();
   const { money } = useFormat();
@@ -148,7 +169,7 @@ function DeliveryForm({ market, isOnly, zones, begin, delivery }: DeliveryFormPr
   const { currency, countries } = market;
   const [id] = useState(() => delivery?.id ?? crypto.randomUUID());
   const title = delivery?.name[language] ?? text.add;
-  const problem = delivery && problemOf(delivery);
+  const problem = delivery && !isGone && problemOf(delivery);
 
   const places = [
     ...countries.map((country) => ({ value: country, label: countryName(country) })),
@@ -174,16 +195,18 @@ function DeliveryForm({ market, isOnly, zones, begin, delivery }: DeliveryFormPr
       goesTo: stored.how === "collect" ? countries : stored.goesTo.filter(isThere),
       notTo: stored.notTo.filter(isThere),
     },
-    required: ({ how, by, courier }) => {
-      if (how === "send" && courier !== null && isSetUp) return ["service", "box", "gramsWithout"];
-      return by === "weight" ? ["gramsWithout"] : [];
-    },
+    required: ({ how, carrier, price }) =>
+      (how === "send" && carrier && isSetUp) || price.by === "weight" ? ["gramsWithout"] : [],
     check: (values) => {
-      const { how, name, goesTo, by, steps } = values;
+      const { how, name, goesTo, price: tariff } = values;
+      const { by, steps } = tariff;
+      const carrier = how === "send" ? values.carrier : null;
       const isPriced = by !== "order" || !paysCourier(values);
       return {
         name: name[language]?.trim() ? undefined : texts.form.missing,
-        courier: how === "send" && values.courier !== null && !isSetUp ? text.notSetUp : undefined,
+        carrier: carrier && !isSetUp ? text.notSetUp : undefined,
+        "carrier.box": carrier && !carrier.box ? texts.form.missing : undefined,
+        "carrier.service": carrier && !carrier.service ? texts.form.missing : undefined,
         goesTo: how === "send" && !goesTo.length ? text.nowhere : undefined,
         ...Object.fromEntries(
           steps.flatMap(({ upTo, price }, index) => {
@@ -191,27 +214,32 @@ function DeliveryForm({ market, isOnly, zones, begin, delivery }: DeliveryFormPr
             const isLast = index === steps.length - 1;
             const limit = upTo === null ? !isLast && text.onlyLast : upTo <= before && text.goUp;
             return [
-              ...(price === null && isPriced ? [[`steps.${index}.price`, texts.form.missing]] : []),
-              ...(by !== "order" && limit ? [[`steps.${index}.upTo`, limit]] : []),
+              ...(price === null && isPriced
+                ? [[`price.steps.${index}.price`, texts.form.missing]]
+                : []),
+              ...(by !== "order" && limit ? [[`price.steps.${index}.upTo`, limit]] : []),
             ];
           }),
         ),
       };
     },
-    save: (values) =>
-      atFields(async () => {
-        const notTo = values.notTo.filter(isWithin(values.goesTo));
-        await api.call("shop.save_delivery", {
+    save: (values) => {
+      const notTo = values.notTo.filter(isWithin(values.goesTo));
+      return saveLatest(client, text.changedMeanwhile, () =>
+        api.call("shop.save_delivery", {
           id,
+          revision: isGone ? 0 : (delivery?.revision ?? 0),
           ...inMarket(market),
           ...methodOf({ ...values, notTo }, currency),
-        });
-        await refreshShopAndMoney(client);
-      }),
+        }),
+      );
+    },
   });
   const { values, change } = form;
   const [showsTags, setShowsTags] = useState(false);
-  const { by, steps, freeFrom } = values;
+  const { freeFrom } = values;
+  const { by, steps } = values.price;
+  const priceField = form.field("price");
   const backToList = { to: "/settings/delivery", search: inMarket(market) } as const;
   const goBack = () => navigate({ ...backToList, ignoreBlocker: true });
   const collects = values.how === "collect";
@@ -229,36 +257,43 @@ function DeliveryForm({ market, isOnly, zones, begin, delivery }: DeliveryFormPr
       {...(!isOnly && { facts: text.inMarket(marketName(market), currency) })}
       saving={{
         done: text.done,
-        isNew: !delivery,
+        isNew: !delivery || isGone,
         onSaved: () => {
           goBack().catch(reportError);
         },
         ...(delivery && { note: text.keepsPrice }),
       }}
-      {...(delivery && {
-        more: [
-          [
-            {
-              label: text.delete,
-              icon: <Trash2 aria-hidden />,
-              asks: {
-                kind: "delete",
-                question: text.deleteTitle(title),
-                consequence: text.deleteWhy,
-                confirm: text.delete,
+      {...(delivery &&
+        !isGone && {
+          more: [
+            [
+              {
+                label: text.delete,
+                icon: <Trash2 aria-hidden />,
+                asks: {
+                  kind: "delete",
+                  question: text.deleteTitle(title),
+                  consequence: text.deleteWhy,
+                  confirm: text.delete,
+                },
+                onAction: async () => {
+                  const { revision } = delivery;
+                  await onLatest(client, () => api.call("shop.delete_delivery", { id, revision }));
+                  toast.success(text.deleted(title));
+                  await goBack();
+                  await refreshShopAndMoney(client);
+                },
               },
-              onAction: async () => {
-                await api.call("shop.delete_delivery", { id });
-                toast.success(text.deleted(title));
-                await goBack();
-                await refreshShopAndMoney(client);
-              },
-            },
+            ],
           ],
-        ],
-      })}
+        })}
     >
       <div className="grid max-w-2xl gap-4">
+        {isGone && (
+          <Notice tone="waiting" title={text.goneTitle}>
+            {text.gone}
+          </Notice>
+        )}
         {problem && (
           <Notice tone="bad" title={text.isOff}>
             {problem}
@@ -271,7 +306,7 @@ function DeliveryForm({ market, isOnly, zones, begin, delivery }: DeliveryFormPr
               { value: "send", label: text.weSend, hint: text.weSendWhy },
               { value: "collect", label: text.theyCollect, hint: text.theyCollectWhy },
             ]}
-            value={values.how}
+            {...form.field("how")}
             onChange={(how) => {
               if (!how) return;
               change("how", how);
@@ -324,15 +359,17 @@ function DeliveryForm({ market, isOnly, zones, begin, delivery }: DeliveryFormPr
             </Fields>
           )}
           <Fields title={text.whosePrice}>
-            {!collects && values.courier !== null && (
+            {!collects && values.carrier && (
               <RadioField
                 label={text.priceFrom}
                 choices={[
                   { value: "tariff", label: text.yourPrice, hint: text.yourPriceWhy },
                   { value: "carrier", label: text.theirPrice, hint: text.theirPriceWhy },
                 ]}
-                value={values.charge}
-                onChange={(charge) => charge && change("charge", charge)}
+                value={values.carrier.charge}
+                onChange={(charge) =>
+                  charge && values.carrier && change("carrier", { ...values.carrier, charge })
+                }
               />
             )}
             {hasOwnPrice && (
@@ -346,9 +383,7 @@ function DeliveryForm({ market, isOnly, zones, begin, delivery }: DeliveryFormPr
                 value={by}
                 onChange={(next) => {
                   if (!next) return;
-                  change("by", next);
-                  // A limit in grams is no amount.
-                  change("steps", [firstStep(steps[0]?.price)]);
+                  change("price", { by: next, steps: [firstStep(steps[0]?.price)] });
                 }}
               />
             )}
@@ -356,11 +391,15 @@ function DeliveryForm({ market, isOnly, zones, begin, delivery }: DeliveryFormPr
               <StepsField
                 by={by}
                 currency={currency}
-                field={form.field("steps")}
-                mistakeAt={(path) => form.mistakeAt(`steps.${path}`)}
+                field={{
+                  ...priceField,
+                  value: steps,
+                  onChange: (next) => change("price", { by, steps: next }),
+                }}
+                mistakeAt={(path) => form.mistakeAt(`price.steps.${path}`)}
               />
             )}
-            {by === "weight" && (collects || values.courier === null) && (
+            {by === "weight" && (collects || !values.carrier) && (
               <NumberField
                 label={text.gramsWithout}
                 hint={text.gramsWithoutHint}
@@ -376,8 +415,9 @@ function DeliveryForm({ market, isOnly, zones, begin, delivery }: DeliveryFormPr
                   hint={text.priceHint}
                   currency={currency}
                   value={steps[0]?.price ?? null}
-                  onChange={(price) => change("steps", [firstStep(price)])}
-                  error={form.mistakeAt("steps.0.price")}
+                  onChange={(price) => change("price", { by, steps: [firstStep(price)] })}
+                  error={form.mistakeAt("price.steps.0.price")}
+                  onTakeTheirs={priceField.onTakeTheirs}
                   isRequired
                 />
               )}

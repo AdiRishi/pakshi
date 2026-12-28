@@ -36,8 +36,10 @@ export function CarrierField({
   const text = useWords(words);
   const [isAsking, setIsAsking] = useState(false);
   const { values, change } = form;
+  const { carrier } = values;
   const { couriers: all, sender, boxes } = couriers;
-  const courier = all.find(({ id }) => id === values.courier);
+  const courier = all.find(({ id }) => id === carrier?.courier);
+  const { error, onTakeTheirs } = form.field("carrier");
   const isReady = sender !== null && boxes.length > 0;
   return (
     <>
@@ -47,12 +49,17 @@ export function CarrierField({
         none={text.noCourier}
         choices={all.map(({ id, title }) => ({ value: id, label: title }))}
         hint={text.courierHint}
-        {...form.field("courier")}
+        value={carrier?.courier ?? null}
+        error={error}
+        onTakeTheirs={onTakeTheirs}
         onChange={(chosen) => {
-          change("courier", chosen);
-          change("service", "");
-          if (!chosen) change("location", null);
-          if (chosen && !values.box) change("box", boxes[0]?.id ?? null);
+          if (!chosen) {
+            change("carrier", null);
+            change("location", null);
+            return;
+          }
+          const { box = boxes[0]?.id ?? null, charge = "tariff" } = carrier ?? {};
+          change("carrier", { courier: chosen, service: "", box, charge });
         }}
       />
       {courier && !isReady && (
@@ -61,13 +68,16 @@ export function CarrierField({
           <TextLink link={<Link to="/settings/delivery/courier" />}>{text.setUp}</TextLink>
         </p>
       )}
-      {courier && isReady && (
+      {carrier && courier && isReady && (
         <>
           <SelectField
             label={text.box}
             hint={text.boxHint}
             choices={boxes.map(({ id, name }) => ({ value: id, label: name }))}
-            {...form.field("box")}
+            value={carrier.box}
+            onChange={(box) => change("carrier", { ...carrier, box })}
+            error={form.mistakeAt("carrier.box")}
+            isRequired
           />
           <NumberField
             label={text.gramsWithout}
@@ -79,13 +89,14 @@ export function CarrierField({
           <GroupField
             label={text.service}
             hint={text.serviceHint(courier.title)}
-            {...form.field("service")}
+            error={form.mistakeAt("carrier.service")}
+            isRequired
           >
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              {values.service && <span className="font-medium">{values.service}</span>}
+              {carrier.service && <span className="font-medium">{carrier.service}</span>}
               <Button
-                label={values.service ? text.otherService : text.chooseService}
-                isDisabled={!values.box}
+                label={carrier.service ? text.otherService : text.chooseService}
+                isDisabled={!carrier.box}
                 onAction={() => setIsAsking(true)}
               />
             </div>
@@ -103,12 +114,12 @@ export function CarrierField({
             isOpen={isAsking}
             onOpenChange={setIsAsking}
             courier={courier}
-            box={values.box ?? ""}
+            box={carrier.box ?? ""}
             location={values.location}
             currency={currency}
             countries={countries}
             sender={sender}
-            onChoose={(service) => change("service", service)}
+            onChoose={(service) => change("carrier", { ...carrier, service })}
           />
         </>
       )}

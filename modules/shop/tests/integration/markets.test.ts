@@ -1,7 +1,7 @@
 import { wireMoney } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
-import { addCode, addDeliveries, addProduct, browserOf, day } from "../buyer.ts";
+import { addCode, addDeliveries, addProduct, browserOf, day, setDelivery } from "../buyer.ts";
 import { openShop, pounds } from "../site.ts";
 
 const euro = (minor: number) => wireMoney(minor, "EUR");
@@ -93,7 +93,7 @@ it("checks the market destination and keeps euro sales out of sterling reports",
     market: "ie",
     changes: [{ product: id, variant, price: { from: null, to: euro(2300) } }],
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     market: "ie",
     id: "local",
     name: { "en-GB": "Dublin" },
@@ -193,7 +193,7 @@ it("requires fresh consent when a release changes the currency but keeps the sam
     market: "default",
     changes: [{ product: id, variant, price: { from: null, to: euro(1800) } }],
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     id: "post",
     name: { "en-GB": "Royal Mail" },
     help: {},

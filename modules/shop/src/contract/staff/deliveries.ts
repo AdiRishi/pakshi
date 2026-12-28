@@ -32,6 +32,9 @@ const Price = Schema.Union([
   }),
 ]);
 
+/** Zero for a new one. A save or delete at an older revision than the stored one is refused. */
+const Revision = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
 const Delivery = Schema.Struct({
   /** `crypto.randomUUID()` for a new one. */
   id: Schema.NonEmptyString,
@@ -57,6 +60,7 @@ const Delivery = Schema.Struct({
   freeFrom: Schema.NullOr(WireMoney),
   /** Tags of the products that it doesn't take, such as "fuel". An order with one of them needs another way. */
   notFor: Schema.Array(Schema.String),
+  revision: Revision,
 });
 
 const Zone = Schema.Struct({
@@ -72,6 +76,7 @@ const Zone = Schema.Struct({
    * `regions`, it is all of the countries.
    */
   postcodes: Schema.Array(Schema.String).check(Schema.isMaxLength(2000)),
+  revision: Revision,
 });
 
 /** Why a buyer isn't offered a method. */
@@ -107,15 +112,15 @@ export const deliverySettings = contract("shop", {
       reads: true,
     }),
     save_delivery: operation({
-      says: "Save a delivery method. Existing orders keep the accepted price.",
+      says: "Add a delivery method with revision zero or replace it at the revision shown. Existing orders keep the accepted price.",
       input: { ...Delivery.fields, market: Schema.optionalKey(Schema.String) },
-      output: Schema.Null,
+      output: Delivery,
       who: editing,
       thing: "delivery",
     }),
     delete_delivery: operation({
-      says: "Stop offering a delivery method.",
-      input: { id: Schema.String },
+      says: "Stop offering a delivery method, at the revision shown.",
+      input: { id: Schema.String, revision: Revision },
       output: Schema.Null,
       who: editing,
       thing: "delivery",
@@ -175,15 +180,15 @@ export const deliverySettings = contract("shop", {
       reads: true,
     }),
     save_zone: operation({
-      says: "Save a zone with countries, regions or postcode ranges.",
+      says: "Add a zone with revision zero or replace its countries, regions and postcode ranges at the revision shown.",
       input: Zone.fields,
-      output: Schema.Null,
+      output: Zone,
       who: editing,
       thing: "zone",
     }),
     delete_zone: operation({
-      says: "Remove a zone after taking it off all delivery methods.",
-      input: { id: Schema.String },
+      says: "Remove a zone at the revision shown, after taking it off all delivery methods.",
+      input: { id: Schema.String, revision: Revision },
       output: Schema.Null,
       who: editing,
       thing: "zone",

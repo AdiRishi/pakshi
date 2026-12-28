@@ -9,6 +9,7 @@ beforeAll(async () => {
   const save = (id: string, name: string, goesTo: string[], price: number) =>
     staff.call("shop.save_delivery", {
       id,
+      revision: 0,
       name: { "en-GB": name },
       help: {},
       goesTo,

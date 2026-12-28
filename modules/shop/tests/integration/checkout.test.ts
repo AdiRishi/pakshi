@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { addCode, addDeliveries, addProduct, browserOf, stockOf, setDelivery } from "../buyer.ts";
 import { openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -134,7 +134,7 @@ it("asks again if postage changes while the bank closes the previous payment pag
   const url = await buyer.checkout();
   const page = await buyer.get(url);
   shop.duringNextBankRequest(async () => {
-    await shop.staff("shop.save_delivery", {
+    await setDelivery(shop, {
       id: "post",
       name: { "en-GB": "Royal Mail" },
       help: {},

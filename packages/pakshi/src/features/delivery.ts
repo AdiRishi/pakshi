@@ -12,16 +12,20 @@ export interface Delivery {
   /** The buyer charge and original carrier quote are separate from purchased postage. */
   ofOrder(order: string): Promise<Calls["couriers.of_order"]["output"]>;
   methods(options?: Calls["shop.deliveries"]["input"]): Promise<Calls["shop.deliveries"]["output"]>;
-  /** Set what the buyer pays. Value bands and free delivery use the discounted goods total. */
+  /**
+   * Add a method with revision 0, or replace the one that `methods` returned with its `revision`. It is
+   * refused with `condition` if somebody changed it since. Value bands and free delivery use the discounted goods total.
+   */
   readonly saveMethod: Method<"shop.save_delivery">;
   /** What a buyer at an address is offered, what the courier asks for it, and why other methods aren't there. */
   readonly tryAddress: Method<"shop.try_delivery">;
-  deleteMethod(id: string): Promise<Calls["shop.delete_delivery"]["output"]>;
+  /** At the revision that `methods` returned. */
+  readonly deleteMethod: Method<"shop.delete_delivery">;
   countTagged(tags: readonly string[]): Promise<Calls["shop.count_tagged"]["output"]>;
   zones(): Promise<Calls["shop.zones"]["output"]>;
-  /** Use a single country with regions or postcode prefixes and ranges. */
+  /** Revision 0 adds a zone. Use a single country with regions or postcode prefixes and ranges. */
   readonly saveZone: Method<"shop.save_zone">;
-  deleteZone(id: string): Promise<Calls["shop.delete_zone"]["output"]>;
+  readonly deleteZone: Method<"shop.delete_zone">;
 }
 
 const amount = ({ minorUnits, currency }: Money) => wireMoney(minorUnits, currency);
@@ -62,9 +66,9 @@ export const deliveryClient = ({ ask }: Scope): Delivery => ({
     }),
   tryAddress: ({ worth, ...parcel }) =>
     ask("shop.try_delivery", { ...parcel, worth: amount(worth) }),
-  deleteMethod: (id) => ask("shop.delete_delivery", { id }),
+  deleteMethod: (seen) => ask("shop.delete_delivery", seen),
   countTagged: (tags) => ask("shop.count_tagged", { tags }),
   zones: () => ask("shop.zones", {}),
   saveZone: (zone) => ask("shop.save_zone", zone),
-  deleteZone: (id) => ask("shop.delete_zone", { id }),
+  deleteZone: (seen) => ask("shop.delete_zone", seen),
 });

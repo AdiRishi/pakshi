@@ -25,7 +25,7 @@ import { canBookWith, couriersQuery } from "../../shop/couriers/data.ts";
 import { useBackToSettings } from "../back.tsx";
 import { words as settingsWords } from "../words.ts";
 import { words as courierWords } from "./courier-words.ts";
-import { gapsIn } from "./coverage.ts";
+import { gapsIn, reachOf } from "./coverage.ts";
 import {
   byMarketQuery,
   type Delivery,
@@ -203,10 +203,10 @@ const Problem = ({ children }: { children: string }) => (
 
 function Zones({ markets, zones }: Omit<MarketPageProps, "market">) {
   const text = useWords(words);
-  const uses = (zone: string) =>
+  const uses = (zone: Zone) =>
     markets
       .flatMap(({ deliveries }) => deliveries)
-      .filter(({ goesTo, notTo }) => goesTo.includes(zone) || notTo.includes(zone)).length;
+      .filter((one) => ["named", "around"].includes(reachOf(one, zone, zones) ?? "")).length;
   return (
     <Section
       title={text.zones}
@@ -224,7 +224,7 @@ function Zones({ markets, zones }: Omit<MarketPageProps, "market">) {
             id: zone.id,
             label: zone.name,
             detail: <WhatIsIn zone={zone} />,
-            end: text.used(uses(zone.id)),
+            end: text.used(uses(zone)),
             link: <Link to="/settings/delivery/zones/$id" params={{ id: zone.id }} />,
           }))}
         />

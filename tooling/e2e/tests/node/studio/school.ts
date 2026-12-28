@@ -270,8 +270,10 @@ export async function addJumper(title: string, stock: number) {
       to: stock,
     })),
   });
+  const known = (await staff.call("shop.deliveries", {})).find(({ id }) => id === "post");
   await staff.call("shop.save_delivery", {
     id: "post",
+    revision: known?.revision ?? 0,
     name: { "en-GB": "Royal Mail" },
     help: {},
     goesTo: ["GB"],

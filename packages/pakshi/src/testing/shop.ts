@@ -245,6 +245,7 @@ export function shopAsStaff(definition: Definition, studio: Studio, content: Pub
     }: Parameters<TestShop<SiteDefinition>["addDelivery"]>[0]) {
       await staff.call("shop.save_delivery", {
         id: crypto.randomUUID(),
+        revision: 0,
         name: { [language]: name },
         help: {},
         goesTo: countries,

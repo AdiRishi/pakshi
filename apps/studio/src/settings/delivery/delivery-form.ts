@@ -6,6 +6,19 @@ import { firstStep, type PricedBy, priceOf, type Step, stepsOf } from "./steps.t
 
 type Translated = Delivery["name"];
 
+/** Belongs together, because each courier has its own services. */
+export interface CarrierDraft {
+  readonly courier: string;
+  readonly service: string;
+  readonly box: string | null;
+  readonly charge: NonNullable<Delivery["carrier"]>["charge"];
+}
+/** Belongs together, because a limit in grams is no amount. */
+interface PriceDraft {
+  readonly by: PricedBy;
+  readonly steps: readonly Step[];
+}
+
 /** A method while somebody writes it. */
 export interface Values {
   how: "send" | "collect";
@@ -16,12 +29,8 @@ export interface Values {
   goesTo: readonly string[];
   notTo: readonly string[];
   /** `null` for a driver of the shop, or a parcel that somebody books elsewhere. */
-  courier: string | null;
-  service: string;
-  box: string | null;
-  charge: NonNullable<Delivery["carrier"]>["charge"];
-  by: PricedBy;
-  steps: readonly Step[];
+  carrier: CarrierDraft | null;
+  price: PriceDraft;
   gramsWithout: number | null;
   /** As somebody types them, with commas between them. */
   notFor: string;
@@ -35,6 +44,12 @@ export interface Beginning {
   readonly location: string | null;
 }
 
+const draftOf = (carrier: Delivery["carrier"]): CarrierDraft | null => {
+  if (!carrier) return null;
+  const { courier, service, box, charge } = carrier;
+  return { courier, service, box, charge };
+};
+
 /** What is stored, or what a new method starts with. */
 export const valuesOf = (delivery: Delivery | undefined, begin: Beginning): Values => ({
   how: (delivery ? delivery.collects : begin.location !== null) ? "collect" : "send",
@@ -43,12 +58,11 @@ export const valuesOf = (delivery: Delivery | undefined, begin: Beginning): Valu
   location: delivery ? (delivery.location ?? null) : begin.location,
   goesTo: begin.goesTo,
   notTo: delivery?.notTo ?? [],
-  courier: delivery?.carrier?.courier ?? null,
-  service: delivery?.carrier?.service ?? "",
-  box: delivery?.carrier?.box ?? null,
-  charge: delivery?.carrier?.charge ?? "tariff",
-  by: delivery?.price.by ?? "order",
-  steps: delivery ? stepsOf(delivery.price) : [firstStep()],
+  carrier: draftOf(delivery?.carrier),
+  price: {
+    by: delivery?.price.by ?? "order",
+    steps: delivery ? stepsOf(delivery.price) : [firstStep()],
+  },
   gramsWithout:
     delivery?.carrier?.gramsWithout ??
     (delivery?.price.by === "weight" ? delivery.price.gramsWithout : null),
@@ -57,12 +71,12 @@ export const valuesOf = (delivery: Delivery | undefined, begin: Beginning): Valu
 });
 
 /** Whether the buyer pays what the courier asks for, whatever the steps say. */
-export const paysCourier = ({ how, courier, charge }: Values) =>
-  how === "send" && courier !== null && charge === "carrier";
+export const paysCourier = ({ how, carrier }: Values) =>
+  how === "send" && carrier?.charge === "carrier";
 
 /** What costs nothing can't become free. */
 export const isAlwaysFree = (values: Values) =>
-  !paysCourier(values) && values.by === "order" && values.steps[0]?.price === 0;
+  !paysCourier(values) && values.price.by === "order" && values.price.steps[0]?.price === 0;
 
 export const withoutEmpty = (texts: Translated): Translated =>
   Object.fromEntries(Object.entries(texts).filter(([, text]) => text.trim() !== ""));
@@ -71,8 +85,8 @@ export const withoutEmpty = (texts: Translated): Translated =>
 export function methodOf(
   values: Values,
   currency: string,
-): Omit<Question<"shop.save_delivery">, "id" | "market"> {
-  const { courier, service, box, charge, by, steps, freeFrom } = values;
+): Omit<Question<"shop.save_delivery">, "id" | "market" | "revision"> {
+  const { carrier, price, freeFrom } = values;
   const collects = values.how === "collect";
   const gramsWithout = values.gramsWithout ?? 0;
   return {
@@ -82,11 +96,8 @@ export function methodOf(
     notTo: collects ? [] : values.notTo,
     collects,
     location: values.location,
-    carrier:
-      collects || courier === null
-        ? null
-        : { courier, service, box: box ?? "", gramsWithout, charge },
-    price: priceOf(by, steps, gramsWithout, currency),
+    carrier: collects || !carrier ? null : { ...carrier, box: carrier.box ?? "", gramsWithout },
+    price: priceOf(price.by, price.steps, gramsWithout, currency),
     freeFrom: isAlwaysFree(values) || freeFrom === null ? null : wireMoney(freeFrom, currency),
     notFor: collects ? [] : values.notFor.split(","),
   };

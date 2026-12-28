@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
+import { addDeliveries, addProduct, allowCash, browserOf, setDelivery } from "../buyer.ts";
 import { mira, openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -126,7 +126,7 @@ async function sendTo(
   things: readonly (readonly [price: number, taxClass?: string])[],
   address: Address,
 ) {
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     id: "abroad",
     name: { "en-GB": "Post" },
     help: {},
@@ -388,7 +388,7 @@ it("lets nobody buy where the tax is due and nobody has said how much", async ()
       },
     ],
   });
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     id: "post",
     name: { "en-GB": "Post" },
     help: {},

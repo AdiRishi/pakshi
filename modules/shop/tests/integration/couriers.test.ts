@@ -3,7 +3,7 @@ import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
 
 import { Couriers, CourierUnclear, pretendCouriers } from "../../src/runtime.ts";
-import { addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
+import { addDeliveries, addProduct, allowCash, browserOf, setDelivery } from "../buyer.ts";
 import { quote, sending } from "../courier.ts";
 import { minute, mira, openShop, pounds } from "../site.ts";
 
@@ -432,14 +432,14 @@ it("reconfirms changed courier prices and keeps postage apart from free delivery
       charge: "carrier",
     } as const,
   };
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...method,
     id: "van",
     name: { "en-GB": "Local van" },
     carrier: null,
     price: { by: "weight", gramsWithout: 300, steps: [{ upTo: 200, price: pounds(100) }] },
   });
-  await shop.staff("shop.save_delivery", method);
+  await setDelivery(shop, method);
   const leeds = {
     country: "GB",
     line1: "1 Mill Street",
@@ -489,7 +489,7 @@ it("reconfirms changed courier prices and keeps postage apart from free delivery
   expect(unavailable.text).not.toContain("Express");
   expect(unavailable.text).toContain("try again later");
   postage = 500;
-  await shop.staff("shop.save_delivery", {
+  await setDelivery(shop, {
     ...method,
     carrier: { ...method.carrier, charge: "tariff" },
   });
@@ -497,7 +497,7 @@ it("reconfirms changed courier prices and keeps postage apart from free delivery
   expect(await tried(leeds)).toMatchObject({
     offered: [{ price: pounds(300), postage: { price: pounds(500) } }],
   });
-  await shop.staff("shop.save_delivery", { ...method, freeFrom: pounds(1000) });
+  await setDelivery(shop, { ...method, freeFrom: pounds(1000) });
   const free = await review();
   expect(free.text).toContain("Pay £10.00");
   const { bank, url: payment } = await buyer.pressPay(url, free, { delivery: "express" });

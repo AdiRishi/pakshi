@@ -3,6 +3,26 @@ import type { Delivery, Zone } from "./data.ts";
 const isWholeCountry = ({ regions, postcodes }: Pick<Zone, "regions" | "postcodes">) =>
   !regions.length && !postcodes.length;
 
+/**
+ * How a delivery treats a zone. Several can reach the same one, and then buyers there choose between
+ * them. `null` if it goes elsewhere, or if buyers collect.
+ */
+export function reachOf(
+  { collects, goesTo, notTo }: Pick<Delivery, "collects" | "goesTo" | "notTo">,
+  zone: Pick<Zone, "id" | "countries">,
+  zones: readonly Zone[],
+): "named" | "around" | "left_out" | null {
+  if (collects) return null;
+  if (notTo.includes(zone.id)) return "left_out";
+  if (goesTo.includes(zone.id)) return "named";
+  const isAround = goesTo.some((place) => {
+    const other = zones.find(({ id }) => id === place);
+    if (!other) return zone.countries.includes(place);
+    return isWholeCountry(other) && zone.countries.some((one) => other.countries.includes(one));
+  });
+  return isAround ? "around" : null;
+}
+
 /** Where nobody can have anything sent, as far as the names of countries and zones say it. */
 export function gapsIn(
   deliveries: readonly Pick<Delivery, "collects" | "goesTo" | "notTo">[],
