@@ -79,7 +79,7 @@ export const tellLowStock = transaction(
     if ((yield* stockSettings).told_day === today) return;
     const { sql } = yield* Database;
     const rows =
-      yield* readLow(sql`SELECT id, title, options, max(0, ${yield* available}) AS stock FROM shop_variants v
+      yield* readLow(sql`SELECT id, title, options, max(0, ${yield* available(true)}) AS stock FROM shop_variants v
     WHERE low_since IS NOT NULL AND low_told = 0 AND title IS NOT NULL
     ORDER BY low_since, id`);
     if (!rows.length) return;

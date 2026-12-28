@@ -20,6 +20,7 @@ import { idIn } from "../staff/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { allocation } from "./allocation.ts";
 import { moveStock } from "./change.ts";
+import { requireOwnItems } from "./components.ts";
 import { today } from "./free.ts";
 import { presentStanding, standingOf } from "./standing.ts";
 
@@ -64,6 +65,7 @@ export const expectStock = Effect.fn("stock.expect")(function* ({
       return;
     return yield* changed;
   }
+  yield* requireOwnItems([variant]);
   const row = (yield* standingOf([variant])).get(variant);
   if (!row)
     return yield* staffRefusal("not_found", forStaff.said("stock.noVariant", { id: variant }));
@@ -83,7 +85,7 @@ export const arrivals = Effect.fn("stock.arrive")(function* ({
   const { variant, note } = row;
   yield* sql`UPDATE shop_expected SET received = ${units} WHERE id = ${id}`;
   if (!units) return;
-  yield* sql`UPDATE shop_variants SET counted = 1 WHERE id = ${variant}`;
+  yield* sql`UPDATE shop_items SET counted = 1 WHERE id = ${variant}`;
   yield* carryOut(yield* moveStock([{ variant, units }], { reason: "received", note }));
 });
 

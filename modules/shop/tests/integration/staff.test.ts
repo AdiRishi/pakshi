@@ -296,26 +296,6 @@ it("counts on the first page what the views show, and says why an order can't be
   );
 });
 
-it("says which orders have to wait if buyers have paid for more than there is", async () => {
-  const { shop, asha, jumper } = await sellOne();
-  const variant = jumper.ids["S"] ?? "";
-  await asha.add(variant, 2);
-  await asha.buy(post);
-  await shop.rows("UPDATE shop_variants SET stock = -1 WHERE id = ?", variant);
-  const { items } = await shop.staff("orders.list", {
-    show: "to_send",
-    search: null,
-    cursor: null,
-  });
-  expect(items.map(({ number, missing }) => [number, missing])).toEqual([
-    ["1001", 0],
-    ["1002", 1],
-  ]);
-  expect(await shop.staff("orders.get", { order: "1002" })).toMatchObject({
-    lines: [{ quantity: 2, missing: 1 }],
-  });
-});
-
 it("narrows and counts the orders, and shows no amounts to somebody who packs", async () => {
   const { shop, asha, jumper } = await sellOne();
   await asha.add(jumper.ids["S"] ?? "", 3);

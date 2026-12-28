@@ -74,14 +74,17 @@ it("charges postage once and gives the buyer a tracking number for each parcel",
 });
 
 it("leaves what isn't there for a later parcel", async () => {
-  const { shop, id, order, jumper, scarf } = await sellThree();
+  const { shop, id, order, jumper, scarf } = await sellThree(2);
   const slips = (only?: { readonly items: readonly { line: string; quantity: number }[] }) =>
     shop.staff("orders.slips", { orders: [id], ...(only && { only }) });
   expect(await slips({ items: [{ line: scarf, quantity: 1 }] })).toMatchObject([
     { things: [{ title: "Scarf" }], later: [{ title: "Moor jumper", quantity: 2 }] },
   ]);
-  // Both jumpers are torn, and somebody else has paid for the last ones.
-  await shop.rows("UPDATE shop_variants SET stock = -2 WHERE id = ? ", jumper.ids["S"] ?? "");
+  await shop.staff("stock.take_out", {
+    once: "torn",
+    reason: "damaged",
+    things: [{ variant: jumper.ids["S"] ?? "", units: 2 }],
+  });
   expect(await shop.staff("orders.slips", { orders: [id] })).toMatchObject([
     { things: [{ title: "Scarf" }], later: [{ title: "Moor jumper", quantity: 2 }] },
   ]);

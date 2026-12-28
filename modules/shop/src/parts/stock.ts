@@ -3,6 +3,7 @@ import { defineModule, type Module } from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
 
 import { stock as contract } from "../contract/stock.ts";
+import { components, setComponents } from "../stock/components.ts";
 import { countStock, receiveStock, takeOutStock } from "../stock/correct.ts";
 import {
   arrivals,
@@ -19,6 +20,8 @@ import { setWarnings } from "../stock/warnings.ts";
 const { operations } = defineModule(contract, {
   migrations: [],
   handlers: {
+    components,
+    set_components: setComponents,
     locations: () => readLocations,
     save_location: saveLocation,
     expected: expectedStock,

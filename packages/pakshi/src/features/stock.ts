@@ -1,34 +1,11 @@
 import type { Input } from "@repo/module/contract";
-import type { ImageValue } from "@repo/module/site";
 
 import type { Answer, SiteCall } from "../calling/calls.ts";
 import { showPage } from "../data/pages.ts";
 import type { Page } from "../data/reads.ts";
 import type { Scope } from "../scope.ts";
 
-interface Standing {
-  readonly product: string;
-  readonly variant: string;
-  readonly title: string;
-  readonly options: Readonly<Record<string, string>>;
-  readonly sku: string | null;
-  readonly image: ImageValue | null;
-  readonly isOnSale: boolean;
-  /** Until the first count or delivery nobody can buy it. */
-  readonly isCounted: boolean;
-  /** Pass this with the shelf count. Another count changes the revision. */
-  readonly revision: number;
-  /** Warn below this many free units. `null` uses the shop's usual number. */
-  readonly lowAt: number | null;
-  readonly isLow: boolean;
-  /** Includes pieces promised to orders. `null` means it never runs out. */
-  readonly onShelf: number | null;
-  readonly promised: number;
-  /** What remains after orders. A negative number means some orders have to wait. */
-  readonly free: number | null;
-  /** Of the free pieces, how many are reserved for buyers at checkout. */
-  readonly held: number;
-}
+type Standing = Answer<"stock.of">[number];
 
 interface Correction {
   /** Use a unique name for each change across the shop. Repeat it when retrying the same change. */
@@ -68,19 +45,7 @@ export interface StockChange {
   readonly orderId: string | null;
 }
 
-interface Movement {
-  readonly reason: StockChange["reason"];
-  readonly id: number;
-  /** The change in free stock. Zero while stock stays unlimited. */
-  readonly units: number;
-  /** How many were free after this change. */
-  readonly free: number | null;
-  readonly order: { readonly id: string; readonly number: string | null } | null;
-  readonly at: Date;
-  readonly note: string | null;
-  /** The member of staff, or `null` for a buyer or the site's code. */
-  readonly by: string | null;
-}
+type Movement = Omit<Answer<"stock.history">["items"][number], "at"> & { readonly at: Date };
 
 interface FindStock<T extends boolean = boolean> {
   readonly limit: number;
@@ -92,6 +57,8 @@ interface FindStock<T extends boolean = boolean> {
 }
 
 export interface Stock {
+  components(which: Input<SiteCall, "stock.components">): Promise<Answer<"stock.components">>;
+  setComponents(settings: Input<SiteCall, "stock.set_components">): Promise<void>;
   locations(): Promise<Answer<"stock.locations">>;
   /** Use revision zero to add a warehouse or pickup site. */
   saveLocation(
@@ -122,6 +89,8 @@ export interface Stock {
 }
 
 export const stockClient = ({ ask }: Scope): Stock => ({
+  components: (which) => ask("stock.components", which),
+  setComponents: (settings) => ask("stock.set_components", settings),
   locations: () => ask("stock.locations", {}),
   saveLocation: (location) => ask("stock.save_location", location),
   of: ({ products }) => ask("stock.of", { products }),

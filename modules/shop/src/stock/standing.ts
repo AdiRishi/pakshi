@@ -22,11 +22,13 @@ const StandingRow = Schema.Struct({
   lowAt: Schema.NullOr(Schema.Int),
   isLow: Schema.BooleanFromBit,
   free: Schema.NullOr(Schema.Int),
+  onShelf: Schema.NullOr(Schema.Int),
   promised: Schema.Int,
   held: Schema.Int,
   incoming: Schema.Int,
   available: Schema.NullOr(Schema.Int),
   sells: Schema.Int,
+  sellable: Schema.NullOr(Schema.Int),
 });
 export type StandingRow = typeof StandingRow.Type;
 const readStanding = rowsOf(StandingRow);
@@ -36,16 +38,17 @@ export const findStanding = Effect.fnUntraced(function* (where: Statement<object
   const { sql } = yield* Database;
   const rows =
     yield* readStanding(sql`SELECT v.product, v.id AS variant, v.title, v.options, v.on_sale, v.counted,
-      v.count_revision AS revision, v.low_at AS lowAt, v.low_since IS NOT NULL AS isLow,
-      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE variant = v.id AND received IS NULL) AS incoming,
-      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE variant = v.id AND received IS NULL AND sells = 1) AS sells,
-      ${yield* available} AS available, v.stock AS free, ${yield* heldByOthers("stock", "v.id", null)} AS held,
-      coalesce((SELECT sum(to_send) FROM shop_order_lines l
-        WHERE l.variant = v.id AND l.to_send > 0), 0) AS promised
+      (SELECT revision FROM shop_items WHERE id=v.id) AS revision, v.low_at AS lowAt, v.low_since IS NOT NULL AS isLow,
+      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE variant IN (SELECT item FROM shop_components WHERE variant=v.id) AND received IS NULL) AS incoming,
+      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE variant IN (SELECT item FROM shop_components WHERE variant=v.id) AND received IS NULL AND sells = 1) AS sells,
+      ${yield* available(false)} AS available, ${yield* available(true)} AS sellable, v.stock AS free,
+      (SELECT max((${yield* heldByOthers("stock", "c.item", null)}+c.units-1)/c.units) FROM shop_components c WHERE c.variant=v.id) AS held,
+      (SELECT min((i.stock+i.promised)/c.units) FROM shop_components c JOIN shop_inventory i ON i.id=c.item WHERE c.variant=v.id) AS onShelf,
+      (SELECT max((i.promised+c.units-1)/c.units) FROM shop_components c JOIN shop_inventory i ON i.id=c.item WHERE c.variant=v.id) AS promised
     FROM shop_variants v WHERE ${where}`);
   return rows.map((row) => ({
     ...row,
-    onShelf: row.free === null ? null : row.free + row.promised,
+    promised: row.free === null || row.onShelf === null ? row.promised : row.onShelf - row.free,
   }));
 });
 type Found = Effect.Success<ReturnType<typeof findStanding>>[number];

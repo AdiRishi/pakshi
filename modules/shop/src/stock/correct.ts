@@ -9,6 +9,7 @@ import { carryOut } from "../orders/carry-out.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alreadyApplied } from "./actions.ts";
 import { moveStock } from "./change.ts";
+import { requireOwnItems } from "./components.ts";
 import type { takenOut } from "./reasons.ts";
 import { standingOf } from "./standing.ts";
 
@@ -32,7 +33,9 @@ export const countStock = Effect.fn("stock.count")(function* ({
   if (yield* alreadyApplied(once, ["count", note, counts])) return;
 
   yield* batch(yield* takeVariants(changes)).pipe(Effect.catchTag("RuleBroken", orRefuse));
-  const standing = yield* standingOf(changes.map(({ variant }) => variant));
+  const variants = changes.map(({ variant }) => variant);
+  yield* requireOwnItems(variants);
+  const standing = yield* standingOf(variants);
   for (const { variant, revision, from, to } of changes) {
     const { free, onShelf, promised, incoming, revision: current } = standing.get(variant)!;
     if (revision !== current || (from === null) !== (onShelf === null))
@@ -43,8 +46,8 @@ export const countStock = Effect.fn("stock.count")(function* ({
     if (to !== null && onShelf !== null && units < 0 && onShelf + units < 0)
       return yield* staffRefusal("condition", forStaff.said("stock.gone"));
     yield* carryOut([
-      sql`UPDATE shop_variants SET stock = ${to === null ? null : (free ?? 0)}, counted = 1,
-        count_revision = count_revision + 1 WHERE id = ${variant}`,
+      sql`UPDATE shop_items SET stock = ${to === null ? null : (free ?? 0)}, counted = 1,
+        revision = revision + 1 WHERE id = ${variant}`,
       ...(yield* moveStock([{ variant, units }], {
         reason: to === null ? "endless" : "counted",
         note,
@@ -69,6 +72,7 @@ const move = Effect.fnUntraced(function* ({ once, note, reason, things }: Moved)
   }));
   if (yield* alreadyApplied(once, [reason, note, pieces])) return;
   const variants = pieces.map(({ variant }) => variant);
+  yield* requireOwnItems(variants);
   const standing = yield* standingOf(variants);
   for (const { variant, units } of pieces) {
     const now = standing.get(variant);
@@ -80,7 +84,7 @@ const move = Effect.fnUntraced(function* ({ once, note, reason, things }: Moved)
         return yield* staffRefusal("condition", forStaff.said("stock.gone"));
   }
   yield* carryOut([
-    sql`UPDATE shop_variants SET counted = 1
+    sql`UPDATE shop_items SET counted = 1
       WHERE ${isOneOf(sql, "id", variants)}`,
     ...(yield* moveStock(pieces, { reason, note, once })),
   ]);

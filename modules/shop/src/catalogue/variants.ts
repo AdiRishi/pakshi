@@ -23,6 +23,10 @@ export const takeVariants = Effect.fnUntraced(function* (pairs: readonly Product
   return [
     sql<object>`INSERT INTO shop_variants (id, product) SELECT variant, product FROM (${variants})
       WHERE true ON CONFLICT (id) DO NOTHING`,
+    sql<object>`INSERT INTO shop_items (id) SELECT variant FROM (${variants}) WHERE true ON CONFLICT DO NOTHING`,
+    sql<object>`INSERT INTO shop_components (variant,item,units)
+      SELECT n.variant,n.variant,1 FROM (${variants}) n JOIN shop_variants v ON v.id=n.variant
+      WHERE v.component_revision=0 ON CONFLICT DO NOTHING`,
     refuse(
       ofAnother,
       sql`SELECT 1 FROM (${variants}) n JOIN shop_variants v ON v.id = n.variant

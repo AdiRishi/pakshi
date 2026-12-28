@@ -7,15 +7,9 @@ export const allot = Effect.fnUntraced(function* (
   lines: readonly { readonly variant: string; readonly quantity: number }[],
   order: string | null,
 ) {
-  const { free, expected } = yield* freeStock(
+  const allocate = yield* freeStock(
     lines.map(({ variant }) => variant),
     order,
   );
-  const used = new Map<string, number>();
-  return lines.map(({ variant, quantity }) => {
-    const before = used.get(variant) ?? 0;
-    const given = Math.min(quantity, (free(variant) ?? Infinity) - before);
-    used.set(variant, before + given);
-    return { given, ...expected(variant, given, before) };
-  });
+  return lines.map(({ variant, quantity }) => allocate(variant, quantity, true));
 });

@@ -83,11 +83,11 @@ const rules = {
   "the copy of what is to be sent is wrong": `SELECT l.id FROM shop_order_lines l
     JOIN shop_orders o ON o.id = l.order_id WHERE l.to_send <> iif(l.kind = 'item'
       AND o.status = 'placed', l.quantity - l.cancelled - l.sent - l.stranded, 0)`,
-  "the history of the stock doesn't lead to its number": `SELECT v.id FROM shop_variants v
+  "the history of the stock doesn't lead to its number": `SELECT v.id FROM shop_items v
     WHERE v.stock IS NOT NULL AND v.stock <>
-      (SELECT coalesce(sum(units), 0) FROM shop_stock_moves WHERE variant = v.id)
-    UNION SELECT variant FROM (SELECT variant, units, free,
-      lag(free, 1, 0) OVER (PARTITION BY variant ORDER BY id) AS before FROM shop_stock_moves)
+      (SELECT coalesce(sum(units), 0) FROM shop_stock_moves WHERE item = v.id)
+    UNION SELECT item FROM (SELECT item, units, free,
+      lag(free, 1, 0) OVER (PARTITION BY item ORDER BY id) AS before FROM shop_stock_moves)
       WHERE before + units <> free`,
   "a warning disagrees with what is free": `SELECT id FROM shop_variants v CROSS JOIN shop_stock_settings s
     WHERE (v.low_since IS NOT NULL) <> (v.on_sale = 1 AND v.counted = 1 AND v.stock IS NOT NULL
@@ -154,7 +154,7 @@ export async function keptTooMuch(shop: Shop) {
       SELECT sum(h.amount) AS held, coalesce(
         (SELECT stock + coalesce((SELECT sum(units) FROM shop_expected
           WHERE variant = h.key AND sells = 1 AND received IS NULL), 0)
-          FROM shop_variants WHERE id = h.key AND h.kind = 'stock'),
+          FROM shop_items WHERE id = h.key AND h.kind = 'stock'),
         (SELECT most - (SELECT count(*) FROM shop_orders WHERE promotion_id = h.key AND status = 'placed')
           FROM shop_codes WHERE id = h.key AND h.kind = 'code')) AS free
       FROM shop_holds h JOIN shop_orders o ON o.id = h.order_id

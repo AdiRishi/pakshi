@@ -14,7 +14,13 @@ export interface Shortage {
 }
 export const onShelf: Shortage = { missing: 0, waiting: 0, late: 0, comesOn: null };
 
-const line = { id: LineRow.fields.id, order_id: LineRow.fields.order_id, short: Schema.Int };
+const line = {
+  id: LineRow.fields.id,
+  order_id: LineRow.fields.order_id,
+  short: Schema.Int,
+  item: Schema.String,
+  perUnit: Schema.Int,
+};
 const readAllocations = rowsOf(
   Schema.Union([
     Schema.Struct({ ...line, delivery: Schema.String, day: Schema.String, units: Schema.Int }),
@@ -26,42 +32,64 @@ const readAllocations = rowsOf(
  * Number the pieces beyond the shelf from zero. A line and a delivery each cover an interval of
  * those numbers. Only their overlap waits for that delivery. Rank all orders before filtering.
  */
-export const allocation = Effect.fnUntraced(function* (variants: Statement<object>) {
+export const allocation = Effect.fnUntraced(function* (items: Statement<object>) {
   const { sql } = yield* Database;
   const rows = yield* readAllocations(sql`WITH wanted AS (
-      SELECT l.id, l.order_id, l.variant, l.to_send,
-        -v.stock - sum(l.to_send) OVER (
-          PARTITION BY l.variant ORDER BY o.number DESC, l.position DESC ROWS UNBOUNDED PRECEDING
+      SELECT l.id, l.order_id, c.item, c.units AS perUnit, l.to_send*c.units AS needed,
+        -i.stock - sum(l.to_send*c.units) OVER (
+          PARTITION BY c.item ORDER BY o.number DESC, l.position DESC ROWS UNBOUNDED PRECEDING
         ) AS start
-      FROM shop_variants v CROSS JOIN shop_order_lines l ON l.variant = v.id AND l.to_send > 0
+      FROM shop_items i JOIN shop_order_components c ON c.item=i.id
+        JOIN shop_order_lines l ON l.variant=c.variant AND l.order_id=c.order_id AND l.to_send>0
         JOIN shop_orders o ON o.id = l.order_id
-      WHERE v.stock < 0 AND v.id IN (${variants})
+      WHERE i.stock < 0 AND i.id IN (${items})
     ), supply AS (
       SELECT id, variant, day, units,
         sum(units) OVER (PARTITION BY variant ORDER BY day, id) AS finish
-      FROM shop_expected WHERE received IS NULL AND sells = 1 AND variant IN (${variants})
+      FROM shop_expected WHERE received IS NULL AND sells = 1 AND variant IN (${items})
     )
-    SELECT w.id, w.order_id, min(w.to_send, w.start + w.to_send) AS short,
+    SELECT w.id,w.item,w.perUnit,w.order_id, min(w.needed, w.start + w.needed) AS short,
       s.id AS delivery, s.day,
-      min(w.start + w.to_send, s.finish) - max(w.start, s.finish - s.units) AS units
-    FROM wanted w LEFT JOIN supply s ON s.variant = w.variant AND s.finish > w.start
-      AND s.finish - s.units < w.start + w.to_send
-    WHERE w.start + w.to_send > 0 ORDER BY s.day`);
+      min(w.start + w.needed, s.finish) - max(w.start, s.finish - s.units) AS units
+    FROM wanted w LEFT JOIN supply s ON s.variant = w.item AND s.finish > w.start
+      AND s.finish - s.units < w.start + w.needed
+    WHERE w.start + w.needed > 0 ORDER BY s.day`);
   const now = yield* today;
   const lines = new Map<string, Shortage>();
   const orders = new Map<string, Set<string>>();
   const dates = new Map<string, string>();
-  for (const { id, order_id, short, delivery, day, units } of rows) {
-    const previous = lines.get(id) ?? onShelf;
-    const waiting = previous.waiting + (delivery === null ? 0 : units);
-    const late = previous.late + (day !== null && day < now ? units : 0);
-    lines.set(id, { missing: short - waiting, waiting, late, comesOn: day });
-    if (day !== null) dates.set(order_id, day);
-    if (delivery !== null) {
-      const buyers = orders.get(delivery) ?? new Set();
-      buyers.add(order_id);
-      orders.set(delivery, buyers);
+  for (const [id, parts] of Map.groupBy(rows, (row) => row.id)) {
+    let shortage = 0;
+    let missing = 0;
+    let late = 0;
+    let comesOn: string | null = null;
+    for (const lots of Map.groupBy(parts, (row) => row.item).values()) {
+      const first = lots[0];
+      if (!first) continue;
+      const { short, perUnit, order_id } = first;
+      let supplied = 0;
+      let overdue = 0;
+      for (const { delivery, day, units } of lots) {
+        if (delivery === null) continue;
+        supplied += units;
+        if (day < now) overdue += units;
+        if (!comesOn || comesOn < day) comesOn = day;
+        if ((dates.get(order_id) ?? "") < day) dates.set(order_id, day);
+        const buyers = orders.get(delivery) ?? new Set();
+        buyers.add(order_id);
+        orders.set(delivery, buyers);
+      }
+      shortage = Math.max(shortage, Math.ceil(short / perUnit));
+      missing = Math.max(missing, Math.ceil((short - supplied) / perUnit));
+      late = Math.max(late, Math.ceil(overdue / perUnit));
     }
+    const waiting = shortage - missing;
+    lines.set(id, {
+      missing,
+      waiting,
+      late: Math.min(late, waiting),
+      comesOn: waiting ? comesOn : null,
+    });
   }
   return {
     orders,
@@ -72,9 +100,9 @@ export const allocation = Effect.fnUntraced(function* (variants: Statement<objec
 
 export const missingOf = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
-  const variants = sql`SELECT variant FROM shop_order_lines
-    WHERE ${isOneOf(sql, "order_id", orders)} AND to_send > 0`;
-  return (yield* allocation(variants)).of;
+  const items = sql`SELECT item FROM shop_order_components
+    WHERE ${isOneOf(sql, "order_id", orders)}`;
+  return (yield* allocation(items)).of;
 });
 
 export const notHere = ({ missing, waiting }: Shortage) => missing + waiting;

@@ -215,6 +215,7 @@ const Product = Schema.StructWithRest(
         recommended: Schema.NullOr(WireMoney),
         image: Schema.NullOr(WireImage),
         inStock: Schema.Boolean,
+        isCounted: Schema.Boolean,
         comesOn: Text,
       }),
     ),

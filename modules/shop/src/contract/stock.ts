@@ -25,6 +25,9 @@ export const Location = Schema.Struct({
 });
 export type Location = typeof Location.Type;
 
+const Components = Schema.Array(
+  Schema.Struct({ item: Name, units: Count.check(Schema.isLessThanOrEqualTo(1000000)) }),
+).check(Schema.isMinLength(1), Schema.isMaxLength(100));
 const Standing = Schema.Struct({
   product: Schema.String,
   variant: Schema.String,
@@ -53,6 +56,8 @@ const Standing = Schema.Struct({
   free: Units,
   /** How many of the free ones are kept for people who are paying now. */
   held: Schema.Int,
+  /** Complete units available to another buyer after holds. */
+  sellable: Units,
   /** Includes advance orders, before checkout holds. */
   available: Units,
   incoming: Schema.Int,
@@ -95,6 +100,19 @@ const ofStock = { thing: "stock" } as const;
  */
 export const stock = contract("stock", {
   operations: {
+    components: operation({
+      says: "Read the stock items needed for one unit of the variant.",
+      input: { variant: Name },
+      output: Schema.Struct({ revision: Schema.Int, components: Components }),
+      who: editing,
+      reads: true,
+    }),
+    set_components: operation({
+      says: "Use one item across sizes or several items in a bundle. Use the revision from components.",
+      input: { variant: Name, revision: Schema.Int, components: Components },
+      output: Schema.Void,
+      who: editing,
+    }),
     locations: operation({
       says: "List stock locations and pickup sites, including inactive ones.",
       input: {},
@@ -216,6 +234,7 @@ export const stock = contract("stock", {
         items: Schema.Array(
           Schema.Struct({
             id: Schema.Int,
+            item: Schema.String,
             reason: Schema.Literals(stockReasons),
             /** The change in free stock. Zero while stock remains unlimited. */
             units: Schema.Int,

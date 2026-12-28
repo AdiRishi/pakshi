@@ -54,7 +54,7 @@ export const listStock = Effect.fn("stock.list")(function* ({
   const isWanted = {
     expected: sql`id IN (SELECT variant FROM shop_expected WHERE received IS NULL)`,
     all: sql`on_sale = 1`,
-    out: sql`on_sale = 1 AND stock IS NOT NULL AND stock <= 0 AND ${yield* available} <= 0`,
+    out: sql`on_sale = 1 AND stock IS NOT NULL AND ${yield* available(true)} <= 0`,
     low: sql`on_sale = 1 AND stock IS NOT NULL AND (counted = 0 OR low_since IS NOT NULL)`,
     warnings: sql`on_sale = 1 AND stock IS NOT NULL AND low_since IS NOT NULL`,
   }[show];
@@ -97,6 +97,7 @@ export const listStock = Effect.fn("stock.list")(function* ({
 const readMoves = rowsOf(
   Schema.Struct({
     id: Schema.Int,
+    item: Schema.String,
     reason: Schema.Literals(stockReasons),
     units: Schema.Int,
     free: Schema.NullOr(Schema.Int),
@@ -113,10 +114,11 @@ export const stockHistory = Effect.fn("stock.history")(function* ({
   cursor,
 }: InputOf<typeof stock, "history">) {
   const { sql } = yield* Database;
-  const rows = yield* readMoves(sql`SELECT m.id, m.reason, m.units, m.free, m.order_id, o.number,
+  const rows =
+    yield* readMoves(sql`SELECT m.id,m.item, m.reason, m.units, m.free, m.order_id, o.number,
       m.note, m.at, m.by
     FROM shop_stock_moves m LEFT JOIN shop_orders o ON o.id = m.order_id
-    WHERE m.variant = ${variant} AND (${cursor} IS NULL OR m.id < ${cursor})
+    WHERE m.item IN (SELECT item FROM shop_components WHERE variant=${variant}) AND (${cursor} IS NULL OR m.id < ${cursor})
     ORDER BY m.id DESC LIMIT ${pageSize + 1}`);
   const items = rows.slice(0, pageSize);
   return {

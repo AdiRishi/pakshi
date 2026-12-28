@@ -8,7 +8,7 @@ export const migrations: Migrations = [
     `CREATE TABLE shop_variants (
       id TEXT PRIMARY KEY, product TEXT NOT NULL, on_sale INTEGER NOT NULL DEFAULT 0,
       stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0,
-      count_revision INTEGER NOT NULL DEFAULT 0,
+      component_revision INTEGER NOT NULL DEFAULT 0,
       barcode TEXT, grams REAL, hs_code TEXT, tax_class TEXT, options TEXT,
       title TEXT, place INTEGER, found_by TEXT,
       low_at INTEGER, low_since INTEGER, low_told INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID`,
@@ -63,16 +63,16 @@ export const migrations: Migrations = [
 
     ...stockTables,
     `CREATE TABLE shop_stock_moves (
-      id INTEGER PRIMARY KEY AUTOINCREMENT, variant TEXT NOT NULL, units INTEGER NOT NULL,
+      id INTEGER PRIMARY KEY AUTOINCREMENT, item TEXT NOT NULL REFERENCES shop_items(id), units INTEGER NOT NULL,
       free INTEGER, reason TEXT NOT NULL, order_id TEXT, note TEXT, once TEXT REFERENCES shop_stock_actions(once),
       at INTEGER NOT NULL, by TEXT) STRICT`,
-    `CREATE INDEX shop_stock_moves_variant ON shop_stock_moves (variant, id)`,
-    `CREATE UNIQUE INDEX shop_stock_moves_once ON shop_stock_moves (once, variant)
+    `CREATE INDEX shop_stock_moves_item ON shop_stock_moves (item, id)`,
+    `CREATE UNIQUE INDEX shop_stock_moves_once ON shop_stock_moves (once, item)
       WHERE once IS NOT NULL`,
     `CREATE TABLE shop_stock_settings (low_at INTEGER NOT NULL, told_day TEXT) STRICT`,
     `INSERT INTO shop_stock_settings (low_at) VALUES (4)`,
     `CREATE TABLE shop_expected (
-      id TEXT PRIMARY KEY, variant TEXT NOT NULL, units INTEGER NOT NULL, day TEXT NOT NULL,
+      id TEXT PRIMARY KEY, variant TEXT NOT NULL REFERENCES shop_items(id), units INTEGER NOT NULL, day TEXT NOT NULL,
       sells INTEGER NOT NULL, note TEXT, received INTEGER) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_expected_variant ON shop_expected (variant, day, id) WHERE received IS NULL`,
     `CREATE INDEX shop_expected_day ON shop_expected (day) WHERE received IS NULL`,
