@@ -329,6 +329,7 @@ export async function openSite({ definition: site = definition, bankIs, seller }
   const fetchPage = opened.serve(pages.handler);
 
   return {
+    [Symbol.asyncDispose]: opened[Symbol.asyncDispose],
     now: () => clock.now,
     events,
     emails,

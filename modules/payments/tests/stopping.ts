@@ -80,7 +80,7 @@ export const payLink = (): Step => async (site, asha) => {
 /** What the buyer, the bank and the site see at the end. */
 async function live(steps: readonly (() => Step)[], stopsAfter: number) {
   await reset();
-  const site = await openSite();
+  await using site = await openSite();
   const asha = browserOf(site, "asha");
   site.life.steps = 0;
   site.life.stopsAfter = stopsAfter;
