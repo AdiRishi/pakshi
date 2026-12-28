@@ -31,12 +31,12 @@ export class DeliveryFailed extends Schema.TaggedError<
 }) {}
 
 /** The provider may already have accepted the message. */
-export class DeliveryUncertain extends Schema.TaggedError<DeliveryUncertain>()(
-  "DeliveryUncertain",
-  {
-    message: Schema.String,
-  },
-) {}
+export class DeliveryUncertain extends Schema.TaggedError<
+  DeliveryUncertain,
+  { readonly brand: unique symbol }
+>("@repo/email/DeliveryUncertain")("DeliveryUncertain", {
+  message: Schema.String,
+}) {}
 
 /**
  * The active release selects the site's provider. A successful send can return its message ID.

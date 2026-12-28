@@ -256,17 +256,18 @@ it("tells staff once why many emails failed, and sends all of them again togethe
   await site.deliverAll();
 
   const problems = await site.problems();
-  expect(problems.map(({ failedJobs }) => failedJobs?.ids.length).toSorted()).toEqual([1, 3]);
+  expect(
+    problems.map(({ failedJobs }) => failedJobs?.ids.length ?? 0).toSorted((a, b) => a - b),
+  ).toEqual([1, 3]);
   isSetUp = true;
   const ids = problems.flatMap(({ failedJobs }) => failedJobs?.ids ?? []);
   expect(ids).toHaveLength(4);
   await site.runAgain(ids);
   await site.deliverAll();
-  expect(sent.map(({ to }) => to).toSorted()).toEqual([
-    "asha@home.example",
-    "mira@home.example",
-    "ravi@home.example",
-  ]);
+  expect(sent).toHaveLength(3);
+  expect(sent.map(({ to }) => to)).toEqual(
+    expect.arrayContaining(["asha@home.example", "mira@home.example", "ravi@home.example"]),
+  );
   expect(sent[0]?.headers).toEqual({
     "List-Unsubscribe": `<${unsubscribe}>`,
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",

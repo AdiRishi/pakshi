@@ -199,7 +199,7 @@ function check(
 ) {
   const { canChange, labels } = kind;
   const pakshis = defaultTexts(kind, reader);
-  const own: { [Place in EmailPlace]?: string } = { ...saved };
+  const own = { ...saved };
   const problems = emailPlaces.flatMap((place) => {
     if (texts[place] === undefined) return [];
     if (!canChange.includes(place))
