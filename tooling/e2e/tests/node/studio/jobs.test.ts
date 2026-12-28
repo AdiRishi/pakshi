@@ -751,7 +751,8 @@ it("tells the scheduled translation from the live one and the draft, and restore
     });
   };
   const { revision } = await write("Fête de demain");
-  const at = Date.now() + 86_400_000;
+  // Later than any test here moves the clock.
+  const at = Date.UTC(2035, 5, 1, 9);
   await staff.call("content.schedule", { ...entry, languages: ["fr"], at, revision });
   await write("Fête sans date");
 
@@ -765,7 +766,7 @@ it("tells the scheduled translation from the live one and the draft, and restore
   const text = page.getByRole("region", { name: /^(?:Draft|Scheduled|Version)/u });
   await expect(versions.getByRole("listitem")).toContainText([
     /^Draft.*Changes not online$/u,
-    /^Scheduled.*Tomorrow/u,
+    /^Scheduled.*2035/u,
     /^Version 1.*Online now$/u,
   ]);
   await expect(text).toContainText("Fête sans date");

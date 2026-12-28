@@ -97,6 +97,8 @@ export const words = inLanguages({
     asksToPublish: "Publish it, or send it back and say what should change.",
     changedSinceAsked: "The draft has changed since then.",
     changedAfterReview: (name: string) => `The draft has changed since ${name} asked for a review`,
+    sharedToo: (languages: readonly string[]) =>
+      `What all languages share changes in ${new Intl.ListFormat("en").format(languages)} too.`,
     endsPlan: (languages: readonly string[], moment: string) =>
       `This ends the plan for ${new Intl.ListFormat("en").format(languages)}: ${moment}`,
     endsPlanWhy: "Choose that language too, or plan it again afterwards.",
@@ -318,6 +320,8 @@ export const words = inLanguages({
     asksToPublish: "Publiez, ou renvoyez le texte en disant ce qui doit changer.",
     changedSinceAsked: "Le brouillon a changé depuis.",
     changedAfterReview: (name) => `Le brouillon a changé depuis la demande de relecture de ${name}`,
+    sharedToo: (languages) =>
+      `Ce que toutes les langues partagent change aussi en ${new Intl.ListFormat("fr").format(languages.map(inside))}.`,
     endsPlan: (languages, moment) =>
       `Ceci annule la mise en ligne prévue en ${new Intl.ListFormat("fr").format(languages.map(inside))} : ${moment}`,
     endsPlanWhy: "Choisissez aussi cette langue, ou prévoyez-la à nouveau ensuite.",

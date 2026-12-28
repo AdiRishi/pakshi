@@ -66,7 +66,10 @@ export function PublishDialog({
   const timeOf = (when: string | null) => (when === null ? undefined : fromLocalInput(when, clock));
   const form = useForm<{ languages: readonly string[]; when: string | null }>({
     saved: {
-      languages: isLater && planned ? planned.languages : languages,
+      languages:
+        isLater && planned
+          ? all.filter((one) => planned.languages.includes(one) || languages.includes(one))
+          : languages,
       when: planned
         ? toLocalInput(planned.at, clock)
         : `${addDays(dayOf(now, clock.timeZone), 1)}T09:00`,
@@ -122,6 +125,10 @@ export function PublishDialog({
   const goesOut = changed.filter(
     ({ language }) => language === shared || chosen.includes(language),
   );
+  const alsoIn =
+    !isAsking && goesOut.some(({ language }) => language === shared)
+      ? state.published.map((one) => one.language).filter((one) => !chosen.includes(one))
+      : [];
   return (
     <FormDialog
       isOpen
@@ -174,6 +181,7 @@ export function PublishDialog({
               <li key={name}>{name}</li>
             ))}
           </ul>
+          {alsoIn.length > 0 && <p>{text.sharedToo(alsoIn.map(languageName))}</p>}
         </div>
       )}
       {also !== undefined && <p>{also}</p>}
