@@ -88,38 +88,32 @@ function openPage(start: readonly Item[]) {
     described: {},
     titles: [],
   });
-  const answers = {
-    "content.open": open,
-    "content.save_draft": (input: {
-      readonly language: Language;
-      readonly values: { readonly sections: Json };
-      readonly revision: string;
-    }) => {
-      if (input.revision !== String(number))
-        throw new StaffRefusal({ _tag: "Refusal", code: "condition", message: "It has changed." });
-      number += 1;
-      const parts = divideWords(sections, input.values.sections, byName, own[input.language]);
-      shared = parts.shared;
-      own[input.language] = parts.own;
-      return state();
-    },
-  };
-  /** `isCut` says whether a call loses its answer, or doesn't even arrive. */
-  const visit = (isCut: () => "before" | "after" | false) =>
-    new Draft(
+  const visit = (isCut: () => "before" | "after" | false) => {
+    const deliver = async <T>(answer: () => T) => {
+      const cut = isCut();
+      if (cut === "before") throw new Error("Nothing arrived.");
+      const value = answer();
+      if (cut === "after") throw new Error("The answer got lost.");
+      return value;
+    };
+    return new Draft(
       {
-        // SAFETY: A draft only makes these two calls.
-        client: {
-          call: async (name: keyof typeof answers, input: never) => {
-            const cut = isCut();
-            if (cut === "before") throw new Error("Nothing arrived.");
-            const answer = answers[name](input);
-            if (cut === "after") throw new Error("The answer got lost.");
-            return answer;
-          },
-        } as never,
-        collection: "pages",
-        id: "one",
+        open: () => deliver(open),
+        save: ({ revision, language, values }) =>
+          deliver(() => {
+            if (revision !== String(number))
+              throw new StaffRefusal({
+                _tag: "Refusal",
+                code: "condition",
+                message: "It has changed.",
+              });
+            if (language !== "en" && language !== "fr") throw new Error("Unknown language");
+            number += 1;
+            const parts = divideWords(sections, values["sections"] ?? [], byName, own[language]);
+            shared = parts.shared;
+            own[language] = parts.own;
+            return state();
+          }),
         fields,
         start: {},
         firstLanguage: "en",
@@ -127,6 +121,7 @@ function openPage(start: readonly Item[]) {
       },
       open(),
     );
+  };
   return { read, open, visit };
 }
 type Page = ReturnType<typeof openPage>;
@@ -303,14 +298,18 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
       }
     }
     isOnline = true;
-    for (let tries = 0; tries < 9; tries += 1) {
+    const resolve = () => {
       for (const key of draft.read().clash?.keys ?? []) {
         isAsked = true;
         const whose = pick(["mine", "theirs"] as const);
         if (whose === "mine") mine.add(key.slice(0, key.indexOf("/")));
         draft.choose(key, whose);
       }
-      if (await draft.save()) break;
+    };
+    resolve();
+    if (!(await draft.save())) {
+      resolve();
+      if (!(await draft.save())) throw new Error(`Unresolved save: ${trail.join(", ")}`);
     }
     draft.stop();
     trail.push(isAsked ? `(asked, kept ${[...mine].join(" and ") || "nothing"})` : "(not asked)");

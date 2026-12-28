@@ -1,6 +1,7 @@
 import type { Fields } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import { expect, it } from "vitest";
+import * as z from "zod/mini";
 
 import { Draft, type Opened } from "../../src/content/draft.ts";
 
@@ -10,11 +11,12 @@ const fields: Fields = {
     fields: { heading: { kind: "text", translated: true }, year: { kind: "number" } },
   },
 };
-interface Section {
-  readonly id: string;
-  readonly year: number;
-  readonly heading?: string | null;
-}
+const Section = z.object({
+  id: z.string(),
+  year: z.number(),
+  heading: z.optional(z.nullable(z.string())),
+});
+type Section = z.infer<typeof Section>;
 type Language = "en" | "fr";
 
 const [old, hall] = [
@@ -42,7 +44,10 @@ function openPage() {
   const save = (language: Language, sent: readonly Section[]) => {
     number += 1;
     sections = sent.map(({ id, year }) => ({ id, year }));
-    for (const { id, heading } of sent) if (heading) words[language].set(id, heading);
+    for (const { id, heading } of sent) {
+      if (heading === null) words[language].delete(id);
+      else if (heading !== undefined) words[language].set(id, heading);
+    }
   };
   const state = () => ({
     revision: String(number),
@@ -75,31 +80,26 @@ function openPage() {
     titles: [],
   });
   let isCut = false;
-  const answers = {
-    "content.open": read,
-    "content.save_draft": (input: {
-      language: Language;
-      values: { sections: readonly Section[] };
-      revision: string;
-    }) => {
-      if (input.revision !== String(number))
-        throw new StaffRefusal({ _tag: "Refusal", code: "condition", message: "It has changed." });
-      save(input.language, input.values.sections);
-      if (isCut) {
-        isCut = false;
-        throw new Error("The answer got lost.");
-      }
-      return state();
-    },
-  };
   const draft = new Draft(
     {
-      // SAFETY: A draft only makes these two calls.
-      client: {
-        call: async (name: keyof typeof answers, input: never) => answers[name](input),
-      } as never,
-      collection: "pages",
-      id: "one",
+      open: async () => read(),
+      save: async (input) => {
+        if (input.revision !== String(number))
+          throw new StaffRefusal({
+            _tag: "Refusal",
+            code: "condition",
+            message: "It has changed.",
+          });
+        save(
+          z.enum(["en", "fr"]).parse(input.language),
+          z.array(Section).parse(input.values["sections"]),
+        );
+        if (isCut) {
+          isCut = false;
+          throw new Error("The answer got lost.");
+        }
+        return state();
+      },
       fields,
       start: {},
       firstLanguage: "en",

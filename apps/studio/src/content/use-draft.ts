@@ -26,9 +26,8 @@ export function useDraft({ collection, id, opened, isNew }: Editing) {
     () =>
       new Draft(
         {
-          client: api,
-          collection: name,
-          id,
+          open: () => api.call("content.open", { collection: name, id }),
+          save: (input) => api.call("content.save_draft", { collection: name, id, ...input }),
           fields,
           start: Object.fromEntries(
             Object.entries(fields).flatMap(([field, definition]) =>
