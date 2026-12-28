@@ -335,15 +335,22 @@ test("whoever hears a field hears its mistake with it, also one that no form has
   expect(document.getElementById(described)?.textContent).toMatch(/2/u);
 });
 
-test("a day that doesn't exist isn't left out in silence", async () => {
+test("an impossible sale date blocks every section until corrected", async () => {
   const sent: string[] = [];
   show(<TwoForms onSend={(what) => void sent.push(what)} />);
-  await type("Price", "2000");
+  await type("Title", "Long kurta");
   await type("From", "31/02/2027");
   await press("Save");
-  await settle(250);
   expect(sent).toEqual([]);
+  expect(document.activeElement).toBe(screen.getByLabelText("From"));
   expect(screen.getByLabelText("From").getAttribute("aria-invalid")).toBe("true");
+
+  await type("Price", "2000");
+  await press("Save");
+  expect(sent).toEqual([]);
+  await type("From", "28/02/2027");
+  await press("Save");
+  expect(sent.toSorted()).toEqual(["200000 from 2027-02-28", "title"]);
 });
 
 test.each([
