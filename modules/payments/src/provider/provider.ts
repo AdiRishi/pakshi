@@ -168,6 +168,7 @@ export interface RenewalMethod {
 
 /** A recurring series after checkout. The first debit is due at the end of the paid period. */
 export interface Schedule extends RenewalMethod {
+  readonly description: string;
   /** Stable Pakshi subscription ID and idempotency key, also used to recover a lost reply. */
   readonly id: string;
   readonly firstDue: Date;
@@ -204,6 +205,8 @@ export interface ScheduleStanding {
 
 /** The provider schedules and retries payments independently of Pakshi. */
 export interface ProviderSchedules {
+  /** Calendar for cycles anchored at firstDue. Defaults to the site time zone. */
+  readonly timeZone?: string;
   readonly supports: (renewal: RenewalMethod) => boolean;
   /** Replaying the same ID must never create a second series. Returns the provider's ID. */
   readonly start: (schedule: Schedule) => Effect.Effect<string, ProviderRefused | ProviderUnclear>;
