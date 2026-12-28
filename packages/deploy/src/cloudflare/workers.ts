@@ -31,7 +31,7 @@ const Binding = Schema.Struct({
   name: Schema.String,
   type: Schema.String,
   text: Schema.optionalKey(Schema.String),
-  index_name: Schema.optionalKey(Schema.String),
+  instance_name: Schema.optionalKey(Schema.String),
   class_name: Schema.optionalKey(Schema.String),
   /** Of a class of objects: where Cloudflare keeps them. */
   namespace_id: Schema.optionalKey(Schema.String),
@@ -70,7 +70,7 @@ export type NewBinding =
       readonly class_name: string;
     }
   | { readonly type: "r2_bucket"; readonly name: string; readonly bucket_name: string }
-  | { readonly type: "vectorize"; readonly name: string; readonly index_name: string }
+  | { readonly type: "ai_search"; readonly name: string; readonly instance_name: string }
   | {
       readonly type: "workflow";
       readonly name: string;

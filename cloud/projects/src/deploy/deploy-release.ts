@@ -2,7 +2,7 @@ import {
   checkRestoreLaunch,
   CloudflareError,
   createBucket,
-  createVectors,
+  createSearchInstance,
   findBucket,
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
@@ -34,7 +34,7 @@ const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: 
   const { bucket, searchIndex, mark } = yield* namesOf(project);
   if ((yield* findBucket(bucket)) === null)
     yield* step("Creating the bucket", createBucket(bucket));
-  if (hasSearch) yield* step("Preparing the search index", createVectors(searchIndex, mark));
+  if (hasSearch) yield* step("Preparing the search index", createSearchInstance(searchIndex, mark));
 });
 
 /** How long a Runtime may take to say which of its versions visitors get. */

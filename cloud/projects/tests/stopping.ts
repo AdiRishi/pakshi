@@ -35,9 +35,12 @@ export const stopDeploymentEverywhere = (when: {
     expect([...walks.account.indexes]).toEqual([
       [
         "try-walks-id-search-1",
-        { mark: "pakshi:try-walks-id", filters: new Set(["collection", "entry"]) },
+        {
+          mark: "pakshi-cloud:try-walks-id",
+          filters: new Set(["collection", "entry", "language"]),
+        },
       ],
     ]);
-    expect(walks.boundTo("VECTORS")?.index_name).toBe("try-walks-id-search-1");
+    expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe("try-walks-id-search-1");
     return died;
   });

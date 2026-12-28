@@ -33,7 +33,7 @@ const Metadata = Schema.fromJsonString(
         class_name: Schema.optionalKey(Schema.String),
         json: Schema.optionalKey(Schema.Struct({ id: Schema.String })),
         bucket_name: Schema.optionalKey(Schema.String),
-        index_name: Schema.optionalKey(Schema.String),
+        instance_name: Schema.optionalKey(Schema.String),
         service: Schema.optionalKey(Schema.String),
         entrypoint: Schema.optionalKey(Schema.String),
         props: Schema.optionalKey(
@@ -138,8 +138,8 @@ export function fakeCloud() {
     const files = session?.files ?? new Map<string, string>();
     if ([...files.values()].some((hash) => !uploaded.has(`${key} ${hash}`)))
       return refuse(400, 10021, "The files are not complete.");
-    const isGone = ({ type, index_name = "" }: Metadata["bindings"][number]) =>
-      type === "vectorize" && !account.indexes.has(index_name);
+    const isGone = ({ type, instance_name = "" }: Metadata["bindings"][number]) =>
+      type === "ai_search" && !account.indexes.has(instance_name);
     if (metadata.bindings.some(isGone)) return refuse(400, 10021, "It is bound to nothing.");
     const before = scripts.get(key);
     const { migrations, ...settings } = metadata;

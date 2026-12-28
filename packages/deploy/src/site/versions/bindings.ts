@@ -101,7 +101,8 @@ export const runtimeBindings = ({
         VISITS_SITE: { type: "plain_text", text: visits.site },
       }),
     ASSETS: { type: "assets" },
-    ...(searchIndex !== null && { VECTORS: { type: "vectorize", index_name: searchIndex } }),
+    ...(!host.SIMULATED &&
+      searchIndex !== null && { AI_SEARCH: { type: "ai_search", instance_name: searchIndex } }),
     [addressBinding]: { type: "plain_text", text: address },
     [studioAddressBinding]: { type: "plain_text", text: studioAddress },
     ...host,

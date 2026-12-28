@@ -20,7 +20,7 @@ export interface Project {
   readonly name: string;
 }
 
-const markStart = "pakshi:";
+const markStart = "pakshi-cloud:";
 
 /**
  * The names of what a project has beside its scripts. Its database has no name: it is in the object
@@ -33,7 +33,7 @@ export const namesOf = ({ id }: Project) =>
       bucket: data,
       /** Only a project that has had a search has it. */
       searchIndex: `${data}-${embedding.index}`,
-      /** The description of its search indexes, also of those for models that were used before. */
+      /** Identifies the project in AI Search instance metadata. */
       mark: markStart + data,
     };
   });

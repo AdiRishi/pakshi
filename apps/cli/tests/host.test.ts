@@ -323,7 +323,7 @@ it("replaces the engine secret with a separate account token restricted to proje
       permission_groups: [
         { id: "e086da7e2179491d91ee5f35b3ca210a" },
         { id: "bf7481a1826f439697cb59a20b22293e" },
-        { id: "64156ba5be47441096c83c7fc17c488b" },
+        { id: "384a77ea7c2e47d898715dc6a064f3f4" },
         { id: "f9e1ba803b8d4d52b4d4184825b07a28" },
         { id: "66c1ed49f4ed46098b75696a6d4ee3c9" },
       ],

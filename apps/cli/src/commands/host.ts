@@ -176,7 +176,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
     const tokenUse =
       access.kind === "browser"
         ? [
-            "Create an account token for the engine to edit Workers Scripts, R2, Vectorize and Artifacts and read Workers Observability.",
+            "Create an account token for the engine to edit Workers Scripts, R2, AI Search and Artifacts and read Workers Observability.",
             ...(domain.domainsZone
               ? [`Allow it to edit SSL and Certificates for ${sitesDomain}.`]
               : []),

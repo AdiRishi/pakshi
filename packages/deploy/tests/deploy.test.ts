@@ -61,14 +61,32 @@ it("keeps the scripts of the release before, and nothing else of it", async () =
   expect(await status("/assets/one.js")).toBe(404);
 });
 
-it("needs the permission for Vectorize only for a site with a search", async () => {
+it("needs the permission for AI Search only for a site with a search", async () => {
   const shop = openShop();
   await shop.deploy(withSearch("one"));
-  shop.account.refuseVectorize();
-  await expect(shop.deploy(withSearch("two"))).rejects.toThrow("Vectorize: Edit");
+  shop.account.refuseSearch();
+  await expect(shop.deploy(withSearch("two"))).rejects.toThrow("AI Search: Edit");
   await shop.deploy(buildOf("two"));
   await shop.rollBack();
   expect(await shop.page()).toEqual(online("one", 1));
+});
+
+it("refuses another owner's search instance even when its name matches", async () => {
+  const shop = openShop();
+  shop.account.indexes.set("shop-search-1", { mark: "elsewhere", filters: new Set() });
+  await expect(shop.deploy(withSearch("one"))).rejects.toThrow("shop-search-1");
+  expect(shop.account.liveVersion("shop-runtime")).toBeUndefined();
+});
+
+it("refuses to send a site's content to an instance with public access", async () => {
+  const shop = openShop();
+  shop.account.indexes.set("shop-search-1", {
+    mark: "pakshi:shop",
+    filters: new Set(),
+    public: true,
+  });
+  await expect(shop.deploy(withSearch("one"))).rejects.toThrow("public endpoint");
+  expect(shop.account.liveVersion("shop-runtime")).toBeUndefined();
 });
 
 it("keeps the search for the releases before, when a new one has none", async () => {
@@ -79,7 +97,7 @@ it("keeps the search for the releases before, when a new one has none", async ()
   // Visitors get the first release until this one has passed its test, which it never does.
   await expect(shop.deploy(buildOf("broken page"), "second")).rejects.toThrow("can't show");
   expect(await shop.page()).toEqual(online("one", 1));
-  expect(bound()).toEqual(expect.arrayContaining(["AI", "VECTORS"]));
+  expect(bound()).toEqual(expect.arrayContaining(["AI", "AI_SEARCH"]));
 });
 
 it("gives Studio to the Runtime, which answers every request for it", async () => {
@@ -209,11 +227,14 @@ async function stopEverywhere(first: boolean, applied: boolean) {
     const { workers, databases, buckets, indexes } = shop.account;
     expect([workers.size, databases.size, buckets.size]).toEqual([2, 1, 1]);
     expect([...indexes]).toEqual([
-      ["shop-search-1", { mark: "pakshi:shop", filters: new Set(["collection", "entry"]) }],
+      [
+        "shop-search-1",
+        { mark: "pakshi:shop", filters: new Set(["collection", "entry", "language"]) },
+      ],
     ]);
     const bindings = shop.account.liveVersion("shop-runtime")?.bindings ?? [];
     expect(bindings.map(({ name }) => name)).toEqual(
-      expect.arrayContaining(["OBJECT", "AI", "VECTORS"]),
+      expect.arrayContaining(["OBJECT", "AI", "AI_SEARCH"]),
     );
     expect(shop.account.workflows.get("shop-workflows")).toBe("shop");
     if (!died) return at;
@@ -577,16 +598,16 @@ it("looks after a site whose owner uploads it with a tool of their own, and leav
   expect([...shop.account.workers.keys()]).toEqual(before);
 });
 
-it("binds analytics only to the Runtime and keeps its scope through a release and rollback", async () => {
+it("keeps search and analytics on the Runtime through release and rollback", async () => {
   const shop = openShop();
-  const build = buildOf("shop");
+  const build = withSearch("shop");
   await expect(shop.deployWithVisits(build, "traffic")).rejects.toMatchObject({
     _tag: "ServiceMissing",
   });
   await openShop(shop.account, "traffic").deploy(buildOf("collector"));
   await shop.deploy(build);
-  const binding = (worker: string) =>
-    shop.account.liveVersion(worker)?.bindings.find(({ name }) => name === "VISITS");
+  const binding = (worker: string, target = "VISITS") =>
+    shop.account.liveVersion(worker)?.bindings.find(({ name }) => name === target);
   expect(binding("shop-runtime")).toBeUndefined();
   await shop.deployWithVisits(build, "traffic");
   const first = binding("shop-runtime");
@@ -595,9 +616,13 @@ it("binds analytics only to the Runtime and keeps its scope through a release an
     props: { site: expect.stringMatching(/^own-/u) },
   });
   expect(binding("shop")).toBeUndefined();
+  const instance = { type: "ai_search", instance_name: "shop-search-1" };
+  expect(binding("shop", "AI_SEARCH")).toBeUndefined();
+  expect(binding("shop-runtime", "AI_SEARCH")).toMatchObject(instance);
   await shop.deployWithVisits(buildOf("winter"), "traffic");
   await shop.rollBack();
   expect(binding("shop-runtime")).toEqual(first);
+  expect(binding("shop-runtime", "AI_SEARCH")).toMatchObject(instance);
   await shop.deploy(build);
   expect(binding("shop-runtime")).toBeUndefined();
 });

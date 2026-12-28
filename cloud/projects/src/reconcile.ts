@@ -1,5 +1,5 @@
 import { isPreviewName, nameInScript } from "@repo/cloud-edge/names";
-import { Account, at, Cloudflare, listVectors } from "@repo/deploy/shared";
+import { Account, at, Cloudflare, listSearchInstances } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -135,7 +135,7 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
         runtimes: listScripts(platform.runtimes),
         candidates: listScripts(platform.siteCandidates),
         buckets: listBuckets(start),
-        indexes: listVectors,
+        indexes: listSearchInstances,
         online: listOnline,
         builds: listFolderOwners,
         domains: listDomains,
@@ -183,8 +183,8 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
     ...buckets.flatMap((name) =>
       name === platform.builds || previewBuckets.has(name) ? [] : storage("bucket", name),
     ),
-    ...indexes.flatMap(({ name, description = "" }) =>
-      storage("search index", name, nameInMark(description) ?? ""),
+    ...indexes.flatMap(({ id, metadata }) =>
+      storage("search index", id, nameInMark(metadata?.worker_domain ?? "") ?? ""),
     ),
     ...owned("online mark", online, (name) => byName.get(name)),
     ...owned("builds", builds, (id) => id),

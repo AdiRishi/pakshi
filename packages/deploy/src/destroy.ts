@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { CloudflareError } from "./cloudflare/errors.ts";
+import { deleteSearchInstance, findSearchInstances } from "./cloudflare/search.ts";
 import { deleteBucket } from "./cloudflare/storage.ts";
-import { deleteVectors, findVectors } from "./cloudflare/vectors.ts";
 import { deleteWorker } from "./cloudflare/workers.ts";
 import { deleteWorkflow } from "./cloudflare/workflows.ts";
 import { report } from "./progress.ts";
@@ -30,8 +30,8 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
   const runtime = ours(state.runtime);
   if (!site && !runtime) return yield* new NothingToDestroy({ site: name });
   const { names, bucket, workflows } = state;
-  const hasSearch = runtime?.live?.bindings?.some(({ name }) => name === "VECTORS") ?? false;
-  const searchIndexes = hasSearch ? yield* findVectors(names.mark) : [];
+  const hasSearch = runtime?.live?.bindings?.some(({ name }) => name === "AI_SEARCH") ?? false;
+  const searchIndexes = hasSearch || !runtime?.label ? yield* findSearchInstances(names.mark) : [];
   return {
     ...state,
     searchIndexes,
@@ -76,7 +76,7 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   backups,
 }: Effect.Success<ReturnType<typeof findOwned>>) {
   const webhooks = yield* disconnect({ runtime, bucket });
-  yield* Effect.forEach(searchIndexes, deleteVectors, { discard: true });
+  yield* Effect.forEach(searchIndexes, deleteSearchInstance, { discard: true });
   if (backups) yield* deleteWorkflow(names.backups);
   if (bucket !== null && !(yield* deleteBucket(names.bucket, "10 minutes")))
     return yield* new CloudflareError({

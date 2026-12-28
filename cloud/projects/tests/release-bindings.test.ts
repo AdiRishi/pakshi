@@ -69,7 +69,7 @@ it("keeps the prior domain, placement and modules with the current secret until 
   expect(await failReadiness(walks)).toMatchObject({ status: "later", isTried: true });
   expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://old.walks.example");
   expect(walks.boundTo("LOCATION_HINT")?.text).toBe("oc");
-  expect(walks.boundTo("VECTORS")).toBeUndefined();
+  expect(walks.boundTo("AI_SEARCH")).toBeUndefined();
   expect(walks.boundTo("VERSION")?.json?.id).toBe(version);
   expect(walks.boundTo("CRM_KEY")?.text).toBe("second");
   expect(walks.addedModules()).toBe("route planner");
@@ -78,7 +78,7 @@ it("keeps the prior domain, placement and modules with the current secret until 
   expect(await walks.page()).toMatchObject({ page: "trails", release: 3 });
   expect(walks.boundTo("SITE_ADDRESS")?.text).toBe("https://www.walks.example");
   expect(walks.boundTo("LOCATION_HINT")?.text).toBe("apac-se");
-  expect(walks.boundTo("VECTORS")?.index_name).toBe("try-walks-id-search-1");
+  expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe("try-walks-id-search-1");
   expect(walks.addedModules()).toBe("guide");
 });
 

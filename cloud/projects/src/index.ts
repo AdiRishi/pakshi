@@ -70,7 +70,7 @@ export interface EngineSettings {
   readonly installation: Installation;
   /** The Cloudflare account of the projects. */
   readonly account: string;
-  /** Lets the engine change Workers, R2, Vectorize and Artifacts and read Workers Observability. */
+  /** Lets the engine change Workers, R2, AI Search and Artifacts and read Workers Observability. */
   readonly token: string;
   /** The bucket with the builds of all projects. */
   readonly builds: BuildsBucket;

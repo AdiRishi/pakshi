@@ -62,7 +62,7 @@ export type Permission =
   | "Workers KV Storage: Edit"
   | "Workers Observability: Read"
   | "Workers Routes: Edit"
-  | "Vectorize: Edit"
+  | "AI Search: Edit"
   | "Workers R2 Storage: Edit"
   | "Workers Scripts: Edit"
   | "Zone: Read";

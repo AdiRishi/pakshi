@@ -8,7 +8,7 @@ import {
   Hostname,
   lookAtSite,
 } from "@repo/deploy";
-import { at, call, findBucket, listVectors, orNull, requestIn } from "@repo/deploy/shared";
+import { at, call, findBucket, listSearchInstances, orNull, requestIn } from "@repo/deploy/shared";
 import { Prompt } from "effect/cli";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -164,7 +164,7 @@ export const checkAccount = Effect.fnUntraced(function* (
         query: { per_page: "1000" },
         answer: Schema.Array(Directory),
       }),
-      vectors: listVectors,
+      search: listSearchInstances,
       logs: requestIn({ site: website, runtime: edge }, crypto.randomUUID()),
       source: call({
         doing: "check access to the source of projects",

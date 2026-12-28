@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import { fingerprint } from "./build/fingerprint.ts";
 import type { SiteBuild } from "./build/read-build.ts";
 import { type RuntimeBuild, withModules } from "./build/runtime-build.ts";
-import { hasVectors } from "./cloudflare/vectors.ts";
+import { hasSearchInstance } from "./cloudflare/search.ts";
 import { findWorker } from "./cloudflare/workers.ts";
 import { checkSender } from "./sender.ts";
 import { openRuntime, releaseStatus } from "./site/asking/runtime-client.ts";
@@ -94,10 +94,11 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   const { names, site, runtime, bucket, workflows } = found;
   const { search, timeZone } = build.definition;
   // Only looked up for a site with a search, because the others need no permission for it.
-  const hasSearchIndex = search !== undefined && (yield* hasVectors(names.searchIndex, names.mark));
+  const hasSearchIndex =
+    search !== undefined && (yield* hasSearchInstance(names.searchIndex, names.mark));
 
   const bound = (name: string) => runtime?.live?.bindings?.find((binding) => binding.name === name);
-  const isSearchBound = hasSearchIndex && bound("VECTORS")?.index_name === names.searchIndex;
+  const isSearchBound = hasSearchIndex && bound("AI_SEARCH")?.instance_name === names.searchIndex;
   const isNew = !runtime?.live || !hasSiteObject(runtime.live);
   // Without a label, a first deployment stopped before the Runtime was there.
   if (isNew && runtime?.label) return yield* new OldDatabase({ site: name });

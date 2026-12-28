@@ -1,9 +1,9 @@
 import {
   deleteBucket,
   deleteFiles,
-  deleteVectors,
+  deleteSearchInstance,
   findBucket,
-  findVectors,
+  findSearchInstances,
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
@@ -119,9 +119,12 @@ export const deleteProject = Effect.fn("deleteProject")(function* (
       discard: true,
     }),
   );
-  const indexes = yield* findVectors(names.mark);
+  const indexes = yield* findSearchInstances(names.mark);
   if (indexes.length)
-    yield* step("Deleting the search", Effect.forEach(indexes, deleteVectors, { discard: true }));
+    yield* step(
+      "Deleting the search",
+      Effect.forEach(indexes, deleteSearchInstance, { discard: true }),
+    );
   if ((yield* findBucket(names.bucket)) !== null)
     yield* step("Deleting the files", orLater(deleteBucket(names.bucket, patience)));
   yield* step("Deleting the source", deleteSource(project));

@@ -77,7 +77,7 @@ function buildOutput(
       SITE_ADDRESS: text(address),
       STUDIO_ADDRESS: text(studioAddress),
       ...(place !== null && { LOCATION_HINT: text(places[place].hint) }),
-      ...(hasSearch && { VECTORS: { type: "vectorize", name: names.searchIndex } }),
+      ...(hasSearch && { AI_SEARCH: { type: "ai-search", name: names.searchIndex } }),
     },
     exports: {
       [siteObject]: { type: "durable-object", storage: "sqlite" },
@@ -138,7 +138,7 @@ function wranglerConfig({
         : []),
     ],
     version_metadata: { binding: "VERSION" },
-    ...(hasSearch && { vectorize: [{ binding: "VECTORS", index_name: names.searchIndex }] }),
+    ...(hasSearch && { ai_search: [{ binding: "AI_SEARCH", instance_name: names.searchIndex }] }),
     vars: {
       FOLLOWS_SITE: "true",
       SITE_ADDRESS: address,
