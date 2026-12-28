@@ -130,8 +130,9 @@ const checkAgain = Effect.fnUntraced(function* (id: string, at: number) {
 const applyObservation = Effect.fnUntraced(function* (
   one: Subscription,
   found: ScheduleStanding | null,
+  refusal?: string,
 ) {
-  const { subscriptions, solved } = yield* Books;
+  const { subscriptions, solved, alertStaff } = yield* Books;
   const { id } = one;
   const now = yield* Clock.currentTimeMillis;
   const current = yield* subscriptions.one(id);
@@ -140,7 +141,13 @@ const applyObservation = Effect.fnUntraced(function* (
       yield* checkAgain(id, now);
     return;
   }
-  yield* solved(`schedule:${id}`);
+  if (refusal !== undefined)
+    yield* alertStaff(
+      `schedule:${id}`,
+      { subscription: id },
+      { _tag: "schedule_refused", said: refusal },
+    );
+  else yield* solved(`schedule:${id}`);
   if (found && found.reference !== one.scheduleReference)
     yield* subscriptions.update(id, { scheduleReference: found.reference });
   const invoice = found?.payment;
@@ -169,18 +176,7 @@ export const reconcileSchedule = Effect.fn("payments.reconcileSchedule")(functio
   if (!one || one.scheduleCheck === null) return;
   yield* observe(one).pipe(
     Effect.flatMap((found) => applyObservation(one, found)),
-    Effect.catchTag("ProviderRefused", (error) =>
-      transaction(
-        Effect.gen(function* () {
-          yield* applyObservation(one, null);
-          yield* alertStaff(
-            `schedule:${id}`,
-            { subscription: id },
-            { _tag: "payment_unclear", said: error.message },
-          );
-        }),
-      ),
-    ),
+    Effect.catchTag("ProviderRefused", (error) => applyObservation(one, null, error.message)),
     Effect.catchTag("ProviderUnclear", (error) =>
       transaction(
         Effect.gen(function* () {
@@ -188,7 +184,7 @@ export const reconcileSchedule = Effect.fn("payments.reconcileSchedule")(functio
           yield* alertStaff(
             `schedule:${id}`,
             { subscription: id },
-            { _tag: "payment_unclear", said: error.message },
+            { _tag: "schedule_unclear", said: error.message },
           );
           yield* checkAgain(id, (yield* Clock.currentTimeMillis) + hour);
         }),

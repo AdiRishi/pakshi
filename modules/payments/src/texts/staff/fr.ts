@@ -141,6 +141,10 @@ export const fr = translation<typeof en>()({
   "alert.olderAccount": "Ceci a été payé sur votre ancien compte chez {provider}.",
   "alert.byHand":
     "Connectez-vous-y et remboursez {amount}. Indiquez-le ensuite sur la page du paiement.",
+  "alert.schedule_unclear":
+    "Pakshi vérifiera de nouveau le calendrier de renouvellement auprès du prestataire.",
+  "alert.schedule_refused":
+    "Le prestataire a refusé le renouvellement automatique. L'accès reste ouvert pendant la période payée.",
   "alert.payment_unclear":
     "Pakshi n'arrive pas à savoir si ceci est payé. Il continue de vérifier.",
   "alert.uncounted":

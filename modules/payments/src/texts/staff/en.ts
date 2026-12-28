@@ -133,6 +133,9 @@ export const en = {
   "alert.cantSend": "Pakshi can't send money back with {provider}.",
   "alert.olderAccount": "This was paid to your older account at {provider}.",
   "alert.byHand": "Sign in there and give {amount} back. Then say at the payment that it's done.",
+  "alert.schedule_unclear": "Pakshi will check the renewal schedule again with the provider.",
+  "alert.schedule_refused":
+    "The provider refused automatic renewal. Access lasts through the paid period.",
   "alert.payment_unclear": "Pakshi can't find out whether this was paid. It keeps looking.",
   "alert.uncounted":
     "{amount} for this has arrived, and Pakshi couldn't write it down. The fault is ours. Pakshi tries it again every few hours. If the buyer can't wait, refund it.",

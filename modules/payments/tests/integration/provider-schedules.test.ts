@@ -3,6 +3,8 @@ import { expect, it } from "vitest";
 
 import {
   ProviderUnclear,
+  ProviderRefused,
+  type Refund,
   type ProviderSchedules,
   type Schedule,
   type ScheduledPayment,
@@ -28,6 +30,8 @@ async function school() {
     payments: new Map<number, ScheduledPayment>(),
     stopped: new Set<string>(),
     cannotStop: false,
+    refunds: new Map<string, Refund>(),
+    refuseStart: false,
     loseStart: false,
     loseStop: false,
     eligible: true,
@@ -37,6 +41,7 @@ async function school() {
     supports: ({ amount }) => bank.eligible && amount.currency === "GBP",
     start: (schedule) =>
       Effect.gen(function* () {
+        if (bank.refuseStart) return yield* new ProviderRefused({ message: "Mandate declined" });
         bank.series.set(schedule.id, schedule);
         if (bank.loseStart) return yield* lost;
         return `series-${schedule.id}`;
@@ -58,7 +63,18 @@ async function school() {
         if (bank.loseStop) return yield* lost;
       }),
   };
-  const site = await openSite({ bankIs: { schedules } });
+  const site = await openSite({
+    bankIs: {
+      schedules,
+      refund: (refund) =>
+        Effect.gen(function* () {
+          if (refund.payment !== paid.reference)
+            return yield* new ProviderRefused({ message: "Wrong payment" });
+          bank.refunds.set(refund.id, refund);
+          return { state: "done", amount: refund.amount, at: new Date(april) } as const;
+        }),
+    },
+  });
   const asha = browserOf(site, "asha");
   const join = async () => {
     await asha.buy(club);
@@ -231,4 +247,45 @@ it("recovers two paid periods from the provider after losing local observations"
     { renewal: "provider", paidUntil: { $date: "2027-06-10T08:00:00.000Z" } },
   ]);
   expect(await site.bank.charges()).toEqual([]);
+});
+
+it("returns a provider debit that settles after cancellation without reopening access", async () => {
+  const { site, bank, asha, join } = await school();
+  const plan = await join();
+  bank.payments.set(april, { state: "processing" });
+  await site.advanceTo(april - 60_000);
+  await site.call("payments.cancel", { id: plan.id }, { visitor: asha.visitor });
+  await site.settleDown();
+  expect(bank.stopped.has(`series-${plan.id}`)).toBe(true);
+  bank.payments.set(april, paid);
+  await site.advanceTo(april);
+  await notify(site, { id: plan.id });
+  await site.settleDown();
+  expect([...bank.refunds.values()]).toMatchObject([
+    { payment: "payment-april", amount: { minorUnits: 1200, currency: "GBP" } },
+  ]);
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect(eventsOf(site)).not.toContain("subscription.renewed");
+});
+
+it("does not switch to local debits after a provider refuses registration", async () => {
+  const { site, bank, join } = await school();
+  bank.refuseStart = true;
+  const plan = await join();
+  expect(plan.renewal).toBe("off");
+  expect(await site.staff("money.alerts", {})).toHaveLength(1);
+  expect(await site.has("asha", "videos")).toBe(true);
+  await site.advanceTo(april + day);
+  expect(await charged(site)).toEqual([1200]);
+  expect(await site.has("asha", "videos")).toBe(false);
+});
+
+it("rejects local pause and card replacement for a provider-managed subscription", async () => {
+  const { site, asha, join } = await school();
+  const plan = await join();
+  await expect(
+    site.staff("money.pause", { membership: plan.id, until: "2027-03-27" }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(asha.checkoutIn(await asha.send(plan.manageUrl, [["do", "card"]]))).toBeNull();
+  expect(await asha.plans()).toMatchObject([{ renewal: "provider", pausedUntil: null }]);
 });

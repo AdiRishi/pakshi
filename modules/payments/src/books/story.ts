@@ -129,6 +129,8 @@ export const Alert = Schema.TaggedUnion({
   /** Pakshi can't send it: the provider doesn't let it, or the payment is on another account. */
   refund_by_hand: { refund: Text, amount: Amount, provider: Text, account: Schema.NullOr(Text) },
   payment_unclear: { said: Text },
+  schedule_unclear: { said: Text },
+  schedule_refused: { said: Text },
   /** The provider has it, and Pakshi broke while it wrote that down. */
   uncounted: { amount: Amount },
   /** The provider has another amount than Pakshi asked for, so nothing was delivered. */

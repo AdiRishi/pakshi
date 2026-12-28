@@ -166,6 +166,10 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
         said("alert.byHand", { amount }),
       );
     },
+    schedule_unclear: ({ said: words }) =>
+      together(said("alert.schedule_unclear"), inBrackets(words)),
+    schedule_refused: ({ said: words }) =>
+      together(said("alert.schedule_refused"), inBrackets(words)),
     payment_unclear: ({ said: words }) =>
       together(said("alert.payment_unclear"), inBrackets(words)),
     uncounted: ({ amount }) => said("alert.uncounted", { amount }),
