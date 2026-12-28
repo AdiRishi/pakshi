@@ -73,11 +73,14 @@ export const migrations: Migrations = [
       PRIMARY KEY (way, currency)) STRICT, WITHOUT ROWID`,
 
     `CREATE TABLE shop_codes (
-      code TEXT PRIMARY KEY, currency TEXT NOT NULL, percent INTEGER, amount INTEGER,
+      id TEXT PRIMARY KEY, code TEXT NOT NULL, currency TEXT NOT NULL,
+      revision INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0,
+      percent INTEGER CHECK (percent BETWEEN 1 AND 100), amount INTEGER CHECK (amount >= 0),
       least INTEGER NOT NULL, starts INTEGER, ends INTEGER, most INTEGER,
-      used INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
       CHECK ((percent IS NULL) <> (amount IS NULL))) STRICT, WITHOUT ROWID`,
-    `CREATE INDEX shop_codes_newest ON shop_codes (created_at)`,
+    `CREATE UNIQUE INDEX shop_live_codes ON shop_codes (currency, code) WHERE archived = 0`,
+    `CREATE INDEX shop_codes_newest ON shop_codes (currency, created_at, code) WHERE archived = 0`,
     `CREATE TABLE shop_tax_rates (
       id TEXT PRIMARY KEY, starts_on TEXT NOT NULL, parts TEXT NOT NULL,
       country TEXT NOT NULL DEFAULT '', region TEXT NOT NULL DEFAULT '',
@@ -103,7 +106,8 @@ export const migrations: Migrations = [
       return_to TEXT NOT NULL, came_from TEXT NOT NULL,
       email TEXT, name TEXT, phone TEXT, address TEXT, country TEXT,
       delivery_id TEXT, collects INTEGER NOT NULL DEFAULT 0,
-      currency TEXT NOT NULL, code TEXT, fulfilment_state TEXT NOT NULL DEFAULT 'unsent',
+      currency TEXT NOT NULL, code TEXT, promotion_id TEXT REFERENCES shop_codes(id),
+      fulfilment_state TEXT NOT NULL DEFAULT 'unsent',
       payment_id TEXT, held_until INTEGER, pay_until INTEGER, told_at INTEGER,
       updated_at INTEGER NOT NULL, placed_at INTEGER, paid_at INTEGER, cancelled_at INTEGER,
       person_id TEXT, issuer_id TEXT,
@@ -114,6 +118,7 @@ export const migrations: Migrations = [
     `CREATE TRIGGER shop_orders_revision AFTER UPDATE OF status, fulfilment_state, name, email,
       address, phone, person_id, account_id, payment_id, paid_at, released_at ON shop_orders
       BEGIN UPDATE shop_orders SET revision = revision + 1 WHERE id = NEW.id; END`,
+    `CREATE INDEX shop_redemptions ON shop_orders (promotion_id) WHERE status = 'placed'`,
     `CREATE INDEX shop_orders_newest ON shop_orders (paid_at, id) WHERE paid_at IS NOT NULL`,
     `CREATE INDEX shop_orders_state ON shop_orders (status, fulfilment_state, paid_at, id)`,
     `CREATE INDEX shop_orders_account ON shop_orders (account_id, placed_at)

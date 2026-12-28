@@ -83,7 +83,7 @@ export const personOf = Effect.fnUntraced(function* ({
  */
 export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Described) {
   const { sql } = yield* Database;
-  const { id, code, email, name, phone, language } = order;
+  const { id, email, name, phone, language } = order;
   const number = yield* nextNumber;
   const person = yield* personOf(order);
   const account =
@@ -95,7 +95,6 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
     ...(yield* emptyCart(order)),
     ...(yield* endHolds(id)),
     ...(yield* takeStock(piecesHere(lines), { reason: "ordered", order: id })),
-    sql`UPDATE shop_codes SET used = used + 1 WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},
       person_id = ${person}, account_id = coalesce(account_id, ${account}), updated_at = ${now} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", phone, language }),
@@ -168,7 +167,7 @@ export const cancelOrder = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { save } = yield* Events;
-  const { id, code } = order;
+  const { id } = order;
   const now = yield* Clock.currentTimeMillis;
   const cancelled = { ...order, status: "cancelled" } as const;
   const ended = lines.map((line) => ({
@@ -183,7 +182,6 @@ export const cancelOrder = Effect.fnUntraced(function* (
     sql`UPDATE shop_parcels SET decided = 'cancelled' WHERE order_id = ${id} AND decided IS NULL
       AND state IN ('back', 'lost')`,
     ...(yield* dropLines(lines)),
-    sql`UPDATE shop_codes SET used = max(0, used - 1) WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'cancelled', cancelled_at = ${now}, pay_until = NULL,
       updated_at = ${now} WHERE id = ${id}`,
     ...countParcels(sql, id),
