@@ -321,4 +321,22 @@ it("finds the published variants that a market still needs a price for", async (
   });
   await addProduct(shop, { title: "Another jumper", sizes: { "": [900, 1] } });
   expect((await shop.staff("pricing.variants", { ...asked, product })).items).toHaveLength(2);
+  const coat = await shop.publishProduct(
+    {},
+    {
+      title: "Rain coat",
+      variants: ["Red", "Blue"].map((colour, at) => ({
+        id: colour,
+        price: pounds(9000),
+        sku: `RC-${colour}`,
+        barcode: `401234500000${at}`,
+        options: [{ name: "Colour", value: colour }],
+      })),
+    },
+  );
+  const inCoat = (search: string) =>
+    shop.staff("pricing.variants", { ...asked, product: coat.id, search });
+  for (const search of ["red", "RC-Red", "4012345000000"])
+    expect(await inCoat(search)).toMatchObject({ items: [{ variant: "Red" }], nextCursor: null });
+  expect((await inCoat("coat")).items).toHaveLength(2);
 });

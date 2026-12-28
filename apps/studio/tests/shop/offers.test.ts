@@ -127,6 +127,8 @@ function openStudio(
 ) {
   const promotions: Question<"pricing.save_promotion">[] = [];
   const lists: Question<"pricing.save_list">[] = [];
+  /** What the shop waits for before it answers a search with this text. */
+  const slow = new Map<string, Promise<void>>();
   const answer = ({ call, input }: StaffRequest) => {
     switch (call) {
       case "staff.me":
@@ -149,7 +151,12 @@ function openStudio(
         const end = start + input.limit;
         const some = variants
           .filter(({ variant }) => input.ids?.includes(variant) ?? true)
-          .filter(({ product }) => product === (input.product ?? product));
+          .filter(({ product }) => product === (input.product ?? product))
+          .filter(({ title, options }) => {
+            const known = [title, ...Object.values(options)].join(" ").toLowerCase().split(" ");
+            const wanted = (input.search ?? "").toLowerCase().split(" ");
+            return wanted.every((word) => known.some((one) => one.startsWith(word)));
+          });
         return {
           items: some.slice(start, end),
           nextCursor: end < some.length ? String(end) : null,
@@ -166,11 +173,12 @@ function openStudio(
   vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
     if (typeof init.body !== "string") throw new Error("Expected a staff call");
     const message: StaffRequest = JSON.parse(init.body);
+    if (message.call === "pricing.variants") await slow.get(message.input.search ?? "");
     return Response.json({ ok: answer(message) });
   });
   history.replaceState(null, "", `/studio/${path}`);
   render(createElement(App));
-  return { promotions, lists };
+  return { promotions, lists, slow };
 }
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const type = (label: RegExp | string, value: string) => {
@@ -228,4 +236,34 @@ it.each([
     new Set(variants.slice(from, from + listed).map(({ variant }) => variant)),
   );
   expect(lists[0]?.prices.every(({ price }) => price.$money[0] === 1200)).toBe(true);
+});
+
+const shirts = ["Red", "Blue", "Green"].map((colour, at) => ({
+  ...catalogue(1)[0]!,
+  variant: colour,
+  options: { Colour: colour, Size: String(at) },
+}));
+
+it.each([
+  { when: "its results show", isWaiting: false },
+  { when: "a newer search is still under way", isWaiting: true },
+])("adds only the variants that a search found when $when", async ({ isWaiting }) => {
+  const { lists, slow } = openStudio("shop/price-lists/new", { variants: shirts });
+  const search = await screen.findByRole("combobox", { name: "Add a product" }, { timeout: 4000 });
+  type(/^Name/u, "Red sale");
+  fireEvent.focus(search);
+  fireEvent.input(search, { target: { value: "red" } });
+  const found = await screen.findByRole("option", { name: /1 variant/u }, { timeout: 4000 });
+  if (isWaiting) {
+    slow.set("shirt", new Promise(() => {}));
+    fireEvent.input(search, { target: { value: "shirt" } });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  fireEvent.click(found);
+  await screen.findByRole("textbox", { name: "List price of Shirt 0, Red, 0" }, { timeout: 4000 });
+  expect(screen.queryByRole("textbox", { name: /List price of .*Blue/u })).toBeNull();
+  type("List price of Shirt 0, Red, 0", "12");
+  press("Create price list");
+  await waitFor(() => expect(lists).toHaveLength(1), { timeout: 4000 });
+  expect(lists[0]?.prices).toEqual([{ variant: "Red", price: pounds(1200) }]);
 });

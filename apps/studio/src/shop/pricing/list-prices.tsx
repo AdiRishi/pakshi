@@ -29,6 +29,16 @@ import { percentBelow, reducedBy } from "./rules.ts";
 const rowsAtOnce = 25;
 /** So many a page of the search reads. */
 const variantsAtOnce = 200;
+/** A result adds what its own search found, also while somebody already looks for something else. */
+interface Result {
+  readonly product: string;
+  readonly search: string;
+}
+const valueOf = ({ product, search }: Result) => `${search}\n${product}`;
+function partsOf(value: string): Result {
+  const [search = "", product = ""] = value.split("\n");
+  return { product, search };
+}
 const noPages = () => ({ cursors: [null], seen: new Set<string>() });
 const start: ListView = { id: "all", search: "", filters: {}, sort: null, columns: null };
 
@@ -91,8 +101,8 @@ export function PricesOfList({ form, rows, market, currency, onAdd }: PricesOfLi
     } while (cursor !== null && news.length <= room);
     add(news);
   }
-  async function addProduct({ value: product, label }: Found) {
-    const { items } = await findVariants(market, { product });
+  async function addFound({ value, label }: Found) {
+    const { items } = await findVariants(market, partsOf(value));
     if (items.some(({ price }) => price)) add(items.filter(isNew));
     else setNote(text.noPriceYet(label));
   }
@@ -134,7 +144,7 @@ export function PricesOfList({ form, rows, market, currency, onAdd }: PricesOfLi
                   const count = text.variants(variants.length, number(variants.length));
                   const hint = variants.some(({ price }) => price) ? count : text.noPrice;
                   return {
-                    value: product,
+                    value: valueOf({ product, search }),
                     label: variants[0]?.title ?? "",
                     ...(isWhole && { hint }),
                   };
@@ -143,7 +153,7 @@ export function PricesOfList({ form, rows, market, currency, onAdd }: PricesOfLi
               };
             }}
             onChange={([chosen]) => {
-              if (chosen) addProduct(chosen).catch((error: Error) => toast.error(explain(error)));
+              if (chosen) addFound(chosen).catch((error: Error) => toast.error(explain(error)));
             }}
           />
         </div>
