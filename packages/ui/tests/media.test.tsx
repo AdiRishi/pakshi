@@ -1,9 +1,18 @@
-import { Form, FormDialog, MediaField, Page, useForm, type Medium, type Upload } from "@repo/ui";
+import {
+  Form,
+  FormDialog,
+  MediaField,
+  Page,
+  TextField,
+  useForm,
+  type Medium,
+  type Upload,
+} from "@repo/ui";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
 
-import { press, settle, show } from "./show.tsx";
+import { press, settle, show, type } from "./show.tsx";
 
 const picture = (id: string): Medium => ({ id, name: id, url: `/${id}`, kind: "image" });
 
@@ -64,6 +73,46 @@ test("removing the logo clears the field even if a replacement arrives later", a
   await act(async () => upload.resolve(picture("replacement.png")));
   await press("Save");
   expect(saved).toEqual([null]);
+});
+
+test("Enter in another section waits for the logo to finish uploading", async () => {
+  const upload = Promise.withResolvers<Medium>();
+  const saved: string[] = [];
+  function Emails() {
+    const title = useForm({
+      saved: { name: "School" },
+      save: async ({ name }) => {
+        saved.push(name);
+      },
+    });
+    const logo = useForm<{ files: readonly Medium[] }>({
+      saved: { files: [] },
+      save: async ({ files }) => {
+        saved.push(...files.map(({ id }) => id));
+      },
+    });
+    return (
+      <Page title="Emails">
+        <Form form={title}>
+          <TextField label="Name" {...title.field("name")} />
+        </Form>
+        <Form form={logo}>
+          <MediaField label="Logo" {...logo.field("files")} upload={() => upload.promise} />
+        </Form>
+      </Page>
+    );
+  }
+
+  show(<Emails />);
+  choose("logo.png");
+  await type("Name", "Music school");
+  const input = screen.getByLabelText<HTMLInputElement>("Name");
+  await act(async () => input.form?.requestSubmit());
+  expect(saved).toEqual([]);
+
+  await act(async () => upload.resolve(picture("logo.png")));
+  await press("Save");
+  expect(saved.toSorted()).toEqual(["Music school", "logo.png"]);
 });
 
 test("discarding a logo change also discards the unfinished replacement", async () => {
