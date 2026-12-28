@@ -44,7 +44,7 @@ export interface ShownEmail<Services = never> extends About {
   readonly exampleLabel?: Said;
   readonly examples?: readonly { readonly id: string; readonly label: Said }[];
   /** The latest example checks the caller's permission before reading real facts. */
-  readonly hasReal?: boolean;
+  readonly hasReal?: Effect.Effect<boolean, never, Services | Call>;
   readonly example: (
     reader: Reader,
     id?: string,
@@ -134,7 +134,7 @@ export const defineEmail = <
   write,
   ...(exampleLabel && { exampleLabel }),
   ...(examples && { examples }),
-  hasReal: real !== undefined,
+  ...(real && { hasReal: Effect.map(real, (facts) => facts !== undefined) }),
   example: Effect.fnUntraced(function* (reader, id) {
     const facts = real && id === "latest" ? yield* real : undefined;
     const sample = examples?.find((choice) => choice.id === id)?.facts ?? example;

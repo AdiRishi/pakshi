@@ -47,11 +47,11 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
   const readerIn = (kind: Template<Services>, language: string) =>
     kind.languages.includes(language) ? Effect.succeed(kind.readerFor(language)) : none();
 
-  const choices = (kind: Template<Services>, staff: Reader) =>
+  const choices = (kind: Template<Services>, staff: Reader, latest: boolean) =>
     [
       { id: "sample", label: kind.exampleLabel ?? forStaff.said("change.sample") },
       ...(kind.examples ?? []),
-      ...(kind.hasReal ? [{ id: "latest", label: forStaff.said("change.latest") }] : []),
+      ...(latest ? [{ id: "latest", label: forStaff.said("change.latest") }] : []),
     ].map(({ id, label }) => ({ id, label: write(label, staff) }));
 
   const draw = Effect.fnUntraced(function* ({
@@ -63,7 +63,12 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     const kind = yield* find(id);
     const reader = yield* readerIn(kind, language);
     const staff = yield* staffReader;
-    if (example !== undefined && !choices(kind, staff).some(({ id }) => id === example))
+    if (
+      example !== undefined &&
+      example !== "sample" &&
+      example !== "latest" &&
+      !kind.examples?.some(({ id }) => id === example)
+    )
       return yield* none();
     if (!texts) return yield* drawEmail(kind, reader, undefined, example);
     const saved = yield* readOwnTexts(kind, language);
@@ -77,6 +82,7 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
       const changed = yield* readChanged;
       return (yield* all).map(({ id, title, when, languages, canChange }) => ({
         editable: canChange.length > 0,
+        languages,
         id,
         title: write(title, reader),
         when: write(when, reader),
@@ -86,11 +92,12 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     open: Effect.fn("email.open")(function* ({ id }: InputOf<typeof email, "open">) {
       const kind = yield* find(id);
       const staff = yield* staffReader;
+      const latest = kind.hasReal ? yield* kind.hasReal : false;
       return {
         id,
         title: write(kind.title, staff),
         when: write(kind.when, staff),
-        examples: choices(kind, staff),
+        examples: choices(kind, staff, latest),
         places: kind.canChange,
         values: Object.entries(kind.labels).map(([name, label]) => ({
           name,
@@ -111,6 +118,7 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     }),
     preview: Effect.fn("email.preview")(function* (input: InputOf<typeof email, "preview">) {
       const { composed, isReal } = yield* draw(input);
+      if (input.example === "latest" && !isReal) return yield* none();
       return { ...composed, isReal };
     }),
     change: Effect.fn("email.change")(function* ({ id, texts }: InputOf<typeof email, "change">) {
@@ -197,7 +205,7 @@ function check(
     if (!canChange.includes(place))
       return [problemAt(place, forStaff.said("change.fixed"), { staff, path })];
     const isLong = place === "opening" || place === "note";
-    const text = (isLong ? texts[place] : texts[place]?.replaceAll(/\s+/gu, " "))?.trim();
+    const text = (isLong ? texts[place] : texts[place].replaceAll(/\s+/gu, " ")).trim();
     if (!text || text === pakshis[place]) {
       delete own[place];
       return [];

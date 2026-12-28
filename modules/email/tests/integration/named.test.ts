@@ -123,7 +123,7 @@ it("keeps the original confirmation through a failed delivery and a new release"
   const [pending] = site.queue;
   expect(await site.deliver(pending!)).toBe(false);
   expect(received).toEqual([]);
-  expect(await history()).toMatchObject([{ state: "retrying", attempts: 1 }]);
+  expect(await history()).toMatchObject([{ state: "retrying", trouble: "service", attempts: 1 }]);
   await site.publishMessages(
     {
       ...messages,
@@ -198,6 +198,9 @@ it("only offers, previews and saves languages the message declares", async () =>
   const id = await confirmationId(site);
   const opened = await site.asStaff("email.open", { id }, asEditor);
   expect(opened.languages.map(({ language }) => language)).toEqual(["en"]);
+  expect(await site.asStaff("email.list", {}, asEditor)).toContainEqual(
+    expect.objectContaining({ id, languages: ["en"] }),
+  );
   expect(await site.ask("email.preview", { id, language: "fr" }, asEditor)).toMatchObject({
     refused: { code: "not_found" },
   });

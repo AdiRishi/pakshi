@@ -18,6 +18,7 @@ export const history = Effect.fn("email.history")(function* ({
   const since = (yield* Clock.currentTimeMillis) - remember;
   const template = id === undefined ? sql`1` : sql`d.template = ${id}`;
   return yield* records(sql`SELECT d.id, d.template, d.language, d.test, d.queued_at AS queuedAt,
+    CASE WHEN d.skipped_at IS NULL THEN a.trouble END AS trouble,
     coalesce(d.skipped_at, a.updated_at, d.queued_at) AS updatedAt,
     (SELECT count(*) FROM email_attempts WHERE delivery = d.id) AS attempts,
     CASE WHEN d.skipped_at IS NOT NULL THEN 'skipped'

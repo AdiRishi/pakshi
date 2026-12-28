@@ -4,18 +4,19 @@ import { Call, Database, rowsOf, staffReader } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { DeliveryRecord } from "../contract/index.ts";
 import { Delivery } from "./delivery.ts";
 import { senderOf } from "./jobs.ts";
 
 const readLast = rowsOf(
   Schema.Struct({
     sentAt: Schema.NullOr(Schema.Int),
-    trouble: Schema.NullOr(Schema.Literals(["sender", "reader", "service"])),
+    trouble: DeliveryRecord.fields.trouble,
     says: Schema.NullOr(Schema.fromJsonString(SaidSchema)),
   }),
 );
 
-function stateAfter(trouble: "sender" | "reader" | "service" | null, sentAt: number | null) {
+function stateAfter(trouble: typeof DeliveryRecord.Type.trouble, sentAt: number | null) {
   if (trouble === "sender") return "unverified";
   if (trouble !== null) return "refused";
   return sentAt === null ? "unused" : "ready";

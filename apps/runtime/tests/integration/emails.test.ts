@@ -101,3 +101,14 @@ it("keeps renewal terms off a one-time receipt and uses the selected example for
   expect(await readEmails()).toContainEqual(expect.objectContaining({ text: recurring.text }));
   expect((await call("email.preview", receipt)).text).toBe(once.text);
 });
+
+it("offers fictional orders only when no real order can be shown", async () => {
+  await open();
+  const { call } = await openAsOwner();
+  const id = "shop.sent";
+  const { examples } = await call("email.open", { id });
+  expect(examples.map(({ id }) => id)).toEqual(["sample"]);
+  await expect(
+    call("email.preview", { id, language: "en", example: "latest" }),
+  ).rejects.toMatchObject({ code: "not_found" });
+});

@@ -53,6 +53,7 @@ export const DeliveryRecord = Schema.Struct({
   queuedAt: Schema.Int,
   updatedAt: Schema.Int,
   attempts: Schema.Int,
+  trouble: Schema.NullOr(Schema.Literals(["sender", "reader", "service"])),
   state: Schema.Literals([
     "queued",
     "captured",
@@ -133,6 +134,7 @@ export const email = contract("email", {
         Schema.Struct({
           ...about,
           editable: Schema.Boolean,
+          languages: Schema.Array(Schema.String),
           /** The languages in which staff say something themselves. */
           changed: Schema.Array(Schema.String),
         }),
