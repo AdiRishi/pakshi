@@ -227,6 +227,7 @@ const renew = Effect.fnUntraced(function* (
     paidFrom: deal.starts,
     paidUntil: deal.until,
     timesPaid: one.timesPaid + 1,
+    owedSince: null,
   };
   const isLast = isPaidUp({ ...one, ...paid });
   yield* saveSubscription(one.id, {
@@ -244,7 +245,6 @@ const renew = Effect.fnUntraced(function* (
     // from before no more.
     ...(one.accountId === null &&
       payment.accountId !== null && { accountId: payment.accountId, guest: null }),
-    owedSince: null,
     ...(collector?.method && { ...collector, needsBuyer: false }),
   });
   if (isLast) yield* closeOwedParts(one.id, payment.id);

@@ -354,6 +354,106 @@ it("owes a month of a membership again, and ends it a week later", async () => {
   expect(site.failures).toEqual([]);
 });
 
+/** Asha's monthly membership was written down as paid in cash, and a day later staff take that back. */
+async function owedMonth() {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const { id } = await asha.start({ ...courses, every: "month" });
+  await pay(site, id);
+  const [plan] = await asha.plans();
+  await site.advance(day);
+  const since = site.now();
+  const bill = await mistake(site, id);
+  const { link } = await site.staff("money.payment", { id: bill.instead ?? "" });
+  const membership = plan?.id ?? "";
+  return {
+    site,
+    asha,
+    since,
+    url: link ?? "",
+    mayWatch: () => site.has("asha", "videos"),
+    shown: async () => (await site.staff("money.membership", { id: membership })).access,
+  };
+}
+
+it.each([
+  { what: "leaves the page of the bank", pays: null, answers: true },
+  { what: "leaves the page of a bank that then says nothing", pays: null, answers: false },
+  { what: "is refused by the bank", pays: { days: 1, bounces: true }, answers: true },
+  { what: "has paid, and the money is on its way", pays: { days: 3 }, answers: true },
+])("keeps an owed month closed when the buyer $what", async ({ pays, answers }) => {
+  const { site, asha, since, url, mayWatch, shown } = await owedMonth();
+  const closed = { state: "closed", until: since, unlessPaid: false };
+  expect(await mayWatch()).toBe(false);
+  expect(await shown()).toEqual(closed);
+
+  const checkout = asha.checkoutIn(await asha.agree(url)) ?? "";
+  if (pays) await site.bank.pay(checkout, pays);
+  await site.bank.feel({ answers });
+  await asha.get(`${new URL(url).pathname}/back`);
+  await site.advance(2 * day);
+  expect(await mayWatch()).toBe(false);
+  expect(await shown()).toEqual(closed);
+});
+
+it("opens an owed month again with its payment, for the time that is left of it", async () => {
+  const { site, asha, url, mayWatch, shown } = await owedMonth();
+  await asha.payAt(url);
+  expect(await mayWatch()).toBe(true);
+  const [plan] = await asha.plans();
+  const until = Date.parse(plan?.paidUntil.$date ?? "");
+  expect(await shown()).toEqual({ state: "open", until: until + 7 * day, unlessPaid: true });
+  expect(site.failures).toEqual([]);
+});
+
+it("keeps the month before open when the money for the next one is taken back early", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const { id } = await asha.start({ ...courses, every: "month", times: 2 });
+  await pay(site, id);
+  const [plan] = await asha.plans();
+  const paidUntil = Date.parse(plan?.paidUntil.$date ?? "");
+  await site.advance(28 * day);
+  const { items } = await site.staff("money.payments", { search: "", show: "bills", cursor: null });
+  const next = items[0]?.id ?? "";
+  await pay(site, next);
+  const { instead } = await mistake(site, next);
+  const { link } = await site.staff("money.payment", { id: instead ?? "" });
+  const shown = async () => (await site.staff("money.membership", { id: plan?.id ?? "" })).access;
+  expect(await shown()).toEqual({ state: "open", until: paidUntil, unlessPaid: true });
+
+  await asha.agree(link ?? "");
+  await asha.get(`${new URL(link ?? "").pathname}/back`);
+  await site.advanceTo(paidUntil - 60_000);
+  expect(await site.has("asha", "videos")).toBe(true);
+  await site.advanceTo(paidUntil + day);
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect(await shown()).toEqual({ state: "closed", until: paidUntil, unlessPaid: false });
+});
+
+it("leaves the locker of an owed month for the week that the buyer has to pay it", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  const { id } = await guest.start({
+    title: "A locker",
+    every: "month",
+    amount: 500,
+    creates: { lockers: [{ number: 4 }] },
+    email: "asha@home.example",
+  });
+  await pay(site, id);
+  const [plan] = await guest.plans();
+  await site.advance(day);
+  await mistake(site, id);
+  const ends = site.now() + 7 * day;
+  const { access } = await site.staff("money.membership", { id: plan?.id ?? "" });
+  expect(access).toEqual({ state: "open", until: ends, unlessPaid: true });
+  await site.advanceTo(ends - 60_000);
+  expect(await listOf(site, "lockers")).toHaveLength(1);
+  await site.advanceTo(ends);
+  expect(await listOf(site, "lockers")).toEqual([]);
+});
+
 it("doesn't count a part of a price that was never paid", async () => {
   const site = await openSite();
   const buyer = browserOf(site, "asha");

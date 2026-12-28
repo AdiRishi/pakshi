@@ -107,8 +107,26 @@ export const endsUnpaid = ({
 
 type Paid = Pick<
   Subscription,
-  "startsAt" | "paidUntil" | "pausedUntil" | "renews" | "paused" | "times" | "timesPaid"
+  | "startsAt"
+  | "paidUntil"
+  | "pausedUntil"
+  | "renews"
+  | "paused"
+  | "times"
+  | "timesPaid"
+  | "owedSince"
 >;
+
+/**
+ * Staff had written down money that never came, so what it paid for is closed at once. The time before
+ * that is paid. Only the payment opens it again, whatever else becomes known before.
+ */
+const periodWhileOwed = (paidUntil: number, owedSince: number) =>
+  ({
+    until: new Date(paidUntil),
+    closesAt: new Date(Math.max(paidUntil, owedSince)),
+    closesAs: "payment_failed",
+  }) satisfies Period;
 
 /**
  * How long access lasts: what is paid, and a week more while a card that failed is tried again. While
@@ -116,6 +134,7 @@ type Paid = Pick<
  */
 export function periodOf(one: Paid): Period {
   if (isPaidUp(one)) return { until: null };
+  if (one.owedSince !== null) return periodWhileOwed(one.paidUntil, one.owedSince);
   if (one.pausedUntil !== null) return { until: new Date(one.startsAt), closesAs: "removed" };
   const until = new Date(one.paidUntil);
   const late = one.paused ? undecided : one.paidUntil + graceDays * day;
@@ -136,16 +155,19 @@ export const periodUntilReplaced = ({ paidUntil }: Pick<Subscription, "paidUntil
 });
 /** While a charge is on its way, nobody knows yet when access ends. */
 export const periodWhileCharging = (
-  { paidUntil }: Pick<Subscription, "paidUntil">,
+  { paidUntil, owedSince }: Pick<Subscription, "paidUntil" | "owedSince">,
   now: number,
-): Period => ({
-  until: new Date(paidUntil),
-  closesAt: new Date(Math.max(paidUntil, now) + 30 * day),
-  closesAs: "payment_failed",
-});
+): Period =>
+  owedSince === null
+    ? {
+        until: new Date(paidUntil),
+        closesAt: new Date(Math.max(paidUntil, now) + 30 * day),
+        closesAs: "payment_failed",
+      }
+    : periodWhileOwed(paidUntil, owedSince);
 /**
  * While nobody knows whether the next period is paid. It is counted from the paid day, so that looking
  * again never makes it longer.
  */
-export const periodWhileUnsettled = (one: Pick<Subscription, "paidUntil">) =>
+export const periodWhileUnsettled = (one: Pick<Subscription, "paidUntil" | "owedSince">) =>
   periodWhileCharging(one, one.paidUntil);

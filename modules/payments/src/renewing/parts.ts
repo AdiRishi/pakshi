@@ -60,12 +60,9 @@ export const owePart = Effect.fnUntraced(function* (payment: Payment) {
     yield* saveSubscription(one.id, { timesPaid });
     return { isLastMissing: false };
   }
-  yield* saveSubscription(one.id, { timesPaid, owedSince: now, failedAt: now, failures: 0 });
-  yield* changeAccess(one, {
-    until: new Date(one.paidUntil),
-    closesAt: new Date(now),
-    closesAs: "payment_failed",
-  });
+  const owed = { timesPaid, owedSince: now, failedAt: now, failures: 0 };
+  yield* saveSubscription(one.id, owed);
+  yield* changeAccess(one, periodOf({ ...one, ...owed }));
   return { isLastMissing: true };
 });
 

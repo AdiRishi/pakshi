@@ -1,8 +1,15 @@
+import type { Period } from "@repo/access";
 import type * as Effect from "effect/Effect";
 
 import type { Subscription } from "../books/rows.ts";
 import type { MembershipLine } from "../contract/staff.ts";
-import { endsUnpaid, periodWhileUnsettled, type renewalOf, stepOf } from "../renewing/calendar.ts";
+import {
+  endsUnpaid,
+  periodOf,
+  periodWhileUnsettled,
+  type renewalOf,
+  stepOf,
+} from "../renewing/calendar.ts";
 import { isPaidUp } from "../rules/renewals.ts";
 
 type Renewal = Effect.Success<ReturnType<typeof renewalOf>>;
@@ -49,18 +56,25 @@ export function accessOf(
   bank: { readonly isOnItsWay: boolean; readonly isKeptOpen: boolean },
   now: number,
 ): MembershipLine["access"] {
-  if (one.recordId === null && (!one.opens || one.accountId === null)) return null;
+  const opensAccount = one.opens !== null && one.accountId !== null;
+  if (one.recordId === null && !opensAccount) return null;
   const open = (until: number | null, unlessPaid = false) =>
     ({ state: "open", until, unlessPaid }) as const;
   const shut = (state: "not_yet" | "paused" | "closed", until: number) =>
     ({ state, until, unlessPaid: false }) as const;
+  /** As the account has it. */
+  const openTo = ({ closesAt }: Period) => {
+    const until = closesAt?.getTime() ?? null;
+    return until !== null && until <= now ? shut("closed", until) : open(until, true);
+  };
   if (isOver(one)) return shut("closed", one.endedAt ?? one.paidUntil);
   if (one.state === "waiting") return shut("not_yet", one.startsAt);
   if (one.pausedUntil !== null) return shut("paused", one.pausedUntil);
+  // A record that the plan made stays until the plan ends, which waits for an answer.
+  if (one.owedSince !== null && opensAccount) return openTo(periodOf(one));
   if (isPaidUp(one) || isPaused(one)) return open(null);
   if (bank.isKeptOpen && one.renews && one.replacedBy === null) {
-    const until = periodWhileUnsettled(one).closesAt?.getTime() ?? null;
-    return until !== null && until <= now ? shut("closed", until) : open(until, true);
+    return openTo(periodWhileUnsettled(one));
   }
   if (bank.isOnItsWay) return open(null);
   if (!one.renews || one.replacedBy !== null || renewal.kind === "held") return open(one.paidUntil);
