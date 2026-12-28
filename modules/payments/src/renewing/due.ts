@@ -159,7 +159,10 @@ const warn = Effect.fnUntraced(function* (one: Subscription) {
 const remind = Effect.fnUntraced(function* (one: Subscription) {
   const { payments, note } = yield* Books;
   const { payment, isNew } = yield* nextPaymentOf(one);
-  const reminders = afterReminder(one, yield* Clock.currentTimeMillis);
+  const now = yield* Clock.currentTimeMillis;
+  // The bank may still say yes to a charge from before the buyer wanted to pay another way.
+  if (payment.state === "processing") return yield* postpone(one.id, now + untilAnswered);
+  const reminders = afterReminder(one, now);
   const about = { payment: payment.id, subscription: one.id };
   yield* isNew
     ? payments.insert(payment)
