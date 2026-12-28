@@ -72,8 +72,11 @@ export function Questions({ collection: { name, fields }, saved }: QuestionsProp
     },
   });
   const { value: questions, onChange, onTakeTheirs } = form.field("questions");
-  const change = (next: Question) =>
+
+  function change(next: Question) {
+    setOpen(next.id);
     onChange(questions.map((one) => (one.id === next.id ? next : one)));
+  }
 
   function add() {
     const id = crypto.randomUUID();
