@@ -2,7 +2,7 @@ import { useAsyncOptions } from "@ui-sdk/react/async-options";
 import { Input } from "@ui-sdk/react/input";
 import { usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { Check } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
@@ -38,7 +38,27 @@ interface PickerProps extends Omit<MediaPickerProps, "isOpen" | "onOpenChange"> 
 
 function Picker({ search, room, onPick, onClose }: PickerProps) {
   const { texts } = useUi();
-  const found = useAsyncOptions(search, { immediate: true });
+  const [failedPage, setFailedPage] = useState(0);
+  const found = useAsyncOptions<Medium>(
+    async (text, options) => {
+      try {
+        return await search(text, options);
+      } catch (error) {
+        if (!options.signal.aborted) setFailedPage(options.page);
+        throw error;
+      }
+    },
+    { immediate: true },
+  );
+  const hasFailed = found.status === "error";
+  // What it found before a failed search is the answer to another question. More of it isn't.
+  const lacksAnswer = hasFailed && failedPage === 0;
+  const lacksMore = hasFailed && !lacksAnswer;
+  const end = useRef<HTMLDivElement>(null);
+  // It is larger than the button was, so it would begin just below what somebody sees.
+  useEffect(() => {
+    if (lacksMore) end.current?.scrollIntoView({ block: "nearest" });
+  }, [lacksMore]);
   // What was chosen stays chosen while somebody searches for more.
   const [chosen, setChosen] = useState<readonly Medium[]>([]);
   const ids = chosen.map(({ id }) => id);
@@ -85,8 +105,7 @@ function Picker({ search, room, onPick, onClose }: PickerProps) {
         onValueChange={(text) => found.setQuery(text)}
       />
       <div className="min-h-48 overflow-y-auto">
-        {found.status === "error" ? (
-          // What it found before is the answer to another question.
+        {lacksAnswer ? (
           <Failed error={toError(found.error)} onRetry={found.reload} />
         ) : found.items.length > 0 ? (
           list
@@ -95,9 +114,14 @@ function Picker({ search, room, onPick, onClose }: PickerProps) {
         ) : (
           <Empty title={texts.table.nothingFound} />
         )}
-        {found.status !== "error" && found.hasMore && (
-          <div className="pt-3">
-            <Button label={texts.media.more} onAction={found.loadMore} />
+        {!lacksAnswer && found.hasMore && (
+          <div ref={end} className="pt-3">
+            {lacksMore && <Failed error={toError(found.error)} />}
+            {/* One button for both, which keeps the focus. */}
+            <Button
+              label={lacksMore ? texts.tryAgain : texts.media.more}
+              onAction={found.loadMore}
+            />
           </div>
         )}
       </div>
