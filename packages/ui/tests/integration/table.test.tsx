@@ -9,13 +9,9 @@ import {
 } from "@repo/ui";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import { press, settle, show, type } from "./show.tsx";
-
-afterEach(() => {
-  vi.useRealTimers();
-});
+import { controlTimeouts, press, settle, show, type } from "./show.tsx";
 
 const rows = ["a", "b", "c", "d"].map((id) => ({ id, name: `Order ${id.toUpperCase()}` }));
 const nextRows = ["e", "f"].map((id) => ({ id, name: `Order ${id.toUpperCase()}` }));
@@ -115,19 +111,19 @@ test("Shift selects a range and a matching selection excludes rows on both pages
   const given: Selected[] = [];
   show(<Orders onSelected={(selected) => given.push(selected)} />);
 
-  await press("Select Order A");
-  await press("Select Order C", { shiftKey: true });
+  await press("Select Order A", { role: "checkbox" });
+  await press("Select Order C", { role: "checkbox", shiftKey: true });
   await press("Send");
   expect(given.at(-1)).toMatchObject({
     count: 3,
     selection: { kind: "rows", ids: ["a", "b", "c"] },
   });
 
-  await press("Select all on this page");
+  await press("Select all on this page", { role: "checkbox" });
   await press("Select all 6");
-  await press("Select Order B");
+  await press("Select Order B", { role: "checkbox" });
   await press("Next");
-  await press("Select Order F");
+  await press("Select Order F", { role: "checkbox" });
   await press("Send");
   expect(given.at(-1)).toMatchObject({
     count: 4,
@@ -151,10 +147,10 @@ test("a refresh cannot replace a matching selection with the latest rows", async
     );
   }
   show(<OrdersList />);
-  await press("Select all on this page");
+  await press("Select all on this page", { role: "checkbox" });
   await press("Select all 60");
   await press("Refresh");
-  await press("Select Order B");
+  await press("Select Order B", { role: "checkbox" });
   await press("Send");
   expect(given.at(-1)).toMatchObject({
     count: 59,
@@ -167,10 +163,10 @@ test("a refresh cannot replace a matching selection with the latest rows", async
 test("sending paid orders excludes earlier selections after switching lists", async () => {
   const sent: Selected[] = [];
   show(<Orders onSelected={(selected) => sent.push(selected)} />);
-  await press("Select Order A");
+  await press("Select Order A", { role: "checkbox" });
   await open("Paid");
   expect(screen.queryByText("Order A")).toBeNull();
-  await press("Select Order C");
+  await press("Select Order C", { role: "checkbox" });
   await press("Send");
   expect(sent.at(-1)?.selection).toEqual({ kind: "rows", ids: ["c"] });
   await open("All");
@@ -198,12 +194,12 @@ test("a saved view shows extra filters and distinguishes an empty queue from a s
   await open("Paid");
   expect(screen.queryByRole("button", { name: /^Remove the filter/u })).toBeNull();
   await press("Filter");
-  await press("Sent");
+  await press("Sent", { role: "checkbox" });
   expect(screen.getByRole("button", { name: /^Remove the filter State/u })).toBeTruthy();
 
   await open("Refused");
   expect(screen.getByText("Nobody refused a parcel")).toBeTruthy();
-  vi.useFakeTimers();
+  controlTimeouts();
   fireEvent.input(screen.getByLabelText("Search"), { target: { value: "Rohan" } });
   await act(() => vi.advanceTimersByTimeAsync(300));
   expect(screen.getByText("Nothing found")).toBeTruthy();
@@ -211,7 +207,7 @@ test("a saved view shows extra filters and distinguishes an empty queue from a s
 
 test("Show everything keeps the search clear after typing stops", async () => {
   show(<Orders />);
-  vi.useFakeTimers();
+  controlTimeouts();
   fireEvent.input(screen.getByLabelText("Search"), { target: { value: "Rohan" } });
   await act(() => vi.advanceTimersByTimeAsync(300));
   fireEvent.click(screen.getByRole("button", { name: "Show everything" }));
@@ -222,7 +218,7 @@ test("Show everything keeps the search clear after typing stops", async () => {
 
 test("switching lists before a search finishes leaves the new list unfiltered", async () => {
   show(<Orders />);
-  vi.useFakeTimers();
+  controlTimeouts();
   fireEvent.input(screen.getByLabelText("Search"), { target: { value: "Rohan" } });
   fireEvent.click(screen.getByRole("radio", { name: "Paid" }));
   await act(() => vi.advanceTimersByTimeAsync(300));
@@ -243,7 +239,7 @@ test("changing views discards the previous cursor, even on returning to that vie
 test("deleting the first active list opens the next saved list", async () => {
   show(<Orders />);
   await press("Actions for the list All");
-  await press("Delete this list");
+  await press("Delete this list", { role: "menuitem" });
   await press("Delete it");
   expect(askedFor().view.id).toBe("paid");
 });
@@ -251,12 +247,12 @@ test("deleting the first active list opens the next saved list", async () => {
 test("the empty state filter and specific states exclude each other", async () => {
   show(<Orders />);
   await press("Filter");
-  await press("Paid");
-  await press("Sent");
+  await press("Paid", { role: "checkbox" });
+  await press("Sent", { role: "checkbox" });
   expect(askedFor().view.filters).toEqual({ state: { choices: ["paid", "sent"] } });
-  await press("Nothing filled in");
+  await press("Nothing filled in", { role: "checkbox" });
   expect(askedFor().view.filters).toEqual({ state: { choices: [""] } });
-  await press("Sent");
+  await press("Sent", { role: "checkbox" });
   expect(askedFor().view.filters).toEqual({ state: { choices: ["sent"] } });
 });
 
@@ -328,7 +324,7 @@ test("the column picker and the rows use the saved order within the current role
     "State",
   ]);
   await press("Columns");
-  await press("Courier");
+  await press("Courier", { role: "checkbox" });
   expect(screen.getByLabelText("Saved columns").textContent).toBe("town,state,courier");
   expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
     "Bath",
@@ -390,11 +386,11 @@ test("returning to tiles keeps each file's reviewed revision when the selection 
     );
   }
   show(<Library />);
-  await press("Select Tea");
+  await press("Select Tea", { role: "checkbox" });
   await press("Details");
   await press("Back");
   expect(screen.getByRole("checkbox", { name: "Select Tea" }).ariaChecked).toBe("true");
-  await press("Select Cup");
+  await press("Select Cup", { role: "checkbox" });
   await press("Archive");
   expect(given.at(-1)?.revisions).toEqual(
     new Map([

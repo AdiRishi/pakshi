@@ -11,7 +11,7 @@ afterEach(() => {
 const Moment = ({ at }: { at: string }) => <p>{useFormat().moment(Date.parse(at))}</p>;
 
 function read(now: string, at: string) {
-  vi.useFakeTimers({ now: Date.parse(now) });
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(now) });
   render(
     <UiProvider
       language="en-GB"

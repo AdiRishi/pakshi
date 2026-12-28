@@ -3,6 +3,7 @@ import { readerOf } from "@repo/definition/texts";
 import { english, UiProvider } from "@repo/ui";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { onTestFinished, vi } from "vitest";
 
 export async function loadPlaceForm(country: string) {
   const form = placeForm(country, readerOf("en-GB", {}));
@@ -11,41 +12,50 @@ export async function loadPlaceForm(country: string) {
 }
 
 /** Shows something as an app would, in English and on the clock of India. */
-function App({ children }: { children: ReactNode }) {
-  return (
-    <UiProvider
-      language="en-GB"
-      timeZone="Asia/Kolkata"
-      texts={english}
-      explain={({ message }) => message}
-      loadPlaceForm={loadPlaceForm}
-    >
-      {children}
-    </UiProvider>
-  );
+export const show = (content: ReactNode, load = loadPlaceForm) =>
+  render(content, {
+    wrapper: ({ children }) => (
+      <UiProvider
+        language="en-GB"
+        timeZone="Asia/Kolkata"
+        texts={english}
+        explain={({ message }) => message}
+        loadPlaceForm={load}
+      >
+        {children}
+      </UiProvider>
+    ),
+  });
+
+export function controlTimeouts() {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(async () => {
+    // jsdom schedules animation frames with timeouts shared across tests.
+    try {
+      await vi.runOnlyPendingTimersAsync();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 }
 
-export const show = (children: ReactNode) => render(children, { wrapper: App });
+export const settle = () => act(async () => {});
 
-/** Lets promises and the short waits of the components end. */
-export const settle = (time = 0) =>
-  act(() => new Promise<void>((resolve) => setTimeout(resolve, time)));
-
-export async function press(name: string | RegExp, options?: { shiftKey: boolean }) {
-  const [element] = [
-    ...screen.queryAllByRole("button", { name }),
-    ...screen.queryAllByRole("checkbox", { name }),
-    ...screen.queryAllByRole("menuitem", { name }),
-  ];
-  if (!element) throw new Error(`Nothing to press is called ${String(name)}`);
-  fireEvent.click(element, options);
+export async function press(
+  name: string | RegExp,
+  {
+    role = "button",
+    shiftKey,
+  }: { role?: "button" | "checkbox" | "menuitem"; shiftKey?: boolean } = {},
+) {
+  fireEvent.click(screen.getByRole(role, { name }), { shiftKey });
   await settle();
 }
 
 export async function type(label: string, value: string) {
   const field = screen.getByLabelText(label);
-  fireEvent.focus(field);
+  act(() => field.focus());
   fireEvent.input(field, { target: { value } });
-  fireEvent.blur(field);
+  act(() => field.blur());
   await settle();
 }

@@ -1,5 +1,5 @@
 import { EditorPage, TextField, useEditorView } from "@repo/ui";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
 
@@ -15,18 +15,24 @@ function Story() {
   );
 }
 
-test("in a narrow window, somebody looks at the page and goes on in the field they left", async () => {
+test("switching between Write and Preview preserves the draft, focus and preview session", async () => {
   show(<Story />);
   expect(screen.queryByTitle("The page")).toBeNull();
   const field = screen.getByLabelText("Title");
   field.focus();
+  fireEvent.input(field, { target: { value: "North harbour" } });
 
   await press("Preview");
-  const page = screen.getByTitle("The page");
+  const page = screen.getByTitle<HTMLIFrameElement>("The page");
+  if (!page.contentDocument) throw new Error("Preview did not load");
+  page.contentDocument.title = "Second chapter";
   field.blur();
   await press("Write");
-  expect(document.activeElement).toBe(field);
+  expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+  expect(screen.getByLabelText<HTMLInputElement>("Title").value).toBe("North harbour");
 
   await press("Preview");
-  expect(screen.getByTitle("The page")).toBe(page);
+  expect(screen.getByTitle<HTMLIFrameElement>("The page").contentDocument?.title).toBe(
+    "Second chapter",
+  );
 });

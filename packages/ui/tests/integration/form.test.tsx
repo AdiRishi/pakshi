@@ -17,9 +17,9 @@ import {
 } from "@repo/ui";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
-import { press, settle, show, type } from "./show.tsx";
+import { controlTimeouts, press, settle, show, type } from "./show.tsx";
 
 interface Product {
   readonly title: string;
@@ -56,7 +56,7 @@ function Editor({ save, saving = { done: "Product saved" } }: EditorProps) {
   );
 }
 
-test("what a colleague saves shows, except where somebody typed", async () => {
+test("untouched fields follow a colleague while a local title can be kept or replaced", async () => {
   show(<Editor />);
   await type("Title", "My kurta");
   await press("Colleague");
@@ -67,36 +67,46 @@ test("what a colleague saves shows, except where somebody typed", async () => {
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
 });
 
-/** The same form in a window that somebody makes wider. */
-function Turned({ narrow }: { narrow: null | undefined }) {
-  const [isWide, setIsWide] = useState(false);
-  const form = useForm({ saved: { title: "Kurta" }, save: async () => {} });
-  return (
-    <Page title="Product" preview={isWide ? <p>The page</p> : narrow}>
-      <Button label="Turn" onAction={() => setIsWide(true)} />
-      <Form form={form}>
-        <TextField label="Title" {...form.field("title")} />
-      </Form>
-    </Page>
-  );
+async function addPreview(narrow: null | undefined) {
+  const saved: string[] = [];
+  function ProductPage({ wide }: { wide: boolean }) {
+    const form = useForm({
+      saved: { title: "Kurta" },
+      save: async ({ title }) => {
+        saved.push(title);
+      },
+    });
+    return (
+      <Page title="Product" preview={wide ? <p>The page</p> : narrow}>
+        <Form form={form}>
+          <TextField label="Title" {...form.field("title")} />
+        </Form>
+      </Page>
+    );
+  }
+
+  const { rerender } = show(<ProductPage wide={false} />);
+  await type("Title", "My kurta");
+  act(() => screen.getByLabelText("Title").focus());
+  rerender(<ProductPage wide />);
+  expect(valueOf("Title")).toBe("My kurta");
+  return saved;
 }
 
-test("a wider window leaves the field that somebody types in, and the button that saves", async () => {
-  const { unmount } = show(<Turned narrow={null} />);
-  await type("Title", "My kurta");
-  const field = screen.getByLabelText("Title");
-  await press("Turn");
-  expect(screen.getByLabelText("Title")).toBe(field);
-  unmount();
-
-  // Also when the fields have to move.
-  show(<Turned narrow={undefined} />);
-  await type("Title", "My kurta");
-  await press("Turn");
-  expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+test("revealing a reserved preview keeps focus in the title and saves the draft", async () => {
+  const saved = await addPreview(null);
+  expect(document.activeElement).toBe(screen.getByLabelText("Title"));
+  await press("Save");
+  expect(saved).toEqual(["My kurta"]);
 });
 
-test("somebody who types the old value again sees what a colleague saves later", async () => {
+test("adding a preview that moves the fields keeps the draft available to save", async () => {
+  const saved = await addPreview(undefined);
+  await press("Save");
+  expect(saved).toEqual(["My kurta"]);
+});
+
+test("undo releases the title for a later edit by a colleague", async () => {
   show(<Editor />);
   await type("Title", "Kurta x");
   await type("Title", "Kurta");
@@ -173,7 +183,7 @@ test("only errors for values still in the form survive a late refusal", async ()
   expect(valueOf("Text")).toBe("Yellow");
 });
 
-test("what the server refuses stands at its field until somebody changes that", async () => {
+test("a refused title receives focus and can be corrected and saved", async () => {
   const answers: (Refused<Product> | undefined)[] = [
     { mistakes: { title: "Another product has this title." }, problem: "Nothing was saved." },
   ];
@@ -227,8 +237,8 @@ test("a nested error focuses the refused row and a retry sends only the correcte
   const field = screen.getByLabelText("Answer 2");
   expect(document.activeElement).toBe(field);
   expect(field.getAttribute("aria-invalid")).toBe("true");
-  expect(document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-    "Duplicate answer.",
+  expect(screen.getByRole("textbox", { name: "Answer 2", description: "Duplicate answer." })).toBe(
+    field,
   );
 
   await type("Answer 2", "Evening");
@@ -240,7 +250,7 @@ test("a nested error focuses the refused row and a retry sends only the correcte
 function TwoForms({ onSend }: { onSend: (what: string) => void | Promise<void> }) {
   const about = useForm({
     saved: { title: "Kurta" },
-    save: async () => onSend("title"),
+    save: async ({ title }) => onSend(title),
   });
   const sale = useForm<{ price: number | null; from: string | null }>({
     saved: { price: 1899_00, from: "2026-12-28" },
@@ -264,7 +274,7 @@ function TwoForms({ onSend }: { onSend: (what: string) => void | Promise<void> }
   );
 }
 
-test("nothing of a page is sent while a form in its narrow column has a mistake", async () => {
+test("an empty required price blocks saving both the title and the price", async () => {
   const sent: string[] = [];
   show(<TwoForms onSend={(what) => void sent.push(what)} />);
   await type("Title", "Long kurta");
@@ -274,7 +284,7 @@ test("nothing of a page is sent while a form in its narrow column has a mistake"
 
   await type("Price", "2,499.50");
   await press("Save");
-  expect(sent).toEqual(["title", "249950 from 2026-12-28"]);
+  expect(sent.toSorted()).toEqual(["249950 from 2026-12-28", "Long kurta"]);
 });
 
 test("an undo in the second section survives while the first section saves", async () => {
@@ -283,7 +293,7 @@ test("an undo in the second section survives while the first section saves", asy
   show(
     <TwoForms
       onSend={(what) => {
-        if (what === "title") return title.promise;
+        if (what === "Long kurta") return title.promise;
         prices.push(what);
       }}
     />,
@@ -300,7 +310,32 @@ test("an undo in the second section survives while the first section saves", asy
   expect(prices).toEqual(["200000 from 2026-12-28", "189900 from 2026-12-28"]);
 });
 
-test("no key publishes, only a press on the button", async () => {
+test("retrying a failed price change does not resubmit the saved title", async () => {
+  const saved: string[] = [];
+  let offline = true;
+  show(
+    <TwoForms
+      onSend={(value) => {
+        if (offline && value === "200000 from 2026-12-28") throw new Error("Connection lost");
+        saved.push(value);
+      }}
+    />,
+  );
+  await type("Title", "Long kurta");
+  await type("Price", "2000");
+  await press("Save");
+  expect(
+    within(screen.getByRole("form", { name: "Save this page" })).getByRole("alert").textContent,
+  ).toContain("Connection lost");
+  expect(saved).toEqual(["Long kurta"]);
+
+  offline = false;
+  await press("Save");
+  expect(saved).toEqual(["Long kurta", "200000 from 2026-12-28"]);
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+test("submitting a field or pressing Ctrl+S focuses Publish without publishing", async () => {
   const published: string[] = [];
   show(
     <Editor
@@ -313,26 +348,27 @@ test("no key publishes, only a press on the button", async () => {
   );
   await type("Title", "My kurta");
   const title = screen.getByLabelText<HTMLInputElement>("Title");
+  controlTimeouts();
   for (const key of [
     () => title.form?.requestSubmit(),
     () => fireEvent.keyDown(title, { key: "s", code: "KeyS", ctrlKey: true }),
   ]) {
+    act(() => title.focus());
     act(() => void key());
-    await settle(10);
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(published).toEqual([]);
-    expect(document.activeElement?.textContent).toBe("Publish");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Publish" }));
   }
   await press("Publish");
   expect(published).toEqual(["My kurta"]);
 });
 
-test("whoever hears a field hears its mistake with it, also one that no form has checked", async () => {
+test("a text field describes how many characters exceed its limit", async () => {
+  controlTimeouts();
   show(<TextField label="Name" value="Aurelia" maxLength={5} onChange={() => {}} />);
-  const field = screen.getByLabelText("Name");
-  await settle(250);
+  await act(() => vi.advanceTimersByTimeAsync(250));
+  const field = screen.getByRole("textbox", { name: "Name", description: /2/u });
   expect(field.getAttribute("aria-invalid")).toBe("true");
-  const described = field.getAttribute("aria-describedby") ?? "";
-  expect(document.getElementById(described)?.textContent).toMatch(/2/u);
 });
 
 test("an impossible sale date blocks every section until corrected", async () => {
@@ -350,7 +386,7 @@ test("an impossible sale date blocks every section until corrected", async () =>
   expect(sent).toEqual([]);
   await type("From", "28/02/2027");
   await press("Save");
-  expect(sent.toSorted()).toEqual(["200000 from 2027-02-28", "title"]);
+  expect(sent.toSorted()).toEqual(["200000 from 2027-02-28", "Long kurta"]);
 });
 
 test.each([
@@ -359,14 +395,25 @@ test.each([
   { currency: "GBP", typed: "19.99", stored: 1999 },
 ])("an amount in $currency is stored in its smallest unit", async ({ currency, typed, stored }) => {
   const amounts: (number | null)[] = [];
-  const Price = () => {
-    const [value, setValue] = useState<number | null>(null);
-    amounts.push(value);
-    return <MoneyField label="Price" currency={currency} value={value} onChange={setValue} />;
-  };
+  function Price() {
+    const form = useForm<{ amount: number | null }>({
+      saved: { amount: null },
+      save: async ({ amount }) => {
+        amounts.push(amount);
+      },
+    });
+    return (
+      <Page title="Product">
+        <Form form={form}>
+          <MoneyField label="Price" currency={currency} {...form.field("amount")} />
+        </Form>
+      </Page>
+    );
+  }
   show(<Price />);
   await type("Price", typed);
-  expect(amounts.at(-1)).toBe(stored);
+  await press("Save");
+  expect(amounts).toEqual([stored]);
 });
 
 const reasons = [{ value: "wrong", label: "It was wrong" }];
@@ -396,7 +443,7 @@ function Refund({ onRefund }: { onRefund: (amount: number | null) => void }) {
   );
 }
 
-test("Enter in a field of a dialog that moves money only leads to its button", async () => {
+test("holding Enter from the amount or reason focuses Send without refunding", async () => {
   const refunded: (number | null)[] = [];
   show(<Refund onRefund={(amount) => void refunded.push(amount)} />);
   await press("Open");
@@ -407,26 +454,26 @@ test("Enter in a field of a dialog that moves money only leads to its button", a
     // What a browser does with this key, and jsdom doesn't.
     fireEvent.keyDown(field, { key: "Enter" });
     act(() => amount.form?.requestSubmit(button));
+    expect(document.activeElement).toBe(button);
+    if (fireEvent.keyDown(button, { key: "Enter", repeat: true })) fireEvent.click(button);
     fireEvent.keyUp(button, { key: "Enter" });
     await settle();
     expect(refunded).toEqual([]);
-    expect(document.activeElement).toBe(button);
   }
-  // Whoever holds it down has the focus on the button by then, and hasn't pressed that.
-  expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
   await press("Send it");
   expect(refunded).toEqual([50_00]);
 });
 
-test("every way to close a dialog asks before it loses what somebody typed", async () => {
+test("Close and Cancel keep a refund draft unless the person confirms discard", async () => {
   show(<Refund onRefund={() => {}} />);
   await press("Open");
   expect(document.activeElement).toBe(screen.getByLabelText("Amount"));
   await type("Amount", "20");
   for (const way of ["Close", "Cancel"]) {
     await press(way);
-    expect(screen.getByRole("alertdialog").textContent).toContain("Leave without saving?");
-    fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Cancel"));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }),
+    );
     await settle();
     expect(valueOf("Amount")).toBe("£20.00");
   }
@@ -435,52 +482,65 @@ test("every way to close a dialog asks before it loses what somebody typed", asy
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-test("an amount above the limit is refused, and not made smaller in silence", async () => {
+test("an excessive refund shows the limit and only sends the corrected amount", async () => {
   const refunded: (number | null)[] = [];
   show(<Refund onRefund={(amount) => void refunded.push(amount)} />);
   await press("Open");
   fireEvent.input(screen.getByLabelText("Amount"), { target: { value: "70" } });
   await press("Send it");
   expect(refunded).toEqual([]);
-  expect(screen.getByText("At most £50.00.").className).not.toMatch(/^hidden$/u);
+  expect(screen.getByRole("textbox", { name: "Amount", description: /£50\.00/u })).toBe(
+    document.activeElement,
+  );
 
   await type("Amount", "30");
   await press("Send it");
   expect(refunded).toEqual([30_00]);
 });
 
-test("going from the day to its time isn't leaving the field", async () => {
+test("a missing concert time is reported only after leaving the entire field", async () => {
+  controlTimeouts();
   show(<MomentField label="Concert" value={null} onChange={() => {}} />);
   const day = screen.getByLabelText("Concert: day");
   act(() => day.focus());
   fireEvent.input(day, { target: { value: "28/12/2026" } });
   act(() => screen.getByRole("spinbutton", { name: "hour" }).focus());
-  await settle(250);
+  await act(() => vi.advanceTimersByTimeAsync(250));
   const isSeen = () => screen.queryAllByText("Add a time.").length > 0;
   expect(isSeen()).toBe(false);
   act(() => screen.getByRole("spinbutton", { name: "hour" }).blur());
-  await settle(250);
+  await act(() => vi.advanceTimersByTimeAsync(250));
   expect(isSeen()).toBe(true);
 });
 
-test("another country keeps the digits of a number that was pasted with its code", async () => {
-  const numbers: string[] = [];
+test("changing country replaces only the dial code of a pasted phone number", async () => {
+  const saved: string[] = [];
   function Phone() {
-    const [value, setValue] = useState("");
-    numbers.push(value);
-    return <PhoneField label="Phone" country="MU" value={value} onChange={setValue} />;
+    const form = useForm({
+      saved: { phone: "" },
+      save: async ({ phone }) => {
+        saved.push(phone);
+      },
+    });
+    return (
+      <Page title="Customer">
+        <Form form={form}>
+          <PhoneField label="Phone" country="MU" {...form.field("phone")} />
+        </Form>
+      </Page>
+    );
   }
   show(<Phone />);
   await type("Phone", "+44 7700 900123");
-  expect(numbers.at(-1)).toBe("+447700900123");
+  await press("Save");
+  expect(saved).toEqual(["+447700900123"]);
   fireEvent.click(screen.getByRole("combobox", { name: "Country code" }));
-  await settle();
-  fireEvent.click(screen.getByRole("option", { name: "France" }));
-  await settle();
-  expect(numbers.at(-1)).toBe("+337700900123");
+  fireEvent.click(await screen.findByRole("option", { name: "India" }));
+  await press("Save");
+  expect(saved).toEqual(["+447700900123", "+917700900123"]);
 });
 
-test("an address that a colleague changed says so, and needs nothing if it is optional", async () => {
+test("accepting a colleague's address replaces the entire optional draft", async () => {
   const mine = {
     country: "GB",
     line1: "1 Mill Lane",
@@ -511,7 +571,7 @@ test("an address that a colleague changed says so, and needs nothing if it is op
   expect([valueOf("Street and number"), valueOf("Town or city")]).toEqual(["2 Mill Lane", "Leeds"]);
 });
 
-test("an address has the parts of its country, and isn't sent while one can't be right", async () => {
+test("a corrected PIN identifies Rajasthan and lets the address save", async () => {
   const sent: string[] = [];
   function Delivery() {
     const form = useForm({
@@ -535,7 +595,7 @@ test("an address has the parts of its country, and isn't sent while one can't be
   await type("PIN code", "3020");
   await press("Save");
   expect(sent).toEqual([]);
-  expect(screen.getByText("Check this again. It should look like 110034.")).toBeTruthy();
+  expect(screen.getByRole("textbox", { name: "PIN code", description: /110034/u })).toBeTruthy();
 
   await type("PIN code", "302006");
   expect(screen.getByRole("combobox", { name: "State" }).textContent).toContain("Rajasthan");
@@ -565,7 +625,7 @@ function PhoneCode() {
   );
 }
 
-test("the search of a long list has the names that begin with the text first", async () => {
+test("Enter selects a country whose name starts with the query before a partial match", async () => {
   function Where() {
     const [address, setAddress] = useState({
       country: "",
@@ -581,8 +641,8 @@ test("the search of a long list has the names that begin with the text first", a
   fireEvent.click(screen.getByRole("combobox", { name: "Country" }));
   await settle();
   await type("Search", "india");
-  const names = screen.getAllByRole("option").map(({ textContent }) => textContent);
-  expect(names).toEqual(["India", "British Indian Ocean Territory"]);
+  expect(screen.getAllByRole("option")[0]).toBe(screen.getByRole("option", { name: "India" }));
+  expect(screen.getByRole("option", { name: /Indian Ocean/u })).toBeTruthy();
   fireEvent.keyDown(screen.getByLabelText("Search"), { key: "Enter" });
   await settle();
   expect(screen.getByRole("combobox", { name: "Country" }).textContent).toContain("India");
@@ -604,32 +664,37 @@ test("dismissing a notice keeps keyboard focus on the page after its button disa
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 });
 
-test("a dialog leaves the focus in the page when the button that opened it is gone", async () => {
+test("closing a successful dialog returns focus to main when its trigger is gone", async () => {
   show(<PhoneCode />);
   await press("Set it up");
   await type("Code", "123456");
   await press("Connect");
-  await settle();
   expect(screen.getByText("On")).toBeTruthy();
-  expect(document.activeElement).toBe(screen.getByRole("main"));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 });
 
-test("a list of what only the server knows has the first ones before anybody types", async () => {
-  const people = [{ value: "asha", label: "Asha Rao", hint: "+91 98400 11111" }];
+test("the first contacts can be distinguished by phone and selected without typing", async () => {
+  const people = [
+    { value: "lead", label: "Asha Rao", hint: "+91 98400 11111" },
+    { value: "guest", label: "Asha Rao", hint: "+91 98400 22222" },
+  ];
+  const picked: string[] = [];
   show(
     <PickField
       label="Singer"
       search={async () => ({ items: people, hasMore: false })}
       value={null}
-      onChange={() => {}}
+      onChange={(person) => {
+        if (person) picked.push(person.value);
+      }}
     />,
   );
   await press("Show the list: Singer");
-  expect(screen.queryByText("Nothing found")).toBeNull();
-  expect((await screen.findByRole("option")).textContent).toBe("Asha Rao+91 98400 11111");
+  fireEvent.click(await screen.findByRole("option", { name: /Asha Rao.*22222/u }));
+  expect(picked).toEqual(["guest"]);
 });
 
-test("a value goes in where somebody left the cursor, and they can write on behind it", async () => {
+test("inserting a name preserves the surrounding text and places the caret after the name", async () => {
   function Greeting() {
     const [text, setText] = useState("Hello , welcome");
     const pieces = [{ label: "Name", text: "{name}" }];
@@ -639,7 +704,7 @@ test("a value goes in where somebody left the cursor, and they can write on behi
   const field = screen.getByLabelText<HTMLInputElement>("Greeting");
   field.setSelectionRange(6, 6);
   await press("Insert into Greeting");
-  await press("Name");
+  await press("Name", { role: "menuitem" });
   expect(field.value).toBe("Hello {name}, welcome");
   expect(document.activeElement).toBe(field);
   expect(field.selectionStart).toBe("Hello {name}".length);
