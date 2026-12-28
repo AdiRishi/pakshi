@@ -100,6 +100,12 @@ export function funding(order: OrderRow, total: number, payments: readonly Order
   };
 }
 
+export const fundingOf = Effect.fnUntraced(function* (id: string) {
+  const order = yield* placedOrder(id);
+  const { total } = costOf((yield* linesOf([id])).get(id) ?? []);
+  return funding(order, total, yield* ask(orderMoney, "of", { order: id }));
+});
+
 export const openBalance = Effect.fnUntraced(function* (
   order: OrderRow,
   amount: number,
