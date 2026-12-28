@@ -33,6 +33,7 @@ it("keeps the deposit and shows the revised balance after a price change during 
     ],
   });
   await send.press("Enter");
+  await expect(send).not.toBeVisible();
   await page.getByRole("button", { name: "Review again" }).click();
   await expect(page.getByText(/previous total was £21.95.*new total is £25.95/u)).toBeVisible();
   await expect(page.getByText("£20.95", { exact: true })).toBeVisible();

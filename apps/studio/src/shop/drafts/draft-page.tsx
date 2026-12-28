@@ -29,10 +29,16 @@ type Draft = Answer<"orders.draft">;
 type Review = Answer<"orders.review_draft">;
 type Quote = Draft["quote"];
 
-function Customer({ draft }: { draft: Draft }) {
+function Customer({
+  draft,
+  delivery = draft.quote.delivery,
+}: {
+  draft: Draft;
+  delivery?: Quote["delivery"];
+}) {
   const order = useWords(orderWords);
   const country = useCountryName();
-  const { name, email, phone, address, quote } = draft;
+  const { name, email, phone, address } = draft;
   const { line1, line2, city, region, postcode } = address;
   return (
     <Section title={order.buyer}>
@@ -42,7 +48,7 @@ function Customer({ draft }: { draft: Draft }) {
         {phone && <span>{phone}</span>}
       </div>
       <p className="text-muted-foreground wrap-anywhere">
-        {quote.delivery.collects
+        {delivery.collects
           ? order.collects
           : [line1, line2, city, region, postcode, country(address.country)]
               .filter(Boolean)
@@ -81,10 +87,10 @@ function Lines({ quote, saved }: { quote: Quote; saved?: Quote }) {
   return (
     <Section title={order.items}>
       <ul className="divide-border divide-y">
-        {quote.lines.map((line) => {
-          const before = saved?.lines.find((one) => one.variant === line.variant);
+        {quote.lines.map((line, position) => {
+          const before = saved?.lines[position];
           return (
-            <li key={line.variant} className="flex flex-wrap justify-between gap-3 py-2">
+            <li key={position} className="flex flex-wrap justify-between gap-3 py-2">
               <div className="min-w-0 flex-1 basis-36 wrap-anywhere">
                 <div className="font-medium">{describeThing(line)}</div>
                 {line.note && <p className="text-muted-foreground">{line.note}</p>}
@@ -283,7 +289,9 @@ function Compare({ draft }: { draft: Draft }) {
       }
       facts={draft.name}
       back={{ label: text.draft, link: <Link to="/orders/drafts/$id" params={{ id }} /> }}
-      aside={<Customer draft={draft} />}
+      aside={
+        <Customer draft={draft} delivery={review.data?.current.delivery ?? draft.quote.delivery} />
+      }
     >
       <Loaded from={review}>
         {(result) => (
@@ -337,14 +345,30 @@ function Confirmation({
         <Amounts quote={current} cash={cash} {...previous} />
         {current.total.$money[0] === 0 && <p>{text.free}</p>}
         {link && current.dueLater.$money[0] > 0 && <p>{text.why}</p>}
-        <StepForm
-          form={form}
-          submit={link ? text.send(money(current.dueNow)) : text.place}
-          needsPerson={{ kind: "send", consequence }}
-        >
-          <p className="wrap-anywhere">{consequence}</p>
-          {form.problem && <Button label={text.retry} onAction={retry} />}
-        </StepForm>
+        {form.problem ? (
+          <Notice
+            tone="bad"
+            actions={[
+              {
+                label: text.retry,
+                onAction: async () => {
+                  await retry();
+                  form.reset();
+                },
+              },
+            ]}
+          >
+            {form.problem}
+          </Notice>
+        ) : (
+          <StepForm
+            form={form}
+            submit={link ? text.send(money(current.dueNow)) : text.place}
+            needsPerson={{ kind: "send", consequence }}
+          >
+            <p className="wrap-anywhere">{consequence}</p>
+          </StepForm>
+        )}
       </Section>
     </>
   );

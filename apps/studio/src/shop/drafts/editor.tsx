@@ -1,4 +1,4 @@
-import { nameOfThing } from "@repo/definition/values";
+import { describeThing, nameOfThing } from "@repo/definition/values";
 import {
   AddressField,
   Button,
@@ -193,7 +193,7 @@ function Editor({ markets, draft }: { markets: readonly Market[]; draft?: Draft 
       }}
     >
       <Form form={form}>
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)] [&_button]:scroll-mb-36 [&_input]:scroll-mb-36">
           <div className="grid min-w-0 gap-6">
             <Fields title={order.items}>
               {markets.length > 1 && (
@@ -214,6 +214,17 @@ function Editor({ markets, draft }: { markets: readonly Market[]; draft?: Draft 
                       form.change("address", emptyAddress(chosen.countries[0] ?? ""));
                   }}
                 />
+              )}
+              {draft && form.field("items").onTakeTheirs && (
+                <Notice tone="waiting" title={text.theirs}>
+                  <ul>
+                    {draft.quote.lines.map((line, index) => (
+                      <li key={index}>
+                        {[describeThing(line), line.note].filter(Boolean).join(" · ")}
+                      </li>
+                    ))}
+                  </ul>
+                </Notice>
               )}
               <Items key={market + " " + language} form={form} />
               <TextField label={text.code} maxLength={50} {...form.field("code")} />
@@ -386,8 +397,8 @@ function Items({ form }: { form: ReturnType<typeof useForm<Values>> }) {
   return (
     <>
       <ul className="divide-border divide-y empty:hidden">
-        {items.map((line) => (
-          <li key={line.variant} className="grid gap-2 py-3">
+        {items.map((line, index) => (
+          <li key={line.variant + ":" + index} className="grid gap-2 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="min-w-0 flex-1 basis-40 font-medium wrap-anywhere">
                 {line.label}
