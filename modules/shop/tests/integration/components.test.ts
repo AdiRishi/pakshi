@@ -216,6 +216,16 @@ it("shows only complete kits lost to a hold or gained from incoming stock", asyn
   expect(await stock()).toMatchObject([
     { incoming: 4, sellable: 5 },
     { held: 1, sellable: 4 },
-    { onShelf: 1, held: 0, incoming: 1, sells: 1, sellable: 2 },
+    {
+      onShelf: 1,
+      held: 0,
+      incoming: 1,
+      sells: 1,
+      sellable: 2,
+      components: expect.arrayContaining([
+        { item: shirt, units: 1 },
+        { item: sock, units: 2 },
+      ]),
+    },
   ]);
 });

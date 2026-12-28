@@ -23,6 +23,7 @@ const StandingRow = Schema.Struct({
   isLow: Schema.BooleanFromBit,
   free: Schema.NullOr(Schema.Int),
   units: Schema.Int,
+  item: Schema.String,
   promised: Schema.Int,
   held: Schema.Int,
   incoming: Schema.Int,
@@ -53,6 +54,7 @@ function totals(parts: readonly Component[]) {
   return {
     product,
     variant,
+    components: parts.map(({ item, units }) => ({ item, units })),
     title,
     options,
     on_sale,
@@ -77,7 +79,7 @@ export const findStanding = Effect.fnUntraced(function* (where: Statement<object
     yield* readStanding(sql`SELECT v.product,v.id AS variant,v.title,v.options,v.on_sale,v.counted,
     (SELECT revision FROM shop_items WHERE id=v.id) AS revision,
     v.low_at AS lowAt,v.low_since IS NOT NULL AS isLow,
-    c.units,i.stock AS free,i.promised,${yield* advanceSales} AS advance,
+    c.item,c.units,i.stock AS free,i.promised,${yield* advanceSales} AS advance,
     ${yield* heldByOthers("stock", "i.id", null)} AS held,
     (SELECT coalesce(sum(e.units),0) FROM shop_expected e WHERE e.item=i.id AND e.received IS NULL) AS incoming,
     (SELECT coalesce(sum(e.units),0) FROM shop_expected e WHERE e.item=i.id AND e.received IS NULL AND e.sells=1) AS sells

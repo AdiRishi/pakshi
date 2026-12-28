@@ -74,6 +74,8 @@ export const words = inLanguages({
     inShop: (count: number, shown: string) => `${shown} ${count === 1 ? "product" : "products"}`,
     fromTo: (from: string, to: string) => `${from} to ${to}`,
     stock: "Stock",
+    sizesAvailable: (available: string, total: string) =>
+      `${available} of ${total} variants available`,
     left: (count: string) => `${count} left`,
     leftNotAll: (count: string, names: readonly string[]) =>
       `${count} left, ${new Intl.ListFormat("en").format(names)} sold out`,
@@ -111,6 +113,7 @@ export const words = inLanguages({
     inShop: (count, shown) => `${shown} ${count > 1 ? "articles" : "article"}`,
     fromTo: (from, to) => `De ${from} à ${to}`,
     stock: "Stock",
+    sizesAvailable: (available, total) => `${available} variantes disponibles sur ${total}`,
     left: (count) => `${count} en stock`,
     leftNotAll: (count, names) =>
       `${count} en stock, ${new Intl.ListFormat("fr").format(names)} épuisé`,

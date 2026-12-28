@@ -58,6 +58,8 @@ const Item = Schema.Struct({
   levels: Schema.Array(Level),
 });
 const Standing = Schema.Struct({
+  /** Required for one unit. Sizes can share an item, so their quantities must not be added together. */
+  components: Components,
   product: Schema.String,
   variant: Schema.String,
   /** Of the product and the variant, as visitors see them now. Empty for one that isn't on sale. */
