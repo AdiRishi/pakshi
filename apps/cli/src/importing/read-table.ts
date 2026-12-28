@@ -7,7 +7,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import type { Target } from "./convert.ts";
-import { entryIdOf } from "./entry-id.ts";
+import { entryIdOf, isPrivateName } from "./entry-id.ts";
 import type { Mistake, NamedEntry } from "./read-folder.ts";
 import { readText } from "./read-text.ts";
 
@@ -145,13 +145,16 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
 
   const previous = key.length > 1 ? new Set(target.entries.map(({ id }) => id)) : null;
   const lines = new Map<string, number>();
-  const privateKey = key.some(isAddress);
+  const emailColumns = key.filter(isAddress);
   const entries = others.flatMap(({ line, cells }: CsvRow): NamedEntry[] => {
     const place = `${file} line ${line}`;
     const cellOf = (name: string) => cells[names.indexOf(name)] ?? "";
     const parts = key.map(
       (column) =>
-        [column, isAddress(column) ? cleanAddress(cellOf(column)) : cellOf(column)] as const,
+        [
+          column,
+          emailColumns.includes(column) ? cleanAddress(cellOf(column)) : cellOf(column),
+        ] as const,
     );
     const joined = parts
       .map(([, value]) => value)
@@ -167,19 +170,26 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
       previous?.has(entryIdOf(target.key, collection, joined)) &&
       !previous.has(entryIdOf(target.key, collection, name))
     ) {
+      const lowercase = emailColumns.length
+        ? ` Lowercase the email addresses in ${emailColumns.join(" and ")} first.`
+        : "";
       mistakes.push({
         file: place,
-        text: `An earlier import used the combined value of ${key.join(" and ")}. Check the original row and add an "id" column. For that row, use the original values joined with spaces. Give other rows different IDs.`,
+        text: `An earlier ID matches ${key.join(" and ")} joined in that order. Check the original rows. Import those rows from a separate folder with an "id" column.${lowercase} To recreate each ID, join the original values in the listed order with one space between cells. Leave the other rows in the original folder without an "id" column.`,
       });
       return [];
     }
+    const privateKey = emailColumns.length > 0 || isPrivateName(joined);
     const identity = JSON.stringify(name);
     const before = lines.get(identity);
     if (before !== undefined) {
       const detail = privateKey || key.length > 1 ? "" : `: "${joined}"`;
+      const hint = key.every(cellOf)
+        ? ""
+        : ` To tell rows with an empty cell apart, add a column "${keyColumn}".`;
       mistakes.push({
         file: place,
-        text: `has the same ${key.join(" and ")} as line ${before}${detail}.`,
+        text: `has the same ${key.join(" and ")} as line ${before}${detail}.${hint}`,
       });
       return [];
     }

@@ -761,6 +761,7 @@ it("reports invalid owners, helpers and duplicate loans without creating account
     "asha@home.example,Hoe,tom",
     "a@home.example,Fork,",
     "A@home.example,Fork,",
+    ",Rake,",
   );
   const { stderr } = await folder.pakshi("import", "loans", "sheets", "--local");
   for (const mistake of [
@@ -770,6 +771,8 @@ it("reports invalid owners, helpers and duplicate loans without creating account
     "loans.csv line 6: has the same account and tool as line 5",
   ])
     expect(stderr).toContain(mistake);
+  expect(stderr).toMatch(/loans\.csv line 7.*line 3.*empty.*"id"/u);
+  expect(stderr).not.toContain("@home.example");
   expect((await staff.call("accounts.list", listing)).items).toEqual([]);
 });
 
@@ -962,9 +965,11 @@ it("summarizes twelve missing shelf references with the first three row numbers"
 }) => {
   const { folder } = await openImport(onTestFinished);
   const rows = Array.from({ length: 12 }, (_, place) => `Tin ${place},1,yes,nowhere`);
+  rows[11] = "Tin 11,1,yes,asha@home.example Shelf";
   await folder.write("many/supplies.csv", ["name,left,fresh,shelfId", ...rows].join("\n"));
   const { stderr } = await folder.pakshi("import", "supplies", "many", "--local");
-  expect(stderr).toMatch(/shelfId.*shelves.*nowhere.*12/u);
+  expect(stderr).toMatch(/shelfId.*shelves.*nowhere.*12.*saved record ID/u);
+  expect(stderr).not.toContain("@");
   expect(stderr.match(/supplies.csv line \d+/gu)).toEqual([
     "supplies.csv line 2",
     "supplies.csv line 3",
@@ -1235,4 +1240,111 @@ it("requires an explicit id before changing a row with an ambiguous earlier key"
     ...listing,
   });
   expect(repairs.items).toMatchObject([{ values: { modelId: original.id } }]);
+});
+
+it("recovers an earlier loan in key order without printing the mixed-case owner's email", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff } = await openImport(onTestFinished);
+  const loans = async () =>
+    (await staff.call("records.list", { collection: "loans", show: "all", ...listing })).items;
+  await folder.write(
+    "earlier/loans.csv",
+    "id,tool,account\nasha@home.example Drill,Drill,Asha@Home.example",
+  );
+  expect(await run("loans", "earlier")).toMatchObject({ new: ["loans.csv line 2"] });
+  const [original] = await loans();
+  if (!original) throw new Error("Missing loan");
+  await folder.write(
+    "mixed/loans.csv",
+    "tool,account\nDrill,ASHA@home.example\nSaw,tom@home.example",
+  );
+  const refused = await folder.pakshi("import", "loans", "mixed", "--local");
+  expect(refused.code).toBe(1);
+  expect(refused.stderr).toContain("loans.csv line 2");
+  expect(refused.stderr).toMatch(/account and tool.*order/u);
+  expect(refused.stderr).toMatch(/lowercase.*account/iu);
+  expect(refused.stderr).toMatch(/separate folder.*"id"/u);
+  expect(refused.stdout + refused.stderr).not.toContain("@");
+  expect(await loans()).toEqual([original]);
+
+  await folder.write(
+    "earlier/loans.csv",
+    "id,tool,account\nasha@home.example Drill,Hand drill,ASHA@home.example",
+  );
+  const corrected = await folder.pakshi("import", "loans", "earlier", "--local", "--json");
+  expect(corrected.code).toBe(0);
+  expect(corrected.stdout + corrected.stderr).not.toContain("@");
+  expect(JSON.parse(corrected.stdout)).toMatchObject({ changed: ["loans.csv line 2"], new: [] });
+  await folder.write("new/loans.csv", "tool,account\nSaw,tom@home.example");
+  await run("loans", "new");
+  expect(await run("loans", "earlier")).toMatchObject({ same: ["loans.csv line 2"], new: [] });
+  const after = await loans();
+  expect(after).toHaveLength(2);
+  expect(after.find((row) => row.id === original.id)).toMatchObject({
+    title: "Hand drill",
+    account: { email: "asha@home.example" },
+  });
+});
+
+it("reports skipped and duplicate loan IDs by row without exposing the address in the ID", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff } = await openImport(onTestFinished);
+  const row = "asha@home.example Drill,Drill,Asha@Home.example";
+  const write = (...rows: string[]) =>
+    folder.write("old/loans.csv", ["id,tool,account", ...rows].join("\n"));
+  await write(row);
+  await run("loans", "old");
+  const {
+    items: [loan],
+  } = await staff.call("records.list", { collection: "loans", show: "all", ...listing });
+  if (!loan) throw new Error("Missing loan");
+  await staff.call("records.change", {
+    collection: "loans",
+    id: loan.id,
+    version: loan.version,
+    values: { tool: "Staff drill" },
+  });
+  const skipped = await folder.pakshi("import", "loans", "old", "--local");
+  expect(skipped.code).toBe(0);
+  expect(skipped.stdout + skipped.stderr).not.toContain("@");
+  expect(skipped.stdout).toContain("loans.csv line 2");
+
+  await write(row, row);
+  const duplicate = await folder.pakshi("import", "loans", "old", "--local", "--json");
+  expect(duplicate.code).toBe(1);
+  expect(duplicate.stdout + duplicate.stderr).not.toContain("@");
+  expect(JSON.parse(duplicate.stdout)).toMatchObject({
+    error: {
+      code: "MistakesFound",
+      message: expect.stringMatching(/loans\.csv line 3.*id.*line 2/u),
+    },
+  });
+});
+
+it("explains how to reference a compound row and accepts its saved record ID", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff } = await openImport(onTestFinished);
+  await folder.write("catalog/models.csv", "brand,model,stock\nNorth Star,Lite,4");
+  await run("models", "catalog");
+  const write = (id: string) => folder.write("catalog/repairs.csv", `id,modelId\njob,${id}`);
+  await write("North Star Lite");
+  await expect(run("repairs", "catalog")).rejects.toMatchObject({
+    _tag: "MistakesFound",
+    message: expect.stringMatching(/modelId.*models.*"id".*saved record ID/u),
+  });
+  const {
+    items: [model],
+  } = await staff.call("records.list", { collection: "models", show: "all", ...listing });
+  if (!model) throw new Error("Missing model");
+  await write(model.id);
+  expect(await run("repairs", "catalog")).toMatchObject({ new: ["job"] });
+  const repairs = await staff.call("records.list", {
+    collection: "repairs",
+    show: "all",
+    ...listing,
+  });
+  expect(repairs.items).toMatchObject([{ values: { modelId: model.id } }]);
 });

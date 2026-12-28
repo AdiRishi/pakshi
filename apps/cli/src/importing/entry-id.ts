@@ -4,6 +4,9 @@ const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
 
 export type ImportName = string | readonly (readonly [column: string, value: string])[];
 
+/** An explicit ID can include an address joined to other values by an earlier import. */
+export const isPrivateName = (name: string) => name.includes("@");
+
 /**
  * The ID of what a file becomes, which is the same at every import into this site. A name can be the
  * address of a person, so nobody can test one against an ID without the `key` of the site.

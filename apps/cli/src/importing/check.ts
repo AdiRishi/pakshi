@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 
 import { ask } from "./ask.ts";
 import type { Converted, Target } from "./convert.ts";
+import { isPrivateName } from "./entry-id.ts";
 import type { ImportFile } from "./files.ts";
 import { inGroups } from "./groups.ts";
 import type { Mistake } from "./read-folder.ts";
@@ -137,6 +138,11 @@ const together = (collection: string, mistakes: readonly Mistake[]): readonly Mi
       : some,
   );
 
+const describeReference = (name: string) => (isPrivateName(name) ? "a private ID" : `"${name}"`);
+
+const referenceAdvice = (to: string) =>
+  `Import ${to} first. For a row with a multi-column key, use its explicit "id" value or its saved record ID.`;
+
 /** What rows or files name and nobody has imported yet. */
 const sayNowhere = (
   collection: string,
@@ -148,17 +154,17 @@ const sayNowhere = (
       if (!first || some.length <= mostAlone)
         return some.map(({ file, path, to, name }) => ({
           file,
-          text: `${path} names "${name}", which isn't in ${to}. Import ${to} first.`,
+          text: `${path} names ${describeReference(name)}, which isn't in ${to}. ${referenceAdvice(to)}`,
         }));
       const { path, to } = first;
-      const names = [...new Set(some.map(({ name }) => `"${name}"`))];
+      const names = [...new Set(some.map(({ name }) => describeReference(name)))];
       const others = names.length - mostNamed;
       const named =
         names.slice(0, mostNamed).join(", ") + (others > 0 ? ` and ${others} others` : "");
       return [
         {
           file: collection,
-          text: `${path} names what isn't in ${to}: ${named}. That is so ${some.length} times. ${firstOf(some)} Import ${to} first.`,
+          text: `${path} names what isn't in ${to}: ${named}. That is so ${some.length} times. ${firstOf(some)} ${referenceAdvice(to)}`,
         },
       ];
     },
