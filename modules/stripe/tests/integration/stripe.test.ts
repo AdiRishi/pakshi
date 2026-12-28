@@ -499,6 +499,56 @@ it("stops watching a draft invoice when Stripe cancels the plan before collectio
   });
 });
 
+it("releases a stopped plan after staff void its unpaid mixed invoice", async () => {
+  const { stripe, connection, schedules, reference, current, first, starts } = await firstCycle();
+  const book = {
+    parent: { type: "invoice_item_details" },
+    period: { start: starts - 3600, end: starts - 3600 },
+  };
+  const mixed = { ...first, lines: { has_more: false, data: [book, ...first.lines.data] } };
+  stripe.invoices.push(mixed);
+  await connection.run(schedules.stop(reference));
+  expect(mixed.status).toBe("open");
+  expect(await connection.fail(schedules.read(current))).toMatchObject({ _tag: "ProviderUnclear" });
+
+  mixed.status = "void";
+  expect(await connection.run(schedules.read(current))).toEqual({
+    reference,
+    state: "stopped",
+    payment: null,
+  });
+});
+
+it("keeps a void mixed invoice unresolved while a debit is in flight or partially paid", async () => {
+  const { stripe, connection, schedules, reference, current, first } = await firstCycle();
+  first.status = "void";
+  first.lines.has_more = true;
+  stripe.invoices.push(first);
+  await connection.run(schedules.stop(reference));
+  stripe.invoicePayments.push({
+    id: "inpay_pending",
+    invoice: first.id,
+    status: "open",
+    amount_paid: null,
+    currency: "gbp",
+    payment: { payment_intent: "pi_pending" },
+    status_transitions: { paid_at: null },
+  });
+  stripe.intents.push({
+    ...stripe.intents[0]!,
+    id: "pi_pending",
+    status: "processing",
+    amount_received: 0,
+  });
+  expect(await connection.run(schedules.read(current))).toMatchObject({
+    state: "stopped",
+    payment: { state: "processing" },
+  });
+  stripe.invoicePayments.length = 0;
+  first.amount_paid = 400;
+  expect(await connection.fail(schedules.read(current))).toMatchObject({ _tag: "ProviderUnclear" });
+});
+
 it.each(["open", "uncollectible"])(
   "closes only %s unpaid cycles on the cancelled Stripe plan",
   async (status) => {

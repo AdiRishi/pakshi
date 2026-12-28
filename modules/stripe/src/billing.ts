@@ -69,18 +69,19 @@ const supports = ({ amount, method }: RenewalMethod) =>
   amount.minorUnits >= least(amount.currency) &&
   /^cus_\w+\/pm_\w+$/u.test(method.reference);
 
+function isRenewalLine(line: typeof Line.Type, subscription: string) {
+  const details = line.parent?.subscription_item_details;
+  return details?.subscription === subscription && !details.proration;
+}
+
 function cycleLine(invoice: typeof Invoice.Type, subscription: string) {
-  const [line] = invoice.lines.data;
-  const details = line?.parent?.subscription_item_details;
   if (
     invoice.billing_reason !== "subscription_cycle" ||
     invoice.lines.has_more ||
-    invoice.lines.data.length !== 1 ||
-    details?.subscription !== subscription ||
-    details.proration
+    invoice.lines.data.length !== 1
   )
     return null;
-  return line;
+  return invoice.lines.data.find((line) => isRenewalLine(line, subscription));
 }
 
 /** A trial invoice, a proration or the most recent invoice can all be for another period. */
@@ -101,9 +102,15 @@ const paymentFor = Effect.fnUntraced(function* (
   );
   if (Option.isNone(found)) return null;
   const invoice = found.value;
-  const line = cycleLine(invoice, subscription);
+  const stopped = ended(sub);
+  const line =
+    stopped && invoice.status === "void"
+      ? invoice.lines.data.find(
+          (item) => item.period.start === start && isRenewalLine(item, subscription),
+        )
+      : cycleLine(invoice, subscription);
   if (!line) return yield* unclear("Stripe returned an unexpected renewal invoice.");
-  return yield* collection(api, invoice, line, ended(sub));
+  return yield* collection(api, invoice, line, stopped);
 });
 
 // Stripe still accepts manual payment on invoices written off as bad debt.
