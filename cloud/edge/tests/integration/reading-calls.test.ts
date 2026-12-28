@@ -90,6 +90,8 @@ const inputs = (booking: string, account: string) => ({
   "pricing.lists": { market: "default" },
   "pricing.markets": {},
   "pricing.prices": { market: "default", products: ["1"] },
+  "pricing.promotions": { market: "default", search: "", cursor: null },
+  "pricing.quote": { order: "order" },
   "search.find": { words: "hill", in: null, limit: 5, languages: null },
   "search.like": { entry: { routes: "1" }, in: null, limit: 5, language: null },
   "shop.cart.get": { language: null },
