@@ -6,6 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { orderUrl } from "../order-page/url.ts";
+import { cashSettlement, onlineSettlement } from "../rules/settlement.ts";
 import { missingOf } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -33,10 +34,6 @@ export const describe = Effect.fnUntraced(function* (id: string) {
   } satisfies Described;
 });
 
-/** Money of the buyer that is still there. An order for nothing has a payment of nothing. */
-export const isThere = ({ state, amount, refunded, isCancelled, isMistaken }: OrderPayment) =>
-  state === "paid" && !isCancelled && !isMistaken && (amount === 0 || refunded < amount);
-
 const cancelledAlready = new Refusal({
   code: "not_found",
   message: "This order is cancelled.",
@@ -47,56 +44,44 @@ const cancelledAlready = new Refusal({
  * The order follows its money, inside the transaction that changes it. It is placed once money is there
  * or on its way, also if that comes late, and paid once the money covers all of it.
  */
-export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"changed">) {
+export const followMoney = Effect.fn("orders.followMoney")(function* ({
+  order: id,
+}: Told<"changed">) {
   const { sql } = yield* Database;
   const found = yield* describe(id);
   if (!found) return;
   const payments = yield* ask(orderMoney, "of", { order: id });
   if (found.order.pay_by === "cash" && found.order.status !== "draft")
     return yield* followCash(found, payments);
-  const there = payments.filter(isThere);
-  const onItsWay = payments.find(({ state }) => state === "processing");
-  const open = payments.find(({ state }) => state === "open");
+  const bill = onlineSettlement(payments, costOf(found.lines).total);
   if (found.order.status === "cancelled") {
-    if (open || there.length) return yield* cancelledAlready;
+    if (bill.conflictsWithCancellation) return yield* cancelledAlready;
     return;
   }
-
-  const arrived = there.reduce((sum, { amount, refunded }) => sum + amount - refunded, 0);
-  const last = there.at(-1);
-  const isCovered = last !== undefined && arrived >= costOf(found.lines).total;
-  const current = isCovered ? last : (onItsWay ?? open ?? last);
-  if (current) yield* sql`UPDATE shop_orders SET payment_id = ${current.id} WHERE id = ${id}`;
-
+  if (bill.current)
+    yield* sql`UPDATE shop_orders SET payment_id = ${bill.current.id} WHERE id = ${id}`;
   if (found.order.status === "draft") {
-    if (!last && !onItsWay) {
-      yield* carryOut(
-        open?.until == null ? yield* endHolds(id) : yield* holdLonger(found.order, open.until),
-      );
-      return;
+    if (!bill.place) {
+      const statements =
+        bill.holdUntil === null
+          ? yield* endHolds(id)
+          : yield* holdLonger(found.order, bill.holdUntil);
+      return yield* carryOut(statements);
     }
     yield* placeOrder(found);
   }
-  const now = (yield* describe(id)) ?? found;
-  const { order } = now;
-  const waits = order.paid_at === null;
-  if (isCovered) {
-    if (waits) yield* payOrder(now, last.paidAt ?? (yield* Clock.currentTimeMillis));
-    return;
+  const current = (yield* describe(id)) ?? found;
+  const step = bill.next(current.order);
+  switch (step.kind) {
+    case "pay":
+      return yield* payOrder(current, step.at ?? (yield* Clock.currentTimeMillis));
+    case "wait":
+      return yield* awaitMoney(current.order, step.until);
+    case "cancel":
+      return yield* cancelOrder(current, step.wasPaid);
+    case "unchanged":
+      return;
   }
-  const isHere = ["unsent", "packed", "part_sent"].includes(order.fulfilment_state);
-  const isNeverPaid = payments.every(({ state, isMistaken }) => state === "closed" || isMistaken);
-  const wasPaid = !waits || payments.some(({ isMistaken }) => isMistaken);
-  if (onItsWay) {
-    if (waits && order.pay_until !== null) yield* awaitMoney(order, null);
-  } else if (open) {
-    // The money never came. An order that nobody has sent waits for it again.
-    if (waits ? order.pay_until !== open.until : isHere) yield* awaitMoney(order, open.until);
-  } else if (
-    !last &&
-    (waits || (isHere && isNeverPaid) || payments.some(({ isCancelled }) => isCancelled))
-  )
-    yield* cancelOrder(now, wasPaid);
 });
 
 const saidAtParcel = new Refusal({
@@ -118,21 +103,16 @@ const followCash = Effect.fnUntraced(function* (
   const wrong = payments.filter(({ isMistaken }) => isMistaken).map(({ id }) => id);
   if (found.parcels.some(({ cash_payment: id }) => id !== null && wrong.includes(id)))
     return yield* saidAtParcel;
-  const there = payments.filter(isThere);
-  const last = there.at(-1);
-  yield* sql`UPDATE shop_orders SET payment_id = ${last?.id ?? null} WHERE id = ${order.id}`;
+  const { latest, covered } = cashSettlement(payments, lines, order.cash_unit);
+  yield* sql`UPDATE shop_orders SET payment_id = ${latest?.id ?? null} WHERE id = ${order.id}`;
   // A courier can still bring money after staff cancelled the order.
   if (order.status !== "placed") return;
   if (payments.some(({ isCancelled }) => isCancelled)) {
     yield* cancelOrder(found, true);
     return;
   }
-  const arrived = there.reduce((sum, { amount, refunded }) => sum + amount - refunded, 0);
-  const costs = lines.reduce((sum, line) => sum + line.unbilled_value + line.sent_value, 0);
-  // What isn't a whole unit of cash is left when a part of the order was cancelled.
-  const isPaid = last !== undefined && arrived + order.cash_unit > costs;
-  if (isPaid === (order.paid_at !== null)) return;
-  if (isPaid) yield* payOrder(found, last.paidAt ?? (yield* Clock.currentTimeMillis));
+  if (Boolean(covered) === (order.paid_at !== null)) return;
+  if (covered) yield* payOrder(found, covered.paidAt ?? (yield* Clock.currentTimeMillis));
   else yield* sql`UPDATE shop_orders SET paid_at = NULL WHERE id = ${order.id}`;
 });
 

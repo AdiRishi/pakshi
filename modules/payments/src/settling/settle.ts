@@ -16,7 +16,7 @@ import {
   ProviderUnclear,
   type Standing,
 } from "../provider/index.ts";
-import { Providers, readTakenBack } from "../providers.ts";
+import { Providers, readTakenBack, traceProvider } from "../providers.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { periodWhileCharging, renewalOf } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
@@ -86,19 +86,15 @@ type Heard =
   | (Extract<Answer, { state: "paid" }> & { readonly billing: Billing })
   /** Nobody has paid yet, and the page is still there. */
   | { readonly state: "open" }
-  /** Nobody knows, so nothing changes, and staff hear of it if there is something to say. */
-  | { readonly state: "unknown"; readonly alert: Alert | null }
+  | {
+      readonly state: "unknown";
+      readonly reason: ProviderUnclear | Extract<Alert, { _tag: "other_account" }>;
+    }
   /** Money that isn't what was asked for. */
   | { readonly state: "wrong"; readonly has: Amount; readonly provider: string };
 
-/** A provider that doesn't answer may do so soon, so staff hear of it only if that goes on. */
-const unclear = (
-  attempt: Attempt,
-  { message: said, keyRefused }: Pick<ProviderUnclear, "message" | "keyRefused">,
-): Heard => ({
-  state: "unknown",
-  alert: keyRefused || attempt.looks + 1 >= patience ? { _tag: "payment_unclear", said } : null,
-});
+const unclear = (reason: ProviderUnclear): Heard => ({ state: "unknown", reason });
+
 const nobodyPaid = {
   state: "failed",
   reason: { because: "nobody_paid", said: null },
@@ -106,12 +102,13 @@ const nobodyPaid = {
 
 /** The provider that has an attempt, or what is wrong with asking it. */
 const providerOf = Effect.fnUntraced(function* (attempt: Attempt) {
-  const provider = yield* (yield* Providers).get(attempt.provider).pipe(Effect.result);
-  if (provider._tag === "Failure") return { heard: unclear(attempt, provider.failure) };
+  const { get } = yield* Providers;
+  const provider = yield* Effect.result(get(attempt.provider));
+  if (provider._tag === "Failure") return { heard: unclear(provider.failure) };
   const { account } = provider.success;
   if (account === attempt.account) return { provider: provider.success };
   const alert = { _tag: "other_account", account: attempt.account, current: account } as const;
-  return { heard: { state: "unknown", alert } as const satisfies Heard };
+  return { heard: { state: "unknown", reason: alert } as const satisfies Heard };
 });
 
 /** Asks how an attempt stands. This changes nothing here. */
@@ -121,7 +118,7 @@ const ask = Effect.fnUntraced(function* (attempt: Attempt) {
   const { provider } = found;
   const standing = yield* look(provider, attempt).pipe(Effect.result);
   if (standing._tag === "Failure") {
-    if (standing.failure._tag === "ProviderUnclear") return unclear(attempt, standing.failure);
+    if (standing.failure._tag === "ProviderUnclear") return unclear(standing.failure);
     return {
       state: "failed",
       reason: { because: "refused", said: standing.failure.message },
@@ -129,7 +126,8 @@ const ask = Effect.fnUntraced(function* (attempt: Attempt) {
   }
   if (standing.success !== null && standing.success.state !== "open")
     return yield* check(provider, attempt, standing.success);
-  const payment = yield* (yield* Books).payments.one(attempt.paymentId);
+  const { payments } = yield* Books;
+  const payment = yield* payments.one(attempt.paymentId);
   const isOver = (attempt.expiresAt ?? Infinity) <= (yield* Clock.currentTimeMillis);
   if (payment?.state === "closed" || isOver) return yield* askToClose(provider, attempt);
   return { state: "open" } as const satisfies Heard;
@@ -138,12 +136,14 @@ const ask = Effect.fnUntraced(function* (attempt: Attempt) {
 /** Stops the page of a checkout. The buyer can be faster, and then that counts. */
 const askToClose = Effect.fnUntraced(function* (provider: PaymentProvider, attempt: Attempt) {
   const standing = yield* provider.close(checkoutOf(attempt)).pipe(Effect.result);
-  if (standing._tag === "Failure") return unclear(attempt, standing.failure);
+  if (standing._tag === "Failure") return unclear(standing.failure);
   if (standing.success.state === "open")
-    return unclear(attempt, {
-      message: `${provider.name} didn't close its page.`,
-      keyRefused: false,
-    });
+    return unclear(
+      new ProviderUnclear({
+        message: `${provider.name} didn't close its page.`,
+        keyRefused: false,
+      }),
+    );
   return yield* check(provider, attempt, standing.success);
 });
 
@@ -161,7 +161,7 @@ const check = Effect.fnUntraced(function* (
   if (has.minorUnits === attempt.amount && has.currency === attempt.currency)
     return { ...answer, billing: provider };
   const taken = yield* readTakenBack(provider, reference, has.currency).pipe(Effect.result);
-  if (taken._tag === "Failure") return unclear(attempt, taken.failure);
+  if (taken._tag === "Failure") return unclear(taken.failure);
   return goneIn(taken.success) >= has.minorUnits
     ? nobodyPaid
     : ({ state: "wrong", has, provider: provider.name } as const satisfies Heard);
@@ -175,14 +175,17 @@ export type Outcome = "paid" | "processing" | "open" | "failed" | "unknown";
  * the clock all lead here, and it can run as often as it likes. `scheduled` is the clock, which then
  * looks again later.
  */
-export const settle = Effect.fnUntraced(function* (
+export const settle = Effect.fn("payments.settleAttempt")(function* (
   id: string,
   { scheduled = false }: { readonly scheduled?: boolean } = {},
 ) {
+  const { attempts } = yield* Books;
   for (;;) {
-    const attempt = yield* (yield* Books).attempts.one(id);
+    const attempt = yield* attempts.one(id);
     if (!attempt || !isWatched(attempt)) return attempt?.state === "paid" ? "paid" : "failed";
-    const outcome = yield* writeDown(attempt, yield* ask(attempt), scheduled);
+    yield* traceProvider(attempt.provider, attempt.account);
+    const heard = yield* ask(attempt);
+    const outcome = yield* writeDown(attempt, heard, scheduled);
     if (outcome) return outcome;
   }
 });
@@ -242,7 +245,13 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
     const silentSince = attempt.silentSince ?? (yield* Clock.currentTimeMillis);
     yield* lookLater(attempt, { silentSince });
     yield* matchAccess(attempt.paymentId);
-    if (heard.alert) yield* alertStaff(unclearAlert(attempt), about, heard.alert);
+    const { reason } = heard;
+    if (reason._tag === "other_account") yield* alertStaff(unclearAlert(attempt), about, reason);
+    else if (reason.keyRefused || attempt.looks + 1 >= patience)
+      yield* alertStaff(unclearAlert(attempt), about, {
+        _tag: "payment_unclear",
+        said: reason.message,
+      });
     return "unknown";
   }
   yield* solved(unclearAlert(attempt));

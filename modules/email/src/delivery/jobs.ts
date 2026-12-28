@@ -5,7 +5,16 @@ import {
   SaidSchema,
 } from "@repo/definition/schema";
 import { job } from "@repo/module/contract";
-import { Bucket, Call, CantRunAgain, Database, Refusal, rowsOf, log } from "@repo/module/runtime";
+import {
+  Bucket,
+  Call,
+  CantRunAgain,
+  Database,
+  Refusal,
+  RetryJob,
+  rowsOf,
+  log,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -153,6 +162,7 @@ export const deliver = Effect.fn("email.deliver")(
     if (!attempt) return;
     const sending = { id, purpose, from, to, replyTo, unsubscribe, ...composed, attachments };
     const reference = yield* delivery.deliver(sending).pipe(
+      Effect.withSpan("email.send"),
       Effect.timeoutOrElse({
         duration: until === null ? providerTimeout : "5 seconds",
         orElse: () =>
@@ -165,7 +175,7 @@ export const deliver = Effect.fn("email.deliver")(
         DeliveryUncertain: () => hold,
         DeliveryRefused: ({ message, says }) =>
           Effect.fail(new Refusal({ code: "invalid", message, says })),
-        DeliveryFailed: Effect.die,
+        DeliveryFailed: ({ message, says, againAt }) => new RetryJob({ message, says, againAt }),
       }),
     );
     const state = provider === "pretend" ? "captured" : "accepted";

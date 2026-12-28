@@ -1,7 +1,12 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { AddedModules, adopt, attentionModule } from "@repo/kernel";
 import type { attention } from "@repo/kernel/contract";
-import { connect, type GivenServices } from "@repo/module/added";
+import {
+  connect,
+  defineModule as defineAddedModule,
+  type GivenServices,
+  type Module,
+} from "@repo/module/added";
 import { contract, hook, job, operation, type OperationsOf } from "@repo/module/contract";
 import {
   answerTo,
@@ -11,7 +16,6 @@ import {
   defineModule,
   doing,
   Jobs,
-  type Module,
   Refusal,
   rowsOf,
   tell,
@@ -120,7 +124,7 @@ const countWishes = Effect.gen(function* () {
   return (yield* readBooks(sql`SELECT book FROM acme_wishes_books`)).length;
 });
 let atHook = Effect.void;
-const wishesModule: Module<GivenServices> = defineModule(wishes, {
+const wishesModule = defineAddedModule(wishes, {
   migrations: [
     [
       "CREATE TABLE acme_wishes_books (book TEXT PRIMARY KEY) STRICT",

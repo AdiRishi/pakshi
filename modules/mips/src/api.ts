@@ -37,7 +37,7 @@ const readFailure = Schema.decodeUnknownOption(
   ),
 );
 
-/** What mIPS says about a no, or `null` if it said yes. */
+/** Only an explicit refusal from mIPS establishes that the operation failed. */
 function refusalIn(text: string) {
   const failure = Option.getOrNull(readFailure(text));
   if (!failure) return null;
@@ -75,7 +75,12 @@ export function mipsApi(settings: MipsSettings) {
       ),
       refusalIn,
     );
-    const refusal = ok ? refusalIn(text) : "no";
+    const refusal = refusalIn(text);
+    if (!ok && refusal === null)
+      return yield* new ProviderUnclear({
+        message: "mIPS did not give a readable answer.",
+        keyRefused: false,
+      });
     if (refusal === null) return yield* understand("mIPS", schema, text);
     const details = hideSecrets(refusal);
     const missingOrder = orderNotFound.test(details);

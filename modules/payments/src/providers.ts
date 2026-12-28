@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 import { moneyText } from "./money-text.ts";
+import { hashedAccount } from "./provider-tools/account.ts";
 import type { ProviderSettings } from "./provider-tools/settings.ts";
 import {
   type Amount,
@@ -53,6 +54,9 @@ export class Providers extends Context.Service<
     readonly get: (name: string) => Effect.Effect<PaymentProvider, ProviderUnclear, Call>;
   }
 >()("@repo/payments/Providers") {}
+
+export const traceProvider = (provider: string, account: string) =>
+  Effect.annotateCurrentSpan({ provider, account: hashedAccount(account) });
 
 /** The same, for work that needs a provider many times. Reading its keys costs a query. */
 export const eachProviderOnce = Effect.map(Providers, (all) => {

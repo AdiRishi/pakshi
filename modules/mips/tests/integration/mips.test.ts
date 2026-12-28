@@ -1,4 +1,6 @@
 import { checkoutOf, Connection, providerCases } from "@repo/payments/provider-cases";
+import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
@@ -35,6 +37,27 @@ const start = () => {
   const { run, fail } = new Connection(mips);
   return { mips, run, fail };
 };
+
+it.each([
+  [408, JSON.stringify({ operation_status: "fail", operation_details: "Timeout" })],
+  [400, "Bad request"],
+] as const)(
+  "keeps a payment notice for another check after an inconclusive HTTP %i",
+  async (status, body) => {
+    const mips = new PretendMips();
+    const connection = new Connection(mips);
+    const checkout = checkoutOf("MUR");
+    await connection.run(provider.open(checkout));
+    mips.pay(checkout.id);
+    const notice = await mips.notice(checkout.id);
+    const unavailable = provider.readNotice(notice).pipe(
+      Effect.provideService(FetchHttpClient.Fetch, async () => new Response(body, { status })),
+      Effect.flip,
+    );
+    expect(await Effect.runPromise(unavailable)).toMatchObject({ _tag: "ProviderUnclear" });
+    expect(await connection.run(provider.readNotice(notice))).toMatchObject({ id: checkout.id });
+  },
+);
 
 it("shows mIPS's own page in a frame, and no other", async () => {
   const { mips, run, fail } = start();

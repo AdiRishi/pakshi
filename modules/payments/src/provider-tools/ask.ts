@@ -36,6 +36,7 @@ export const ask = Effect.fn("Provider.ask")(
         ),
       ),
     );
+    if (status === 408) return yield* unclear("timed out (408).");
     if (status === 401) return yield* unclear("did not accept the key.", true);
     if (status === 403)
       return yield* unclear(

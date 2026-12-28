@@ -309,14 +309,15 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
  * Asks the provider for its page, for the buyer of an order who has agreed to the amount on the page of
  * the shop. It gives the address where they go on, or `trouble` for that page if nobody can pay now.
  */
-export const payAtOnce = Effect.fnUntraced(function* ({
+export const payAtOnce = Effect.fn("payments.payAtOnce")(function* ({
   id,
   amount,
 }: {
   readonly id: string;
   readonly amount: number;
 }) {
-  const payment = yield* (yield* Books).payments.one(id);
+  const { payments } = yield* Books;
+  const payment = yield* payments.one(id);
   if (!payment) return yield* Effect.die(new Error(`There is no payment ${id}.`));
   const { language } = payment;
   const { said } = forVisitors;

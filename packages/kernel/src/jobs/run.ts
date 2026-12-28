@@ -6,6 +6,7 @@ import {
   Jobs,
   log,
   type Refusal,
+  type RetryJob,
   rowsOf,
   staffRefusal,
   transaction,
@@ -187,7 +188,7 @@ const longest = "10 minutes";
 /** True when staff need to act on a new failure. */
 export const runTaken = Effect.fn("runTaken")(function* <Services>(
   job: Taken,
-  run: (name: string, payload: Json) => Effect.Effect<unknown, Refusal, Services | Call>,
+  run: (name: string, payload: Json) => Effect.Effect<unknown, Refusal | RetryJob, Services | Call>,
 ) {
   const { sql } = yield* Database;
   const { id, name, payload, secret, attempts, failures, release, saved_at: savedAt } = job;

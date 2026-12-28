@@ -16,7 +16,8 @@ import type { Finds } from "./finding/finder.ts";
 import type { Schedule } from "./jobs/schedule.ts";
 import type { Choose } from "./lists/choosing.ts";
 import type { HookAnswer } from "./operations/hook.ts";
-import type { Runnable, RunnableOperation } from "./operations/run.ts";
+import type { RetryJob, Work } from "./operations/job.ts";
+import type { RunnableOperation } from "./operations/run.ts";
 import type { Refusal } from "./refusal.ts";
 
 /** Addresses of the site that a module answers, as `pageRoutes` or `HttpRouter` make them. */
@@ -34,7 +35,7 @@ export interface Module<Services = never> extends MigrationsOf {
   /** What `defineModule` makes of its contract and the handlers. */
   readonly operations?: readonly RunnableOperation<Services>[];
   /** Its work for later, made with `doing`. */
-  readonly work?: readonly (Runnable<Services> & { readonly payloadVersion: string })[];
+  readonly work?: readonly Work<Services, RetryJob>[];
   /** What it does when another module tells of something, made with `answerTo`. */
   readonly answers?: readonly HookAnswer<Services>[];
   /** What visitors open on the site's own address, under `/pakshi/`. */
@@ -84,7 +85,9 @@ export interface Module<Services = never> extends MigrationsOf {
    * It runs as a job each time a release goes live, so staff see it when it fails, and it is tried
    * again. It can run more than once for a release.
    */
-  readonly whenLive?: (site: SiteDefinition) => Effect.Effect<void, Refusal, Services | Call>;
+  readonly whenLive?: (
+    site: SiteDefinition,
+  ) => Effect.Effect<void, Refusal | RetryJob, Services | Call>;
   /** What it does by the clock, for this site. */
   readonly schedules?: (site: SiteDefinition) => readonly Schedule[];
   /** What staff can look for in it, such as its people. */

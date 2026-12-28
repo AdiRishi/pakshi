@@ -2,6 +2,7 @@ import type * as Effect from "effect/Effect";
 
 import type { Module, Pages } from "../module.ts";
 import { defineModule, type Handlers } from "../operations/define-module.ts";
+import type { Work } from "../operations/job.ts";
 import type { AnyOperations, Contract } from "../operations/operation.ts";
 import type { Call, GivenServices } from "./services.ts";
 
@@ -10,7 +11,6 @@ export interface InstallableModule<Services extends GivenServices | Call = never
   | "id"
   | "migrations"
   | "operations"
-  | "work"
   | "answers"
   | "schedules"
   | "waits"
@@ -18,6 +18,7 @@ export interface InstallableModule<Services extends GivenServices | Call = never
   | "explainJob"
   | "backup"
 > {
+  readonly work?: readonly Work<Services | Call>[];
   readonly pages?: Pages<Services, Call>;
 }
 
@@ -57,5 +58,5 @@ export function defineAddedModule(
   contract: Contract<string, AnyOperations>,
   parts: Parts & { readonly handlers: Handlers<AnyOperations, GivenServices | Call> },
 ): Defined<GivenServices | Call> {
-  return defineModule(contract, parts);
+  return { ...defineModule(contract, parts), work: parts.jobs ?? [] };
 }

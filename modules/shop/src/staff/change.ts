@@ -12,11 +12,12 @@ import type { orders } from "../contract/orders.ts";
 import { listDeliveries, listZones } from "../delivery/rows.ts";
 import { refuseWhileOut } from "../orders/cash.ts";
 import { parcelsOf } from "../orders/parcels.ts";
-import { describe, isThere } from "../orders/paying.ts";
+import { describe } from "../orders/paying.ts";
 import { type OrderRow, writeAddress } from "../orders/rows.ts";
 import { cancelOrder as endOrder, personOf } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
+import { receiptsOf } from "../rules/settlement.ts";
 import { reaches } from "../rules/zones.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
@@ -108,9 +109,7 @@ export const replaceLink = Effect.fn("orders.newLink")(function* ({
   ]);
 });
 
-const cashToRefund = Effect.fnUntraced(function* (id: string) {
-  return (yield* ask(orderMoney, "of", { order: id })).filter(isThere);
-});
+const cashToRefund = (id: string) => Effect.map(ask(orderMoney, "of", { order: id }), receiptsOf);
 
 export const prepareCancel = Effect.fn("orders.prepareCancel")(function* ({
   id,
@@ -123,26 +122,29 @@ export const prepareCancel = Effect.fn("orders.prepareCancel")(function* ({
     });
     return { left, byHandAt, wasByHand };
   }
-  const cash = order.pay_by === "cash" ? yield* cashToRefund(id) : [];
-  const left = cash.reduce((sum, one) => sum + one.amount - one.refunded, 0);
-  return { left: wireMoney(left, order.currency), byHandAt: null, wasByHand: cash.length > 0 };
+  const cash = order.pay_by === "cash" ? yield* cashToRefund(id) : null;
+  return {
+    left: wireMoney(cash?.net ?? 0, order.currency),
+    byHandAt: null,
+    wasByHand: !!cash?.latest,
+  };
 });
 
 /** What the couriers have brought goes back by hand. Without any, the order just ends. */
 const cancelCashOrder = Effect.fnUntraced(function* ({ id }: OrderRow) {
   const { staff } = yield* Call;
   yield* refuseWhileOut((yield* parcelsOf([id])).get(id) ?? []);
-  const there = yield* cashToRefund(id);
-  for (const [index, { id: payment }] of there.entries())
+  const { receipts } = yield* cashToRefund(id);
+  for (const [index, { id: payment }] of receipts.entries())
     yield* startRefund({
       target: { payment },
       amount: null,
       // The last one ends the order, and by then nothing of the others is left.
-      keep: index < there.length - 1,
+      keep: index < receipts.length - 1,
       once: null,
       cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
     });
-  if (there.length) return;
+  if (receipts.length) return;
   yield* transaction(
     Effect.gen(function* () {
       const found = yield* describe(id);

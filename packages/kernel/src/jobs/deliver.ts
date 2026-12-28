@@ -11,6 +11,7 @@ import {
   log,
   note,
   Refusal,
+  type RetryJob,
   rowsOf,
   transaction,
 } from "@repo/module/runtime";
@@ -42,9 +43,6 @@ export interface Delivery {
 
 /** An error can know what to tell staff, also one that may pass. */
 const saysWhy = Schema.is(Schema.Struct({ says: SaidSchema }));
-
-/** One that knows from when it can work, such as an email above the limit of a day. */
-const comesBack = Schema.is(Schema.Struct({ againAt: Schema.Finite }));
 
 const deadBecause = {
   cut_off: { error: "It didn't end in time.", says: forStaff.said("job.cutOff") },
@@ -128,7 +126,10 @@ const complete = Effect.fnUntraced(function* (
 export const deliver = Effect.fn("deliver")(
   function* <Services>(
     delivery: Delivery,
-    run: (name: string, payload: Json) => Effect.Effect<unknown, Refusal, Services | Call>,
+    run: (
+      name: string,
+      payload: Json,
+    ) => Effect.Effect<unknown, Refusal | RetryJob, Services | Call>,
   ) {
     const { message, attempts, claim, dead } = delivery;
     if (dead) {
@@ -144,12 +145,16 @@ export const deliver = Effect.fn("deliver")(
       yield* note({ outcome: "done" });
       return yield* complete(delivery, { status: "done" });
     }
-    const error = Cause.squash(exit.cause);
+    const failure = Cause.findError(exit.cause);
+    const error = failure._tag === "Success" ? failure.success : Cause.squash(failure.failure);
+    const againAt =
+      failure._tag === "Success" && failure.success._tag === "RetryJob"
+        ? failure.success.againAt
+        : undefined;
     yield* log.error("A job failed", exit.cause);
     const exhausted = (claim?.failures ?? attempts - 1) >= jobRetries;
     const isGone = error instanceof CantRunAgain;
-    const delay = comesBack(error) ? { againAt: error.againAt } : undefined;
-    const terminal = error instanceof Refusal || isGone || (exhausted && !delay);
+    const terminal = error instanceof Refusal || isGone || (exhausted && againAt === undefined);
     yield* note(
       error instanceof Refusal
         ? { outcome: "refused", code: error.code }
@@ -160,7 +165,7 @@ export const deliver = Effect.fn("deliver")(
       error: error instanceof Error ? error.message : String(error),
       says: saysWhy(error) ? error.says : null,
       canRunAgain: !isGone,
-      ...delay,
+      ...(againAt !== undefined && { againAt }),
     });
   },
   (effect, delivery) =>

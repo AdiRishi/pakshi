@@ -23,6 +23,7 @@ import {
   type Module,
   type Modules,
   Refusal,
+  RetryJob,
   rowsOf,
   type Site,
 } from "@repo/module/runtime";
@@ -141,6 +142,8 @@ const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition)
     });
 });
 
+const retryProvider = ({ message }: ProviderUnclear) => new RetryJob({ message });
+
 const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefinition) {
   const { missing } = yield* Providers;
   // Somebody may have changed a key, and then an alert about the old one is over.
@@ -151,8 +154,7 @@ const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefi
     yield* connectProvider(name).pipe(
       Effect.catchTags({
         ProviderRefused: ({ message }) => Effect.fail(new Refusal({ code: "invalid", message })),
-        // The job tries again.
-        ProviderUnclear: (error) => Effect.die(error),
+        ProviderUnclear: retryProvider,
         SqlError: (error) => Effect.die(error),
       }),
     );
@@ -177,14 +179,10 @@ export type PaymentsServices =
   | Site;
 
 const lookAtTakenBack = Effect.fnUntraced(function* (id: string) {
-  const found = yield* (yield* Books).attempts.one(id);
+  const { attempts } = yield* Books;
+  const found = yield* attempts.one(id);
   if (found) yield* checkTakenBack(found);
 });
-
-/** The queue brings the job again, until the provider answers. */
-const untilAnswered = <Output, Failure, Services>(
-  work: Effect.Effect<Output, Failure | ProviderUnclear, Services>,
-) => Effect.catchTag(work, "ProviderUnclear", Effect.die);
 
 /** What staff do with money. It belongs to this module, and has a contract of its own for Studio. */
 const forStudio = defineModule(money, {
@@ -267,11 +265,17 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
     jobs: [
       doing(settleJob, ({ id }) => Effect.asVoid(settle(id, { scheduled: true }))),
       doing(scheduleJob, ({ id }) => reconcileSchedule(id)),
-      doing(renewJob, ({ id }) => untilAnswered(doWhatIsDue(id))),
+      doing(renewJob, ({ id }) =>
+        doWhatIsDue(id).pipe(Effect.catchTag("ProviderUnclear", retryProvider)),
+      ),
       doing(sendRefundJob, ({ id }) => sendRefund(id)),
-      doing(takenBackJob, ({ id }) => untilAnswered(lookAtTakenBack(id))),
+      doing(takenBackJob, ({ id }) =>
+        lookAtTakenBack(id).pipe(Effect.catchTag("ProviderUnclear", retryProvider)),
+      ),
       doing(newsJob, ({ id }) => sendNews(id)),
-      doing(noticeJob, ({ id }) => untilAnswered(readAgain(id))),
+      doing(noticeJob, ({ id }) =>
+        readAgain(id).pipe(Effect.catchTag("ProviderUnclear", retryProvider)),
+      ),
       doing(remindJob, ({ id }) => remindOfBill(id)),
       doing(documentJob, ({ id }) => issueAgain(id)),
       doing(lateDocumentJob, ({ id }) => sendLateDocument(id)),

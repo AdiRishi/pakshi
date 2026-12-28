@@ -14,8 +14,10 @@ export type Failure = Refusal | RuleBroken | SqlError | Schema.SchemaError;
  * explained is a mistake of ours.
  */
 export const onlyRefusals = <Output, Services>(work: Effect.Effect<Output, Failure, Services>) =>
-  Effect.catchTags(work, {
-    SqlError: Effect.die,
-    RuleBroken: Effect.die,
-    SchemaError: Effect.die,
-  });
+  Effect.catchTags(work, unexpected);
+
+export const unexpected = {
+  SqlError: Effect.die,
+  RuleBroken: Effect.die,
+  SchemaError: Effect.die,
+};

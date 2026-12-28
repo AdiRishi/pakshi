@@ -58,7 +58,7 @@ export const answerFailure = Effect.fnUntraced(function* (cause: Cause.Cause<unk
 });
 
 /** Turns every outcome into something that the other side can read. */
-export const answering = <R>(work: Effect.Effect<Json, Refusal, R>) =>
+export const answering = <E, R>(work: Effect.Effect<Json, E, R>) =>
   work.pipe(
     Effect.map((ok): Answer => ({ ok })),
     Effect.catchCause(answerFailure),
@@ -70,22 +70,22 @@ export const answering = <R>(work: Effect.Effect<Json, Refusal, R>) =>
  * opens its own. A job is no operation: it waits for whatever it likes.
  */
 const partOf = (name: string) => ({ module: name.split(".")[0] ?? name, doing: name });
-const asItSays = <Services>({ run, ...one }: Runnable<Services> | RunnableOperation<Services>) =>
+const asItSays = <Services, E>(one: Runnable<Services, E> | RunnableOperation<Services>) =>
   "about" in one && !one.about.reads && !one.about.waits
-    ? (input: Json) => inOneGo(partOf(one.name), run(input))
-    : run;
+    ? (input: Json) => inOneGo(partOf(one.name), one.run(input))
+    : one.run;
 
 /**
  * Finds operations, jobs and calls by name, and runs them, for one of the doors or for a job. So it
  * leaves out the operations that are only for other modules. Effect's own RpcServer isn't used, because
  * its format can change with Effect, while a site that is live keeps the format it was built with.
  */
-export const dispatcherOf = <Services = never>(
+export const dispatcherOf = <Services = never, E = never>(
   groups: readonly AnyCalls[],
-  runnables: readonly (Runnable<Services> | RunnableOperation<Services>)[] = [],
+  runnables: readonly (Runnable<Services, E> | RunnableOperation<Services>)[] = [],
 ) => {
   const known = new Map(groups.flatMap(({ requests }) => [...requests]));
-  const named = new Map<string, ReturnType<typeof asItSays<Services>>>();
+  const named = new Map<string, ReturnType<typeof asItSays<Services, E>>>();
   for (const one of runnables) {
     if ("about" in one && one.about.who.modules) continue;
     if (named.has(one.name)) throw new Error(`Two modules have the name ${one.name}.`);
@@ -118,7 +118,6 @@ export const dispatcherOf = <Services = never>(
 
   const has = (tag: string) => known.has(tag) || named.has(tag);
 
-  /** Fails with a `Refusal`, and dies with anything that nobody expected. */
   const run = (tag: string, payload: Json) => Effect.withSpan(find(tag, payload), tag);
 
   /** The same, for a caller who needs an answer in any case. */

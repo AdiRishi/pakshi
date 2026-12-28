@@ -103,8 +103,11 @@ export const WebhookEndpoint = Schema.Struct({
   url: Schema.String,
   status: Schema.String,
   api_version: Schema.NullOr(Schema.String),
-  /** Only in the answer that creates it. */
-  secret: Schema.optionalKey(Schema.String),
+});
+
+export const CreatedEndpoint = Schema.Struct({
+  ...WebhookEndpoint.fields,
+  secret: Schema.NonEmptyString,
 });
 
 const Event = Schema.Struct({
