@@ -12,11 +12,12 @@ import { Note } from "../books/story.ts";
 import { uncountedOf } from "../books/uncounted.ts";
 import { type MembershipLine, type PaymentLine, standings } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
-import { automaticRenewals, eachProviderOnce, Providers } from "../providers.ts";
-import { endsUnpaid } from "../renewing/calendar.ts";
+import { automaticRenewals, eachProviderOnce, Providers, providerTitle } from "../providers.ts";
+import { endsUnpaid, knownRenewal } from "../renewing/calendar.ts";
 import { isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
+import { accessOf, nextOf } from "./next-step.ts";
 
 /** For payments in SQL. Money that is on its way counts too. */
 export const isTestPayment = Effect.map(
@@ -129,21 +130,17 @@ export const heldMemberships = Effect.gen(function* () {
       AND (value ->> 'most' IS NULL OR price <= value ->> 'most')))`;
 }).pipe(Effect.provideServiceEffect(Providers, eachProviderOnce));
 
-export const membershipLines = Effect.fnUntraced(function* (
-  plans: readonly Subscription[],
-  holds: typeof heldMemberships = heldMemberships,
-) {
-  const { sql } = yield* Books;
-  const ids = plans.filter((plan) => plan.method !== null).map(({ id }) => id);
-  if (!ids.length) return plans.map((plan) => membershipLine(plan, false));
-  const held = yield* readIds(sql`SELECT id FROM payments_subscriptions
-    WHERE ${isOneOf(sql, "id", ids)} AND ${yield* holds}`);
-  const onHold = new Set(held.map(({ id }) => id));
-  return plans.map((plan) => membershipLine(plan, onHold.has(plan.id)));
+/** Money for a period that nobody knows the outcome of yet. */
+const isOnItsWay = Effect.fnUntraced(function* ({ nextPayment }: Subscription) {
+  const payment = yield* (yield* Books).payments.one(nextPayment);
+  return payment?.state === "processing";
 });
 
-export function membershipLine(one: Subscription, held: boolean): MembershipLine {
-  const state = stateOf(one, held);
+export const membershipLine = Effect.fnUntraced(function* (one: Subscription) {
+  // Without the keys of the provider nobody is charged, and the clock looks again.
+  const renewal = yield* knownRenewal(one);
+  const state = stateOf(one, renewal.kind === "held");
+  const waitsForBank = yield* isOnItsWay(one);
   const at = {
     waiting: one.startsAt,
     active: one.paidUntil,
@@ -164,9 +161,19 @@ export function membershipLine(one: Subscription, held: boolean): MembershipLine
     state,
     buyer: { name: one.buyerName, email: one.buyerEmail },
     at: at[state],
+    paidUntil: one.paidUntil,
+    renewal: renewal.kind,
+    provider: one.provider === null ? null : yield* providerTitle(one.provider),
+    next: nextOf(one, renewal, waitsForBank),
+    access: accessOf(one, renewal, waitsForBank),
     isTest: one.account !== null && isTestAccount(one.account),
-  };
-}
+  } satisfies MembershipLine;
+});
+
+export const membershipLines = (plans: readonly Subscription[]) =>
+  Effect.forEach(plans, membershipLine).pipe(
+    Effect.provideServiceEffect(Providers, eachProviderOnce),
+  );
 
 /** Their account, also if they paid without signing in to it. */
 export const accountOfBuyer = Effect.fnUntraced(function* ({

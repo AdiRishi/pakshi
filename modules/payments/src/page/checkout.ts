@@ -11,16 +11,26 @@ import { forVisitors } from "../texts/index.ts";
 /** Stripe keeps a page open for at least 30 minutes. */
 export const pageStaysFor = 35 * 60_000;
 
+/** The first charge can be higher than the later ones, for example with a fee for joining. */
+export const mostAllowed = (first: number, price: number) => Math.max(first, price);
+
+interface Agreed {
+  readonly title: string;
+  readonly every: Agreement["every"];
+  /** What each later charge will be. */
+  readonly amount: Amount;
+  /** What the buyer pays now. */
+  readonly first: number;
+}
+
 /** What the buyer allows for later charges, in the words that their bank shows. */
 export const agreementFor = (
-  title: string,
-  every: Agreement["every"],
-  amount: Amount,
+  { title, every, amount, first }: Agreed,
   language: Reader,
 ): Agreement => ({
   every,
   amount,
-  most: amount,
+  most: { ...amount, minorUnits: mostAllowed(first, amount.minorUnits) },
   description: `${title}, ${moneyText(amount, language.locale)} ${forVisitors.in(language)(every)}`,
 });
 
@@ -58,7 +68,10 @@ export const checkoutFor = Effect.fnUntraced(function* (
     language: language.tag,
     agreement:
       keepsCard && every !== null
-        ? agreementFor(title, every, { minorUnits: price, currency }, language)
+        ? agreementFor(
+            { title, every, amount: { minorUnits: price, currency }, first: amount.minorUnits },
+            language,
+          )
         : null,
     reference: null,
   } satisfies Checkout;

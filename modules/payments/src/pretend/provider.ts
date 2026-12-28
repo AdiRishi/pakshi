@@ -22,6 +22,7 @@ import {
   type Settled,
   type Standing,
 } from "../provider/index.ts";
+import type { AboutProvider } from "../providers.ts";
 import { address, answer, secret } from "./api.ts";
 import * as Bank from "./bank.ts";
 
@@ -35,12 +36,18 @@ const AllCheckouts = Schema.Struct({
   refunds: Schema.Array(Bank.Refund),
 });
 
+/** The reference says which kind it is, so that each charge has the same label. */
+const savedMethod = (reference: string) => ({
+  reference,
+  label: reference.startsWith("upi-") ? "Pretend UPI" : "Pretend 4242",
+});
+
 function standingOf(checkout: Bank.Checkout, now: number): Standing {
   const { id, paidAt, arrivesAt, bounces, saves, closed, expiresAt } = checkout;
   if (paidAt !== null && arrivesAt !== null) {
     if (arrivesAt > now) return { state: "processing" };
     if (bounces) return { state: "failed", reason: { because: "declined", said: null } };
-    const method = saves ? { reference: `card-of-${id}`, label: "Pretend 4242" } : null;
+    const method = saves ? savedMethod(`${checkout.mandateMethod ?? "card"}-of-${id}`) : null;
     const amount = { minorUnits: checkout.minorUnits, currency: checkout.currency };
     return { state: "paid", amount, at: new Date(paidAt), reference: `checkout/${id}`, method };
   }
@@ -57,14 +64,13 @@ function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
   if (arrivesAt > now) return { state: "processing" };
   if (outcome === "declined")
     return { state: "failed", reason: { because: "declined", said: null } };
-  const saved = { reference: method, label: "Pretend 4242" };
   const amount = { minorUnits: charge.minorUnits, currency: charge.currency };
   return {
     state: "paid",
     amount,
     at: new Date(madeAt),
     reference: `charge/${id}`,
-    method: saved,
+    method: savedMethod(method),
   };
 }
 
@@ -78,6 +84,8 @@ interface PretendOptions {
   readonly bank?: Bank.PretendBank;
   /** `true` for the kind of provider where the buyer pays each renewal themselves. */
   readonly byLink?: boolean;
+  /** What the buyer approves with their bank, as the real provider asks for it. */
+  readonly authorization?: AboutProvider["authorization"];
   readonly key?: string;
 }
 
@@ -85,6 +93,7 @@ interface PretendOptions {
 export function pretendProvider({
   bank,
   byLink = false,
+  authorization,
   key = secret,
 }: PretendOptions = {}): PaymentProvider {
   const send = (request: HttpClientRequest.HttpClientRequest) => {
@@ -124,7 +133,13 @@ export function pretendProvider({
     least: () => 30,
     renewals: byLink
       ? { kind: "by_link" }
-      : { kind: "automatic", most: null, savesForNothing: true, takesHours: () => 0 },
+      : {
+          kind: "automatic",
+          most: null,
+          savesForNothing: true,
+          takesHours: () => 0,
+          ...authorization,
+        },
     refunds: true,
     open: Effect.fn("Pretend.open")(function* (checkout: Checkout) {
       const { id, amount, lines, buyer, returnUrl, expiresAt, agreement } = checkout;
@@ -138,6 +153,7 @@ export function pretendProvider({
         expiresAt: expiresAt.getTime(),
         ...(checkout.quotedAt !== undefined && { quotedAt: checkout.quotedAt }),
         saves: agreement !== null,
+        ...(checkout.mandateMethod && { mandateMethod: checkout.mandateMethod }),
       };
       yield* post("checkouts", body, Bank.Checkout);
       const url = new URL(`/pakshi/pretend/${id}`, returnUrl).href;

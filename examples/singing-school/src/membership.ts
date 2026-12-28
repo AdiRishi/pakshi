@@ -10,7 +10,8 @@ export const DAYS_TO_CHANGE_YOUR_MIND = 14;
 export async function readMembership() {
   if (!(await site.access.has("courses", "all"))) return null;
   const [plan] = await site.payments.subscriptions();
-  const ends = plan?.renewal === "off" || plan?.renewal === "held" ? plan.paidUntil : null;
+  const isEnding = plan && ["off", "stopping", "held"].includes(plan.renewal);
+  const ends = isEnding ? plan.paidUntil : null;
   return { plan: plan ?? null, ends };
 }
 

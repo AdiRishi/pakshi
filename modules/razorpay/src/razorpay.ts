@@ -8,7 +8,7 @@ import { charges } from "./charge.ts";
 import { checkouts } from "./checkout.ts";
 import { least, mostWithoutBuyer } from "./currencies.ts";
 import { history } from "./history.ts";
-import { mandates } from "./mandates.ts";
+import { mandates, mandateYears } from "./mandates.ts";
 import { readNotice } from "./notices.ts";
 import { Orders } from "./objects.ts";
 import { orders } from "./orders.ts";
@@ -16,12 +16,16 @@ import { payouts } from "./payouts.ts";
 import { refunds } from "./refund.ts";
 import { type RazorpaySettings, settings } from "./settings.ts";
 
-const renewals: PaymentProvider["renewals"] = {
-  kind: "automatic",
+const authorization = {
   mandateMethods,
+  mandateYears,
   most: mostWithoutBuyer,
   // The first payment of a mandate is at least ₹1.
   savesForNothing: false,
+};
+const renewals: PaymentProvider["renewals"] = {
+  kind: "automatic",
+  ...authorization,
   /**
    * 36 hours and 5 minutes for a card and 25 hours for UPI, after the bank has told the buyer:
    * https://razorpay.com/docs/api/payments/recurring-payments/cards/create-subsequent-payments
@@ -35,6 +39,7 @@ export const about = {
   /** Pakshi has no way to give it the address for notices. */
   wantsAddress: true,
   renewals: renewals.kind,
+  authorization,
   refunds: true,
 };
 

@@ -95,8 +95,8 @@ export const words = inLanguages({
     deleteManyTitle: (count: string) => `Delete ${count}?`,
     deleteManyWhy:
       "Whoever is signed in is signed out. What belongs to each of them, and what they could open, goes with them. Nobody can bring it back.",
-    membershipEnds: "A membership ends at once, and no money goes back.",
-    membershipsEnd: "Their memberships end at once, and no money goes back.",
+    membershipEnds: "A subscription ends at once, and no money goes back.",
+    membershipsEnd: "Their subscriptions end at once, and no money goes back.",
     ordersStay:
       "Orders stay for your books, without the name, the address, the email and the phone.",
     paymentsStay:

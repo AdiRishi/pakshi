@@ -15,7 +15,7 @@ import * as Redacted from "effect/Redacted";
 
 import { type RazorpayApi, refused } from "./api.ts";
 import { least, mostWithoutBuyer, ours, theirs } from "./currencies.ts";
-import type { mandates } from "./mandates.ts";
+import { type mandates, mandateYears } from "./mandates.ts";
 import { Customer, ourNotes } from "./objects.ts";
 import type { orders } from "./orders.ts";
 
@@ -36,7 +36,7 @@ const takeLatePayments = {
 /** Razorpay's rule for a name. It refuses many real ones, and then it does without. */
 const allowedName = /^[A-Za-z\d][A-Za-z\d .'/@&_()-]{1,98}[A-Za-z\d.)]$/u;
 
-const tenYears = Duration.toSeconds({ days: 10 * 365 });
+const mandateSeconds = Duration.toSeconds({ days: mandateYears * 365 });
 
 /**
  * What the buyer allows. "as_presented" means whenever we ask: "monthly" would let the bank refuse a
@@ -46,7 +46,7 @@ const mandateFor = ({ amount, expiresAt }: Checkout, { most, description }: Agre
   token: {
     // Razorpay refuses a first payment above the most, for example with a fee for joining.
     max_amount: Math.max(theirs(amount), Math.min(theirs(most), mostWithoutBuyer(amount.currency))),
-    expire_at: Math.floor(expiresAt.getTime() / 1000) + tenYears,
+    expire_at: Math.floor(expiresAt.getTime() / 1000) + mandateSeconds,
     frequency: "as_presented",
   },
   // UPI apps show it, up to 50 characters without special ones.

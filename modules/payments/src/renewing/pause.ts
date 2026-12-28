@@ -18,7 +18,7 @@ const save = Effect.fnUntraced(function* (one: Subscription, changes: Partial<Su
 });
 
 /** Whether it is paid and simply goes on. Everything else needs an answer first. */
-const canPause = Effect.fnUntraced(function* (one: Subscription, now: number) {
+export const canPause = Effect.fnUntraced(function* (one: Subscription, now: number) {
   const { state, renews, replacedBy, pausedUntil, paused, owedSince, failedAt, paidUntil } = one;
   const next = yield* (yield* Books).payments.one(one.nextPayment);
   return (

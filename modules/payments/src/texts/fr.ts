@@ -18,6 +18,11 @@ export const fr = translation<typeof en>()({
     "Ensuite {amount} {every}, à partir du {day}, jusqu'à ce que vous l'arrêtiez. Vous pouvez l'arrêter à tout moment avec le lien de votre reçu.",
   afterByLink:
     "Ensuite {amount} {every}, à partir du {day}. Nous vous enverrons chaque fois un lien, et rien n'est débité sans vous.",
+  mandateAsk: "Comment voulez-vous payer à chaque fois ?",
+  mandate_card: "Par carte",
+  mandate_upi: "Par UPI",
+  mandate:
+    "Votre banque vous demande d'autoriser ce site à prélever jusqu'à {amount} à la fois, pendant {years} ans au plus. Cette autorisation prend fin quand vous arrêtez l'abonnement.",
   once_week:
     "Ceci paie une semaine. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour la semaine suivante.",
   once_week_for:
@@ -111,6 +116,7 @@ export const fr = translation<typeof en>()({
   starts: "Il commence le {day}.",
   paused: "Rien n'est débité pour le moment.",
   renews: "{amount} seront débités le {day} avec {card}.",
+  triesAgain: "Nous réessaierons {card} dans les prochains jours.",
   renewsByLink: "Le prochain paiement de {amount} est dû le {day}. Nous vous enverrons un lien.",
   off: "Il se termine le {day}. Rien d'autre ne sera débité.",
   failed: "Le dernier paiement n'a pas fonctionné.",
@@ -123,12 +129,14 @@ export const fr = translation<typeof en>()({
   keep: "Le garder finalement",
   enrolling: "Le prestataire de paiement doit encore confirmer le renouvellement automatique.",
   stopping: "Le prestataire de paiement doit encore confirmer l'annulation.",
+  stopAsked:
+    "Il n'est pas renouvelé et se termine le {day}. Nous attendons la confirmation du prestataire de paiement. Si un paiement passe quand même, il vous est rendu.",
   held: "Le renouvellement automatique est suspendu. Seul l'acheteur peut autoriser de nouveaux débits.",
   authorize: "Autoriser le renouvellement automatique à {amount} {every}",
   card: "Utiliser une autre carte",
-  cardOnce: "Utiliser une autre carte la prochaine fois",
+  cardOnce: "Payer autrement la prochaine fois",
   cardOnceWhy:
-    "Nous vous enverrons un lien pour le prochain paiement, et vous y choisirez la carte.",
+    "Nous vous enverrons un lien pour le prochain paiement, et vous y choisirez comment payer.",
   cardSaved: "Votre carte est changée.",
   onBreak: "En pause jusqu'au {day}. Rien n'est débité d'ici là.",
   stopped: "Il ne sera pas renouvelé.",
@@ -164,7 +172,7 @@ export const fr = translation<typeof en>()({
   "mail.due": "À payer",
   "mail.goesBack": "Montant remboursé",
   "mail.takenBack": "Votre banque a repris",
-  "mail.manage": "Arrêter l'abonnement ou changer de carte",
+  "mail.manage": "Voir ou arrêter l'abonnement",
   "mail.startsHeading": "Cela commence le {day}",
   "mail.backHeading": "Votre remboursement est en route",
   "mail.disputedHeading": "Votre banque a repris l'argent",

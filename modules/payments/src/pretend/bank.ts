@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
+import { mandateMethods } from "../provider/index.ts";
 import type { Store } from "./store.ts";
 
 /** What the pretend bank writes down. Times are milliseconds since 1970. */
@@ -17,6 +18,7 @@ export const Checkout = Schema.Struct({
   expiresAt: Schema.Int,
   /** Keeps the card for later. */
   saves: Schema.Boolean,
+  mandateMethod: Schema.optionalKey(Schema.Literals(mandateMethods)),
   quotedAt: Schema.optionalKey(Schema.Int),
   madeAt: Schema.Int,
   closed: Schema.Boolean,

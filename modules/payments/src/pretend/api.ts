@@ -3,16 +3,16 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
+import * as Struct from "effect/Struct";
 
 import { Charge, Checkout, Refund, type PretendBank } from "./bank.ts";
 
 export const address = "https://bank.invalid/";
 export const secret = "pretend";
 
-const { id, minorUnits, currency, title, returnUrl, email, expiresAt, saves, quotedAt } =
-  Checkout.fields;
+const { id, minorUnits, currency } = Checkout.fields;
 const NewCheckout = Schema.fromJsonString(
-  Schema.Struct({ id, minorUnits, currency, title, returnUrl, email, expiresAt, saves, quotedAt }),
+  Checkout.mapFields(Struct.omit(["madeAt", "closed", "paidAt", "arrivesAt", "bounces"])),
 );
 const NewCharge = Schema.fromJsonString(
   Schema.Struct({ id, minorUnits, currency, method: Charge.fields.method }),

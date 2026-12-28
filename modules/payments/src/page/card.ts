@@ -92,7 +92,10 @@ const askForCard = Effect.fnUntraced(function* (
     returnUrl: new URL(`/pakshi/subscriptions/${one.secret}/back`, yield* siteAddress).href,
     expiresAt: new Date(expiresAt),
     language: language.tag,
-    agreement: agreementFor(title, every, { minorUnits: price, currency }, language),
+    agreement: agreementFor(
+      { title, every, amount: { minorUnits: price, currency }, first: 0 },
+      language,
+    ),
     reference: null,
   };
   const attempt = newAttempt({

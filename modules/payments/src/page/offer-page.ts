@@ -1,10 +1,12 @@
-import { button, form, formParts, hidden, html, show, type Visit } from "@repo/pages";
+import { attributes, button, form, formParts, hidden, html, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import type { Payment } from "../books/rows.ts";
 import { dateText } from "../money-text.ts";
 import { endsUnpaid } from "../settling/order-changed.ts";
 import { manageUrl } from "../starting/addresses.ts";
+import { forVisitors } from "../texts/index.ts";
+import { mostAllowed } from "./checkout.ts";
 import { cameFrom, named, toReturn, trouble, writingFor } from "./look.ts";
 import { textOf, type Offer, type Shown } from "./offer.ts";
 import {
@@ -22,6 +24,7 @@ export interface Tried {
   readonly email?: string;
   readonly emailError?: string;
   readonly besideError?: string;
+  readonly mandateMethod?: string;
   readonly place?: TypedPlace;
   readonly placeMistakes?: TypedMistakes;
 }
@@ -123,6 +126,7 @@ export const showOffer = Effect.fnUntraced(function* (
             >
             ${tried.besideError !== undefined && html`<p class="wrong">${tried.besideError}</p>`}
           </fieldset>`,
+        mandateChoice(visit, offer, tried.mandateMethod),
         button(
           charged > 0 ? say("pay", { amount: money(charged, payment.currency) }) : say("agree"),
         ),
@@ -130,6 +134,27 @@ export const showOffer = Effect.fnUntraced(function* (
       <p class="others"><a href="${back.href}" target="_top">${say("back")}</a></p>`,
   });
 });
+
+/** Later charges go to the same card or app, so the buyer says it here. */
+const mandateChoice = (visit: Visit, { mandateMethods }: Offer, tried?: string) => {
+  if (mandateMethods.length < 2) return null;
+  const say = forVisitors.in(visit.language);
+  const chosen = mandateMethods.find((method) => method === tried) ?? mandateMethods[0];
+  return html`<fieldset class="field">
+    <legend>${say("mandateAsk")}</legend>
+    ${mandateMethods.map(
+      (method) =>
+        html`<label class="check"
+          ><input${attributes({
+            type: "radio",
+            name: "mandateMethod",
+            value: method,
+            checked: method === chosen,
+          })}> ${say(`mandate_${method}`)}</label
+        >`,
+    )}
+  </fieldset>`;
+};
 
 /** What is due now and later, and what stops, in sentences. */
 const describeOffer = Effect.fnUntraced(function* (
@@ -182,6 +207,16 @@ const describeOffer = Effect.fnUntraced(function* (
           day: date(after.at),
         })}
         ${payment.times !== null && say("inParts", { times: String(payment.times) })}
+      </p>`
+    }
+    ${
+      offer.mandateMethods.length > 0 &&
+      offer.mandateYears !== null &&
+      html`<p>
+        ${say("mandate", {
+          amount: money(mostAllowed(due, payment.price), currency),
+          years: String(offer.mandateYears),
+        })}
       </p>`
     }
     ${
