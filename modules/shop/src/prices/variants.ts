@@ -1,12 +1,11 @@
 import { groups } from "@repo/accounts/contract";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { ask, Call, checkRows, Database, isOneOf, readPage, rowsOf } from "@repo/module/runtime";
+import { ask, checkRows, Database, isOneOf, readPage, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { OptionsText } from "../catalogue/options.ts";
-import { offeredBy } from "../catalogue/product.ts";
 import type { pricing } from "../contract/pricing.ts";
 import { variantsNamed } from "../stock/read.ts";
 import { marketById } from "./markets.ts";
@@ -64,15 +63,11 @@ export const findVariants = Effect.fn("pricing.variants")(function* ({
       v.on_sale AS isPublished, ${priceIn(market)} AS price, ${priceIn(usual)} AS usual
     FROM json_each(${found}) wanted JOIN shop_variants v ON v.id = wanted.value
     ORDER BY wanted.key`);
-  const [language] = (yield* Call).release.definition.languages;
-  // A job writes the names a moment after somebody publishes a product.
-  const unnamed = rows.flatMap(({ title, product }) => (title === null ? [product] : []));
-  const offered = unnamed.length ? yield* offeredBy(unnamed, language) : null;
   return {
     items: rows.map(({ title, options, price, usual: before, ...row }) => ({
       ...row,
-      title: title ?? offered?.get(row.variant)?.title ?? "",
-      options: options ?? offered?.get(row.variant)?.options ?? {},
+      title: title ?? "",
+      options: options ?? {},
       price: price === null ? null : wireMoney(price, market.currency),
       usual: before === null ? null : wireMoney(before, usual.currency),
     })),

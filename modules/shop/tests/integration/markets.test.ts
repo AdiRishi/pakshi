@@ -1,3 +1,5 @@
+import { publish, saveDraft } from "@repo/data";
+import { productsCollection } from "@repo/definition";
 import { wireMoney } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
@@ -300,6 +302,54 @@ it("sends buyers of a closed market back to the default one until it opens again
   expect(await shop.call("pricing.markets", {}, buyer)).toHaveLength(1);
   await shop.staff("pricing.open_market", { id: "ie", revision: 2, isOpen: true });
   expect(await buyer.cart()).toMatchObject({ market: "ie", total: euro(2300) });
+});
+
+it("shows a renamed unpriced variant to staff and keeps it out of that market", async () => {
+  const shop = await openShop({ currencies: ["GBP", "EUR"] });
+  await shop.staff("pricing.save_market", ireland);
+  const coat = await shop.publishProduct(
+    {},
+    {
+      title: "Winter coat",
+      variants: [{ id: "coat", options: [{ name: "Colour", value: "Blue" }], price: pounds(9000) }],
+    },
+  );
+  const language = "en-GB";
+  const entry = { collection: productsCollection, id: coat.id };
+  const draft = await shop.during(
+    saveDraft({
+      ...entry,
+      language,
+      revision: coat.revision,
+      values: {
+        title: "Rain jacket",
+        variants: [{ id: "coat", options: [{ name: "Colour", value: "Green" }] }],
+      },
+    }),
+  );
+  await shop.during(publish({ ...entry, languages: [language], revision: draft.revision }));
+
+  const missing = (search: string) =>
+    shop.staff("pricing.variants", {
+      market: "ie",
+      search,
+      unpriced: true,
+      limit: 10,
+      cursor: null,
+    });
+  expect(await missing("jacket green")).toMatchObject({
+    items: [{ title: "Rain jacket", options: { Colour: "Green" }, price: null }],
+  });
+  expect((await missing("winter")).items).toEqual([]);
+
+  const { visitor } = browserOf(shop, "asha");
+  await shop.call("shop.cart.market", { market: "ie", language }, { visitor });
+  const page = { language, category: null, search: "jacket", limit: 1, cursor: null, total: true };
+  expect(await shop.call("shop.products.list", page, { visitor })).toEqual({
+    items: [],
+    total: 0,
+    nextCursor: null,
+  });
 });
 
 it("finds the published variants that a market still needs a price for", async () => {
