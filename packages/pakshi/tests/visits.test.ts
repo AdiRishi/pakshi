@@ -63,6 +63,7 @@ it("answers while counting is still pending and keeps secrets and identities out
       ...documentHeaders,
       Referer: "https://news.example:8443/reader/me?secret=here",
       "CF-IPCountry": "IN",
+      "CF-Connecting-IP": "192.0.2.1",
     },
     "?token=secret",
   );
@@ -72,7 +73,7 @@ it("answers while counting is still pending and keeps secrets and identities out
   expect(await views()).toMatchObject([
     {
       input: { page: "/fr/invitation/…", arrival: { website: "news.example", country: "IN" } },
-      visitor: { guest: null, session: null, preview: null },
+      visitor: { guest: null, session: null, preview: null, address: null },
     },
   ]);
 });
@@ -89,12 +90,22 @@ it("counts returns from checkout and sign-in as views of the same visit", async 
   );
 });
 
-it("skips prefetches, requests for data and local development", async () => {
+it("skips prefetches and data requests but counts local documents in the simulation", async () => {
   const deployed = openSchool();
   const local = openSchool(false);
   await deployed.open({ ...documentHeaders, "Sec-Purpose": "prefetch" });
   await deployed.open({ "Sec-Fetch-Dest": "empty" });
   await local.open(documentHeaders);
   expect(await deployed.views()).toEqual([]);
-  expect(await local.views()).toEqual([]);
+  expect(await local.views()).toMatchObject([
+    { input: { page: "/fr/invitation/…", arrival: null } },
+  ]);
+});
+
+it("keeps an arrival without assigning Cloudflare's unknown country code to a country", async () => {
+  const { open, views } = openSchool();
+  await open({ ...documentHeaders, Referer: "https://news.example/", "CF-IPCountry": "XX" });
+  expect(await views()).toMatchObject([
+    { input: { arrival: { website: "news.example", country: "" } } },
+  ]);
 });

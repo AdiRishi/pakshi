@@ -34,6 +34,7 @@ const NewVersion = Schema.Struct({
           door: Schema.optionalKey(Schema.String),
           release: Schema.optionalKey(Schema.Int),
           from: Schema.optionalKey(Schema.String),
+          site: Schema.optionalKey(Schema.String),
         }),
       ),
       bucket_name: Schema.optionalKey(Schema.String),

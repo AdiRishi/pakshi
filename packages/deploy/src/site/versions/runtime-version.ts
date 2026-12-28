@@ -20,8 +20,8 @@ export const readText = ({ bindings = [] }: Version, name: string) =>
   bindings.find((binding) => binding.name === name)?.text;
 
 /** Changes with the code, and with what it is bound to. */
-export const runtimeFingerprint = (build: RuntimeBuild) =>
-  fingerprint([build.version, build.fingerprint, ...ownBindings]);
+export const runtimeFingerprint = (build: RuntimeBuild, visitsWorker?: string | null) =>
+  fingerprint([build.version, build.fingerprint, ...ownBindings, visitsWorker ?? ""]);
 
 /** A new version of the Runtime Worker, with the settings of the live one. */
 export function runtimeVersion(
@@ -34,6 +34,7 @@ export function runtimeVersion(
     searchIndex,
     address,
     studioAddress,
+    visitsWorker,
     label,
     studio,
   }: {
@@ -48,6 +49,7 @@ export function runtimeVersion(
     readonly searchIndex: string | null;
     readonly address: string;
     readonly studioAddress: string;
+    readonly visitsWorker: string | null;
     readonly label: Label;
     /** What `uploadAssets` gave for its files. */
     readonly studio: { readonly proof: Redacted.Redacted; readonly kept: readonly Asset[] };
@@ -72,6 +74,12 @@ export function runtimeVersion(
         searchIndex,
         address,
         studioAddress,
+        visits: visitsWorker
+          ? {
+              service: visitsWorker,
+              site: readText(live, "VISITS_SITE") ?? `own-${live.id}`,
+            }
+          : null,
         JOBS_A_MINUTE: null,
         BACKUPS: { type: "workflow", workflow_name: names.backups, class_name: backupClass },
         EMAIL: { type: "send_email" },

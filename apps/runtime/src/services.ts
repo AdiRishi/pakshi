@@ -24,6 +24,7 @@ import { Books } from "@repo/payments";
 import { cloudflareMeaning, SearchIndex, wordsOnly } from "@repo/search/runtime";
 import { couriersThroughSite, pretendCouriers, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
+import { liveVisits, simulatedVisits } from "@repo/visits/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -81,6 +82,7 @@ const kernelOf = ({ bound, storage, key, begin }: Options) => {
     FetchHttpClient.layer,
     Layer.succeed(Bucket, bound.FILES),
     mode === "live" ? printer(bound) : pretendPrinter,
+    mode === "live" ? liveVisits(bound.VISITS) : simulatedVisits,
     Layer.succeed(CodesADay, {
       most: bound.CODES_A_DAY === undefined ? null : Number(bound.CODES_A_DAY),
     }),

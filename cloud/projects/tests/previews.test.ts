@@ -93,6 +93,7 @@ it("retains both original offers for deployment after newer uploads", async () =
 
 it("gives the preview no live secrets or delivery services and never switches production", async () => {
   const walks = await openWalks();
+  walks.useVisits("traffic");
   const { cloud, account, project } = walks;
   for (const reader of ["site", "runtime"] as const)
     foundBy(
@@ -103,6 +104,14 @@ it("gives the preview no live secrets or delivery services and never switches pr
       }),
     );
   foundBy(await walks.deploy(buildOf("live", { secrets: ["SITE_KEY"] })));
+  expect(walks.boundTo("VISITS")).toMatchObject({
+    type: "service",
+    service: "traffic",
+    props: { site: "hosted-try-walks-id" },
+  });
+  const production = account.scripts.get(scriptOf.site("sites", project.name));
+  assert.isDefined(production);
+  expect(production.bindings.some(({ name }) => name === "VISITS")).toBe(false);
   const { build } = await walks.upload(
     buildOf("review", {
       secrets: ["SITE_KEY"],
@@ -137,6 +146,8 @@ it("gives the preview no live secrets or delivery services and never switches pr
     "AI",
     "VECTORS",
     "BROWSER",
+    "VISITS",
+    "VISITS_SITE",
     "EMAIL",
     "BACKUPS",
     "CANDIDATE",

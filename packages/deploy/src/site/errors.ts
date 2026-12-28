@@ -115,7 +115,7 @@ export class ServiceMissing extends Schema.TaggedError<
   worker: Schema.String,
 }) {
   override get message() {
-    return `pakshi.json binds ${this.binding} to the Worker "${this.worker}", and this account has none with this name. Nothing was changed. Deploy that Worker first, or correct its name under "services".`;
+    return `pakshi.json binds ${this.binding} to the Worker "${this.worker}", and this account has none with this name. Nothing was changed. Deploy that Worker first, or correct its name under "${this.binding === "VISITS" ? "visitsWorker" : "services"}".`;
   }
 }
 

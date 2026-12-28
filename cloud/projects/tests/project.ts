@@ -128,8 +128,12 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     get cloud() {
       return cloud;
     },
+    useVisits(worker: string | null) {
+      settings = { ...settings, visitsWorker: worker };
+      cloud = cloudWith(account.fetch);
+    },
     approveRuntimeAdditions(...hashes: string[]) {
-      settings = { ...installation, approvedRuntimeAdditions: hashes };
+      settings = { ...settings, approvedRuntimeAdditions: hashes };
       cloud = cloudWith(account.fetch);
     },
     cloudWith,

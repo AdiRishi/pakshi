@@ -1,0 +1,218 @@
+import { DatabaseSync } from "node:sqlite";
+
+import { expect, it, onTestFinished } from "vitest";
+
+import { type Basin, basin } from "../../src/basin.ts";
+import stream from "../../stream.json" with { type: "json" };
+
+type Row = Parameters<Basin["VISITS_STREAM"]["send"]>[0][number];
+const arrival = { website: "news.example", country: "AU" };
+const zone = "Australia/Sydney";
+
+function warehouse() {
+  const db = new DatabaseSync(":memory:");
+  onTestFinished(() => db.close());
+  const fields = stream.schema.fields;
+  const columns = fields.map(
+    ({ name, type, required }) =>
+      `${name} ${type === "string" ? "TEXT" : "INTEGER"}${required ? " NOT NULL" : ""}`,
+  );
+  db.exec(`ATTACH ':memory:' AS "default";
+    CREATE TABLE "default".visits (${columns.join(", ")}) STRICT`);
+  const insert = db.prepare(`INSERT INTO "default".visits VALUES
+    (${fields.map(({ name }) => "$" + name).join(", ")})`);
+  const pending: Row[] = [];
+  const publish = (size = pending.length) => {
+    for (const event of pending.splice(0, size)) insert.run(event);
+  };
+  const clock = { now: Date.parse("2026-10-04T00:00:00Z") };
+  const service = (site: string, afterRead?: () => void) =>
+    basin(
+      {
+        BASIN_ACCOUNT: "example",
+        BASIN_BUCKET: "traffic",
+        BASIN_READ_TOKEN: "simulation",
+        VISITS_STREAM: {
+          send: async (events) => {
+            pending.push(...events);
+          },
+        },
+      },
+      { site },
+      () => clock.now,
+      async (_url, init) => {
+        if (typeof init.body !== "string") throw new Error("Expected SQL JSON.");
+        const { query }: { query: string } = JSON.parse(init.body);
+        const rows = db.prepare(query).all();
+        afterRead?.();
+        return Response.json({
+          success: true,
+          errors: [],
+          result: { rows },
+        });
+      },
+    );
+  return {
+    clock,
+    service,
+    publish,
+    // A large historical partition at the ingestion boundary.
+    populate: (sql: string) => {
+      db.exec(sql);
+    },
+  };
+}
+
+it("keeps delayed views and their rankings with the site that received them", async () => {
+  const { publish, service } = warehouse();
+  const tea = service("tea");
+  const music = service("music");
+  await tea.collect({ page: "/shared", arrival }, zone);
+  await tea.collect({ page: "/story", arrival: null }, zone);
+  await music.collect(
+    { page: "/shared", arrival: { country: "US", website: "" } },
+    "America/New_York",
+  );
+  expect(await tea.look("today", zone)).toMatchObject({
+    status: "partial",
+    now: null,
+    latestAt: null,
+  });
+  publish();
+  expect(await tea.look("today", zone)).toMatchObject({
+    now: { views: 2, visits: 1 },
+    websites: [{ name: "news.example", count: 1 }],
+    countries: [{ name: "AU", count: 1 }],
+    pages: [
+      { name: "/shared", count: 1 },
+      { name: "/story", count: 1 },
+    ],
+  });
+  expect(await music.look("today", "America/New_York")).toMatchObject({
+    first: "2026-10-03",
+    now: { views: 1, visits: 1 },
+    direct: 1,
+    websites: [],
+    countries: [{ name: "US", count: 1 }],
+  });
+});
+
+it("ranks a late sale after a thousand routes and reconciles Other without hiding unknown countries", async () => {
+  const { service, publish, populate } = warehouse();
+  populate(`WITH RECURSIVE pages(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM pages WHERE i < 1001)
+    INSERT INTO "default".visits SELECT 'tea', '2026-10-04', 'Australia/Sydney', 1791072000000,
+      '/p/' || i, 1, 1, i || '.example', 1, 'AU', 1 FROM pages`);
+  const tea = service("tea");
+  for (let i = 0; i < 4; i++)
+    await tea.collect({ page: "/sale", arrival: { website: "late.example", country: "" } }, zone);
+  publish();
+  const report = await tea.look("today", zone);
+  expect(report.now).toEqual({ views: 1005, visits: 1005 });
+  expect(report.pages[0]).toEqual({ name: "/sale", count: 4 });
+  expect(report.websites[0]).toEqual({ name: "late.example", count: 4 });
+  expect(report.pages.at(-1)).toEqual({ name: "", count: 992 });
+  expect(report.websites.at(-1)).toEqual({ name: "", count: 992 });
+  expect(report.countries).toEqual([{ name: "AU", count: 1001 }]);
+  expect(report.unknownCountry).toBe(4);
+});
+
+it("compares two full years across leap day and refreshes a late arrival in the first month", async () => {
+  const { clock, service, populate, publish } = warehouse();
+  populate(`WITH RECURSIVE days(d) AS (
+    VALUES('2024-02-29') UNION ALL SELECT date(d, '+1 day') FROM days WHERE d < '2026-03-01'
+    ) INSERT INTO "default".visits SELECT 'tea', d, 'UTC', unixepoch(d)*1000,
+    '', 0, 0, '', 0, '', 0 FROM days`);
+  const tea = service("tea");
+  clock.now = Date.parse("2024-02-29T23:59:59Z");
+  await tea.collect({ page: "/expired", arrival }, "UTC");
+  publish();
+  clock.now += 1000;
+  await tea.collect({ page: "/spring", arrival }, "UTC");
+  clock.now = Date.parse("2026-03-31T10:00:00Z");
+  expect(await tea.look("year", "UTC")).toMatchObject({
+    status: "ready",
+    first: "2025-03-01",
+    last: "2026-02-28",
+    now: { views: 0, visits: 0 },
+    before: { views: 0, visits: 0 },
+  });
+  publish();
+  const year = await tea.look("year", "UTC");
+  expect(year.before).toEqual({ views: 1, visits: 1 });
+  expect(year.points[0]).toEqual({ day: "2025-03-01", views: 0, visits: 0, before: 1 });
+});
+
+it.each([
+  { truncated: true, rows: [] },
+  {
+    rows: [
+      {
+        site: "music",
+        local_day: "2026-10-04",
+        first_zone: zone,
+        last_zone: zone,
+        latest: 1791072000000,
+        views: 0,
+        visits: 0,
+        referred: 0,
+        located: 0,
+      },
+    ],
+  },
+])("rejects a truncated or misdirected Basin response", async (result) => {
+  const service = basin(
+    {
+      BASIN_ACCOUNT: "example",
+      BASIN_BUCKET: "traffic",
+      BASIN_READ_TOKEN: "simulation",
+      VISITS_STREAM: { send: async () => {} },
+    },
+    { site: "tea" },
+    () => Date.parse("2026-10-04T00:00:00Z"),
+    async () => Response.json({ success: true, result }),
+  );
+  await expect(service.look("today", zone)).rejects.toBeInstanceOf(Error);
+});
+
+it("keeps the original calendar day after a time zone change and flags the history", async () => {
+  const { clock, service, publish } = warehouse();
+  const tea = service("tea");
+  clock.now = Date.parse("2026-10-04T13:15:00Z");
+  await tea.collect({ page: "/late", arrival }, zone);
+  clock.now = Date.parse("2026-10-05T08:00:00Z");
+  await tea.collect(null, "UTC");
+  publish();
+  expect(await tea.look("today", "UTC")).toMatchObject({
+    first: "2026-10-05",
+    mixedTimeZones: true,
+    now: { visits: 1, views: 1 },
+    before: null,
+    pages: [{ name: "/late", count: 1 }],
+  });
+});
+
+it("refreshes totals and rankings together when a batch lands during a read", async () => {
+  const { service, publish } = warehouse();
+  const tea = service("tea", publish);
+  await tea.collect({ page: "/shop", arrival }, zone);
+  publish();
+  await tea.collect({ page: "/shop", arrival }, zone);
+  expect(await tea.look("today", zone)).toMatchObject({
+    now: { views: 2, visits: 2 },
+    countries: [{ name: "AU", count: 2 }],
+    pages: [{ name: "/shop", count: 2 }],
+    websites: [{ name: "news.example", count: 2 }],
+  });
+});
+
+it("stops after a second inconsistent read and recovers on the next request", async () => {
+  const { service, publish } = warehouse();
+  const tea = service("tea", () => publish(1));
+  for (let i = 0; i < 4; i++) await tea.collect({ page: "/shop", arrival: null }, zone);
+  publish(1);
+  await expect(tea.look("today", zone)).rejects.toBeInstanceOf(Error);
+  expect(await tea.look("today", zone)).toMatchObject({
+    now: { views: 4, visits: 0 },
+    pages: [{ name: "/shop", count: 4 }],
+  });
+});

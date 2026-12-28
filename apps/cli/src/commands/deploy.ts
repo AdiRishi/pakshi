@@ -34,7 +34,13 @@ export const deploy = ({
   readonly confirm: string | null;
 }) =>
   withSiteOrProject(
-    Effect.fnUntraced(function* ({ name, visitors = null, services = {}, ownTool }) {
+    Effect.fnUntraced(function* ({
+      name,
+      visitors = null,
+      services = {},
+      visitsWorker = null,
+      ownTool,
+    }) {
       if (ownTool) return yield* new OwnTool({ site: name });
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: !prebuilt && reviewed === null });
@@ -45,7 +51,14 @@ export const deploy = ({
           reason:
             "The compiled site, Runtime or Studio differs from the reviewed files. Restore the reviewed output and CLI version, or run `npx pakshi deploy --prebuilt --dry-run` and review this build again.",
         });
-      const plan = yield* planDeployment({ name, visitors, build, runtime, services });
+      const plan = yield* planDeployment({
+        name,
+        visitors,
+        build,
+        runtime,
+        services,
+        visitsWorker,
+      });
       const warnings = yield* findWarnings(plan);
       const { required, payments } = plan.secrets;
       const missingSecrets = [...required, ...payments.flatMap(({ keys }) => keys)];

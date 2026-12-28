@@ -1,4 +1,4 @@
-import { FileHash, Hostname } from "@repo/deploy/shared";
+import { FileHash, Hostname, WorkerName } from "@repo/deploy/shared";
 import * as Schema from "effect/Schema";
 
 /** The engine settings that `pakshi host` writes. */
@@ -9,6 +9,8 @@ export const Installation = Schema.Struct({
   prefix: Schema.String,
   /** The name of the edge Worker. */
   edge: Schema.String,
+  /** Optional private Worker for production analytics. */
+  visitsWorker: Schema.optionalKey(Schema.NullOr(WorkerName)),
   /** The names of the dispatch namespaces. */
   sites: Schema.String,
   runtimes: Schema.String,

@@ -1,23 +1,29 @@
 import { siteFormat } from "@repo/definition";
 import type { OperationsOf } from "@repo/module/contract";
+import type { JobMessage } from "@repo/module/host";
 import { openModules } from "@repo/testing/modules";
-import * as Layer from "effect/Layer";
 import { expect, it } from "vitest";
 
 import type { visits } from "../../src/contract.ts";
-import { visitsModule } from "../../src/runtime.ts";
+import { liveVisits, simulatedVisits, visitsModule } from "../../src/runtime.ts";
 
-async function open(time: string) {
+async function open(
+  time: string,
+  timeZone = "Asia/Kolkata",
+  layer = simulatedVisits,
+  onFailedJob?: (message: JobMessage) => void,
+) {
   const clock = { now: Date.parse(time) };
   const site = await openModules({
     modules: [visitsModule],
-    layer: Layer.empty,
+    layer,
     clock,
+    ...(onFailedJob && { onFailedJob }),
     definition: {
       format: siteFormat,
       name: "A school",
       languages: ["en"],
-      timeZone: "Asia/Kolkata",
+      timeZone,
       collections: {},
       pages: {},
       secrets: [],
@@ -38,7 +44,7 @@ it("counts a late visit once even when its next page opens after midnight at the
   expect(await ask("visits.look", { period: "today" })).toMatchObject({
     first: "2027-01-01",
     now: { views: 1, visits: 0 },
-    before: { views: 1, visits: 1 },
+    before: null,
     pages: [{ name: "/lessons", count: 1 }],
     websites: [],
     countries: [],
@@ -53,41 +59,140 @@ it("counts a late visit once even when its next page opens after midnight at the
     websites: [{ name: "news.example", count: 1 }],
     countries: [{ name: "IN", count: 1 }],
   });
-  expect(week.points.at(-1)).toEqual({ day: "2026-12-31", visits: 1, before: null });
+  expect(week.points.at(-1)).toEqual({ day: "2026-12-31", views: 1, visits: 1, before: null });
 });
 
-it("keeps two whole years for comparison and forgets older days", async () => {
-  const { clock, ask, site } = await open("2024-02-29T12:00:00Z");
-  await ask("visits.count", { page: "/leap", arrival });
-  clock.now = Date.parse("2024-03-01T00:00:00Z");
-  await ask("visits.count", { page: "/spring", arrival });
-  clock.now = Date.parse("2026-03-31T10:00:00Z");
-  await site.runJob("visits.forget", {});
-  const year = await ask("visits.look", { period: "year" });
-  expect(year).toMatchObject({
-    first: "2025-03-01",
-    last: "2026-02-28",
-    before: { views: 1, visits: 1 },
-  });
-  expect(year.points[0]).toEqual({ day: "2025-03-01", visits: 0, before: 1 });
-  expect(await site.rows("SELECT DISTINCT day FROM pakshi_visits")).toEqual([
-    { day: "2024-03-01" },
-  ]);
+it.each([
+  ["Australia/Sydney", "2026-10-03T14:00:00Z", "2026-10-04T13:00:00Z", "2026-10-04"],
+  ["America/New_York", "2026-11-01T04:00:00Z", "2026-11-02T05:00:00Z", "2026-11-01"],
+])("assigns both ends of a daylight saving day in %s", async (zone, start, end, day) => {
+  const { clock, ask } = await open(start, zone);
+  await ask("visits.count", { page: "/morning", arrival });
+  clock.now = Date.parse(end) - 1;
+  await ask("visits.count", { page: "/evening", arrival: null });
+  clock.now++;
+  await ask("visits.count", { page: "/tomorrow", arrival });
+  const week = await ask("visits.look", { period: "week" });
+  expect(week).toMatchObject({ last: day, timeZone: zone, now: { views: 2, visits: 1 } });
+  expect(week.points.at(-1)).toMatchObject({ day, views: 2, visits: 1 });
 });
 
-it("bounds new page names without losing repeat views of pages already counted", async () => {
-  const { clock, ask, site } = await open("2026-04-05T08:00:00Z");
-  for (let i = 0; i < 1001; i++) {
-    if (i % 100 === 0) clock.now += 60_000;
-    await ask("visits.count", { page: "/post/" + i, arrival: null });
+it("separates a quiet day from a gap and withholds an incomplete comparison", async () => {
+  const { clock, ask, site } = await open("2026-10-01T04:00:00Z");
+  for (let i = 0; i < 9; i++) {
+    if (i !== 4) await site.runJob("visits.check", {});
+    if (i < 8) clock.now += 86_400_000;
   }
-  await ask("visits.count", { page: "/post/0", arrival: null });
-  const report = await ask("visits.look", { period: "today" });
-  expect(report.now).toEqual({ views: 1002, visits: 0 });
-  expect(report.pages[0]).toEqual({ name: "/post/0", count: 2 });
-  expect(
-    await site.rows(
-      "SELECT count(*) AS size, sum(count) AS total FROM pakshi_visits WHERE list = 'page' AND name <> ''",
-    ),
-  ).toEqual([{ size: 1000, total: 1001 }]);
+  const week = await ask("visits.look", { period: "week" });
+  expect(week).toMatchObject({ status: "partial", now: null, before: null });
+  expect(week.points[0]).toMatchObject({ day: "2026-10-02", visits: 0, views: 0 });
+  expect(week.points[3]).toMatchObject({ day: "2026-10-05", visits: null, views: null });
+});
+
+it("never substitutes simulated counts when production collection is disabled", async () => {
+  const { ask } = await open("2026-10-01T04:00:00Z", "UTC", liveVisits());
+  await ask("visits.count", { page: "/shop", arrival });
+  expect(await ask("visits.look", { period: "today" })).toMatchObject({
+    status: "disabled",
+    now: null,
+    before: null,
+    latestAt: null,
+  });
+});
+
+it("keeps a page usable during a service failure without reporting zero", async () => {
+  const failed = async (): Promise<never> => {
+    throw new Error("Service unavailable");
+  };
+  const { ask } = await open(
+    "2026-10-01T04:00:00Z",
+    "UTC",
+    liveVisits({ collect: failed, look: failed }),
+  );
+  await ask("visits.count", { page: "/shop", arrival });
+  expect(await ask("visits.look", { period: "week" })).toMatchObject({
+    status: "unavailable",
+    now: null,
+    before: null,
+    latestAt: null,
+  });
+});
+
+it("refreshes late arrivals after the sink delay and never carries today's counts past midnight", async () => {
+  const start = "2026-10-04T23:55:00Z";
+  const source = await open(start, "UTC");
+  const { clock, ask } = await open(
+    start,
+    "UTC",
+    liveVisits({
+      collect: async () => {},
+      look: (period) => source.ask("visits.look", { period }),
+    }),
+  );
+  const report = () => ask("visits.look", { period: "today" });
+  expect((await report()).now).toBeNull();
+  await source.ask("visits.count", { page: "/sale", arrival });
+  clock.now = source.clock.now = Date.parse("2026-10-04T23:56:00Z");
+  expect((await report()).refreshedAt).toBe(Date.parse(start));
+  clock.now = source.clock.now = Date.parse("2026-10-04T23:59:00Z");
+  expect((await report()).now).toEqual({ views: 1, visits: 1 });
+  clock.now = source.clock.now = Date.parse("2026-10-05T00:00:00Z");
+  expect(await report()).toMatchObject({ first: "2026-10-05", now: null });
+});
+
+it("does not report a known delivery failure as a quiet day", async () => {
+  const start = "2026-10-01T04:00:00Z";
+  const source = await open(start, "UTC");
+  const { clock, ask } = await open(
+    start,
+    "UTC",
+    liveVisits({
+      collect: async () => {
+        throw new Error("Pipeline offline");
+      },
+      look: (period) => source.ask("visits.look", { period }),
+    }),
+  );
+  for (let i = 0; i < 9; i++) {
+    clock.now = source.clock.now;
+    await source.site.runJob("visits.check", {});
+    if (i === 4) await ask("visits.count", { page: "/missed", arrival });
+    if (i < 8) source.clock.now += 86_400_000;
+  }
+  const week = await ask("visits.look", { period: "week" });
+  expect(week).toMatchObject({ status: "partial", now: null, before: null });
+  expect(week.points[3]).toMatchObject({ day: "2026-10-05", views: null, visits: null });
+});
+
+it("recovers a quiet week when the nightly collection check succeeds on retry", async () => {
+  const start = "2026-10-01T03:00:00Z";
+  const source = await open(start, "UTC");
+  const retry: JobMessage[] = [];
+  let offline = false;
+  const { site, clock, ask } = await open(
+    start,
+    "UTC",
+    liveVisits({
+      collect: async () => {
+        if (offline) throw new Error("Pipeline offline");
+        await source.site.runJob("visits.check", {});
+      },
+      look: (period) => source.ask("visits.look", { period }),
+    }),
+    (message) => retry.push(message),
+  );
+  await site.tick();
+  for (let day = 1; day <= 9; day++) {
+    clock.now = source.clock.now = Date.UTC(2026, 9, day, 3, 20);
+    offline = day === 5;
+    await site.tick();
+    offline = false;
+    for (const message of retry.splice(0)) await site.deliver(message, 2);
+  }
+  expect(await ask("visits.look", { period: "week" })).toMatchObject({
+    first: "2026-10-02",
+    last: "2026-10-08",
+    status: "ready",
+    now: { views: 0, visits: 0 },
+  });
 });

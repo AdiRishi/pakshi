@@ -30,13 +30,12 @@ const nameSuchAs = (example: string) =>
 
 export const SecretName = nameSuchAs("STRIPE_SECRET_KEY");
 
-/** Other Workers of the owner's account that the site's code can call, by the name of the binding. */
-export const Services = Schema.Record(
-  nameSuchAs("WAREHOUSE"),
-  Schema.String.check(
-    Schema.isPattern(/^[A-Za-z0-9_-]+$/u, { message: "Write the name of a Worker" }),
-  ),
+export const WorkerName = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9_-]+$/u, { message: "Write the name of a Worker" }),
 );
+
+/** Other Workers of the owner's account that the site's code can call, by the name of the binding. */
+export const Services = Schema.Record(nameSuchAs("WAREHOUSE"), WorkerName);
 export type Services = typeof Services.Type;
 
 export const serviceBindings = (services: Services): readonly NewBinding[] =>
@@ -60,6 +59,7 @@ export const runtimeBindings = ({
   searchIndex,
   address,
   studioAddress,
+  visits,
   ...host
 }: {
   /** `null` to let Cloudflare choose one near whoever asks first. */
@@ -70,6 +70,7 @@ export const runtimeBindings = ({
   readonly address: string;
   /** Where staff open Studio. */
   readonly studioAddress: string;
+  readonly visits: { readonly service: string; readonly site: string } | null;
   /** `null` where the owner pays for the work of the site. */
   readonly JOBS_A_MINUTE: HostBinding | null;
   readonly BACKUPS: HostBinding | null;
@@ -93,6 +94,12 @@ export const runtimeBindings = ({
     FILES: { type: "r2_bucket", bucket_name: bucket },
     IMAGES: { type: "images" },
     ...(!host.SIMULATED && { AI: { type: "ai" }, BROWSER: { type: "browser" } }),
+    ...(visits &&
+      !host.SIMULATED && {
+        VISITS: { type: "service", service: visits.service, props: { site: visits.site } },
+        // Cloudflare omits service props on reads. A later version needs the same identity.
+        VISITS_SITE: { type: "plain_text", text: visits.site },
+      }),
     ASSETS: { type: "assets" },
     ...(searchIndex !== null && { VECTORS: { type: "vectorize", index_name: searchIndex } }),
     [addressBinding]: { type: "plain_text", text: address },

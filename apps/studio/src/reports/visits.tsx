@@ -36,7 +36,9 @@ export function VisitsPage() {
                 navigate({ search: { period: next }, replace: true }).catch(reportError);
               }}
             />
-            {data.now.views ? <Numbers data={data} /> : <Empty title={text.none} />}
+            <p>{data.timeZone}</p>
+            {data.status !== "ready" && <p>{text[data.status]}</p>}
+            {data.now && (data.now.views ? <Numbers data={data} /> : <Empty title={text.none} />)}
           </>
         )}
       </Loaded>
@@ -53,6 +55,7 @@ function Numbers({ data }: { data: Answer<"visits.look"> }) {
   const label = usePointName(period === "year" ? "month" : "day");
   const change = useChange();
   const { now, before, points, pages, websites, countries } = data;
+  if (!now) return null;
   const regions = new Intl.DisplayNames(language, { type: "region" });
   const list = (title: string, items: typeof pages, nameOf = (name: string) => name) =>
     items.length > 0 && (
@@ -79,16 +82,22 @@ function Numbers({ data }: { data: Answer<"visits.look"> }) {
           change={change(now.views, before?.views)}
         />
       </Figures>
-      {points.length > 1 && (
+      {points.length > 1 && points.every((point) => point.visits !== null) && (
         <LineChart
           title={text.overTime}
           format={number}
           names={{ value: time.these, ...(before && { before: time.before }) }}
-          points={points.map(({ day, visits, before: earlier }) => ({
-            label: label(day),
-            value: visits,
-            ...(earlier !== null && { before: earlier }),
-          }))}
+          points={points.flatMap(({ day, visits, before: earlier }) =>
+            visits === null
+              ? []
+              : [
+                  {
+                    label: label(day),
+                    value: visits,
+                    ...(earlier !== null && { before: earlier }),
+                  },
+                ],
+          )}
         />
       )}
       <div className="grid gap-4 md:grid-cols-3">

@@ -1,0 +1,20 @@
+{
+  "name": "pakshi_visits_in",
+  "format": { "type": "json" },
+  "http": { "enabled": false, "authentication": true },
+  "schema": {
+    "fields": [
+      { "name": "site", "type": "string", "required": true },
+      { "name": "local_day", "type": "string", "required": true },
+      { "name": "time_zone", "type": "string", "required": true },
+      { "name": "observed_ms", "type": "int64", "required": true },
+      { "name": "route", "type": "string", "required": true },
+      { "name": "page_view", "type": "int32", "required": true },
+      { "name": "arrival", "type": "int32", "required": true },
+      { "name": "referrer", "type": "string", "required": true },
+      { "name": "referred", "type": "int32", "required": true },
+      { "name": "country", "type": "string", "required": true },
+      { "name": "located", "type": "int32", "required": true }
+    ]
+  }
+}

@@ -1,7 +1,13 @@
 ---
 title: "Check visits and page views"
-description: "Put the visits report in Studio's menu so staff can check how readers reach the site."
+description: "Connect a private Basin reporting Worker and check how readers reach your site."
 ---
+
+**Production tracking is off by default.** Local development and hosted previews keep separate samples in memory. They never send traffic to production. You can try the report there before connecting Basin.
+
+## Show the report in Studio
+
+Add `"visits"` to your Studio menu. All staff can open the report.
 
 ```ts title="src/site.ts"
 import { defineSite, field, single } from "pakshi";
@@ -17,10 +23,50 @@ export const site = defineSite({
 });
 ```
 
-Open **Visits** in Studio. Choose today, the last seven days, the last 30 days or the last 12 months. The report uses the site's time zone. Compare the totals with the previous period when it is available. Check the pages people read, the sites that referred them and the countries they visited from.
+## Connect production reporting
 
-The report works without a tracking script of your own. A visit counts an arrival. A reader who lands on the homepage and follows a link to a story adds one visit and two page views. Visits don't count distinct people. Someone who returns tomorrow can start another visit.
+If you use Pakshi Cloud, ask the installation operator to connect the reporting Worker. If you run your own site, use the site's Cloudflare account. Check the costs of Workers, Basin and R2 before you enable collection. The Pakshi deployment does not provision these resources.
 
-To try it, open the site in a fresh browser tab. Follow an internal link to a second page. Refresh the report in Studio. Changing only a search parameter on that page doesn't count another route. A request made by a script can also differ from opening a page in a browser.
+### Prepare the private Worker
 
-The report groups addresses by route. For an invitation such as `/invitation/$token`, staff see a group for invitations, without the token or query string. All staff can open the report.
+Install `@pakshi/cli` in the project. Its `node_modules/@pakshi/cli/visits/` folder contains both files you need.
+
+1. Create a Basin stream using `stream.json`. Keep HTTP ingestion disabled. Note the stream ID.
+2. Connect a Basin Catalog sink named `pakshi_visits_out` to the Iceberg table `default.visits` in a dedicated R2 bucket with a catalog. Use Parquet, Zstandard compression and a 60 second roll interval. Give the sink its own write authorization.
+3. Use the pipeline statement `INSERT INTO pakshi_visits_out SELECT * FROM pakshi_visits_in`. If you renamed the stream or sink, update the statement.
+4. Use the bundled `visits-worker.js` as the entry point of a private Worker named `harbour-reports`. Use compatibility date `2026-12-01` or later and enable `nodejs_compat`. Disable public routes, workers.dev and preview URLs.
+5. Bind `VISITS_STREAM` to the stream ID. Set the Worker's text variables `BASIN_ACCOUNT` and `BASIN_BUCKET` to the account ID and bucket name.
+6. Set `BASIN_READ_TOKEN` as a secret on the reporting Worker only. Use a service identity with read access to Basin SQL, the catalog and R2. Keep personal, administrator and sink credentials out of all Workers. If you cannot grant read-only access, leave reporting off.
+7. Deploy the private Worker with your account's deployment tool. Only trusted operators should be able to bind to it.
+
+### Connect the Runtime
+
+For a standalone site, add `visitsWorker` to the existing `pakshi.json`. Keep the other settings and use your own account ID and Worker names.
+
+```json title="pakshi.json"
+{
+  "account": "00000000000000000000000000000000",
+  "name": "harbour-news",
+  "visitsWorker": "harbour-reports"
+}
+```
+
+[Deploy the site](./deploy.mdx). For an [existing app](./existing-app.mdx), regenerate the Runtime with `npx pakshi runtime` and upload it with your regular tool. To disconnect, remove `visitsWorker` and repeat the deployment.
+
+For Pakshi Cloud, the operator passes `--visits-worker harbour-reports` to `npx pakshi host` for the installation. Omit the flag to keep the setting or pass `--visits-worker none` to disconnect. Deploy existing projects again to apply the change.
+
+## Verify the counts
+
+Open the homepage in a fresh browser tab. Follow one internal link. In Studio, open **Visits** and choose **Today**. Expect one arrival and two page views. A production batch can take several minutes to appear. Refresh the report after that delay.
+
+A visit counts an arrival. A returning reader can start another visit. Changing only a search parameter does not count another view. For an invitation such as `/invitation/$token`, staff see a group for invitations without the token or query string.
+
+The report uses the site's time zone. Today is incomplete. The other periods cover the last 7 or 30 complete days or 12 complete months. A comparison needs coverage for both periods. Missing data can mean collection started late, delivery failed or a batch is still pending.
+
+## Plan for limits and retention
+
+Local and preview samples hold up to 10,000 events and disappear when the Runtime stops. In production, Pakshi logs unconfirmed views without retrying them. A Runtime can forget a delivery gap when Cloudflare evicts it. Monitor stream and sink errors separately.
+
+Pakshi does not cap views per network. Automated requests can inflate counts and ingestion costs. Apply traffic controls at the edge if needed. A report can issue up to four SQL queries and repeat them once if the totals disagree. Cached reports refresh on the next request after three minutes for incomplete data or fifteen minutes for complete periods.
+
+Arrange Iceberg retention separately. Keep the current month and 25 complete months so the yearly comparison includes its boundary check. Remove a retired site's history before reusing its Worker name with an external upload tool.

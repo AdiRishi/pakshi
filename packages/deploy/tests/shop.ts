@@ -165,7 +165,9 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
     runtime = "first",
     visitors: Place | null = "asia",
     services: Deployment["services"] = {},
-  ) => planDeployment({ name, visitors, build, runtime: runtimeOf(runtime), services });
+    visitsWorker: string | null = null,
+  ) =>
+    planDeployment({ name, visitors, build, runtime: runtimeOf(runtime), services, visitsWorker });
   const deploy = (build: SiteBuild, runtime?: string, visitors?: Place) =>
     deployment(build, runtime, visitors).pipe(Effect.flatMap(deploySite));
 
@@ -237,6 +239,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
       run(Effect.flatMap(deployment(build, "first", visitors), findWarnings)),
     deploy: (build: SiteBuild, runtime?: string, visitors?: Place) =>
       run(deploy(build, runtime, visitors)),
+    deployWithVisits: (build: SiteBuild, worker: string) =>
+      run(deployment(build, "first", "asia", {}, worker).pipe(Effect.flatMap(deploySite))),
     /** With other Workers that the site can call. */
     deployWith: (services: Deployment["services"], build: SiteBuild) =>
       run(deployment(build, "first", "asia", services).pipe(Effect.flatMap(deploySite))),

@@ -104,7 +104,7 @@ const prepare =
       context.words = (await context.wordsAsked) ?? context.words;
       const path = pathOfPage(router.state.matches);
       const head = find(path);
-      const counts = context.work.isOnline && !context.onlyLooks;
+      const counts = !context.onlyLooks;
       if (counts) {
         const page = pageName(router, languages, path, head !== undefined);
         if (page) context.countPage = countPage(context, page, waitUntil);

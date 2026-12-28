@@ -37,6 +37,8 @@ export interface Deployment {
   readonly runtime: RuntimeBuild;
   /** Other Workers that the site can call, as pakshi.json names them. */
   readonly services: Services;
+  /** A private, operator-managed service bound only to the Runtime. */
+  readonly visitsWorker?: string | null;
 }
 
 /** What a deployment would change. Nothing has been changed when it exists. */
@@ -87,6 +89,8 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   yield* refuseOwnTool(found);
   yield* checkOwner(found);
   yield* checkServices(services, build.definition.secrets);
+  if (asked.visitsWorker && !(yield* findWorker(asked.visitsWorker)))
+    return yield* new ServiceMissing({ binding: "VISITS", worker: asked.visitsWorker });
   const { names, site, runtime, bucket, workflows } = found;
   const { search, timeZone } = build.definition;
   // Only looked up for a site with a search, because the others need no permission for it.
@@ -98,7 +102,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   // Without a label, a first deployment stopped before the Runtime was there.
   if (isNew && runtime?.label) return yield* new OldDatabase({ site: name });
   const uploadRuntime =
-    runtime?.label?.build !== runtimeFingerprint(deployment.runtime) ||
+    runtime?.label?.build !== runtimeFingerprint(deployment.runtime, asked.visitsWorker) ||
     isNew ||
     (search !== undefined && !isSearchBound);
 

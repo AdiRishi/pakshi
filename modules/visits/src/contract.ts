@@ -1,4 +1,4 @@
-import { contract, operation } from "@repo/module/contract";
+import { contract, type InputOf, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 const list = Schema.Array(Schema.Struct({ name: Schema.String, count: Schema.Int }));
@@ -32,23 +32,37 @@ export const visits = contract("visits", {
       says: "Visits and page views on the site's clock, with the same period before.",
       input: { period: Schema.Literals(["today", "week", "month", "year"]) },
       output: Schema.Struct({
+        status: Schema.Literals(["ready", "partial", "disabled", "unavailable"]),
+        timeZone: Schema.String,
+        mixedTimeZones: Schema.Boolean,
+        /** Last event or collection check seen in the reporting window, in epoch milliseconds. */
+        latestAt: Schema.NullOr(Schema.Int),
+        /** When the report was read, including when served from cache. */
+        refreshedAt: Schema.Int,
         first: Schema.String,
         last: Schema.String,
-        now: totals,
+        now: Schema.NullOr(totals),
         before: Schema.NullOr(totals),
         points: Schema.Array(
           Schema.Struct({
             day: Schema.String,
-            visits: Schema.Int,
+            views: Schema.NullOr(Schema.Int),
+            visits: Schema.NullOr(Schema.Int),
             before: Schema.NullOr(Schema.Int),
           }),
         ),
         pages: list,
         websites: list,
         countries: list,
+        unknownCountry: Schema.Int,
+        direct: Schema.Int,
       }),
       who: { staff: { can: "any staff" } },
       reads: true,
     }),
   },
 });
+
+export type View = InputOf<typeof visits, "count">;
+export type Period = InputOf<typeof visits, "look">["period"];
+export type Report = typeof visits.operations.look.output.Type;

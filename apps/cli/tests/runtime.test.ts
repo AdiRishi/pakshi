@@ -74,3 +74,21 @@ it("refuses to switch deployment tools over a project edited during the build", 
   expect(await read("pakshi.json")).toBe(edited);
   await expect(read(".pakshi/runtime/wrangler/wrangler.jsonc")).rejects.toThrow("ENOENT");
 });
+
+it("gives the existing app's Runtime the same private visits scope in both upload formats", async () => {
+  const { pakshi, read } = await builtSite(
+    "",
+    JSON.stringify({ ...project, visitsWorker: "reports" }),
+  );
+  const built = await pakshi("runtime", "--json");
+  expect(built.code).toBe(0);
+  const config = ".pakshi/runtime/.cloudflare/output/v1/workers/default/worker.config.json";
+  expect(JSON.parse(await read(config))).toMatchObject({
+    env: { VISITS: { type: "worker", worker: "reports", props: { site: "external-school" } } },
+  });
+  expect(JSON.parse(await read(".pakshi/runtime/wrangler/wrangler.jsonc"))).toMatchObject({
+    services: expect.arrayContaining([
+      { binding: "VISITS", service: "reports", props: { site: "external-school" } },
+    ]),
+  });
+});

@@ -38,7 +38,8 @@ const Metadata = Schema.fromJsonString(
         entrypoint: Schema.optionalKey(Schema.String),
         props: Schema.optionalKey(
           Schema.Struct({
-            project: Schema.String,
+            project: Schema.optionalKey(Schema.String),
+            site: Schema.optionalKey(Schema.String),
             release: Schema.optionalKey(Schema.Int),
             folder: Schema.optionalKey(Schema.String),
             previewOf: Schema.optionalKey(Schema.String),
@@ -363,7 +364,7 @@ export function fakeCloud() {
   function openSite(script: FakeScript | undefined, path: string) {
     if (!script) return new Response("Nothing here", { status: 404 });
     const pakshi = bindingOf(script, "PAKSHI")?.props;
-    if (!pakshi) return new Response("Not online", { status: 503 });
+    if (!pakshi?.project) return new Response("Not online", { status: 503 });
     if (script.code === "throw") return new Response("Error: It can't start.", { status: 500 });
     if (script.files.has(path)) return new Response(script.files.get(path));
     const runtime = scripts.get(scriptOf.runtime(pakshi.project));

@@ -576,3 +576,28 @@ it("looks after a site whose owner uploads it with a tool of their own, and leav
   await expect(shop.destroy()).rejects.toThrow("a tool of your own");
   expect([...shop.account.workers.keys()]).toEqual(before);
 });
+
+it("binds analytics only to the Runtime and keeps its scope through a release and rollback", async () => {
+  const shop = openShop();
+  const build = buildOf("shop");
+  await expect(shop.deployWithVisits(build, "traffic")).rejects.toMatchObject({
+    _tag: "ServiceMissing",
+  });
+  await openShop(shop.account, "traffic").deploy(buildOf("collector"));
+  await shop.deploy(build);
+  const binding = (worker: string) =>
+    shop.account.liveVersion(worker)?.bindings.find(({ name }) => name === "VISITS");
+  expect(binding("shop-runtime")).toBeUndefined();
+  await shop.deployWithVisits(build, "traffic");
+  const first = binding("shop-runtime");
+  expect(first).toMatchObject({
+    service: "traffic",
+    props: { site: expect.stringMatching(/^own-/u) },
+  });
+  expect(binding("shop")).toBeUndefined();
+  await shop.deployWithVisits(buildOf("winter"), "traffic");
+  await shop.rollBack();
+  expect(binding("shop-runtime")).toEqual(first);
+  await shop.deploy(build);
+  expect(binding("shop-runtime")).toBeUndefined();
+});

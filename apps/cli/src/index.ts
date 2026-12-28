@@ -51,6 +51,13 @@ const host = Command.make(
       Flag.withDefault(false),
       Flag.withDescription("Install without customer domains or Cloudflare for SaaS"),
     ),
+    visitsWorker: Flag.String("visits-worker").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription(
+        "Use a private Basin reporting Worker for production projects. Omit to keep the current setting or pass none to disconnect.",
+      ),
+    ),
     approvedRuntimeAdditions: Flag.String("approved-runtime-additions").pipe(
       Flag.optional,
       Flag.map(Option.getOrNull),
