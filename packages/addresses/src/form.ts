@@ -86,6 +86,8 @@ export function tidyPostcode(
       .filter((start) => text.startsWith(start))
       .map((start) => text.slice(start.length).replace(/^[ -]+/u, ""))
       .flatMap((rest) => {
+        if (country === "US" && /^\d{9}$/u.test(rest))
+          return [rest.slice(0, 5) + "-" + rest.slice(5)];
         const bare = rest.replaceAll(/[^\p{L}\d]/gu, "");
         return [spacedLike(postcode.example, bare), rest, bare];
       })
