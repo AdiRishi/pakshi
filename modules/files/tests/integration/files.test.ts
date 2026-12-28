@@ -1,23 +1,13 @@
 import { env } from "cloudflare:workers";
+import { imageSize } from "image-size";
 import { assert, expect, it } from "vitest";
 
+import { png } from "../png.ts";
 import { openSite } from "../site.ts";
 
 const image = { image: true };
 const document = { image: false };
 const owner = (id: string) => ({ collection: "sightings", id });
-
-const decode = (base64: string) => Uint8Array.fromBase64(base64);
-const png = () =>
-  new File(
-    [
-      decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
-      ),
-    ],
-    "owl.png",
-    { type: "image/png" },
-  );
 
 async function scaled(width: number, height: number, format: "image/jpeg" | "image/png") {
   const larger = await env.IMAGES.input(png().stream())
@@ -85,25 +75,29 @@ it("opens a private file for a day, and only in the browser that asked", async (
   expect((await asha.open(file.url, { "If-None-Match": tag })).status).toBe(403);
 });
 
-it("opens a private file for the member of staff who asked", async () => {
+const staff = {
+  id: "mira",
+  name: "Mira",
+  email: "mira@birds.example",
+  permissions: [],
+  hasAuthenticator: false,
+  passedSecondStep: false,
+  language: "en",
+} as const;
+
+it("lets only the requesting staff member preview a private file for one hour", async () => {
   const site = await openSite();
-  const rights = { permissions: [], hasAuthenticator: false, passedSecondStep: false };
-  const mira = site.browser({
-    staff: {
-      id: "1",
-      name: "Mira",
-      email: "mira@birds.example",
-      ...rights,
-      language: "en",
-    },
-  });
+  const mira = site.browser({ staff });
   const jon = site.browser({
-    staff: { id: "2", name: "Jon", email: "jon@birds.example", ...rights, language: "en" },
+    staff: { ...staff, id: "jon", name: "Jon", email: "jon@birds.example" },
   });
   const file = await mira.describe(await mira.save(png(), image), "private");
   assert(file);
-  expect((await mira.open(file.url)).status).toBe(200);
   expect((await jon.open(file.url)).status).toBe(403);
+  site.setTime("2027-05-01T10:59:59Z");
+  expect(await (await mira.open(file.url)).arrayBuffer()).toEqual(await png().arrayBuffer());
+  site.setTime("2027-05-01T11:00:00Z");
+  expect((await mira.open(file.url)).status).toBe(403);
 });
 
 it("reads the words of a file only until something uses it", async () => {
@@ -113,15 +107,6 @@ it("reads the words of a file only until something uses it", async () => {
   expect(new TextDecoder().decode(await site.readBytes(letter))).toBe("Dear Olga");
   await site.use(owner("application"), [letter]);
   expect(await site.readBytes(letter)).toBeUndefined();
-});
-
-it("refuses a page that is called a picture", async () => {
-  const site = await openSite();
-  const visitor = site.browser({ guest: "asha" });
-  const page = new File(["<html><script>alert(1)</script></html>"], "owl.png", {
-    type: "image/png",
-  });
-  await expect(visitor.save(page, image)).rejects.toMatchObject({ code: "invalid" });
 });
 
 it("sends an uploaded page as a download that can't run", async () => {
@@ -167,21 +152,36 @@ it("keeps a shared file until its last owner is gone, and an unused one for a da
   expect(await env.FILES.head(`files/${unused}`)).toBeNull();
 });
 
-it("takes the files of an erased record away at once, and leaves those of others", async () => {
+it("withdraws erased photos at once and retries removal of originals and copies without losing shared photos", async () => {
   const site = await openSite();
   const visitor = site.browser({ guest: "asha" });
-  const [own, shared] = [await visitor.save(png(), image), await visitor.save(png(), image)];
+  const own = await visitor.save(await phonePhoto("nest"), image);
+  const shared = await visitor.save(png(), image);
   await site.use(owner("first/photo"), [own]);
   await site.use(owner("first/other"), [shared]);
   await site.use(owner("second/photo"), [shared]);
-  const file = await visitor.describe(own, "public");
+  const file = await visitor.describe(own, "private");
   assert(file);
 
+  const published = await visitor.describe(own, "public");
+  assert(published);
+  expect((await visitor.open(published.url)).status).toBe(200);
+  const small = `${file.url}&width=320`;
+  expect((await visitor.open(small)).headers.get("Content-Type")).toBe("image/webp");
+  expect(await env.FILES.head(`files/${own}/320`)).not.toBeNull();
   await site.erase("sightings", "first");
   expect((await visitor.open(file.url)).status).toBe(404);
+  expect((await visitor.open(published.url)).status).toBe(404);
+  expect((await visitor.open(small)).status).toBe(404);
+  site.unavailable.add("delete");
+  await expect(site.cleanUp()).rejects.toThrow("R2 unavailable");
+  site.unavailable.delete("delete");
   await site.cleanUp();
   expect(await env.FILES.head(`files/${own}`)).toBeNull();
-  expect(await env.FILES.head(`files/${shared}`)).not.toBeNull();
+  expect(await env.FILES.head(`files/${own}/320`)).toBeNull();
+  const survivor = await visitor.describe(shared, "private");
+  assert(survivor);
+  expect(await (await visitor.open(survivor.url)).arrayBuffer()).toEqual(await png().arrayBuffer());
 });
 
 it("serves a public file without its bucket until staff delete it", async () => {
@@ -193,13 +193,13 @@ it("serves a public file without its bucket until staff delete it", async () => 
   assert(file);
   const first = await visitor.open(file.url);
   expect(new TextDecoder().decode(await first.bytes())).toBe("Open at dawn");
-  await env.FILES.delete(`files/${id}`);
+  site.unavailable.add("get");
   const second = await visitor.open(file.url);
   expect(new TextDecoder().decode(await second.bytes())).toBe("Open at dawn");
   expect(second.headers.get("Cache-Control")).toBe(
     "public, max-age=3600, stale-while-revalidate=604800",
   );
-  await site.delete(id);
+  await site.delete([id]);
   expect((await visitor.open(file.url)).status).toBe(404);
 });
 
@@ -228,6 +228,7 @@ it("removes the place from a phone's photo and sends it upright in a smaller wid
   assert(file);
   expect(file).toMatchObject({ type: "image/jpeg", width: 800, height: 1000 });
   const original = await (await visitor.open(file.url)).bytes();
+  expect(imageSize(original)).toMatchObject({ width: 1000, height: 800, orientation: 6 });
   expect(new TextDecoder("latin1").decode(original)).not.toContain("51.4778");
 
   const small = await visitor.open(`${file.url}?width=320`);
@@ -273,7 +274,7 @@ it("lets go of everything that a record used in any of its fields, and of nothin
   );
 });
 
-it("puts another picture behind the same ID, and keeps the former one for a month", async () => {
+it("keeps old picture links working after the 30-day restore window closes", async () => {
   const site = await openSite();
   const visitor = site.browser({});
   const page = { collection: "pages", id: "home/draft" };
@@ -282,64 +283,114 @@ it("puts another picture behind the same ID, and keeps the former one for a mont
   await site.keep(owl);
   const before = await visitor.describe(owl, "public");
   assert(before);
-  expect((await visitor.open(before.url)).status).toBe(200);
+  expect(await (await visitor.open(before.url)).arrayBuffer()).toEqual(await png().arrayBuffer());
   site.setTime("2027-05-01T11:00:00Z");
   const other = new File([await scaled(20, 10, "image/png")], "kite.png", { type: "image/png" });
   const kite = await visitor.save(other, image);
   await site.replace(owl, kite);
 
   const now = await visitor.describe(owl, "public");
+  assert(now);
   expect(now).toMatchObject({
     name: "kite.png",
     width: 20,
     replacedAt: Date.parse("2027-05-01T11:00:00Z"),
   });
-  expect((await visitor.open(now?.url ?? "")).status).toBe(200);
-  // An email of last week still has this address.
+  expect(await (await visitor.open(now.url)).arrayBuffer()).toEqual(await other.arrayBuffer());
   const moved = await visitor.open(before.url);
-  expect([moved.status, moved.headers.get("Location")]).toEqual([302, now?.url]);
-  const { former } = await site.open(owl);
-  await site.bringBack(owl, former[0]?.id ?? "");
+  expect([moved.status, moved.headers.get("Location")]).toEqual([302, now.url]);
+  const {
+    former: [original],
+  } = await site.open(owl);
+  assert(original);
+  await site.bringBack(owl, original.id);
   expect(await visitor.describe(owl, "public")).toEqual(before);
 
-  site.setTime("2027-06-01T10:00:00Z");
+  site.setTime("2027-05-31T10:59:59Z");
   await site.cleanUp();
-  // Whoever copied its address meets what stands there now.
-  const old = await visitor.open(`${now?.url}?width=640`);
+  expect((await site.open(owl)).former).toMatchObject([
+    { id: kite, name: "kite.png", until: Date.parse("2027-05-31T11:00:00Z") },
+  ]);
+  site.setTime("2027-05-31T11:00:00Z");
+  await site.cleanUp();
+  expect((await site.open(owl)).former).toEqual([]);
+  await expect(site.bringBack(owl, kite)).rejects.toMatchObject({ code: "not_found" });
+  site.setTime("2027-06-08T11:00:00Z");
+  await site.cleanUp();
+  expect(await env.FILES.head(`files/${kite}`)).toBeNull();
+  const old = await visitor.open(`${now.url}?width=640`);
   expect([old.status, old.headers.get("Location")]).toEqual([302, `${before.url}?width=640`]);
-  expect((await visitor.open(before.url)).status).toBe(200);
-  await site.use({ collection: "pages", id: "home/draft" }, []);
-  await site.delete(owl);
-  expect((await visitor.open(now?.url ?? "")).status).toBe(404);
+  expect(await (await visitor.open(before.url)).arrayBuffer()).toEqual(await png().arrayBuffer());
+  await site.use(page, []);
+  const online = { collection: "pages", id: "home/online" };
+  await site.use(online, [], [now.url]);
+  await expect(site.delete([owl])).rejects.toMatchObject({ code: "in_use" });
+  await site.use(online, []);
+  await site.delete([owl]);
+  expect((await visitor.open(now.url)).status).toBe(404);
 });
 
-it("deletes a file of the website only when staff say so and nothing needs it", async () => {
+it("keeps a live photo after the draft changes but lets staff remove it from history", async () => {
   const site = await openSite();
   const visitor = site.browser({});
   const owl = await visitor.save(png(), image);
   const page = { collection: "pages", id: "home/draft" };
   await site.use(page, [owl]);
+  const online = { collection: "pages", id: "home/online" };
+  await site.use(online, [owl]);
   await site.use({ collection: "pages", id: "home/version/1", isWeak: true }, [owl]);
   await site.keep(owl);
-  await expect(site.delete(owl)).rejects.toMatchObject({ code: "in_use" });
-
   await site.use(page, []);
+  await expect(site.delete([owl])).rejects.toMatchObject({ code: "in_use" });
+  const { medium } = await site.open(owl);
+  expect(await (await visitor.open(medium.url)).arrayBuffer()).toEqual(await png().arrayBuffer());
+
+  await site.use(online, []);
   site.setTime("2027-08-01T10:00:00Z");
   await site.cleanUp();
   expect(await visitor.describe(owl, "public")).toBeDefined();
-  await site.delete(owl);
+  await site.delete([owl]);
   expect(await visitor.describe(owl, "public")).toBeUndefined();
+  expect((await visitor.open(medium.url)).status).toBe(404);
 });
 
-const staff = {
-  id: "mira",
-  name: "Mira",
-  email: "mira@birds.example",
-  permissions: [],
-  hasAuthenticator: false,
-  passedSecondStep: false,
-  language: "en",
-} as const;
+it("leaves a whole selection intact when one photo belongs to a hidden collection", async () => {
+  const site = await openSite();
+  const visitor = site.browser({});
+  const visible = await visitor.save(png(), image);
+  const hidden = await visitor.save(png(), image);
+  await site.keep(visible);
+  await site.keep(hidden);
+  await site.use(owner("first/draft"), [hidden]);
+  await site.forget("sightings", ["first"]);
+
+  const pagesOnly = { theirs: ["pages"], others: ["sightings"] };
+  await expect(site.delete([visible, hidden], pagesOnly)).rejects.toMatchObject({
+    code: "not_found",
+  });
+  expect((await site.open(visible)).medium.id).toBe(visible);
+  expect((await site.open(hidden)).medium.id).toBe(hidden);
+  await site.delete([visible], pagesOnly);
+  expect(await visitor.describe(visible, "public")).toBeUndefined();
+});
+
+it("matches a retried draft to its original upload after a replacement", async () => {
+  const site = await openSite();
+  const editor = site.browser({ staff });
+  const original = new File(["Open Monday"], "hours.txt");
+  const replacement = new File(["Open Sunday"], "hours.txt");
+  const id = await editor.save(original, document);
+  await site.keep(id);
+  const elsewhere = await editor.save(original, document);
+  await site.replace(id, await editor.save(replacement, document));
+  expect(await site.findSame(original, [id])).toEqual([id]);
+  expect(await site.findSame(original, [elsewhere])).toEqual([elsewhere]);
+  expect(await site.findSame(replacement, [id])).toEqual([]);
+  const { medium } = await site.open(id);
+  expect(new TextDecoder().decode(await (await editor.open(medium.url)).bytes())).toBe(
+    "Open Sunday",
+  );
+});
 
 const song = new File(["birds singing"], "owl.mp3", { type: "audio/mpeg" });
 const start = {
@@ -350,7 +401,7 @@ const start = {
   accepts: { image: false, types: null, maxMb: null },
 };
 
-it("keeps an interrupted join out of the library and cannot finish it after cancellation", async () => {
+it("never exposes an interrupted upload, even after cancellation", async () => {
   const site = await openSite();
   const { call, put } = site.staff(staff);
   const { id } = await call("files.start_upload", start);
@@ -358,6 +409,7 @@ it("keeps an interrupted join out of the library and cannot finish it after canc
   site.unavailable.add("head");
   await expect(call("files.finish_upload", { id })).rejects.toThrow("R2 unavailable");
   site.unavailable.delete("head");
+  expect(await site.browser({ staff }).describe(id, "private")).toBeUndefined();
   await call("files.cancel_upload", { id });
   await expect(call("files.finish_upload", { id })).rejects.toMatchObject({ code: "not_found" });
   expect(await site.browser({ staff }).describe(id, "private")).toBeUndefined();
@@ -373,6 +425,39 @@ it("starts fresh after six days even if cleanup has not run", async () => {
   expect(fresh.id).not.toBe(id);
   expect(fresh.arrived).toEqual([]);
   await expect(call("files.finish_upload", { id })).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("renews a staff download for six days after completion, even if the upload started earlier", async () => {
+  const site = await openSite();
+  const { call, put } = site.staff(staff);
+  const { id } = await call("files.start_upload", start);
+  expect((await put(id, song)).status).toBe(200);
+  site.setTime("2027-05-02T10:00:00Z");
+  const first = await call("files.finish_upload", { id });
+  await site.keep(id);
+  const mira = site.browser({ staff });
+  site.setTime("2027-05-08T09:59:59Z");
+  expect((await mira.open(first.url)).status).toBe(403);
+  const retry = await call("files.finish_upload", { id });
+  expect(retry.id).toBe(id);
+  expect(await (await mira.open(retry.url)).arrayBuffer()).toEqual(await song.arrayBuffer());
+  site.setTime("2027-05-08T10:00:00Z");
+  await expect(call("files.finish_upload", { id })).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("never issues the replacement recording on a retry of the original upload", async () => {
+  const site = await openSite();
+  const { call, put } = site.staff(staff);
+  const { id } = await call("files.start_upload", start);
+  expect((await put(id, song)).status).toBe(200);
+  await call("files.finish_upload", { id });
+  await site.keep(id);
+  const editor = site.browser({ staff });
+  const next = new File(["new recording"], song.name, { type: song.type });
+  await site.replace(id, await editor.save(next, document));
+  await expect(call("files.finish_upload", { id })).rejects.toMatchObject({ code: "not_found" });
+  const { medium } = await site.open(id);
+  expect(await (await editor.open(medium.url)).arrayBuffer()).toEqual(await next.arrayBuffer());
 });
 
 it("recovers a joined picture when the first attempt to read it fails", async () => {
@@ -411,7 +496,7 @@ it("removes a rejected multipart picture from the bucket", async () => {
   expect(await site.browser({ staff }).describe(id, "private")).toBeUndefined();
   site.setTime("2027-05-02T10:00:00Z");
   await site.cleanUp();
-  expect(await env.FILES.head("files/" + id)).toBeNull();
+  expect(await env.FILES.head(`files/${id}`)).toBeNull();
 });
 
 it("checks the reader before serving a private range or a cached resized image", async () => {

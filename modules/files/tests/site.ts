@@ -9,7 +9,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
-import { files } from "../src/contract/index.ts";
+import { files, type Sight } from "../src/contract/index.ts";
 import { Files, type Accepts, type FileOwner } from "../src/index.ts";
 import {
   fileRoutes,
@@ -140,12 +140,14 @@ export async function openSite() {
         }),
       ),
     readBytes: (id: string) => during(Effect.flatMap(Files, (files) => files.readBytes(id))),
+    findSame: (file: File, among: readonly string[]) =>
+      during(Effect.flatMap(Files, (files) => files.findSame(file, among))),
     usersOf: (id: string) => during(Effect.flatMap(Files, (files) => files.usersOf([id]))),
-    use: (owner: FileOwner, ids: readonly string[]) =>
+    use: (owner: FileOwner, ids: readonly string[], addresses?: readonly string[]) =>
       during(
         Effect.gen(function* () {
           const { batch } = yield* Database;
-          yield* batch((yield* Files).use(owner, ids));
+          yield* batch((yield* Files).use(owner, ids, addresses));
         }),
       ),
     keep: (id: string) =>
@@ -153,7 +155,8 @@ export async function openSite() {
     open: (id: string) => during(ask(files, "open", { id, sight: all })),
     replace: (id: string, by: string) => during(ask(files, "replace", { id, by, alt: {} })),
     bringBack: (id: string, former: string) => during(ask(files, "bring_back", { id, former })),
-    delete: (id: string) => during(ask(files, "delete", { ids: [id], sight: all })),
+    delete: (ids: readonly string[], sight: Sight = all) =>
+      during(ask(files, "delete", { ids, sight })),
     cleanUp: () => runJob("files.clean_up", {}),
   };
 }
