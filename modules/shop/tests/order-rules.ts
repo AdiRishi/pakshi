@@ -92,8 +92,9 @@ const rules = {
   "a warning disagrees with what is free": `SELECT id FROM shop_variants v CROSS JOIN shop_stock_settings s
     WHERE (v.low_since IS NOT NULL) <> (v.on_sale = 1 AND v.counted = 1 AND v.stock IS NOT NULL
       AND v.stock < coalesce(v.low_at, s.low_at))`,
-  "a code is counted wrong": `SELECT code FROM shop_codes c WHERE used <>
-    (SELECT count(*) FROM shop_orders o WHERE o.code = c.code AND o.status = 'placed')`,
+  "a discount belongs to another campaign": `SELECT o.id FROM shop_orders o
+    LEFT JOIN shop_codes c ON c.id = o.promotion_id
+    WHERE o.code IS NOT c.code OR o.currency <> c.currency`,
   "a draft has money": `SELECT o.id FROM shop_orders o JOIN ${money} m ON m.order_id = o.id
     WHERE o.status = 'draft' AND (m.there > 0 OR m.processing > 0)`,
   "a cancelled order has money, or can be paid": `SELECT o.id FROM shop_orders o
@@ -154,7 +155,8 @@ export async function keptTooMuch(shop: Shop) {
         (SELECT stock + coalesce((SELECT sum(units) FROM shop_expected
           WHERE variant = h.key AND sells = 1 AND received IS NULL), 0)
           FROM shop_variants WHERE id = h.key AND h.kind = 'stock'),
-        (SELECT most - used FROM shop_codes WHERE code = h.key AND h.kind = 'code')) AS free
+        (SELECT most - (SELECT count(*) FROM shop_orders WHERE promotion_id = h.key AND status = 'placed')
+          FROM shop_codes WHERE id = h.key AND h.kind = 'code')) AS free
       FROM shop_holds h JOIN shop_orders o ON o.id = h.order_id
       WHERE o.held_until > ? GROUP BY h.kind, h.key) WHERE free IS NOT NULL`,
     shop.now(),

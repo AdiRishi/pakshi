@@ -3,6 +3,7 @@ import { Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { redeemed } from "../cart/code.ts";
 import { checkHeldStock, dropLostStock, holdStock } from "../stock/hold.ts";
 import { heldByOthers } from "./held.ts";
 import type { OrderRow } from "./rows.ts";
@@ -30,9 +31,9 @@ const checkHolds = Effect.fnUntraced(function* (order: string, others: "all" | "
     yield* checkHeldStock(order, others),
     refuse(
       usedUp,
-      sql`SELECT 1 FROM shop_holds h JOIN shop_codes c ON c.code = h.key
+      sql`SELECT 1 FROM shop_holds h JOIN shop_codes c ON c.id = h.key
         WHERE h.order_id = ${order} AND h.kind = 'code'
-          AND c.most < c.used + h.amount + ${yield* heldByOthers("code", "h.key", order, others)}`,
+          AND c.most < ${redeemed(sql)} + h.amount + ${yield* heldByOthers("code", "h.key", order, others)}`,
     ),
   ];
 });
@@ -72,7 +73,8 @@ export const holdOrder = Effect.fnUntraced(function* (order: string, until: numb
     sql<object>`INSERT INTO shop_holds (order_id, kind, key, amount)
       SELECT order_id, 'stock', variant, sum(quantity) FROM shop_order_lines
         WHERE order_id = ${order} AND kind = 'item' GROUP BY variant
-      UNION ALL SELECT id, 'code', code, 1 FROM shop_orders WHERE id = ${order} AND code IS NOT NULL`,
+      UNION ALL SELECT id, 'code', promotion_id, 1 FROM shop_orders
+        WHERE id = ${order} AND promotion_id IS NOT NULL`,
     ...(yield* checkHolds(order, "all")),
     yield* holdUntil(order, until),
   ];

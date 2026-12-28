@@ -43,3 +43,42 @@ it("keeps a code for whoever is paying with it, also when the first buyer starts
   await ben.comeBack(paying);
   expect(await codes()).toMatchObject([{ used: 1 }]);
 });
+
+it("keeps the new campaign exhausted when staff cancel an order from its predecessor", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 3] } });
+  const offer = { code: "WELCOME", takes: { percent: 50 }, most: 1 };
+  async function redeem(guest: string) {
+    await addCode(shop, offer);
+    const buyer = browserOf(shop, guest);
+    await buyer.add(jumper.ids["S"] ?? "");
+    await buyer.useCode("welcome");
+    return buyer.buy(post);
+  }
+  const first = await redeem("asha");
+  await shop.staff("shop.delete_code", { code: offer.code });
+  await redeem("ben");
+  await shop.staff("orders.cancel", { id: first });
+  const codes = await shop.staff("shop.codes", { search: "welcome", cursor: null });
+  expect(codes.items).toMatchObject([{ used: 1, standing: "used_up" }]);
+});
+
+it("requires confirmation when staff replace a promotion even at the same price", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 2] } });
+  const offer = { code: "WELCOME", takes: { percent: 50 }, most: 100 };
+  await addCode(shop, offer);
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(jumper.ids["S"] ?? "");
+  await buyer.useCode("welcome");
+  const url = await buyer.checkout();
+  const page = await buyer.get(url);
+  await shop.staff("shop.delete_code", { code: offer.code });
+  await addCode(shop, offer);
+  const refused = await buyer.fill(url, page, post);
+  expect(refused.location).toBeNull();
+  await addCode(shop, { ...offer, isNew: false, most: 200 });
+  expect((await buyer.pressPay(url, refused, post)).bank).toBeTruthy();
+});

@@ -80,9 +80,10 @@ export const codeOf = Effect.fnUntraced(function* (
   { code: name, currency, order }: Pick<CartNow, "code" | "currency" | "order">,
   things: Parameters<typeof priceOfThings>[0],
 ) {
-  if (name === null) return { name, takes: null, problem: null };
+  if (name === null) return { name, promotionId: null, takes: null, problem: null };
   const { sql } = yield* Database;
   const [code = null] = yield* findCodes(sql`code = ${name} AND currency = ${currency}`, order);
   const problem = problemOf(code, priceOfThings(things), yield* Clock.currentTimeMillis);
-  return { name, takes: problem ? null : (code?.takes ?? null), problem };
+  const promotionId = !problem && code ? code.id : null;
+  return { name, promotionId, takes: problem ? null : (code?.takes ?? null), problem };
 });

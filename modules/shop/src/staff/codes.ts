@@ -67,23 +67,27 @@ export const saveCode = Effect.fnUntraced(function* (input: StaffInput<"shop.sav
     most,
   };
   if (!isNew) {
-    const known = yield* sql`UPDATE shop_codes SET ${sql.update(row)} WHERE code = ${code}
+    const known = yield* sql`UPDATE shop_codes SET ${sql.update(row)}
+      WHERE code = ${code} AND currency = ${currency} AND archived = 0
       RETURNING code`;
     if (known.length) return null;
     return yield* staffRefusal("not_found", forStaff.said("code.gone"));
   }
   const added = yield* sql`INSERT INTO shop_codes ${sql.insert({
+    id: crypto.randomUUID(),
     code,
     ...row,
     created_at: yield* Clock.currentTimeMillis,
-  })} ON CONFLICT (code) DO NOTHING RETURNING code`;
+  })} ON CONFLICT DO NOTHING RETURNING code`;
   if (!added.length) return yield* staffRefusal("duplicate", forStaff.said("code.taken"));
   return null;
 });
 
 export const deleteCode = Effect.fnUntraced(function* ({ code }: StaffInput<"shop.delete_code">) {
   const { sql } = yield* Database;
-  yield* sql`DELETE FROM shop_codes WHERE code = ${code}`;
+  const { currency } = yield* shopOfSite;
+  yield* sql`UPDATE shop_codes SET archived = 1
+    WHERE currency = ${currency} AND code = ${nameOfCode(code)} AND archived = 0`;
   return null;
 });
 
@@ -101,12 +105,13 @@ const readCode = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String 
 
 export const codeThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
   const { sql } = yield* Database;
+  const { currency } = yield* Effect.orDie(shopOfSite);
   const code = nameOfCode(Option.getOrElse(readCode(input), () => ({ code: "" })).code);
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: CodeRow,
     execute: () => sql`SELECT currency, percent, amount, least, starts, ends, most FROM shop_codes
-      WHERE code = ${code}`,
+      WHERE code = ${code} AND currency = ${currency} AND archived = 0`,
   });
   const [row] = yield* read();
   if (!row) return null;

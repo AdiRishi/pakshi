@@ -46,9 +46,15 @@ export const quoteFor = Effect.fnUntraced(function* (
   }));
   const tax = yield* taxNow;
   const { ways, ...found } = yield* waysTo(to, { things, worth }, language);
-  const bought = things.map(({ variant, quantity, note, comesOn, waiting }, index) =>
-    [variant, note, quantity, comesOn, waiting, lines[index]].join(" "),
-  );
+  const bought = things.map(({ variant, price, quantity, note, comesOn, waiting }, index) => [
+    variant,
+    note,
+    price,
+    quantity,
+    comesOn,
+    waiting,
+    lines[index],
+  ]);
   const settings = yield* cashSettings(currency);
   const extra = (value: number) => ({
     isGoods: false,
@@ -81,13 +87,21 @@ export const quoteFor = Effect.fnUntraced(function* (
     taxed,
     Effect.fnUntraced(function* (way) {
       const total = worth + way.price;
-      // Two with the same mark are the same for the buyer: these things, brought or collected, and this total.
-      const shared = [...bought, way.id, String(way.collects), String(total)];
-      const seen = yield* hash(...shared, "online");
+      const shared = JSON.stringify([
+        id,
+        currency,
+        bought,
+        code.promotionId,
+        code.takes,
+        way.id,
+        way.collects,
+        total,
+      ]);
+      const seen = yield* hash(shared, "online");
       const { cash } = way;
       const atDoor = cash && {
         ...cash,
-        seen: yield* hash(...shared, "cash", String(cash.fee), String(cash.total)),
+        seen: yield* hash(shared, "cash", String(cash.fee), String(cash.total)),
       };
       return { ...way, total, seen, cash: atDoor };
     }),
