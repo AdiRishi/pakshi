@@ -1,4 +1,4 @@
-import { FormDialog, LinkList, TextField, useForm } from "@repo/ui";
+import { Empty, FormDialog, LinkList, TextField, useForm } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useAction } from "pakshi/react";
@@ -9,35 +9,15 @@ import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
 import { orRefuseForm } from "../use-do";
-import { PeopleTabs } from "./tabs";
 import { words } from "./words";
 
-const route = getRouteApi("/_app/people/teams");
+const route = getRouteApi("/_app/teams/");
 
-const TeamList = ({
-  teams,
-}: {
-  readonly teams: readonly {
-    readonly id: string;
-    readonly name: string;
-    readonly about?: string;
-  }[];
-}) => (
-  <LinkList
-    label={useWords(words).teams}
-    rows={teams.map(({ id, name, about }) => ({
-      id,
-      label: name,
-      link: <Link to="/teams/$id" params={{ id }} />,
-      ...(about !== undefined && { detail: about }),
-    }))}
-  />
-);
-
-/** All teams, for an administrator. */
-export function AllTeams() {
+/** The teams that somebody is in. An administrator has all of them here, and makes new ones. */
+export function Teams() {
   const text = useWords(words);
   const teams = route.useLoaderData();
+  const { isAdministrator } = useMe();
   const [isMaking, setIsMaking] = useState(false);
   const { run } = useAction(newTeam);
   const form = useForm({
@@ -47,42 +27,45 @@ export function AllTeams() {
   });
   return (
     <Page
-      title={text.people}
+      title={text.teams}
       facts={text.teamsWhy}
-      tabs={<PeopleTabs />}
-      mainAction={{
-        label: text.newTeam,
-        icon: <Plus aria-hidden />,
-        onAction: () => setIsMaking(true),
-      }}
+      {...(isAdministrator && {
+        mainAction: {
+          label: text.newTeam,
+          icon: <Plus aria-hidden />,
+          onAction: () => setIsMaking(true),
+        },
+      })}
     >
-      <TeamList
-        teams={teams.map(({ id, name, people, sites }) => ({
-          id,
-          name,
-          about: `${text.members(people)}, ${text.sites(sites)}`,
-        }))}
-      />
+      {teams.length ? (
+        <LinkList
+          label={text.teams}
+          rows={teams.map(({ id, name, role, people, sites, otherLeads }) => ({
+            id,
+            label: name,
+            link: <Link to="/teams/$id" params={{ id }} />,
+            detail:
+              role === "lead"
+                ? text.youLead(otherLeads)
+                : `${role === "developer" ? `${text.youDevelop} ` : ""}${
+                    otherLeads.length ? text.ledBy(otherLeads) : text.noLead
+                  }`,
+            end: `${text.members(people)}, ${text.sites(sites)}`,
+          }))}
+        />
+      ) : (
+        <Empty title={text.inNoTeam}>{text.inNoTeamWhy}</Empty>
+      )}
       <FormDialog
         form={form}
         title={text.newTeam}
+        description={text.newTeamWhy}
         submit={text.teamMade}
         isOpen={isMaking}
         onOpenChange={setIsMaking}
       >
         <TextField label={text.teamName} maxLength={60} {...form.field("name")} />
       </FormDialog>
-    </Page>
-  );
-}
-
-/** Those that somebody is in. */
-export function OwnTeams() {
-  const text = useWords(words);
-  const { teams } = useMe();
-  return (
-    <Page title={text.teams}>
-      <TeamList teams={teams} />
     </Page>
   );
 }

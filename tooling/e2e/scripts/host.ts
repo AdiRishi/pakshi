@@ -245,7 +245,7 @@ async function check() {
     await page.getByRole("link").click();
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("link", { name: "Installation" })).toBeVisible({ timeout: 30000 });
-    await page.goto(website + "/people/teams");
+    await page.goto(website + "/teams");
     await expect(page.getByText("Lake House", { exact: true })).toBeVisible();
     await make(site);
     const login = await command(["login"]);

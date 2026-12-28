@@ -10,8 +10,7 @@ export function PeopleTabs() {
     <PageTabs
       label={text.people}
       links={[
-        { label: text.people, link: <Link to="/people" activeOptions={{ exact: true }} /> },
-        { label: text.teams, link: <Link to="/people/teams" /> },
+        { label: text.present, link: <Link to="/people" activeOptions={{ exact: true }} /> },
         { label: text.removed, link: <Link to="/people/removed" /> },
       ]}
     />

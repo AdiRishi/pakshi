@@ -1,23 +1,17 @@
-import {
-  type Column,
-  DataTable,
-  type ListView,
-  openView,
-  TextLink,
-  useCursorPages,
-  useFormat,
-} from "@repo/ui";
-import { Link } from "@tanstack/react-router";
+import { type Column, DataTable, TextLink, useCursorPages, useFormat } from "@repo/ui";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import { useQuery } from "pakshi/react";
-import { useState } from "react";
 
-import { type DeedKind, deeds } from "../../deeds/kinds";
+import { deedAreas } from "../../deeds/kinds";
 import { useDeeds } from "../../deeds/words";
 import { readDeeds } from "../../pages/installation";
 import { useWords } from "../../words";
+import { useMe } from "../frame/frame";
+import { chosenIn, toAddress, toView } from "../frame/list-view";
 import { Page } from "../frame/page";
 import { words } from "./words";
 
+const route = getRouteApi("/_app/activity");
 type Line = Awaited<ReturnType<typeof readDeeds>>["items"][number];
 
 export function Activity() {
@@ -25,17 +19,17 @@ export function Activity() {
   const describe = useDeeds();
   const { momentInside } = useFormat();
   const all = { id: "all", name: text.everything, view: {} };
-  const [view, setView] = useState<ListView>(() => openView(all));
+  const { teams, hasTeams } = useMe();
+  const navigate = route.useNavigate();
+  const view = toView(route.useSearch(), all.id);
   const { cursor, pages } = useCursorPages(view);
-  const value = view.filters["what"];
-  const chosen = value && "choices" in value ? value.choices[0] : undefined;
+  const area = chosenIn(view, "area");
   const { data, pending, error } = useQuery(readDeeds, {
-    by: view.search.trim() || null,
-    site: null,
-    what: deeds.find((one) => one === chosen) ?? null,
+    search: view.search.trim() || null,
+    area: deedAreas.find((one) => one === area) ?? null,
+    team: chosenIn(view, "team"),
     cursor,
   });
-  const kinds: Partial<Record<DeedKind, string>> = text.kinds;
   const columns: readonly Column<Line>[] = [
     {
       name: "who",
@@ -62,34 +56,52 @@ export function Activity() {
     },
   ];
   return (
-    <Page title={text.activity}>
-      <DataTable
-        label={text.activity}
-        rows={data?.items}
-        title={{
-          name: "what",
-          label: text.what,
-          textOf: describe,
-        }}
-        columns={columns}
-        filters={[
-          {
+    <Page title={text.activity} facts={text.activityWhy}>
+      {/* The line is all that there is about it, so it is never cut off. */}
+      <div className="[&_tbody_th]:wrap-anywhere [&_tbody_th]:whitespace-normal">
+        <DataTable
+          label={text.activity}
+          rows={data?.items}
+          title={{
             name: "what",
             label: text.what,
-            kind: "choice",
-            takesOne: true,
-            choices: Object.entries(kinds).map(([value, label]) => ({ value, label })),
-          },
-        ]}
-        search={text.activitySearch}
-        view={view}
-        onView={setView}
-        views={[all]}
-        pages={pages(data?.nextCursor)}
-        isLoading={pending}
-        error={error}
-        empty={{ title: text.noActivity }}
-      />
+            textOf: describe,
+          }}
+          columns={columns}
+          filters={[
+            {
+              name: "area",
+              label: text.area,
+              kind: "choice",
+              takesOne: true,
+              choices: deedAreas.map((value) => ({ value, label: text.areas[value] })),
+            },
+            ...(hasTeams
+              ? [
+                  {
+                    name: "team",
+                    label: text.team,
+                    kind: "choice",
+                    takesOne: true,
+                    choices: teams.map(({ id, name }) => ({ value: id, label: name })),
+                  } as const,
+                ]
+              : []),
+          ]}
+          search={text.activitySearch}
+          view={view}
+          onView={(next) => {
+            navigate({ search: toAddress(next), replace: true, resetScroll: false }).catch(
+              reportError,
+            );
+          }}
+          views={[all]}
+          pages={pages(data?.nextCursor)}
+          isLoading={pending}
+          error={error}
+          empty={{ title: text.noActivity }}
+        />
+      </div>
     </Page>
   );
 }

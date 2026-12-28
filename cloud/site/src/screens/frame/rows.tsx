@@ -60,7 +60,7 @@ export const Row = ({
   <li className="grid grid-cols-[minmax(0,1fr)] gap-3 px-(--ui-inset) py-3" data-line>
     <div className="flex items-start gap-3">
       {icon !== undefined && <Tile>{icon}</Tile>}
-      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-2">
+      <div className="flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-2">
         <div className="min-w-0 flex-1 basis-56">
           <p className="font-semibold wrap-anywhere">
             {link ? <TextLink link={link}>{title}</TextLink> : title}
@@ -75,15 +75,20 @@ export const Row = ({
             {state && <Mark tone={state.tone}>{state.label}</Mark>}
           </div>
         )}
-        {(actions.length > 0 || more) && (
+        {actions.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             {actions.map((action) => (
               <Button key={action.label} {...action} />
             ))}
-            {more && <ActionMenu variant="quiet" {...more} />}
           </div>
         )}
       </div>
+      {/* Outside of what wraps, so that it stays at the end of the first line on a phone. */}
+      {more && (
+        <div className="shrink-0 md:self-center">
+          <ActionMenu variant="quiet" {...more} />
+        </div>
+      )}
     </div>
     {children}
   </li>

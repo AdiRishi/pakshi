@@ -34,6 +34,10 @@ export const site = defineSite({
     fields: {
       // As long as there is one team, whoever comes for the first time gets into it.
       hasArrived: field.boolean({ visitor: "hidden" }),
+      /** Somebody let them in, and they haven't opened this website since. */
+      invitedAt: field.datetime({ optional: true, visitor: "hidden" }),
+      /** Address of who did. Empty for the installation itself. */
+      invitedBy: field.text({ optional: true, visitor: "hidden" }),
     },
   },
   pages: {
@@ -116,12 +120,15 @@ export const site = defineSite({
         deployKey: field.text({ optional: true }),
         project: field.text({ optional: true }),
         projectName: field.text({ optional: true }),
-        /** Team that had the project then. */
+        /** Team that had the project then, or that somebody came into or left. */
         team: field.text({ optional: true }),
+        teamName: field.text({ optional: true }),
+        /** What somebody may do in that team since. */
+        role: field.select({ options: ["developer", "lead"], optional: true }),
         about: field.text({ optional: true }),
         state: field.select({ options: deedStates, default: "done" }),
       },
-      indexes: ["project", "person", "by"],
+      indexes: ["project", "person", "by", "team"],
     }),
     /** One record: the address in the secret ADMINISTRATOR that has become an administrator. */
     beginnings: records({ staff: "hidden", fields: { administrator: field.text() } }),

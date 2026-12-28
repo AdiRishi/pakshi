@@ -3,7 +3,7 @@ import { organization } from "@repo/cloud-contract/organization";
 import { action, field, query } from "pakshi";
 
 import { orNotFound, orRefuse, refusals } from "../command/answers";
-import { deeds } from "../deeds/kinds";
+import { deedAreas, kindsIn } from "../deeds/kinds";
 import { listDeeds } from "../deeds/list";
 import { limitAll, readLimits } from "../installation/limits";
 import { findDifferences, runtimeMismatch, writeDownAll } from "../installation/reconcile";
@@ -161,20 +161,20 @@ export const bringInLine = action({
 export const readDeeds = query({
   signedIn: true,
   input: {
-    by: field.text({ optional: true }),
-    site: field.text({ optional: true }),
-    what: field.select({ options: deeds, optional: true }),
+    search: field.text({ optional: true }),
+    area: field.select({ options: deedAreas, optional: true }),
+    team: field.text({ optional: true }),
     cursor: field.text({ optional: true }),
   },
-  run: async ({ input: { by, site: projectName, what, cursor }, account }) => {
+  run: async ({ input: { search, area, team, cursor }, account }) => {
     await orNotFound(openAsAdministrator(account));
     return listDeeds(
       {
-        ...(by !== null && { by: { contains: by.trim().toLowerCase() } }),
-        ...(projectName !== null && { projectName }),
-        ...(what !== null && { what: { in: [what] } }),
+        ...(area !== null && { what: { in: kindsIn(area) } }),
+        ...(team !== null && { team }),
       },
       cursor,
+      search,
     );
   },
 });

@@ -342,11 +342,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
   await page.goto(`${address}/sites/nothing-here`);
   await expect(page.getByRole("heading", { name: "This page isn't here" })).toBeVisible();
-  await openPage(page, "People");
-  await page
-    .getByRole("navigation", { name: "People" })
-    .getByRole("link", { name: "Teams" })
-    .click();
+  await openPage(page, "Teams");
   await page.getByRole("button", { name: "New team" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Clients");
   await page.getByRole("button", { name: "Make the team" }).click();
@@ -367,7 +363,9 @@ it("takes somebody from an invitation to a site online, lets them look after it,
 
   await page.goto(`${address}/people`);
   await page.getByRole("link", { name: "ravi@elsewhere.example" }).click();
-  await pressAndConfirm(page, "Remove from Example Organization");
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Remove from Example Organization" }).click();
+  await page.getByRole("button", { name: "Remove from Example Organization" }).click();
   await expect(page.getByText("By ada@acme.example")).toBeVisible();
   await ravi.reload();
   await expect(

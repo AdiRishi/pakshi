@@ -264,8 +264,8 @@ it("writes no line that isn't true", async () => {
     .filter((one) => one.about?.startsWith("lea.w@"))
     .map((deed) => describeDeed(deed));
   expect(about.toSorted()).toEqual([
-    "Added lea.w@acme.example",
-    "Changed the role of lea.w@acme.example: developer",
+    "Invited lea.w@acme.example to Team of lines as a lead",
+    "Made lea.w@acme.example a developer of Team of lines",
     "Made lea.w@acme.example an administrator",
   ]);
 });

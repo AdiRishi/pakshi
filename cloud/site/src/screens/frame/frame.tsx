@@ -64,10 +64,9 @@ function usePlaces(): readonly (Place & { readonly to: string })[] {
   const text = useWords(words);
   const { pathname } = useLocation();
   const [only] = teams;
-  const isTeam = pathname.startsWith("/teams") || pathname === "/people/teams";
-  const place = (to: string, one: Omit<Place, "isHere">, isHere = pathname.startsWith(to)) => ({
+  const place = (to: string, one: Omit<Place, "isHere">) => ({
     to,
-    isHere,
+    isHere: pathname.startsWith(to),
     ...one,
   });
   return [
@@ -79,32 +78,28 @@ function usePlaces(): readonly (Place & { readonly to: string })[] {
     }),
     ...(isAdministrator
       ? [
-          place(
-            "/people",
-            { label: text.people, link: <Link to="/people" />, icon: <Users aria-hidden /> },
-            pathname.startsWith("/people") && !isTeam,
-          ),
+          place("/people", {
+            label: text.people,
+            link: <Link to="/people" />,
+            icon: <Users aria-hidden />,
+          }),
         ]
       : []),
     ...(isAdministrator || hasTeams
       ? [
-          place(
-            "/teams",
-            { label: text.teams, link: <Link to="/teams" />, icon: <UsersRound aria-hidden /> },
-            isTeam,
-          ),
+          place("/teams", {
+            label: text.teams,
+            link: <Link to="/teams" />,
+            icon: <UsersRound aria-hidden />,
+          }),
         ]
       : only
         ? [
-            place(
-              `/teams/${only.id}`,
-              {
-                label: text.people,
-                link: <Link to="/teams/$id" params={{ id: only.id }} />,
-                icon: <Users aria-hidden />,
-              },
-              isTeam,
-            ),
+            place(`/teams/${only.id}`, {
+              label: text.people,
+              link: <Link to="/teams/$id" params={{ id: only.id }} />,
+              icon: <Users aria-hidden />,
+            }),
           ]
         : []),
     ...(isAdministrator

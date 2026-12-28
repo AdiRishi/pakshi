@@ -1,7 +1,15 @@
+import type { TeamRole } from "@repo/cloud-contract";
+
 import { inLanguages, useWords } from "../words";
 import type { DeedKind, deedStates } from "./kinds";
 
-type Say = (site: string, about: string) => string;
+interface More {
+  readonly team: string;
+  readonly role: TeamRole | null;
+  /** Somebody did it to themselves. */
+  readonly isOwn: boolean;
+}
+type Say = (site: string, about: string, more: More) => string;
 
 interface Words {
   readonly done: Record<DeedKind, Say>;
@@ -9,6 +17,13 @@ interface Words {
   readonly began: Partial<Record<DeedKind, Say>>;
   readonly failed: (line: string) => string;
 }
+
+const enRoles = { developer: "a developer", lead: "a lead" };
+const frRoles = { developer: "développeur", lead: "responsable" };
+const enPlace = ({ team, role }: More) =>
+  `${team && ` to ${team}`}${role ? ` as ${enRoles[role]}` : ""}`;
+const frPlace = ({ team, role }: More) =>
+  `${team && ` dans l'équipe ${team}`}${role ? ` comme ${frRoles[role]}` : ""}`;
 
 const words = inLanguages<Words>({
   en: {
@@ -44,15 +59,18 @@ const words = inLanguages<Words>({
         `Made a link with which ${about} becomes an owner in the Studio of ${site}`,
       "site.sign_in_link": (site, about) => `Made a link that signs in as ${about} on ${site}`,
       "computer.connected": (_, about) => `Connected the computer ${about}`,
-      "person.invited": (_, about) => `Added ${about}`,
+      "person.invited": (_, about, more) => `Invited ${about}${enPlace(more)}`,
+      "person.added": (_, about, more) => `Added ${about}${enPlace(more)}`,
       "person.removed": (_, about) => `Removed ${about}`,
-      "person.role": (_, about) => `Changed the role of ${about}`,
-      "person.left_team": (_, about) => `Took ${about} out of a team`,
+      "person.role": (_, about, { team, role }) =>
+        `Made ${about} ${enRoles[role ?? "developer"]} of ${team}`,
+      "person.left_team": (_, about, { team, isOwn }) =>
+        isOwn ? `Left the team ${team}` : `Took ${about} out of ${team}`,
       "administrator.made": (_, about) => `Made ${about} an administrator`,
       "administrator.ended": (_, about) => `Ended the administrator role of ${about}`,
-      "team.made": (_, about) => `Made the team ${about}`,
-      "team.renamed": (_, about) => `Renamed a team to ${about}`,
-      "team.deleted": (_, about) => `Deleted the team ${about}`,
+      "team.made": (_, __, { team }) => `Made the team ${team}`,
+      "team.renamed": (_, __, { team }) => `Renamed a team to ${team}`,
+      "team.deleted": (_, __, { team }) => `Deleted the team ${team}`,
       "pakshi.tried": (site, about) => `Tried version ${about} of Pakshi on ${site}`,
       "pakshi.given": (_, about) => `Gave version ${about} of Pakshi to all sites`,
       "limits.emails": (site, about) =>
@@ -120,15 +138,18 @@ const words = inLanguages<Words>({
       "site.sign_in_link": (site, about) =>
         `A créé un lien pour se connecter comme ${about} sur ${site}`,
       "computer.connected": (_, about) => `A connecté l'ordinateur ${about}`,
-      "person.invited": (_, about) => `A ajouté ${about}`,
+      "person.invited": (_, about, more) => `A invité ${about}${frPlace(more)}`,
+      "person.added": (_, about, more) => `A ajouté ${about}${frPlace(more)}`,
       "person.removed": (_, about) => `A retiré ${about}`,
-      "person.role": (_, about) => `A changé le rôle de ${about}`,
-      "person.left_team": (_, about) => `A sorti ${about} d'une équipe`,
+      "person.role": (_, about, { team, role }) =>
+        `A nommé ${about} ${frRoles[role ?? "developer"]} de l'équipe ${team}`,
+      "person.left_team": (_, about, { team, isOwn }) =>
+        isOwn ? `A quitté l'équipe ${team}` : `A sorti ${about} de l'équipe ${team}`,
       "administrator.made": (_, about) => `A nommé ${about} administrateur`,
       "administrator.ended": (_, about) => `A mis fin au rôle d'administrateur de ${about}`,
-      "team.made": (_, about) => `A créé l'équipe ${about}`,
-      "team.renamed": (_, about) => `A renommé une équipe en ${about}`,
-      "team.deleted": (_, about) => `A supprimé l'équipe ${about}`,
+      "team.made": (_, __, { team }) => `A créé l'équipe ${team}`,
+      "team.renamed": (_, __, { team }) => `A renommé une équipe en ${team}`,
+      "team.deleted": (_, __, { team }) => `A supprimé l'équipe ${team}`,
       "pakshi.tried": (site, about) => `A essayé la version ${about} de Pakshi sur ${site}`,
       "pakshi.given": (_, about) => `A donné la version ${about} de Pakshi à tous les sites`,
       "limits.emails": (site, about) =>
@@ -168,14 +189,23 @@ interface Told {
   readonly what: DeedKind;
   readonly project: string | null;
   readonly about: string | null;
+  readonly teamName: string | null;
+  readonly role: TeamRole | null;
+  /** Address of who did it. */
+  readonly by?: string;
   readonly state: (typeof deedStates)[number];
 }
 
 /** A line of what was done. Who did it and when stand beside it. */
-export function describeDeed({ what, project, about, state }: Told, say: Words = words.en) {
+export function describeDeed(
+  { what, project, about, teamName, role, by, state }: Told,
+  say: Words = words.en,
+) {
+  const more = { team: teamName ?? "", role, isOwn: by !== undefined && by === about };
   const line = ((state !== "done" && say.began[what]) || say.done[what])(
     project ?? "",
     about ?? "",
+    more,
   );
   return state === "failed" ? say.failed(line) : line;
 }

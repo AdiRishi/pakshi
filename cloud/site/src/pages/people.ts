@@ -6,18 +6,22 @@ import { listPeople, listRemoved, openPerson } from "../people/list";
 import {
   addToTeam,
   changeRole,
+  inviteAgain,
   invitePerson,
   leaveTeam,
   listMembers,
   setAdministrator,
 } from "../people/members";
-import { openAsAdministrator, openTeamFor } from "../people/people";
+import { listTeams, openAsAdministrator, openTeamFor } from "../people/people";
 import { removeAddress, removePerson } from "../people/removal";
 import { addTeam, deleteTeam, renameTeam } from "../people/teams";
+import { listSites } from "../projects/list";
+import { listOffers } from "../projects/transfer";
 import { longestName, site } from "../site";
 
 const role = field.select({ options: ["developer", "lead"], default: "developer" });
 const address = field.text({ format: "email" });
+const mostSites = 8;
 
 export const openTeam = query({
   signedIn: true,
@@ -25,10 +29,12 @@ export const openTeam = query({
   run: async ({ input, account }) => {
     const team = await orNotFound(openTeamFor(account.id, input.id, "developer"));
     const isLead = team.role !== "developer";
-    const [members, { newcomers }, sites] = await Promise.all([
+    const all = { isWaiting: false, search: null, team: null, state: null, cursor: null };
+    const [members, { newcomers }, { items, total }, offers] = await Promise.all([
       listMembers(team.id),
       isLead ? listPeople() : { newcomers: [] },
-      site.system.data.projects.count({ where: { teamId: team.id } }),
+      listSites([team], all),
+      listOffers([team]),
     ]);
     return {
       id: team.id,
@@ -38,8 +44,43 @@ export const openTeam = query({
       members,
       /** People of the organization who are in no team yet. */
       newcomers,
-      sites,
+      /** Those that changed last, and how many there are. */
+      sites: items
+        .slice(0, mostSites)
+        .map(({ name, state, attempt }) => ({ name, state, attempt })),
+      allSites: total,
+      /** Sites of other teams that this one can take over. */
+      offers,
     };
+  },
+});
+
+/** The teams that somebody is in, or all of them for an administrator, with who and what is in each. */
+export const openTeams = query({
+  signedIn: true,
+  run: async ({ account }) => {
+    const teams = await listTeams(account.id);
+    return Promise.all(
+      teams.map(async ({ id, name, role }) => {
+        const [members, sites] = await Promise.all([
+          listMembers(id),
+          site.system.data.projects.count({ where: { teamId: id } }),
+        ]);
+        return {
+          id,
+          name,
+          role,
+          people: members.length,
+          sites,
+          /** Without whoever reads it, because their role says that they lead it. */
+          otherLeads: members.flatMap((member) =>
+            member.role === "lead" && (role !== "lead" || member.accountId !== account.id)
+              ? [member.name ?? member.email]
+              : [],
+          ),
+        };
+      }),
+    );
   },
 });
 
@@ -103,31 +144,24 @@ export const openPeople = query({
   },
 });
 
-/** All teams, each with how many people and sites it has. */
-export const openTeams = query({
-  signedIn: true,
-  run: async ({ account }) => {
-    await orNotFound(openAsAdministrator(account));
-    const teams = await site.system.data.teams.all({ orderBy: { name: "asc" } });
-    return Promise.all(
-      teams.map(async ({ id, name }) => {
-        const [people, sites] = await Promise.all([
-          site.system.data.memberships.count({ where: { teamId: id } }),
-          site.system.data.projects.count({ where: { teamId: id } }),
-        ]);
-        return { id, name, people, sites };
-      }),
-    );
-  },
-});
-
-/** One person, with what removing them ends and what it can't. */
+/** One person, with what they may do and where. */
 export const openOne = query({
   signedIn: true,
   input: { id: field.text() },
   run: async ({ input, account }) => {
     await orNotFound(openAsAdministrator(account));
-    return { isMe: input.id === account.id, ...(await openPerson(input.id)) };
+    const [person, teams] = await Promise.all([
+      openPerson(input.id),
+      site.system.data.teams.all({ orderBy: { name: "asc" } }),
+    ]);
+    return {
+      isMe: input.id === account.id,
+      ...person,
+      /** Where they can still be added. */
+      otherTeams: teams
+        .filter(({ id }) => !person.teams.some((team) => team.id === id))
+        .map(({ id, name }) => ({ id, name })),
+    };
   },
 });
 
@@ -136,18 +170,30 @@ export const inviteAnybody = action({
   input: {
     email: address,
     team: field.text({ optional: true }),
-    role: field.select({ options: ["developer", "lead", "administrator"] }),
+    /** `none` lets them sign in, and somebody adds them to a team later. */
+    role: field.select({ options: ["developer", "lead", "administrator", "none"] }),
   },
   refusals,
-  run: ({ input: { email, team, role }, account, refuse }) =>
-    orRefuse(refuse, async () =>
+  run: ({ input: { email, team, role }, account, refuse }) => {
+    const isInTeam = role === "developer" || role === "lead";
+    if (isInTeam && team === null) return refuse("refused", "Choose the team that they work in.");
+    return orRefuse(refuse, async () =>
       invitePerson(await openAsAdministrator(account), {
         email: email.toLowerCase(),
         isAdministrator: role === "administrator",
-        team:
-          team === null ? null : { id: team, role: role === "developer" ? "developer" : "lead" },
+        team: isInTeam && team !== null ? { id: team, role } : null,
       }),
-    ),
+    );
+  },
+});
+
+/** The same email once more, for somebody who hasn't signed in since the first one. */
+export const remind = action({
+  signedIn: true,
+  input: { id: field.text() },
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => inviteAgain(await openAsAdministrator(account), input.id)),
 });
 
 export const chooseAdministrator = action({
@@ -208,6 +254,6 @@ export const endTeam = action({
   refusals,
   run: async ({ input, account, refuse }) => {
     await orRefuse(refuse, async () => deleteTeam(await openAsAdministrator(account), input.id));
-    return go("/people/teams");
+    return go("/teams");
   },
 });

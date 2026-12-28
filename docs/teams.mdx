@@ -13,7 +13,7 @@ After [installation](./host.mdx), give developers this command with your organiz
 
 People with an allowed email domain sign in by email code. Only administrators can invite outsiders. The first team has the organization's name. While it is the only team, new arrivals join it as developers. A developer can deploy code that reads every record on the team's sites. Check the allowed domains before putting private data there.
 
-For separate groups, open **Teams**, choose **New team**, then **Add somebody**. With multiple teams, new arrivals wait for a team assignment. Check **People** for anyone in no team. A person can belong to several teams.
+For separate groups, open **Teams**, choose **New team**, then **Add somebody**. With multiple teams, new arrivals wait for a team assignment. Check **People** for anyone in no team, and for invited people who have not signed in yet. Open a person to see which sites they can deploy, change their role or send the invitation again. A person can belong to several teams.
 
 - Developers deploy, roll back, read source and set secrets for their team.
 - Leads also manage team membership, sites, domains, deploy keys, [backups](./backups.mdx) and [handovers](./move.mdx).
@@ -26,4 +26,4 @@ For separate groups, open **Teams**, choose **New team**, then **Add somebody**.
 3. Check `npx pakshi status`. For this example visitors go to `lake.acme-sites.com` and staff go to `lake--studio.acme-sites.com`. Use host-only cookies with the `__Host-` prefix in your own code. Sites share the parent domain.
 4. As a lead, run `npx pakshi owner owner@example.org` with the verified owner's email. Give the link privately to that person. Staff who only edit the site need [Studio roles](./roles.mdx). They need no deployment access.
 
-When someone leaves the organization, remove them in **People**. Check **Removed** for Studios still waiting to confirm removal and sites that need a new owner. Taking someone out of one team leaves their other memberships intact.
+When someone leaves the organization, open them under **People** and choose **Remove** in the menu of the page. Check **Removed** for Studios still waiting to confirm removal and sites that need a new owner. Taking someone out of one team leaves their other memberships intact.

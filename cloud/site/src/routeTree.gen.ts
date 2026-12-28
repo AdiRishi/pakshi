@@ -20,7 +20,6 @@ import { Route as ApiSplatRouteImport } from './routes/api.$'
 import { Route as AppPeopleIndexRouteImport } from './routes/_app/people.index'
 import { Route as AppPeopleIdRouteImport } from './routes/_app/people.$id'
 import { Route as AppPeopleRemovedRouteImport } from './routes/_app/people.removed'
-import { Route as AppPeopleTeamsRouteImport } from './routes/_app/people.teams'
 import { Route as AppSitesIndexRouteImport } from './routes/_app/sites.index'
 import { Route as AppSitesNameRouteImport } from './routes/_app/sites.$name'
 import { Route as AppSitesNewRouteImport } from './routes/_app/sites.new'
@@ -89,11 +88,6 @@ const AppPeopleIdRoute = AppPeopleIdRouteImport.update({
 const AppPeopleRemovedRoute = AppPeopleRemovedRouteImport.update({
   id: '/people/removed',
   path: '/people/removed',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppPeopleTeamsRoute = AppPeopleTeamsRouteImport.update({
-  id: '/people/teams',
-  path: '/people/teams',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSitesIndexRoute = AppSitesIndexRouteImport.update({
@@ -182,7 +176,6 @@ export interface FileRoutesByFullPath {
   '/api/$': typeof ApiSplatRoute
   '/people/$id': typeof AppPeopleIdRoute
   '/people/removed': typeof AppPeopleRemovedRoute
-  '/people/teams': typeof AppPeopleTeamsRoute
   '/sites/$name': typeof AppSitesNameRouteWithChildren
   '/sites/new': typeof AppSitesNewRoute
   '/teams/$id': typeof AppTeamsIdRoute
@@ -210,7 +203,6 @@ export interface FileRoutesByTo {
   '/api/$': typeof ApiSplatRoute
   '/people/$id': typeof AppPeopleIdRoute
   '/people/removed': typeof AppPeopleRemovedRoute
-  '/people/teams': typeof AppPeopleTeamsRoute
   '/sites/new': typeof AppSitesNewRoute
   '/teams/$id': typeof AppTeamsIdRoute
   '/people': typeof AppPeopleIndexRoute
@@ -239,7 +231,6 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/_app/people/$id': typeof AppPeopleIdRoute
   '/_app/people/removed': typeof AppPeopleRemovedRoute
-  '/_app/people/teams': typeof AppPeopleTeamsRoute
   '/_app/sites/$name': typeof AppSitesNameRouteWithChildren
   '/_app/sites/new': typeof AppSitesNewRoute
   '/_app/teams/$id': typeof AppTeamsIdRoute
@@ -269,7 +260,6 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/people/$id'
     | '/people/removed'
-    | '/people/teams'
     | '/sites/$name'
     | '/sites/new'
     | '/teams/$id'
@@ -297,7 +287,6 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/people/$id'
     | '/people/removed'
-    | '/people/teams'
     | '/sites/new'
     | '/teams/$id'
     | '/people'
@@ -325,7 +314,6 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/_app/people/$id'
     | '/_app/people/removed'
-    | '/_app/people/teams'
     | '/_app/sites/$name'
     | '/_app/sites/new'
     | '/_app/teams/$id'
@@ -428,13 +416,6 @@ declare module '@tanstack/react-router' {
       path: '/people/removed'
       fullPath: '/people/removed'
       preLoaderRoute: typeof AppPeopleRemovedRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/people/teams': {
-      id: '/_app/people/teams'
-      path: '/people/teams'
-      fullPath: '/people/teams'
-      preLoaderRoute: typeof AppPeopleTeamsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/sites/': {
@@ -580,7 +561,6 @@ interface AppRouteChildren {
   AppInstallationRoute: typeof AppInstallationRoute
   AppPeopleIdRoute: typeof AppPeopleIdRoute
   AppPeopleRemovedRoute: typeof AppPeopleRemovedRoute
-  AppPeopleTeamsRoute: typeof AppPeopleTeamsRoute
   AppSitesNameRoute: typeof AppSitesNameRouteWithChildren
   AppSitesNewRoute: typeof AppSitesNewRoute
   AppTeamsIdRoute: typeof AppTeamsIdRoute
@@ -597,7 +577,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppInstallationRoute: AppInstallationRoute,
   AppPeopleIdRoute: AppPeopleIdRoute,
   AppPeopleRemovedRoute: AppPeopleRemovedRoute,
-  AppPeopleTeamsRoute: AppPeopleTeamsRoute,
   AppSitesNameRoute: AppSitesNameRouteWithChildren,
   AppSitesNewRoute: AppSitesNewRoute,
   AppTeamsIdRoute: AppTeamsIdRoute,

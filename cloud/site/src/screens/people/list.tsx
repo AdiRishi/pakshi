@@ -2,8 +2,7 @@ import {
   type Column,
   DataTable,
   FormDialog,
-  type ListView,
-  openView,
+  Mark,
   RadioField,
   type SavedView,
   SelectField,
@@ -18,6 +17,7 @@ import { useState } from "react";
 import { inviteAnybody, type openPeople } from "../../pages/people";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
+import { toAddress, toView } from "../frame/list-view";
 import { Page } from "../frame/page";
 import { orRefuseForm } from "../use-do";
 import { PeopleTabs } from "./tabs";
@@ -28,10 +28,11 @@ type Person = Awaited<ReturnType<typeof openPeople>>["people"][number];
 
 export function People() {
   const text = useWords(words);
-  const { id: me, hasTeams } = useMe();
-  const { people, domains, hasGoogle, teams } = route.useLoaderData();
+  const { id: me } = useMe();
+  const { people, domains, hasGoogle } = route.useLoaderData();
   const [isInviting, setIsInviting] = useState(false);
-  const [view, setView] = useState<ListView>(() => openView({ id: "all", name: "", view: {} }));
+  const navigate = route.useNavigate();
+  const view = toView(route.useSearch(), "all");
   const isOutsider = ({ email }: Person) => !domains.some((domain) => email.endsWith(`@${domain}`));
   const isNew = ({ teams, isAdministrator }: Person) => !teams.length && !isAdministrator;
 
@@ -39,12 +40,20 @@ export function People() {
   const typed = view.search.trim().toLowerCase();
   const rows = people.filter(
     (person) =>
+      (view.id !== "invited" || person.isInvited) &&
       (view.id !== "new" || isNew(person)) &&
       (view.id !== "outside" || isOutsider(person)) &&
       `${person.name ?? ""} ${person.email}`.toLowerCase().includes(typed),
   );
   const views: readonly SavedView[] = [
     { id: "all", name: text.all, view: {} },
+    {
+      id: "invited",
+      name: text.invitedOnes,
+      view: {},
+      count: people.filter(({ isInvited }) => isInvited).length,
+      empty: { title: text.invitedOnesEmpty },
+    },
     {
       id: "new",
       name: text.newOnes,
@@ -55,46 +64,46 @@ export function People() {
     { id: "outside", name: text.outsiders, view: {}, empty: { title: text.outsidersEmpty } },
   ];
   const columns: readonly Column<Person>[] = [
-    { name: "email", label: text.email, onPhone: "below", cell: ({ email }) => email },
     {
-      name: "role",
-      label: text.role,
+      name: "access",
+      label: text.access,
       onPhone: "below",
       isText: true,
       cell: ({ isAdministrator, teams }) =>
         [
           ...(isAdministrator ? [text.roles.administrator] : []),
-          ...teams.map(({ name, role }) =>
-            hasTeams ? `${name} (${text.roles[role].toLowerCase()})` : text.roles[role],
-          ),
-        ].join(", ") || text.noTeam,
+          ...teams.map(({ name, role }) => text.roleIn[role](name)),
+        ].join(", ") || <span className="text-muted-foreground">{text.noTeam}</span>,
     },
     {
-      name: "outsider",
-      label: text.outsider,
-      onPhone: "hidden",
-      cell: (person) => isOutsider(person) && text.outsider,
+      name: "email",
+      label: text.email,
+      onPhone: "below",
+      // Without a name, the address is the title already.
+      cell: ({ name, email }) =>
+        name !== null && <span className="text-muted-foreground">{email}</span>,
+    },
+    {
+      name: "state",
+      label: text.state,
+      onPhone: "below",
+      cell: (person) => {
+        const isFromOutside = isOutsider(person);
+        return (
+          (person.isInvited || isFromOutside) && (
+            <span className="flex flex-wrap gap-x-4">
+              {person.isInvited && <Mark tone="waiting">{text.notYet}</Mark>}
+              {isFromOutside && <Mark>{text.outsider}</Mark>}
+            </span>
+          )
+        );
+      },
     },
   ];
-  const { run } = useAction(inviteAnybody);
-  const form = useForm<{
-    email: string;
-    team: string | null;
-    role: "developer" | "lead" | "administrator" | null;
-  }>({
-    saved: {
-      email: "",
-      team: teams.length === 1 ? (teams[0]?.id ?? null) : null,
-      role: "developer",
-    },
-    required: ["email", "role"],
-    save: async ({ email, team, role }) =>
-      orRefuseForm(run)({ email: email.trim(), team, role: role ?? "developer" }),
-  });
   return (
     <Page
       title={text.people}
-      facts={`${text.rules(domains.join(", "))} ${hasGoogle ? text.withGoogle : ""}`}
+      facts={`${text.rules(domains)}${hasGoogle ? ` ${text.withGoogle}` : ""}`}
       mainAction={{
         label: text.invite,
         icon: <UserPlus aria-hidden />,
@@ -115,38 +124,67 @@ export function People() {
         columns={columns}
         search={text.search}
         view={view}
-        onView={setView}
+        onView={(next) => {
+          navigate({ search: toAddress(next), replace: true, resetScroll: false }).catch(
+            reportError,
+          );
+        }}
         views={views}
-        empty={{ title: text.newOnesEmpty }}
+        empty={{ title: text.nobody }}
       />
-      <FormDialog
-        form={form}
-        title={text.invite}
-        submit={text.send}
-        done={text.invited}
-        isOpen={isInviting}
-        onOpenChange={setIsInviting}
-        needsPerson={{ kind: "allow", consequence: text.inviteWhy }}
-      >
-        <TextField label={text.address} type="email" {...form.field("email")} />
-        {hasTeams && (
-          <SelectField
-            label={text.team}
-            hint={text.noTeamYet}
-            choices={teams.map(({ id, name }) => ({ value: id, label: name }))}
-            {...form.field("team")}
-          />
-        )}
-        <RadioField
-          label={text.roleThere}
-          choices={(["developer", "lead", "administrator"] as const).map((value) => ({
-            value,
-            label: text.roles[value],
-            hint: text.roleHints[value],
-          }))}
-          {...form.field("role")}
-        />
-      </FormDialog>
+      {isInviting && <Invite onClose={() => setIsInviting(false)} />}
     </Page>
+  );
+}
+
+function Invite({ onClose }: { readonly onClose: () => void }) {
+  const text = useWords(words);
+  const { hasTeams } = useMe();
+  const { teams } = route.useLoaderData();
+  const { run } = useAction(inviteAnybody);
+  const [only] = teams;
+  const form = useForm<{
+    email: string;
+    team: string | null;
+    role: "developer" | "lead" | "administrator" | "none" | null;
+  }>({
+    saved: { email: "", team: hasTeams ? null : (only?.id ?? null), role: "developer" },
+    required: ({ role }) => [
+      "email",
+      "role",
+      ...(role === "developer" || role === "lead" ? (["team"] as const) : []),
+    ],
+    save: async ({ email, team, role }) =>
+      orRefuseForm(run)({ email: email.trim(), team, role: role ?? "none" }),
+  });
+  const { role } = form.values;
+  return (
+    <FormDialog
+      form={form}
+      title={text.invite}
+      submit={text.send}
+      done={text.invited}
+      isOpen
+      onOpenChange={onClose}
+      needsPerson={{ kind: "allow", consequence: text.inviteWhy }}
+    >
+      <TextField label={text.address} type="email" {...form.field("email")} />
+      <RadioField
+        label={text.roleThere}
+        choices={(["developer", "lead", "administrator", "none"] as const).map((value) => ({
+          value,
+          label: text.roles[value],
+          hint: text.roleHints[value],
+        }))}
+        {...form.field("role")}
+      />
+      {hasTeams && (role === "developer" || role === "lead") && (
+        <SelectField
+          label={text.team}
+          choices={teams.map(({ id, name }) => ({ value: id, label: name }))}
+          {...form.field("team")}
+        />
+      )}
+    </FormDialog>
   );
 }

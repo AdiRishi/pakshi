@@ -155,7 +155,7 @@ export async function finishLogin({
   return { token, email, grant: describeGrant(grant) };
 }
 
-const isOver = (usedAt: Date) => usedAt.getTime() < site.now().getTime() - LOGIN_DAYS * day;
+export const isOver = (usedAt: Date) => usedAt.getTime() < site.now().getTime() - LOGIN_DAYS * day;
 
 export async function openLogin(token: string): Promise<Person> {
   const login = await site.system.data.logins.get({ hash: loginHash(token) });

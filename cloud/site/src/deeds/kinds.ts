@@ -42,8 +42,10 @@ export const deeds = [
   /** The address of the account. */
   "site.sign_in_link",
   "computer.connected",
-  /** An address, here and below. */
+  /** An address, here and below. The line also names the team and the role. */
   "person.invited",
+  /** The same for somebody who was here before. */
+  "person.added",
   "person.removed",
   "person.role",
   "person.left_team",
@@ -61,6 +63,59 @@ export const deeds = [
   /** What the records of this website say was brought in line with Cloudflare. */
   "records.repaired",
 ] as const;
+
+/** What somebody looks for in the history of everything. Each kind is in one of these. */
+export const deedAreas = ["releases", "sites", "people", "access", "data", "installation"] as const;
+export type DeedArea = (typeof deedAreas)[number];
+
+const areaOf: Record<DeedKind, DeedArea> = {
+  "site.made": "sites",
+  "site.deployed": "releases",
+  "site.went_back": "releases",
+  "site.dropped": "releases",
+  "site.offline": "sites",
+  "site.online": "sites",
+  "site.paused": "sites",
+  "site.resumed": "sites",
+  "site.deleted": "sites",
+  "site.kept": "sites",
+  "site.moved": "sites",
+  "site.offered": "sites",
+  "site.offer_ended": "sites",
+  "site.offer_declined": "sites",
+  "preview.made": "releases",
+  "secret.set": "access",
+  "secret.deleted": "access",
+  "key.renewed": "access",
+  "domain.connected": "sites",
+  "domain.removed": "sites",
+  "domain.main": "sites",
+  "deploy_key.made": "access",
+  "deploy_key.ended": "access",
+  "data.exported": "data",
+  "data.restored": "data",
+  "data.rewound": "data",
+  "data.imported": "data",
+  "studio.owner_link": "access",
+  "site.sign_in_link": "access",
+  "computer.connected": "access",
+  "person.invited": "people",
+  "person.added": "people",
+  "person.removed": "people",
+  "person.role": "people",
+  "person.left_team": "people",
+  "administrator.made": "people",
+  "administrator.ended": "people",
+  "team.made": "people",
+  "team.renamed": "people",
+  "team.deleted": "people",
+  "pakshi.tried": "installation",
+  "pakshi.given": "installation",
+  "limits.emails": "installation",
+  "records.repaired": "installation",
+};
+export const kindsIn = (area: DeedArea) => deeds.filter((kind) => areaOf[kind] === area);
+
 /** What began, and may never have ended, or was done, or didn't work. */
 export const deedStates = ["began", "done", "failed"] as const;
 export type DeedKind = (typeof deeds)[number];
