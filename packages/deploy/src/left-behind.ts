@@ -17,21 +17,20 @@ export function describeLeftBehind(found: LeftBehind | null) {
 }
 
 function describeUnused(values: LeftBehind["values"], keptUntil: number) {
-  const isDeleted = values.some(({ isInside }) => !isInside);
-  const isKept = values.some(({ isInside }) => isInside);
   return [
-    "The new release doesn't use these saved values any more:",
+    "The new release no longer uses these saved values.",
     ...values.map(
       ({ place, entries, isInside }) =>
-        `- ${place}, in ${countOf(entries)}${isInside ? ", inside a list or a text" : ""}`,
+        `- ${place}, in ${countOf(entries)}${isInside ? ", nested field" : ""}`,
     ),
     "",
-    ...(isDeleted
+    `If you deploy now, the 30-day rollback window runs until ${dayOf(keptUntil)}. Use \`npx pakshi rollback\` to restore the current release during that time.`,
+    "After that window, nightly cleanup permanently deletes each unused value once no supported release needs it.",
+    ...(values.some(({ isInside }) => isInside)
       ? [
-          `Pakshi keeps them until ${dayOf(keptUntil)} and deletes them in the night after that. Until then, \`npx pakshi rollback\` brings them back with the release that is live now.`,
+          "Editing a list or rich text can overwrite nested values sooner. Rollback does not undo edits.",
         ]
       : []),
-    ...(isKept ? ["Those inside a list or a text stay there until somebody saves it again."] : []),
     'If you renamed a field, give the new one renamedFrom with the old name, as in field.text({ renamedFrom: "price" }), and it keeps its values. If the old one had a renamedFrom already, leave that as it was.',
   ].join("\n");
 }

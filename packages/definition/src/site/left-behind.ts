@@ -4,7 +4,7 @@ export interface UnusedValues {
   readonly place: string;
   /** How many entries, records or accounts have one. */
   readonly entries: number;
-  /** They are in a list or a text, and stay there until somebody saves it again. */
+  /** Saving the enclosing field can overwrite these values before cleanup. */
   readonly isInside: boolean;
 }
 
@@ -13,6 +13,6 @@ export interface LeftBehind {
   readonly values: readonly UnusedValues[];
   /** What else somebody should know before that, each as a sentence. */
   readonly remarks: readonly string[];
-  /** In milliseconds. Pakshi keeps them until then. */
+  /** End of the rollback window in milliseconds. Cleanup also waits for all releases that use each value to expire. */
   readonly keptUntil: number;
 }

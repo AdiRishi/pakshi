@@ -141,7 +141,7 @@ async function findLeftBehind(project: Asked, review: Awaited<ReturnType<typeof 
   if (!leftBehind) return { values: [], remarks: [], keptUntil: site.now(), isKnown: false };
   return {
     isKnown: true,
-    values: leftBehind.values.map(({ place, entries }) => ({ place, entries })),
+    values: leftBehind.values,
     remarks: leftBehind.remarks,
     keptUntil: new Date(leftBehind.keptUntil),
   };

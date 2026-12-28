@@ -139,6 +139,7 @@ function LeftBehind({ plan }: { readonly plan: Plan }) {
   return (
     <Notice tone="waiting" title={text.leavesTitle}>
       {values.length > 0 && <p>{text.leavesBehind(values.join(", "), keptUntil)}</p>}
+      {plan.values.some(({ isInside }) => isInside) && <p>{text.nestedValues}</p>}
       {plan.remarks.map((remark) => (
         <p key={remark}>{remark}</p>
       ))}

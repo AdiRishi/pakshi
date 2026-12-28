@@ -67,7 +67,9 @@ export const words = inLanguages({
       `Visitors get this build instead of release ${release}. The live data stays as it is.`,
     publishOlder: "What that release changed goes away, unless this build has it too.",
     leavesBehind: (values: string, day: string) =>
-      `This build doesn't use some saved values any more: ${values}. They are kept until ${day}, for a release that uses them again.`,
+      `This build no longer uses ${values}. If you publish now, the 30-day rollback window runs until ${day}. After that, nightly cleanup permanently deletes each value once no supported release needs it.`,
+    nestedValues:
+      "Editing a list or rich text can overwrite nested values sooner. Rollback does not undo edits.",
     leavesUnknown: "Nobody can say now which saved values it leaves behind.",
     inEntries: (place: string, count: number) =>
       `${place} in ${count === 1 ? "1 entry" : `${count} entries`}`,
@@ -152,7 +154,9 @@ export const words = inLanguages({
       `Les visiteurs reçoivent ce build à la place de la version ${release}. Les données en ligne ne changent pas.`,
     publishOlder: "Ce que cette version a changé disparaît, sauf si ce build l'a aussi.",
     leavesBehind: (values, day) =>
-      `Ce build n'utilise plus certaines valeurs enregistrées : ${values}. Elles sont gardées jusqu'au ${day}, pour une version qui les utilise à nouveau.`,
+      `Ce build n'utilise plus ${values}. Si vous publiez maintenant, vous avez 30 jours pour revenir à la version actuelle, jusqu'au ${day}. Passé ce délai, le nettoyage nocturne supprime définitivement chaque valeur dès qu'aucune version prise en charge n'en a besoin.`,
+    nestedValues:
+      "Modifier une liste ou un texte enrichi peut écraser les valeurs imbriquées plus tôt. Revenir à une version précédente n'annule pas les modifications.",
     leavesUnknown: "Personne ne peut dire maintenant quelles valeurs il laisse de côté.",
     inEntries: (place, count) => `${place} dans ${count === 1 ? "1 entrée" : `${count} entrées`}`,
     busy: (site) =>
