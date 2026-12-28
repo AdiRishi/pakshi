@@ -26,7 +26,7 @@ const methods = guard({
 });
 
 /**
- * Only the Cloud site can call the methods. The edge sends preview egress to fetch. It knows no people, and believes the Cloud
+ * Only the Cloud site can call the methods. The engine knows no people, and believes the Cloud
  * site about who may do what. If somebody takes the Cloud site over:
  *
  * - They could do to every project of this installation what a lead can: deploy code that reads its
@@ -43,7 +43,7 @@ const methods = guard({
  * this one first, and only add to what it can do.
  */
 class Engine extends WorkerEntrypoint {
-  /** The outbound Worker for previews. Always runs before assets. */
+  /** HTTP requests must never reach the private Runtime assets. */
   override fetch() {
     return new Response("Not found", { status: 404 });
   }

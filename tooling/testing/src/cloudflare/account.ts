@@ -60,7 +60,11 @@ const NewVersion = Schema.Struct({
 type FakeBinding = (typeof NewVersion.Type)["bindings"][number];
 
 const Bodies = {
-  worker: Schema.Struct({ name: Schema.String, tags: Schema.Array(Schema.String) }),
+  worker: Schema.Struct({
+    name: Schema.String,
+    tags: Schema.Array(Schema.String),
+    subdomain: Schema.Struct({ enabled: Schema.Boolean, previews_enabled: Schema.Boolean }),
+  }),
   named: Schema.Struct({ name: Schema.String }),
   deployment: Schema.Struct({
     versions: Schema.Array(Schema.Struct({ version_id: Schema.String, percentage: Schema.Int })),
@@ -94,15 +98,13 @@ export interface FakeVersion extends Omit<typeof NewVersion.Type, "assets"> {
 }
 type Shares = (typeof Bodies.deployment.Type)["versions"];
 
-interface FakeWorker {
-  readonly name: string;
-  readonly tags: readonly string[];
+type FakeWorker = typeof Bodies.worker.Type & {
   readonly versions: FakeVersion[];
   /** Newest first. */
   readonly deployments: Shares[];
   /** How many requests can still meet the deployment before the newest. */
   unsettled: number;
-}
+};
 
 interface FakeLog {
   readonly at: number;
@@ -257,10 +259,13 @@ export function fakeAccount() {
     ...(withCode && { modules: version.modules }),
   });
 
-  const showWorker = ({ name, tags }: FakeWorker): Schema.Json => ({
+  const showWorker = ({ name, tags, subdomain }: FakeWorker): Schema.Json => ({
     name,
     tags,
-    subdomain: { url: `https://${name}.try.workers.dev` },
+    subdomain: {
+      ...subdomain,
+      ...(subdomain.enabled && { url: `https://${name}.try.workers.dev` }),
+    },
   });
 
   /** The Worker of a version has the objects, under its own name. */
@@ -578,7 +583,10 @@ export function fakeAccount() {
     const url = new URL(request.url);
     if (url.hostname === "api.cloudflare.com") return api(request, url);
     const name = domains.get(url.hostname) ?? url.hostname.replace(".try.workers.dev", "");
-    const version = routedVersion(name, request);
+    const version =
+      domains.has(url.hostname) || workers.get(name)?.subdomain.enabled
+        ? routedVersion(name, request)
+        : undefined;
     if (!version) return new Response("There is nothing here yet", { status: 404 });
     // An object takes new code at once here, while some servers still have the Worker from before.
     return isRuntime(version)

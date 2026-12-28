@@ -12,6 +12,7 @@ import {
   Cloudflare,
   Credentials,
   deploySite,
+  findWorker,
   linkForAccount,
   planDeployment,
   Progress,
@@ -32,10 +33,12 @@ import {
   checkWebsite,
   installed,
   createDirectory,
+  occupied,
   zonesOfToken,
 } from "../host/account.ts";
 import { cloudflareDiagnostic } from "../host/diagnostics.ts";
 import { checkDomain, hostingDomain } from "../host/domain.ts";
+import { ensureOutbound } from "../host/outbound.ts";
 import {
   administrator,
   askDomains,
@@ -44,6 +47,7 @@ import {
   HostError,
   questions,
 } from "../host/questions.ts";
+import { outboundName } from "../hosted-workers.ts";
 import { prepareHosted } from "../hosted.ts";
 import type { Answer } from "../output.ts";
 import { readRuntime } from "../runtime.ts";
@@ -232,12 +236,14 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
       action.kind === "host"
         ? yield* Effect.all(
             {
-              directory: checkAccount(prefix, saved),
+              account: checkAccount(prefix, saved),
+              outbound: findWorker(outboundName(prefix)),
               domain: checkDomain(domain, prefix, !!saved),
             },
-            { concurrency: 2 },
+            { concurrency: 3 },
           )
         : null;
+    if (setup?.outbound && !setup.account.directory) return yield* occupied(outboundName(prefix));
     if (!saved) {
       yield* approve(
         [
@@ -264,7 +270,14 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
         );
     }
     if (action.kind === "host" && setup) {
-      const directoryId = setup.directory ?? (yield* createDirectory(prefix));
+      const { directory, edge } = setup.account;
+      const directoryId = directory ?? (yield* createDirectory(prefix));
+      yield* ensureOutbound(prefix, directoryId, setup.outbound);
+      if (edge && edge.get("PREVIEWS")?.outbound?.worker.service !== outboundName(prefix))
+        return yield* new HostError({
+          message: `The current edge must use ${outboundName(prefix)} for outbound preview requests before the engine can update.`,
+          advice: `Keep the current edge code. Change only the PREVIEWS outbound Worker to ${outboundName(prefix)}, then run this command again.`,
+        });
       const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
       const prepared = yield* Effect.tryPromise({
         try: () =>

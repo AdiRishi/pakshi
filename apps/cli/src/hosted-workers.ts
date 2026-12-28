@@ -15,6 +15,8 @@ export const Organization = Schema.Struct({
 });
 export type Organization = typeof Organization.Type;
 
+export const outboundName = (prefix: string) => `${prefix}-outbound`;
+
 export const namesFor = (prefix: string) => ({
   edge: `${prefix}-edge`,
   sites: `${prefix}-sites`,
@@ -86,8 +88,10 @@ export function hostedWorkers(
       name: worker,
       env: {
         ...bindings,
-        // Only fetch events reach the engine here. Its fetch handler always returns 404.
-        PREVIEWS: { ...namespace(installation.previews), outbound: { worker: `${prefix}-engine` } },
+        PREVIEWS: {
+          ...namespace(installation.previews),
+          outbound: { worker: outboundName(prefix) },
+        },
         INSTALLATION: text(prefix),
         SITES_DOMAIN: text(sitesDomain),
         EMAIL_DOMAIN: text(email.slice(email.lastIndexOf("@") + 1)),

@@ -494,7 +494,13 @@ it("only takes and deletes what is Pakshi's", async () => {
 
   account.buckets.delete("shop-files");
   account.buckets.add("shop");
-  const worker = { tags: [], versions: [], deployments: [], unsettled: 0 };
+  const worker = {
+    tags: [],
+    versions: [],
+    deployments: [],
+    unsettled: 0,
+    subdomain: { enabled: true, previews_enabled: false },
+  };
   account.workers.set("shop-admin", { ...worker, name: "shop-admin" });
   account.indexes.set("shop-search-old", { mark: "", filters: new Set() });
   await shop.deploy(withSearch("one"));
