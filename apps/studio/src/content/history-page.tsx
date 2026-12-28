@@ -160,15 +160,8 @@ function History({ collection, id, opened }: HistoryProps) {
   /** The draft on one of the two sides can take a field from the other. */
   const giver = against === "draft" ? says : which === "draft" ? base : undefined;
 
-  async function restore(number: number) {
-    await runStep({ kind: "restore", number });
-    toast.success(text.isRestored);
-    await navigate({ search: { language: search.language, version: "draft" } });
-  }
-  async function restoreLanguage(from: Values) {
-    const keys = changedKeys(fields, complete(from), complete(now));
-    for (const key of keys) if (partsOf(key).language === language) draft.putBack(key, from);
-    if (!(await draft.save())) return;
+  async function restore(number: number, only?: string) {
+    await runStep({ kind: "restore", number, language: only });
     toast.success(text.isRestored);
     await navigate({ search: { language: search.language, version: "draft" } });
   }
@@ -294,7 +287,7 @@ function History({ collection, id, opened }: HistoryProps) {
                   {hasLanguages && differsHere && (
                     <Button
                       label={text.restoreOne(languageName(language))}
-                      onAction={() => restoreLanguage(says.values)}
+                      onAction={() => restore(which, language)}
                     />
                   )}
                   <Button

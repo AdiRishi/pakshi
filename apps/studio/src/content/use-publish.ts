@@ -20,7 +20,8 @@ export type Step =
   | { kind: "take_offline_at"; at: number | null }
   | { kind: "set_published_at"; at: number }
   | { kind: "discard" }
-  | { kind: "restore"; number: number };
+  /** Without a language, all of them come back. */
+  | { kind: "restore"; number: number; language?: string | undefined };
 
 interface Done {
   readonly state: EntryState;
@@ -68,10 +69,16 @@ export function useSteps(draft: Draft, entry: { collection: string; id: string }
         return { state: await api.call("content.set_published_at", { ...saved, at: step.at }) };
       case "discard":
         return api.call("content.discard", saved);
-      case "restore":
+      case "restore": {
+        const { number, language } = step;
         return {
-          state: await api.call("content.restore_version", { ...saved, number: step.number }),
+          state: await api.call("content.restore_version", {
+            ...saved,
+            number,
+            ...(language !== undefined && { language }),
+          }),
         };
+      }
     }
   }
 
