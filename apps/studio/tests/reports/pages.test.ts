@@ -62,6 +62,8 @@ beforeAll(async () => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  window.dispatchEvent(new Event("online"));
 });
 
 /** Opens a page of Studio, whose Runtime gives these answers one after another. */
@@ -123,3 +125,75 @@ it("keeps the rows of a report on the screen when refreshing it fails, and says 
   expect(problem.textContent).toMatch(/The timetable is being changed.*You still see the data/u);
   expect(screen.getByText("Asha")).toBeTruthy();
 });
+
+const read = Date.parse("2026-12-28T06:00:00Z");
+const today: Answer<"visits.look"> = {
+  status: "partial",
+  timeZone: "Asia/Kolkata",
+  mixedTimeZones: false,
+  latestAt: read,
+  refreshedAt: read,
+  first: "2026-12-28",
+  last: "2026-12-28",
+  now: { views: 64, visits: 20 },
+  before: null,
+  points: [{ day: "2026-12-28", views: 64, visits: 20, before: null }],
+  pages: [{ name: "/", count: 64 }],
+  websites: [],
+  countries: [],
+  direct: 20,
+  unknownCountry: 20,
+};
+const unread = (day: string, refreshedAt: number): Answer<"visits.look"> => ({
+  ...today,
+  status: "unavailable",
+  first: day,
+  last: day,
+  refreshedAt,
+  latestAt: null,
+  now: null,
+  points: [],
+  pages: [],
+  direct: 0,
+  unknownCountry: 0,
+});
+
+/** Reads today's visits at half past eleven at the school, and refreshes them later, when that fails. */
+async function refreshVisits(at: string, failure: "unavailable" | "offline") {
+  vi.useFakeTimers({ toFake: ["Date"], now: read });
+  const later = Date.parse(at);
+  open(
+    "/visits?period=today",
+    "visits.look",
+    { ok: today },
+    { ok: unread(at.slice(0, 10), later) },
+  );
+  await screen.findByText("64", { selector: "p" }, { timeout: 4000 });
+  vi.setSystemTime(later);
+  if (failure === "offline") {
+    window.dispatchEvent(new Event("offline"));
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Failed to fetch");
+    });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+}
+
+it.each(["unavailable", "offline"] as const)(
+  "keeps today's visits on the screen when refreshing them fails as %s",
+  async (failure) => {
+    await refreshVisits("2026-12-28T07:00:00Z", failure);
+    await screen.findByText(/still see the data from today, 11:30/u);
+    expect(screen.getByText("64", { selector: "p" })).toBeTruthy();
+    expect(screen.queryByText(/still the newest report/u)).toBeNull();
+  },
+);
+
+it.each(["unavailable", "offline"] as const)(
+  "never shows yesterday's visits as today's when refreshing them fails as %s",
+  async (failure) => {
+    await refreshVisits("2026-12-29T03:00:00Z", failure);
+    await screen.findByText(/couldn't be read|didn't load/u);
+    expect(screen.queryByText("64", { selector: "p" })).toBeNull();
+  },
+);

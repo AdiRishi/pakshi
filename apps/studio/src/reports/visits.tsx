@@ -1,3 +1,4 @@
+import { dayOf } from "@repo/definition/values";
 import {
   Bars,
   Empty,
@@ -10,13 +11,15 @@ import {
   useFormat,
   useUi,
 } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 
-import { ask, type Answer } from "../api.ts";
+import { api, type Answer } from "../api.ts";
+import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { usePageNames } from "../shell/menu.tsx";
 import { Page } from "../shell/page.tsx";
+import { useClock } from "../shell/site.ts";
 import { ChoosePeriod } from "./choose-time.tsx";
 import { useChange, usePointName } from "./money-chart.tsx";
 import { NotRefreshed, useRefresh, zoneName } from "./refresh.tsx";
@@ -29,38 +32,72 @@ type VisitPeriod = (typeof visitPeriods)[number];
 
 const route = getRouteApi("/studio/visits");
 
+const isAbout = (shown: Visits, next: Visits) =>
+  shown.first === next.first && shown.last === next.last && shown.timeZone === next.timeZone;
+
+/**
+ * The visits of a period. The Runtime also answers when it couldn't read them, and then the last report
+ * of the same days stays.
+ */
+const visitsQuery = (period: VisitPeriod) =>
+  queryOptions({
+    queryKey: ["visits.report", period],
+    queryFn: async ({ client, queryKey }) => {
+      const next = await api.call("visits.look", { period });
+      const shown = client.getQueryData<{ visits: Visits }>(queryKey)?.visits;
+      const isKept =
+        next.status === "unavailable" &&
+        (shown?.status === "ready" || shown?.status === "partial") &&
+        isAbout(shown, next);
+      return { visits: isKept ? shown : next, isKept };
+    },
+    refetchInterval: period === "today" ? 60_000 : false,
+  });
+
+/** Whether a report is still about the period that it was read for. Another day has other ones. */
+function useIsCurrent(period: VisitPeriod) {
+  const { timeZone } = useClock();
+  const now = useNow();
+  const daysFrom = (at: number) => dayOf(at, timeZone).slice(0, period === "year" ? 7 : 10);
+  return (visits: Visits) =>
+    visits.timeZone === timeZone && daysFrom(visits.refreshedAt) === daysFrom(now);
+}
+
 export function VisitsPage() {
   const text = useWords(words);
+  const { explain } = useUi();
   const { momentInside } = useFormat();
   const { period = "month" } = route.useSearch();
   const navigate = route.useNavigate();
-  const query = useQuery({
-    ...ask("visits.look", { period }),
-    refetchInterval: period === "today" ? 60_000 : false,
-  });
-  const { data, error } = query;
+  const isCurrent = useIsCurrent(period);
+  const { data, error, refetch } = useQuery(visitsQuery(period));
+  const visits = data && (!error || isCurrent(data.visits)) ? data.visits : undefined;
   const refresh = useRefresh(async () => {
-    const { data: next } = await query.refetch();
+    const { data: next, error: failed } = await refetch();
     // The Runtime keeps a report for a while, and then nothing on the page would change.
-    if (next && next.refreshedAt === data?.refreshedAt) toast.success(text.isNewest);
+    if (!failed && !next?.isKept && next?.visits.refreshedAt === visits?.refreshedAt)
+      toast.success(text.isNewest);
   });
+  const problem = error ? explain(error) : data?.isKept && text.notAnswered;
   return (
     <Page
       title={usePageNames().visits}
-      facts={data && <Freshness data={data} />}
+      facts={visits && <Freshness data={visits} />}
       actions={[refresh]}
     >
       <ChoosePeriod
-        first={data?.first}
-        last={data?.last}
+        first={visits?.first}
+        last={visits?.last}
         value={period}
         choices={visitPeriods.map((value) => ({ value, label: text.periods[value] }))}
         onChange={(next) => {
           navigate({ search: { period: next }, replace: true }).catch(reportError);
         }}
       />
-      {data && error && <NotRefreshed error={error} since={momentInside(data.refreshedAt)} />}
-      <Loaded from={query}>{(visits) => <Report data={visits} period={period} />}</Loaded>
+      {visits && problem && <NotRefreshed why={problem} since={momentInside(visits.refreshedAt)} />}
+      <Loaded from={{ data: visits, error, refetch }}>
+        {(shown) => <Report data={shown} period={period} />}
+      </Loaded>
     </Page>
   );
 }

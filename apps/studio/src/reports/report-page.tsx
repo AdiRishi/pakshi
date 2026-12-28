@@ -28,7 +28,7 @@ export function ReportPage() {
 
 function ReportOf({ report }: { report: Report }) {
   const text = useWords(words);
-  const { timeZone } = useUi();
+  const { timeZone, explain } = useUi();
   const { momentInside } = useFormat();
   const { name, label, help } = report;
   const query = useQuery(ask("reports.run", { name }));
@@ -54,7 +54,7 @@ function ReportOf({ report }: { report: Report }) {
       }
       actions={data?.rows.length ? [refresh, save] : [refresh]}
     >
-      {data && error && <NotRefreshed error={error} since={since} />}
+      {data && error && <NotRefreshed why={explain(error)} since={since} />}
       <Loaded from={query}>{(all) => <Rows report={report} data={all} />}</Loaded>
     </Page>
   );

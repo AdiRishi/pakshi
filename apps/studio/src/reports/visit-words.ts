@@ -24,6 +24,7 @@ export const words = inLanguages({
     disabledHelp: "Reports start once the person who hosts this site turns counting on.",
     unavailable: "The visits couldn't be read",
     unavailableHelp: "This doesn't mean that nobody came. Refresh to try again.",
+    notAnswered: "The visits service didn't answer.",
     todaySoFar:
       "Today isn't over, so it isn't compared with yesterday. New visits can take a few minutes to appear.",
     missing: "Some data is missing",
@@ -71,6 +72,7 @@ export const words = inLanguages({
       "Les rapports commenceront quand la personne qui héberge ce site activera le comptage.",
     unavailable: "Impossible de lire les visites",
     unavailableHelp: "Cela ne veut pas dire que personne n'est venu. Actualisez pour réessayer.",
+    notAnswered: "Le service des visites n'a pas répondu.",
     todaySoFar:
       "La journée n'est pas finie, elle n'est donc pas comparée à hier. Les nouvelles visites peuvent mettre quelques minutes à apparaître.",
     missing: "Il manque des données",

@@ -1,4 +1,4 @@
-import { Notice, useUi, type Action } from "@repo/ui";
+import { Notice, type Action } from "@repo/ui";
 import { RefreshCw } from "lucide-react";
 
 import { useWords } from "../i18n/words.ts";
@@ -19,12 +19,11 @@ export function useRefresh(refetch: () => Promise<object> | Promise<void>): Acti
 }
 
 /** What is on the screen stays there when asking for it again fails, and says how old it is. */
-export function NotRefreshed({ error, since }: { error: Error; since: string }) {
+export function NotRefreshed({ why, since }: { why: string; since: string }) {
   const text = useWords(words);
-  const { explain } = useUi();
   return (
     <Notice tone="bad" title={text.notRefreshed}>
-      {explain(error)} {text.older(since)}
+      {why} {text.older(since)}
     </Notice>
   );
 }
