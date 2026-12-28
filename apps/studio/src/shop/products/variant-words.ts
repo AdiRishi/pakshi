@@ -2,6 +2,7 @@ import { inLanguages } from "../../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
+    usualTax: "Like most goods",
     needsPrice: "This has no price yet. Somebody who may change prices has to write it.",
     columns: "What to fill in",
     all: "All",
@@ -35,6 +36,7 @@ export const words = inLanguages({
     name: "Name",
   },
   fr: {
+    usualTax: "Comme la plupart des articles",
     needsPrice: "Ceci n'a pas encore de prix. Quelqu'un qui peut changer les prix doit l'écrire.",
     columns: "Ce que vous remplissez",
     all: "Tous",

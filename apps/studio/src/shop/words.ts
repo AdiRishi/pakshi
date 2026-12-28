@@ -23,7 +23,7 @@ export const words = inLanguages({
       },
       taxClass: {
         label: "Kind of goods for the tax",
-        help: "Only for goods with another rate than the rest, such as books.",
+        help: "Only for goods with another rate than the rest, such as books. Settings, Tax has the kinds. It counts once you publish the product.",
       },
     },
     category: {
@@ -85,7 +85,7 @@ export const words = inLanguages({
       },
       taxClass: {
         label: "Type de marchandise pour la taxe",
-        help: "Seulement si le taux n'est pas celui des autres articles, comme pour les livres.",
+        help: "Seulement si le taux n'est pas celui des autres articles, comme pour les livres. Les types sont dans Réglages, Taxes. Il compte dès que vous publiez l'article.",
       },
     },
     category: {
