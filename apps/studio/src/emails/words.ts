@@ -120,14 +120,15 @@ export const words = inLanguages({
         "The email service took it. That doesn't say whether it arrived or whether somebody read it.",
       refused: "The email service didn't take it, so nobody got it.",
       retrying: "The email service couldn't take it. Pakshi tries again by itself.",
-      failed: "Pakshi tried several times and has given up. Nobody got it.",
+      failed: "Pakshi will not try to send this email again.",
       skipped: "It wasn't sent, because it came too late, or nobody was there to read it any more.",
       uncertain:
         "The email service didn't answer. It may have arrived, so Pakshi doesn't send it a second time. Ask the reader before you send anything again.",
     },
     troubles: {
       sender: "Your website may not send from its address yet. Connections says what to do.",
-      reader: "“What failed” in Connections has the reason that the service gave.",
+      reader:
+        "Look for the reason in “What failed” under Connections if the email is still listed.",
       service: "The trouble came from the email service.",
     },
   },
@@ -259,7 +260,7 @@ export const words = inLanguages({
         "Le service d'e-mail l'a pris. Cela ne dit pas s'il est arrivé ni si quelqu'un l'a lu.",
       refused: "Le service d'e-mail ne l'a pas pris. Personne ne l'a donc reçu.",
       retrying: "Le service d'e-mail n'a pas pu le prendre. Pakshi réessaie de lui-même.",
-      failed: "Pakshi a essayé plusieurs fois et a abandonné. Personne ne l'a reçu.",
+      failed: "Pakshi ne tentera plus d'envoyer cet e-mail.",
       skipped:
         "Il n'est pas parti, parce qu'il arrivait trop tard ou qu'il n'y avait plus personne pour le lire.",
       uncertain:
@@ -268,7 +269,8 @@ export const words = inLanguages({
     troubles: {
       sender:
         "Votre site ne peut pas encore envoyer depuis son adresse. Les connexions disent quoi faire.",
-      reader: "« Ce qui a échoué », dans les connexions, donne la raison indiquée par le service.",
+      reader:
+        "Si cet e-mail figure encore dans « Ce qui a échoué », consultez la raison dans les connexions.",
       service: "Le problème venait du service d'e-mail.",
     },
   },
