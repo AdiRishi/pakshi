@@ -397,3 +397,49 @@ it("reports a site refusal even if the draft is saved during the scheduled check
   });
   expect(languages[0]?.values).toMatchObject({ title: "New dates" });
 });
+
+it("tells a finished translation from one that lacks something, and finds corrections nobody published", async () => {
+  const { staff, save, live } = await newsroom();
+  const write = async (id: string, language: string, title: string, revision: string | null) =>
+    staff("content.save_draft", {
+      collection: "articles",
+      id,
+      language,
+      revision,
+      values: { title, section: "News" },
+      seo: null,
+    });
+  await save(live.revision, "fr", "Vacances");
+  const autumn = await write("autumn", "en", "Autumn", null);
+  const input = { collection: "articles", id: "autumn", languages: ["en"] };
+  await staff("content.publish", { ...input, revision: autumn.revision });
+
+  const inFrench = () => staff("content.translations", { language: "fr" });
+  expect(await inFrench()).toMatchObject([
+    {
+      collection: "articles",
+      changed: { total: 1, items: [{ id: "summer" }] },
+      missing: { total: 1, items: [{ id: "autumn", title: "Autumn", unfinished: 1 }] },
+    },
+  ]);
+  const { state } = await staff("content.open", { collection: "articles", id: "autumn" });
+  await write("autumn", "fr", "Automne", state?.revision ?? null);
+  expect(await inFrench()).toMatchObject([
+    { missing: { items: [{ id: "autumn", title: "Automne", unfinished: 0 }] } },
+  ]);
+  // English says nothing new, so its translator has nothing to do.
+  expect(await staff("content.translations", { language: "en" })).toEqual([]);
+});
+
+it("puts what somebody asks about before other work that visitors don't see", async () => {
+  const { staff, save, live } = await newsroom();
+  const changed = await save(live.revision, "en", "Holidays");
+  await staff("content.ask_review", { ...article, languages: ["en"], revision: changed.revision });
+  const draft = { collection: "articles", id: "winter", language: "en", seo: null };
+  await staff("content.save_draft", { ...draft, revision: null, values: { title: "Winter" } });
+  const { lists, waiting } = await staff("content.overview", {});
+  expect(lists).toEqual([
+    { collection: "articles", online: 1, drafts: 1, changed: 1, review: 1, scheduled: 0 },
+  ]);
+  expect(waiting.map(({ title }) => title)).toEqual(["Holidays", "Winter"]);
+});

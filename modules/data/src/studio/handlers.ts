@@ -23,6 +23,7 @@ import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
 import { findEntries, titlesOfEntries } from "./entries/names.ts";
 import { openEntry, openOnline, openPlanned, openVersion } from "./entries/open.ts";
+import { openOverview, openTranslations } from "./entries/overview.ts";
 import { putInto } from "./entries/put-into.ts";
 import {
   askForReviewOfEntry,
@@ -110,6 +111,8 @@ export const staffModules = [
     migrations: [],
     handlers: {
       list: said(listEntries),
+      overview: said(openOverview),
+      translations: said(openTranslations),
       open: said(openEntry),
       save_draft: said(saveEntry),
       publish: said(publishEntry),

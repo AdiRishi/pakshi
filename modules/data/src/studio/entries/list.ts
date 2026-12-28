@@ -33,6 +33,11 @@ const scopes = {
 
 const scopeOf = Effect.fnUntraced(function* (show: StaffInput<"content.list">["show"]) {
   if (Predicate.isString(show)) return scopes[show];
+  if ("changedIn" in show) {
+    const language = yield* chooseLanguage(show.changedIn);
+    return `${scopes.changed}
+      AND EXISTS (SELECT 1 FROM json_each(e.rewritten) WHERE value = ${literal(language)})`;
+  }
   const language = yield* chooseLanguage(show.missingIn);
   const isLacking = `EXISTS (SELECT 1 FROM json_each(e.lacking) WHERE value = ${literal(language)})`;
   return `${isOnline} AND (e.live -> ${literal(`$."${language}"`)} IS NULL OR ${isLacking})`;
