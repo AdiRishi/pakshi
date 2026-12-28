@@ -1,10 +1,11 @@
 import type { Reader } from "@repo/definition/texts";
 import { signInPage } from "@repo/definition/wire";
-import { Call, readerFor } from "@repo/module/runtime";
+import { Call, readerFor, tell } from "@repo/module/runtime";
 import { notice, html, inLanguage, leave, show, type Html, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import type { Payment } from "../books/rows.ts";
+import { orderMoney } from "../contract/orders.ts";
 import { dateText, moneyText } from "../money-text.ts";
 import { siteAddress, siteTimeZone } from "../site.ts";
 import { onSite, returnUrl } from "../starting/addresses.ts";
@@ -64,3 +65,10 @@ export const cameFrom = Effect.fnUntraced(function* ({ cameFrom: path }: Payment
 });
 
 export const trouble = (text: string) => notice(text, true);
+
+/** Totals which the shop permits anyone with this payment link to see. */
+export const instalmentsFor = Effect.fnUntraced(function* ({ goods, id }: Payment) {
+  if (goods === null) return null;
+  const [terms] = yield* tell(orderMoney, "instalments", { order: goods, payment: id });
+  return terms ?? null;
+});

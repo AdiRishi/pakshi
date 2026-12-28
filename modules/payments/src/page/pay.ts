@@ -25,7 +25,15 @@ import { saleOf } from "../starting/sale.ts";
 import { forVisitors } from "../texts/index.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
-import { cameFrom, message, readerIn, signInFor, toReturn, writingFor } from "./look.ts";
+import {
+  cameFrom,
+  instalmentsFor,
+  message,
+  readerIn,
+  signInFor,
+  toReturn,
+  writingFor,
+} from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
 import { needsOwner, offerFor, textOf } from "./offer.ts";
 import { missingOf, readTyped } from "./place.ts";
@@ -65,7 +73,7 @@ const isTheirBrowser = Effect.fnUntraced(function* (payment: Payment) {
 
 /** What the page says instead when nobody can pay this any more. */
 const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
-  const { say } = yield* writingFor(visit);
+  const { say, money } = yield* writingFor(visit);
   const owed = yield* (yield* Books).payments.one(payment.instead);
   if (owed) return yield* goOn(visit, yield* payUrl(owed));
   if (payment.state !== "closed" && !payment.mistaken) {
@@ -76,6 +84,30 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
       <p>
         <a class="button second" href="/" target="_top">${say("goneBack")}</a>
       </p>`;
+    const terms = yield* instalmentsFor(payment);
+    if (terms && terms.due > 0 && payment.state === "paid") {
+      const amount = (value: number) => money(value, payment.currency);
+      return yield* show(visit, {
+        title: say("arrived"),
+        body: html`<p class="lead">${payment.title}</p>
+          <dl class="sums">
+            <div>
+              <dt>${say("orderTotal")}</dt>
+              <dd>${amount(terms.total)}</dd>
+            </div>
+            <div>
+              <dt>${say(terms.paid === terms.deposit ? "depositReceived" : "orderPaid")}</dt>
+              <dd>${amount(terms.paid)}</dd>
+            </div>
+            <div class="total">
+              <dt>${say("balanceLeft")}</dt>
+              <dd>${amount(terms.due)}</dd>
+            </div>
+          </dl>
+          <p class="notice">${say(terms.checking ? "waitForBank" : "balanceByEmail")}</p>
+          ${more}`,
+      });
+    }
     return payment.state === "processing"
       ? yield* message(visit, say("onItsWay"), say("onItsWayWhy"), { more })
       : yield* message(visit, say("arrived"), say("orderPaidWhy"), { more });

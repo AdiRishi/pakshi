@@ -232,9 +232,19 @@ it("asks for the agreed £30 deposit, then keeps one order and one reservation t
   expect(shop.emails[0]?.text).toContain("£90.00");
   expect(await inventory()).toMatchObject({ held: 2, toSend: 0 });
   const buyer = browserOf(shop, "another");
-  const { bank } = await buyer.agree(sent.url ?? "");
+  const url = sent.url ?? "";
+  const offer = await buyer.get(url);
+  expect(offer.text).toMatch(/Order total £120\.00.*Balance.*£90\.00.*Deposit.*£30\.00/u);
+  const { bank } = await buyer.agree(url);
   await shop.pay(bank ?? "");
-  await buyer.comeBack(sent.url ?? "");
+  const receipt = await buyer.comeBack(url);
+  expect(receipt.text).toMatch(/Order total £120\.00.*Deposit received £30\.00.*Balance £90\.00/u);
+  expect(receipt.text).not.toContain("This order is paid");
+  for (const page of [offer, receipt]) {
+    expect(page.html).not.toContain("/pakshi/order/");
+    expect(page.text).not.toContain(input.email);
+    expect(page.text).not.toContain(input.address.line1);
+  }
   expect(await shop.staff("orders.get", { order: id })).toMatchObject({
     total: pounds(12000),
     paid: pounds(3000),
