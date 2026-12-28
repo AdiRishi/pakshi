@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { openDoor } from "../src/pages/frame";
 import { readDeeds } from "../src/pages/installation";
 import { inviteAnybody, openOne, openTeam, openTeams, remind } from "../src/pages/people";
+import { site } from "../src/site";
 import { invite, join, local, openInstallation } from "./cloud";
 import { draw } from "./draw";
 
@@ -64,6 +65,23 @@ it("says what a removal still has to do until each Studio has answered", async (
   globalThis.fetch = works;
   await local.advance("2 minutes");
   expect((await draw(ada, `/people/${id}`)).text).toContain("out of this website and every Studio");
+});
+
+it("puts a version that has stopped before everything else about the installation", async () => {
+  const birch = await invite("birch");
+  await birch.deploy("one");
+  expect((await draw(ada, "/installation")).text).toMatch(/1 step left.+A second administrator/u);
+  await ada.run(async () => {
+    const [version] = await site.system.data.runtimes.all();
+    if (version)
+      await site.system.data.runtimes.update(version.id, {
+        stopped: true,
+        refusedBy: "birch-site",
+      });
+  });
+  expect((await draw(ada, "/installation")).text).toMatch(
+    /1 thing needs you.+has stopped.+It didn&#x27;t work for birch-site.+Next steps/u,
+  );
 });
 
 it("has one page of teams, with all of them only for an administrator", async () => {

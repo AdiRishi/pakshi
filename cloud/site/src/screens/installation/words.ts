@@ -6,10 +6,11 @@ export const words = inLanguages({
     versions: "Versions of Pakshi",
     versionsWhy:
       "Try a new version on a site first. Then four sites at a time get it, and it stops by itself if it fails for too many.",
-    noVersions: "No version is published yet",
+    noVersions: "None is here yet. The first one comes by itself, within some minutes.",
     published: (when: string) => `Published ${when}`,
     forAll: "For all sites",
     stopped: "Stopped",
+    goesOut: "Going out to all",
     withIt: (count: number) => (count === 1 ? "1 site has it" : `${count} sites have it`),
     waiting: (count: number) => (count === 1 ? "1 waits" : `${count} wait`),
     skipped: (count: number) => (count === 1 ? "1 can't get it yet" : `${count} can't get it yet`),
@@ -26,15 +27,39 @@ export const words = inLanguages({
     goBack: "Go back to it",
     goBackAsk: (version: string) => `Take all sites back to ${version}?`,
 
-    troubled: "Sites that need you",
-    troubledWhy:
-      "The platform failed at these, or their record says something else than Cloudflare.",
+    allWell: "Nothing needs you",
+    needYou: (count: number) => (count === 1 ? "1 thing needs you" : `${count} things need you`),
+    stepsLeft: (count: number) => (count === 1 ? "1 step left" : `${count} steps left`),
+    attention: "Needs attention",
+    waits: "Waits for you",
+    stuck: "Stuck",
+    versionStopped: (version: string) => `Version ${version} has stopped`,
+    versionStoppedWhy:
+      "It failed for too many sites. The others keep the version that they have, and all sites stay online.",
+    giveAgain: "Go on with it",
+
+    first: "Next steps",
+    firstWhy: "What a new installation needs before a team can rely on it.",
+    done: "Done",
+    nextStep: "To do",
+    onItsWay: "On its way",
+    firstVersion: "The first version of Pakshi",
+    firstVersionDone: "It is here, and each new site gets it.",
+    firstPeople: "A second administrator",
+    firstPeopleWhy:
+      "If you can't open your mailbox any more, another administrator can still look after everything. Without one, that takes the Cloudflare account and npx @pakshi/cli host admin.",
+    toPeople: "Open People",
+    firstSite: "The first site",
+    firstSiteWhy: "Make it, and its page has the command for whoever builds it.",
+    toNewSite: "New site",
 
     sending: "Emails of the sites",
-    sendingWhy: (notices: string, letters: string) =>
-      `Each site may send ${notices} receipts and other notices in a day, and ${letters} letters. What is above that waits until there is room. Sign-in codes don't count toward these limits and still go out when you reach them.`,
+    sendingWhy:
+      "What a site sends above this waits until there is room. Sign-in codes don't count, and always go out.",
+    letters: "Letters",
     changeSending: "Change the number",
-    notices: "Receipts and other notices in a day",
+    notices: "Receipts and other notices",
+    noticesADay: "Receipts and other notices in a day",
     noticesHint: "A site may send twice as many letters. It can take a minute until this counts.",
     sendingSaved: "Saved",
     ownSending: "Sites with another number",
@@ -78,9 +103,11 @@ export const words = inLanguages({
     toldAt: (when: string) => `The leads were told ${when}`,
 
     about: "About",
-    sites: "Sites",
     addresses: "Addresses of sites",
     emails: "Emails of this website come from",
+    whoSignsIn: "Who can sign in",
+    domains: (domains: readonly string[]) =>
+      `Anybody at ${new Intl.ListFormat("en", { type: "disjunction" }).format(domains)}, and whoever is invited`,
     signIn: "Signing in",
     withEmail: "With a code by email",
     withGoogle: "With a code by email, and with Google",
@@ -111,10 +138,11 @@ export const words = inLanguages({
     versions: "Versions de Pakshi",
     versionsWhy:
       "Essayez d'abord une nouvelle version sur un site. Ensuite, quatre sites à la fois la reçoivent, et elle s'arrête d'elle-même si elle échoue trop souvent.",
-    noVersions: "Aucune version n'est publiée",
+    noVersions: "Aucune n'est encore ici. La première arrive d'elle-même, en quelques minutes.",
     published: (when) => `Publiée ${when}`,
     forAll: "Pour tous les sites",
     stopped: "Arrêtée",
+    goesOut: "En cours de distribution",
     withIt: (count) => (count === 1 ? "1 site l'a" : `${count} sites l'ont`),
     waiting: (count) => (count === 1 ? "1 l'attend" : `${count} l'attendent`),
     skipped: (count) =>
@@ -134,15 +162,40 @@ export const words = inLanguages({
     goBack: "Y revenir",
     goBackAsk: (version) => `Ramener tous les sites à ${version} ?`,
 
-    troubled: "Des sites ont besoin de vous",
-    troubledWhy:
-      "La plateforme a échoué pour ceux-ci, ou leur fiche dit autre chose que Cloudflare.",
+    allWell: "Rien ne vous attend",
+    needYou: (count) => (count === 1 ? "1 chose vous attend" : `${count} choses vous attendent`),
+    stepsLeft: (count) => (count === 1 ? "Encore 1 étape" : `Encore ${count} étapes`),
+    attention: "À voir",
+    waits: "Vous attend",
+    stuck: "Bloqué",
+    versionStopped: (version) => `La version ${version} s'est arrêtée`,
+    versionStoppedWhy:
+      "Elle a échoué pour trop de sites. Les autres gardent la version qu'ils ont, et tous les sites restent en ligne.",
+    giveAgain: "Continuer avec elle",
+
+    first: "Prochaines étapes",
+    firstWhy:
+      "Ce qu'il faut à une nouvelle installation avant qu'une équipe puisse compter dessus.",
+    done: "Fait",
+    nextStep: "À faire",
+    onItsWay: "En route",
+    firstVersion: "La première version de Pakshi",
+    firstVersionDone: "Elle est ici, et chaque nouveau site la reçoit.",
+    firstPeople: "Un deuxième administrateur",
+    firstPeopleWhy:
+      "Si vous ne pouvez plus ouvrir votre boîte e-mail, un autre administrateur peut encore s'occuper de tout. Sans lui, il faut le compte Cloudflare et npx @pakshi/cli host admin.",
+    toPeople: "Ouvrir Personnes",
+    firstSite: "Le premier site",
+    firstSiteWhy: "Créez-le, et sa page a la commande pour qui le construit.",
+    toNewSite: "Nouveau site",
 
     sending: "E-mails des sites",
-    sendingWhy: (notices, letters) =>
-      `Chaque site peut envoyer ${notices} reçus et autres avis par jour, et ${letters} lettres. Le reste attend qu'il y ait de nouveau de la place. Les codes de connexion ne comptent pas dans ces limites et continuent d'être envoyés une fois ces limites atteintes.`,
+    sendingWhy:
+      "Ce qu'un site envoie au-delà attend qu'il y ait de nouveau de la place. Les codes de connexion ne comptent pas, et partent toujours.",
+    letters: "Lettres",
     changeSending: "Changer le nombre",
-    notices: "Reçus et autres avis par jour",
+    notices: "Reçus et autres avis",
+    noticesADay: "Reçus et autres avis par jour",
     noticesHint:
       "Un site peut envoyer deux fois plus de lettres. Il faut parfois une minute avant que cela compte.",
     sendingSaved: "Enregistré",
@@ -189,9 +242,11 @@ export const words = inLanguages({
     toldAt: (when) => `Les responsables ont été prévenus ${when}`,
 
     about: "À propos",
-    sites: "Sites",
     addresses: "Adresses des sites",
     emails: "Les e-mails de cette application viennent de",
+    whoSignsIn: "Qui peut se connecter",
+    domains: (domains) =>
+      `Toute personne chez ${new Intl.ListFormat("fr", { type: "disjunction" }).format(domains)}, et qui est invité`,
     signIn: "Connexion",
     withEmail: "Avec un code par e-mail",
     withGoogle: "Avec un code par e-mail, et avec Google",

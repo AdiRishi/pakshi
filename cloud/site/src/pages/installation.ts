@@ -23,24 +23,34 @@ export const openInstallation = query({
     await orNotFound(openAsAdministrator(account));
     const { projects } = site.system.data;
     const online = { liveBuildId: { not: null }, takenOffline: false, dataGoesAt: null } as const;
-    const [{ items: versions }, { items: restores }, sites, live, troubled, sending] =
-      await Promise.all([
-        site.system.data.runtimes.list({ orderBy: { storedAt: "desc" }, limit: 20 }),
-        site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
-        projects.count({ where: { dataGoesAt: null } }),
-        projects.all({ where: online, orderBy: { name: "asc" } }),
-        projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
-        readLimits(),
-      ]);
+    const [
+      { items: versions },
+      { items: restores },
+      sites,
+      live,
+      troubled,
+      sending,
+      administrators,
+    ] = await Promise.all([
+      site.system.data.runtimes.list({ orderBy: { storedAt: "desc" }, limit: 20 }),
+      site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
+      projects.count({ where: { dataGoesAt: null } }),
+      projects.all({ where: online, orderBy: { name: "asc" } }),
+      projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
+      readLimits(),
+      site.system.data.administrators.count(),
+    ]);
     const released = versions.filter(({ releasedAt }) => releasedAt !== null);
     const newest = released.toSorted(
       (a, b) => (b.releasedAt?.getTime() ?? 0) - (a.releasedAt?.getTime() ?? 0),
     )[0];
     return {
       sites,
+      administrators,
       online: live.map(({ name }) => name),
       sitesDomain: sitesDomain(),
       emailsFrom: organization.email,
+      domains: organization.domains,
       signInWith: organization.signInWith,
       versions: versions.map((version) => ({
         id: version.id,
