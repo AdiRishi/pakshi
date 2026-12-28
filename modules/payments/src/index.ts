@@ -1,7 +1,7 @@
 export { Books } from "./books/books.ts";
 export { forgetUnpaid } from "./books/forget.ts";
 export type { PaymentsServices } from "./module.ts";
-export { checkingPayment, payAtOnce } from "./page/pay.ts";
+export { checkingPayment, look as checkPayment, payAtOnce } from "./page/pay.ts";
 export { checkKeys, Providers } from "./providers.ts";
 export { orderPaymentLinks } from "./reading/for-order.ts";
 export { closeUnpaid, isSettled, refundOnce, startRefund } from "./refunding/refund.ts";

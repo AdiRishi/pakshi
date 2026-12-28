@@ -59,6 +59,12 @@ export const openFunding = Effect.fnUntraced(function* (
   return { ...(yield* ask(orderMoney, "start", { ...payment, quoteChanged })), amount };
 });
 
+const paymentState = ({ state, url, isMistaken }: OrderPayment) => {
+  if (isMistaken) return "mistaken";
+  if (state === "processing" || (state === "open" && !url)) return "checking";
+  return state;
+};
+
 export function funding(order: OrderRow, total: number, payments: readonly OrderPayment[]) {
   const real = payments.filter((payment) => !payment.isMistaken);
   const receipts = real.filter((payment) => payment.state === "paid");
@@ -68,9 +74,8 @@ export function funding(order: OrderRow, total: number, payments: readonly Order
   const goingBack = receipts.reduce((sum, p) => sum + p.goingBack, 0);
   const returned = receipts.reduce((sum, p) => sum + confirmedRefund(p), 0);
   const held = holdsOrder(order, disputed);
-  const checking = real
-    .filter((p) => p.state === "processing" || (p.state === "open" && !p.url))
-    .reduce((sum, p) => sum + p.amount, 0);
+  const pending = real.filter((payment) => paymentState(payment) === "checking");
+  const checking = pending.reduce((sum, p) => sum + p.amount, 0);
   const open = real.find((p) => p.state === "open");
   const net = paid - refunded;
   const due =
@@ -78,6 +83,7 @@ export function funding(order: OrderRow, total: number, payments: readonly Order
   const credit = Math.max(0, net - total);
   const url = held || checking || !due ? null : (open?.url ?? null);
   return {
+    toCheck: !held && order.status === "placed" && order.pay_by === "online" ? pending : [],
     paid,
     refunded,
     returned,
@@ -126,11 +132,7 @@ export const showFunding = Effect.fnUntraced(function* (
       attempt: p.attempt,
       purpose: paymentPurpose(order, p),
       disputed: money(p.disputed),
-      state: p.isMistaken
-        ? "mistaken"
-        : p.state === "processing" || (p.state === "open" && !p.url)
-          ? "checking"
-          : p.state,
+      state: paymentState(p),
       way: p.way,
       paidAt: p.paidAt,
       amount: money(p.amount),

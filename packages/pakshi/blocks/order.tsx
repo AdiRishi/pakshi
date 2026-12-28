@@ -166,10 +166,12 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
             </dl>
           </>
         )}
-        {waiting ? (
-          <a href={order.url} className={quiet}>
-            {words.check}
-          </a>
+        {order.checkUrl ? (
+          <form method="post" action={order.checkUrl}>
+            <button type="submit" className={quiet}>
+              {words.check}
+            </button>
+          </form>
         ) : (
           toPay && (
             <a href={toPay.url} className={strong}>

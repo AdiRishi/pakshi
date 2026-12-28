@@ -467,7 +467,7 @@ const stopOwned = Effect.fnUntraced(function* (
 });
 
 /** Looks at everything that this payment waits for. */
-const look = Effect.fnUntraced(function* (payment: Payment) {
+export const look = Effect.fnUntraced(function* (payment: Pick<Payment, "id">) {
   const { sql, payments, attempts, watched } = yield* Books;
   const waiting = yield* attempts.find(sql`payment_id = ${payment.id} AND ${watched}`);
   const outcomes: Outcome[] = [];

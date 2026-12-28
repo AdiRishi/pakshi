@@ -223,6 +223,8 @@ export interface OpenedOrder extends SharedOrderDetails {
   readonly due: Money | null;
   /** Included in due. Never offer another payment while this is positive. */
   readonly checking: Money;
+  /** POST an empty form here to check a pending payment and return to the order. */
+  readonly checkUrl: string | null;
   /** Do not offer payment while this order is on hold. */
   readonly held: boolean;
   /** Excess paid after a price reduction. */

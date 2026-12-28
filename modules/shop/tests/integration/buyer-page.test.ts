@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
-import { day, openShop } from "../site.ts";
+import { day, openShop, pounds } from "../site.ts";
+import { splitOrder } from "../split-order.ts";
 
 it("shows the old and new order totals and the new deposit before asking for consent", async () => {
   const shop = await openShop();
@@ -43,7 +44,7 @@ it("keeps the full cash amount at the door even when online orders take a deposi
   expect(cash.text).not.toMatch(/Pay .*deposit|£30\.00|£90\.00/iu);
 });
 
-it("offers a status check while a balance is pending and a retry only after refusal", async () => {
+it("checks a pending balance with the bank after a missed refusal without charging again", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
   await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
@@ -67,10 +68,73 @@ it("offers a status check while a balance is pending and a retry only after refu
   expect(pending.text).toMatch(/Awaiting confirmation £90\.00 Check status/u);
   expect(pending.html).not.toContain(balance);
 
+  await shop.bankAnswers(false);
   await shop.advance(2 * day);
+  await shop.bankAnswers(true);
+  const shared = browserOf(shop, "another");
+  const saved = await shared.order(id);
+  assert.isNotNull(saved);
+  expect(saved.toPay).toBeNull();
+  expect((await shared.get(order.url)).html).not.toContain(balance);
+  expect((await page()).text).toContain("Awaiting confirmation £90.00");
+
+  const { checkUrl } = saved;
+  assert.isOk(checkUrl);
+  expect(pending.html).toContain(`action="${checkUrl}"`);
+  expect(checkUrl).not.toContain("/pakshi/pay/");
+  const checked = await guest.send(checkUrl, {});
+  expect(checked.location).toBe(new URL(order.url).pathname);
   const refused = await page();
   expect(refused.text).toMatch(/Payment declined.*£30\.00.*£90\.00.*retry/u);
   expect(refused.html).toContain(balance);
+  await guest.send(checkUrl, {});
+  expect(await guest.order(id)).toMatchObject({
+    checkUrl: null,
+    paid: pounds(3000),
+    checking: pounds(0),
+    declined: true,
+    toPay: { url: balance, amount: pounds(9000) },
+  });
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 3000 }]);
+});
+
+it("only checks an uncertain payment through a current order link on the shop site", async () => {
+  const { shop, buyer, id, link } = await splitOrder();
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await shop.bankAnswers(false);
+  await buyer.comeBack(link.url);
+  const old = (await buyer.order(id))?.checkUrl;
+  assert.isOk(old);
+  await shop.staff("orders.new_link", { id });
+  await shop.bankAnswers(true);
+  expect((await buyer.send(old, {})).status).toBe(404);
+
+  const check = (await buyer.order(id))?.checkUrl;
+  assert.isOk(check);
+  const outside = await shop.fetchPage(
+    new Request(check, {
+      method: "POST",
+      headers: { Origin: "https://elsewhere.example" },
+      body: new FormData(),
+    }),
+    { visitor: { guest: "sophie", session: null, address: "192.0.2.1", preview: null } },
+  );
+  expect(outside.status).toBe(403);
+  expect(await buyer.order(id)).toMatchObject({
+    checking: pounds(9000),
+    paid: pounds(3000),
+    toPay: null,
+  });
+  await buyer.send(check, {});
+  expect(await buyer.order(id)).toMatchObject({
+    checking: pounds(0),
+    paid: pounds(12000),
+    checkUrl: null,
+    toPay: null,
+  });
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 3000 }, { minorUnits: 9000 }]);
 });
 
 it("keeps the private order link off a balance bill shared with another payer", async () => {

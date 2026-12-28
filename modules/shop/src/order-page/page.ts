@@ -2,14 +2,27 @@ import type { Reader, Value } from "@repo/definition/texts";
 import { describeThing, moneyText } from "@repo/definition/values";
 import type { WireDate, WireMoney } from "@repo/definition/wire";
 import { Call, readerFor } from "@repo/module/runtime";
-import { html, notice, pageRoutes, type PageRoute, show, type Visit } from "@repo/pages";
+import {
+  button,
+  form,
+  goOn,
+  html,
+  notice,
+  pageRoutes,
+  type PageRoute,
+  show,
+  type Visit,
+} from "@repo/pages";
+import { checkPayment } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
 import { buyerStyles } from "../buyer-styles.ts";
 import type { OpenedOrder } from "../contract/index.ts";
+import { fundingOf } from "../orders/funding.ts";
 import { stockNotices } from "../orders/stock-notice.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { describeOrder, orderOfLink } from "./open.ts";
+import { orderUrl } from "./url.ts";
 
 type Parcel = OpenedOrder["parcels"][number];
 
@@ -143,8 +156,8 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
               </dl>`
           }
           ${
-            checkingPayment
-              ? html`<a class="button second" href="${order.url}">${say("page.check")}</a>`
+            order.checkUrl
+              ? form({ to: order.checkUrl }, button(say("page.check"), "second"))
               : toPay && html`<a class="button" href="${toPay.url}">${pay}</a>`
           }
           ${cash && due && due.$money[0] > 0 && html`<p>${say("mail.toPay")}: <strong>${money(due)}</strong></p>`}
@@ -212,11 +225,16 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
   };
 }
 
-const showOrder = Effect.fnUntraced(function* (asked: Visit) {
+const showOrder = Effect.fnUntraced(function* (asked: Visit, check = false) {
   const order = yield* orderOfLink(asked.params["link"] ?? "");
   if (!order) {
     const say = forVisitors.in(asked.language);
     return yield* show(asked, { title: say("lost"), status: 404, body: notice(say("page.gone")) });
+  }
+  if (check) {
+    const { toCheck } = yield* fundingOf(order.id);
+    for (const payment of toCheck) yield* checkPayment(payment);
+    return yield* goOn(asked, (yield* orderUrl(order)).href);
   }
   const { timeZone } = (yield* Call).release.definition;
   const language = order.follows_browser ? asked.language : yield* readerFor(order.language);
@@ -232,5 +250,10 @@ export const orderRoutes = pageRoutes([
     method: "GET",
     path: "/pakshi/order/:link",
     answer: (visit) => Effect.orDie(showOrder(visit)),
+  },
+  {
+    method: "POST",
+    path: "/pakshi/order/:link/check",
+    answer: (visit) => Effect.orDie(showOrder(visit, true)),
   },
 ] satisfies readonly PageRoute<Effect.Services<ReturnType<typeof showOrder>>>[]);
