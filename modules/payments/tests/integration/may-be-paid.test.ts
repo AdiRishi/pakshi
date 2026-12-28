@@ -1,0 +1,142 @@
+import { ask } from "@repo/module/runtime";
+import { expect, it } from "vitest";
+
+import { orderMoney } from "../../src/contract/orders.ts";
+import { browserOf } from "../people.ts";
+import { openMarket } from "../seller.ts";
+import { day, minute, money, openSite, type TestSite } from "../site.ts";
+import { at, charged, club, linkIn } from "../subscriptions.ts";
+
+const nine = at("2027-03-12T09:00");
+const subjects = ({ emails }: TestSite) => emails.map(({ subject }) => subject);
+const lookAt = (site: TestSite, id: string) => site.staff("money.payment", { id });
+
+/** Opens the page of the bank, pays there if they do, and comes back to a bank that says nothing. */
+async function goSilent(site: TestSite, page: string, pays: boolean) {
+  const buyer = browserOf(site, null, "guest-1");
+  const checkout = buyer.checkoutIn(await buyer.agree(page)) ?? "";
+  if (pays) await site.bank.pay(checkout);
+  await site.bank.feel({ answers: false });
+  await buyer.get(`${new URL(page).pathname}/back`);
+}
+
+/** Nora has a bill that is due on 12 March, and opens its page ten minutes before the reminder. */
+async function dueBill({ pays }: { pays: boolean }) {
+  const site = await openSite();
+  const { id, url } = await site.staff("money.ask", {
+    title: "Hall hire",
+    amount: money(18_000),
+    buyer: { name: "Nora", email: "nora@home.example" },
+    language: null,
+    due: "2027-03-12",
+    sends: true,
+    once: "hall",
+  });
+  await site.advanceTo(nine - 10 * minute);
+  await goSilent(site, url, pays);
+  await site.advanceTo(nine + 60 * minute);
+  return { site, id };
+}
+
+it("sends no reminder for a bill that may be paid, and none once it is", async () => {
+  const { site, id } = await dueBill({ pays: true });
+  expect(subjects(site)).toEqual(["To pay: Hall hire"]);
+  // Staff have no link to send either, and can still write other money down.
+  expect(await lookAt(site, id)).toMatchObject({ mayBePaid: true, link: null, isOpen: true });
+  await site.bank.feel({ answers: true });
+  await site.advance(5 * 60 * minute);
+  expect(subjects(site)).toEqual(["To pay: Hall hire", expect.stringContaining("receipt")]);
+});
+
+it("reminds the buyer of the bill later that day if the bank says that it isn't paid", async () => {
+  const { site, id } = await dueBill({ pays: false });
+  expect(subjects(site)).toEqual(["To pay: Hall hire"]);
+  await site.bank.feel({ answers: true });
+  await site.staff("money.look_again", { payment: id });
+  expect(await lookAt(site, id)).toMatchObject({ mayBePaid: false, link: expect.any(String) });
+  await site.advance(60 * minute);
+  await site.advance(60 * minute);
+  expect(subjects(site)).toEqual(["To pay: Hall hire", "Still to pay: Hall hire"]);
+});
+
+const link = "Time to pay: The club";
+
+/** Asha pays each month by link. The bank falls silent when she comes back from its page. */
+async function aprilInSilence({ from, pays }: { from: string; pays: boolean }) {
+  const site = await openSite({ bankIs: { renewals: { kind: "by_link" } } });
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  const [plan] = await asha.plans();
+  await site.advanceTo(at(from));
+  const checkout = asha.checkoutIn(await asha.agree(linkIn(site))) ?? "";
+  if (pays) await site.bank.pay(checkout);
+  await site.bank.feel({ answers: false });
+  await asha.get(`${new URL(linkIn(site)).pathname}/back`);
+  await site.advanceTo(at("2027-04-20T08:00"));
+  return { site, asha, id: plan?.id ?? "" };
+}
+
+it.each([
+  { when: "the first link", from: "2027-04-09T08:00", links: [link] },
+  { when: "the last link", from: "2027-04-11T08:00", links: [link, link] },
+])("counts a month that was paid with $when, however long the bank says nothing", async (one) => {
+  const { site, asha, id } = await aprilInSilence({ from: one.from, pays: true });
+  // Nobody asks her again, and nothing has ended.
+  expect(subjects(site).slice(1)).toEqual(one.links);
+  const shown = await site.staff("money.membership", { id });
+  expect(shown).toMatchObject({ next: { what: "find_out" }, payments: [{ link: null }, {}] });
+  expect(shown.story.filter(({ words }) => words.includes("a link to pay"))).toHaveLength(
+    one.links.length,
+  );
+
+  await site.bank.feel({ answers: true });
+  await site.advance(day);
+  expect(await asha.plans()).toMatchObject([
+    { paidUntil: { $date: "2027-05-10T08:00:00.000Z" }, lastPaymentFailed: false },
+  ]);
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(await charged(site)).toEqual([1200, 1200]);
+  expect(await site.bank.refunds()).toEqual([]);
+});
+
+it("ends a membership once the bank says that nobody paid, without asking after the last day", async () => {
+  const { site, asha } = await aprilInSilence({ from: "2027-04-09T08:00", pays: false });
+  expect(await site.has("asha", "videos")).toBe(false);
+  await site.bank.feel({ answers: true });
+  await site.advance(day);
+  await site.advance(day);
+  expect(await asha.plans()).toEqual([]);
+  expect(subjects(site).slice(1)).toEqual([link, '"The club" has ended']);
+});
+
+it("names the wrong amount instead of a silent bank, and still asks nobody to pay again", async () => {
+  const site = await openSite({
+    bankIs: (bank) => ({ open: (asked) => bank.open({ ...asked, amount: money500 }) }),
+  });
+  const { id, url } = await browserOf(site, null, "guest-1").start({
+    title: "Pottery class",
+    amount: 1200,
+    email: "asha@home.example",
+  });
+  await goSilent(site, url, true);
+  expect(await lookAt(site, id)).toMatchObject({ isUnsure: true });
+  await site.bank.feel({ answers: true });
+  await site.staff("money.look_again", { payment: id });
+  expect(await lookAt(site, id)).toMatchObject({
+    isUnsure: false,
+    mayBePaid: true,
+    link: null,
+    attempts: [{ silentSince: null }],
+    alerts: [{ words: expect.stringContaining("Pretend has £5.00 for this") }],
+  });
+});
+const money500 = { minorUnits: 500, currency: "GBP" };
+
+it("shows the buyer of an order no way to pay while they may have paid it", async () => {
+  const { site, sell } = await openMarket();
+  const { url } = await sell("whole", 10_000);
+  const moneyOf = () => site.during(ask(orderMoney, "of", { order: "order-1" }));
+  expect(await moneyOf()).toMatchObject([{ state: "open", url: expect.any(String) }]);
+  await goSilent(site, url, true);
+  expect(await moneyOf()).toMatchObject([{ state: "open", url: null }]);
+});

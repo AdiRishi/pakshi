@@ -214,7 +214,7 @@ const notCounted = Effect.fnUntraced(function* (attempt: Attempt, cause: Cause.C
   const { attempts, alertStaff } = yield* Books;
   yield* log.error("Money arrived and couldn't be counted", Cause.squash(cause));
   if (!(yield* attempts.isStill(attempt))) return null;
-  yield* lookLater(attempt);
+  yield* lookLater(attempt, { silentSince: null });
   const amount = { minorUnits: attempt.amount, currency: attempt.currency };
   yield* alertStaff(
     uncountedAlert(attempt),
@@ -242,7 +242,7 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   if (heard.state === "wrong") {
     const asked = { minorUnits: attempt.amount, currency: attempt.currency };
     const { has, provider } = heard;
-    yield* lookLater(attempt);
+    yield* lookLater(attempt, { silentSince: null });
     yield* alertOnce(wrongMoney, about, { _tag: "wrong_amount", provider, has, asked });
     return "unknown";
   }

@@ -15,12 +15,17 @@ const isPaused = (one: Subscription) =>
   one.paused && one.renews && one.replacedBy === null && !isOver(one);
 
 /** What happens next, and whose turn it is. */
-export function nextOf(one: Subscription, renewal: Renewal, isOnItsWay: boolean): Next {
+export function nextOf(
+  one: Subscription,
+  renewal: Renewal,
+  bank: { readonly isOnItsWay: boolean; readonly mayBePaid: boolean },
+): Next {
   const { paidUntil, reminders, failedAt } = one;
   if (isPaused(one)) return { what: "decide", at: null, by: "staff" };
   if (renewal.kind === "stopping") return { what: "cancel", at: paidUntil, by: "provider" };
   if (isOver(one)) return null;
-  if (isOnItsWay) return { what: "confirm", at: null, by: "provider" };
+  if (bank.mayBePaid) return { what: "find_out", at: null, by: "pakshi" };
+  if (bank.isOnItsWay) return { what: "confirm", at: null, by: "provider" };
   if (renewal.kind === "enrolling") return { what: "enroll", at: paidUntil, by: "provider" };
   if (renewal.kind === "provider")
     return failedAt === null

@@ -3,11 +3,13 @@ import { expect, it } from "vitest";
 import { browserOf } from "../people.ts";
 import { day, openSite, type TestSite } from "../site.ts";
 
+const fault = `CREATE TRIGGER fault BEFORE UPDATE OF state ON payments WHEN NEW.state = 'paid'
+  BEGIN SELECT RAISE(ABORT, 'a fault'); END`;
+
 /** Asha's money has arrived, and a fault in Pakshi stops everything that would write it down. */
 async function openBroken() {
   const site = await openSite();
-  await site.rows(`CREATE TRIGGER fault BEFORE UPDATE OF state ON payments WHEN NEW.state = 'paid'
-    BEGIN SELECT RAISE(ABORT, 'a fault'); END`);
+  await site.rows(fault);
   const asha = browserOf(site, "asha");
   const { id, url } = await asha.start({
     title: "The course",
@@ -55,4 +57,24 @@ it("lets staff give money back that couldn't be counted", async () => {
   expect((await site.bank.refunds()).map(({ minorUnits }) => minorUnits)).toEqual([5000]);
   expect(await alertsOf(site)).toEqual([]);
   expect(await site.has("asha", "videos")).toBe(false);
+});
+
+it("doesn't call the bank silent once it has said that the money is there", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const { id, url } = await asha.start({ title: "The course", amount: 5000 });
+  await site.bank.pay(asha.checkoutIn(await asha.agree(url)) ?? "");
+  await site.bank.feel({ answers: false });
+  await asha.get(`${new URL(url).pathname}/back`);
+  expect(await site.staff("money.payment", { id })).toMatchObject({ isUnsure: true });
+
+  await site.rows(fault);
+  await site.bank.feel({ answers: true });
+  await site.staff("money.look_again", { payment: id });
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    isUnsure: false,
+    mayBePaid: true,
+    isOpen: false,
+    alerts: [{ isUncounted: true }],
+  });
 });
