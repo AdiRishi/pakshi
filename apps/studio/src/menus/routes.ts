@@ -1,5 +1,6 @@
 import { createRoute } from "@tanstack/react-router";
 import { ListTree } from "lucide-react";
+import * as z from "zod/mini";
 
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
@@ -7,6 +8,8 @@ import { shellRoute } from "../shell/route.ts";
 const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/menus",
+  /** The language in which somebody looks at a menu. */
+  validateSearch: z.object({ language: z.catch(z.optional(z.string()), undefined) }),
   staticData: {
     isHere: ({ opens }) => opens("menus"),
     menu: ({ names }) => [

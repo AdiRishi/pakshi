@@ -8,6 +8,7 @@ import {
   Mark,
   Notice,
   PageTabs,
+  SelectField,
   SortableList,
   toast,
   useForm,
@@ -61,6 +62,7 @@ function OneMenu({ name }: { name: string }) {
   const can = useCan();
   const client = useQueryClient();
   const { menus } = useSite();
+  const { language } = getRouteApi("/studio/menus").useSearch();
   const known = menus.find((one) => one.name === name);
   const query = useQuery({ ...menusQuery(), enabled: known !== undefined });
   if (!known) return <NotFound />;
@@ -98,9 +100,9 @@ function OneMenu({ name }: { name: string }) {
               label: one.label,
               link:
                 at === 0 ? (
-                  <RouterLink to="/menus" activeOptions={{ exact: true }} />
+                  <RouterLink to="/menus" search={{ language }} activeOptions={{ exact: true }} />
                 ) : (
-                  <RouterLink to="/menus/$name" params={{ name: one.name }} />
+                  <RouterLink to="/menus/$name" params={{ name: one.name }} search={{ language }} />
                 ),
             }))}
           />
@@ -134,6 +136,11 @@ function Entries({ menu: { name, entries: saved, changed }, pages, mayChange }: 
   const client = useQueryClient();
   const { languages } = useSite();
   const [first] = languages;
+  const languageName = useSiteLanguageName();
+  const root = getRouteApi("/studio/menus");
+  const asked = root.useSearch().language;
+  const navigate = root.useNavigate();
+  const language = languages.find((one) => one === asked) ?? first;
   const [open, setOpen] = useState<Open>();
   const movedId = useRef<string>(undefined);
   const list = useRef<HTMLDivElement>(null);
@@ -165,7 +172,14 @@ function Entries({ menu: { name, entries: saved, changed }, pages, mayChange }: 
   };
   const nameOf = (link: Link) => {
     const page = link.to && "id" in link.to ? known.get(valueOfPage(link.to)) : undefined;
-    return textOf(link.label, first) ?? page?.titles[first] ?? pageTitle(link) ?? text.untitled;
+    return (
+      link.label?.[language] ??
+      page?.titles[language] ??
+      textOf(link.label, first) ??
+      page?.titles[first] ??
+      pageTitle(link) ??
+      text.untitled
+    );
   };
 
   const move = (link: Link, moved: readonly Entry[]) => {
@@ -187,6 +201,26 @@ function Entries({ menu: { name, entries: saved, changed }, pages, mayChange }: 
     });
   }
 
+  /** To the page itself, which is where somebody puts it online or translates it. */
+  const linkToPage = ({ to }: Link) => {
+    const page = to && "id" in to ? known.get(valueOfPage(to)) : undefined;
+    if (!page || page.isDeleted) return [];
+    const beside = Object.keys(page.paths).find((one) => one !== language);
+    const { collection, id } = page;
+    return [
+      {
+        label: text.openPage,
+        link: (
+          <RouterLink
+            to="/content/$collection/$id"
+            params={{ collection, id }}
+            search={{ language, ...(page.paths[language] === undefined && { beside }) }}
+          />
+        ),
+      },
+    ];
+  };
+
   const actionsFor = (link: Link, entry: Entry | undefined) => {
     const parent = entry && parentFor(entries, link);
     return [
@@ -203,6 +237,7 @@ function Entries({ menu: { name, entries: saved, changed }, pages, mayChange }: 
               },
             ]
           : []),
+        ...linkToPage(link),
       ],
       [
         ...(parent
@@ -224,6 +259,7 @@ function Entries({ menu: { name, entries: saved, changed }, pages, mayChange }: 
     <Row
       link={link}
       name={nameOf(link)}
+      language={language}
       pages={known}
       isPicked={link.to !== null && "id" in link.to && !known.has(valueOfPage(link.to))}
       below={entry?.items.length ?? 0}
@@ -239,22 +275,43 @@ function Entries({ menu: { name, entries: saved, changed }, pages, mayChange }: 
     />
   );
 
+  const chooser = languages.length > 1 && (
+    <div className="max-w-60">
+      <SelectField
+        label={text.seenIn}
+        choices={languages.map((value) => ({ value, label: languageName(value) }))}
+        value={language}
+        onChange={(value) => {
+          // Nothing that somebody has typed goes with it.
+          navigate({
+            to: ".",
+            search: { language: value ?? undefined },
+            replace: true,
+            ignoreBlocker: true,
+          }).catch(reportError);
+        }}
+      />
+    </div>
+  );
   if (!mayChange) {
     return (
-      <ul className="border-border divide-border max-w-3xl divide-y border-y">
-        {entries.map((entry) => (
-          <li key={entry.id} className="py-2">
-            {row(entry, entry)}
-            {entry.items.length > 0 && (
-              <ul className="ms-6 mt-2 grid gap-2">
-                {entry.items.map((item) => (
-                  <li key={item.id}>{row(item)}</li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ul>
+      <div className="grid max-w-3xl gap-5">
+        {chooser}
+        <ul className="border-border divide-border divide-y border-y">
+          {entries.map((entry) => (
+            <li key={entry.id} className="py-2">
+              {row(entry, entry)}
+              {entry.items.length > 0 && (
+                <ul className="ms-6 mt-2 grid gap-2">
+                  {entry.items.map((item) => (
+                    <li key={item.id}>{row(item)}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
     );
   }
   return (
@@ -268,6 +325,7 @@ function Entries({ menu: { name, entries: saved, changed }, pages, mayChange }: 
           {text.clashWhy}
         </Notice>
       )}
+      {chooser}
       <Form form={form}>
         {entries.length > 0 ? (
           <SortableList
@@ -343,6 +401,8 @@ function Entries({ menu: { name, entries: saved, changed }, pages, mayChange }: 
 interface RowProps {
   link: Link;
   name: string;
+  /** The one in which somebody looks at the menu. */
+  language: string;
   pages: Pages;
   /** Somebody has chosen the page just now, so nothing else is known about it yet. */
   isPicked: boolean;
@@ -352,29 +412,30 @@ interface RowProps {
 }
 
 /** What it says, where it leads, and why visitors don't see it as it is here. */
-function Row({ link, name, pages, isPicked, below, menu }: RowProps) {
+function Row({ link, name, language, pages, isPicked, below, menu }: RowProps) {
   const text = useWords(words);
   const { languages } = useSite();
-  const [first, ...others] = languages;
+  const [first] = languages;
   const languageName = useSiteLanguageName();
   const { to, label } = link;
   const page = to && "id" in to ? pages.get(valueOfPage(to)) : undefined;
   const online = page ? languages.filter((language) => page.paths[language] !== undefined) : [];
   const isHidden = page !== undefined && !online.length;
   const shownIn = page ? online : languages;
-  const unwritten = others.filter(
-    (language) => shownIn.includes(language) && !(label ? label[language] : page?.titles[language]),
+  const unwritten = languages.filter(
+    (one) => one !== first && shownIn.includes(one) && !(label ? label[one] : page?.titles[one]),
   );
   const target = () => {
     if (!to) return text.heading;
-    if ("address" in to) return textOf(to.address, first)?.replaceAll("$language", first);
-    const [language = first] = online;
-    return page?.paths[language] ?? (page?.title === name ? undefined : page?.title);
+    if ("address" in to)
+      return textOf(to.address, language, first)?.replaceAll("$language", language);
+    if (!page || isHidden) return page?.title === name ? undefined : page?.title;
+    return page.paths[language] ?? text.leftOutIn(languageName(language));
   };
   const offlineIn = page && !isHidden ? languages.filter((one) => !online.includes(one)) : [];
   const why = [
     page?.isDeleted ? text.isDeletedWhy : isHidden && text.isOfflineWhy,
-    isHidden && below > 0 && text.belowHidden,
+    page && page.paths[language] === undefined && below > 0 && text.belowHidden,
     !to && !below && text.nothingBelow,
   ].filter(Boolean);
   return (
