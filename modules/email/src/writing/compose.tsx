@@ -105,7 +105,7 @@ function Amount({
     borderTop: `1px solid ${look.border}`,
   };
   return (
-    <tr>
+    <tr className="amount">
       <td align={start} valign="top" style={{ ...cell, width: "48%" }}>
         <span dir="auto">{label}</span>
       </td>
@@ -260,6 +260,11 @@ function Message({ letter, sender }: { letter: Letter; sender: Brand }) {
         <meta name="color-scheme" content="light only" />
         <meta name="supported-color-schemes" content="light only" />
         <title>{subject}</title>
+        <style>{`@media only screen and (max-width: 520px) {
+          .amount, .amount td { display:block !important; width:auto !important }
+          .amount td:first-child { padding-bottom:0 !important }
+          .amount td:last-child { border-top:none !important; padding-top:0 !important }
+        }`}</style>
       </Head>
       <Body
         dir={dir}
