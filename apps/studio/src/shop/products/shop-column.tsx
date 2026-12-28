@@ -34,7 +34,7 @@ export function useShopColumn<Row extends { readonly id: string; readonly title:
       ].join(", ");
       const stock = own.find((one) => one.isPublished && one.stock.item === item)?.stock;
       return (
-        <span className="grid justify-items-start gap-0.5">
+        <span className="grid min-w-48 justify-items-start gap-0.5 *:whitespace-normal">
           <Mark tone={by === "held" && !isUnpriced ? "waiting" : "bad"}>{says}</Mark>
           {stock && canCount && by !== "unpriced" && by !== "several" && (
             <span className="relative z-1 text-sm">
@@ -53,7 +53,11 @@ export function useShopColumn<Row extends { readonly id: string; readonly title:
         : text.onSale,
       ...(found.unpriced.length ? [text.notIn(found.unpriced.map(marketName))] : []),
     ].join(", ");
-    return <Mark tone={found.variants < found.of ? "waiting" : "good"}>{says}</Mark>;
+    return (
+      <span className="inline-block min-w-48 *:whitespace-normal">
+        <Mark tone={found.variants < found.of ? "waiting" : "good"}>{says}</Mark>
+      </span>
+    );
   };
   return [
     {

@@ -63,13 +63,13 @@ export function WhereItSells({
   return (
     <Section title={text.title}>
       {markets.length === 1 ? (
-        <p>{mark(markets)}</p>
+        <p className="*:whitespace-normal">{mark(markets)}</p>
       ) : (
         <ul className="divide-border grid divide-y">
           {markets.map((market) => (
             <li
               key={market.id}
-              className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 first:pt-0"
+              className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2 *:whitespace-normal first:pt-0"
             >
               <span className="font-medium">{marketName(market)}</span>
               {mark([market])}
