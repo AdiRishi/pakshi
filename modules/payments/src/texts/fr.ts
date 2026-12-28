@@ -122,6 +122,8 @@ export const fr = translation<typeof en>()({
   renewsByLink: "Le prochain paiement de {amount} est dû le {day}. Nous vous enverrons un lien.",
   off: "Il se termine le {day}. Rien d'autre ne sera débité.",
   failed: "Le dernier paiement n'a pas fonctionné.",
+  mayBePaid:
+    "Le prochain paiement est peut-être déjà passé. Nous attendons la réponse de la banque et vous écrirons dès que nous le saurons. Vous n'avez rien à payer d'ici là.",
   payNow: "Payer {amount} maintenant",
   over: "Il est terminé.",
   stop: "Arrêter l'abonnement",

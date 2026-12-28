@@ -65,7 +65,15 @@ const linksIn = ({ story }: { readonly story: readonly { readonly words: string 
   story.filter(({ words }) => words.includes("a link to pay"));
 
 /** Asha pays each month by link. The bank falls silent when she comes back from its page. */
-async function aprilInSilence({ from, pays }: { from: string; pays: boolean }) {
+async function aprilInSilence({
+  from,
+  pays,
+  until = "2027-04-20T08:00",
+}: {
+  from: string;
+  pays: boolean;
+  until?: string;
+}) {
   const site = await openSite({ bankIs: { renewals: { kind: "by_link" } } });
   const asha = browserOf(site, "asha");
   await asha.buy(club);
@@ -75,7 +83,7 @@ async function aprilInSilence({ from, pays }: { from: string; pays: boolean }) {
   if (pays) await site.bank.pay(checkout);
   await site.bank.feel({ answers: false });
   await asha.get(`${new URL(linkIn(site)).pathname}/back`);
-  await site.advanceTo(at("2027-04-20T08:00"));
+  await site.advanceTo(at(until));
   return { site, asha, id: plan?.id ?? "" };
 }
 
@@ -109,6 +117,56 @@ it("ends a membership once the bank says that nobody paid, without asking after 
   expect(await asha.plans()).toEqual([]);
   expect(subjects(site).slice(1)).toEqual([link, '"The club" has ended']);
   expect(linksIn(await site.staff("money.membership", { id }))).toHaveLength(1);
+});
+
+it("offers the subscriber nothing to pay until the bank has answered, on any page", async () => {
+  const { site, asha } = await aprilInSilence({
+    from: "2027-04-09T08:00",
+    pays: true,
+    until: "2027-04-09T09:00",
+  });
+  const [plan] = await asha.plans();
+  const page = await asha.get(plan?.manageUrl ?? "");
+  expect(page.text).toContain("The next payment may have gone through already.");
+  expect(page.text).toContain("Stop the subscription");
+  // The email with the link is still in her inbox.
+  const paying = await asha.get(linkIn(site));
+  const { text } = paying.location ? await asha.get(paying.location) : paying;
+  expect(text).toMatch(/waiting for an answer|takes longer than usual/u);
+  for (const shown of [page.text, paying.text, text]) expect(shown).not.toMatch(/Pay £/u);
+
+  await site.bank.feel({ answers: true });
+  await site.advance(day);
+  const after = (await asha.get(plan?.manageUrl ?? "")).text;
+  expect(after).toContain("It is paid until 10 May 2027.");
+  expect(after).not.toContain("may have gone through");
+  expect(await charged(site)).toEqual([1200, 1200]);
+});
+
+it("takes the payment on the emailed link again as soon as the bank says that nobody paid", async () => {
+  const { site, asha } = await aprilInSilence({
+    from: "2027-04-09T08:00",
+    pays: false,
+    until: "2027-04-09T09:00",
+  });
+  await site.bank.feel({ answers: true });
+  expect((await asha.get(linkIn(site))).text).toContain("Pay £12.00");
+  await asha.payAt(linkIn(site));
+  expect(await charged(site)).toEqual([1200, 1200]);
+  expect(await site.bank.refunds()).toEqual([]);
+});
+
+it("says that a debit is with the bank, and not that it will be charged on a day that is over", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.advanceTo(at("2027-04-10T07:59"));
+  await site.bank.feel({ answers: false });
+  await site.advance(day);
+  const [plan] = await asha.plans();
+  const { text } = await asha.get(plan?.manageUrl ?? "");
+  expect(text).toContain("Your bank needs some time for it.");
+  expect(text).not.toMatch(/will be charged|Pay £/u);
 });
 
 it("names the wrong amount instead of a silent bank, and still asks nobody to pay again", async () => {

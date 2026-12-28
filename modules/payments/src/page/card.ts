@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { mayBePaid } from "../books/may-be-paid.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Payer, type Subscription } from "../books/rows.ts";
 import { doAt, settleJob } from "../jobs.ts";
@@ -79,6 +80,7 @@ const forgetCard = Effect.fnUntraced(function* (id: string) {
 export const goesOnByLink = Effect.fnUntraced(function* (one: Subscription) {
   if ((yield* renewalOf(one)).kind !== "held") return false;
   if (one.paidUntil <= (yield* Clock.currentTimeMillis) || (yield* isBeingPaid(one))) return false;
+  if (one.nextPayment !== null && (yield* mayBePaid([one.nextPayment])).size > 0) return false;
   return !(yield* canChangeCard(one)).now;
 });
 

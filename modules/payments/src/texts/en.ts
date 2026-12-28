@@ -114,6 +114,8 @@ export const en = {
   renewsByLink: "The next payment of {amount} is due on {day}. We'll email you a link.",
   off: "It ends on {day}. Nothing more will be charged.",
   failed: "The last payment didn't work.",
+  mayBePaid:
+    "The next payment may have gone through already. We're waiting for the bank's answer, and we'll email you as soon as we know. You don't have to pay anything until then.",
   payNow: "Pay {amount} now",
   over: "It has ended.",
   stop: "Stop the subscription",

@@ -27,6 +27,7 @@ export const words = inLanguages<{
   readonly status: string;
   readonly unconfirmed: (when: string) => string;
   readonly unpaid: (when: string) => string;
+  readonly mayBePaid: string;
   readonly turn: string;
   readonly turns: Readonly<Record<NextStep, (provider: string, isFailing: boolean) => string>>;
   readonly nobody: string;
@@ -64,6 +65,7 @@ export const words = inLanguages<{
     status: "Status",
     unconfirmed: (when) => `Not confirmed. Paid until ${when}`,
     unpaid: (when) => `Not paid yet. Ends: ${when}`,
+    mayBePaid: "May be paid already",
     turn: "Who acts next",
     turns: {
       start: () => "Pakshi starts it",
@@ -199,6 +201,7 @@ export const words = inLanguages<{
     status: "État",
     unconfirmed: (when) => `Non confirmé. Payé jusqu'au ${when}`,
     unpaid: (when) => `Pas encore payé. Fin : ${when}`,
+    mayBePaid: "Peut-être déjà payé",
     turn: "Qui agit ensuite",
     turns: {
       start: () => "Pakshi le démarre",

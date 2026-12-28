@@ -121,6 +121,8 @@ export const mfe = translation<typeof en>()({
   renewsByLink: "Prosin peyman {amount} bizin peye le {day}. Nou pou avoy ou enn lien par imel.",
   off: "Li fini le {day}. Nou pa pou pran nanye ankor.",
   failed: "Dernie peyman-la pa finn marse.",
+  mayBePaid:
+    "Kapav prosin peyman-la finn deza pase. Nou pe atann repons labank, ek nou pou avoy ou enn imel kouma nou kone. Ou pena nanye pou peye avan sa.",
   payNow: "Pey {amount} aster",
   over: "Li finn fini.",
   stop: "Aret labonnman-la",

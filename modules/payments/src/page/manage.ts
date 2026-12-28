@@ -8,6 +8,7 @@ import * as Option from "effect/Option";
 
 import { Books } from "../books/books.ts";
 import { isBoughtAgain, openPaymentsOf } from "../books/in-parts.ts";
+import { mayBePaid } from "../books/may-be-paid.ts";
 import type { Subscription } from "../books/rows.ts";
 import { endsUnpaid, shownRenewal, stepOf, waitsForKeys } from "../renewing/calendar.ts";
 import { cancelRenewal, renewAfterAll } from "../renewing/cancel.ts";
@@ -66,8 +67,11 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const path = `/pakshi/subscriptions/${one.secret}`;
   const now = yield* Clock.currentTimeMillis;
   const held = renewal.kind === "held";
-  const due = (yield* openPaymentsOf(one)).filter(
-    ({ bill }) => (renews && !held && !hasNoKeys) || bill !== null,
+  const open = yield* openPaymentsOf(one);
+  const perhapsPaid = yield* mayBePaid(open.map(({ id }) => id));
+  const isUnsettled = perhapsPaid.size > 0;
+  const due = open.filter(
+    ({ id, bill }) => !perhapsPaid.has(id) && ((renews && !held && !hasNoKeys) || bill !== null),
   );
   const ends = yield* endOfPlan(one);
   const isCharged = renewal.kind === "automatic" || renewal.kind === "provider";
@@ -81,7 +85,11 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
     failedAt !== null &&
     [
       say("failed"),
-      renews && !one.paused && !hasNoKeys && say("mail.toPayEnds", { day: date(endsUnpaid(one)) }),
+      renews &&
+        !one.paused &&
+        !hasNoKeys &&
+        !isUnsettled &&
+        say("mail.toPayEnds", { day: date(endsUnpaid(one)) }),
     ]
       .filter(Boolean)
       .join(" ");
@@ -89,7 +97,8 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const nextCharge = () => {
     if (one.paused) return say("paused");
     const next = { amount, day: date(ends) };
-    if (hasNoKeys) return isPaying ? say("onItsWayWhy") : say("waitsForProvider", next);
+    if (isPaying) return say("onItsWayWhy");
+    if (hasNoKeys) return say("waitsForProvider", next);
     if (isCharged && method && (failedAt === null || triesAgain))
       return failedAt === null
         ? say("renews", { ...next, card: method.label })
@@ -106,7 +115,7 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
     </p>
     ${one.times !== null && html`<p>${say("partsPaid", { paid: String(one.timesPaid), times: String(one.times) })}</p>`}
     ${one.pausedUntil !== null && html`<p>${say("onBreak", { day: date(one.pausedUntil) })}</p>`}
-    ${unpaid && trouble(unpaid)}
+    ${unpaid && trouble(unpaid)} ${isUnsettled && notice(say("mayBePaid"))}
     ${yield* Effect.forEach(due, (payment) =>
       Effect.map(
         payUrl(payment),
@@ -128,14 +137,14 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
             ? html`<p>${say("held")}</p>
                 ${paidUntil > now && (yield* wayOn(visit, one, canNow))}`
             : renews
-              ? html`<p>${nextCharge()}</p>
-                  ${
-                    hasCard &&
-                    (canNow
-                      ? action("card", say("card"))
-                      : html`${action("card", say("cardOnce"))}
-                          <p class="help">${say("cardOnceWhy")}</p>`)
-                  }`
+              ? html`${!isUnsettled && html`<p>${nextCharge()}</p>`}
+                ${
+                  hasCard &&
+                  (canNow
+                    ? action("card", say("card"))
+                    : html`${action("card", say("cardOnce"))}
+                        <p class="help">${say("cardOnceWhy")}</p>`)
+                }`
               : html`<p>${say("off", { day: date(ends) })}</p>
                   ${
                     one.scheduleZone === null &&

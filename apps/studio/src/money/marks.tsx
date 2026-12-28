@@ -72,15 +72,18 @@ export function MembershipMark({
   const clock = useClock();
   const when = nameDay(at, clock);
   const isUnpaid = state === "active" && next?.what === "pay" && next.at !== null;
-  const waits = isUnpaid || renewal === "enrolling" || renewal === "stopping";
+  const isUnsettled = next?.what === "find_out";
+  const waits = isUnpaid || isUnsettled || renewal === "enrolling" || renewal === "stopping";
   return (
     <Tested isTest={isTest}>
       <Mark tone={waits ? "waiting" : membershipTones[state]}>
-        {isUnpaid
-          ? own.unpaid(nameDay(next.at, clock))
-          : renewal === "enrolling" && state === "active"
-            ? own.unconfirmed(when)
-            : text.membershipState[state](when)}
+        {isUnsettled
+          ? own.mayBePaid
+          : isUnpaid
+            ? own.unpaid(nameDay(next.at, clock))
+            : renewal === "enrolling" && state === "active"
+              ? own.unconfirmed(when)
+              : text.membershipState[state](when)}
       </Mark>
     </Tested>
   );

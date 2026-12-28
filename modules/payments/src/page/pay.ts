@@ -9,6 +9,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import { Books } from "../books/books.ts";
+import { mayBePaid } from "../books/may-be-paid.ts";
 import type { Payer, Payment } from "../books/rows.ts";
 import { uncountedOf } from "../books/uncounted.ts";
 import { Providers } from "../providers.ts";
@@ -90,6 +91,18 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
 const isArrived = Effect.fnUntraced(function* ({ id, state }: Payment) {
   return state === "open" && (yield* uncountedOf([id])).has(id);
 });
+const isUnsettled = Effect.fnUntraced(function* ({ id, state }: Payment) {
+  return state === "open" && (yield* mayBePaid([id])).has(id);
+});
+/**
+ * For whoever wants to pay now. If they may have paid already, the provider is asked again first,
+ * because its last answer can be hours old.
+ */
+const openToPay = Effect.fnUntraced(function* (asked: Visit) {
+  const { payment, visit } = yield* openPage(asked);
+  if (!payment || !(yield* isUnsettled(payment))) return { payment, visit };
+  return { payment: (yield* look(payment)).latest, visit };
+});
 const backTo = (visit: Visit, { secret }: Payment) => goOn(visit, `/pakshi/pay/${secret}/back`);
 
 /** Only one account can go on. Somebody who is in with another one learns that, and nothing more. */
@@ -170,10 +183,10 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
 });
 
 export const showPayment = Effect.fnUntraced(function* (asked: Visit) {
-  const { payment, visit } = yield* openPage(asked);
+  const { payment, visit } = yield* openToPay(asked);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
-  if (yield* isArrived(payment)) return yield* backTo(visit, payment);
+  if (yield* isUnsettled(payment)) return yield* backTo(visit, payment);
   return yield* showLatest(visit, payment, {});
 });
 
@@ -201,10 +214,10 @@ const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, 
 });
 
 export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers: FormData) {
-  const { payment, visit } = yield* openPage(asked);
+  const { payment, visit } = yield* openToPay(asked);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
-  if (yield* isArrived(payment)) return yield* backTo(visit, payment);
+  if (yield* isUnsettled(payment)) return yield* backTo(visit, payment);
   const buyer = yield* asBuyer(visit, payment);
   if (buyer.page) return buyer.page;
   const { say } = yield* writingFor(visit);
