@@ -17,10 +17,14 @@ const hasKeys = (currency: string) =>
     Effect.catchTag("Refusal", () => Effect.succeed(false)),
   );
 
-export const quoteCart = Effect.fnUntraced(function* (owner: string, language: string) {
+export const localQuote = Effect.fnUntraced(function* (
+  owner: string,
+  { language, id }: Pick<OrderRow, "language" | "id">,
+  to: Destination,
+) {
   const cart = yield* readCart(owner, language);
-  const priced = yield* priceCart(cart);
-  const { things, code, lines } = priced;
+  const { currency, market } = cart;
+  const { things, code, lines, discount, total: worth } = yield* priceCart(cart);
   const bought = things.map(({ variant, price, list, quantity, note, comesOn, waiting }, index) => [
     list,
     variant,
@@ -31,38 +35,7 @@ export const quoteCart = Effect.fnUntraced(function* (owner: string, language: s
     waiting,
     lines[index],
   ]);
-  const terms = JSON.stringify([
-    cart.order,
-    cart.market.id,
-    cart.currency,
-    bought,
-    code.promotionId,
-    code.takes,
-  ]);
-  return { cart, terms, ...priced };
-});
-
-/**
- * Everything that can be bought of a cart, what it costs now with its tax, and how it can be delivered. Of
- * the place, the state and the postcode can still be empty. A way isn't offered if the shop collects tax
- * there and nobody has said how much. The page shows it, and the server works it out again when the buyer
- * goes on to pay.
- */
-export const quoteFor = Effect.fnUntraced(function* (
-  owner: string,
-  { language, id }: Pick<OrderRow, "language" | "id">,
-  to: Destination,
-) {
-  const {
-    cart,
-    terms,
-    things,
-    code,
-    lines,
-    discount,
-    total: worth,
-  } = yield* quoteCart(owner, language);
-  const { currency, market } = cart;
+  const terms = [market.id, currency, bought, code.promotionId, code.takes];
   const facts = yield* taxFactsOf(things.map(({ variant }) => variant));
   const goods = things.map(({ variant, price, quantity }, index) => ({
     isGoods: true,
@@ -117,7 +90,8 @@ export const quoteFor = Effect.fnUntraced(function* (
   );
   return {
     owner,
-    terms,
+    to,
+    order: cart.order,
     currency,
     market,
     country: to.country,
@@ -126,13 +100,17 @@ export const quoteFor = Effect.fnUntraced(function* (
     lines,
     discount,
     differences: differencesIn(cart),
-    online: yield* hasKeys(currency),
     deliveries,
     ...found,
     issuer: tax.issuer,
     hsCodes: things.map(({ variant }) => facts.get(variant)?.hsCode ?? null),
   };
 });
+export const quoteFor = Effect.fnUntraced(function* (...args: Parameters<typeof localQuote>) {
+  const quote = yield* localQuote(...args);
+  return { ...quote, online: yield* hasKeys(quote.currency) };
+});
+
 export type Quote = Effect.Success<ReturnType<typeof quoteFor>>;
 
 /**

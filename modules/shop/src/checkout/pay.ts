@@ -14,7 +14,7 @@ import { placeOrder } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { forVisitors } from "../texts/index.ts";
-import { quoteCart, type Quote } from "./quote.ts";
+import { localQuote, type Quote } from "./quote.ts";
 import { checkoutPath } from "./start.ts";
 
 const tryAgain = new Refusal({
@@ -108,12 +108,11 @@ const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answ
   const { currency, code, country } = quote;
   const { id, language } = order;
   // Preparing a payment may have waited outside this transaction.
-  const current = yield* quoteCart(quote.owner, language);
-  if (
-    current.cart.order !== id ||
-    current.terms !== quote.terms ||
-    !current.cart.market.countries.includes(country)
-  )
+  const current = yield* localQuote(quote.owner, order, quote.to);
+  const way = current.deliveries.find((one) => one.id === delivery.id);
+  const seen = payBy === "cash" && delivery.cash ? delivery.cash.seen : delivery.seen;
+  const confirmed = payBy === "cash" ? way?.cash?.seen : way?.seen;
+  if (current.order !== id || confirmed !== seen || !current.market.countries.includes(country))
     return yield* new Refusal({
       code: "condition",
       message: "Review the changed cart before paying.",
@@ -131,7 +130,7 @@ const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answ
       delivery_id: delivery.id,
       collects: Number(delivery.collects),
       market: quote.market.id,
-      quote_id: payBy === "cash" && delivery.cash ? delivery.cash.seen : delivery.seen,
+      quote_id: seen,
       quoted_at: now,
       promotion_discount: quote.discount,
       currency,
