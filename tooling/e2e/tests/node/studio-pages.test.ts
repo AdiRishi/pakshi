@@ -209,7 +209,7 @@ it("lets staff read offers, schedule a shift and open a volunteer's answer", asy
   const menu = page.getByRole("navigation", { name: "Menu" });
   await menu.getByRole("link", { name: "Offers", exact: true }).click();
   const inside = page.frameLocator("main iframe");
-  await expect(inside.getByRole("alert")).toContainText("Check the filters");
+  await expect(inside.getByRole("alert").filter({ hasText: "Check the filters" })).toBeVisible();
   await expect(inside.getByText("Nora on standby")).toBeVisible();
   const schedule = inside.getByRole("button", { name: "Schedule" });
   await schedule.press("Enter");

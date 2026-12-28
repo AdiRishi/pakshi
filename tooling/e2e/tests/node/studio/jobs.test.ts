@@ -1014,7 +1014,9 @@ it("deletes a whole list, goes on after the window closed, and names the one tha
     next.getByText("“Delete” for 30 in School visits has stopped", { exact: true }),
   ).toBeVisible();
   await next.getByRole("button", { name: "Go on" }).click();
-  const outcome = next.getByRole("alert");
+  const outcome = next
+    .getByRole("region", { name: "“Delete” for 30 in School visits" })
+    .getByRole("alert");
   await expect(outcome).toContainText("29 are deleted. 1 stayed as it was.");
   await expect(outcome).toContainText("Class outing 1: “Noah” in Club places still needs this.");
 });

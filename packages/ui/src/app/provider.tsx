@@ -1,6 +1,12 @@
-import { OverlayHost } from "@ui-sdk/react/overlays";
 import { Preferences } from "@ui-sdk/react/preferences";
-import { Toast, ToastAction, ToastClose, ToastDescription, ToastTitle } from "@ui-sdk/react/toast";
+import {
+  Toast,
+  ToastAction,
+  ToastClose,
+  ToastDescription,
+  ToastRegion,
+  ToastTitle,
+} from "@ui-sdk/react/toast";
 import { X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 
@@ -37,25 +43,24 @@ export function UiProvider({ children, ...settings }: UiSettings & { children: R
       <Preferences preferences={[colorScheme]} className="contents">
         {children}
         <Questions />
-        <OverlayHost
-          toast={{
-            // On a phone the way back and the menu are at the top, and nothing is beside them.
-            side: isWide ? "top" : "bottom",
-            align: "center",
-            "aria-label": texts.messages,
-            pendingAnnouncement: texts.working,
-            children: () => (
-              <Toast>
-                <ToastTitle />
-                <ToastAction />
-                <ToastClose aria-label={texts.close}>
-                  <X aria-hidden />
-                </ToastClose>
-                <ToastDescription />
-              </Toast>
-            ),
-          }}
-        />
+        {/* Keep the top of the screen clear for navigation on phones. */}
+        <ToastRegion
+          side={isWide ? "top" : "bottom"}
+          align="center"
+          aria-label={texts.messages}
+          pendingAnnouncement={texts.working}
+        >
+          {() => (
+            <Toast>
+              <ToastTitle />
+              <ToastAction />
+              <ToastClose aria-label={texts.close}>
+                <X aria-hidden />
+              </ToastClose>
+              <ToastDescription />
+            </Toast>
+          )}
+        </ToastRegion>
       </Preferences>
     </UiContext>
   );

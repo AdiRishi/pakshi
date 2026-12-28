@@ -397,7 +397,7 @@ it("takes back what it can of many, and names the orders that a colleague has ch
     await staff.call("orders.report", { id, parcel: null, state: "delivered" });
   await page.getByRole("button", { name: /^Take back/u }).click();
 
-  const answer = page.getByRole("alert");
+  const answer = page.getByRole("group", { name: "Orders", exact: true }).getByRole("alert");
   await expect(answer).toContainText("5 orders weren't taken back");
   await expect(answer).toContainText("1 order waits again.");
   const named = await answer.getByRole("link").allTextContents();

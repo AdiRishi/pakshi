@@ -3,7 +3,7 @@ import "@repo/ui/test-setup";
 import { locks } from "node:worker_threads";
 
 import type { Json } from "@repo/definition/wire";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import * as z from "zod/mini";
@@ -148,6 +148,12 @@ async function type(label: string, value: string) {
   return field;
 }
 
+async function expectDeliverySaved() {
+  await screen.findByRole("heading", { level: 1, name: "Delivery" });
+  const messages = await screen.findByRole("region", { name: "Messages" });
+  await within(messages).findByText("Delivery saved");
+}
+
 it("goes on with a new delivery whose first save was stored without an answer", async () => {
   let stored: { id: string; revision: number } | undefined;
   const revisions: number[] = [];
@@ -174,7 +180,7 @@ it("goes on with a new delivery whose first save was stored without an answer", 
   await press("Save");
   await screen.findByText(/Your first save was stored/u);
   await press("Save");
-  await screen.findByRole("heading", { level: 1, name: "Delivery" });
+  await expectDeliverySaved();
   expect(revisions).toEqual([0, 0, 1]);
   expect(stored).toMatchObject({
     revision: 2,
@@ -245,7 +251,7 @@ it("keeps what somebody typed when a colleague saved first, and saves it over wh
   expect(name).toHaveProperty("value", "Our vans");
 
   await press("Save");
-  await vi.waitFor(() => expect(saved).toHaveLength(2));
+  await expectDeliverySaved();
   expect(saved).toMatchObject([
     { revision: 1, freeFrom: rupees(200_000) },
     { revision: 2, freeFrom: rupees(100_000), name: { "en-GB": "Our vans" } },
