@@ -1,9 +1,16 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig } from "tsdown";
 
 /** Only the local Worker includes development controls. */
 export default defineConfig(
-  ["worker", "local-worker"].map((name) => ({
-    entry: { [name]: "src/worker.ts" },
+  ["worker", "local-worker", "visits-worker"].map((name) => ({
+    entry: {
+      [name]:
+        name === "visits-worker"
+          ? fileURLToPath(import.meta.resolve("@repo/visits/worker"))
+          : "src/worker.ts",
+    },
     define: {
       LOCAL_BUILD: String(name === "local-worker"),
       "process.env.NODE_ENV": '"production"',
@@ -24,7 +31,9 @@ export default defineConfig(
     inputOptions: {
       resolve: { conditionNames: ["workerd", "import", "default"], mainFields: ["module", "main"] },
     },
-    ...(name === "worker" && { copy: "src/added-modules.js" }),
+    ...(name === "worker" && {
+      copy: ["src/added-modules.js", "node_modules/@repo/visits/stream.json"],
+    }),
     outputOptions: { codeSplitting: false },
     deps: { alwaysBundle: [/./u], neverBundle: [/^cloudflare:/u, /^node:/u, "./added-modules.js"] },
   })),
