@@ -1,7 +1,8 @@
 import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, aWhile, browserOf } from "../buyer.ts";
-import { openShop } from "../site.ts";
+import { day, openShop } from "../site.ts";
+import { splitOrder } from "../split-order.ts";
 
 async function staffLink(deposit: number | null) {
   const shop = await openShop();
@@ -191,6 +192,34 @@ it("explains a declined forwarded balance without sending the payer to the buyer
   expect(offer.text).toMatch(/declined.*Pay £90\.00/u);
   expect(offer.html).not.toMatch(/Sophie|sophie@home|Mill Street|pakshi\/order\//u);
   expect((await visitor.get(url)).text).not.toContain("declined");
+});
+
+it("checks a missed refusal on a reopened balance link and lets the payer retry once", async () => {
+  const { shop, link } = await splitOrder();
+  const friend = browserOf(shop, "friend");
+  const { bank } = await friend.agree(link.url);
+  assert.isOk(bank);
+  await shop.pay(bank, { days: 1, bounces: true });
+  await friend.comeBack(link.url);
+  await shop.bankAnswers(false);
+  await shop.advance(2 * day);
+  await shop.bankAnswers(true);
+
+  const pending = await friend.get(link.url);
+  expect(pending.text).toContain("Your payment is on its way");
+  const check = /href="([^"]+)"[^>]*>Check status<\/a>/u.exec(pending.html)?.[1];
+  assert.isOk(check);
+  const checked = await friend.get(check);
+  const offer = checked.location ? await friend.get(checked.location) : checked;
+  expect(offer.text).toMatch(/declined.*Pay £90\.00/u);
+  for (const page of [pending, offer])
+    expect(page.html).not.toMatch(/Asha|asha@home|Mill Street|pakshi\/order\//u);
+
+  const retry = await friend.agree(link.url);
+  assert.isOk(retry.bank);
+  await shop.pay(retry.bank);
+  await friend.comeBack(link.url);
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 3000 }, { minorUnits: 9000 }]);
 });
 
 it.each(["aborted", "declined"])(

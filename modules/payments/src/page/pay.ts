@@ -91,6 +91,8 @@ const blockedOffer = Effect.fnUntraced(function* (visit: Visit, payment: Payment
   return yield* message(visit, say("expired"), say("expiredWhy"), { more });
 });
 
+const checkPath = ({ secret }: Payment) => `/pakshi/pay/${secret}/back`;
+
 /** What the page says instead when nobody can pay this any more. */
 const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const { say, money } = yield* writingFor(visit);
@@ -102,7 +104,7 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     if (payment.cancelledAt !== null) return yield* message(visit, say("closed"), say("closedWhy"));
     if (yield* orderOnHold(payment)) return yield* onHold(visit, payment);
     // The page of an order says where its buyer lives, and anybody can have the link for paying it.
-    const more = html`${payment.state === "processing" && html`<p><a class="button second" href="${visit.url.pathname}">${say("checkOrder")}</a></p>`}
+    const more = html`${payment.state === "processing" && html`<p><a class="button second" href="${checkPath(payment)}">${say("checkOrder")}</a></p>`}
       <p>
         <a class="button second" href="/" target="_top">${say("goneBack")}</a>
       </p>`;
@@ -154,7 +156,7 @@ const isUnsettled = Effect.fnUntraced(function* ({ id, state }: Payment) {
 export const checkingPayment = Effect.fnUntraced(function* (id: string) {
   const payment = yield* (yield* Books).payments.one(id);
   if (!payment || !(yield* isUnsettled(payment))) return null;
-  return new URL(`/pakshi/pay/${payment.secret}/back`, yield* siteAddress);
+  return new URL(checkPath(payment), yield* siteAddress);
 });
 
 /**
@@ -166,7 +168,7 @@ const openToPay = Effect.fnUntraced(function* (asked: Visit) {
   if (!payment || !(yield* isUnsettled(payment))) return { payment, visit };
   return { payment: (yield* look(payment)).latest, visit };
 });
-const backTo = (visit: Visit, { secret }: Payment) => goOn(visit, `/pakshi/pay/${secret}/back`);
+const backTo = (visit: Visit, payment: Payment) => goOn(visit, checkPath(payment));
 
 /** Only one account can go on. Somebody who is in with another one learns that, and nothing more. */
 const askToSignIn = Effect.fnUntraced(function* (
@@ -352,7 +354,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
         cookies,
       );
     case "wait":
-      return yield* goOn(visit, `/pakshi/pay/${payment.secret}/back`, cookies);
+      return yield* goOn(visit, checkPath(payment), cookies);
     case "look_again":
       return yield* lookAgain({ trouble: say("changed"), ...again });
     case "missing":
