@@ -33,7 +33,9 @@ export const chooseMemberships = Effect.fnUntraced(function* (asked: typeof Memb
   const held = sql`(paused = 0 AND paused_until IS NULL AND ${yield* heldMemberships})`;
   const shown = {
     attention: sql`(EXISTS (SELECT 1 FROM payments_attention a
-        WHERE a.subscription_id = payments_subscriptions.id AND a.solved_at IS NULL)
+        LEFT JOIN payments p ON p.id = a.payment_id
+        WHERE a.solved_at IS NULL
+          AND payments_subscriptions.id IN (a.subscription_id, p.subscription_id))
       OR (state IN ('active', 'waiting') AND replaced_by IS NULL AND (paused = 1
         OR (renews = 1 AND (failed_at IS NOT NULL OR owed_since IS NOT NULL OR reminders > 0
           OR ${held})))))`,
@@ -111,7 +113,8 @@ export const showMembership = Effect.fnUntraced(function* ({
       ...payment,
       period: periods.get(payment.id) ?? null,
     })),
-    alerts: yield* alertsAbout(sql`a.subscription_id = ${id}`),
+    // Staff decide about disputed money on the page of its payment.
+    alerts: yield* alertsAbout(sql`${id} IN (a.subscription_id, p.subscription_id)`),
     story: yield* storyOf(sql`subscription_id = ${id}`),
   };
 });

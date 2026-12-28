@@ -19,6 +19,11 @@ async function look(site: TestSite) {
   return { ...page, needsSomebody: waiting.items.length > 0 };
 }
 
+async function openCardSchool() {
+  const site = await openSite();
+  return { site, join: () => browserOf(site, "asha").buy(club) };
+}
+
 it("tells a music school without a shop that the student pays each Rs 1,500 month", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");
@@ -156,4 +161,19 @@ it("shows a new schedule as unconfirmed until the provider has it", async () => 
     card: "Pretend 4242",
     canPause: false,
   });
+});
+
+it("leads staff from a disputed membership to the payment where they decide", async () => {
+  for (const { site, join } of [await openCardSchool(), await openScheduledSchool()]) {
+    await join();
+    const [payment] = await site.bank.payments();
+    await site.bank.takeBack(payment?.reference ?? "", "dispute", 1200);
+    await site.advance(day);
+    const page = await look(site);
+    expect(page).toMatchObject({
+      needsSomebody: true,
+      canPause: false,
+      alerts: [{ payment: page.payments[0]?.id, wantsDecision: true }],
+    });
+  }
 });

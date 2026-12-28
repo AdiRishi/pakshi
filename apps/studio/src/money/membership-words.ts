@@ -35,6 +35,7 @@ export const words = inLanguages<{
   readonly nobodyWaits: string;
   readonly nobodyWaitsWhy: string;
   readonly copyLink: string;
+  readonly seePayment: string;
   readonly price: string;
   readonly paidUntil: string;
   readonly access: string;
@@ -157,6 +158,7 @@ export const words = inLanguages<{
     nobodyWaits: "Nothing needs you or a buyer",
     nobodyWaitsWhy: "Failed payments, open links and unanswered questions show up here.",
     copyLink: "Copy the payment link",
+    seePayment: "See the payment",
     price: "Price",
     paidUntil: "Paid until",
     access: "Access",
@@ -289,6 +291,7 @@ export const words = inLanguages<{
     nobodyWaitsWhy:
       "Les paiements échoués, les liens non payés et les questions sans réponse s'affichent ici.",
     copyLink: "Copier le lien de paiement",
+    seePayment: "Voir le paiement",
     price: "Prix",
     paidUntil: "Payé jusqu'au",
     access: "Accès",

@@ -6,6 +6,7 @@ import {
   LinkList,
   Loaded,
   NextStep,
+  Notice,
   Section,
   TextLink,
   toast,
@@ -137,7 +138,24 @@ function OneMembership({ membership }: { membership: Membership }) {
         </>
       }
     >
-      <OwnAlerts alerts={membership.alerts} />
+      <OwnAlerts alerts={membership.alerts.filter(({ payment }) => payment === null)} />
+      {membership.alerts.map(
+        ({ about, words: says, payment }) =>
+          payment !== null && (
+            <Notice
+              key={about}
+              tone="waiting"
+              actions={[
+                {
+                  label: own.seePayment,
+                  link: <Link to="/payments/$id" params={{ id: payment }} />,
+                },
+              ]}
+            >
+              <span className="wrap-anywhere">{says}</span>
+            </Notice>
+          ),
+      )}
       <Next membership={membership} />
       <Glance membership={membership} />
       <Section title={names.payments}>
