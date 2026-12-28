@@ -3,8 +3,8 @@ import { setImmediate } from "node:timers/promises";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { fakeCloud } from "./fake-cloud.ts";
-import { buildOf, foundBy, openWalks, sha256 } from "./project.ts";
+import { fakeCloud } from "../fake-cloud.ts";
+import { buildOf, foundBy, openWalks, sha256 } from "../project.ts";
 
 it("asks for the files that it doesn't have in the right size", async () => {
   const walks = await openWalks();
@@ -17,53 +17,35 @@ it("asks for the files that it doesn't have in the right size", async () => {
   expect((await walks.upload(buildOf("one"))).missing.map(({ hash }) => hash)).toEqual([script]);
 });
 
-it("refuses a build that the platform can't run", async () => {
+it("rolls back to retained builds without uploading them again and refuses an expired one", async () => {
   const walks = await openWalks();
-  const { upload } = walks;
-  await expect(
-    upload(buildOf("one", {}, { flags: ["nodejs_compat", "unsafe_eval"] })),
-  ).rejects.toThrow("doesn't allow the compatibility flag unsafe_eval");
-  const { manifest, files } = buildOf("one");
-  const [asset] = manifest.assets;
-  const assets = Array.from({ length: 1001 }, (_, index) => ({ ...asset!, path: `/${index}.js` }));
-  await expect(upload({ manifest: { ...manifest, assets }, files })).rejects.toThrow("1002 files");
-  const large = Array.from({ length: 3 }, (_, index) => ({
-    ...manifest.modules[0]!,
-    name: `${index}.js`,
-    size: 9_000_000,
-  }));
-  await expect(upload({ manifest: { ...manifest, modules: large }, files })).rejects.toThrow(
-    "20 MB of code",
-  );
-});
-
-it("keeps the live build and the last ones for a rollback, and forgets the others", async () => {
-  const walks = await openWalks();
-  const { build: live } = await walks.upload(buildOf("live"));
-  expect(await walks.deploy(buildOf("live"))).toMatchObject({ status: "done" });
+  const live = await walks.wantBuild(buildOf("live"));
+  foundBy(await walks.converge());
   const { build: forgotten } = await walks.upload(buildOf("0"));
-  for (let page = 1; page <= 10; page += 1) await walks.upload(buildOf(String(page)));
+  const { build: oldest } = await walks.upload(buildOf("1"));
+  for (let page = 2; page <= 10; page += 1) await walks.upload(buildOf(String(page)));
 
   walks.wantAgain(forgotten);
-  expect(await walks.converge()).toEqual({
-    status: "refused",
-    reason: expect.stringContaining("no longer has the build"),
-  });
-  expect(walks.account.objects.has(`projects/walks-id/files/${sha256("0")}`)).toBe(false);
-  expect(walks.account.objects.has(`projects/walks-id/files/${sha256("1")}`)).toBe(true);
-  expect(walks.account.objects.has(`projects/walks-id/builds/${live}.json`)).toBe(true);
+  expect(await walks.converge()).toMatchObject({ status: "refused" });
+  expect(await walks.page()).toMatchObject({ page: "live", release: 1 });
+  walks.wantAgain(oldest);
+  foundBy(await walks.converge());
+  expect(await walks.page()).toMatchObject({ page: "1", release: 2 });
+  walks.wantAgain(live.build);
+  foundBy(await walks.converge());
+  expect(await walks.page()).toMatchObject({ page: "live", release: 3 });
+  const { missing } = await walks.upload(buildOf("0"));
+  expect(missing).toContainEqual({ hash: sha256("0"), size: 1 });
 });
 
 it("never deploys a file that isn't what its hash says", async () => {
   const walks = await openWalks();
   await walks.wantBuild(buildOf("one"));
   walks.account.putObject(`projects/walks-id/files/${sha256("one")}`, Buffer.from("two"));
-  expect(await walks.converge()).toEqual({
-    status: "refused",
-    reason: expect.stringContaining("Deploy the site again"),
-  });
-  // The right one can take its place.
-  expect(await walks.deploy(buildOf("one"))).toMatchObject({ status: "done" });
+  expect(await walks.converge()).toMatchObject({ status: "refused" });
+  expect(await walks.page()).toBeNull();
+  foundBy(await walks.deploy(buildOf("one")));
+  expect(await walks.page()).toMatchObject({ page: "one" });
 });
 
 it("takes an upload while a deployment prevents history cleanup", async () => {

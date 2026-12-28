@@ -1,7 +1,7 @@
 import { addedProtocol, studioPagesModule } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
-import { buildOf, openWalks, sha256 } from "./project.ts";
+import { buildOf, openWalks, sha256 } from "../project.ts";
 
 const tools = `export default {protocol:${addedProtocol}, modules:[{id:"kiln-equipment",version:1}]};`;
 const upgrade = tools.replace("version:1", "version:2");

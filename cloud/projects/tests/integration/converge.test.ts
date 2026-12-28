@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
-import { scriptOf } from "./fake-cloud.ts";
-import { buildOf, foundBy, openWalks, runtimeOf, sha256 } from "./project.ts";
-import { stopAt } from "./stopping.ts";
+import { scriptOf } from "../fake-cloud.ts";
+import { buildOf, foundBy, openWalks, runtimeOf, sha256 } from "../project.ts";
+import { stopAt } from "../stopping.ts";
 
 const search = { articles: ["title"] };
 const online = (page: string, release: number) => ({ page, release, secrets: {}, trusted: true });

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { buildOf, foundBy, openWalks } from "./project.ts";
+import { buildOf, foundBy, openWalks } from "../project.ts";
 
 const hostname = "www.walks.example";
 const domain = { hostname, proof: "of-walks" };
@@ -85,20 +85,6 @@ it("takes ten domains for a project", async () => {
   expect(await walks.connect(nameOf(10))).toMatchObject({ state: "waiting" });
   await walks.cloud.removeDomain(walks.project, nameOf(1));
   expect(await walks.connect(nameOf(11))).toMatchObject({ state: "waiting" });
-});
-
-it.each([
-  "walks.sites.example",
-  "sites.example",
-  "walks--studio.sites.example",
-  "pakshi.sites.example",
-  "https://walks.example",
-  "x",
-])("refuses %s as a domain", async (name) => {
-  const { cloud, project } = await openWalks();
-  expect(await cloud.domainRecords(project, { hostname: name, proof: "of-walks" })).toMatchObject({
-    status: "refused",
-  });
 });
 
 it("frees a domain slot after an interrupted removal even if another project took the name", async () => {

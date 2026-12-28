@@ -1,9 +1,9 @@
 import { liveModulesOf } from "@repo/testing/cloudflare";
 import { assert, expect, it } from "vitest";
 
-import { scriptOf } from "./fake-cloud.ts";
-import { buildOf, foundBy, openWalks, readPage, sha256 } from "./project.ts";
-import { stopAt } from "./stopping.ts";
+import { scriptOf } from "../fake-cloud.ts";
+import { buildOf, foundBy, openWalks, readPage, sha256 } from "../project.ts";
+import { stopAt } from "../stopping.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
 

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { buildOf, foundBy, openWalks } from "./project.ts";
-import { interruptions, stopAt } from "./stopping.ts";
+import { buildOf, foundBy, openWalks } from "../project.ts";
+import { interruptions, stopAt } from "../stopping.ts";
 
 const search = { articles: ["title"] };
 const site = "/sites/scripts/try-walks";

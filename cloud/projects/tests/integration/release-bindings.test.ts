@@ -1,8 +1,8 @@
 import { versionHeaderName } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
-import { scriptOf } from "./fake-cloud.ts";
-import { buildOf, foundBy, openWalks, sha256 } from "./project.ts";
+import { scriptOf } from "../fake-cloud.ts";
+import { buildOf, foundBy, openWalks, sha256 } from "../project.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
 

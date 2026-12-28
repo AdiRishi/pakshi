@@ -15,11 +15,11 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { expect, it, onTestFinished } from "vitest";
 
-import { quickClock } from "./clock.ts";
-import { scriptOf } from "./fake-cloud.ts";
-import { openOwnSite } from "./own-site.ts";
-import { buildOf, foundBy, openWalks, siteOf } from "./project.ts";
-import { interruptions, stopAt } from "./stopping.ts";
+import { quickClock } from "../clock.ts";
+import { scriptOf } from "../fake-cloud.ts";
+import { openOwnSite } from "../own-site.ts";
+import { buildOf, foundBy, openWalks, siteOf } from "../project.ts";
+import { interruptions, stopAt } from "../stopping.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
 

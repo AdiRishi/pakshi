@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { fakeCloud } from "./fake-cloud.ts";
-import { buildOf, foundBy, openWalks } from "./project.ts";
+import { fakeCloud } from "../fake-cloud.ts";
+import { buildOf, foundBy, openWalks } from "../project.ts";
 
 it("closes the doors of whoever was removed, and leaves those of others open", async () => {
   const walks = await openWalks();
