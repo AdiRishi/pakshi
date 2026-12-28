@@ -1,7 +1,8 @@
 import { orRefuse } from "@repo/data";
 import type { InputOf } from "@repo/module/contract";
-import { Database, staffRefusal } from "@repo/module/runtime";
+import { Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { takeVariants } from "../catalogue/variants.ts";
 import type { stock } from "../contract/stock.ts";
@@ -34,7 +35,7 @@ export const countStock = Effect.fn("stock.count")(function* ({
 
   yield* batch(yield* takeVariants(changes)).pipe(Effect.catchTag("RuleBroken", orRefuse));
   const variants = changes.map(({ variant }) => variant);
-  yield* requireOwnItems(variants);
+  yield* requireOwnItems(variants, "count");
   const standing = yield* standingOf(variants);
   for (const { variant, revision, from, to } of changes) {
     const { free, onShelf, promised, incoming, revision: current } = standing.get(variant)!;
@@ -65,6 +66,10 @@ interface Moved extends Omit<InputOf<typeof stock, "receive">, "things"> {
   readonly things: Things;
 }
 
+const readMainShelves = rowsOf(
+  Schema.Struct({ item: Schema.String, onShelf: Schema.NullOr(Schema.Int) }),
+);
+
 const move = Effect.fnUntraced(function* ({ once, note, reason, things }: Moved) {
   const sign = reason === "received" ? 1 : -1;
   const pieces = [...Map.groupBy(things, ({ variant }) => variant)].map(([variant, some]) => ({
@@ -73,15 +78,20 @@ const move = Effect.fnUntraced(function* ({ once, note, reason, things }: Moved)
   }));
   if (yield* alreadyApplied(once, [reason, note, pieces])) return;
   const variants = pieces.map(({ variant }) => variant);
-  yield* requireOwnItems(variants);
-  const standing = yield* standingOf(variants);
+  yield* requireOwnItems(variants, "move");
+  const { sql } = yield* Database;
+  const rows =
+    yield* readMainShelves(sql`SELECT l.item,iif(i.stock IS NULL,NULL,l.on_shelf) AS onShelf
+    FROM shop_levels l JOIN shop_items i ON i.id=l.item JOIN shop_variants v ON v.id=l.item
+    WHERE l.location='main' AND ${isOneOf(sql, "l.item", variants)}`);
+  const shelves = new Map(rows.map((row) => [row.item, row.onShelf]));
   for (const { variant, units } of pieces) {
-    const now = standing.get(variant);
-    if (!now)
+    const onShelf = shelves.get(variant);
+    if (onShelf === undefined)
       return yield* staffRefusal("not_found", forStaff.said("stock.noVariant", { id: variant }));
     // What somebody sold elsewhere is gone, whatever the number said. The rest was there to be seen.
     if (reason === "damaged" || reason === "lost")
-      if (now.onShelf !== null && now.onShelf + units < 0)
+      if (onShelf !== null && onShelf + units < 0)
         return yield* staffRefusal("condition", forStaff.said("stock.gone"));
   }
   yield* carryOut(yield* moveStock(pieces, { reason, note, once }));

@@ -223,3 +223,41 @@ it("receives a supplier delivery in parts at the chosen warehouse without counti
   });
   expect(await shop.staff("stock.expected", { item })).toEqual([]);
 });
+
+it("keeps the till and receiving open at main without drawing damaged stock from North", async () => {
+  const { shop, item, inventory, id } = await twoLocations();
+  const fromTill = { once: "till", reason: "sold", things: [{ variant: item, units: 2 }] } as const;
+  await shop.staff("stock.transfer", {
+    id: "van",
+    from: "main",
+    to: "north",
+    lines: [{ item, units: 1 }],
+  });
+  await shop.staff("stock.take_out", fromTill);
+  await shop.staff("stock.receive_transfer", {
+    id: "van",
+    once: "arrived",
+    lines: [{ item, received: 1, damaged: 0, missing: 0 }],
+  });
+  await shop.staff("stock.receive", { once: "parcel", things: [{ variant: item, units: 1 }] });
+  await expect(
+    shop.staff("stock.take_out", {
+      once: "damage",
+      reason: "damaged",
+      things: [{ variant: item, units: 3 }],
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await expect(
+    shop.staff("stock.count", {
+      once: "all",
+      changes: [{ variant: item, product: id, revision: 1, from: 3, to: 0 }],
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await inventory()).toMatchObject({
+    free: 3,
+    levels: [
+      { location: "main", onShelf: 2 },
+      { location: "north", onShelf: 1 },
+    ],
+  });
+});

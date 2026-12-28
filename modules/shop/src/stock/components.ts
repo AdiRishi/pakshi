@@ -61,19 +61,25 @@ export const setComponents = Effect.fn("stock.setComponents")(function* ({
   for (const statement of yield* refreshVariants(sql`id=${variant}`)) yield* statement;
 });
 
-/** A count of a whole kit cannot establish a count for each of its components. */
-export const requireOwnItems = Effect.fnUntraced(function* (variants: readonly string[]) {
+const stockedElsewhere = Effect.fnUntraced(function* (variants: readonly string[]) {
+  const { sql } = yield* Database;
+  const items = isOneOf(sql, "item", variants);
+  const [other] =
+    yield* sql`SELECT 1 FROM shop_levels WHERE ${items} AND location<>'main' AND on_shelf<>0
+    UNION ALL SELECT 1 FROM shop_transfer_lines WHERE ${items} AND remaining>0 LIMIT 1`;
+  return other !== undefined;
+});
+
+/** Counts cover the whole variant. Receipts and till sales only change the main shelf. */
+export const requireOwnItems = Effect.fnUntraced(function* (
+  variants: readonly string[],
+  action: "count" | "move",
+) {
   const { sql } = yield* Database;
   const [shared] =
     yield* sql`SELECT 1 FROM shop_components WHERE ${isOneOf(sql, "variant", variants)}
     AND (variant<>item OR units<>1) LIMIT 1`;
-  const [otherLocation] =
-    yield* sql`SELECT 1 FROM shop_levels WHERE ${isOneOf(sql, "item", variants)}
-    AND location<>'main' AND on_shelf<>0 LIMIT 1`;
-  const [inTransit] =
-    yield* sql`SELECT 1 FROM shop_transfer_lines WHERE ${isOneOf(sql, "item", variants)}
-    AND remaining>0 LIMIT 1`;
-  if (shared || otherLocation || inTransit)
+  if (shared || (action === "count" && (yield* stockedElsewhere(variants))))
     return yield* new Refusal({
       code: "condition",
       message: "Count each stock item at its location.",
