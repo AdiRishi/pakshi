@@ -1,4 +1,4 @@
-import { Button, Facts, FormDialog, Notice, PasswordField, useForm, useFormat } from "@repo/ui";
+import { Facts, FormDialog, Notice, PasswordField, useForm, useFormat } from "@repo/ui";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
@@ -22,34 +22,26 @@ interface Review {
   readonly plan: Plan;
 }
 
-export function Publish({ preview, about }: { readonly preview: Preview; readonly about: string }) {
-  const { name, working } = useSite();
-  const { id } = preview;
+/**
+ * Asks before visitors get a build. What is live is read once, right then. The list that it is for goes on
+ * refreshing, so the dialog belongs to the page and not to a line, which can go while somebody reads.
+ */
+export function usePublish() {
+  const { name } = useSite();
   const text = useWords(words);
   const [review, setReview] = useState<Review | null>(null);
-
-  /** Somebody else may have published since this page was read, so the review reads it again. */
-  async function open() {
-    const [site, plan] = await Promise.all([openSite({ name }), planPreview({ name, id })]);
-    const chosen = site.previews.find((one) => one.id === id);
-    if (!chosen) throw new SaysNo(text.gone);
-    if (site.working !== null) throw new SaysNo(text.busy(name));
-    // Without the plan, nobody could say which secrets are missing.
-    if ("problem" in plan) throw new SaysNo(text.notChecked(plan.problem));
-    setReview({ site, preview: chosen, plan });
-  }
-  return (
-    <>
-      <Button
-        label={text.publish}
-        about={about}
-        variant="solid"
-        isDisabled={working !== null}
-        onAction={open}
-      />
-      {review && <PublishReview {...review} onClose={() => setReview(null)} />}
-    </>
-  );
+  return {
+    async open({ id }: Preview) {
+      const [site, plan] = await Promise.all([openSite({ name }), planPreview({ name, id })]);
+      const chosen = site.previews.find((one) => one.id === id);
+      if (!chosen) throw new SaysNo(text.gone);
+      if (site.working !== null) throw new SaysNo(text.busy(name));
+      // Without the plan, nobody could say which secrets are missing.
+      if ("problem" in plan) throw new SaysNo(text.notChecked(plan.problem));
+      setReview({ site, preview: chosen, plan });
+    },
+    dialog: review && <PublishReview {...review} onClose={() => setReview(null)} />,
+  };
 }
 
 /** What visitors get and lose, and the secrets without which the build can't go online. */

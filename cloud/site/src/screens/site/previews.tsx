@@ -25,7 +25,7 @@ import { Row, Rows } from "../frame/rows";
 import { orSay } from "../use-do";
 import { useSite } from "./frame";
 import { words } from "./preview-words";
-import { type Preview, Publish, shortBuild } from "./publish";
+import { type Preview, shortBuild, usePublish } from "./publish";
 
 export function Previews() {
   const { name, previews, canChange } = useSite();
@@ -46,6 +46,7 @@ export function PreviewList({ title, most }: { readonly title: string; readonly 
   const { name, previews } = useSite();
   const text = useWords(words);
   const [leaving, setLeaving] = useState<readonly Preview[]>([]);
+  const publishing = usePublish();
   const shown = previews.slice(0, most);
   return (
     <>
@@ -76,25 +77,29 @@ export function PreviewList({ title, most }: { readonly title: string; readonly 
               <Review
                 key={preview.id}
                 preview={preview}
+                onPublish={() => publishing.open(preview)}
                 onLeaving={() => setLeaving((before) => [...before, preview])}
               />
             ))}
           </Rows>
         </Section>
       )}
+      {publishing.dialog}
     </>
   );
 }
 
 function Review({
   preview,
+  onPublish,
   onLeaving,
 }: {
   readonly preview: Preview;
+  readonly onPublish: () => Promise<void>;
   /** It has ended, and its link may still work. */
   readonly onLeaving: () => void;
 }) {
-  const { name, refused } = useSite();
+  const { name, refused, working } = useSite();
   const { id, address, createdAt, until, build, newerThanPreview: newer } = preview;
   const text = useWords(words);
   const { momentInside } = useFormat();
@@ -176,7 +181,15 @@ function Review({
               }}
             />
           </div>
-          {!preview.isLive && <Publish preview={preview} about={about} />}
+          {!preview.isLive && (
+            <Button
+              label={text.publish}
+              about={about}
+              variant="solid"
+              isDisabled={working !== null}
+              onAction={onPublish}
+            />
+          )}
         </div>
       </div>
       <Dialog

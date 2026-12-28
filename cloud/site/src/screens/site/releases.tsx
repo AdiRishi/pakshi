@@ -51,7 +51,7 @@ export function Releases() {
       {refused && canChange && (
         <Section title={text.lastAttempt}>
           <Rows>
-            <RefusedRow />
+            <RefusedRow onRollBack={rollBack.open} />
           </Rows>
         </Section>
       )}

@@ -28,21 +28,25 @@ export function Attention() {
   const site = useSite();
   const text = useWords(words);
   const items = useItems();
+  const rollBack = useRollBack();
   const hasRefused = site.refused !== null && site.canChange;
   return (
-    // It stays while it is empty, or nobody hears of a problem that comes.
-    <div aria-live="polite" className="empty:absolute">
-      {(hasRefused || items.length > 0) && (
-        <Section title={text.attention}>
-          <Rows label={text.attention}>
-            {hasRefused && <RefusedRow />}
-            {items.map(({ key, ...item }) => (
-              <Row key={key} {...item} />
-            ))}
-          </Rows>
-        </Section>
-      )}
-    </div>
+    <>
+      {/* It stays while it is empty, or nobody hears of a problem that comes. */}
+      <div aria-live="polite" className="empty:absolute">
+        {(hasRefused || items.length > 0) && (
+          <Section title={text.attention}>
+            <Rows label={text.attention}>
+              {hasRefused && <RefusedRow onRollBack={rollBack.open} />}
+              {items.map(({ key, ...item }) => (
+                <Row key={key} {...item} />
+              ))}
+            </Rows>
+          </Section>
+        )}
+      </div>
+      {rollBack.dialog}
+    </>
   );
 }
 
@@ -250,12 +254,16 @@ function useItems(): readonly Item[] {
 const isRecent = (done: Date) => done.getTime() > Date.now() - 24 * 60 * 60 * 1000;
 
 /** The last build that couldn't go online: why, what visitors get meanwhile, and the ways on. */
-export function RefusedRow() {
+export function RefusedRow({
+  onRollBack,
+}: {
+  /** The page has the dialog, because this line can go while somebody reads it. */
+  readonly onRollBack: ReturnType<typeof useRollBack>["open"];
+}) {
   const { name, live, refused, working } = useSite();
   const text = useWords(words);
   const secrets = useSecrets();
   const keeping = useAction(keepCurrent);
-  const rollBack = useRollBack();
   if (!refused) return null;
   const { build, reason, release } = refused;
   const missing =
@@ -292,7 +300,7 @@ export function RefusedRow() {
                 {
                   label: text.tryAgain,
                   isDisabled: working !== null,
-                  onAction: () => rollBack.open({ number: release, build }),
+                  onAction: () => onRollBack({ number: release, build }),
                 },
               ]
             : []),
@@ -312,7 +320,6 @@ export function RefusedRow() {
           <p className="bg-muted rounded-ui p-3 wrap-anywhere whitespace-pre-wrap">{reason}</p>
         )
       )}
-      {rollBack.dialog}
     </Row>
   );
 }
