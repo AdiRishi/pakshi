@@ -128,10 +128,8 @@ export const countLevel = Effect.fn("stock.countLevel")(function* ({
  * Placement changes free and promised in opposite directions. Dispatch reduces promised alone.
  * Draw physical pieces in the same order as the staff allocation, and receive returns at main.
  */
-export const applyFulfilment = (
-  sql: SqlClient,
-  order: string,
-) => sql<object>`WITH shelves AS MATERIALIZED (
+export const applyFulfilment = (sql: SqlClient, order: string, departing?: string) => {
+  const changes = sql`WITH shelves AS MATERIALIZED (
     SELECT l.item,l.location,l.on_shelf,
       sum(l.on_shelf) OVER (PARTITION BY l.item) - (i.stock+i.promised) AS leaving,
       sum(max(0,l.on_shelf)) OVER (PARTITION BY l.item ORDER BY l.location<>'main',l.location
@@ -141,6 +139,27 @@ export const applyFulfilment = (
   ), changes AS (
     SELECT item,location,CASE WHEN leaving<0 AND location='main' THEN -leaving
       ELSE -min(max(0,on_shelf),max(0,leaving-earlier)) END AS delta FROM shelves
-  )
-  UPDATE shop_levels AS l SET on_shelf=l.on_shelf+c.delta,revision=l.revision+1
-    FROM changes c WHERE c.item=l.item AND c.location=l.location AND c.delta<>0`;
+  )`;
+  return [
+    ...(departing
+      ? [
+          sql<object>`${changes}
+      INSERT INTO shop_parcel_stock(parcel,item,location,units)
+      SELECT ${departing},item,location,-delta FROM changes WHERE delta<0`,
+        ]
+      : []),
+    sql<object>`${changes}
+      UPDATE shop_levels AS l SET on_shelf=l.on_shelf+c.delta,revision=l.revision+1
+      FROM changes c WHERE c.item=l.item AND c.location=l.location AND c.delta<>0`,
+  ];
+};
+
+/** Reverting a pick restores each shelf. Returns from customers instead arrive at main. */
+export const revertPick = (sql: SqlClient, parcel: string) => [
+  sql<object>`UPDATE shop_levels AS l SET on_shelf=l.on_shelf+p.units,revision=l.revision+1
+    FROM shop_parcel_stock p JOIN shop_locations s ON s.id=p.location
+      JOIN shop_items i ON i.id=p.item
+    WHERE p.parcel=${parcel} AND p.item=l.item AND p.location=l.location
+      AND s.active=1 AND i.stock IS NOT NULL`,
+  sql<object>`DELETE FROM shop_parcel_stock WHERE parcel=${parcel}`,
+];

@@ -53,4 +53,10 @@ export const stockTables = [
   ) STRICT`,
   `CREATE INDEX shop_reserved ON shop_reservations(item,until) WHERE released IS NULL`,
   `CREATE INDEX shop_reservation_history ON shop_reservations(item,at)`,
+  `CREATE TABLE shop_parcel_stock (
+    parcel TEXT NOT NULL REFERENCES shop_parcels(id) ON DELETE CASCADE, item TEXT NOT NULL,
+    location TEXT NOT NULL,units INTEGER NOT NULL CHECK(units>0),
+    FOREIGN KEY(item,location) REFERENCES shop_levels(item,location),
+    PRIMARY KEY(parcel,item,location)
+  ) STRICT, WITHOUT ROWID`,
 ];

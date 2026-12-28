@@ -143,7 +143,11 @@ export const linesIn = ({ things }: ParcelRow, lines: readonly LineRow[]) =>
  * a decision and how many are still to be sent, and how far the whole order is. It follows, in the same batch, whatever changes the
  * order, its parcels or its lines.
  */
-export const countParcels = (sql: SqlClient, order: string): readonly Statement<object>[] => [
+export const countParcels = (
+  sql: SqlClient,
+  order: string,
+  departing?: string,
+): readonly Statement<object>[] => [
   sql<object>`UPDATE shop_order_lines SET (sent, stranded) = (SELECT
         coalesce(sum(x.units) FILTER (WHERE p.state NOT IN ('back', 'lost')), 0),
         coalesce(sum(x.units) FILTER (WHERE p.state IN ('back', 'lost') AND p.decided IS NULL), 0)
@@ -153,7 +157,7 @@ export const countParcels = (sql: SqlClient, order: string): readonly Statement<
   sql<object>`UPDATE shop_order_lines SET to_send = iif(kind = 'item' AND EXISTS (
       SELECT 1 FROM shop_orders WHERE id = ${order} AND status = 'placed'),
       quantity - cancelled - sent - stranded, 0) WHERE order_id = ${order}`,
-  applyFulfilment(sql, order),
+  ...applyFulfilment(sql, order, departing),
   sql<object>`UPDATE shop_orders SET fulfilment_state = CASE
       WHEN NOT EXISTS (SELECT 1 FROM shop_order_lines WHERE order_id = ${order}
           AND kind = 'item' AND sent + stranded > 0)

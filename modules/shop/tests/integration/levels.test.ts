@@ -62,10 +62,15 @@ it("allocates held and committed pieces once across warehouses and consumes the 
     { committed: 4, held: 0 },
     { committed: 1, held: 0, available: 2 },
   ]);
-  await shop.staff("orders.send", { id, tracking: null });
+  const { parcel } = await shop.staff("orders.send", { id, tracking: null });
   expect((await inventory()).levels).toMatchObject([
     { committed: 0, onShelf: 0 },
     { committed: 0, onShelf: 2 },
+  ]);
+  await shop.staff("orders.step_back", { id, parcel, from: "sent" });
+  expect((await inventory()).levels).toMatchObject([
+    { onShelf: 4, committed: 4 },
+    { onShelf: 3, committed: 1 },
   ]);
 });
 
