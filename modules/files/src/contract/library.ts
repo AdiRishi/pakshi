@@ -60,7 +60,7 @@ export const narrowing = {
   kind: Schema.Literals(["all", "picture", "recording", "document"]),
   /** `undescribed` is a picture without a description in one of the site's languages. */
   show: Schema.Literals(["all", "unused", "undescribed"]),
-  orderBy: Schema.Literals(["newest", "largest"]),
+  orderBy: Schema.Literals(["newest", "oldest", "largest", "smallest"]),
   /** Only what a field takes. */
   types: Schema.optionalKey(Schema.Array(Schema.String)),
   maxBytes: Schema.optionalKey(Schema.Finite),

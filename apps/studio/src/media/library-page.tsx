@@ -42,6 +42,11 @@ function kindIn({ filters: { kind } }: ListView) {
   return kinds.find((one) => one === chosen) ?? "all";
 }
 
+function orderOf(sort: ListView["sort"]): Asked["orderBy"] {
+  if (sort?.by === "size") return sort.isDescending ? "largest" : "smallest";
+  return !sort || sort.isDescending ? "newest" : "oldest";
+}
+
 /** Every picture and file of the website, which stay until somebody deletes them. */
 export function LibraryPage() {
   const text = useWords(words);
@@ -79,7 +84,7 @@ export function LibraryPage() {
       search: view.search.trim() || null,
       kind: kindIn(view),
       show: list?.show ?? "all",
-      orderBy: view.sort?.by === "size" ? "largest" : "newest",
+      orderBy: orderOf(view.sort),
       limit: pageSize,
       cursor,
     }),

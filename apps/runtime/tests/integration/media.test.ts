@@ -177,6 +177,29 @@ it("replaces a picture on every page, and gives each former one back that staff 
   });
 });
 
+it("puts the smallest and the oldest files first on request, across pages", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: owl } = await upload(olga, "owl.png");
+  await advanceTo(Date.now() + 60_000);
+  const { id: letter } = await uploadPdf(olga, "letter.pdf");
+  await olga.call("media.add", { ids: [owl, letter] });
+  const inOrder = async (orderBy: "newest" | "oldest" | "largest" | "smallest") => {
+    const first = await olga.call("media.list", { ...wanted, orderBy, limit: 1 });
+    const second = await olga.call("media.list", {
+      ...wanted,
+      orderBy,
+      limit: 1,
+      cursor: first.nextCursor,
+    });
+    return [...first.items, ...second.items].map(({ name }) => name);
+  };
+  expect(await inOrder("smallest")).toEqual(["letter.pdf", "owl.png"]);
+  expect(await inOrder("largest")).toEqual(["owl.png", "letter.pdf"]);
+  expect(await inOrder("oldest")).toEqual(["owl.png", "letter.pdf"]);
+  expect(await inOrder("newest")).toEqual(["letter.pdf", "owl.png"]);
+});
+
 it("replaces no picture that something beside the website holds", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");
