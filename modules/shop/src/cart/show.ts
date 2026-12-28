@@ -3,10 +3,9 @@ import { readerFor } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Cart } from "../contract/index.ts";
-import { totalsOf } from "../rules/totals.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { explainCode } from "./explain-code.ts";
-import { buyable, codeOf, type CartLine, type CartNow } from "./read.ts";
+import { priceCart, type CartLine, type CartNow } from "./read.ts";
 
 function lineProblems({ offered, quantity, given, title, options }: CartLine, say: SayToBuyers) {
   if (given === quantity) return [];
@@ -23,9 +22,11 @@ function lineProblems({ offered, quantity, given, title, options }: CartLine, sa
 export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: string) {
   const { currency, lines } = cart;
   const reader = yield* readerFor(language);
-  const things = buyable(cart);
-  const { name, takes, problem } = yield* codeOf(cart, things);
-  const { subtotal, discount } = totalsOf(things, takes);
+  const {
+    code: { name, takes, problem },
+    discount,
+    total,
+  } = yield* priceCart(cart);
   const say = forVisitors.in(reader);
   const problems = lines.flatMap((line) => lineProblems(line, say));
   if (problem && lines.length) problems.push(yield* explainCode(problem, currency, reader));
@@ -45,6 +46,6 @@ export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: st
     })),
     count: lines.reduce((sum, { quantity }) => sum + quantity, 0),
     discount: takes && { code: name, amount: wireMoney(discount, currency) },
-    total: wireMoney(subtotal - discount, currency),
+    total: wireMoney(total, currency),
   } satisfies Cart;
 });

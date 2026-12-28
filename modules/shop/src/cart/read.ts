@@ -6,8 +6,9 @@ import * as Schema from "effect/Schema";
 import { OptionsText } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
 import { marketOfCart } from "../prices/markets.ts";
+import { buyerGroups } from "../prices/now.ts";
 import { problemOf } from "../rules/codes.ts";
-import { priceOfThings } from "../rules/totals.ts";
+import { priceOfThings, totalsOf } from "../rules/totals.ts";
 import { allot } from "../stock/allot.ts";
 import { findCodes } from "./code.ts";
 
@@ -73,13 +74,13 @@ export type CartNow = Effect.Success<ReturnType<typeof readCart>>;
 export type CartLine = CartNow["lines"][number];
 
 /** What can be bought of a cart now: as many of each thing as there are. */
-export const buyable = ({ lines }: Pick<CartNow, "lines">) =>
+const buyable = ({ lines }: Pick<CartNow, "lines">) =>
   lines.flatMap(({ offered, given, note, comesOn, waiting }) =>
     offered && given > 0 ? [{ ...offered, quantity: given, note, comesOn, waiting }] : [],
   );
 
 /** The code of a cart, with what is wrong with it for things of this price. */
-export const codeOf = Effect.fnUntraced(function* (
+const codeOf = Effect.fnUntraced(function* (
   { code: name, currency, market, order }: Pick<CartNow, "code" | "currency" | "market" | "order">,
   things: ReturnType<typeof buyable>,
 ) {
@@ -89,9 +90,17 @@ export const codeOf = Effect.fnUntraced(function* (
     sql`code = ${name} AND market = ${market.id} AND currency = ${currency}`,
     order,
   );
+  const wrongGroup = code?.group && !(yield* buyerGroups).has(code.group);
+  const combined = !code?.combineWithLists && things.some((item) => item.list !== null);
   const problem =
     problemOf(code, priceOfThings(things), yield* Clock.currentTimeMillis) ??
-    (things.some((item) => item.list !== null) ? { is: "ineligible" as const } : null);
+    (wrongGroup || combined ? { is: "ineligible" as const } : null);
   const promotionId = !problem && code ? code.id : null;
   return { name, promotionId, takes: problem ? null : (code?.takes ?? null), problem };
+});
+
+export const priceCart = Effect.fnUntraced(function* (cart: CartNow) {
+  const things = buyable(cart);
+  const code = yield* codeOf(cart, things);
+  return { things, code, ...totalsOf(things, code.takes) };
 });

@@ -171,3 +171,42 @@ it("requires a fresh quote when the weekend ends and keeps the sale price on the
     total: pounds(1895),
   });
 });
+
+it("requires fresh consent when a release changes the currency but keeps the same numbers", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const { id, ids } = await addProduct(shop, { sizes: { S: [1800, 4] } });
+  const variant = ids["S"] ?? "";
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(variant);
+  const url = await buyer.checkout();
+  const gbp = await buyer.get(url);
+  await shop.changeCurrencies(["EUR", "GBP"]);
+  expect(
+    await shop.call(
+      "shop.products.get",
+      { by: { id }, language: null },
+      { visitor: buyer.visitor },
+    ),
+  ).toBeNull();
+  await shop.staff("pricing.set_prices", {
+    market: "default",
+    changes: [{ product: id, variant, price: { from: null, to: euro(1800) } }],
+  });
+  await shop.staff("shop.save_delivery", {
+    id: "post",
+    name: { "en-GB": "Royal Mail" },
+    help: {},
+    goesTo: ["GB"],
+    notTo: [],
+    collects: false,
+    price: { by: "order", price: euro(395) },
+    notFor: [],
+    freeFrom: null,
+  });
+  const refused = await buyer.fill(url, gbp, { delivery: "post" });
+  expect(refused.location).toBeNull();
+  const { bank } = await buyer.pressPay(url, refused, { delivery: "post" });
+  await shop.pay(bank ?? "");
+  expect(await shop.paymentsAtBank()).toMatchObject([{ currency: "EUR", minorUnits: 2195 }]);
+});

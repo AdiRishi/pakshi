@@ -1,25 +1,8 @@
-import { WireMoney } from "@repo/definition/schema";
 import { call, calls } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { Cursor, Time } from "./shared.ts";
-
-const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
-
-const Code = Schema.Struct({
-  /** In capitals. People type it in any way. */
-  code: Schema.NonEmptyString.check(Schema.isMaxLength(50)),
-  takes: Schema.Union([
-    Schema.Struct({ percent: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })) }),
-    Schema.Struct({ amount: WireMoney }),
-  ]),
-  /** What the things have to cost before the code. */
-  least: Schema.NullOr(WireMoney),
-  from: Schema.NullOr(Time),
-  until: Schema.NullOr(Time),
-  /** How many orders can use it. */
-  most: Schema.NullOr(Count),
-});
+import { Code } from "../pricing.ts";
+import { Cursor } from "./shared.ts";
 
 /** Discount codes. */
 export const CodeCalls = calls(

@@ -1,8 +1,10 @@
 import { wireMoney } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
 import {
   afterPosition,
   Database,
   pageSize,
+  Refusal,
   type ReadThing,
   staffRefusal,
   takePage,
@@ -14,7 +16,9 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { findCodes } from "../cart/code.ts";
+import type { pricing } from "../contract/pricing.ts";
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
+import { marketById } from "../prices/markets.ts";
 import { nameOfCode, whyNotNow } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -24,11 +28,12 @@ import { timeOf } from "./thing.ts";
 export const listCodes = Effect.fnUntraced(function* ({
   search,
   cursor,
-}: StaffInput<"shop.codes">) {
+  market = "default",
+}: StaffInput<"shop.codes"> & { readonly market?: string }) {
   const { sql } = yield* Database;
-  const { currency } = yield* shopOfSite;
+  const { currency } = yield* marketById(market);
   const start = nameOfCode(search);
-  const rows = yield* findCodes(sql`market = 'default' AND currency = ${currency}
+  const rows = yield* findCodes(sql`market = ${market} AND currency = ${currency}
       AND ${start ? sql`code >= ${start} AND code <= ${`${start}\u{10FFFF}`}` : sql`1`}
       AND ${afterPosition(sql, cursor, sql`(created_at, code)`, "desc")}
     ORDER BY created_at DESC, code DESC LIMIT ${pageSize + 1}`);
@@ -39,6 +44,11 @@ export const listCodes = Effect.fnUntraced(function* ({
       const { code, takes, least, from, until, most, used } = one;
       return {
         code,
+        market,
+        id: one.id,
+        revision: one.revision,
+        group: one.group,
+        combineWithLists: one.combineWithLists,
         takes: "amount" in takes ? { amount: wireMoney(takes.amount, currency) } : takes,
         least: least > 0 ? wireMoney(least, currency) : null,
         from,
@@ -52,35 +62,68 @@ export const listCodes = Effect.fnUntraced(function* ({
   } satisfies StaffOutput<"shop.codes">;
 });
 
-export const saveCode = Effect.fnUntraced(function* (input: StaffInput<"shop.save_code">) {
+const changedPromotion = new Refusal({
+  code: "condition",
+  message:
+    "Reload the promotion before editing it. To change its code, archive it and create a new promotion.",
+});
+
+export const saveCode = Effect.fnUntraced(function* (
+  input: StaffInput<"shop.save_code"> | InputOf<typeof pricing, "save_promotion">,
+) {
   const { sql } = yield* Database;
-  const { currency } = yield* shopOfSite;
-  const { takes, least, from, until, most, isNew } = input;
+  const { takes, least, from, until, most } = input;
+  const campaign = "id" in input ? input : null;
+  const market = campaign?.market ?? "default";
+  const { currency } = yield* marketById(market);
   const code = nameOfCode(input.code);
+  if (!code || code.length > 50 || (from !== null && until !== null && from >= until))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "Enter a code and end the promotion after it starts.",
+    });
   const row = {
-    currency,
     percent: "percent" in takes ? takes.percent : null,
-    amount: "amount" in takes ? yield* minorOf(takes.amount) : null,
-    least: (yield* maybeMinor(least)) ?? 0,
+    amount: "amount" in takes ? yield* minorOf(takes.amount, currency) : null,
+    least: (yield* maybeMinor(least, currency)) ?? 0,
     starts: from,
     ends: until,
     most,
+    ...(campaign && { group_id: campaign.group, combine_lists: Number(campaign.combineWithLists) }),
   };
+  const isNew = "isNew" in input ? input.isNew : input.revision === 0;
   if (!isNew) {
-    const known = yield* sql`UPDATE shop_codes SET ${sql.update(row)}
-      WHERE market = 'default' AND code = ${code} AND currency = ${currency} AND archived = 0
+    const expected = campaign
+      ? sql`id = ${campaign.id} AND revision = ${campaign.revision}`
+      : sql`1`;
+    const known = yield* sql`UPDATE shop_codes SET ${sql.update(row)}, revision = revision + 1
+      WHERE market = ${market} AND code = ${code} AND currency = ${currency} AND archived = 0 AND ${expected}
       RETURNING code`;
     if (known.length) return null;
-    return yield* staffRefusal("not_found", forStaff.said("code.gone"));
+    return yield* campaign
+      ? changedPromotion
+      : staffRefusal("not_found", forStaff.said("code.gone"));
   }
   const added = yield* sql`INSERT INTO shop_codes ${sql.insert({
-    id: crypto.randomUUID(),
+    id: campaign?.id ?? crypto.randomUUID(),
     code,
+    market,
+    currency,
     ...row,
     created_at: yield* Clock.currentTimeMillis,
   })} ON CONFLICT DO NOTHING RETURNING code`;
   if (!added.length) return yield* staffRefusal("duplicate", forStaff.said("code.taken"));
   return null;
+});
+
+export const archivePromotion = Effect.fnUntraced(function* ({
+  id,
+  revision,
+}: InputOf<typeof pricing, "archive_promotion">) {
+  const { sql } = yield* Database;
+  const archived = yield* sql`UPDATE shop_codes SET archived = 1
+    WHERE id = ${id} AND revision = ${revision} RETURNING id`;
+  if (!archived.length) return yield* changedPromotion;
 });
 
 export const deleteCode = Effect.fnUntraced(function* ({ code }: StaffInput<"shop.delete_code">) {

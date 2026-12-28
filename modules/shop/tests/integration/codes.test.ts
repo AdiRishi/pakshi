@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { addCode, addDeliveries, addProduct, aWhile, browserOf } from "../buyer.ts";
-import { openShop } from "../site.ts";
+import { openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
 
@@ -16,20 +16,25 @@ async function twoWantOneCode() {
     await buyer.add(jumper.ids["S"] ?? "");
     await buyer.useCode("half");
   }
-  const { bank } = await asha.goToPay(post);
-  expect(await ben.cart()).toMatchObject({ problems: ["This code has been used up."] });
+  const { bank, url } = await asha.goToPay(post);
+  expect(await ben.cart()).toMatchObject({ discount: null, total: pounds(1800) });
   const codes = async () => (await shop.staff("shop.codes", { search: "ha", cursor: null })).items;
   expect(await codes()).toMatchObject([{ standing: "used_up", used: 1 }]);
   await shop.advance(aWhile);
   expect(await codes()).toMatchObject([{ standing: "works", used: 0 }]);
-  return { shop, asha, ben, lateBank: bank ?? "", codes };
+  return { shop, asha, ben, lateBank: bank ?? "", url, codes };
 }
 
 it("keeps the price that a buyer saw if their money comes late, also when others used the code", async () => {
-  const { shop, ben, lateBank, codes } = await twoWantOneCode();
+  const { shop, asha, ben, lateBank, url, codes } = await twoWantOneCode();
   expect(await ben.order(await ben.buy(post))).toMatchObject({ total: { $money: [1295, "GBP"] } });
   await shop.pay(lateBank);
   await shop.compareWithBank();
+  const link = (await asha.comeBack(url)).location?.split("/pakshi/order/")[1] ?? "";
+  expect(await shop.call("shop.orders.get", { link }, { visitor: asha.visitor })).toMatchObject({
+    total: pounds(1295),
+    discount: { code: "HALF", amount: pounds(900) },
+  });
   expect(await shop.refunds()).toEqual([]);
   expect(await codes()).toMatchObject([{ used: 2, standing: "used_up" }]);
 });
@@ -81,4 +86,62 @@ it("requires confirmation when staff replace a promotion even at the same price"
   expect(refused.location).toBeNull();
   await addCode(shop, { ...offer, isNew: false, most: 200 });
   expect((await buyer.pressPay(url, refused, post)).bank).toBeTruthy();
+});
+
+it("only combines a code with list prices by agreement and preserves that discount after edits", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const variant = jumper.ids["S"] ?? "";
+  const market = "default";
+  await shop.staff("pricing.save_list", {
+    market,
+    id: "sale",
+    name: "Sale",
+    group: null,
+    from: null,
+    until: null,
+    revision: 0,
+    prices: [{ variant, price: pounds(1500) }],
+  });
+  const deal = {
+    market,
+    id: "launch",
+    revision: 0,
+    code: "WELCOME",
+    group: null,
+    combineWithLists: false,
+    takes: { percent: 10 },
+    least: pounds(2500),
+    from: null,
+    until: null,
+    most: 10,
+  };
+  await shop.staff("pricing.save_promotion", deal);
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(variant, 2);
+  expect((await buyer.useCode("welcome")).discount).toBeNull();
+  const saved = await shop.staff("pricing.promotions", { market, search: "wel", cursor: null });
+  expect(saved.items).toMatchObject([{ ...deal, revision: 1 }]);
+  const combined = { ...deal, revision: 1, combineWithLists: true };
+  await shop.staff("pricing.save_promotion", combined);
+  expect((await buyer.cart()).total).toEqual(pounds(2700));
+  const order = await buyer.buy(post);
+  await shop.staff("pricing.save_promotion", {
+    ...combined,
+    revision: 2,
+    takes: { amount: pounds(500) },
+  });
+  await shop.staff("pricing.archive_promotion", { id: deal.id, revision: 3 });
+  expect(await shop.staff("pricing.quote", { order })).toMatchObject({
+    market,
+    promotion: { id: "launch", code: "WELCOME", discount: pounds(300) },
+    lines: [{ variant, list: "sale", price: pounds(1500), quantity: 2, total: pounds(2700) }],
+    delivery: pounds(395),
+    total: pounds(3095),
+  });
+  expect(await buyer.order(order)).toMatchObject({
+    discount: { code: "WELCOME", amount: pounds(300) },
+    total: pounds(3095),
+  });
 });

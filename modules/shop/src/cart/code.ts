@@ -9,6 +9,9 @@ import type { Code } from "../rules/codes.ts";
 
 const codeFields = {
   id: Schema.String,
+  revision: Schema.Int,
+  group_id: Schema.NullOr(Schema.String),
+  combine_lists: Schema.BooleanFromBit,
   code: Schema.String,
   created_at: Schema.Int,
   least: Schema.Int,
@@ -43,6 +46,9 @@ export const findCodes = Effect.fnUntraced(function* (
   return rows.map(
     ({ code, created_at: createdAt, percent, amount, least, starts, ends, ...row }) => ({
       id: row.id,
+      revision: row.revision,
+      group: row.group_id,
+      combineWithLists: row.combine_lists,
       code,
       createdAt,
       takes: percent === null ? { amount } : { percent },

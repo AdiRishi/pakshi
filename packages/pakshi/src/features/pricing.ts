@@ -28,6 +28,12 @@ export interface Pricing {
   lists(market: string): Promise<Calls["pricing.lists"]["output"]>;
   /** Set regular or scheduled prices for everyone or an account group. Times are UTC milliseconds, until exclusive. */
   readonly saveList: Method<"pricing.save_list">;
+  readonly promotions: Method<"pricing.promotions">;
+  /** A code applies once per cart. Set combineWithLists to allow an extra discount on list prices. */
+  readonly savePromotion: Method<"pricing.save_promotion">;
+  readonly archivePromotion: Method<"pricing.archive_promotion">;
+  /** The accepted quote stays in the order currency after changes to current offers. */
+  quote(order: string): Promise<Calls["pricing.quote"]["output"]>;
   readonly prices: Method<"pricing.prices">;
   /** Write the regular prices as a batch. A stale previous price rejects the whole change. */
   readonly setPrices: Method<"pricing.set_prices">;
@@ -50,6 +56,18 @@ export const pricingClient = ({ ask }: Scope): Pricing => ({
         price: wireMoney(price.minorUnits, price.currency),
       })),
     }),
+  promotions: (options) => ask("pricing.promotions", options),
+  savePromotion: ({ takes, least, ...settings }) =>
+    ask("pricing.save_promotion", {
+      ...settings,
+      least: amount(least),
+      takes:
+        "amount" in takes
+          ? { amount: wireMoney(takes.amount.minorUnits, takes.amount.currency) }
+          : takes,
+    }),
+  archivePromotion: ({ id, revision }) => ask("pricing.archive_promotion", { id, revision }),
+  quote: (order: string) => ask("pricing.quote", { order }),
   prices: (options) => ask("pricing.prices", options),
   setPrices: ({ market, changes }) =>
     ask("pricing.set_prices", {

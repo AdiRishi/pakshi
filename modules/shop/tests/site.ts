@@ -135,12 +135,9 @@ const siteWith = (
 });
 
 /** Every question begins with the mood of the bank, and a real one never answers at once. */
-const slow = (bank: PretendBank): PretendBank => ({
+const slow = (bank: PretendBank, wait: () => Promise<void>): PretendBank => ({
   ...bank,
-  mood: Effect.andThen(
-    Effect.promise(() => scheduler.wait(0)),
-    bank.mood,
-  ),
+  mood: Effect.andThen(Effect.promise(wait), bank.mood),
 });
 
 /** A person has the name in their address here, also somebody who never signed in. */
@@ -321,13 +318,20 @@ export async function openShop({
     Layer.succeed(Bucket, env.FILES),
     pretendEmail((email) => void emails.push(email)),
   );
+  let nextRequest: (() => Promise<void>) | undefined;
+  const waitForBank = async () => {
+    const action = nextRequest;
+    nextRequest = undefined;
+    await scheduler.wait(0);
+    await action?.();
+  };
   const providers = Layer.effect(
     Providers,
     Effect.map(inDatabase, (store) =>
       Providers.of({
         about: aboutWith(find),
         missing: () => Effect.succeed(missingKeys),
-        get: () => Effect.succeed(pretendProvider({ bank: slow(pretendBank(store)) })),
+        get: () => Effect.succeed(pretendProvider({ bank: slow(pretendBank(store), waitForBank) })),
       }),
     ),
   );
@@ -441,6 +445,9 @@ export async function openShop({
     bankAnswers: (answers: boolean) => run(bank.feel({ answers })),
     /** Whether the bank closes a page when Pakshi asks. Some can't, and take money on it for days. */
     bankCloses: (closes: boolean) => run(bank.feel({ closes })),
+    duringNextBankRequest(action: () => Promise<void>) {
+      nextRequest = action;
+    },
     refunds: () => run(bank.refundsMade),
     paymentsAtBank: () => run(bank.paymentsMade),
     /** A buyer goes to their bank. Pakshi hears of it when it asks. */
@@ -490,6 +497,13 @@ export async function openShop({
       await settle();
       const published = row?.["revision"];
       return { id, revision: Predicate.isString(published) ? published : null };
+    },
+    changeCurrencies: async (next: readonly string[]) => {
+      const payments = {
+        currencies: Object.fromEntries(next.map((currency) => [currency, "pretend"])),
+      };
+      await site.release({ ...definition, payments });
+      await settle();
     },
     /** Puts a release online whose products have other fields of the site's own. */
     changeFields: async (fields: Fields) => {

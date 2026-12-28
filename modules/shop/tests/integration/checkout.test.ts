@@ -122,6 +122,37 @@ it.each([
   for (const { text } of shop.emails) expect(text).toContain(says.address);
 });
 
+it("asks again if postage changes while the bank closes the previous payment page", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const buyer = browserOf(shop, "asha");
+  const variant = jumper.ids["S"] ?? "";
+  await buyer.add(variant);
+  await buyer.goToPay(post);
+  await buyer.add(variant);
+  const url = await buyer.checkout();
+  const page = await buyer.get(url);
+  shop.duringNextBankRequest(async () => {
+    await shop.staff("shop.save_delivery", {
+      id: "post",
+      name: { "en-GB": "Royal Mail" },
+      help: {},
+      goesTo: ["GB"],
+      notTo: [],
+      collects: false,
+      price: { by: "order", price: pounds(600) },
+      notFor: [],
+      freeFrom: null,
+    });
+  });
+  const changed = await buyer.fill(url, page, post);
+  expect(changed.location).toBeNull();
+  const { bank } = await buyer.pressPay(url, changed, post);
+  await shop.pay(bank ?? "");
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 4200, currency: "GBP" }]);
+});
+
 it("shows a new price before anybody pays it", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
@@ -317,16 +348,18 @@ it("sends an order for nothing without a payment", async () => {
   await asha.useCode("gift");
   const id = await asha.buy({ delivery: "collect" });
   expect(await asha.order(id)).toMatchObject({ status: "paid", total: pounds(0) });
+  expect(await shop.paymentsAtBank()).toEqual([]);
   expect(shop.events).toMatchObject([{ name: "order.paid" }, { name: "payment.paid" }]);
 
   const ben = browserOf(shop, "guest-2");
   await ben.add(jumper.ids["S"] ?? "");
-  expect(await ben.useCode("gift")).toMatchObject({
-    problems: ["Moor jumper (S) is sold out.", "This code has been used up."],
-    discount: null,
-  });
+  expect(await ben.useCode("gift")).toMatchObject({ discount: null });
+  expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toMatchObject({ stock: 0 });
   await shop.staff("orders.cancel", { id });
-  expect(await ben.useCode("gift")).toMatchObject({ problems: [] });
+  expect(await ben.useCode("gift")).toMatchObject({
+    problems: [],
+    discount: { amount: pounds(1800) },
+  });
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
 });
 
