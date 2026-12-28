@@ -74,7 +74,7 @@ export const migrations: Migrations = [
 
     `CREATE TABLE shop_codes (
       id TEXT PRIMARY KEY, code TEXT NOT NULL, currency TEXT NOT NULL,
-      revision INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0,
+      archived INTEGER NOT NULL DEFAULT 0,
       percent INTEGER CHECK (percent BETWEEN 1 AND 100), amount INTEGER CHECK (amount >= 0),
       least INTEGER NOT NULL, starts INTEGER, ends INTEGER, most INTEGER,
       created_at INTEGER NOT NULL,

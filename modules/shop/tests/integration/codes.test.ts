@@ -68,7 +68,7 @@ it("requires confirmation when staff replace a promotion even at the same price"
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1800, 2] } });
-  const offer = { code: "WELCOME", takes: { percent: 50 } };
+  const offer = { code: "WELCOME", takes: { percent: 50 }, most: 100 };
   await addCode(shop, offer);
   const buyer = browserOf(shop, "asha");
   await buyer.add(jumper.ids["S"] ?? "");
@@ -79,5 +79,6 @@ it("requires confirmation when staff replace a promotion even at the same price"
   await addCode(shop, offer);
   const refused = await buyer.fill(url, page, post);
   expect(refused.location).toBeNull();
+  await addCode(shop, { ...offer, isNew: false, most: 200 });
   expect((await buyer.pressPay(url, refused, post)).bank).toBeTruthy();
 });

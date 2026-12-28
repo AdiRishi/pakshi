@@ -67,7 +67,7 @@ export const saveCode = Effect.fnUntraced(function* (input: StaffInput<"shop.sav
     most,
   };
   if (!isNew) {
-    const known = yield* sql`UPDATE shop_codes SET ${sql.update(row)}, revision = revision + 1
+    const known = yield* sql`UPDATE shop_codes SET ${sql.update(row)}
       WHERE code = ${code} AND currency = ${currency} AND archived = 0
       RETURNING code`;
     if (known.length) return null;
@@ -105,12 +105,13 @@ const readCode = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String 
 
 export const codeThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
   const { sql } = yield* Database;
+  const { currency } = yield* Effect.orDie(shopOfSite);
   const code = nameOfCode(Option.getOrElse(readCode(input), () => ({ code: "" })).code);
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: CodeRow,
     execute: () => sql`SELECT currency, percent, amount, least, starts, ends, most FROM shop_codes
-      WHERE code = ${code} AND archived = 0`,
+      WHERE code = ${code} AND currency = ${currency} AND archived = 0`,
   });
   const [row] = yield* read();
   if (!row) return null;

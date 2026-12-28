@@ -131,7 +131,7 @@ const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answ
       currency,
       issuer_id: quote.issuer,
       code: code.takes ? code.name : null,
-      promotion_id: code.promotion?.id ?? null,
+      promotion_id: code.promotionId,
       pay_by: payBy,
       cash_unit: (payBy === "cash" && delivery.cash?.unit) || 1,
       updated_at: now,
