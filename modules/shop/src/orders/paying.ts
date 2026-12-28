@@ -140,6 +140,25 @@ const followCash = Effect.fnUntraced(function* (
   else yield* sql`UPDATE shop_orders SET paid_at = NULL WHERE id = ${order.id}`;
 });
 
+export const reservation = Effect.fnUntraced(function* ({
+  order: id,
+  payment,
+}: Told<"reservation">) {
+  const order = yield* orderById(id);
+  if (
+    !order?.staff_draft ||
+    order.status !== "draft" ||
+    order.draft_confirmation === null ||
+    order.payment_id !== payment
+  )
+    return null;
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const expected = itemsIn(lines).flatMap(({ quoted_waiting: quantity, quoted_comes_on: day }) =>
+    day && quantity > 0 ? [{ day, quantity }] : [],
+  );
+  return { expected };
+});
+
 export const instalments = Effect.fnUntraced(function* ({
   order: id,
   payment,
@@ -150,8 +169,8 @@ export const instalments = Effect.fnUntraced(function* ({
   const link = payments.find(({ id }) => id === payment);
   if (!link || link.isCancelled || link.isMistaken || link.state === "closed") return null;
   const { total } = costOf((yield* linesOf([id])).get(id) ?? []);
-  const { paid, refunded, due, checking } = funding(order, total, payments);
-  return { total, deposit: order.deposit, paid: paid - refunded, due, checking };
+  const { paid, due, checking } = funding(order, total, payments);
+  return { total, deposit: order.deposit, paid, due, checking };
 });
 
 /** Whether the clock ends an order after the last day to pay it. */

@@ -7,7 +7,15 @@ import { endsUnpaid } from "../settling/order-changed.ts";
 import { manageUrl } from "../starting/addresses.ts";
 import { forVisitors } from "../texts/index.ts";
 import { mostAllowed } from "./checkout.ts";
-import { cameFrom, instalmentsFor, named, toReturn, trouble, writingFor } from "./look.ts";
+import {
+  cameFrom,
+  instalmentsFor,
+  named,
+  reservationFor,
+  toReturn,
+  trouble,
+  writingFor,
+} from "./look.ts";
 import { textOf, type Offer, type Shown } from "./offer.ts";
 import {
   lastPlace,
@@ -90,6 +98,7 @@ export const showOffer = Effect.fnUntraced(function* (
   const besides = offer.beside;
   const charged = offer.deal?.waits ? 0 : offer.due;
   const { money } = yield* writingFor(visit);
+  const reservation = yield* reservationFor(payment);
   const terms = yield* instalmentsFor(payment);
   const deposit = terms && !terms.paid && charged === terms.deposit;
   const balance = payment.goods !== null && payment.bill !== null;
@@ -97,6 +106,15 @@ export const showOffer = Effect.fnUntraced(function* (
     title: balance ? say("orderBalance") : payment.title,
     body: html`${balance && html`<p class="lead">${payment.title}</p>`}
       ${tried.trouble !== undefined && trouble(tried.trouble)}
+      ${reservation?.expected.map(
+        ({ day, quantity }) =>
+          html`<p class="notice">
+            ${say("expectedStock", {
+              quantity: String(quantity),
+              day: { day: Date.parse(day), timeZone: "UTC" },
+            })}
+          </p>`,
+      )}
       ${
         terms &&
         html`<dl class="sums">

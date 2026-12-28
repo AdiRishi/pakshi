@@ -49,7 +49,13 @@ import {
   orderSent,
   orderUnpaid,
 } from "./orders/emails.ts";
-import { describeOnReceipt, endsUnpaid, followMoney, instalments } from "./orders/paying.ts";
+import {
+  describeOnReceipt,
+  endsUnpaid,
+  followMoney,
+  instalments,
+  reservation,
+} from "./orders/paying.ts";
 import { listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { catalogue } from "./parts/catalogue.ts";
@@ -136,6 +142,7 @@ export const shopModule: Module<
     answerTo(orderMoney, "changed", followMoney),
     answerTo(orderMoney, "ends", endsUnpaid),
     answerTo(orderMoney, "instalments", instalments),
+    answerTo(orderMoney, "reservation", reservation),
     answerTo(orderMoney, "receipt", describeOnReceipt),
   ],
   pages: shopPages,

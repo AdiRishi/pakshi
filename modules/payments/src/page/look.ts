@@ -72,3 +72,9 @@ export const instalmentsFor = Effect.fnUntraced(function* ({ goods, id }: Paymen
   const [terms] = yield* tell(orderMoney, "instalments", { order: goods, payment: id });
   return terms ?? null;
 });
+
+export const reservationFor = Effect.fnUntraced(function* ({ goods, id, bill }: Payment) {
+  if (goods === null || bill !== null) return null;
+  const [reservation] = yield* tell(orderMoney, "reservation", { order: goods, payment: id });
+  return reservation ?? null;
+});

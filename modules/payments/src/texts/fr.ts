@@ -8,6 +8,13 @@ export const fr = translation<typeof en>()({
   quarter: "tous les trois mois",
   year: "par an",
   named: "« {name} »",
+  expired: "Ce lien de paiement a expiré",
+  expiredWhy:
+    "Demandez à la boutique de vérifier la disponibilité et de vous envoyer un nouveau lien de paiement.",
+  onHold: "Ce paiement est en attente",
+  onHoldWhy:
+    "Veuillez patienter avant de payer. Vérifiez le statut plus tard ou contactez la boutique.",
+  expectedStock: "Arrivée prévue le {day}. Quantité : {quantity}.",
   viewOrder: "Voir votre commande",
   orderTotal: "Total de la commande",
   orderPaid: "Montant payé",

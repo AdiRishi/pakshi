@@ -10,6 +10,7 @@ import * as Predicate from "effect/Predicate";
 
 import { Books } from "../books/books.ts";
 import { mayBePaid } from "../books/may-be-paid.ts";
+import { orderOnHold } from "../books/order.ts";
 import type { Payer, Payment } from "../books/rows.ts";
 import { uncountedOf } from "../books/uncounted.ts";
 import { Providers } from "../providers.ts";
@@ -30,6 +31,7 @@ import {
   instalmentsFor,
   message,
   readerIn,
+  reservationFor,
   signInFor,
   toReturn,
   writingFor,
@@ -71,6 +73,24 @@ const isTheirBrowser = Effect.fnUntraced(function* (payment: Payment) {
   return isKnown && isSamePerson(payment, { accountId: person?.id ?? null, guest });
 });
 
+const onHold = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
+  const { say } = yield* writingFor(visit);
+  const more = html`<p>
+    <a class="button second" href="/pakshi/pay/${payment.secret}">${say("checkOrder")}</a>
+  </p>`;
+  return yield* message(visit, say("onHold"), say("onHoldWhy"), { more });
+});
+
+/** Check the provider outcome first. An unanswered charge can outlive a reservation. */
+const blockedOffer = Effect.fnUntraced(function* (visit: Visit, payment: Payment, now: number) {
+  if (yield* orderOnHold(payment)) return yield* onHold(visit, payment);
+  if (!isNoLongerKept(payment, now)) return null;
+  if (!(yield* reservationFor(payment))) return yield* leave(visit, yield* cameFrom(payment));
+  const { say } = yield* writingFor(visit);
+  const more = html`<p><a class="button second" href="/" target="_top">${say("goneBack")}</a></p>`;
+  return yield* message(visit, say("expired"), say("expiredWhy"), { more });
+});
+
 /** What the page says instead when nobody can pay this any more. */
 const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const { say, money } = yield* writingFor(visit);
@@ -80,6 +100,7 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     if (payment.goods === null || (yield* isTheirBrowser(payment)))
       return yield* toReturn(visit, payment);
     if (payment.cancelledAt !== null) return yield* message(visit, say("closed"), say("closedWhy"));
+    if (yield* orderOnHold(payment)) return yield* onHold(visit, payment);
     // The page of an order says where its buyer lives, and anybody can have the link for paying it.
     const more = html`${payment.state === "processing" && html`<p><a class="button second" href="${visit.url.pathname}">${say("checkOrder")}</a></p>`}
       <p>
@@ -233,10 +254,11 @@ export const showPayment = Effect.fnUntraced(function* (asked: Visit) {
 });
 
 const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, tried: Tried) {
+  const now = yield* Clock.currentTimeMillis;
+  const blocked = yield* blockedOffer(visit, payment, now);
+  if (blocked) return blocked;
   const buyer = yield* asBuyer(visit, payment);
   if (buyer.page) return buyer.page;
-  const now = yield* Clock.currentTimeMillis;
-  if (isNoLongerKept(payment, now)) return yield* leave(visit, yield* cameFrom(payment));
   const shown = yield* offerFor(buyer.payment, now, buyer.payer);
   if (shown.kind === "offer" && needsOwner(shown.offer))
     return yield* askToSignIn(visit, payment, buyer.payer.accountId !== null);
@@ -264,6 +286,8 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
   if (yield* isUnsettled(payment)) return yield* backTo(visit, payment);
+  const blocked = yield* blockedOffer(visit, payment, yield* Clock.currentTimeMillis);
+  if (blocked) return blocked;
   const buyer = yield* asBuyer(visit, payment);
   if (buyer.page) return buyer.page;
   const { say } = yield* writingFor(visit);
@@ -341,6 +365,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
     case "try_later":
       return yield* lookAgain({ trouble: say("tryLater"), ...again });
     case "gone": {
+      if (yield* orderOnHold(payment)) return yield* onHold(visit, payment);
       const more = html`<p>
         <a class="button" href="${(yield* cameFrom(payment)).href}" target="_top"
           >${say("goneBack")}</a
@@ -422,6 +447,8 @@ export const goToProvider = Effect.fnUntraced(function* (asked: Visit) {
   const { payment, visit } = yield* openPage(asked);
   if (!payment) return yield* nowhere(visit);
   const path = `/pakshi/pay/${payment.secret}`;
+  if (payment.state === "open" && (yield* orderOnHold(payment)))
+    return yield* onHold(visit, payment);
   const { payer } = yield* paidFromHere(payment, visit.language.tag);
   const entrance = payment.state === "open" ? yield* openEntrance(payment, payer) : null;
   return entrance ? yield* showEntrance(visit, path, entrance) : yield* goOn(visit, path);
@@ -475,7 +502,9 @@ export const comeBack = Effect.fnUntraced(function* (asked: Visit) {
       refreshAfter: 15,
       body: html`<p class="lead" role="status">${say("arrivedWhy")}</p>`,
     });
-  if (!outcomes.includes("unknown")) {
+  if (!outcomes.includes("unknown") && !(yield* isUnsettled(latest))) {
+    const blocked = yield* blockedOffer(visit, latest, yield* Clock.currentTimeMillis);
+    if (blocked) return blocked;
     if (latest.goods !== null && latest.bill !== null)
       return (yield* isTheirBrowser(latest))
         ? yield* toReturn(visit, latest)
