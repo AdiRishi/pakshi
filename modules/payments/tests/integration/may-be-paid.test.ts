@@ -60,6 +60,9 @@ it("reminds the buyer of the bill later that day if the bank says that it isn't 
 });
 
 const link = "Time to pay: The club";
+/** The emails with a link that the history tells staff of. */
+const linksIn = ({ story }: { readonly story: readonly { readonly words: string }[] }) =>
+  story.filter(({ words }) => words.includes("a link to pay"));
 
 /** Asha pays each month by link. The bank falls silent when she comes back from its page. */
 async function aprilInSilence({ from, pays }: { from: string; pays: boolean }) {
@@ -85,9 +88,7 @@ it.each([
   expect(subjects(site).slice(1)).toEqual(one.links);
   const shown = await site.staff("money.membership", { id });
   expect(shown).toMatchObject({ next: { what: "find_out" }, payments: [{ link: null }, {}] });
-  expect(shown.story.filter(({ words }) => words.includes("a link to pay"))).toHaveLength(
-    one.links.length,
-  );
+  expect(linksIn(shown)).toHaveLength(one.links.length);
 
   await site.bank.feel({ answers: true });
   await site.advance(day);
@@ -100,13 +101,14 @@ it.each([
 });
 
 it("ends a membership once the bank says that nobody paid, without asking after the last day", async () => {
-  const { site, asha } = await aprilInSilence({ from: "2027-04-09T08:00", pays: false });
+  const { site, asha, id } = await aprilInSilence({ from: "2027-04-09T08:00", pays: false });
   expect(await site.has("asha", "videos")).toBe(false);
   await site.bank.feel({ answers: true });
   await site.advance(day);
   await site.advance(day);
   expect(await asha.plans()).toEqual([]);
   expect(subjects(site).slice(1)).toEqual([link, '"The club" has ended']);
+  expect(linksIn(await site.staff("money.membership", { id }))).toHaveLength(1);
 });
 
 it("names the wrong amount instead of a silent bank, and still asks nobody to pay again", async () => {
