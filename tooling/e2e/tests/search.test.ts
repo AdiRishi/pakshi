@@ -12,10 +12,12 @@ const site = defineSite({
 const local = await startTestSite(site);
 afterAll(() => local.stop());
 
-it("finds what staff have published", async () => {
+it("filters published search results by the selected collection fields", async () => {
   await local.publish("songs", { title: "Evening", about: "A lullaby from Wales" });
-  await local.publish("songs", { title: "Morning", about: "A march for the whole village" });
+  await local.publish("songs", { title: "Morning", about: "A lullaby from Kent" });
   const visitor = await local.visitor();
-  const found = await visitor.run(() => site.search.find("lullaby"));
+  const found = await visitor.run(() =>
+    site.search.find("lullaby", { in: ["songs"], where: { title: "Evening" } }),
+  );
   expect(found).toMatchObject([{ entry: { title: "Evening" }, passage: { field: "about" } }]);
 });

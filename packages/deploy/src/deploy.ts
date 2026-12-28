@@ -5,8 +5,8 @@ import { checkRestoreLaunch } from "./backup/progress.ts";
 import type { AssetWithBytes } from "./build/files.ts";
 import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
 import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
+import { createSearchInstance } from "./cloudflare/search.ts";
 import { createBucket } from "./cloudflare/storage.ts";
-import { createVectors } from "./cloudflare/vectors.ts";
 import { type NewBinding, readVersion, uploadVersion, type Version } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import type { Plan } from "./plan.ts";
@@ -46,9 +46,9 @@ import { activateLive, switchTo } from "./site/versions/switch.ts";
  */
 const createSearch = Effect.fnUntraced(function* ({ build, found, uploadRuntime }: Plan) {
   const { names, runtime } = found;
-  const had = runtime?.live?.bindings?.some(({ name }) => name === "VECTORS") ?? false;
+  const had = runtime?.live?.bindings?.some(({ name }) => name === "AI_SEARCH") ?? false;
   if (!build.definition.search && !(uploadRuntime && had)) return null;
-  yield* createVectors(names.searchIndex, names.mark);
+  yield* createSearchInstance(names.searchIndex, names.mark);
   return names.searchIndex;
 });
 

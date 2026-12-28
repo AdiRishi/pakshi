@@ -1,7 +1,7 @@
 import { placeOf } from "@repo/definition/hosting";
 import {
   checkLiveFormat,
-  createVectors,
+  createSearchInstance,
   namesOf,
   withModules,
   workersAddress,
@@ -52,7 +52,7 @@ export const runtime = () =>
         : buildSite({ again: true, project: staged?.directory });
       if (staged) yield* staged.check;
       const hasSearch = definition.search !== undefined;
-      if (hasSearch) yield* createVectors(names.searchIndex, names.mark);
+      if (hasSearch) yield* createSearchInstance(names.searchIndex, names.mark);
       const settings = {
         account,
         name,

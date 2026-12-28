@@ -1,10 +1,16 @@
-import type { Collection, ReadOne, ValueObject } from "@repo/module/site";
+import type { Checked, Filters, Collection, ReadOne, ValueObject } from "@repo/module/site";
 
+import { encodeFilter } from "../data/encode.ts";
 import type { InCurrency, InLanguage, PricedIn } from "../data/reads.ts";
 import type { SiteDefinition, Language } from "../definition/site-definition.ts";
 import { languageOf, collectionOf, withFullNames, type Scope } from "../scope.ts";
 
 type SearchNames<S extends SiteDefinition> = keyof S["search"] & keyof S["data"] & string;
+type SearchFilter<S extends SiteDefinition, N extends SearchNames<S>> = Filters<
+  S["data"],
+  S["data"][N],
+  "visitor"
+>;
 type OneEntry<Names extends string> = {
   [N in Names]: { readonly [K in N]: string } & { readonly [K in Exclude<Names, N>]?: never };
 }[Names];
@@ -17,25 +23,34 @@ export interface Search<S extends SiteDefinition> {
    * With several languages, as in `{ language: ["fr", "en"] }`, it is one list, and each entry is in
    * the language that answers best.
    */
-  find<const N extends SearchNames<S> = SearchNames<S>>(
+  find<
+    const N extends SearchNames<S> = SearchNames<S>,
+    const W extends SearchFilter<S, N> = SearchFilter<S, N>,
+  >(
     words: string,
     options?: InLanguage<Language<S> | OneOrMore<Language<S>>> &
-      SearchOptions<N> &
-      InCurrency<PricedIn<S["data"]>>,
+      SearchOptions<S, N, W> & {
+        /** Match a whole passage or entry ID, including punctuation and case. */
+        exact?: boolean;
+      } & InCurrency<PricedIn<S["data"]>>,
   ): Promise<readonly FoundIn<S, N>[]>;
   /** What is most like this entry, for "More like this", as in `like({ talks: talk.id })`. */
-  like<const N extends SearchNames<S> = SearchNames<S>>(
+  like<
+    const N extends SearchNames<S> = SearchNames<S>,
+    const W extends SearchFilter<S, N> = SearchFilter<S, N>,
+  >(
     entry: OneEntry<SearchNames<S>>,
-    options?: InLanguage<Language<S>> & SearchOptions<N> & InCurrency<PricedIn<S["data"]>>,
+    options?: InLanguage<Language<S>> & SearchOptions<S, N, W> & InCurrency<PricedIn<S["data"]>>,
   ): Promise<readonly FoundIn<S, N>[]>;
 }
 type OneOrMore<Item> = readonly [Item, ...Item[]];
-interface SearchOptions<N> {
-  /** Only these collections. */
-  in?: OneOrMore<N>;
+type SearchOptions<S extends SiteDefinition, N extends SearchNames<S>, W> = (
+  | { in?: OneOrMore<N>; where?: never }
+  | { in: readonly [N]; where: W & Checked<W, SearchFilter<S, N>> }
+) & {
   /** At most this many, up to 20. The default is 10. */
   limit?: number;
-}
+};
 type LooksInPrivate<S extends SiteDefinition, N extends keyof S["data"]> =
   S["data"][N] extends Collection<Collection["made"], infer F>
     ? S["search"] extends { readonly [K in N & string]: readonly (infer Name extends string)[] }
@@ -72,6 +87,7 @@ type FoundIn<S extends SiteDefinition, N> = N extends keyof S["data"] & string
 type FoundAnywhere = Found<string, string, ValueObject, string | null>;
 
 export interface WrittenSearch {
+  readonly where?: ValueObject;
   readonly in?: readonly string[];
   readonly limit?: number;
   readonly currency?: string;
@@ -79,19 +95,24 @@ export interface WrittenSearch {
 
 export function searchClient(scope: Scope) {
   const { ask } = scope;
-  const where = ({ in: names, limit = 10, currency }: WrittenSearch) => ({
+  const where = ({ in: names, limit = 10, currency, where: filter }: WrittenSearch) => ({
     in: names?.map((name) => collectionOf(scope, name).fullName) ?? null,
     limit,
+    ...(filter && { where: encodeFilter(names?.[0] ?? "search", filter) }),
     ...(currency !== undefined && { currency }),
   });
   return {
     find: async (
       words: string,
-      search: WrittenSearch & { readonly language?: string | readonly string[] } = {},
+      search: WrittenSearch & {
+        readonly exact?: boolean;
+        readonly language?: string | readonly string[];
+      } = {},
     ): Promise<readonly FoundAnywhere[]> => {
       const [first, ...others] = [search.language ?? languageOf(scope) ?? []].flat();
       return ask("search.find", {
         words,
+        ...(search.exact && { exact: true }),
         ...where(search),
         languages: first === undefined ? null : [first, ...others],
       });

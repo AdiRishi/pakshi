@@ -1,71 +1,52 @@
 import { published } from "@repo/data/contract";
-import { ask, Call } from "@repo/module/runtime";
+import { ask } from "@repo/module/runtime";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 
 import type { Found } from "../contract/index.ts";
 import type { Passage } from "../indexing/passages.ts";
+import { currentPassages } from "../indexing/update.ts";
 import type { Asked } from "./among.ts";
 
-/** An entry can have been withdrawn a moment ago, and then another one takes its place. */
-export const inReserve = 5;
-
-const withoutSpaces = (text: string) => text.replaceAll(/\s+/gu, "");
-const nameOf = (...names: readonly string[]) => names.join("/");
-
-/**
- * Shows each entry as it is now, with its best passage that it still says, in the language of that
- * passage. The index can be behind, and it never decides what a visitor may read.
- */
+/** Re-read in the caller's scope after retrieval, including rights to private fields and current cue times. */
 export const show = Effect.fnUntraced(function* (
   ranked: readonly Passage[],
   { limit, currency }: Pick<Asked, "limit" | "currency">,
 ) {
-  const { search = {}, collections } = (yield* Call).release.definition;
-  const candidates = [
-    ...Map.groupBy(ranked, ({ collection, entry }) => nameOf(collection, entry)).values(),
-  ].slice(0, limit + inReserve);
-
-  const found = yield* Effect.forEach(
-    Map.groupBy(candidates.flat(), ({ collection, language }) => nameOf(collection, language)),
-    Effect.fnUntraced(function* ([, [first, ...others]]) {
-      if (!first) return [];
+  const results: Found[] = [];
+  const seen = new Set<string>();
+  for (const batch of Arr.chunksOf(ranked, limit + 5)) {
+    const valid = new Map<string, Found>();
+    for (const passages of Map.groupBy(batch, (p) =>
+      JSON.stringify([p.collection, p.language]),
+    ).values()) {
+      const [first] = passages;
+      if (!first) continue;
       const { collection, language } = first;
-      const ids = [...new Set([first, ...others].map(({ entry }) => entry))];
-      const fields = search[collection] ?? [];
-      const [entries, now] = yield* Effect.all(
-        [
-          ask(published, "read", { collection, ids, language, currency }),
-          ask(published, "texts", { collection, ids, fields, languages: [language] }),
-        ],
-        { concurrency: 2 },
-      );
-      return now.flatMap(({ id, fields: said }) => {
-        const entry = entries[id];
-        const words = new Map(
-          said.map(({ field, lines }) => [
-            field,
-            withoutSpaces(lines.map(({ text }) => text).join("")),
-          ]),
-        );
-        return entry ? [[nameOf(collection, id, language), { entry, words }] as const] : [];
-      });
-    }),
-    { concurrency: "unbounded" },
-  );
-  const now = new Map(found.flat());
-
-  return candidates
-    .flatMap((passages): readonly Found[] => {
-      for (const { collection, entry: id, language, field, at, text } of passages) {
-        const { entry, words } = now.get(nameOf(collection, id, language)) ?? {};
-        if (!entry || !words?.get(field)?.includes(withoutSpaces(text))) continue;
-        const definition = collections[collection]?.fields[field];
-        const isPrivate = definition && "private" in definition && definition.private === true;
-        return [
-          { collection, language, entry, passage: { text: isPrivate ? null : text, field, at } },
-        ];
+      const ids = [...new Set(passages.map((p) => p.entry))];
+      const now = yield* currentPassages(collection, ids, language);
+      const entries = yield* ask(published, "read", { collection, ids, language, currency });
+      for (const { id } of passages) {
+        const match = now.get(id);
+        if (!match) continue;
+        const entry = entries[match.entry];
+        if (entry)
+          valid.set(id, {
+            collection,
+            language,
+            entry,
+            passage: { field: match.field, at: match.at, text: match.private ? null : match.text },
+          });
       }
-      return [];
-    })
-    .slice(0, limit);
+    }
+    for (const { id, collection, entry } of batch) {
+      const found = valid.get(id);
+      const key = JSON.stringify([collection, entry]);
+      if (!found || seen.has(key)) continue;
+      seen.add(key);
+      results.push(found);
+      if (results.length === limit) return results;
+    }
+  }
+  return results;
 });

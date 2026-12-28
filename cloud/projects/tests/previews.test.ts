@@ -103,7 +103,13 @@ it("gives the preview no live secrets or delivery services and never switches pr
         value: "live",
       }),
     );
-  foundBy(await walks.deploy(buildOf("live", { secrets: ["SITE_KEY"] })));
+  foundBy(
+    await walks.deploy(buildOf("live", { secrets: ["SITE_KEY"], search: { articles: ["title"] } })),
+  );
+  expect(walks.boundTo("AI_SEARCH")).toMatchObject({
+    type: "ai_search",
+    instance_name: "try-walks-id-search-1",
+  });
   expect(walks.boundTo("VISITS")).toMatchObject({
     type: "service",
     service: "traffic",
@@ -111,7 +117,9 @@ it("gives the preview no live secrets or delivery services and never switches pr
   });
   const production = account.scripts.get(scriptOf.site("sites", project.name));
   assert.isDefined(production);
-  expect(production.bindings.some(({ name }) => name === "VISITS")).toBe(false);
+  expect(production.bindings.some(({ name }) => name === "VISITS" || name === "AI_SEARCH")).toBe(
+    false,
+  );
   const { build } = await walks.upload(
     buildOf("review", {
       secrets: ["SITE_KEY"],
@@ -135,6 +143,8 @@ it("gives the preview no live secrets or delivery services and never switches pr
   });
   const runtime = account.scripts.get(scriptOf.runtime(name));
   assert.isDefined(runtime);
+  expect([...account.indexes.keys()]).toEqual(["try-walks-id-search-1"]);
+  expect(site?.bindings.some(({ name }) => name === "AI_SEARCH")).toBe(false);
   const resources = Object.fromEntries(runtime.bindings.map((binding) => [binding.name, binding]));
   expect(resources).toMatchObject({
     SIMULATED: { type: "plain_text", text: "preview" },
@@ -144,7 +154,7 @@ it("gives the preview no live secrets or delivery services and never switches pr
   });
   for (const forbidden of [
     "AI",
-    "VECTORS",
+    "AI_SEARCH",
     "BROWSER",
     "VISITS",
     "VISITS_SITE",

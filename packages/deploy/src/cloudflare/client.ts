@@ -62,7 +62,7 @@ export type Permission =
   | "Workers KV Storage: Edit"
   | "Workers Observability: Read"
   | "Workers Routes: Edit"
-  | "Vectorize: Edit"
+  | "AI Search: Edit"
   | "Workers R2 Storage: Edit"
   | "Workers Scripts: Edit"
   | "Zone: Read";
@@ -88,7 +88,7 @@ const Problem = Schema.Struct({ code: Schema.Int, message: Schema.String });
 const Envelope = Schema.fromJsonString(
   Schema.Struct({
     success: Schema.Boolean,
-    errors: Schema.NullishOr(Schema.Array(Problem)),
+    errors: Schema.optionalKey(Schema.NullOr(Schema.Array(Problem))),
     result: Schema.optionalKey(Schema.Unknown),
     result_info: Schema.optional(
       Schema.NullOr(Schema.Struct({ cursor: Schema.optional(Schema.NullOr(Schema.String)) })),

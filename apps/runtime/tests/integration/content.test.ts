@@ -12,6 +12,7 @@ import {
   openAsOwner,
   openSite,
   siteOf,
+  settle,
   type Studio,
   setPrices,
 } from "../support/studio.ts";
@@ -92,6 +93,60 @@ it("never overwrites what a colleague saved in the meantime", async () => {
     title: "A storm is coming",
     intro: "Stay inside.",
   });
+});
+
+it("rebuilds search from each live translation without historical versions or pending edits", async () => {
+  await openSite({ ...newspaper, search: { articles: ["title"] } });
+  const owner = await openAsOwner();
+  const writer = await openAsColleague(owner, "Wes", "writer");
+  const article = { collection: "articles", id: "weather" };
+  const save = (who: Studio, language: string, title: string, revision: string | null) =>
+    who.call("content.save_draft", {
+      ...article,
+      language,
+      values: { title },
+      seo: null,
+      revision,
+    });
+  const first = await save(owner, "en", "Thunderstorm", null);
+  const both = await save(owner, "fr", "Orage", first.revision);
+  const live = await owner.call("content.publish", {
+    ...article,
+    languages: ["en", "fr"],
+    revision: both.revision,
+  });
+  const next = await save(owner, "en", "Sunshine", live.revision);
+  const current = await owner.call("content.publish", {
+    ...article,
+    languages: ["en"],
+    revision: next.revision,
+  });
+  const draft = await save(writer, "fr", "Soleil", current.revision);
+  await writer.call("content.ask_review", {
+    ...article,
+    languages: ["fr"],
+    revision: draft.revision,
+  });
+  await expect(writer.call("search.rebuild", {})).rejects.toMatchObject({ code: "not_allowed" });
+  await owner.call("search.rebuild", {});
+  await settle();
+  const find = async (words: string) =>
+    (
+      await askAsSite(
+        "search.find",
+        { words, languages: ["fr", "en"], in: ["articles"], limit: 5 },
+        null,
+        { guest: "reader" },
+      )
+    ).json();
+  expect(await find("Sunshine")).toMatchObject({
+    ok: [{ language: "en", entry: { title: "Sunshine" } }],
+  });
+  expect(await find("Orage")).toMatchObject({
+    ok: [{ language: "fr", entry: { title: "Orage" } }],
+  });
+  expect(await find("Thunderstorm")).toEqual({ ok: [] });
+  expect(await find("Soleil")).toEqual({ ok: [] });
 });
 
 it("lets a writer ask for a review, and tells them why it came back", async () => {

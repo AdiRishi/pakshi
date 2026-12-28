@@ -82,7 +82,12 @@ export const published = contract("published", {
     }),
     ids: operation({
       says: "The IDs of all entries of a collection that are published in some language.",
-      input: { collection },
+      input: {
+        collection,
+        matching: Schema.optionalKey(
+          Schema.Struct({ language: Schema.String, where: Schema.JsonObject }),
+        ),
+      },
       output: ids,
       ...reads,
     }),

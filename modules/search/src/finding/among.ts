@@ -1,6 +1,9 @@
 import type { SiteDefinition } from "@repo/definition";
+import type { InputOf } from "@repo/module/contract";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+
+import type { search } from "../contract/index.ts";
 
 /** Which passages a question is about. */
 export interface Among {
@@ -10,12 +13,7 @@ export interface Among {
   readonly besides: readonly string[];
 }
 
-export interface Asked {
-  readonly in: readonly string[] | null;
-  readonly limit: number;
-  readonly currency?: string | undefined;
-  readonly languages: Among["languages"] | null;
-}
+export type Asked = Omit<InputOf<typeof search, "find">, "words" | "exact">;
 
 const mostResults = 20;
 const invalid = (message: string, fix: string) => new Refusal({ code: "invalid", message, fix });
@@ -27,6 +25,8 @@ const problemWith = ({ search, languages }: SiteDefinition, asked: Asked) => {
       'Name what visitors can search in defineSite, as in search: { articles: ["title", "body"] }.',
     );
   const { in: collections, limit } = asked;
+  if (asked.where && collections?.length !== 1)
+    return invalid("Filters need one collection.", "Set in to one collection.");
   const unknown = collections?.find((name) => !Object.hasOwn(search, name));
   if (unknown !== undefined)
     return invalid(

@@ -39,6 +39,12 @@ export const find = query({
 
 Use a loader for the first search. For results that change while typing, import `useQuery` from `pakshi/react` and call `useQuery(find, { words })` in a component. Wait until the reader pauses before changing the input. Show `pending` while the previous `data` remains visible, handle `error` and allow an empty list.
 
-Search looks in published content and singles with a path. Choose fields with words. A match in a private field can reveal that an entry is relevant, but `passage.text` is null. Omit sensitive fields from search altogether.
+Search looks in published content and singles with a path. Choose fields with words. Only readers with access can match a private field. They get the field name and seek point, with `null` for `passage.text`. Pakshi keeps private passages in SQLite.
 
-For related articles use `site.search.like({ stories: id }, { limit: 3 })`. Results come best first. The default limit is 10 and the maximum is 20. For exact filters or a list sorted by date use [ordinary reads](./records.mdx). Local search can fall back to words alone. Check the development terminal. After publication, allow time for indexing. Try a phrase from the article before testing a paraphrase.
+Use `site.search.find("WH-1000XM5", { exact: true })` for a complete code in its own text field or an entry ID. Case and punctuation matter. To filter by another field, name one collection, as in `site.search.find("harbour", { in: ["stories"], where: { title: "Port closures" } })`. This uses the same filters as [ordinary reads](./records.mdx).
+
+For related articles use `site.search.like({ stories: id }, { limit: 3 })`. Results come best first. The default limit is 10 and the maximum is 20. Calling `like` on every page view can incur [AI Search query charges](https://developers.cloudflare.com/ai-search/platform/limits-pricing/) on a live site.
+
+Word matches change when staff publish. Development and isolated previews use local search. On a live site, Cloudflare AI Search also ranks public passages by meaning. New text can take minutes to appear in those results. Pakshi checks every match against the current publication and the reader's access.
+
+Pakshi checks for missing items every night. Staff with permission to edit settings can request a rebuild with `search.rebuild` through the staff API. The operation queues the work. Visitors can still search while it runs.

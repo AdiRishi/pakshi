@@ -1,11 +1,8 @@
 import type { FieldDefinition } from "@repo/definition";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
-import { wordsOnly } from "../../src/runtime.ts";
-import { meaningInMemory } from "../meaning.ts";
+import { instanceInMemory } from "../instance.ts";
 import { openSite, siteOf, text } from "../site.ts";
-
-afterEach(() => vi.useRealTimers());
 
 const archive = siteOf(
   {
@@ -30,20 +27,24 @@ const long = (sentence: string) => `${sentence} ${"This goes on for a while. ".r
 const titles = (found: Awaited<ReturnType<Awaited<ReturnType<typeof openSite>>["find"]>>) =>
   found.map(({ entry }) => entry.title);
 
-it("finds a talk at the second that answers a question, without showing private words", async () => {
-  const site = await openSite(archive, meaningInMemory());
-  await site.publish("talks", {
+it("revokes private transcript matches immediately and keeps the words out of AI Search", async () => {
+  const instance = instanceInMemory();
+  const site = await openSite(
+    { ...archive, accounts: { join: "anyone", signInWith: ["email"], fields: {} } },
+    instance,
+  );
+  const id = await site.publish("talks", {
     title: "An evening in May",
     transcript: subtitles(
       long("Good evening, everyone."),
       long("When you forgive, you are light."),
     ),
   });
-  await site.publish("essays", { title: "On rage", body: "It burns whoever holds it." });
   await site.settle();
-
-  const [first, ...others] = await site.find("How do I release the past?");
-  expect(others).toEqual([]);
+  expect(instance.texts()).toEqual(["An evening in May"]);
+  const reader = { session: "ravi" };
+  await site.give("ravi", id);
+  const [first] = await site.find("forgive", reader);
   expect(first).toMatchObject({
     collection: "talks",
     entry: { title: "An evening in May" },
@@ -51,23 +52,57 @@ it("finds a talk at the second that answers a question, without showing private 
   });
   expect(first?.entry).not.toHaveProperty("transcript");
   expect(await site.find("forgive", { visitor: true })).toEqual([]);
-  expect(await site.find("Which laptop should I buy?")).toEqual([]);
+  await site.revoke("ravi", id);
+  expect(await site.find("forgive", reader)).toEqual([]);
+});
+
+it("uses a retimed cue even when AI Search still returns the old second", async () => {
+  const instance = instanceInMemory((_, text) => (text.includes("forgive") ? 0.9 : 0));
+  const site = await openSite(
+    siteOf(
+      { talks: { transcript: { kind: "transcript" } } },
+      { search: { talks: ["transcript"] } },
+    ),
+    instance,
+  );
+  const id = await site.publish("talks", {
+    transcript: subtitles(long("Greetings."), long("Please forgive.")),
+  });
+  await site.settle();
+  expect((await site.find("mercy"))[0]?.passage.at).toBe(70.5);
+  instance.delay();
+  await site.publish("talks", { transcript: subtitles(long("Please forgive.")) }, { id });
+  await site.settle();
+  expect(await site.find("mercy")).toEqual([]);
+  expect((await site.find("forgive"))[0]?.passage.at).toBe(10.5);
+  instance.catchUp();
+  expect((await site.find("mercy"))[0]?.passage.at).toBe(10.5);
 });
 
 it("finds what is published now, and nothing else", async () => {
-  const site = await openSite(archive, meaningInMemory());
+  const instance = instanceInMemory((query, text) => {
+    if (query === "tired" && text === "Put the phone away.") return 0.94;
+    if (query === "water" && text === "Rain") return 0.92;
+    if (query === "furious" && text.startsWith("Rage")) return 0.87;
+    return 0;
+  });
+  const site = await openSite(archive, instance);
   const rain = await site.publish("essays", { title: "Rain", body: "It fell all night." });
   const bed = await site.publish("essays", { title: "Early to bed", body: "Put the phone away." });
   await site.settle();
   expect(titles(await site.find("tired"))).toEqual(["Early to bed"]);
 
+  instance.delay();
   await site.unpublish("essays", rain);
   await site.publish("essays", { body: "Rage keeps you awake." }, { id: bed });
-  // The index still knows the old text here, and the withdrawn entry must not show.
+  expect(await site.find("tired")).toEqual([]);
+  expect(titles(await site.find("rage"))).toEqual(["Early to bed"]);
   expect(await site.find("water")).toEqual([]);
   await site.draft("essays", { title: "Late nights", body: "Caffeine delays sleep." }, { id: bed });
   await site.settle();
 
+  expect(await site.find("furious")).toEqual([]);
+  instance.catchUp();
   expect(await site.find("furious", { visitor: true })).toMatchObject([
     {
       entry: { title: "Early to bed", body: "Rage keeps you awake." },
@@ -79,10 +114,23 @@ it("finds what is published now, and nothing else", async () => {
   await site.delete("essays", bed);
   await site.settle();
   expect(await site.find("furious")).toEqual([]);
+  expect(instance.texts()).toEqual([]);
 });
 
 it("doesn't let one long talk hide the other entries", async () => {
-  const site = await openSite(archive, meaningInMemory());
+  const instance = instanceInMemory((_, text) =>
+    text.startsWith("Forgive") ? 0.9 : text.startsWith("Let go") ? 0.8 : 0,
+  );
+  const site = await openSite(
+    siteOf(
+      {
+        talks: { title: text, transcript: { kind: "transcript" } },
+        essays: { title: text, body: text },
+      },
+      { search: { talks: ["title", "transcript"], essays: ["title", "body"] } },
+    ),
+    instance,
+  );
   await site.publish("talks", {
     title: "Three hours",
     transcript: subtitles(...Array.from({ length: 110 }, (_, index) => long(`Forgive ${index}.`))),
@@ -105,7 +153,6 @@ it("looks in the language of the visitor, also for words without spaces or accen
       { pages: { body } },
       { languages: ["fr", "hi", "ja", "th", "ar", "tr"], search: { pages: ["body"] } },
     ),
-    wordsOnly,
   );
   const id = await site.publish(
     "pages",
@@ -138,7 +185,9 @@ it("looks in several languages at once, and shows each entry in the one that ans
   const body = { ...text, translated: true } as const;
   const site = await openSite(
     siteOf({ pages: { body } }, { languages: ["en", "fr"], search: { pages: ["body"] } }),
-    meaningInMemory(),
+    instanceInMemory((_, text) =>
+      text === "Rain." ? 0.98 : text.startsWith("Pluie") ? 0.8 : text === "De l’eau." ? 0.9 : 0,
+    ),
   );
   const both = await site.publish("pages", { body: "Rain." });
   await site.publish("pages", { body: "Pluie et rage." }, { id: both, language: "fr" });
@@ -151,7 +200,7 @@ it("looks in several languages at once, and shows each entry in the one that ans
     );
   const others = { "De l’eau.": "fr", "Water, sleep and rage.": "en" };
   const found = await ask();
-  expect(found.at(-1)).toEqual(["Water, sleep and rage.", "en"]);
+  expect(found).toHaveLength(3);
   expect(Object.fromEntries(found)).toEqual({ "Rain.": "en", ...others });
 
   await site.unpublish("pages", both);
@@ -161,10 +210,7 @@ it("looks in several languages at once, and shows each entry in the one that ans
 it("finds an entry by the words in the site's own blocks inside a text", async () => {
   const lines: FieldDefinition = { kind: "list", fields: { fact: text } };
   const body: FieldDefinition = { kind: "richText", blocks: { facts: { title: text, lines } } };
-  const site = await openSite(
-    siteOf({ stories: { body } }, { search: { stories: ["body"] } }),
-    wordsOnly,
-  );
+  const site = await openSite(siteOf({ stories: { body } }, { search: { stories: ["body"] } }));
   const values = { title: "Who paid", lines: [{ id: "a", fact: "The harbour board" }] };
   const document = {
     type: "doc",
@@ -185,7 +231,7 @@ it("shows only words that visitors can read now", async () => {
       { books: { title: text, chapters: { kind: "list", fields: { heading: text, notes } } } },
       { search: { books: ["title", "chapters"] } },
     );
-  const site = await openSite(bookOf(text), meaningInMemory());
+  const site = await openSite(bookOf(text), instanceInMemory());
   await site.publish("books", {
     title: "A garden",
     chapters: [{ heading: "Marigolds", notes: "Code is 4711" }],
@@ -200,34 +246,53 @@ it("shows only words that visitors can read now", async () => {
   expect(await site.find("4711")).toEqual([]);
 });
 
-it("follows an edit while Workers AI fails, and learns what it means later", async () => {
-  const meaning = meaningInMemory();
-  const site = await openSite(archive, meaning);
+it("keeps local edits searchable during an AI Search outage and retries at night", async () => {
+  const instance = instanceInMemory((query, text) =>
+    query === "rage" && text === "Furious" ? 0.9 : 0,
+  );
+  const site = await openSite(archive, instance, { outage: true });
   const id = await site.publish("essays", { title: "Rain", body: "Call Asha on 5551234." });
   await site.settle();
 
-  meaning.fail();
+  instance.fail();
   await site.publish("essays", { title: "Furious", body: "Write to us instead." }, { id });
   expect(await site.find("5551234")).toEqual([]);
   await site.settle();
   expect((await site.find("write"))[0]?.passage.text).toBe("Write to us instead.");
 
   // By now the queue has given the job up.
-  meaning.recover();
+  instance.recover();
   expect(await site.find("rage")).toEqual([]);
-  await site.checkHourly();
+  await site.nightly();
   await site.settle();
   expect(titles(await site.find("rage"))).toEqual(["Furious"]);
   expect(await site.find("water")).toEqual([]);
 
-  meaning.loseEverything();
-  await site.checkHourly();
+  expect(instance.texts()).not.toContain("Call Asha on 5551234.");
+});
+
+it("repairs partial index loss and rebuilds from current publication", async () => {
+  const instance = instanceInMemory((query, text) =>
+    query === "water" && text === "Rain" ? 0.9 : 0,
+  );
+  const site = await openSite(archive, instance, { twice: true });
+  const id = await site.publish("essays", { title: "First", body: "Rain" });
   await site.settle();
-  expect(titles(await site.find("rage"))).toEqual(["Furious"]);
+  instance.lose("Rain");
+  expect(await site.find("water")).toEqual([]);
+  await site.nightly();
+  await site.settle();
+  expect(titles(await site.find("water"))).toEqual(["First"]);
+  await site.draft("essays", { body: "Draft" }, { id });
+  instance.lose("Rain");
+  await site.rebuild();
+  await site.settle();
+  expect(instance.texts().sort()).toEqual(["First", "Rain"]);
+  expect(titles(await site.find("water"))).toEqual(["First"]);
 });
 
 it("is right again after a release that searched less, or nothing", async () => {
-  const site = await openSite(archive, wordsOnly);
+  const site = await openSite(archive);
   await site.publish("talks", { title: "Marigolds", transcript: subtitles("Good evening.") });
   const changed = await site.publish("essays", { title: "Secret nettles", body: "None." });
   await site.settle();
@@ -254,26 +319,21 @@ it("is right again after a release that searched less, or nothing", async () => 
   expect(titles(await site.find("tulips"))).toEqual(["New tulips"]);
 });
 
-it("has nothing to do for a site that never had a search", async () => {
-  const { search: _, ...withoutSearch } = archive;
-  const site = await openSite(withoutSearch, wordsOnly);
-  await expect(site.checkHourly()).resolves.toBeUndefined();
-});
-
 it("empties the index once no release that searched can come back", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
-  const site = await openSite(archive, wordsOnly);
+  const clock = { now: Date.parse("2027-01-01T00:00:00Z") };
+  const instance = instanceInMemory();
+  const site = await openSite(archive, instance, { clock });
   await site.publish("essays", { title: "Secret nettles", body: "None." });
   await site.settle();
   const { search: _, ...withoutSearch } = archive;
-  vi.setSystemTime(new Date("2027-01-02T00:00:00Z"));
+  clock.now = Date.parse("2027-01-02T00:00:00Z");
   await site.release(withoutSearch);
   const nightly = async (time: string) => {
-    vi.setSystemTime(new Date(time));
+    clock.now = Date.parse(time);
     await site.tidy();
-    await site.checkHourly();
+    await site.nightly();
     await site.settle();
-    return site.passages();
+    return instance.texts();
   };
   expect(await nightly("2027-01-30T04:00:00Z")).not.toEqual([]);
   expect(await nightly("2027-02-02T04:00:00Z")).toEqual([]);
@@ -285,7 +345,7 @@ it("indexes what was there before a release adds it to the search", async () => 
     fields: { heading: text, notes: { ...text, private: true } },
   } as const;
   const collections = { books: { title: text, chapters }, essays: { title: text } };
-  const site = await openSite(siteOf(collections, { search: { essays: ["title"] } }), wordsOnly);
+  const site = await openSite(siteOf(collections, { search: { essays: ["title"] } }));
   await site.publish("books", {
     title: "A garden",
     chapters: [{ heading: "Marigolds", notes: "Secret nettles" }],
@@ -302,14 +362,207 @@ it("indexes what was there before a release adds it to the search", async () => 
   expect(await site.find("nettles")).toEqual([]);
 });
 
-it.each([
-  ["by meaning", meaningInMemory()],
-  ["by words", wordsOnly],
-])("finds what is most like an entry, %s", async (_, meaning) => {
-  const site = await openSite(archive, meaning);
-  const id = await site.publish("essays", { title: "Rain", body: "Heavy rain fills the tank." });
-  await site.publish("essays", { title: "A tank", body: "It keeps the water from heavy rain." });
-  await site.publish("essays", { title: "Bed", body: "Put your phone away at nine." });
+it("keeps a lexical related article when AI Search only has weak candidates", async () => {
+  const site = await openSite(
+    archive,
+    instanceInMemory(() => 0.05),
+  );
+  const id = await site.publish("essays", { title: "Marigold cultivation", body: "Grow in pots." });
+  await site.publish("essays", { title: "Marigold planting", body: "Seeds in April." });
+  await site.publish("essays", { title: "Rain", body: "Clouds." });
   await site.settle();
-  expect(titles(await site.like("essays", id))).toEqual(["A tank"]);
+  expect(titles(await site.like("essays", id))).toEqual(["Marigold planting"]);
+});
+
+it("finds a replacement code immediately, without treating similar codes as equal", async () => {
+  const site = await openSite(archive);
+  const id = await site.publish("essays", { title: "WH-1000XM5", body: "Headphones" });
+  await site.publish("essays", { title: "WH 1000XM5", body: "Spare case" });
+  await site.settle();
+  await site.publish("essays", { title: "WH-2200XM7" }, { id });
+  expect(titles(await site.find("WH-2200XM7", { exact: true }))).toEqual(["WH-2200XM7"]);
+  expect(titles(await site.find(id, { exact: true }))).toEqual(["WH-2200XM7"]);
+  expect(await site.find("WH-1000XM5", { exact: true })).toEqual([]);
+});
+
+it("applies current field filters before limiting search results", async () => {
+  const site = await openSite(archive);
+  await site.publish("essays", { title: "Marigold", body: "Pots" });
+  const id = await site.publish("essays", { title: "Growing a marigold", body: "Garden" });
+  await site.settle();
+  const options = { in: ["essays"], where: { body: "Garden" }, limit: 1 };
+  expect(titles(await site.find("marigold", options))).toEqual(["Growing a marigold"]);
+  await site.publish("essays", { body: "Pots" }, { id });
+  expect(await site.find("marigold", options)).toEqual([]);
+});
+
+it("checks hybrid results against the requested language, collection and current fields", async () => {
+  const instance = instanceInMemory((_, text) => (text === "Cabin comfort" ? 0.84 : 0.96));
+  const translated = { ...text, translated: true } as const;
+  const definition = siteOf(
+    {
+      talks: { title: text },
+      essays: { title: translated, body: translated },
+    },
+    { languages: ["en", "fr"], search: { talks: ["title"], essays: ["title", "body"] } },
+  );
+  const site = await openSite(definition, {
+    ...instance,
+    async search(input) {
+      const answer = await instance.search(input);
+      const listed = await instance.items.list();
+      return {
+        ...answer,
+        chunks: [
+          ...listed.result.map((item) => ({
+            item,
+            id: item.id,
+            score: 0.99,
+            type: "text",
+            text: "Outdated snippet",
+          })),
+          ...answer.chunks,
+        ],
+      };
+    },
+  });
+  await site.publish("talks", { title: "Boarding" });
+  await site.publish("essays", { title: "Vols", body: "Window" }, { language: "fr" });
+  await site.publish("essays", { title: "Leg room", body: "Aisle" });
+  const id = await site.publish("essays", { title: "Cabin comfort", body: "Window" });
+  await site.settle();
+  const scope = { visitor: true, in: ["essays"], where: { body: "Window" }, limit: 1 };
+  expect(await site.find("overnight flights", scope)).toMatchObject([
+    { entry: { title: "Cabin comfort" }, language: "en", passage: { text: "Cabin comfort" } },
+  ]);
+  await site.publish("essays", { body: "Aisle" }, { id });
+  expect(await site.find("overnight flights", scope)).toEqual([]);
+});
+
+it("removes orphaned items when a fresh local index rebuilds against an older instance", async () => {
+  const instance = instanceInMemory((_, text) => (text === "Rain" ? 0.9 : 0));
+  const original = await openSite(archive, instance);
+  await original.publish("essays", { title: "Rain", body: "Old address" });
+  await original.settle();
+  expect(titles(await original.find("water"))).toEqual(["Rain"]);
+
+  const restored = await openSite(archive, instance);
+  await restored.publish("essays", { title: "Sun", body: "Current address" });
+  expect(await restored.find("water")).toEqual([]);
+  await restored.settle();
+  expect(instance.texts().sort()).toEqual(["Current address", "Sun"]);
+});
+
+it("stops suggesting related articles if the source goes offline during retrieval", async () => {
+  const instance = instanceInMemory((query, text) =>
+    query.includes("Rain") && text === "Umbrellas" ? 0.91 : 0,
+  );
+  let withdraw: (() => Promise<void>) | undefined;
+  const site = await openSite(archive, {
+    ...instance,
+    async search(input) {
+      const results = await instance.search(input);
+      await withdraw?.();
+      return results;
+    },
+  });
+  const id = await site.publish("essays", { title: "Rain", body: "Wet weather" });
+  await site.publish("essays", { title: "Umbrellas", body: "Stay dry" });
+  await site.settle();
+  expect(titles(await site.like("essays", id))).toEqual(["Umbrellas"]);
+  withdraw = () => site.unpublish("essays", id);
+  expect(await site.like("essays", id)).toEqual([]);
+  expect(await site.find("Rain", { exact: true })).toEqual([]);
+});
+
+it("finds a public title even when a private transcript matches the same word better", async () => {
+  const site = await openSite(archive);
+  await site.publish("talks", {
+    title: "A long walk through the marigold garden",
+    transcript: subtitles("Marigold marigold marigold"),
+  });
+  expect(await site.find("marigold", { visitor: true })).toMatchObject([
+    { passage: { field: "title", text: "A long walk through the marigold garden" } },
+  ]);
+});
+
+it("keeps a public result when many private passages match the same code", async () => {
+  const site = await openSite(
+    siteOf(
+      {
+        notes: { title: text, memo: { kind: "text", private: true } },
+      },
+      { search: { notes: ["title", "memo"] } },
+    ),
+  );
+  for (let index = 0; index < 51; index++)
+    await site.publish("notes", { title: `Memo ${index}`, memo: "AB-2049" });
+  await site.publish("notes", { title: "AB-2049", memo: "Confirmed" });
+  await site.publish("notes", { title: "Where to find AB-2049", memo: "Confirmed" });
+  expect(titles(await site.find("AB-2049", { visitor: true, exact: true }))).toEqual(["AB-2049"]);
+  expect(titles(await site.find("2049", { visitor: true }))).toContain("Where to find AB-2049");
+});
+
+it("sends one copy of each passage when a publication overlaps a backlog upload", async () => {
+  const instance = instanceInMemory();
+  const site = await openSite(
+    siteOf({ stories: { title: text } }, { search: { stories: ["title"] } }),
+    instance,
+    { scheduled: true },
+  );
+  await site.settle();
+  const titles = Array.from({ length: 45 }, (_, i) => `Chapter ${i}`);
+  for (const title of titles) await site.publish("stories", { title });
+  const upload = instance.holdNextUpload();
+  await site.nightly();
+  const first = site.work();
+  await upload.started;
+  await site.publish("stories", { title: "New arrival" });
+  await Promise.all([first, site.work(upload.succeed)]);
+  await site.settle();
+  expect(instance.ingested.toSorted()).toEqual([...titles, "New arrival"].sort());
+});
+
+it("removes a late upload after its publication was withdrawn and keeps the replacement", async () => {
+  const instance = instanceInMemory();
+  const site = await openSite(archive, instance);
+  await site.settle();
+  const id = await site.publish("essays", { title: "Original", body: "Old address" });
+  const upload = instance.holdNextUpload();
+  const work = site.settle();
+  await upload.started;
+  await site.unpublish("essays", id);
+  await site.publish("essays", { title: "Updated", body: "New address" }, { id });
+  upload.succeed();
+  await work;
+  expect(instance.texts().toSorted()).toEqual(["New address", "Updated"]);
+});
+
+it.each([
+  { job: "rebuild", count: 1 },
+  { job: "continuation", count: 20 },
+])("delivers a failed upload after staff replace a running $job", async ({ count }) => {
+  const instance = instanceInMemory();
+  const site = await openSite(
+    siteOf({ stories: { title: text } }, { search: { stories: ["title"] } }),
+    instance,
+    { scheduled: true },
+  );
+  const titles = Array.from({ length: count }, (_, i) => `Chapter ${i}`);
+  for (const title of titles) await site.publish("stories", { title });
+  await site.settle();
+  for (const title of titles) instance.lose(title);
+
+  const rebuild = async () => {
+    await site.rebuild();
+    // With a full batch the upload belongs to the continuation.
+    if (count === 20) await site.work();
+  };
+  const upload = instance.holdNextUpload();
+  await rebuild();
+  const first = site.work();
+  await upload.started;
+  await rebuild();
+  await Promise.all([first, site.work(upload.fail)]);
+  expect(instance.texts().toSorted()).toEqual(titles.sort());
 });

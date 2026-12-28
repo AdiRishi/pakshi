@@ -1,35 +1,70 @@
+import { published } from "@repo/data/contract";
+import type { InputOf } from "@repo/module/contract";
+import { ask, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { among, type Asked } from "./among.ts";
-import { matchMeaning, readMeaning } from "./by-meaning.ts";
-import { matchWords } from "./by-words.ts";
+import type { search } from "../contract/index.ts";
+import { among, type Asked, type Among } from "./among.ts";
+import { matchMeaning } from "./by-meaning.ts";
+import { exactMatches, matchWords } from "./by-words.ts";
 import { rank, rankAll } from "./rank.ts";
-import { inReserve, show } from "./show.ts";
+import { show } from "./show.ts";
 
-/** What is longer isn't a question, and the model reads only so much. */
-const longestQuestion = 1000;
-/** Fewer words of a question, such as "what is the", say nothing. */
-const leastShare = 0.5;
-
-/** The entries that answer a question or have its words. */
-export const find = Effect.fnUntraced(function* (asked: Asked & { readonly words: string }) {
-  const where = yield* among(asked);
-  const question = asked.words.trim().slice(0, longestQuestion);
+export const discover = Effect.fn("search.discover")(function* (
+  asked: Asked,
+  scope: Among,
+  question: string,
+  mode: "related" | "exact" | "hybrid",
+) {
   if (!question) return [];
-  // All languages wait for the same one, while the words are looked up.
-  const vector = yield* Effect.cached(readMeaning(question, "question"));
-  const found = yield* Effect.forEach(
-    where.languages,
+  const remote = yield* Effect.forEach(
+    scope.languages,
     (language) =>
-      Effect.zipWith(
-        Effect.flatMap(vector, (known) =>
-          matchMeaning(known, language, asked.limit + inReserve, where),
-        ),
-        matchWords(question, language, leastShare, where),
-        rank,
-        { concurrent: true },
-      ),
-    { concurrency: "unbounded" },
+      mode === "exact" ? Effect.succeed([]) : matchMeaning(question, language, scope, asked.limit),
+    { concurrency: 3 },
   );
-  return yield* show(rankAll(found), asked);
+  return yield* transaction(
+    Effect.gen(function* () {
+      const results = [];
+      for (const [index, language] of scope.languages.entries()) {
+        const [collection] = scope.collections;
+        const ids =
+          asked.where && collection
+            ? yield* ask(published, "ids", {
+                collection,
+                matching: { language, where: asked.where },
+              })
+            : null;
+        const allowed = ids && new Set(ids);
+        const filtered = { ...scope, ids };
+        const whole = mode === "related" ? [] : yield* exactMatches(question, language, filtered);
+        const matches = whole.map((passage) => ({ passage, score: 2 }));
+        if (mode !== "exact") {
+          const hybrid = (remote[index] ?? []).filter(
+            (hit) => !allowed || allowed.has(hit.passage.entry),
+          );
+          const words = yield* matchWords(
+            question,
+            language,
+            mode === "related" ? 0.1 : 0.5,
+            filtered,
+          );
+          matches.push(...rank(hybrid, words));
+        }
+        results.push(matches);
+      }
+      return yield* show(rankAll(results), asked);
+    }),
+  );
+});
+
+export const find = Effect.fnUntraced(function* (asked: InputOf<typeof search, "find">) {
+  const scope = yield* among(asked);
+  const question = asked.words.trim();
+  return yield* discover(
+    asked,
+    scope,
+    asked.exact ? question : question.slice(0, 1000),
+    asked.exact ? "exact" : "hybrid",
+  );
 });

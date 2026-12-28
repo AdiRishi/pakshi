@@ -48,10 +48,10 @@ it("waits a minute for a run that died, and then goes on without it", async () =
 it("keeps the search of a project for the builds before", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one", { search }));
-  const index = walks.boundTo("VECTORS")?.index_name;
+  const index = walks.boundTo("AI_SEARCH")?.instance_name;
   expect(index).toBeDefined();
   await walks.deploy(buildOf("two"), "second");
-  expect(walks.boundTo("VECTORS")?.index_name).toBe(index);
+  expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe(index);
   expect(walks.boundTo("AI")).toBeDefined();
 });
 

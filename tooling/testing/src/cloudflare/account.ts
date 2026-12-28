@@ -38,7 +38,7 @@ const NewVersion = Schema.Struct({
         }),
       ),
       bucket_name: Schema.optionalKey(Schema.String),
-      index_name: Schema.optionalKey(Schema.String),
+      instance_name: Schema.optionalKey(Schema.String),
       workflow_name: Schema.optionalKey(Schema.String),
       version_id: Schema.optionalKey(Schema.String),
     }),
@@ -76,8 +76,16 @@ const Bodies = {
       Schema.Struct({ hash: Schema.String, size: Schema.Int }),
     ),
   }),
-  index: Schema.Struct({ name: Schema.String, description: Schema.String }),
-  filter: Schema.Struct({ propertyName: Schema.String }),
+  index: Schema.Struct({
+    id: Schema.String,
+    metadata: Schema.Struct({ worker_domain: Schema.String }),
+    custom_metadata: Schema.Array(
+      Schema.Struct({ field_name: Schema.String, data_type: Schema.Literal("text") }),
+    ),
+    cache: Schema.Literal(false),
+    public_endpoint_params: Schema.Struct({ enabled: Schema.Literal(false) }),
+    index_method: Schema.Struct({ keyword: Schema.Literal(true), vector: Schema.Literal(true) }),
+  }),
   workflow: Schema.Struct({ script_name: Schema.String }),
   domain: Schema.Struct({ hostname: Schema.String, service: Schema.String }),
   logs: Schema.Struct({
@@ -181,8 +189,7 @@ export function fakeAccount() {
   const buckets = new Set<string>();
   /** The files of all buckets, by the name of the bucket, a slash and the key. */
   const files = new Map<string, Uint8Array>();
-  const indexes = new Map<string, { mark: string; filters: Set<string> }>();
-  const deletedIndexes = new Set<string>();
+  const indexes = new Map<string, { mark: string; filters: Set<string>; public?: boolean }>();
   /** The Worker that has the class of each one. */
   const workflows = new Map<string, string>();
   const domains = new Map<string, string>();
@@ -224,7 +231,7 @@ export function fakeAccount() {
         return refuse(400, 10061, "Cannot create binding for class that is not exported.");
       if (binding.type === "r2_bucket" && !buckets.has(binding.bucket_name ?? ""))
         return refuse(400, 10085, "No such bucket.");
-      if (binding.type === "vectorize" && !indexes.has(binding.index_name ?? ""))
+      if (binding.type === "ai_search" && !indexes.has(binding.instance_name ?? ""))
         return refuse(400, 10159, "No such index.");
       bindings.push(binding);
     }
@@ -249,13 +256,13 @@ export function fakeAccount() {
     main_module: version.main_module,
     compatibility_date: version.compatibility_date,
     compatibility_flags: version.compatibility_flags,
-    bindings: version.bindings.map(({ name, type, text, class_name, index_name }) => ({
+    bindings: version.bindings.map(({ name, type, text, class_name, instance_name }) => ({
       name,
       type,
       ...(text !== undefined && type !== "secret_text" && { text }),
       ...(class_name !== undefined && { class_name }),
       ...(type === "durable_object_namespace" && { namespace_id: namespaceOfVersion(version) }),
-      ...(index_name !== undefined && { index_name }),
+      ...(instance_name !== undefined && { instance_name }),
     })),
     ...(withCode && { modules: version.modules }),
   });
@@ -447,39 +454,46 @@ export function fakeAccount() {
     return answer({ name });
   }
 
-  async function indexesApi(method: string, [name, , part]: string[], request: Request) {
+  async function indexesApi(method: string, name: string | undefined, request: Request) {
+    const instance = (id: string, mark: string) => ({
+      id,
+      metadata: { worker_domain: mark },
+      public_endpoint_params: {
+        enabled: indexes.get(id)?.public ?? false,
+        default_domain_enabled: true,
+        custom_domains: null,
+      },
+    });
     if (name === undefined) {
-      if (method === "GET")
-        return answer(
-          [...indexes].map(([known, { mark }]) => ({ name: known, description: mark })),
-        );
+      if (method === "GET") {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get("page") ?? 1);
+        const size = Number(url.searchParams.get("per_page") ?? 10);
+        const result = [...indexes]
+          .slice((page - 1) * size, page * size)
+          .map(([id, { mark }]) => instance(id, mark));
+        return Response.json({
+          success: true,
+          result,
+          result_info: { page, per_page: size, count: result.length, total_count: indexes.size },
+        });
+      }
       const made = await Schema.decodeUnknownPromise(Bodies.index)(await request.json());
-      if (indexes.has(made.name)) return refuse(409, 3002, "vectorize.index.duplicate_name");
-      indexes.set(made.name, { mark: made.description, filters: new Set() });
-      return answer({ name: made.name });
+      if (indexes.has(made.id)) return refuse(409, 5001, "ai_search_already_exists");
+      indexes.set(made.id, {
+        mark: made.metadata.worker_domain,
+        filters: new Set(made.custom_metadata.map((field) => field.field_name)),
+      });
+      return answer(made);
     }
     const index = indexes.get(name);
     if (!index)
-      return deletedIndexes.has(name)
-        ? refuse(410, 3005, "vectorize.index.deleted")
-        : refuse(404, 3000, "vectorize.index.not_found");
-    if (method === "DELETE") {
-      indexes.delete(name);
-      deletedIndexes.add(name);
-    }
-    if (method === "GET" && part === undefined) return answer({ name, description: index.mark });
-    if (part === "list")
-      return answer({
-        metadataIndexes: [...index.filters].map((propertyName) => ({ propertyName })),
-      });
-    if (part === "create") {
-      const { propertyName } = await Schema.decodeUnknownPromise(Bodies.filter)(
-        await request.json(),
+      return Response.json(
+        { success: false, errors: [{ code: 7002, message: "Instance not found" }], result: {} },
+        { status: 404 },
       );
-      if (index.filters.has(propertyName)) return refuse(400, 40004, "It already exists.");
-      index.filters.add(propertyName);
-    }
-    return answer({});
+    if (method === "DELETE") indexes.delete(name);
+    return answer(instance(name, index.mark));
   }
 
   /** The ID of a zone is its name. */
@@ -523,8 +537,15 @@ export function fakeAccount() {
     const [, , product, kind, ...rest] = path;
     const { method } = request;
     if (product === "workers") return workersApi(method, [kind ?? "", ...rest], url, request);
-    if (product === "vectorize" && !hasVectorize) return refuse(403, 10000, "Authentication error");
-    if (product === "vectorize") return indexesApi(method, rest.slice(1), request);
+    if (product === "ai-search" && !hasSearchAccess)
+      return refuse(403, 10000, "Authentication error");
+    if (
+      product === "ai-search" &&
+      kind === "namespaces" &&
+      rest[0] === "default" &&
+      rest[1] === "instances"
+    )
+      return indexesApi(method, rest[2], request);
     if (product === "r2") return bucketsApi(method, rest, url, request);
     if (product === "workflows") return workflowsApi(method, kind ?? "", request);
     throw new Error(`The fake account doesn't know ${method} ${url.pathname}.`);
@@ -597,7 +618,7 @@ export function fakeAccount() {
       : runSite(version, url);
   }
 
-  let hasVectorize = true;
+  let hasSearchAccess = true;
   let everyTime: (() => void) | null = null;
   let interruption: { readonly path: string; readonly work: () => Promise<void> } | null = null;
   const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -628,8 +649,8 @@ export function fakeAccount() {
     access,
     liveVersion,
     uploaded,
-    /** Its token has no permission for Vectorize. */
-    refuseVectorize: () => void (hasVectorize = false),
+    /** Its token has no permission for AI Search. */
+    refuseSearch: () => void (hasSearchAccess = false),
     /** What a visitor gets once Cloudflare's servers agree again. */
     async visit(address: string) {
       for (const worker of workers.values()) worker.unsettled = 0;

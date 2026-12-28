@@ -61,6 +61,7 @@ export type StaffCall =
       | typeof money
       | typeof orders
       | typeof own
+      | typeof search
       | typeof waysToPay
       | typeof taxes
       | typeof deliverySettings

@@ -36,7 +36,7 @@ npx @pakshi/cli host
 
 Pakshi uses a temporary Cloudflare profile and leaves your usual login alone. The installer sets up storage, dispatch namespaces, Workers, DNS, routes, and email. Only the Engine receives the new token as a Worker secret. Keep the token name printed by the command for recovery.
 
-The Engine can edit Workers Scripts, Workers R2 Storage, Vectorize, and Artifacts in that account. It can read Workers Observability. Only installations that support customer domains grant this token access to the zone to edit SSL and Certificates.
+The Engine can edit Workers Scripts, Workers R2 Storage, AI Search, and Artifacts in that account. It can read Workers Observability. Only installations that support customer domains grant this token access to the zone to edit SSL and Certificates.
 
 ## Install without a browser
 
@@ -67,6 +67,8 @@ Earlier installations used the Engine as the outbound Worker. Cloudflare can ref
 1. In the current edge release's Build Output, open `workers/default/worker.config.json`. Change only `env.PREVIEWS.outbound.worker` from `pakshi-engine` to `pakshi-outbound`.
 2. Deploy that edge release with the new binding in one step. Never remove the outbound restriction, even temporarily. If you don't have the current release, recover it before proceeding.
 3. Verify the new target on the edge, then run the upgrade again.
+
+If your Engine token predates the switch from Vectorize to AI Search, run `npx @pakshi/cli@latest host token` immediately after upgrading. Use the same installation name and grant AI Search Write. The Engine needs this permission to check and remove projects, even those without search. [Verify the replacement before revoking the old token](#recover-access-or-change-the-token).
 
 Omit `--approved-runtime-additions` to keep the installation's current approvals. Pakshi refuses an upgrade if a replacement list omits an `added-modules.js` hash needed for the current release, the new release or recovery.
 
