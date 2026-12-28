@@ -3,10 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, type Call, type Question } from "../../api.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 
-type Step = Exclude<
-  Extract<Call, `orders.${string}`>,
-  `orders.${"list" | "waiting" | "of_people" | "get" | "slips" | "price_of" | "prepare_cancel"}`
->;
+type OrderCall = Extract<Call, `orders.${string}`>;
+type Step = {
+  [Name in OrderCall]: Question<Name> extends { readonly id: string } ? Name : never;
+}[OrderCall];
 
 const ours = new Set<string>();
 /** Whether this tab is changing an order now, and no colleague. */
