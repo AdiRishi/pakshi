@@ -24,6 +24,9 @@ export function LanguagesPage() {
             link: <Link to="/translations" search={{ language }} />,
           }))}
         />
+        <p className="text-muted-foreground text-pretty">
+          {text.whenMissing(languageName(languages[0]))}
+        </p>
         <p className="text-muted-foreground text-pretty">{text.languagesWhy}</p>
       </div>
     </Page>

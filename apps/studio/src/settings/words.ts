@@ -1,3 +1,4 @@
+import { inside } from "../content/list-words.ts";
 import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
@@ -106,6 +107,8 @@ export const words = inLanguages({
     firstLanguage: "The first language of your website. Studio opens content in it.",
     otherLanguage: "Another language of your website",
     toTranslations: "Translations",
+    whenMissing: (first: string) =>
+      `Where a menu has no text in a language, it shows the one in ${first}. What a page shows instead is decided in the code of your website.`,
     languagesWhy:
       "Your website has these languages in its code. To add one, ask whoever looks after your website.",
     tax: "Tax",
@@ -234,6 +237,8 @@ export const words = inLanguages({
     firstLanguage: "La première langue de votre site. Studio ouvre le contenu dans celle-ci.",
     otherLanguage: "Une autre langue de votre site",
     toTranslations: "Traductions",
+    whenMissing: (first) =>
+      `Quand un menu n'a pas de texte dans une langue, il affiche celui en ${inside(first)}. Pour une page, c'est le code de votre site qui décide.`,
     languagesWhy:
       "Les langues de votre site sont dans son code. Pour en ajouter une, demandez à la personne qui s'occupe de votre site.",
     tax: "Taxe",
