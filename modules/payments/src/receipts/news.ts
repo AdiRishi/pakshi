@@ -1,4 +1,5 @@
 import { type RecordName, records } from "@repo/data/contract";
+import { dayOf, hour } from "@repo/definition/values";
 import { nameWithOwner, wireMoney } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import {
@@ -17,10 +18,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
+import { mayBePaid } from "../books/may-be-paid.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import { orderMoney, type Payment as ShownPayment } from "../contract/index.ts";
-import { documentJob, doAt } from "../jobs.ts";
+import { documentJob, doAt, newsJob } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { endsUnpaid as graceEnds, shownRenewal } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
@@ -87,6 +89,9 @@ interface Subject {
   readonly one: Subscription | null;
 }
 
+/** These have a link to pay, so they wait while the buyer may have paid already. */
+const asksToPay = new Set<News["what"]>(["asked", "bill_due", "to_pay", "payment_failed"]);
+
 /** Tells the site's handlers and the buyer what happened, each of them once. */
 export const sendNews = Effect.fnUntraced(function* (id: string) {
   const { sql, payments, subscriptions } = yield* Books;
@@ -96,6 +101,10 @@ export const sendNews = Effect.fnUntraced(function* (id: string) {
   const payment =
     current && news.details.terms ? yield* payments.offered(current, news.details.terms) : current;
   const one = yield* subscriptions.one(news.subscription_id);
+  if (payment && asksToPay.has(news.what) && (yield* mayBePaid([payment.id])).has(payment.id)) {
+    yield* doAt(newsJob, id, (yield* Clock.currentTimeMillis) + hour);
+    return;
+  }
   const subject = { news, payment, one, document: yield* findDocument(news, payment) };
   // The email service sends each of these once, so a crash after it repeats nothing.
   yield* sendEmail(subject);
@@ -350,7 +359,8 @@ const sendEmail = Effect.fnUntraced(
             sending,
           );
         }
-        if (!payment) return;
+        // The next try can have worked before this email went out.
+        if (!payment || payment.state === "paid") return;
         // What it is for goes with the last day to pay it.
         const isOver =
           payment.goods === null && payment.heldUntil !== null && payment.heldUntil <= now;
@@ -366,6 +376,9 @@ const sendEmail = Effect.fnUntraced(
       case "asked":
       case "bill_due": {
         if (payment?.state !== "open") return;
+        const today = dayOf(yield* Clock.currentTimeMillis, definition.timeZone);
+        // It was right on the last day, and this is later.
+        if (news.what === "bill_due" && payment.dueOn !== today) return;
         const amount = money(payment.amount);
         return yield* tell(
           news.what === "asked" ? billEmail : billDueEmail,

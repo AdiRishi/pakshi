@@ -279,6 +279,59 @@ it("shows the link again without a word about silence once the bank says nobody 
   expect(await lookAt(site, id)).toMatchObject({ link: expect.any(String), alerts: [] });
 });
 
+/** The buyer has the link from staff, and pays before the email with it has gone out. */
+async function paidBeforeTheEmail({ pays }: { pays: boolean }) {
+  const site = await openSite();
+  const { url } = await billNora(site);
+  await goSilent(site, url, pays);
+  await site.settleDown();
+  expect(subjects(site)).toEqual([]);
+  await site.bank.feel({ answers: true });
+  for (let hours = 0; hours < 5; hours += 1) await site.advance(60 * minute);
+  return subjects(site);
+}
+
+it("holds back an email that asks for money while that may be paid", async () => {
+  expect(await paidBeforeTheEmail({ pays: true })).toEqual([expect.stringContaining("receipt")]);
+  expect(await paidBeforeTheEmail({ pays: false })).toEqual(["To pay: Hall hire"]);
+});
+
+it("drops the reminder of the last day if it could only go out on the day after", async () => {
+  const site = await openSite();
+  const { id, url } = await billNora(site);
+  await site.settleDown();
+  site.sleepUntil(nine);
+  // The email is waiting to go out when Nora comes back from the page of the bank.
+  await site.job("payments.remind", { id });
+  await goSilent(site, url, false);
+  await site.settleDown();
+  await site.advance(day);
+  await site.bank.feel({ answers: true });
+  await site.advance(day);
+  expect(await lookAt(site, id)).toMatchObject({ mayBePaid: false });
+  expect(subjects(site)).toEqual(["To pay: Hall hire"]);
+});
+
+it("doesn't write that a payment failed after the buyer has paid with another try", async () => {
+  const site = await openSite();
+  const { id, url } = await billNora(site);
+  await site.settleDown();
+  const nora = browserOf(site, null, "guest-1");
+  const first = nora.checkoutIn(await nora.agree(url)) ?? "";
+  await site.bank.pay(first, { days: 1, bounces: true });
+  await nora.get(`${new URL(url).pathname}/back`);
+  site.sleepUntil(site.now() + day + minute);
+  // The bank says no, and she pays again before the email about that goes out.
+  await site.staff("money.look_again", { payment: id });
+  await goSilent(site, url, true);
+  await site.settleDown();
+  expect(subjects(site)).toEqual(["To pay: Hall hire"]);
+  await site.bank.feel({ answers: true });
+  await site.advance(day);
+  expect(await lookAt(site, id)).toMatchObject({ standing: "paid" });
+  expect(subjects(site)).toEqual(["To pay: Hall hire", expect.stringContaining("receipt")]);
+});
+
 it("shows the buyer of an order no way to pay while they may have paid it", async () => {
   const { site, sell } = await openMarket();
   const { url } = await sell("whole", 10_000);
