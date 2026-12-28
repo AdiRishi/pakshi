@@ -1,6 +1,14 @@
 import clsx from "clsx";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import type { Action } from "../actions/action.ts";
 import { Button } from "../actions/button.tsx";
@@ -158,6 +166,25 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
   const hasOnlyColumnChoice = !canNarrow && !look && props.views.length < 2;
 
   const id = useId();
+  const paging = useRef<Element | null>(null);
+  const turnPage = (go: (() => void) | undefined) => {
+    const trigger = document.activeElement;
+    paging.current = trigger?.matches("button:focus-visible") ? trigger : null;
+    go?.();
+  };
+  useLayoutEffect(() => {
+    const trigger = paging.current;
+    if (!trigger || props.isLoading) return;
+    paging.current = null;
+    // A disabled page button drops focus to the body. Don't override a move during the request.
+    if (document.activeElement !== trigger && document.activeElement !== document.body) return;
+    document
+      .getElementById(id)
+      ?.querySelector<HTMLElement>(
+        ":is(tbody, ul[aria-busy]) :is(a, button, input, [role=checkbox])",
+      )
+      ?.focus();
+  }, [id, rows, props.isLoading]);
   const barId = `${id}-bar`;
   const clear = () => {
     select(nothingSelected);
@@ -267,13 +294,13 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
                 label={texts.table.previousPage}
                 icon={<ChevronLeft aria-hidden className="rtl:-scale-x-100" />}
                 isDisabled={!pages.onPrevious}
-                onAction={() => pages.onPrevious?.()}
+                onAction={() => turnPage(pages.onPrevious)}
               />
               <Button
                 label={texts.table.nextPage}
                 icon={<ChevronRight aria-hidden className="rtl:-scale-x-100" />}
                 isDisabled={props.isLoading || !pages.onNext}
-                onAction={() => pages.onNext?.()}
+                onAction={() => turnPage(pages.onNext)}
               />
             </nav>
           )}

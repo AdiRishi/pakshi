@@ -281,3 +281,12 @@ it("returns from Payments to the checked order on the second page of a search", 
   await screen.findByText(/1 order is delivered/u);
   expect(submitted).toEqual([{ id: "order-1", revision: 7 }]);
 });
+
+it("moves keyboard focus to the first order on the last page when Next becomes disabled", async () => {
+  await dispatch("Remi");
+  const next = screen.getByRole("button", { name: "Next" });
+  next.focus();
+  fireEvent.click(next);
+  const first = await screen.findByRole("checkbox", { name: /^Select 10 Remi/u });
+  expect(document.activeElement).toBe(first);
+});
