@@ -73,10 +73,14 @@ it("keeps the colours of a site that people can read, and of a dark one its main
     muted: "#f1eadf",
   };
   expect(lookOf({ look: plum, pages: {} })).toMatchObject(plum);
-  expect(lookOf({ look: dark, pages: {} })).toMatchObject({
+  const seen = lookOf({ look: dark, pages: {} });
+  expect(seen).toMatchObject({
     background: "#ffffff",
     primary: "#38bdf8",
     radius: "4px",
-    font: expect.stringMatching(/^Plus Jakarta Sans, .*Arial, sans-serif$/u),
   });
+  const families = seen.font.split(", ");
+  expect(families[0]).toBe("Plus Jakarta Sans");
+  expect(families).toContain("Arial");
+  expect(families.at(-1)).toBe("sans-serif");
 });

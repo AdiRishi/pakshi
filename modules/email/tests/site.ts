@@ -81,7 +81,7 @@ const en = {
 } as const;
 const words = visitorTexts("test", { en, fr: en, hi: en, mfe: en, ar: en });
 
-const parcel = defineEmail({
+export const parcel = defineEmail({
   id: "accounts.parcel",
   title: "A parcel",
   when: "When a parcel leaves.",
@@ -108,17 +108,22 @@ const code = defineEmail({
 });
 const email = emailModule<never>(() => [parcel, code]);
 
+const room = { places: 10, left: Infinity };
+export const takeDue = takeJobs({
+  secret: room,
+  pakshi: room,
+  site: room,
+  both: room,
+  services: room,
+});
+
 const scheduled = Effect.gen(function* () {
-  const room = { places: 10, left: Infinity };
-  const due = yield* takeJobs({
-    secret: room,
-    pakshi: room,
-    site: room,
-    both: room,
-    services: room,
-  });
   const jobs = dispatcherOf([], email.work);
-  for (const job of due) yield* runTaken(job, jobs.run);
+  while (true) {
+    const due = yield* takeDue;
+    for (const job of due) yield* runTaken(job, jobs.run);
+    if (due.length < room.places) return;
+  }
 });
 
 /** Starts the module, and the list of problems that staff see. */
