@@ -5,6 +5,7 @@ import { Copy, HandHelping, PackageCheck } from "lucide-react";
 import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import type { Payment } from "../../money/data.ts";
+import { MayBePaid } from "../../money/may-be-paid.tsx";
 import { useCan } from "../../shell/me.ts";
 import { SendStep } from "../couriers/send-step.tsx";
 import type { Order } from "../data.ts";
@@ -109,6 +110,7 @@ function Unpaid({ order, payment }: Pick<FirstProps, "order" | "payment">) {
   const { buyer, status, payUntil } = order;
   const name = buyer.name || buyer.email;
   const link = payment?.link;
+  if (payment?.mayBePaid) return <MayBePaid payment={payment.id} />;
   if (status === "started") return <NextStep title={text.left(name)}>{text.leftWhy}</NextStep>;
   if (payUntil === null)
     return <NextStep title={text.waitsForBank}>{text.waitsForBankWhy(name)}</NextStep>;

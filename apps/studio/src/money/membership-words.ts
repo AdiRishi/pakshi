@@ -30,7 +30,8 @@ export const words = inLanguages<{
   readonly turn: string;
   readonly turns: Readonly<Record<NextStep, (provider: string, isFailing: boolean) => string>>;
   readonly nobody: string;
-  readonly next: Readonly<Record<NextStep, Says>>;
+  /** `MayBePaid` says the one that is left out. */
+  readonly next: Readonly<Record<Exclude<NextStep, "find_out">, Says>>;
   readonly lists: Readonly<Record<"attention" | "running" | "stopped" | "over", string>>;
   readonly nobodyWaits: string;
   readonly nobodyWaitsWhy: string;
@@ -76,6 +77,7 @@ export const words = inLanguages<{
       enroll: (provider) => `${provider} confirms the renewal`,
       cancel: (provider) => `${provider} confirms the end`,
       confirm: (provider) => `${provider} confirms the payment`,
+      find_out: () => "Pakshi asks the provider",
       decide: () => "You decide",
       go_on: () => "Pakshi ends the pause",
       end: () => "Nobody",
@@ -210,6 +212,7 @@ export const words = inLanguages<{
       enroll: (provider) => `${provider} confirme le renouvellement`,
       cancel: (provider) => `${provider} confirme la fin`,
       confirm: (provider) => `${provider} confirme le paiement`,
+      find_out: () => "Pakshi interroge le prestataire",
       decide: () => "Vous décidez",
       go_on: () => "Pakshi finit la pause",
       end: () => "Personne",
