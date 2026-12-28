@@ -1,4 +1,3 @@
-import type { SiteDefinition } from "@repo/definition";
 import { directionOf } from "@repo/definition/texts";
 import type { EmailPart, EmailRow, EmailText } from "@repo/definition/wire";
 import { Fragment, type CSSProperties } from "react";
@@ -17,9 +16,10 @@ import {
   Text,
 } from "react-email";
 
+import type { Brand } from "../changing/brand.ts";
 import { cut } from "../cut.ts";
 import { type Piece, piecesOf, plain } from "./addresses.ts";
-import { type Look, lookOf, pakshisLook } from "./look.ts";
+import { type Look, pakshisLook } from "./look.ts";
 import { plainText } from "./plain-text.ts";
 
 export interface Letter {
@@ -27,12 +27,6 @@ export interface Letter {
   readonly parts: readonly EmailPart[];
   readonly language: string | null;
   readonly look: "site" | "pakshi";
-}
-
-export interface Sender {
-  readonly site: Pick<SiteDefinition, "name" | "look" | "pages">;
-  readonly address: string;
-  readonly logo: { readonly url: string; readonly width: number; readonly height: number } | null;
 }
 
 interface Drawing {
@@ -231,23 +225,23 @@ function Content({ part, drawing }: { part: EmailPart; drawing: Drawing }) {
   ));
 }
 
-function Mark({ site, logo }: Sender) {
-  if (!logo) return site.name;
+function Mark({ name, logo }: Brand) {
+  if (!logo) return name;
   const scale = Math.min(1, 48 / logo.height, 220 / logo.width);
   return (
     <Img
       src={logo.url}
-      alt={site.name}
+      alt={name}
       width={Math.round(logo.width * scale)}
       height={Math.round(logo.height * scale)}
     />
   );
 }
 
-function Message({ letter, sender }: { letter: Letter; sender: Sender }) {
+function Message({ letter, sender }: { letter: Letter; sender: Brand }) {
   const { subject, parts, language, look: whose } = letter;
-  const { site, address } = sender;
-  const look = whose === "site" ? lookOf(site) : pakshisLook;
+  const { name, address } = sender;
+  const look = whose === "site" ? sender.look : pakshisLook;
   const lang = language ?? "und";
   const dir = language === null ? "ltr" : directionOf(language);
   const drawing: Drawing = {
@@ -287,7 +281,7 @@ function Message({ letter, sender }: { letter: Letter; sender: Sender }) {
               href={address}
               style={{ ...letters(look, 18), fontFamily: look.headingFont, fontWeight: 700 }}
             >
-              {whose === "site" ? <Mark {...sender} /> : `${site.name}, Studio`}
+              {whose === "site" ? <Mark {...sender} /> : `${name}, Studio`}
             </Link>
           </Section>
           {parts.map((part, i) => (
@@ -298,7 +292,7 @@ function Message({ letter, sender }: { letter: Letter; sender: Sender }) {
         </Container>
         <Container dir={dir} style={{ ...frame, padding: "16px 26px" }}>
           <div style={{ ...letters(look, 13), color: look.mutedForeground }}>
-            <span dir="auto">{site.name}</span>
+            <span dir="auto">{name}</span>
             <br />
             <Link
               href={address}
@@ -313,10 +307,10 @@ function Message({ letter, sender }: { letter: Letter; sender: Sender }) {
   );
 }
 
-export async function composeEmail(letter: Letter, sender: Sender) {
+export async function composeEmail(letter: Letter, sender: Brand) {
   return {
     subject: letter.subject,
-    text: `${plainText(letter.parts)}\n\n-- \n${sender.site.name}\n${sender.address}`,
+    text: `${plainText(letter.parts)}\n\n-- \n${sender.name}\n${sender.address}`,
     html: await render(<Message letter={letter} sender={sender} />),
   };
 }

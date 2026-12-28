@@ -9,6 +9,8 @@ import type { StaffReader } from "./staff-addresses.ts";
 
 interface Sending<To = string, Once = string> {
   readonly to: To;
+  readonly template?: string;
+  readonly test?: boolean;
   readonly replyTo?: string | undefined;
   /**
    * Of all emails with this name, only the first is sent, ever. Start it with the name of your

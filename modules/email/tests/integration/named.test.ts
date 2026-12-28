@@ -115,23 +115,40 @@ it("keeps the original confirmation through a failed delivery and a new release"
   });
   await site.publishMessages(messages);
   await site.ask("email.send_named", booking);
+  const id = await confirmationId(site);
+  const history = () => site.asStaff("email.history", { id }, asEditor);
+  expect(await history()).toMatchObject([
+    { template: id, state: "queued", language: "fr", attempts: 0 },
+  ]);
   const [pending] = site.queue;
   expect(await site.deliver(pending!)).toBe(false);
   expect(received).toEqual([]);
-  await site.publishMessages({
-    ...messages,
-    "booking.confirmed": {
-      ...confirmation,
-      revision: 2,
-      defaults: { en: { ...confirmation.defaults.en, subject: "New confirmation" } },
+  expect(await history()).toMatchObject([{ state: "retrying", attempts: 1 }]);
+  await site.publishMessages(
+    {
+      ...messages,
+      "booking.confirmed": {
+        ...confirmation,
+        revision: 2,
+        defaults: { en: { ...confirmation.defaults.en, subject: "New confirmation" } },
+      },
     },
-  });
+    "The new school",
+  );
   busy = false;
   await site.ask("email.send_named", booking);
   await site.deliverAll();
   expect(received).toMatchObject([
-    { to: booking.to, subject: "Réservation", text: expect.stringContaining("Places\n1") },
+    {
+      to: booking.to,
+      subject: "Réservation",
+      text: expect.stringContaining("Places\n1"),
+      html: expect.stringContaining("Tom &amp; Asha"),
+    },
   ]);
+  expect(await history()).toMatchObject([{ template: id, state: "accepted", attempts: 2 }]);
+  const next = await confirmationId(site);
+  expect(await site.asStaff("email.history", { id: next }, asEditor)).toEqual([]);
 });
 
 it("refuses to change the staff permission on a retry even if nobody has it", async () => {

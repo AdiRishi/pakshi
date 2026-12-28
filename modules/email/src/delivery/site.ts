@@ -22,11 +22,12 @@ export const siteDelivery = Layer.effect(
         const files = attachments.map((file) => ({ ...file }));
         const answer = yield* site
           .run(handler, { ...email, from: { ...from }, attachments: files })
-          .pipe(Effect.mapError(({ message }) => new DeliveryFailed({ message })));
+          .pipe(Effect.mapError(({ message }) => new DeliveryFailed({ message, uncertain: true })));
         const outcome = yield* Schema.decodeUnknownEffect(Outcome)(answer).pipe(
           Effect.mapError(
             () =>
               new DeliveryFailed({
+                uncertain: true,
                 message: "The email provider must return nothing, or { refused: reason }.",
               }),
           ),

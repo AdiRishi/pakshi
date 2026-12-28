@@ -103,6 +103,7 @@ export const cloudflareDelivery = (binding: Binding) =>
               return new DeliveryRefused({ message: refused(code), says, about });
             }
             return new DeliveryFailed({
+              uncertain: !hasCode(error),
               message: `Cloudflare could not send the email (${code}).`,
               ...(code === dailyLimit &&
                 // A code is of no use by then, so its reader hears at once that it didn't go out.
@@ -115,5 +116,5 @@ export const cloudflareDelivery = (binding: Binding) =>
             });
           },
         }),
-      ).pipe(Effect.asVoid),
+      ).pipe(Effect.map((result) => result?.messageId)),
   });

@@ -28,15 +28,20 @@ export class DeliveryFailed extends Schema.TaggedError<
   says: Schema.optionalKey(SaidSchema),
   /** For one above a limit: from when it can go out, in milliseconds since 1970. */
   againAt: Schema.optionalKey(Schema.Finite),
+  uncertain: Schema.optionalKey(Schema.Boolean),
 }) {}
 
-/** Hands an email to the service that sends it. */
+/**
+ * The active release selects the site's provider. A successful send can return its message ID.
+ *
+ * @effect-expect-leaking Call
+ */
 export class Delivery extends Context.Service<
   Delivery,
   {
     readonly state: Effect.Effect<"ready" | "missing" | "pretend", never, Call>;
     readonly deliver: (
       email: OutgoingEmail,
-    ) => Effect.Effect<void, DeliveryRefused | DeliveryFailed, Call>;
+    ) => Effect.Effect<string | void, DeliveryRefused | DeliveryFailed, Call>;
   }
 >()("@repo/email/Delivery") {}

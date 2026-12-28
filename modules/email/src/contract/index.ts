@@ -45,6 +45,26 @@ const draft = {
   texts: Schema.optionalKey(Texts),
 };
 
+export const DeliveryRecord = Schema.Struct({
+  id: Schema.String,
+  template: Schema.NullOr(Schema.String),
+  language: Schema.NullOr(Schema.String),
+  test: Schema.Boolean,
+  queuedAt: Schema.Int,
+  updatedAt: Schema.Int,
+  attempts: Schema.Int,
+  state: Schema.Literals([
+    "queued",
+    "captured",
+    "accepted",
+    "refused",
+    "retrying",
+    "failed",
+    "skipped",
+    "uncertain",
+  ]),
+});
+
 export const email = contract("email", {
   operations: {
     /** Answers once the email is saved. It goes out right after that. */
@@ -78,6 +98,13 @@ export const email = contract("email", {
       output: Schema.Void,
       waits: true,
       thing: "sent_email",
+    }),
+    history: operation({
+      says: "The latest 100 deliveries, optionally for one template revision. Acceptance does not confirm receipt.",
+      input: { id: Schema.optionalKey(Schema.String) },
+      output: Schema.Array(DeliveryRecord),
+      who: settings,
+      reads: true,
     }),
     standing: operation({
       says: "Whether the emails of the site go out, and how the last one went.",

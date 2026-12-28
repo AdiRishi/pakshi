@@ -23,6 +23,7 @@ import { changing } from "./changing/operations.ts";
 import { emailThing, logoThing } from "./changing/things.ts";
 import { email } from "./contract/index.ts";
 import type { Delivery } from "./delivery/delivery.ts";
+import { history } from "./delivery/history.ts";
 import { deliver, deliverJob, ShownEmail } from "./delivery/jobs.ts";
 import { standing } from "./delivery/standing.ts";
 import { Email } from "./email.ts";
@@ -105,6 +106,7 @@ export const emailModule = <Services>(
     handlers: {
       send,
       send_named: send,
+      history,
       standing: () => standing,
       ...changing(emails),
       logo: () => readLogo,

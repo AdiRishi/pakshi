@@ -5,12 +5,12 @@ import {
   SaidSchema,
 } from "@repo/definition/schema";
 import { job } from "@repo/module/contract";
-import { Bucket, Call, Database, Refusal, Site, log } from "@repo/module/runtime";
+import { Bucket, Call, Database, Refusal, rowsOf, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { readLogo } from "../changing/logo.ts";
+import { Brand } from "../changing/brand.ts";
 import type { Attachment } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -42,38 +42,21 @@ export const ShownEmail = Schema.Struct({
   subject: Schema.optionalKey(Schema.String),
 });
 
-/** Longer than a job or a colleague can bring an email back. */
-export const remember = 31 * 86_400_000;
-
-/** If this failed the job, everybody would get the email again. */
-const markSent = Effect.fnUntraced(
-  function* (id: string, address: string) {
-    const { sql } = yield* Database;
-    const now = yield* Clock.currentTimeMillis;
-    yield* sql`INSERT INTO email_sent (id, sent_at) VALUES (${id}, ${now})
-      ON CONFLICT DO NOTHING`;
-    yield* sql`DELETE FROM email_sent WHERE sent_at < ${now - remember}`;
-    yield* sql`INSERT INTO email_last (one, address, sent_at) VALUES (1, ${address}, ${now})
-      ON CONFLICT DO UPDATE SET address = excluded.address, sent_at = excluded.sent_at, trouble = NULL, says = NULL`;
-  },
-  Effect.retry({ times: 2 }),
-  Effect.catch((error) => log.error("An email is sent, but not marked", error)),
-);
-
+const readBrand = rowsOf(Schema.Struct({ brand: Schema.fromJsonString(Brand) }));
+const readAttempt = rowsOf(Schema.Struct({ number: Schema.Int }));
 const writeSaid = Schema.encodeSync(Schema.fromJsonString(SaidSchema));
 
-/** Remembers that the last one didn't go out, and why, if that says nothing about its reader. */
 const markTrouble = Effect.fnUntraced(function* (
   error: DeliveryRefused | DeliveryFailed,
-  address: string,
+  number: number,
 ) {
   const { sql } = yield* Database;
   const about = error._tag === "DeliveryRefused" ? error.about : "service";
+  const state =
+    error._tag === "DeliveryRefused" ? "refused" : error.uncertain ? "uncertain" : "retrying";
   const says = about === "reader" || !error.says ? null : writeSaid(error.says);
-  yield* sql`INSERT INTO email_last (one, address, trouble, says)
-    VALUES (1, ${address}, ${about}, ${says})
-    ON CONFLICT DO UPDATE SET trouble = excluded.trouble, says = excluded.says,
-      sent_at = iif(address = excluded.address, sent_at, NULL), address = excluded.address`;
+  yield* sql`UPDATE email_attempts SET state = ${state}, updated_at = ${yield* Clock.currentTimeMillis},
+    trouble = ${about}, says = ${says} WHERE number = ${number}`;
 });
 
 /** `from` is an address, or a name with an address in angle brackets. */
@@ -109,44 +92,75 @@ export const deliver = Effect.fn("email.deliver")(
     } = asked;
     const { sql } = yield* Database;
     const { definition: site } = (yield* Call).release;
-    if (!site.email)
+    const [queued] = yield* readBrand(sql`SELECT brand FROM email_deliveries WHERE id = ${id}
+      AND skipped_at IS NULL AND NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
+        AND state IN ('accepted', 'captured', 'uncertain'))`);
+    if (!queued) return;
+    const now = yield* Clock.currentTimeMillis;
+    if (!site.email || (until !== null && now >= until)) {
+      yield* sql`UPDATE email_deliveries SET skipped_at = ${now} WHERE id = ${id}`;
       return yield* new Refusal({
         code: "invalid",
-        message: "The site stopped sending emails before this one went out.",
-        says: forStaff.said("stopped"),
+        message: site.email ? "The email has expired." : "This site no longer sends email.",
+        says: forStaff.said(site.email ? "tooLate" : "stopped"),
       });
-    if (until !== null && (yield* Clock.currentTimeMillis) >= until)
-      return yield* new Refusal({
-        code: "invalid",
-        message: "What this email holds stopped working before the email could go out.",
-        says: forStaff.said("tooLate"),
-      });
-    const [sent] = yield* sql`SELECT id FROM email_sent WHERE id = ${id}`;
-    if (sent) return;
-    // A delivery can wait until tomorrow, by which time the recipient may have changed roles.
+    }
+    const delivery = yield* Delivery;
+    const provider = yield* delivery.state;
+    if (provider === "missing")
+      return yield* Effect.die(new Error("No email provider is configured."));
+    const composed = yield* Effect.promise(() => composeEmail(letter, queued.brand));
+    const from = senderOf(site.email.from, queued.brand.name);
+    const attachments = (yield* Effect.forEach(attached, readAttachment)).flat();
     if (staffPermission) {
       const readers = yield* (yield* StaffAddresses).list(staffPermission, to).pipe(Effect.orDie);
-      if (!readers.length) return;
+      if (!readers.length) {
+        yield* sql`UPDATE email_deliveries SET skipped_at = ${yield* Clock.currentTimeMillis} WHERE id = ${id}`;
+        return;
+      }
     }
-    const { address } = yield* Site;
-    const logo = yield* readLogo;
-    const composed = yield* Effect.promise(() => composeEmail(letter, { site, address, logo }));
-    const from = senderOf(site.email.from, site.name);
-    const attachments = (yield* Effect.forEach(attached, readAttachment)).flat();
+    // A lost response or an interrupted worker cannot prove that the provider rejected this attempt.
+    const [attempt] = yield* readAttempt(sql`INSERT INTO email_attempts
+      (delivery, sender, updated_at, state, missing_files, trouble)
+      SELECT ${id}, ${from.address}, ${yield* Clock.currentTimeMillis}, 'uncertain',
+        ${attached.length - attachments.length}, 'service'
+      WHERE NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
+        AND state IN ('accepted', 'captured', 'uncertain')) RETURNING number`);
+    if (!attempt) return;
     const sending = { id, purpose, from, to, replyTo, unsubscribe, ...composed, attachments };
-    yield* (yield* Delivery).deliver(sending).pipe(
+    const reference = yield* delivery.deliver(sending).pipe(
       Effect.timeoutOrElse({
         duration: until === null ? "1 minute" : "5 seconds",
         orElse: () =>
-          Effect.fail(new DeliveryFailed({ message: "The email service didn't answer in time." })),
+          Effect.fail(
+            new DeliveryFailed({
+              message: "The email service didn't answer in time.",
+              uncertain: true,
+            }),
+          ),
       }),
-      Effect.tapError((error) => markTrouble(error, from.address)),
-      // A job that ends with a refusal isn't tried again.
-      Effect.catchTag("DeliveryRefused", ({ message, says }) =>
-        Effect.fail(new Refusal({ code: "invalid", message, says })),
-      ),
+      Effect.tapError((error) => markTrouble(error, attempt.number)),
+      Effect.catchTags({
+        DeliveryRefused: ({ message, says }) =>
+          Effect.fail(new Refusal({ code: "invalid", message, says })),
+        DeliveryFailed: (error) =>
+          error.uncertain
+            ? Effect.fail(
+                new Refusal({
+                  code: "condition",
+                  message: error.message,
+                  says: forStaff.said("uncertain"),
+                }),
+              )
+            : Effect.die(error),
+      }),
     );
-    yield* markSent(id, from.address);
+    const state = provider === "pretend" ? "captured" : "accepted";
+    yield* sql`UPDATE email_attempts SET state = ${state}, provider_id = ${reference ?? null},
+      trouble = NULL, updated_at = ${yield* Clock.currentTimeMillis} WHERE number = ${attempt.number}`.pipe(
+      Effect.retry({ times: 2 }),
+      Effect.catch((error) => log.error("An email is sent, but not marked", error)),
+    );
   },
-  Effect.catchTags({ DeliveryFailed: Effect.die, SqlError: Effect.die }),
+  Effect.catchTag("SqlError", Effect.die),
 );

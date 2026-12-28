@@ -27,6 +27,8 @@ export const fr = translation<typeof en>()({
     "Cloudflare n'envoie plus rien à {to}, parce qu'un e-mail est revenu ou que quelqu'un s'est plaint. Vérifiez l'adresse.",
   "refused.theirServer": "Le serveur de {to} n'a pas accepté l'e-mail. Vérifiez l'adresse.",
   "refused.tooLarge": "L'e-mail est trop volumineux.",
+  uncertain:
+    "Le service de messagerie n’a pas confirmé la prise en charge. Vérifiez auprès du service avant un nouvel envoi.",
   stopped: "Le site a cessé d'envoyer des e-mails avant le départ de celui-ci.",
   tooLate:
     "Il n'a pas pu partir avant que son code ou son lien cesse de fonctionner. Cette personne peut en demander un autre.",

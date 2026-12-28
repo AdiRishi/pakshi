@@ -15,7 +15,7 @@ export type Template<Services = never> = ShownEmail<Services> & {
 
 /** Puts the sentences into their places, and what must be in the email below them. */
 export function writeEmail(
-  { texts, defaults }: Pick<Template, "texts" | "defaults">,
+  { id, texts, defaults }: Pick<Template, "id" | "texts" | "defaults">,
   { values, instead = {}, url, parts }: EmailContent,
   reader: Reader,
   own: OwnTexts = {},
@@ -46,5 +46,5 @@ export function writeEmail(
     ...(url !== undefined && label ? [{ button: { label, url } }] : []),
     ...parts,
   ];
-  return { subject: say("subject"), parts: all, language: reader.tag };
+  return { template: id, subject: say("subject"), parts: all, language: reader.tag };
 }

@@ -23,6 +23,8 @@ export const en = {
     "Cloudflare no longer sends to {to}, because an email came back or somebody complained. Check the address.",
   "refused.theirServer": "The mail server of {to} did not accept the email. Check the address.",
   "refused.tooLarge": "The email is too large.",
+  uncertain:
+    "The email service did not confirm whether it accepted this message. Check with the service before sending another.",
   stopped: "The site stopped sending emails before this one went out.",
   tooLate:
     "It could not go out before its code or link stopped working. They can ask for a new one.",

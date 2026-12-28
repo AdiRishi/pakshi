@@ -163,6 +163,7 @@ export async function openSite({
             emailServiceLayer.pipe(
               Layer.provideMerge(
                 Layer.mergeAll(
+                  filesLayer({ bucket: env.FILES, secret }),
                   refusesEmails === undefined ? simulatedDelivery : refusing(refusesEmails),
                   Layer.succeed(StaffAddresses, {
                     list: () => Effect.succeed([]),
@@ -171,7 +172,6 @@ export async function openSite({
                 ),
               ),
             ),
-            filesLayer({ bucket: env.FILES, secret }),
             Settings.layer({ GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "hidden" }),
             Layer.succeed(Bucket, env.FILES),
             Layer.succeed(CodesADay, { most: codesADay ?? null }),

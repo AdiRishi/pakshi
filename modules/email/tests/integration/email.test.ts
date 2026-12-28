@@ -99,8 +99,12 @@ it("doesn't repeat the emails of a job that runs again", async () => {
 it("sends an email once when its job runs twice", async () => {
   const site = await openSite();
   await site.send({ to: "asha@home.example" });
-  site.queue.push(...site.queue);
+  const [message] = site.queue;
+  await Promise.all([site.deliver(message!), site.deliver(message!)]);
   expect(await site.emails()).toHaveLength(1);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "captured", attempts: 1, test: false },
+  ]);
 });
 
 it("sends the files that hang on an email, and doesn't wait for one that is gone", async () => {
@@ -205,6 +209,9 @@ it("keeps the subject and the text of a secret email from staff and out of the d
     },
   ]);
   expect(await site.everythingStored()).not.toContain("1613 5817");
+  const history = await site.asStaff("email.history", {}, asEditor);
+  expect(history).toMatchObject([{ state: "retrying", attempts: 1 }]);
+  expect(JSON.stringify(history)).not.toMatch(/1613|asha@home/u);
 
   isBusy = false;
   expect(await site.deliver(message!, 2)).toBe(true);
@@ -286,6 +293,9 @@ it("withholds a queued email when a colleague loses permission", async () => {
   expect(site.queue).toHaveLength(1);
   staff.pop();
   expect(await site.emails()).toEqual([]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "skipped", attempts: 0 },
+  ]);
 });
 
 it("writes both versions from the same parts and escapes the reader's words", async () => {
@@ -486,6 +496,9 @@ it("sends a colleague what the page shows, before anything is saved", async () =
   expect(shown.subject.length).toBeLessThanOrEqual(200);
   await site.asStaff("email.send_to_myself", draft, asEditor);
   const [sent] = await site.emails();
+  expect(await site.asStaff("email.history", { id: parcel.id }, asEditor)).toMatchObject([
+    { id: sent?.id, state: "captured", language: "en", template: parcel.id, test: true },
+  ]);
   expect(sent).toMatchObject({
     to: "edda@school.example",
     subject: shown.subject,
@@ -604,9 +617,31 @@ it("says that emails work only while the last one went out", async () => {
   // A release can give the site another address, of which nobody knows anything yet.
   code = undefined;
   expect(await standing()).toMatchObject({ state: "ready" });
-  await site.rows("UPDATE email_last SET address = 'old@school.example'");
+  await site.changeSender("new@school.example");
   expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
     state: "unused",
     lastSentAt: null,
   });
+});
+
+it("holds a delivery with a lost response even if the queue replays it", async () => {
+  const accepted: EmailMessageBuilder[] = [];
+  const site = await openSite({
+    binding: {
+      send: async (email) => {
+        accepted.push(email);
+        throw new Error("Response lost");
+      },
+    },
+  });
+  const request = { to: "asha@home.example", once: "enquiry:4" };
+  await site.send(request);
+  const [pending] = site.queue;
+  await site.deliver(pending!);
+  await site.send(request);
+  await site.deliverAll();
+  expect(accepted).toMatchObject([{ to: request.to }]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "uncertain", attempts: 1 },
+  ]);
 });

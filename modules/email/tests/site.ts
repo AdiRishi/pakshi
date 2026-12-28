@@ -156,9 +156,14 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
 
   return {
     queue,
-    publishMessages: (messages: Readonly<Record<string, SiteEmailMessage>>) =>
+    changeSender: (from: string) => release({ ...definition, email: { from } }),
+    publishMessages: (
+      messages: Readonly<Record<string, SiteEmailMessage>>,
+      name = definition.name,
+    ) =>
       release({
         ...definition,
+        name,
         languages: ["en", "fr"],
         email: { from: "hello@school.example", messages },
       }),

@@ -172,7 +172,7 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
       const name = ["email", "to myself", staff.id];
       if (!(yield* (yield* Limits).take([{ name, ...anHour }])))
         return yield* staffRefusal("too_many", forStaff.said("change.tooMany"));
-      yield* (yield* Email).send({ ...letter, to: staff.email, secret: false });
+      yield* (yield* Email).send({ ...letter, test: true, to: staff.email, secret: false });
     }),
   };
 };
