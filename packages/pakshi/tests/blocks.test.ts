@@ -21,6 +21,7 @@ async function sizeOf(files: readonly string[]) {
     configFile: false,
     logLevel: "error",
     root: folder,
+    oxc: { jsx: { development: false } },
     build: {
       write: false,
       lib: { entry: join(folder, entry), formats: ["es"] },
