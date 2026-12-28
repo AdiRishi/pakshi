@@ -19,7 +19,7 @@ import { useState } from "react";
 import { Anchor } from "../components/anchor.tsx";
 import { usePreviewRoom } from "../components/use-width.ts";
 import { useWords } from "../i18n/words.ts";
-import { wayOf } from "../lists/way.ts";
+import { backToList, wayOf } from "../lists/way.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { CorrectInvoice } from "./correct.tsx";
 import { invoiceQuery, type Invoice } from "./data.ts";
@@ -31,7 +31,7 @@ function useBack() {
   const { title } = useWords(words);
   return {
     label: title,
-    link: <Link to="/payments/invoices" search={wayOf(wayName)?.address ?? {}} />,
+    link: <Link to="/payments/invoices" {...backToList(wayName)} />,
   };
 }
 

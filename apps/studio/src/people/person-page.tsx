@@ -22,7 +22,7 @@ import { Anchor } from "../components/anchor.tsx";
 import { Show } from "../fields/show.tsx";
 import { isBlank } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
-import { wayOf } from "../lists/way.ts";
+import { backToList, wayOf } from "../lists/way.ts";
 import { MoneyAbout } from "../money/about.tsx";
 import { Notes } from "../notes/notes.tsx";
 import { RecordsOf } from "../records/related.tsx";
@@ -56,7 +56,7 @@ function useBack() {
   const { people } = usePageNames();
   return {
     label: people,
-    link: <Link to="/people" search={wayOf("accounts")?.address ?? {}} />,
+    link: <Link to="/people" {...backToList("accounts")} />,
   };
 }
 

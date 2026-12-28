@@ -27,7 +27,7 @@ import { useDescribe } from "../fields/describe.ts";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import { Described } from "../fields/files.tsx";
 import type { Values } from "../fields/values.ts";
-import { wayOf } from "../lists/way.ts";
+import { backToList } from "../lists/way.ts";
 import { Related } from "../records/related.tsx";
 import { datesIn } from "../records/repeat.ts";
 import { Clashes } from "../saving/clashes.tsx";
@@ -383,11 +383,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
         back: {
           label,
           link: (
-            <Link
-              to="/content/$collection"
-              params={{ collection: name }}
-              search={wayOf(name)?.address ?? {}}
-            />
+            <Link to="/content/$collection" params={{ collection: name }} {...backToList(name)} />
           ),
         },
       })}

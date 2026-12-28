@@ -2,7 +2,6 @@ import { domainsIn } from "@repo/definition";
 import {
   DataTable,
   Page,
-  useCursorPages,
   useFormat,
   type Action,
   type Column,
@@ -14,7 +13,6 @@ import {
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Users } from "lucide-react";
-import { useEffect } from "react";
 
 import { api, ask, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
@@ -25,7 +23,7 @@ import { LostFilters } from "../lists/lost-filters.tsx";
 import { usePlaying } from "../lists/playing.tsx";
 import { useTeamViews } from "../lists/team-views.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
-import { keepWay } from "../lists/way.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
 import { useCan } from "../shell/me.ts";
 import { useNewOne, usePageNames } from "../shell/menu.tsx";
@@ -204,8 +202,8 @@ function People({ accounts }: { accounts: Accounts }) {
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
   const asks = open.isBroken ? { list: open.id } : wanted;
   const view = toView(asks, "all");
-  const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(open, view);
+  const { cursor, pages, chosenIn, position } = useListPages("accounts", view, asked);
   const shown = {
     enabled: !open.isBroken && !(isLoading && search.list !== undefined),
     placeholderData: keepPreviousData,
@@ -312,9 +310,7 @@ function People({ accounts }: { accounts: Accounts }) {
     },
   ];
   const address = withKnownColumns(asks, columns);
-  useEffect(() => {
-    if (rows) keepWay("accounts", { address, ids: rows.map(({ id }) => id) });
-  }, [address, rows]);
+  useKeepWay(position, address, query.isPlaceholderData ? undefined : rows?.map(({ id }) => id));
 
   const show = (next: ListView) => {
     whileHere(() => navigate({ to: "/people", search: toAddress(next), replace: true }));
@@ -358,7 +354,7 @@ function People({ accounts }: { accounts: Accounts }) {
         columns={columns}
         filters={filters}
         search={join === "app" ? text.searchApp : text.search}
-        chosenIn={JSON.stringify({ ...asked, orderBy: null })}
+        chosenIn={chosenIn}
         view={toView(address, "all")}
         onView={show}
         views={lists}

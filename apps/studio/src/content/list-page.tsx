@@ -14,7 +14,6 @@ import {
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2, Undo2 } from "lucide-react";
-import { useEffect } from "react";
 
 import { api, type Answer, type Question } from "../api.ts";
 import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
@@ -24,7 +23,7 @@ import { LostFilters } from "../lists/lost-filters.tsx";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
 import { useTeamViews } from "../lists/team-views.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
-import { keepWay } from "../lists/way.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
 import { useClock, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
@@ -179,8 +178,8 @@ function Entries({ collection, add }: EntriesProps) {
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
   const search = isBroken ? { list: list.id } : known;
   const view = toView(search, "all");
-  const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(list, view);
+  const { cursor, pages, chosenIn, position } = useListPages(name, view, asked);
   const shown = {
     enabled: !isBroken && (search.list !== undefined || !(isLoading && wanted.list)),
     placeholderData: keepPreviousData,
@@ -220,9 +219,7 @@ function Entries({ collection, add }: EntriesProps) {
     <Link to="/content/$collection/$id" params={{ collection: name, id }} />
   );
 
-  useEffect(() => {
-    if (rows) keepWay(name, { address, ids: rows.map(({ id }) => id) });
-  }, [name, address, rows]);
+  useKeepWay(position, address, query.isPlaceholderData ? undefined : rows?.map(({ id }) => id));
 
   return (
     <>
@@ -242,7 +239,7 @@ function Entries({ collection, add }: EntriesProps) {
           { name: "updatedAt", label: text.lastChange, kind: "days", presets: past },
         ]}
         search={text.search}
-        chosenIn={JSON.stringify({ ...asked, orderBy: null })}
+        chosenIn={chosenIn}
         view={toView(address, "all")}
         onView={useShow(collection)}
         views={lists}

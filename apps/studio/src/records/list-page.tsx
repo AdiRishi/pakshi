@@ -3,7 +3,6 @@ import {
   download,
   Page,
   SelectField,
-  useCursorPages,
   type Action,
   type KeptView,
   type ListView,
@@ -11,7 +10,7 @@ import {
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Download, Plus, Settings2, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
@@ -21,7 +20,7 @@ import { LostFilters } from "../lists/lost-filters.tsx";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
 import { useTeamViews } from "../lists/team-views.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
-import { keepWay } from "../lists/way.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
@@ -117,8 +116,8 @@ function Records({ collection }: { collection: Collection }) {
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
   const asks: RecordsAddress = isBroken ? { list: list.id } : wanted;
   const view = toView(asks, firstList);
-  const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(list, view);
+  const { cursor, pages, chosenIn, position } = useListPages(name, view, asked);
   const shown = {
     enabled:
       isTable &&
@@ -158,9 +157,11 @@ function Records({ collection }: { collection: Collection }) {
       <Link to="/records/$collection/$id" params={{ collection: name, id }} />
     );
 
-  useEffect(() => {
-    if (rows ?? !isTable) keepWay(name, { address, ids: rows?.map(({ id }) => id) ?? [] });
-  }, [name, address, rows, isTable]);
+  useKeepWay(
+    position,
+    address,
+    query.isPlaceholderData ? undefined : isTable ? rows?.map(({ id }) => id) : [],
+  );
 
   const show = (next: ListView) => {
     whileHere(() =>
@@ -255,7 +256,7 @@ function Records({ collection }: { collection: Collection }) {
         columns={columns}
         filters={isDeleted ? [] : filters}
         search={text.search}
-        chosenIn={JSON.stringify({ ...asked, orderBy: null })}
+        chosenIn={chosenIn}
         view={toView(address, firstList)}
         look={
           looks.length > 1 && !isDeleted

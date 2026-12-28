@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 import type { Action } from "../actions/action.ts";
 import { Button } from "../actions/button.tsx";
@@ -103,8 +103,11 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
       ? savedChoice
       : undefined;
   if (chosen !== savedChoice) setChosen(undefined);
+  const remembered = useRef(savedChoice);
   useEffect(() => {
-    if (chosenIn !== undefined) lastChosen = chosen;
+    if (chosen && chosenIn !== undefined) lastChosen = chosen;
+    else if (lastChosen === remembered.current) lastChosen = undefined;
+    remembered.current = chosen;
   }, [chosen, chosenIn]);
 
   const selection = chosen?.selection ?? nothingSelected;

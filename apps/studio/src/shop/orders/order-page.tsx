@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { useHistoryOf } from "../../activity/use-history.tsx";
 import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { wayOf } from "../../lists/way.ts";
+import { backToList } from "../../lists/way.ts";
 import { Refund } from "../../money/refund.tsx";
 import { NewestNote } from "../../notes/notes.tsx";
 import { useCan } from "../../shell/me.ts";
@@ -57,7 +57,7 @@ function useBack() {
   const { orders } = usePageNames();
   return {
     label: orders,
-    link: <Link to="/orders" search={wayOf("orders.list")?.address ?? {}} />,
+    link: <Link to="/orders" {...backToList("orders.list")} />,
   };
 }
 

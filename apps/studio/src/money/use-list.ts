@@ -1,15 +1,7 @@
 import type { Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import {
-  useCursorPages,
-  type Column,
-  type Filter,
-  type KeptView,
-  type ListView,
-  type SavedView,
-} from "@repo/ui";
+import { type Column, type Filter, type KeptView, type ListView, type SavedView } from "@repo/ui";
 import { keepPreviousData, queryOptions, useQuery } from "@tanstack/react-query";
-import { useEffect, useEffectEvent } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import {
@@ -23,7 +15,7 @@ import {
 import type { ListPage } from "../lists/read-selected.ts";
 import { useTeamViews } from "../lists/team-views.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
-import { keepWay } from "../lists/way.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { useClock, useSite } from "../shell/site.ts";
 import { words } from "./words.ts";
 
@@ -126,8 +118,8 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
   const asks = open.isBroken ? { list: open.id } : wanted;
   const view = toView(asks, first.id);
-  const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(open, view);
+  const { cursor, pages, chosenIn, position } = useListPages(operation, view, asked);
   const pageOf = (input: Parameters<typeof read>[0]) =>
     queryOptions({
       queryKey: [operation, input],
@@ -144,12 +136,7 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
   const total = counted?.total ?? undefined;
 
   const address = withKnownColumns(asks, columns);
-  const keep = useEffectEvent((shown: readonly Row[]) =>
-    keepWay(operation, { address, ids: shown.map(nameOf) }),
-  );
-  useEffect(() => {
-    if (rows) keep(rows);
-  }, [address, rows]);
+  useKeepWay(position, address, query.isPlaceholderData ? undefined : rows?.map(nameOf));
 
   return {
     /** Which of the page's own lists it is, or which one a saved list started from. */
@@ -165,7 +152,7 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
       seen: counted?.seen,
       columns,
       filters,
-      chosenIn: JSON.stringify({ operation, ...asked, orderBy: null }),
+      chosenIn,
       view: toView(address, first.id),
       onView: (next: ListView) => {
         whileHere(async () => onAddress(toAddress(next)));
