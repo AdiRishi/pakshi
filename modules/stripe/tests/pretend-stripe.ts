@@ -94,6 +94,7 @@ export class PretendStripe implements PretendCompany {
   >();
   /** How the bank answers the next charge without the buyer. */
   declineCode: string | null = null;
+  omitWebhookSecret = false;
   /** Stripe may forget the names of questions after a day. */
   readonly answered = new Map<string, { question: string; status: number; text: string }>();
   #number = 0;
@@ -153,7 +154,9 @@ export class PretendStripe implements PretendCompany {
       url: form.get("url") ?? "",
     };
     this.webhooks.set(webhook.id, webhook);
-    return Response.json(known ? webhook : { ...webhook, secret: `whsec_${webhook.id}` });
+    return Response.json(
+      known || this.omitWebhookSecret ? webhook : { ...webhook, secret: `whsec_${webhook.id}` },
+    );
   }
 
   /** What each payout had in it, for the tests that write them. */

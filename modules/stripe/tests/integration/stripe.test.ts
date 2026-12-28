@@ -208,6 +208,21 @@ it("reads who a notice is about, and doesn't take an old one again", async () =>
   expect(await fail(provider.readNotice(old))).toMatchObject({ _tag: "NoticeForged" });
 });
 
+it("recovers a webhook when Stripe created it but the signing secret was lost", async () => {
+  const stripe = new PretendStripe();
+  const { webhooks } = withKey(key, null);
+  const url = "https://walks.example/notices";
+  const connection = new Connection(stripe);
+  stripe.omitWebhookSecret = true;
+  expect(await connection.fail(webhooks.connect(url, null))).toMatchObject({
+    _tag: "ProviderUnclear",
+  });
+  stripe.omitWebhookSecret = false;
+  const recovered = await connection.run(webhooks.connect(url, null));
+  expect([...stripe.webhooks.values()]).toMatchObject([{ id: recovered?.id, url }]);
+  expect(recovered && Redacted.value(recovered.secret)).toBe(`whsec_${recovered?.id}`);
+});
+
 it("has one webhook for a site, also after its address changed, and takes it away again", async () => {
   const stripe = new PretendStripe();
   const { run } = new Connection(stripe);

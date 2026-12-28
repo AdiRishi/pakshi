@@ -1,4 +1,4 @@
-import { ProviderRefused, type Webhook, type Webhooks } from "@repo/payments/provider";
+import type { Webhook, Webhooks } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -6,7 +6,7 @@ import * as Stream from "effect/Stream";
 
 import { apiVersion, unanswered, refused, type StripeApi } from "./api.ts";
 import { noticeEvents } from "./notices.ts";
-import { WebhookEndpoint } from "./objects.ts";
+import { CreatedEndpoint, WebhookEndpoint } from "./objects.ts";
 
 const Deleted = Schema.Struct({ deleted: Schema.Literal(true) });
 
@@ -51,12 +51,10 @@ const create = Effect.fnUntraced(function* (
   api: StripeApi,
   wanted: { readonly url: string; readonly "enabled_events[]": typeof noticeEvents },
 ) {
-  const { id, url, secret } = yield* api.post("webhook_endpoints", WebhookEndpoint, {
+  const { id, url, secret } = yield* api.post("webhook_endpoints", CreatedEndpoint, {
     ...wanted,
     api_version: apiVersion,
     description: "Pakshi",
   });
-  if (secret === undefined)
-    return yield* new ProviderRefused({ message: "Stripe did not give a signing secret." });
   return { id, url, secret: Redacted.make(secret) } satisfies Webhook;
 });
