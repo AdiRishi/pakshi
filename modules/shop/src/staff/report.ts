@@ -225,8 +225,8 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
         })),
   ]);
   // The courier has the money of what is delivered, and of nothing else.
-  if (state === "delivered" && parcel.cash_payment === null) yield* takeCash(order, parcel, at);
-  else if (state !== "delivered") yield* cashNeverCame(parcel);
+  if (state === "delivered") yield* takeCash(order, parcel, at);
+  else yield* cashNeverCame(parcel);
 }, transaction);
 
 export const markDelivered = Effect.fn("orders.markDelivered")(function* ({

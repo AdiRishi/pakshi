@@ -65,7 +65,7 @@ export const takeCash = Effect.fnUntraced(function* (
   parcel: ParcelRow,
   at: number,
 ) {
-  if (!parcel.collect) return;
+  if (!parcel.collect || parcel.cash_payment !== null) return;
   const { sql } = yield* Database;
   const say = forVisitors.in(yield* readerFor(order.language));
   const { id } = yield* ask(orderMoney, "cash", {
