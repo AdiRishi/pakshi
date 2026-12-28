@@ -103,6 +103,10 @@ export function SettingsForm({ collection, saved }: SettingsFormProps) {
                 : {},
           });
         });
+        if (notify === "addresses" && refused?.mistakes.notify) {
+          const { notify: error, ...other } = refused.mistakes;
+          return { mistakes: { ...other, addresses: error } };
+        }
         if (refused) return refused;
       } catch (error) {
         if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
