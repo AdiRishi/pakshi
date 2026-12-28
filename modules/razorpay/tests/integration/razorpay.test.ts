@@ -380,9 +380,45 @@ it("counts a sterling dispute once when Razorpay debits the merchant in rupees",
     status: "processed",
     notes: [],
   });
-  expect(await new Connection(razorpay).fail(provider.takenBack(paid.reference))).toMatchObject({
-    _tag: "ProviderUnclear",
+  expect(await taken()).toMatchObject([{ id: "disp_1", why: "dispute", amount, decided: "lost" }]);
+  razorpay.refunds.unshift({
+    ...claim,
+    id: "rfnd_shop",
+    payment_id: paid.reference,
+    receipt: "return-234",
+    status: "processed",
+    notes: [],
   });
+  expect(await taken()).toMatchObject([
+    { id: "rfnd_shop", why: "refund", amount },
+    { id: "disp_1", why: "dispute", amount, decided: "lost" },
+  ]);
+});
+
+it("keeps an untagged dashboard refund alongside the refund of a lost dispute", async () => {
+  const { razorpay, payment, run } = await member();
+  const movement = {
+    amount: 10000,
+    currency: "INR",
+    payment_id: payment,
+    created_at: now.getTime() / 1000,
+  };
+  razorpay.disputes.push({
+    ...movement,
+    id: "disp_123",
+    status: "lost",
+    lifecycle: [
+      {
+        change: { new: { deduction_source_id: "123", deduction_source_type: "refund" } },
+      },
+    ],
+  });
+  const returned = { ...movement, status: "processed", notes: [] };
+  razorpay.refunds.push({ ...returned, id: "rfnd_dashboard" }, { ...returned, id: "rfnd_123" });
+  expect(await run(provider.takenBack(payment))).toMatchObject([
+    { id: "rfnd_dashboard", why: "refund" },
+    { id: "disp_123", why: "dispute", decided: "lost" },
+  ]);
 });
 
 it("rejects a signed webhook sent for a different merchant account", async () => {

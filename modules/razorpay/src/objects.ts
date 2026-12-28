@@ -78,6 +78,7 @@ export const Token = Schema.Struct({
 export const TokenIds = listOf(Schema.Struct({ id: Schema.String }));
 
 export const Refund = Schema.Struct({
+  receipt: Schema.optionalKey(Schema.NullOr(Schema.String)),
   payment_id: Schema.String,
   id: Schema.String,
   amount: Schema.Int,

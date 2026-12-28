@@ -118,9 +118,7 @@ export function refunds(api: RazorpayApi) {
         { concurrency: "unbounded" },
       );
       const processed = sentBack.filter(({ status }) => status === "processed");
-      const taken = processed.map((one) =>
-        entry(ourName(one) ?? one.id, "refund", one.amount, one),
-      );
+      const taken: TakenBack[] = [];
       for (const dispute of disputes) {
         const { id, status, amount, currency, amount_deducted, base_currency } = dispute;
         if (status === "won") {
@@ -135,24 +133,28 @@ export function refunds(api: RazorpayApi) {
         const deduction = dispute.lifecycle?.findLast(
           (event) => event.change.new.deduction_source_id,
         )?.change.new;
-        if (
-          lost &&
-          deduction?.deduction_source_type !== "dispute_journal" &&
-          processed.some(
+        if (lost && deduction?.deduction_source_type !== "dispute_journal") {
+          // A lost dispute can also appear as a refund. Keep the ID of the original debit.
+          // https://razorpay.com/docs/payments/refunds/auto-refunds
+          const source = deduction?.deduction_source_id;
+          const duplicate = processed.findIndex(
             (refund) =>
-              ourName(refund) === undefined &&
               refund.currency === currency &&
               refund.amount === units &&
-              refund.created_at >= dispute.created_at,
-          )
-        )
-          return yield* new ProviderUnclear({
-            message: `Razorpay did not distinguish dispute ${id} from a refund of the same amount.`,
-            keyRefused: false,
-          });
+              (source
+                ? refund.id === source || refund.id === `rfnd_${source}`
+                : !refund.receipt &&
+                  ourName(refund) === undefined &&
+                  refund.created_at >= dispute.created_at),
+          );
+          if (duplicate !== -1) processed.splice(duplicate, 1);
+        }
         taken.push(entry(id, "dispute", units, dispute, lost ? "lost" : null));
       }
-      return taken;
+      return [
+        ...processed.map((one) => entry(ourName(one) ?? one.id, "refund", one.amount, one)),
+        ...taken,
+      ];
     }),
   };
 }
