@@ -73,10 +73,14 @@ const isTheirBrowser = Effect.fnUntraced(function* (payment: Payment) {
   return isKnown && isSamePerson(payment, { accountId: person?.id ?? null, guest });
 });
 
+const checkPath = ({ secret }: Payment) => `/pakshi/pay/${secret}/back`;
+
 const onHold = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const { say } = yield* writingFor(visit);
+  const status =
+    payment.state === "processing" ? checkPath(payment) : `/pakshi/pay/${payment.secret}`;
   const more = html`<p>
-    <a class="button second" href="/pakshi/pay/${payment.secret}">${say("checkOrder")}</a>
+    <a class="button second" href="${status}">${say("checkOrder")}</a>
   </p>`;
   return yield* message(visit, say("onHold"), say("onHoldWhy"), { more });
 });
@@ -90,8 +94,6 @@ const blockedOffer = Effect.fnUntraced(function* (visit: Visit, payment: Payment
   const more = html`<p><a class="button second" href="/" target="_top">${say("goneBack")}</a></p>`;
   return yield* message(visit, say("expired"), say("expiredWhy"), { more });
 });
-
-const checkPath = ({ secret }: Payment) => `/pakshi/pay/${secret}/back`;
 
 /** What the page says instead when nobody can pay this any more. */
 const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {

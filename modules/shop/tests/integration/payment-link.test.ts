@@ -1,7 +1,7 @@
 import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, aWhile, browserOf } from "../buyer.ts";
-import { day, openShop } from "../site.ts";
+import { day, openShop, pounds } from "../site.ts";
 import { splitOrder } from "../split-order.ts";
 
 async function staffLink(deposit: number | null) {
@@ -238,5 +238,38 @@ it.each(["aborted", "declined"])(
     if (outcome === "declined") await shop.pay(bank, { bounces: true });
     expect((await buyer.comeBack(url)).location).toBe(new URL(checkout).pathname);
     expect((await buyer.get(checkout)).text).toContain("Pay £120.00");
+  },
+);
+
+it.each([
+  { result: "declined", amounts: [3000] },
+  { result: "paid", amounts: [3000, 9000] },
+])(
+  "checks a $result balance payment while a shared link is on hold",
+  async ({ result, amounts }) => {
+    const { shop, buyer, id, link } = await splitOrder();
+    const friend = browserOf(shop, "friend");
+    const { bank } = await friend.agree(link.url);
+    assert.isOk(bank);
+    await shop.pay(bank, { days: 1, bounces: result === "declined" });
+    await friend.comeBack(link.url);
+    await shop.takeBack(500);
+    await shop.bankAnswers(false);
+    await shop.advance(2 * day);
+    await shop.bankAnswers(true);
+    expect(await buyer.order(id)).toMatchObject({ news: "held", checking: pounds(9000) });
+
+    const pending = await friend.get(link.url);
+    const check = /href="([^"]+)"[^>]*>Check status<\/a>/u.exec(pending.html)?.[1];
+    assert.isOk(check);
+    const checked = await friend.get(check);
+    for (const page of [pending, checked]) {
+      expect(page.text).toContain("on hold");
+      expect(page.html).not.toMatch(
+        /dispute|£90\.00|<form|Asha|asha@home|Mill Street|pakshi\/order\//iu,
+      );
+    }
+    expect(await buyer.order(id)).toMatchObject({ news: "held", checking: pounds(0), toPay: null });
+    expect((await shop.paymentsAtBank()).map((payment) => payment.minorUnits)).toEqual(amounts);
   },
 );
