@@ -683,3 +683,30 @@ it("keeps search and analytics on the Runtime through release and rollback", asy
   await shop.deploy(build);
   expect(binding("shop-runtime")).toBeUndefined();
 });
+
+it.each([
+  { alternate: "www.shop.example", expected: "https://www.shop.example" },
+  { alternate: null, expected: address },
+])(
+  "skips a pending domain when replacing the main address with $expected",
+  async ({ alternate, expected }) => {
+    const account = fakeAccount();
+    const shop = openShop({
+      ...account,
+      async fetch(input, init) {
+        const request = new Request(input, init);
+        return new URL(request.url).hostname === "pending.shop.example"
+          ? new Response(null, { status: 503 })
+          : account.fetch(request);
+      },
+    });
+    await shop.deploy(buildOf("one"));
+    await shop.addDomain("shop.example");
+    expect(await shop.addDomain("pending.shop.example")).toMatchObject({ ready: false });
+    if (alternate) await shop.addDomain(alternate);
+
+    expect(await shop.removeDomain("shop.example")).toMatchObject({ main: expected });
+    expect(await shop.status()).toMatchObject({ main: expected });
+    expect(await shop.page(expected)).toEqual(online("one", 1));
+  },
+);

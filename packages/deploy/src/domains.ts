@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import {
   connectDomain,
   disconnectDomain,
+  type Domain,
   findNameServers,
   listDomains,
 } from "./cloudflare/domains.ts";
@@ -67,20 +68,23 @@ const setMainAddress = Effect.fnUntraced(function* (
 
 const mainOf = ({ site, runtime }: LiveSite) => readText(runtime.live, addressBinding) ?? site.url;
 
+const isReady = Effect.fnUntraced(function* ({ hostname, zone_name }: Domain) {
+  const servers = yield* findNameServers(zone_name);
+  return yield* askAt(hostname, servers).pipe(
+    Effect.catchTag("NotYet", () => Effect.succeed(false)),
+  );
+});
+
 export const readDomains = Effect.fn("readDomains")(function* (name: string) {
   const state = yield* lookAtLiveSite(name);
   const main = mainOf(state);
   const domains = yield* Effect.forEach(
     yield* listDomains(name),
     Effect.fnUntraced(function* (domain) {
-      const servers = yield* findNameServers(domain.zone_name);
-      const ready = yield* askAt(domain.hostname, servers).pipe(
-        Effect.catchTag("NotYet", () => Effect.succeed(false)),
-      );
       return {
         hostname: domain.hostname,
         main: addressOf(domain.hostname) === main,
-        ready,
+        ready: yield* isReady(domain),
       };
     }),
     { concurrency: 4 },
@@ -124,11 +128,16 @@ export const removeDomain = Effect.fn("removeDomain")(function* (name: string, h
   const connected = yield* listDomains(name);
   const domain = connected.find((known) => known.hostname === hostname);
   if (!domain) return yield* new DomainNotFound({ site: name, hostname });
-  const next = connected.find((known) => known !== domain);
   let main = mainOf(state);
   if (main === addressOf(hostname)) {
     // First, so that no email gets a link that leads nowhere.
-    main = next ? addressOf(next.hostname) : state.site.url;
+    main = state.site.url;
+    for (const other of connected) {
+      if (other !== domain && (yield* isReady(other))) {
+        main = addressOf(other.hostname);
+        break;
+      }
+    }
     yield* setMainAddress(state, main);
   }
   yield* disconnectDomain(domain);
