@@ -64,7 +64,7 @@ function warehouse() {
 }
 
 it("keeps delayed views and their rankings with the site that received them", async () => {
-  const { publish, service } = warehouse();
+  const { publish, service, clock } = warehouse();
   const tea = service("tea");
   const music = service("music");
   await tea.collect({ page: "/shared", arrival }, zone);
@@ -73,6 +73,8 @@ it("keeps delayed views and their rankings with the site that received them", as
     { page: "/shared", arrival: { country: "US", website: "" } },
     "America/New_York",
   );
+  clock.now = Date.parse("2026-10-04T06:00:00Z");
+  await music.collect({ page: "/shared", arrival: null }, "America/New_York");
   expect(await tea.look("today", zone)).toMatchObject({
     status: "partial",
     now: null,
@@ -89,7 +91,12 @@ it("keeps delayed views and their rankings with the site that received them", as
     ],
   });
   expect(await music.look("today", "America/New_York")).toMatchObject({
-    first: "2026-10-03",
+    first: "2026-10-04",
+    now: { views: 1, visits: 0 },
+    pages: [{ name: "/shared", count: 1 }],
+  });
+  expect(await music.look("week", "America/New_York")).toMatchObject({
+    last: "2026-10-03",
     now: { views: 1, visits: 1 },
     direct: 1,
     websites: [],
@@ -143,23 +150,26 @@ it("compares two full years across leap day and refreshes a late arrival in the 
 });
 
 it.each([
-  { truncated: true, rows: [] },
+  { reason: "truncated", result: { truncated: true, rows: [] } },
   {
-    rows: [
-      {
-        site: "music",
-        local_day: "2026-10-04",
-        first_zone: zone,
-        last_zone: zone,
-        latest: 1791072000000,
-        views: 0,
-        visits: 0,
-        referred: 0,
-        located: 0,
-      },
-    ],
+    reason: "another site's",
+    result: {
+      rows: [
+        {
+          site: "music",
+          local_day: "2026-10-04",
+          first_zone: zone,
+          last_zone: zone,
+          latest: 1791072000000,
+          views: 0,
+          visits: 0,
+          referred: 0,
+          located: 0,
+        },
+      ],
+    },
   },
-])("rejects a truncated or misdirected Basin response", async (result) => {
+])("rejects $reason Basin results", async ({ result }) => {
   const service = basin(
     {
       BASIN_ACCOUNT: "example",

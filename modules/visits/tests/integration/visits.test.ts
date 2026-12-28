@@ -62,6 +62,31 @@ it("counts a late visit once even when its next page opens after midnight at the
   expect(week.points.at(-1)).toEqual({ day: "2026-12-31", views: 1, visits: 1, before: null });
 });
 
+it("counts live navigation without adding a staff preview to visits or referrals", async () => {
+  const { ask } = await open("2026-10-04T02:00:00Z");
+  await ask(
+    "visits.count",
+    { page: "/preview", arrival },
+    {
+      actor: "visitor",
+      visitor: { session: null, guest: null, preview: "review", address: null },
+    },
+  );
+  await ask("visits.count", { page: "/home", arrival: { country: "", website: "" } });
+  await ask("visits.count", { page: "/courses", arrival: null });
+  expect(await ask("visits.look", { period: "today" })).toMatchObject({
+    now: { views: 2, visits: 1 },
+    direct: 1,
+    unknownCountry: 1,
+    websites: [],
+    countries: [],
+    pages: [
+      { name: "/courses", count: 1 },
+      { name: "/home", count: 1 },
+    ],
+  });
+});
+
 it.each([
   ["Australia/Sydney", "2026-10-03T14:00:00Z", "2026-10-04T13:00:00Z", "2026-10-04"],
   ["America/New_York", "2026-11-01T04:00:00Z", "2026-11-02T05:00:00Z", "2026-11-01"],
@@ -140,29 +165,55 @@ it("refreshes late arrivals after the sink delay and never carries today's count
   expect(await report()).toMatchObject({ first: "2026-10-05", now: null });
 });
 
-it("does not report a known delivery failure as a quiet day", async () => {
-  const start = "2026-10-01T04:00:00Z";
-  const source = await open(start, "UTC");
-  const { clock, ask } = await open(
-    start,
-    "UTC",
-    liveVisits({
-      collect: async () => {
-        throw new Error("Pipeline offline");
-      },
-      look: (period) => source.ask("visits.look", { period }),
-    }),
-  );
-  for (let i = 0; i < 9; i++) {
-    clock.now = source.clock.now;
-    await source.site.runJob("visits.check", {});
-    if (i === 4) await ask("visits.count", { page: "/missed", arrival });
-    if (i < 8) source.clock.now += 86_400_000;
-  }
-  const week = await ask("visits.look", { period: "week" });
-  expect(week).toMatchObject({ status: "partial", now: null, before: null });
-  expect(week.points[3]).toMatchObject({ day: "2026-10-05", views: null, visits: null });
-});
+it.each([
+  { delivery: "lost", accepted: false, counts: null },
+  { delivery: "accepted without acknowledgment", accepted: true, counts: { views: 1, visits: 1 } },
+])(
+  "reports a partial week with known counts when a view was $delivery",
+  async ({ accepted, counts }) => {
+    const start = "2026-10-01T04:00:00Z";
+    const source = await open(start, "UTC");
+    const { clock, ask, site } = await open(
+      start,
+      "UTC",
+      liveVisits({
+        collect: async (view) => {
+          if (!view) {
+            await source.site.runJob("visits.check", {});
+            return;
+          }
+          if (accepted) await source.ask("visits.count", view);
+          throw new Error("Delivery not confirmed");
+        },
+        look: (period) => source.ask("visits.look", { period }),
+      }),
+    );
+    for (let day = 1; day <= 16; day++) {
+      clock.now = source.clock.now = Date.UTC(2026, 9, day, 4);
+      await site.runJob("visits.check", {});
+      if (day === 5) await source.ask("visits.count", { page: "/old", arrival });
+      if (day === 12) await ask("visits.count", { page: "/offer", arrival });
+    }
+    await site.settle();
+    expect(await source.ask("visits.look", { period: "week" })).toMatchObject({
+      status: "ready",
+      before: { views: 1, visits: 1 },
+    });
+    const week = await ask("visits.look", { period: "week" });
+    expect(week).toMatchObject({
+      status: "partial",
+      now: counts,
+      before: null,
+      pages: accepted ? [{ name: "/offer", count: 1 }] : [],
+    });
+    expect(week.points[3]).toEqual({
+      day: "2026-10-12",
+      views: accepted ? 1 : null,
+      visits: accepted ? 1 : null,
+      before: null,
+    });
+  },
+);
 
 it("recovers a quiet week when the nightly collection check succeeds on retry", async () => {
   const start = "2026-10-01T03:00:00Z";
