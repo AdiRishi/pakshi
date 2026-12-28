@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { fromPakshi, newDeployerKey } from "@repo/definition/hosting";
+import { fromPakshi, newDeployerKey, siteObjectName } from "@repo/definition/hosting";
 import { type CallAnswer, type Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
 import { content, defineSite, field, form, records } from "pakshi";
@@ -219,6 +219,8 @@ export async function openWalks() {
   await order("prepare", JSON.stringify(definition));
   await order("activate", JSON.stringify({ release: 1 }));
   await order("rest", "");
+  // Rest stops new jobs, but the alarm scheduled at activation still writes to SQLite.
+  await env.RUNTIMES.cancelAlarm(siteObjectName);
   const runtime = (release: number) => exports.ToRuntime({ props: { project: "walks", release } });
   const edge = {
     ...env,
