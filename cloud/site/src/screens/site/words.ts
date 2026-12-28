@@ -29,12 +29,22 @@ export const words = inLanguages({
       `Release ${release} has been online since ${moment}`,
     isOld: "This page couldn't be refreshed. We try again by ourselves",
     spreading: "For up to a minute, some visitors still get what was there before",
-    offlineNow: (by: string | null) =>
-      by ? `${by} has taken this site offline` : "This site was taken offline",
-    offlineWhy: "Visitors find no site. Its data and its Studio are as they were.",
-    putOnline: "Put it online again",
-    putOnlineAsk: (site: string) => `Put ${site} online again?`,
-    putOnlineWhy: "Visitors get the release that they had before.",
+    offline: {
+      now: (by: string | null) =>
+        by ? `${by} has taken this site offline` : "This site was taken offline",
+      why: "Visitors find no site. Its data and its Studio are as they were.",
+      end: "Put it online again",
+      endAsk: (site: string) => `Put ${site} online again?`,
+      endWhy: "Visitors get the release that they had before.",
+    },
+    paused: {
+      now: (by: string | null) =>
+        by ? `${by} has paused deployments` : "Deployments of this site are paused",
+      why: "Nobody can preview or deploy it. Nothing of it is online yet.",
+      end: "Allow deployments",
+      endAsk: (site: string) => `Allow deployments of ${site} again?`,
+      endWhy: "The team can preview and deploy it again. Nothing goes online by itself.",
+    },
     deletedNow: (by: string | null) => (by ? `${by} deleted this site` : "This site is deleted"),
     deletedWhy: (day: string) => `Visitors find no site, and its data goes ${day}.`,
     bringBack: "Bring it back",
@@ -165,11 +175,24 @@ export const words = inLanguages({
     onlineSince: (release, moment) => `La version ${release} est en ligne depuis ${moment}`,
     isOld: "Cette page n'a pas pu être actualisée. Un nouvel essai a lieu tout seul",
     spreading: "Pendant une minute au plus, certains visiteurs ont encore ce qui était là avant",
-    offlineNow: (by) => (by ? `${by} a mis ce site hors ligne` : "Ce site a été mis hors ligne"),
-    offlineWhy: "Les visiteurs ne trouvent aucun site. Ses données et son Studio n'ont pas changé.",
-    putOnline: "Remettre en ligne",
-    putOnlineAsk: (site) => `Remettre ${site} en ligne ?`,
-    putOnlineWhy: "Les visiteurs retrouvent la version qu'ils avaient avant.",
+    offline: {
+      now: (by) => (by ? `${by} a mis ce site hors ligne` : "Ce site a été mis hors ligne"),
+      why: "Les visiteurs ne trouvent aucun site. Ses données et son Studio n'ont pas changé.",
+      end: "Remettre en ligne",
+      endAsk: (site) => `Remettre ${site} en ligne ?`,
+      endWhy: "Les visiteurs retrouvent la version qu'ils avaient avant.",
+    },
+    paused: {
+      now: (by) =>
+        by
+          ? `${by} a mis les déploiements en pause`
+          : "Les déploiements de ce site sont en pause",
+      why: "Personne ne peut le prévisualiser ni le déployer. Rien n'est encore en ligne.",
+      end: "Autoriser les déploiements",
+      endAsk: (site) => `Autoriser de nouveau les déploiements de ${site} ?`,
+      endWhy:
+        "L'équipe peut de nouveau le prévisualiser et le déployer. Rien n'est mis en ligne tout seul.",
+    },
     deletedNow: (by) => (by ? `${by} a supprimé ce site` : "Ce site est supprimé"),
     deletedWhy: (day) => `Les visiteurs ne trouvent aucun site, et ses données partent ${day}.`,
     bringBack: "Le faire revenir",

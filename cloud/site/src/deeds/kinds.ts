@@ -6,6 +6,9 @@ export const deeds = [
   "site.went_back",
   "site.offline",
   "site.online",
+  /** The same for a site that visitors never had. */
+  "site.paused",
+  "site.resumed",
   "site.deleted",
   "site.kept",
   /** The team that has it now. */

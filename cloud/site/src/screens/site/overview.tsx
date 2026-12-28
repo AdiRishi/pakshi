@@ -38,7 +38,7 @@ export function Overview() {
   const text = useWords(words);
   const placeText = useWords(places);
   const { hasTeams } = useMe();
-  const isOffline = state === "offline" || state === "deleted";
+  const isOffline = state === "offline" || state === "paused" || state === "deleted";
   const isNew = !live && !site.working && !site.refused && !isOffline && !site.restoring;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -93,6 +93,7 @@ function Now() {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const inside = (date: Date) => momentInside(date.getTime());
+  const stopped = site.state === "paused" ? text.paused : text.offline;
   const online = useAction(putSiteOnline);
   const undelete = useAction(undoDeletion);
   const keeping = useAction(keepInTeam);
@@ -131,17 +132,17 @@ function Now() {
       )}
       {site.takenOffline && !site.dataGoesAt && (
         <NextStep
-          title={text.offlineNow(site.takenOffline.by)}
+          title={stopped.now(site.takenOffline.by)}
           action={
             isLead
-              ? allow(text.putOnline, text.putOnlineAsk(name), text.putOnlineWhy, () =>
+              ? allow(stopped.end, stopped.endAsk(name), stopped.endWhy, () =>
                   orSay(online.run)({ name }),
                 )
               : undefined
           }
         >
           {site.takenOffline.why && <p className="wrap-anywhere">{site.takenOffline.why}</p>}
-          <p>{text.offlineWhy}</p>
+          <p>{stopped.why}</p>
         </NextStep>
       )}
       {site.working !== null && (

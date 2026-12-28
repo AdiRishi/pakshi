@@ -14,7 +14,7 @@ import { type Asked, onlyForCaller } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
-import { emailOffline } from "./offline-email";
+import { emailOffline, emailPaused } from "./offline-email";
 import { retiringPreviews, reviewedBuild, week } from "./previews";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { atRest, isOffline } from "./record";
@@ -104,6 +104,9 @@ const want = (
         readonly takenOffline: true;
         readonly offlineBy: string | null;
         readonly offlineWhy: string | null;
+        /** A first deployment that isn't online yet ends, so that nothing follows once it is allowed. */
+        readonly wantedBuildId?: null;
+        readonly wantedRuntime?: null;
       }
     | { readonly takenOffline: false; readonly offlineBy: null; readonly offlineWhy: null }
     | ({
@@ -144,10 +147,14 @@ const wantRelease = (
     saving,
   );
 
-/** Visitors find no site from then on. The data, the files and Studio stay. */
+/**
+ * Visitors find no site from then on. The data, the files and Studio stay. Before the first release,
+ * this only keeps everybody from deploying.
+ */
 export async function takeOffline(asked: Asked, why: string) {
   const { takenOffline } = (await site.system.data.projects.get({ id: asked.id })) ?? {};
-  if (takenOffline) throw new Refused({ reason: `${asked.name} is offline already.` });
+  if (takenOffline)
+    throw new Refused({ reason: `${asked.name} is offline already, and nobody can deploy it.` });
   await limitTo(10, "offline", asked.id);
   // Somebody has to be able to do this at any time, also with a record from a backup.
   try {
@@ -156,30 +163,41 @@ export async function takeOffline(asked: Asked, why: string) {
     if (!(error instanceof NotNow) && !(error instanceof Refused)) throw error;
   }
   const { email } = asked.actor;
-  const previews = await retiringPreviews(asked);
+  const project = await site.system.data.projects.get({ id: asked.id });
+  const wasLive = project?.liveBuildId != null;
+  const previews = await retiringPreviews(asked, project?.version);
   await asLongAsAllowed(asked, () =>
     want(
       asked.id,
-      { takenOffline: true, offlineBy: email, offlineWhy: why },
+      {
+        takenOffline: true,
+        offlineBy: email,
+        offlineWhy: why,
+        ...(!wasLive && { wantedBuildId: null, wantedRuntime: null }),
+      },
       {
         alsoSave(data) {
           previews.save(data);
-          by(asked, "site.offline", { about: why })(data);
+          by(asked, wasLive ? "site.offline" : "site.paused", { about: why })(data);
         },
       },
     ),
   );
+  if (!wasLive) await endDeed(project?.wantedDeed ?? null, "failed");
   for (const to of await listLeads(asked.teamId))
-    if (to !== email) await emailOffline({ to, by: email, project: asked.name, why });
+    if (to !== email)
+      await (wasLive ? emailOffline : emailPaused)({ to, by: email, project: asked.name, why });
 }
 
 export async function bringBack(asked: Asked) {
   await limitTo(10, "offline", asked.id);
+  const { liveBuildId = null } = (await site.system.data.projects.get({ id: asked.id })) ?? {};
+  const what = liveBuildId === null ? "site.resumed" : "site.online";
   await asLongAsAllowed(asked, () =>
     want(
       asked.id,
       { takenOffline: false, offlineBy: null, offlineWhy: null },
-      { alsoSave: by(asked, "site.online") },
+      { alsoSave: by(asked, what) },
     ),
   );
 }

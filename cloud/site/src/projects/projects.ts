@@ -150,7 +150,10 @@ export async function openToChange({ id, name }: Project) {
     });
   if (project.takenOffline)
     throw new Refused({
-      reason: `${name} was taken offline, so nothing in it can be changed. A lead can put it online again at ${site.url(`/sites/${name}`)}.`,
+      reason:
+        project.liveBuildId === null
+          ? `Deployments of ${name} are paused, so nothing in it can be changed. A lead can allow them again at ${site.url(`/sites/${name}`)}.`
+          : `${name} was taken offline, so nothing in it can be changed. A lead can put it online again at ${site.url(`/sites/${name}`)}.`,
     });
   return project;
 }

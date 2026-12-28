@@ -20,7 +20,7 @@ export function stateOf({
   "dataGoesAt" | "takenOffline" | "run" | "refusedBuildId" | "trouble" | "liveBuildId"
 >): SiteState {
   if (dataGoesAt) return "deleted";
-  if (takenOffline) return "offline";
+  if (takenOffline) return liveBuildId === null ? "paused" : "offline";
   if (trouble !== null) return "trouble";
   if (run !== null) return "working";
   if (refusedBuildId !== null) return "refused";
@@ -61,7 +61,8 @@ const remarksOn = ({
 const inState = {
   online: { liveBuildId: { not: null }, takenOffline: false, dataGoesAt: null },
   new: { liveBuildId: null, takenOffline: false, dataGoesAt: null },
-  offline: { takenOffline: true, dataGoesAt: null },
+  paused: { liveBuildId: null, takenOffline: true, dataGoesAt: null },
+  offline: { liveBuildId: { not: null }, takenOffline: true, dataGoesAt: null },
   deleted: { dataGoesAt: { not: null } },
 } as const;
 

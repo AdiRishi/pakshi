@@ -39,7 +39,7 @@ function describe({
     dataGoesAt
       ? `${name} is deleted, so visitors find no site. Its data goes on ${day(dataGoesAt)} UTC. Until then, a lead of its team can bring it back on the site's page.`
       : takenOffline
-        ? `${takenOffline.by ?? "Somebody"} has taken ${name} offline, so visitors find no site. Its data is still there.${takenOffline.why ? ` The reason: ${takenOffline.why}` : ""}`
+        ? `${takenOffline.by ?? "Somebody"} has ${live ? `taken ${name} offline, so visitors find no site. Its data is still there.` : `paused deployments of ${name}. It isn't online yet.`}${takenOffline.why ? ` The reason: ${takenOffline.why}` : ""}`
         : live
           ? `Release ${live.release} of ${name} is live at ${address}, since ${day(live.since)} UTC.`
           : `${name} isn't online yet.`,

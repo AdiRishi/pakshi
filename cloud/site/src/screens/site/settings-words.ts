@@ -109,12 +109,19 @@ export const words = inLanguages({
     moved: (team: string) => `It is in ${team} now`,
     movesLater: (team: string) => `The leads of ${team} have an email about it`,
 
-    offline: "Take the site offline",
-    offlineWhy:
-      "Visitors find no site, and nobody can deploy. Its previews end for good. The data, the files and Studio stay.",
-    offlineReason: "The reason, for the other leads",
-    offlineIt: "Take it offline",
-    offlineDone: "The site goes offline now",
+    offline: {
+      title: "Take the site offline",
+      why: "Visitors find no site, and nobody can deploy. Its previews end for good. The data, the files and Studio stay.",
+      doIt: "Take it offline",
+      done: "The site goes offline now",
+    },
+    pause: {
+      title: "Pause deployments",
+      why: "Nobody can preview or deploy this site until a lead allows it again. Its previews end for good. Nothing of it is online yet, so visitors notice nothing.",
+      doIt: "Pause deployments",
+      done: "Deployments are paused",
+    },
+    stopReason: "The reason, for the other leads",
     delete: "Delete the site",
     deleteWhy:
       "It goes offline at once, and its previews end for good. Its records, files and Studio go in a week, and until then a lead can bring it back. Nobody can use its name again.",
@@ -235,12 +242,19 @@ export const words = inLanguages({
     moved: (team) => `Il est maintenant dans ${team}`,
     movesLater: (team) => `Les responsables de ${team} ont reçu un e-mail`,
 
-    offline: "Mettre le site hors ligne",
-    offlineWhy:
-      "Les visiteurs ne trouvent aucun site, et personne ne peut déployer. Ses aperçus prennent fin pour de bon. Les données, les fichiers et Studio restent.",
-    offlineReason: "La raison, pour les autres responsables",
-    offlineIt: "Mettre hors ligne",
-    offlineDone: "Le site est mis hors ligne",
+    offline: {
+      title: "Mettre le site hors ligne",
+      why: "Les visiteurs ne trouvent aucun site, et personne ne peut déployer. Ses aperçus prennent fin pour de bon. Les données, les fichiers et Studio restent.",
+      doIt: "Mettre hors ligne",
+      done: "Le site est mis hors ligne",
+    },
+    pause: {
+      title: "Mettre les déploiements en pause",
+      why: "Personne ne peut prévisualiser ni déployer ce site tant qu'un responsable ne l'autorise pas de nouveau. Ses aperçus prennent fin pour de bon. Rien n'est encore en ligne, donc les visiteurs ne remarquent rien.",
+      doIt: "Mettre en pause",
+      done: "Les déploiements sont en pause",
+    },
+    stopReason: "La raison, pour les autres responsables",
     delete: "Supprimer le site",
     deleteWhy:
       "Il est hors ligne tout de suite, et ses aperçus prennent fin pour de bon. Ses données, ses fichiers et son Studio partent dans une semaine, et d'ici là un responsable peut le faire revenir. Personne ne peut réutiliser son nom.",

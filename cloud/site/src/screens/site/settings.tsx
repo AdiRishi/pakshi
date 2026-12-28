@@ -51,7 +51,7 @@ export function Settings() {
   const { otherTeams } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
-  const canChange = state !== "offline" && state !== "deleted";
+  const canChange = state !== "offline" && state !== "paused" && state !== "deleted";
   if (state === "deleted")
     return <Notice title={site.deletedNow(deletedBy)}>{text.afterItIsBack}</Notice>;
   return (
@@ -68,7 +68,7 @@ export function Settings() {
           </div>
         ) : (
           <p className="text-muted-foreground">
-            {!isLead ? text.onlyLeads : canChange ? text.noRecordsYet : text.afterItIsOnline}
+            {!isLead ? text.onlyLeads : live ? text.afterItIsOnline : text.noRecordsYet}
           </p>
         )}
         {isLead && live && (
@@ -87,9 +87,7 @@ export function Settings() {
               <Move teams={otherTeams} />
             </Section>
           )}
-          <Section title={text.offline} description={text.offlineWhy}>
-            <GoOffline />
-          </Section>
+          <GoOffline />
           <Section title={text.delete} description={text.deleteWhy}>
             <Delete />
           </Section>
@@ -597,9 +595,11 @@ function Move({ teams }: { readonly teams: readonly string[] }) {
   );
 }
 
+/** Before its first release, there is nothing to take offline. Then this only stops deployments. */
 function GoOffline() {
-  const { name } = useSite();
+  const { name, live } = useSite();
   const text = useWords(words);
+  const say = live ? text.offline : text.pause;
   const { run } = useAction(takeSiteOffline);
   const [isOpen, setIsOpen] = useState(false);
   const form = useForm({
@@ -607,20 +607,22 @@ function GoOffline() {
     save: async ({ why }) => orRefuseForm(run)({ name, why: why.trim() || null }),
   });
   return (
-    <div>
-      <Button label={`${text.offlineIt}…`} onAction={() => setIsOpen(true)} />
+    <Section title={say.title} description={say.why}>
+      <div>
+        <Button label={`${say.doIt}…`} onAction={() => setIsOpen(true)} />
+      </div>
       <FormDialog
         form={form}
-        title={text.offline}
-        submit={text.offlineIt}
-        done={text.offlineDone}
+        title={say.title}
+        submit={say.doIt}
+        done={say.done}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
-        needsPerson={{ kind: "delete", consequence: text.offlineWhy }}
+        needsPerson={{ kind: "delete", consequence: say.why }}
       >
-        <LongTextField label={text.offlineReason} rows={3} {...form.field("why")} />
+        <LongTextField label={text.stopReason} rows={3} {...form.field("why")} />
       </FormDialog>
-    </div>
+    </Section>
   );
 }
 

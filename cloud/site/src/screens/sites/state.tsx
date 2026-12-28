@@ -10,6 +10,7 @@ const tones: Record<SiteState, Tone> = {
   working: "waiting",
   refused: "bad",
   trouble: "bad",
+  paused: "waiting",
   offline: "bad",
   deleted: "bad",
 };
