@@ -296,3 +296,27 @@ test("a form waits for a file that is on its way, and says so on its button", as
   await press("Replace it");
   expect(sent).toEqual(["tent"]);
 });
+
+test("refreshing a private logo URL preserves an accepted edit until the page reloads", async () => {
+  function Branding({ url }: { url: string }) {
+    const logo = { ...picture("crest.png"), url };
+    const form = useForm({
+      saved: { name: "School", logo: [logo] },
+      save: async () => {},
+    });
+    return (
+      <Page title="School">
+        <Form form={form}>
+          <TextField label="Name" {...form.field("name")} />
+          <MediaField label="Logo" {...form.field("logo")} upload={async () => logo} />
+        </Form>
+      </Page>
+    );
+  }
+  const { rerender } = show(<Branding url="/crest.png?expires=600" />);
+  await type("Name", "Music school");
+  await press("Save");
+  rerender(<Branding url="/crest.png?expires=900" />);
+  expect(screen.getByLabelText<HTMLInputElement>("Name").value).toBe("Music school");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});

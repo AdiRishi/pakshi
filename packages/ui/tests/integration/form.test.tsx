@@ -637,3 +637,35 @@ test("a value goes in where somebody left the cursor, and they can write on behi
   expect(document.activeElement).toBe(field);
   expect(field.selectionStart).toBe("Hello {name}".length);
 });
+
+test("editing the link on an existing resource saves its new destination", async () => {
+  const links: string[] = [];
+  function Resources() {
+    const form = useForm({
+      saved: {
+        resource: { id: "brochure", name: "Brochure", url: "https://school.example/spring" },
+      },
+      save: async ({ resource }) => {
+        links.push(resource.url);
+      },
+    });
+    const { value, onChange } = form.field("resource");
+    return (
+      <Page title="Course">
+        <Form form={form}>
+          <TextField
+            type="url"
+            label={value.name}
+            value={value.url}
+            onChange={(url) => onChange({ ...value, url })}
+          />
+        </Form>
+      </Page>
+    );
+  }
+  show(<Resources />);
+  await type("Brochure", "https://school.example/autumn");
+  expect(valueOf("Brochure")).toBe("https://school.example/autumn");
+  await press("Save");
+  expect(links).toEqual(["https://school.example/autumn"]);
+});
