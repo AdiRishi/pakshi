@@ -52,6 +52,21 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
   const inLanguage = yield* chooseLanguage(language);
   const words = wordsOf(search ?? "", inLanguage);
   const wanted = Object.entries(options);
+  if (
+    category === null &&
+    !words.length &&
+    tag === null &&
+    !wanted.length &&
+    !inStock &&
+    (yield* selectedMarket).id === "default"
+  ) {
+    const page = yield* ask(published, "list", {
+      collection: productsCollection,
+      language,
+      ...listing,
+    });
+    return { ...page, items: yield* presentProducts(page.items, language) };
+  }
   const asked = yield* checkPage(listing);
   const found = category === null ? null : yield* findCategory(category, inLanguage);
   if (category !== null && found === null)

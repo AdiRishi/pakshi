@@ -136,6 +136,42 @@ it("gives a product with its choices, its page and the site's own fields", async
   expect(await get({ id })).toBeNull();
 });
 
+it("lists a new product before indexing and shows the renamed draft only in preview", async () => {
+  const shop = await openShop();
+  const entry = { collection: productsCollection, id: "scarf", language: "en-GB" };
+  const variants = [{ id: "blue", options: [] }];
+  await shop.staff("shop.set_prices", {
+    changes: [{ product: entry.id, variant: "blue", price: { from: null, to: pounds(1800) } }],
+  });
+  const saved = await shop.during(
+    saveDraft({ ...entry, revision: null, values: { title: "Scarf", variants } }),
+  );
+  await shop.during(publish({ ...entry, languages: ["en-GB"], revision: saved.revision }));
+  const list = (preview: string | null) =>
+    shop.call("shop.products.list", firstPage, { visitor: { ...visitor, preview } });
+  const justPublished = await list(null);
+  await shop.settle();
+  const published = await shop.staff("content.open", {
+    collection: entry.collection,
+    id: entry.id,
+  });
+  await shop.during(
+    saveDraft({
+      ...entry,
+      revision: published.state?.revision ?? null,
+      values: { title: "Better scarf", variants },
+    }),
+  );
+  const { url } = await shop.staff("content.preview", entry);
+  const response = await shop.fetchPage(new Request(url), { visitor });
+  const preview = /__Host-pakshi-preview=([^;]+)/u.exec(
+    response.headers.get("Set-Cookie") ?? "",
+  )?.[1];
+  expect(await list(preview ?? null)).toMatchObject({ items: [{ title: "Better scarf" }] });
+  expect(await list(null)).toMatchObject({ items: [{ title: "Scarf" }] });
+  expect(justPublished).toMatchObject({ items: [{ title: "Scarf" }] });
+});
+
 it("reads a few products for a page, also if all of them have the word", async () => {
   const shop = await openShop();
   await addProduct(shop, { sizes: { S: [1800, 1] } });

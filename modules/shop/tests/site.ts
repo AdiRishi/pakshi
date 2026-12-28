@@ -5,7 +5,8 @@ import { accounts } from "@repo/accounts/contract";
 import { openDraft, publish, saveDraft, unpublish } from "@repo/data";
 import { Collections } from "@repo/data";
 import type { data } from "@repo/data/contract";
-import { dataModule } from "@repo/data/runtime";
+import type { DataStaffCall } from "@repo/data/contract/staff";
+import { dataModule, previewRoutes } from "@repo/data/runtime";
 import {
   productsCollection,
   shopCollections,
@@ -364,7 +365,7 @@ export async function openShop({
   };
 
   const pages = HttpRouter.toWebHandler(
-    Layer.mergeAll(shopPages, paymentRoutes).pipe(
+    Layer.mergeAll(shopPages, paymentRoutes, previewRoutes).pipe(
       Layer.provideMerge(Layer.succeedContext(site.context)),
     ),
     { disableLogger: true },
@@ -383,6 +384,7 @@ export async function openShop({
   if (seller) await saveSeller({});
 
   const staff = site.asking<
+    | Extract<DataStaffCall, { readonly _tag: "content.preview" | "content.open" }>
     | CallsOf<typeof ShopStaffCalls>
     | OperationsOf<
         | typeof money
