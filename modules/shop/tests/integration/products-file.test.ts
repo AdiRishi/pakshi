@@ -44,6 +44,20 @@ const file = [
   "Mug,,,,,9,,MUG,",
 ];
 
+it("finds products in categories created during the same import", async () => {
+  const shop = await openShop();
+  const input = inFile([
+    "Product,Categories,Price",
+    "Silk scarf,Clothes,12",
+    "Wool scarf,Clothes > Knitwear,15",
+  ]);
+  await shop.staff("shop.import_products", { ...input, publish: true });
+  const page = { language: "en-GB", search: "scarf", limit: 10, cursor: null, total: true };
+  const list = (category: string) => shop.call("shop.products.list", { ...page, category });
+  expect(await list("knitwear")).toMatchObject({ items: [{ title: "Wool scarf" }], total: 1 });
+  expect((await list("clothes")).total).toBe(2);
+});
+
 it("makes drafts of a file, and the same file again changes nothing", async () => {
   const shop = await openShop();
   const checked = await shop.staff("shop.check_import", inFile(file));

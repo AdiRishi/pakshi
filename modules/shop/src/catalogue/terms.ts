@@ -24,7 +24,12 @@ import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
 import { checkWarnings } from "../stock/warnings.ts";
 import { checkKinds } from "../tax/kinds.ts";
-import { categoriesOfNew, namedByCategories, readShelves } from "./categories.ts";
+import {
+  categoriesOfNew,
+  namedByCategories,
+  PublicationShelves,
+  readShelves,
+} from "./categories.ts";
 import { writeOptions } from "./options.ts";
 import { optionsOf } from "./product.ts";
 import { takeVariants } from "./variants.ts";
@@ -40,7 +45,7 @@ export const termOf = {
 
 const atOnce = 50;
 
-/** Writes down what the products are found by that were published since the last time. */
+/** Rebuilds product terms after a category, date or release changes. */
 export const termsJob = call("shop.write_terms", { input: {}, output: Schema.Void });
 
 /** Hears what changes for visitors, in the transaction of the change. */
@@ -53,10 +58,12 @@ export const followCatalogue = Effect.fnUntraced(function* ({
   const idsIn = (wanted: string) =>
     entries.flatMap(({ collection, id }) => (collection === wanted ? [id] : []));
   const [products, categories] = [idsIn(productsCollection), idsIn(categoriesCollection)];
-  if (products.length) yield* followProducts(products);
-  if (categories.length) yield* followCategories(categories);
-  if (products.length || categories.length)
+  if (categories.length) {
+    yield* (yield* PublicationShelves).invalidate;
+    yield* followCategories(categories);
     yield* yield* (yield* Jobs).save(termsJob, {}, { key: "changes" });
+  }
+  if (products.length) yield* followProducts(products);
 });
 
 /** A new number keeps the change on the list if the previous one is being indexed. */
@@ -97,7 +104,7 @@ export const refreshNew = Effect.gen(function* () {
   yield* yield* (yield* Jobs).save(termsJob, {}, { key: "changes" });
 });
 
-/** Puts every product that changes on the list, and takes its variants. */
+/** Updates sale status and search together, including translations that share the variants. */
 const followProducts = Effect.fnUntraced(function* (products: readonly string[]) {
   const { sql, batch } = yield* Database;
   const shown = yield* ask(published, "items", {
@@ -124,7 +131,11 @@ const followProducts = Effect.fnUntraced(function* (products: readonly string[])
       grams = n.value -> 'values' ->> 'grams', hs_code = n.value -> 'values' ->> 'hsCode',
       tax_class = n.value -> 'values' ->> 'taxClass'
     FROM json_each(${listed}) n WHERE v.id = n.value ->> 'item'`;
-  yield* listChanges(sql, sql`SELECT value FROM json_each(${JSON.stringify(products)})`);
+  const shelvesOf = yield* (yield* PublicationShelves).read;
+  for (const some of Arr.chunksOf(products, atOnce)) {
+    const writes = yield* termWrites(some, shelvesOf);
+    yield* Effect.catchTag(batch(writes), "RuleBroken", orRefuse);
+  }
 });
 
 const Found = Schema.Struct({
@@ -239,15 +250,12 @@ export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: Site
   ]);
 });
 
-/** Whether there may be more. */
-const writeSome = Effect.gen(function* () {
-  const { sql, batch, guard } = yield* Database;
+const termWrites = Effect.fnUntraced(function* (
+  products: readonly string[],
+  shelvesOf: Effect.Success<typeof readShelves>,
+) {
+  const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const waiting = yield* readChanges(sql`
-    SELECT number, product FROM shop_changed ORDER BY number LIMIT ${atOnce}`);
-  if (!waiting.length) return false;
-  const products = waiting.map(({ product }) => product);
-  const shelvesOf = yield* readShelves;
   const found = yield* Effect.forEach(languages, (language) =>
     Effect.flatMap(
       ask(published, "read", { collection: productsCollection, ids: products, language }),
@@ -259,14 +267,7 @@ const writeSome = Effect.gen(function* () {
   const named = new Map(
     all.toReversed().flatMap(({ variants }) => variants.map((one) => [one[0], one] as const)),
   );
-  const numbers = JSON.stringify(waiting.map(({ number }) => number));
-  yield* batch([
-    // One that changed since it was read has another number now.
-    guard(
-      changed,
-      sql`SELECT 1 FROM json_each(${numbers})
-        WHERE value NOT IN (SELECT number FROM shop_changed)`,
-    ),
+  return [
     sql`DELETE FROM shop_terms WHERE ${isOneOf(sql, "product", products)}`,
     sql`INSERT INTO shop_terms (language, term, place, product)
       SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3
@@ -275,7 +276,27 @@ const writeSome = Effect.gen(function* () {
         place = n.value ->> 3, found_by = n.value ->> 4
       FROM json_each(${JSON.stringify([...named.values()])}) n
       WHERE v.id = n.value ->> 0`,
-    sql`DELETE FROM shop_changed WHERE number IN (SELECT value FROM json_each(${numbers}))`,
+    sql`DELETE FROM shop_changed WHERE ${isOneOf(sql, "product", products)}`,
+  ];
+});
+
+/** Whether there may be more. */
+const writeSome = Effect.gen(function* () {
+  const { sql, batch, guard } = yield* Database;
+  const waiting = yield* readChanges(sql`
+    SELECT number, product FROM shop_changed ORDER BY number LIMIT ${atOnce}`);
+  if (!waiting.length) return false;
+  const products = waiting.map(({ product }) => product);
+  const shelvesOf = yield* readShelves;
+  const numbers = JSON.stringify(waiting.map(({ number }) => number));
+  yield* batch([
+    // A publication clears the pending change. A later rebuild gives it another number.
+    guard(
+      changed,
+      sql`SELECT 1 FROM json_each(${numbers})
+        WHERE value NOT IN (SELECT number FROM shop_changed)`,
+    ),
+    ...(yield* termWrites(products, shelvesOf)),
   ]);
   return waiting.length === atOnce;
 });

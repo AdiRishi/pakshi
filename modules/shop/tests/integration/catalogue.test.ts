@@ -1,4 +1,4 @@
-import { deleteEntry, publish, saveDraft } from "@repo/data";
+import { deleteEntry, openDraft, publish, saveDraft, unpublish } from "@repo/data";
 import { goods } from "@repo/data/contract";
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import { answerTo, type Visitor } from "@repo/module/runtime";
@@ -136,7 +136,7 @@ it("gives a product with its choices, its page and the site's own fields", async
   expect(await get({ id })).toBeNull();
 });
 
-it("lists a new product before indexing and shows the renamed draft only in preview", async () => {
+it("lists a new product immediately and shows the renamed draft only in preview", async () => {
   const shop = await openShop();
   const entry = { collection: productsCollection, id: "scarf", language: "en-GB" };
   const variants = [{ id: "blue", options: [] }];
@@ -150,6 +150,7 @@ it("lists a new product before indexing and shows the renamed draft only in prev
   const list = (preview: string | null) =>
     shop.call("shop.products.list", firstPage, { visitor: { ...visitor, preview } });
   const justPublished = await list(null);
+  expect(await listOf(shop, { search: "scarf" })).toEqual(["Scarf"]);
   await shop.settle();
   const published = await shop.staff("content.open", {
     collection: entry.collection,
@@ -170,6 +171,88 @@ it("lists a new product before indexing and shows the renamed draft only in prev
   expect(await list(preview ?? null)).toMatchObject({ items: [{ title: "Better scarf" }] });
   expect(await list(null)).toMatchObject({ items: [{ title: "Scarf" }] });
   expect(justPublished).toMatchObject({ items: [{ title: "Scarf" }] });
+});
+
+it("changes search terms and the size in stock together when staff republish", async () => {
+  const shop = await openShop();
+  await saveCategory(shop, "hiking", "Hiking");
+  const { id, ids } = await addProduct(shop, {
+    title: "Mountain boots",
+    sizes: { "42": [14500, 1], "43": [15000, 0] },
+    more: { tags: "waterproof", categoryIds: ["hiking"] },
+  });
+  const entry = { collection: productsCollection, id };
+  const language = "en-GB";
+  const { revision } = await shop.during(openDraft(entry, language));
+  const draft = await shop.during(
+    saveDraft({
+      ...entry,
+      language,
+      revision,
+      values: {
+        title: "Desert sandals",
+        tags: "summer",
+        categoryIds: [],
+        variants: [
+          { id: ids["42"] ?? "", options: [{ name: "Size", value: "41" }] },
+          { id: ids["43"] ?? "", options: [{ name: "Size", value: "43" }] },
+        ],
+      },
+    }),
+  );
+  const available = (size: string) => ({ options: { Size: size }, inStock: true });
+  expect(
+    await listOf(shop, { category: "hiking", search: "mountain", ...available("42") }),
+  ).toEqual(["Mountain boots"]);
+  await shop.during(publish({ ...entry, languages: [language], revision: draft.revision }));
+
+  expect(await listOf(shop, { search: "mountain" })).toEqual([]);
+  expect(await listOf(shop, { tag: "waterproof" })).toEqual([]);
+  expect(await listOf(shop, { category: "hiking" })).toEqual([]);
+  expect(await listOf(shop, available("42"))).toEqual([]);
+  expect(await listOf(shop, available("43"))).toEqual([]);
+  expect(await listOf(shop, { search: "desert", tag: "summer", ...available("41") })).toEqual([
+    "Desert sandals",
+  ]);
+});
+
+it("omits a withdrawn translation before counting and paging search results", async () => {
+  const shop = await openShop();
+  const sizes = { "": [1200, 1] } as const;
+  await addProduct(shop, { title: "Silk scarf", sizes });
+  await addProduct(shop, { title: "Wool scarf", sizes });
+  const english = await shop.publishProduct(
+    {},
+    {
+      title: "Cotton scarf",
+      variants: [{ id: "cotton", options: [], price: pounds(1200) }],
+    },
+  );
+  const french = await shop.publishProduct(english, { title: "Foulard en coton" }, ["fr"]);
+  await shop.during(
+    unpublish({
+      collection: productsCollection,
+      id: french.id,
+      revision: french.revision ?? "",
+      languages: ["en-GB"],
+    }),
+  );
+
+  const page = { ...firstPage, search: "scarf", total: true, limit: 1 };
+  const first = await shop.call("shop.products.list", page, { visitor });
+  expect(first).toMatchObject({ items: [{ title: "Wool scarf" }], total: 2 });
+  const second = await shop.call(
+    "shop.products.list",
+    { ...page, cursor: first.nextCursor },
+    { visitor },
+  );
+  expect(second).toMatchObject({ items: [{ title: "Silk scarf" }], nextCursor: null, total: 2 });
+  const remaining = await shop.call(
+    "shop.products.list",
+    { ...page, language: "fr", search: "foulard" },
+    { visitor },
+  );
+  expect(remaining).toMatchObject({ items: [{ title: "Foulard en coton" }], total: 1 });
 });
 
 it("reads a few products for a page, also if all of them have the word", async () => {

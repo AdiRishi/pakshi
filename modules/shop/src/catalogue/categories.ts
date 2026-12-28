@@ -6,6 +6,7 @@ import { day } from "@repo/definition/values";
 import { textOf } from "@repo/fields";
 import { ask, Call } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -155,4 +156,12 @@ export const readShelves = Effect.gen(function* () {
       return { id, at: at < 0 ? null : at };
     });
   };
+});
+
+/** A file publishes its products one at a time within a single transaction. */
+export const PublicationShelves = Context.Reference<{
+  readonly read: typeof readShelves;
+  readonly invalidate: Effect.Effect<void>;
+}>("@repo/shop/PublicationShelves", {
+  defaultValue: () => ({ read: readShelves, invalidate: Effect.void }),
 });
