@@ -493,7 +493,13 @@ export const content = contract("content", {
     /** What the draft said until then is in `content.versions` afterwards. */
     restore_version: operation({
       says: "Makes the draft what it was in a version. Visitors see it once somebody publishes it.",
-      input: { ...entry, number: Schema.Int, revision },
+      input: {
+        ...entry,
+        number: Schema.Int,
+        revision,
+        /** Only its own text. What all languages share stays, and so do the other languages. */
+        language: Schema.optionalKey(Schema.String),
+      },
       output: EntryState,
       who: { staff: editing },
       thing: "entry",

@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
+import { chooseLanguage } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -203,10 +204,18 @@ export const findVersion = Effect.fnUntraced(function* ({
 const readNumbers = rowsOf(Schema.Struct({ number: Schema.Int }));
 
 export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
-  input: SavedEntry & { readonly number: number },
+  input: SavedEntry & { readonly number: number; readonly language?: string | undefined },
 ) {
   const entry = yield* findRevision(input);
-  return yield* replaceDraft(input, entry, yield* findVersion(input));
+  const version = yield* findVersion(input);
+  if (input.language === undefined) return yield* replaceDraft(input, entry, version);
+  const language = yield* chooseLanguage(input.language);
+  const { draft } = entry;
+  return yield* replaceDraft(input, entry, {
+    shared: draft.shared,
+    languages: { ...draft.languages, [language]: version.languages[language] ?? {} },
+    seo: { ...draft.seo, [language]: version.seo[language] ?? {} },
+  });
 });
 
 export const discard = Effect.fn("data.discard")(function* (input: SavedEntry) {

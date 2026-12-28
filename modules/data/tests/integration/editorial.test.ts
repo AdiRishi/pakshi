@@ -443,3 +443,32 @@ it("puts what somebody asks about before other work that visitors don't see", as
   ]);
   expect(waiting.map(({ title }) => title)).toEqual(["Holidays", "Winter"]);
 });
+
+it("restores one language, and keeps what its writer had there a minute ago", async () => {
+  const { staff, save, live } = await newsroom();
+  const english = await save(live.revision, "en", "Holidays", "Travel");
+  const first = await save(english.revision, "fr", "Vacances");
+  const french = await save(first.revision, "fr", "Quarante minutes de travail");
+  const input = { ...article, number: 1, language: "fr", revision: french.revision };
+
+  const restored = await staff("content.restore_version", input);
+  expect((await staff("content.open", article)).languages).toMatchObject([
+    { values: { title: "Holidays", section: "Travel" }, seo: { title: "Holidays" } },
+    { values: { title: "Été", section: "Travel" }, seo: { title: "Été" } },
+    { values: { title: null } },
+  ]);
+  const [kept] = await staff("content.versions", article);
+  expect(kept).toMatchObject({ isPublished: false });
+  const { languages } = await staff("content.open_version", {
+    ...article,
+    number: kept?.number ?? 0,
+  });
+  expect(languages[1]?.values).toMatchObject({ title: "Quarante minutes de travail" });
+
+  await expect(staff("content.restore_version", input)).rejects.toMatchObject({
+    code: "condition",
+  });
+  await expect(
+    staff("content.restore_version", { ...input, revision: restored.revision, language: "de" }),
+  ).rejects.toMatchObject({ code: "invalid" });
+});

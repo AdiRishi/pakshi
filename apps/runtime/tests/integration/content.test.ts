@@ -596,6 +596,10 @@ it("keeps a draft that a colleague goes on with, so that nothing they spoil is l
     { title: "The storm of the century", by: "Olga", isPublished: false },
   ]);
   const restored = { ...entry, number: versions[0]?.number ?? 0, revision: again.revision };
+  const hana = await openAsColleague(olga, "Hana", "helper");
+  await expect(
+    hana.call("content.restore_version", { ...restored, language: "en" }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
   await olga.call("content.restore_version", restored);
   const { languages } = await olga.call("content.open", entry);
   expect(languages[0]?.values).toMatchObject({ title: "The storm of the century" });
