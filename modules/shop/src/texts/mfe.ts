@@ -24,6 +24,8 @@ export const mfe = translation<typeof en>()({
   dueToday: "Pou peye azordi",
   balanceHelp:
     "Nou pou avoy ou enn lien par imel pou pey {amount} ki reste. Nou pa pou pran sa larzan-la otomatikman.",
+  acceptToday: "Mo aksepte bann sanzman ek mo dakor pou pey {amount} zordi.",
+  changedToday: "Montan pou pey zordi inn sanze depi {before} pou vinn {amount}.",
   acceptTotal: "Mo aksepte nouvo total {amount}.",
   previous: "Total avan",
   reviewChanges: "Verifie bann sanzman",

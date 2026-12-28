@@ -178,3 +178,24 @@ it("withdraws the deposit receipt and the remaining price on a cancelled order",
     expect((await other.agree(address)).bank).toBeNull();
   }
 });
+
+it("asks consent to a larger deposit even when the order total is unchanged", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  const coat = await addProduct(shop, { sizes: { M: [12000, 1] } });
+  const guest = browserOf(shop, "guest");
+  await guest.add(coat.ids["M"] ?? "");
+  const url = await guest.checkout();
+  const before = await guest.get(url);
+  await shop.staff("ways_to_pay.save_deposit", { from: 2500, rate: 5000 });
+  const changed = await guest.fill(url, before, { delivery: "post" });
+  expect(changed.text).toMatch(/due today.*£30\.00.*£60\.00/iu);
+  expect(changed.text).toMatch(/I accept.*£60\.00.*today/u);
+  expect(changed.text).not.toContain("new total");
+  expect((await guest.fill(url, changed, { delivery: "post" })).location).toBeNull();
+  const { bank } = await guest.pressPay(url, changed, { delivery: "post", acceptedChanges: "yes" });
+  expect(bank).not.toBeNull();
+  await shop.pay(bank ?? "");
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 6000 }]);
+});

@@ -1,6 +1,6 @@
 import type { OpenedCheckout } from "pakshi";
 import { ActionForm, Time, useQuery } from "pakshi/react";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ChangeEvent, type ComponentProps } from "react";
 
 import { openCheckout, placeOrder } from "./checkout-actions";
 import { control, label, link, mistake, notice, strong } from "./parts";
@@ -12,8 +12,11 @@ const words = {
   lead: "No account needed.",
   contact: "Contact",
   changes: "Review your changes",
-  previous: "Previous total",
+  previous: (before: string, total: string) => `Previous total ${before}. Total ${total}.`,
   accept: (amount: string) => `I accept the new total of ${amount}.`,
+  acceptToday: (amount: string) => `I agree to pay ${amount} today.`,
+  changedToday: (before: string, amount: string) =>
+    `The amount due today changed from ${before} to ${amount}.`,
   deposit: "Deposit today",
   balance: "Balance",
   pickup: "Balance before pickup",
@@ -23,10 +26,10 @@ const words = {
   payDeposit: (amount: string) => `Pay ${amount} deposit`,
   balanceHelp: (amount: string) =>
     `We'll email you a link to pay the remaining ${amount}. We won't charge you automatically.`,
-  over: "This checkout isn't open any more",
-  overWhy: "Go back to your basket and check out again.",
-  nothing: "Nothing is left to order",
-  nothingWhy: "Everything in your basket is sold out or gone. You haven't been charged.",
+  over: "Checkout closed",
+  overWhy: "Check out again from your basket.",
+  nothing: "Nothing left to order",
+  nothingWhy: "These items are unavailable. You haven't been charged.",
   order: "Your order",
   email: "Email address",
   name: "Name",
@@ -47,29 +50,28 @@ const words = {
   orderFor: (amount: string) => `Order for ${amount}`,
   pay: (amount: string) => `Pay ${amount}`,
   place: "Place the order",
-  noScript: "This page needs JavaScript.",
-  otherPage: "Check out on a page without it",
+  otherPage: "Check out without JavaScript",
   offline: "Check your connection and choose again.",
 };
 
 /** `checkout` is what `openCheckout` gives, from the loader of your page. */
 export function Checkout({ checkout }: { readonly checkout: OpenedCheckout | null }) {
-  if (!checkout) return <Instead title={words.over} why={words.overWhy} />;
-
-  return <Open first={checkout} />;
+  return checkout ? <Open first={checkout} /> : closed;
 }
 
-const Instead = ({ title, why }: { readonly title: string; readonly why: string }) => (
+const instead = (title: string, why: string) => (
   <div data-block="checkout" className="grid max-w-xl content-start gap-6">
     <h1 className="m-0 text-3xl font-semibold">{title}</h1>
     <p className={notice}>{why}</p>
   </div>
 );
 
+const closed = instead(words.over, words.overWhy);
+
 function Open({ first }: { readonly first: OpenedCheckout }) {
   const { country, line1, line2, city, region, postcode } = first.typed;
   const [chosen, choose] = useState({ country, line1, line2, city, region, postcode });
-  type Offer = Pick<OpenedCheckout["deliveries"][number], "seen" | "total">;
+  type Offer = { seen: string; total: string; today: string };
   const [submitted, setSubmitted] = useState<Offer>();
   const [expanded, expand] = useState(false);
   const { data, pending, error } = useQuery(openCheckout, {
@@ -87,21 +89,25 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
   const seen = payment?.seen;
   const deposit = !cash && way?.deposit;
   const balance = !cash && way?.balance;
+  const total = payment?.total.text ?? "";
+  const today = cash ? "" : deposit ? deposit.text : total;
+  const offer = seen ? { seen, total, today } : undefined;
+  const sameTotal = submitted?.total === total;
   const [accepted, accept] = useState<string>();
   const [pressed, press] = useState<Offer>();
   // Leaving the last address field can change the quote before the click.
-  const rememberOffer = () => press(payment);
+  const rememberOffer = () => press(offer);
   // Whoever could only collect it can write an address, and see whether somebody goes there.
   const hasAddress =
     (way && !way.collects) || (now.noDelivery !== null && now.noDelivery !== "not_in_country");
-  if (data === null) return <Instead title={words.over} why={words.overWhy} />;
-  if (!now.lines.length) return <Instead title={words.nothing} why={words.nothingWhy} />;
+  if (data === null) return closed;
+  if (!now.lines.length) return instead(words.nothing, words.nothingWhy);
   return (
     <div
       data-block="checkout"
       className={purchase}
       onSubmit={() => {
-        setSubmitted(pressed ?? payment);
+        setSubmitted(pressed ?? offer);
         press(undefined);
         accept(undefined);
       }}
@@ -117,11 +123,14 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
             <span key={change}>{change}</span>
           ))}
           {now.codeProblem && <span>{now.codeProblem}</span>}
-          {submitted && payment && submitted.total.text !== payment.total.text && (
-            <span>
-              {words.previous} {submitted.total.text}. {words.total} {payment.total.text}
-            </span>
-          )}
+          {submitted &&
+            total &&
+            (sameTotal
+              ? submitted.today &&
+                today &&
+                submitted.today !== today &&
+                words.changedToday(submitted.today, today)
+              : words.previous(submitted.total, total))}
         </output>
       )}
       <section className={`${side} md:order-last`} aria-label={words.order} aria-busy={pending}>
@@ -131,7 +140,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
           className="flex min-h-11 items-center justify-between border-0 bg-transparent text-inherit md:hidden"
           onClick={() => expand(!expanded)}
         >
-          {words.order} {payment?.total.text}{" "}
+          {words.order} {total}{" "}
           {deposit && (
             <strong>
               {words.today} {deposit.text}
@@ -179,10 +188,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
             )}
             {payment?.tax && <Row name={words.tax} amount={payment.tax.text} />}
             {payment && (
-              <Row
-                name={words.total}
-                amount={<strong aria-live="polite">{payment.total.text}</strong>}
-              />
+              <Row name={words.total} amount={<strong aria-live="polite">{total}</strong>} />
             )}
             {deposit && <Row name={words.deposit} amount={deposit.text} />}
             {balance && <Row name={words.balance} amount={balance.text} />}
@@ -190,12 +196,9 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
         </div>
       </section>
       <noscript className="md:col-span-2">
-        <p className={notice}>
-          {words.noScript}{" "}
-          <a href={now.pakshiPage} className={link}>
-            {words.otherPage}
-          </a>
-        </p>
+        <a href={now.pakshiPage} className={link}>
+          {words.otherPage}
+        </a>
       </noscript>
       <ActionForm
         action={placeOrder}
@@ -221,15 +224,15 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
             <>
               <div className="grid gap-4">
                 <h2 className={`${heading} col-span-2`}>{words.contact}</h2>
-                <Input
+                <Field
                   {...input("email")}
                   label={words.email}
                   type="email"
                   autoComplete="email"
                   required
                 />
-                <Input {...input("name")} label={words.name} autoComplete="name" required />
-                <Input
+                <Field {...input("name")} label={words.name} autoComplete="name" required />
+                <Field
                   {...input("phone")}
                   label={phoneRequired ? words.phone : words.optional(words.phone)}
                   type="tel"
@@ -240,7 +243,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                   {words.delivery}
                 </h2>
                 {now.countries.length > 1 ? (
-                  <Select
+                  <Field
                     {...form.field("country")}
                     label={words.country}
                     choices={now.countries}
@@ -310,14 +313,16 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                     // Another country has other states and postcodes, and the postcode can say the state.
                     const own = name === "region" || name === "postcode" ? now.country : "";
                     return choices.length ? (
-                      <Select
+                      <Field
                         {...about}
                         key={`${name} ${own} ${now.typed.region}`}
                         choices={[{ value: "", label: words.choose }, ...choices]}
-                        onChange={({ target }) => remember(target.value)}
+                        onChange={({ target }: ChangeEvent<HTMLSelectElement>) =>
+                          remember(target.value)
+                        }
                       />
                     ) : (
-                      <Input
+                      <Field
                         {...about}
                         key={`${name} ${own}`}
                         inputMode={inputMode}
@@ -362,8 +367,10 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                 ({ title, options, waiting, comesOn }, index) =>
                   comesOn && (
                     <p className={notice} key={index}>
-                      {[title, ...Object.values(options)].join(", ")} × {waiting}. {words.expected}{" "}
-                      <Time value={comesOn} />.
+                      <span>
+                        {[title, ...Object.values(options)].join(", ")} × {waiting}.{" "}
+                        {words.expected} <Time value={comesOn} />.
+                      </span>
                     </p>
                   ),
               )}
@@ -375,14 +382,14 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
               {way && payment && (
                 <>
                   <dl className="m-0" aria-live="polite">
-                    <Row name={words.total} amount={payment.total.text} />
+                    <Row name={words.total} amount={total} />
                     {balance && (
                       <Row name={way.collects ? words.pickup : words.ship} amount={balance.text} />
                     )}
                     {!cash && (
                       <Row
                         name={<strong>{words.today}</strong>}
-                        amount={<strong>{deposit ? deposit.text : way.total.text}</strong>}
+                        amount={<strong>{today}</strong>}
                       />
                     )}
                   </dl>
@@ -395,7 +402,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                         onChange={(event) => accept(event.target.checked ? seen : undefined)}
                         required
                       />
-                      {words.accept(payment.total.text)}
+                      {sameTotal && today ? words.acceptToday(today) : words.accept(total)}
                     </label>
                   )}
                   <button
@@ -408,11 +415,11 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                     onPointerDown={rememberOffer}
                   >
                     {cash
-                      ? words.orderFor(cash.total.text)
+                      ? words.orderFor(total)
                       : deposit
-                        ? words.payDeposit(deposit.text)
+                        ? words.payDeposit(today)
                         : way.total.minorUnits
-                          ? words.pay(way.total.text)
+                          ? words.pay(total)
                           : words.place}
                   </button>
                   {balance && <p className="m-0 text-sm">{words.balanceHelp(balance.text)}</p>}
@@ -433,42 +440,33 @@ interface Labelled {
   readonly wide?: boolean | undefined;
 }
 
-const Around = ({
-  id,
-  label: name,
-  error,
-  wide = true,
-  children,
-}: Labelled & { readonly id: string | undefined; readonly children: ReactNode }) => (
-  <div className={wide ? "col-span-2" : ""}>
-    <label htmlFor={id} className={label}>
-      {name}
-    </label>
-    {children}
-    {error !== undefined && <p className={mistake}>{error}</p>}
-  </div>
-);
+type FieldProps = Labelled &
+  (
+    | (ComponentProps<"input"> & { readonly choices?: never })
+    | (ComponentProps<"select"> & { readonly choices: OpenedCheckout["countries"] })
+  );
 
-const Input = ({ label: name, error, wide, ...props }: Labelled & ComponentProps<"input">) => (
-  <Around id={props.id} label={name} {...{ error, wide }}>
-    <input {...props} className={control} />
-  </Around>
-);
-
-const Select = ({
-  label: name,
-  error,
-  wide,
-  choices,
-  ...props
-}: Labelled & ComponentProps<"select"> & { readonly choices: OpenedCheckout["countries"] }) => (
-  <Around id={props.id} label={name} {...{ error, wide }}>
-    <select {...props} className={control}>
-      {choices.map(({ value, label: text }) => (
-        <option key={value} value={value}>
-          {text}
-        </option>
-      ))}
-    </select>
-  </Around>
-);
+function Field({ label: name, error, wide = true, ...props }: FieldProps) {
+  const field = () => {
+    if (!props.choices) return <input {...props} className={control} />;
+    const { choices, ...select } = props;
+    return (
+      <select {...select} className={control}>
+        {choices.map(({ value, label: text }) => (
+          <option key={value} value={value}>
+            {text}
+          </option>
+        ))}
+      </select>
+    );
+  };
+  return (
+    <div className={wide ? "col-span-2" : ""}>
+      <label htmlFor={props.id} className={label}>
+        {name}
+      </label>
+      {field()}
+      {error !== undefined && <p className={mistake}>{error}</p>}
+    </div>
+  );
+}

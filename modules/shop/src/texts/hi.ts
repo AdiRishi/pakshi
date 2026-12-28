@@ -23,6 +23,8 @@ export const hi = translation<typeof en>()({
   beforeDispatch: "भेजने से पहले बाकी राशि",
   dueToday: "आज देय",
   balanceHelp: "बाकी {amount} के भुगतान का लिंक हम ईमेल करेंगे। पैसे अपने आप नहीं कटेंगे।",
+  acceptToday: "मैं बदलावों और आज {amount} चुकाने के लिए सहमत हूँ।",
+  changedToday: "आज देय राशि {before} से बदलकर {amount} हो गई है।",
   acceptTotal: "मुझे नया कुल {amount} स्वीकार है।",
   previous: "पिछला कुल",
   reviewChanges: "बदलाव देखें",

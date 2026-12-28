@@ -28,6 +28,7 @@ function follow() {
     if (consent && seen.value !== value("seen")) consent.checked = false;
     seen.value = value("seen");
     form.querySelector<HTMLInputElement>('[name="previousTotal"]')!.value = value("total");
+    form.querySelector<HTMLInputElement>('[name="previousToday"]')!.value = value("today");
     for (const part of document.querySelectorAll<HTMLElement>("[data-value]")) {
       const text = value(part.dataset.value!);
       part.textContent = text;

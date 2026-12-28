@@ -20,6 +20,8 @@ export const en = {
   dueToday: "Due today",
   balanceHelp:
     "We'll email you a link to pay the remaining {amount}. We won't charge you automatically.",
+  acceptToday: "I accept the changes and agree to pay {amount} today.",
+  changedToday: "The amount due today changed from {before} to {amount}.",
   acceptTotal: "I accept the new total of {amount}.",
   previous: "Previous total",
   reviewChanges: "Review your changes",

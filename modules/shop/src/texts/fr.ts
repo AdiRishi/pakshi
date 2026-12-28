@@ -25,6 +25,8 @@ export const fr = translation<typeof en>()({
   dueToday: "À payer aujourd'hui",
   balanceHelp:
     "Nous vous enverrons un lien par e-mail pour régler les {amount} restants. Aucun prélèvement automatique.",
+  acceptToday: "J’accepte les modifications et le paiement de {amount} aujourd’hui.",
+  changedToday: "Le montant à payer aujourd’hui est passé de {before} à {amount}.",
   acceptTotal: "J'accepte le nouveau total de {amount}.",
   previous: "Total précédent",
   reviewChanges: "Vérifiez les changements",

@@ -26,26 +26,40 @@ export interface Shown {
   /** What is wrong with the code in the cart. */
   readonly codeProblem: string | null;
   readonly previousTotal: string | null;
+  readonly previousToday: string | null;
   readonly trouble: string | null;
 }
 
 type Way = Quote["deliveries"][number];
 
-function writeWay(way: Way, say: SayToBuyers, money: (amount: number) => string) {
+function writeWay(
+  way: Way,
+  say: SayToBuyers,
+  money: (amount: number) => string,
+  { previousTotal, previousToday }: Shown,
+) {
   const { cash, deposit } = way;
   const common = (offer: Pick<Way, "seen" | "total" | "tax">) => ({
     seen: offer.seen,
     price: way.price ? money(way.price) : say("free"),
     total: money(offer.total),
     tax: offer.tax === null ? "" : money(offer.tax),
-    accept: say("acceptTotal", { amount: money(offer.total) }),
   });
+  const online = common(way);
+  const sameTotal = previousTotal === online.total;
   const balance = deposit === null ? "" : money(way.total - deposit);
   const today = money(deposit ?? way.total);
   return {
     way,
     online: {
-      ...common(way),
+      ...online,
+      accept: sameTotal
+        ? say("acceptToday", { amount: today })
+        : say("acceptTotal", { amount: online.total }),
+      change:
+        previousToday && previousToday !== today && sameTotal
+          ? say("changedToday", { before: previousToday, amount: today })
+          : "",
       today,
       deposit: deposit === null ? "" : today,
       balance,
@@ -59,6 +73,8 @@ function writeWay(way: Way, say: SayToBuyers, money: (amount: number) => string)
     },
     cash: cash && {
       ...common(cash),
+      change: "",
+      accept: say("acceptTotal", { amount: money(cash.total) }),
       today: "",
       deposit: "",
       balance: "",
@@ -184,7 +200,7 @@ export function checkoutForm(shown: Shown) {
   const collects = quote.deliveries.some((way) => way.collects);
   const chosen = deliveryOf(quote, typed.delivery);
   const payBy = chosen ? payByOf(quote, chosen, typed.payBy) : "online";
-  const choices = quote.deliveries.map((way) => writeWay(way, say, money));
+  const choices = quote.deliveries.map((way) => writeWay(way, say, money, shown));
   const selected = choices.find(({ way }) => way === chosen);
   const terms = payBy === "cash" ? selected?.cash : selected?.online;
   const { input, select } = parts;
@@ -242,6 +258,7 @@ export function checkoutForm(shown: Shown) {
       <p><strong>${trouble ?? say("reviewChanges")}</strong></p>
       ${quote.differences.map((difference) => html`<p>${tellDifference(difference, say, quote.currency)}</p>`)}
       ${codeProblem && html`<p>${codeProblem}</p>`}
+      <p${attributes({ hidden: !terms?.change, "data-row": true })}><span data-value="change">${terms?.change}</span></p>
       ${
         shown.previousTotal &&
         terms &&
@@ -267,7 +284,7 @@ export function checkoutForm(shown: Shown) {
           html`<button hidden></button>
             <div id="${ofCountry.seen}">
               ${hidden("seen", terms?.seen ?? "")} ${hidden("previousTotal", terms?.total ?? "")}
-              ${hidden(fieldsOf, quote.country)}
+              ${hidden("previousToday", terms?.today ?? "")} ${hidden(fieldsOf, quote.country)}
             </div>
             <h2>${say("contact")}</h2>
             ${input({

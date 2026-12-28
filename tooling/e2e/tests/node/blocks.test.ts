@@ -390,9 +390,9 @@ async function openShop(context: TestContext, units: number) {
   return { ...pottery, staff, variant, language };
 }
 
-it("pays the deposit on the quantity left in the bag and then the balance", async (context) => {
+it("accepts a larger deposit on the quantity left in the bag and pays the balance", async (context) => {
   const { address, page, staff, variant, language } = await openShop(context, 2);
-  await staff.call("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  await staff.call("ways_to_pay.save_deposit", { from: null, rate: 1250 });
   await staff.call("shop.save_delivery", {
     id: "pickup",
     revision: 0,
@@ -414,6 +414,17 @@ it("pays the deposit on the quantity left in the bag and then the balance", asyn
   await page.getByLabel("Email address").fill("emily@home.example");
   await page.getByLabel("Name", { exact: true }).fill("Emily Carter");
   await page.getByRole("radio", { name: /Pick up/u }).check();
+  await expect(page.getByRole("region", { name: "Your order" })).toHaveAttribute(
+    "aria-busy",
+    "false",
+  );
+  await staff.call("ways_to_pay.save_deposit", { from: 1250, rate: 2500 });
+  await button("Pay £2.25 deposit").click();
+  await expect(button("Pay £4.50 deposit")).toBeDisabled();
+  await expect(page.getByRole("status").filter({ hasText: "Review your changes" })).toContainText(
+    /due today.*£2\.25.*£4\.50/iu,
+  );
+  await page.getByRole("checkbox", { name: /£4\.50.*today/u }).check();
   await button("Pay £4.50 deposit").click();
   await expect(page.getByText("Your order: £4.50")).toBeVisible();
   await button("Pay").click();
@@ -615,7 +626,7 @@ it("leads whoever has paid to the page of their order, which opens on another de
     storageState: await page.context().storageState(),
   });
   await plain.goto(page.url());
-  await plain.getByRole("link", { name: "Check out on a page without it" }).click();
+  await plain.getByRole("link", { name: "Check out without JavaScript" }).click();
   await expect(
     plain.getByText(`Celadon bowl × 1. We expect this in stock on 1 March ${year}.`, {
       exact: true,

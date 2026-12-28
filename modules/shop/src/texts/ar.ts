@@ -23,6 +23,8 @@ export const ar = translation<typeof en>()({
   dueToday: "المطلوب اليوم",
   balanceHelp:
     "سنرسل إليك رابطًا عبر البريد الإلكتروني لدفع المبلغ المتبقي وقدره {amount}. لن نخصم المبلغ تلقائيًا.",
+  acceptToday: "أوافق على التغييرات وعلى دفع {amount} اليوم.",
+  changedToday: "تغيّر المبلغ المستحق اليوم من {before} إلى {amount}.",
   acceptTotal: "أوافق على المجموع الجديد وقدره {amount}.",
   previous: "المجموع السابق",
   reviewChanges: "راجع التغييرات",
