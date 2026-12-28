@@ -1,5 +1,6 @@
 /* The page itself scrolls, so that what stays in place in a column stays on the screen. */
 .ui-editor {
+  --editor-top: var(--frame-top, 0px);
   position: relative;
   min-height: calc(100dvh - var(--frame-top, 0px));
   overflow: visible;
@@ -37,6 +38,8 @@
 }
 
 .ui-editor-content {
+  /* What stays on the screen in a field, such as the tools of a long text, stands below ours. */
+  --frame-top: calc(var(--editor-top) + var(--tools-height, 0px));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
@@ -47,7 +50,7 @@
   }
   /* What somebody gets to with Tab stops between the tools and the save bar. */
   * {
-    scroll-margin-block: 8rem;
+    scroll-margin-block: calc(var(--frame-top) + 1rem) 8rem;
   }
 }
 

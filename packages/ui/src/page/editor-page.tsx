@@ -4,6 +4,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 
 import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
+import { useBarHeight } from "../app/use-bar-height.ts";
 import { windowHook } from "../app/use-is-wide.ts";
 import { Saving } from "../form/saving.tsx";
 import { PageHeader, type PageProps } from "./page.tsx";
@@ -65,6 +66,7 @@ export function EditorPage({
   const field = useRef<HTMLElement>(null);
   const top = useRef(0);
   const button = useRef<HTMLSpanElement>(null);
+  const toolsRow = useBarHeight("--tools-height");
   const isPreviewAlone = shows === "preview";
   const wasAlone = useRef(false);
   useLayoutEffect(() => {
@@ -94,7 +96,7 @@ export function EditorPage({
           <Saving {...saving}>
             <PageHeader {...{ id, title, back, state, facts, actions, more }} />
             {(tools !== undefined || hasPreview) && (
-              <div className="ui-editor-tools">
+              <div ref={toolsRow} className="ui-editor-tools">
                 {tools}
                 {hasPreview && (
                   <span ref={button} className="ms-auto">

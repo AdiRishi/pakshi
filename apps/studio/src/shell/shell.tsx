@@ -8,13 +8,12 @@ import { meQuery, type Me } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
 import { useWords } from "../i18n/words.ts";
 import { ManyProvider } from "../many/provider.tsx";
-import { ManyWorks } from "../many/works.tsx";
 import { ConnectFirst } from "../me/connect-first.tsx";
 import { inStaffWords } from "../shop/labels.ts";
 import { words as shopWords } from "../shop/words.ts";
 import { Account } from "./account.tsx";
+import { BelowNotices } from "./below-notices.tsx";
 import { useFocusOnNewPage } from "./focus.ts";
-import { Looking } from "./looking.tsx";
 import { MeProvider, useMe } from "./me.ts";
 import { useIsHere, useMenu } from "./menu.tsx";
 import { NotFound } from "./not-found.tsx";
@@ -114,12 +113,12 @@ function Opened() {
       menu={menu}
       account={<Account />}
     >
-      <Looking />
-      <ManyWorks />
-      {/* Without it, the menu would go away while the file of a page loads. */}
-      <Suspense fallback={<PageLoads />}>
-        {!isHere ? <NotFound /> : replacement ? <SitePage {...replacement} /> : <Outlet />}
-      </Suspense>
+      <BelowNotices>
+        {/* Without it, the menu would go away while the file of a page loads. */}
+        <Suspense fallback={<PageLoads />}>
+          {!isHere ? <NotFound /> : replacement ? <SitePage {...replacement} /> : <Outlet />}
+        </Suspense>
+      </BelowNotices>
     </Frame>
   );
 }
