@@ -11,7 +11,7 @@ import {
 import * as Schema from "effect/Schema";
 
 import { parcelStates, reports } from "../rules/order.ts";
-import { draftOperations } from "./drafts.ts";
+import { draftOperations, DraftState } from "./drafts.ts";
 import { Options, Order } from "./index.ts";
 import { Location } from "./stock.ts";
 
@@ -53,6 +53,7 @@ const Listed = Schema.Struct({
   /** `null` until money is there or on its way. */
   number: Schema.NullOr(Schema.String),
   status: Schema.Literals(orderStatuses),
+  draftState: Schema.optionalKey(DraftState),
   /** How many pieces buyers have paid for that aren't there. The latest orders have to wait for them. */
   missing: Schema.Int,
   waiting: Schema.Int,

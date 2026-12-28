@@ -12,6 +12,7 @@ const Item = Schema.Struct({
   quantity: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })),
   note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
 });
+export const DraftState = Schema.Literals(["held", "expired", "submitted", "checking"]);
 const key = { id: Schema.String.check(Schema.isUUID()), revision: Schema.Int };
 const terms = {
   ...key,
@@ -86,6 +87,7 @@ export const draftOperations = {
       sitePageOf(
         Schema.Struct({
           ...key,
+          draftState: DraftState,
           buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
           at: Schema.Int,
         }),

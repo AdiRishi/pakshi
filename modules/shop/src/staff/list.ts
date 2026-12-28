@@ -18,6 +18,7 @@ import type { Order } from "../contract/index.ts";
 import { type ListedOrder, type orders as contract, orderStatuses } from "../contract/orders.ts";
 import { waitingLabels } from "../couriers/rows.ts";
 import { havingAll } from "../finding/terms.ts";
+import { draftStatuses } from "../orders/draft-payment.ts";
 import { parcelsThatWait } from "../orders/parcels.ts";
 import { presenterFor } from "../orders/present.ts";
 import { findOrders, linesOf } from "../orders/rows.ts";
@@ -126,12 +127,14 @@ export const listDrafts = Effect.fn("orders.drafts")(function* (
   input: InputOf<typeof contract, "drafts">,
 ) {
   const { orders, nextCursor, total } = yield* orderPage({ ...input, show: "drafts" });
+  const statusOf = yield* draftStatuses(orders);
   return {
-    items: orders.map(({ id, revision, name, email, updated_at: at }) => ({
-      id,
-      revision,
-      at,
-      buyer: { name: name ?? "", email: email ?? "" },
+    items: orders.map((order) => ({
+      id: order.id,
+      revision: order.revision,
+      at: order.updated_at,
+      draftState: statusOf(order).state,
+      buyer: { name: order.name ?? "", email: order.email ?? "" },
     })),
     nextCursor,
     total,
@@ -146,9 +149,11 @@ export const listOrders = Effect.fn("orders.list")(function* (asked: List) {
   const labels = yield* waitingLabels(ids);
   const isNoted = yield* notedAmong(ids);
   const access = yield* orderAccess;
+  const statusOf = asked.show === "drafts" ? yield* draftStatuses(orders) : null;
   return {
-    items: orders.map((one) =>
-      orderLine(
+    items: orders.map((one) => ({
+      ...(statusOf && { draftState: statusOf(one).state }),
+      ...orderLine(
         access,
         one,
         lines.get(one.id) ?? [],
@@ -157,7 +162,7 @@ export const listOrders = Effect.fn("orders.list")(function* (asked: List) {
         isNoted(one.id),
         labels.get(one.id) ?? null,
       ),
-    ),
+    })),
     nextCursor,
     total,
     seen,

@@ -4,10 +4,30 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { mayBePaid } from "../books/may-be-paid.ts";
+import type { Payment } from "../books/rows.ts";
 import type { OrderPayment, orderMoney } from "../contract/orders.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { takenOutside, totalOf } from "../rules/money.ts";
 import { payUrl } from "../starting/addresses.ts";
+
+const payable = Effect.fnUntraced(function* (found: readonly Payment[]) {
+  const open = found.filter(({ state }) => state === "open");
+  const perhapsPaid = yield* mayBePaid(open.map(({ id }) => id));
+  return open.filter(({ id }) => !perhapsPaid.has(id));
+});
+
+/** Current order payment links, without reading every attempt and refund for each order. */
+export const orderPaymentLinks = Effect.fnUntraced(function* (ids: readonly string[]) {
+  const { sql, payments } = yield* Books;
+  const found = yield* payments.find(sql`goods IS NOT NULL AND ${isOneOf(sql, "id", ids)}`);
+  const links = new Map((yield* payable(found)).map((payment) => [payment.id, payUrl(payment)]));
+  return new Map(
+    found.map(({ id, goods, state, amount, heldUntil }) => [
+      id,
+      { order: goods, state, amount, until: heldUntil, url: links.get(id) ?? null },
+    ]),
+  );
+});
 
 export const paymentsOfOrder = Effect.fnUntraced(function* ({
   order,
@@ -18,9 +38,7 @@ export const paymentsOfOrder = Effect.fnUntraced(function* ({
   const paidWith = yield* attempts.find(isOneOf(sql, "id", paidBy));
   // Money that came a second time isn't in the payment, and what went back of that isn't either.
   const back = yield* refunds.find(isOneOf(sql, "attempt_id", paidBy));
-  const open = found.filter(({ state }) => state === "open");
-  const perhapsPaid = yield* mayBePaid(open.map(({ id }) => id));
-  const toPay = open.filter(({ id }) => !perhapsPaid.has(id));
+  const toPay = yield* payable(found);
   const tried = yield* attempts.find(
     isOneOf(
       sql,

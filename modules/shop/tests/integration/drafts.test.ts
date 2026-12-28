@@ -587,3 +587,33 @@ it("names the old and new promotion even when both give the same discount", asyn
     current: { code: "SECOND", discount: pounds(1160) },
   });
 });
+
+it("distinguishes held, expired, submitted and uncertain payments in the draft queue", async () => {
+  const { shop, id, input } = await outfit();
+  const page = { search: null, cursor: null, limit: 10 };
+  const checkList = async (draftState: string) => {
+    const studio = await shop.staff("orders.list", { ...page, show: "drafts" });
+    const business = await shop.staff("orders.drafts", page, { staff: null });
+    expect(studio.items).toMatchObject([{ id, draftState }]);
+    expect(business.items).toMatchObject([{ id, draftState }]);
+  };
+  const first = await shop.staff("orders.save_draft", input);
+  await checkList("held");
+  await shop.advance(aWhile);
+  await checkList("expired");
+  const { revision } = await shop.staff("orders.save_draft", {
+    ...input,
+    revision: first.revision,
+  });
+  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
+  const sent = await shop.staff("orders.submit_draft", { id, revision, confirmation });
+  await checkList("submitted");
+  const buyer = browserOf(shop, "anonymous");
+  const { bank } = await buyer.agree(sent.url ?? "");
+  await shop.pay(bank ?? "");
+  await shop.bankAnswers(false);
+  await buyer.comeBack(sent.url ?? "");
+  await checkList("checking");
+  await shop.advance(aWhile);
+  await checkList("checking");
+});
