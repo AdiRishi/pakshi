@@ -32,7 +32,6 @@ const pages = new Map<string, (id: string) => LinkProps>([
   ["ways_to_pay", () => ({ to: "/settings/ways" })],
   ["delivery", (id) => ({ to: "/settings/delivery/$id", params: { id } })],
   ["zone", (id) => ({ to: "/settings/delivery/zones/$id", params: { id } })],
-  ["receivers", () => ({ to: "/settings/apps" })],
   ["receiver", (id) => ({ to: "/settings/apps/$name", params: { name: id } })],
   ["email", (id) => ({ to: "/emails/$id", params: { id } })],
 ]);
@@ -52,6 +51,7 @@ export function linkToPlace(place: Place, { collections }: Site): LinkProps | un
   const { id = "", show, isWaiting = false } = place;
   if (place.collection === undefined) {
     const link = pages.get(place.place)?.(id);
+    if (link && place.place === "receiver") return { ...link, search: { fromHome: true } };
     return link && show !== undefined ? { ...link, search: { list: show } } : link;
   }
   const collection = collections.find(({ name }) => name === place.collection);

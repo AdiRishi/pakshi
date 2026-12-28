@@ -6,12 +6,23 @@ const settings = { staff: { can: "settings.edit" } } as const;
 const owners = { staff: { can: "staff.edit" } } as const;
 const Address = Schema.NullOr(Schema.String);
 
-const Message = Schema.Struct({
+const failure = {
+  name: Schema.String,
+  id: Schema.String,
+  /** The destination that staff reviewed, even when its address is hidden. */
+  revision: Schema.Int,
+  /** A service can stop all its messages before some get their first attempt. */
+  attempt: Schema.NullOr(Schema.String),
+};
+
+export const Message = Schema.Struct({
   id: Schema.String,
   /** `null` for what the site's code has written itself. */
   event: Schema.NullOr(Schema.String),
   state: Schema.Literals(["waiting", "taken", "failed", "dropped"]),
   tries: Schema.Int,
+  attempt: failure.attempt,
+  retained: Schema.Boolean,
   madeAt: Schema.Int,
   triedAt: Schema.NullOr(Schema.Int),
   /** The status of the last answer. `null` if there was none. */
@@ -36,6 +47,7 @@ export const receivers = contract("receivers", {
           name: Schema.String,
           /** Only for an owner, because it often has a key in it. */
           address: Address,
+          revision: Schema.Int,
           hasAddress: Schema.Boolean,
           /** The service said that it wants no more. */
           isOff: Schema.Boolean,
@@ -43,8 +55,6 @@ export const receivers = contract("receivers", {
           waiting: Schema.Int,
           /** Those that are lost until somebody sends them again or says that it's fine. */
           failed: Schema.Int,
-          /** Of those, the ones of which Pakshi still knows what was in them. */
-          canSendAgain: Schema.Int,
           lastFailedAt: Schema.NullOr(Schema.Int),
           lastTakenAt: Schema.NullOr(Schema.Int),
         }),
@@ -59,6 +69,13 @@ export const receivers = contract("receivers", {
       who: owners,
       thing: "receiver",
     }),
+    resume: operation({
+      says: "Resumes new deliveries to the saved address after the app asked to stop.",
+      input: { name: Schema.String, revision: Schema.Int },
+      output: Schema.Void,
+      who: owners,
+      thing: "receiver",
+    }),
     try: operation({
       says: "Sends a message to a service that says it is only a test.",
       input: { name: Schema.String },
@@ -68,7 +85,11 @@ export const receivers = contract("receivers", {
     }),
     messages: operation({
       says: "What a service got or didn't get, the latest first.",
-      input: { name: Schema.String, cursor: Schema.NullOr(Schema.String) },
+      input: {
+        name: Schema.String,
+        cursor: Schema.NullOr(Schema.String),
+        failedOnly: Schema.optionalKey(Schema.Boolean),
+      },
       output: Schema.Struct({
         items: Schema.Array(Message),
         /** For the next ones, as `cursor`. */
@@ -78,16 +99,15 @@ export const receivers = contract("receivers", {
       reads: true,
     }),
     send_again: operation({
-      says: "Tries all messages again that a service didn't take.",
-      input: { name: Schema.String },
+      says: "Queues one failed message again with its original identity.",
+      input: failure,
       output: Schema.Void,
       who: settings,
       thing: "receiver",
     }),
     dismiss: operation({
-      says: "Says that it's fine that a service didn't take them. Nobody sends them again.",
-      /** `until` is the `lastFailedAt` that somebody saw, so a later one stays. */
-      input: { name: Schema.String, until: Schema.Int },
+      says: "Stops retrying one failed message and forgets its contents.",
+      input: failure,
       output: Schema.Void,
       who: settings,
       thing: "receiver",

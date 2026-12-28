@@ -170,6 +170,7 @@ const allApps = createRoute({
 const oneApp = createRoute({
   getParentRoute: () => apps,
   path: "$name",
+  validateSearch: z.object({ fromHome: z.catch(z.optional(z.literal(true)), undefined) }),
   component: lazyPage(() => import("./apps/app-page.tsx"), "AppPage"),
 });
 

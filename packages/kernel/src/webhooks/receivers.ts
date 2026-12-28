@@ -18,7 +18,7 @@ import * as Schema from "effect/Schema";
 
 import { forStaff } from "../texts/staff/index.ts";
 import { readAddress } from "./address.ts";
-import type { receivers } from "./contract.ts";
+import { Message, type receivers } from "./contract.ts";
 
 const readReceivers = rowsOf(
   Schema.Struct({
@@ -27,7 +27,7 @@ const readReceivers = rowsOf(
     is_off: Schema.BooleanFromBit,
     waiting: Schema.Int,
     failed: Schema.Int,
-    can_send_again: Schema.Int,
+    revision: Schema.Int,
     last_taken: Schema.NullOr(Schema.Int),
     last_failed: Schema.NullOr(Schema.Int),
     status: Schema.NullOr(Schema.Int),
@@ -43,8 +43,7 @@ const findReceivers = Effect.gen(function* () {
     yield* readReceivers(sql`SELECT n.value AS name, r.address, coalesce(r.is_off, 0) AS is_off,
       (SELECT count(*) FROM pakshi_outgoing WHERE webhook = n.value AND state = 'waiting') AS waiting,
       (SELECT count(*) FROM pakshi_outgoing WHERE webhook = n.value AND state = 'failed') AS failed,
-      (SELECT count(data) FROM pakshi_outgoing WHERE webhook = n.value AND state = 'failed')
-        AS can_send_again,
+      coalesce(r.revision, 0) AS revision,
       (SELECT max(tried_at) FROM pakshi_outgoing WHERE webhook = n.value AND state = 'taken')
         AS last_taken,
       (SELECT max(tried_at) FROM pakshi_outgoing WHERE webhook = n.value AND state = 'failed')
@@ -67,7 +66,7 @@ export const list = Effect.fnUntraced(function* () {
     events: one.events,
     waiting: one.waiting,
     failed: one.failed,
-    canSendAgain: one.can_send_again,
+    revision: one.revision,
     lastFailedAt: one.last_failed,
     lastTakenAt: one.last_taken,
   }));
@@ -94,6 +93,18 @@ export const setAddress = Effect.fnUntraced(function* ({
       WHERE webhook = ${name} AND state = 'waiting'`;
 });
 
+export const resume = Effect.fnUntraced(function* ({
+  name,
+  revision,
+}: InputOf<typeof receivers, "resume">) {
+  yield* refuseUnknown(name);
+  const { sql } = yield* Database;
+  const changed = yield* sql`UPDATE pakshi_receivers SET is_off = 0, revision = revision + 1
+    WHERE name = ${name} AND revision = ${revision} AND address IS NOT NULL AND is_off = 1
+    RETURNING name`;
+  if (!changed.length) return yield* staffRefusal("condition", forStaff.said("receivers.changed"));
+});
+
 /** What a receiver sees of it has the name of an event that no site can have. */
 export const tryOne = Effect.fnUntraced(function* ({ name }: InputOf<typeof receivers, "try">) {
   yield* refuseUnknown(name);
@@ -108,55 +119,44 @@ export const tryOne = Effect.fnUntraced(function* ({ name }: InputOf<typeof rece
 });
 
 const atOnce = 50;
-const readMessages = rowsOf(
-  Schema.Struct({
-    id: Schema.String,
-    event: Schema.NullOr(Schema.String),
-    state: Schema.Literals(["waiting", "taken", "failed", "dropped"]),
-    tries: Schema.Int,
-    madeAt: Schema.Int,
-    triedAt: Schema.NullOr(Schema.Int),
-    status: Schema.NullOr(Schema.Int),
-    answer: Schema.NullOr(Schema.String),
-    problem: Schema.NullOr(Schema.String),
-  }),
-);
+const readMessages = rowsOf(Schema.Struct({ ...Message.fields, retained: Schema.BooleanFromBit }));
 export const listMessages = Effect.fnUntraced(function* ({
   name,
   cursor,
+  failedOnly,
 }: InputOf<typeof receivers, "messages">) {
+  yield* refuseUnknown(name);
   const { sql } = yield* Database;
   const [madeAt = "", id = ""] = cursor?.split(" ") ?? [];
   const isLater = cursor === null ? sql`1` : sql`(made_at, id) < (${Number(madeAt)}, ${id})`;
+  const filter = failedOnly ? sql`state = 'failed'` : sql`1`;
   const items = yield* readMessages(sql`SELECT id, event, state, tries, made_at AS "madeAt",
-      tried_at AS "triedAt", status, ${(yield* isOwner) ? sql`answer` : sql`NULL AS answer`}, problem
-    FROM pakshi_outgoing WHERE webhook = ${name} AND ${isLater}
+      attempt_id AS attempt, data IS NOT NULL AS retained, tried_at AS "triedAt", status,
+      ${(yield* isOwner) ? sql`answer` : sql`NULL AS answer`}, problem
+    FROM pakshi_outgoing WHERE webhook = ${name} AND ${filter} AND ${isLater}
     ORDER BY made_at DESC, id DESC LIMIT ${atOnce}`);
   const last = items.length === atOnce ? items.at(-1) : undefined;
   return { items, next: last ? `${last.madeAt} ${last.id}` : null };
 });
 
-const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
-export const sendAgain = Effect.fnUntraced(function* ({
-  name,
-}: InputOf<typeof receivers, "send_again">) {
+export const resolveFailure = Effect.fnUntraced(function* (
+  { name, id, attempt, revision }: InputOf<typeof receivers, "send_again">,
+  action: "retry" | "dismiss",
+) {
+  yield* refuseUnknown(name);
   const { sql } = yield* Database;
-  const again =
-    yield* readIds(sql`UPDATE pakshi_outgoing SET state = 'waiting', tries = 0, attempt_id = NULL
-    WHERE webhook = ${name} AND state = 'failed' AND data IS NOT NULL
-      AND EXISTS (SELECT 1 FROM pakshi_receivers WHERE name = ${name} AND address IS NOT NULL AND is_off = 0)
-    RETURNING id`);
-  const jobs = yield* Jobs;
-  for (const { id } of again) yield* yield* jobs.save(sendJob, { id, webhook: name }, { key: id });
-});
-
-export const dismiss = Effect.fnUntraced(function* ({
-  name,
-  until,
-}: InputOf<typeof receivers, "dismiss">) {
-  const { sql } = yield* Database;
-  yield* sql`UPDATE pakshi_outgoing SET state = 'dropped', data = NULL
-    WHERE webhook = ${name} AND state = 'failed' AND tried_at <= ${until}`;
+  const retry = action === "retry";
+  const change = retry
+    ? sql`state = 'waiting', tries = 0, attempt_id = NULL`
+    : sql`state = 'dropped', data = NULL`;
+  const changed = yield* sql`UPDATE pakshi_outgoing SET ${change}
+    WHERE id = ${id} AND webhook = ${name} AND state = 'failed' AND attempt_id IS ${attempt}
+      ${retry ? sql`AND data IS NOT NULL` : sql``}
+      AND EXISTS (SELECT 1 FROM pakshi_receivers WHERE name = ${name} AND revision = ${revision}
+        ${retry ? sql`AND address IS NOT NULL AND is_off = 0` : sql``})
+    RETURNING id`;
+  if (!changed.length) return yield* staffRefusal("condition", forStaff.said("receivers.changed"));
+  if (retry) yield* yield* (yield* Jobs).save(sendJob, { id, webhook: name }, { key: id });
 });
 
 const readName = Schema.decodeUnknownEffect(Schema.Struct({ name: Schema.String }));
@@ -170,7 +170,7 @@ export const receiverThing: ReadThing<Database> = Effect.fnUntraced(function* (i
 export const attention: FindAttention<never> = Effect.gen(function* () {
   return (yield* findReceivers).flatMap((one): Noticed[] => {
     const { name, failed, status } = one;
-    const about = { count: null, by: null, opens: { place: "receivers" } } as const;
+    const about = { count: null, by: null, opens: { place: "receiver", id: name } } as const;
     const missing: Noticed = {
       ...about,
       needs: "staff.edit",

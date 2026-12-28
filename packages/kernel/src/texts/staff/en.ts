@@ -48,9 +48,12 @@ export const en = {
   "problems.when":
     "When Pakshi has given something up, or something else needs a person. About the same problem once a day at most.",
   "did.receivers.set_address": "Changed where {thing} is",
+  "did.receivers.resume": "Resumed deliveries to {thing}",
   "did.receivers.try": "Sent a test to {thing}",
-  "did.receivers.send_again": "Sent what {thing} hadn't taken again",
-  "did.receivers.dismiss": "Said that it's fine that {thing} didn't get some messages",
+  "did.receivers.send_again": "Queued a message for {thing} again",
+  "did.receivers.dismiss": "Dismissed a failed message for {thing}",
+  "receivers.changed":
+    "The message or app has changed. Close this dialog and review the delivery again.",
   "receivers.address": "Write an address that begins with https://, without a password in it.",
   "receivers.name": "Write the name of the service, as in https://api.example.com/hooks.",
   "receivers.own": "This is an address of your own site. Write the one of the other service.",
@@ -58,17 +61,16 @@ export const en = {
   "receivers.missing": "{name} has no address yet",
   "receivers.missingWhy":
     "The site has something to tell this service. Until an owner writes its address, it gets nothing.",
-  "receivers.failed": "{name} doesn't take what the site sends",
+  "receivers.failed": "Delivery problem with {name}",
   "receivers.failedMany": {
-    one: "One message didn't arrive.",
-    other: "{count} messages didn't arrive.",
+    one: "One message has no confirmation.",
+    other: "{count} messages have no confirmation.",
   },
   "receivers.noAnswer": "Nobody answered.",
   "receivers.lastAnswer": "The last answer was {status}.",
-  "receivers.next":
-    "Ask whoever looks after the service. Then send the messages again in Settings, or say there that it's fine.",
+  "receivers.next": "Check what the app received before retrying or dismissing each message.",
   "receivers.off":
-    "It said that it wants no more, so Pakshi sends nothing there. An owner can save its address again to go on, or take it away.",
+    "It said that it wants no more, so Pakshi sends nothing there. An owner can resume deliveries or change the address.",
   "log.byButton": '{what}, with the button "{button}"',
   "log.goneAccount": "an account that was deleted ({id})",
   "log.gone": "something that is gone",

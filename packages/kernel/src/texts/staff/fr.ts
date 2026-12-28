@@ -53,9 +53,12 @@ export const fr = translation<typeof en>()({
   "problems.when":
     "Quand Pakshi a abandonné quelque chose, ou que quelqu'un doit agir. Une fois par jour au plus pour le même problème.",
   "did.receivers.set_address": "A changé l'adresse de {thing}",
+  "did.receivers.resume": "A repris les envois à {thing}",
   "did.receivers.try": "A envoyé un essai à {thing}",
-  "did.receivers.send_again": "A renvoyé ce que {thing} n'avait pas accepté",
-  "did.receivers.dismiss": "A dit que ce n'est pas grave si {thing} n'a pas reçu des messages",
+  "did.receivers.send_again": "A remis un message en attente pour {thing}",
+  "did.receivers.dismiss": "A ignoré un échec d'envoi à {thing}",
+  "receivers.changed":
+    "Le message ou l'application a changé. Fermez cette fenêtre et vérifiez à nouveau l'envoi.",
   "receivers.address": "Écrivez une adresse qui commence par https://, sans mot de passe.",
   "receivers.name": "Écrivez le nom du service, comme dans https://api.example.com/hooks.",
   "receivers.own": "C'est une adresse de votre propre site. Écrivez celle de l'autre service.",
@@ -63,17 +66,17 @@ export const fr = translation<typeof en>()({
   "receivers.missing": "{name} n'a pas encore d'adresse",
   "receivers.missingWhy":
     "Le site a quelque chose à dire à ce service. Tant qu'un propriétaire n'écrit pas son adresse, il ne reçoit rien.",
-  "receivers.failed": "{name} n'accepte pas ce que le site envoie",
+  "receivers.failed": "Problème d'envoi à {name}",
   "receivers.failedMany": {
-    one: "Un message n'est pas arrivé.",
-    other: "{count} messages ne sont pas arrivés.",
+    one: "Un envoi reste sans confirmation.",
+    other: "{count} envois restent sans confirmation.",
   },
   "receivers.noAnswer": "Personne n'a répondu.",
   "receivers.lastAnswer": "La dernière réponse était {status}.",
   "receivers.next":
-    "Demandez à la personne qui s'occupe du service. Renvoyez ensuite les messages dans les réglages, ou dites-y que ce n'est pas grave.",
+    "Vérifiez ce que l'application a reçu avant de renvoyer ou d'ignorer chaque message.",
   "receivers.off":
-    "Il a dit qu'il ne voulait plus rien, donc Pakshi n'y envoie plus rien. Un propriétaire peut enregistrer de nouveau son adresse pour continuer, ou l'enlever.",
+    "Il a dit qu'il ne voulait plus rien, donc Pakshi n'y envoie plus rien. Un propriétaire peut reprendre les envois ou changer l'adresse.",
   "log.byButton": "{what}, avec le bouton « {button} »",
   "log.goneAccount": "un compte supprimé ({id})",
   "log.gone": "quelque chose qui n'existe plus",

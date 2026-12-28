@@ -4,8 +4,8 @@ import { ask, type Answer } from "../../api.ts";
 
 export const receiversQuery = ask("receivers.list", {});
 export type Receiver = Answer<"receivers.list">[number];
-export const messagesQuery = (name: string, cursor: string | null) =>
-  ask("receivers.messages", { name, cursor });
+export const messagesQuery = (name: string, cursor: string | null, failedOnly: boolean) =>
+  ask("receivers.messages", { name, cursor, failedOnly });
 export type Message = Answer<"receivers.messages">["items"][number];
 
 /** Something didn't arrive, and somebody has to look. */
