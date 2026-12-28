@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import type { MandateMethod } from "../../src/provider/index.ts";
 import { browserOf } from "../people.ts";
 import { money, openSite } from "../site.ts";
 import { at, charged, club, linkIn } from "../subscriptions.ts";
@@ -27,4 +28,43 @@ it("asks the student to pay Rs 1,500 when the saved method cannot authorize anot
   expect(await asha.plans()).toMatchObject([
     { renewal: "by_link", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
   ]);
+});
+
+it("registers the selected mandate and never reuses a card checkout for UPI", async () => {
+  const registrations = new Map<string, MandateMethod | undefined>();
+  const site = await openSite({
+    bankIs: (bank) => ({
+      renewals: {
+        kind: "automatic",
+        most: null,
+        savesForNothing: false,
+        takesHours: () => 37,
+        mandateMethods: ["card", "upi"],
+      },
+      open: (checkout) => {
+        registrations.set(checkout.id, checkout.mandateMethod);
+        return bank.open(checkout);
+      },
+    }),
+  });
+  const asha = browserOf(site, "asha");
+  const { url } = await asha.start({ ...club, currency: "INR", amount: 49_900 });
+  const card = asha.checkoutIn(await asha.agree(url));
+  if (!card) throw new Error("No card checkout");
+  expect(registrations.get(card)).toBe("card");
+  const upi = asha.checkoutIn(await asha.agree(url, { mandateMethod: "upi" }));
+  if (!upi) throw new Error("No UPI checkout");
+  expect(upi).not.toBe(card);
+  expect(registrations.get(upi)).toBe("upi");
+  await site.bank.pay(upi);
+  await asha.get(`${new URL(url).pathname}/back`);
+  expect(await asha.plans()).toMatchObject([{ renewal: "automatic" }]);
+});
+
+it("refuses a mandate request that the provider did not offer", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const { url } = await asha.start(club);
+  expect(asha.checkoutIn(await asha.agree(url, { mandateMethod: "upi" }))).toBeNull();
+  expect(await site.bank.checkouts()).toEqual([]);
 });

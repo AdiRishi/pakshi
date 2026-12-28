@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import { boughtInParts, paidByName, partsWithin } from "../books/in-parts.ts";
 import type { Deal, Payer, Payment, Subscription } from "../books/rows.ts";
 import { newPlanOf, runningPlansOf } from "../books/running-plans.ts";
+import type { MandateMethod } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { isTheirs, nothingToPay } from "../rules/purchase.ts";
@@ -36,6 +37,7 @@ export interface Offer {
   readonly after: { readonly at: number; readonly amount: number } | null;
   /** Whether the provider charges the next ones by itself. */
   readonly isAutomatic: boolean;
+  readonly mandateMethods: readonly MandateMethod[];
   /** They pay once for the plan of somebody else, and nobody keeps their card. */
   readonly isForAnother: boolean;
 }
@@ -75,6 +77,7 @@ export const offerFor = Effect.fnUntraced(function* (
     goesOn: [],
     after: null,
     isAutomatic,
+    mandateMethods: payment.every && !forAnother ? (alone?.mandateMethods ?? []) : [],
     isForAnother: forAnother,
   };
   const access = yield* Access;
@@ -130,6 +133,7 @@ export const offerFor = Effect.fnUntraced(function* (
   if (inParts) return { kind: "in_parts", plan: mayBeSeen } as const;
 
   const { starts, until, calendar, waits, due, credit, stops, beside, asksToStop } = decision;
+  const automatic = alone !== null && ((due > 0 && !waits) || alone.savesForNothing);
   const offer: Offer = {
     ...once,
     due,
@@ -145,7 +149,8 @@ export const offerFor = Effect.fnUntraced(function* (
     goesOn,
     after: { at: until, amount: payment.price },
     // With nothing to pay now, some providers can't keep a card, and the next payment needs a link.
-    isAutomatic: alone !== null && ((due > 0 && !waits) || alone.savesForNothing),
+    isAutomatic: automatic,
+    mandateMethods: automatic ? once.mandateMethods : [],
   };
   return { kind: "offer", offer } as const;
 });
@@ -171,6 +176,8 @@ export const textOf = ({
   asksToStop,
   goesOn,
   isForAnother,
+  isAutomatic,
+  mandateMethods,
 }: Offer) =>
   JSON.stringify([
     terms,
@@ -181,4 +188,6 @@ export const textOf = ({
     asksToStop,
     goesOn.map(({ id }) => id),
     isForAnother,
+    isAutomatic,
+    mandateMethods,
   ]);

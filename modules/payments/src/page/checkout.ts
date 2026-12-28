@@ -32,6 +32,7 @@ export const checkoutFor = Effect.fnUntraced(function* (
     amount,
     expiresAt,
     quotedAt,
+    mandateMethod,
     keepsCard,
     language: tag,
   }: {
@@ -39,6 +40,7 @@ export const checkoutFor = Effect.fnUntraced(function* (
     readonly amount: Amount;
     readonly expiresAt: number;
     readonly quotedAt?: number;
+    readonly mandateMethod?: NonNullable<Checkout["mandateMethod"]>;
     readonly keepsCard: boolean;
     readonly language: string;
   },
@@ -52,6 +54,7 @@ export const checkoutFor = Effect.fnUntraced(function* (
     returnUrl: new URL(`/pakshi/pay/${secret}/back`, yield* siteAddress).href,
     expiresAt: new Date(expiresAt),
     ...(quotedAt !== undefined && { quotedAt }),
+    ...(mandateMethod && { mandateMethod }),
     language: language.tag,
     agreement:
       keepsCard && every !== null
