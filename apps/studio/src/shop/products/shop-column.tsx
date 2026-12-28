@@ -1,0 +1,61 @@
+import { Mark, useFormat, type Column } from "@repo/ui";
+
+import { useWords } from "../../i18n/words.ts";
+import { useCan } from "../../shell/me.ts";
+import { words } from "./availability-words.ts";
+import { forBuyers, useAvailability } from "./availability.ts";
+import { StockLink } from "./stock-link.tsx";
+import { useMarketName } from "./use-market-name.ts";
+
+/** Whether buyers can get each product in a list, in one market or in any, and else what stops them. */
+export function useShopColumn<Row extends { readonly id: string; readonly title: string }>(
+  rows: readonly Row[],
+  chosen: string | undefined,
+): readonly Column<Row>[] {
+  const text = useWords(words);
+  const { number } = useFormat();
+  const marketName = useMarketName();
+  const canCount = useCan()("stock.edit");
+  const { markets, variants, isKnown, error } = useAvailability(rows.map(({ id }) => id));
+  const market = markets.find(({ id }) => id === chosen);
+  const byProduct = Map.groupBy(variants, ({ product }) => product);
+  const cell = ({ id, title }: Row) => {
+    if (!isKnown) return error ? text.unknown : "";
+    const own = byProduct.get(id) ?? [];
+    const found = forBuyers(own, market ? [market] : markets);
+    if (found.kind === "unpublished")
+      return <span className="text-muted-foreground">{text.unpublished}</span>;
+    if (found.kind === "blocked") {
+      const { by, item } = found;
+      const stock = own.find((one) => one.isPublished && one.stock.item === item)?.stock;
+      return (
+        <span className="grid justify-items-start gap-0.5">
+          <Mark tone={by === "held" ? "waiting" : "bad"}>{text.reasons[by]}</Mark>
+          {stock && canCount && by !== "unpriced" && by !== "several" && (
+            <span className="relative z-1 text-sm">
+              <StockLink stock={stock}>
+                {text.fix[by]}
+                <span className="sr-only">, {title}</span>
+              </StockLink>
+            </span>
+          )}
+        </span>
+      );
+    }
+    const says = [
+      found.variants < found.of
+        ? text.someOnSale(number(found.variants), number(found.of))
+        : text.onSale,
+      ...(found.unpriced.length ? [text.notIn(found.unpriced.map(marketName))] : []),
+    ].join(", ");
+    return <Mark tone={found.variants < found.of ? "waiting" : "good"}>{says}</Mark>;
+  };
+  return [
+    {
+      name: "shop",
+      label: market && markets.length > 1 ? text.marketColumn(marketName(market)) : text.column,
+      onPhone: "below",
+      cell,
+    },
+  ];
+}

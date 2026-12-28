@@ -5,34 +5,34 @@ import { inLanguages } from "../../i18n/words.ts";
 /** What a list of products says in place of the words for pages of the website. */
 export const listWords = inLanguages<Partial<ListWords>>({
   en: {
-    isOnline: "In the shop",
-    onlineNone: "Nothing is in the shop yet",
+    isOnline: "Published",
+    onlineNone: "Nothing is published yet",
     onlineNoneWhy: "Buyers see a product here once somebody publishes it.",
-    draftsDoneWhy: "Every product is in the shop.",
+    draftsDoneWhy: "Every product is published.",
     changedDoneWhy: "Buyers see every product as it is here.",
     new: "New product",
     none: "No products yet",
     noneWhy: "Add the first one. Nobody sees it until you publish it.",
-    isOnlineUntil: (moment) => `In the shop until ${moment}`,
-    isChanged: "In the shop, with changes",
-    isChangedUntil: (moment) => `In the shop until ${moment}, with changes`,
+    isOnlineUntil: (moment) => `Published until ${moment}`,
+    isChanged: "Published, with changes",
+    isChangedUntil: (moment) => `Published until ${moment}, with changes`,
     isStopped: "Couldn't be published",
-    onlineSince: "In the shop since",
+    onlineSince: "Published since",
   },
   fr: {
-    isOnline: "En vente",
-    onlineNone: "Rien n'est encore en vente",
+    isOnline: "Publié",
+    onlineNone: "Rien n'est encore publié",
     onlineNoneWhy: "Un article est ici dès que quelqu'un le publie.",
-    draftsDoneWhy: "Tous les articles sont en vente.",
+    draftsDoneWhy: "Tous les articles sont publiés.",
     changedDoneWhy: "Les acheteurs voient chaque article comme ici.",
     new: "Nouvel article",
     none: "Aucun article pour l'instant",
     noneWhy: "Ajoutez le premier. Personne ne le voit avant que vous le publiiez.",
-    isOnlineUntil: (moment) => `En vente jusqu'au ${moment}`,
-    isChanged: "En vente, avec des modifications",
-    isChangedUntil: (moment) => `En vente jusqu'au ${moment}, avec des modifications`,
+    isOnlineUntil: (moment) => `Publié jusqu'au ${moment}`,
+    isChanged: "Publié, avec des modifications",
+    isChangedUntil: (moment) => `Publié jusqu'au ${moment}, avec des modifications`,
     isStopped: "N'a pas pu être publié",
-    onlineSince: "En vente depuis",
+    onlineSince: "Publié depuis",
   },
 });
 
@@ -41,14 +41,14 @@ export const pageWords = inLanguages<Partial<EditorWords>>({
   en: {
     newIn: () => "New product",
     keptWhy: "Texts and pictures stay in the draft. Buyers see them once you publish it.",
-    isOnline: "It's in the shop",
+    isOnline: "It's published",
     publishWhy: "Buyers see it at once.",
   },
   fr: {
     newIn: () => "Nouvel article",
     keptWhy:
       "Les textes et les photos restent dans le brouillon. Les acheteurs les voient quand vous publiez.",
-    isOnline: "C'est en vente",
+    isOnline: "C'est publié",
     publishWhy: "Les acheteurs le voient aussitôt.",
   },
 });
@@ -72,6 +72,12 @@ export const words = inLanguages({
     price: "Price",
     products: "Products",
     inShop: (count: number, shown: string) => `${shown} ${count === 1 ? "product" : "products"}`,
+    someBuyable: (shown: string) => `${shown} can be bought`,
+    noneBuyable: "none can be bought",
+    categoryWhy:
+      "Published products in this category, with those of the categories inside it. They also show in every category that it is inside of.",
+    notBuyable: "Products that can't be bought",
+    moreBlocked: (count: string) => `${count} more can't be bought.`,
     fromTo: (from: string, to: string) => `${from} to ${to}`,
     stock: "Stock",
     sizesAvailable: (available: string, total: string) =>
@@ -100,7 +106,6 @@ export const words = inLanguages({
     countsNow:
       "Buyers see new prices and stock as soon as you save them. Other changes wait until you publish.",
     countsLater: "You can save prices and stock before you publish the product.",
-    soldOut: "Sold out",
     uncounted: "Not counted",
     endless: "Never runs out",
     someSoldOut: "Something is sold out",
@@ -111,6 +116,12 @@ export const words = inLanguages({
     price: "Prix",
     products: "Articles",
     inShop: (count, shown) => `${shown} ${count > 1 ? "articles" : "article"}`,
+    someBuyable: (shown) => `${shown} à acheter`,
+    noneBuyable: "aucun à acheter",
+    categoryWhy:
+      "Les articles publiés de cette catégorie et de celles qu'elle contient. Ils sont aussi dans chaque catégorie qui la contient.",
+    notBuyable: "Articles qui ne peuvent pas être achetés",
+    moreBlocked: (count) => `${count} autres ne peuvent pas être achetés.`,
     fromTo: (from, to) => `De ${from} à ${to}`,
     stock: "Stock",
     sizesAvailable: (available, total) => `${available} variantes disponibles sur ${total}`,
@@ -139,7 +150,6 @@ export const words = inLanguages({
     countsNow:
       "Les acheteurs voient les nouveaux prix et le stock dès que vous les enregistrez. Les autres modifications attendent la publication.",
     countsLater: "Vous pouvez enregistrer les prix et le stock avant de publier l'article.",
-    soldOut: "Épuisé",
     uncounted: "Pas compté",
     endless: "Toujours disponible",
     someSoldOut: "Une variante est épuisée",

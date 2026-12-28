@@ -1,6 +1,6 @@
 import type { Fields } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
-import { Section } from "@repo/ui";
+import { Section, SelectField } from "@repo/ui";
 import clsx from "clsx";
 import { Ellipsis, Infinity as Endless, Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -23,8 +23,10 @@ import { CountRow } from "../stock/count-row.tsx";
 import { words as countWords } from "../stock/count-words.ts";
 import { CountInput, CountMenu, useCount } from "../stock/count.tsx";
 import { words } from "../words.ts";
+import { words as availabilityWords } from "./availability-words.ts";
 import { ChoicesEditor } from "./choices-editor.tsx";
-import { useNumbers, type Numbers } from "./numbers.tsx";
+import { usualMarket, useNumbers, type Numbers } from "./numbers.tsx";
+import { useMarketName } from "./use-market-name.ts";
 import { words as variantWords } from "./variant-words.ts";
 import { addMissing, choicesOf, addedTo, missingIn, nameOfVariant, restore } from "./variants.ts";
 
@@ -86,6 +88,7 @@ export function VariantsField({
           onChange={change}
           onChangeWithUndo={changeWithUndo}
         />
+        {seesPrices && <PriceMarketChoice />}
         {(seesPrices || stock) && (
           <p className="text-muted-foreground text-sm text-pretty">{why}</p>
         )}
@@ -115,6 +118,34 @@ export function VariantsField({
         )}
       </div>
     </Group>
+  );
+}
+
+/** Which buyers the prices below are for, in a shop with several markets. */
+function PriceMarketChoice() {
+  const text = useWords(availabilityWords);
+  const marketName = useMarketName();
+  const { market, pricing } = useNumbers();
+  if (market.all.length < 2) return null;
+  const isTyping = pricing.count > 0;
+  const other = market.all.find(({ id }) => id === market.id && id !== usualMarket);
+  const { problems } = useEditing();
+  const isRefused = other && [...problems.keys()].some((path) => path.endsWith(".price"));
+  return (
+    <div className="max-w-sm">
+      <SelectField
+        label={text.market}
+        choices={market.all.map((one) => ({
+          value: one.id,
+          label: text.marketName(marketName(one), one.currency),
+        }))}
+        value={market.id}
+        onChange={(next) => next && market.choose(next)}
+        isDisabled={isTyping}
+        error={isRefused ? text.usualFirst : undefined}
+        hint={isTyping ? text.saveFirst : other ? text.otherMarket(marketName(other)) : undefined}
+      />
+    </div>
   );
 }
 
@@ -149,19 +180,20 @@ function OneKind({ fields, only: variant, path, onChange, onStart }: OneKindProp
     <>
       {seesPrices &&
         (["price", "recommended"] as const).map((name) => (
-          <AmountInput
-            key={name}
-            label={text.columns[name]}
-            currency={pricing.currency}
-            value={pricing.value(variant.id, name)}
-            readOnly={!canPrice}
-            help={name === "recommended" ? text.recommendedHelp : undefined}
-            error={name === "price" && !pricing.value(variant.id, name) ? problem : undefined}
-            onChange={(amount) => {
-              onStart();
-              pricing.type(product, [variant.id], name, amount);
-            }}
-          />
+          <div key={name} data-price={name === "price" ? variant.id : undefined}>
+            <AmountInput
+              label={text.columns[name]}
+              currency={pricing.currency}
+              value={pricing.value(variant.id, name)}
+              readOnly={!canPrice}
+              help={name === "recommended" ? text.recommendedHelp : undefined}
+              error={name === "price" && !pricing.value(variant.id, name) ? problem : undefined}
+              onChange={(amount) => {
+                onStart();
+                pricing.type(product, [variant.id], name, amount);
+              }}
+            />
+          </div>
         ))}
       {!seesPrices && problem && <p className="text-danger text-sm">{labels.needsPrice}</p>}
       {numbers && (
@@ -310,14 +342,16 @@ interface VariantTableProps extends Omit<VariantsFieldProps, "pictures"> {
 function VariantTable({ path, variants, change, changeWithUndo }: VariantTableProps) {
   const labels = useWords(variantWords);
   const countText = useWords(countWords);
-  const { canPrice, seesPrices, stock: numbers } = useNumbers();
+  const { canPrice, seesPrices, stock: numbers, market } = useNumbers();
   const text = useWords(words);
   const inTable = columns.filter((column) => {
     if (column === "price") return seesPrices;
     return column !== "stock" || numbers !== undefined;
   });
-  const [chosen, setShown] = useState<ColumnName>("price");
-  const shown = inTable.includes(chosen) ? chosen : inTable[0];
+  // Whoever asks for a missing price gets to it, also from another column on a phone.
+  const [chosen, setChosen] = useState<{ column: ColumnName; after: typeof market.wanted }>();
+  const column = chosen && chosen.after === market.wanted ? chosen.column : "price";
+  const shown = inTable.includes(column) ? column : inTable[0];
   const rowClass = clsx(
     "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem] items-center gap-x-3",
     seesPrices && numbers && "@2xl:grid-cols-[minmax(0,1fr)_8rem_4.5rem_7rem_8rem_2.75rem]",
@@ -339,7 +373,7 @@ function VariantTable({ path, variants, change, changeWithUndo }: VariantTablePr
           <Segments
             label={labels.columns}
             value={shown}
-            onChange={setShown}
+            onChange={(next) => setChosen({ column: next, after: market.wanted })}
             options={inTable.map((value) => ({ value, label: text.columns[value] }))}
           />
         </div>
@@ -498,7 +532,7 @@ function VariantRow({
           <span className="min-w-0 wrap-anywhere">{name || fieldText.newItem}</span>
         </span>
         {seesPrices && (
-          <span className={cellClass("price")}>
+          <span className={cellClass("price")} data-price={variant.id}>
             <AmountInput
               label={`${name}, ${text.columns.price}`}
               column="price"

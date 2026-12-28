@@ -7,6 +7,7 @@ import { api, ask, type Answer, type Question } from "../../api.ts";
 import type { Amount } from "../../money/amount-input.tsx";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useSite } from "../../shell/site.ts";
+import type { Market } from "./availability.ts";
 
 type Saved = Answer<"shop.prices">[number];
 type Name = "price" | "recommended";
@@ -22,13 +23,22 @@ interface Edit {
 
 const keyOf = (variant: string, name: Name) => `${variant}:${name}`;
 
+interface PricingOptions {
+  /** Prices of other variants than these aren't saved. */
+  readonly active?: ReadonlySet<string>;
+  /** The usual one if it is missing. */
+  readonly market?: Pick<Market, "id" | "currency"> | undefined;
+}
+
 /** The first keystroke fixes the price the person saw, even if a refresh brings a colleague's edit. */
 export function usePricing(
   rows: readonly (Pick<Saved, "variant" | "price"> & Partial<Pick<Saved, "recommended">>)[],
-  active?: ReadonlySet<string>,
+  { active, market }: PricingOptions = {},
 ) {
   const client = useQueryClient();
-  const currency = useSite().shop?.currency ?? "";
+  const usual = useSite().shop?.currency ?? "";
+  const currency = market?.currency ?? usual;
+  const where = market && { market: market.id };
   const [edits, setEdits] = useState<ReadonlyMap<string, Edit>>(new Map());
   const saved = new Map(rows.map((row) => [row.variant, row]));
   const seen = (variant: string, name: Name): WireMoney | null => {
@@ -44,6 +54,7 @@ export function usePricing(
   const save = useMutation({
     mutationFn: async (stock?: Stock) => {
       await api.call("shop.set_prices", {
+        ...where,
         changes: [...changes.values()],
         ...(stock && { stock }),
       });
@@ -54,7 +65,7 @@ export function usePricing(
       // Only the fields a colleague changed need retyping. A refused count leaves all prices intact.
       const products = [...new Set(waiting.map(({ product }) => product))];
       const latest = error
-        ? await client.query({ ...ask("shop.prices", { products }), staleTime: 0 })
+        ? await client.query({ ...ask("shop.prices", { products, ...where }), staleTime: 0 })
         : [];
       const fresh = new Map(latest.map((row) => [row.variant, row]));
       setEdits((now) => {
