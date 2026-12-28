@@ -42,8 +42,8 @@ const fail = (operation_details: string) => ({ operation_status: "fail", operati
 /** As https://github.com/nadimattari/mips and mIPS's earlier documentation describe it. */
 export class PretendMips implements PretendCompany {
   readonly orders: Order[] = [];
-  /** What the documentation leaves open. */
-  readonly quirks = { cancels: true, links: true };
+  refusesCancellation = false;
+  decryptFailure: Response | null = null;
   lookup: object | null = null;
   readonly #messages = new Map<string, object>();
 
@@ -53,6 +53,7 @@ export class PretendMips implements PretendCompany {
     const { instruction, order: asked, ...rest } = decodeQuestion(await request.text());
     const path = new URL(request.url).pathname;
     if (path === "/api/decrypt_imn_data") {
+      if (this.decryptFailure) return this.decryptFailure;
       const known = rest.salt === "salt" && rest.cipher_key === "cipher";
       const message = known ? this.#messages.get(rest.received_crypted_data ?? "") : undefined;
       return Response.json(message ?? fail("Unable to decrypt the data"));
@@ -70,7 +71,7 @@ export class PretendMips implements PretendCompany {
       this.orders.push({
         ...asked,
         order_status: "waiting",
-        order_link: this.quirks.links ? link : null,
+        order_link: link,
         last_transaction_date: null,
       });
       const html = `<script src="https://go.mips.mu/gomips.js"></script><iframe src="${link.replace("&", "&amp;")}" onload="more()"></iframe>`;
@@ -87,7 +88,7 @@ export class PretendMips implements PretendCompany {
     if (instruction === "get_order_all_data" && this.lookup) return Response.json(this.lookup);
     if (!order) return Response.json(fail("Order not found"));
     if (instruction === "cancel_order") {
-      if (!this.quirks.cancels || order.order_status === "success")
+      if (this.refusesCancellation || order.order_status === "success")
         return Response.json(fail("This order cannot be cancelled"));
       order.order_status = "cancelled";
     }
@@ -112,7 +113,7 @@ export class PretendMips implements PretendCompany {
   /** The encrypted text of a message about this order. */
   encrypted(id_order: string) {
     const text = btoa(`>>>${id_order}???`);
-    this.#messages.set(text, { status: "success", id_order, amount: "2000", currency: "MUR" });
+    this.#messages.set(text, { status: "success", id_order, amount: "20.00", currency: "MUR" });
     return text;
   }
   readonly notice = async (checkout: string) => ({
