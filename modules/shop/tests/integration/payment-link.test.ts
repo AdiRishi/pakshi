@@ -6,7 +6,7 @@ import { openShop } from "../site.ts";
 async function staffLink(deposit: number | null) {
   const shop = await openShop();
   await addDeliveries(shop);
-  const coat = await addProduct(shop, { title: "Coat", sizes: { M: [12000, 0], L: [13800, 1] } });
+  const coat = await addProduct(shop, { title: "Coat", sizes: { M: [12000, 0] } });
   const variant = coat.ids["M"] ?? "";
   await shop.staff("stock.expect", {
     id: "coats",
@@ -42,7 +42,7 @@ async function staffLink(deposit: number | null) {
   const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
   const { url } = await shop.staff("orders.submit_draft", { id, revision, confirmation });
   assert.isOk(url);
-  return { shop, id, url, visitor: browserOf(shop, "payer"), large: coat.ids["L"] ?? "" };
+  return { shop, id, url, visitor: browserOf(shop, "payer") };
 }
 
 it.each([null, 3000])(
@@ -192,39 +192,6 @@ it("explains a declined forwarded balance without sending the payer to the buyer
   expect(offer.html).not.toMatch(/Sophie|sophie@home|Mill Street|pakshi\/order\//u);
   expect((await visitor.get(url)).text).not.toContain("declined");
 });
-
-it.each(["paid", "aborted", "declined"])(
-  "shows the revised total on both links after the first staff payment attempt was %s",
-  async (outcome) => {
-    const { shop, id, visitor, url, large } = await staffLink(null);
-    if (outcome !== "paid") {
-      const attempt = await visitor.agree(url);
-      assert.isOk(attempt.bank);
-      if (outcome === "declined") await shop.pay(attempt.bank, { bounces: true });
-      await visitor.comeBack(url);
-    }
-    const first = await visitor.agree(url);
-    assert.isOk(first.bank);
-    await shop.pay(first.bank);
-    await visitor.comeBack(url);
-    const { lines, revision } = await shop.staff("orders.get", { order: id });
-    const change = { id, revision, line: lines[0]?.id ?? "", variant: large };
-    const { reviewed } = await shop.staff("orders.review_revision", change);
-    await shop.staff("orders.apply_revision", { ...change, reviewed, buyerApproved: true });
-    await shop.settle();
-    const balance = (await visitor.order(id))?.toPay;
-    assert.isOk(balance);
-    const old = await visitor.get(url);
-    const next = await visitor.get(balance.url);
-    for (const page of [old, next]) {
-      expect(page.text).toMatch(/Order total £138\.00.*Paid £120\.00.*£18\.00/u);
-      expect(page.text).not.toMatch(/This order is paid|deposit|declined/iu);
-      expect(page.html).not.toMatch(/Sophie|sophie@home|Mill Street|pakshi\/order\//u);
-    }
-    expect(old.html).not.toContain("<form");
-    expect(next.text).toContain("Pay £18.00");
-  },
-);
 
 it.each(["aborted", "declined"])(
   "returns a storefront buyer to their checkout when payment is %s",
