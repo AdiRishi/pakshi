@@ -112,7 +112,11 @@ it("tells staff once of a first payout that never reached the bank account", asy
   const [alert, ...others] = await site.staff("money.alerts", {});
   expect(others).toEqual([]);
   // Nothing was ever paid out, so there is no page and no line that could be taken off.
-  expect(alert).toMatchObject({ payout: null, title: "pretend PAYOUT 2027-03-11" });
+  expect(alert).toMatchObject({
+    payout: null,
+    isLostPayout: true,
+    title: "pretend PAYOUT 2027-03-11",
+  });
   expect(alert?.words).toContain("couldn't pay £118.80 into your bank account");
   expect(alert?.words).toContain("This account is closed.");
   expect(await sums(site)).toBeUndefined();

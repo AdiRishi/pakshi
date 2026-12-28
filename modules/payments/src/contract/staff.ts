@@ -164,6 +164,8 @@ const Alerts = Schema.Array(
     refund: Text,
     /** The payout that didn't arrive, for `money.payout`. */
     payout: Text,
+    /** A payout failed that was never in the books, so `money.payouts` doesn't have it. */
+    isLostPayout: Schema.Boolean,
     /** A restored refund or a payment taken by hand needs staff verification instead of a retry. */
     canTryAgain: Schema.Boolean,
     /** It arrived and couldn't be counted, so it can go back with `money.give_back`. */

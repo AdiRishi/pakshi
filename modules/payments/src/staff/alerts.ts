@@ -122,6 +122,7 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     words: write(sayAlert(alert, timeZone, sale), theirs),
     refund: alert && "refund" in alert ? alert.refund : null,
     payout: payoutOf(alert),
+    isLostPayout: alert?._tag === "payout_failed" && alert.payout === null,
     canTryAgain:
       !restored &&
       alert?._tag !== "refund_match" &&
