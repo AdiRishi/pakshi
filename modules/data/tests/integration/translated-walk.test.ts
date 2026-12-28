@@ -3,7 +3,7 @@ import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
 import { draftOf } from "../../src/importing/save.ts";
@@ -11,7 +11,6 @@ import { copyEntry, deleteEntry, publish, saveDraft, unpublish } from "../../src
 import { bringBackEntry } from "../../src/publishing/bring-back.ts";
 import { findEntry, storeDrafts } from "../../src/publishing/draft.ts";
 import { describeRepeat, repeat } from "../../src/publishing/repeat.ts";
-import { publishDue, schedule } from "../../src/publishing/schedule.ts";
 import { listVersions, restoreVersion } from "../../src/publishing/versions.ts";
 import { findCollection } from "../../src/schema/collections.ts";
 import { openEntry } from "../../src/studio/entries/open.ts";
@@ -332,9 +331,9 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
     },
     async plan(language) {
       const planned = structuredClone(draft);
-      const at = new Date(Date.now() + 60_000);
+      const at = Date.now() + 60_000;
       const input = { ...entry, languages: [language], revision: await revision(), at };
-      const isPlanned = await site.during(schedule(input)).then(
+      const isPlanned = await site.staff("content.schedule", input).then(
         () => true,
         () => false,
       );
@@ -342,9 +341,8 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
       // Somebody goes on writing, and that stays a draft.
       const later = structuredClone(draft);
       if (edits.remove(language, later) !== false) await save(language, later);
-      await goOnline(planned, [language], () =>
-        site.during(publishDue({ ...entry, at: at.getTime() })),
-      );
+      vi.setSystemTime(at);
+      await goOnline(planned, [language], site.settle);
     },
     async takeOffline(language) {
       if (!online[language]) return false;
@@ -454,10 +452,13 @@ function unnamed(value: Json): Json {
   return withoutIds(Object.fromEntries(Object.entries(object).filter(([key]) => key !== "id")));
 }
 
+afterEach(() => vi.useRealTimers());
+
 it.each(Array.from({ length: 24 }, (_, index) => index + 1))(
   "keeps every word in the page of walk %i",
   { timeout: 30_000 },
   async (seed) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
     expect(await walk(seed, 45)).toEqual([]);
   },
 );

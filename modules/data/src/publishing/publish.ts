@@ -43,6 +43,7 @@ import {
   type Draft,
   type Entry,
   type EntryName,
+  type Plan,
 } from "./draft.ts";
 import { changesElsewhere } from "./elsewhere.ts";
 import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
@@ -66,13 +67,13 @@ export interface ToPublish extends EntryName {
    */
   readonly imported?: { readonly publishedAt: number | null };
   /** Its time has come, so what somebody planned goes out and not the draft of today. */
-  readonly isPlanned?: boolean;
+  readonly scheduled?: { readonly plan: Plan; readonly draft: Draft };
 }
 
 /** An entry that has everything that it needs to be published. */
 export interface Ready extends ToPublish {
-  readonly entry: Pick<Entry, "draft" | "live"> &
-    Partial<Pick<Entry, "planned" | "planned_by" | "dated_at">>;
+  readonly entry: Pick<Entry, "draft" | "live" | "draft_revision"> &
+    Partial<Pick<Entry, "planned" | "dated_at">>;
   /** What visitors get. */
   readonly out: Draft;
   readonly values: ReadonlyMap<string, Stored>;
@@ -132,8 +133,10 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
     inputs,
     Effect.fnUntraced(function* (input) {
       const entry = entries.get(input.id) ?? (yield* noEntry(collection.name));
-      const languages = yield* languagesWith(collection, input.languages);
-      const planned = input.isPlanned ? yield* withPages(entry.planned) : null;
+      const languages = input.scheduled
+        ? input.scheduled.plan.languages
+        : yield* languagesWith(collection, input.languages);
+      const planned = input.scheduled ? yield* withPages(input.scheduled.draft) : null;
       const written = yield* withPages(entry.draft);
       const out = withoutGone(collection, planned ?? written);
       // What somebody took out of the draft since the plan can still come back with its words.
@@ -297,7 +300,7 @@ const showEntry = Effect.fnUntraced(function* (
   {
     id,
     imported,
-    isPlanned = false,
+    scheduled,
     isNew = false,
     entry,
     out,
@@ -389,13 +392,14 @@ const showEntry = Effect.fnUntraced(function* (
     ...(yield* keepPublished(collection, id, out, {
       at: now,
       publishedIn: languages,
-      ...(isPlanned && { plannedBy: entry.planned_by ?? null }),
+      revision: entry.draft_revision,
+      plan: scheduled?.plan,
     })),
     // Somebody can have asked for a review of what they changed after the plan.
     sql`UPDATE pakshi_entries SET revision = ${revision}, ${sql.literal(withoutPlan)},
-      draft = ${writeDraft(entry.draft)}, publish_problem = NULL, review = ${isPlanned ? sql.literal("review") : null}, live = ${live},
+      draft = ${writeDraft(entry.draft)}, publish_problem = NULL, review = ${scheduled ? sql.literal("review") : null}, live = ${live},
       changed = ${changed}, rewritten = ${rewritten}, lacking = ${lacking},
-      last_step = ${yield* stepOf(isPlanned ? "due" : "publish")}
+      last_step = ${yield* stepOf(scheduled ? "due" : "publish")}
       WHERE collection = ${name} AND id = ${id}`,
     ...(imported
       ? [

@@ -30,13 +30,13 @@ export const unpublish = Effect.fn("data.unpublish")(function* (input: ToUnpubli
   const taken = yield* languagesWith(collection, input.languages);
   const left = Object.keys(entry.live).filter((language) => !taken.includes(language));
   const planned = left.length
-    ? (entry.publish_languages ?? []).filter((language) => !taken.includes(language))
+    ? (entry.plan?.languages ?? []).filter((language) => !taken.includes(language))
     : [];
   const keepsPlan = isOver || planned.length > 0;
   const plan = isOver
     ? sql.literal(staysOnline)
     : planned.length
-      ? sql`publish_languages = ${JSON.stringify(planned)}`
+      ? sql`plan = json_set(plan, '$.languages', json(${JSON.stringify(planned)}))`
       : sql.literal(left.length ? withoutPlan : `${withoutPlan}, ${staysOnline}`);
   const removed = isOneOf(sql, "value", taken);
   const isUnchanged = yield* unchanged;

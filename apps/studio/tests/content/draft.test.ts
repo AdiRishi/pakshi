@@ -26,6 +26,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
   const sent: Entry[] = [];
   const state = (): EntryState => ({
     revision: String(number),
+    draftRevision: String(number),
     published: [],
     changed: [],
     rewritten: [],

@@ -176,7 +176,7 @@ export const deleteDraft = Effect.fn("drafts.delete")(function* ({
   id,
 }: DraftsInput<"delete">) {
   yield* findContent(collection);
-  const { live, publish_at: plannedFor, revision } = yield* findEntry({ collection, id });
+  const { live, plan: plannedFor, revision } = yield* findEntry({ collection, id });
   if (!isOffline(live) || plannedFor !== null)
     return yield* new Refusal({
       code: "condition",

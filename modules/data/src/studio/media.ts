@@ -88,7 +88,7 @@ const usesOf = Effect.fnUntraced(function* (file: string, content: readonly stri
   const rows = yield* readRows(sql`SELECT e.collection, e.id, e.draft, e.planned,
         (SELECT json_group_array(key) FROM json_each(e.live)) AS live,
         e.deleted_at IS NOT NULL AS "isDeleted",
-        e.publish_at IS NOT NULL AS "isPlanned",
+        e.plan IS NOT NULL AS "isPlanned",
         coalesce(e.${sql.literal(isAsked)}, 0) AS "isAsked"
       FROM json_each(${`[${needed.map(([key]) => key).join()}]`}) w CROSS JOIN pakshi_entries e
       ON e.collection = w.value ->> 0 AND e.id = w.value ->> 1 ORDER BY e.updated_at DESC`);

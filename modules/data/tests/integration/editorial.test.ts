@@ -94,3 +94,85 @@ it("undoes a discard even if another version already held that draft", async () 
   });
   expect(restored.rewritten).toEqual(["fr"]);
 });
+
+it("publishes the scheduled English revision and keeps later work private in both languages", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T03:00:00Z") });
+  const { site, staff, save, live, read } = await newsroom();
+  const saved = await save(live.revision, "en", "Summer classes");
+  const english = { ...article, languages: ["en"] };
+  const review = await staff("content.ask_review", { ...english, revision: saved.revision });
+  expect(review.review).toMatchObject({
+    kind: "asked",
+    languages: ["en"],
+    revision: saved.revision,
+  });
+  const at = Date.parse("2027-05-01T03:30:00Z");
+  const plan = await staff("content.schedule", { ...english, revision: review.revision, at });
+  expect(plan.scheduled).toMatchObject({
+    at,
+    timeZone: "Asia/Kolkata",
+    revision: saved.revision,
+    languages: ["en"],
+  });
+  const french = await save(plan.revision, "fr", "Cours");
+  expect(french.scheduled?.isOld).toBe(false);
+  const later = await save(french.revision, "en", "Unconfirmed");
+  expect(later.scheduled?.isOld).toBe(true);
+  expect(await read("en")).toMatchObject({ title: "Summer" });
+  vi.setSystemTime(at + 1000);
+  await site.settle();
+  expect(await read("en")).toMatchObject({
+    title: "Summer classes",
+    seo: { title: "Summer classes" },
+  });
+  expect(await read("fr")).toMatchObject({ title: "Été", seo: { title: "Été" } });
+  const { state, languages } = await staff("content.open", article);
+  expect(state).toMatchObject({
+    scheduled: null,
+    draftRevision: later.revision,
+    rewritten: ["en", "fr"],
+  });
+  expect(languages).toMatchObject([
+    { values: { title: "Unconfirmed" } },
+    { values: { title: "Cours" } },
+    { language: "hi" },
+  ]);
+  expect(await staff("content.versions", article)).toMatchObject([
+    {
+      revision: saved.revision,
+      languages: ["en"],
+      scheduled: { at, timeZone: "Asia/Kolkata" },
+      by: "Asha",
+      wasPlanned: true,
+    },
+    { languages: ["en", "fr"], scheduled: null },
+  ]);
+});
+
+it("checks the language selection before expanding an untranslated page to all languages", async () => {
+  const { staff } = await openSite(
+    siteOf(
+      { home: collection("single", { title: { kind: "text" } }) },
+      { languages: ["en", "fr"] },
+    ),
+  );
+  const home = { collection: "home", id: "home" };
+  const { revision } = await staff("content.save_draft", {
+    ...home,
+    language: "en",
+    revision: null,
+    values: { title: "Exhibit" },
+    seo: null,
+  });
+  for (const languages of [[], ["xx"]])
+    await expect(staff("content.publish", { ...home, revision, languages })).rejects.toMatchObject({
+      code: "invalid",
+    });
+  const plan = await staff("content.schedule", {
+    ...home,
+    revision,
+    languages: ["en"],
+    at: Date.now() + 60000,
+  });
+  expect(plan.scheduled?.languages).toEqual(["en", "fr"]);
+});

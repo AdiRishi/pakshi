@@ -28,6 +28,8 @@ const revisionSeen = Schema.optionalKey(revision);
 /** Where an entry stands. Every call that changes one answers with it. */
 export const EntryState = Schema.Struct({
   revision,
+  /** Identifies the saved text across review and scheduling. Use revision for writes. */
+  draftRevision: revision,
   /** Where visitors see it now. It is empty for a draft. */
   published: Schema.Array(
     Schema.Struct({
@@ -48,6 +50,8 @@ export const EntryState = Schema.Struct({
   scheduled: Schema.NullOr(
     Schema.Struct({
       at: Time,
+      timeZone: Schema.String,
+      revision,
       languages: Schema.Array(Schema.String),
       /** Who planned it. */
       by: Schema.NullOr(Schema.String),
@@ -67,6 +71,7 @@ export const EntryState = Schema.Struct({
     Schema.Union([
       Schema.Struct({
         kind: Schema.Literal("asked"),
+        revision,
         /** The name of a colleague. */
         by: Schema.String,
         /** Whether this person asked, and can take it back. */
@@ -76,6 +81,7 @@ export const EntryState = Schema.Struct({
       }),
       Schema.Struct({
         kind: Schema.Literal("sent_back"),
+        revision,
         by: Schema.String,
         at: Time,
         note: Schema.String,
@@ -380,6 +386,8 @@ export const content = contract("content", {
       output: Schema.Array(
         Schema.Struct({
           number: Schema.Int,
+          revision,
+          scheduled: Schema.NullOr(Schema.Struct({ at: Time, timeZone: Schema.String })),
           /** What the entry was called then. */
           title: Schema.String,
           languages: Schema.Array(Schema.String),

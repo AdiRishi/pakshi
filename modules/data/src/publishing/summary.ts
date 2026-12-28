@@ -90,8 +90,8 @@ export function draftsOf<One extends Collection>(
   const { name, table, fields } = collection;
   const from = (
     index: string,
-  ) => `(SELECT n.rowid AS row, n.id, ${literal(language)} AS language, n.revision, n.changed, n.rewritten, n.lacking, n.publish_at, n.publish_languages,
-        n.publish_problem, n.planned_by, n.plan_is_old, n.offline_at, n.offline_by, n.last_step, n.review, n.live, n.created_at, n.updated_at, n.updated_by, n.deleted_at,
+  ) => `(SELECT n.rowid AS row, n.id, ${literal(language)} AS language, n.revision, n.changed, n.rewritten, n.lacking, n.plan, n.draft_revision,
+        n.publish_problem, n.plan_is_old, n.offline_at, n.offline_by, n.last_step, n.review, n.live, n.created_at, n.updated_at, n.updated_by, n.deleted_at,
         (SELECT min(l.published_at) FROM ${identifier(table)} l WHERE l.id = n.id) AS published_at,
         coalesce(n.summary -> ${literal(`$."${language}"`)}, '{}') AS more, n.summary AS anywhere,
         n.folded -> ${literal(`$."${language}"`)} AS folded, n.folded AS folded_anywhere

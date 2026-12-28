@@ -690,8 +690,8 @@ it("reads about what a list shows, and not the whole past of a newspaper", async
   ).rejects.toMatchObject({ code: "condition" });
   const many = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)";
   await rows(`${many} INSERT INTO pakshi_entries
-      (collection, id, draft, summary, revision, live, created_at, updated_at)
-    SELECT 'articles', 'old' || i, '{}', '{"en":{}}', 'r', '{"en":["a","b"]}', i, i FROM n`);
+      (collection, id, draft, summary, revision, draft_revision, live, created_at, updated_at)
+    SELECT 'articles', 'old' || i, '{}', '{"en":{}}', 'r', 'r', '{"en":["a","b"]}', i, i FROM n`);
   await rows(`${many} INSERT INTO content_articles (id, language, published_at)
     SELECT 'old' || i, 'en', i FROM n`);
 
