@@ -218,11 +218,13 @@ it("denies another project the inbox, Studio and control of a review, and refuse
 
 it("retires every review when a project goes offline before launch", async () => {
   const walks = await openWalks();
-  await preview(walks, "tea");
-  await preview(walks, "coffee");
+  const tea = await preview(walks, "tea");
+  const coffee = await preview(walks, "coffee");
   walks.want({ state: "offline", goesAt: null });
   foundBy(await walks.converge());
   const { account, project, cloud } = walks;
+  expect((await account.fetch(tea.address)).status).toBe(404);
+  expect((await account.fetch(coffee.address)).status).toBe(404);
   expect(account.scripts.size).toBe(0);
   expect(account.databases.size).toBe(0);
   expect(account.buckets.size).toBe(1);
@@ -272,23 +274,28 @@ it.each(["/deploy/prepare", "/deploy/activate"])(
 it("leaves no public address or private data when a handoff cancels publication", async () => {
   const walks = await openWalks();
   const { project, account, cloud } = walks;
+  foundBy(await walks.deploy(buildOf("live")));
   const { build } = await walks.upload(buildOf("bookings"));
+  const handoff = new Error("The team changed.");
+  let address = "";
   await expect(
     cloud.putPreview(project, await order(walks, build), {
       ...record,
-      async note() {
-        throw new Error("The team changed.");
+      async note(review) {
+        address = review.address;
+        throw handoff;
       },
     }),
-  ).rejects.toThrow("The team changed.");
-  expect(account.scripts.size).toBe(0);
-  expect(account.buckets.size).toBe(1);
-  expect(account.databases.size).toBe(0);
-  expect(
-    foundBy(
-      await cloud.reconcile([{ ...project, wanted: { state: "offline", known: 0, goesAt: null } }]),
-    ).previews,
-  ).toEqual([]);
+  ).rejects.toThrow(handoff);
+  expect((await account.fetch(address)).status).toBe(404);
+  expect(await walks.page()).toMatchObject({ page: "live", release: 1 });
+  expect(account.buckets.size).toBe(2);
+  expect(account.databases.size).toBe(1);
+  expect(foundBy(await cloud.reconcile([{ ...project, wanted: walks.wanted() }]))).toMatchObject({
+    previews: [],
+    unknown: [],
+    missing: [],
+  });
 });
 
 it("revokes the address while a deployment holds the project and finishes removal on retry", async () => {
@@ -345,4 +352,19 @@ it("withholds an inbox reply when its review ends during the read", async () => 
   expect((await cloud.previewEmails(project, review.id, 0)).status).toBe("refused");
   foundBy(await cloud.endPreview(project, review.id));
   expect(account.databases.size).toBe(0);
+});
+
+it("returns the review URL even when the preview has not reached the edge yet", async () => {
+  const walks = await openWalks();
+  const { account, project } = walks;
+  const { build } = await walks.upload(buildOf("tea"));
+  const delayed = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    if (new URL(request.url).pathname === "/pakshi/release")
+      return new Response(null, { status: 404 });
+    return account.fetch(request);
+  });
+  const review = foundBy(await delayed.putPreview(project, await order(walks, build), record));
+  expect(review.problem).toEqual(expect.any(String));
+  expect(await readPage(await account.fetch(review.address))).toMatchObject({ page: "tea" });
 });
