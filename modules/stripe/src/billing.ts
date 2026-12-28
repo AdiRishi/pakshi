@@ -52,6 +52,7 @@ const Invoice = Schema.Struct({
 const InvoicePayment = Schema.Struct({
   id: Schema.String,
   invoice: Schema.String,
+  status: Schema.String,
   amount_paid: Schema.NullOr(Schema.Int),
   currency: Schema.String,
   payment: Schema.Struct({ payment_intent: Schema.optionalKey(Schema.NullOr(Schema.String)) }),
@@ -95,22 +96,34 @@ const paymentFor = Effect.fnUntraced(function* (
     details.proration
   )
     return yield* unclear("Stripe returned an unexpected renewal invoice.");
+  const payments = yield* api
+    .list("invoice_payments", InvoicePayment, { invoice: invoice.id })
+    .pipe(
+      Stream.filter((payment) => payment.status !== "canceled"),
+      Stream.runCollect,
+    );
   if (invoice.status !== "paid") {
     if (invoice.amount_paid !== 0)
       return yield* unclear("Stripe received a partial renewal payment.");
+    // Cancellation stops retries, but a debit already in flight can settle later.
+    for (const payment of payments) {
+      if (payment.status === "paid") return { state: "processing" };
+      const intent = payment.payment.payment_intent;
+      if (!intent) return yield* unclear("Stripe did not identify the pending debit.");
+      const { status } = yield* api.get(
+        `payment_intents/${intent}`,
+        Schema.Struct({ status: Schema.String }),
+      );
+      if (status === "processing" || status === "succeeded") return { state: "processing" };
+    }
     if (invoice.status === "void") return null;
     return { state: invoice.attempted ? "retrying" : "processing" };
   }
-  const payments = yield* api
-    .list("invoice_payments", InvoicePayment, {
-      invoice: invoice.id,
-      status: "paid",
-    })
-    .pipe(Stream.runCollect);
   const [paid] = payments;
   if (
     !paid ||
     payments.length !== 1 ||
+    paid.status !== "paid" ||
     paid.invoice !== invoice.id ||
     !paid.payment.payment_intent ||
     paid.status_transitions.paid_at === null ||

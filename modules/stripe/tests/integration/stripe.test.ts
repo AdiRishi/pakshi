@@ -504,6 +504,27 @@ it("finds the paid cycle after cancellation even when a newer invoice is retryin
   expect(await connection.run(schedules.read(current))).toMatchObject({
     payment: { state: "retrying" },
   });
+  stripe.invoicePayments.push({
+    id: "inpay_processing",
+    invoice: "in_first",
+    status: "open",
+    currency: "gbp",
+    amount_paid: null,
+    status_transitions: { paid_at: null },
+    payment: { type: "payment_intent", payment_intent: "pi_renewal" },
+  });
+  stripe.intents.push({
+    ...stripe.intents[0]!,
+    id: "pi_renewal",
+    status: "processing",
+    amount_received: 0,
+  });
+  await connection.run(schedules.stop(reference));
+  expect(await connection.run(schedules.read(current))).toMatchObject({
+    state: "stopped",
+    payment: { state: "processing" },
+  });
+  stripe.invoicePayments.length = 0;
   first.amount_paid = 400;
   expect(await connection.fail(schedules.read(current))).toMatchObject({ _tag: "ProviderUnclear" });
   first.status = "paid";
@@ -518,7 +539,6 @@ it("finds the paid cycle after cancellation even when a newer invoice is retryin
     payment: { type: "payment_intent", payment_intent: "pi_renewal" },
     status_transitions: { paid_at: starts + 600 },
   });
-  await connection.run(schedules.stop(reference));
   expect(await connection.run(schedules.read(current))).toEqual({
     reference,
     state: "stopped",
