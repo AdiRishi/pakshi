@@ -34,6 +34,7 @@ import {
   createDirectory,
   zonesOfToken,
 } from "../host/account.ts";
+import { cloudflareDiagnostic } from "../host/diagnostics.ts";
 import { checkDomain, hostingDomain } from "../host/domain.ts";
 import {
   administrator,
@@ -77,13 +78,12 @@ const publish = (
         },
       });
     },
-    catch: () =>
+    catch: (cause) =>
       new HostError({
-        message: `Cloudflare couldn't confirm publication of the ${basename(folder)}. Check your permissions and the account's Workers for Platforms and R2 subscriptions.`,
-        ...(secret && {
-          advice:
-            "Check the engine's TOKEN secret before retrying. Keep the new token if it may already be in use.",
-        }),
+        message: `Pakshi couldn't confirm publication of the ${basename(folder)}.${cloudflareDiagnostic(cause)}`,
+        advice: secret
+          ? "Check the engine's TOKEN secret before retrying. Keep the new token if it may already be in use."
+          : "Check the Worker's deployment history in Cloudflare before retrying.",
       }),
   });
 
@@ -198,10 +198,11 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
         }),
       }).pipe(
         Effect.mapError(
-          () =>
+          (error) =>
             new HostError({
-              message: "Cloudflare didn't confirm the replacement. Keep both tokens.",
-              advice: `Run \`npx @pakshi/cli host token --name ${prefix}\` again and test the replacement before revoking either token.`,
+              message: `Cloudflare didn't confirm the replacement.${cloudflareDiagnostic(error)} Keep both tokens.`,
+              advice:
+                "Check the engine's TOKEN secret and test the replacement before revoking either token.",
             }),
         ),
       );
