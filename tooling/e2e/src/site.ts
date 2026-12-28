@@ -62,7 +62,6 @@ export const site = defineSite({
   },
   payments: { currencies: { GBP: "stripe", MUR: "mips" } },
   roles: { helper: { label: "Helper", can: ["visits.edit"] } },
-  studio: { byRole: { packer: { opensOn: "orders", menu: ["orders", "stock"] } } },
   shop: { couriers: [shippo()], deliverTo: ["GB", "US", "IN", "AE"] },
   menus: {
     main: {

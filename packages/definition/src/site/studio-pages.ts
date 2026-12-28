@@ -1,4 +1,4 @@
-import type { Permission } from "./permissions.ts";
+import type { Permission, StarterRole } from "./permissions.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site.ts";
 
 /** The pages of Studio that aren't about one collection. Home and Settings have their place. */
@@ -73,8 +73,15 @@ export function opensPage(page: StudioPage, site: Seen, may: (needs: Permission)
   return missingFor(page, site) === undefined && (needs === null || may(needs));
 }
 
-/** The site's choices before applying the permissions of the person or role. */
+/**
+ * The site's choices before applying the permissions of the person or role. Pakshi's own packer starts
+ * on the orders, unless the site says anything about that role.
+ */
 export function navigationFor(studio: SiteDefinition["studio"], role: string | undefined) {
   const own = role === undefined ? undefined : studio?.byRole?.[role];
-  return { menu: own?.menu ?? studio?.menu ?? null, opensOn: own?.opensOn ?? null };
+  const usual = role === ("packer" satisfies StarterRole) ? "orders" : null;
+  return {
+    menu: own?.menu ?? studio?.menu ?? null,
+    opensOn: own ? (own.opensOn ?? null) : usual,
+  };
 }
