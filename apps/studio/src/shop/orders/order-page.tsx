@@ -18,7 +18,6 @@ import { useEffect, useRef, useState } from "react";
 import { useHistoryOf } from "../../activity/use-history.tsx";
 import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { backToList } from "../../lists/way.ts";
 import { Refund } from "../../money/refund.tsx";
 import { NewestNote } from "../../notes/notes.tsx";
 import { useCan } from "../../shell/me.ts";
@@ -27,6 +26,7 @@ import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { SpareLabel } from "../couriers/label-waits.tsx";
 import type { Order } from "../data.ts";
+import { useOrdersBack } from "./back.tsx";
 import { Beside, isErased } from "./beside.tsx";
 import { Cancel } from "./cancel.tsx";
 import { ChangeBuyer } from "./change-buyer.tsx";
@@ -52,19 +52,10 @@ const isBeingTold = ({ parcels }: Order) =>
     return stepAt !== null && Date.now() - stepAt < 60_000 && (toldAt === null || toldAt < stepAt);
   });
 
-/** Leads back to the list as somebody left it. */
-function useBack() {
-  const { orders } = usePageNames();
-  return {
-    label: orders,
-    link: <Link to="/orders" {...backToList("orders.list")} />,
-  };
-}
-
 export function OrderPage() {
   const { order: name } = getRouteApi("/studio/orders/$order").useParams();
   const { orders } = usePageNames();
-  const back = useBack();
+  const back = useOrdersBack();
   const query = useQuery({
     ...ask("orders.get", { order: name }),
     // Whoever packs it has it open for minutes, while a colleague may change the address or cancel it.
@@ -94,7 +85,7 @@ function OneOrder({ order: saved }: { order: Order }) {
     : saved;
   const { moment } = useFormat();
   const can = useCan();
-  const back = useBack();
+  const back = useOrdersBack();
   const queue = useQueue(order);
   const slips = useSlips();
   const call = useOrderCall();
