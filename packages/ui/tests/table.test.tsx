@@ -255,3 +255,112 @@ test("a read-only list offers the agent the row link without bulk actions", asyn
     .find(({ component, offPage }) => component === "data-table" && !offPage);
   expect(table?.actions).toEqual(["openRow"]);
 });
+
+test("the column picker and the rows use the saved order within the current role", async () => {
+  function Dispatch() {
+    const [view, onView] = useState<ListView>({
+      ...openView(all),
+      columns: ["town", "amount", "town", "state"],
+    });
+    return (
+      <>
+        <output aria-label="Saved columns">{view.columns?.join(",")}</output>
+        <DataTable
+          label="Orders"
+          rows={[{ id: "a", town: "Bath", state: "Sent", courier: "Post" }]}
+          title={{ name: "id", label: "Order", textOf: ({ id }) => id }}
+          columns={[
+            { name: "state", label: "State", cell: ({ state }) => state },
+            { name: "town", label: "Town", cell: ({ town }) => town },
+            { name: "courier", label: "Courier", isExtra: true, cell: ({ courier }) => courier },
+          ]}
+          view={view}
+          views={[all]}
+          onView={onView}
+          empty={{ title: "No orders" }}
+        />
+      </>
+    );
+  }
+  show(<Dispatch />);
+  expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
+    "Order",
+    "Town",
+    "State",
+  ]);
+  await press("Columns");
+  await press("Courier");
+  expect(screen.getByLabelText("Saved columns").textContent).toBe("town,state,courier");
+  expect(screen.getAllByRole("cell").map((cell) => cell.textContent)).toEqual([
+    "Bath",
+    "Sent",
+    "Post",
+  ]);
+});
+
+test("sorting starts over without losing the range chosen with the keyboard", async () => {
+  const given: Selected[] = [];
+  show(<Orders onSelected={(selected) => given.push(selected)} />);
+  await press("Next");
+  const first = screen.getByRole("checkbox", { name: "Select Order A" });
+  first.focus();
+  fireEvent.keyDown(first, { key: "ArrowDown", shiftKey: true });
+  expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: "Select Order B" }));
+  await press("Order");
+  await press("Order");
+  expect(askedFor()).toMatchObject({
+    cursor: null,
+    view: { sort: { by: "name", isDescending: true } },
+  });
+  expect(screen.getByRole("columnheader", { name: "Order" }).ariaSort).toBe("descending");
+  await press("Send");
+  expect(given.at(-1)?.selection).toEqual({ kind: "rows", ids: ["a", "b"] });
+});
+
+test("returning to tiles keeps each file's reviewed revision when the selection grows", async () => {
+  const given: Selected[] = [];
+  function Library() {
+    const [step, setStep] = useState<"list" | "detail" | "back">("list");
+    if (step === "detail") return <button onClick={() => setStep("back")}>Back</button>;
+    return (
+      <>
+        <button onClick={() => setStep("detail")}>Details</button>
+        <DataTable
+          label="Files"
+          rows={[
+            { id: "a", name: "Tea", revision: step === "list" ? 3 : 4 },
+            { id: "b", name: "Cup", revision: 2 },
+          ]}
+          revisionOf={({ revision }) => revision}
+          chosenIn="files"
+          title={{ name: "name", label: "File", textOf: ({ name }) => name }}
+          columns={[]}
+          tile={{
+            medium: ({ id, name }) => ({ id, name, kind: "image", url: `/${id}.png` }),
+            detail: ({ revision }) => `Revision ${revision}`,
+          }}
+          view={openView(all)}
+          views={[all]}
+          onView={() => {}}
+          bulkActions={(selected) => [
+            { label: "Archive", onAction: () => void given.push(selected) },
+          ]}
+          empty={{ title: "No files" }}
+        />
+      </>
+    );
+  }
+  show(<Library />);
+  await press("Select Tea");
+  await press("Details");
+  await press("Back");
+  expect(screen.getByRole("checkbox", { name: "Select Tea" }).ariaChecked).toBe("true");
+  await press("Select Cup");
+  await press("Archive");
+  expect(given.at(-1)?.revisions).toEqual(
+    new Map([
+      ["a", 3],
+      ["b", 2],
+    ]),
+  );
+});

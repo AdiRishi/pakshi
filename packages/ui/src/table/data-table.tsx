@@ -8,7 +8,7 @@ import { useUi } from "../app/context.ts";
 import { Empty, Failed, Loading } from "../page/states.tsx";
 import { BulkBar } from "./bulk-bar.tsx";
 import type { Column, TitleColumn } from "./column.ts";
-import { Columns } from "./columns.tsx";
+import { Columns, useTableColumns } from "./columns.tsx";
 import { Filters } from "./filters.tsx";
 import { Grid } from "./grid.tsx";
 import { Search } from "./search.tsx";
@@ -136,9 +136,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
     });
   };
 
-  const standard = columns.filter(({ isExtra }) => !isExtra).map(({ name }) => name);
-  const names = view.columns ?? standard;
-  const shown = names.flatMap((name) => columns.find((column) => column.name === name) ?? []);
+  const { visible, hidden } = useTableColumns(rows, columns, view.columns);
   const sorts = [props.title, ...columns]
     .filter(({ isSortable }) => isSortable)
     .map((column) => ({ value: column.name, label: column.label }));
@@ -207,8 +205,8 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
           {!props.tile && isTable && (
             <div className="@max-2xl:hidden">
               <Columns
-                all={columns}
-                shown={names}
+                visible={visible}
+                hidden={hidden}
                 onChange={(next) => onView({ ...view, columns: next })}
               />
             </div>
@@ -220,7 +218,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
       ) : (
         <Rows
           {...props}
-          columns={shown}
+          columns={visible}
           selection={selection}
           isCounted={isCounted}
           onSelect={bulkActions && select}
