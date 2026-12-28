@@ -9,7 +9,6 @@ export const words = inLanguages({
     notFound: "This page isn't here",
     retry: "Try again",
     cancel: "Cancel",
-    download: "Download",
 
     leaveTitle: "Leave without saving?",
     leaveHelp: "What you changed isn't saved, and it will be lost.",
@@ -26,7 +25,6 @@ export const words = inLanguages({
     notFound: "Cette page n'est pas ici",
     retry: "Réessayer",
     cancel: "Annuler",
-    download: "Télécharger",
 
     leaveTitle: "Quitter sans enregistrer ?",
     leaveHelp: "Vos modifications ne sont pas enregistrées et seront perdues.",
