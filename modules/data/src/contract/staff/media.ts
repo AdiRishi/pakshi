@@ -28,6 +28,7 @@ export const media = contract("media", {
         medium: Medium,
         /** What it was before somebody replaced it, the latest first. */
         former: Schema.Array(Former),
+        /** What visitors see comes first, and in each state what somebody changed last. */
         uses: Schema.Array(
           Schema.Struct({
             collection: Schema.String,

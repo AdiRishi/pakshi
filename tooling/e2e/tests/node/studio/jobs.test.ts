@@ -853,14 +853,19 @@ it("tells the scheduled translation from the live one and the draft, and restore
   expect(state).toMatchObject({ changed: [], scheduled: { languages: ["fr"], isOld: true } });
 });
 
-it("replaces a picture wherever the website shows it", async () => {
+it("replaces a picture wherever the website shows it, and goes back to the search", async () => {
   const id = await addFair();
   const page = await openStudio();
   await openPage(page, "Website", "Pictures and files");
+  await page.getByRole("searchbox").fill("fair");
+  await expect(page).toHaveURL(/q=fair/u);
   await page.getByRole("list", { name: "Pictures and files" }).getByRole("link").first().click();
   await expect(page.getByRole("link", { name: "Spring fair" })).toBeVisible();
   await page.getByRole("button", { name: "Replace everywhere" }).click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("listitem").filter({ hasText: "Spring fair" })).toContainText(
+    "Online",
+  );
   await dialog.locator("input[type=file]").setInputFiles({
     name: "tent.png",
     mimeType: "image/png",
@@ -870,6 +875,8 @@ it("replaces a picture wherever the website shows it", async () => {
   await expect(page.getByRole("heading", { level: 1, name: "tent.png" })).toBeVisible();
   const after = await staff.call("content.open", { collection: "articles", id });
   expect(JSON.stringify(after.languages[0]?.values["photo"])).toContain("tent.png");
+  await page.getByRole("main").getByRole("link", { name: "Pictures and files" }).click();
+  await expect(page.getByRole("searchbox")).toHaveValue("fair");
 });
 
 it("puts a page into the menu of the website, below another entry", async () => {

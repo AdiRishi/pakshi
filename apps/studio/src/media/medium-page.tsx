@@ -4,16 +4,15 @@ import {
   Failed,
   FocusField,
   Form,
-  LinkList,
   Loading,
-  Mark,
+  LongTextField,
+  Notice,
   Section,
   TextField,
   toast,
   useForm,
   useFormat,
   type Point,
-  type Tone,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
@@ -26,13 +25,15 @@ import { Anchor } from "../components/anchor.tsx";
 import { isRecording, Player } from "../fields/player.tsx";
 import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
+import { useBackToList } from "../lists/back-to-list.ts";
 import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
-import { mediumQuery, refreshMedia } from "./data.ts";
+import { mediumQuery, refreshLists, refreshMedia } from "./data.ts";
 import { useMayChangeMedia } from "./may-change.ts";
 import { ReplaceDialog } from "./replace-dialog.tsx";
+import { Uses } from "./uses.tsx";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/media/$id");
@@ -60,13 +61,6 @@ export function MediumPage() {
   );
 }
 
-const tones: Record<Opened["uses"][number]["state"], Tone> = {
-  online: "good",
-  planned: "waiting",
-  draft: "neutral",
-  deleted: "neutral",
-};
-
 function Medium({ opened }: { opened: Opened }) {
   const { medium, former, uses, hidden, isHeld, isInVersions, canChange } = opened;
   const { id, name, url, width, height, bytes } = medium;
@@ -78,12 +72,20 @@ function Medium({ opened }: { opened: Opened }) {
   const languageName = useSiteLanguageName();
   const client = useQueryClient();
   const navigate = useNavigate();
+  const { isFromList, goBack, onClick } = useBackToList();
   const mayDelete = useMayChangeMedia();
   const history = useHistoryOf({ kind: "medium", collection: null, id, name });
   const canReplace = canChange && !isHeld;
   const [isReplacing, setIsReplacing] = useState(false);
   const isPicture = width > 0;
   const count = uses.length + hidden;
+  const locked = !mayDelete
+    ? undefined
+    : isHeld
+      ? text.isHeld
+      : canChange
+        ? undefined
+        : text.needsPublish;
 
   const form = useForm<{ name: string; focus: Point } & Record<`alt ${string}`, string>>({
     saved: {
@@ -103,9 +105,10 @@ function Medium({ opened }: { opened: Opened }) {
 
   async function remove() {
     await api.call("media.delete", { ids: [id] });
+    await refreshLists(client);
     toast.success(text.isDeleted(1));
-    await navigate({ to: "/media", ignoreBlocker: true });
-    await refreshMedia(client);
+    if (isFromList) goBack();
+    else await navigate({ to: "/media", ignoreBlocker: true });
   }
   async function bringBack(wanted: string) {
     await api.call("media.bring_back", { id, former: wanted });
@@ -116,7 +119,7 @@ function Medium({ opened }: { opened: Opened }) {
   return (
     <Page
       title={name}
-      back={{ label: names.media, link: <Link to="/media" /> }}
+      back={{ label: names.media, link: <Link to="/media" onClick={onClick} /> }}
       facts={[
         isPicture && text.facts(width, height),
         formatBytes(bytes, locale),
@@ -161,36 +164,23 @@ function Medium({ opened }: { opened: Opened }) {
       ]}
       aside={
         <>
-          <Section title={count ? text.uses(count) : text.usedNowhere}>
-            {count === 0 && <p className="text-muted-foreground">{text.usedNowhereWhy}</p>}
-            {uses.length > 0 && (
-              <LinkList
-                label={text.uses(count)}
-                rows={uses.map((use) => ({
-                  id: `${use.collection} ${use.id}`,
-                  label: use.title || text.untitled,
-                  link:
-                    use.state === "deleted" ? (
-                      <Link
-                        to="/content/$collection"
-                        params={{ collection: use.collection }}
-                        search={{ list: "deleted" }}
-                      />
-                    ) : (
-                      <Link
-                        to="/content/$collection/$id"
-                        params={{ collection: use.collection, id: use.id }}
-                      />
-                    ),
-                  detail: <Mark tone={tones[use.state]}>{text.states[use.state]}</Mark>,
-                }))}
-              />
-            )}
-            {hidden > 0 && <p className="text-muted-foreground">{text.hidden(hidden)}</p>}
-            {isHeld && <p className="text-muted-foreground">{text.isHeld}</p>}
-            {mayDelete && !canChange && (
-              <p className="text-muted-foreground">{text.needsPublish}</p>
-            )}
+          <Form form={form}>
+            <TextField {...form.field("name")} label={text.name} isDisabled={!canChange} />
+            {isPicture &&
+              languages.map((one, at) => (
+                <LongTextField
+                  key={one}
+                  rows={2}
+                  {...form.field(`alt ${one}`)}
+                  lang={one}
+                  label={languages.length > 1 ? text.describeIn(languageName(one)) : text.describe}
+                  {...(at === languages.length - 1 && { hint: text.describeWhy })}
+                  isDisabled={!canChange}
+                />
+              ))}
+          </Form>
+          <Section title={text.access}>
+            <p>{text.accessWhy}</p>
           </Section>
           {former.length > 0 && (
             <Section title={text.former(former.length)} description={text.formerWhy}>
@@ -228,15 +218,9 @@ function Medium({ opened }: { opened: Opened }) {
         </>
       }
     >
-      <Form form={form}>
-        {!isPicture && (
-          <div className="bg-muted flex items-center gap-3 p-4">
-            <FileText aria-hidden className="text-muted-foreground size-5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">{name}</span>
-          </div>
-        )}
-        {isRecording(medium) && <Player file={medium} label={name} />}
-        {isPicture && (
+      {locked !== undefined && <Notice>{locked}</Notice>}
+      <section aria-label={text.file} className="ui-panel grid grid-cols-[minmax(0,1fr)] gap-5">
+        {isPicture ? (
           <FocusField
             {...form.field("focus")}
             url={url}
@@ -244,20 +228,29 @@ function Medium({ opened }: { opened: Opened }) {
             hint={text.focusWhy}
             isDisabled={!canChange}
           />
+        ) : isRecording(medium) ? (
+          <Player file={medium} label={name} />
+        ) : (
+          <div className="bg-muted flex items-center gap-3 p-4">
+            <FileText aria-hidden className="text-muted-foreground size-5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{name}</span>
+          </div>
         )}
-        <TextField {...form.field("name")} label={text.name} isDisabled={!canChange} />
-        {isPicture &&
-          languages.map((one, at) => (
-            <TextField
-              key={one}
-              {...form.field(`alt ${one}`)}
-              lang={one}
-              label={languages.length > 1 ? text.describeIn(languageName(one)) : text.describe}
-              {...(at === languages.length - 1 && { hint: text.describeWhy })}
-              isDisabled={!canChange}
-            />
-          ))}
-      </Form>
+      </section>
+      <Section
+        title={count ? text.uses(count) : text.usedNowhere}
+        {...(!isHeld && {
+          description:
+            count === 0
+              ? text.usedNowhereWhy
+              : [canReplace && text.changesAll, mayDelete && text.deleteFirst]
+                  .filter(Boolean)
+                  .join(" "),
+        })}
+      >
+        {hidden > 0 && <p className="text-muted-foreground">{text.hidden(hidden)}</p>}
+        {uses.length > 0 && <Uses label={text.uses(count)} uses={uses} />}
+      </Section>
       {isReplacing && <ReplaceDialog opened={opened} onClose={() => setIsReplacing(false)} />}
     </Page>
   );

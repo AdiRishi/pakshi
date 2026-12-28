@@ -13,6 +13,13 @@ export const refreshMedia = (client: QueryClient) =>
     predicate: ({ queryKey }) => ["media.list", "media.open"].some((one) => one === queryKey[0]),
   });
 
+/** Before somebody goes back to a list, so that it never shows what they have just deleted. */
+export const refreshLists = (client: QueryClient) =>
+  client.invalidateQueries({
+    predicate: ({ queryKey }) => queryKey[0] === "media.list",
+    refetchType: "all",
+  });
+
 function kindOf({ type }: { readonly type: string }): ShownMedium["kind"] {
   if (type.startsWith("image/")) return "image";
   if (type.startsWith("video/")) return "video";
