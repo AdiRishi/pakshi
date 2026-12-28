@@ -26,6 +26,9 @@ export const renewalOf = Effect.fnUntraced(function* (one: Subscription) {
     return { kind: "held" } as const;
   if (one.needsBuyer) return byLink;
   if (terms.account === null) return yield* terms.error;
+  const amount = { currency: one.currency, minorUnits: one.price };
+  if (terms.allowsCharge && !terms.allowsCharge({ amount, every: one.every, method: one.method }))
+    return byLink;
   return { kind: "automatic", takesHours: terms.takesHours } as const;
 });
 

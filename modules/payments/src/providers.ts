@@ -136,6 +136,7 @@ export const providerNameFor = Effect.fnUntraced(function* (currency: string) {
 function automaticTerms({ renewals }: PaymentProvider, currency: string) {
   if (renewals.kind === "by_link") return null;
   return {
+    allowsCharge: renewals.allowsCharge,
     most: renewals.most?.(currency) ?? null,
     takesHours: renewals.takesHours(currency),
     savesForNothing: renewals.savesForNothing,
