@@ -111,7 +111,9 @@ it.each([
   if (one.closes > april) await site.advanceTo(one.closes);
   expect(await mayWatch()).toBe(true);
   await asha.send(plan.manageUrl, [["do", "stop"]]);
-  await site.advanceTo(one.closes + minute);
+  await site.advance(10 * minute);
+  // The account itself has the right day, also if nothing here runs until then.
+  site.sleepUntil(Math.max(site.now(), one.closes + minute));
   expect(await mayWatch()).toBe(false);
   await site.advance(3 * day);
   expect(await mayWatch()).toBe(false);
