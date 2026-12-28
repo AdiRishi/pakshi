@@ -62,6 +62,28 @@ it("tells staff that Cloudflare didn't answer, and goes on by itself where it st
   expect(wordsIn(lines)).toBe(everyWord);
 });
 
+it("retries speech without timestamps instead of saving silence", async () => {
+  const model = pretendModel();
+  const site = await openSite(model.layer);
+  const recording = await site.upload(tape(5));
+  model.replyWithoutTimings("row row");
+  await site.write(recording);
+  await site.settle();
+  expect(await site.look(recording)).toMatchObject({ state: "writing", share: 0 });
+  await site.tryAgain();
+  expect(wordsIn((await site.look(recording)).lines)).toBe("row row");
+});
+
+it("finishes a silent recording without inventing subtitles", async () => {
+  const model = pretendModel();
+  const site = await openSite(model.layer);
+  const recording = await site.upload(tape(5));
+  model.replyWithoutTimings("");
+  await site.write(recording);
+  await site.settle();
+  expect(await site.look(recording)).toMatchObject({ state: "done", lines: [] });
+});
+
 it("stops saying that it tries again once nobody does", async () => {
   const model = pretendModel();
   const clock = { now: Date.parse("2027-05-01T10:00:00Z") };

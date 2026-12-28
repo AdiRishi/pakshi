@@ -110,6 +110,7 @@ interface Model {
  */
 export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
   let failures = 0;
+  let untimed: string | undefined;
   let heard = 0;
   let beforeReply: (() => Promise<void>) | undefined;
   const ai = {
@@ -125,6 +126,11 @@ export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
         const run = beforeReply;
         beforeReply = undefined;
         await run();
+      }
+      if (untimed !== undefined) {
+        const text = untimed;
+        untimed = undefined;
+        return { text };
       }
       const segments = Array.from({ length: Math.ceil(seconds / 10) }, (__, index) => ({
         words: [0, 1, 2, 3].flatMap((place) => {
@@ -143,6 +149,9 @@ export function pretendModel({ hoursADay = null, room = 30 }: Model = {}) {
     },
   };
   return {
+    replyWithoutTimings: (text: string) => {
+      untimed = text;
+    },
     beforeNextReply: (work: () => Promise<void>) => {
       beforeReply = work;
     },
