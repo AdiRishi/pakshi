@@ -58,6 +58,6 @@ Worker line numbers can refer to transformed code. In Node, you can also select 
 
 These commands include filters in the test cache key. Changing the filter reuses compiled packages. Pass test arguments through `pnpm test`. Passing them directly to `turbo run test --` also changes every compile key. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
 
-Under Turbo, the simulated Runtime tests use the compiled Worker. For source locations in stack traces, run `pnpm compile --filter=@repo/runtime` and then run Vitest directly, for example `pnpm --filter=@repo/runtime exec vitest run tests/integration/database.test.ts`.
+Under Turbo, the simulated Runtime tests use the local Worker bundle. The preview, deployed and following tests use the production bundle. For source locations in stack traces, run `pnpm compile --filter=@repo/runtime` and then run Vitest directly, for example `pnpm --filter=@repo/runtime exec vitest run tests/integration/database.test.ts`.
 
 Read [AGENTS.md](AGENTS.md) before you work on Pakshi. To build a site, give a coding agent [the start page](https://adirishi.github.io/pakshi/agents.md) and your brief. Find the [guides by job](docs/what-to-use.mdx) or run `pnpm docs:dev` to read them locally.

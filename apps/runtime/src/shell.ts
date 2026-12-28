@@ -110,7 +110,7 @@ interface Runtime {
 
 /** What the module of a version exports. */
 interface RuntimeModule<Bound> {
-  readonly open: (host: Host<Bound>) => Runtime;
+  readonly open: (host: Host<Bound>) => Runtime | Promise<Runtime>;
 }
 
 /** The versions by name. The first is live until a row says otherwise. */
