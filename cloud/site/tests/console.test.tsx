@@ -22,7 +22,7 @@ it("pauses deployments of a site that visitors never had, without saying that it
   const paused = await draw(fig.visitor, address);
   expect(paused.text).toContain("Allow deployments");
   expect(paused.text).toContain("The menu isn&#x27;t ready");
-  expect(paused.text).not.toMatch(/online again|taken this site offline/u);
+  expect(paused.text).not.toMatch(/online again|took this site offline/u);
   await expect(fig.deploy("one")).rejects.toThrow("Deployments of fig-site are paused");
 
   await fig.bringBack();
