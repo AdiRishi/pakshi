@@ -10,7 +10,6 @@ import {
   type Upload,
 } from "@repo/ui";
 import { act, fireEvent, screen } from "@testing-library/react";
-import { useState } from "react";
 import { expect, test } from "vitest";
 
 import { press, settle, show, type } from "./show.tsx";
@@ -140,7 +139,7 @@ test("choosing a library logo supersedes an unfinished upload", async () => {
   expect(saved).toEqual(["library.png"]);
 });
 
-test("a search of the library that failed can be tried again, and what was chosen stays", async () => {
+test("a library search retry keeps the previously chosen file", async () => {
   let isDown = false;
   const picked: string[] = [];
   show(
@@ -168,7 +167,7 @@ test("a search of the library that failed can be tried again, and what was chose
   expect(picked).toEqual(["quay.png"]);
 });
 
-test("a next page of the library that failed is asked for again, below what is there", async () => {
+test("a failed library page focuses Retry and appends to earlier results on recovery", async () => {
   let isDown = false;
   const picked: string[] = [];
   show(
@@ -192,7 +191,7 @@ test("a next page of the library that failed is asked for again, below what is t
   expect(await screen.findByText("No connection")).toBeTruthy();
   const names = () => screen.getAllByRole("option").map(({ textContent }) => textContent);
   expect(names()).toEqual(["page-0.png", "page-1.png"]);
-  expect(document.activeElement?.textContent).toBe("Try again");
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Try again" }));
 
   isDown = false;
   await press("Try again");
@@ -202,58 +201,70 @@ test("a next page of the library that failed is asked for again, below what is t
   expect(picked).toEqual(["page-0.png"]);
 });
 
-/** Gives a field that already has two pictures and takes four, and what ends each upload. */
-function open() {
-  const values: (readonly Medium[])[] = [];
-  const done = new Map<string, () => void>();
-  function Pictures() {
-    const [value, setValue] = useState<readonly Medium[]>([picture("a"), picture("b")]);
-    values.push(value);
+test("retrying a failed logo upload keeps the original until the replacement is ready", async () => {
+  const replacement = Promise.withResolvers<Medium>();
+  let offline = true;
+  const saved = editLogo(async () => {
+    if (offline) throw new Error("Connection lost");
+    return replacement.promise;
+  });
+  choose("new.png");
+  await screen.findByText("Connection lost");
+  expect(screen.getByText("original.png")).toBeTruthy();
+  offline = false;
+  await press("Try again");
+  expect(screen.getByRole("progressbar", { name: "Uploading new.png" })).toBeTruthy();
+  await act(async () => replacement.resolve(picture("new.png")));
+  await press("Save");
+  expect(saved).toEqual(["new.png"]);
+});
+
+function openGallery(upload: Upload) {
+  const saved: string[] = [];
+  function Gallery() {
+    const form = useForm<{ pictures: readonly Medium[] }>({
+      saved: { pictures: [picture("tea.png"), picture("cup.png")] },
+      save: async ({ pictures }) => {
+        saved.push(...pictures.map(({ id }) => id));
+      },
+    });
     return (
-      <MediaField
-        label="Pictures"
-        max={4}
-        value={value}
-        onChange={setValue}
-        upload={({ name }) =>
-          new Promise((resolve) => done.set(name, () => resolve(picture(name))))
-        }
-      />
+      <Page title="Product">
+        <Form form={form}>
+          <MediaField label="Pictures" max={4} {...form.field("pictures")} upload={upload} />
+        </Form>
+      </Page>
     );
   }
-  show(<Pictures />);
-  return {
-    ids: () => values.at(-1)?.map(({ id }) => id),
-    finish: (...names: string[]) => {
-      for (const name of names) done.get(name)?.();
-    },
-    drop: async (...names: string[]) => {
-      choose(...names);
-      await settle();
-    },
-  };
+  show(<Gallery />);
+  return saved;
 }
 
-test("two uploads that end at the same moment are both kept", async () => {
-  const { drop, finish, ids } = open();
-  await drop("c", "d");
-  finish("d", "c");
-  await settle();
-  expect(ids()).toEqual(["a", "b", "d", "c"]);
+test("uploads completed together save both pictures alongside the originals", async () => {
+  const first = Promise.withResolvers<Medium>();
+  const second = Promise.withResolvers<Medium>();
+  const saved = openGallery(({ name }) => (name === "pot.png" ? first.promise : second.promise));
+  choose("pot.png", "tray.png");
+  await act(async () => {
+    second.resolve(picture("tray.png"));
+    first.resolve(picture("pot.png"));
+  });
+  await press("Save");
+  expect(saved.toSorted()).toEqual(["cup.png", "pot.png", "tea.png", "tray.png"]);
 });
 
-test("a picture too many is refused, and no other one goes for it", async () => {
-  const { drop, finish, ids } = open();
-  await drop("c", "d", "e");
-  finish("c", "d");
+test("a full gallery identifies the excess file and saves everything that fits", async () => {
+  const saved = openGallery(async ({ name }) => picture(name));
+  choose("pot.png", "tray.png", "spoon.png");
+  await screen.findByText(/spoon\.png.*4/u);
   await settle();
-  expect(ids()).toEqual(["a", "b", "c", "d"]);
-  expect(screen.getByText("e is one too many. Up to 4 fit here.")).toBeTruthy();
+  await press("Save");
+  expect(saved.toSorted()).toEqual(["cup.png", "pot.png", "tea.png", "tray.png"]);
 });
 
-test("a form waits for a file that is on its way, and says so on its button", async () => {
+test("a replacement dialog cannot submit until the file finishes uploading", async () => {
   const sent: string[] = [];
-  let finish = () => {};
+  const upload = Promise.withResolvers<Medium>();
   function Replace() {
     const form = useForm<{ files: readonly Medium[] }>({
       saved: { files: [] },
@@ -270,20 +281,12 @@ test("a form waits for a file that is on its way, and says so on its button", as
         title="Another file"
         submit="Replace it"
       >
-        <MediaField
-          label="File"
-          {...form.field("files")}
-          upload={({ name }) =>
-            new Promise((resolve) => {
-              finish = () => resolve(picture(name));
-            })
-          }
-        />
+        <MediaField label="File" {...form.field("files")} upload={() => upload.promise} />
       </FormDialog>
     );
   }
   show(<Replace />);
-  choose("tent");
+  choose("tent.png");
   await settle();
 
   const button = screen.getByRole("button", { name: "Replace it" });
@@ -291,16 +294,16 @@ test("a form waits for a file that is on its way, and says so on its button", as
   await press("Replace it");
   expect(screen.queryByText("This is needed.")).toBeNull();
 
-  finish();
-  await settle();
+  expect(sent).toEqual([]);
+  await act(async () => upload.resolve(picture("tent.png")));
   await press("Replace it");
-  expect(sent).toEqual(["tent"]);
+  expect(sent).toEqual(["tent.png"]);
 });
 
 test("refreshing a private logo URL preserves an accepted edit until the page reloads", async () => {
   function Branding({ url }: { url: string }) {
     const logo = { ...picture("crest.png"), url };
-    const form = useForm({
+    const form = useForm<{ name: string; logo: readonly Medium[] }>({
       saved: { name: "School", logo: [logo] },
       save: async () => {},
     });
