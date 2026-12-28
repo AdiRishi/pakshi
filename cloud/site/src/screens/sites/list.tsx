@@ -145,14 +145,14 @@ export function Sites() {
     );
   return (
     <Page title={text.title} {...(isLead && { mainAction: add })}>
-      {offers.map(({ name, team, by }) => (
+      {offers.map(({ name, from, team, by }) => (
         <Notice
           key={name}
           tone="waiting"
           title={text.offer(by, name, team)}
           actions={[{ label: text.look, link: <Link to="/sites/$name/take" params={{ name }} /> }]}
         >
-          {text.offerWhy}
+          {text.offerWhy(from)}
         </Notice>
       ))}
       <DataTable

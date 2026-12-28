@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 
 import { addMember, openTeam, setRole } from "../src/pages/people";
 import { addDeployKey } from "../src/pages/settings";
-import { keepInTeam, openOffer, openSite, takeSite } from "../src/pages/site";
+import { declineSite, keepInTeam, openOffer, openSite, takeSite } from "../src/pages/site";
 import { site } from "../src/site";
 import { commandOf, invite, type Invited, local, reviewOffer } from "./cloud";
 
@@ -74,6 +74,25 @@ it("rejects a withdrawn offer even when the same lead offers it to the same team
   expect(await ivy.visitor.run(() => takeSite(original))).toMatchObject({ ok: false });
   expect(await ivy.visitor.run(() => takeSite(replacement))).toMatchObject({ ok: true });
   expect(await status(ivy, hal)).toMatchObject({ name: "hal-site" });
+});
+
+it("leaves the site with its team when the receiving lead declines, and tells the sender", async () => {
+  const [ida, leo, zed] = [await invite("ida"), await invite("leo"), await invite("zed")];
+  await moveTo(ida, "leo");
+  const { by, from, team } = (await leo.visitor.run(() => openOffer({ name: "ida-site" }))) ?? {};
+  expect({ by, from, team }).toEqual({
+    by: "ida@example.com",
+    from: "Team of ida",
+    team: "Team of leo",
+  });
+  const reviewed = await reviewOffer(leo, ida);
+  expect(await zed.visitor.run(() => declineSite(reviewed))).toMatchObject({ ok: false });
+  expect(await leo.visitor.run(() => declineSite(reviewed))).toMatchObject({ ok: true });
+  expect(await leo.visitor.run(() => takeSite(reviewed))).toMatchObject({ ok: false });
+  expect(await status(ida, ida)).toMatchObject({ name: "ida-site" });
+  await local.advance("0 minutes");
+  const told = (await local.emails()).findLast(({ to }) => to === "ida@example.com");
+  expect(told?.subject).toBe("Team of leo declined ida-site");
 });
 
 it("lets a lead replace the receiving team and withdraw the replacement by command", async () => {

@@ -16,6 +16,8 @@ export const deeds = [
   /** The team that can take it over. */
   "site.offered",
   "site.offer_ended",
+  /** The team that didn't want it. */
+  "site.offer_declined",
   "preview.made",
   /** The name, and never the value. */
   "secret.set",

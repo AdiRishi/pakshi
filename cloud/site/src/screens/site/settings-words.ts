@@ -103,9 +103,14 @@ export const words = inLanguages({
 
     move: "Move to another team",
     moveWhy:
-      "The site stays as it is. Its deploy keys and its previews end, and only the other team can open and deploy it then. If you don't lead that team, one of its leads has to take it first.",
+      "The site stays as it is. Its deploy keys and its previews end, and only the other team can open and deploy it then. If you don't lead that team, one of its leads has to accept it first.",
     moveTo: "Team",
-    moveIt: "Move it",
+    moveNow:
+      "It moves at once. Its deploy keys and its previews end, and only the other team can open and deploy it then.",
+    moveIt: "Move it now",
+    offerWhy: (team: string) =>
+      `A lead of ${team} has to accept it first, and gets an email about it. Until then nothing changes, and you can take the offer back.`,
+    offerIt: (team: string) => `Offer it to ${team}`,
     moved: (team: string) => `It is in ${team} now`,
     movesLater: (team: string) => `The leads of ${team} have an email about it`,
 
@@ -236,9 +241,14 @@ export const words = inLanguages({
 
     move: "Donner à une autre équipe",
     moveWhy:
-      "Le site reste comme il est. Ses clés de déploiement et ses aperçus prennent fin, et seule l'autre équipe peut alors l'ouvrir et le déployer. Si vous n'êtes pas responsable de cette équipe, un de ses responsables doit d'abord le reprendre.",
+      "Le site reste comme il est. Ses clés de déploiement et ses aperçus prennent fin, et seule l'autre équipe peut alors l'ouvrir et le déployer. Si vous n'êtes pas responsable de cette équipe, un de ses responsables doit d'abord l'accepter.",
     moveTo: "Équipe",
-    moveIt: "Le donner",
+    moveNow:
+      "Le changement est immédiat. Ses clés de déploiement et ses aperçus prennent fin, et seule l'autre équipe peut alors l'ouvrir et le déployer.",
+    moveIt: "Le donner maintenant",
+    offerWhy: (team) =>
+      `Un responsable de ${team} doit d'abord l'accepter, et reçoit un e-mail. D'ici là rien ne change, et vous pouvez retirer l'offre.`,
+    offerIt: (team) => `Le proposer à ${team}`,
     moved: (team) => `Il est maintenant dans ${team}`,
     movesLater: (team) => `Les responsables de ${team} ont reçu un e-mail`,
 

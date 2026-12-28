@@ -28,14 +28,14 @@ export function LoginCommand({ label }: { readonly label: string }) {
 }
 
 export function Frame({ children }: { readonly children: ReactNode }) {
-  const { organization, isAdministrator, hasTeams, teams, waiting } = useMe();
+  const { organization, isAdministrator, hasTeams, teams, waiting, offers } = useMe();
   const text = useWords(words);
   useFocusOnNewPage();
   const sites: Place = {
     label: text.sites,
     link: <Link to="/sites" />,
     icon: <Globe aria-hidden />,
-    useCount: () => waiting,
+    useCount: () => waiting + offers,
   };
   const own: readonly Place[] =
     isAdministrator || !teams.length

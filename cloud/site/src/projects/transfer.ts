@@ -10,7 +10,7 @@ import { limitTo } from "../platform";
 import { site } from "../site";
 import { retiringPreviews } from "./previews";
 import { openToChange } from "./projects";
-import { emailMoved, emailOffer } from "./transfer-emails";
+import { emailDeclined, emailMoved, emailOffer } from "./transfer-emails";
 
 // How a project gets to another team. Only its record changes, so its site, data, secrets, domains and
 // Studio stay as they are.
@@ -68,13 +68,15 @@ type Offered = RecordOf<typeof site.system.data.projects>;
 export async function findOffer(project: Offered) {
   const { offeredToId, offerId, takenOffline, dataGoesAt } = project;
   if (offeredToId === null || offerId === null || takenOffline || dataGoesAt) return null;
-  const [to, deed] = await Promise.all([
+  const [from, to, deed] = await Promise.all([
+    site.system.data.teams.get({ id: project.teamId }),
     site.system.data.teams.get({ id: offeredToId }),
     site.system.data.deeds.get({ id: offerId }),
   ]);
-  if (!to || !deed?.person || deed.team !== project.teamId) return null;
-  const by = await findStanding(deed.person, project.teamId);
-  return by && isAllowed(by.role, "lead") ? { id: offerId, to, by } : null;
+  if (!from || !to || !deed?.person || deed.team !== from.id) return null;
+  const by = await findStanding(deed.person, from.id);
+  if (!by || !isAllowed(by.role, "lead")) return null;
+  return { id: offerId, from, to, by, at: deed.createdAt };
 }
 
 /** What other teams want to give to those that somebody leads. */
@@ -84,7 +86,9 @@ export async function listOffers(teams: Awaited<ReturnType<typeof listTeams>>) {
   const offers = await Promise.all(
     offered.map(async (project) => {
       const offer = await findOffer(project);
-      return offer && { name: project.name, team: offer.to.name, by: offer.by.actor.email };
+      if (!offer) return null;
+      const { from, to, by } = offer;
+      return { name: project.name, from: from.name, team: to.name, by: by.actor.email };
     }),
   );
   return offers.flatMap((offer) => offer ?? []);
@@ -97,6 +101,24 @@ export async function findOfferFor(accountId: string, name: string) {
   if (!offer) return null;
   const standing = await findStanding(accountId, offer.to.id);
   return standing && isAllowed(standing.role, "lead") ? { project, offer, standing } : null;
+}
+
+/** The site stays where it is, and whoever offered it hears of that. */
+export async function declineOffer(accountId: string, name: string, offerId: string) {
+  const found = await findOfferFor(accountId, name);
+  if (found?.offer.id !== offerId) throw hasChanged();
+  const { project, offer, standing } = found;
+  const { actor } = standing;
+  await save(standing, (data) => {
+    data.projects.update(project.id, noOffer, { if: { teamId: project.teamId, offerId } });
+    noteIn(data, actor, { what: "site.offer_declined", project, about: offer.to.name });
+  });
+  await emailDeclined({
+    to: offer.by.actor.email,
+    by: actor.email,
+    project: name,
+    team: offer.to.name,
+  });
 }
 
 export async function takeOver(accountId: string, name: string, offerId: string) {

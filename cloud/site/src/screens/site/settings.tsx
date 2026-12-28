@@ -29,6 +29,7 @@ import {
   forgetSecret,
   limitEmails,
   addDeployKey,
+  type openSettings,
   readSecrets,
   removeSiteDomain,
   renewSiteKey,
@@ -560,7 +561,11 @@ function SignOutAll() {
   );
 }
 
-function Move({ teams }: { readonly teams: readonly string[] }) {
+function Move({
+  teams,
+}: {
+  readonly teams: Awaited<ReturnType<typeof openSettings>>["otherTeams"];
+}) {
   const { name } = useSite();
   const text = useWords(words);
   const { run } = useAction(moveToTeam);
@@ -574,20 +579,25 @@ function Move({ teams }: { readonly teams: readonly string[] }) {
       setIsOpen(false);
     },
   });
+  const chosen = teams.find(({ name }) => name === form.values.team);
+  const needsAccepting = chosen !== undefined && !chosen.isLed;
   return (
     <div>
       <Button label={`${text.move}…`} onAction={() => setIsOpen(true)} />
       <FormDialog
         form={form}
         title={text.move}
-        submit={text.moveIt}
+        submit={needsAccepting ? text.offerIt(chosen.name) : text.moveIt}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
-        needsPerson={{ kind: "allow", consequence: text.moveWhy }}
+        needsPerson={{
+          kind: "allow",
+          consequence: needsAccepting ? text.offerWhy(chosen.name) : text.moveNow,
+        }}
       >
         <SelectField
           label={text.moveTo}
-          choices={teams.map((team) => ({ value: team, label: team }))}
+          choices={teams.map(({ name }) => ({ value: name, label: name }))}
           {...form.field("team")}
         />
       </FormDialog>

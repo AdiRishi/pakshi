@@ -17,6 +17,7 @@ import { linkForOwner, readState } from "../projects/projects";
 import { compareLeft, findKept, isLeft, listReleases } from "../projects/releases";
 import {
   cancelOffer,
+  declineOffer,
   findOffer,
   findOfferFor,
   takeOver,
@@ -238,6 +239,8 @@ export const openOffer = query({
     return {
       id: offer.id,
       by: offer.by.actor.email,
+      at: offer.at,
+      from: offer.from.name,
       team: offer.to.name,
       isOnline: live !== null,
       host: new URL(address).host,
@@ -252,6 +255,16 @@ export const takeSite = action({
   run: async ({ input: { name, offerId }, account, refuse }) => {
     await orRefuse(refuse, () => takeOver(account.id, name, offerId));
     return go(`/sites/${name}`);
+  },
+});
+
+export const declineSite = action({
+  signedIn: true,
+  input: reviewedOffer,
+  refusals,
+  run: async ({ input: { name, offerId }, account, refuse }) => {
+    await orRefuse(refuse, () => declineOffer(account.id, name, offerId));
+    return go("/sites");
   },
 });
 

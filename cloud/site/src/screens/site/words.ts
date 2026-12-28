@@ -72,8 +72,8 @@ export const words = inLanguages({
       `Its emails and payments now lead to ${host}, where the site works. The settings say what the domain needs.`,
     toDomains: "Look at the domain",
     offered: (team: string) => `${team} can take this site over`,
-    offeredWhy: "Nothing changes until one of its leads takes it.",
-    keepIt: "Keep it",
+    offeredWhy: "Nothing changes until one of its leads accepts it.",
+    keepIt: "Withdraw the offer",
     restoring: "This site waits for the rest of a backup",
     restoringWhy:
       "Until all of the data is here, nobody can open the site or its Studio. If the restore stopped, run it again with the same folder, and it goes on from there.",
@@ -136,17 +136,30 @@ export const words = inLanguages({
     noReleases: "No release yet",
     noReleasesWhy: "Each deployment that visitors get stands here, with what changed.",
 
-    takeTitle: (site: string, team: string) => `Take ${site} over to ${team}`,
-    takeWhy: (by: string) => `${by} wants to give this site to your team.`,
+    takeTitle: (site: string, team: string) => `Move ${site} to ${team}?`,
+    offer: "The offer",
+    takeFrom: "From",
+    takeTo: "To",
+    takeBy: "Offered by",
+    takeWhen: "Offered",
+    takeStays: "What stays",
     takeOnline: (host: string) =>
-      `It stays online at ${host}, with its data, its domains and its Studio.`,
-    takeOffline: "It isn't online now.",
-    takeRest:
-      "Its secrets stay. Its deploy keys and its previews end, and the team that has it now can't open it any more.",
-    take: "Take it over",
+      `The site stays online at ${host}, with its data, files, domains and secrets.`,
+    takeOffline: "It isn't online now. Its data, files, domains and secrets stay.",
+    takeSource: "Your team can get the source of its releases and deploy it.",
+    takeStudio:
+      "The staff in its Studio stay. Moving the site doesn't add or remove anybody there.",
+    takeEnds: "What ends",
+    takeAccess: (team: string) => `${team} can't open or deploy it here any more.`,
+    takeKeys: "Its deploy keys and its previews.",
+    take: "Accept",
+    decline: "Decline",
+    declineAsk: (site: string) => `Decline ${site}?`,
+    declineWhy: (team: string, by: string) =>
+      `It stays in ${team} as it is. ${by} gets an email about it.`,
     noOffer: "Nobody offers you this site",
     noOfferWhy:
-      "Only a lead of the team that gets it can take it over. It is also gone if somebody took the offer back.",
+      "Only a lead of the team that gets it can accept it. The offer is also gone once somebody accepted it, declined it or took it back.",
   },
   fr: {
     overview: "Aperçu",
@@ -221,7 +234,7 @@ export const words = inLanguages({
     toDomains: "Voir le domaine",
     offered: (team) => `${team} peut reprendre ce site`,
     offeredWhy: "Rien ne change tant qu'un de ses responsables ne l'a pas repris.",
-    keepIt: "Le garder",
+    keepIt: "Retirer l'offre",
     restoring: "Ce site attend le reste d'une sauvegarde",
     restoringWhy:
       "Tant que toutes les données ne sont pas là, personne ne peut ouvrir le site ni son Studio. Si la restauration s'est arrêtée, relancez-la avec le même dossier, et elle continue.",
@@ -288,16 +301,29 @@ export const words = inLanguages({
     noReleases: "Aucune version pour l'instant",
     noReleasesWhy: "Chaque déploiement que les visiteurs reçoivent est ici, avec ce qui a changé.",
 
-    takeTitle: (site, team) => `Reprendre ${site} pour ${team}`,
-    takeWhy: (by) => `${by} veut donner ce site à votre équipe.`,
+    takeTitle: (site, team) => `Donner ${site} à ${team} ?`,
+    offer: "L'offre",
+    takeFrom: "De",
+    takeTo: "À",
+    takeBy: "Proposé par",
+    takeWhen: "Proposé",
+    takeStays: "Ce qui reste",
     takeOnline: (host) =>
-      `Il reste en ligne à ${host}, avec ses données, ses domaines et son Studio.`,
-    takeOffline: "Il n'est pas en ligne maintenant.",
-    takeRest:
-      "Ses secrets restent. Ses clés de déploiement et ses aperçus prennent fin, et l'équipe qui l'a maintenant ne peut plus l'ouvrir.",
-    take: "Le reprendre",
+      `Le site reste en ligne à ${host}, avec ses données, ses fichiers, ses domaines et ses secrets.`,
+    takeOffline:
+      "Il n'est pas en ligne maintenant. Ses données, ses fichiers, ses domaines et ses secrets restent.",
+    takeSource: "Votre équipe peut obtenir le code source de ses versions et le déployer.",
+    takeStudio:
+      "L'équipe de son Studio reste. Donner le site n'y ajoute et n'y retire personne.",
+    takeEnds: "Ce qui prend fin",
+    takeAccess: (team) => `${team} ne peut plus l'ouvrir ni le déployer ici.`,
+    takeKeys: "Ses clés de déploiement et ses aperçus.",
+    take: "Accepter",
+    decline: "Refuser",
+    declineAsk: (site) => `Refuser ${site} ?`,
+    declineWhy: (team, by) => `Il reste dans ${team} comme il est. ${by} reçoit un e-mail.`,
     noOffer: "Personne ne vous propose ce site",
     noOfferWhy:
-      "Seul un responsable de l'équipe qui le reçoit peut le reprendre. La proposition disparaît aussi si quelqu'un l'a retirée.",
+      "Seul un responsable de l'équipe qui le reçoit peut l'accepter. La proposition disparaît aussi quand quelqu'un l'a acceptée, refusée ou retirée.",
   },
 });

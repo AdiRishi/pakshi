@@ -5,7 +5,7 @@ import { action, field, query } from "pakshi";
 import { answerOf, orNotFound, orRefuse, refusals } from "../command/answers";
 import { addKey, endKey, listKeys } from "../command/keys";
 import { limitOne, readLimits } from "../installation/limits";
-import { openProjectFor } from "../people/people";
+import { listTeams, openProjectFor } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import { deleteSecret, listSecrets, renewKey, saveSecrets } from "../projects/secrets";
 import { site } from "../site";
@@ -17,14 +17,16 @@ export const openSettings = query({
   input: one,
   run: async ({ input, account }) => {
     const project = await orNotFound(openProjectFor(account, input.name, "developer"));
-    const [domains, keys, teams, limits] = await Promise.all([
+    const [domains, keys, teams, own, limits] = await Promise.all([
       answerOf(() => listDomains(project)),
       listKeys(project.id),
       isAllowed(project.role, "lead")
         ? site.system.data.teams.all({ orderBy: { name: "asc" } })
         : [],
+      listTeams(account.id),
       readLimits(),
     ]);
+    const led = new Set(own.filter(({ role }) => isAllowed(role, "lead")).map(({ id }) => id));
     return {
       emails: { own: project.emailsADay, forAll: limits.forAll },
       domains,
@@ -36,8 +38,10 @@ export const openSettings = query({
           usedAt,
         })),
       ),
-      /** The teams to which it can move. */
-      otherTeams: teams.flatMap(({ id, name }) => (id === project.teamId ? [] : [name])),
+      /** The teams to which it can move. One that this person doesn't lead has to accept it first. */
+      otherTeams: teams.flatMap(({ id, name }) =>
+        id === project.teamId ? [] : [{ name, isLed: led.has(id) }],
+      ),
     };
   },
 });

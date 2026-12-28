@@ -3,8 +3,8 @@ import { inLanguages } from "../../words";
 export const words = inLanguages({
   en: {
     title: "Sites",
-    waiting: "Needs somebody",
-    waitingEmpty: "Every site is fine",
+    waiting: "Needs attention",
+    waitingEmpty: "No site needs attention",
     waitingEmptyWhy:
       "None was refused, is in trouble, waits for a backup, or lacks an owner, a payment key or its domain.",
     all: "All",
@@ -34,8 +34,8 @@ export const words = inLanguages({
     noTeam: "You aren't in a team yet",
     noTeamWhy: (leads: string) => `These people can add you: ${leads}`,
     offer: (by: string, site: string, team: string) => `${by} wants to give ${site} to ${team}`,
-    offerWhy: "Nothing changes until a lead takes it.",
-    look: "Look at it",
+    offerWhy: (from: string) => `It stays in ${from} until you accept it.`,
+    look: "Review the offer",
     new: "New site",
     newWhy: "Its name is in its address. Neither the name nor the place can change later.",
     make: "Make the site",
@@ -48,7 +48,7 @@ export const words = inLanguages({
   fr: {
     title: "Sites",
     waiting: "À voir",
-    waitingEmpty: "Tous les sites vont bien",
+    waitingEmpty: "Aucun site n'a besoin de vous",
     waitingEmptyWhy:
       "Aucun n'a été refusé, n'est en difficulté ou n'attend une sauvegarde, et il ne manque ni propriétaire, ni clé de paiement, ni domaine.",
     all: "Tous",
@@ -78,8 +78,8 @@ export const words = inLanguages({
     noTeam: "Vous n'êtes pas encore dans une équipe",
     noTeamWhy: (leads) => `Ces personnes peuvent vous ajouter : ${leads}`,
     offer: (by, site, team) => `${by} veut donner ${site} à ${team}`,
-    offerWhy: "Rien ne change tant qu'un responsable ne l'a pas repris.",
-    look: "Voir",
+    offerWhy: (from) => `Il reste dans ${from} tant que vous ne l'avez pas accepté.`,
+    look: "Examiner l'offre",
     new: "Nouveau site",
     newWhy: "Son nom est dans son adresse. Ni le nom ni le lieu ne peuvent changer ensuite.",
     make: "Créer le site",
