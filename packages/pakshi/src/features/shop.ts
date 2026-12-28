@@ -24,6 +24,7 @@ import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
 import { deliveryClient, type Delivery } from "./delivery.ts";
 import { pricingClient, type Markets, type Pricing } from "./pricing.ts";
+import type { Calls } from "./rate-calls.ts";
 import { stockClient, type Stock } from "./stock.ts";
 import { taxClient, type Taxes } from "./taxes.ts";
 
@@ -274,7 +275,7 @@ interface Choice {
   readonly label: string;
 }
 type DeliveryQuote = Extract<
-  CallResult<"shop.open_checkout">,
+  Calls["shop.open_checkout"]["output"],
   { readonly deliveries: unknown }
 >["deliveries"][number];
 

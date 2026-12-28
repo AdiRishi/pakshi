@@ -1,19 +1,25 @@
 import { wireMoney } from "@repo/definition/wire";
-import type { Input } from "@repo/module/contract";
 
-import type { SiteCall } from "../calling/calls.ts";
-import type { Decoded } from "../data/decode.ts";
 import type { Scope } from "../scope.ts";
+import type { Calls, Method } from "./rate-calls.ts";
 
-type Rate = Decoded<Input<SiteCall, "taxes.save_rate">>;
-
-export const taxClient = ({ ask }: Scope) => ({
+export interface Taxes {
   /** Effective and scheduled rates where the seller collects tax. */
-  places: () => ask("taxes.places", {}),
-  country: (country: string) => ask("taxes.country", { country }),
-  kinds: () => ask("taxes.kinds", {}),
+  places(): Promise<Calls["taxes.places"]["output"]>;
+  country(country: string): Promise<Calls["taxes.country"]["output"]>;
+  kinds(): Promise<Calls["taxes.kinds"]["output"]>;
   /** Rates are percentages. Use no parts for an exemption, or a named 0% part for zero rating. */
-  saveRate: ({ cheaper, ...rate }: Rate) =>
+  readonly saveRate: Method<"taxes.save_rate">;
+  deleteRate(id: string): Promise<Calls["taxes.delete_rate"]["output"]>;
+  /** Original seller, registration and line taxes. Amounts use the order currency's smallest unit. */
+  ofOrder(order: string): Promise<Calls["taxes.of_order"]["output"]>;
+}
+
+export const taxClient = ({ ask }: Scope): Taxes => ({
+  places: () => ask("taxes.places", {}),
+  country: (country) => ask("taxes.country", { country }),
+  kinds: () => ask("taxes.kinds", {}),
+  saveRate: ({ cheaper, ...rate }) =>
     ask("taxes.save_rate", {
       ...rate,
       cheaper: cheaper && {
@@ -21,8 +27,6 @@ export const taxClient = ({ ask }: Scope) => ({
         upTo: wireMoney(cheaper.upTo.minorUnits, cheaper.upTo.currency),
       },
     }),
-  deleteRate: (id: string) => ask("taxes.delete_rate", { id }),
-  /** Original seller, registration and line taxes. Amounts use the order currency's smallest unit. */
-  ofOrder: (order: string) => ask("taxes.of_order", { order }),
+  deleteRate: (id) => ask("taxes.delete_rate", { id }),
+  ofOrder: (order) => ask("taxes.of_order", { order }),
 });
-export type Taxes = ReturnType<typeof taxClient>;

@@ -1,15 +1,28 @@
 import { wireMoney } from "@repo/definition/wire";
-import type { Input } from "@repo/module/contract";
 import type { Money } from "@repo/module/site";
 
-import type { SiteCall } from "../calling/calls.ts";
-import type { Decoded } from "../data/decode.ts";
 import type { Scope } from "../scope.ts";
+import type { Calls, Method } from "./rate-calls.ts";
 
-type Method = Decoded<Input<SiteCall, "shop.save_delivery">>;
+export interface Delivery {
+  couriers(): Promise<Calls["couriers.all"]["output"]>;
+  readonly saveSender: Method<"couriers.save">;
+  /** The buyer charge and original carrier quote are separate from purchased postage. */
+  ofOrder(order: string): Promise<Calls["couriers.of_order"]["output"]>;
+  methods(options?: Calls["shop.deliveries"]["input"]): Promise<Calls["shop.deliveries"]["output"]>;
+  /** Set what the buyer pays. Value bands and free delivery use the discounted goods total. */
+  readonly saveMethod: Method<"shop.save_delivery">;
+  deleteMethod(id: string): Promise<Calls["shop.delete_delivery"]["output"]>;
+  countTagged(tags: readonly string[]): Promise<Calls["shop.count_tagged"]["output"]>;
+  zones(): Promise<Calls["shop.zones"]["output"]>;
+  /** Use a single country with regions or postcode prefixes and ranges. */
+  readonly saveZone: Method<"shop.save_zone">;
+  deleteZone(id: string): Promise<Calls["shop.delete_zone"]["output"]>;
+}
+
 const amount = ({ minorUnits, currency }: Money) => wireMoney(minorUnits, currency);
 
-function tariff(price: Method["price"]) {
+function tariff(price: Calls["shop.save_delivery"]["input"]["price"]) {
   const { by } = price;
   switch (by) {
     case "order":
@@ -31,25 +44,20 @@ function tariff(price: Method["price"]) {
   }
 }
 
-export const deliveryClient = ({ ask }: Scope) => ({
+export const deliveryClient = ({ ask }: Scope): Delivery => ({
   couriers: () => ask("couriers.all", {}),
-  saveSender: (settings: Input<SiteCall, "couriers.save">) => ask("couriers.save", settings),
-  /** The buyer charge and original carrier quote are separate from purchased postage. */
-  ofOrder: (order: string) => ask("couriers.of_order", { order }),
-  methods: (options: Input<SiteCall, "shop.deliveries"> = {}) => ask("shop.deliveries", options),
-  /** Set what the buyer pays. Value bands and free delivery use the discounted goods total. */
-  saveMethod: ({ price, freeFrom, ...method }: Method) =>
+  saveSender: (settings) => ask("couriers.save", settings),
+  ofOrder: (order) => ask("couriers.of_order", { order }),
+  methods: (options = {}) => ask("shop.deliveries", options),
+  saveMethod: ({ price, freeFrom, ...method }) =>
     ask("shop.save_delivery", {
       ...method,
       price: tariff(price),
       freeFrom: freeFrom && amount(freeFrom),
     }),
-  deleteMethod: (id: string) => ask("shop.delete_delivery", { id }),
-  countTagged: (tags: readonly string[]) => ask("shop.count_tagged", { tags }),
+  deleteMethod: (id) => ask("shop.delete_delivery", { id }),
+  countTagged: (tags) => ask("shop.count_tagged", { tags }),
   zones: () => ask("shop.zones", {}),
-  /** Use a single country with regions or postcode prefixes and ranges. */
-  saveZone: (zone: Input<SiteCall, "shop.save_zone">) => ask("shop.save_zone", zone),
-  deleteZone: (id: string) => ask("shop.delete_zone", { id }),
+  saveZone: (zone) => ask("shop.save_zone", zone),
+  deleteZone: (id) => ask("shop.delete_zone", { id }),
 });
-
-export type Delivery = ReturnType<typeof deliveryClient>;
