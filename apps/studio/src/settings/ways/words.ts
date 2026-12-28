@@ -73,7 +73,7 @@ export const words = inLanguages({
       `Buyers pay ${rate} at checkout. We email them a link for the balance.`,
     rate: "Deposit",
     rateHint:
-      "Leave blank for full payment. A deposit splits new online orders into two payments. Cash orders stay the same.",
+      "Leave blank for full payment. If either payment falls below the provider’s minimum, buyers pay in full. Cash orders stay the same.",
     cash: "Cash on delivery",
     terms: "Terms",
     cashWhy: "The order is there at once, and the buyer pays whoever brings it.",
@@ -162,7 +162,7 @@ export const words = inLanguages({
       `Les acheteurs paient ${rate} à la commande. Nous leur envoyons un lien par e-mail pour régler le solde.`,
     rate: "Acompte",
     rateHint:
-      "Laissez vide pour un paiement intégral. L’acompte permet de régler les nouvelles commandes en ligne en deux fois. Les paiements en espèces ne changent pas.",
+      "Laissez vide pour un paiement intégral. Si un des deux versements est inférieur au minimum du prestataire, les acheteurs paient la totalité. Les paiements en espèces ne changent pas.",
     cash: "Paiement à la livraison",
     terms: "Conditions",
     cashWhy: "La commande est là tout de suite, et l'acheteur paie la personne qui livre.",
