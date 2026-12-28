@@ -1,6 +1,6 @@
 import { wireMoney } from "@repo/definition/wire";
 import { ask, checkPerson, Database, readerFor, Refusal } from "@repo/module/runtime";
-import { checkOrderAmount, closeUnpaid, isSettled } from "@repo/payments";
+import { checkOrderAmount } from "@repo/payments";
 import { orderMoney, type OrderPayment } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 
@@ -8,16 +8,10 @@ import type { OrderShown } from "../contract/orders.ts";
 import { confirmedRefund, holdsOrder, paymentPurpose } from "../rules/settlement.ts";
 import { placedOrder } from "../staff/refuse.ts";
 import { forVisitors } from "../texts/index.ts";
-import { allocationsOf, allocatePayments } from "./allocations.ts";
+import { allocationsOf } from "./allocations.ts";
 import { dueAtDoor } from "./cash.ts";
 import { parcelsOf } from "./parcels.ts";
 import { type LineRow, costOf, linesOf, type OrderRow } from "./rows.ts";
-import { payOrder } from "./steps.ts";
-
-const unresolved = new Refusal({
-  code: "condition",
-  message: "Wait for the bank to confirm payment before changing the order.",
-});
 
 export const paymentFor = Effect.fnUntraced(function* (order: OrderRow, amount: number) {
   const { language, currency, number, name, email } = order;
@@ -93,52 +87,12 @@ export function funding(order: OrderRow, total: number, payments: readonly Order
   };
 }
 
-export const fundingOf = Effect.fnUntraced(function* (id: string) {
-  const order = yield* placedOrder(id);
-  const { total } = costOf((yield* linesOf([id])).get(id) ?? []);
-  return funding(order, total, yield* ask(orderMoney, "of", { order: id }));
-});
-
 export const openBalance = Effect.fnUntraced(function* (
   order: OrderRow,
   amount: number,
   once: string,
 ) {
   return yield* ask(orderMoney, "balance", { ...(yield* paymentFor(order, amount)), once });
-});
-
-export const prepareRevisionFunding = Effect.fnUntraced(function* (id: string) {
-  const payments = yield* ask(orderMoney, "of", { order: id });
-  for (const payment of payments) {
-    if (
-      payment.state === "processing" ||
-      (payment.state === "open" && !(yield* isSettled(payment.id)))
-    )
-      return yield* unresolved;
-  }
-});
-
-export const reviseFunding = Effect.fnUntraced(function* (id: string) {
-  const order = yield* placedOrder(id);
-  if (order.pay_by === "cash") return;
-  const lines = (yield* linesOf([id])).get(id) ?? [];
-  const { total } = costOf(lines);
-  const payments = yield* ask(orderMoney, "of", { order: id });
-  const { paid, held, checking } = funding(order, total, payments);
-  if (held || checking) return yield* unresolved;
-  yield* allocatePayments(order, lines, payments);
-  const due = total - paid;
-  for (const payment of payments) if (payment.state === "open") yield* closeUnpaid(payment.id);
-  if (due > 0) {
-    yield* checkOrderAmount(order.currency, due);
-    yield* openBalance(order, due, `revision:${order.revision}`);
-    return;
-  }
-  // Closing a balance notifies the shop and can settle the revised order in this transaction.
-  const current = yield* placedOrder(id);
-  if (current.paid_at !== null) return;
-  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
-  yield* payOrder({ order: current, lines, parcels }, current.updated_at);
 });
 
 export const showFunding = Effect.fnUntraced(function* (

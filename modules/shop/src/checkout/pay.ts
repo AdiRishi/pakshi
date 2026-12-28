@@ -116,11 +116,7 @@ const linesFor = Effect.fnUntraced(function* (
 });
 
 /** What saves a draft as the buyer has filled it in, and keeps its things for them. */
-export const draftOf = Effect.fnUntraced(function* (
-  order: OrderRow,
-  quote: Quote,
-  answers: Answers,
-) {
+const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answers: Answers) {
   const { sql } = yield* Database;
   const { email, name, phone, address, delivery, payBy } = answers;
   const { currency, code, country } = quote;

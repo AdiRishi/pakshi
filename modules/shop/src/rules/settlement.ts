@@ -20,7 +20,7 @@ export const holdsOrder = (order: OrderRow, disputed: number) =>
   ["unsent", "packed", "part_sent"].includes(order.fulfilment_state);
 
 /** A free order still has a receipt, even though its amount is zero. */
-export function receiptsOf(payments: readonly OrderPayment[]) {
+function receiptsOf(payments: readonly OrderPayment[]) {
   const receipts = payments.filter(
     ({ state, amount, refunded, isCancelled, isMistaken }) =>
       state === "paid" && !isCancelled && !isMistaken && (amount === 0 || refunded < amount),
