@@ -161,13 +161,16 @@ function useRenewals({ renewals, provider }: Method) {
   const { language } = useUi();
   const money = useMoney();
   if (renewals.by === "buyer") return text.byBuyer;
-  if (renewals.by === "provider") return text.byProvider(provider);
+  const nothingDue = !renewals.savesForNothing && text.nothingDue;
+  if (renewals.by === "provider")
+    return [text.byProvider(provider), nothingDue].filter(Boolean).join(" ");
   const either = new Intl.ListFormat(language, { type: "disjunction" });
   const { methods, most } = renewals;
   return [
     methods.length
       ? text.byPakshiWith(either.format(methods.map((method) => text.allowedWith[method])))
       : text.byPakshi,
+    nothingDue,
     most && text.aboveMost(money(most)),
   ]
     .filter(Boolean)

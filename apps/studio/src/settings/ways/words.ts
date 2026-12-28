@@ -4,7 +4,7 @@ export const words = inLanguages({
   en: {
     title: "Payment methods",
     why: "What people can pay with, and what each method can do.",
-    nobodyIn: (currencies: string) => `Nobody can pay in ${currencies}`,
+    nobodyIn: (currencies: string) => `Nobody can pay online in ${currencies}`,
     online: (currency: string) => `Online in ${currency}`,
     with: (currency: string, provider: string) => `${currency} with ${provider}`,
     collects: "Collected by",
@@ -24,7 +24,9 @@ export const words = inLanguages({
     byPakshi: "Pakshi takes each one.",
     byPakshiWith: (methods: string) => `Pakshi takes each one from the buyer's ${methods}.`,
     allowedWith: { card: "card", upi: "UPI account" },
-    aboveMost: (most: string) => `Above ${most}, the buyer pays through a link.`,
+    nothingDue:
+      "If nothing is due at the start, such as with a free month or a plan that starts later, the buyer pays the first amount through a link. Later ones follow by themselves.",
+    aboveMost: (most: string) => `Above ${most}, the buyer pays each one through a link.`,
     byTeam: "Your team writes down each one.",
     noRenewals: "Only for orders",
     refundsHere: "From Studio",
@@ -39,12 +41,12 @@ export const words = inLanguages({
     checkNow: "Check now",
     cannotCheck: "Pakshi couldn't check the connections. What each method can do is still right.",
     missing: (provider: string, currency: string) =>
-      `Nobody can pay in ${currency} yet. Pakshi has no keys for your account at ${provider}.`,
+      `Nobody can pay online in ${currency} yet. Pakshi has no keys for your account at ${provider}.`,
     refused: (provider: string, currency: string) =>
-      `Nobody can pay in ${currency} at the moment. ${provider} doesn't accept the keys that Pakshi has.`,
+      `Nobody can pay online in ${currency} at the moment. ${provider} doesn't accept the keys that Pakshi has.`,
     onlyTests: "People can try to pay, and no real money moves.",
     untaken: (provider: string, currency: string) =>
-      `Nobody can pay in ${currency}, because the settings for ${provider} don't include it.`,
+      `Nobody can pay online in ${currency}, because the settings for ${provider} don't include it. Links that are already out can't be paid either.`,
     notIn: (currency: string) => `Not set up for ${currency}`,
     askOwner: "Ask somebody who can change the settings.",
     setUp: "Set up",
@@ -55,7 +57,7 @@ export const words = inLanguages({
     inCurrencies: (currencies: string) => `In ${currencies}`,
     notYet: "Not yet",
     byHandWaits: (currencies: string, provider: string) =>
-      `Pakshi can't start a payment in ${currencies} yet, not even for cash. That needs ${provider} first.`,
+      `Your team can't ask for a new payment in ${currencies} yet, or take cash for one. That needs ${provider} first.`,
     whoDelivers: "Whoever brings the order",
     on: "On",
     off: "Off",
@@ -84,7 +86,7 @@ export const words = inLanguages({
   fr: {
     title: "Moyens de paiement",
     why: "Avec quoi on peut payer, et ce que chaque moyen permet.",
-    nobodyIn: (currencies) => `Personne ne peut payer en ${currencies}`,
+    nobodyIn: (currencies) => `Personne ne peut payer en ligne en ${currencies}`,
     online: (currency) => `En ligne en ${currency}`,
     with: (currency, provider) => `${currency} avec ${provider}`,
     collects: "Encaissé par",
@@ -104,7 +106,9 @@ export const words = inLanguages({
     byPakshi: "Pakshi prélève chacun.",
     byPakshiWith: (methods) => `Pakshi prélève chacun sur ${methods} de l'acheteur.`,
     allowedWith: { card: "la carte", upi: "le compte UPI" },
-    aboveMost: (most) => `Au-delà de ${most}, l'acheteur paie par un lien.`,
+    nothingDue:
+      "Si rien n'est dû au début, par exemple pour un mois gratuit ou une formule qui commence plus tard, l'acheteur paie le premier montant par un lien. Les suivants sont prélevés tout seuls.",
+    aboveMost: (most) => `Au-delà de ${most}, l'acheteur paie chacun par un lien.`,
     byTeam: "Votre équipe note chacun.",
     noRenewals: "Seulement pour les commandes",
     refundsHere: "Depuis Studio",
@@ -120,12 +124,12 @@ export const words = inLanguages({
     cannotCheck:
       "Pakshi n'a pas pu vérifier les connexions. Ce que chaque moyen permet reste exact.",
     missing: (provider, currency) =>
-      `Personne ne peut encore payer en ${currency}. Pakshi n'a pas les clés de votre compte chez ${provider}.`,
+      `Personne ne peut encore payer en ligne en ${currency}. Pakshi n'a pas les clés de votre compte chez ${provider}.`,
     refused: (provider, currency) =>
-      `Personne ne peut payer en ${currency} en ce moment. ${provider} n'accepte pas les clés que Pakshi possède.`,
+      `Personne ne peut payer en ligne en ${currency} en ce moment. ${provider} n'accepte pas les clés que Pakshi possède.`,
     onlyTests: "On peut essayer de payer, et aucun argent réel ne circule.",
     untaken: (provider, currency) =>
-      `Personne ne peut payer en ${currency}, car les réglages de ${provider} ne l'incluent pas.`,
+      `Personne ne peut payer en ligne en ${currency}, car les réglages de ${provider} ne l'incluent pas. Les liens déjà envoyés ne marchent pas non plus.`,
     notIn: (currency) => `Pas configuré pour ${currency}`,
     askOwner: "Demandez à une personne qui peut modifier les réglages.",
     setUp: "Configurer",
@@ -136,7 +140,7 @@ export const words = inLanguages({
     inCurrencies: (currencies) => `En ${currencies}`,
     notYet: "Pas encore",
     byHandWaits: (currencies, provider) =>
-      `Pakshi ne peut pas encore commencer un paiement en ${currencies}, même en espèces. Il faut d'abord ${provider}.`,
+      `Votre équipe ne peut pas encore demander un nouveau paiement en ${currencies}, ni l'encaisser en espèces. Il faut d'abord ${provider}.`,
     whoDelivers: "La personne qui apporte la commande",
     on: "Activé",
     off: "Désactivé",

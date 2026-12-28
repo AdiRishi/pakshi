@@ -171,11 +171,12 @@ export function chargesAlone(provider: PaymentProvider, { minorUnits, currency }
 export function whoRenews(about: AboutProvider, currency: string) {
   const { renewals, charging, schedules, least } = about;
   if (renewals === "by_link") return { by: "buyer" } as const;
+  const savesForNothing = charging?.savesForNothing ?? false;
   if (schedules?.allows({ minorUnits: least(currency), currency }))
-    return { by: "provider" } as const;
+    return { by: "provider", savesForNothing } as const;
   const most = charging?.most?.(currency) ?? null;
   if (most === 0) return { by: "buyer" } as const;
-  return { by: "pakshi", most, methods: charging?.mandateMethods ?? [] } as const;
+  return { by: "pakshi", savesForNothing, most, methods: charging?.mandateMethods ?? [] } as const;
 }
 
 /** Missing keys alone cannot turn an automatic agreement into a request for payment. */
@@ -208,13 +209,13 @@ export const checkKeys = Effect.fnUntraced(function* (currency: string) {
     if (yield* takesCurrency(name, currency)) return;
     return yield* new Refusal({
       code: "cannot_pay",
-      message: `Nobody can pay in ${currency}, because the settings for ${title} don't include it.`,
+      message: `Nobody can pay online in ${currency}, because the settings for ${title} don't include it.`,
       fix: `If the owner's account takes ${currency}, add it to the settings of ${title} with \`npx pakshi secret set\`. Otherwise take it out of payments.currencies in src/site.ts, or give it to another provider.`,
     });
   }
   return yield* new Refusal({
     code: "cannot_pay",
-    message: `Nobody can pay in ${currency} yet, because Pakshi has no keys for ${title}.`,
+    message: `Nobody can pay online in ${currency} yet, because Pakshi has no keys for ${title}.`,
     fix: `Set ${missing.join(", ")} with \`npx pakshi secret set\`. Until then, say on the page that people can't pay yet: refused(error, "cannot_pay").`,
   });
 });

@@ -83,9 +83,19 @@ it("tells a school who takes each renewal of Rs 1,500 and who gives money back",
     {
       currency: "INR",
       provider: "Razorpay",
-      renewals: { by: "pakshi", most: { $money: [1_500_000, "INR"] }, methods: ["card", "upi"] },
+      renewals: {
+        by: "pakshi",
+        savesForNothing: false,
+        most: { $money: [1_500_000, "INR"] },
+        methods: ["card", "upi"],
+      },
       refunds: true,
     },
-    { currency: "GBP", provider: "Stripe", renewals: { by: "provider" }, refunds: true },
+    {
+      currency: "GBP",
+      provider: "Stripe",
+      renewals: { by: "provider", savesForNothing: true },
+      refunds: true,
+    },
   ]);
 });

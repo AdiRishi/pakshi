@@ -22,7 +22,7 @@ export const words = inLanguages({
     },
 
     works: (provider: string, state: string) => `${provider}: ${state}`,
-    nobodyCanPay: "Nobody can pay",
+    nobodyCanPay: "Nobody can pay online",
     nobodyCanOrder: "Nobody can order",
     nobodyIssues: "Nobody issues them yet",
     whichNumber: "Which number comes next?",
@@ -45,11 +45,11 @@ export const words = inLanguages({
     test: (_: string, provider: string) =>
       `People can try to pay, and no real money moves. For real payments, ask whoever looks after your website to put in the live keys from ${provider}.`,
     untaken: (currencies: string, provider: string) =>
-      `Nobody can pay in ${currencies}. The settings for ${provider} only name other currencies. If your account there takes more, ask whoever looks after your website to add them.`,
+      `Nobody can pay online in ${currencies}. The settings for ${provider} only name other currencies. If your account there takes more, ask whoever looks after your website to add them.`,
     missing: (currencies: string, provider: string) =>
-      `Nobody can pay in ${currencies} yet. Pakshi still needs this from your account at ${provider}:`,
+      `Nobody can pay online in ${currencies} yet. Pakshi still needs this from your account at ${provider}:`,
     refused: (currencies: string, provider: string) =>
-      `Nobody can pay in ${currencies} at the moment. Look in your account at ${provider} whether the key still exists. Then give a new one to whoever looks after your website.`,
+      `Nobody can pay online in ${currencies} at the moment. Look in your account at ${provider} whether the key still exists. Then give a new one to whoever looks after your website.`,
     unclear: (_: string, provider: string) =>
       `${provider} isn't responding at the moment. Try again in a few minutes.`,
     pretend: (_: string, provider: string) =>
@@ -153,7 +153,7 @@ export const words = inLanguages({
     },
 
     works: (provider, state) => `${provider} : ${state}`,
-    nobodyCanPay: "Personne ne peut payer",
+    nobodyCanPay: "Personne ne peut payer en ligne",
     nobodyCanOrder: "Personne ne peut commander",
     nobodyIssues: "Personne ne les émet encore",
     whichNumber: "Quel numéro vient ensuite ?",
@@ -179,11 +179,11 @@ export const words = inLanguages({
     test: (_, provider) =>
       `On peut essayer de payer, et aucun argent réel ne circule. Pour de vrais paiements, demandez à la personne qui s'occupe de votre site de mettre les clés réelles de ${provider}.`,
     untaken: (currencies, provider) =>
-      `Personne ne peut payer en ${currencies}. Les réglages de ${provider} ne nomment que d'autres devises. Si votre compte en accepte plus, demandez à la personne qui s'occupe de votre site de les ajouter.`,
+      `Personne ne peut payer en ligne en ${currencies}. Les réglages de ${provider} ne nomment que d'autres devises. Si votre compte en accepte plus, demandez à la personne qui s'occupe de votre site de les ajouter.`,
     missing: (currencies, provider) =>
-      `Personne ne peut encore payer en ${currencies}. Il manque encore ceci de votre compte chez ${provider} :`,
+      `Personne ne peut encore payer en ligne en ${currencies}. Il manque encore ceci de votre compte chez ${provider} :`,
     refused: (currencies, provider) =>
-      `Personne ne peut payer en ${currencies} en ce moment. Vérifiez dans votre compte chez ${provider} si la clé existe encore. Donnez-en ensuite une nouvelle à la personne qui s'occupe de votre site.`,
+      `Personne ne peut payer en ligne en ${currencies} en ce moment. Vérifiez dans votre compte chez ${provider} si la clé existe encore. Donnez-en ensuite une nouvelle à la personne qui s'occupe de votre site.`,
     unclear: (_, provider) =>
       `${provider} ne répond pas en ce moment. Réessayez dans quelques minutes.`,
     pretend: (_, provider) =>
