@@ -8,9 +8,9 @@
   --color-ink: var(--ui-foreground);
   --color-accent: var(--ui-primary);
   --color-accent-wash: var(--ui-accent);
-  --color-action: var(--ui-primary);
-  --color-action-hover: color-mix(in oklab, var(--ui-primary) 85%, var(--ui-background));
-  --color-action-ink: var(--ui-primary-foreground);
+  --color-action: var(--ui-solid);
+  --color-action-hover: color-mix(in oklab, var(--ui-solid) 85%, var(--ui-background));
+  --color-action-ink: var(--ui-solid-foreground);
   --color-beak: var(--ui-warning);
   --color-beak-ink: var(--ui-warning);
   --color-beak-wash: var(--ui-muted);
