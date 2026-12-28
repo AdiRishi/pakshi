@@ -72,9 +72,10 @@ const supports = ({ amount, method }: RenewalMethod) =>
 /** A trial invoice, a proration or the most recent invoice can all be for another period. */
 const paymentFor = Effect.fnUntraced(function* (
   api: StripeApi,
-  subscription: string,
+  sub: typeof Subscription.Type,
   due: Date,
 ): Effect.fn.Return<ScheduledPayment | null, ProviderUnclear> {
+  const { id: subscription } = sub;
   const start = seconds(due);
   const found = yield* api.list("invoices", Invoice, { subscription }).pipe(
     Stream.filter(
@@ -116,7 +117,7 @@ const paymentFor = Effect.fnUntraced(function* (
       );
       if (status === "processing" || status === "succeeded") return { state: "processing" };
     }
-    if (invoice.status === "void") return null;
+    if (invoice.status === "void" || (ended(sub) && !invoice.attempted)) return null;
     return { state: invoice.attempted ? "retrying" : "processing" };
   }
   const [paid] = payments;
@@ -226,7 +227,7 @@ export function billing(api: StripeApi): ProviderSchedules {
       return {
         reference: sub.id,
         state: ended(sub) ? "stopped" : "active",
-        payment: yield* paymentFor(api, sub.id, query.due),
+        payment: yield* paymentFor(api, sub, query.due),
       } as const;
     }),
     stop: Effect.fn("Stripe.stopSubscription")(function* (reference) {

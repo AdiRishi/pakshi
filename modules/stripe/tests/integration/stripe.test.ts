@@ -451,7 +451,7 @@ it("recovers the same Stripe subscription after losing the reply and the idempot
   expect(stripe.subscriptions).toHaveLength(1);
 });
 
-it("finds the paid cycle after cancellation even when a newer invoice is retrying", async () => {
+async function firstCycle() {
   const { stripe, connection, schedules, schedule, query } = await membership();
   const reference = await connection.run(schedules.start(schedule));
   const current = { ...query, reference };
@@ -479,6 +479,29 @@ it("finds the paid cycle after cancellation even when a newer invoice is retryin
     },
   });
   const first = invoice("in_first", starts, until);
+  return { stripe, connection, schedules, reference, current, first, invoice, starts, until };
+}
+
+it("stops watching a draft invoice when Stripe cancels the plan before collection", async () => {
+  const { stripe, connection, schedules, reference, current, first } = await firstCycle();
+  first.status = "draft";
+  first.attempted = false;
+  stripe.invoices.push(first);
+  expect(await connection.run(schedules.read(current))).toMatchObject({
+    state: "active",
+    payment: { state: "processing" },
+  });
+  await connection.run(schedules.stop(reference));
+  expect(await connection.run(schedules.read(current))).toEqual({
+    reference,
+    state: "stopped",
+    payment: null,
+  });
+});
+
+it("finds the paid cycle after cancellation even when a newer invoice is retrying", async () => {
+  const { stripe, connection, schedules, reference, current, first, invoice, starts, until } =
+    await firstCycle();
   stripe.invoices.push(invoice("in_next", until, until + 2419200), first);
   stripe.pageSize = 1;
   expect(await connection.run(schedules.read(current))).toMatchObject({
