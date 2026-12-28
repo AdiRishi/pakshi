@@ -320,3 +320,96 @@ it("begins a day and a tax year where the business is", async () => {
   const { document } = await site.ask("invoices.get", { id: invoice?.id ?? "" }, site.asStaff);
   expect(document).toMatchObject({ issuedOn: "2027-04-01", suppliedOn: "2027-04-01" });
 });
+
+it("retains the registration in effect at the sale and rejects stale changes", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const {
+    issuers: [original],
+  } = await site.ask("invoices.issuers", {}, site.asStaff);
+  if (!original) throw new Error("Missing issuer");
+  const sold = site.clock.now;
+  site.clock.now += 60_000;
+  await site.saveIssuer({ legalName: "New name", collects: [] }, { id });
+  await expect(
+    site.ask(
+      "invoices.save_issuer",
+      {
+        id,
+        issuer: rangrez,
+        next: { invoice: null, credit_note: null },
+        expected: { revision: original.revision, next: original.next },
+      },
+      site.asStaff,
+    ),
+  ).rejects.toMatchObject({ code: "condition" });
+  const history = await site.ask("invoices.issuer_history", { id }, site.asStaff);
+  expect(history).toMatchObject([
+    { legalName: rangrez.legalName, collects: rangrez.collects, until: sold + 60_000 },
+    { legalName: "New name", collects: [], until: null },
+  ]);
+  const invoice = await site.issue(orderOf("delayed", { suppliedAt: sold }));
+  const shown = await site.ask("invoices.get", { id: invoice?.id ?? "" }, site.asStaff);
+  expect(shown.document.seller.legalName).toBe(rangrez.legalName);
+});
+
+it("keeps the next serial after the last document in a series expires", async () => {
+  const site = await openSite();
+  const issuer = { invoiceFormat: "SALE/" };
+  const { id } = await site.saveIssuer(issuer);
+  await site.issue(orderOf("one"));
+  await site.settle();
+  site.clock.now = Date.parse("2034-12-27T09:00:00Z");
+  await site.tick();
+  await expect(site.saveIssuer(issuer, { id, next: 1 })).rejects.toMatchObject({
+    code: "condition",
+  });
+  expect(await site.issue(orderOf("two"))).toMatchObject({ number: "SALE/00002" });
+});
+
+it("corrects just the selected parcel without changing its seller or rounding", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const first = await site.issue(orderOf("two", { once: "parcel-1" }));
+  await site.issue(orderOf("two", { once: "parcel-2" }));
+  await site.saveIssuer({ legalName: "New owner", taxNumber: "08AABCR1234M2Z5" }, { id });
+  const { invoice, credit_note } = await site.correct("two", first?.number ?? "");
+  const replacement = await site.ask("invoices.get", { id: invoice.id }, site.asStaff);
+  expect(replacement.document).toMatchObject({
+    seller: { legalName: rangrez.legalName, taxNumber: rangrez.taxNumber },
+    lines: [
+      { quantity: 1, net: 128486, discount: 14276, taxes: [{ amount: 3212 }, { amount: 3212 }] },
+    ],
+    corrects: [{ number: "RJ/26-27/I00001" }, { number: "RJ/26-27/C00001" }],
+  });
+  const credit = await site.ask("invoices.get", { id: credit_note.id }, site.asStaff);
+  expect(credit.document).toMatchObject({
+    corrects: [{ number: "RJ/26-27/I00001" }],
+    lines: [{ invoice: "RJ/26-27/I00001", source: "kurta", gross: 134910 }],
+  });
+});
+
+it("refuses a credit that substitutes a different tax with the same amount", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  await site.issue(orderOf("one"));
+  const credit = creditOf("one");
+  if ("back" in credit.lines) throw new Error("Expected an item credit");
+  const [line] = credit.lines;
+  await expect(
+    site.issue({
+      ...credit,
+      lines: [{ ...line, taxes: [{ name: "IGST", rate: 50000, taxable: 128486, amount: 6424 }] }],
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await site.issue(credit)).toMatchObject({ number: "RJ/26-27/C00001" });
+});
+
+it("stops a series before the next serial exceeds its configured country limit", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer({}, { next: 999_999 });
+  expect(await site.issue(orderOf("last"))).toMatchObject({ number: "RJ/26-27/I999999" });
+  await expect(site.issue(orderOf("another"))).rejects.toMatchObject({ code: "invalid" });
+  await site.saveIssuer({ invoiceFormat: "RJ2/I" }, { id });
+  expect(await site.issue(orderOf("another"))).toMatchObject({ number: "RJ2/I00001" });
+});

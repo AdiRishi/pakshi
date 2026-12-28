@@ -126,14 +126,19 @@ export const creditOf = (sourceId: string): Asked =>
 const taxOffice = defineModule(contract("tax_office", { operations: {} }), {
   migrations: [],
   handlers: {},
-  answers: [answerTo(invoices, "issued", () => Effect.succeed({ registers: true, sends: false }))],
+  answers: [answerTo(invoices, "issued", () => Effect.succeed({ authority: "office" }))],
 });
 
 /** The files of the site, which nobody can reach while the bucket is down. */
-const breakable = (real: R2Bucket, state: { isDown: boolean }) =>
+const breakable = (real: R2Bucket, state: { isDown: boolean; stopCopy: boolean }) =>
   new Proxy(real, {
     get: (bucket, name) => {
       if (state.isDown) throw new Error("The bucket is down.");
+      if (name === "put" && state.stopCopy)
+        return (key: string, value: string) => {
+          if (key.endsWith(".json")) throw new Error("The document archive stopped.");
+          return real.put(key, value);
+        };
       const value: unknown = Reflect.get(bucket, name);
       return value instanceof Function ? value.bind(bucket) : value;
     },
@@ -148,16 +153,14 @@ interface Options {
 /** Starts the module with a real database and bucket, a clock, and a browser that can be down. */
 export async function openSite({ registers = false, definition: site = definition }: Options = {}) {
   const clock = { now: Date.parse("2026-12-26T09:00:00Z") };
-  const browser = { isDown: false, printed: 0 };
-  const bucket = { isDown: false };
-  const problems: string[] = [];
+  const browser = { isDown: false };
+  const bucket = { isDown: false, stopCopy: false };
   const all = [invoicesModule, ...(registers ? [taxOffice] : [])];
   const printer = Layer.succeed(Printer, {
     print: () =>
       Effect.suspend(() => {
         if (browser.isDown)
           return Effect.fail(new PrintFailed({ message: "The browser is down." }));
-        browser.printed += 1;
         return Effect.succeed(new TextEncoder().encode("%PDF"));
       }),
   });
@@ -167,7 +170,10 @@ export async function openSite({ registers = false, definition: site = definitio
     clock,
     modules: [...all, attentionModule(all)],
     layer: Layer.mergeAll(printer, Layer.succeed(Bucket, breakable(env.FILES, bucket))),
-    onFailedJob: ({ name }) => problems.push(name),
+    onFailedJob: ({ name }) => {
+      if (!browser.isDown && !bucket.isDown && !bucket.stopCopy)
+        throw new Error(`The job ${name} failed.`);
+    },
   });
   const { asking, context, during, inObject, rows, serve, settle } = opened;
   const web = HttpRouter.toWebHandler(
@@ -183,8 +189,6 @@ export async function openSite({ registers = false, definition: site = definitio
     clock,
     browser,
     bucket,
-    /** The names of the jobs that would be tried again. */
-    problems,
     settle,
     advanceTo: opened.advanceTo,
     tick: opened.tick,
@@ -210,15 +214,49 @@ export async function openSite({ registers = false, definition: site = definitio
           transaction(Effect.tap(ask(invoices, "issue", asked), () => then)),
         ),
       ),
+    correct: (sourceId: string, number: string) =>
+      during(
+        ask(invoices, "correct", {
+          once: "correction",
+          source: "shop",
+          sourceId,
+          number,
+          reason: "Buyer name",
+          buyer: { name: "Meera Kapoor", place: null, taxNumber: null },
+        }),
+      ),
     /** What an add-on says once a tax office has answered. */
+    begin: (id: string) => during(ask(invoices, "begin_registration", { id, authority: "office" })),
     register: (id: string) =>
-      during(ask(invoices, "registered", { id, number: "IRN-7781", code: "signed" })),
+      during(
+        ask(invoices, "record_registration", {
+          id,
+          authority: "office",
+          result: {
+            status: "accepted",
+            registration: { number: "IRN-7781", code: "signed" },
+          },
+        }),
+      ),
+    reject: (id: string) =>
+      during(
+        ask(invoices, "record_registration", {
+          id,
+          authority: "office",
+          result: {
+            status: "rejected",
+            reason: "Missing buyer reference",
+          },
+        }),
+      ),
     attach: (sourceId: string) =>
       during(ask(invoices, "attach", { once: `shop:${sourceId}:invoice` })),
     open: (url: string) => fetchPage(new Request(url)),
     /** The copies and the PDFs in the bucket, without the name that it has. */
     files: async () =>
-      (await env.FILES.list()).objects.map(({ key }) => key).filter((key) => key.includes("-")),
+      (await env.FILES.list()).objects
+        .map(({ key }) => key)
+        .filter((key) => key.endsWith(".json") || key.endsWith(".pdf")),
     /** The site is made anew somewhere else, with only these files. */
     moveBucket: async (kept: readonly string[]) => {
       const { objects } = await env.FILES.list();

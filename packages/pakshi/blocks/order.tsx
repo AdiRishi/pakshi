@@ -47,6 +47,8 @@ const words = {
   delivery: "Delivery",
   cash: "Cash on delivery",
   total: "Total",
+  invoice: "Invoice",
+  credit_note: "Credit note",
   refunded: "Gone back to you",
   goingBack: "On its way back to you",
   leftOut: "The name, the address and the tracking are only here for 30 days.",
@@ -162,6 +164,11 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
           {refunded.minorUnits > 0 && <Row name={words.refunded} amount={refunded.text} />}
           {goingBack.minorUnits > 0 && <Row name={words.goingBack} amount={goingBack.text} />}
         </dl>
+        {order.documents.map(({ id, kind, number, url }) => (
+          <a key={id} href={url} className={link}>
+            {words[kind]} {number}
+          </a>
+        ))}
       </section>
       {place.length > 0 && status !== "cancelled" && (
         <section className="grid gap-2">

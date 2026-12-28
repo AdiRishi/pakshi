@@ -33,6 +33,7 @@ export type SiteCall =
       | typeof email
       | typeof events
       | typeof forms
+      | typeof invoices
       | typeof limits
       | typeof menus
       | typeof orders

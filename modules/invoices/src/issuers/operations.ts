@@ -14,14 +14,14 @@ import { asksBuyersFor, isKnown, rulesOf } from "../rules/countries.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { todayOf } from "../today.ts";
 import { checkIssuer, checkNumbers, kinds } from "./check.ts";
-import { readFormerIssuers, readIssuers, writeIssuer } from "./rows.ts";
+import { closeIssuer, readFormerIssuers, readIssuers, writeIssuer } from "./rows.ts";
 import { nextNumber, prefixFor } from "./series.ts";
 
 type Input<Name extends keyof (typeof invoices)["operations"]> = InputOf<typeof invoices, Name>;
 
 const Waiting = Schema.Struct({ waiting: Schema.Int });
 
-const withNext = Effect.fnUntraced(function* (issuer: Issuer) {
+const withNext = Effect.fnUntraced(function* (issuer: Effect.Success<typeof readIssuers>[number]) {
   const day = yield* todayOf(issuer);
   const next = {
     invoice: yield* nextNumber(issuer, "invoice", day),
@@ -40,7 +40,7 @@ const readToConfirm = Effect.gen(function* () {
   return [
     ...(yield* readNext),
     ...former.filter(({ next }) => next.invoice.hasBegun || next.credit_note.hasBegun),
-  ].map(({ id, legalName, next }) => ({ id, legalName, next }));
+  ];
 });
 
 export const listIssuers = Effect.gen(function* () {
@@ -54,7 +54,7 @@ export const listIssuers = Effect.gen(function* () {
     issuers: yield* readNext,
     waiting: (yield* Effect.orDie(count())).waiting,
     mayHaveForgotten: yield* mayHaveForgotten,
-    toConfirm: yield* readToConfirm,
+    toConfirm: (yield* readToConfirm).map(({ id, legalName, next }) => ({ id, legalName, next })),
   };
 });
 
@@ -121,7 +121,8 @@ const goOnAt = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, wanted: 
   const day = yield* todayOf(issuer);
   const now = yield* nextNumber(issuer, kind, day);
   const next = wanted ?? now.count;
-  yield* checkNumbers(issuer, kind, next);
+  const prefix = prefixFor(issuer, kind, day);
+  yield* checkNumbers(issuer, kind, prefix, next);
   if (next === now.count) return;
   if (next < 1) return yield* staffRefusal("out_of_range", forStaff.said("issuer.fromOne"));
   if (now.hasBegun && next < now.count)
@@ -130,7 +131,7 @@ const goOnAt = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, wanted: 
       forStaff.said("issuer.onlyHigher", { number: now.number }),
     );
   yield* sql`INSERT INTO invoices_series (issuer_id, kind, prefix, next)
-    VALUES (${issuer.id}, ${kind}, ${prefixFor(issuer, kind, day)}, ${next})
+    VALUES (${issuer.id}, ${kind}, ${prefix}, ${next})
     ON CONFLICT DO UPDATE SET next = excluded.next`;
 });
 
@@ -149,8 +150,8 @@ const findFormer = Effect.fnUntraced(function* (
     Request: Schema.Void,
     Result: Issued,
     execute: () => sql`SELECT issuer_id AS id FROM invoices_documents
-      WHERE issuer_name = ${legalName}
-        AND content ->> '$.document.seller.taxNumber' = ${taxNumber}
+      WHERE content ->> '$.issuer.legalName' = ${legalName}
+        AND content ->> '$.issuer.taxNumber' = ${taxNumber}
         AND NOT ${isOneOf(
           sql,
           "issuer_id",
@@ -161,7 +162,12 @@ const findFormer = Effect.fnUntraced(function* (
   return (yield* read())[0]?.id;
 });
 
-const save = Effect.fnUntraced(function* ({ id, issuer: form, next }: Input<"save_issuer">) {
+const save = Effect.fnUntraced(function* ({
+  id,
+  issuer: form,
+  next,
+  expected,
+}: Input<"save_issuer">) {
   const found = id === null ? null : yield* findIssuer(id);
   const others = found ? found.others : yield* readIssuers;
   const isMain = form.isMain || others.length === 0;
@@ -176,19 +182,30 @@ const save = Effect.fnUntraced(function* ({ id, issuer: form, next }: Input<"sav
     id: id ?? (yield* findFormer(written, others)) ?? crypto.randomUUID(),
     isMain,
   };
-  yield* checkIssuer(issuer, others);
-  yield* writeIssuer(issuer);
+  if (expected) {
+    const latest = found && (yield* withNext(found.issuer));
+    if (
+      !latest ||
+      latest.revision !== expected.revision ||
+      kinds.some((kind) => latest.next[kind].number !== expected.next[kind].number)
+    )
+      return yield* staffRefusal("condition", forStaff.said("issuer.changed"));
+  }
+  const checked = yield* checkIssuer(issuer, others);
+  const previousMain = others.find((one) => one.isMain);
+  if (isMain && previousMain) yield* writeIssuer({ ...previousMain, isMain: false });
+  const revision = yield* writeIssuer(checked);
   yield* goOnAt(issuer, "invoice", next.invoice);
   yield* goOnAt(issuer, "credit_note", next.credit_note);
   yield* yield* (yield* Jobs).save(catchUpJob, {}, { key: "all" });
-  return { id: issuer.id };
+  return { id: issuer.id, revision };
 }, transaction);
 
 /**
  * Saves who issues documents. After the database went back, the copies in the bucket say first which
  * numbers buyers have already.
  */
-export const saveIssuer = Effect.fnUntraced(function* (asked: Input<"save_issuer">) {
+export const saveIssuer = Effect.fn("invoices.saveIssuer")(function* (asked: Input<"save_issuer">) {
   yield* readBack.pipe(
     Effect.catchTag("BucketDown", () =>
       staffRefusal("condition", forStaff.said("issuer.readingBack")),
@@ -201,7 +218,15 @@ export const saveIssuer = Effect.fnUntraced(function* (asked: Input<"save_issuer
 
 /** Documents that wait are issued from the numbers that staff say. */
 export const confirmNumbers = Effect.fnUntraced(function* (asked: Input<"confirm_numbers">) {
-  const all = [...(yield* readIssuers), ...(yield* readFormerIssuers)];
+  const all = yield* readToConfirm;
+  const ids = new Set(asked.issuers.map(({ id }) => id));
+  if (
+    !all.length ||
+    ids.size !== asked.issuers.length ||
+    ids.size !== all.length ||
+    all.some(({ id }) => !ids.has(id))
+  )
+    return yield* staffRefusal("condition", forStaff.said("issuer.changed"));
   for (const { id, ...next } of asked.issuers) {
     const issuer = all.find((one) => one.id === id);
     if (!issuer) return yield* gone;
@@ -215,8 +240,7 @@ export const removeIssuer = Effect.fnUntraced(function* ({ id }: Input<"remove_i
   const { issuer, others } = yield* findIssuer(id);
   if (issuer.isMain && others.length)
     return yield* staffRefusal("condition", forStaff.said("issuer.needsMain"));
-  yield* (yield* Database).sql`UPDATE invoices_issuers SET is_removed = 1, is_main = 0
-    WHERE id = ${id}`;
+  yield* closeIssuer(id);
 });
 
 export const whereItCollects = Effect.fnUntraced(function* ({ issuer }: Input<"collects">) {

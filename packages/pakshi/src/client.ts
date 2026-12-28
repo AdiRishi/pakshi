@@ -7,6 +7,7 @@ import { modulesClient } from "./definition/added-module.ts";
 import { accessClient, accessSystem } from "./features/access.ts";
 import { accountsClient, accountsSystem } from "./features/accounts.ts";
 import { emailClient } from "./features/email.ts";
+import { invoiceClient } from "./features/invoices.ts";
 import { menusClient } from "./features/menus.ts";
 import { paymentsClient } from "./features/payments.ts";
 import { searchClient } from "./features/search.ts";
@@ -47,6 +48,9 @@ export function clientOf(
       return refuseToRun("businessSends");
     },
     system: define(system, {
+      get invoices() {
+        return definition.payments ? invoiceClient(business) : refuseToRun("payments");
+      },
       webhooks: webhooksClient(business),
       get email() {
         return definition.email ? email : refuseToRun("email");

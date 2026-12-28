@@ -15,8 +15,9 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Kind } from "../contract/document.ts";
-import type { invoices } from "../contract/index.ts";
-import { readIssuers } from "../issuers/rows.ts";
+import { FiscalStatus, type invoices } from "../contract/index.ts";
+import { readFormerIssuers, readIssuers } from "../issuers/rows.ts";
+import { readySql } from "../keeping/keep.ts";
 import { daysOfTaxYear } from "../rules/series.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { today, todayOf } from "../today.ts";
@@ -26,7 +27,7 @@ type Asked = InputOf<typeof invoices, "list">;
 /** What somebody narrows the list by. */
 export type Narrowed = Pick<Asked, "search" | "kind" | "issuer" | "days">;
 
-const Row = Schema.Struct({
+const storedColumns = {
   id: Schema.String,
   kind: Kind,
   number: Schema.String,
@@ -38,19 +39,27 @@ const Row = Schema.Struct({
   currency: Schema.String,
   net: Schema.Int,
   gross: Schema.Int,
+};
+const Row = Schema.Struct({
+  ...storedColumns,
+  ready: Schema.BooleanFromBit,
+  archived: Schema.BooleanFromBit,
+  status: Schema.NullOr(FiscalStatus),
 });
-const columns = Object.keys(Row.fields).join(", ");
+const columns = `${Object.keys(storedColumns).join(", ")}, ${readySql} AS ready,
+  copy_bytes IS NOT NULL AS archived, fiscal ->> 'status' AS status`;
 const readRow = Schema.decodeUnknownEffect(Row);
 
-const daysOf = Effect.fnUntraced(function* (days: Narrowed["days"]) {
+const daysOf = Effect.fnUntraced(function* (days: Narrowed["days"], id: string | null) {
   if (days !== "tax_year") return days ?? ([null, null] as const);
-  const main = (yield* readIssuers).find(({ isMain }) => isMain);
-  return daysOfTaxYear(yield* main ? todayOf(main) : today, main?.yearStarts ?? 1);
+  const issuers = [...(yield* readIssuers), ...(yield* readFormerIssuers)];
+  const issuer = issuers.find((one) => (id === null ? one.isMain : one.id === id));
+  return daysOfTaxYear(yield* issuer ? todayOf(issuer) : today, issuer?.yearStarts ?? 1);
 });
 
 /** The question of the list, as SQL. */
 export const matching = Effect.fnUntraced(function* ({ search, kind, issuer, days }: Narrowed) {
-  const [from, to] = yield* daysOf(days);
+  const [from, to] = yield* daysOf(days, issuer);
   if (![from, to].every((day) => day === null || isDay(day)))
     return yield* staffRefusal("invalid", forStaff.said("noDay"));
   const words = search?.trim() ?? "";
@@ -85,6 +94,9 @@ const listed = Effect.fnUntraced(function* ({ secret, currency, ...one }: typeof
     issuer: one.issuer_name,
     buyer: one.buyer_name,
     isLate: one.is_late,
+    isReady: one.ready,
+    isArchived: one.archived,
+    fiscalStatus: one.status,
     net: wireMoney(one.net, currency),
     gross: wireMoney(one.gross, currency),
   };

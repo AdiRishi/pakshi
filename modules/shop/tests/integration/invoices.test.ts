@@ -1,0 +1,79 @@
+import { assert, expect, it } from "vitest";
+
+import { addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
+import { openShop } from "../site.ts";
+
+it("bills the accepted seller and tax even when the registration changes before payment", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1200, 4] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  const paying = await asha.goToPay({ delivery: "collect" });
+  const { issuer } = await shop.staff("taxes.places", {});
+  await shop.saveSeller({ legalName: "Moor Trading Ltd", taxNumber: "", collects: [] }, issuer);
+  assert.isNotNull(paying.bank);
+  await shop.pay(paying.bank);
+  const order = await asha.orderAt(await asha.comeBack(paying.url));
+  const { lines, payment } = await shop.staff("orders.get", { order });
+  const [invoice] = await shop.staff("invoices.about", { source: "shop", sourceId: order });
+  assert.isDefined(invoice);
+  expect(await shop.staff("invoices.get", { id: invoice.id })).toMatchObject({
+    issuerId: issuer,
+    isReady: true,
+    sourceId: order,
+    document: {
+      number: "INV-0001",
+      payment,
+      seller: { legalName: "Moor & Loom Ltd", taxNumber: "GB123456789" },
+      taxOn: "2027-03-10",
+      registration: { place: "GB" },
+      net: 1000,
+      gross: 1200,
+      lines: [
+        {
+          source: lines[0]?.id,
+          quantity: 1,
+          rateSource: { country: "GB" },
+          taxes: [{ name: "VAT", rate: 200000, amount: 200, taxable: 1000 }],
+        },
+        { gross: 0 },
+      ],
+    },
+  });
+  expect((await asha.order(order))?.documents).toMatchObject([
+    { number: "INV-0001", url: invoice.url },
+  ]);
+  await asha.add(jumper.ids["S"] ?? "");
+  const second = await asha.buy({ delivery: "collect" });
+  const [next] = await shop.staff("invoices.about", { source: "shop", sourceId: second });
+  assert.isDefined(next);
+  expect((await shop.staff("invoices.get", { id: next.id })).document).toMatchObject({
+    number: "INV-0002",
+    seller: { legalName: "Moor Trading Ltd", taxNumber: "" },
+    registration: null,
+    taxes: [],
+    net: 1200,
+    gross: 1200,
+  });
+});
+
+it("issues a cash order before collection with the rounded goods, delivery and fee", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await allowCash(shop, { fee: 200 });
+  const jumper = await addProduct(shop, { sizes: { S: [1033, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  const order = await asha.orderWithCash();
+  const page = await asha.order(order);
+  expect(page?.status).toBe("placed");
+  const [invoice] = await shop.staff("invoices.about", { source: "shop", sourceId: order });
+  assert.isDefined(invoice);
+  expect((await shop.staff("invoices.get", { id: invoice.id })).document).toMatchObject({
+    gross: 3600,
+    payment: null,
+    lines: [{ quantity: 3, gross: 3005, grossDiscount: 94 }, { gross: 395 }, { gross: 200 }],
+  });
+  expect((await asha.get(page?.url ?? "")).html).toContain(invoice.url);
+});

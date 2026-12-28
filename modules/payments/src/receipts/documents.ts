@@ -18,7 +18,7 @@ const million = 1_000_000;
 /** What invoices know a payment by, beside its ID. */
 const source = "payments";
 
-type JustIssued = NonNullable<(typeof invoices)["hooks"]>["issued"]["input"]["Type"];
+type Ready = NonNullable<(typeof invoices)["hooks"]>["ready"]["input"]["Type"];
 
 /** What the site says about its tax. Every price includes it. */
 interface Tax {
@@ -149,14 +149,15 @@ export const sendIfLate = Effect.fnUntraced(function* ({
   once,
   source: from,
   sourceId,
-  document,
-}: JustIssued) {
-  const nothing = { registers: false, sends: false };
+  kind,
+  wasDeferred,
+}: Ready) {
+  const nothing = { sends: false };
   // The two of a correction come together, in an email of their own.
   if (from !== source || once.startsWith(correctionName(""))) return nothing;
   const { sql, payments } = yield* Books;
   const [news] = yield* readTold(
-    document.kind === "invoice"
+    kind === "invoice"
       ? sql`SELECT id, payment_id AS payment, told_at FROM payments_news
           WHERE payment_id = ${sourceId} AND what = 'paid'`
       : sql`SELECT id, payment_id AS payment, told_at FROM payments_news
@@ -164,9 +165,10 @@ export const sendIfLate = Effect.fnUntraced(function* ({
   );
   const payment = yield* payments.one(sourceId);
   // One that is forgotten was told long ago.
-  if ((news && news.told_at === null) || payment?.buyerEmail == null) return nothing;
+  if ((!wasDeferred && news && news.told_at === null) || payment?.buyerEmail == null)
+    return nothing;
   yield* doAt(lateDocumentJob, once);
-  return { registers: false, sends: true };
+  return { sends: true };
 });
 
 /** The credit note and the new invoice of a correction. */

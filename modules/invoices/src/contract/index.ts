@@ -2,10 +2,12 @@ import { StaffMoney } from "@repo/definition/schema";
 import { contract, hook, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { Buyer, Document, DocumentLine, Kind, Seller, SupplyPlace } from "./document.ts";
+import { Buyer, Document, DocumentLine, Kind, Sale, Seller, SupplyPlace } from "./document.ts";
 import { Issuer, IssuerForm } from "./issuer.ts";
 
 export {
+  Collects,
+  RateSource,
   type Document,
   type DocumentLine,
   type Kind,
@@ -13,16 +15,16 @@ export {
   SupplyPlace,
   WhyNoTax,
 } from "./document.ts";
-export { Collects, type Issuer, type IssuerForm } from "./issuer.ts";
+export { type Issuer, type IssuerForm } from "./issuer.ts";
 
-const settings = { staff: { can: "settings.edit" } } as const;
-const reading = { staff: { can: "payments.read" } } as const;
+const settings = { business: true, staff: { can: "settings.edit" } } as const;
+const reading = { business: true, staff: { can: "payments.read" } } as const;
 const byModules = { modules: true } as const;
 
 /** What a document is about, by the name of a module and its own ID. */
 const source = { source: Schema.String, sourceId: Schema.String };
 
-const Named = Schema.Struct({
+export const Named = Schema.Struct({
   id: Schema.String,
   kind: Kind,
   number: Schema.String,
@@ -31,8 +33,13 @@ const Named = Schema.Struct({
 });
 export type Named = typeof Named.Type;
 
+export const FiscalStatus = Schema.Literals(["pending", "unknown", "accepted", "rejected"]);
+
 const Listed = Schema.Struct({
   ...Named.fields,
+  isReady: Schema.Boolean,
+  isArchived: Schema.Boolean,
+  fiscalStatus: Schema.NullOr(FiscalStatus),
   issuedOn: Schema.String,
   /** The legal name of the issuer. */
   issuer: Schema.String,
@@ -55,6 +62,14 @@ const NextNumber = Schema.Struct({
 const ChosenNext = Schema.Struct({
   invoice: Schema.NullOr(Schema.Int),
   credit_note: Schema.NullOr(Schema.Int),
+});
+
+const Next = Schema.Struct({ invoice: NextNumber, credit_note: NextNumber });
+const Version = Schema.Struct({
+  ...Issuer.fields,
+  revision: Schema.String,
+  since: Schema.Int,
+  until: Schema.NullOr(Schema.Int),
 });
 
 /** What somebody can narrow the list by. `null` for all. */
@@ -80,38 +95,52 @@ export const Registration = Schema.Struct({
 });
 export type Registration = typeof Registration.Type;
 
+const submission = { authority: Schema.NonEmptyString, submission: Schema.String, at: Schema.Int };
+const acceptance = { status: Schema.Literal("accepted"), registration: Registration };
+const rejection = { status: Schema.Literal("rejected"), reason: Schema.NonEmptyString };
+export const Fiscalisation = Schema.Union([
+  Schema.Struct({ ...submission, status: Schema.Literals(["pending", "unknown"]) }),
+  Schema.Struct({ ...submission, ...acceptance }),
+  Schema.Struct({ ...submission, ...rejection }),
+]);
+export type Fiscalisation = typeof Fiscalisation.Type;
+
+const issuance = {
+  /** Of all with this name, only the first is issued. Start it with the name of your module. */
+  once: Schema.String,
+  kind: Kind,
+  sale: Schema.optionalKey(Sale),
+  reason: Schema.optionalKey(Schema.String),
+  ...source,
+  /** The attempt that paid for this purchase, if the source tracks attempts. */
+  sourceAttempt: Schema.optionalKey(Schema.String),
+  /** `null` for the main one, or for whoever issued what a credit note takes back. */
+  issuer: Schema.NullOr(Schema.String),
+  currency: Schema.String,
+  language: Schema.String,
+  buyer: Buyer,
+  /**
+   * `null` for the region of the buyer if the tax there depends on it, and else for where the
+   * issuer is. A credit note has that of its invoice.
+   */
+  place: Schema.NullOr(SupplyPlace),
+  /** In milliseconds since 1970. The time zone of the issuer says which day that was. */
+  suppliedAt: Schema.Int,
+  /**
+   * `back` is for a credit note of a seller that keeps no books of its lines: so much money of
+   * whatever its invoices still say.
+   */
+  lines: Schema.Union([
+    Schema.NonEmptyArray(DocumentLine),
+    Schema.Struct({ back: Schema.Int, invoice: Schema.optionalKey(Schema.String) }),
+  ]),
+};
+
 export const invoices = contract("invoices", {
   operations: {
     issue: operation({
       says: "Issues an invoice or a credit note, with the next number of its series.",
-      input: {
-        /** Of all with this name, only the first is issued. Start it with the name of your module. */
-        once: Schema.String,
-        kind: Kind,
-        ...source,
-        /** The attempt that paid for this purchase, if the source tracks attempts. */
-        sourceAttempt: Schema.optionalKey(Schema.String),
-        /** `null` for the main one, or for whoever issued what a credit note takes back. */
-        issuer: Schema.NullOr(Schema.String),
-        currency: Schema.String,
-        language: Schema.String,
-        buyer: Buyer,
-        /**
-         * `null` for the region of the buyer if the tax there depends on it, and else for where the
-         * issuer is. A credit note has that of its invoice.
-         */
-        place: Schema.NullOr(SupplyPlace),
-        /** In milliseconds since 1970. The time zone of the issuer says which day that was. */
-        suppliedAt: Schema.Int,
-        /**
-         * `back` is for a credit note of a seller that keeps no books of its lines: so much money of
-         * whatever its invoices still say.
-         */
-        lines: Schema.Union([
-          Schema.NonEmptyArray(DocumentLine),
-          Schema.Struct({ back: Schema.Int }),
-        ]),
-      },
+      input: issuance,
       /**
        * `null` if it can't have a number yet. It is issued as soon as it can. Also `null` for a credit
        * note about something that never had an invoice.
@@ -119,12 +148,32 @@ export const invoices = contract("invoices", {
       output: Schema.NullOr(Named),
       who: byModules,
     }),
+    request: operation({
+      says: "Save the accepted sale for issuance after the selling transaction commits.",
+      input: {
+        ...issuance,
+        kind: Schema.Literal("invoice"),
+        sale: Sale,
+        lines: Schema.NonEmptyArray(DocumentLine),
+      },
+      output: Schema.Void,
+      who: byModules,
+    }),
+    available: operation({
+      says: "Only the archived and cleared documents that may be linked from a buyer page.",
+      input: source,
+      output: Schema.Array(Named),
+      who: byModules,
+      reads: true,
+    }),
     correct: operation({
-      says: "Takes back the last invoice about a thing with a credit note, and issues a new one for another buyer or place. No money moves.",
+      says: "Takes back the selected invoice with a credit note, and issues a new one for another buyer or place. No money moves.",
       input: {
         /** Of all with this name, only the first is done. Start it with the name of your module. */
         once: Schema.String,
         ...source,
+        number: Schema.String,
+        reason: Schema.String,
         buyer: Buyer,
       },
       output: Schema.Struct({ credit_note: Named, invoice: Named }),
@@ -209,9 +258,23 @@ export const invoices = contract("invoices", {
       who: byModules,
       reads: true,
     }),
-    registered: operation({
-      says: "Writes down what an authority gave for a document. The buyer can have it from then on.",
-      input: { id: Schema.String, ...Registration.fields },
+    begin_registration: operation({
+      says: "Reserve the submission before contacting the authority. After interruption look it up by the same reference.",
+      input: { id: Schema.String, authority: Schema.NonEmptyString },
+      output: Schema.Struct({
+        action: Schema.Literals(["submit", "reconcile", "done"]),
+        submission: Schema.String,
+      }),
+      who: byModules,
+      waits: true,
+    }),
+    record_registration: operation({
+      says: "Record the definitive answer to a fiscal submission. A timeout leaves the submission unresolved.",
+      input: {
+        id: Schema.String,
+        authority: Schema.NonEmptyString,
+        result: Schema.Union([Schema.Struct(acceptance), Schema.Struct(rejection)]),
+      },
       output: Schema.Void,
       who: byModules,
     }),
@@ -222,8 +285,8 @@ export const invoices = contract("invoices", {
       output: Schema.Struct({
         issuers: Schema.Array(
           Schema.Struct({
-            ...Issuer.fields,
-            next: Schema.Struct({ invoice: NextNumber, credit_note: NextNumber }),
+            ...Version.fields,
+            next: Next,
           }),
         ),
         /** How many documents wait until somebody issues them. */
@@ -241,10 +304,17 @@ export const invoices = contract("invoices", {
           Schema.Struct({
             id: Schema.String,
             legalName: Schema.String,
-            next: Schema.Struct({ invoice: NextNumber, credit_note: NextNumber }),
+            next: Next,
           }),
         ),
       }),
+      who: settings,
+      reads: true,
+    }),
+    issuer_history: operation({
+      says: "Registrations of one issuer, oldest first. Each applies until the next edit or removal.",
+      input: { id: Schema.String },
+      output: Schema.Array(Version),
       who: settings,
       reads: true,
     }),
@@ -303,10 +373,12 @@ export const invoices = contract("invoices", {
       input: {
         /** `null` for a new one. */
         id: Schema.NullOr(Schema.String),
+        /** Refuse an edit if the registration or either series changed after preview. */
+        expected: Schema.optionalKey(Schema.Struct({ revision: Schema.String, next: Next })),
         issuer: IssuerForm,
         next: ChosenNext,
       },
-      output: Schema.Struct({ id: Schema.String }),
+      output: Schema.Struct({ id: Schema.String, revision: Schema.String }),
       who: settings,
       thing: "issuer",
     }),
@@ -345,10 +417,15 @@ export const invoices = contract("invoices", {
       output: Schema.Struct({
         ...Named.fields,
         ...source,
+        issuerId: Schema.String,
+        sourceAttempt: Schema.NullOr(Schema.String),
+        isArchived: Schema.Boolean,
+        isReady: Schema.Boolean,
+        fiscalisation: Schema.NullOr(Fiscalisation),
         document: Document,
         /** Where the tax is due, in words such as "Rajasthan, India". */
         place: Schema.String,
-        /** The same as its page shows it. Show it in a frame of its own, without scripts. */
+        /** Empty until release. Show the finished document in a frame without scripts. */
         html: Schema.String,
         /** `null` if nobody registers documents, or until it is done. */
         registration: Schema.NullOr(Registration),
@@ -385,25 +462,22 @@ export const invoices = contract("invoices", {
     }),
   },
   hooks: {
-    /**
-     * Save a job here and do the rest in it. Say that you register the document if the buyer may not
-     * have it before an authority has, and ask for `registered` when that is done.
-     */
+    ready: hook({
+      says: "The archived document can go to its buyer. Save a delivery job if the receipt already went out.",
+      input: { once: Schema.String, ...source, kind: Kind, wasDeferred: Schema.Boolean },
+      output: Schema.Struct({ sends: Schema.Boolean }),
+    }),
+    /** Queue a job, then call begin_registration before the first submission or any lookup. */
     issued: hook({
-      says: "An invoice or a credit note was issued.",
+      says: "An invoice or a credit note has a number. At most one fiscal authority may claim it.",
       input: {
         id: Schema.String,
-        /** As in `issue`, so that whoever asked knows it again. */
         once: Schema.String,
         issuer: Schema.String,
         ...source,
         document: Document,
       },
-      output: Schema.Struct({
-        registers: Schema.Boolean,
-        /** You send it to the buyer by itself, because they heard of the sale without it. */
-        sends: Schema.Boolean,
-      }),
+      output: Schema.Struct({ authority: Schema.NullOr(Schema.NonEmptyString) }),
     }),
   },
 });

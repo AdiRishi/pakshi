@@ -291,7 +291,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       answerTo(accounts, "copied", copyBooks),
       answerTo(accounts, "opens", whatTheyPaid),
       answerTo(accounts, "section", showBooks),
-      answerTo(invoices, "issued", sendIfLate),
+      answerTo(invoices, "ready", sendIfLate),
       answerTo(records, "removed", closeForRecords),
       answerTo(records, "needed", whenPaidFor),
     ],

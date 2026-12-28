@@ -24,6 +24,7 @@ import type { Extension, Language, SiteDefinition } from "./definition/site-defi
 import type { Access, AccessSystem } from "./features/access.ts";
 import type { Accounts, AccountsSystem, PersonOf } from "./features/accounts.ts";
 import type { Email } from "./features/email.ts";
+import type { Invoices } from "./features/invoices.ts";
 import type { Menus } from "./features/menus.ts";
 import type { Payments } from "./features/payments.ts";
 import type { Search } from "./features/search.ts";
@@ -83,6 +84,7 @@ interface Parts<S extends SiteDefinition, A extends Actor> {
 export interface System<S extends SiteDefinition> extends Parts<S, "business"> {
   readonly accounts: S["accounts"] extends object ? AccountsSystem<S> : TurnedOff<Say<"accounts">>;
   readonly access: S["accounts"] extends object ? AccessSystem<S> : TurnedOff<Say<"access">>;
+  readonly invoices: S["payments"] extends object ? Invoices : TurnedOff<Say<"payments">>;
   readonly shop: S["shop"] extends object ? ShopSystem<S> : TurnedOff<Say<"shop">>;
   readonly email: S["email"] extends object ? Email<S> : TurnedOff<Say<"email">>;
   /** The services in `webhooks` of the definition. */

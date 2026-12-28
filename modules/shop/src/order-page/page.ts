@@ -140,6 +140,14 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
         ${refunded.$money[0] > 0 && row(say("page.refunded"), money(refunded))}
         ${goingBack.$money[0] > 0 && row(say("page.goingBack"), money(goingBack))}
       </dl>
+      ${order.documents.map(
+        ({ kind, number, url }) =>
+          html`<p>
+            <a href="${url}"
+              >${say(kind === "invoice" ? "page.invoice" : "page.credit", { number })}</a
+            >
+          </p>`,
+      )}
       ${
         place &&
         status !== "cancelled" &&

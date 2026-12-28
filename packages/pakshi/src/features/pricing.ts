@@ -1,24 +1,8 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { Money } from "@repo/module/site";
 
-import type { SiteCall } from "../calling/calls.ts";
-import type { Decoded } from "../data/decode.ts";
 import type { Scope } from "../scope.ts";
-
-type PricingCall = Extract<SiteCall, { readonly _tag: `pricing.${string}` }>;
-declare const contracts: {
-  [Call in PricingCall as Call["_tag"]]: {
-    input: Decoded<Call["payloadSchema"]["Encoded"]>;
-    output: Decoded<Call["successSchema"]["Encoded"]>;
-  };
-};
-
-// As in the staff client, the spread makes TypeScript emit plain types instead of the RPC schemas.
-const operations = () => ({ ...contracts });
-type Calls = ReturnType<typeof operations>;
-type Method<Name extends keyof Calls> = (
-  input: Calls[Name]["input"],
-) => Promise<Calls[Name]["output"]>;
+import type { Calls, Method } from "./commerce-calls.ts";
 
 export type Markets = Calls["pricing.markets"]["output"];
 

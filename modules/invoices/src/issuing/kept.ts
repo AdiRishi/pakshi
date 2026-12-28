@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Document } from "../contract/document.ts";
+import { Issuer } from "../contract/issuer.ts";
 import { Written } from "../page/written.ts";
 
 /**
@@ -18,7 +19,7 @@ export const Kept = Schema.Struct({
   source: Schema.String,
   sourceId: Schema.String,
   sourceAttempt: Schema.optionalKey(Schema.String),
-  issuerId: Schema.String,
+  issuer: Issuer,
   /** Its place in the series of the issuer. */
   prefix: Schema.String,
   count: Schema.Int,
@@ -38,21 +39,20 @@ export const saveKept = Effect.fnUntraced(function* (
   kept: Kept,
   more: {
     readonly is_late: 0 | 1;
-    readonly registering: 0 | 1;
-    readonly registration: string | null;
+    readonly fiscal: string | null;
     readonly copy_bytes: number | null;
     readonly pdf_bytes: number | null;
   },
 ) {
   const { sql } = yield* Database;
-  const { id, once, secret, source, sourceId, issuerId, prefix, count, document } = kept;
-  const { kind, number, currency, net, gross, lines, seller, buyer, issuedOn } = document;
+  const { id, once, secret, source, sourceId, issuer, prefix, count, document } = kept;
+  const { kind, number, currency, net, gross, seller, buyer, issuedOn } = document;
   yield* sql`INSERT INTO invoices_documents ${sql.insert({
     id,
     once,
     secret,
     kind,
-    issuer_id: issuerId,
+    issuer_id: issuer.id,
     prefix,
     count,
     number,
@@ -69,12 +69,4 @@ export const saveKept = Effect.fnUntraced(function* (
     content: write(kept),
     ...more,
   })}`;
-  for (const line of lines)
-    yield* sql`INSERT INTO invoices_lines ${sql.insert({
-      document_id: id,
-      source: line.source,
-      quantity: line.quantity,
-      net: line.net,
-      gross: line.gross,
-    })}`;
 });

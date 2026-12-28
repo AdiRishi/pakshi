@@ -1,5 +1,6 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { signInPage, wireMoney } from "@repo/definition/wire";
+import { invoices } from "@repo/invoices/contract";
 import { ask, Call, Database, Site } from "@repo/module/runtime";
 import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
@@ -74,6 +75,10 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   }));
   const known = {
     ...shown,
+    documents:
+      isShort || order.person_id === null
+        ? []
+        : yield* ask(invoices, "available", { source: "shop", sourceId: order.id }),
     buyerName: isShort ? null : buyer.name,
     address: isShort ? null : address,
     parcels: [

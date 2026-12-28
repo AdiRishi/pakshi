@@ -1,6 +1,8 @@
 import { invoices } from "@repo/invoices/contract";
-import { ask } from "@repo/module/runtime";
-import { expect, it } from "vitest";
+import { contract } from "@repo/module/contract";
+import { answerTo, ask, defineModule } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import { assert, expect, it } from "vitest";
 
 import { browserOf, createRecord } from "../people.ts";
 import { documentsOf, jaipur, openSchool, saveIssuer, school, vat, withTax } from "../school.ts";
@@ -294,5 +296,36 @@ it("identifies a lost annual checkout by its invoice after the buyer switched of
   expect(await documentsOf(site, id)).toMatchObject([{ number: "INV-0001", gross: 12_000 }]);
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { title: "Annual membership, asha@home.example", words: expect.stringContaining("INV-0001") },
+  ]);
+});
+
+it("sends an unnumbered receipt, then the confirmed invoice once", async () => {
+  const office = defineModule(contract("local_office", { operations: {} }), {
+    migrations: [],
+    handlers: {},
+    answers: [answerTo(invoices, "issued", () => Effect.succeed({ authority: "local" }))],
+  });
+  const site = await openSite({ definition: vat, seller: office });
+  await saveIssuer(site);
+  const payment = await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
+  expect(site.emails).toMatchObject([{ subject: "Your receipt: A class", attached: [] }]);
+  expect(site.emails[0]?.text).not.toContain("INV-0001");
+  const [invoice] = await site.during(
+    ask(invoices, "about", { source: "payments", sourceId: payment }),
+  );
+  assert.isDefined(invoice);
+  const registration = { id: invoice.id, authority: "local" };
+  await site.during(ask(invoices, "begin_registration", registration));
+  const answer = {
+    ...registration,
+    result: { status: "accepted", registration: { number: "TEST-7", code: "test" } },
+  } as const;
+  await site.during(ask(invoices, "record_registration", answer));
+  await site.settleDown();
+  await site.during(ask(invoices, "record_registration", answer));
+  await site.settleDown();
+  expect(site.emails).toMatchObject([
+    { subject: "Your receipt: A class", attached: [] },
+    { subject: "Invoice INV-0001 for A class", attached: ["INV-0001.pdf"] },
   ]);
 });

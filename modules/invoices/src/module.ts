@@ -21,12 +21,15 @@ import {
   saveIssuer,
   whereItCollects,
 } from "./issuers/operations.ts";
+import { issuerHistory } from "./issuers/rows.ts";
 import { issuerThing } from "./issuers/thing.ts";
 import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
 import { correct } from "./issuing/correct.ts";
 import { issue } from "./issuing/issue.ts";
+import { putOff } from "./issuing/owed.ts";
 import { catchUpJob, keepJob, tidyJob } from "./jobs.ts";
 import { filesInSql } from "./keeping/files.ts";
+import { beginRegistration, recordRegistration } from "./keeping/fiscal.ts";
 import { keep } from "./keeping/keep.ts";
 import { sameNumberJob } from "./keeping/read-back.ts";
 import { asksForNumbers } from "./keeping/restores.ts";
@@ -36,11 +39,11 @@ import { invoiceRoutes } from "./page/routes.ts";
 import { downloadAddress } from "./reading/download.ts";
 import { findDocuments, listDocuments } from "./reading/list.ts";
 import {
+  available,
   copies,
   documentsAbout,
   forEmail,
   issuedBetween,
-  saveRegistration,
   showDocument,
 } from "./reading/one.ts";
 import { documentsThing } from "./reading/thing.ts";
@@ -77,7 +80,7 @@ const findOwed: FindAttention<never> = Effect.gen(function* () {
     Request: Schema.Void,
     Result: Owed,
     execute: () => sql`SELECT count(*) AS count, min(asked_at) AS at FROM invoices_owed
-      WHERE NOT EXISTS (SELECT 1 FROM invoices_issuers)`,
+      WHERE NOT EXISTS (SELECT 1 FROM invoices_issuers WHERE until IS NULL)`,
   });
   if (yield* Effect.orDie(asksForNumbers))
     return [
@@ -114,6 +117,8 @@ export const invoicesModule = defineModule(invoices, {
   installWhen: (site) => !!site.payments,
   handlers: {
     issue,
+    request: putOff,
+    available,
     correct,
     about: documentsAbout,
     copies,
@@ -121,8 +126,10 @@ export const invoicesModule = defineModule(invoices, {
     attach: forEmail,
     needs_place: () => needsPlace,
     collects: whereItCollects,
-    registered: saveRegistration,
+    begin_registration: beginRegistration,
+    record_registration: recordRegistration,
     issuers: () => listIssuers,
+    issuer_history: issuerHistory,
     country: aboutCountry,
     preview: previewIssuer,
     save_issuer: saveIssuer,

@@ -22,9 +22,9 @@ import type { SiteDefinition, Language } from "../definition/site-definition.ts"
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
+import type { Calls } from "./commerce-calls.ts";
 import { deliveryClient, type Delivery } from "./delivery.ts";
 import { pricingClient, type Markets, type Pricing } from "./pricing.ts";
-import type { Calls } from "./rate-calls.ts";
 import { stockClient, type Stock } from "./stock.ts";
 import { taxClient, type Taxes } from "./taxes.ts";
 
@@ -208,6 +208,8 @@ interface OpenedParcel extends Parcel {
  * those, `site.system.shop.orders.get` takes its `id`.
  */
 export interface OpenedOrder extends SharedOrderDetails {
+  /** Archived invoices and credits. Empty when the link no longer shows buyer details. */
+  readonly documents: NonNullable<Calls["shop.orders.get"]["output"]>["documents"];
   /**
    * What matters now, for the heading of the page. `placed`: the buyer pays at the door, and nothing has
    * left yet. `not_arrived`: a parcel was refused, or is back or

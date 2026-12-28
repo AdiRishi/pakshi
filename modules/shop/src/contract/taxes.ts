@@ -1,5 +1,5 @@
 import { WireMoney } from "@repo/definition/schema";
-import { Collects, Seller, SupplyPlace, WhyNoTax } from "@repo/invoices/contract";
+import { Collects, RateSource, Seller, SupplyPlace, WhyNoTax } from "@repo/invoices/contract";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -43,13 +43,6 @@ export const TaxTerms = Schema.Struct({
   registration: Schema.NullOr(Collects),
   destination: Schema.NullOr(SupplyPlace),
 });
-export const RateSource = Schema.Struct({
-  id: Text,
-  from: Schema.NullOr(Day),
-  ...place,
-  kind,
-});
-export type RateSource = typeof RateSource.Type;
 export const Components = Schema.Array(
   Schema.Struct({
     name: Schema.String,

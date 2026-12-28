@@ -146,6 +146,8 @@ export const fr = translation<typeof en>()({
   "page.refunded": "Remboursé",
   "page.gone":
     "L'adresse est incomplète, ou la commande a été supprimée. Cherchez le lien dans le dernier e-mail au sujet de votre commande.",
+  "page.invoice": "Facture {number}",
+  "page.credit": "Avoir {number}",
   "page.shop": "Aller à la boutique",
   "page.see": "Voir votre commande",
 });

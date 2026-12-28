@@ -148,6 +148,8 @@ export const ar = translation<typeof en>()({
   "page.signIn": "سجّل الدخول لترى كل شيء",
   "page.refunded": "أُعيد إليك",
   "page.gone": "العنوان غير مكتمل، أو حُذف الطلب. ابحث عن الرابط في أحدث رسالة عن طلبك.",
+  "page.invoice": "فاتورة {number}",
+  "page.credit": "إشعار دائن {number}",
   "page.shop": "الذهاب إلى المتجر",
   "page.see": "عرض طلبك",
 });

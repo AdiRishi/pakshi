@@ -2,7 +2,7 @@ import type { AnyOperations, Contract } from "@repo/module/contract";
 import { type AnyCalls, isForSite, isReading, staffNeedsOf } from "@repo/module/host";
 import { expect, it } from "vitest";
 
-import { live, openWalks } from "../walks.ts";
+import { issuer, live, openWalks } from "../walks.ts";
 
 interface Contracts {
   readonly [name: string]: Contract<string, AnyOperations> | AnyCalls | string;
@@ -76,6 +76,13 @@ const inputs = (booking: string, account: string) => ({
   },
   "forms.questions": { forms: ["questions"] },
   "forms.thanks": { form: "questions", language: "en" },
+  "invoices.about": { source: "test", sourceId: "1" },
+  "invoices.country": { country: "GB" },
+  "invoices.get": { id: "invoice" },
+  "invoices.issuer_history": { id: "walks" },
+  "invoices.issuers": {},
+  "invoices.list": { ...firstPage, search: null, kind: null, issuer: null, days: null },
+  "invoices.preview": { issuer, next: { invoice: null, credit_note: null } },
   "orders.all": { status: null, limit: 10, cursor: null },
   "orders.one": { id: "order" },
   "orders.price_of": {

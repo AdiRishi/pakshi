@@ -20,8 +20,12 @@ const wrong = (field: keyof Issuer, says: Said) =>
   staffRefusal("invalid", says, { fields: [field] });
 
 /** Refuses numbers that the law there doesn't allow. `next` is the one that comes next. */
-export const checkNumbers = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, next: number) {
-  const prefix = prefixFor(issuer, kind, yield* todayOf(issuer));
+export const checkNumbers = Effect.fnUntraced(function* (
+  issuer: Issuer,
+  kind: Kind,
+  prefix: string,
+  next: number,
+) {
   const { number: rule } = rulesOf(issuer.place.country);
   if (!rule) return;
   if (!rule.letters.test(prefix))
@@ -87,9 +91,11 @@ export const checkIssuer = Effect.fnUntraced(function* (issuer: Issuer, others: 
   if (!issuer.legalName) return yield* wrong("legalName", forStaff.said("issuer.name"));
   const form = placeForm(place.country, yield* staffReader);
   if (!form) return yield* wrong("place", forStaff.said("issuer.country"));
-  if (Object.keys(readPlace(form, place).mistakes).length)
+  const normalized = readPlace(form, place);
+  if (Object.keys(normalized.mistakes).length)
     return yield* wrong("place", forStaff.said("issuer.address"));
-  yield* checkTaxNumber(issuer);
+  const checked = { ...issuer, place: normalized.place };
+  yield* checkTaxNumber(checked);
   const rules = rulesOf(place.country);
   const missing = rules.otherNumbers.find(
     ({ name, isNeeded }) => isNeeded && !otherNumbers.some((one) => one.name === name),
@@ -119,4 +125,5 @@ export const checkIssuer = Effect.fnUntraced(function* (issuer: Issuer, others: 
   if (isTaken(issuer.invoiceFormat))
     return yield* wrong("invoiceFormat", forStaff.said("issuer.numbersTaken"));
   for (const kind of kinds) yield* checkSeries(issuer, kind);
+  return checked;
 });

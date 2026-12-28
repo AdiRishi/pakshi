@@ -17,9 +17,15 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import * as Stream from "effect/Stream";
 
 import type { invoices } from "../contract/index.ts";
-import { KeptText } from "../issuing/kept.ts";
 import { inBucket } from "../keeping/bucket.ts";
-import { findStored, openPdf, type Stored } from "../keeping/keep.ts";
+import {
+  findStored,
+  isReady,
+  openPdf,
+  readySql,
+  registrationOf,
+  type Stored,
+} from "../keeping/keep.ts";
 import { drawPage } from "../page/page.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { matching } from "./list.ts";
@@ -62,6 +68,9 @@ export const downloadAddress = Effect.fnUntraced(function* ({
   if (!ids.length) return yield* staffRefusal("not_found", forStaff.said("gone"));
   if (ids.length > most)
     return yield* staffRefusal("out_of_range", forStaff.said("tooMany", { most }));
+  const [held] = yield* sql`SELECT 1 FROM invoices_documents WHERE ${isOneOf(sql, "id", ids)}
+    AND NOT ${sql.literal(readySql)} LIMIT 1`;
+  if (held) return yield* staffRefusal("condition", forStaff.said("notReady"));
   yield* checkDownload(ids.length);
   const secret = newSecret(16);
   const until = (yield* Clock.currentTimeMillis) + worksFor;
@@ -86,7 +95,7 @@ const fileFor = Effect.fnUntraced(function* (stored: Stored) {
       Effect.succeed(
         Zip.file(
           fileName(document.number, "html"),
-          drawPage(stored.content.written, stored.registration),
+          drawPage(stored.content.written, registrationOf(stored)),
         ),
       ),
     ),
@@ -99,7 +108,6 @@ const readDownload = rowsOf(
     language: Schema.String,
   }),
 );
-const readContent = rowsOf(Schema.Struct({ content: KeptText }));
 
 /** The ZIP file of a download with a table of its documents, or `null` once its address works no more. */
 export const zipOf = Effect.fnUntraced(function* (secret: string) {
@@ -109,15 +117,13 @@ export const zipOf = Effect.fnUntraced(function* (secret: string) {
     WHERE secret = ${secret} AND until > ${now}`);
   if (!found) return null;
   const { ids, language } = found;
-  const all = yield* readContent(sql`SELECT content FROM invoices_documents
-    WHERE ${isOneOf(sql, "id", ids)} ORDER BY issued_at, rowid`);
+  const all = yield* findStored(sql`${isOneOf(sql, "id", ids)}`);
+  if (!all.every(isReady)) return null;
   const table = tableOf(
     all.map(({ content }) => content.document),
     yield* readerFor(language),
   );
-  return yield* Stream.fromIterable(ids).pipe(
-    Stream.mapEffect((id) => findStored(sql`id = ${id}`)),
-    Stream.flatMap((stored) => Stream.fromIterable(stored)),
+  return yield* Stream.fromIterable(all).pipe(
     Stream.mapEffect(fileFor, { concurrency: 6 }),
     Stream.concat(Stream.succeed(Zip.file("invoices.csv", table))),
     Stream.pipeThroughChannel(Zip.encode()),

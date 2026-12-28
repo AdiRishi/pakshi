@@ -132,6 +132,8 @@ export const en = {
   "page.refunded": "Gone back to you",
   "page.gone":
     "The address isn't complete, or the order was deleted. Look for the link in the newest email about your order.",
+  "page.invoice": "Invoice {number}",
+  "page.credit": "Credit note {number}",
   "page.shop": "Go to the shop",
   "page.see": "See your order",
 } as const;
