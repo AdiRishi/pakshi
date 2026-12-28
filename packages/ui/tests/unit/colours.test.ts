@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 
 type Oklch = readonly [lightness: number, chroma: number, hue: number];
 
-const css = await readFile(join(import.meta.dirname, "../src/tokens.css"), "utf8");
+const css = await readFile(join(import.meta.dirname, "../../src/tokens.css"), "utf8");
 
 /** What a colour of the theme is on a light and on a dark screen. */
 function read(name: string) {
