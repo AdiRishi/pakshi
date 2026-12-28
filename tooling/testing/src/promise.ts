@@ -16,6 +16,8 @@ export interface Part {
 export interface Promised {
   /** Where the contract is written down. */
   readonly file: string;
+  /** Write the updated contract instead of reporting a stale file. Defaults to WRITE_PROMISE. */
+  readonly write?: boolean;
   /** Who can be older or newer than the one that answers, such as "site". */
   readonly asks: string;
   /** Such as "Runtime". */
@@ -194,7 +196,7 @@ export async function keepPromise(promised: Promised) {
           : `add a reason, and let the oldest number be the new one. Everybody with a ${asks} from before it needs a new one.`
       } Then run tooling/e2e/scripts/build-earlier.ts.`,
     );
-  if (process.env["WRITE_PROMISE"]) return writeFile(file, text);
+  if (promised.write ?? process.env["WRITE_PROMISE"]) return writeFile(file, text);
   const newer = broken(now, written, `a new ${asks}`, `an older ${answers}`);
   throw new Error(
     `${basename(file)} is older than the code. Look at what has changed, and write it again: run this test with WRITE_PROMISE=1.\n${
