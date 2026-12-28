@@ -60,6 +60,9 @@ export class PretendRazorpay implements PretendCompany {
   mandate: { method: string; status: string } | null = { method: "upi", status: "confirmed" };
   /** Not every account knows `unique_receipt`, by one of the two pages that say what happens. */
   refusesRepeatedReceipts = false;
+  refusesCancellation = false;
+  refusesTokenRead = false;
+  loseDebitReply = false;
   #number = 0;
   readonly #id = (kind: string) => `${kind}_${(this.#number += 1)}`;
 
@@ -70,7 +73,7 @@ export class PretendRazorpay implements PretendCompany {
         { status: 401 },
       );
     const url = new URL(request.url);
-    const [kind, id, part, , action] = url.pathname.replace("/v1/", "").split("/");
+    const [kind, id, part, token, action] = url.pathname.replace("/v1/", "").split("/");
     const text = await request.text();
     const body = text ? decodeBody(text) : {};
     const page = (items: readonly object[]) => {
@@ -91,8 +94,11 @@ export class PretendRazorpay implements PretendCompany {
       case "POST customers":
         return Response.json({ id: "cust_1", ...body });
       case "GET customers/:id/tokens":
-        return this.mandate
+        if (this.refusesTokenRead) return no("Cannot fetch this token");
+        if (!token) return list(this.mandate ? [{ id: "token_1" }] : []);
+        return this.mandate && token === "token_1" && id === "cust_1"
           ? Response.json({
+              id: token,
               method: this.mandate.method,
               card: this.mandate.method === "card" ? { last4: "0153", network: "Visa" } : null,
               recurring: true,
@@ -100,9 +106,11 @@ export class PretendRazorpay implements PretendCompany {
             })
           : no("The id provided does not exist");
       case "PUT customers/:id/tokens":
+        if (this.refusesCancellation) return no("Cannot cancel this mandate");
         if (this.mandate && action === "cancel") this.mandate.status = "cancellation_initiated";
         return Response.json({ status: "cancellation_initiated" });
       case "DELETE customers/:id/tokens":
+        if (this.refusesCancellation) return no("Cannot remove this token");
         this.mandate = null;
         return Response.json({ deleted: true });
       case "POST payments/:id/create":
@@ -164,6 +172,11 @@ export class PretendRazorpay implements PretendCompany {
     if (earlier && this.refusesRepeatedReceipts)
       return no("Duplicate request. This request has already been processed.");
     if (earlier) return Response.json(earlier);
+    if (body["token"]) {
+      const method = body["method"];
+      if (method !== "upi" && method !== "card") return no("Registration method required");
+      this.mandate = { method, status: "confirmed" };
+    }
     const order: Order = {
       id: this.#id("order"),
       receipt: body["receipt"] ?? null,
@@ -183,12 +196,20 @@ export class PretendRazorpay implements PretendCompany {
       return no("Token is not active", "mandate_not_active");
     const order = this.orders.find(({ id }) => id === body["order_id"]);
     if (!order || order.amount !== body["amount"]) return no("The id provided does not exist");
+    if (
+      body["customer_id"] !== "cust_1" ||
+      body["token"] !== "token_1" ||
+      body["recurring"] !== true ||
+      (this.mandate.method === "upi" && body["method"] !== "upi")
+    )
+      return no("Invalid recurring payment");
     if (body["contact"] !== "+919876543210") return no("The contact field is required.");
     const payment = this.#payment(order, body["notes"] ?? []);
     // The bank warns the buyer first.
     payment.status = "created";
     payment.captured = false;
     order.status = "attempted";
+    if (this.loseDebitReply) throw new TypeError("Connection lost");
     return Response.json({ razorpay_payment_id: payment.id });
   }
 

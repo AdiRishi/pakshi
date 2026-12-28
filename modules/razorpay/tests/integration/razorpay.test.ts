@@ -1,4 +1,4 @@
-import type { Charge, SavedMethod } from "@repo/payments/provider";
+import type { Charge, MandateMethod, SavedMethod } from "@repo/payments/provider";
 import { checkoutOf, Connection, now, providerCases } from "@repo/payments/provider-cases";
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
@@ -69,10 +69,14 @@ const chargeOf = (method: SavedMethod): Charge => ({
 });
 
 /** A buyer who has paid once and allowed more. */
-async function member() {
+async function member(mandateMethod?: MandateMethod) {
   const razorpay = new PretendRazorpay();
   const { run, fail } = new Connection(razorpay);
-  const checkout = checkoutOf("INR", { amount: rupees(499), agreement });
+  const checkout = checkoutOf("INR", {
+    amount: rupees(499),
+    agreement,
+    ...(mandateMethod && { mandateMethod }),
+  });
   const { entrance } = await run(provider.open(checkout));
   razorpay.pay(checkout.id);
   const standing = await run(provider.look(checkout));
@@ -81,9 +85,23 @@ async function member() {
   return { razorpay, run, fail, checkout, entrance, method, payment };
 }
 
-it("asks for a mandate that lets Pakshi decide when to charge", async () => {
-  const { razorpay, checkout, entrance, method } = await member();
+it("registers an INR card by default and leaves one-off checkout unrestricted", async () => {
+  const { razorpay, run, checkout, method } = await member();
   expect(razorpay.orderOf(checkout.id)?.body).toMatchObject({
+    method: "card",
+    customer_id: "cust_1",
+  });
+  expect(method.label).toBe("Visa 0153");
+  const once = checkoutOf("INR");
+  await run(provider.open(once));
+  expect(razorpay.orderOf(once.id)?.body).not.toHaveProperty("method");
+  expect(razorpay.orderOf(once.id)?.body).not.toHaveProperty("token");
+});
+
+it("registers UPI only when chosen by the buyer", async () => {
+  const { razorpay, checkout, entrance, method } = await member("upi");
+  expect(razorpay.orderOf(checkout.id)?.body).toMatchObject({
+    method: "upi",
     customer_id: "cust_1",
     token: { max_amount: 600_00, frequency: "as_presented" },
     description: "Choir membership 499 a month",
@@ -93,13 +111,24 @@ it("asks for a mandate that lets Pakshi decide when to charge", async () => {
     options: {
       key: keyId,
       customer_id: "cust_1",
-      recurring: true,
+      recurring: "1",
       timeout: 35 * 60,
       prefill: { email: "asha@home.example" },
     },
   });
   expect(method.label).toBe("UPI");
   expect(method.reference).not.toContain("98765");
+});
+
+it("cannot reuse a card order or its mandate after a buyer switches to UPI", async () => {
+  const razorpay = new PretendRazorpay();
+  const { run, fail } = new Connection(razorpay);
+  const card = checkoutOf("INR", { agreement });
+  await run(provider.open(card));
+  const upi = { ...card, mandateMethod: "upi" } as const;
+  expect(await fail(provider.open(upi))).toMatchObject({ _tag: "ProviderUnclear" });
+  razorpay.pay(card.id);
+  expect(await run(provider.look(upi))).toMatchObject({ state: "paid", method: null });
 });
 
 it("finds the first order if Razorpay refuses the same receipt", async () => {
@@ -112,10 +141,12 @@ it("finds the first order if Razorpay refuses the same receipt", async () => {
 });
 
 it("charges once, and waits while the bank warns the buyer", async () => {
-  const { razorpay, run, method } = await member();
+  const { razorpay, run, fail, method } = await member("upi");
   const charge = chargeOf(method);
   expect(await run(provider.lookCharge(charge))).toBeNull();
-  expect(await run(provider.charge(charge))).toEqual({ state: "processing" });
+  razorpay.loseDebitReply = true;
+  expect(await fail(provider.charge(charge))).toMatchObject({ _tag: "ProviderUnclear" });
+  razorpay.loseDebitReply = false;
   expect(await run(provider.charge(charge))).toEqual({ state: "processing" });
   expect(razorpay.paid).toHaveLength(2);
   const debit = razorpay.paid[1]!;
@@ -156,23 +187,57 @@ it.each([
   },
 );
 
-it("sends the buyer a link while their mandate is paused", async () => {
+it("requires buyer action while the mandate is paused", async () => {
   const { razorpay, run, method } = await member();
   razorpay.mandate!.status = "paused";
   expect(await run(provider.charge(chargeOf(method)))).toEqual({ state: "needs_buyer" });
 });
 
-it("ends the mandate at the bank, and then charges nothing", async () => {
-  const { razorpay, run, method } = await member();
-  await run(provider.forget(method));
+it("waits for UPI cancellation confirmation and blocks new debits meanwhile", async () => {
+  const { razorpay, run, fail, method } = await member("upi");
+  expect(await fail(provider.forget(method))).toMatchObject({ _tag: "ProviderUnclear" });
   expect(razorpay.mandate?.status).toBe("cancellation_initiated");
   expect(await run(provider.charge(chargeOf(method)))).toMatchObject({ state: "revoked" });
+  razorpay.mandate!.status = "cancelled";
+  await run(provider.forget(method));
+  expect(razorpay.mandate?.status).toBe("cancelled");
+  expect(razorpay.paid).toHaveLength(1);
+});
 
-  razorpay.mandate = { method: "card", status: "confirmed" };
+it("distinguishes a refused token operation from a deleted card", async () => {
+  const { razorpay, run, fail, method } = await member("card");
+  razorpay.refusesTokenRead = true;
+  expect(await fail(provider.forget(method))).toMatchObject({ _tag: "ProviderUnclear" });
+  razorpay.refusesTokenRead = false;
+  razorpay.refusesCancellation = true;
+  expect(await fail(provider.forget(method))).toMatchObject({ _tag: "ProviderUnclear" });
+  razorpay.refusesCancellation = false;
+  await run(provider.forget(method));
   await run(provider.forget(method));
   expect(razorpay.mandate).toBeNull();
   expect(await run(provider.charge(chargeOf(method)))).toMatchObject({ state: "revoked" });
   expect(razorpay.paid).toHaveLength(1);
+});
+
+it("keeps a failed UPI attempt unresolved when a provider retry can still settle", async () => {
+  const { razorpay, run, fail, method } = await member("upi");
+  const charge = chargeOf(method);
+  await run(provider.charge(charge));
+  const failed = razorpay.paid[1]!;
+  Object.assign(failed, { status: "failed", error_reason: "insufficient_funds" });
+  expect(await fail(provider.lookCharge(charge))).toMatchObject({ _tag: "ProviderUnclear" });
+  razorpay.paid.push({
+    ...failed,
+    id: "pay_retry",
+    status: "captured",
+    captured: true,
+    error_reason: null,
+  });
+  expect(await run(provider.charge(charge))).toMatchObject({
+    state: "paid",
+    reference: "pay_retry",
+  });
+  expect(razorpay.paid).toHaveLength(3);
 });
 
 it("still takes money for five days after it stops offering an order", async () => {

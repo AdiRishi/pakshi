@@ -57,9 +57,7 @@ export function razorpayApi(keyId: Redacted.Redacted, keySecret: Redacted.Redact
       read(path, schema, query).pipe(
         Effect.catchTag("RazorpayDeclined", (declined) => Effect.fail(unclear(declined))),
       ),
-    /** `null` if Razorpay doesn't have it. */
-    find: <S extends Answers>(path: string, schema: S) =>
-      read(path, schema).pipe(Effect.catchTag("RazorpayDeclined", () => Effect.succeed(null))),
+    read,
     post: <S extends Answers>(
       path: string,
       schema: S,

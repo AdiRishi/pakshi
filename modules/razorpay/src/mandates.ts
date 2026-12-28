@@ -1,8 +1,8 @@
-import type { SavedMethod } from "@repo/payments/provider";
+import { type MandateMethod, ProviderUnclear, type SavedMethod } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
 
 import type { RazorpayApi } from "./api.ts";
-import { type Payment, Token } from "./objects.ts";
+import { type Payment, Token, TokenIds } from "./objects.ts";
 
 /**
  * A mandate belongs to a customer. The first payment is in the reference because it knows the phone
@@ -58,7 +58,12 @@ type Mandate = typeof Token.Type;
 /** Why a mandate can't be used now. `null` as the mandate means that somebody deleted it. */
 export function troubleWith(mandate: Mandate | null) {
   const status = mandate ? mandate.recurring_details?.status : "deleted";
-  if (status === "confirmed") return null;
+  if (
+    status === "confirmed" &&
+    mandate?.recurring &&
+    (mandate.method === "upi" || mandate.method === "card")
+  )
+    return null;
   // The buyer can take a pause back, and the bank may still be working on a new mandate.
   if (status === "paused" || status === "initiated") return needsBuyer;
   return over(status ?? "no mandate");
@@ -67,22 +72,46 @@ export function troubleWith(mandate: Mandate | null) {
 export function mandates(api: RazorpayApi) {
   const pathOf = (customer: string, token: string) => `customers/${customer}/tokens/${token}`;
 
+  const read = Effect.fnUntraced(function* (customer: string, token: string) {
+    const result = yield* api.read(pathOf(customer, token), Token).pipe(
+      Effect.catchTag(
+        "RazorpayDeclined",
+        Effect.fnUntraced(function* ({ message }) {
+          // A bad request alone cannot confirm deletion. Check the customer's tokens.
+          const { items } = yield* api.get(`customers/${customer}/tokens`, TokenIds);
+          if (items.some((item) => item.id === token))
+            return yield* new ProviderUnclear({ message, keyRefused: false });
+          return null;
+        }),
+      ),
+    );
+    if (result && result.id !== token)
+      return yield* new ProviderUnclear({
+        message: "Razorpay returned a different mandate.",
+        keyRefused: false,
+      });
+    return result;
+  });
   const find = (saved: SavedMethod) => {
     const { customer, token } = partsOf(saved);
-    return api.find(pathOf(customer, token), Token);
+    return read(customer, token);
   };
 
   return {
     find,
     /** `null` if the buyer paid in a way that can't be used again. */
-    savedBy: Effect.fnUntraced(function* ({
-      id,
-      customer_id: customer,
-      token_id: token,
-    }: typeof Payment.Type) {
+    savedBy: Effect.fnUntraced(function* (
+      { id, customer_id: customer, token_id: token }: typeof Payment.Type,
+      expected: MandateMethod,
+    ) {
       if (!customer || !token) return null;
-      const mandate = yield* api.find(pathOf(customer, token), Token);
-      if (!mandate?.recurring || mandate.recurring_details?.status === "rejected") return null;
+      const mandate = yield* read(customer, token);
+      if (
+        !mandate?.recurring ||
+        mandate.method !== expected ||
+        troubleWith(mandate)?.state === "revoked"
+      )
+        return null;
       const { method, card } = mandate;
       return {
         reference: `${customer}/${token}/${id}`,
@@ -92,14 +121,24 @@ export function mandates(api: RazorpayApi) {
     /** https://razorpay.com/docs/api/payments/recurring-payments/upi/tokens#2-3-cancel-token */
     end: Effect.fnUntraced(function* (saved: SavedMethod) {
       const mandate = yield* find(saved);
-      if (!mandate) return;
+      const status = mandate?.recurring_details?.status;
+      if (!mandate || status === "cancelled" || status === "rejected") return;
       const { customer, token } = partsOf(saved);
       const path = pathOf(customer, token);
-      // Deleting a card's token cancels its mandate. For UPI it would only hide the mandate.
-      yield* (mandate.method === "upi" ? api.put(`${path}/cancel`) : api.remove(path)).pipe(
-        // It is over already.
-        Effect.catchTag("RazorpayDeclined", () => Effect.void),
-      );
+      // Deleting a UPI token hides it without cancelling the bank's mandate.
+      if (status !== "cancellation_initiated") {
+        yield* (mandate.method === "upi" ? api.put(`${path}/cancel`) : api.remove(path)).pipe(
+          Effect.catchTag("RazorpayDeclined", ({ message }) =>
+            Effect.fail(new ProviderUnclear({ message, keyRefused: false })),
+          ),
+        );
+        const current = yield* find(saved);
+        if (!current || current.recurring_details?.status === "cancelled") return;
+      }
+      return yield* new ProviderUnclear({
+        message: "Razorpay has not confirmed mandate cancellation.",
+        keyRefused: false,
+      });
     }),
   };
 }

@@ -2,7 +2,7 @@ import {
   type Charge,
   type ChargeStanding,
   ProviderRefused,
-  type ProviderUnclear,
+  ProviderUnclear,
   type SavedMethod,
 } from "@repo/payments/provider";
 import { hideSecrets } from "@repo/payments/provider-tools";
@@ -41,16 +41,30 @@ export function charges(
         method,
       };
     if (payments.some(({ status }) => status !== "failed")) return { state: "processing" };
-    const [failed] = payments;
-    if (!failed) return null;
+    const failed = payments.at(-1);
+    if (!failed) {
+      if (known.status === "attempted")
+        return yield* new ProviderUnclear({
+          message: "Razorpay has an attempt but no payment details yet.",
+          keyRefused: false,
+        });
+      return null;
+    }
     const reason = failed.error_reason ?? "";
-    return (
-      meaningOf(reason) ??
-      troubleWith(yield* mandate.find(method)) ?? {
-        state: "failed",
-        reason: { because: "declined", said: hideSecrets(failed.error_description ?? reason) },
-      }
-    );
+    const meaning = meaningOf(reason);
+    if (meaning) return meaning;
+    const current = yield* mandate.find(method);
+    const trouble = troubleWith(current);
+    if (trouble) return trouble;
+    if (current?.method === "upi" && payments.length < 4)
+      return yield* new ProviderUnclear({
+        message: "Razorpay can still retry this UPI debit.",
+        keyRefused: false,
+      });
+    return {
+      state: "failed",
+      reason: { because: "declined", said: hideSecrets(failed.error_description ?? reason) },
+    };
   });
 
   return {
@@ -71,6 +85,11 @@ export function charges(
 
       const { customer, token, payment } = partsOf(method);
       const first = yield* api.get(`payments/${payment}`, Payment);
+      if (first.id !== payment || first.customer_id !== customer || first.token_id !== token)
+        return yield* new ProviderUnclear({
+          message: "Razorpay did not confirm the original authorization.",
+          keyRefused: false,
+        });
       const email = buyer.email ?? first.email;
       if (email === null || first.contact === null)
         return yield* new ProviderRefused({

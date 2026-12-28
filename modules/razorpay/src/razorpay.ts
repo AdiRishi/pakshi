@@ -1,4 +1,4 @@
-import type { PaymentProvider } from "@repo/payments/provider";
+import { mandateMethods, type PaymentProvider } from "@repo/payments/provider";
 import { accountOf } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -18,6 +18,7 @@ import { type RazorpaySettings, settings } from "./settings.ts";
 
 const renewals: PaymentProvider["renewals"] = {
   kind: "automatic",
+  mandateMethods,
   most: mostWithoutBuyer,
   // The first payment of a mandate is at least ₹1.
   savesForNothing: false,

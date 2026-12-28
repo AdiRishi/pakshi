@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 
 const OurNotes = Schema.Struct({
   pakshi_checkout: Schema.optionalKey(Schema.String),
+  pakshi_mandate: Schema.optionalKey(Schema.String),
   pakshi_charge: Schema.optionalKey(Schema.String),
   pakshi_quoted_at: Schema.optionalKey(Schema.Json),
   pakshi_refund: Schema.optionalKey(Schema.String),
@@ -63,6 +64,7 @@ export const Customer = Schema.Struct({ id: Schema.String });
 
 /** A mandate. https://razorpay.com/docs/api/payments/recurring-payments/upi/tokens */
 export const Token = Schema.Struct({
+  id: Schema.String,
   method: Schema.String,
   card: Schema.optionalKey(
     Schema.NullOr(Schema.Struct({ last4: Schema.String, network: Schema.String })),
@@ -72,6 +74,8 @@ export const Token = Schema.Struct({
     Schema.NullOr(Schema.Struct({ status: Schema.NullOr(Schema.String) })),
   ),
 });
+
+export const TokenIds = listOf(Schema.Struct({ id: Schema.String }));
 
 export const Refund = Schema.Struct({
   payment_id: Schema.String,

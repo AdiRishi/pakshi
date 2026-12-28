@@ -1,5 +1,6 @@
 import {
   type Agreement,
+  mandateMethods,
   type Checkout,
   type Opened,
   ProviderRefused,
@@ -15,7 +16,7 @@ import * as Redacted from "effect/Redacted";
 import { type RazorpayApi, refused } from "./api.ts";
 import { least, mostWithoutBuyer, ours, theirs } from "./currencies.ts";
 import type { mandates } from "./mandates.ts";
-import { Customer } from "./objects.ts";
+import { Customer, ourNotes } from "./objects.ts";
 import type { orders } from "./orders.ts";
 
 /**
@@ -49,7 +50,10 @@ const mandateFor = ({ amount, expiresAt }: Checkout, { most, description }: Agre
     frequency: "as_presented",
   },
   // UPI apps show it, up to 50 characters without special ones.
-  description: description.replaceAll(/[^A-Za-z\d .,-]/gu, "").slice(0, 50),
+  description: description
+    .replaceAll(/[^\p{L}\p{M}\d .,-]/gu, "")
+    .trim()
+    .slice(0, 50),
 });
 
 const customerFor = (api: RazorpayApi, buyer: Checkout["buyer"]) =>
@@ -84,7 +88,10 @@ export function checkouts(
         amount: ours(paid.amount, paid.currency),
         at: new Date(paid.created_at * 1000),
         reference: paid.id,
-        method: checkout.agreement ? yield* mandate.savedBy(paid) : null,
+        method:
+          checkout.agreement && mostWithoutBuyer(checkout.amount.currency) > 0
+            ? yield* mandate.savedBy(paid, checkout.mandateMethod ?? mandateMethods[0])
+            : null,
       };
     // A declined card leaves the order open, so the buyer can try again.
     return payments.some(({ status }) => status === "authorized")
@@ -106,14 +113,32 @@ export function checkouts(
       const left = Math.floor((expiresAt.getTime() - (yield* Clock.currentTimeMillis)) / 1000);
       if (left <= 0) return yield* new ProviderRefused({ message: "The time to pay is over." });
 
+      const method = agreement ? (checkout.mandateMethod ?? mandateMethods[0]) : undefined;
+      const customer = agreement ? yield* customerFor(api, buyer) : null;
       const known = yield* order.make(id, amount, {
         payment: takeLatePayments,
-        notes: { pakshi_checkout: id, ...quoteMetadata(checkout) },
-        ...(agreement && {
-          ...mandateFor(checkout, agreement),
-          customer_id: yield* customerFor(api, buyer),
-        }),
+        notes: {
+          pakshi_checkout: id,
+          ...quoteMetadata(checkout),
+          ...(method && { pakshi_mandate: method }),
+        },
+        ...(agreement &&
+          method && {
+            method,
+            ...mandateFor(checkout, agreement),
+            customer_id: customer,
+          }),
       });
+      if (ourNotes(known.notes ?? {}).pakshi_mandate !== method)
+        return yield* new ProviderUnclear({
+          message: "Razorpay did not confirm the selected mandate method.",
+          keyRefused: false,
+        });
+      if (known.customer_id && known.customer_id !== customer)
+        return yield* new ProviderUnclear({
+          message: "Razorpay returned a different customer.",
+          keyRefused: false,
+        });
       if (known.status === "paid")
         return yield* new ProviderUnclear({
           message: "The buyer has already paid this order.",
@@ -131,7 +156,7 @@ export function checkouts(
           prefill: { name: buyer.name, email: buyer.email },
           // Razorpay's form closes itself, because an order never does.
           timeout: left,
-          ...(agreement && { customer_id: known.customer_id ?? null, recurring: true }),
+          ...(agreement && { customer_id: customer, recurring: "1" }),
         },
       } as const;
       return { entrance, reference: null };
