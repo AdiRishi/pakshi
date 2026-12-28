@@ -1,12 +1,13 @@
 import {
   DataTable,
   openView,
+  pageAgent,
   useCursorPages,
   type ListView,
   type SavedView,
   type Selected,
 } from "@repo/ui";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
 
@@ -34,10 +35,12 @@ function Orders({
   onSelected,
   total = 240,
   seen,
+  pending = false,
 }: {
   onSelected?: (selected: Selected) => void;
   total?: number;
   seen?: string;
+  pending?: boolean;
 }) {
   const [views, setViews] = useState<SavedView[]>([
     { ...all, canChange: true },
@@ -83,6 +86,7 @@ function Orders({
           return Promise.resolve();
         }}
         bulkActions={(selected) => [{ label: "Send", onAction: () => onSelected?.(selected) }]}
+        isLoading={pending && cursor !== null}
         pages={pages("after-d")}
         empty={{ title: "No orders yet" }}
       />
@@ -94,8 +98,8 @@ const askedFor = (): { view: ListView; cursor: string | null } =>
   JSON.parse(screen.getByLabelText("Asked for").textContent);
 
 const open = async (name: string) => {
-  screen.getByRole("radio", { name: new RegExp(`^${name}`, "u") }).click();
-  await press("Columns");
+  fireEvent.click(screen.getByRole("radio", { name: new RegExp(`^${name}`, "u") }));
+  await settle();
 };
 
 test("a range is chosen with Shift, and everything that matches except one row", async () => {
@@ -155,6 +159,8 @@ test("a row that a filter takes away isn't a part of what somebody does next", a
   expect(screen.getByText("1 selected")).toBeTruthy();
   await open("Paid");
   expect(screen.queryByText("1 selected")).toBeNull();
+  await open("All");
+  expect(screen.queryByText("1 selected")).toBeNull();
 });
 
 test("a changed view can be kept under a name, with its filters and its order", async () => {
@@ -188,11 +194,13 @@ test("a view shows only what was filtered beyond it, and says when it is done", 
   expect(screen.getByText("Nothing found")).toBeTruthy();
 });
 
-test("another view starts at its first page", async () => {
+test("changing views discards the previous cursor, even on returning to that view", async () => {
   show(<Orders />);
   await press("Next");
   expect(askedFor().cursor).toBe("after-d");
   await open("Late");
+  expect(askedFor().cursor).toBeNull();
+  await open("All");
   expect(askedFor().cursor).toBeNull();
 });
 
@@ -214,4 +222,36 @@ test("nothing filled in can't be asked for together with a choice", async () => 
   expect(askedFor().view.filters).toEqual({ state: { choices: [""] } });
   await press("Sent");
   expect(askedFor().view.filters).toEqual({ state: { choices: ["sent"] } });
+});
+
+test("a pending page cannot reuse the previous response's next cursor", async () => {
+  show(<Orders pending />);
+  await press("Next");
+  await press("Next");
+  await press("Previous");
+  expect(askedFor().cursor).toBeNull();
+});
+
+test("a read-only list offers the agent the row link without bulk actions", async () => {
+  show(
+    <DataTable
+      label="Orders"
+      rows={rows}
+      title={{
+        name: "name",
+        label: "Order",
+        textOf: ({ name }) => name,
+        linkTo: ({ id, name }) => <a href={`#${id}`}>{name}</a>,
+      }}
+      columns={[]}
+      view={openView(all)}
+      views={[all]}
+      onView={() => {}}
+      empty={{ title: "No orders" }}
+    />,
+  );
+  const table = pageAgent()
+    .snapshot()
+    .find(({ component, offPage }) => component === "data-table" && !offPage);
+  expect(table?.actions).toEqual(["openRow"]);
 });

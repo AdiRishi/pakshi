@@ -28,6 +28,7 @@ interface GridProps<Row> {
   view: ListView;
   onView: (view: ListView) => void;
   selection: Selection;
+  isCounted: boolean;
   /** Missing if there is nothing to do with several rows. */
   onSelect: ((selection: Selection) => void) | undefined;
   /** Of the bar with what to do with those that are chosen. */
@@ -45,6 +46,7 @@ export function Grid<Row extends { readonly id: string }>({
   view,
   onView,
   selection,
+  isCounted,
   onSelect,
   barId,
   actionsOf,
@@ -55,9 +57,11 @@ export function Grid<Row extends { readonly id: string }>({
   const selected = ids.filter((id) => isSelected(selection, id));
   const table = usePrimitive(dataTable, {
     rows: ids,
+    canSelect: !!onSelect && !isLoading,
+    canOpen: !!title.linkTo,
     selected,
     onSelectedChange: (chosen) => onSelect?.(selectOnPage(selection, ids, chosen)),
-    onSelectMatching: () => onSelect?.({ kind: "matching", except: [] }),
+    onSelectMatching: isCounted ? () => onSelect?.({ kind: "matching", except: [] }) : undefined,
     onClear: () => onSelect?.(nothingSelected),
   });
   const { api } = table;

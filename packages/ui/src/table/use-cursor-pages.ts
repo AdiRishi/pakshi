@@ -20,6 +20,7 @@ export function useCursorPages({ id, search, filters, sort }: ListView) {
     cursors: [],
   });
   const cursors = isSame(way.of, shown) ? way.cursors : [];
+  if (way.cursors.length && !cursors.length) setWay({ of: shown, cursors });
   const go = (next: readonly string[]) => () => setWay({ of: shown, cursors: next });
   return {
     /** What to ask the server for. The first page has none. */

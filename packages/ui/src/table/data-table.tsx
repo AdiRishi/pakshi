@@ -95,42 +95,45 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
   const { chosenIn, look, revisionOf, seen = null } = props;
   const matching = total ?? rows?.length ?? 0;
   const isTable = look?.shown === undefined;
-  const [chosen, setChosen] = useState<Chosen>(() =>
-    chosenIn !== undefined && lastChosen?.in === chosenIn
-      ? lastChosen
-      : {
-          selection: nothingSelected,
-          of: view,
-          in: chosenIn,
-          total: matching,
-          seen,
-          revisions: new Map(),
-        },
+  const [savedChoice, setChosen] = useState<Chosen | undefined>(() =>
+    chosenIn !== undefined && lastChosen?.in === chosenIn ? lastChosen : undefined,
   );
-  // Rows that somebody can't see any more must not be a part of what they do next.
-  const isSame = chosen.in === chosenIn && showsSameRows(chosen.of, view);
-  const selection = isSame ? chosen.selection : nothingSelected;
-  const count = countSelected(selection, chosen.total);
+  const chosen =
+    bulkActions && savedChoice && savedChoice.in === chosenIn && showsSameRows(savedChoice.of, view)
+      ? savedChoice
+      : undefined;
+  if (chosen !== savedChoice) setChosen(undefined);
+  useEffect(() => {
+    if (chosenIn !== undefined) lastChosen = chosen;
+  }, [chosen, chosenIn]);
+
+  const selection = chosen?.selection ?? nothingSelected;
+  const count = countSelected(selection, chosen?.total ?? 0);
   const select = (next: Selection) => {
     // The rows of the question before still show for a moment, and don't belong to this one.
     if (props.isLoading) return;
-    const extending = selection.kind === next.kind && count > 0;
+    const previous = chosen?.selection.kind === next.kind ? chosen : undefined;
+    const total = previous?.total ?? matching;
+    if (countSelected(next, total) === 0) {
+      setChosen(undefined);
+      return;
+    }
     const revisions = new Map<string, number | string>();
     if (revisionOf && next.kind === "rows") {
       const ids = new Set(next.ids);
       for (const row of rows ?? []) if (ids.has(row.id)) revisions.set(row.id, revisionOf(row));
-      if (extending)
-        for (const [id, revision] of chosen.revisions) if (ids.has(id)) revisions.set(id, revision);
+      if (previous)
+        for (const [id, revision] of previous.revisions)
+          if (ids.has(id)) revisions.set(id, revision);
     }
-    lastChosen = {
+    setChosen({
       selection: next,
       of: view,
       in: chosenIn,
-      seen: extending ? chosen.seen : seen,
-      total: extending ? chosen.total : matching,
+      seen: previous ? previous.seen : seen,
+      total,
       revisions,
-    };
-    setChosen(lastChosen);
+    });
   };
 
   const standard = columns.filter(({ isExtra }) => !isExtra).map(({ name }) => name);
@@ -219,13 +222,14 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
           {...props}
           columns={shown}
           selection={selection}
+          isCounted={isCounted}
           onSelect={bulkActions && select}
           barId={count > 0 ? barId : undefined}
           startsPanel={hasOnlyColumnChoice}
           isNarrowed={isNarrowed}
         />
       )}
-      {isTable && bulkActions && count > 0 && (
+      {isTable && bulkActions && chosen && count > 0 && (
         <BulkBar
           id={barId}
           count={count}
@@ -239,6 +243,8 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
           })}
           onClear={clear}
           canSelectMatching={
+            !props.isLoading &&
+            isCounted &&
             selection.kind === "rows" &&
             matching > count &&
             rows !== undefined &&
@@ -265,7 +271,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
               <Button
                 label={texts.table.nextPage}
                 icon={<ChevronRight aria-hidden className="rtl:-scale-x-100" />}
-                isDisabled={!pages.onNext}
+                isDisabled={props.isLoading || !pages.onNext}
                 onAction={() => pages.onNext?.()}
               />
             </nav>
@@ -278,6 +284,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
 
 interface RowsProps<Row> extends DataTableProps<Row> {
   selection: Selection;
+  isCounted: boolean;
   onSelect: ((selection: Selection) => void) | undefined;
   barId: string | undefined;
   /** Whether nothing stands above them on a narrow screen. */
