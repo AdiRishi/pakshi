@@ -499,6 +499,106 @@ it("stops watching a draft invoice when Stripe cancels the plan before collectio
   });
 });
 
+it("closes only uncollected renewal invoices for the cancelled Stripe plan", async () => {
+  const { stripe, connection, schedules, reference, current, first, invoice, starts, until } =
+    await firstCycle();
+  const another = { ...first, id: "in_other", subscription: "sub_other" };
+  const manual = { ...first, id: "in_manual", billing_reason: "manual" };
+  const mixed = { ...first, id: "in_mixed", lines: { ...first.lines, has_more: true } };
+  const paid = { ...first, id: "in_paid", status: "paid", amount_paid: 1200 };
+  const next = invoice("in_next", until, until + 2419200);
+  stripe.pageSize = 1;
+  stripe.invoices.push(first, next, another, manual, mixed, paid);
+  await connection.run(schedules.stop(reference));
+  expect(first.status).toBe("void");
+  expect(next.status).toBe("void");
+  expect([another.status, manual.status, mixed.status, paid.status]).toEqual([
+    "open",
+    "open",
+    "open",
+    "paid",
+  ]);
+  expect(
+    await connection.run(schedules.read({ ...current, due: new Date(starts * 1000) })),
+  ).toEqual({ reference, state: "stopped", payment: null });
+});
+
+it("recovers lost cancellation and invoice replies without another debit", async () => {
+  const { stripe, connection, schedules, reference, current, first } = await firstCycle();
+  stripe.invoices.push(first);
+  stripe.loseCancellationReply = true;
+  expect(await connection.fail(schedules.stop(reference))).toMatchObject({
+    _tag: "ProviderUnclear",
+  });
+  expect(await connection.run(schedules.read(current))).toMatchObject({
+    state: "stopped",
+    payment: { state: "retrying" },
+  });
+  stripe.loseVoidReply = true;
+  expect(await connection.fail(schedules.stop(reference))).toMatchObject({
+    _tag: "ProviderUnclear",
+  });
+  expect(first.status).toBe("void");
+  expect(await connection.run(schedules.read(current))).toEqual({
+    reference,
+    state: "stopped",
+    payment: null,
+  });
+});
+
+it("returns a renewal paid while Stripe is closing its invoice", async () => {
+  const { stripe, connection, schedules, reference, current, first, starts } = await firstCycle();
+  stripe.invoices.push(first);
+  stripe.beforeVoid = () => {
+    first.status = "paid";
+    first.amount_paid = 1200;
+    stripe.invoicePayments.push({
+      id: "inpay_race",
+      invoice: first.id,
+      status: "paid",
+      amount_paid: 1200,
+      currency: "gbp",
+      payment: { payment_intent: "pi_race" },
+      status_transitions: { paid_at: starts + 3600 },
+    });
+  };
+  await connection.run(schedules.stop(reference));
+  expect(await connection.run(schedules.read(current))).toMatchObject({
+    state: "stopped",
+    payment: { state: "paid", reference: "pi_race", amount: { currency: "GBP", minorUnits: 1200 } },
+  });
+});
+
+it("closes the invoice when a debit in flight at cancellation ultimately fails", async () => {
+  const { stripe, connection, schedules, reference, current, first } = await firstCycle();
+  stripe.invoices.push(first);
+  stripe.invoicePayments.push({
+    id: "inpay_pending",
+    invoice: first.id,
+    status: "open",
+    amount_paid: null,
+    currency: "gbp",
+    payment: { payment_intent: "pi_pending" },
+    status_transitions: { paid_at: null },
+  });
+  const intent = {
+    ...stripe.intents[0]!,
+    id: "pi_pending",
+    status: "processing",
+    amount_received: 0,
+  };
+  stripe.intents.push(intent);
+  await connection.run(schedules.stop(reference));
+  expect(first.status).toBe("open");
+  intent.status = "requires_payment_method";
+  expect(await connection.run(schedules.read(current))).toMatchObject({
+    state: "stopped",
+    payment: { state: "retrying" },
+  });
+  await connection.run(schedules.stop(reference));
+  expect(first.status).toBe("void");
+});
+
 it("finds the paid cycle after cancellation even when a newer invoice is retrying", async () => {
   const { stripe, connection, schedules, reference, current, first, invoice, starts, until } =
     await firstCycle();

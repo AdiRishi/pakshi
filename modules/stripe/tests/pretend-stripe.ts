@@ -78,6 +78,9 @@ export class PretendStripe implements PretendCompany {
   readonly disputes: { id: string; [key: string]: Json }[] = [];
   pageSize = 100;
   loseSubscriptionReply = false;
+  loseCancellationReply = false;
+  loseVoidReply = false;
+  beforeVoid: (() => void) | null = null;
   /** The address that each customer has now. */
   readonly emails = new Map<string, string>();
   readonly webhooks = new Map<
@@ -108,6 +111,7 @@ export class PretendStripe implements PretendCompany {
       const sub = this.subscriptions.find((one) => path === `subscriptions/${one.id}`);
       if (!sub || sub.status === "canceled") return no(404, "invalid_request_error");
       sub.status = "canceled";
+      if (this.loseCancellationReply) throw new TypeError("Connection lost");
       return Response.json(sub);
     }
     const name = request.headers.get("idempotency-key");
@@ -179,8 +183,16 @@ export class PretendStripe implements PretendCompany {
         ),
       );
     }
-    if (kind === "invoices")
-      return page(this.invoices.filter((one) => one.subscription === query.get("subscription")));
+    if (kind === "invoices") {
+      if (id) return Response.json(this.invoices.find((one) => one.id === id));
+      return page(
+        this.invoices.filter(
+          (one) =>
+            one.subscription === query.get("subscription") &&
+            (!query.has("status") || one["status"] === query.get("status")),
+        ),
+      );
+    }
     if (kind === "invoice_payments")
       return page(
         this.invoicePayments.filter(
@@ -267,6 +279,15 @@ export class PretendStripe implements PretendCompany {
 
   #change(path: string, form: Form) {
     const [kind, id, action] = path.split("/");
+    if (kind === "invoices" && action === "void") {
+      this.beforeVoid?.();
+      const invoice = this.invoices.find((one) => one.id === id);
+      if (invoice?.["status"] !== "open" || invoice["amount_paid"] !== 0)
+        return no(400, "invalid_request_error");
+      invoice["status"] = "void";
+      if (this.loseVoidReply) throw new TypeError("Connection lost");
+      return Response.json(invoice);
+    }
     if (kind === "products") {
       const product = this.#item("prod", form);
       this.products.push(product);

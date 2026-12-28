@@ -69,6 +69,20 @@ const supports = ({ amount, method }: RenewalMethod) =>
   amount.minorUnits >= least(amount.currency) &&
   /^cus_\w+\/pm_\w+$/u.test(method.reference);
 
+function cycleLine(invoice: typeof Invoice.Type, subscription: string) {
+  const [line] = invoice.lines.data;
+  const details = line?.parent?.subscription_item_details;
+  if (
+    invoice.billing_reason !== "subscription_cycle" ||
+    invoice.lines.has_more ||
+    invoice.lines.data.length !== 1 ||
+    details?.subscription !== subscription ||
+    details.proration
+  )
+    return null;
+  return line;
+}
+
 /** A trial invoice, a proration or the most recent invoice can all be for another period. */
 const paymentFor = Effect.fnUntraced(function* (
   api: StripeApi,
@@ -87,16 +101,17 @@ const paymentFor = Effect.fnUntraced(function* (
   );
   if (Option.isNone(found)) return null;
   const invoice = found.value;
-  const [line] = invoice.lines.data;
-  const details = line?.parent?.subscription_item_details;
-  if (
-    !line ||
-    invoice.lines.has_more ||
-    invoice.lines.data.length !== 1 ||
-    details?.subscription !== subscription ||
-    details.proration
-  )
-    return yield* unclear("Stripe returned an unexpected renewal invoice.");
+  const line = cycleLine(invoice, subscription);
+  if (!line) return yield* unclear("Stripe returned an unexpected renewal invoice.");
+  return yield* collection(api, invoice, line, ended(sub));
+});
+
+const collection = Effect.fnUntraced(function* (
+  api: StripeApi,
+  invoice: typeof Invoice.Type,
+  line: typeof Line.Type,
+  stopped: boolean,
+): Effect.fn.Return<ScheduledPayment | null, ProviderUnclear> {
   const payments = yield* api
     .list("invoice_payments", InvoicePayment, { invoice: invoice.id })
     .pipe(
@@ -115,9 +130,12 @@ const paymentFor = Effect.fnUntraced(function* (
         `payment_intents/${intent}`,
         Schema.Struct({ status: Schema.String }),
       );
-      if (status === "processing" || status === "succeeded") return { state: "processing" };
+      if (status === "processing" || status === "succeeded" || status === "requires_capture")
+        return { state: "processing" };
     }
-    if (invoice.status === "void" || (ended(sub) && !invoice.attempted)) return null;
+    if (invoice.status === "void" || (stopped && invoice.status === "draft" && !invoice.attempted))
+      return null;
+    if (stopped && invoice.status === "open") return { state: "retrying" };
     return { state: invoice.attempted ? "retrying" : "processing" };
   }
   const [paid] = payments;
@@ -140,6 +158,25 @@ const paymentFor = Effect.fnUntraced(function* (
     reference: paid.payment.payment_intent,
     at: new Date(paid.status_transitions.paid_at * 1000),
   };
+});
+
+// Cancellation disables automatic retries, but an open invoice can still be paid manually.
+const closeInvoices = Effect.fnUntraced(function* (api: StripeApi, subscription: string) {
+  const open = yield* api
+    .list("invoices", Invoice, { subscription, status: "open" })
+    .pipe(Stream.runCollect);
+  for (const invoice of open) {
+    const line = cycleLine(invoice, subscription);
+    if (!line || invoice.status !== "open" || invoice.amount_paid !== 0) continue;
+    const payment = yield* collection(api, invoice, line, true);
+    if (payment?.state !== "retrying") continue;
+    const path = `invoices/${invoice.id}`;
+    const result = yield* api
+      .post(`${path}/void`, Invoice)
+      .pipe(Effect.catchTag("StripeDeclined", () => api.get(path, Invoice)));
+    if (result.id !== invoice.id || (result.status !== "void" && result.status !== "paid"))
+      return yield* unclear("Stripe did not confirm closure of the renewal invoice.");
+  }
 });
 
 export function billing(api: StripeApi): ProviderSchedules {
@@ -231,12 +268,17 @@ export function billing(api: StripeApi): ProviderSchedules {
       } as const;
     }),
     stop: Effect.fn("Stripe.stopSubscription")(function* (reference) {
-      if (ended(yield* get(reference))) return;
-      const stopped = yield* api
-        .remove(`subscriptions/${reference}`, Subscription)
-        .pipe(Effect.catchTag("StripeDeclined", (error) => Effect.fail(unanswered(error))));
-      if (stopped.id !== reference || !ended(stopped))
-        return yield* unclear("Stripe did not confirm cancellation.");
+      const sub = yield* get(reference);
+      if (sub.id !== reference || !sub.metadata?.["pakshi_subscription"])
+        return yield* unclear("Stripe did not identify this Pakshi subscription.");
+      if (!ended(sub)) {
+        const stopped = yield* api
+          .remove(`subscriptions/${reference}`, Subscription)
+          .pipe(Effect.catchTag("StripeDeclined", (error) => Effect.fail(unanswered(error))));
+        if (stopped.id !== reference || !ended(stopped))
+          return yield* unclear("Stripe did not confirm cancellation.");
+      }
+      yield* closeInvoices(api, reference);
     }),
   };
 }
