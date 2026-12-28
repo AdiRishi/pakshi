@@ -27,6 +27,7 @@ export const Beside = ({ order, payment }: { order: Order; payment: Payment | un
     {isErased(order) ? <Erased /> : <Buyer order={order} />}
     {order.payBy === "cash" && <AtDoor order={order} />}
     {payment && <Paid order={order} payment={payment} />}
+    <Invoices order={order} payment={payment} />
   </>
 );
 
@@ -104,14 +105,12 @@ function AtDoor({ order: { due } }: { order: Order }) {
 function Paid({ order, payment }: { order: Order; payment: Payment }) {
   const text = useWords(words);
   const money = useMoney();
-  const invoices = useInvoicesOf(payment);
   return (
     <Section title={text.payment}>
       <Facts
         items={[
           [text.state, <PaymentMark key="state" payment={payment} />],
           [order.isBack ? text.refunded : text.goesBack, order.refunded && money(order.refunded)],
-          [text.invoices, invoices.length > 0 && <InvoiceLinks invoices={invoices} />],
         ]}
       />
       <p>
@@ -119,6 +118,22 @@ function Paid({ order, payment }: { order: Order; payment: Payment }) {
           {text.seePayment}
         </TextLink>
       </p>
+    </Section>
+  );
+}
+
+/** An order that is paid at the door has its invoice too. */
+function Invoices({ order: { id, at }, payment }: Parameters<typeof Beside>[0]) {
+  const text = useWords(words);
+  const invoices = useInvoicesOf({
+    source: "shop",
+    sourceId: id,
+    at: Math.max(at, ...(payment?.story ?? []).map((one) => one.at)),
+  });
+  if (!invoices.length) return null;
+  return (
+    <Section title={text.invoices}>
+      <InvoiceLinks invoices={invoices} label={text.invoices} />
     </Section>
   );
 }

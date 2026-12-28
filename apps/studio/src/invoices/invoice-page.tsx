@@ -1,29 +1,23 @@
 import { StaffRefusal } from "@repo/staff-client";
-import {
-  Dialog,
-  Facts,
-  LinkList,
-  Loaded,
-  Mark,
-  Notice,
-  Page,
-  Section,
-  TextLink,
-  useFormat,
-} from "@repo/ui";
+import { Dialog, Loaded, Mark, Notice, useFormat, type Action } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Download, ExternalLink, Eye, FilePen } from "lucide-react";
 import { useState } from "react";
 
 import { Anchor } from "../components/anchor.tsx";
-import { usePreviewRoom } from "../components/use-width.ts";
+import { useFullDay } from "../format/dates.ts";
 import { useWords } from "../i18n/words.ts";
 import { backToList, wayOf } from "../lists/way.ts";
 import { NotFound } from "../shell/not-found.tsx";
+import { Page } from "../shell/page.tsx";
 import { CorrectInvoice } from "./correct.tsx";
-import { invoiceQuery, type Invoice } from "./data.ts";
+import { Credits } from "./credits.tsx";
+import { invoiceQuery, looksAgainAfter, standingOfInvoice, type Invoice } from "./data.ts";
+import { IssuedDocument } from "./issued-document.tsx";
+import { IssuerTerms, Office, Sale, StoredCopy } from "./origins.tsx";
 import { Paper } from "./paper.tsx";
+import { StandingMark } from "./standing.tsx";
 import { wayName } from "./way.ts";
 import { words } from "./words.ts";
 
@@ -39,7 +33,13 @@ export function InvoicePage() {
   const { title } = useWords(words);
   const { id } = getRouteApi("/studio/payments/invoices/$id").useParams();
   const back = useBack();
-  const query = useQuery(invoiceQuery(id));
+  const query = useQuery({
+    ...invoiceQuery(id),
+    refetchInterval: ({ state: { data } }) => {
+      const next = data ? looksAgainAfter([standingOfInvoice(data)]) : Infinity;
+      return Number.isFinite(next) && next;
+    },
+  });
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
   if (query.data) return <OneInvoice key={id} invoice={query.data} />;
   return (
@@ -49,17 +49,26 @@ export function InvoicePage() {
   );
 }
 
-/** One document as it was issued, beside what the buyer sees. */
+/** One document as it was issued, beside where it comes from and whether its buyer can have it. */
 function OneInvoice({ invoice }: { invoice: Invoice }) {
   const text = useWords(words);
-  const { day } = useFormat();
+  const day = useFullDay();
   const back = useBack();
-  const hasRoom = usePreviewRoom();
   const [isLooking, setIsLooking] = useState(false);
   const [isCorrecting, setIsCorrecting] = useState(false);
-  const { id, number, url, document, html, isRegistering } = invoice;
-  const isInvoice = document.kind === "invoice";
-  const canCorrect = isInvoice && !invoice.isReplaced && invoice.source === "payments";
+  const { id, number, url, document, html, isReady, isReplaced } = invoice;
+  const standing = standingOfInvoice(invoice);
+  // While a tax office may have it already, another one for the same sale could count twice.
+  const canCorrect =
+    document.kind === "invoice" &&
+    !isReplaced &&
+    invoice.source === "payments" &&
+    (isReady || standing === "rejected");
+  const correct = {
+    label: text.correct,
+    icon: <FilePen aria-hidden />,
+    onAction: () => setIsCorrecting(true),
+  };
 
   const ids = wayOf(wayName)?.ids ?? [];
   const at = ids.indexOf(id);
@@ -73,73 +82,58 @@ function OneInvoice({ invoice }: { invoice: Invoice }) {
       title={number}
       back={back}
       state={
-        <Mark tone={isRegistering ? "waiting" : "neutral"}>
-          {isRegistering
-            ? text.registering
-            : invoice.isReplaced
-              ? text.replaced
-              : isInvoice
-                ? text.invoice
-                : text.creditNote}
-        </Mark>
+        <>
+          <StandingMark standing={standing} />
+          {isReplaced && <Mark>{text.replaced}</Mark>}
+        </>
       }
-      facts={text.issuedOn(day(document.issuedOn), document.buyer.name)}
+      facts={text.issuedOn(document.kind, day(document.issuedOn), document.buyer.name)}
       beside={{
         previous: beside(ids[at - 1], text.previous),
         next: beside(ids[at + 1], text.next),
       }}
       actions={
-        isRegistering
-          ? []
-          : [
+        isReady
+          ? [
               {
                 label: text.downloadPdf,
                 icon: <Download aria-hidden />,
                 link: <Anchor href={`${url}/pdf`} target="_blank" />,
               },
             ]
+          : []
       }
       more={[
         [
-          ...(hasRoom
-            ? []
-            : [
+          ...(isReady
+            ? [
                 {
                   label: text.seePaper,
                   icon: <Eye aria-hidden />,
                   onAction: () => setIsLooking(true),
                 },
-              ]),
-          ...(canCorrect
-            ? [
-                {
-                  label: text.correct,
-                  icon: <FilePen aria-hidden />,
-                  onAction: () => setIsCorrecting(true),
-                },
-              ]
-            : []),
-          ...(isRegistering
-            ? []
-            : [
                 {
                   label: text.seePage,
                   icon: <ExternalLink aria-hidden />,
                   link: <Anchor href={url} target="_blank" />,
                 },
-              ]),
+              ]
+            : []),
+          ...(canCorrect ? [correct] : []),
         ],
       ]}
-      preview={hasRoom ? <Paper html={html} title={text.paper} /> : null}
+      aside={
+        <>
+          <Sale invoice={invoice} />
+          <IssuerTerms invoice={invoice} />
+          <Office invoice={invoice} />
+          <StoredCopy invoice={invoice} />
+        </>
+      }
     >
-      {isRegistering && (
-        <Notice tone="waiting" title={text.registering}>
-          {text.registeringWhy}
-        </Notice>
-      )}
-      <Details invoice={invoice} />
-      <Lines invoice={invoice} />
-      <Belongs invoice={invoice} />
+      <WhatNext invoice={invoice} {...(canCorrect && { correct })} />
+      <IssuedDocument invoice={invoice} />
+      <Credits invoice={invoice} />
       {isCorrecting && (
         <CorrectInvoice payment={invoice.sourceId} onClose={() => setIsCorrecting(false)} />
       )}
@@ -150,101 +144,37 @@ function OneInvoice({ invoice }: { invoice: Invoice }) {
   );
 }
 
-const useAmount = ({ document: { currency } }: Invoice) => {
-  const { money } = useFormat();
-  return (amount: number) => money(amount, currency);
-};
-
-function Details({ invoice }: { invoice: Invoice }) {
+/** Why the buyer can't have it yet, and whether anybody has to do something. */
+function WhatNext({ invoice, correct }: { invoice: Invoice; correct?: Action }) {
   const text = useWords(words);
-  const { day, number: count } = useFormat();
-  const amount = useAmount(invoice);
-  const { document, registration, place } = invoice;
-  const { seller, buyer, issuedOn, suppliedOn, net, taxes, gross, corrects, replacedBy } = document;
-  return (
-    <Section title={text.details}>
-      <Facts
-        items={[
-          [text.buyer, buyer.name],
-          [text.issuer, seller.legalName],
-          [text.day, day(issuedOn)],
-          [text.supplied, suppliedOn === issuedOn ? null : day(suppliedOn)],
-          [text.place, place],
-          [text.corrects, corrects.map((one) => one.number).join(", ")],
-          [text.replacedBy, replacedBy],
-          [text.registered, registration?.number],
-          [text.late, invoice.isLate ? text.lateWhy : null],
-          [text.net, amount(net)],
-          ...taxes.map(
-            (tax) => [`${tax.name} ${count(tax.rate / 10_000)}%`, amount(tax.amount)] as const,
-          ),
-          [text.gross, <strong key="gross">{amount(gross)}</strong>],
-        ]}
-      />
-    </Section>
-  );
-}
-
-function Lines({ invoice }: { invoice: Invoice }) {
-  const text = useWords(words);
-  const amount = useAmount(invoice);
-  const { kind, lines } = invoice.document;
-  return (
-    <Section title={kind === "invoice" ? text.lines : text.linesBack}>
-      <ul className="border-border divide-border divide-y border-y">
-        {lines.map(({ source, title, detail, quantity, unit, gross }) => (
-          <li
-            key={source}
-            data-line
-            className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5"
-          >
-            <span className="min-w-0">
-              <span className="wrap-anywhere">
-                {quantity > 1 || unit ? `${[quantity, unit].filter(Boolean).join(" ")} × ` : ""}
-                {title}
-              </span>{" "}
-              {detail && <span className="text-muted-foreground block">{detail}</span>}
-            </span>
-            <span className="tabular-nums">{amount(gross)}</span>
-          </li>
-        ))}
-      </ul>
-    </Section>
-  );
-}
-
-/** The payment, and the other documents about it. */
-function Belongs({ invoice }: { invoice: Invoice }) {
-  const text = useWords(words);
-  const { day, money } = useFormat();
-  const { source, sourceId, related, document } = invoice;
-  const payment = <Link to="/payments/$id" params={{ id: sourceId }} />;
-  return (
-    <>
-      {related.length > 0 && (
-        <Section title={text.related}>
-          <LinkList
-            label={text.related}
-            rows={related.map(({ id, kind, number, issuedOn, gross: { $money } }) => ({
-              id,
-              label: `${kind === "invoice" ? text.invoice : text.creditNote} ${number}`,
-              link: <Link to="/payments/invoices/$id" params={{ id }} />,
-              detail: day(issuedOn),
-              end: $money === null ? undefined : money(...$money),
-            }))}
-          />
-        </Section>
-      )}
-      {source === "payments" && (
-        <Section
-          title={document.kind === "invoice" ? text.neverChanges : text.payment}
-          {...(document.kind === "invoice" && { description: text.neverChangesWhy })}
+  const { momentInside } = useFormat();
+  const { fiscalisation, isReady, isReplaced } = invoice;
+  if (isReady) return null;
+  switch (fiscalisation?.status) {
+    case "pending":
+      return (
+        <Notice tone="waiting" title={text.pendingTitle}>
+          {text.pendingWhy(fiscalisation.authority)}
+        </Notice>
+      );
+    case "unknown":
+      return (
+        <Notice tone="waiting" title={text.unknownTitle}>
+          {text.unknownWhy(fiscalisation.authority, momentInside(fiscalisation.at))}
+        </Notice>
+      );
+    case "rejected":
+      return (
+        <Notice
+          tone={isReplaced ? "neutral" : "bad"}
+          title={text.rejectedTitle}
+          actions={correct ? [correct] : []}
         >
-          <p>
-            <TextLink link={payment}>{text.seePayment}</TextLink>
-          </p>
-        </Section>
-      )}
-    </>
-  );
+          <p className="font-medium">{fiscalisation.reason}</p>
+          {isReplaced ? text.rejectedReplaced : correct ? text.rejectedCorrect : text.rejectedAsk}
+        </Notice>
+      );
+    default:
+      return <Notice title={text.archivingTitle}>{text.archivingWhy}</Notice>;
+  }
 }

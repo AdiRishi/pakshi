@@ -1,4 +1,5 @@
 import { dayOf, dayText, timeText, type Clock } from "@repo/definition/values";
+import { useUi } from "@repo/ui";
 
 const upper = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
@@ -17,3 +18,10 @@ export function nameDay(time: number, clock: Clock) {
 /** A moment in full, such as "Tomorrow at 18:00" in words that every language can order itself. */
 export const formatMoment = (time: number, clock: Clock) =>
   `${nameDay(time, clock)}, ${timeText(time, clock)}`;
+
+/** Gives a function that says a day with its year, for what people file, such as "28 December 2026". */
+export function useFullDay() {
+  const { language } = useUi();
+  const format = new Intl.DateTimeFormat(language, { dateStyle: "long", timeZone: "UTC" });
+  return (day: string) => format.format(new Date(`${day}T00:00:00Z`));
+}

@@ -19,7 +19,16 @@ import { usePeriods } from "../lists/filters.ts";
 import { useKeepWay, useListPages } from "../lists/way.ts";
 import { MoneyTabs } from "../money/tabs.tsx";
 import { useClock } from "../shell/site.ts";
-import { downloadInvoices, invoicesQuery, type Listed, type Narrowed } from "./data.ts";
+import { useSigned } from "./amount.ts";
+import {
+  downloadInvoices,
+  invoicesQuery,
+  looksAgainAfter,
+  standingOf,
+  type Listed,
+  type Narrowed,
+} from "./data.ts";
+import { StandingMark } from "./standing.tsx";
 import { wayName } from "./way.ts";
 import { words } from "./words.ts";
 
@@ -28,6 +37,8 @@ const pageSize = 50;
 
 interface List extends SavedView {
   readonly kind: Narrowed["kind"];
+  /** Only those that their buyers can't have yet. */
+  readonly isHeld?: true;
 }
 
 /** Only the server knows when it begins. */
@@ -35,11 +46,15 @@ const taxYear = "tax_year";
 
 /** What the list asks, from a view that can come out of an old address. */
 function asksFor({ search, filters }: ListView, list: List | undefined, clock: Clock): Narrowed {
-  const { day, issuer } = filters;
+  const { day, issuer, status } = filters;
+  const chosen = (filter: typeof issuer) =>
+    (filter && "choices" in filter && filter.choices[0]) || null;
+  const wanted = list?.isHeld ? "held" : chosen(status);
   return {
     search: search.trim() || null,
     kind: list?.kind ?? null,
-    issuer: (issuer && "choices" in issuer && issuer.choices[0]) || null,
+    issuer: chosen(issuer),
+    ...(wanted !== null && { isReady: wanted === "ready" }),
     days: day && "period" in day && day.period === taxYear ? taxYear : daysIn(day, clock),
   };
 }
@@ -47,7 +62,8 @@ function asksFor({ search, filters }: ListView, list: List | undefined, clock: C
 /** Every invoice and credit note, the newest first. Nobody writes one here. */
 export function InvoicesPage() {
   const text = useWords(words);
-  const { day, money } = useFormat();
+  const { day } = useFormat();
+  const signed = useSigned();
   const { past } = usePeriods();
   const navigate = useNavigate();
   const search = route.useSearch();
@@ -61,26 +77,30 @@ export function InvoicesPage() {
       kind: "credit_note",
       empty: { title: text.noCreditNotes, text: text.noCreditNotesWhy },
     },
+    {
+      id: "held",
+      name: text.held,
+      view: {},
+      kind: null,
+      isHeld: true,
+      empty: { title: text.noneHeld, text: text.noneHeldWhy },
+    },
   ];
   const view = toView(search, "all");
-  const asked = asksFor(
-    view,
-    lists.find(({ id }) => id === view.id),
-    useClock(),
-  );
+  const list = lists.find(({ id }) => id === view.id);
+  const asked = asksFor(view, list, useClock());
   const { cursor, pages, chosenIn, position } = useListPages(wayName, view, asked);
   const query = useQuery({
     ...invoicesQuery({ ...asked, limit: pageSize, cursor, total: true }),
     placeholderData: keepPreviousData,
+    refetchInterval: ({ state: { data: known } }) => {
+      const next = looksAgainAfter(known?.items.map(standingOf) ?? []);
+      return Number.isFinite(next) && next;
+    },
   });
   const { data } = query;
   const issuers = data?.issuers ?? [];
 
-  const signed = ({ kind }: Listed, { $money }: Listed["gross"]) => {
-    if ($money === null) return null;
-    const [amount, currency] = $money;
-    return money(kind === "credit_note" ? -amount : amount, currency);
-  };
   const columns: Column<Listed>[] = [
     { name: "buyer", label: text.buyer, cell: ({ buyer }) => buyer || text.nobodyNamed },
     { name: "day", label: text.day, cell: ({ issuedOn }) => day(issuedOn) },
@@ -88,14 +108,19 @@ export function InvoicesPage() {
       name: "kind",
       label: text.kind,
       onPhone: "hidden",
-      cell: ({ kind }) => (kind === "invoice" ? text.invoice : text.creditNote),
+      cell: ({ kind, corrects }) => text.relation(kind, corrects[0]),
+    },
+    {
+      name: "status",
+      label: text.status,
+      cell: (row) => <StandingMark standing={standingOf(row)} />,
     },
     {
       name: "late",
       label: text.late,
       isExtra: true,
       onPhone: "hidden",
-      cell: ({ isLate }) => isLate && <Mark tone="neutral">{text.late}</Mark>,
+      cell: ({ isReady, isLate }) => isReady && isLate && <Mark tone="neutral">{text.late}</Mark>,
     },
     {
       name: "issuer",
@@ -126,6 +151,20 @@ export function InvoicesPage() {
       kind: "days",
       presets: [...past, { label: text.thisTaxYear, value: taxYear }],
     },
+    ...(list?.isHeld
+      ? []
+      : [
+          {
+            name: "status",
+            label: text.status,
+            kind: "choice",
+            takesOne: true,
+            choices: [
+              { value: "ready", label: text.standing.ready },
+              { value: "held", label: text.held },
+            ],
+          } as const,
+        ]),
     ...(issuers.length > 1
       ? [
           {

@@ -27,29 +27,116 @@ export const words = inLanguages({
     downloadZip: "Download as ZIP",
     downloadPdf: "Download the PDF",
     seePage: "Open the page",
-    seePaper: "See it as the buyer does",
+    seePaper: "See the buyer's copy",
     paper: "The document as the buyer sees it",
     previous: "The one before",
     next: "The next one",
 
-    issuedOn: (day: string, buyer: string) => (buyer ? `${day}, for ${buyer}` : day),
-    registering: "Waits for the tax office",
-    registeringWhy: "The buyer can open it once the tax office has registered it.",
-    details: "Details",
+    standing: {
+      archiving: "Storing the copy",
+      pending: "Waits for the tax office",
+      unknown: "No answer from the tax office",
+      rejected: "Refused by the tax office",
+      ready: "Ready",
+    },
+    relation: (kind: "invoice" | "credit_note", corrects: string | undefined) => {
+      if (kind === "credit_note") return corrects ? `Credit for ${corrects}` : "Credit note";
+      return corrects ? `Takes the place of ${corrects}` : "Invoice";
+    },
+    status: "Status",
+    held: "On hold",
+    noneHeld: "Nothing is on hold",
+    noneHeldWhy: "Every buyer can open their invoice.",
+
+    issuedOn: (kind: "invoice" | "credit_note", day: string, buyer: string) =>
+      `${kind === "invoice" ? "Invoice" : "Credit note"} of ${day}${buyer ? `, for ${buyer}` : ""}`,
+    archivingTitle: "The copy is being stored",
+    archivingWhy:
+      "The buyer can open it once the copy is stored. Pakshi tries again by itself, so there is nothing to do. If it keeps failing, Home says so.",
+    pendingTitle: "It isn't registered with the tax office yet",
+    pendingWhy: (office: string) =>
+      `The connection “${office}” sends it by itself, so there is nothing to do. The buyer can open it once it is registered.`,
+    unknownTitle: "Nobody knows yet whether the tax office registered it",
+    unknownWhy: (office: string, moment: string) =>
+      `“${office}” got it ${moment}, and no answer has arrived. The connection asks again with the same reference. Don't register it by hand and don't issue another one, or it can count twice.`,
+    rejectedTitle: "The tax office refused it",
+    rejectedCorrect:
+      "The buyer can't open it, and its number stays used. If the buyer or their address is wrong, correct it. Otherwise ask your accountant.",
+    rejectedAsk:
+      "The buyer can't open it, and its number stays used. Give your accountant the number and this reason.",
+    rejectedReplaced: "Another invoice has taken its place, so there is nothing left to do.",
+
+    asIssued: "As it was issued",
+    billedTo: "Billed to",
+    issued: "Issued",
     supplied: "Date of supply",
     place: "Place of supply",
-    registered: "Registered as",
-    lines: "What was sold",
-    linesBack: "What is taken back",
-    corrects: "Corrects",
-    related: "Belongs to it",
+    item: "Item",
+    quantity: "Quantity",
+    price: "Price",
+    tax: "Tax",
+    taxOn: (tax: string, amount: string) => `${tax} on ${amount}`,
+    discount: (amount: string) => `Discount ${amount}`,
+    noTax: {
+      export: "No tax, export",
+      not_registered: "No tax, not registered there",
+      reverse_charge: "The buyer pays the tax",
+      voucher: "No tax, voucher",
+      exempt: "Exempt",
+    },
+    why: "Reason",
+
+    credits: "Credits and corrections",
+    credited: (credited: string, left: string) =>
+      `${credited} is credited, and ${left} of this invoice still counts.`,
+    creditedAll: "All of this invoice is credited.",
+    noCredits:
+      "Nothing is credited. An invoice never changes, so a refund or a correction gets a document of its own.",
+
+    sale: "Sale",
+    order: "Order",
+    seeOrder: "See the order",
+    orderNumber: (number: string) => `Order ${number}`,
     payment: "Payment",
     seePayment: "See the payment",
-    neverChanges: "An invoice never changes",
-    neverChangesWhy:
-      "If the buyer or the tax is wrong, correct it. That writes a credit note and a new invoice.",
+    noPayment: "Not paid online",
+
+    issuerTerms: "Issuer at the time of the sale",
+    issuerWhy: "Later changes to the business don't change this document.",
+    company: "Company",
+    registeredIn: "Collects tax in",
+    notRegistered: "Not registered for tax there",
+    ratesOf: "Tax rates of",
+    openIssuer: "See the business today",
+
+    stored: "Stored copy",
+    copy: "Copy",
+    isStored: "Stored",
+    isStoring: "Not stored yet",
+    keptUntil: "Kept until",
+    buyerOpens: "Buyer can open it",
+    yes: "Yes",
+    notYet: "Not yet",
+    no: "No",
+
+    office: "Tax office",
+    sentTo: "Sent through",
+    answer: "Answer",
+    answers: {
+      pending: "Not sent yet",
+      unknown: "None yet",
+      accepted: "Registered",
+      rejected: "Refused",
+    },
+    when: {
+      pending: "Waits since",
+      unknown: "Sent",
+      accepted: "Registered on",
+      rejected: "Refused on",
+    },
+    registered: "Registered as",
+    reference: "Reference",
     replaced: "Replaced",
-    replacedBy: "Replaced by",
     correct: "Correct it",
     correctTitle: (number: string) => `What is right on ${number}?`,
     correctWhy:
@@ -93,29 +180,116 @@ export const words = inLanguages({
     downloadZip: "Télécharger en ZIP",
     downloadPdf: "Télécharger le PDF",
     seePage: "Ouvrir la page",
-    seePaper: "La voir comme l'acheteur",
+    seePaper: "Voir la copie de l'acheteur",
     paper: "Le document comme l'acheteur le voit",
     previous: "Le précédent",
     next: "Le suivant",
 
-    issuedOn: (day, buyer) => (buyer ? `${day}, pour ${buyer}` : day),
-    registering: "Attend l'administration fiscale",
-    registeringWhy: "L'acheteur pourra l'ouvrir quand l'administration fiscale l'aura enregistré.",
-    details: "Détails",
+    standing: {
+      archiving: "Copie en cours d'archivage",
+      pending: "Attend l'administration fiscale",
+      unknown: "Pas de réponse de l'administration fiscale",
+      rejected: "Refusé par l'administration fiscale",
+      ready: "Prêt",
+    },
+    relation: (kind, corrects) => {
+      if (kind === "credit_note") return corrects ? `Avoir pour ${corrects}` : "Avoir";
+      return corrects ? `Remplace ${corrects}` : "Facture";
+    },
+    status: "Statut",
+    held: "En attente",
+    noneHeld: "Rien n'est en attente",
+    noneHeldWhy: "Chaque acheteur peut ouvrir sa facture.",
+
+    issuedOn: (kind, day, buyer) =>
+      `${kind === "invoice" ? "Facture" : "Avoir"} du ${day}${buyer ? `, pour ${buyer}` : ""}`,
+    archivingTitle: "La copie est en cours d'archivage",
+    archivingWhy:
+      "L'acheteur pourra l'ouvrir quand la copie sera archivée. Pakshi réessaie de lui-même, donc il n'y a rien à faire. Si cela échoue encore, l'accueil le dit.",
+    pendingTitle: "L'administration fiscale ne l'a pas encore enregistré",
+    pendingWhy: (office) =>
+      `La connexion « ${office} » l'envoie d'elle-même, donc il n'y a rien à faire. L'acheteur pourra l'ouvrir une fois l'enregistrement fait.`,
+    unknownTitle: "Personne ne sait encore si l'administration fiscale l'a enregistré",
+    unknownWhy: (office, moment) =>
+      `« ${office} » l'a reçu ${moment}, et aucune réponse n'est arrivée. La connexion redemande avec la même référence. Ne l'enregistrez pas à la main et n'en émettez pas un autre, sinon il peut compter deux fois.`,
+    rejectedTitle: "L'administration fiscale l'a refusé",
+    rejectedCorrect:
+      "L'acheteur ne peut pas l'ouvrir, et son numéro reste utilisé. Si l'acheteur ou son adresse n'est pas juste, corrigez la facture. Sinon, demandez à votre comptable.",
+    rejectedAsk:
+      "L'acheteur ne peut pas l'ouvrir, et son numéro reste utilisé. Donnez le numéro et cette raison à votre comptable.",
+    rejectedReplaced: "Une autre facture l'a remplacée, donc il ne reste rien à faire.",
+
+    asIssued: "Tel qu'il a été émis",
+    billedTo: "Facturé à",
+    issued: "Émis le",
     supplied: "Date de livraison",
     place: "Lieu de livraison",
-    registered: "Enregistré sous le numéro",
-    lines: "Ce qui a été vendu",
-    linesBack: "Ce qui est repris",
-    corrects: "Rectifie",
-    related: "En rapport",
+    item: "Article",
+    quantity: "Quantité",
+    price: "Prix",
+    tax: "Taxe",
+    taxOn: (tax, amount) => `${tax} sur ${amount}`,
+    discount: (amount) => `Remise ${amount}`,
+    noTax: {
+      export: "Sans taxe, exportation",
+      not_registered: "Sans taxe, pas d'enregistrement là-bas",
+      reverse_charge: "L'acheteur paie la taxe",
+      voucher: "Sans taxe, bon d'achat",
+      exempt: "Exonéré",
+    },
+    why: "Raison",
+
+    credits: "Avoirs et corrections",
+    credited: (credited, left) =>
+      `${credited} font l'objet d'un avoir, et ${left} de cette facture comptent encore.`,
+    creditedAll: "Toute cette facture fait l'objet d'un avoir.",
+    noCredits:
+      "Aucun avoir. Une facture ne change jamais, donc un remboursement ou une correction reçoit son propre document.",
+
+    sale: "Vente",
+    order: "Commande",
+    seeOrder: "Voir la commande",
+    orderNumber: (number) => `Commande ${number}`,
     payment: "Paiement",
     seePayment: "Voir le paiement",
-    neverChanges: "Une facture ne change jamais",
-    neverChangesWhy:
-      "Si l'acheteur ou la taxe n'est pas juste, corrigez-la. Cela crée un avoir et une nouvelle facture.",
+    noPayment: "Pas payée en ligne",
+
+    issuerTerms: "Émetteur au moment de la vente",
+    issuerWhy: "Les changements faits depuis à l'entreprise ne modifient pas ce document.",
+    company: "Entreprise",
+    registeredIn: "Collecte la taxe en",
+    notRegistered: "Pas enregistrée pour la taxe là-bas",
+    ratesOf: "Taux de taxe du",
+    openIssuer: "Voir l'entreprise aujourd'hui",
+
+    stored: "Copie archivée",
+    copy: "Copie",
+    isStored: "Archivée",
+    isStoring: "Pas encore archivée",
+    keptUntil: "Conservée jusqu'au",
+    buyerOpens: "L'acheteur peut l'ouvrir",
+    yes: "Oui",
+    notYet: "Pas encore",
+    no: "Non",
+
+    office: "Administration fiscale",
+    sentTo: "Envoyé par",
+    answer: "Réponse",
+    answers: {
+      pending: "Pas encore envoyé",
+      unknown: "Aucune pour le moment",
+      accepted: "Enregistré",
+      rejected: "Refusé",
+    },
+    when: {
+      pending: "Attend depuis",
+      unknown: "Envoyé",
+      accepted: "Enregistré le",
+      rejected: "Refusé le",
+    },
+    registered: "Enregistré sous le numéro",
+    reference: "Référence",
     replaced: "Remplacée",
-    replacedBy: "Remplacée par",
     correct: "La corriger",
     correctTitle: (number: string) => `Qu'est-ce qui est juste sur ${number} ?`,
     correctWhy:
