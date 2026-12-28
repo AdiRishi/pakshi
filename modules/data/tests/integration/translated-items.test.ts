@@ -2,11 +2,7 @@ import type { Fields } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
-import { openDraft, publish, saveDraft } from "../../src/index.ts";
-import { findUnfinished } from "../../src/previews/previews.ts";
-import { listEntries } from "../../src/studio/entries/list.ts";
-import { openEntry } from "../../src/studio/entries/open.ts";
-import { collection, openSite, siteOf } from "../site.ts";
+import { collection, openSite, signedInAs, siteOf } from "../site.ts";
 
 const translated = true;
 const words = { kind: "text", translated } as const;
@@ -35,37 +31,37 @@ async function openPage(
   return {
     ...site,
     save: async (language: string, values: Row) => {
-      const draft = { ...page, language, values, seo: {}, revision };
-      ({ revision } = await site.during(saveDraft(draft)));
+      const draft = { ...page, language, values, seo: null, revision };
+      ({ revision } = await site.staff("content.save_draft", draft));
     },
     publish: async (...languages: readonly string[]) => {
-      await site.during(publish({ ...page, languages, revision: revision ?? "" }));
-      const { state } = await site.during(openEntry(page));
-      revision = state?.revision ?? null;
+      ({ revision } = await site.staff("content.publish", {
+        ...page,
+        languages,
+        revision: revision ?? "",
+      }));
     },
     draft: async (language: string) => {
-      const { languages } = await site.during(openEntry(page));
+      const { languages } = await site.staff("content.open", page);
       return languages.find((one) => one.language === language)?.values["sections"];
     },
     online: async (language: string) =>
-      (await site.get("pages", "one", { language }))?.["sections"],
+      (await site.get("pages", "one", { language }, signedInAs(null)))?.["sections"],
     leftOut: (...languages: readonly string[]) =>
       site.staff("content.left_out", { ...page, languages, revision: revision ?? "" }),
-    unfinished: (language: string) => site.during(findUnfinished({ ...page, language })),
-    state: async () => (await site.during(openEntry(page))).state,
+    unfinished: (language: string) => site.staff("content.unfinished", { ...page, language }),
+    state: async () => (await site.staff("content.open", page)).state,
     missingIn: async (language: string) => {
-      const { items } = await site.during(
-        listEntries({
-          collection: "pages",
-          language,
-          show: { missingIn: language },
-          search: null,
-          where: {},
-          orderBy: [],
-          limit: 10,
-          cursor: null,
-        }),
-      );
+      const { items } = await site.staff("content.list", {
+        collection: "pages",
+        language,
+        show: { missingIn: language },
+        search: null,
+        where: {},
+        orderBy: [],
+        limit: 10,
+        cursor: null,
+      });
       return items.map(({ id }) => id);
     },
   };
@@ -110,7 +106,7 @@ it("keeps each course's translation when a stale save would undo the new order",
   );
   const page = { collection: "pages", id: "classes" };
   const save = (language: string, revision: string | null, values: Row) =>
-    site.during(saveDraft({ ...page, language, revision, values }));
+    site.staff("content.save_draft", { ...page, language, revision, values, seo: null });
   const glaze = { id: "glaze", room: "Studio A" };
   const wheel = { id: "wheel", room: "Studio B" };
   const english = await save("en", null, {
@@ -136,13 +132,13 @@ it("keeps each course's translation when a stale save would undo the new order",
     }),
   ).rejects.toMatchObject({ code: "condition" });
 
-  const reopened = await site.during(openDraft(page, "fr"));
-  expect(reopened.revision).toBe(moved.revision);
-  expect(reopened.values["sections"]).toEqual([
+  const reopened = await site.staff("content.open", page);
+  expect(reopened.state?.revision).toBe(moved.revision);
+  expect(reopened.languages.find((one) => one.language === "fr")?.values.sections).toEqual([
     { ...wheel, button: "Réserver un tour" },
     { ...glaze, button: "Réserver un atelier" },
   ]);
-  expect((await site.during(openDraft(page, "en"))).values["sections"]).toEqual([
+  expect(reopened.languages.find((one) => one.language === "en")?.values.sections).toEqual([
     { ...wheel, button: "Book a wheel" },
     { ...glaze, button: "Book now" },
   ]);
@@ -208,7 +204,7 @@ it("leaves a new section out of a page whose words nobody has published, and say
     ],
   });
   expect(await page.leftOut("fr")).toEqual([
-    "“Notre salle” isn't on the page in English yet. Its words there are missing: Heading.",
+    expect.stringMatching(/Notre salle.*English.*Heading/u),
   ]);
   await page.publish("fr");
   expect(await page.online("fr")).toHaveLength(3);
@@ -232,9 +228,7 @@ it("leaves a new section out of a page whose words nobody has published, and say
   });
   await page.publish("fr");
   expect(await page.online("en")).toEqual(inEnglish);
-  expect(await page.leftOut("fr")).toEqual([
-    "“Notre salle” isn't on the page in English yet. Publish that language too, and it is.",
-  ]);
+  expect(await page.leftOut("fr")).toEqual([expect.stringMatching(/Notre salle.*English/u)]);
   await expect(page.publish("en")).rejects.toMatchObject({
     problems: [{ path: "sections.3.heading", language: "en" }],
   });
@@ -264,6 +258,7 @@ it("refuses to leave a page without the sections that it needs", async () => {
     problems: [{ path: "sections.1.heading", language: "en" }],
   });
   expect(await page.online("en")).toEqual([{ ...opening, heading: "Welcome" }]);
+  expect(await page.online("fr")).toEqual([{ ...opening, heading: "Bienvenue" }]);
 });
 
 it("says what goes from the page in another language, and refuses to empty a list there", async () => {
@@ -281,7 +276,7 @@ it("says what goes from the page in another language, and refuses to empty a lis
   await page.publish("en", "fr");
 
   await page.save("fr", { sections: inFrench.slice(1) });
-  expect(await page.leftOut("fr")).toEqual(["“Welcome” also goes from the page in English."]);
+  expect(await page.leftOut("fr")).toEqual([expect.stringMatching(/Welcome.*English/u)]);
   await page.publish("fr");
   expect(await page.online("en")).toMatchObject(inEnglish.slice(1));
 
@@ -340,16 +335,14 @@ it("has no group in a single whose words nobody has written in that language", a
   );
   const home = { collection: "home", id: "home" };
   const said = { heading: "Welcome", since: 1904 };
-  const { revision } = await site.during(
-    saveDraft({
-      ...home,
-      language: "en",
-      values: { banner: said, footer: said },
-      seo: {},
-      revision: null,
-    }),
-  );
-  await site.during(publish({ ...home, languages: ["en"], revision }));
+  const { revision } = await site.staff("content.save_draft", {
+    ...home,
+    language: "en",
+    values: { banner: said, footer: said },
+    seo: null,
+    revision: null,
+  });
+  await site.staff("content.publish", { ...home, languages: ["en"], revision });
   expect(await site.get("home", "home", { language: "en" })).toMatchObject({ banner: said });
   expect(await site.get("home", "home", { language: "fr" })).toMatchObject({
     banner: null,
@@ -382,9 +375,7 @@ it("shares a list inside a section, and leaves out only the question that isn't 
   expect(await page.online("en")).toEqual([
     { ...section, questions: [{ ...when, ask: "When?", answer: "In May" }] },
   ]);
-  expect(await page.leftOut("fr")).toEqual([
-    "“Où ?” isn't on the page in English yet. Its words there are missing: Ask.",
-  ]);
+  expect(await page.leftOut("fr")).toEqual([expect.stringMatching(/Où.*English.*Ask/u)]);
 });
 
 it("loses no words when a release translates a text in a list, or stops doing it", async () => {

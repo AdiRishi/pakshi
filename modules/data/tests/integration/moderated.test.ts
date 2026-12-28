@@ -2,11 +2,9 @@ import type { FieldDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
-import { approveRecord, sendRecordBack } from "../../src/studio/records/moderate.ts";
-import { openRecord } from "../../src/studio/records/open.ts";
 import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
 
-const [asha, tom, nobody] = [signedInAs("asha"), signedInAs("tom"), signedInAs(null)];
+const nobody = signedInAs(null);
 
 const shopWith = (moderated: boolean) =>
   siteOf({
@@ -39,8 +37,16 @@ async function openShop() {
   const words = async (options = {}, asker = nobody) =>
     (await site.list("reviews", options, asker)).items.map((one) => one["words"]);
   const approve = (id: string, version?: string | null) =>
-    site.during(approveRecord({ collection: "reviews", id, ...(version && { version }) }));
-  return { ...site, words, approve };
+    site.staff("records.approve", { collection: "reviews", id, ...(version && { version }) });
+  const ashaId = await site.account("asha");
+  return {
+    ...site,
+    words,
+    approve,
+    ashaId,
+    asha: signedInAs(ashaId),
+    tom: signedInAs(await site.account("tom")),
+  };
 }
 const change = (id: string, set: Record<string, Json>) => ({
   change: "update" as const,
@@ -52,14 +58,19 @@ const change = (id: string, set: Record<string, Json>) => ({
 
 it("shows everybody what staff approved, while a later version waits", async () => {
   const site = await openShop();
+  const { asha, tom } = site;
   const waitsNow = async () => {
-    const { record } = await site.during(openRecord({ collection: "reviews", id }));
-    return record.moderation?.version ?? "";
+    const { record } = await site.staff("records.open", { collection: "reviews", id });
+    if (!record.moderation?.version) throw new Error("No review is waiting.");
+    return record.moderation.version;
   };
   const { id } = await site.create("reviews", { words: "Lovely" }, asha);
   expect(await site.words()).toEqual([]);
   expect(await site.words({ latest: true }, asha)).toEqual(["Lovely"]);
   expect(await site.words({ latest: true }, tom)).toEqual([]);
+  expect(await site.count("reviews", { latest: true }, asha)).toBe(1);
+  expect(await site.count("reviews", { latest: true }, tom)).toBe(0);
+  expect(await site.count("reviews", {}, nobody)).toBe(0);
 
   // Another field that changes at once doesn't stand in the way.
   const first = await waitsNow();
@@ -71,7 +82,7 @@ it("shows everybody what staff approved, while a later version waits", async () 
   expect((await site.list("reviews", {}, nobody)).items).toMatchObject([
     { words: "Lovely", size: "M" },
   ]);
-  expect(await site.during(openRecord({ collection: "reviews", id }))).toMatchObject({
+  expect(await site.staff("records.open", { collection: "reviews", id })).toMatchObject({
     record: { values: { words: "Dreadful" }, moderation: { state: "waiting" } },
     approved: { words: "Lovely" },
   });
@@ -79,7 +90,7 @@ it("shows everybody what staff approved, while a later version waits", async () 
   const second = await waitsNow();
   await expect(site.approve(id, first)).rejects.toMatchObject({ code: "condition" });
 
-  await site.during(sendRecordBack({ collection: "reviews", id, note: " Be kind. " }));
+  await site.staff("records.send_back", { collection: "reviews", id, note: " Be kind. " });
   await site.write([change(id, { size: "L" })]);
   const back = { latest: true, where: { moderation: "sent_back" } };
   expect((await site.list("reviews", back, asha)).items).toMatchObject([
@@ -96,8 +107,9 @@ it("shows everybody what staff approved, while a later version waits", async () 
   });
 });
 
-it("doesn't tell a visitor whose an approved record is", async () => {
+it("shows the reviewer's name to other readers but keeps their email and account ID private", async () => {
   const site = await openShop();
+  const { asha, tom, ashaId } = site;
   const product = await site.create("articles", { name: "Shawl" });
   const review = await site.create(
     "reviews",
@@ -109,28 +121,30 @@ it("doesn't tell a visitor whose an approved record is", async () => {
   const include = ["account"];
   const seen = await site.get("reviews", review.id, { include, withPrivate: true }, tom);
   expect(seen).toMatchObject({ opened: false, accountId: null, paymentId: null });
-  expect(seen?.["account"]).toEqual({ name: "Name of asha" });
+  expect(seen?.["account"]).toEqual({ name: "asha" });
   expect(seen).not.toHaveProperty("email");
   expect(await site.get("reviews", review.id, { withPrivate: true }, asha)).toMatchObject({
     opened: true,
-    accountId: "asha",
+    accountId: ashaId,
     email: "asha@home.example",
   });
-  expect(await site.get("reviews", review.id)).toMatchObject({ accountId: "asha" });
+  expect(await site.get("reviews", review.id)).toMatchObject({ accountId: ashaId });
 
   const owners = { withPrivate: true, latest: true };
   expect(await site.get("reviews", review.id, owners, asha)).toHaveProperty("link.$link");
   expect(await site.get("reviews", review.id, { withPrivate: true })).toMatchObject({ link: null });
 
-  for (const options of [{ where: { accountId: "asha" } }, { where: { paymentId: null } }])
+  for (const options of [{ where: { accountId: ashaId } }, { where: { paymentId: null } }])
     await expect(site.list("reviews", options, tom)).rejects.toMatchObject({ code: "invalid" });
   const mine = { productId: product.id };
   await expect(site.get("reviews", mine, {}, asha)).rejects.toMatchObject({ code: "invalid" });
   expect(await site.get("reviews", mine, { latest: true }, asha)).toMatchObject({ words: "Warm" });
 });
 
-it("lets wait what the site before saves right after a release that asks for approval", async () => {
+it("holds an older release's new review for approval when moderation goes live", async () => {
   const site = await openSite(shopWith(false));
+  const asha = signedInAs(await site.account("asha"));
+  const tom = signedInAs(await site.account("tom"));
   await site.create("reviews", { words: "Before" }, asha);
   await site.release(shopWith(true));
   await site.create("reviews", { words: "Late" }, { ...tom, release: 1 });
@@ -143,6 +157,7 @@ it("lets wait what the site before saves right after a release that asks for app
 
 it("doesn't bring back an approved record that points at something deleted meanwhile", async () => {
   const site = await openShop();
+  const { asha } = site;
   const article = await site.create("articles", { name: "Shawl" });
   const { id } = await site.create("reviews", { words: "Warm", productId: article.id }, asha);
   await site.approve(id);
@@ -168,8 +183,9 @@ it("doesn't approve what a release didn't show, and gives it a new version once 
     });
   const site = await openSite(notes(true));
   const versionOf = async (id: string) => {
-    const { record } = await site.during(openRecord({ collection: "notes", id }));
-    return record.moderation?.version ?? "";
+    const { record } = await site.staff("records.open", { collection: "notes", id });
+    if (!record.moderation?.version) throw new Error("No review is waiting.");
+    return record.moderation.version;
   };
   const pages = [{ name: "Nobody has seen this" }];
   const [first, second] = [
@@ -178,7 +194,7 @@ it("doesn't approve what a release didn't show, and gives it a new version once 
   ];
   await site.release(notes(false));
   const seen = await versionOf(second.id);
-  await site.during(approveRecord({ collection: "notes", id: first.id }));
+  await site.staff("records.approve", { collection: "notes", id: first.id });
 
   await site.release(notes(true));
   expect((await site.list("notes", {}, nobody)).items).toMatchObject([{ words: "One", album: [] }]);
@@ -186,7 +202,7 @@ it("doesn't approve what a release didn't show, and gives it a new version once 
     moderation: { state: "waiting", isOnline: true },
   });
   await expect(
-    site.during(approveRecord({ collection: "notes", id: second.id, version: seen })),
+    site.staff("records.approve", { collection: "notes", id: second.id, version: seen }),
   ).rejects.toMatchObject({ code: "condition" });
 });
 
@@ -204,15 +220,20 @@ it("keeps the place of a record in a list when a counter changes", async () => {
     await site.write([
       { change: "create", collection: "reviews", id, values: { words: id, stars: 5 } },
     ]);
-    await site.during(approveRecord({ collection: "reviews", id }));
+    await site.staff("records.approve", { collection: "reviews", id });
   }
   const best = async () =>
     (await site.list("reviews", { orderBy: [["stars", "desc"]] }, signedInAs(null))).items.map(
       ({ id }) => id,
     );
-  const before = await best();
+  expect(await best()).toEqual(["three", "two", "one"]);
+  const orderBy = [["stars", "desc"]] as const;
+  const first = await site.list("reviews", { orderBy, limit: 2 }, nobody);
+  expect(first.items.map(({ id }) => id)).toEqual(["three", "two"]);
   await site.write([
     { change: "update", collection: "reviews", id: "one", values: { likes: 1 }, if: null },
   ]);
-  expect(await best()).toEqual(before);
+  const next = await site.list("reviews", { orderBy, limit: 2, cursor: first.nextCursor }, nobody);
+  expect(next.items).toMatchObject([{ id: "one", likes: 1 }]);
+  expect(await best()).toEqual(["three", "two", "one"]);
 });

@@ -1,14 +1,21 @@
+import { accounts } from "@repo/accounts/contract";
 import type { Fields } from "@repo/definition";
-import * as Effect from "effect/Effect";
-import { afterEach, expect, it, vi } from "vitest";
+import { ask, tell } from "@repo/module/runtime";
+import * as Schema from "effect/Schema";
+import { expect, it } from "vitest";
 
-import type { Change, Row } from "../../src/contract/index.ts";
-import { submit } from "../../src/forms/submit.ts";
-import { findCollection } from "../../src/schema/collections.ts";
-import { recordsOpened } from "../../src/writing/for-accounts.ts";
-import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
-
-afterEach(() => vi.useRealTimers());
+import { type Change, records, type Row } from "../../src/contract/index.ts";
+import {
+  collection,
+  creating,
+  imageOf,
+  linkOf,
+  photo,
+  openSite,
+  signedInAs,
+  siteOf,
+  text,
+} from "../site.ts";
 
 const supplies = collection(
   "records",
@@ -75,12 +82,9 @@ it("refuses more choices than max allows, and none where one is needed", async (
     site.create("baskets", { supplyIds: [soap, tea], days: ["Mon", "Tue", "Wed"] }),
   ).rejects.toMatchObject({ code: "invalid", fields: ["supplyIds", "days"] });
   await expect(site.create("baskets", { supplyIds: [], days: [] })).rejects.toMatchObject({
-    message:
-      "baskets.supplyIds needs at least 1, and has none.\nbaskets.days needs at least 1, and has none.",
-    problems: [
-      { field: "supplyIds" },
-      { label: "Days", message: "Add at least 1. There are none yet." },
-    ],
+    code: "invalid",
+    fields: ["supplyIds", "days"],
+    problems: [{ field: "supplyIds" }, { field: "days", label: "Days" }],
   });
 });
 
@@ -156,6 +160,8 @@ it("saves one record when many people upsert the same key at once", async () => 
     { owned: true, unique: [["accountId", "day"]] },
   );
   const site = await openSite(siteOf({ votes }));
+  const asha = await site.account("asha");
+  const tom = await site.account("tom");
   const vote = (account: string, choice: string) =>
     site.write(
       [
@@ -170,13 +176,13 @@ it("saves one record when many people upsert the same key at once", async () => 
       signedInAs(account),
     );
   await Promise.all(
-    Array.from({ length: 30 }, (_, index) => vote(index % 2 ? "asha" : "tom", `${index}`)),
+    Array.from({ length: 30 }, (_, index) => vote(index % 2 ? asha : tom, `${index}`)),
   );
   const { items } = await site.list("votes");
   expect(items).toHaveLength(2);
-  expect(new Set(items.map(({ accountId }) => accountId))).toEqual(new Set(["asha", "tom"]));
-  await vote("asha", "last");
-  expect(await site.get("votes", { day: "2027-01-01" }, {}, signedInAs("asha"))).toMatchObject({
+  expect(new Set(items.map(({ accountId }) => accountId))).toEqual(new Set([asha, tom]));
+  await vote(asha, "last");
+  expect(await site.get("votes", { day: "2027-01-01" }, {}, signedInAs(asha))).toMatchObject({
     choice: "last",
   });
 });
@@ -184,16 +190,18 @@ it("saves one record when many people upsert the same key at once", async () => 
 it("finds the one record that each account has, without a key", async () => {
   const profiles = collection("records", { name: text }, { owned: true, unique: [["accountId"]] });
   const site = await openSite(siteOf({ profiles }));
-  for (const who of ["asha", "tom"]) await site.create("profiles", { name: who }, signedInAs(who));
-  expect(await site.get("profiles", {}, {}, signedInAs("tom"))).toMatchObject({ name: "tom" });
+  const tom = signedInAs(await site.account("tom"));
+  await site.create("profiles", { name: "tom" }, tom);
+  await site.create("profiles", { name: "asha" }, signedInAs(await site.account("asha")));
+  expect(await site.get("profiles", {}, {}, tom)).toMatchObject({ name: "tom" });
   await expect(site.get("profiles", {})).rejects.toMatchObject({ code: "invalid" });
 });
 
 it("never lets a visitor reach the records of somebody else", async () => {
   const letters = collection("records", { email: text }, { owned: true, unique: [["email"]] });
   const site = await openSite(siteOf({ letters }));
-  const asha = signedInAs("asha");
-  const tom = signedInAs("tom");
+  const asha = signedInAs(await site.account("asha"));
+  const tom = signedInAs(await site.account("tom"));
   const { id } = await site.create("letters", { email: "a@example.com" }, asha);
   const change = { collection: "letters", id, if: null } as const;
   await expect(
@@ -231,26 +239,44 @@ it("lets a visitor reach nothing of somebody else, also behind a reference", asy
       ),
     }),
   );
-  const tom = signedInAs("tom");
+  const ashaId = await site.account("asha");
+  const tomId = await site.account("tom");
+  const tom = signedInAs(tomId);
   const partner = await site.create("partners", { name: "St Mary's" });
-  const rex = await site.create("pets", { name: "Rex" }, signedInAs("asha"));
+  const rex = {
+    id: "rex",
+    languages: [
+      {
+        language: "en",
+        values: { name: "Rex" },
+        seo: { title: null, description: null },
+        oldPaths: [],
+      },
+    ],
+  };
+  const assign = async (account: string) => {
+    expect(
+      await site.importing("import.save", {
+        collection: "pets",
+        run: crypto.randomUUID(),
+        entries: [{ source: account, entry: { ...rex, account } }],
+      }),
+    ).toEqual([null]);
+  };
+  await assign("asha@home.example");
   // The business may point at anybody's.
   const { id } = await site.create("walks", {
-    accountId: "tom",
+    accountId: tomId,
     petId: rex.id,
     partnerId: partner.id,
-    walkerId: "asha",
+    walkerId: ashaId,
   });
 
   const asked = { include: ["pet", "walker", "account"] };
-  expect(await site.get("walks", id, asked, tom)).toMatchObject({
-    pet: null,
-    walker: { id: "asha", name: "Name of asha" },
-    account: { id: "tom", name: "Name of tom" },
-  });
   const mine = await site.get("walks", id, asked, tom);
-  expect(Object.keys(mine?.walker ?? {})).toEqual(["id", "name"]);
-  expect(Object.keys(mine?.account ?? {})).toEqual(["id", "name"]);
+  expect(mine?.pet).toBeNull();
+  expect(mine?.walker).toEqual({ id: ashaId, name: "asha" });
+  expect(mine?.account).toEqual({ id: tomId, name: "tom" });
   expect(await site.get("walks", id, { include: ["pet", "partner", "walker"] })).toMatchObject({
     pet: { name: "Rex" },
     partner: { name: "St Mary's" },
@@ -266,35 +292,38 @@ it("lets a visitor reach nothing of somebody else, also behind a reference", asy
   expect(await site.count("pets", {}, signedInAs(null))).toBe(0);
   const whyNot = async (one: string) => {
     const change = { change: "update", collection: "pets", id: one, values: {}, if: null } as const;
-    const saved = site.write([change], tom).then(() => "It was saved.");
-    return (await saved.catch(({ message }: Error) => message)).replace(one, "");
+    const saved = site.write([change], tom);
+    await expect(saved).rejects.toMatchObject({ code: "not_found" });
+    return saved.catch(({ message }: Error) => message.replace(one, ""));
   };
   expect(await whyNot(rex.id)).toBe(await whyNot("nothing"));
   await expect(site.create("pets", { name: "Rex" }, signedInAs(null))).rejects.toMatchObject({
     code: "signed_out",
   });
 
-  const refused = { code: "invalid", message: expect.stringContaining("partners has no owner") };
+  const refused = { code: "invalid", collection: "partners" };
   for (const attempt of [
-    site.get("walks", id, { include: ["partner"] }, tom),
-    site.list("walks", { where: { partner: { name: "St Mary's" } } }, tom),
-    site.list("walks", { where: { or: [{ partner: { name: "St Mary's" } }] } }, tom),
-    site.get("partners", partner.id, {}, tom),
-    site.list("partners", {}, tom),
-    site.create("partners", { name: "x" }, tom),
-    site.count("partners", {}, tom),
+    () => site.get("walks", id, { include: ["partner"] }, tom),
+    () => site.list("walks", { where: { partner: { name: "St Mary's" } } }, tom),
+    () => site.list("walks", { where: { or: [{ partner: { name: "St Mary's" } }] } }, tom),
+    () => site.get("partners", partner.id, {}, tom),
+    () => site.list("partners", {}, tom),
+    () => site.create("partners", { name: "x" }, tom),
+    () => site.count("partners", {}, tom),
   ])
-    await expect(attempt).rejects.toMatchObject(refused);
+    await expect(attempt()).rejects.toMatchObject(refused);
 
-  await site.rows("UPDATE records_pets SET account_id = 'tom'");
-  expect(await site.get("pets", rex.id, {}, signedInAs("asha"))).toBeNull();
+  await assign("tom@home.example");
+  expect(await site.get("pets", rex.id, {}, signedInAs(ashaId))).toBeNull();
   expect(await site.get("walks", id, asked, tom)).toMatchObject({ pet: { name: "Rex" } });
 
-  // Whoever holds the link was sent it.
-  const [{ link: token } = {}] = await site.rows(
-    'SELECT "link:privateLink" AS link FROM records_partners',
-  );
-  expect(await site.get("partners", { link: String(token) }, {}, signedInAs(null))).toMatchObject({
+  expect(await site.count("walks", byPet, tom)).toBe(1);
+  expect((await site.list("walks", byPet, tom)).items).toMatchObject([{ id }]);
+  const shared = await site.get("partners", partner.id, { withPrivate: true });
+  const {
+    $link: { token },
+  } = linkOf(shared?.link);
+  expect(await site.get("partners", { link: token }, {}, signedInAs(null))).toMatchObject({
     name: "St Mary's",
   });
 });
@@ -326,10 +355,13 @@ it("lets the people whom a record names in readers read it, and only its owner w
       ),
     }),
   );
-  const [asha, tom, eve] = [signedInAs("asha"), signedInAs("tom"), signedInAs("eve")];
+  const ashaId = await site.account("asha");
+  const tomId = await site.account("tom");
+  const eveId = await site.account("eve");
+  const [asha, tom, eve] = [signedInAs(ashaId), signedInAs(tomId), signedInAs(eveId)];
   const day = "2027-01-01";
-  const meal = await site.create("meals", { day, cookId: "tom", note: "No nuts" }, asha);
-  await site.create("meals", { day, cookId: "asha" }, tom);
+  const meal = await site.create("meals", { day, cookId: tomId, note: "No nuts" }, asha);
+  await site.create("meals", { day, cookId: ashaId }, tom);
 
   const opened = { withPrivate: true } as const;
   expect(await site.get("meals", meal.id, opened, tom)).toMatchObject({
@@ -345,7 +377,7 @@ it("lets the people whom a record names in readers read it, and only its owner w
   expect(await site.count("meals", {}, eve)).toBe(0);
   expect(await site.get("meals", meal.id, {}, eve)).toBeNull();
   // By a day, everybody means their own.
-  expect(await site.get("meals", { day }, {}, tom)).toMatchObject({ accountId: "tom" });
+  expect(await site.get("meals", { day }, {}, tom)).toMatchObject({ accountId: tomId });
   const change = { collection: "meals", id: meal.id, if: null } as const;
   for (const write of [
     { ...change, change: "update", values: { note: "x" } },
@@ -361,18 +393,18 @@ it("lets the people whom a record names in readers read it, and only its owner w
   });
 
   // Whoever gives Tom another address could read them as him, so they need to see them in Studio.
-  expect(await site.during(recordsOpened({ account: "tom" }))).toMatchObject([
-    { needs: "meals.read" },
-    { needs: "remarks.read" },
-  ]);
+  expect(
+    (await site.during(tell(accounts, "opens", { account: tomId, proven: null }))).flat(),
+  ).toMatchObject([{ needs: "meals.read" }, { needs: "remarks.read" }]);
 
-  await site.create("plates", { mealId: meal.id, cookId: "eve" });
+  await site.create("plates", { mealId: meal.id, cookId: eveId });
   const [plate] = (await site.list("plates", { include: ["meal"] }, eve)).items;
   expect(plate).toMatchObject({ mealId: meal.id, meal: null });
-  await site.create("shifts", { cookId: "tom" });
+  await site.create("shifts", { cookId: tomId });
   expect((await site.list("shifts", {}, tom)).items).toHaveLength(1);
-  await expect(site.create("shifts", { cookId: "tom" }, tom)).rejects.toMatchObject({
-    message: "shifts has no owner, so only the business writes its records.",
+  await expect(site.create("shifts", { cookId: tomId }, tom)).rejects.toMatchObject({
+    code: "invalid",
+    collection: "shifts",
   });
 });
 
@@ -431,7 +463,7 @@ it("follows whenDeleted, and stops at a record that something still needs", asyn
   });
 });
 
-it("tells the site about a form with everything that was sent", async () => {
+it("delivers the accepted form and its photo once and rejects answers to a removed question", async () => {
   const enquiries = collection(
     "form",
     {
@@ -445,54 +477,64 @@ it("tells the site about a form with everything that was sent", async () => {
     ...definition,
     handlers: { ...definition.handlers, events: [{ event: "form.submitted", name: "Follow up" }] },
   });
-  const saved = await site.create(
-    "enquiries",
-    { email: "a@example.com", photo: { $file: 0 }, answers: [{ question: "Why?", answer: "So" }] },
-    { files: [new File(["x"], "me.png", { type: "image/png" })] },
-  );
-  expect(saved).not.toHaveProperty("photo");
-  expect(site.queue).toMatchObject([
+  const form = { collection: "enquiries" };
+  const question = { id: "why", field: { kind: "text" as const, label: "Why?" } };
+  const { revision } = await site.staff("records.save_questions", {
+    ...form,
+    questions: [question],
+    revision: null,
+  });
+  const values = { email: "a@example.com", photo: photo("me.png"), "answers.why": "To learn" };
+  const invalid = await site.submit("enquiries", { ...values, email: "nobody" });
+  expect(invalid.status).toBe(422);
+  expect(await invalid.json()).toMatchObject({ errors: { email: expect.any(String) } });
+  await site.settle();
+  expect(site.events).toEqual([]);
+  expect((await site.submit("enquiries", values)).status).toBe(200);
+  await site.staff("records.save_questions", {
+    ...form,
+    questions: [{ id: "where", field: { kind: "text", label: "Where?" } }],
+    revision,
+  });
+  const outdated = await site.submit("enquiries", values);
+  expect(outdated.status).toBe(422);
+  expect(await outdated.json()).toMatchObject({ errors: { "answers.why": expect.any(String) } });
+  await site.settle();
+  const { items } = await site.list("enquiries");
+  const expected = { email: "a@example.com", answers: [{ question: "Why?", answer: "To learn" }] };
+  expect(items).toMatchObject([expected]);
+  expect(items[0]).not.toHaveProperty("photo");
+  expect(site.events).toMatchObject([
     {
-      payload: {
-        handler: "event:form.submitted:Follow up",
-        input: {
-          collection: "enquiries",
-          record: {
-            ...saved,
-            photo: { $image: { url: "/files/private/file-1", width: 40, height: 30 } },
-          },
-        },
+      name: "form.submitted",
+      event: {
+        collection: "enquiries",
+        record: { ...expected, id: items[0]?.id, photo: { $image: { width: 1, height: 2 } } },
       },
     },
   ]);
-  await expect(site.create("enquiries", { email: "nobody" })).rejects.toMatchObject({
-    code: "invalid",
-    message: "enquiries.email needs an email address.",
-  });
-  expect(site.queue).toHaveLength(1);
 });
 
 it("keeps what was deleted for 30 days, and then nothing of it", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const site = await openSite(
     siteOf({
       photos: collection("records", { name: text, photo: { kind: "image" } }),
       notes: collection("records", { name: text }),
     }),
   );
-  const { id } = await site.create(
+  const saved = await site.create(
     "photos",
     { name: "Reef", photo: { $file: 0 } },
-    { files: [new File(["x"], "a.png", { type: "image/png" })] },
+    { files: [photo("a.png")] },
   );
+  const { id } = saved;
+  const fileId = imageOf(saved.photo).$image.id;
   const cleanUp = () => site.runJob("data.tidy", {});
-  for (let left = 250; left > 0; left -= 50) {
-    const some = Array.from({ length: 50 }, () => creating("notes", { name: "x" }));
-    await site.write(some);
-    await site.write(
-      some.map(({ id }) => ({ change: "delete", collection: "notes", id, if: null })),
-    );
-  }
+  const notes = Array.from({ length: 100 }, () => creating("notes", { name: "Staff note" }));
+  await site.write(notes);
+  await site.write(
+    notes.map(({ id }) => ({ change: "delete", collection: "notes", id, if: null })),
+  );
   // Nobody finishes this payment, and nobody ever writes to the collection again.
   const held = { collection: "notes", id: "held", accountId: null, paymentId: "p" };
   const until = Date.parse("2027-01-01T01:00:00Z");
@@ -500,40 +542,91 @@ it("keeps what was deleted for 30 days, and then nothing of it", async () => {
   await site.update("photos", id, { name: "Lagoon" });
   await site.delete("photos", id);
   expect(await site.get("photos", id)).toBeNull();
-  // The next release has no notes any more, and those that were deleted go all the same.
   await site.release(siteOf({ photos: collection("records", { name: text }) }));
-  vi.setSystemTime(new Date("2027-01-30T00:00:00Z"));
+  site.clock.now = Date.parse("2027-01-30T00:00:00Z");
   await cleanUp();
-  expect(site.fileUses.get(`${id}/photo:image`)).toEqual(["file-1"]);
-  expect(await site.rows("SELECT id FROM records_photos")).toHaveLength(1);
-  vi.setSystemTime(new Date("2027-02-01T00:00:00Z"));
+  expect(await site.usersOf(fileId)).toMatchObject([{ owner: { collection: "photos" } }]);
+  const item = { collection: "photos", id };
+  expect(await site.staff("records.open", item)).toMatchObject({
+    record: { deletedAt: expect.any(Number) },
+  });
+  site.clock.now = Date.parse("2027-02-01T00:00:00Z");
   await cleanUp();
-  expect(site.fileUses.get(`${id}/photo:image`)).toBeUndefined();
-  expect(await site.rows("SELECT id FROM records_photos")).toEqual([]);
-  expect(await site.rows("SELECT id FROM records_notes")).toEqual([]);
+  expect(await site.usersOf(fileId)).toEqual([]);
+  await expect(site.staff("records.bring_back", item)).rejects.toMatchObject({ code: "not_found" });
+  await site.release(siteOf({ notes: collection("records", { name: text }) }));
+  const deleted = await site.staff("records.list", {
+    collection: "notes",
+    show: "deleted",
+    where: {},
+    orderBy: [],
+    search: null,
+    cursor: null,
+    limit: 10,
+  });
+  expect(deleted.items).toEqual([]);
+  await expect(
+    site.during(
+      ask(records, "keep", { records: [{ collection: "notes", id: "held" }], hold: null }),
+    ),
+  ).rejects.toMatchObject({ code: "not_found" });
 });
 
-it("keeps the file that an upsert saved, for a new record and for one that is there", async () => {
+it("restores a trashed photo with its original file before the retention period ends", async () => {
+  const site = await openSite(
+    siteOf({ photos: collection("records", { photo: { kind: "image" } }) }),
+  );
+  const saved = await site.create(
+    "photos",
+    { photo: { $file: 0 } },
+    { files: [photo("reef.png")] },
+  );
+  await site.delete("photos", saved.id);
+  site.clock.now += 29 * 86_400_000;
+  await site.runJob("data.tidy", {});
+  await site.staff("records.bring_back", { collection: "photos", id: saved.id });
+  expect(await site.get("photos", saved.id)).toMatchObject({ photo: imageOf(saved.photo) });
+});
+
+it("keeps the original photo on rollback and the last replacement after cleanup", async () => {
   const seats = collection(
     "records",
     { seat: text, photo: { kind: "image" } },
     { unique: [["seat"]] },
   );
   const site = await openSite(siteOf({ seats }));
-  const upsert = async () => {
-    const id = crypto.randomUUID();
-    const values = { photo: { $file: 0 } };
-    const [saved] = await site.write(
-      [{ change: "upsert", collection: "seats", id, key: { seat: "A1" }, values }],
-      { files: [new File(["x"], "a.png", { type: "image/png" })] },
-    );
-    return saved;
-  };
-  const first = await upsert();
-  expect(first).toMatchObject({ photo: { $image: { id: "file-1" } } });
-  expect(site.fileUses.get(`${first?.id}/photo:image`)).toEqual(["file-1"]);
-  expect(await upsert()).toMatchObject({ id: first?.id, photo: { $image: { id: "file-2" } } });
-  expect(site.fileUses.get(`${first?.id}/photo:image`)).toEqual(["file-2"]);
+  const replace = (file: number): Change => ({
+    change: "upsert",
+    collection: "seats",
+    id: crypto.randomUUID(),
+    key: { seat: "A1" },
+    values: { photo: { $file: file } },
+  });
+  const [first] = await site.write([replace(0)], { files: [photo("original.png")] });
+  const original = imageOf(first?.photo);
+  const files = [photo("intermediate.png"), photo("final.png")];
+  const conflict = creating("seats", { seat: "A1", photo: { $file: 0 } });
+  await expect(site.write([replace(0), conflict], { files })).rejects.toMatchObject({
+    code: "duplicate",
+  });
+  expect(await site.get("seats", { seat: "A1" })).toMatchObject({ id: first?.id, photo: original });
+  expect(await site.usersOf(original.$image.id)).toMatchObject([
+    { owner: { collection: "seats" } },
+  ]);
+
+  const [, last] = await site.write([replace(0), replace(1)], { files });
+  const final = imageOf(last?.photo);
+  expect(final).not.toEqual(original);
+  expect(await site.usersOf(original.$image.id)).toEqual([]);
+  expect(await site.usersOf(final.$image.id)).toMatchObject([{ owner: { collection: "seats" } }]);
+  site.clock.now += 2 * 86_400_000;
+  await site.runJob("files.clean_up", {});
+  expect(await site.get("seats", { seat: "A1" })).toMatchObject({ id: first?.id, photo: final });
+  expect(await site.file(final.$image.id)).toMatchObject({
+    name: "final.png",
+    width: 1,
+    height: 2,
+  });
 });
 
 it("lets a visitor name only what is their own", async () => {
@@ -562,7 +655,8 @@ it("lets a visitor name only what is their own", async () => {
   );
   const claims = collection("form", { petId: { kind: "reference", to: "pets" } });
   const site = await openSite(siteOf({ pets, vets, visits, claims }));
-  const [asha, tom] = [signedInAs("asha"), signedInAs("tom")];
+  const tomId = await site.account("tom");
+  const [asha, tom] = [signedInAs(await site.account("asha")), signedInAs(tomId)];
   const rex = await site.create("pets", { name: "Rex, 12 High St" }, asha);
   const milo = await site.create("pets", { name: "Milo" }, tom);
   const vet = await site.create("vets", { name: "Dr Rao" });
@@ -572,7 +666,9 @@ it("lets a visitor name only what is their own", async () => {
     { petId: rex.id, scan: { $file: 0 } },
     { ...asha, ...upload },
   );
-  const scan = { $stored: { id: "file-1" } };
+  const scan = Schema.decodeUnknownSync(
+    Schema.Struct({ $stored: Schema.Struct({ id: Schema.String }) }),
+  )(own.scan);
 
   // It sounds the same as for a pet that doesn't exist, so nobody learns that this one does.
   const gone = await site.create("visits", { petId: "gone" }, tom).catch((error: Error) => error);
@@ -585,7 +681,7 @@ it("lets a visitor name only what is their own", async () => {
     code: "invalid",
     fields: ["scan"],
   });
-  const picture = { type: "image", attrs: { image: { $image: { id: "file-1" } } } };
+  const picture = { type: "image", attrs: { image: { $image: { id: scan.$stored.id } } } };
   const report = { $text: { document: { type: "doc", content: [picture] }, plain: "" } };
   await expect(site.create("visits", { petId: milo.id, report }, tom)).rejects.toMatchObject({
     code: "invalid",
@@ -622,22 +718,18 @@ it("lets a visitor name only what is their own", async () => {
     });
   for (const values of inside("gone"))
     await expect(
-      site.create("visits", { accountId: "tom", petId: milo.id, ...values }),
+      site.create("visits", { accountId: tomId, petId: milo.id, ...values }),
     ).rejects.toMatchObject({ code: "invalid" });
   for (const values of inside(milo.id))
     await site.create("visits", { petId: milo.id, ...values }, tom);
 
-  const claim = (petId: string, who = tom) => {
-    const form = new FormData();
-    form.append("petId", petId);
-    return site.during(
-      Effect.flatMap(findCollection("claims"), (one) => submit(one, [], form, "en")),
-      who,
-    );
-  };
-  for (const who of [tom, signedInAs(null)])
-    await expect(claim(rex.id, who)).rejects.toMatchObject({ code: "invalid", fields: ["petId"] });
-  await claim(milo.id);
+  for (const who of [tom, signedInAs(null)]) {
+    const response = await site.submit("claims", { petId: rex.id }, who);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ errors: { petId: expect.any(String) } });
+  }
+  expect((await site.submit("claims", { petId: milo.id }, tom)).status).toBe(200);
+  expect((await site.list("claims")).items).toMatchObject([{ petId: milo.id }]);
   // The site's own code may join what belongs to two people.
   await site.update("visits", own.id, { friendIds: [milo.id] });
 });
@@ -645,12 +737,14 @@ it("lets a visitor name only what is their own", async () => {
 it("saves nothing for an account that is gone", async () => {
   const notes = collection("records", { body: text }, { owned: true });
   const site = await openSite(siteOf({ notes }));
-  await expect(site.create("notes", { accountId: "nobody", body: "Hello" })).rejects.toMatchObject({
+  const accountId = await site.account("former");
+  await site.people("accounts.delete_user", { userId: "former" });
+  await expect(site.create("notes", { accountId, body: "Hello" })).rejects.toMatchObject({
     code: "not_found",
   });
-  await expect(site.create("notes", { body: "Hello" }, signedInAs("nobody"))).rejects.toMatchObject(
-    { code: "not_found" },
-  );
+  await expect(
+    site.create("notes", { body: "Hello" }, signedInAs(accountId)),
+  ).rejects.toMatchObject({ code: "not_found" });
   expect((await site.list("notes")).items).toEqual([]);
 });
 
@@ -671,7 +765,18 @@ it("forgets a record for good with what belongs to it, also one that was deleted
     await site.create("parcels", { familyId });
     return familyId;
   };
-  const left = async (table: string) => (await site.rows(`SELECT id FROM records_${table}`)).length;
+  const left = async (collection: string) => {
+    const deleted = await site.staff("records.list", {
+      collection,
+      show: "deleted",
+      where: {},
+      search: null,
+      orderBy: [],
+      limit: 10,
+      cursor: null,
+    });
+    return (await site.count(collection)) + deleted.items.length;
+  };
   const [okafor, mehta, lind] = [await add("Okafor"), await add("Mehta"), await add("Lind")];
   const note = (await site.create("notes", { familyId: okafor })).id;
 
@@ -741,7 +846,8 @@ it("refuses a record that names an account which isn't there", async () => {
       ),
     }),
   );
-  const gone = { code: "not_found", message: "There is no account nobody." };
+  const tomId = await site.account("tom");
+  const gone = { code: "not_found" };
   await expect(site.create("meals", { dish: "Dal", cookId: "nobody" })).rejects.toMatchObject(gone);
   const cookOf = (cookId: string): Change => ({
     change: "upsert",
@@ -752,17 +858,17 @@ it("refuses a record that names an account which isn't there", async () => {
   });
   await expect(site.write([cookOf("nobody")])).rejects.toMatchObject(gone);
 
-  const { id } = await site.create("meals", { dish: "Dal", cookId: "tom" });
+  const { id } = await site.create("meals", { dish: "Dal", cookId: tomId });
   await expect(site.update("meals", id, { cookId: "nobody" })).rejects.toMatchObject(gone);
-  expect((await site.list("meals", { where: { cookId: "tom" } })).items).toHaveLength(1);
+  expect((await site.list("meals", { where: { cookId: tomId } })).items).toHaveLength(1);
 
   // Somebody who changes the dish sends the cook back as it was, also after the cook has left.
-  await site.rows("UPDATE records_meals SET \"cook_id:account\" = 'nobody'");
-  expect(await site.update("meals", id, { dish: "Sambar", cookId: "nobody" })).toMatchObject({
+  await site.people("accounts.delete_user", { userId: "tom" });
+  expect(await site.update("meals", id, { dish: "Sambar", cookId: tomId })).toMatchObject({
     dish: "Sambar",
-    cookId: "nobody",
+    cookId: tomId,
   });
-  await site.write([cookOf("nobody")]);
+  await site.write([cookOf(tomId)]);
   expect(await site.get("meals", id)).toMatchObject({ dish: "Dal" });
 });
 
@@ -799,14 +905,14 @@ it("keeps a group, an address and a JSON value whole, and never a part of the on
     address: { ...whole, lines: ["1 The Headrow", "Leeds", "LS6 1AH", "United Kingdom"] },
     answer,
   });
-  expect(JSON.stringify(shop)).not.toContain("1234");
+  expect(shop).not.toHaveProperty("hours.code");
 
   // What was read can be sent back, with the lines that Pakshi wrote.
   const { address = null } = shop;
   // The site's code didn't read the code of the door, so it would lose it without knowing.
   await expect(site.update("shops", shop.id, { hours: { opens: "10:00" } })).rejects.toMatchObject({
     fields: ["hours"],
-    message: expect.stringMatching(/^shops\.hours\.code is private and has a value/u),
+    code: "invalid",
     fix: expect.stringContaining("withPrivate: true"),
   });
   await site.update("shops", shop.id, {
@@ -818,8 +924,8 @@ it("keeps a group, an address and a JSON value whole, and never a part of the on
   expect(await site.get("shops", shop.id, { withPrivate: true })).toMatchObject({
     hours: { opens: "10:00", closes: null, code: null },
     address: whole,
-    answer: { $json: {} },
   });
+  expect((await site.get("shops", shop.id))?.answer).toEqual({ $json: {} });
 
   await expect(
     site.create("shops", {
@@ -854,9 +960,10 @@ it("sees a private value that the same batch has written, or emptied", async () 
   const made = (id: string) => creating("shops", { details: { town: "Leeds", phone: "0113" } }, id);
   await expect(site.write([made("one"), change("one", { town: "York" })])).rejects.toMatchObject({
     fields: ["details"],
-    message: expect.stringMatching(/^shops\.details\.phone is private and has a value/u),
+    code: "invalid",
   });
 
+  expect(await site.get("shops", "one")).toBeNull();
   await site.write([made("two")]);
   const emptied = change("two", { town: "Leeds", phone: null });
   await site.write([emptied, change("two", { town: "York" })]);
@@ -885,11 +992,19 @@ it("keeps the private value of an item whose list somebody sends back as they re
     ]),
   ).rejects.toMatchObject({
     fields: ["doors"],
-    message: expect.stringMatching(/^shops\.doors\.2\.code is private/u),
+    code: "invalid",
+  });
+  expect(await site.get("shops", id, { withPrivate: true })).toMatchObject({
+    doors: [
+      { id: "front", name: "Front", code: "1234" },
+      { id: "back", name: "Back" },
+    ],
   });
   // A new door takes the place of the one with the code, which goes with all that it had.
   await write([{ name: "Side" }, { id: "back", name: "Yard" }]);
-  expect(await site.get("shops", id, { withPrivate: true })).toMatchObject({
+  const updated = await site.get("shops", id, { withPrivate: true });
+  expect(updated).not.toHaveProperty("doors.0.code", "1234");
+  expect(updated).toMatchObject({
     doors: [{ name: "Side" }, { id: "back", name: "Yard" }],
   });
 });

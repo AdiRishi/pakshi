@@ -1,21 +1,14 @@
 import type { Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import * as Effect from "effect/Effect";
+import { Refusal } from "@repo/module/runtime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
-import { draftOf } from "../../src/importing/save.ts";
-import { copyEntry, deleteEntry, publish, saveDraft, unpublish } from "../../src/index.ts";
-import { bringBackEntry } from "../../src/publishing/bring-back.ts";
-import { findEntry, storeDrafts } from "../../src/publishing/draft.ts";
-import { describeRepeat, repeat } from "../../src/publishing/repeat.ts";
-import { listVersions, restoreVersion } from "../../src/publishing/versions.ts";
-import { findCollection } from "../../src/schema/collections.ts";
-import { openEntry } from "../../src/studio/entries/open.ts";
+import { copyEntry } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
-import { collection, openSite, siteOf } from "../site.ts";
+import { collection, openSite, signedInAs, siteOf } from "../site.ts";
 
 /*
  * Staff do whatever they like with a page in three languages. After each step, the draft and the page
@@ -177,11 +170,21 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
     day: "2027-01-04",
     ...showPage({ tree, words: words[language] }),
   });
-  const revision = async () => (await site.during(findEntry(entry))).revision;
+  const revision = async () => {
+    const { state } = await site.staff("content.open", entry);
+    if (!state) throw new Error("The page has no saved revision.");
+    return state.revision;
+  };
   const save = async (language: Language, changed: Draft, isNew = false) => {
     const values = rowIn(language, changed);
     const before = isNew ? null : await revision();
-    await site.during(saveDraft({ ...entry, language, values, seo: {}, revision: before }));
+    await site.staff("content.save_draft", {
+      ...entry,
+      language,
+      values,
+      seo: null,
+      revision: before,
+    });
     draft = changed;
   };
   /** The words of an item that is gone are gone too, once somebody publishes the page without it. */
@@ -259,11 +262,11 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
 
   const check = async (what: string) => {
     trail.push(what);
-    const opened = await site.during(openEntry(entry));
+    const opened = await site.staff("content.open", entry);
     for (const language of known) {
       const page = online[language];
       const wanted = page ? read(showPage(page)) : null;
-      const shown = readPage(await site.get("pages", "page", { language }));
+      const shown = readPage(await site.get("pages", "page", { language }, signedInAs(null)));
       compare(`the page in ${language}`, shown, wanted);
       const values = opened.languages.find((one) => one.language === language)?.values;
       const written = read(showPage({ tree: draft.tree, words: draft.words[language] }));
@@ -296,28 +299,30 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
         others.some(
           ({ page, before }) => !page.tree.sections.length && before.tree.sections.length,
         ));
-    const isRefused = await send().then(
-      () => false,
-      () => true,
+    const refusal = await send().catch((error: Error) => {
+      if (!(error instanceof Refusal)) throw error;
+      return { code: error.code, collection: error.collection };
+    });
+    expect(refusal).toEqual(
+      isMissing || isEmpty ? { code: "invalid", collection: "pages" } : undefined,
     );
-    compare(`${languages.join()} is refused`, isRefused, isMissing || isEmpty);
-    if (isRefused) return false;
+    if (refusal) return false;
     const { tree, words } = structuredClone(withoutGone(out));
     for (const language of languages) online[language] = { tree, words: words[language] };
     for (const { language, page } of others) online[language] = page;
     versions.push({ tree, words });
-    const { state } = await site.during(openEntry(entry));
+    const { state } = await site.staff("content.open", entry);
     const lacking = others.filter(({ isLacking }) => isLacking).map(({ language }) => language);
     compare("what lacks something", state?.lacking ?? [], lacking);
     return true;
   };
 
-  const looksLikeDraft = async (id: string, how: string) => {
-    const { languages } = await site.during(openEntry({ ...entry, id }));
+  const looksLikeDraft = async (id: string, how: string, withIds = false) => {
+    const { languages } = await site.staff("content.open", { ...entry, id });
     for (const language of known) {
       const values = languages.find((one) => one.language === language)?.values;
-      const wanted = readPage(rowIn(language, draft), false);
-      compare(`${how}, in ${language}`, readPage(values, false), wanted);
+      const wanted = readPage(rowIn(language, draft), withIds);
+      compare(`${how}, in ${language}`, readPage(values, withIds), wanted);
     }
   };
 
@@ -326,44 +331,49 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
     async publish(language) {
       const languages = known.filter((one) => one === language || chance(0.3));
       const input = { ...entry, languages, revision: await revision() };
-      if (await goOnline(draft, languages, () => site.during(publish(input))))
+      if (
+        await goOnline(draft, languages, async () => {
+          await site.staff("content.publish", input);
+        })
+      )
         draft = withoutGone(draft);
     },
     async plan(language) {
       const planned = structuredClone(draft);
-      const at = Date.now() + 60_000;
+      const at = site.clock.now + 60_000;
       const input = { ...entry, languages: [language], revision: await revision(), at };
-      const isPlanned = await site.staff("content.schedule", input).then(
-        () => true,
-        () => false,
-      );
-      if (!isPlanned) return false;
-      // Somebody goes on writing, and that stays a draft.
-      const later = structuredClone(draft);
-      if (edits.remove(language, later) !== false) await save(language, later);
-      vi.setSystemTime(at);
-      await goOnline(planned, [language], site.settle);
+      return goOnline(planned, [language], async () => {
+        await site.staff("content.schedule", input);
+        const later = structuredClone(draft);
+        if (edits.remove(language, later) !== false) await save(language, later);
+        site.clock.now = at;
+        await site.settle();
+      });
     },
     async takeOffline(language) {
       if (!online[language]) return false;
-      await site.during(unpublish({ ...entry, languages: [language], revision: await revision() }));
+      await site.staff("content.unpublish", {
+        ...entry,
+        languages: [language],
+        revision: await revision(),
+      });
       delete online[language];
     },
     async putBack() {
-      const list = await site.during(listVersions(entry));
+      const list = await site.staff("content.versions", entry);
       const version = versions[(list.length ? pick(list).number : 0) - 1];
       if (!version) return false;
       const number = versions.indexOf(version) + 1;
       const before = draft;
-      await site.during(restoreVersion({ ...entry, number, revision: await revision() }));
+      await site.staff("content.restore_version", { ...entry, number, revision: await revision() });
       // What nobody had published is a version now, so that it isn't lost.
-      const [newest] = await site.during(listVersions(entry));
+      const [newest] = await site.staff("content.versions", entry);
       if (newest && newest.number > versions.length) versions.push(structuredClone(before));
       draft = structuredClone(version);
     },
     async deleteAndUndo() {
-      await site.during(deleteEntry({ ...entry, revision: await revision() }));
-      await site.during(bringBackEntry(entry));
+      await site.staff("content.delete", { ...entry, revision: await revision() });
+      await site.staff("content.bring_back", entry);
       online = {};
     },
     async importAgain() {
@@ -376,20 +386,17 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
       // Most files have no IDs in them.
       const nameless = file.map((each) => ({ ...each, values: withoutIds(each.values) }));
       const id = next("copy");
-      const before = await site.during(findEntry(entry));
-      await site.during(
-        Effect.gen(function* () {
-          const pages = yield* findCollection("pages");
-          const again = yield* draftOf(pages, { id: "page", languages: file });
-          yield* storeDrafts(pages, [{ id: "page", draft: again, before }]);
-          const fresh = yield* draftOf(pages, { id, languages: nameless });
-          yield* storeDrafts(pages, [{ id, draft: fresh }]);
-        }),
-      );
+      const run = crypto.randomUUID();
+      const withIds = { id: "imported", languages: file };
+      const without = { id, languages: nameless };
+      const result = await site.importing("import.save", {
+        run,
+        collection: "pages",
+        entries: [withIds, without].map((entry) => ({ entry, source: JSON.stringify(entry) })),
+      });
+      expect(result).toEqual([null, null]);
+      await looksLikeDraft("imported", "reimported with IDs", true);
       await looksLikeDraft(id, "imported without IDs");
-      const words = { ...draft.words };
-      for (const language of everyLanguage) if (!known.includes(language)) words[language] = {};
-      draft = withoutGone({ tree: draft.tree, words });
     },
     async copy() {
       const id = next("copy");
@@ -400,13 +407,14 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
       const there = known.filter((language) => online[language]);
       if (!there.length) return false;
       const id = next("copy");
-      await site.during(
-        Effect.gen(function* () {
-          const { revision: now } = yield* describeRepeat(entry);
-          const copies = [{ id, day: "2027-01-11" }];
-          yield* repeat({ ...entry, start: "day", moving: ["day"], copies, revision: now });
-        }),
-      );
+      const { revision } = await site.staff("content.before_repeat", entry);
+      await site.staff("content.repeat", {
+        ...entry,
+        start: "day",
+        moving: ["day"],
+        copies: [{ id, day: "2027-01-11" }],
+        revision,
+      });
       for (const language of there) {
         const [copy, original] = await Promise.all(
           [id, "page"].map((one) => site.get("pages", one, { language })),
@@ -452,13 +460,10 @@ function unnamed(value: Json): Json {
   return withoutIds(Object.fromEntries(Object.entries(object).filter(([key]) => key !== "id")));
 }
 
-afterEach(() => vi.useRealTimers());
-
 it.each(Array.from({ length: 24 }, (_, index) => index + 1))(
-  "keeps every word in the page of walk %i",
+  "keeps draft and published translations through edits, imports, schedules and rollback (seed %i)",
   { timeout: 30_000 },
   async (seed) => {
-    vi.useFakeTimers({ toFake: ["Date"] });
     expect(await walk(seed, 45)).toEqual([]);
   },
 );

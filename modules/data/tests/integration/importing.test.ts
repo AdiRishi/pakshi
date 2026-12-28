@@ -1,12 +1,7 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
 import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
-
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
-});
-afterEach(() => vi.useRealTimers());
 
 const row = (id: string, values: Row) => ({
   entry: {
