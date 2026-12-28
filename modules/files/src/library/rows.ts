@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 
 import type { Medium, Sight } from "../contract/index.ts";
 import { Addresses } from "../serving/addresses.ts";
+import { restorable } from "../storing/clean-up.ts";
 import { columnsOf, contents, Stored } from "../storing/stored.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
@@ -48,7 +49,8 @@ const readFormer = rowsOf(Schema.Struct({ ...contents, replaced_at: Schema.Int }
 export const findFormer = Effect.fnUntraced(function* (id: string) {
   const { sql } = yield* Database;
   return yield* readFormer(sql`SELECT ${sql.literal(columnsOf("f"))}, replaced_at
-    FROM files_former f WHERE file_id = ${id} ORDER BY replaced_at DESC, object`);
+    FROM files_former f WHERE file_id = ${id} AND ${yield* restorable(sql)}
+    ORDER BY replaced_at DESC, object`);
 });
 
 /** Shows rows as everybody else knows them. */

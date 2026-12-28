@@ -330,6 +330,30 @@ it("keeps old picture links working after the 30-day restore window closes", asy
   expect((await visitor.open(now.url)).status).toBe(404);
 });
 
+it("stops offering an expired file for preview or restore even when cleanup is late", async () => {
+  const site = await openSite();
+  const mira = site.browser({ staff });
+  const id = await mira.save(new File(["dawn"], "hours.txt"), document);
+  await site.keep(id);
+  await site.replace(id, await mira.save(new File(["sunset"], "hours.txt"), document));
+
+  site.setTime("2027-05-31T09:59:59Z");
+  const {
+    medium,
+    former: [previous],
+  } = await site.open(id, { staff });
+  assert(previous);
+  expect(new TextDecoder().decode(await (await mira.open(previous.url)).bytes())).toBe("dawn");
+  expect((await site.list()).size.bytes).toBe(10);
+
+  site.setTime("2027-05-31T10:00:00Z");
+  expect((await site.open(id, { staff })).former).toEqual([]);
+  expect((await site.list()).size.bytes).toBe(6);
+  const moved = await mira.open(previous.url);
+  expect([moved.status, moved.headers.get("Location")]).toEqual([302, medium.url]);
+  await expect(site.bringBack(id, previous.id)).rejects.toMatchObject({ code: "not_found" });
+});
+
 it("keeps a live photo after the draft changes but lets staff remove it from history", async () => {
   const site = await openSite();
   const visitor = site.browser({});

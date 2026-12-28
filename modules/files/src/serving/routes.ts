@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 
 import { files } from "../contract/index.ts";
 import { Files } from "../files.ts";
+import { restorable } from "../storing/clean-up.ts";
 import { Storage } from "../storing/storage.ts";
 import { columnsOf, Stored } from "../storing/stored.ts";
 import { Addresses, Proof } from "./addresses.ts";
@@ -79,7 +80,7 @@ export const fileRoutes = HttpRouter.use(
     const formerForStaff = Effect.fnUntraced(function* (id: string) {
       if (!(yield* Call).staff || !(yield* hasProof(id))) return;
       const [former] = yield* readStored(sql`SELECT f.file_id AS id, ${sql.literal(columnsOf("f"))}
-        FROM files_former f WHERE f.public_id = ${id}`);
+        FROM files_former f WHERE f.public_id = ${id} AND ${yield* restorable(sql)}`);
       return former;
     });
 

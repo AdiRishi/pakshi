@@ -152,7 +152,19 @@ export async function openSite() {
       ),
     keep: (id: string) =>
       during(Effect.flatMap(Files, (files) => files.keep([{ id, alt: { en: "An owl" } }]))),
-    open: (id: string) => during(ask(files, "open", { id, sight: all })),
+    open: (id: string, person: Person = {}) =>
+      during(ask(files, "open", { id, sight: all }), callerOf(person)),
+    list: () =>
+      during(
+        ask(files, "list", {
+          sight: all,
+          kind: "all",
+          show: "all",
+          orderBy: "newest",
+          cursor: null,
+          search: null,
+        }),
+      ),
     replace: (id: string, by: string) => during(ask(files, "replace", { id, by, alt: {} })),
     bringBack: (id: string, former: string) => during(ask(files, "bring_back", { id, former })),
     delete: (ids: readonly string[], sight: Sight = all) =>
