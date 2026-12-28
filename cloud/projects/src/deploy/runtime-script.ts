@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import { type NewScript, pathOf, type Script } from "../account/scripts.ts";
 import type { ProjectRuntime } from "../builds/runtimes.ts";
 import { folderOf } from "../builds/store.ts";
-import { namesOf, type Project, siteAddress, studioAddress } from "../platform.ts";
+import { namesOf, Platform, type Project, siteAddress, studioAddress } from "../platform.ts";
 import { type RuntimeLabel, writeRuntimeLabel } from "./labels.ts";
 import { edgeOf } from "./to-edge.ts";
 
@@ -31,6 +31,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   const { domain, place, secretsChange } = config;
   const preview = isPreviewName(project.name);
   const toEdge = yield* edgeOf(project);
+  const { visitsWorker } = yield* Platform;
   const { bucket, searchIndex } = yield* namesOf(project);
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
   const studio = yield* studioAddress(project);
@@ -41,6 +42,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       searchIndex: search ? searchIndex : null,
       address,
       studioAddress: studio,
+      visits: visitsWorker ? { service: visitsWorker, site: `hosted-${bucket}` } : null,
       JOBS_A_MINUTE: { type: "plain_text", text: String(jobsAMinute) },
       ...(preview && { SIMULATED: { type: "plain_text", text: "preview" } }),
       EMAIL: preview ? null : toEdge(entrypoints.email),

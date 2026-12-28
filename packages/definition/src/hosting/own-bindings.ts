@@ -11,6 +11,8 @@ export const ownBindings = [
   "AI",
   "BROWSER",
   "VECTORS",
+  "VISITS",
+  "VISITS_SITE",
   "HOURS_HEARD_A_DAY",
   "CODES_A_DAY",
   "SITE",

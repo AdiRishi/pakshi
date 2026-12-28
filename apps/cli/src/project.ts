@@ -2,6 +2,7 @@ import { Refused } from "@repo/cloud-contract";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { type Place, placeNames, places } from "@repo/definition/hosting";
 import { AccountId, listAccounts, Services, SiteName } from "@repo/deploy";
+import { WorkerName } from "@repo/deploy/shared";
 import { Prompt } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -48,6 +49,7 @@ const OwnSite = Schema.Struct({
   visitors: Schema.optionalKey(Schema.Literals(placeNames)),
   /** Other Workers of the account that the site's code can call, as in `{ "WAREHOUSE": "stock" }`. */
   services: Schema.optionalKey(Services),
+  visitsWorker: Schema.optionalKey(WorkerName),
   /** Its owner deploys it with a tool of their own. `npx pakshi runtime` writes this. */
   ownTool: Schema.optionalKey(Schema.Literal(true)),
   /** Of such a site, if they aren't under workers.dev. */

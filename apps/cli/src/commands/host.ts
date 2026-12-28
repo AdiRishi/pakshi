@@ -19,7 +19,7 @@ import {
   readBuild,
   setSecret,
 } from "@repo/deploy";
-import { at, call, FileHash } from "@repo/deploy/shared";
+import { at, call, FileHash, WorkerName } from "@repo/deploy/shared";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -131,7 +131,12 @@ const giveLink = Effect.fnUntraced(function* (website: string, address: string, 
 });
 
 type Action =
-  | { kind: "host"; approvals: readonly string[] | null; withoutCustomerDomains: boolean }
+  | {
+      kind: "host";
+      approvals: readonly string[] | null;
+      withoutCustomerDomains: boolean;
+      visitsWorker: string | null;
+    }
   | { kind: "admin"; email: string }
   | { kind: "token" };
 
@@ -284,6 +289,10 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
           prepareHosted(folder, values, {
             account,
             prefix,
+            visitsWorker:
+              action.visitsWorker === "none"
+                ? null
+                : (action.visitsWorker ?? saved?.visitsWorker ?? null),
             approvedRuntimeAdditions: action.approvals ?? saved?.approvedRuntimeAdditions ?? [],
             directory: directoryId,
             sitesDomain,
@@ -382,18 +391,24 @@ export const host = Effect.fnUntraced(function* ({
   name,
   approvedRuntimeAdditions: list = null,
   withoutCustomerDomains = false,
+  visitsWorker = null,
 }: {
   name: string;
   approvedRuntimeAdditions?: string | null;
   withoutCustomerDomains?: boolean;
+  visitsWorker?: string | null;
 }) {
+  if (visitsWorker !== null && !Schema.is(WorkerName)(visitsWorker))
+    return yield* new HostError({
+      message: "Give --visits-worker the name of a private Worker, or none.",
+    });
   const approvals = list === "none" ? [] : (list?.toLowerCase().split(/\s*,\s*/u) ?? null);
   if (approvals !== null && !Schema.is(Schema.Array(FileHash))(approvals))
     return yield* new HostError({
       message:
         "Give --approved-runtime-additions the full SHA-256 hashes of reviewed added-modules.js files, separated by commas, or none to clear approvals.",
     });
-  return yield* command(name, { kind: "host", approvals, withoutCustomerDomains });
+  return yield* command(name, { kind: "host", approvals, withoutCustomerDomains, visitsWorker });
 });
 export const recover = ({ name, email }: { name: string; email: string }) =>
   command(name, { kind: "admin", email });

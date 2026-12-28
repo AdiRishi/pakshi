@@ -11,11 +11,11 @@ import { waitingWorkflows } from "../workflows.ts";
 
 export const restore = ({ folder }: { readonly folder: string }) =>
   withSiteOrProject(
-    Effect.fnUntraced(function* ({ name, visitors = null, services = {} }) {
+    Effect.fnUntraced(function* ({ name, visitors = null, services = {}, visitsWorker = null }) {
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: true });
       const restored = yield* restoreSite(
-        { name, visitors, build, runtime, services },
+        { name, visitors, build, runtime, services, visitsWorker },
         folder,
         readRestoreSource,
       );

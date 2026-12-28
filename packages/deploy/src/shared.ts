@@ -61,6 +61,7 @@ export {
   SecretName,
   siteBindings,
   siteObjectClass,
+  WorkerName,
 } from "./site/versions/bindings.ts";
 export { DefinitionRefused, NoAnswer, RuntimeFailed, setCommands } from "./site/errors.ts";
 export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";

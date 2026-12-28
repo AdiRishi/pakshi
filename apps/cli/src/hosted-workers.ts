@@ -32,12 +32,21 @@ type Settings = Omit<Installation, keyof ReturnType<typeof namesFor>> & {
 
 /** Public bindings only. Cloudflare takes the value of TOKEN separately. */
 export function hostedWorkers(
-  { prefix, account, directory, sitesDomain, domainsZone, approvedRuntimeAdditions = [] }: Settings,
+  {
+    prefix,
+    account,
+    directory,
+    sitesDomain,
+    domainsZone,
+    visitsWorker = null,
+    approvedRuntimeAdditions = [],
+  }: Settings,
   { name, domains, email, look: { accent, background, text: ink } }: Organization,
 ) {
   const installation: Installation = {
     prefix,
     approvedRuntimeAdditions,
+    visitsWorker,
     directory,
     sitesDomain,
     domainsZone,

@@ -109,7 +109,7 @@ const restoreRuntime = Effect.fnUntraced(
  * deployment asks next, so a broken Runtime can still be replaced.
  */
 const uploadRuntime = Effect.fn("uploadRuntime")(function* (
-  { runtime: code, found, place }: Plan,
+  { runtime: code, found, place, visitsWorker = null }: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
   { searchIndex }: Storage,
   next: RuntimeClient,
@@ -156,8 +156,9 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
           searchIndex,
           address: readText(runtime.live, addressBinding) ?? site.url,
           studioAddress: runtime.url,
+          visitsWorker,
           label: {
-            build: runtimeFingerprint(code),
+            build: runtimeFingerprint(code, visitsWorker),
             secrets: runtime.label?.secrets ?? 0,
           },
           studio,
