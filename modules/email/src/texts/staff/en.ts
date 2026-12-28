@@ -6,9 +6,9 @@ export const en = {
   "log.file": "File",
   "did.email.send": 'Sent the email "{thing}"',
   "did.email.send_named": 'Sent the email "{thing}"',
-  "job.staff": "{to} didn't get a staff email",
-  "job.one": '{to} didn\'t get the email "{subject}"',
-  "job.secret": "{to} didn't get an email with a code or a link that is only for them",
+  "job.staff": "Problem sending a staff email to {to}",
+  "job.one": 'Problem sending "{subject}" to {to}',
+  "job.secret": "Problem sending a private code or link to {to}",
   "job.secretAdvice": "They can ask for a new one.",
   "refused.account":
     "Cloudflare has paused all emails of this account. Whoever looks after the site can ask Cloudflare why.",
@@ -47,5 +47,5 @@ export const en = {
   "place.button": "Button",
   "logo.wrong":
     "Choose a PNG, a JPEG or a GIF of at most 1 MB. Many mail programs don't show other pictures.",
-  "job.many": { one: "{count} email wasn't sent", other: "{count} emails weren't sent" },
+  "job.many": { one: "{count} email needs attention", other: "{count} emails need attention" },
 } as const;
