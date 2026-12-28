@@ -314,7 +314,7 @@ it("reports no change in free units for a delivery of unlimited stock", async ()
   await shop.settle();
   expect(shop.events.at(-1)).toMatchObject({
     name: "stock.changed",
-    event: { reason: "received", variant, units: 0 },
+    event: { reason: "received", item: variant, units: 0 },
   });
   const history = await shop.staff("stock.history", { variant, cursor: null });
   expect(history.items[0]).toMatchObject({ reason: "received", units: 0, free: null });

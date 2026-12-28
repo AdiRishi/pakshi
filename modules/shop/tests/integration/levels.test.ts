@@ -4,7 +4,7 @@ import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
 import { openShop } from "../site.ts";
 
 async function twoLocations() {
-  const shop = await openShop();
+  const shop = await openShop({ hear: ["stock.changed"] });
   const { id, ids } = await addProduct(shop, { sizes: { S: [1800, 4] } });
   const item = ids["S"];
   assert.isDefined(item);
@@ -101,6 +101,11 @@ it("tracks components that are not sold separately and shows every affected vari
   expect(await shop.staff("stock.of", { products: [id] })).toMatchObject([
     { sellable: 2, isCounted: true },
   ]);
+  await shop.settle();
+  expect(shop.events.at(-1)).toMatchObject({
+    name: "stock.changed",
+    event: { item: button.id, reason: "counted", units: 5 },
+  });
   expect(await shop.staff("stock.item", { item: button.id })).toMatchObject({
     name: "Spare button",
     variants: [{ product: id, variant: item, units: 2 }],

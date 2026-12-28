@@ -50,26 +50,26 @@ export const moveStock = Effect.fnUntraced(function* (
     );
     for (const { id } of unlimited) totals.set(id, 0);
   }
-  const events = yield* Effect.forEach(totals, ([variant, units]) =>
-    save("stock.changed", { variant, units, reason, orderId: order ?? null }),
+  const events = yield* Effect.forEach(totals, ([item, units]) =>
+    save("stock.changed", { item, units, reason, orderId: order ?? null }),
   );
   const list = JSON.stringify([...totals]);
-  const moved = sql`(SELECT value ->> 0 AS variant, value ->> 1 AS units
+  const moved = sql`(SELECT value ->> 0 AS item, value ->> 1 AS units
     FROM json_each(${list}))`;
   return [
     ...(order === undefined
       ? [
           sql<object>`INSERT INTO shop_levels (item,location,on_shelf,revision)
-        SELECT m.variant,${location},iif(i.stock IS NULL,0,m.units),1 FROM ${moved} m
-        JOIN shop_items i ON i.id=m.variant WHERE m.units<>0 OR ${reason}<>'transfer_in'
+        SELECT m.item,${location},iif(i.stock IS NULL,0,m.units),1 FROM ${moved} m
+        JOIN shop_items i ON i.id=m.item WHERE m.units<>0 OR ${reason}<>'transfer_in'
         ON CONFLICT (item,location) DO UPDATE SET on_shelf=CASE
           WHEN ${reason}='endless' THEN 0 ELSE on_shelf+excluded.on_shelf END,
           revision=revision+1`,
-          sql<object>`UPDATE shop_items SET counted=1 WHERE id IN(SELECT variant FROM ${moved})`,
+          sql<object>`UPDATE shop_items SET counted=1 WHERE id IN(SELECT item FROM ${moved})`,
         ]
       : []),
     sql<object>`UPDATE shop_items SET stock = stock + m.units FROM ${moved} m
-      WHERE id = m.variant`,
+      WHERE id = m.item`,
     ...(yield* refreshVariants(
       sql`id IN (SELECT variant FROM shop_components WHERE item IN (SELECT value ->> 0 FROM json_each(${list})))`,
     )),
@@ -78,7 +78,7 @@ export const moveStock = Effect.fnUntraced(function* (
       SELECT v.id, ${order === undefined ? location : null},${source ?? once ?? order ?? null}, m.units,
         v.stock, ${reason}, ${order ?? null}, ${note?.trim() || null},
         ${once ?? null}, ${yield* Clock.currentTimeMillis}, ${staff?.name ?? null}
-      FROM ${moved} m JOIN shop_items v ON v.id = m.variant`,
+      FROM ${moved} m JOIN shop_items v ON v.id = m.item`,
     ...events.flat(),
   ];
 });

@@ -44,7 +44,8 @@ interface TakenOut extends Delivery {
 }
 
 export interface StockChange {
-  readonly variant: string;
+  /** Read `site.system.shop.stock.item({ item })` for every variant that uses this stock item. */
+  readonly item: string;
   /** Positive for pieces added and negative for pieces taken. A count can confirm the same number. */
   readonly units: number;
   readonly reason: Movement["reason"];
@@ -96,9 +97,9 @@ export interface Stock {
   }): Promise<void>;
   /** Pass the last `onShelf` as `from` and what you counted as `to`. Only the difference counts. A newer count causes a "condition" refusal. Use `null` for goods that never run out. */
   count(count: Count): Promise<void>;
-  /** Adds a delivery to the shelf. */
+  /** Adds a delivery to the main location. */
   receive(delivery: Delivery): Promise<void>;
-  /** Use "sold" for a sale elsewhere, even when it leaves fewer than zero. Loss or damage below zero is refused. */
+  /** Takes stock from the main location. Use "sold" for a till sale even if it leaves a shortage. Loss and damage cannot exceed this shelf. */
   takeOut(change: TakenOut): Promise<void>;
   /** The latest changes first. Pass `nextCursor` as `cursor` for the rest. */
   history(
