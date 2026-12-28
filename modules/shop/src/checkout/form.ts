@@ -74,7 +74,7 @@ function writeWay(way: Way, say: SayToBuyers, money: (amount: number) => string)
 type Terms = ReturnType<typeof writeWay>["online"];
 
 const row = (label: string | Html, terms: Terms, key: keyof Terms, style?: string) =>
-  html`<div${attributes({ class: style, hidden: !terms[key] })}>
+  html`<div${attributes({ class: style, hidden: !terms[key], "data-row": true })}>
     <dt>${label}</dt>
     <dd data-value="${key}">${terms[key]}</dd>
   </div>`;
@@ -89,7 +89,7 @@ function summary(
   const canSplit = quote.deliveries.some(({ deposit }) => deposit !== null);
   return html`<details class="summary" id="${ofCountry.sums}" open>
     <summary>${say("yourOrder")} <strong data-value="total">${terms?.total}</strong>
-    <span${attributes({ hidden: !terms?.deposit })}>${say("dueToday")} <strong data-value="deposit">${terms?.deposit}</strong></span></summary>
+    <span${attributes({ hidden: !terms?.deposit, "data-row": true })}>${say("dueToday")} <strong data-value="deposit">${terms?.deposit}</strong></span></summary>
     <h2>${say("yourOrder")} <a href="${back}" target="_top">${say("back")}</a></h2>
     <dl class="sums">
       ${things.map(
@@ -238,8 +238,8 @@ export function checkoutForm(shown: Shown) {
     quote.goesToCountry && (why !== null || quote.asksForPlace || quote.pending.length > 0);
   const changes =
     quote.requiresAcceptance &&
-    html`<div class="notice" role="status">
-      <p><strong>${say("reviewChanges")}</strong></p>
+    html`<div class="notice review" role="alert">
+      <p><strong>${trouble ?? say("reviewChanges")}</strong></p>
       ${quote.differences.map((difference) => html`<p>${tellDifference(difference, say, quote.currency)}</p>`)}
       ${codeProblem && html`<p>${codeProblem}</p>`}
       ${
@@ -258,7 +258,7 @@ export function checkoutForm(shown: Shown) {
     script: `${followDelivery}${countries.length > 1 ? followCountry : ""}`,
     body: html`<p class="lead">${say("lead")} <a href="${back}" target="_top">${say("back")}</a></p>
       ${parts.mistakes(wrong)}
-      <div id="${ofCountry.changes}">${trouble && notice(trouble, true)}${changes}</div>
+      <div id="${ofCountry.changes}">${changes || (trouble && notice(trouble, true))}</div>
       <div class="purchase">
         ${summary(shown, terms, say, money)}
         ${form(
@@ -287,8 +287,13 @@ export function checkoutForm(shown: Shown) {
                   help: say("phoneHelp"),
                   value: typed.phone,
                   error: mistakes.phone,
-                  optional: !place.needsPhone || !!chosen?.collects,
-                  attributes: { type: "tel", autocomplete: "tel" },
+                  optional: true,
+                  attributes: {
+                    type: "tel",
+                    autocomplete: "tel",
+                    required: place.needsPhone && !chosen?.collects,
+                    "data-shipping-required": place.needsPhone,
+                  },
                 })}
               </div>
             </div>

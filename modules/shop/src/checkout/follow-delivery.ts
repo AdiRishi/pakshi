@@ -19,7 +19,10 @@ function follow() {
     const prefix = chosen.dataset.cashSeen && cash?.checked ? "data-cash-" : "data-";
     const value = (key: string) => chosen.getAttribute(prefix + key)!;
     const address = document.getElementById("shipping-address");
-    if (address) address.hidden = chosen.hasAttribute("data-pickup");
+    const pickup = chosen.hasAttribute("data-pickup");
+    if (address) address.hidden = pickup;
+    const phone = form.querySelector<HTMLInputElement>("[data-shipping-required]");
+    if (phone) phone.required = !pickup;
     const seen = form.querySelector<HTMLInputElement>('[name="seen"]')!;
     const consent = accept();
     if (consent && seen.value !== value("seen")) consent.checked = false;
@@ -28,19 +31,20 @@ function follow() {
     for (const part of document.querySelectorAll<HTMLElement>("[data-value]")) {
       const text = value(part.dataset.value!);
       part.textContent = text;
-      if (part.tagName === "DD" || (part.tagName === "STRONG" && part.dataset.value === "deposit"))
-        part.parentElement!.hidden = !text;
+      if (part.parentElement?.hasAttribute("data-row")) part.parentElement.hidden = !text;
       if (part instanceof HTMLButtonElement)
         part.disabled = form.hasAttribute("aria-busy") || (!!consent && !consent.checked);
     }
   };
   form.addEventListener("submit", (event) => {
-    const consent = accept();
-    if (form.hasAttribute("aria-busy") && event.submitter?.getAttribute("name") !== "looks") {
+    if (event.submitter?.getAttribute("name") === "looks") return;
+    if (form.hasAttribute("aria-busy")) {
       event.preventDefault();
       document.querySelector<HTMLButtonElement>('[name="looks"]')?.focus();
+      return;
     }
-    if (consent && !consent.checked && event.submitter?.getAttribute("name") !== "looks") {
+    const consent = accept();
+    if (consent && !consent.checked) {
       event.preventDefault();
       consent.focus();
     }

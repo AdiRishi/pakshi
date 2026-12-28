@@ -7,11 +7,11 @@ export const buyerStyles = `
 .purchase{display:grid;gap:1.5rem;align-items:start;margin-top:1.25rem}
 .purchase>*{min-width:0}
 .purchase section{padding:1.25rem 0 0;margin-top:1.25rem}
-.purchase section:first-child,.summary section{border:0;padding:0;margin:0}
 .purchase h2,legend{font:600 1rem/1.4 var(--heading);margin:0 0 .75rem;letter-spacing:-.015em}
 h3{margin:1rem 0 .625rem;font-size:1rem}
 .field{margin-bottom:.875rem}
 .field>label,legend{font-weight:550}
+.field:has(#field-phone:required) label span{display:none}
 .field>label:not(.check){margin-bottom:.25rem}
 input:not([type=checkbox],[type=radio]),select{min-height:2.75rem;padding:.5rem .75rem;font-size:1rem}
 .help,.wrong{font-size:.8125rem}
@@ -46,6 +46,8 @@ progress::-webkit-progress-value{background:var(--text)}
 progress::-moz-progress-bar{background:var(--text)}
 .notice{margin-bottom:1rem}
 .notice p+p{margin-top:.375rem}
+.review{background:color-mix(in srgb,#d99522 11%,var(--background));color:var(--text);border-inline-start:.25rem solid #b57913}
+.summary summary span{margin-inline-start:.5rem}
 @media(min-width:48rem){
 .column{padding:1.5rem 2rem 4rem}
 .purchase{grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:clamp(2rem,4vw,3.5rem)}
