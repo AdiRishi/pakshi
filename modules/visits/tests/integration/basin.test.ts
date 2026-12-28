@@ -22,8 +22,11 @@ function warehouse() {
   const insert = db.prepare(`INSERT INTO "default".visits VALUES
     (${fields.map(({ name }) => "$" + name).join(", ")})`);
   const pending: Row[] = [];
+  const publish = (size = pending.length) => {
+    for (const event of pending.splice(0, size)) insert.run(event);
+  };
   const clock = { now: Date.parse("2026-10-04T00:00:00Z") };
-  const service = (site: string) =>
+  const service = (site: string, afterRead?: () => void) =>
     basin(
       {
         BASIN_ACCOUNT: "example",
@@ -40,19 +43,19 @@ function warehouse() {
       async (_url, init) => {
         if (typeof init.body !== "string") throw new Error("Expected SQL JSON.");
         const { query }: { query: string } = JSON.parse(init.body);
+        const rows = db.prepare(query).all();
+        afterRead?.();
         return Response.json({
           success: true,
           errors: [],
-          result: { rows: db.prepare(query).all() },
+          result: { rows },
         });
       },
     );
   return {
     clock,
     service,
-    publish: () => {
-      for (const event of pending.splice(0)) insert.run(event);
-    },
+    publish,
     // A large historical partition at the ingestion boundary.
     populate: (sql: string) => {
       db.exec(sql);
@@ -185,5 +188,31 @@ it("keeps the original calendar day after a time zone change and flags the histo
     now: { visits: 1, views: 1 },
     before: null,
     pages: [{ name: "/late", count: 1 }],
+  });
+});
+
+it("refreshes totals and rankings together when a batch lands during a read", async () => {
+  const { service, publish } = warehouse();
+  const tea = service("tea", publish);
+  await tea.collect({ page: "/shop", arrival }, zone);
+  publish();
+  await tea.collect({ page: "/shop", arrival }, zone);
+  expect(await tea.look("today", zone)).toMatchObject({
+    now: { views: 2, visits: 2 },
+    countries: [{ name: "AU", count: 2 }],
+    pages: [{ name: "/shop", count: 2 }],
+    websites: [{ name: "news.example", count: 2 }],
+  });
+});
+
+it("stops after a second inconsistent read and recovers on the next request", async () => {
+  const { service, publish } = warehouse();
+  const tea = service("tea", () => publish(1));
+  for (let i = 0; i < 4; i++) await tea.collect({ page: "/shop", arrival: null }, zone);
+  publish(1);
+  await expect(tea.look("today", zone)).rejects.toBeInstanceOf(Error);
+  expect(await tea.look("today", zone)).toMatchObject({
+    now: { views: 4, visits: 0 },
+    pages: [{ name: "/shop", count: 4 }],
   });
 });

@@ -1,4 +1,5 @@
 import { dayOf } from "@repo/definition/values";
+import * as Data from "effect/Data";
 import * as DateTime from "effect/DateTime";
 
 import type { Period, Report, View } from "./contract.ts";
@@ -89,10 +90,11 @@ export function missing(window: Window, status: "disabled" | "unavailable"): Rep
 
 type Ranking = Report["pages"];
 
+export class InconsistentTotals extends Data.TaggedError("InconsistentTotals") {}
+
 function withOther(ranked: Ranking, total: number) {
   const rest = total - ranked.reduce((sum, row) => sum + row.count, 0);
-  if (rest < 0 || (rest > 0 && ranked.length < 10))
-    throw new Error("The traffic totals and rankings disagree.");
+  if (rest < 0 || (rest > 0 && ranked.length < 10)) throw new InconsistentTotals();
   return rest > 0 ? [...ranked, { name: "", count: rest }] : ranked;
 }
 
