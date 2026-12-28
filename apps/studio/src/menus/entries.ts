@@ -9,11 +9,6 @@ export type Pages = ReadonlyMap<string, MenuPage>;
 
 type Entries = readonly Entry[];
 
-/** What stands there in the first of these languages that has something, or else in any. */
-export const textOf = (texts: Link["label"], ...languages: readonly string[]) =>
-  languages.map((language) => texts?.[language]).find((text) => text !== undefined) ??
-  Object.values(texts ?? {})[0];
-
 const asEntry = (link: Link): Entry => ({ ...link, items: [] });
 const asLink = ({ id, label, to }: Link): Link => ({ id, label, to });
 

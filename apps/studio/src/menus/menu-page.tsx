@@ -1,3 +1,4 @@
+import { menuLabelFor, menuTextFor } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   ActionMenu,
@@ -32,7 +33,6 @@ import {
   movedBelow,
   movedOut,
   parentFor,
-  textOf,
   withEntry,
   withNew,
   type Entry,
@@ -173,9 +173,7 @@ function Entries({ menu: { name, entries: saved, changed }, pages, mayChange }: 
   const nameOf = (link: Link) => {
     const page = link.to && "id" in link.to ? known.get(valueOfPage(link.to)) : undefined;
     return (
-      link.label?.[language] ??
-      page?.titles[language] ??
-      textOf(link.label, first) ??
+      menuLabelFor({ label: link.label, title: page?.titles[language] }, language, first) ??
       page?.titles[first] ??
       pageTitle(link) ??
       text.untitled
@@ -428,7 +426,7 @@ function Row({ link, name, language, pages, isPicked, below, menu }: RowProps) {
   const target = () => {
     if (!to) return text.heading;
     if ("address" in to)
-      return textOf(to.address, language, first)?.replaceAll("$language", language);
+      return menuTextFor(to.address, language, first)?.replaceAll("$language", language);
     if (!page || isHidden) return page?.title === name ? undefined : page?.title;
     return page.paths[language] ?? text.leftOutIn(languageName(language));
   };

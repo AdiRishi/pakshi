@@ -1,3 +1,4 @@
+import { menuLabelFor, menuTextFor } from "@repo/definition";
 import { staffRefusal, Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -8,7 +9,7 @@ import { pathOf } from "../reading/pages.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { readMenus, textFor, writtenFor } from "./stored.ts";
+import { readMenus } from "./stored.ts";
 
 export const pagesIn = (entries: readonly MenuEntry[]) =>
   entries
@@ -33,16 +34,15 @@ export const getMenu = Effect.fn("menus.get")(function* ({
       const { published, titles, label: name } = pageOf(to);
       const address = published.find(([one]) => one === language);
       if (!collection || !address) return undefined;
-      const own = writtenFor(label, language, first);
       return {
-        label: own ?? titles[language] ?? textFor(label, language, first) ?? name,
+        label: menuLabelFor({ label, title: titles[language] }, language, first) ?? name,
         url: { $path: pathOf(collection, address) },
       };
     }
-    const own = textFor(label, language, first);
+    const own = menuTextFor(label, language, first);
     if (own === undefined) return undefined;
     if (!to) return { label: own, url: null };
-    const address = textFor(to.address, language, first)?.replaceAll("$language", language);
+    const address = menuTextFor(to.address, language, first)?.replaceAll("$language", language);
     return address === undefined ? undefined : { label: own, url: { $path: address } };
   };
   return menu.entries.flatMap((entry) => {
