@@ -17,10 +17,14 @@ export const discover = Effect.fn("search.discover")(function* (
   mode: "related" | "exact" | "hybrid",
 ) {
   if (!question) return [];
+  // Only the local publication check can say which candidates satisfy the field filters.
+  const candidateLimit = asked.where ? Infinity : asked.limit;
   const remote = yield* Effect.forEach(
     scope.languages,
     (language) =>
-      mode === "exact" ? Effect.succeed([]) : matchMeaning(question, language, scope, asked.limit),
+      mode === "exact"
+        ? Effect.succeed([])
+        : matchMeaning(question, language, scope, candidateLimit),
     { concurrency: 3 },
   );
   return yield* transaction(

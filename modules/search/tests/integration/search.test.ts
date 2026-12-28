@@ -396,6 +396,37 @@ it("applies current field filters before limiting search results", async () => {
   expect(await site.find("marigold", options)).toEqual([]);
 });
 
+it("finds a filtered semantic match behind a full page of excluded passages", async () => {
+  const instance = instanceInMemory((_, text) =>
+    text.startsWith("Forgive") ? 0.9 : text === "Let go" ? 0.8 : 0,
+  );
+  const site = await openSite(
+    siteOf(
+      { talks: { title: text, transcript: { kind: "transcript" }, series: text } },
+      { search: { talks: ["title", "transcript"] } },
+    ),
+    instance,
+  );
+  await site.publish("talks", {
+    title: "Long lecture",
+    series: "Autumn",
+    transcript: subtitles(...Array.from({ length: 55 }, (_, index) => long(`Forgive ${index}.`))),
+  });
+  await site.publish("talks", {
+    title: "Let go",
+    series: "Spring",
+    transcript: subtitles("Welcome"),
+  });
+  await site.settle();
+  const found = await site.find("release", {
+    visitor: true,
+    in: ["talks"],
+    where: { series: "Spring" },
+    limit: 1,
+  });
+  expect(titles(found)).toEqual(["Let go"]);
+});
+
 it("checks hybrid results against the requested language, collection and current fields", async () => {
   const instance = instanceInMemory((_, text) => (text === "Cabin comfort" ? 0.84 : 0.96));
   const translated = { ...text, translated: true } as const;
