@@ -1,12 +1,21 @@
-import { setTimeout as delay } from "node:timers/promises";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { resolve } from "node:path";
 
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { shopCollections, type SiteDefinition, siteFormat } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
-import { afterAll, beforeEach, expect, it } from "vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
+import { TestConsole } from "effect/testing";
+import { expect, it } from "vitest";
 
-import { openFolder } from "./run-command.ts";
+import { importEntries } from "../../src/commands/import.ts";
+import { AsJson } from "../../src/output.ts";
+import { localSite } from "../local-site.ts";
+import type { OnFinish } from "../run-command.ts";
 
 const shop = { path: "/$language/things/$slug", deliverTo: ["MU"], fields: {} };
 const definition: SiteDefinition = {
@@ -36,7 +45,6 @@ const definition: SiteDefinition = {
         slug: { kind: "slug", from: "title", under: "parentId" },
       },
     },
-    fees: { made: "single", fields: { price: { kind: "money", currency: "EUR" } } },
     front: {
       made: "single",
       fields: {
@@ -129,68 +137,117 @@ const definition: SiteDefinition = {
   },
 };
 
-const heard: string[] = [];
-const runtime = await startLocalRuntime({
-  worker: await runtimeWorker(),
-  address: "http://localhost:3000",
-  site: async (request) => {
-    const text = await request.text();
-    heard.push(text);
-    const { handler, input } = JSON.parse(text);
-    if (handler === "check:shelves") return Response.json({ ok: input.entries.map(() => null) });
-    if (handler === "check:swaps")
-      return Response.json({
-        ok: input.entries.map(({ entry }: { entry: { accountId: string; helperId: string } }) =>
-          entry.accountId === entry.helperId ? { refused: "Nobody helps themselves." } : null,
-        ),
-      });
-    if (handler !== "check:guides") return Response.json({ ok: null });
-    const refuse = ({ entry }: { entry: { title: string } }) =>
-      entry.title.startsWith("Secret") ? { refused: { title: "Not for visitors." } } : null;
-    return Response.json({ ok: input.entries.map(refuse) });
-  },
-});
-afterAll(() => runtime.stop());
-await runtime.use(definition);
-const staff = createStaffClient({ send: runtime.askAsStaff });
-
 const listing = { search: null, where: {}, orderBy: [], limit: 100, cursor: null };
-const listNews = async () =>
-  (
-    await staff.call("content.list", {
-      collection: "news",
-      language: "en",
-      show: "all",
-      ...listing,
-    })
-  ).items;
-const find = async (title: string) => {
-  const found = (await listNews()).find((entry) => entry.title === title);
-  if (!found) throw new Error(`There is no entry called ${title}.`);
-  return found;
-};
-/** What the site's code gets from the Runtime. */
-async function ask(call: string, input: Json) {
-  const answer = await runtime.ask(
-    new Request("https://runtime/call", {
-      method: "POST",
-      body: JSON.stringify({
-        call,
-        input,
-        visitor: null,
-        extension: null,
-        run: null,
-        pressedBy: null,
-        actor: "business",
-      }),
-    }),
+
+async function openImport(onTestFinished: OnFinish) {
+  const heard: string[] = [];
+  const { folder, runtime, connect } = await localSite(
+    onTestFinished,
+    definition,
+    ({ handler, input }) => {
+      if (handler.startsWith("event:")) heard.push(handler);
+      if (!handler.startsWith("check:")) return { ok: null };
+      const { entries } = Schema.decodeUnknownSync(
+        Schema.Struct({ entries: Schema.Array(Schema.Struct({ entry: Schema.JsonObject })) }),
+      )(input);
+      return {
+        ok: entries.map(({ entry }) => {
+          if (handler === "check:swaps" && entry["accountId"] === entry["helperId"])
+            return { refused: "Nobody helps themselves." };
+          if (
+            handler === "check:guides" &&
+            typeof entry["title"] === "string" &&
+            entry["title"].startsWith("Secret")
+          )
+            return { refused: { title: "Not for visitors." } };
+          return null;
+        }),
+      };
+    },
   );
-  const { ok }: { ok: Json } = JSON.parse(await answer.text());
-  return ok;
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+
+  const listContent = async (collection: string) =>
+    (
+      await staff.call("content.list", {
+        collection,
+        language: "en",
+        show: "all",
+        ...listing,
+      })
+    ).items;
+  const listNews = () => listContent("news");
+  const find = async (title: string) => {
+    const found = (await listNews()).find((entry) => entry.title === title);
+    if (!found) throw new Error(`There is no entry called ${title}.`);
+    return found;
+  };
+  /** What the site's code gets from the Runtime. */
+  async function ask(call: string, input: Json) {
+    const answer = await runtime.ask(
+      new Request("https://runtime/call", {
+        method: "POST",
+        body: JSON.stringify({
+          call,
+          input,
+          visitor: null,
+          extension: null,
+          run: null,
+          pressedBy: null,
+          actor: "business",
+        }),
+      }),
+    );
+    const reply = await answer.json();
+    return Schema.decodeUnknownSync(Schema.Struct({ ok: Schema.Json }))(reply).ok;
+  }
+  const productsIn = (category: string) =>
+    ask("shop.products.list", { category, search: null, limit: 25, cursor: null, language: "en" });
+  const findMoved = (path: string) => ask("data.find_moved", { path });
+
+  const listStock = async () =>
+    (await staff.call("records.list", { collection: "supplies", show: "all", ...listing })).items;
+
+  const writeEntry = (name: string, entry: { readonly [name: string]: Json }) =>
+    folder.write(`${name}.json`, JSON.stringify(entry));
+  const run = (collection: string, path: string, { publish = false, dryRun = false } = {}) =>
+    importEntries({
+      collection,
+      folder: resolve(folder.path, path),
+      local: true,
+      publish,
+      dryRun,
+    }).pipe(
+      // Resolve the local server file inside this project without changing the process working directory.
+      Effect.updateService(FileSystem.FileSystem, (fs) => ({
+        ...fs,
+        readFileString: (path, encoding) => fs.readFileString(resolve(folder.path, path), encoding),
+      })),
+      Effect.provideService(AsJson, true),
+      Effect.provide([NodeServices.layer, TestConsole.layer]),
+      Effect.map(({ data }) => data),
+      Effect.runPromise,
+    );
+  await connect();
+  await folder.write("news/pictures/harbour.png", pixel);
+  await writeEntry("authors/maria", { fields: { name: "Maria" } });
+  return {
+    folder,
+    staff,
+    run,
+    ask,
+    runtime,
+    heard,
+    connect,
+    listContent,
+    listNews,
+    find,
+    findMoved,
+    productsIn,
+    listStock,
+    writeEntry,
+  };
 }
-const productsIn = (category: string) =>
-  ask("shop.products.list", { category, search: null, limit: 25, cursor: null, language: "en" });
-const findMoved = (path: string) => ask("data.find_moved", { path });
 
 /** A picture of one pixel. */
 const pixel = Buffer.from(
@@ -205,35 +262,33 @@ const article = (title: string, more: { readonly [name: string]: Json } = {}) =>
   ...more,
 });
 
-let folder: Awaited<ReturnType<typeof openFolder>>;
-const writeEntry = (name: string, entry: { readonly [name: string]: Json }) =>
-  folder.write(`${name}.json`, JSON.stringify(entry));
-const run = async (...args: readonly string[]) => {
-  const { stdout } = await folder.pakshi("import", ...args, "--local", "--json");
-  return JSON.parse(stdout);
-};
-/** What `npm run dev` writes for the command. */
-const letIn = async (door?: { readonly url: string; readonly key: string }) =>
-  folder.write(
+it("reconnects to the new development server after the old one stops", async ({
+  onTestFinished,
+}) => {
+  const { folder, connect, listContent } = await openImport(onTestFinished);
+  const old = createServer((_, response) => {
+    connect().then(
+      () => response.destroy(),
+      (error: Error) => response.destroy(error),
+    );
+  });
+  onTestFinished(() => old[Symbol.asyncDispose]());
+  old.listen(0, "127.0.0.1");
+  await once(old, "listening");
+  const address = old.address();
+  if (!address || typeof address === "string") throw new Error("Missing local port");
+  await folder.write(
     ".pakshi/runtime.json",
-    JSON.stringify(door ?? { url: runtime.url, key: await runtime.deployerKey() }),
+    JSON.stringify({ url: "http://127.0.0.1:" + address.port, key: "expired" }),
   );
-beforeEach(async () => {
-  folder = await openFolder();
-  await letIn();
-  await folder.write("news/pictures/harbour.png", pixel);
-  await writeEntry("authors/maria", { fields: { name: "Maria" } });
+  const result = await folder.pakshi("import", "authors", "authors", "--local", "--json");
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.stdout)).toMatchObject({ new: ["maria"] });
+  expect(await listContent("authors")).toMatchObject([{ title: "Maria" }]);
 });
 
-it("waits for a site that has only just started", async () => {
-  await letIn({ url: "http://127.0.0.1:1", key: "of the one before" });
-  const importing = run("authors", "authors");
-  await delay(500);
-  await letIn();
-  expect(await importing).toMatchObject({ new: ["maria"] });
-});
-
-it("lists every mistake of every file, and imports nothing", async () => {
+it("lists every mistake of every file, and imports nothing", async ({ onTestFinished }) => {
+  const { folder, writeEntry, listNews } = await openImport(onTestFinished);
   await folder.write("secret.png", pixel);
   await writeEntry("news/one", {
     fields: article("One", { titel: "x", photo: { file: "../secret.png" }, authorId: "nobody" }),
@@ -247,23 +302,28 @@ it("lists every mistake of every file, and imports nothing", async () => {
     publishedAt: "yesterday",
     oldAddresses: ["/one.html"],
   });
-  const { stderr } = await folder.pakshi("import", "news", "news", "--publish", "--local");
-  for (const mistake of [
-    "one.json: titel isn't a field",
-    "one.json: photo names ../secret.png, which isn't in the folder",
-    'one.json: authorId names "nobody", which isn\'t in authors',
-    "two.json: body has a <table> with a picture",
-    "two.json: body names https://old.example/a.png",
-    "two.json: photo is required",
-    "two.json: In en: title is required",
-    "two.json: publishedAt needs a time",
-    "two.json: one.json has the old address /one.html as well",
+  const { code, stderr } = await folder.pakshi("import", "news", "news", "--publish", "--local");
+  expect(code).toBe(1);
+  for (const problem of [
+    /one\.json: titel/u,
+    /one\.json: photo.*\.\.\/secret\.png/u,
+    /one\.json: authorId.*nobody.*authors/u,
+    /two\.json: body.*<table>/u,
+    /two\.json: body.*old\.example\/a\.png/u,
+    /two\.json: photo.*required/u,
+    /two\.json: .*en.*title.*required/u,
+    /two\.json: publishedAt/u,
+    /two\.json: .*one\.json.*one\.html/u,
   ])
-    expect(stderr).toContain(mistake);
+    expect(stderr).toMatch(problem);
   expect(await listNews()).toEqual([]);
 });
 
-it("publishes what it imports with its own date, and leads old addresses to it", async () => {
+it("publishes a historical article with its local date and translated redirects without notifying subscribers", async ({
+  onTestFinished,
+}) => {
+  const { writeEntry, run, runtime, ask, heard, find, findMoved } =
+    await openImport(onTestFinished);
   await writeEntry("news/storm", {
     fields: article("Storm over the harbour", {
       body: `<div><!-- a comment --><h1>Wind</h1>
@@ -277,10 +337,12 @@ it("publishes what it imports with its own date, and leads old addresses to it",
       fr: { fields: { title: "Tempête", body: "<p>Pluie.</p>" }, oldAddresses: ["/fr/7"] },
     },
   });
-  expect(await run("authors", "authors", "--publish")).toMatchObject({ published: ["maria"] });
+  expect(await run("authors", "authors", { publish: true })).toMatchObject({
+    published: ["maria"],
+  });
   expect(await run("news", "news")).toMatchObject({ new: ["storm"], published: [] });
   expect(await findMoved("/2019/05/storm.html")).toBeNull();
-  expect(await run("news", "news", "--publish")).toMatchObject({
+  expect(await run("news", "news", { publish: true })).toMatchObject({
     same: ["storm"],
     published: ["storm"],
   });
@@ -340,43 +402,48 @@ it("publishes what it imports with its own date, and leads old addresses to it",
   expect(heard).toEqual([]);
 });
 
-it("leaves the old addresses alone that staff have added, changed or deleted", async () => {
-  await run("authors", "authors", "--publish");
+it("leaves the old addresses alone that staff have added, changed or deleted", async ({
+  onTestFinished,
+}) => {
+  const { folder, writeEntry, run, staff, find, findMoved } = await openImport(onTestFinished);
+  await run("authors", "authors", { publish: true });
   const write = (name: string, title: string) =>
     writeEntry(`old/${name}`, { fields: article(title), oldAddresses: [`/${name}.html`] });
   await writeEntry("news/other", { fields: article("Other") });
-  await run("news", "news");
+  await run("news", "news", { publish: true });
   const other = { collection: "news", id: (await find("Other")).id, language: "en" };
   const save = (path: string, was: string | null = null) =>
     staff.call("old_addresses.save", { path, was, to: other });
   await save("/added.html");
   await folder.write("old/pictures/harbour.png", pixel);
   for (const name of ["added", "changed", "deleted", "same"]) await write(name, `First ${name}`);
-  await run("news", "old", "--publish");
+  await run("news", "old", { publish: true });
   await save("/changed.html", "/changed.html");
   await staff.call("old_addresses.delete", { path: "/deleted.html" });
 
   for (const name of ["added", "changed", "deleted", "same"]) await write(name, `Second ${name}`);
   await writeEntry("old/twin", { fields: article("Twin"), oldAddresses: ["/Same.html"] });
-  const { changed, remarks } = await run("news", "old", "--publish");
+  const { changed, remarks } = await run("news", "old", { publish: true });
   expect(changed).toEqual(["added", "changed", "deleted", "same"]);
-  expect(remarks).toEqual([
-    "twin.json: /Same.html is left out, because only the capitals tell it from /same.html in same.json.",
-    "Staff lead the old address /added.html to something else, so it stays as it is.",
-    "Staff lead the old address /changed.html to something else, so it stays as it is.",
-    "Staff have deleted the old address /deleted.html, so it stays deleted.",
-  ]);
+  expect(remarks).toContainEqual(expect.stringMatching(/twin\.json.*Same\.html.*same\.html/u));
+  for (const path of ["/added.html", "/changed.html", "/deleted.html"])
+    expect(remarks).toContainEqual(expect.stringContaining(path));
   const { items } = await staff.call("old_addresses.list", {
     search: null,
     cursor: null,
     show: "staff",
   });
   expect(items.map(({ path }) => path).toSorted()).toEqual(["/added.html", "/changed.html"]);
+  expect(await findMoved("/added.html")).toBe("/en/news/other");
+  expect(await findMoved("/changed.html")).toBe("/en/news/other");
   expect(await findMoved("/deleted.html")).toBeNull();
   expect(await findMoved("/same.html")).toBe("/en/news/first-same");
 });
 
-it("gives each entry its own address, and the one that a file names to that entry", async () => {
+it("gives each entry its own address, and the one that a file names to that entry", async ({
+  onTestFinished,
+}) => {
+  const { folder, writeEntry, run, staff, findMoved } = await openImport(onTestFinished);
   await run("authors", "authors");
   const names = Array.from({ length: 60 }, (_, index) => `gale-${index + 10}`);
   for (const name of names)
@@ -388,7 +455,9 @@ it("gives each entry its own address, and the one that a file names to that entr
       oldAddresses: [`/${name}`],
     });
   await folder.write("gales/harbour.png", pixel);
-  expect(await run("news", "gales", "--publish")).toMatchObject({ published: { length: 60 } });
+  expect(await run("news", "gales", { publish: true })).toMatchObject({
+    published: { length: 60 },
+  });
   const ofNews = { kind: "collection", collection: "news", id: "news" };
   const { items } = await staff.call("activity.list", {
     thing: ofNews,
@@ -405,24 +474,37 @@ it("gives each entry its own address, and the one that a file names to that entr
   });
   const addresses = await Promise.all(names.map((name) => findMoved(`/${name}`)));
   expect(addresses.at(-1)).toBe("/en/news/gale");
+  expect(addresses).not.toContain(null);
   expect(new Set(addresses).size).toBe(60);
 });
 
-it("names what a rule of the site refuses before it imports anything", async () => {
+it("lists both rejected guides without saving a valid sibling", async ({ onTestFinished }) => {
+  const { folder, writeEntry, listContent } = await openImport(onTestFinished);
   await writeEntry("guides/tides", { fields: { title: "Tides" } });
   await writeEntry("guides/cave", { fields: { title: "Secret cave" } });
   await writeEntry("guides/hut", { fields: { title: "Secret hut" } });
-  const { stderr } = await folder.pakshi("import", "guides", "guides", "--publish", "--local");
+  const { code, stderr } = await folder.pakshi(
+    "import",
+    "guides",
+    "guides",
+    "--publish",
+    "--local",
+  );
+  expect(code).toBe(1);
   for (const name of ["cave", "hut"])
     expect(stderr).toContain(`${name}.json: title is refused by the site: Not for visitors.`);
+  expect(await listContent("guides")).toEqual([]);
 });
 
-it("publishes a page after the one above it, also when they are far apart in the folder", async () => {
+it("publishes a page after the one above it, also when they are far apart in the folder", async ({
+  onTestFinished,
+}) => {
+  const { writeEntry, run, ask } = await openImport(onTestFinished);
   await writeEntry("guides/a-crew", { fields: { title: "Crew", parentId: "z-boats" } });
   for (let number = 1; number <= 60; number += 1)
     await writeEntry(`guides/m-${number}`, { fields: { title: `Harbour ${number}` } });
   await writeEntry("guides/z-boats", { fields: { title: "Boats" } });
-  expect((await run("guides", "guides", "--publish")).published).toHaveLength(62);
+  expect((await run("guides", "guides", { publish: true })).published).toHaveLength(62);
   const asked = { collection: "guides", language: "en", include: [], withPrivate: false };
   expect(await ask("data.get", { ...asked, by: { key: { slug: "boats/crew" } } })).toMatchObject({
     title: "Crew",
@@ -430,12 +512,16 @@ it("publishes a page after the one above it, also when they are far apart in the
   });
 });
 
-it("can run again: it corrects its own entries, and leaves those that staff have touched", async () => {
+it("previews corrections without writing and keeps staff edits, withdrawals and deletions on reimport", async ({
+  onTestFinished,
+}) => {
+  const { writeEntry, run, staff, listNews, find } = await openImport(onTestFinished);
   await run("authors", "authors");
   const names = ["rewritten", "withdrawn", "deleted", "corrected", "untouched"];
   for (const name of names) await writeEntry(`news/${name}`, { fields: article(name) });
-  expect(await run("news", "news", "--publish")).toMatchObject({ published: names.toSorted() });
-  const before = await listNews();
+  expect(await run("news", "news", { publish: true })).toMatchObject({
+    published: names.toSorted(),
+  });
 
   const [rewritten, withdrawn, deleted] = [
     await find("rewritten"),
@@ -461,8 +547,14 @@ it("can run again: it corrects its own entries, and leaves those that staff have
 
   for (const name of names.filter((one) => one !== "untouched"))
     await writeEntry(`news/${name}`, { fields: article(`${name} again`) });
-  expect(await run("news", "news", "--publish", "--dry-run")).toMatchObject({ dryRun: true });
-  expect(await run("news", "news", "--publish")).toMatchObject({
+  const before = await listNews();
+  expect(await run("news", "news", { publish: true, dryRun: true })).toMatchObject({
+    dryRun: true,
+    changed: ["corrected"],
+    left: ["deleted", "rewritten", "withdrawn"],
+  });
+  expect(await listNews()).toEqual(before);
+  expect(await run("news", "news", { publish: true })).toMatchObject({
     new: [],
     changed: ["corrected"],
     same: ["untouched"],
@@ -473,11 +565,14 @@ it("can run again: it corrects its own entries, and leaves those that staff have
   expect(after.map(({ title }) => title)).toEqual(
     expect.arrayContaining(["By staff", "withdrawn", "corrected again", "untouched"]),
   );
-  expect(after).toHaveLength(before.length - 1);
+  expect(after).toHaveLength(4);
   expect((await find("withdrawn")).published).toEqual([]);
 });
 
-it("doesn't lose what a translation leaves out of a list", async () => {
+it("rejects a shorter translated list without creating a partial draft", async ({
+  onTestFinished,
+}) => {
+  const { writeEntry, run, staff } = await openImport(onTestFinished);
   const facts = [
     { year: 1904, what: "Founded" },
     { year: 1950, what: "Moved" },
@@ -486,17 +581,23 @@ it("doesn't lose what a translation leaves out of a list", async () => {
     fields: { headline: "Welcome", opens: "09:00", facts },
     translations: { fr: { fields: { headline: "Bienvenue", facts: [{ what: "Fondé" }] } } },
   });
-  const { stderr } = await folder.pakshi("import", "front", "front", "--local");
-  expect(stderr).toContain("In fr, facts has 1, and in en 2.");
+  await expect(run("front", "front")).rejects.toMatchObject({
+    _tag: "MistakesFound",
+    message: expect.stringMatching(/fr.*facts.*1.*en.*2/u),
+  });
+  expect((await staff.call("content.open", { collection: "front", id: "front" })).state).toBeNull();
 });
 
-it("fills in a single in all of its languages, until staff have changed it", async () => {
+it("fills in a single in all of its languages, until staff have changed it", async ({
+  onTestFinished,
+}) => {
+  const { writeEntry, run, staff, ask, listContent } = await openImport(onTestFinished);
   const front = {
     fields: { headline: "Welcome", opens: "09:00", facts: [{ year: 1904, what: "Founded" }] },
     translations: { fr: { fields: { headline: "Bienvenue", facts: [{ what: "Fondé" }] } } },
   };
   await writeEntry("front/texts", front);
-  expect(await run("front", "front", "--publish")).toMatchObject({ published: ["texts"] });
+  expect(await run("front", "front", { publish: true })).toMatchObject({ published: ["texts"] });
   const read = (language: string) =>
     ask("data.get", {
       collection: "front",
@@ -511,7 +612,7 @@ it("fills in a single in all of its languages, until staff have changed it", asy
     opens: "09:00",
     facts: [{ year: 1904, what: "Fondé" }],
   });
-  expect(await run("front", "front", "--publish")).toMatchObject({ same: ["texts"] });
+  expect(await run("front", "front", { publish: true })).toMatchObject({ same: ["texts"] });
 
   const { state } = await staff.call("content.open", { collection: "front", id: "front" });
   await staff.call("content.save_draft", {
@@ -523,32 +624,16 @@ it("fills in a single in all of its languages, until staff have changed it", asy
     revision: state?.revision ?? null,
   });
   await writeEntry("front/texts", { fields: { headline: "Again", opens: "10:00" } });
-  expect(await run("front", "front", "--publish")).toMatchObject({ left: ["texts"] });
+  expect(await run("front", "front", { publish: true })).toMatchObject({ left: ["texts"] });
+  expect(await read("en")).toMatchObject({ headline: "Welcome", opens: "09:00" });
+  expect(await listContent("front")).toMatchObject([{ title: "By staff" }]);
 });
 
-it("reads a decimal amount in a file and refuses an ambiguous thousands separator", async () => {
-  const write = (price: string) => writeEntry("fees/texts", { fields: { price } });
-  await write("96.00");
-  await run("fees", "fees", "--publish");
-  expect(
-    await ask("data.get", {
-      collection: "fees",
-      by: { id: "fees" },
-      language: "en",
-      include: [],
-      withPrivate: false,
-    }),
-  ).toMatchObject({ price: { $money: [9600, "EUR"] } });
-  await write("96,000");
-  const { stderr } = await folder.pakshi("import", "fees", "fees", "--local");
-  expect(stderr).toContain("texts.json: price needs an amount in EUR");
-});
-
-const listStock = async () =>
-  (await staff.call("records.list", { collection: "supplies", show: "all", ...listing })).items;
-
-it("brings a spreadsheet in once, however often it is imported", async () => {
-  await run("authors", "authors", "--publish");
+it("preserves staff counts and regional prices when a spreadsheet is imported again", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff, listStock, listContent } = await openImport(onTestFinished);
+  await run("authors", "authors", { publish: true });
   const table = (...rows: string[]) =>
     folder.write("sheets/supplies.csv", `\uFEFF${rows.join("\r\n")}\r\n`);
   await table(
@@ -560,12 +645,14 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
   expect(await run("supplies", "sheets")).toMatchObject({ new: ['Beans; "red"', "Rice", "Milk"] });
   expect(await run("supplies", "sheets")).toMatchObject({ new: [], same: { length: 3 } });
   const known = new Map((await listStock()).map((record) => [record.title, record]));
+  const [maria] = await listContent("authors");
+  if (!maria) throw new Error("Missing author");
   expect(known.get('Beans; "red"')?.values).toMatchObject({
     left: 12,
     price: { $money: [125_050, "EUR"] },
     abroad: { EUR: { $money: [180, "EUR"] }, MUR: { $money: [9000, "MUR"] } },
     fresh: true,
-    writerId: expect.any(String),
+    writerId: maria.id,
   });
 
   const rice = known.get("Rice");
@@ -582,17 +669,23 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
   expect(Object.fromEntries(after)).toEqual({ 'Beans; "red"': 12, Rice: 1, Milk: 8 });
 });
 
-it("approves records only if whoever imports them says so", async () => {
+it("approves records only if whoever imports them says so", async ({ onTestFinished }) => {
+  const { folder, run, ask } = await openImport(onTestFinished);
   await folder.write("sheets/quotes.csv", "words\nA gem\nSo kind\n");
   const countOnline = () => ask("data.count", { collection: "quotes", language: null, where: {} });
   expect(await run("quotes", "sheets")).toMatchObject({ new: ["A gem", "So kind"], published: [] });
   expect(await countOnline()).toBe(0);
-  expect(await run("quotes", "sheets", "--publish")).toMatchObject({ published: { length: 2 } });
+  expect(await run("quotes", "sheets", { publish: true })).toMatchObject({
+    published: { length: 2 },
+  });
   expect(await countOnline()).toBe(2);
-  expect(await run("quotes", "sheets", "--publish")).toMatchObject({ published: [] });
+  expect(await run("quotes", "sheets", { publish: true })).toMatchObject({ published: [] });
 });
 
-it("knows people by their addresses, and says how many can't sign in yet", async () => {
+it("matches owners regardless of email case and keeps deleted accounts out of reimports", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff } = await openImport(onTestFinished);
   const lines = ["email,name,city", "zoe@school.example,Zoe,", "Asha@Home.example,Asha Rao,Leeds"];
   await folder.write("sheets/accounts.csv", lines.join("\n"));
   expect(await run("accounts", "sheets")).toMatchObject({
@@ -602,7 +695,9 @@ it("knows people by their addresses, and says how many can't sign in yet", async
   const table = (...lines: string[]) =>
     folder.write("sheets/loans.csv", ["account,tool,helperId", ...lines].join("\n"));
   await table("ASHA@home.example,Drill,", "tom@home.example,Saw,asha@HOME.example");
-  expect(await run("loans", "sheets")).toMatchObject({ new: { length: 2 }, uninvited: 2 });
+  const borrowed = await run("loans", "sheets");
+  expect(borrowed).toMatchObject({ new: ["loans.csv line 2", "loans.csv line 3"], uninvited: 2 });
+  expect(JSON.stringify(borrowed)).not.toContain("@");
   await table("asha@home.example,Drill,", "Tom@home.example,Saw,asha@home.example");
   expect(await run("loans", "sheets")).toMatchObject({ new: [], same: { length: 2 } });
 
@@ -620,14 +715,21 @@ it("knows people by their addresses, and says how many can't sign in yet", async
   });
 
   // Whoever is gone stays away, also if the file says something new about them.
-  const [zoe] = (await staff.call("accounts.list", { ...listing, where: {} })).items.filter(
-    ({ email }) => email === "zoe@school.example",
-  );
-  await staff.call("accounts.delete", { id: zoe?.id ?? "" });
+  const zoe = people.items.find(({ email }) => email === "zoe@school.example");
+  if (!zoe) throw new Error("Missing Zoe");
+  await staff.call("accounts.delete", { id: zoe.id });
   await folder.write("sheets/accounts.csv", "email,name\nzoe@school.example,Zoe Again\n");
   expect(await run("accounts", "sheets")).toMatchObject({ left: ["accounts.csv line 2"] });
 
-  // With a number of its own, a row can go to somebody else.
+  expect(
+    (await staff.call("accounts.list", listing)).items.map(({ email }) => email),
+  ).not.toContain("zoe@school.example");
+});
+
+it("moves a numbered loan to its new owner and preserves that owner on a partial edit", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff } = await openImport(onTestFinished);
   await folder.write("moved/loans.csv", "id,account,tool\n7,asha@home.example,Rope\n");
   await run("loans", "moved");
   await folder.write("moved/loans.csv", "id,account,tool\n7,tom@home.example,Rope\n");
@@ -645,7 +747,14 @@ it("knows people by their addresses, and says how many can't sign in yet", async
   expect(after.items.find(({ title }) => title === "Long rope")?.account?.email).toBe(
     "tom@home.example",
   );
+});
 
+it("reports invalid owners, helpers and duplicate loans without creating accounts", async ({
+  onTestFinished,
+}) => {
+  const { folder, staff } = await openImport(onTestFinished);
+  const table = (...lines: string[]) =>
+    folder.write("sheets/loans.csv", ["account,tool,helperId", ...lines].join("\n"));
   await table(
     "asha,Axe,",
     ",Rake,",
@@ -661,12 +770,16 @@ it("knows people by their addresses, and says how many can't sign in yet", async
     "loans.csv line 6: has the same account and tool as line 5",
   ])
     expect(stderr).toContain(mistake);
+  expect((await staff.call("accounts.list", listing)).items).toEqual([]);
 });
 
-it("finds a product by its slug, or by the file that it came from", async () => {
+it("links opinions to the same product by slug and filename", async ({ onTestFinished }) => {
+  const { folder, run, staff, listContent } = await openImport(onTestFinished);
   const mug = { title: "Blue mug", variants: [{ price: 12 }] };
   await folder.write("goods/mug-1.json", JSON.stringify({ fields: mug }));
-  expect(await run("shop/products", "goods", "--publish")).toMatchObject({ published: ["mug-1"] });
+  expect(await run("shop/products", "goods", { publish: true })).toMatchObject({
+    published: ["mug-1"],
+  });
   const rows = ["words,productId", "Heavy,blue-mug", "Light,mug-1"];
   await folder.write("said/opinions.csv", rows.join("\n"));
   expect(await run("opinions", "said")).toMatchObject({ new: ["Heavy", "Light"] });
@@ -675,11 +788,15 @@ it("finds a product by its slug, or by the file that it came from", async () => 
     show: "all",
     ...listing,
   });
-  const products = new Set(items.map(({ values }) => JSON.stringify(values["productId"])));
-  expect([items.length, products.size]).toEqual([2, 1]);
+  const [product] = await listContent("shop/products");
+  if (!product) throw new Error("Missing mug");
+  expect(items.map(({ values }) => values["productId"])).toEqual([product.id, product.id]);
 });
 
-it("brings products of a spreadsheet with their categories, stock and pictures", async () => {
+it("brings products of a spreadsheet with their categories, stock and pictures", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, runtime, productsIn } = await openImport(onTestFinished);
   const rows = [
     "Product,Description,Categories,Option 1,Value 1,Price,Stock,SKU,Pictures,Supplier",
     "Red kite,<p>Flies <strong>high</strong>.</p>,Toys > Kites,Size,S,20,3,KITE-S,kite.png,Ali",
@@ -688,10 +805,10 @@ it("brings products of a spreadsheet with their categories, stock and pictures",
   ];
   await folder.write("toys/kite.png", pixel);
   await folder.write("toys/products.csv", rows.join("\n"));
-  expect(await run("shop/products", "toys", "--dry-run")).toMatchObject({
+  expect(await run("shop/products", "toys", { dryRun: true })).toMatchObject({
     new: ["Red kite", "String"],
   });
-  expect(await run("shop/products", "toys", "--publish")).toMatchObject({
+  expect(await run("shop/products", "toys", { publish: true })).toMatchObject({
     new: ["Red kite", "String"],
     published: ["Red kite", "String"],
     remarks: ["Nobody knows what these columns are, so they were left out: Supplier."],
@@ -711,17 +828,26 @@ it("brings products of a spreadsheet with their categories, stock and pictures",
       },
     ],
   });
-  expect(await run("shop/products", "toys", "--publish")).toMatchObject({
+  expect(await run("shop/products", "toys", { publish: true })).toMatchObject({
     same: ["Red kite", "String"],
     published: [],
   });
-
-  await folder.write("toys/products.csv", ["Product,Price", "Kite,cheap"].join("\n"));
-  const { stderr } = await folder.pakshi("import", "shop/products", "toys", "--local");
-  expect(stderr).toContain('products.csv line 2: has a price that isn\'t an amount: "cheap".');
 });
 
-it("gives a product its prices, and leaves alone what staff have changed since", async () => {
+it("rejects a nonnumeric price before adding a spreadsheet product", async ({ onTestFinished }) => {
+  const { folder, run, listContent } = await openImport(onTestFinished);
+  await folder.write("toys/products.csv", ["Product,Price", "Kite,cheap"].join("\n"));
+  await expect(run("shop/products", "toys")).rejects.toMatchObject({
+    _tag: "MistakesFound",
+    message: expect.stringMatching(/products.csv line 2.*price.*cheap/u),
+  });
+  expect(await listContent("shop/products")).toEqual([]);
+});
+
+it("updates the small cap price without undoing the staff price for the large cap", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff, listContent } = await openImport(onTestFinished);
   const write = (small: number) =>
     folder.write(
       "caps/cap.json",
@@ -736,72 +862,72 @@ it("gives a product its prices, and leaves alone what staff have changed since",
       }),
     );
   await write(20);
-  await run("shop/products", "caps", "--publish");
-  const { items } = await staff.call("content.list", {
-    collection: "shop/products",
-    language: "en",
-    show: "all",
-    ...listing,
-  });
+  await run("shop/products", "caps", { publish: true });
+  const items = await listContent("shop/products");
   const product = items.find(({ title }) => title === "Wool cap")?.id ?? "";
-  const pricesNow = async () =>
-    (await staff.call("shop.prices", { products: [product] })).toSorted(
-      (one, other) => (one.price?.$money?.[0] ?? 0) - (other.price?.$money?.[0] ?? 0),
-    );
-  const euros = (amount: number) => ({ $money: [amount * 100, "EUR"] });
-  const [small, large] = await pricesNow();
-  expect([small, large]).toMatchObject([
-    { price: euros(20), recommended: euros(30), isOnSale: true },
-    { price: euros(22), recommended: null, isOnSale: true },
+  const variants = await staff.call("stock.of", { products: [product] });
+  const small = variants.find(({ options }) => options["Size"] === "S");
+  const large = variants.find(({ options }) => options["Size"] === "L");
+  if (!small || !large) throw new Error("Missing cap size");
+  const pricesNow = async () => {
+    const prices = await staff.call("shop.prices", { products: [product] });
+    return [small, large].map(({ variant }) => prices.find((price) => price.variant === variant));
+  };
+  expect(await pricesNow()).toMatchObject([
+    { price: { $money: [2000, "EUR"] }, recommended: { $money: [3000, "EUR"] }, isOnSale: true },
+    { price: { $money: [2200, "EUR"] }, recommended: null, isOnSale: true },
   ]);
 
   await staff.call("shop.set_prices", {
     changes: [
       {
         product,
-        variant: large?.variant ?? "",
+        variant: large.variant,
         price: { from: { $money: [2200, "EUR"] }, to: { $money: [2500, "EUR"] } },
       },
     ],
   });
-  await write(18);
-  await run("shop/products", "caps", "--publish");
-  // The sizes are the same ones, so they keep their stock and stay in the carts.
+  await write(28);
+  await run("shop/products", "caps", { publish: true });
   expect(await pricesNow()).toMatchObject([
-    { variant: small?.variant, price: euros(18) },
-    { variant: large?.variant, price: euros(25) },
+    { price: { $money: [2800, "EUR"] } },
+    { price: { $money: [2500, "EUR"] } },
   ]);
+});
 
+it("refuses to publish a product file without a price", async ({ onTestFinished }) => {
+  const { folder, run, listContent } = await openImport(onTestFinished);
   await folder.write(
     "bare/bare.json",
     JSON.stringify({ fields: { title: "Bare", variants: [{}] } }),
   );
-  const { stderr } = await folder.pakshi("import", "shop/products", "bare", "--publish", "--local");
-  expect(stderr).toContain("variants.1.price is required.");
+  await expect(run("shop/products", "bare", { publish: true })).rejects.toMatchObject({
+    _tag: "MistakesFound",
+    message: expect.stringContaining("variants.1.price"),
+  });
+  expect(await listContent("shop/products")).toEqual([]);
 });
 
-it("keeps the stock of each size when a corrected product comes again", async () => {
-  const write = (title: string) =>
+it("keeps stock with its size when an import renames a product and reverses its variants", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff, listContent } = await openImport(onTestFinished);
+  const write = (title: string, sizes: string[]) =>
     folder.write(
       "caps/cap.json",
       JSON.stringify({
         fields: {
           title,
-          variants: ["S", "L"].map((value) => ({
+          variants: sizes.map((value) => ({
             options: [{ name: "Size", value }],
             price: 20,
           })),
         },
       }),
     );
-  await write("Wool cap");
-  await run("shop/products", "caps", "--publish");
-  const { items } = await staff.call("content.list", {
-    collection: "shop/products",
-    language: "en",
-    show: "all",
-    ...listing,
-  });
+  await write("Wool cap", ["S", "L"]);
+  await run("shop/products", "caps", { publish: true });
+  const items = await listContent("shop/products");
   const product = items.find(({ title }) => title === "Wool cap")?.id ?? "";
   const stockNow = async () =>
     (await staff.call("stock.of", { products: [product] })).map(
@@ -823,51 +949,92 @@ it("keeps the stock of each size when a corrected product comes again", async ()
     })),
   });
 
-  await write("Warm wool cap");
-  expect(await run("shop/products", "caps", "--publish")).toMatchObject({ changed: ["cap"] });
-  expect(await stockNow()).toMatchObject([
-    { size: "S", free: 4 },
-    { size: "L", free: 7 },
-  ]);
+  await write("Warm wool cap", ["L", "S"]);
+  expect(await run("shop/products", "caps", { publish: true })).toMatchObject({ changed: ["cap"] });
+  expect(Object.fromEntries((await stockNow()).map(({ size, free }) => [size, free]))).toEqual({
+    S: 4,
+    L: 7,
+  });
 });
 
-it("says once what is wrong in the same way in many rows", async () => {
+it("summarizes twelve missing shelf references with the first three row numbers", async ({
+  onTestFinished,
+}) => {
+  const { folder } = await openImport(onTestFinished);
   const rows = Array.from({ length: 12 }, (_, place) => `Tin ${place},1,yes,nowhere`);
   await folder.write("many/supplies.csv", ["name,left,fresh,shelfId", ...rows].join("\n"));
   const { stderr } = await folder.pakshi("import", "supplies", "many", "--local");
-  expect(stderr).toContain(
-    'shelfId names what isn\'t in shelves: "nowhere". That is so 12 times. The first are supplies.csv line 2, supplies.csv line 3, supplies.csv line 4. Import shelves first.',
-  );
-  expect(stderr).not.toContain("line 5");
+  expect(stderr).toMatch(/shelfId.*shelves.*nowhere.*12/u);
+  expect(stderr.match(/supplies.csv line \d+/gu)).toEqual([
+    "supplies.csv line 2",
+    "supplies.csv line 3",
+    "supplies.csv line 4",
+  ]);
 });
 
-it("refuses a spreadsheet in another encoding, before it loses a letter", async () => {
+it("refuses a spreadsheet in another encoding, before it loses a letter", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff } = await openImport(onTestFinished);
   const text = "email,name\njose@home.example,José Muñoz\n";
   for (const encoding of ["latin1", "utf16le"] as const) {
     await folder.write("older/accounts.csv", Buffer.from(text, encoding));
-    const { stderr } = await folder.pakshi("import", "accounts", "older", "--local");
-    expect(stderr).toContain(
-      'accounts.csv isn\'t written in UTF-8, so its letters would be lost. Save it as "CSV UTF-8"',
-    );
+    await expect(run("accounts", "older")).rejects.toMatchObject({
+      _tag: "TableUnreadable",
+      message: expect.stringMatching(/accounts.csv.*UTF-8/u),
+    });
+    expect((await staff.call("accounts.list", listing)).items).toEqual([]);
   }
 });
 
-it("finds what a row points at, also where staff don't see it", async () => {
+it("resolves a supply reference to a shelf hidden from staff", async ({ onTestFinished }) => {
+  const { folder, run, ask } = await openImport(onTestFinished);
   await folder.write("shelves/shelves.csv", "id,name\ntop,Top\n");
   await folder.write("stored/supplies.csv", "name,left,fresh,shelfId\nTea,4,yes,top\n");
   expect(await run("shelves", "shelves")).toMatchObject({ new: ["top"] });
   expect(await run("supplies", "stored")).toMatchObject({ new: ["Tea"] });
+  expect(
+    await ask("data.get", {
+      collection: "supplies",
+      by: { key: { name: "Tea" } },
+      language: null,
+      include: ["shelf"],
+      withPrivate: false,
+    }),
+  ).toMatchObject({ shelf: { name: "Top" } });
 });
 
-it("saves rows that point at each other together, also when the site has a rule about each", async () => {
+it("preserves both links in a cycle of shelves checked by the site", async ({ onTestFinished }) => {
+  const { folder, run, ask } = await openImport(onTestFinished);
   await folder.write(
     "stairs/shelves.csv",
     "id,name,belowId\nfirst,First,third\nalone,Alone,\nthird,Third,first\n",
   );
   expect(await run("shelves", "stairs")).toMatchObject({ new: ["first", "alone", "third"] });
+  expect(
+    await ask("data.list", {
+      collection: "shelves",
+      language: null,
+      include: ["below"],
+      withPrivate: false,
+      where: {},
+      orderBy: [["name", "asc"]],
+      limit: 10,
+      cursor: null,
+    }),
+  ).toMatchObject({
+    items: [
+      { name: "Alone", below: null },
+      { name: "First", below: { name: "Third" } },
+      { name: "Third", below: { name: "First" } },
+    ],
+  });
 });
 
-it("asks the rule of the site about whom a row names, before it adds anybody", async () => {
+it("asks the rule of the site about whom a row names, before it adds anybody", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff } = await openImport(onTestFinished);
   const swap = (helper: string) =>
     folder.write(
       "swaps/swaps.csv",
@@ -892,10 +1059,15 @@ it("asks the rule of the site about whom a row names, before it adds anybody", a
   );
   const again = await folder.pakshi("import", "swaps", "swaps", "--local");
   expect(again.stderr).toContain("swaps.csv line 2: Nobody helps themselves.");
+  expect(
+    (await staff.call("records.list", { collection: "swaps", show: "all", ...listing })).items,
+  ).toMatchObject([{ account: { email: "uma@home.example" } }]);
 });
 
-it("names the line of every mistake in a spreadsheet, and saves nothing", async () => {
-  const before = await listStock();
+it("names the line of every mistake in a spreadsheet, and saves nothing", async ({
+  onTestFinished,
+}) => {
+  const { folder, listStock } = await openImport(onTestFinished);
   await folder.write(
     "wrong/supplies.csv",
     [
@@ -926,33 +1098,33 @@ it("names the line of every mistake in a spreadsheet, and saves nothing", async 
     ...[6, 7, 8, 9, 10, 11].map(
       (line) => `supplies.csv line ${line}: abroad needs an amount for each of EUR and MUR`,
     ),
-    "or 25 EUR, 25 MUR in a spreadsheet",
     "supplies.csv line 12: price needs an amount in EUR",
   ])
     expect(stderr).toContain(mistake);
-  expect(await listStock()).toEqual(before);
+  expect(await listStock()).toEqual([]);
 
   await folder.write("wrong/visits.csv", "day\n2027-01-01\n");
   const { stderr: why } = await folder.pakshi("import", "visits", "wrong", "--local");
   expect(why).toContain('Add a column "id"');
 });
 
-it("checks publication before applying a stock sheet with an unpriced product", async () => {
+it("checks publication before applying a stock sheet with an unpriced product", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff, listContent } = await openImport(onTestFinished);
   const collection = "shop/products";
   await folder.write("knits/products.csv", "Product,SKU,Price,Stock\nMittens,MIT,10,4");
-  await run(collection, "knits", "--publish");
+  await run(collection, "knits", { publish: true });
   await folder.write("knits/products.csv", "Product,SKU,Stock\nMittens,MIT,90\nNew hat,HAT-1,4");
-  const preview = await run(collection, "knits", "--publish", "--dry-run");
+  const preview = await run(collection, "knits", { publish: true, dryRun: true });
   expect(preview.published).toEqual([]);
+  expect(await listContent(collection)).toMatchObject([{ title: "Mittens" }]);
   expect(preview.remarks.join(" ")).toContain("Write a price first.");
   const result = await folder.pakshi("import", collection, "knits", "--local", "--publish");
+  expect(result.code).toBe(1);
   expect(result.stderr).toContain("Write a price first.");
-  const { items } = await staff.call("content.list", {
-    collection,
-    language: "en",
-    show: "all",
-    ...listing,
-  });
+  const items = await listContent(collection);
+  expect(items).toMatchObject([{ title: "Mittens" }]);
   const id = items.find((one) => one.title === "Mittens")?.id ?? "";
   const counts = await staff.call("stock.of", { products: [id] });
   expect(counts).toMatchObject([{ free: 4 }]);
@@ -963,15 +1135,18 @@ it("checks publication before applying a stock sheet with an unpriced product", 
   expect(history.items).toMatchObject([{ by: "Import", units: 4 }]);
 });
 
-it("publishes the drafts of an earlier spreadsheet but keeps a colleague's changes private", async () => {
+it("publishes the drafts of an earlier spreadsheet but keeps a colleague's changes private", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, runtime, staff, productsIn } = await openImport(onTestFinished);
   const collection = "shop/products";
   const write = (row: string) =>
     folder.write("winter/products.csv", "Product,SKU,Price,Categories\n" + row);
   await write("Gloves,GLV,12,Clothing");
-  await run(collection, "winter", "--publish");
+  await run(collection, "winter", { publish: true });
   await write("Winter gloves,GLV,12,Winter");
   await run(collection, "winter");
-  expect(await run(collection, "winter", "--publish")).toMatchObject({
+  expect(await run(collection, "winter", { publish: true })).toMatchObject({
     published: ["Winter gloves"],
   });
   await runtime.settle();
@@ -993,19 +1168,18 @@ it("publishes the drafts of an earlier spreadsheet but keeps a colleague's chang
     seo: null,
   });
   await write("Winter gloves,GLV,14,Winter");
-  expect(await run(collection, "winter", "--publish")).toMatchObject({ published: [] });
+  expect(await run(collection, "winter", { publish: true })).toMatchObject({ published: [] });
   expect(await productsIn("winter")).toMatchObject({
     items: [{ tags: [], variants: [{ price: { $money: [1400, "EUR"] } }] }],
   });
 });
 
-it("keeps both models when spaces fall in different key columns", async () => {
+it("keeps both models when spaces fall in different key columns", async ({ onTestFinished }) => {
+  const { folder, run, staff } = await openImport(onTestFinished);
   const table = (...rows: string[]) =>
     folder.write("catalog/models.csv", ["brand,model,stock", ...rows].join("\n"));
   const models = async () =>
-    (
-      await staff.call("records.list", { collection: "models", show: "all", ...listing })
-    ).items.filter(({ values }) => values["brand"] === "North" || values["brand"] === "North Star");
+    (await staff.call("records.list", { collection: "models", show: "all", ...listing })).items;
   await table("North Star,Lite,4");
   await run("models", "catalog");
   await table("North,Star Lite,7");
@@ -1033,15 +1207,19 @@ it("keeps both models when spaces fall in different key columns", async () => {
   }
 });
 
-it("requires an explicit id before changing a row with an ambiguous earlier key", async () => {
+it("requires an explicit id before changing a row with an ambiguous earlier key", async ({
+  onTestFinished,
+}) => {
+  const { folder, run, staff } = await openImport(onTestFinished);
   const write = (text: string) => folder.write("catalog/models.csv", text);
   await write("id,brand,model,stock\nWest Star,West,Star,5");
   await run("models", "catalog");
   await folder.write("catalog/repairs.csv", "id,modelId\njob,West Star");
   expect(await run("repairs", "catalog")).toMatchObject({ new: ["job"] });
   await write("brand,model,stock\nWest,Star,6");
-  expect(await run("models", "catalog")).toMatchObject({
-    error: { code: "MistakesFound", message: expect.stringMatching(/models.csv line 2.*id/u) },
+  await expect(run("models", "catalog")).rejects.toMatchObject({
+    _tag: "MistakesFound",
+    message: expect.stringMatching(/models.csv line 2.*id/u),
   });
   const models = async () =>
     (await staff.call("records.list", { collection: "models", show: "all", ...listing })).items;

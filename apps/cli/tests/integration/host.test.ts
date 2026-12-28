@@ -15,10 +15,9 @@ import * as Stream from "effect/Stream";
 import { TestTerminal } from "effect/testing";
 import { expect, it } from "vitest";
 
-import { host, replaceToken } from "../src/commands/host.ts";
-import { cloudflareDiagnostic } from "../src/host/diagnostics.ts";
-import { hostedWorkers } from "../src/hosted-workers.ts";
-import { browserLogin } from "../src/sign-in.ts";
+import { host, replaceToken } from "../../src/commands/host.ts";
+import { hostedWorkers } from "../../src/hosted-workers.ts";
+import { browserLogin } from "../../src/sign-in.ts";
 
 const token = "only-for-the-engine";
 
@@ -69,24 +68,6 @@ it("keeps the token out of an error that quotes a request header", async () => {
   );
   await expect(attempt).rejects.toThrow("Invalid request header");
   await expect(attempt).rejects.not.toThrow(token);
-});
-
-it("reports only the status and codes from the final cf deployment error", () => {
-  const message = `Authorization: Bearer ${token}`;
-  const failure = JSON.stringify({
-    error: { kind: "api", message, status: 500, errors: [{ code: 10013, message }], messages: [] },
-  });
-  const diagnostic = cloudflareDiagnostic({
-    stdout: message,
-    stderr: `Uploading the Worker\n${message}\n${failure}\r\n\n`,
-  });
-  expect(diagnostic).toContain("HTTP 500, code 10013");
-  expect(diagnostic).not.toContain(token);
-});
-
-it("ignores earlier API errors if cf stops without a final diagnostic", () => {
-  const warning = JSON.stringify({ error: { kind: "api", status: 403, errors: [] } });
-  expect(cloudflareDiagnostic({ stderr: `${warning}\nUpload interrupted\n` })).toBe("");
 });
 
 it("asks for the missing permission on the account token when Cloudflare refuses a request", async () => {

@@ -8,9 +8,9 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
-import { login, logout } from "../src/commands/login.ts";
-import { AsJson } from "../src/output.ts";
-import { openFolder } from "./run-command.ts";
+import { login, logout } from "../../src/commands/login.ts";
+import { AsJson } from "../../src/output.ts";
+import { openFolder, type OnFinish } from "../run-command.ts";
 
 const site = "https://console.example";
 const link = site + "/sites/tea-shop";
@@ -24,9 +24,9 @@ const Finish = Schema.Struct({
   project: Schema.optionalKey(Schema.String),
 });
 
-async function computer() {
+async function computer(onTestFinished: OnFinish) {
   const env: NodeJS.ProcessEnv = {};
-  const folder = await openFolder(env);
+  const folder = await openFolder(onTestFinished, env);
   env.XDG_CONFIG_HOME = join(folder.path, ".config");
   let approved: URL;
   let grant: ProjectGrant | null;
@@ -72,8 +72,10 @@ async function computer() {
   };
 }
 
-it("binds the browser's choice to the project link across separate CLI invocations", async () => {
-  const { pakshi, approve, finish, disconnect } = await computer();
+it("binds the browser's choice to the project link across separate CLI invocations", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, approve, finish, disconnect } = await computer(onTestFinished);
   const start = await pakshi("login", "--project", link, "--json");
   expect(start.code).toBe(0);
   const Link = Schema.fromJsonString(Schema.Struct({ url: Schema.String }));
@@ -89,10 +91,13 @@ it("binds the browser's choice to the project link across separate CLI invocatio
   await expect(disconnect()).resolves.toMatchObject({ data: { hasEnded: true } });
 });
 
-it.each([null, { project: "bakery", access: "production" } as const])(
-  "does not save a mismatched approval %j as the tea shop login",
-  async (grant) => {
-    const { start, approve, finish } = await computer();
+it.for([
+  { scope: "an operator", grant: null },
+  { scope: "another project", grant: { project: "bakery", access: "production" } as const },
+])(
+  "refuses approval for $scope when signing in to the tea shop",
+  async ({ grant }, { onTestFinished }) => {
+    const { start, approve, finish } = await computer(onTestFinished);
     const url = await start(link);
     approve(url, grant);
     await expect(finish()).rejects.toMatchObject({ _tag: "Refused" });
@@ -100,8 +105,8 @@ it.each([null, { project: "bakery", access: "production" } as const])(
   },
 );
 
-it("refuses to switch consoles or sites while completing the code", async () => {
-  const { start, approve, finish, env } = await computer();
+it("refuses to switch consoles or sites while completing the code", async ({ onTestFinished }) => {
+  const { start, approve, finish, env } = await computer(onTestFinished);
   env.PAKSHI_CLOUD = site;
   const url = await start(link);
   approve(url, { ...preview, access: "production" });
@@ -115,8 +120,8 @@ it("refuses to switch consoles or sites while completing the code", async () => 
   await expect(start(null)).rejects.toMatchObject({ _tag: "Refused" });
 });
 
-it("leaves an operator login separate from project approval", async () => {
-  const { start, approve, finish, disconnect, env } = await computer();
+it("leaves an operator login separate from project approval", async ({ onTestFinished }) => {
+  const { start, approve, finish, disconnect, env } = await computer(onTestFinished);
   env.PAKSHI_CLOUD = site;
   const url = await start(null);
   expect(new URL(url).searchParams.has("project")).toBe(false);
@@ -126,8 +131,10 @@ it("leaves an operator login separate from project approval", async () => {
   await expect(disconnect()).resolves.toMatchObject({ data: { hasEnded: true } });
 });
 
-it("rejects a non-project link or an access choice even with an operator address set", async () => {
-  const { start, env } = await computer();
+it("rejects a non-project link or an access choice even with an operator address set", async ({
+  onTestFinished,
+}) => {
+  const { start, env } = await computer(onTestFinished);
   env.PAKSHI_CLOUD = site;
   for (const url of [
     site,
@@ -139,8 +146,8 @@ it("rejects a non-project link or an access choice even with an operator address
   }
 });
 
-it("keeps a deploy key from taking over a preview login", async () => {
-  const { start, approve, finish, pakshi, write, env } = await computer();
+it("keeps a deploy key from taking over a preview login", async ({ onTestFinished }) => {
+  const { start, approve, finish, pakshi, write, env } = await computer(onTestFinished);
   await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
   await write("pakshi.json", JSON.stringify({ cloud: "tea-shop" }));
   approve(await start(link), preview);
@@ -157,8 +164,8 @@ it("keeps a deploy key from taking over a preview login", async () => {
   });
 });
 
-it("refuses production deployments and plans with preview access", async () => {
-  const { start, approve, finish, write, pakshi } = await computer();
+it("refuses production deployments and plans with preview access", async ({ onTestFinished }) => {
+  const { start, approve, finish, write, pakshi } = await computer(onTestFinished);
   approve(await start(link), preview);
   await finish();
   await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
@@ -174,8 +181,10 @@ it("refuses production deployments and plans with preview access", async () => {
   });
 });
 
-it("uses the approved project when guiding setup and refuses another site", async () => {
-  const { start, approve, finish, write, pakshi } = await computer();
+it("uses the approved project when guiding setup and refuses another site", async ({
+  onTestFinished,
+}) => {
+  const { start, approve, finish, write, pakshi } = await computer(onTestFinished);
   approve(await start(link), { ...preview, access: "production" });
   await finish();
   await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
@@ -190,8 +199,10 @@ it("uses the approved project when guiding setup and refuses another site", asyn
   });
 });
 
-it("cancels pending project approval on logout without opening an account login", async () => {
-  const { start, approve, finish, disconnect, env } = await computer();
+it("cancels pending project approval on logout without opening an account login", async ({
+  onTestFinished,
+}) => {
+  const { start, approve, finish, disconnect, env } = await computer(onTestFinished);
   env.PAKSHI_CLOUD = site;
   approve(await start(link), preview);
   await expect(start(null)).rejects.toMatchObject({ _tag: "Refused" });

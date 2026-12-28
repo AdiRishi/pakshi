@@ -3,14 +3,16 @@ import { accountId } from "@repo/testing/cloudflare";
 import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
-import { openFolder, writeBuild } from "./run-command.ts";
+import { openFolder, writeBuild } from "../run-command.ts";
 
 const reviewOf = Schema.decodeSync(
   Schema.fromJsonString(Schema.Struct({ review: Schema.NonEmptyString })),
 );
 
-it("accepts the reviewed files on another standalone target and refuses changed modules", async () => {
-  const folder = await openFolder({ NODE_OPTIONS: "--import ./account.mjs" });
+it("accepts the reviewed files on another standalone target and refuses changed modules", async ({
+  onTestFinished,
+}) => {
+  const folder = await openFolder(onTestFinished, { NODE_OPTIONS: "--import ./account.mjs" });
   await folder.write(
     "account.mjs",
     `

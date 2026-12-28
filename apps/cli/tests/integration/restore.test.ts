@@ -20,10 +20,11 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import type * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { convertV4MiniflareOptions, Miniflare, Response as WorkerResponse } from "miniflare";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 
-import { openFolder } from "./run-command.ts";
+import { openFolder, type OnFinish } from "../run-command.ts";
 
+const worker = await runtimeWorker();
 const school: SiteDefinition = {
   format: siteFormat,
   name: "School",
@@ -49,7 +50,7 @@ const run = <A, E>(
   >,
 ) => Effect.runPromise(Effect.provide(effect, [NodeServices.layer, FetchHttpClient.layer]));
 
-async function openSchool(definition = school) {
+async function openSchool(onTestFinished: OnFinish, definition = school) {
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const address = "https://school.example";
@@ -57,7 +58,7 @@ async function openSchool(definition = school) {
     workers: [
       simulatedRuntime({
         name: "runtime",
-        worker: await runtimeWorker(),
+        worker,
         address,
         studioAddress: url + "/",
         site: () => WorkerResponse.json({ ok: null }),
@@ -150,8 +151,10 @@ async function openSchool(definition = school) {
   };
 }
 
-it("keeps erased uploads out of a restored gallery and reports genuinely missing files", async () => {
-  const source = await openSchool();
+it("keeps erased uploads out of a restored gallery and reports genuinely missing files", async ({
+  onTestFinished,
+}) => {
+  const source = await openSchool(onTestFinished);
   await source.activate();
   const { staff } = source;
   const publish = async (id: string) => {
@@ -176,11 +179,11 @@ it("keeps erased uploads out of a restored gallery and reports genuinely missing
 
   const day = await source.night();
   await staff.call("records.delete", { ...first.record, forever: true });
-  const backup = await downloadNight(source, day);
+  const backup = await downloadNight(onTestFinished, source, day);
   await staff.call("records.delete", { ...second.record, forever: true });
   const erased = await run(source.deploy.erased);
 
-  const copy = await openSchool();
+  const copy = await openSchool(onTestFinished);
   const receipt = { erasedFiles: [first.key, second.key], missing: [missing.key] };
   expect(await run(fillSite(copy.deploy, backup, erased))).toEqual(receipt);
   // The operator repeats the command after losing the original site.
@@ -208,7 +211,9 @@ it("keeps erased uploads out of a restored gallery and reports genuinely missing
   );
 });
 
-it("restores both editions of a course file and keeps its notes restricted to members", async () => {
+it("restores both editions of a course file and keeps its notes restricted to members", async ({
+  onTestFinished,
+}) => {
   const definition: SiteDefinition = {
     ...school,
     email: { from: "hello@school.example" },
@@ -224,7 +229,7 @@ it("restores both editions of a course file and keeps its notes restricted to me
       },
     },
   };
-  const source = await openSchool(definition);
+  const source = await openSchool(onTestFinished, definition);
   await source.activate();
   const { staff } = source;
   const upload = (bytes: number[]) =>
@@ -260,8 +265,8 @@ it("restores both editions of a course file and keeps its notes restricted to me
     until: null,
   });
 
-  const backup = await downloadNight(source, await source.night());
-  const copy = await openSchool(definition);
+  const backup = await downloadNight(onTestFinished, source, await source.night());
+  const copy = await openSchool(onTestFinished, definition);
   await run(fillSite(copy.deploy, backup, await run(source.deploy.erased)));
   await copy.activate();
   const restored = await copy.staff.call("media.open", { id });
@@ -290,8 +295,12 @@ it("restores both editions of a course file and keeps its notes restricted to me
   expect(await response.bytes()).toEqual(Uint8Array.from(notes));
 });
 
-async function downloadNight(source: Awaited<ReturnType<typeof openSchool>>, day: string) {
-  const folder = join((await openFolder()).path, "backup");
+async function downloadNight(
+  onTestFinished: OnFinish,
+  source: Awaited<ReturnType<typeof openSchool>>,
+  day: string,
+) {
+  const folder = join((await openFolder(onTestFinished)).path, "backup");
   const from = { account: "local", site: "school", release: 1, secrets: { site: [], runtime: [] } };
   await run(
     backUp(
@@ -303,16 +312,16 @@ async function downloadNight(source: Awaited<ReturnType<typeof openSchool>>, day
   return run(openBackup(folder));
 }
 
-async function registeredSchool(definition = school) {
-  const source = await openSchool(definition);
+async function registeredSchool(onTestFinished: OnFinish, definition = school) {
+  const source = await openSchool(onTestFinished, definition);
   await source.activate();
   // Simulated sites skip the nightly backup registration.
   await run(source.deploy.askDatabase([{ sql: "INSERT INTO pakshi_backups (began) VALUES (0)" }]));
   return source;
 }
 
-async function staffedSchool() {
-  const source = await registeredSchool();
+async function staffedSchool(onTestFinished: OnFinish) {
+  const source = await registeredSchool(onTestFinished);
   await source.staff.call("staff.save_role", {
     id: "tutor",
     label: "Tutor",
@@ -330,7 +339,7 @@ async function staffedSchool() {
   return source;
 }
 
-it.each([
+it.for([
   {
     change: "removes a tutor",
     apply: (staff: StaffClient) => staff.call("staff.remove", { id: "lee" }),
@@ -351,11 +360,11 @@ it.each([
     apply: (staff: StaffClient) =>
       staff.call("staff.save_role", { id: "tutor", label: "Tutor", can: ["gallery.read"] }),
   },
-])("refuses the old roster after the owner $change", async ({ apply }) => {
-  const source = await staffedSchool();
+])("refuses the old roster after the owner $change", async ({ apply }, { onTestFinished }) => {
+  const source = await staffedSchool(onTestFinished);
   const day = await source.night();
   await apply(source.staff);
-  const backup = await downloadNight(source, day);
+  const backup = await downloadNight(onTestFinished, source, day);
   await expect(
     run(checkRestoreSource(backup.about, () => source.deploy.restoreSource)),
   ).rejects.toMatchObject({
@@ -363,14 +372,16 @@ it.each([
   });
 });
 
-it("stops launch after an invitation is cancelled and restores the remaining team from a fresh backup", async () => {
-  const source = await staffedSchool();
+it("stops launch after an invitation is cancelled and restores the remaining team from a fresh backup", async ({
+  onTestFinished,
+}) => {
+  const source = await staffedSchool(onTestFinished);
   await source.staff.call("staff.invite", { email: "pat@school.example", role: "tutor" });
   const {
     invitations: [invitation],
   } = await source.staff.call("staff.list", {});
   if (!invitation) throw new Error("Expected a pending invitation");
-  const backup = await downloadNight(source, await source.night());
+  const backup = await downloadNight(onTestFinished, source, await source.night());
   const read = () => source.deploy.restoreSource;
   const { recheck } = await run(checkRestoreSource(backup.about, read));
   await source.staff.call("staff.cancel_invitation", { id: invitation.id });
@@ -379,9 +390,9 @@ it("stops launch after an invitation is cancelled and restores the remaining tea
     _tag: "RestoreRefused",
   });
 
-  const fresh = await downloadNight(source, await source.night());
+  const fresh = await downloadNight(onTestFinished, source, await source.night());
   const verified = await run(checkRestoreSource(fresh.about, read));
-  const copy = await openSchool();
+  const copy = await openSchool(onTestFinished);
   await run(fillSite(copy.deploy, fresh, verified.erased));
   await run(verified.recheck);
   await copy.activate();
@@ -411,20 +422,25 @@ const classes: SiteDefinition = {
   payments: { currencies: { GBP: "stripe" } },
 };
 
-async function moveClasses(source: Awaited<ReturnType<typeof openSchool>>) {
-  const fresh = await downloadNight(source, await source.night());
+async function moveClasses(
+  onTestFinished: OnFinish,
+  source: Awaited<ReturnType<typeof openSchool>>,
+) {
+  const fresh = await downloadNight(onTestFinished, source, await source.night());
   const { erased, recheck } = await run(
     checkRestoreSource(fresh.about, () => source.deploy.restoreSource),
   );
-  const copy = await openSchool(classes);
+  const copy = await openSchool(onTestFinished, classes);
   await run(fillSite(copy.deploy, fresh, erased));
   await run(recheck);
   await copy.activate();
   return copy;
 }
 
-it("keeps a purchased class without reopening a gift the owner ended after the snapshot", async () => {
-  const source = await registeredSchool(classes);
+it("keeps a purchased class without reopening a gift the owner ended after the snapshot", async ({
+  onTestFinished,
+}) => {
+  const source = await registeredSchool(onTestFinished, classes);
   const { id: accountId } = await source.staff.call("accounts.create", {
     person: { email: "ada@school.example" },
     invite: false,
@@ -468,13 +484,13 @@ it("keeps a purchased class without reopening a gift the owner ended after the s
   const day = await source.night();
   await source.staff.call("access.end", gift);
   expect(await source.staff.call("access.list", { accountId })).toMatchObject([purchase]);
-  const old = await downloadNight(source, day);
+  const old = await downloadNight(onTestFinished, source, day);
   await expect(
     run(checkRestoreSource(old.about, () => source.deploy.restoreSource)),
   ).rejects.toMatchObject({
     _tag: "RestoreRefused",
   });
-  const copy = await moveClasses(source);
+  const copy = await moveClasses(onTestFinished, source);
   expect(await copy.staff.call("access.list", { accountId })).toMatchObject([purchase]);
   const student = await copy.runtime.signIn(accountId);
   expect(await copy.ask("access.has", { collection: "courses", id: "pottery" }, student)).toEqual({
@@ -493,14 +509,16 @@ async function shareClass(source: Awaited<ReturnType<typeof openSchool>>, id: st
   return shared;
 }
 
-it("refuses to restore a withdrawn family gift even when the members stay the same", async () => {
-  const source = await registeredSchool(classes);
+it("refuses to restore a withdrawn family gift even when the members stay the same", async ({
+  onTestFinished,
+}) => {
+  const source = await registeredSchool(onTestFinished, classes);
   const gift = await shareClass(source, "rao");
   const { id, version } = await source.staff.call("accounts.create", {
     person: { email: "asha@school.example", families: ["rao"] },
     invite: false,
   });
-  const old = await downloadNight(source, await source.night());
+  const old = await downloadNight(onTestFinished, source, await source.night());
   await source.staff.call("accounts.change", { id, version, values: { name: "Asha" } });
   const read = () => source.deploy.restoreSource;
   const { recheck } = await run(checkRestoreSource(old.about, read));
@@ -512,8 +530,10 @@ it("refuses to restore a withdrawn family gift even when the members stay the sa
   });
 });
 
-it("stops launch if a student leaves one family and keeps both families' remaining access", async () => {
-  const source = await registeredSchool(classes);
+it("stops launch if a student leaves one family and keeps both families' remaining access", async ({
+  onTestFinished,
+}) => {
+  const source = await registeredSchool(onTestFinished, classes);
   await shareClass(source, "rao");
   await shareClass(source, "lee");
   const { id, version } = await source.staff.call("accounts.create", {
@@ -529,23 +549,25 @@ it("stops launch if a student leaves one family and keeps both families' remaini
       .flatMap(({ through }) => (through ? [through.id] : []))
       .sort((a, b) => a.localeCompare(b));
   expect(await families(source.staff, id)).toEqual(["lee", "rao"]);
-  const old = await downloadNight(source, await source.night());
+  const old = await downloadNight(onTestFinished, source, await source.night());
   const { recheck } = await run(checkRestoreSource(old.about, () => source.deploy.restoreSource));
   await source.staff.call("accounts.change", { id, version, values: { families: ["lee"] } });
   expect(await families(source.staff, id)).toEqual(["lee"]);
   await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
-  const copy = await moveClasses(source);
+  const copy = await moveClasses(onTestFinished, source);
   expect(await families(copy.staff, id)).toEqual(["lee"]);
   expect(await families(copy.staff, other.id)).toEqual(["rao"]);
 });
 
-it("stops launch if staff block a student during the move and preserves the block on a fresh move", async () => {
-  const source = await registeredSchool(classes);
+it("stops launch if staff block a student during the move and preserves the block on a fresh move", async ({
+  onTestFinished,
+}) => {
+  const source = await registeredSchool(onTestFinished, classes);
   const { id, version } = await source.staff.call("accounts.create", {
     person: { name: "Asha" },
     invite: false,
   });
-  const old = await downloadNight(source, await source.night());
+  const old = await downloadNight(onTestFinished, source, await source.night());
   const read = () => source.deploy.restoreSource;
   const { recheck } = await run(checkRestoreSource(old.about, read));
   await source.staff.call("accounts.block", { id, version });
@@ -556,6 +578,6 @@ it("stops launch if staff block a student during the move and preserves the bloc
     _tag: "RestoreRefused",
   });
 
-  const copy = await moveClasses(source);
+  const copy = await moveClasses(onTestFinished, source);
   expect(await copy.staff.call("accounts.open", { id })).toMatchObject({ blockedAt });
 });

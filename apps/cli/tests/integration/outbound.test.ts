@@ -6,7 +6,7 @@ import * as Redacted from "effect/Redacted";
 import { Miniflare } from "miniflare";
 import { expect, it } from "vitest";
 
-import { ensureOutbound } from "../src/host/outbound.ts";
+import { ensureOutbound } from "../../src/host/outbound.ts";
 
 const name = "club-outbound";
 

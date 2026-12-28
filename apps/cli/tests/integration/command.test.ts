@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 
-import { openFolder } from "./run-command.ts";
+import { writeBuildScript, openFolder } from "../run-command.ts";
 
-it("says what to do outside a site's folder, in words and as JSON", async () => {
-  const { pakshi } = await openFolder();
+it("says what to do outside a site's folder, in words and as JSON", async ({ onTestFinished }) => {
+  const { pakshi } = await openFolder(onTestFinished);
   const inWords = await pakshi("deploy");
   expect(inWords).toMatchObject({ code: 1, stdout: "" });
   expect(inWords.stderr).toContain("npm create pakshi");
@@ -12,8 +12,8 @@ it("says what to do outside a site's folder, in words and as JSON", async () => 
   expect(JSON.parse(asJson.stdout)).toMatchObject({ error: { code: "NoSiteHere" } });
 });
 
-it("says how to sign in", async () => {
-  const { pakshi, write } = await openFolder();
+it("explains how to authenticate before reading standalone status", async ({ onTestFinished }) => {
+  const { pakshi, write } = await openFolder(onTestFinished);
   await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
   await write("pakshi.json", JSON.stringify({ account: "0".repeat(32), name: "shop" }));
   const { code, stderr } = await pakshi("status");
@@ -21,40 +21,56 @@ it("says how to sign in", async () => {
   expect(stderr).toContain("CLOUDFLARE_API_TOKEN");
 });
 
-it("refuses a preview of a site that isn't on Pakshi Cloud, without a sign-in", async () => {
-  const { pakshi, write } = await openFolder();
+it("refuses a preview of a site that isn't on Pakshi Cloud, without a sign-in", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, write } = await openFolder(onTestFinished);
   await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
   await write("pakshi.json", JSON.stringify({ account: "0".repeat(32), name: "shop" }));
-  expect((await pakshi("preview")).stderr).toContain("only on Pakshi Cloud");
+  const result = await pakshi("preview", "--json");
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.stdout)).toMatchObject({ error: { code: "OnlyOnCloud" } });
 });
 
-it("refuses to bind a site on Pakshi Cloud to another Worker, before it builds anything", async () => {
-  const { pakshi, write } = await openFolder();
-  await write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
+it("refuses to bind a site on Pakshi Cloud to another Worker, before it builds anything", async ({
+  onTestFinished,
+}) => {
+  const folder = await openFolder(onTestFinished);
+  const { pakshi, write, read } = folder;
+  await writeBuildScript(
+    folder,
+    'import { writeFileSync } from "node:fs"; writeFileSync("output", "built");',
+  );
   await write("pakshi.json", JSON.stringify({ cloud: "shop", services: { OTHER: "their-shop" } }));
   const { code, stderr } = await pakshi("deploy");
+  await expect(read("output")).rejects.toThrow("ENOENT");
   expect({ code, stderr }).toEqual({
     code: 1,
     stderr: expect.stringContaining("can't be bound to other Workers"),
   });
 });
 
-it("asks where to sign in before it shares the name of this computer", async () => {
-  const { pakshi } = await openFolder();
+it("asks where to sign in before it shares the name of this computer", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read } = await openFolder(onTestFinished);
   const { code, stdout, stderr } = await pakshi("login");
   expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
   expect(stderr).toContain("PAKSHI_CLOUD");
+  await expect(read(".config/pakshi/login-request.json")).rejects.toThrow("ENOENT");
 });
 
-it("requires an account token for unattended hosting", async () => {
-  const { pakshi } = await openFolder();
+it("requires an account token for unattended hosting", async ({ onTestFinished }) => {
+  const { pakshi } = await openFolder(onTestFinished);
   const { code, stderr } = await pakshi("host", "--name", "club");
   expect(code).toBe(1);
   expect(stderr).toContain("CLOUDFLARE_API_TOKEN");
 });
 
-it("rejects a shortened Runtime hash before asking for account access", async () => {
-  const { pakshi } = await openFolder();
+it("rejects a shortened Runtime hash before asking for account access", async ({
+  onTestFinished,
+}) => {
+  const { pakshi } = await openFolder(onTestFinished);
   const result = await pakshi("host", "--approved-runtime-additions", "2733a76bdaed", "--json");
   expect(result.code).toBe(1);
   expect(JSON.parse(result.stdout)).toMatchObject({
