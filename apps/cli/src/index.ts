@@ -25,6 +25,13 @@ const deploy = Command.make(
       Flag.withDescription("Say what would change, and change nothing"),
     ),
     prebuilt,
+    reviewed: Flag.String("reviewed").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription(
+        "Deploy only the standalone files matching this review ID, without rebuilding",
+      ),
+    ),
     confirm,
   },
   answerWith(() => import("./commands/deploy.ts").then(({ deploy }) => deploy)),
