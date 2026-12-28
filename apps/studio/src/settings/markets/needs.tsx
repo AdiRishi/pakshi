@@ -104,7 +104,7 @@ export function Needs({
                 to="/content/$collection"
                 params={{ collection: productsCollection }}
                 search={
-                  market.isOpen && priced < published
+                  market.isOpen && published > 0 && priced === 0
                     ? blockedProducts(isOnly ? undefined : market.id)
                     : {}
                 }

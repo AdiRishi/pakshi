@@ -576,8 +576,7 @@ it.each([
 });
 
 it("opens the products and adds delivery for the market that needs them", async () => {
-  const ready = await addJumper("Cotton shirt", 5);
-  await addJumper("Linen skirt", 3);
+  const { product, small } = await addJumper("Cotton shirt", 5);
   await staff.call("pricing.save_market", {
     id: "mu",
     name: "Mauritius",
@@ -585,19 +584,22 @@ it("opens the products and adds delivery for the market that needs them", async 
     countries: ["MU"],
     revision: 0,
   });
+  const page = await openStudio(phone);
+  const market = new URL("/studio/settings/markets/mu", page.url()).href;
+  const products = page.getByRole("link", { name: "Open the products" });
+  const shirt = page.getByRole("link", { name: "Cotton shirt", exact: true });
+  await page.goto(market);
+  await products.click();
+  await expect(page.getByRole("columnheader", { name: "For buyers in Mauritius" })).toBeVisible();
+  await expect(shirt).toBeVisible();
+
   await staff.call("pricing.set_prices", {
     market: "mu",
-    changes: [ready.small, ready.medium].map((variant) => ({
-      product: ready.product,
-      variant,
-      price: { from: null, to: { $money: [95000, "MUR"] } },
-    })),
+    changes: [{ product, variant: small, price: { from: null, to: { $money: [95000, "MUR"] } } }],
   });
-  const page = await openStudio(phone);
-  await page.goto(new URL("/studio/settings/markets/mu", page.url()).href);
-  await page.getByRole("link", { name: "Open the products" }).click();
-  await expect(page.getByRole("link", { name: "Linen skirt", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Cotton shirt", exact: true })).toHaveCount(0);
+  await page.goto(market);
+  await products.click();
+  await expect(shirt).toBeVisible();
   await page.goBack();
   await page.getByRole("link", { name: "Add a delivery" }).click();
   await page.getByLabel("Name (English)", { exact: true }).fill("Our drivers");
