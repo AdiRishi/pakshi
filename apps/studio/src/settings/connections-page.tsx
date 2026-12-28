@@ -4,15 +4,18 @@ import {
   Mark,
   Page,
   Section,
+  TextLink,
   toast,
   useFormat,
   useUi,
   type Tone,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { api, type Answer } from "../api.ts";
 import { emailsQuery, emailStandingQuery } from "../emails/data.ts";
+import { words as emailWords } from "../emails/words.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite } from "../shell/site.ts";
@@ -68,6 +71,7 @@ function Payments() {
 
 function Emails() {
   const text = useWords(words);
+  const { history } = useWords(emailWords);
   const { momentInside } = useFormat();
   const [language] = useSite().languages;
   const client = useQueryClient();
@@ -106,6 +110,13 @@ function Emails() {
               <p className="text-pretty">{why ?? text.sends[now](address)}</p>
               {lastSentAt !== null && now !== "pretend" && (
                 <p className="text-muted-foreground">{text.lastSent(momentInside(lastSentAt))}</p>
+              )}
+              {(now === "uncertain" || now === "refused" || now === "unverified") && (
+                <p>
+                  <TextLink link={<Link to="/emails/history" search={{ list: "look" }} />}>
+                    {history}
+                  </TextLink>
+                </p>
               )}
             </>
           );

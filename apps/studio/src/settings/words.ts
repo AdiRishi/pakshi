@@ -102,7 +102,7 @@ export const words = inLanguages({
     },
     tryEmail: "Send me one",
     isTried: "It's on its way to you",
-    lastSent: (moment: string) => `The last one went out ${moment}.`,
+    lastSent: (moment: string) => `The service last confirmed an email ${moment}.`,
 
     firstLanguage: "The first language of your website",
     missingIn: (language: string) => `Missing in ${language}`,
@@ -232,7 +232,7 @@ export const words = inLanguages({
     },
     tryEmail: "M'en envoyer un",
     isTried: "Il est en route vers vous",
-    lastSent: (moment) => `Dernier envoi : ${moment}.`,
+    lastSent: (moment) => `Dernier envoi confirmé par le service : ${moment}.`,
 
     firstLanguage: "La première langue de votre site",
     missingIn: (language) => `Manque en ${inside(language)}`,
