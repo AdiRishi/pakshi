@@ -5,6 +5,7 @@ import {
   aboutCountry,
   deleteRate,
   listKinds,
+  orderTax,
   rateThing,
   saveRate,
   showPlaces,
@@ -13,6 +14,7 @@ import {
 const { operations } = defineModule(contract, {
   migrations: [],
   handlers: {
+    of_order: orderTax,
     places: () => showPlaces,
     country: aboutCountry,
     kinds: () => listKinds,

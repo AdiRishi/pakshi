@@ -8,6 +8,7 @@ import { type OwnRate, rateFor } from "../../src/tax/rates.ts";
 
 const place = (country: string, region = ""): TaxPlace => ({ country, region });
 const collects = (where: string, goodsUpTo: number | null = null) => ({
+  taxNumber: null,
   place: where,
   ratesOf: place(where.slice(0, 2), where.slice(3)),
   goodsUpTo,
@@ -44,7 +45,9 @@ const taxOf = (
     rateFor: (kind, ratesOf, buyer) => rateFor(own, kind, ratesOf, buyer, on),
   });
 const amounts = (taxed: ReturnType<typeof taxIn>) =>
-  taxed?.map(({ taxes, noTax }) => noTax ?? taxes.map(({ name, amount }) => `${name} ${amount}`));
+  taxed?.lines.map(
+    ({ taxes, noTax }) => noTax ?? taxes.map(({ name, amount }) => `${name} ${amount}`),
+  );
 
 const jaipur = seller(place("IN", "RJ"));
 
@@ -89,7 +92,7 @@ it("taxes a delivery like the goods that it brings", () => {
   const lines = [thing(8400), thing(3600, "childrens_clothes", 2), delivery(395)];
   const taxed = taxOf(kendal, place("GB"), lines);
   expect(amounts(taxed)).toEqual([["VAT 1400"], ["VAT 0"], ["VAT 46", "VAT 0"]]);
-  expect(taxed?.[2]?.taxes).toMatchObject([
+  expect(taxed?.lines[2]?.taxes).toMatchObject([
     { ppm: 200_000, base: 277 },
     { ppm: 0, base: 118 },
   ]);

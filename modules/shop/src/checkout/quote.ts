@@ -1,4 +1,4 @@
-import { shares } from "@repo/invoices/rules";
+import { shares, taxTotal } from "@repo/invoices/rules";
 import { hash } from "@repo/module/runtime";
 import { checkKeys } from "@repo/payments";
 import * as Effect from "effect/Effect";
@@ -6,10 +6,16 @@ import * as Effect from "effect/Effect";
 import { priceCart, readCart } from "../cart/read.ts";
 import { waysTo } from "../delivery/ways.ts";
 import type { OrderRow } from "../orders/rows.ts";
+import type { LineTax } from "../rules/tax.ts";
 import type { Destination } from "../rules/zones.ts";
 import { taxFactsOf, taxNow } from "../tax/at-checkout.ts";
 import { cashSettings, withCash } from "./cash.ts";
 import { differencesIn } from "./differences.ts";
+
+const includedTax = (lines: readonly LineTax[]) => {
+  const taxes = lines.flatMap((line) => line.taxes);
+  return taxes.length ? taxTotal(taxes) : null;
+};
 
 const hasKeys = (currency: string) =>
   checkKeys(currency).pipe(
@@ -57,10 +63,10 @@ export const localQuote = Effect.fnUntraced(function* (
   const taxed = ways.flatMap((way) => {
     const destination = way.collects ? null : to;
     const delivery = extra(way.price);
-    const taxes = tax.of([...goods, delivery], destination);
-    if (!taxes) return [];
+    const priced = tax.of([...goods, delivery], destination);
+    if (!priced) return [];
     const cash = withCash(settings, worth, way);
-    if (!cash) return [{ ...way, taxes, cash: null }];
+    if (!cash) return [{ ...way, ...priced, cash: null }];
     // Whole-unit rounding discounts the goods before tax. The fee follows the delivery rate.
     const off = shares(cash.odd, lines);
     const rounded = goods.map((line, i) => ({ ...line, value: line.value - (off[i] ?? 0) }));
@@ -69,8 +75,8 @@ export const localQuote = Effect.fnUntraced(function* (
     return [
       {
         ...way,
-        taxes,
-        cash: atDoor && { ...cash, lines: rounded.map(({ value }) => value), taxes: atDoor },
+        ...priced,
+        cash: atDoor && { ...cash, lines: rounded.map(({ value }) => value), taxes: atDoor.taxes },
       },
     ];
   });
@@ -78,14 +84,27 @@ export const localQuote = Effect.fnUntraced(function* (
     taxed,
     Effect.fnUntraced(function* (way) {
       const total = worth + way.price;
-      const shared = JSON.stringify([id, terms, way.id, way.collects, total]);
-      const seen = yield* hash(shared, "online");
+      const shared = JSON.stringify([
+        id,
+        terms,
+        way.id,
+        way.collects,
+        way.name,
+        way.help,
+        tax.issuer,
+        way.terms.seller,
+        way.terms.registration,
+        goods.map(({ kind }) => kind),
+        total,
+      ]);
+      const seen = yield* hash(shared, "online", JSON.stringify(way.taxes));
       const { cash } = way;
       const atDoor = cash && {
         ...cash,
-        seen: yield* hash(shared, "cash", String(cash.fee), String(cash.total)),
+        tax: includedTax(cash.taxes),
+        seen: yield* hash(shared, "cash", JSON.stringify(cash)),
       };
-      return { ...way, total, seen, cash: atDoor };
+      return { ...way, total, seen, tax: includedTax(way.taxes), cash: atDoor };
     }),
   );
   return {
@@ -101,9 +120,10 @@ export const localQuote = Effect.fnUntraced(function* (
     discount,
     differences: differencesIn(cart),
     deliveries,
+    missingTax: ways.length > taxed.length && (!taxed.length || ways.some((way) => !way.collects)),
     ...found,
     issuer: tax.issuer,
-    hsCodes: things.map(({ variant }) => facts.get(variant)?.hsCode ?? null),
+    facts,
   };
 });
 export const quoteFor = Effect.fnUntraced(function* (...args: Parameters<typeof localQuote>) {

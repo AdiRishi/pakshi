@@ -9,7 +9,14 @@ import { writeOptions } from "../catalogue/options.ts";
 import { carryOut } from "../orders/carry-out.ts";
 import { holdOrder } from "../orders/holds.ts";
 import { describe } from "../orders/paying.ts";
-import { orderById, type OrderRow, writeAddress, writeTaxes } from "../orders/rows.ts";
+import {
+  orderById,
+  type OrderRow,
+  writeAddress,
+  writeTaxes,
+  writeTaxTerms,
+  writeRateSource,
+} from "../orders/rows.ts";
 import { placeOrder } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
@@ -36,7 +43,7 @@ export interface Answers {
 /** The lines of an order, with the delivery and a fee as the last ones. Each has its tax by itself. */
 const linesFor = Effect.fnUntraced(function* (
   { id: order, language }: Pick<OrderRow, "id" | "language">,
-  { things, lines, hsCodes }: Quote,
+  { things, lines, facts }: Quote,
   { delivery, payBy }: Pick<Answers, "delivery" | "payBy">,
 ) {
   const cash = payBy === "cash" ? delivery.cash : null;
@@ -44,6 +51,7 @@ const linesFor = Effect.fnUntraced(function* (
   const taxed = cash?.taxes ?? delivery.taxes;
   const line = (position: number, value: number) => {
     const entries = taxed[position]?.taxes ?? [];
+    const source = taxed[position]?.source;
     const taxes = writeTaxes(entries);
     return {
       id: crypto.randomUUID(),
@@ -51,6 +59,7 @@ const linesFor = Effect.fnUntraced(function* (
       position,
       value,
       taxes,
+      tax_rate: source ? writeRateSource(source) : null,
       unbilled_value: value,
       unbilled_taxes: taxes,
       sent_value: 0,
@@ -66,6 +75,7 @@ const linesFor = Effect.fnUntraced(function* (
     title,
     options: writeOptions({}),
     sku: null,
+    tax_class: null,
     hs_code: null,
     note: "",
     quantity: 1,
@@ -87,7 +97,8 @@ const linesFor = Effect.fnUntraced(function* (
           title,
           options: writeOptions(options),
           sku,
-          hs_code: hsCodes[position] ?? null,
+          tax_class: facts.get(variant)?.kind ?? null,
+          hs_code: facts.get(variant)?.hsCode ?? null,
           note,
           quantity,
           price,
@@ -135,6 +146,7 @@ const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answ
       promotion_discount: quote.discount,
       currency,
       issuer_id: quote.issuer,
+      tax_terms: writeTaxTerms(delivery.terms),
       code: code.takes ? code.name : null,
       promotion_id: code.promotionId,
       pay_by: payBy,

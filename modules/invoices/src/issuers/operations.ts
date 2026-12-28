@@ -3,7 +3,9 @@ import { Call, Database, isOneOf, Jobs, staffRefusal, transaction } from "@repo/
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import * as Struct from "effect/Struct";
 
+import { Seller } from "../contract/document.ts";
 import type { invoices, Issuer, IssuerForm, Kind } from "../contract/index.ts";
 import { catchUpJob } from "../jobs.ts";
 import { readBack } from "../keeping/read-back.ts";
@@ -222,8 +224,8 @@ export const whereItCollects = Effect.fnUntraced(function* ({ issuer }: Input<"c
     issuer === null ? isMain : id === issuer,
   );
   if (!found) return null;
-  const { id, place, timeZone, collects } = found;
-  return { id, place: { country: place.country, region: place.region }, timeZone, collects };
+  const { id, timeZone, collects } = found;
+  return { id, seller: Struct.pick(found, Struct.keys(Seller.fields)), timeZone, collects };
 });
 
 /** What the law asks of the buyers of the main issuer, and where that one is. */

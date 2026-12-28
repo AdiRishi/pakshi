@@ -35,13 +35,25 @@ export const taxNow = Effect.fnUntraced(function* (currency: string) {
   const on = from ? dayOf(yield* Clock.currentTimeMillis, from.timeZone) : "";
   return {
     issuer: from?.id ?? null,
-    of: (lines: readonly TaxedLine[], to: TaxPlace | null) =>
-      taxIn({
+    of: (lines: readonly TaxedLine[], to: TaxPlace | null) => {
+      const result = taxIn({
         from,
         to,
         currency,
         lines,
         rateFor: (kind, ratesOf, buyer) => rateFor(own, kind, ratesOf, buyer, on),
-      }),
+      });
+      if (!result) return null;
+      const place = to ?? from?.seller.place;
+      return {
+        taxes: result.lines,
+        terms: {
+          seller: from?.seller ?? null,
+          on: on || null,
+          registration: result.registration,
+          destination: place ? { country: place.country, region: place.region } : null,
+        },
+      };
+    },
   };
 });

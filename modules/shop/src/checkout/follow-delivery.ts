@@ -2,6 +2,7 @@
 export const ofDelivery = {
   price: "delivery-price",
   total: "delivery-total",
+  tax: "delivery-tax",
   button: "delivery-button",
   fee: "cash-fee",
   rounding: "cash-rounding",
@@ -26,11 +27,13 @@ function follow(ids: typeof ofDelivery) {
     document.getElementById(ids.button)!.textContent = (
       isCash ? dataset.cashButton : dataset.button
     )!;
-    for (const key of ["fee", "rounding"] as const) {
+    for (const key of ["fee", "rounding", "tax"] as const) {
       const row = document.getElementById(ids[key]);
       if (!row) continue;
-      row.hidden = !isCash || !dataset[key];
-      row.querySelector("dd")!.textContent = dataset[key] ?? "";
+      const value =
+        key === "tax" ? (isCash ? dataset.cashTax : dataset.tax) : isCash && dataset[key];
+      row.hidden = !value;
+      row.querySelector("dd")!.textContent = value || "";
     }
     form.querySelector<HTMLInputElement>('[name="seen"]')!.value = (
       isCash ? dataset.cashSeen : dataset.seen

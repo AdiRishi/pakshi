@@ -28,9 +28,7 @@ export const checkKinds = Effect.fnUntraced(function* (kinds: readonly string[])
   if (!asked.length) return;
   const { sql } = yield* Database;
   const own = (yield* readKinds(sql`SELECT DISTINCT kind FROM shop_tax_rates
-    WHERE country <> '' AND kind NOT IN ('', ${deliveryKind}) ORDER BY kind`)).map(
-    ({ kind }) => kind,
-  );
+    WHERE kind NOT IN ('', ${deliveryKind}) ORDER BY kind`)).map(({ kind }) => kind);
   const unknown = asked.find((kind) => !own.includes(kind));
   if (unknown === undefined) return;
   const words = { oneOf: [...new Set([...knownKinds, ...own])] };

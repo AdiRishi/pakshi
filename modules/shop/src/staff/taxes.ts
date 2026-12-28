@@ -8,6 +8,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { ShownRate, taxes } from "../contract/taxes.ts";
+import { linesOf } from "../orders/rows.ts";
 import { placeKey, taxPlaceOf } from "../rules/tax-area.ts";
 import { deliveryKind, type Rate, type TaxPart } from "../rules/tax.ts";
 import { checkUnused, kindNamed, titleOf } from "../tax/kinds.ts";
@@ -24,10 +25,34 @@ import {
 import { registrationNow } from "../tax/registration.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { minorOf } from "./amounts.ts";
+import { orderNamed } from "./refuse.ts";
 import { idIn } from "./thing.ts";
 
 type Input<Name extends keyof (typeof taxes)["operations"]> = InputOf<typeof taxes, Name>;
 type Place = Pick<Input<"save_rate">, "country" | "region">;
+
+export const orderTax = Effect.fn("taxes.ofOrder")(function* ({ order }: Input<"of_order">) {
+  const { id, issuer_id: issuer, tax_terms: terms, currency } = yield* orderNamed(order);
+  if (!terms) return yield* staffRefusal("not_found", forStaff.said("order.none"));
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  return {
+    issuer,
+    ...terms,
+    currency,
+    lines: lines.map((line) => ({
+      line: line.id,
+      kind: line.kind,
+      title: line.title,
+      taxClass: line.tax_class,
+      code: line.hs_code,
+      source: line.tax_rate,
+      value: line.value,
+      discount: line.discount,
+      taxes: line.taxes,
+      noTax: line.no_tax,
+    })),
+  };
+});
 
 const inPercent = 10_000;
 const shownParts = (parts: readonly TaxPart[]) =>

@@ -1,6 +1,7 @@
 import { partsOfPlace } from "@repo/addresses";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireImage, WireMoney, WireText } from "@repo/definition/schema";
+import { WhyNoTax } from "@repo/invoices/contract";
 import { call, calls, siteListing, sitePageOf } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -244,6 +245,23 @@ const Typed = Schema.Struct({
 
 const Choice = Schema.Struct({ value: Schema.String, label: Schema.String });
 
+const IncludedTax = {
+  tax: Schema.NullOr(WireMoney),
+  taxLines: Schema.Array(
+    Schema.Struct({
+      taxes: Schema.Array(
+        Schema.Struct({
+          name: Schema.String,
+          ppm: Schema.Int,
+          base: WireMoney,
+          amount: WireMoney,
+        }),
+      ),
+      noTax: Schema.NullOr(WhyNoTax),
+    }),
+  ),
+};
+
 /** Everything that a page of the site shows of a checkout. */
 const OpenedCheckout = Schema.Struct({
   /** What can be bought now. Empty if everything is sold out or gone. */
@@ -293,6 +311,7 @@ const OpenedCheckout = Schema.Struct({
       /** The buyer comes for it, so nobody needs their address. */
       collects: Schema.Boolean,
       price: WireMoney,
+      ...IncludedTax,
       /** Of the whole order with this delivery. */
       total: WireMoney,
       /** Send back that of the delivery whose total the buyer has read. */
@@ -300,6 +319,7 @@ const OpenedCheckout = Schema.Struct({
       cash: Schema.NullOr(
         Schema.Struct({
           fee: WireMoney,
+          ...IncludedTax,
           rounding: WireMoney,
           total: WireMoney,
           seen: Schema.String,
@@ -317,6 +337,8 @@ const OpenedCheckout = Schema.Struct({
   noDelivery: Schema.NullOr(
     Schema.Literals(["not_taken", "too_much", "say_where", "not_there", "not_in_country"]),
   ),
+  /** Show this message instead of the generic delivery reason when a required tax rate is missing. */
+  taxProblem: Text,
   /** The names of the things that aren't taken. */
   notTaken: Schema.Array(Schema.String),
   /** Pakshi's page for the same order, which works without scripts. */

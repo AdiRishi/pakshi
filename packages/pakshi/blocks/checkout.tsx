@@ -123,6 +123,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
           {cash && cash.rounding.minorUnits > 0 && (
             <Row name={words.rounding} amount={`−${cash.rounding.text}`} />
           )}
+          {payment?.tax && <Row name="Included tax" amount={payment.tax.text} />}
           {payment && (
             <Row
               name={words.total}
@@ -184,7 +185,9 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                   <input type="hidden" name="country" value={now.country} readOnly />
                 )}
               </div>
-              {now.noDelivery && <output className={notice}>{whyNone(now)[now.noDelivery]}</output>}
+              {now.noDelivery && (
+                <output className={notice}>{now.taxProblem ?? whyNone(now)[now.noDelivery]}</output>
+              )}
               {way && (
                 <fieldset className="m-0 grid gap-2 border-0 p-0">
                   <legend className={label}>{words.deliveryAsk}</legend>
