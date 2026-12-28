@@ -37,7 +37,7 @@ export function countPage(visit: Context, page: string, waitUntil?: (work: Promi
       session: null,
       guest: null,
       preview: null,
-      address: request.headers.get("CF-Connecting-IP"),
+      address: null,
     };
     const work = runIn({ ...visit, visitor }, async () => {
       await visit.site.ask("visits.count", { page, arrival: arrival(request) });
