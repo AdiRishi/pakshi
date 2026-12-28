@@ -46,6 +46,8 @@ export async function runAction(
   } catch (thrown) {
     toast.error(explain(toError(thrown)));
   }
+  // What it changed can take the button away, such as a notice that is dealt with.
+  focusPageIfLost();
 }
 
 /** Shows the questions of the whole app. `UiProvider` has it. */
