@@ -26,7 +26,8 @@ async function school() {
   const bank = {
     series: new Map<string, Schedule>(),
     payments: new Map<number, ScheduledPayment>(),
-    stopped: false,
+    stopped: new Set<string>(),
+    cannotStop: false,
     loseStart: false,
     loseStop: false,
     eligible: true,
@@ -38,21 +39,22 @@ async function school() {
       Effect.gen(function* () {
         bank.series.set(schedule.id, schedule);
         if (bank.loseStart) return yield* lost;
-        return "series-1";
+        return `series-${schedule.id}`;
       }),
     read: ({ id, due }) =>
       Effect.succeed(
         bank.series.has(id)
           ? {
-              state: bank.stopped ? "stopped" : "active",
-              reference: "series-1",
+              state: bank.stopped.has(`series-${id}`) ? "stopped" : "active",
+              reference: `series-${id}`,
               payment: bank.payments.get(due.getTime()) ?? null,
             }
           : null,
       ),
     stop: (reference) =>
       Effect.gen(function* () {
-        if (reference === "series-1") bank.stopped = true;
+        if (bank.cannotStop) return yield* lost;
+        bank.stopped.add(reference);
         if (bank.loseStop) return yield* lost;
       }),
   };
@@ -120,7 +122,7 @@ it("recovers lost enrollment and cancellation replies without restoring a cancel
   const cancelled = await site.call("payments.cancel", { id: plan.id }, { visitor: asha.visitor });
   expect(cancelled.renewal).toBe("stopping");
   await site.advance(day);
-  expect(bank.stopped).toBe(true);
+  expect(bank.stopped.has(`series-${plan.id}`)).toBe(true);
   expect(await asha.plans()).toMatchObject([{ renewal: "off" }]);
   await restore();
   await site.advance(2 * day);
@@ -150,13 +152,13 @@ it("keeps provider renewal on the original account even if Pakshi can charge the
 
 it("ends access after seven days without a paid provider invoice", async () => {
   const { site, bank, join } = await school();
-  await join();
+  const plan = await join();
   bank.payments.set(april, { state: "retrying" });
   await site.advanceTo(april + 7 * day - 1);
   expect(await site.has("asha", "videos")).toBe(true);
   await site.advanceTo(april + 7 * day);
   expect(await site.has("asha", "videos")).toBe(false);
-  expect(bank.stopped).toBe(true);
+  expect(bank.stopped.has(`series-${plan.id}`)).toBe(true);
   expect(await site.bank.charges()).toEqual([]);
 });
 
@@ -175,4 +177,58 @@ it("enrolls only the revised £120 annual agreement, with no local debit after a
       amount: { minorUnits: 12_000, currency: "GBP" },
     },
   ]);
+});
+
+it("waits for the old provider schedule to stop before enrolling a replacement", async () => {
+  const { site, asha, bank, join } = await school();
+  const monthly = await join();
+  bank.cannotStop = true;
+  await site.advance(day);
+  await asha.buy({ ...club, every: "year", amount: 12_000 });
+  await site.advance(day);
+  expect([...bank.series.keys()]).toEqual([monthly.id]);
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(await asha.plans()).toMatchObject([{ every: "year", renewal: "enrolling" }]);
+  bank.cannotStop = false;
+  await site.advance(day);
+  expect(bank.stopped.has(`series-${monthly.id}`)).toBe(true);
+  expect(await asha.plans()).toMatchObject([{ every: "year", renewal: "provider" }]);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+});
+
+it("holds mismatched invoices until the provider confirms the exact period and currency", async () => {
+  const { site, asha, bank, join } = await school();
+  await join();
+  bank.payments.set(april, { ...paid, amount: { minorUnits: 1200, currency: "USD" } });
+  await site.advanceTo(april);
+  expect(await site.staff("money.alerts", {})).toHaveLength(1);
+  bank.payments.set(april, { ...paid, until: new Date("2028-04-10T08:00:00Z") });
+  await site.advance(day);
+  expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-04-10T08:00:00.000Z" } }]);
+  bank.payments.set(april, paid);
+  await site.advance(day);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
+});
+
+it("recovers two paid periods from the provider after losing local observations", async () => {
+  const { site, asha, bank, join } = await school();
+  await join();
+  const restore = await site.backUp();
+  bank.payments.set(april, paid);
+  await site.advanceTo(april);
+  bank.payments.set(may, {
+    ...paid,
+    starts: new Date(may),
+    until: new Date("2027-06-10T08:00:00Z"),
+    at: new Date(may),
+    reference: "payment-may",
+  });
+  await site.advanceTo(may);
+  await restore();
+  await site.advance(day);
+  expect(await asha.plans()).toMatchObject([
+    { renewal: "provider", paidUntil: { $date: "2027-06-10T08:00:00.000Z" } },
+  ]);
+  expect(await site.bank.charges()).toEqual([]);
 });

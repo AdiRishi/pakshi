@@ -16,7 +16,7 @@ import { Providers } from "../providers.ts";
 import { announce } from "../receipts/announce.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { receive } from "../settling/settle.ts";
-import { mustStopSchedule } from "./calendar.ts";
+import { awaitingCancellation, mustStopSchedule } from "./calendar.ts";
 import { nextPaymentOf } from "./next-payment.ts";
 import { stopRenewing } from "./stop.ts";
 
@@ -46,6 +46,8 @@ const observe = Effect.fn("payments.observeSchedule")(function* (one: Subscripti
       now >= paidUntil
     )
       return null;
+    if (yield* awaitingCancellation(id))
+      return yield* unresolved("Waiting for the previous schedule to stop.");
     if ((yield* subscriptions.one(id))?.version !== one.version) return null;
     const enrolled = yield* schedules.start({
       ...terms,

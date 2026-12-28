@@ -15,7 +15,7 @@ import { afterReminder } from "../rules/renewals.ts";
 import { deliver } from "../settling/arrive.ts";
 import { close, settle } from "../settling/settle.ts";
 import { endAccess, giveAccess } from "./access.ts";
-import { knownRenewal, renewalOf, periodOf, stepOf } from "./calendar.ts";
+import { awaitingCancellation, knownRenewal, renewalOf, periodOf, stepOf } from "./calendar.ts";
 import { nextPaymentOf } from "./next-payment.ts";
 import { endNow, finish } from "./over.ts";
 import { goOn } from "./pause.ts";
@@ -64,6 +64,8 @@ const doNow = Effect.fnUntraced(function* (id: string) {
   const now = yield* Clock.currentTimeMillis;
   if (step.at > now) yield* postpone(id, step.at);
   else if (yield* isChanging(one)) yield* postpone(id, now + hour);
+  else if ((step.what === "charge" || step.what === "remind") && (yield* awaitingCancellation(id)))
+    yield* postpone(id, now + hour);
   else if (step.what === "go_on") yield* goOn(one, null);
   else if (step.what === "charge") return one;
   else if (step.what === "warn") yield* warn(one);

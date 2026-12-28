@@ -13,6 +13,14 @@ const byLink = { kind: "by_link" } as const;
 export const mustStopSchedule = (one: Subscription) =>
   !one.renews || one.state !== "active" || one.replacedBy !== null || one.paused || one.needsBuyer;
 
+/** A replacement can already have paid access while an older series is still collecting. */
+export const awaitingCancellation = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Books;
+  const pending = yield* sql`SELECT 1 FROM payments_subscriptions
+    WHERE replaced_by = ${id} AND schedule_check IS NOT NULL LIMIT 1`;
+  return pending.length > 0;
+});
+
 /** Only the buyer can authorize the next debit. A bank statement proves payment for one period. */
 export const renewalOf = Effect.fnUntraced(function* (one: Subscription) {
   if (one.scheduleCheck !== null) {
