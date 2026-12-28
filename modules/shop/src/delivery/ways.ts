@@ -5,7 +5,6 @@ import type { Offered } from "../catalogue/product.ts";
 import { priceFor, weigh } from "../rules/delivery-price.ts";
 import { isSameTag } from "../rules/tags.ts";
 import { type Destination, reaches } from "../rules/zones.ts";
-import { shopOfSite } from "../site.ts";
 import { inLanguage, listDeliveries, listZones, weightsOf } from "./rows.ts";
 
 type Bought = Offered & { readonly quantity: number };
@@ -13,6 +12,7 @@ type Bought = Offered & { readonly quantity: number };
 /** What is to be delivered. `worth` is what the things cost after a code. */
 interface Sent {
   readonly things: readonly Pick<Bought, "variant" | "title" | "tags" | "quantity">[];
+  readonly currency: string;
   readonly worth: number;
 }
 
@@ -22,10 +22,9 @@ interface Sent {
  */
 export const waysTo = Effect.fnUntraced(function* (
   to: Destination,
-  { things, worth }: Sent,
+  { things, worth, currency }: Sent,
   language: string,
 ) {
-  const { currency } = yield* shopOfSite;
   const [first] = (yield* Call).release.definition.languages;
   const zones = new Map((yield* listZones).map((zone) => [zone.id, zone]));
   const all = (yield* listDeliveries(currency)).map((way) => ({

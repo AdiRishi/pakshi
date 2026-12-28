@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Product } from "../contract/index.ts";
+import type { Market } from "../contract/pricing.ts";
 import { pricesNow } from "../prices/now.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
@@ -142,6 +143,7 @@ export interface Offered {
 export const offeredBy = Effect.fnUntraced(function* (
   products: readonly string[],
   language: string,
+  market?: Market,
 ) {
   const { languages } = (yield* Call).release.definition;
   const rows: Row[] = [];
@@ -158,6 +160,7 @@ export const offeredBy = Effect.fnUntraced(function* (
   const found = yield* Effect.forEach(rows, productOf);
   const { prices } = yield* pricesNow(
     found.flatMap(({ variants }) => variants.map(({ id }) => id)),
+    market,
   );
   return new Map(
     found.flatMap(({ id, title, images, tags, variants }) =>

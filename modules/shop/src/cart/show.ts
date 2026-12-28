@@ -30,6 +30,7 @@ export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: st
   const problems = lines.flatMap((line) => lineProblems(line, say));
   if (problem && lines.length) problems.push(yield* explainCode(problem, currency, reader));
   return {
+    market: cart.market.id,
     problems,
     lines: lines.map((line) => ({
       id: line.id,

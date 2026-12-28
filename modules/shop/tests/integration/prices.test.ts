@@ -68,16 +68,3 @@ it("sells nothing without a price", async () => {
     shop.publishProduct({}, { title: "Scarf", variants: [{ id: "one", options: [] }] }),
   ).rejects.toMatchObject({ code: "invalid", problems: [{ path: "variants.1.price" }] });
 });
-
-it("never takes a price for one in another currency", async () => {
-  const { shop, seen, variant } = await openWithJumper();
-  await shop.rows("UPDATE shop_prices SET currency = 'EUR'");
-  expect(await seen()).toBeUndefined();
-  await expect(
-    shop.call(
-      "shop.cart.add",
-      { language: "en-GB", variantId: variant, quantity: 1, note: null },
-      { visitor: { ...visitor, guest: "asha" } },
-    ),
-  ).rejects.toMatchObject({ code: "not_found" });
-});

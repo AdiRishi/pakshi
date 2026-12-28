@@ -128,6 +128,7 @@ const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answ
       country,
       delivery_id: delivery.id,
       collects: Number(delivery.collects),
+      market: quote.market.id,
       currency,
       issuer_id: quote.issuer,
       code: code.takes ? code.name : null,

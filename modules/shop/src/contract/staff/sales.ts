@@ -11,7 +11,7 @@ export const SalesCalls = calls(
    * count.
    */
   call("shop.sales", {
-    input: { from: Time, until: Time },
+    input: { from: Time, until: Time, currency: Schema.optionalKey(Schema.String) },
     output: Schema.Struct({
       orders: Schema.Int,
       /** What the buyers paid, with the delivery. */
@@ -29,7 +29,7 @@ export const SalesCalls = calls(
   }),
   /** The same orders for a chart: how many there were in each step, and what the buyers paid. */
   call("shop.sales_over_time", {
-    input: { steps: Steps, until: Time },
+    input: { steps: Steps, until: Time, currency: Schema.optionalKey(Schema.String) },
     output: Schema.Array(Schema.Struct({ orders: Schema.Int, total: WireMoney })),
     staff: { can: "payments.read" },
     reads: true,

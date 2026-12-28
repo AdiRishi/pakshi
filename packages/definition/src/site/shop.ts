@@ -6,7 +6,7 @@ import type { SiteDefinition } from "./site.ts";
 export const productsCollection = "shop/products";
 export const categoriesCollection = "shop/categories";
 
-/** A site has one shop, and all of it is sold in the first currency of `payments`. */
+/** The default market uses the first currency of `payments`. */
 export const shopCurrency = (payments: SiteDefinition["payments"]) =>
   Object.keys(payments?.currencies ?? {})[0];
 

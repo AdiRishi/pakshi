@@ -13,8 +13,8 @@ import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { listZones, writeZone } from "../delivery/rows.ts";
+import { markets } from "../prices/markets.ts";
 import { readPostcodes } from "../rules/postcodes.ts";
-import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { idIn } from "./thing.ts";
 
@@ -27,7 +27,7 @@ const wrong = (field: keyof StaffInput<"shop.save_zone">, says: Said) =>
 
 export const saveZone = Effect.fnUntraced(function* (input: StaffInput<"shop.save_zone">) {
   const { sql } = yield* Database;
-  const { deliverTo } = yield* shopOfSite;
+  const deliverTo = (yield* markets()).flatMap((market) => market.countries);
   const { id, countries, regions } = input;
   const name = input.name.trim();
   if (!name) return yield* wrong("name", forStaff.said("zone.name"));

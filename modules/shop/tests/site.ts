@@ -61,7 +61,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import type { couriers } from "../src/contract/couriers.ts";
-import type { ShopCalls } from "../src/contract/index.ts";
+import type { pricing, ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
 import type { waysToPay } from "../src/contract/staff/ways.ts";
@@ -230,6 +230,7 @@ interface ShopOptions {
   readonly tells?: readonly string[];
   readonly courier?: Layer.Layer<Couriers>;
   readonly missingKeys?: readonly string[];
+  readonly currencies?: readonly string[];
   readonly deliverTo?: readonly string[];
   /** Whether staff have written down their business. */
   readonly seller?: boolean;
@@ -243,6 +244,7 @@ export async function openShop({
   tells = [],
   courier,
   missingKeys = [],
+  currencies = ["GBP"],
   deliverTo = ["GB", "IE"],
   seller = true,
   collections,
@@ -250,6 +252,9 @@ export async function openShop({
 }: ShopOptions = {}) {
   const plain: SiteDefinition = {
     ...siteWith(deliverTo, shop.fields, hear),
+    payments: {
+      currencies: Object.fromEntries(currencies.map((currency) => [currency, "pretend"])),
+    },
     webhooks: { feed: { events: tells } },
   };
   const definition = {
@@ -384,6 +389,7 @@ export async function openShop({
         | typeof orders
         | typeof waysToPay
         | typeof couriers
+        | typeof pricing
         | typeof stock
         | typeof taxes
       >
@@ -421,7 +427,7 @@ export async function openShop({
     },
     advance: (time: number) => site.advanceTo(clock.now + time),
     staff,
-    call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
+    call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments | typeof pricing>>(),
     data: site.asking<OperationsOf<typeof data>>(),
     fetchPage: site.serve(pages.handler),
     pay: (checkout: string, how?: { days?: number; bounces?: boolean }) =>

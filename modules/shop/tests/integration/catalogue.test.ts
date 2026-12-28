@@ -144,6 +144,10 @@ it("reads a few products for a page, also if all of them have the word", async (
     SELECT language, term, place - n.value, 'p' || n.value FROM shop_terms, (
       WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM n WHERE value < 2000)
       SELECT value FROM n) n`);
+  await shop.rows(`INSERT INTO shop_variants (id, product, on_sale)
+    SELECT DISTINCT product, product, 1 FROM shop_terms WHERE product LIKE 'p%'`);
+  await shop.rows(`INSERT INTO shop_prices (variant, currency, price, is_staffs)
+    SELECT id, 'GBP', 1800, 1 FROM shop_variants WHERE id = product`);
   const read = (search: string) =>
     shop.rowsReadBy(() => shop.call("shop.products.list", { ...firstPage, search }, { visitor }));
   expect(await read("ju")).toBeLessThan(1500);
