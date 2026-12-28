@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { createStaffClient } from "@repo/staff-client";
 import { it, type TestContext } from "vitest";
 
 import { browserSite } from "./browser-site";
@@ -21,7 +22,7 @@ export const site = defineSite({
       whenAccountDeleted: "delete",
       fields: { glaze: field.text(), kiln: field.text(), photo: field.image({ optional: true }) },
     }),
-    questions: form({ fields: { name: field.text({ maxLength: 30 }) } }),
+    questions: form({ fields: { name: field.text({ maxLength: 30 }) }, staffQuestions: true }),
     wishes: records({ fields: { text: field.text() } }),
   },
 });
@@ -348,6 +349,35 @@ it("checks whether a guest still needs to sign in when returning to a form", asy
   await expect(second.getByLabel("Glaze")).toBeVisible();
   await expect(link).toHaveCount(0);
 }, 60_000);
+
+it("shows the latest staff questions when a visitor returns to the form", async (context) => {
+  const { page, address, runtime } = await openSite(context);
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  const ask = (label: string, revision: string | null) =>
+    staff.call("records.save_questions", {
+      collection: "questions",
+      questions: [{ id: "student", field: { kind: "text", label } }],
+      revision,
+    });
+  const { revision } = await ask("Child name", null);
+  await page.goto(address, { waitUntil: "networkidle" });
+  const documentStart = await page.evaluate(() => performance.timeOrigin);
+  const link = page.getByRole("link", { name: "Pots" });
+  await link.click();
+  await page.getByLabel("Child name").fill("Rowan");
+
+  await page.goBack();
+  await expect(link).toBeVisible();
+  await ask("Parent name", revision);
+  await link.click();
+  const parent = page.getByLabel("Parent name");
+  await expect(parent).toHaveValue("");
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStart);
+  await parent.fill("Blair");
+  await page.getByLabel("Name", { exact: true }).fill("Asha");
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(page.getByText("Asked", { exact: true })).toBeVisible();
+});
 
 it("keeps the selected photo on the page when the browser runs out of storage", async (context) => {
   const { page, address, second } = await openPots(context);
