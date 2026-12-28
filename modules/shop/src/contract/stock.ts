@@ -227,7 +227,7 @@ export const stock = contract("stock", {
       output: Item,
     }),
     items: operation({
-      says: "The stock items with their pieces at every location. `all` leaves out items that nobody sells or keeps. `uncounted` have no count, and `out` were counted and have nothing left to sell. `expected` are on their way. With a location, `uncounted` are those without a count there, and the other lists have what is or arrives there. The search finds words of a name, a SKU or a barcode, also of the variants that use an item.",
+      says: "The stock items with their pieces at every location. `all` leaves out items that nobody sells or keeps. `uncounted` have no count, and `out` were counted and have no free pieces left. `expected` are on their way. With a location, `uncounted` are those without a count there, and the other lists have what is or arrives there. The search finds words of a name, a SKU or a barcode, also of the variants that use an item.",
       input: {
         ...listing,
         show: Schema.Literals(["all", "low", "out", "uncounted", "expected"]),
@@ -289,14 +289,14 @@ export const stock = contract("stock", {
       says: "List stock locations and pickup sites, including inactive ones.",
       input: {},
       output: Schema.Array(Location),
-      who: editing,
+      who: { business: true, staff: { can: "any staff" } },
       reads: true,
     }),
     save_location: operation({
       says: "Use revision zero to add a location. Pickup requires an address. The main location stays active.",
       input: Location.fields,
       output: Location,
-      who: editing,
+      who: { business: true, staff: { can: "settings.edit" } },
     }),
     of: operation({
       says: "The stock of all variants of some products, in the order that the product has them. One that was never published or counted isn't in it.",

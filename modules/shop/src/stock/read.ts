@@ -16,7 +16,7 @@ import * as Schema from "effect/Schema";
 
 import type { stock } from "../contract/stock.ts";
 import { heldByOthers } from "../orders/held.ts";
-import { available, itemSupply } from "./free.ts";
+import { available } from "./free.ts";
 import { presentItems } from "./levels.ts";
 import { stockReasons } from "./reasons.ts";
 import { findStanding, presentStanding } from "./standing.ts";
@@ -129,7 +129,7 @@ export const listItems = Effect.fn("stock.items")(function* ({
         : sql`${isUsed} AND i.stock IS NOT NULL AND NOT EXISTS (SELECT 1 FROM shop_levels s
             WHERE s.item=i.id AND s.revision>0 ${at("s.location")})`,
     out: sql`${isSold} AND i.counted=1 AND i.stock IS NOT NULL
-      AND ${yield* itemSupply}-${yield* heldByOthers("stock", "i.id", null)}<=0`,
+      AND i.stock-${yield* heldByOthers("stock", "i.id", null)}<=0`,
     low: sql`${isSold} AND i.counted=1 AND i.stock IS NOT NULL
       AND i.stock<coalesce(v.low_at,(SELECT low_at FROM shop_stock_settings))`,
   }[show];
