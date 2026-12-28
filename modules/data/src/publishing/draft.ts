@@ -50,6 +50,7 @@ const Entry = Schema.Struct({
   revision: Schema.String,
   last_version: Schema.Int,
   draft_revision: Schema.String,
+  offline_at: Schema.NullOr(Schema.Int),
   plan: Schema.NullOr(Plan),
   /** What goes online then. */
   planned: Schema.NullOr(DraftText),
@@ -112,7 +113,7 @@ export const readEntries = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const entries =
-    yield* readRows(sql`SELECT id, draft, live, revision, last_version, draft_revision, plan, planned,
+    yield* readRows(sql`SELECT id, draft, live, revision, last_version, draft_revision, offline_at, plan, planned,
         updated_at, updated_by, updated_by_id, dated_at
       FROM pakshi_entries WHERE collection = ${collection} AND deleted_at IS NULL
         AND ${isOneOf(sql, "id", ids)}`);
@@ -136,7 +137,7 @@ export interface SavedEntry extends EntryName {
   readonly revision: string;
 }
 
-const changedSince = (collection: string) =>
+export const changedSince = (collection: string) =>
   new Refusal({
     code: "condition",
     message: "Somebody else has changed this entry in the meantime.",

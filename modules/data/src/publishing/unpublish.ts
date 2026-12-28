@@ -4,15 +4,14 @@ import * as Effect from "effect/Effect";
 
 import { published } from "../contract/published.ts";
 import { staysOnline, withoutPlan } from "../schema/tables.ts";
-import { findContent, findEntry, languagesWith, type EntryName, unchanged } from "./draft.ts";
+import { findContent, findRevision, languagesWith, type SavedEntry, unchanged } from "./draft.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { readOnline } from "./online.ts";
 import { savePublication } from "./products.ts";
 import { stepOf } from "./step.ts";
 
-export interface ToUnpublish extends EntryName {
+export interface ToUnpublish extends SavedEntry {
   readonly languages: readonly string[];
-  readonly revision?: string | undefined;
   /** Its time is over. Whoever planned to publish it afterwards still wants that. */
   readonly isOver?: boolean;
 }
@@ -26,8 +25,8 @@ export const unpublish = Effect.fn("data.unpublish")(function* (input: ToUnpubli
   const { sql } = yield* Database;
   const files = yield* Files;
   const collection = yield* findContent(input.collection);
-  const entry = yield* findEntry(input);
-  const taken = yield* languagesWith(collection, input.languages);
+  const entry = yield* findRevision(input);
+  const taken = isOver ? input.languages : yield* languagesWith(collection, input.languages);
   const left = Object.keys(entry.live).filter((language) => !taken.includes(language));
   const planned = left.length
     ? (entry.plan?.languages ?? []).filter((language) => !taken.includes(language))
@@ -45,7 +44,7 @@ export const unpublish = Effect.fn("data.unpublish")(function* (input: ToUnpubli
     input.collection,
     [input.id],
     [
-      ...(input.revision === undefined ? [] : [isUnchanged(input, input.revision)]),
+      isUnchanged(input, input.revision),
       sql`DELETE FROM ${sql(collection.table)}
         WHERE id = ${input.id} AND ${isOneOf(sql, "language", taken)}`,
       sql`UPDATE pakshi_entries SET

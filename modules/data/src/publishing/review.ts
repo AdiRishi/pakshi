@@ -7,7 +7,14 @@ import * as Schema from "effect/Schema";
 import { checkContent } from "../checks/content.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { saveAll } from "../writing/parts.ts";
-import { findContent, findRevision, languagesWith, unchanged, type EntryName } from "./draft.ts";
+import {
+  findContent,
+  findRevision,
+  languagesWith,
+  unchanged,
+  type EntryName,
+  type SavedEntry,
+} from "./draft.ts";
 import { finished } from "./finished.ts";
 import type { ToPublish } from "./publish.ts";
 
@@ -66,7 +73,7 @@ export const askForReview = Effect.fn("data.askForReview")(function* (input: ToP
   });
   yield* saveAll([
     isUnchanged({ collection: name, id }, revision),
-    sql`UPDATE pakshi_entries SET review = ${review}
+    sql`UPDATE pakshi_entries SET review = ${review}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name} AND id = ${id}`,
   ]);
 });
@@ -75,13 +82,14 @@ const nobodyAsks = ({ collection }: EntryName) =>
   staffRefusal("condition", forStaff.said("review.over"), { collection });
 
 /** For whoever asked, and for those who could answer. */
-export const withdrawReview = Effect.fn("data.withdrawReview")(function* (entry: EntryName) {
+export const withdrawReview = Effect.fn("data.withdrawReview")(function* (entry: SavedEntry) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const isOpen = sql`collection = ${entry.collection} AND id = ${entry.id}
-    AND ${sql.literal(isAsked)}`;
+    AND revision = ${entry.revision} AND ${sql.literal(isAsked)}`;
   const mayAnswer = Number(mayDo(staff, permissionOn(entry.collection, "publish")));
-  const [found] = yield* sql`UPDATE pakshi_entries SET review = NULL
+  const [found] =
+    yield* sql`UPDATE pakshi_entries SET review = NULL, revision = ${crypto.randomUUID()}
     WHERE ${isOpen} AND (${mayAnswer} OR review ->> '$.by.id' = ${staff?.id ?? null})
     RETURNING id`;
   if (found) return;
@@ -115,7 +123,7 @@ export const noteFor = Effect.fnUntraced(function* ({
 export const sendBack = Effect.fn("data.sendBack")(function* ({
   note: written,
   ...entry
-}: EntryName & { readonly note: string }) {
+}: SavedEntry & { readonly note: string }) {
   const { sql } = yield* Database;
   const note = yield* noteFor({ ...entry, note: written });
   const by = yield* whoAsks;
@@ -124,7 +132,7 @@ export const sendBack = Effect.fn("data.sendBack")(function* ({
   const [found] = yield* sql`UPDATE pakshi_entries
     SET review = json_set(${answer}, '$.to', review ->> '$.by.id', '$.revision', draft_revision),
       revision = ${crypto.randomUUID()}
-    WHERE collection = ${entry.collection} AND id = ${entry.id} AND ${sql.literal(isAsked)}
+    WHERE collection = ${entry.collection} AND id = ${entry.id} AND revision = ${entry.revision} AND ${sql.literal(isAsked)}
     RETURNING id`;
   if (!found) return yield* nobodyAsks(entry);
 });

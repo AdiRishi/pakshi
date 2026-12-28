@@ -42,6 +42,7 @@ async function openPages() {
       revision: revisions.get(id) ?? null,
     });
     revisions.set(id, revision);
+    return revision;
   };
   const publish = async (id: string, chosen = languages) => {
     const revision = revisions.get(id) ?? "";
@@ -55,7 +56,12 @@ async function openPages() {
     await publish(id);
   };
   const takeOffline = async (id: string) => {
-    const offline = await olga.call("content.unpublish", { collection: "pages", id, languages });
+    const offline = await olga.call("content.unpublish", {
+      collection: "pages",
+      id,
+      languages,
+      revision: revisions.get(id) ?? "",
+    });
     revisions.set(id, offline.revision);
   };
   return { olga, save, publish, write, takeOffline };
@@ -128,9 +134,9 @@ it("moves a page in every language in which it is online, and says so before", a
   await write("team", ["Team", "Équipe"], "about");
   await write("board", ["Board", "Bureau"], "team");
   await save("team", "en", { parentId: "who" });
-  await save("team", "fr", { slug: "groupe" });
+  const revision = await save("team", "fr", { slug: "groupe" });
   const team = { collection: "pages", id: "team" };
-  expect(await olga.call("content.left_out", { ...team, languages: ["en"] })).toEqual([
+  expect(await olga.call("content.left_out", { ...team, languages: ["en"], revision })).toEqual([
     "The page moves in French too, because all languages share the page above.",
     "1 page below this one moves along. Its old address leads to the new one.",
   ]);

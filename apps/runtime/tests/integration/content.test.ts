@@ -108,7 +108,7 @@ it("lets a writer ask for a review, and tells them why it came back", async () =
     ravi.call("content.ask_review", { ...entry, languages: ["en", "fr"], revision }),
   ).rejects.toMatchObject({ problems: [{ field: "title", language: "fr" }] });
 
-  await ravi.call("content.ask_review", { ...entry, languages: ["en"], revision });
+  const request = await ravi.call("content.ask_review", { ...entry, languages: ["en"], revision });
   const waitingFor = async (who: Studio) =>
     (await who.call("attention.list", {}))
       .filter(({ section }) => section === "waiting")
@@ -127,14 +127,20 @@ it("lets a writer ask for a review, and tells them why it came back", async () =
   expect(items).toMatchObject([{ id: "storm", review: { kind: "asked", languages: ["en"] } }]);
 
   await expect(
-    ravi.call("content.send_back", { ...entry, note: "Fine by me" }),
+    ravi.call("content.send_back", { ...entry, revision: request.revision, note: "Fine by me" }),
   ).rejects.toMatchObject({ code: "not_allowed" });
-  const sent = await olga.call("content.send_back", { ...entry, note: "Say where it hits first." });
+  const sent = await olga.call("content.send_back", {
+    ...entry,
+    revision: request.revision,
+    note: "Say where it hits first.",
+  });
   expect(await waitingFor(ravi)).toEqual([
     { title: "Storm", detail: "Olga sent it back: Say where it hits first.", by: "Olga" },
   ]);
   expect(await waitingFor(wendy)).toEqual([]);
-  await expect(olga.call("content.send_back", { ...entry, note: "Again" })).rejects.toMatchObject({
+  await expect(
+    olga.call("content.send_back", { ...entry, revision: sent.revision, note: "Again" }),
+  ).rejects.toMatchObject({
     code: "condition",
   });
 
@@ -143,8 +149,8 @@ it("lets a writer ask for a review, and tells them why it came back", async () =
   await expect(olga.call("content.publish", { ...english, revision })).rejects.toMatchObject({
     code: "condition",
   });
-  await ravi.call("content.ask_review", { ...english, revision: sent.revision });
-  const online = await olga.call("content.publish", { ...english, revision: sent.revision });
+  const again = await ravi.call("content.ask_review", { ...english, revision: sent.revision });
+  const online = await olga.call("content.publish", { ...english, revision: again.revision });
   expect(online).toMatchObject({ review: null, published: [{ language: "en" }] });
   expect(await waitingFor(ravi)).toEqual([]);
 });
@@ -156,19 +162,24 @@ it("lets only whoever asked for a review, or may publish, take that back", async
   const wendy = await openAsColleague(olga, "Wendy", "writer");
   const entry = { collection: "articles", id: "storm" };
   const { revision } = await write(ravi, "Storm", entry.id);
-  const ask = () => ravi.call("content.ask_review", { ...entry, languages: ["en"], revision });
+  const ask = (revision: string) =>
+    ravi.call("content.ask_review", { ...entry, languages: ["en"], revision });
 
-  await ask();
-  await expect(wendy.call("content.withdraw_review", entry)).rejects.toMatchObject({
+  const first = await ask(revision);
+  const request = { ...entry, revision: first.revision };
+  await expect(wendy.call("content.withdraw_review", request)).rejects.toMatchObject({
     code: "not_allowed",
   });
   expect((await wendy.call("content.open", entry)).state?.review).toMatchObject({
     by: "Ravi",
     isYours: false,
   });
-  expect(await ravi.call("content.withdraw_review", entry)).toMatchObject({ review: null });
-  await ask();
-  expect(await olga.call("content.withdraw_review", entry)).toMatchObject({ review: null });
+  const withdrawn = await ravi.call("content.withdraw_review", request);
+  expect(withdrawn.review).toBeNull();
+  const second = await ask(withdrawn.revision);
+  expect(
+    await olga.call("content.withdraw_review", { ...entry, revision: second.revision }),
+  ).toMatchObject({ review: null });
 });
 
 it("lays what went online beside what somebody has written since", async () => {
@@ -406,8 +417,12 @@ it("ends the plan of a page that somebody takes off the website", async () => {
   const online = await olga.call("content.publish", { ...entry, languages: ["en"], revision });
   const at = Date.now() + 3_600_000;
   const plan = { ...entry, languages: ["en"], at, revision: online.revision };
-  await olga.call("content.schedule", plan);
-  const offline = await olga.call("content.unpublish", { ...entry, languages: ["en"] });
+  const scheduled = await olga.call("content.schedule", plan);
+  const offline = await olga.call("content.unpublish", {
+    ...entry,
+    languages: ["en"],
+    revision: scheduled.revision,
+  });
   expect(offline).toMatchObject({ published: [], scheduled: null });
   await advanceTo(at + 60_000);
   expect((await olga.call("content.open", entry)).state?.published).toEqual([]);
@@ -418,13 +433,21 @@ it("takes an offer offline when its time is over, and brings it back as planned"
   const olga = await openAsOwner("Olga");
   const entry = { collection: "articles", id: "offer" };
   const { revision } = await write(olga, "Two for one", entry.id);
-  await olga.call("content.publish", { ...entry, languages: ["en"], revision });
+  const live = await olga.call("content.publish", { ...entry, languages: ["en"], revision });
   const hour = 3_600_000;
   const now = Date.now();
-  const first = await olga.call("content.take_offline_at", { ...entry, at: now + hour });
+  const first = await olga.call("content.take_offline_at", {
+    ...entry,
+    revision: live.revision,
+    at: now + hour,
+  });
   expect(first.offline).toEqual({ at: now + hour, by: "Olga" });
   // Another time replaces the first one, and publishing again changes neither.
-  const later = await olga.call("content.take_offline_at", { ...entry, at: now + 2 * hour });
+  const later = await olga.call("content.take_offline_at", {
+    ...entry,
+    revision: first.revision,
+    at: now + 2 * hour,
+  });
   const plan = { languages: ["en"], at: now + 3 * hour, revision: later.revision };
   await olga.call("content.schedule", { ...entry, ...plan });
 
@@ -466,7 +489,7 @@ it("takes a product out of the search and the shop when its time is over", async
     revision: null,
   });
   await setPrices(olga, jumper.id, { small: 1800 });
-  await olga.call("content.publish", { ...jumper, languages: ["en"], revision });
+  const online = await olga.call("content.publish", { ...jumper, languages: ["en"], revision });
   await olga.call("stock.count", {
     once: "first",
     changes: [{ product: jumper.id, variant: variant.id, revision: 0, from: 0, to: 5 }],
@@ -495,7 +518,7 @@ it("takes a product out of the search and the shop when its time is over", async
   const one = { variantId: variant.id, quantity: 1, note: null };
   expect(await cart("shop.cart.add", one)).toEqual([]);
   const at = Date.now() + 3_600_000;
-  await olga.call("content.take_offline_at", { ...jumper, at });
+  await olga.call("content.take_offline_at", { ...jumper, at, revision: online.revision });
   await advanceTo(at + 60_000);
   expect(await found()).toBe(0);
   expect(await cart()).toEqual(["Winter jumper is no longer sold."]);
@@ -514,10 +537,12 @@ it("sorts an older article where it belongs once staff correct its date", async 
     });
   };
   await publish("storm");
-  await publish("flood");
+  const first = await publish("flood");
   const flood = { collection: "articles", id: "flood" };
   const at = Date.parse("2019-05-04T09:00:00Z");
-  expect(await olga.call("content.set_published_at", { ...flood, at })).toMatchObject({
+  expect(
+    await olga.call("content.set_published_at", { ...flood, at, revision: first.revision }),
+  ).toMatchObject({
     publishedAt: at,
   });
   // French comes later, and all of it goes offline and online again. It stays an article of 2019.
@@ -529,8 +554,9 @@ it("sorts an older article where it belongs once staff correct its date", async 
   });
   const both = { ...flood, languages: ["en", "fr"] };
   const online = await olga.call("content.publish", { ...both, revision: saved.revision });
-  const { revision } = await olga.call("content.unpublish", both);
-  expect(await olga.call("content.publish", { ...both, revision })).toMatchObject({
+  const { revision } = await olga.call("content.unpublish", { ...both, revision: online.revision });
+  const restored = await olga.call("content.publish", { ...both, revision });
+  expect(restored).toMatchObject({
     publishedAt: at,
   });
   expect(online.publishedAt).toBe(at);
@@ -538,7 +564,11 @@ it("sorts an older article where it belongs once staff correct its date", async 
   const { items } = await olga.call("content.list", byDate);
   expect(items.map(({ id }) => id)).toEqual(["flood", "storm"]);
   await expect(
-    olga.call("content.set_published_at", { ...flood, at: Date.now() + 86_400_000 }),
+    olga.call("content.set_published_at", {
+      ...flood,
+      revision: restored.revision,
+      at: Date.now() + 86_400_000,
+    }),
   ).rejects.toThrow("still to come");
 });
 
@@ -683,7 +713,7 @@ it("reads about what a list shows, and not the whole past of a newspaper", async
   const { revision } = await write(olga, "Taken back", "back");
   const back = { collection: "articles", id: "back", languages: ["en"] };
   const online = await olga.call("content.publish", { ...back, revision });
-  await olga.call("content.unpublish", back);
+  await olga.call("content.unpublish", { ...back, revision: online.revision });
   // Somebody who still sees it online must not put it back by accident.
   await expect(
     olga.call("content.publish", { ...back, revision: online.revision }),
@@ -751,17 +781,22 @@ it("deletes nothing from a list by state when another article has come into it",
   const languages = ["en"];
   const publish = async (title: string, id: string) => {
     const { revision } = await write(olga, title, id);
-    await olga.call("content.publish", { collection: "articles", id, languages, revision });
+    return olga.call("content.publish", { collection: "articles", id, languages, revision });
   };
   await publish("Storm", "storm");
-  await publish("Fair", "fair");
+  const fair = await publish("Fair", "fair");
   const { revision } = await write(olga, "Not finished", "draft");
   const online = { ...articles, show: "published" } as const;
   const { total, seen } = await olga.call("content.list", { ...online, total: true });
   const everything = { list: online, total: total ?? 0, seen: seen ?? "", except: [] };
 
   // As many as before, and the one that came in isn't new.
-  await olga.call("content.unpublish", { collection: "articles", id: "fair", languages });
+  await olga.call("content.unpublish", {
+    collection: "articles",
+    id: "fair",
+    languages,
+    revision: fair.revision,
+  });
   await olga.call("content.publish", { collection: "articles", id: "draft", languages, revision });
   await expect(
     olga.callMany("content.delete", { collection: "articles" }, everything, {

@@ -33,6 +33,7 @@ import {
 import { checkAbove, settle } from "./below.ts";
 import { compareWithLive } from "./changed.ts";
 import {
+  changedSince,
   emptyDraft,
   findContent,
   languagesWith,
@@ -133,6 +134,8 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
     inputs,
     Effect.fnUntraced(function* (input) {
       const entry = entries.get(input.id) ?? (yield* noEntry(collection.name));
+      if (input.revision !== undefined && input.revision !== entry.revision)
+        return yield* changedSince(collection.name);
       const languages = input.scheduled
         ? input.scheduled.plan.languages
         : yield* languagesWith(collection, input.languages);

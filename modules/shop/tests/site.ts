@@ -2,7 +2,7 @@ import type { R2Bucket } from "@cloudflare/workers-types";
 import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
-import { publish, saveDraft, unpublish } from "@repo/data";
+import { openDraft, publish, saveDraft, unpublish } from "@repo/data";
 import { Collections } from "@repo/data";
 import type { data } from "@repo/data/contract";
 import { dataModule } from "@repo/data/runtime";
@@ -491,7 +491,9 @@ export async function openShop({
       await settle();
     },
     unpublishProduct: async (id: string) => {
-      await during(unpublish({ collection: productsCollection, id, languages: ["en-GB"] }));
+      const entry = { collection: productsCollection, id };
+      const { revision } = await during(openDraft(entry, "en-GB"));
+      await during(unpublish({ ...entry, revision, languages: ["en-GB"] }));
       await settle();
     },
   };

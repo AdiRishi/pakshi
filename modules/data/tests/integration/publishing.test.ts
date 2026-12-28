@@ -40,8 +40,8 @@ async function openStudio(
       publishAs: (revision: string) => site.during(publish({ ...name, languages, revision })),
       schedule: async (at: Date) =>
         site.during(schedule({ ...name, languages, at, revision: await known() })),
-      unpublish: (chosen: readonly string[]) =>
-        site.during(unpublish({ ...name, languages: chosen })),
+      unpublish: async (chosen: readonly string[]) =>
+        site.during(unpublish({ ...name, languages: chosen, revision: await known() })),
       delete: async () => site.during(deleteEntry({ ...name, revision: await known() })),
       open: () => site.during(openEntry(name)),
       versions: () => site.during(listVersions(name)),

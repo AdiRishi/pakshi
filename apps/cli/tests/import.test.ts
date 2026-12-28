@@ -445,7 +445,12 @@ it("can run again: it corrects its own entries, and leaves those that staff have
     seo: null,
     revision: rewritten.revision,
   });
-  await staff.call("content.unpublish", { collection, id: withdrawn.id, languages: ["en"] });
+  await staff.call("content.unpublish", {
+    collection,
+    id: withdrawn.id,
+    revision: withdrawn.revision,
+    languages: ["en"],
+  });
   await staff.call("content.delete", { collection, id: deleted.id, revision: deleted.revision });
 
   for (const name of names.filter((one) => one !== "untouched"))

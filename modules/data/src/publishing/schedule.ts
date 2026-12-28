@@ -19,7 +19,7 @@ import {
   languagesWith,
   Plan,
   unchanged,
-  type EntryName,
+  type SavedEntry,
 } from "./draft.ts";
 import { changesElsewhere } from "./elsewhere.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
@@ -89,10 +89,10 @@ export const schedule = Effect.fn("data.schedule")(function* (
 });
 
 /** Leaves it a draft after all. The job finds that nothing is planned any more. */
-export const unschedule = Effect.fn("data.unschedule")(function* (name: EntryName) {
+export const unschedule = Effect.fn("data.unschedule")(function* (name: SavedEntry) {
   const { sql } = yield* Database;
-  yield* findEntry(name);
   yield* saveAll([
+    (yield* unchanged)(name, name.revision),
     sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
       last_step = ${yield* stepOf("unschedule")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name.collection} AND id = ${name.id}`,

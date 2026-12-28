@@ -1,5 +1,5 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { deleteEntry, publish, saveDraft, unpublish } from "@repo/data";
+import { deleteEntry, openDraft, publish, saveDraft, unpublish } from "@repo/data";
 import { Collections } from "@repo/data";
 import type { Row } from "@repo/data/contract";
 import { dataModule } from "@repo/data/runtime";
@@ -166,8 +166,10 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
       await during(publish(entry));
       return entry.id;
     },
-    unpublish: (collection: string, id: string) =>
-      during(unpublish({ collection, id, languages: ["en"] })),
+    unpublish: async (collection: string, id: string) => {
+      const { revision } = await during(openDraft({ collection, id }, "en"));
+      await during(unpublish({ collection, id, languages: ["en"], revision }));
+    },
     delete: (collection: string, id: string) =>
       during(
         Effect.flatMap(currentRevision(id), (revision) =>

@@ -346,7 +346,7 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
     },
     async takeOffline(language) {
       if (!online[language]) return false;
-      await site.during(unpublish({ ...entry, languages: [language] }));
+      await site.during(unpublish({ ...entry, languages: [language], revision: await revision() }));
       delete online[language];
     },
     async putBack() {

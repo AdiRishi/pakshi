@@ -221,12 +221,12 @@ it("changes nothing that visitors see for somebody who may not publish", async (
     for (const attempt of attempts)
       await expect(attempt()).rejects.toMatchObject({ code: "not_allowed" });
   };
-  await wes.call("content.ask_review", { ...nameOf("birds"), languages, revision });
+  const request = await wes.call("content.ask_review", { ...nameOf("birds"), languages, revision });
   await refused();
   await olga.call("content.schedule", {
     ...nameOf("birds"),
     languages,
-    revision,
+    revision: request.revision,
     at: Date.now() + 86_400_000,
   });
   await refused();

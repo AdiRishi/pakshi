@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import { staysOnline } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { saveAll } from "../writing/parts.ts";
-import { findContent, findEntry, type EntryName } from "./draft.ts";
+import { findContent, findEntry, type SavedEntry, unchanged } from "./draft.ts";
 import { unpublish } from "./unpublish.ts";
 
 /** Takes an entry offline whose time is over. */
@@ -21,11 +21,11 @@ export const unpublishJob = job("data.unpublish", {
 export const takeOfflineAt = Effect.fn("data.takeOfflineAt")(function* ({
   at,
   ...name
-}: EntryName & { readonly at: number | null }) {
+}: SavedEntry & { readonly at: number | null }) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const { name: collection } = yield* findContent(name.collection);
-  const { id } = yield* findEntry(name);
+  const { id } = name;
   if (at !== null && !(at > (yield* Clock.currentTimeMillis)))
     return yield* staffRefusal("invalid", forStaff.said("publish.offlinePassed"), { collection });
   const by = at === null ? null : (staff?.name ?? null);
@@ -41,7 +41,8 @@ export const takeOfflineAt = Effect.fn("data.takeOfflineAt")(function* ({
           ),
         ];
   yield* saveAll([
-    sql`UPDATE pakshi_entries SET offline_at = ${at}, offline_by = ${by}
+    (yield* unchanged)(name, name.revision),
+    sql`UPDATE pakshi_entries SET offline_at = ${at}, offline_by = ${by}, revision = ${crypto.randomUUID()}
       WHERE collection = ${collection} AND id = ${id}`,
     ...saved,
   ]);
@@ -53,14 +54,14 @@ export const unpublishDue = Effect.fnUntraced(function* ({
   at,
 }: typeof unpublishJob.payloadSchema.Type) {
   const { sql } = yield* Database;
-  const [due] = yield* sql`SELECT 1 FROM pakshi_entries
-    WHERE collection = ${collection} AND id = ${id} AND offline_at = ${at} AND deleted_at IS NULL`;
-  // It was deleted, taken offline or kept there. This job can also arrive twice.
-  if (!due) return;
-  const { live } = yield* findEntry({ collection, id });
+  const entry = yield* findEntry({ collection, id }).pipe(
+    Effect.catchTag("Refusal", () => Effect.undefined),
+  );
+  if (entry?.offline_at !== at) return;
+  const { live, revision } = entry;
   const languages = Object.keys(live);
-  if (languages.length) yield* unpublish({ collection, id, languages, isOver: true });
+  if (languages.length) yield* unpublish({ collection, id, languages, revision, isOver: true });
   else
-    yield* sql`UPDATE pakshi_entries SET ${sql.literal(staysOnline)}
-      WHERE collection = ${collection} AND id = ${id}`;
+    yield* sql`UPDATE pakshi_entries SET ${sql.literal(staysOnline)}, revision = ${crypto.randomUUID()}
+      WHERE collection = ${collection} AND id = ${id} AND offline_at = ${at}`;
 });

@@ -176,3 +176,53 @@ it("checks the language selection before expanding an untranslated page to all l
   });
   expect(plan.scheduled?.languages).toEqual(["en", "fr"]);
 });
+
+it("requires another decision after a colleague changes the draft under review", async () => {
+  const { staff, save, live, read } = await newsroom();
+  const request = { ...article, languages: ["en"] };
+  const asked = await staff("content.ask_review", { ...request, revision: live.revision });
+  const edited = await save(asked.revision, "en", "New dates");
+  const stale = { ...article, revision: asked.revision };
+  const publish = { ...stale, languages: ["en"] };
+  expect(edited.review).toMatchObject({ revision: live.draftRevision });
+  const conflict = { code: "condition" };
+  await expect(staff("content.left_out", publish)).rejects.toMatchObject(conflict);
+  await expect(staff("content.send_back", { ...stale, note: "Wrong date" })).rejects.toMatchObject(
+    conflict,
+  );
+  await expect(staff("content.withdraw_review", stale)).rejects.toMatchObject(conflict);
+  await expect(staff("content.publish", publish)).rejects.toMatchObject(conflict);
+  await expect(
+    staff("content.schedule", { ...publish, at: Date.now() + 60000 }),
+  ).rejects.toMatchObject(conflict);
+  await expect(staff("content.restore_version", { ...stale, number: 1 })).rejects.toMatchObject(
+    conflict,
+  );
+  expect(await read("en")).toMatchObject({ title: "Summer" });
+  const answer = await staff("content.send_back", {
+    ...article,
+    revision: edited.revision,
+    note: "Check the dates",
+  });
+  expect(answer.review).toMatchObject({ kind: "sent_back", revision: edited.draftRevision });
+});
+
+it("refuses stale cancellations and withdrawals after a publisher replaces a plan", async () => {
+  const { staff, live, save } = await newsroom();
+  const publish = { ...article, languages: ["en"], at: Date.now() + 60000 };
+  const original = await staff("content.schedule", { ...publish, revision: live.revision });
+  const edited = await save(original.revision, "en", "New dates");
+  const replacement = await staff("content.schedule", { ...publish, revision: edited.revision });
+  const stale = { ...article, revision: original.revision };
+  await expect(staff("content.unschedule", stale)).rejects.toMatchObject({ code: "condition" });
+  await expect(staff("content.unpublish", { ...stale, languages: ["en"] })).rejects.toMatchObject({
+    code: "condition",
+  });
+  const opened = await staff("content.open", article);
+  expect(opened.state?.scheduled?.revision).toBe(edited.draftRevision);
+  const cancelled = await staff("content.unschedule", {
+    ...article,
+    revision: replacement.revision,
+  });
+  expect(cancelled.scheduled).toBeNull();
+});

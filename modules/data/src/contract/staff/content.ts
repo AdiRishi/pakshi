@@ -263,7 +263,7 @@ export const content = contract("content", {
     }),
     unpublish: operation({
       says: "Takes an entry off the site in these languages. The draft stays, and a plan for them ends.",
-      input: { ...entry, languages: Schema.Array(Schema.String), revision: revisionSeen },
+      input: { ...entry, languages: Schema.Array(Schema.String), revision },
       output: EntryState,
       who: { staff: publishing },
       many,
@@ -273,7 +273,7 @@ export const content = contract("content", {
       says: "Puts an entry into something that one of its references names, such as a product into a category, or takes it out. Visitors see it at once if the entry has no other changes and this person may publish. Otherwise it waits in the draft.",
       input: {
         ...entry,
-        revision: revisionSeen,
+        revision,
         /** The reference, which has several. */
         field: Schema.String,
         target: Schema.String,
@@ -296,7 +296,7 @@ export const content = contract("content", {
     }),
     unschedule: operation({
       says: "Ends the plan to publish an entry. The draft stays as it is.",
-      input: entry,
+      input: { ...entry, revision },
       output: EntryState,
       who: { staff: publishing },
       thing: "entry",
@@ -304,14 +304,14 @@ export const content = contract("content", {
     /** `null` leaves it there after all. A plan to publish it stays, so it can come back later. */
     take_offline_at: operation({
       says: "Takes an entry off the site at that time, whatever is published until then.",
-      input: { ...entry, at: Schema.NullOr(Time) },
+      input: { ...entry, revision, at: Schema.NullOr(Time) },
       output: EntryState,
       who: { staff: publishing },
       thing: "entry",
     }),
     set_published_at: operation({
       says: "Changes when an entry went online, as visitors and lists see it. Only for something that is online.",
-      input: { ...entry, at: Time },
+      input: { ...entry, revision, at: Time },
       output: EntryState,
       who: { staff: publishing },
       thing: "entry",
@@ -327,7 +327,7 @@ export const content = contract("content", {
     }),
     withdraw_review: operation({
       says: "Takes back the question for a review. Only for whoever asked, and for those who may publish.",
-      input: entry,
+      input: { ...entry, revision },
       output: EntryState,
       who: { staff: editing },
       thing: "entry",
@@ -335,7 +335,7 @@ export const content = contract("content", {
     /** Whoever asked reads the note on Home and at the entry. */
     send_back: operation({
       says: "Answers whoever asked for a review with what should change first.",
-      input: { ...entry, note: Schema.String },
+      input: { ...entry, revision, note: Schema.String },
       output: EntryState,
       who: { staff: publishing },
       thing: "entry",
@@ -370,7 +370,7 @@ export const content = contract("content", {
     }),
     left_out: operation({
       says: "What the pages in other languages would leave out if somebody publishes the draft in these: a sentence for each item whose words aren't published there.",
-      input: { ...entry, languages: Schema.Array(Schema.String) },
+      input: { ...entry, revision, languages: Schema.Array(Schema.String) },
       output: Schema.Array(Schema.String),
       who: { staff: reading },
       reads: true,

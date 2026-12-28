@@ -7,7 +7,7 @@ import { saveAll } from "../writing/parts.ts";
 import {
   emptyDraft,
   findContent,
-  findEntry,
+  findRevision,
   storeDrafts,
   unchanged,
   writeDraft,
@@ -70,7 +70,7 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
       collection: name,
     });
   const { id, revision } = input;
-  const entry = revision === null ? undefined : { ...(yield* findEntry(input)), revision };
+  const entry = revision === null ? undefined : yield* findRevision({ ...input, revision });
   const before = entry?.draft ?? emptyDraft;
   const draft = yield* writeInto(collection, before, input);
   if (revision !== null && writeDraft(draft) === writeDraft(before)) {

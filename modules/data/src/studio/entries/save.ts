@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import type { StaffInput } from "../../contract/staff.ts";
 import { bringBackEntry } from "../../publishing/bring-back.ts";
 import { deleteEntry } from "../../publishing/delete-entry.ts";
-import type { EntryName } from "../../publishing/draft.ts";
+import { changedSince, type EntryName } from "../../publishing/draft.ts";
 import { freeAddress } from "../../publishing/free-address.ts";
 import { publish } from "../../publishing/publish.ts";
 import { describeRepeat, repeat } from "../../publishing/repeat.ts";
@@ -44,8 +44,10 @@ const readSeo = Effect.fnUntraced(function* ({ title, description, image }: Seo)
 export const saveEntry = Effect.fnUntraced(function* (input: StaffInput<"content.save_draft">) {
   yield* findForContent(input.collection);
   const { seo, ...draft } = input;
-  yield* saveDraft(seo ? { ...draft, seo: yield* readSeo(seo) } : draft);
-  return yield* stateAfter(input);
+  const { revision } = yield* saveDraft(seo ? { ...draft, seo: yield* readSeo(seo) } : draft);
+  const state = yield* stateAfter(input);
+  if (state.revision !== revision) return yield* changedSince(input.collection);
+  return state;
 });
 
 /** Does something to an entry that staff can see, and answers with where it stands then. */
