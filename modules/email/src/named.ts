@@ -46,6 +46,12 @@ function template(name: string, message: SiteEmailMessage, definition: SiteDefin
   } satisfies Template & EmailKind<Named["values"]>;
 }
 
+export function siteTemplates(definition: SiteDefinition) {
+  return Object.entries(definition.email?.messages ?? {}).map(([name, message]) =>
+    template(name, message, definition),
+  );
+}
+
 export function templatesFor<Services>(emails: () => readonly ShownEmail<Services>[]) {
   return Effect.map(Call, ({ release: { definition } }): readonly Template<Services>[] => {
     const { email, languages } = definition;
@@ -58,9 +64,7 @@ export function templatesFor<Services>(emails: () => readonly ShownEmail<Service
           languages,
           readerFor: (language: string) => readerOf(language, definition),
         })),
-      ...Object.entries(email.messages ?? {}).map(([name, message]) =>
-        template(name, message, definition),
-      ),
+      ...siteTemplates(definition),
     ];
   });
 }

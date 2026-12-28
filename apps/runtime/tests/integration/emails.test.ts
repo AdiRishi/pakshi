@@ -34,7 +34,7 @@ it("says everything in both versions of each email, in every language", async ()
       const direction = language === "ar" ? "rtl" : "ltr";
       const isRight = {
         "no value is missing": !/undefined|\[object|\{\w+\}/u.test(subject + text + html),
-        "it runs the right way": html.includes(`<html lang="${language}" dir="${direction}">`),
+        "it runs the right way": html.includes(`<html dir="${direction}" lang="${language}">`),
         "it names the site": html.includes("The Harbour Choir &amp; Orchestra"),
         // A path means nothing in an email.
         "every address is whole": [...html.matchAll(/href="([^"]*)"/gu)].every(([, address = ""]) =>

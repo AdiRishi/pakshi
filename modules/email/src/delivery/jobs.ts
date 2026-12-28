@@ -14,7 +14,7 @@ import { readLogo } from "../changing/logo.ts";
 import type { Attachment } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { composeEmail } from "../writing/compose.ts";
+import { composeEmail } from "../writing/compose.tsx";
 import { Delivery, DeliveryFailed, type DeliveryRefused } from "./delivery.ts";
 
 export const deliverJob = job("email.deliver", {
@@ -129,7 +129,8 @@ export const deliver = Effect.fn("email.deliver")(
       if (!readers.length) return;
     }
     const { address } = yield* Site;
-    const composed = composeEmail(letter, { site, address, logo: yield* readLogo });
+    const logo = yield* readLogo;
+    const composed = yield* Effect.promise(() => composeEmail(letter, { site, address, logo }));
     const from = senderOf(site.email.from, site.name);
     const attachments = (yield* Effect.forEach(attached, readAttachment)).flat();
     const sending = { id, purpose, from, to, replyTo, unsubscribe, ...composed, attachments };
