@@ -443,3 +443,15 @@ it("shows the paid end of a held renewal on the membership and the buyer's accou
     memberships: [held],
   });
 });
+
+it("doesn't take money from earlier keys as proof that people can pay with the present ones", async () => {
+  const site = await openSite();
+  await browserOf(site, "asha").buy({ title: "Pottery course", amount: 12_000 });
+  const paidAt = site.now();
+  const lastIn = async (currency: string) =>
+    (await site.staff("money.methods", {})).find((one) => one.currency === currency)?.lastPaidAt;
+  expect(await lastIn("GBP")).toBe(paidAt);
+  expect(await lastIn("INR")).toBeNull();
+  site.useAccount("second");
+  expect(await lastIn("GBP")).toBeNull();
+});

@@ -33,6 +33,8 @@ export interface AboutProvider {
     readonly allows: (amount: Amount) => boolean;
     readonly timeZone: string;
   };
+  /** Less than this can't be charged. */
+  readonly least: PaymentProvider["least"];
   /** Whether Pakshi can give money back with it. If not, staff do it by hand. */
   readonly refunds: boolean;
 }
@@ -162,6 +164,17 @@ function automaticTerms({ renewals }: PaymentProvider, currency: string) {
 export function chargesAlone(provider: PaymentProvider, { minorUnits, currency }: Amount) {
   const terms = automaticTerms(provider, currency);
   return terms && (terms.most === null || minorUnits <= terms.most) ? terms : null;
+}
+
+/** Who takes the money for each renewal in a currency, as far as the company goes. */
+export function whoRenews(about: AboutProvider, currency: string) {
+  const { renewals, charging, schedules, least } = about;
+  if (renewals === "by_link") return { by: "buyer" } as const;
+  if (schedules?.allows({ minorUnits: least(currency), currency }))
+    return { by: "provider" } as const;
+  const most = charging?.most?.(currency) ?? null;
+  if (most === 0) return { by: "buyer" } as const;
+  return { by: "pakshi", most, methods: charging?.mandateMethods ?? [] } as const;
 }
 
 /** Missing keys alone cannot turn an automatic agreement into a request for payment. */

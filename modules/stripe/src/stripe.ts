@@ -35,6 +35,7 @@ export const about = {
   renewals: renewals.kind,
   charging,
   schedules,
+  least,
   refunds: true,
 };
 

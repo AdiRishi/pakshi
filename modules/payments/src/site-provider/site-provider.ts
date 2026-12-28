@@ -45,6 +45,21 @@ interface Options {
   }) => Effect.Effect<Json, { readonly message: string }>;
 }
 
+export const leastOf =
+  ({ least }: SitePaymentProvider) =>
+  (currency: string) =>
+    least?.[currency] ?? 1;
+
+export const chargingOf = ({
+  most,
+  savesForNothing,
+  takesHours,
+}: NonNullable<SitePaymentProvider["renewals"]>) => ({
+  most: (currency: string) => most?.[currency] ?? null,
+  savesForNothing,
+  takesHours: () => takesHours,
+});
+
 /**
  * Lets the engine work with a provider by another author. The author only says what the company
  * says. What our own providers have to think of is here: that a no is believed only if the company
@@ -57,7 +72,7 @@ export function siteProvider({
   secrets,
   run,
 }: Options): PaymentProvider {
-  const { title, renewals, refunds, notices, least } = about;
+  const { title, renewals, refunds, notices } = about;
   const keys = Object.fromEntries(
     Object.entries(secrets).map(([name, value]) => [name, Redacted.value(value).trim()]),
   );
@@ -174,15 +189,8 @@ export function siteProvider({
   return {
     name: title,
     account,
-    least: (currency) => least?.[currency] ?? 1,
-    renewals: renewals
-      ? {
-          kind: "automatic",
-          most: (currency) => renewals.most?.[currency] ?? null,
-          savesForNothing: renewals.savesForNothing,
-          takesHours: () => renewals.takesHours,
-        }
-      : { kind: "by_link" },
+    least: leastOf(about),
+    renewals: renewals ? { kind: "automatic", ...chargingOf(renewals) } : { kind: "by_link" },
     refunds,
 
     open: Effect.fn("SiteProvider.open")(function* (checkout) {

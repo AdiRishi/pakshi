@@ -17,6 +17,7 @@ export const about = {
   /** Pakshi has no way to give it the address for notices. */
   wantsAddress: true,
   renewals: renewals.kind,
+  least: () => least,
   refunds: false,
 };
 
@@ -33,7 +34,7 @@ export function make(keys: MipsSettings): PaymentProvider {
   return {
     name: "mIPS",
     account: `${Redacted.value(keys.MIPS_MERCHANT_ID)}/${Redacted.value(keys.MIPS_ENTITY_ID)}`,
-    least: () => least,
+    least: about.least,
     renewals,
     refunds: about.refunds,
     ...checkouts(api, currencies),

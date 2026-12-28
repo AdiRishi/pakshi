@@ -107,7 +107,7 @@ import {
 } from "./staff/memberships.ts";
 import { choosePayments, searchPayments, showPayment } from "./staff/payments.ts";
 import { checkPayout, showPayout, showPayouts } from "./staff/payouts.ts";
-import { listProviders } from "./staff/providers.ts";
+import { listMethods, listProviders } from "./staff/providers.ts";
 import {
   prepareRefund,
   refundAgain,
@@ -217,6 +217,7 @@ const forStudio = defineModule(money, {
     alerts: listAlerts,
     solved: markSolved,
     providers: () => listProviders,
+    methods: () => listMethods,
     payouts: showPayouts,
     payout: showPayout,
     check_payout: checkPayout,

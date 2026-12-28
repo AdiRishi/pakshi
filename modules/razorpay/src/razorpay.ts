@@ -37,6 +37,7 @@ export const about = {
   wantsAddress: true,
   renewals: renewals.kind,
   charging,
+  least,
   refunds: true,
 };
 

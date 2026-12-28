@@ -94,6 +94,7 @@ const find: FindProvider = (_site, title) => ({
   wantsAddress: false,
   renewals: "automatic",
   refunds: true,
+  least: () => 30,
 });
 
 const shop = {

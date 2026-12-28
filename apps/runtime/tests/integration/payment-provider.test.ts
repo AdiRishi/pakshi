@@ -3,6 +3,7 @@ import type { CallAnswer, Json } from "@repo/definition/wire";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
+import { openAsOwner, openSite, siteOf } from "../support/studio.ts";
 import { openDeployer } from "./deployer.ts";
 
 const definition: SiteDefinition = {
@@ -70,4 +71,21 @@ it("simulates a provider by another author, with what it can and can't do", asyn
   expect(await ask("payments.get", { id: sale.id })).toMatchObject({
     ok: { status: "paid", subscription: { renewal: "by_link" } },
   });
+});
+
+it("tells a school who takes each renewal of Rs 1,500 and who gives money back", async () => {
+  await openSite(
+    siteOf({ payments: { currencies: { MUR: "mips", INR: "razorpay", GBP: "stripe" } } }),
+  );
+  const olga = await openAsOwner();
+  expect(await olga.call("money.methods", {})).toMatchObject([
+    { currency: "MUR", provider: "mIPS", renewals: { by: "buyer" }, refunds: false },
+    {
+      currency: "INR",
+      provider: "Razorpay",
+      renewals: { by: "pakshi", most: { $money: [1_500_000, "INR"] }, methods: ["card", "upi"] },
+      refunds: true,
+    },
+    { currency: "GBP", provider: "Stripe", renewals: { by: "provider" }, refunds: true },
+  ]);
 });
