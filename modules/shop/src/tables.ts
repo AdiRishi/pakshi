@@ -169,6 +169,8 @@ export const migrations: Migrations = [
       kind TEXT NOT NULL, product TEXT, variant TEXT,
       title TEXT NOT NULL, options TEXT NOT NULL,
       sku TEXT, note TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0),
+      quoted_waiting INTEGER NOT NULL DEFAULT 0 CHECK (quoted_waiting BETWEEN 0 AND quantity),
+      quoted_comes_on TEXT,
       list_id TEXT REFERENCES shop_price_lists(id),
       price INTEGER NOT NULL, amount INTEGER NOT NULL, discount INTEGER NOT NULL,
       value INTEGER NOT NULL CHECK (value >= 0), taxes TEXT NOT NULL,

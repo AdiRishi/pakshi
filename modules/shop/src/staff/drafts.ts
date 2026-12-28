@@ -131,15 +131,29 @@ const readDraft = Effect.fnUntraced(function* (id: string) {
     code: order.code,
     deposit,
     quote: {
-      lines: itemsIn(lines).map(({ variant, title, options, note, quantity, price, value }) => ({
-        variant: variant ?? "",
-        title,
-        options,
-        note,
-        quantity,
-        price: money(price),
-        total: money(value),
-      })),
+      lines: itemsIn(lines).map(
+        ({
+          variant,
+          title,
+          options,
+          note,
+          quantity,
+          price,
+          value,
+          quoted_waiting: waiting,
+          quoted_comes_on: comesOn,
+        }) => ({
+          waiting,
+          comesOn,
+          variant: variant ?? "",
+          title,
+          options,
+          note,
+          quantity,
+          price: money(price),
+          total: money(value),
+        }),
+      ),
       delivery: {
         name: delivery.title,
         price: money(delivery.price),
@@ -194,7 +208,14 @@ const priceDraft = Effect.fnUntraced(function* (input: Input) {
     {},
   );
   const { place } = readPlace(form, typed);
-  const selection = { order: id, accountId, items, market, code: code ? nameOfCode(code) : null };
+  const selection = {
+    order: id,
+    accountId,
+    items,
+    market,
+    deposit,
+    code: code ? nameOfCode(code) : null,
+  };
   const quote = yield* quoteFor(selection, { id, language }, place);
   if (!quote.market.countries.includes(place.country))
     return yield* staffRefusal("invalid", forStaff.said("draft.market"), { fields: ["address"] });
@@ -224,15 +245,19 @@ const priceDraft = Effect.fnUntraced(function* (input: Input) {
     return yield* staffRefusal("invalid", forStaff.said("draft.deposit"), { fields: ["deposit"] });
   const money = (amount: number) => wireMoney(amount, quote.currency);
   const current = {
-    lines: quote.things.map(({ variant, title, options, note, quantity, price }, index) => ({
-      variant,
-      title,
-      options,
-      note,
-      quantity,
-      price: money(price),
-      total: money((cash?.lines ?? quote.lines)[index] ?? 0),
-    })),
+    lines: quote.things.map(
+      ({ variant, title, options, note, quantity, price, waiting, comesOn }, index) => ({
+        waiting,
+        comesOn,
+        variant,
+        title,
+        options,
+        note,
+        quantity,
+        price: money(price),
+        total: money((cash?.lines ?? quote.lines)[index] ?? 0),
+      }),
+    ),
     delivery: {
       name: delivery.name,
       price: money(delivery.price),

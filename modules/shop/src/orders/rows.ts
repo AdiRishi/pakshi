@@ -106,6 +106,8 @@ export const LineRow = Schema.Struct({
   sku: Text,
   hs_code: Text,
   list_id: Text,
+  quoted_waiting: Schema.Int,
+  quoted_comes_on: Text,
   tax_class: Text,
   tax_rate: Schema.NullOr(RateText),
   on_slip: Schema.NullOr(Schema.Int),

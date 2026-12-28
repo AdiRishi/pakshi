@@ -33,6 +33,8 @@ const DraftQuote = Schema.Struct({
   lines: Schema.Array(
     Schema.Struct({
       ...Item.fields,
+      waiting: Schema.Int,
+      comesOn: Schema.NullOr(Schema.String),
       title: Schema.String,
       options: Options,
       price: WireMoney,

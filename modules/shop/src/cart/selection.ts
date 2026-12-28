@@ -12,7 +12,7 @@ import type { CartNow } from "./read.ts";
 
 export type Selection = Pick<
   InputOf<typeof orders, "save_draft">,
-  "items" | "code" | "accountId" | "market"
+  "items" | "code" | "accountId" | "market" | "deposit"
 > & { readonly order: string };
 
 const products = rowsOf(Schema.Struct({ product: Schema.String }));

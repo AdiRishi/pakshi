@@ -94,7 +94,7 @@ export const localQuote = Effect.fnUntraced(function* (
       },
     ];
   });
-  const depositOn = yield* depositFor(currency);
+  const depositOn = typeof owner === "string" ? yield* depositFor(currency) : () => owner.deposit;
   const deliveries = yield* Effect.forEach(
     taxed,
     Effect.fnUntraced(function* (way) {

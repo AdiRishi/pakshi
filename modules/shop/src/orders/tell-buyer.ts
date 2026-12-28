@@ -8,7 +8,6 @@ import * as Schema from "effect/Schema";
 
 import {
   draftLink,
-  newsOf,
   orderLink,
   orderExpected,
   expectedNews,
@@ -22,7 +21,7 @@ import {
   sentNews,
 } from "./emails.ts";
 import { parcelById } from "./parcels.ts";
-import { costOf, linesOf, orderById } from "./rows.ts";
+import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
 
 /** What happened, and the parcel that it happened to, if it is about one. */
 const About = Schema.Union([
@@ -92,12 +91,11 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
       const payment = payments.find(({ id }) => id === order.payment_id);
       if (!payment?.url) return;
       const lines = (yield* linesOf([id])).get(id) ?? [];
-      const { name, things } = yield* newsOf(order, lines);
       return yield* tell(
         draftLink,
         {
-          name,
-          things,
+          name: order.name ?? "",
+          things: itemsIn(lines),
           url: payment.url,
           total: costOf(lines).total,
           amount: payment.amount,

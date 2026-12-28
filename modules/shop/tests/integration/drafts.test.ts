@@ -291,3 +291,79 @@ it("leaves a payment and its stock alone while the provider cannot confirm cance
   expect(await shop.staff("orders.get", { order: id })).toMatchObject({ paid: pounds(11600) });
   expect(await inventory()).toEqual({ stock: 1, held: 0, toSend: 2 });
 });
+
+it("refuses an explicit deposit with an unchargeable balance instead of collecting the full price", async () => {
+  const { shop, input, id } = await outfit();
+  const { revision } = await shop.staff("orders.save_draft", { ...input, deposit: 11580 });
+  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
+  await expect(
+    shop.staff("orders.submit_draft", { id, revision, confirmation }),
+  ).rejects.toMatchObject({ code: "invalid" });
+  await shop.settle();
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({ state: "held", url: null });
+  expect(shop.emails).toEqual([]);
+  expect(await shop.paymentsAtBank()).toEqual([]);
+});
+
+it("compares the promised stock dates at the same price and emails the approved arrival", async () => {
+  const { shop, input, id, coat } = await outfit();
+  const first = "2028-03-01";
+  const second = "2028-04-01";
+  await shop.staff("stock.expect", {
+    id: "coats",
+    variant: coat,
+    day: first,
+    units: 2,
+    sells: true,
+  });
+  const { revision } = await shop.staff("orders.save_draft", {
+    ...input,
+    items: [{ variant: coat, quantity: 2 }],
+  });
+  const key = { id, revision };
+  const initial = await shop.staff("orders.review_draft", key);
+  await shop.staff("stock.reschedule", {
+    id: "coats",
+    from: first,
+    day: second,
+    tellBuyers: false,
+  });
+  const review = await shop.staff("orders.review_draft", key);
+  expect(review).toMatchObject({
+    changed: true,
+    saved: { total: pounds(11200), lines: [{ waiting: 1, comesOn: first }] },
+    current: { total: pounds(11200), lines: [{ waiting: 1, comesOn: second }] },
+  });
+  await expect(
+    shop.staff("orders.submit_draft", { ...key, confirmation: initial.confirmation }),
+  ).rejects.toMatchObject({ code: "condition" });
+  const sent = await shop.staff("orders.submit_draft", {
+    ...key,
+    confirmation: review.confirmation,
+  });
+  expect(sent.quote.lines).toMatchObject([{ waiting: 1, comesOn: second }]);
+  await shop.staff("stock.reschedule", {
+    id: "coats",
+    from: second,
+    day: "2028-05-01",
+    tellBuyers: false,
+  });
+  await shop.settle();
+  expect(shop.emails).toMatchObject([
+    { text: expect.stringContaining("in stock on 1 April 2028") },
+  ]);
+});
+
+it("keeps the reviewed staff deposit when the storefront default changes", async () => {
+  const { shop, input, id } = await outfit();
+  const { revision } = await shop.staff("orders.save_draft", { ...input, deposit: 3000 });
+  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 5000 });
+  expect(await shop.staff("orders.review_draft", { id, revision })).toMatchObject({
+    changed: false,
+  });
+  expect(await shop.staff("orders.submit_draft", { id, revision, confirmation })).toMatchObject({
+    state: "submitted",
+    quote: { dueNow: pounds(3000), dueLater: pounds(8600) },
+  });
+});

@@ -88,13 +88,18 @@ const linesFor = Effect.fnUntraced(function* (
   });
   return [
     ...things.map(
-      ({ product, variant, title, options, sku, note, quantity, price, list }, position) => {
+      (
+        { product, variant, title, options, sku, note, quantity, price, list, waiting, comesOn },
+        position,
+      ) => {
         const amount = price * quantity;
         const value = (cash?.lines ?? lines)[position] ?? 0;
         return {
           ...line(position, value),
           kind: "item",
           list_id: list,
+          quoted_waiting: waiting,
+          quoted_comes_on: comesOn,
           product,
           variant,
           title,
