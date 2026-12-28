@@ -19,10 +19,11 @@ export const pretendProviders = Layer.effect(
           title = name,
           renewals = "by_link",
           refunds = false,
-          authorization,
+          charging,
+          schedules,
         } = (yield* about(name)) ?? {};
         return {
-          ...pretendProvider({ bank, byLink: renewals === "by_link", authorization }),
+          ...pretendProvider({ bank, byLink: renewals === "by_link", charging, schedules }),
           name: title,
           refunds,
         };

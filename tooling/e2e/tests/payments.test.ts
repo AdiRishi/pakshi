@@ -115,7 +115,7 @@ it("renews a membership, and ends it a week after the card fails", async () => {
   await local.advance("40 days");
   expect(await mayOpen()).toBe(true);
   const [plan] = await ravi.run(async () => site.payments.subscriptions());
-  expect(plan).toMatchObject({ title: "Membership", renewal: "automatic" });
+  expect(plan).toMatchObject({ title: "Membership", renewal: "provider" });
 
   local.declineRenewals();
   await local.advance("25 days");

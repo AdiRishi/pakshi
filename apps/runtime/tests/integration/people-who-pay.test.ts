@@ -106,10 +106,69 @@ async function payForPlace(more: { readonly [key: string]: Json }) {
   return { live, olga, accountId, deployer, session, payment: ok.id };
 }
 
+it("shows staff in a preview who collects each renewal, and offers a pause only where it works", async () => {
+  await openSite({
+    ...stable,
+    payments: { currencies: { GBP: "stripe", INR: "razorpay", MUR: "mips" } },
+  });
+  const olga = await openAsOwner("Olga");
+  const deployer = await openDeployer(studioAddress);
+  for (const [currency, amount] of [
+    ["GBP", 1200],
+    ["INR", 49_900],
+    ["MUR", 150_000],
+  ] as const) {
+    const buyer = { name: null, email: "ines@home.example", place: null };
+    const { ok } = await startPlace({
+      title: currency,
+      every: "week",
+      amount: { $money: [amount, currency] },
+      buyer,
+    });
+    assert.isDefined(ok);
+    await deployer.post("/simulation/pay", JSON.stringify({ url: ok.url, outcome: "paid" }));
+  }
+  await settle();
+  const listed = async () => {
+    const asked = { search: null, show: "running", cursor: null } as const;
+    const { items } = await olga.call("money.memberships", asked);
+    const all = await Promise.all(items.map(({ id }) => olga.call("money.membership", { id })));
+    return new Map(all.map((one) => [one.title, one]));
+  };
+  const plans = await listed();
+  expect(plans.get("GBP")).toMatchObject({
+    provider: "Stripe",
+    renewal: "provider",
+    next: { what: "collect", by: "provider" },
+    canPause: false,
+  });
+  expect(plans.get("INR")).toMatchObject({
+    provider: "Razorpay",
+    renewal: "automatic",
+    next: { what: "charge", by: "pakshi" },
+    canPause: true,
+  });
+  expect(plans.get("MUR")).toMatchObject({
+    provider: "mIPS",
+    renewal: "by_link",
+    next: { what: "remind", by: "buyer" },
+    card: null,
+    canPause: true,
+  });
+
+  const paidUntil = plans.get("GBP")?.paidUntil ?? 0;
+  const later = JSON.stringify({ to: paidUntil + 3_600_000 });
+  expect((await deployer.post("/simulation/advance", later)).ok).toBe(true);
+  const renewed = (await listed()).get("GBP");
+  expect(renewed?.paidUntil).toBeGreaterThan(paidUntil);
+  expect(renewed?.payments).toMatchObject([{ standing: "paid" }, { standing: "paid" }]);
+  expect(await olga.call("money.alerts", {})).toEqual([]);
+});
+
 it("refuses to remove payments while a riding membership renews in GBP", async () => {
   const { live, deployer, session } = await payForPlace({ every: "month" });
   const plans = await askAsSite("payments.subscriptions", { accountId: null }, null, session);
-  expect(await plans.json()).toMatchObject({ ok: [{ renewal: "automatic" }] });
+  expect(await plans.json()).toMatchObject({ ok: [{ renewal: "provider" }] });
 
   const refused = await deployer.post("/deploy/prepare", JSON.stringify(withoutPayments));
   expect(refused.status).toBe(422);

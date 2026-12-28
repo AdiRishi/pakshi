@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
 import { stripeApi } from "./api.ts";
-import { billing } from "./billing.ts";
+import { billing, schedules } from "./billing.ts";
 import { charges } from "./charge.ts";
 import { checkouts } from "./checkout.ts";
 import { least } from "./currencies.ts";
@@ -16,16 +16,16 @@ import { payouts } from "./payouts.ts";
 import { refunds } from "./refund.ts";
 import { type StripeSettings, settings } from "./settings.ts";
 
-const renewals: PaymentProvider["renewals"] = {
-  kind: "automatic",
+const charging = {
   /**
    * An Indian bank refuses a later charge without a mandate, and Stripe's page can't ask for one:
    * https://docs.stripe.com/india-recurring-payments
    */
-  most: (currency) => (currency === "INR" ? 0 : null),
+  most: (currency: string) => (currency === "INR" ? 0 : null),
   savesForNothing: true,
   takesHours: () => 0,
 };
+const renewals = { kind: "automatic", ...charging } as const;
 
 /** What is known without the owner's keys. */
 export const about = {
@@ -33,6 +33,8 @@ export const about = {
   /** Pakshi makes the webhook itself. */
   wantsAddress: false,
   renewals: renewals.kind,
+  charging,
+  schedules,
   refunds: true,
 };
 

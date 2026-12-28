@@ -16,22 +16,19 @@ import { payouts } from "./payouts.ts";
 import { refunds } from "./refund.ts";
 import { type RazorpaySettings, settings } from "./settings.ts";
 
-const authorization = {
+const charging = {
   mandateMethods,
   mandateYears,
   most: mostWithoutBuyer,
   // The first payment of a mandate is at least ₹1.
   savesForNothing: false,
-};
-const renewals: PaymentProvider["renewals"] = {
-  kind: "automatic",
-  ...authorization,
   /**
    * 36 hours and 5 minutes for a card and 25 hours for UPI, after the bank has told the buyer:
    * https://razorpay.com/docs/api/payments/recurring-payments/cards/create-subsequent-payments
    */
   takesHours: () => 37,
 };
+const renewals = { kind: "automatic", ...charging } as const;
 
 /** What is known without the owner's keys. */
 export const about = {
@@ -39,7 +36,7 @@ export const about = {
   /** Pakshi has no way to give it the address for notices. */
   wantsAddress: true,
   renewals: renewals.kind,
-  authorization,
+  charging,
   refunds: true,
 };
 

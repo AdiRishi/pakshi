@@ -25,11 +25,13 @@ export interface AboutProvider {
   readonly wantsAddress: boolean;
   /** Whether it can charge a card again without the buyer. */
   readonly renewals: PaymentProvider["renewals"]["kind"];
-  /** What the buyer approves with their bank for later charges, if that has limits or choices. */
-  readonly authorization?: Pick<
-    AutomaticRenewals,
-    "most" | "savesForNothing" | "mandateMethods" | "mandateYears"
-  >;
+  /** How it charges later without the buyer, for the simulator to do the same. */
+  readonly charging?: Omit<AutomaticRenewals, "kind" | "allowsCharge">;
+  /** Which amounts it renews by its own schedule, and on which calendar. */
+  readonly schedules?: {
+    readonly allows: (amount: Amount) => boolean;
+    readonly timeZone: string;
+  };
   /** Whether Pakshi can give money back with it. If not, staff do it by hand. */
   readonly refunds: boolean;
 }
