@@ -236,6 +236,7 @@ it("says what a new market lacks until a buyer in each of its countries can orde
   await shop.staff("shop.save_delivery", {
     market: "west",
     id: "far",
+    revision: 0,
     name: { "en-GB": "By air" },
     help: {},
     goesTo: ["IE", "US"],

@@ -142,10 +142,10 @@ it("changes free delivery and the tax of a product in Settings, and the next buy
   await open(`content/shop%2Fproducts/${product}`);
   await page.getByRole("combobox", { name: "Kind of goods for the tax" }).click();
   await page.getByRole("option", { name: "School uniform" }).click();
-  await expect(page.getByText("In the shop, with changes")).toBeVisible();
+  await expect(page.getByText("Published, with changes")).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
-  await expect(messagesOn(page)).toContainText("It's in the shop");
+  await expect(messagesOn(page)).toContainText("It's published");
 
   const checkout = await openCheckout([small]);
   await expect(checkout.getByText("Pay £18.00")).toBeVisible();
