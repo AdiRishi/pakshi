@@ -1,5 +1,5 @@
 import { dayOf } from "@repo/definition/values";
-import { Facts, Loaded, Mark, Notice, Section, toast, useFormat, useUi } from "@repo/ui";
+import { Facts, Loaded, Mark, Notice, Section, TextLink, toast, useFormat, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { RefreshCw } from "lucide-react";
@@ -12,10 +12,10 @@ import { useMoney } from "../../money/names.ts";
 import { useMayOpen } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
-import { useCountryName } from "../../shop/countries.ts";
+import { useMarketName } from "../../shop/markets.ts";
 import { useBackToSettings } from "../back.tsx";
 import { tones } from "../connections-page.tsx";
-import { deliveriesQuery } from "../delivery/data.ts";
+import { deliveriesQuery, marketsQuery, type Market } from "../delivery/data.ts";
 import { words as settingsWords } from "../words.ts";
 import { methodsQuery, waysQuery, type Method } from "./data.ts";
 import { words } from "./words.ts";
@@ -28,6 +28,7 @@ export function MethodsPage() {
   const { works, states } = useWords(settingsWords);
   const { shop } = useSite();
   const methods = useQuery(methodsQuery);
+  const { data: markets } = useQuery({ ...marketsQuery, enabled: shop !== null });
   // Each company has to answer first. What it can do is there before that.
   const providers = useQuery(providersQuery);
   const checkNow = async () => {
@@ -52,6 +53,7 @@ export function MethodsPage() {
               <Online
                 key={method.currency}
                 method={method}
+                markets={markets?.filter((market) => market.currency === method.currency)}
                 provider={checked?.find(({ title }) => title === method.provider)}
                 unchecked={unchecked}
               />
@@ -97,18 +99,16 @@ function One({ title, status, problem, setUp, facts }: OneProps) {
 
 interface OnlineProps {
   method: Method;
+  markets: readonly Market[] | undefined;
   provider: Provider | undefined;
   /** Stands there until the company has answered. */
   unchecked: ReactNode;
 }
 
-function Online({ method, provider, unchecked }: OnlineProps) {
+function Online({ method, markets, provider, unchecked }: OnlineProps) {
   const text = useWords(words);
   const { states } = useWords(settingsWords);
-  const { language } = useUi();
-  const { shop } = useSite();
   const money = useMoney();
-  const countryName = useCountryName();
   const renewals = useRenewals(method);
   const lastPayment = useLastPayment(method, provider);
   const { currency, provider: company, least, refunds } = method;
@@ -139,13 +139,8 @@ function Online({ method, provider, unchecked }: OnlineProps) {
       facts={[
         [text.collects, company],
         [
-          text.shop,
-          shop &&
-            (shop.currency === currency
-              ? text.deliversTo(
-                  new Intl.ListFormat(language).format(shop.deliverTo.map(countryName)),
-                )
-              : text.sellsNothing(currency)),
+          text.markets,
+          markets && (markets.length ? <Markets markets={markets} /> : text.sellsNothing(currency)),
         ],
         [text.amounts, text.from(money(least))],
         [text.renewals, renewals],
@@ -153,6 +148,29 @@ function Online({ method, provider, unchecked }: OnlineProps) {
         [text.lastPayment, lastPayment],
       ]}
     />
+  );
+}
+
+function Markets({ markets }: { markets: readonly Market[] }) {
+  const nameOf = useMarketName();
+  const mayOpen = useMayOpen()("/settings/markets");
+  return (
+    <ul>
+      {markets.map((market) => {
+        const name = nameOf(market);
+        return (
+          <li key={market.id}>
+            {mayOpen ? (
+              <TextLink link={<Link to="/settings/markets/$id" params={{ id: market.id }} />}>
+                {name}
+              </TextLink>
+            ) : (
+              name
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

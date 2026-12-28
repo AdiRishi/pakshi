@@ -645,3 +645,23 @@ it("opens the products and adds delivery for the market that needs them", async 
     },
   ]);
 });
+
+it("opens a market from the payment method for its currency", async () => {
+  await staff.call("pricing.save_market", {
+    id: "rodrigues",
+    name: "Rodrigues",
+    currency: "MUR",
+    countries: ["MU"],
+    revision: 0,
+  });
+  const page = await openStudio(phone);
+  await page.goto(new URL("/studio/settings/ways", page.url()).href);
+  const market = (currency: string) =>
+    page
+      .getByRole("group", { name: `Online in ${currency}` })
+      .getByRole("link", { name: "Rodrigues" });
+  await expect(market("MUR")).toBeVisible();
+  await expect(market("GBP")).toHaveCount(0);
+  await market("MUR").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rodrigues");
+});
