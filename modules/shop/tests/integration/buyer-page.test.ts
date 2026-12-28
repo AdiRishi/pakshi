@@ -72,3 +72,21 @@ it("offers a status check while a balance is pending and a retry only after refu
   expect(refused.text).toMatch(/Payment declined.*£30\.00.*£90\.00.*retry/u);
   expect(refused.html).toContain(balance);
 });
+
+it("keeps the private order link off a balance bill shared with another payer", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  const coat = await addProduct(shop, { sizes: { M: [12000, 1] } });
+  const buyer = browserOf(shop, "buyer");
+  await buyer.add(coat.ids["M"] ?? "");
+  const order = await buyer.order(await buyer.buy({ delivery: "post" }));
+  if (!order?.toPay) throw new Error("No balance bill");
+  const own = await buyer.get(order.toPay.url);
+  expect(own.html).toContain(order.url);
+
+  const shared = await browserOf(shop, "friend").get(order.toPay.url);
+  expect(shared.text).toContain("Pay £90.00");
+  expect(shared.html).not.toContain(new URL(order.url).pathname);
+  expect(shared.text).not.toContain("Mill Street");
+});

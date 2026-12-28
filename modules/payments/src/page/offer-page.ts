@@ -29,6 +29,7 @@ export interface Tried {
   readonly placeMistakes?: TypedMistakes;
 }
 interface Around extends Tried {
+  readonly orderUrl: string | null;
   /** Where the owner of a plan signs in, if nobody knows whether it is them. */
   readonly signIn: string | null;
   readonly goesToAnother: boolean;
@@ -89,9 +90,11 @@ export const showOffer = Effect.fnUntraced(function* (
   const besides = offer.beside;
   const charged = offer.deal?.waits ? 0 : offer.due;
   const { money } = yield* writingFor(visit);
+  const balance = payment.goods !== null && payment.bill !== null;
   return yield* show(visit, {
-    title: payment.title,
-    body: html`${tried.trouble !== undefined && trouble(tried.trouble)}
+    title: balance ? say("orderBalance") : payment.title,
+    body: html`${balance && html`<p class="lead">${payment.title}</p>`}
+      ${tried.trouble !== undefined && trouble(tried.trouble)}
       ${yield* describeOffer(visit, payment, offer, tried)}
       ${tried.signIn !== null && html`<p><a href="${tried.signIn}">${say("isYours")}</a></p>`}
       ${form(
@@ -131,7 +134,15 @@ export const showOffer = Effect.fnUntraced(function* (
           charged > 0 ? say("pay", { amount: money(charged, payment.currency) }) : say("agree"),
         ),
       )}
-      <p class="others"><a href="${back.href}" target="_top">${say("back")}</a></p>`,
+      <p class="others">
+        ${
+          balance
+            ? html`<a href="${tried.orderUrl ?? "/"}" target="_top"
+                >${say(tried.orderUrl ? "viewOrder" : "goneBack")}</a
+              >`
+            : html`<a href="${back.href}" target="_top">${say("back")}</a>`
+        }
+      </p>`,
   });
 });
 

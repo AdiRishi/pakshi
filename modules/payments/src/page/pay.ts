@@ -18,7 +18,7 @@ import { checkoutOf } from "../settling/asked.ts";
 import { settle, type Outcome } from "../settling/settle.ts";
 import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { siteAddress } from "../site.ts";
-import { payUrl } from "../starting/addresses.ts";
+import { payUrl, returnUrl } from "../starting/addresses.ts";
 import { needsAccount, needsSignIn } from "../starting/buyer.ts";
 import { currentPerson } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
@@ -72,9 +72,10 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     if (payment.goods === null || (yield* isTheirBrowser(payment)))
       return yield* toReturn(visit, payment);
     // The page of an order says where its buyer lives, and anybody can have the link for paying it.
-    const more = html`<p>
-      <a class="button second" href="/" target="_top">${say("goneBack")}</a>
-    </p>`;
+    const more = html`${payment.state === "processing" && html`<p><a class="button second" href="${visit.url.pathname}">${say("checkOrder")}</a></p>`}
+      <p>
+        <a class="button second" href="/" target="_top">${say("goneBack")}</a>
+      </p>`;
     return payment.state === "processing"
       ? yield* message(visit, say("onItsWay"), say("onItsWayWhy"), { more })
       : yield* message(visit, say("arrived"), say("orderPaidWhy"), { more });
@@ -216,6 +217,10 @@ const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, 
     // A name from their account is nothing that whoever has the link has to know.
     paysFor: payment.nameIsGiven ? payment.buyerName : null,
     ...tried,
+    orderUrl:
+      payment.goods !== null && payment.bill !== null && (yield* isTheirBrowser(payment))
+        ? yield* returnUrl(payment.returnTo, payment)
+        : null,
     signIn,
     goesToAnother: buyer.goesToAnother,
   });
@@ -443,6 +448,16 @@ export const comeBack = Effect.fnUntraced(function* (asked: Visit) {
         ? yield* toReturn(visit, latest)
         : yield* leave(visit, new URL(yield* payUrl(latest)));
     return yield* leave(visit, yield* cameFrom(latest));
+  }
+  if (latest.goods !== null) {
+    const { money } = yield* writingFor(visit);
+    return yield* show(visit, {
+      title: say("checkingOrder"),
+      refreshAfter: waitsFor > patience ? 15 : 3,
+      body: html`<p class="lead">${latest.title} · ${money(latest.amount, latest.currency)}</p>
+        <p class="notice" role="status">${say("waitForBank")}</p>
+        <a class="button second" href="${visit.url.pathname}">${say("checkOrder")}</a>`,
+    });
   }
   return yield* show(visit, {
     title: say("waiting"),
