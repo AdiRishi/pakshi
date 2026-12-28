@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./contract": "./dist/contract.js",
+    "./worker": "./dist/worker.js",
     "./runtime": "./dist/runtime.js"
   },
   "scripts": {
