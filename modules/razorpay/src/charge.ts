@@ -53,14 +53,8 @@ export function charges(
     const reason = failed.error_reason ?? "";
     const meaning = meaningOf(reason);
     if (meaning) return meaning;
-    const current = yield* mandate.find(method);
-    const trouble = troubleWith(current);
+    const trouble = troubleWith(yield* mandate.find(method));
     if (trouble) return trouble;
-    if (current?.method === "upi" && payments.length < 4)
-      return yield* new ProviderUnclear({
-        message: "Razorpay can still retry this UPI debit.",
-        keyRefused: false,
-      });
     return {
       state: "failed",
       reason: { because: "declined", said: hideSecrets(failed.error_description ?? reason) },

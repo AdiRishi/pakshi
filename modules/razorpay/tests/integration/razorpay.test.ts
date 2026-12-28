@@ -203,25 +203,18 @@ it("distinguishes a refused token operation from a deleted card", async () => {
   expect(razorpay.paid).toHaveLength(1);
 });
 
-it("keeps a failed UPI attempt unresolved when a provider retry can still settle", async () => {
-  const { razorpay, run, fail, method } = await member("upi");
+it("waits through UPI retries and reports the final failure on that same debit", async () => {
+  const { razorpay, run, method } = await member("upi");
   const charge = chargeOf(method);
   await run(provider.charge(charge));
-  const failed = razorpay.paid[1]!;
-  Object.assign(failed, { status: "failed", error_reason: "insufficient_funds" });
-  expect(await fail(provider.lookCharge(charge))).toMatchObject({ _tag: "ProviderUnclear" });
-  razorpay.paid.push({
-    ...failed,
-    id: "pay_retry",
-    status: "captured",
-    captured: true,
-    error_reason: null,
+  expect(await run(provider.lookCharge(charge))).toEqual({ state: "processing" });
+  Object.assign(razorpay.paid[1]!, { status: "failed", error_reason: "insufficient_funds" });
+  expect(await run(provider.lookCharge(charge))).toMatchObject({
+    state: "failed",
+    reason: { because: "declined", said: "insufficient_funds" },
   });
-  expect(await run(provider.charge(charge))).toMatchObject({
-    state: "paid",
-    reference: "pay_retry",
-  });
-  expect(razorpay.paid).toHaveLength(3);
+  expect(await run(provider.charge(charge))).toMatchObject({ state: "failed" });
+  expect(razorpay.paid).toHaveLength(2);
 });
 
 it("still takes money for five days after it stops offering an order", async () => {
