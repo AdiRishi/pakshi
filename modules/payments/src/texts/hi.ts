@@ -168,8 +168,7 @@ export const hi = translation<typeof en>()({
     'यह "{title}" का इनवॉइस है। यह आपकी रसीद के बाद आ रहा है, क्योंकि इसे हमारे खाते तैयार होने तक रुकना पड़ा।',
   "mail.lateCredit": "{title} के लिए क्रेडिट नोट {number}",
   "mail.lateCreditHeading": "आपका क्रेडिट नोट",
-  "mail.lateCreditWhy":
-    'यह "{title}" का क्रेडिट नोट है। यह आपके पैसे वाले ईमेल के बाद आ रहा है, क्योंकि इसे हमारे खाते तैयार होने तक रुकना पड़ा।',
+  "mail.lateCreditWhy": '"{title}" के लिए आपका क्रेडिट नोट अब तैयार है।',
   "mail.receiptHeading": "आपका भुगतान मिल गया",
   "mail.freeHeading": "यह आपका है",
   "mail.total": "कुल भुगतान",

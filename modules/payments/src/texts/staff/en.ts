@@ -243,7 +243,7 @@ export const en = {
   "email.late_invoiceWhen": "When an invoice had to wait, and the receipt went out without it.",
   "email.late_credit": "Credit note that comes later",
   "email.late_creditWhen":
-    "When a credit note had to wait, and the email about the money went out without it.",
+    "When a credit note becomes available after the refund or correction email went out.",
   "value.number": "Number of the document",
   "email.free": "Receipt for something that costs nothing",
   "email.freeWhen": "When a subscription starts that costs nothing at first.",

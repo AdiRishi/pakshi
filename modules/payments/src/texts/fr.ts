@@ -172,8 +172,7 @@ export const fr = translation<typeof en>()({
     "Voici la facture pour « {title} ». Elle arrive après votre reçu, car elle a dû attendre que nos comptes soient prêts.",
   "mail.lateCredit": "Avoir {number} pour {title}",
   "mail.lateCreditHeading": "Votre avoir",
-  "mail.lateCreditWhy":
-    "Voici l'avoir pour « {title} ». Il arrive après l'e-mail sur votre argent, car il a dû attendre que nos comptes soient prêts.",
+  "mail.lateCreditWhy": "Votre avoir pour « {title} » est maintenant disponible.",
   "mail.receiptHeading": "Nous avons reçu votre paiement",
   "mail.freeHeading": "C'est à vous",
   "mail.total": "Vous avez payé",

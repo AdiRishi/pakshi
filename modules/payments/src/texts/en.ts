@@ -162,8 +162,7 @@ export const en = {
     'This is the invoice for "{title}". It comes after your receipt, because it had to wait until our books were ready for it.',
   "mail.lateCredit": "Credit note {number} for {title}",
   "mail.lateCreditHeading": "Your credit note",
-  "mail.lateCreditWhy":
-    'This is the credit note for "{title}". It comes after the email about your money, because it had to wait until our books were ready for it.',
+  "mail.lateCreditWhy": 'Your credit note for "{title}" is now ready.',
   "mail.receiptHeading": "We have your payment",
   "mail.freeHeading": "It's yours",
   "mail.total": "You paid",

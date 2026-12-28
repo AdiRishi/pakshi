@@ -162,8 +162,7 @@ export const ar = translation<typeof en>()({
     "هذه فاتورة «{title}». تصل بعد إيصالك لأنها انتظرت حتى أصبحت دفاترنا جاهزة لها.",
   "mail.lateCredit": "الإشعار الدائن {number} مقابل {title}",
   "mail.lateCreditHeading": "إشعارك الدائن",
-  "mail.lateCreditWhy":
-    "هذا الإشعار الدائن مقابل «{title}». يصل بعد البريد الإلكتروني عن أموالك لأنه انتظر حتى أصبحت دفاترنا جاهزة له.",
+  "mail.lateCreditWhy": "إشعارك الدائن مقابل «{title}» جاهز الآن.",
   "mail.receiptHeading": "وصلتنا دفعتك",
   "mail.freeHeading": "أصبح لك",
   "mail.total": "المبلغ المدفوع",

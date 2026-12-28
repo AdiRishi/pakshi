@@ -161,6 +161,9 @@ export const sendIfLate = Effect.fnUntraced(function* ({
     if (kind === "invoice") {
       const correction = once.slice(prefix.length, -":invoice".length);
       yield* announce("invoice_corrected", [correction], { payment: sourceId }, { correction });
+    } else if (wasDeferred) {
+      yield* doAt(lateDocumentJob, once);
+      return { sends: true };
     }
     return nothing;
   }

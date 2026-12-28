@@ -170,8 +170,7 @@ export const mfe = translation<typeof en>()({
     'Ala faktir pou "{title}". Li pe vini apre ou resi, parski li ti bizin atann ki nou kont pare.',
   "mail.lateCredit": "Not kredi {number} pou {title}",
   "mail.lateCreditHeading": "Ou not kredi",
-  "mail.lateCreditWhy":
-    'Ala not kredi pou "{title}". Li pe vini apre imel lor ou larzan, parski li ti bizin atann ki nou kont pare.',
+  "mail.lateCreditWhy": 'Ou not kredi pou "{title}" inn pare.',
   "mail.receiptHeading": "Nou finn gagn ou peyman",
   "mail.freeHeading": "Li pou ou",
   "mail.total": "Ou finn peye",

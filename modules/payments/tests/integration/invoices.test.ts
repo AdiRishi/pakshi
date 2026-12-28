@@ -331,7 +331,7 @@ it("sends an unnumbered receipt, then the confirmed invoice once", async () => {
   ]);
 });
 
-it("sends an approved replacement once even if its credit was refused overnight", async () => {
+async function pendingCorrection() {
   const site = await openSite({ definition: vat, seller: office });
   await saveIssuer(site);
   const payment = await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
@@ -339,18 +339,17 @@ it("sends an approved replacement once even if its credit was refused overnight"
     site.during(ask(invoices, "about", { source: "payments", sourceId: payment }));
   const begin = (id: string) =>
     site.during(ask(invoices, "begin_registration", { id, authority: "local" }));
-  const reject = async (id: string) => {
-    await begin(id);
-    await site.during(
+  const reject = (id: string) =>
+    site.during(
       ask(invoices, "record_registration", {
         id,
         authority: "local",
         result: { status: "rejected", reason: "Missing buyer reference" },
       }),
     );
-  };
   const [original] = await documents();
   assert.isDefined(original);
+  await begin(original.id);
   await reject(original.id);
   const replacement = await site.staff("money.correct_invoice", {
     payment,
@@ -363,27 +362,59 @@ it("sends an approved replacement once even if its credit was refused overnight"
   });
   const [, credit] = await documents();
   assert.isDefined(credit);
-  await reject(credit.id);
+  await begin(credit.id);
   await begin(replacement.id);
-  await site.advance(12 * 3_600_000);
-  expect(site.emails).toMatchObject([{ subject: "Your receipt: A class", attached: [] }]);
-
-  const accept = async () => {
+  const accept = async (id: string) => {
     await site.during(
       ask(invoices, "record_registration", {
-        id: replacement.id,
+        id,
         authority: "local",
-        result: { status: "accepted", registration: { number: "TEST-8", code: "test" } },
+        result: { status: "accepted", registration: { number: `TEST-${id}`, code: "test" } },
       }),
     );
     await site.settleDown();
   };
-  await accept();
-  await accept();
+  return { site, credit, replacement, accept, reject };
+}
+
+it("sends an approved replacement once even if its credit was refused overnight", async () => {
+  const { site, credit, replacement, accept, reject } = await pendingCorrection();
+  await reject(credit.id);
+  await site.advance(12 * 3_600_000);
+  expect(site.emails).toMatchObject([{ subject: "Your receipt: A class", attached: [] }]);
+  await accept(replacement.id);
+  await accept(replacement.id);
   expect(site.emails.slice(1)).toMatchObject([
     { subject: "A new invoice: INV-0002", attached: ["INV-0002.pdf"] },
   ]);
   expect(site.emails[1]?.text).not.toContain("credit note");
   expect(site.emails[1]?.text).not.toContain(credit.number);
+  expect(site.failures).toEqual([]);
+});
+
+it("sends the correction credit once when it is approved after the replacement email", async () => {
+  const { site, credit, replacement, accept } = await pendingCorrection();
+  await accept(replacement.id);
+  expect(site.emails.slice(1)).toMatchObject([
+    { subject: "A new invoice: INV-0002", attached: ["INV-0002.pdf"] },
+  ]);
+  await accept(credit.id);
+  await accept(credit.id);
+  expect(site.emails.slice(2)).toMatchObject([
+    { subject: "Credit note CN-0001 for A class", attached: ["CN-0001.pdf"] },
+  ]);
+  expect(site.emails[2]?.text).not.toContain("money");
+  expect(site.failures).toEqual([]);
+});
+
+it("includes the credit in the replacement email when the credit is approved first", async () => {
+  const { site, credit, replacement, accept } = await pendingCorrection();
+  await accept(credit.id);
+  expect(site.emails).toHaveLength(1);
+  await accept(replacement.id);
+  await accept(credit.id);
+  expect(site.emails.slice(1)).toMatchObject([
+    { subject: "A new invoice: INV-0002", attached: ["INV-0002.pdf", "CN-0001.pdf"] },
+  ]);
   expect(site.failures).toEqual([]);
 });
