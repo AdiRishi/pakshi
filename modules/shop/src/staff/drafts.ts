@@ -293,6 +293,11 @@ const settleDraft = Effect.fnUntraced(function* (payment: string | null) {
     return yield* staffRefusal("condition", forStaff.said("draft.checking"));
 });
 
+function previousQuote({ previous, quote }: Draft, current: Draft["quote"]) {
+  if (previous && !Equal.equals(previous, current)) return previous;
+  return Equal.equals(quote, current) ? null : quote;
+}
+
 export const saveDraft = Effect.fn("orders.saveDraft")(function* (input: Input) {
   yield* canDraft;
   const { id, revision, accountId, deposit } = input;
@@ -306,7 +311,7 @@ export const saveDraft = Effect.fn("orders.saveDraft")(function* (input: Input) 
       const { sql } = yield* Database;
       yield* checkBuyer(input);
       const previous = revision === 0 ? null : yield* editable(input);
-      const before = previous && (previous.draft_previous ?? (yield* getDraft({ id })).quote);
+      const before = previous && previousQuote(yield* getDraft({ id }), current);
       if (previous?.payment_id) yield* closeUnpaid(previous.payment_id);
       const link = previous && !previous.payment_id ? previous.link : newSecret(20);
       const page = yield* orderUrl({ link, language });
@@ -315,8 +320,7 @@ export const saveDraft = Effect.fn("orders.saveDraft")(function* (input: Input) 
         account_id: accountId,
         draft_deposit: deposit,
         draft_confirmation: null,
-        draft_previous:
-          before && !Equal.equals(before, current) ? writePreviousQuote(before) : null,
+        draft_previous: before && writePreviousQuote(before),
         payment_id: null,
         deposit: null,
         link,
@@ -357,14 +361,13 @@ export const review = Effect.fnUntraced(function* ({ id, revision }: Key) {
     JSON.stringify(draft.deposit),
     JSON.stringify(priced.current),
   );
-  const saved =
-    draft.previous && !Equal.equals(draft.previous, priced.current) ? draft.previous : draft.quote;
+  const before = previousQuote(draft, priced.current);
   return {
     ...priced,
     comparison: {
-      saved,
+      saved: before ?? draft.quote,
       current: priced.current,
-      changed: !Equal.equals(saved, priced.current) || order.quote_id !== priced.seen,
+      changed: before !== null || order.quote_id !== priced.seen,
       confirmation,
     },
   };

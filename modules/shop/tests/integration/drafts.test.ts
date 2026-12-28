@@ -627,9 +627,22 @@ it("compares with the latest save when a price returns to the earlier quote befo
     revision: saved.revision,
   });
   await coats.changePrices({ M: 5600 });
-  expect(await shop.staff("orders.review_draft", { id, revision })).toMatchObject({
-    changed: true,
-    saved: { total: pounds(12000) },
-    current: { total: pounds(11600) },
+  const before = { total: pounds(12000) };
+  const after = { total: pounds(11600) };
+  const comparison = { changed: true, saved: before, current: after };
+  expect(await shop.staff("orders.review_draft", { id, revision })).toMatchObject(comparison);
+
+  const edited = await shop.staff("orders.save_draft", {
+    ...input,
+    revision,
+    phone: "01234567890",
   });
+  expect(edited).toMatchObject({ previous: before, quote: after });
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({
+    previous: before,
+    quote: after,
+  });
+  expect(await shop.staff("orders.review_draft", { id, revision: edited.revision })).toMatchObject(
+    comparison,
+  );
 });
