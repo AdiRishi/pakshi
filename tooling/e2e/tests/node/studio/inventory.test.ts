@@ -157,3 +157,43 @@ it("opens a second warehouse, fills it with a transfer and sells a set from both
     { sellable: 0 },
   ]);
 });
+
+it("offers pickup at a warehouse that already sends orders", async () => {
+  await staff.call("stock.save_location", {
+    id: "kendal",
+    revision: 0,
+    name: "Kendal warehouse",
+    active: true,
+    pickup: true,
+    instructions: null,
+    address: {
+      name: "Warehouse",
+      phone: "",
+      line1: "12 Mill Street",
+      line2: "",
+      city: "Kendal",
+      postcode: "LA9 4AB",
+      country: "GB",
+      region: "",
+    },
+  });
+  await staff.call("shop.save_delivery", {
+    id: "drivers",
+    revision: 0,
+    name: { "en-GB": "Our drivers" },
+    help: {},
+    collects: false,
+    location: "kendal",
+    goesTo: ["GB"],
+    notTo: [],
+    notFor: [],
+    price: { by: "order", price: { $money: [395, "GBP"] } },
+    freeFrom: null,
+  });
+  const page = await openStudio();
+  await page.goto(new URL("/studio/settings/locations/kendal", page.url()).href);
+  await page.getByRole("link", { name: "Add it to a way of delivery" }).click();
+  await expect(page.getByRole("combobox", { name: "Where they collect it" })).toHaveText(
+    "Kendal warehouse",
+  );
+});
