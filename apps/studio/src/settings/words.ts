@@ -87,6 +87,7 @@ export const words = inLanguages({
       ready: "Connected",
       unverified: "Not verified yet",
       refused: "The last email wasn't accepted",
+      uncertain: "The last email wasn't confirmed",
       unused: "Nothing has been sent from this address yet",
       missing: "Not connected yet",
       pretend: "Only a trial",
@@ -97,6 +98,8 @@ export const words = inLanguages({
         `Nobody gets emails from ${address} yet, because its domain isn't verified. Ask whoever looks after your website to do that.`,
       refused: (address: string) =>
         `“What failed” below says who didn't get it, and why. To see whether emails from ${address} work otherwise, send yourself one.`,
+      uncertain: (address: string) =>
+        `The email service didn't say whether it took the last email from ${address}. It may have arrived, so check before anybody sends it again.`,
       unused: (address: string) =>
         `They would come from ${address}. Send yourself one to see whether it arrives.`,
       missing: (address: string) =>
@@ -224,6 +227,7 @@ export const words = inLanguages({
       ready: "Relié",
       unverified: "Pas encore vérifié",
       refused: "Le dernier e-mail n'a pas été accepté",
+      uncertain: "Le dernier e-mail n'a pas été confirmé",
       unused: "Rien n'a encore été envoyé de cette adresse",
       missing: "Pas encore relié",
       pretend: "Seulement un essai",
@@ -234,6 +238,8 @@ export const words = inLanguages({
         `Personne ne reçoit encore d'e-mails de ${address}, car son domaine n'est pas vérifié. Demandez-le à la personne qui s'occupe de votre site.`,
       refused: (address) =>
         `« Ce qui a échoué », plus bas, dit qui ne l'a pas reçu et pourquoi. Pour voir si les e-mails de ${address} partent par ailleurs, envoyez-vous-en un.`,
+      uncertain: (address) =>
+        `Le service d'e-mail n'a pas dit s'il a pris le dernier e-mail de ${address}. Il est peut-être arrivé : vérifiez avant que quelqu'un ne le renvoie.`,
       unused: (address) =>
         `Ils partiraient de ${address}. Envoyez-vous-en un pour voir s'il arrive.`,
       missing: (address) =>
