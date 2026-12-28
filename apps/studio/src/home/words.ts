@@ -3,7 +3,6 @@ import { inLanguages } from "../i18n/words.ts";
 export const words = inLanguages({
   en: {
     blocked: "Blocked",
-    blockedWhy: "None of this goes on until somebody acts.",
     moreFor: (title: string) => `More for “${title}”`,
 
     waiting: "Waiting for you",
@@ -11,7 +10,7 @@ export const words = inLanguages({
     calmWhy: "Whatever needs you shows up here.",
     oldest: (moment: string) => `The oldest one came ${moment}.`,
     newest: (moment: string) => `The newest one came ${moment}.`,
-    see: "Have a look",
+    see: "View details",
 
     tryAgain: "Try again",
     triesAgain: "Pakshi tries it again now",
@@ -35,7 +34,7 @@ export const words = inLanguages({
 
     today: "Sales today",
     yesterday: "Sales yesterday",
-    week: "Sales in the last 7 days",
+    week: "Sales for the 7 days ending yesterday",
     refunded: "Refunds of those sales",
     orders: (count: number, written: string) => `${written} ${count === 1 ? "order" : "orders"}`,
     thanWeekday: (weekday: string) => `than the ${weekday} before`,
@@ -59,7 +58,6 @@ export const words = inLanguages({
   },
   fr: {
     blocked: "Bloqué",
-    blockedWhy: "Rien de tout cela n'avance sans l'intervention de quelqu'un.",
     moreFor: (title) => `Plus pour « ${title} »`,
 
     waiting: "Ce qui vous attend",
@@ -67,7 +65,7 @@ export const words = inLanguages({
     calmWhy: "Ce qui a besoin de vous s'affiche ici.",
     oldest: (moment) => `Depuis le plus longtemps : ${moment}.`,
     newest: (moment) => `Dernier arrivé : ${moment}.`,
-    see: "Regarder",
+    see: "Voir les détails",
 
     tryAgain: "Réessayer",
     triesAgain: "Pakshi réessaie maintenant",
@@ -91,7 +89,7 @@ export const words = inLanguages({
 
     today: "Ventes d'aujourd'hui",
     yesterday: "Ventes d'hier",
-    week: "Ventes des 7 derniers jours",
+    week: "Ventes des 7 jours jusqu'à hier inclus",
     refunded: "Remboursements de ces ventes",
     orders: (count, written) => `${written} ${count < 2 ? "commande" : "commandes"}`,
     thanWeekday: (weekday) => `que le ${weekday} d'avant`,

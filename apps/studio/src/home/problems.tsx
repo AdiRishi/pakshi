@@ -24,7 +24,7 @@ export function Problems({ items }: { items: readonly Item[] }) {
   const canAct = ({ problem, link }: (typeof problems)[number]) =>
     link !== undefined || problem.failedJobs?.canRunAgain === true;
   return (
-    <Section title={text.blocked} description={text.blockedWhy}>
+    <Section title={text.blocked}>
       <ul
         aria-label={text.blocked}
         className="divide-border border-border -mx-(--ui-inset) -mb-(--ui-inset) divide-y border-t"
