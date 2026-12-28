@@ -98,7 +98,7 @@ export function PublishDialog({
       takesDraft: planned.isOld && ended.length < planned.languages.length,
       /** Those that somebody may not have thought of, who came for another language. */
       others: touched.filter((one) => !languages.includes(one)),
-      key: JSON.stringify([ended, when]),
+      key: JSON.stringify([planned, ended, when]),
     };
   };
   const form = useForm<Answers>({
