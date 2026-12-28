@@ -62,7 +62,11 @@ npx @pakshi/cli@latest host
 
 Use the same account and installation name. Pakshi remembers whether you enabled customer domains. You can omit `--without-customer-domains` on upgrades. The flag cannot disable customer domains on an existing installation. Confirm the target in the terminal. With `CLOUDFLARE_API_TOKEN`, a completed installation can update without another prompt. An upgrade keeps the current Engine secret and updates the Engine, edge, and management website. Existing sites keep their Runtime until you roll out a version.
 
-Earlier installations used the Engine as the outbound Worker. Cloudflare can refuse to update the Engine while that binding is in use. If the installer stops after preparing `pakshi-outbound`, keep the existing edge release and change only its `PREVIEWS` dispatch namespace binding. Replace the outbound Worker `pakshi-engine` with `pakshi-outbound` in the same deployment. Keep the namespace and all other settings. Never remove the outbound restriction, even temporarily. Verify the new target before running the upgrade again.
+Earlier installations used the Engine as the outbound Worker. Cloudflare can refuse to update the Engine while that binding is in use. If the installer stops after preparing `pakshi-outbound`, keep the current edge code.
+
+1. In the current edge release's Build Output, open `workers/default/worker.config.json`. Change only `env.PREVIEWS.outbound.worker` from `pakshi-engine` to `pakshi-outbound`.
+2. Deploy that edge release with the new binding in one step. Never remove the outbound restriction, even temporarily. If you don't have the current release, recover it before proceeding.
+3. Verify the new target on the edge, then run the upgrade again.
 
 Omit `--approved-runtime-additions` to keep the installation's current approvals. Pakshi refuses an upgrade if a replacement list omits an `added-modules.js` hash needed for the current release, the new release or recovery.
 

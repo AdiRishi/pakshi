@@ -85,3 +85,16 @@ it("refuses a replacement even when it still has the installation tag", async ()
   };
   await expect(install()).rejects.toThrow("couldn't verify");
 });
+
+it("refuses a traffic split even when most requests reach the verified responder", async () => {
+  const { account, install } = installation();
+  await install();
+  const worker = account.workers.get(name);
+  const live = account.liveVersion(name);
+  if (!worker || !live) throw new Error("Missing outbound Worker");
+  worker.deployments.unshift([
+    { version_id: live.id, percentage: 99 },
+    { version_id: "other", percentage: 1 },
+  ]);
+  await expect(install()).rejects.toThrow("couldn't verify");
+});
