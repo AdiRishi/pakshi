@@ -1,9 +1,29 @@
-import { expect, it, onTestFinished, vi } from "vitest";
+import { env } from "cloudflare:workers";
+import type { SiteBindings } from "pakshi/worker";
+import { assert, expect, it, onTestFinished, vi } from "vitest";
 
 import { readReleases } from "../src/pages/site";
 import { takeOffline } from "../src/projects/wanted";
 import { site } from "../src/site";
 import { before, invite, local } from "./cloud";
+
+it("reports an unconfirmed start and recovers the first deployment without another upload", async () => {
+  const lake = await invite("waiting-lake");
+  const { WORKFLOWS }: typeof env & Pick<SiteBindings, "WORKFLOWS"> = env;
+  assert.isDefined(WORKFLOWS);
+  const start = vi.spyOn(WORKFLOWS, "createBatch").mockRejectedValueOnce(new Error("No reply"));
+  onTestFinished(() => start.mockRestore());
+
+  const build = await lake.deploy("one");
+  expect(await lake.status()).toMatchObject({
+    live: null,
+    working: expect.stringMatching(/confirm.*start.*again/iu),
+    refused: null,
+  });
+  await local.advance("7 minutes");
+  expect(await lake.status()).toMatchObject({ live: { build, release: 1 }, working: null });
+  expect(await lake.page()).toBe("one");
+});
 
 it("keeps the Runtime's private release number out of deployment progress", async () => {
   const lila = await invite("lila");
