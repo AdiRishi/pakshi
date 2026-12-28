@@ -125,6 +125,7 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
             <Details payment={payment} />
           </Section>
           <Agreement payment={payment} />
+          <Invoices payment={payment} />
         </>
       }
     >
@@ -211,6 +212,23 @@ function Unsure({ payment: { id, attempts } }: { payment: Payment }) {
   );
 }
 
+/** An order has one invoice, however it is paid. */
+function Invoices({ payment: { id, order, story } }: { payment: Payment }) {
+  const { title } = useWords(ofInvoices);
+  const invoices = useInvoicesOf({
+    ...(order === null
+      ? ({ source: "payments", sourceId: id } as const)
+      : ({ source: "shop", sourceId: order } as const)),
+    at: Math.max(...story.map(({ at }) => at)),
+  });
+  if (!invoices.length) return null;
+  return (
+    <Section title={title}>
+      <InvoiceLinks invoices={invoices} label={title} />
+    </Section>
+  );
+}
+
 /** The link for somebody who hasn't paid yet, and an email with it. */
 function SendBill({ payment, link }: { payment: Payment; link: string }) {
   const text = useWords(words);
@@ -247,9 +265,7 @@ function SendBill({ payment, link }: { payment: Payment; link: string }) {
 
 function Details({ payment }: { payment: Payment }) {
   const text = useWords(words);
-  const { title: invoicesTitle } = useWords(ofInvoices);
   const ofByHand = useWords(byHandWords);
-  const invoices = useInvoicesOf(payment);
   const { language } = useUi();
   const money = useMoney();
   const ofPeriod = useWords(ofPayment);
@@ -266,7 +282,6 @@ function Details({ payment }: { payment: Payment }) {
         [text.who, <Buyer key="buyer" {...payment} />],
         [ofByHand.due, payment.dueOn && dayText(payment.dueOn, locale)],
         [text.what, payment.for && <Records records={[payment.for]} titles={titles} />],
-        [invoicesTitle, invoices.length > 0 && <InvoiceLinks invoices={invoices} />],
         [
           text.order,
           order !== null && (

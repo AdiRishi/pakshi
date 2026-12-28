@@ -25,7 +25,7 @@ import { urlOf } from "./named.ts";
 
 type Asked = InputOf<typeof invoices, "list">;
 /** What somebody narrows the list by. */
-export type Narrowed = Pick<Asked, "search" | "kind" | "issuer" | "days">;
+export type Narrowed = Pick<Asked, "search" | "kind" | "issuer" | "isReady" | "days">;
 
 const storedColumns = {
   id: Schema.String,
@@ -45,9 +45,11 @@ const Row = Schema.Struct({
   ready: Schema.BooleanFromBit,
   archived: Schema.BooleanFromBit,
   status: Schema.NullOr(FiscalStatus),
+  corrects: Schema.fromJsonString(Schema.Array(Schema.Struct({ number: Schema.String }))),
 });
 const columns = `${Object.keys(storedColumns).join(", ")}, ${readySql} AS ready,
-  copy_bytes IS NOT NULL AS archived, fiscal ->> 'status' AS status`;
+  copy_bytes IS NOT NULL AS archived, fiscal ->> 'status' AS status,
+  content ->> '$.document.corrects' AS corrects`;
 const readRow = Schema.decodeUnknownEffect(Row);
 
 const daysOf = Effect.fnUntraced(function* (days: Narrowed["days"], id: string | null) {
@@ -58,7 +60,13 @@ const daysOf = Effect.fnUntraced(function* (days: Narrowed["days"], id: string |
 });
 
 /** The question of the list, as SQL. */
-export const matching = Effect.fnUntraced(function* ({ search, kind, issuer, days }: Narrowed) {
+export const matching = Effect.fnUntraced(function* ({
+  search,
+  kind,
+  issuer,
+  isReady,
+  days,
+}: Narrowed) {
   const [from, to] = yield* daysOf(days, issuer);
   if (![from, to].every((day) => day === null || isDay(day)))
     return yield* staffRefusal("invalid", forStaff.said("noDay"));
@@ -75,6 +83,7 @@ export const matching = Effect.fnUntraced(function* ({ search, kind, issuer, day
       : []),
     ...(kind === null ? [] : [["kind = ?", kind] as const]),
     ...(issuer === null ? [] : [["issuer_id = ?", issuer] as const]),
+    ...(isReady === undefined ? [] : [[isReady ? readySql : `NOT ${readySql}`] as const]),
     ...(from === null ? [] : [["issued_on >= ?", from] as const]),
     ...(to === null ? [] : [["issued_on <= ?", to] as const]),
   ];
@@ -93,6 +102,7 @@ const listed = Effect.fnUntraced(function* ({ secret, currency, ...one }: typeof
     issuedOn: one.issued_on,
     issuer: one.issuer_name,
     buyer: one.buyer_name,
+    corrects: one.corrects.map(({ number }) => number),
     isLate: one.is_late,
     isReady: one.ready,
     isArchived: one.archived,
@@ -131,7 +141,7 @@ const readWhoIssued = Effect.gen(function* () {
 });
 
 const readPageOf = Effect.fnUntraced(function* (asked: Omit<Asked, "limit"> & { limit: number }) {
-  const { limit, cursor, total: counts, search, kind, issuer, days } = asked;
+  const { limit, cursor, total: counts, search, kind, issuer, isReady, days } = asked;
   const { rows, ...page } = yield* readPage({
     columns,
     from: "invoices_documents",
@@ -143,7 +153,7 @@ const readPageOf = Effect.fnUntraced(function* (asked: Omit<Asked, "limit"> & { 
     limit,
     cursor,
     total: counts,
-    list: ["invoices.list", search, kind, issuer, days],
+    list: ["invoices.list", search, kind, issuer, isReady ?? null, days],
   });
   const items = yield* Effect.forEach(rows, (row) =>
     Effect.flatMap(Effect.orDie(readRow(row)), listed),
