@@ -7,7 +7,10 @@ import * as Schema from "effect/Schema";
 import { occupied, type zonesOfToken } from "./account.ts";
 import { HostError } from "./questions.ts";
 
-const Route = Schema.Struct({ pattern: Schema.String, script: Schema.NullishOr(Schema.String) });
+const Route = Schema.Struct({
+  pattern: Schema.String,
+  script: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
 const Record = Schema.Struct({
   type: Schema.String,
   content: Schema.String,
@@ -17,6 +20,7 @@ const Record = Schema.Struct({
 export const hostingDomain = Effect.fnUntraced(function* (
   zones: Effect.Success<ReturnType<typeof zonesOfToken>>["zones"],
   sitesDomain: string,
+  withoutCustomerDomains: boolean,
 ) {
   const zone = zones
     .filter(({ name }) => `.${sitesDomain}`.endsWith(`.${name}`))
@@ -28,7 +32,7 @@ export const hostingDomain = Effect.fnUntraced(function* (
   return {
     zone,
     hostname: new URL(addressAt("pakshi", sitesDomain)).hostname,
-    domainsZone: zone.name === sitesDomain ? zone.id : null,
+    domainsZone: zone.name === sitesDomain && !withoutCustomerDomains ? zone.id : null,
     sitesDomain,
   };
 });
@@ -46,7 +50,7 @@ export const checkDomain = Effect.fnUntraced(function* (
   const wildcard = `*.${sitesDomain}`;
   const edge = `${prefix}-edge`;
   const customers = `customers--domains.${sitesDomain}`;
-  const dedicated = domainsZone !== null;
+  const customerDomains = domainsZone !== null;
 
   const recordsAt = (name: string) =>
     call({
@@ -67,7 +71,7 @@ export const checkDomain = Effect.fnUntraced(function* (
         answer: Schema.Array(Route),
       }),
       mail: listSendingDomains(zone.id),
-      origin: dedicated
+      origin: customerDomains
         ? orNull(
             call({
               doing: "check Cloudflare for SaaS",
@@ -95,7 +99,7 @@ export const checkDomain = Effect.fnUntraced(function* (
     return yield* occupied(sitesDomain);
 
   const addresses: string[] = [];
-  for (const name of dedicated ? [wildcard, customers] : [wildcard]) {
+  for (const name of customerDomains ? [wildcard, customers] : [wildcard]) {
     const found = yield* recordsAt(name);
     if (!found.length) addresses.push(name);
     else if (
@@ -105,7 +109,7 @@ export const checkDomain = Effect.fnUntraced(function* (
       return yield* occupied(name);
   }
   const missing: { pattern: string; script?: string }[] = [];
-  for (const pattern of [`${hostname}/*`, `${wildcard}/*`, ...(dedicated ? ["*/*"] : [])]) {
+  for (const pattern of [`${hostname}/*`, `${wildcard}/*`, ...(customerDomains ? ["*/*"] : [])]) {
     const script = pattern === `${hostname}/*` ? null : edge;
     const existing = known.find((route) => route.pattern === pattern);
     if (existing) {
@@ -123,7 +127,7 @@ export const checkDomain = Effect.fnUntraced(function* (
         body: { name, type: "AAAA", content: "100::", proxied: true },
         answer: Schema.Unknown,
       });
-    if (dedicated && !origin)
+    if (customerDomains && !origin)
       yield* call({
         doing: "set the destination for customer domains",
         permission: "SSL and Certificates: Edit",

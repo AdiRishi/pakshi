@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 
 import { browserLogin } from "../sign-in.ts";
+import { cloudflareDiagnostic } from "./diagnostics.ts";
 import { HostError } from "./questions.ts";
 
 // Cloudflare's permission group IDs are stable across accounts.
@@ -117,7 +118,7 @@ export const engineToken = Effect.fnUntraced(function* (
               "Cloudflare denied token creation. Ask an account administrator for API Token Provisioning and the requested service permissions.",
           })
         : new HostError({
-            message: "Cloudflare didn't confirm token creation. The engine has not received it.",
+            message: `Cloudflare didn't confirm token creation.${cloudflareDiagnostic(error)} The engine has not received it.`,
             advice: `If "${name}" appears in Account API Tokens, revoke it before retrying.`,
           }),
     ),

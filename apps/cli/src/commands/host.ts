@@ -34,6 +34,7 @@ import {
   createDirectory,
   zonesOfToken,
 } from "../host/account.ts";
+import { cloudflareDiagnostic } from "../host/diagnostics.ts";
 import { checkDomain, hostingDomain } from "../host/domain.ts";
 import {
   administrator,
@@ -77,27 +78,26 @@ const publish = (
         },
       });
     },
-    catch: () =>
+    catch: (cause) =>
       new HostError({
-        message: `Cloudflare couldn't confirm publication of the ${basename(folder)}. Check your permissions and the account's Workers for Platforms and R2 subscriptions.`,
-        ...(secret && {
-          advice:
-            "Check the engine's TOKEN secret before retrying. Keep the new token if it may already be in use.",
-        }),
+        message: `Pakshi couldn't confirm publication of the ${basename(folder)}.${cloudflareDiagnostic(cause)}`,
+        advice: secret
+          ? "Check the engine's TOKEN secret before retrying. Keep the new token if it may already be in use."
+          : "Check the Worker's deployment history in Cloudflare before retrying.",
       }),
   });
 
 const giveLink = Effect.fnUntraced(function* (website: string, address: string, email: string) {
-  // Opening the website applies the administrator invitation, even for an external address.
+  // The home page redirects before the first administrator's invitation has finished.
   yield* Effect.tryPromise({
     try: async (signal) => {
-      const response = await fetch(address, {
+      const response = await fetch(new URL("/sign-in", address), {
         signal,
         headers: { Origin: address },
         redirect: "manual",
       });
-      if (response.status >= 400) throw new Error();
-      await response.body?.cancel();
+      if (!response.ok) throw new Error();
+      await response.arrayBuffer();
     },
     catch: () =>
       new HostError({
@@ -127,7 +127,7 @@ const giveLink = Effect.fnUntraced(function* (website: string, address: string, 
 });
 
 type Action =
-  | { kind: "host"; approvals: readonly string[] | null }
+  | { kind: "host"; approvals: readonly string[] | null; withoutCustomerDomains: boolean }
   | { kind: "admin"; email: string }
   | { kind: "token" };
 
@@ -148,7 +148,13 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
       yield* Console.error("The saved sign-in domains include an invalid email domain.");
       values = { ...values, domains: yield* askDomains(ask) };
     }
-    const domain = yield* hostingDomain(zones, sitesDomain);
+    const optOut = action.kind === "host" && action.withoutCustomerDomains;
+    if (saved?.domainsZone && optOut)
+      return yield* new HostError({
+        message: "This installation already supports customer domains.",
+        advice: "Omit --without-customer-domains to keep them enabled.",
+      });
+    const domain = yield* hostingDomain(zones, sitesDomain, optOut || saved?.domainsZone === null);
     if (saved && saved.domainsZone !== domain.domainsZone)
       return yield* new HostError({
         message:
@@ -192,10 +198,11 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
         }),
       }).pipe(
         Effect.mapError(
-          () =>
+          (error) =>
             new HostError({
-              message: "Cloudflare didn't confirm the replacement. Keep both tokens.",
-              advice: `Run \`npx @pakshi/cli host token --name ${prefix}\` again and test the replacement before revoking either token.`,
+              message: `Cloudflare didn't confirm the replacement.${cloudflareDiagnostic(error)} Keep both tokens.`,
+              advice:
+                "Check the engine's TOKEN secret and test the replacement before revoking either token.",
             }),
         ),
       );
@@ -239,7 +246,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
           `Cloudflare will host the sites, Studio, storage and email under ${sitesDomain}. Charges can apply.`,
           domain.domainsZone
             ? "Use this zone only for Pakshi. All customer domains will go to the edge."
-            : "This is a subdomain. You need a wildcard certificate for it. Customer domains are unavailable.",
+            : "You need a wildcard certificate for this domain. Customer domains are unavailable.",
           "Sites share a domain. Use __Host- cookies in your own code to keep them separate.",
         ].join("\n"),
       );
@@ -361,18 +368,19 @@ const command = Effect.fnUntraced(function* (name: string, action: Action) {
 export const host = Effect.fnUntraced(function* ({
   name,
   approvedRuntimeAdditions: list = null,
+  withoutCustomerDomains = false,
 }: {
   name: string;
   approvedRuntimeAdditions?: string | null;
+  withoutCustomerDomains?: boolean;
 }) {
-  if (list === null) return yield* command(name, { kind: "host", approvals: null });
-  const approvals = list === "none" ? [] : list.toLowerCase().split(/\s*,\s*/u);
-  if (!Schema.is(Schema.Array(FileHash))(approvals))
+  const approvals = list === "none" ? [] : (list?.toLowerCase().split(/\s*,\s*/u) ?? null);
+  if (approvals !== null && !Schema.is(Schema.Array(FileHash))(approvals))
     return yield* new HostError({
       message:
         "Give --approved-runtime-additions the full SHA-256 hashes of reviewed added-modules.js files, separated by commas, or none to clear approvals.",
     });
-  return yield* command(name, { kind: "host", approvals });
+  return yield* command(name, { kind: "host", approvals, withoutCustomerDomains });
 });
 export const recover = ({ name, email }: { name: string; email: string }) =>
   command(name, { kind: "admin", email });

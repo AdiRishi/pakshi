@@ -47,6 +47,10 @@ const host = Command.make(
   "host",
   {
     ...installation,
+    withoutCustomerDomains: Flag.Boolean("without-customer-domains").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Install without customer domains or Cloudflare for SaaS"),
+    ),
     approvedRuntimeAdditions: Flag.String("approved-runtime-additions").pipe(
       Flag.optional,
       Flag.map(Option.getOrNull),

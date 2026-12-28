@@ -69,8 +69,17 @@ export async function start(
   try {
     await bringAbout.start({ projectId, run }, { id: run });
   } catch (error) {
-    // It is written down, so the job for runs that died starts another one.
-    console.error(`The run of project ${projectId} didn't start.`, error);
+    console.error(`Couldn't confirm the start of the run for project ${projectId}.`, error);
+    // The workflow may have started and reported progress before its reply was lost.
+    await site.system.data.projects
+      .update(
+        projectId,
+        {
+          step: "Pakshi couldn't confirm the start. It will try again after five minutes without progress",
+        },
+        { if: { run, step: null } },
+      )
+      .catch(ignore("condition"));
   }
 }
 

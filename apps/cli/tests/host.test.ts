@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { organization } from "@repo/cloud-contract/organization";
+import { accountId, fakeAccount } from "@repo/testing/cloudflare";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -15,13 +16,18 @@ import { TestTerminal } from "effect/testing";
 import { expect, it } from "vitest";
 
 import { host, replaceToken } from "../src/commands/host.ts";
+import { cloudflareDiagnostic } from "../src/host/diagnostics.ts";
 import { hostedWorkers } from "../src/hosted-workers.ts";
 import { browserLogin } from "../src/sign-in.ts";
 
 const token = "only-for-the-engine";
 
-const run = (fetch: typeof globalThis.fetch, input = "") =>
-  host({ name: "club" }).pipe(
+const run = (
+  fetch: typeof globalThis.fetch,
+  input = "",
+  options: Parameters<typeof host>[0] = { name: "club" },
+) =>
+  host(options).pipe(
     Effect.provide(
       Layer.merge(
         NodeServices.layer,
@@ -65,6 +71,24 @@ it("keeps the token out of an error that quotes a request header", async () => {
   await expect(attempt).rejects.not.toThrow(token);
 });
 
+it("reports only the status and codes from the final cf deployment error", () => {
+  const message = `Authorization: Bearer ${token}`;
+  const failure = JSON.stringify({
+    error: { kind: "api", message, status: 500, errors: [{ code: 10013, message }], messages: [] },
+  });
+  const diagnostic = cloudflareDiagnostic({
+    stdout: message,
+    stderr: `Uploading the Worker\n${message}\n${failure}\r\n\n`,
+  });
+  expect(diagnostic).toContain("HTTP 500, code 10013");
+  expect(diagnostic).not.toContain(token);
+});
+
+it("ignores earlier API errors if cf stops without a final diagnostic", () => {
+  const warning = JSON.stringify({ error: { kind: "api", status: 403, errors: [] } });
+  expect(cloudflareDiagnostic({ stderr: `${warning}\nUpload interrupted\n` })).toBe("");
+});
+
 it("asks for the missing permission on the account token when Cloudflare refuses a request", async () => {
   const attempt = run(async () =>
     Response.json(
@@ -101,6 +125,32 @@ it("rejects a sign-in domain that the website would refuse before creating anyth
 
 const account = "1".repeat(32);
 const zone = "2".repeat(32);
+
+it("protects an existing console route even when the new installation skips customer domains", async () => {
+  const cloud = fakeAccount();
+  const ok = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith("/zones"))
+      return ok([{ id: zone, name: "club.example", account: { id: accountId } }]);
+    if (pathname.endsWith("/workers/routes")) return ok([{ pattern: "pakshi.club.example/*" }]);
+    if (pathname.endsWith("/custom_hostnames/fallback_origin"))
+      return Response.json(
+        { success: false, errors: [{ code: 1456, message: "Cloudflare for SaaS is not enabled" }] },
+        { status: 401 },
+      );
+    if (pathname.endsWith("/namespaces") || pathname.includes(`/zones/${zone}/`)) return ok([]);
+    request.headers.set("Authorization", `Bearer ${cloud.token}`);
+    return cloud.fetch(request);
+  };
+  const answers = "club.example\nLake House\nexample.org\nada@example.org\nclub\n";
+  await expect(run(fetch, answers)).rejects.toThrow("Cloudflare for SaaS");
+  await expect(run(fetch, answers, { name: "club", withoutCustomerDomains: true })).rejects.toThrow(
+    "pakshi.club.example/* is already in use",
+  );
+});
+
 const loginScript = `
   const fs = require("node:fs");
   fs.mkdirSync("cloudflare/config", { recursive: true });
@@ -156,14 +206,14 @@ const tokenRequest = Schema.Struct({
   policies: Schema.Array(Schema.JsonObject),
 });
 
-function rotation(sitesDomain = "club.example") {
+function rotation(sitesDomain = "club.example", domainsZone: string | null = zone) {
   const { engine } = hostedWorkers(
     {
       account,
       sitesDomain,
       directory: "directory",
       prefix: "club",
-      domainsZone: sitesDomain === "club.example" ? zone : null,
+      domainsZone,
     },
     organization,
   );
@@ -287,13 +337,16 @@ it("replaces the engine secret with a separate account token restricted to proje
   expect(cloud.secret()).toEqual({ name: "TOKEN", type: "secret_text", text: "cfat_replacement" });
 });
 
-it("does not grant the engine access to the parent zone of a subdomain", async () => {
-  const cloud = rotation("sites.club.example");
-  await cloud.run("club");
-  expect(cloud.issued[0]?.policies.map((policy) => policy.resources)).toEqual([
-    { [`com.cloudflare.api.account.${account}`]: "*" },
-  ]);
-});
+it.each(["sites.club.example", "club.example"])(
+  "keeps the Engine token account-only when %s has no customer domains",
+  async (sitesDomain) => {
+    const cloud = rotation(sitesDomain, null);
+    await cloud.run("club");
+    expect(cloud.issued[0]?.policies.map((policy) => policy.resources)).toEqual([
+      { [`com.cloudflare.api.account.${account}`]: "*" },
+    ]);
+  },
+);
 
 it("leaves the account alone when the installation name isn't confirmed", async () => {
   const cloud = rotation();
@@ -325,6 +378,7 @@ it("identifies a possibly orphaned credential without issuing a second one after
 it("keeps both credentials recoverable and hides the secret when Cloudflare applies a change but reports an error", async () => {
   const cloud = rotation();
   const attempt = cloud.run("club", "unconfirmed");
+  await expect(attempt).rejects.toThrow("HTTP 500, code 10000");
   await expect(attempt).rejects.toThrow("Keep both");
   await expect(attempt).rejects.not.toThrow("cfat_replacement");
   expect(cloud.secret()).toMatchObject({ text: "cfat_replacement" });
