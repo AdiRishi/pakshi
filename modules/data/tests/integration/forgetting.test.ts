@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
 import { dataModule } from "../../src/runtime.ts";
-import { collection, creating, openSite, siteOf, text } from "../site.ts";
+import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 const day = 86_400_000;
 
@@ -13,6 +13,8 @@ const short: FieldDefinition = { kind: "text", optional };
 const inEach: FieldDefinition = { kind: "text", optional, translated };
 const inBoth = { languages: ["en", "fr"] as const };
 const pagesWith = (fields: Fields) => siteOf({ pages: collection("content", fields) }, inBoth);
+const listing = { show: "all", where: {}, orderBy: [], limit: 10, cursor: null } as const;
+const pages = { ...listing, collection: "pages", language: "en" };
 
 /** A site whose staff write one page. */
 async function openPages(fields: Fields) {
@@ -58,6 +60,17 @@ it("deletes every copy of a removed field's values with the last release that us
   });
   await site.save({ note: "secret" }, "en");
   await site.publish(["en"]);
+  const drafts = (search: string | null) => site.staff("content.list", { ...pages, search });
+  const published = () =>
+    site.list(
+      "pages",
+      { language: "en", where: { lead: { contains: "secret" } } },
+      signedInAs(null),
+    );
+  expect((await drafts("secret")).items).toMatchObject([
+    { id: "one", values: { lead: "secret", note: "secret" } },
+  ]);
+  expect((await published()).items).toMatchObject([{ id: "one" }]);
   expect(await site.staff("content.versions", entry)).toMatchObject([{ title: "secret" }]);
   site.clock.now += day;
   await site.release(pagesWith(kept));
@@ -72,6 +85,11 @@ it("deletes every copy of a removed field's values with the last release that us
   await site.tidy();
   await expect(site.activate(1)).rejects.toMatchObject({ code: "not_found" });
   await site.release(pagesWith(original));
+  expect((await drafts("secret")).items).toEqual([]);
+  expect((await published()).items).toEqual([]);
+  expect((await drafts(null)).items).toMatchObject([
+    { id: "one", values: { title: "Kept", lead: null, note: null } },
+  ]);
   const historical = await site.staff("content.open_version", { ...entry, number: 1 });
   const draft = await site.staff("content.open", entry);
   for (const page of [draft, historical]) {
@@ -112,8 +130,15 @@ it("goes on with the other collections when one of them fails, and fails at the 
     seo: null,
     revision: null,
     language: "en",
-    values: { note79: "secret" },
+    values: { note0: "Old title", note79: "secret" },
   });
+  const visits = () =>
+    site.staff("records.list", { ...listing, collection: "visits", search: "secret" });
+  const drafts = (search: string | null) => site.staff("content.list", { ...pages, search });
+  expect((await visits()).items).toMatchObject([{ id: visit.id }]);
+  expect((await drafts("secret")).items).toMatchObject([
+    { id: "one", values: { note0: "Old title" } },
+  ]);
   // SQLite keeps a column that a trigger reads.
   await site.rows(`CREATE TRIGGER in_the_way AFTER INSERT ON records_broken
     BEGIN SELECT NEW."name:text"; END`);
@@ -125,8 +150,11 @@ it("goes on with the other collections when one of them fails, and fails at the 
   await site.rows("DROP TRIGGER in_the_way");
   await site.release(siteOf({ visits: other, pages: collection("content", notes) }, three));
   expect(await site.get("visits", visit.id)).toMatchObject({ name: null });
+  expect((await visits()).items).toEqual([]);
+  expect((await drafts("secret")).items).toEqual([]);
+  expect((await drafts(null)).items).toMatchObject([{ id: "one", values: { note0: null } }]);
   const page = await site.staff("content.open", draft);
-  expect(page.languages[0]?.values).toMatchObject({ note79: null });
+  expect(page.languages[0]?.values).toMatchObject({ note0: null, note79: null });
   await site.runJob("data.tidy", {});
 });
 
