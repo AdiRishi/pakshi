@@ -153,7 +153,7 @@ export async function keptTooMuch(shop: Shop) {
     `SELECT coalesce(sum(max(0, held - max(0, free))), 0) AS amount FROM (
       SELECT sum(h.amount) AS held, coalesce(
         (SELECT stock + coalesce((SELECT sum(units) FROM shop_expected
-          WHERE variant = h.key AND sells = 1 AND received IS NULL), 0)
+          WHERE item = h.key AND sells = 1 AND received IS NULL), 0)
           FROM shop_items WHERE id = h.key AND h.kind = 'stock'),
         (SELECT most - (SELECT count(*) FROM shop_orders WHERE promotion_id = h.key AND status = 'placed')
           FROM shop_codes WHERE id = h.key AND h.kind = 'code')) AS free

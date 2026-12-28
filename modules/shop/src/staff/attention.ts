@@ -136,7 +136,7 @@ export const findAttention: FindAttention<Database | Modules> = Effect.gen(funct
     (SELECT count(*) FROM shop_expected WHERE received IS NULL AND day < ${yield* today}) AS late,
     (SELECT count(*) FROM (SELECT 1 FROM shop_items v WHERE stock < 0 AND
       -stock > (SELECT coalesce(sum(units), 0) FROM shop_expected e
-        WHERE e.variant = v.id AND received IS NULL AND sells = 1) LIMIT ${mostCounted})) AS short`);
+        WHERE e.item = v.id AND received IS NULL AND sells = 1) LIMIT ${mostCounted})) AS short`);
   // The clock has ended all others.
   const unpaid = yield* findOrders(sql`status = 'placed' AND paid_at IS NULL AND pay_until <= ${now}
     AND fulfilment_state IN ('packed', 'part_sent') ORDER BY pay_until LIMIT ${mostUnpaid}`);

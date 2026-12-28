@@ -180,3 +180,36 @@ it("leaves the checkout reservation intact when staff try to transfer those piec
     levels: [{ onShelf: 3, available: 0 }, { inTransit: 1 }],
   });
 });
+
+it("receives a supplier delivery in parts at the chosen warehouse without counting advance sales twice", async () => {
+  const { shop, item, inventory } = await twoLocations();
+  const delivery = {
+    id: "incoming",
+    item,
+    location: "north",
+    day: "2027-03-11",
+    units: 8,
+    sells: true,
+  };
+  await shop.staff("stock.expect", delivery);
+  const box = { id: delivery.id, once: "first", units: 3, partial: true };
+  await shop.staff("stock.arrive", box);
+  await shop.staff("stock.arrive", box);
+  await shop.staff("stock.expect", delivery);
+  expect(await inventory()).toMatchObject({
+    free: 7,
+    levels: [{ onShelf: 4 }, { onShelf: 3, incoming: 5 }],
+  });
+  expect(await shop.staff("stock.expected", { variant: item })).toMatchObject([
+    { item, location: "north", units: 5 },
+  ]);
+  expect(
+    (await shop.staff("stock.list", { show: "expected", search: null, cursor: null })).items,
+  ).toMatchObject([{ sellable: 12 }]);
+  await shop.staff("stock.arrive", { id: "incoming", units: 4 });
+  expect(await inventory()).toMatchObject({
+    free: 11,
+    levels: [{ onShelf: 4 }, { onShelf: 7, incoming: 0 }],
+  });
+  expect(await shop.staff("stock.expected", { item })).toEqual([]);
+});

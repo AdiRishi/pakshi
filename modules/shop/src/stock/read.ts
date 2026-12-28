@@ -53,7 +53,7 @@ export const listStock = Effect.fn("stock.list")(function* ({
           ),
         ]);
   const isWanted = {
-    expected: sql`id IN (SELECT variant FROM shop_expected WHERE received IS NULL)`,
+    expected: sql`id IN (SELECT c.variant FROM shop_components c JOIN shop_expected e ON e.item=c.item WHERE e.received IS NULL)`,
     all: sql`on_sale = 1`,
     out: sql`on_sale = 1 AND stock IS NOT NULL AND ${yield* available(true)} <= 0`,
     low: sql`on_sale = 1 AND stock IS NOT NULL AND (counted = 0 OR low_since IS NOT NULL)`,

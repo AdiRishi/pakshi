@@ -39,8 +39,8 @@ export const findStanding = Effect.fnUntraced(function* (where: Statement<object
   const rows =
     yield* readStanding(sql`SELECT v.product, v.id AS variant, v.title, v.options, v.on_sale, v.counted,
       (SELECT revision FROM shop_items WHERE id=v.id) AS revision, v.low_at AS lowAt, v.low_since IS NOT NULL AS isLow,
-      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE variant IN (SELECT item FROM shop_components WHERE variant=v.id) AND received IS NULL) AS incoming,
-      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE variant IN (SELECT item FROM shop_components WHERE variant=v.id) AND received IS NULL AND sells = 1) AS sells,
+      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE item IN (SELECT item FROM shop_components WHERE variant=v.id) AND received IS NULL) AS incoming,
+      (SELECT coalesce(sum(units), 0) FROM shop_expected WHERE item IN (SELECT item FROM shop_components WHERE variant=v.id) AND received IS NULL AND sells = 1) AS sells,
       ${yield* available(false)} AS available, ${yield* available(true)} AS sellable, v.stock AS free,
       (SELECT max((${yield* heldByOthers("stock", "c.item", null)}+c.units-1)/c.units) FROM shop_components c WHERE c.variant=v.id) AS held,
       (SELECT min((i.stock+i.promised)/c.units) FROM shop_components c JOIN shop_inventory i ON i.id=c.item WHERE c.variant=v.id) AS onShelf,

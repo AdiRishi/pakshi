@@ -162,6 +162,14 @@ it("keeps a bundle off the packing slip until all its missing pieces arrive", as
   await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toMatchObject({
     code: "condition",
   });
+  await shop.staff("stock.reschedule", {
+    id: "incoming",
+    from: "2027-03-11",
+    day: "2027-03-18",
+    tellBuyers: true,
+  });
+  await shop.settle();
+  expect(shop.emails.at(-1)?.text).toContain("18 March 2027");
   await shop.staff("stock.arrive", { id: "incoming", units: 1 });
   await shop.staff("orders.send", { id, tracking: null });
   expect(await stock()).toMatchObject([

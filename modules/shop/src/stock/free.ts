@@ -13,8 +13,8 @@ export const today = Effect.gen(function* () {
 /** The next incoming piece must have a date we can quote. A late batch needs a new date first. */
 const forSale = Effect.gen(function* () {
   const { sql } = yield* Database;
-  return sql`e.variant = i.id AND e.received IS NULL AND e.sells = 1 AND NOT EXISTS (
-    SELECT 1 FROM shop_expected late WHERE late.variant = i.id AND late.received IS NULL
+  return sql`e.item = i.id AND e.received IS NULL AND e.sells = 1 AND NOT EXISTS (
+    SELECT 1 FROM shop_expected late WHERE late.item = i.id AND late.received IS NULL
       AND late.sells = 1 AND late.day < ${yield* today})`;
 });
 

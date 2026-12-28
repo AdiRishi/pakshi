@@ -228,11 +228,13 @@ export const stock = contract("stock", {
       reads: true,
     }),
     expected: operation({
-      says: "Open deliveries of this variant, with the orders waiting for each. Only staff who can read orders see the buyers.",
-      input: { variant: Schema.String },
+      says: "Open deliveries of this item or variant, with the orders waiting for each. Only staff who can read orders see the buyers.",
+      input: { variant: Schema.optionalKey(Schema.String), item: Schema.optionalKey(Name) },
       output: Schema.Array(
         Schema.Struct({
           id: Schema.String,
+          item: Name,
+          location: Name,
           day: Day,
           units: Count,
           note: Text,
@@ -250,7 +252,9 @@ export const stock = contract("stock", {
       says: "Record goods on their way. Give each delivery a fresh UUID. Set sells to let buyers order them until the end of that day. An overdue batch pauses advance orders for that size until staff receive it or change the day.",
       input: {
         id: once,
-        variant: Schema.String,
+        variant: Schema.optionalKey(Schema.String),
+        item: Schema.optionalKey(Name),
+        location: Schema.optionalKey(Name),
         day: Day,
         units: Count,
         note,
@@ -268,8 +272,13 @@ export const stock = contract("stock", {
       thing: "expected",
     }),
     arrive: operation({
-      says: "Close a delivery and put only what arrived on the shelf. Zero closes it without adding anything.",
-      input: { id: once, units: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) },
+      says: "Record an arrival. Use partial with a fresh once key to leave the remainder open. Otherwise close the delivery, including when zero arrived.",
+      input: {
+        id: once,
+        units: NonNegative,
+        once: Schema.optionalKey(once),
+        partial: Schema.optionalKey(Schema.Boolean),
+      },
       output: Schema.Void,
       who: editing,
       thing: "expected",

@@ -73,9 +73,11 @@ export const migrations: Migrations = [
     `CREATE TABLE shop_stock_settings (low_at INTEGER NOT NULL, told_day TEXT) STRICT`,
     `INSERT INTO shop_stock_settings (low_at) VALUES (4)`,
     `CREATE TABLE shop_expected (
-      id TEXT PRIMARY KEY, variant TEXT NOT NULL REFERENCES shop_items(id), units INTEGER NOT NULL, day TEXT NOT NULL,
+      id TEXT PRIMARY KEY, item TEXT NOT NULL REFERENCES shop_items(id), ordered INTEGER NOT NULL CHECK(ordered>0),
+      partial INTEGER NOT NULL DEFAULT 0 CHECK(partial>=0 AND partial<ordered),
+      units INTEGER AS (ordered-partial), day TEXT NOT NULL,
       location TEXT NOT NULL DEFAULT 'main' REFERENCES shop_locations(id), sells INTEGER NOT NULL, note TEXT, received INTEGER) STRICT, WITHOUT ROWID`,
-    `CREATE INDEX shop_expected_variant ON shop_expected (variant, day, id) WHERE received IS NULL`,
+    `CREATE INDEX shop_expected_item ON shop_expected (item, day, id) WHERE received IS NULL`,
     `CREATE INDEX shop_expected_day ON shop_expected (day) WHERE received IS NULL`,
 
     `CREATE TABLE shop_zones (

@@ -5,6 +5,7 @@ import {
   Database,
   isOneOf,
   mayDo,
+  Refusal,
   type ReadThing,
   rowsOf,
   staffRefusal,
@@ -18,16 +19,20 @@ import { OrderRow } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { idIn } from "../staff/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { alreadyApplied } from "./actions.ts";
 import { allocation } from "./allocation.ts";
 import { moveStock } from "./change.ts";
-import { requireOwnItems } from "./components.ts";
 import { today } from "./free.ts";
+import { activeLocation, inventoryItem } from "./levels.ts";
 import { presentStanding, standingOf } from "./standing.ts";
 
 const read = rowsOf(
   Schema.Struct({
     id: Schema.String,
-    variant: Schema.String,
+    item: Schema.String,
+    location: Schema.String,
+    ordered: Schema.Int,
+    partial: Schema.Int,
     units: Schema.Int,
     day: Schema.String,
     note: Schema.NullOr(Schema.String),
@@ -44,20 +49,30 @@ const delivery = Effect.fnUntraced(function* (id: string) {
 
 const changed = staffRefusal("condition", forStaff.said("stock.deliveryChanged"));
 
+const chooseItem = new Refusal({
+  code: "invalid",
+  message: "Choose a stock item or a single-item variant.",
+});
+
 export const expectStock = Effect.fn("stock.expect")(function* ({
   id,
   variant,
+  item: asked,
+  location = "main",
   day,
   units,
   note,
   sells,
 }: InputOf<typeof stock, "expect">) {
   const { sql } = yield* Database;
+  const item = asked ?? variant;
+  if (!item || (asked !== undefined && variant !== undefined)) return yield* chooseItem;
   const before = yield* delivery(id);
   if (before) {
     if (
-      before.variant === variant &&
-      before.units === units &&
+      before.item === item &&
+      before.location === location &&
+      before.ordered === units &&
       before.day === day &&
       before.sells === sells &&
       before.note === (note ?? null)
@@ -65,27 +80,48 @@ export const expectStock = Effect.fn("stock.expect")(function* ({
       return;
     return yield* changed;
   }
-  yield* requireOwnItems([variant]);
-  const row = (yield* standingOf([variant])).get(variant);
-  if (!row)
-    return yield* staffRefusal("not_found", forStaff.said("stock.noVariant", { id: variant }));
+  if (variant !== undefined) {
+    const [own] = yield* sql`SELECT 1 FROM shop_components WHERE variant=${variant}
+      GROUP BY variant HAVING count(*)=1 AND item=variant AND units=1`;
+    if (!own) return yield* chooseItem;
+  }
+  yield* activeLocation(location);
+  const row = yield* inventoryItem({ item });
   if (row.free === null) return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
   if (day < (yield* today)) return yield* staffRefusal("invalid", forStaff.said("stock.past"));
-  yield* sql`INSERT INTO shop_expected ${sql.insert({ id, variant, day, units, note: note ?? null, sells: Number(sells) })}`;
+  yield* sql`INSERT INTO shop_expected ${sql.insert({ id, item, location, day, ordered: units, note: note ?? null, sells: Number(sells) })}`;
 });
 
 export const arrivals = Effect.fn("stock.arrive")(function* ({
   id,
   units,
+  once,
+  partial = false,
 }: InputOf<typeof stock, "arrive">) {
   const { sql } = yield* Database;
+  if (partial && (!once || !units))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "A partial receipt needs a positive quantity and its own key.",
+    });
+  if (once && (yield* alreadyApplied(once, ["arrival", id, units, partial]))) return;
   const row = yield* delivery(id);
-  if (row?.received === units) return;
-  if (!row || row.received !== null || units > row.units) return yield* changed;
-  const { variant, note } = row;
-  yield* sql`UPDATE shop_expected SET received = ${units} WHERE id = ${id}`;
+  if (!row) return yield* changed;
+  if (!once && row.received === units) return;
+  if (row.received !== null || units > row.units || (partial && units === row.units))
+    return yield* changed;
+  if (partial) yield* sql`UPDATE shop_expected SET partial=partial+${units} WHERE id=${id}`;
+  else yield* sql`UPDATE shop_expected SET received=${units} WHERE id=${id}`;
   if (!units) return;
-  yield* carryOut(yield* moveStock([{ variant, units }], { reason: "received", note, source: id }));
+  yield* carryOut(
+    yield* moveStock([{ variant: row.item, units }], {
+      reason: "received",
+      location: row.location,
+      note: row.note,
+      source: id,
+      ...(once && { once }),
+    }),
+  );
 });
 
 const readBuyers = rowsOf(
@@ -94,12 +130,18 @@ const readBuyers = rowsOf(
 
 export const expectedStock = Effect.fn("stock.expected")(function* ({
   variant,
+  item,
 }: InputOf<typeof stock, "expected">) {
   const { sql } = yield* Database;
+  if ((variant === undefined) === (item === undefined)) return yield* chooseItem;
+  const items =
+    item !== undefined
+      ? sql`SELECT ${item}`
+      : sql`SELECT item FROM shop_components WHERE variant=${variant ?? null}`;
   const rows = yield* read(
-    sql`SELECT * FROM shop_expected WHERE variant = ${variant} AND received IS NULL ORDER BY day, id`,
+    sql`SELECT * FROM shop_expected WHERE item IN (${items}) AND received IS NULL ORDER BY day, id`,
   );
-  const { orders } = yield* allocation(sql`SELECT ${variant}`);
+  const { orders } = yield* allocation(items);
   const ids = [...orders.values()].flatMap((group) => [...group]);
   const { staff, release } = yield* Call;
   const canTell =
@@ -112,10 +154,12 @@ export const expectedStock = Effect.fn("stock.expected")(function* ({
         )
       : [];
   const now = yield* today;
-  return rows.map(({ id, day, units, note, sells }) => {
+  return rows.map(({ id, item, location, day, units, note, sells }) => {
     const waiting = orders.get(id);
     return {
       id,
+      item,
+      location,
       day,
       units,
       note,
@@ -145,15 +189,19 @@ export const reschedule = Effect.fn("stock.reschedule")(function* ({
   const { staff, release } = yield* Call;
   if (tellBuyers && (!mayDo(staff, "orders.fulfil") || !release.definition.email))
     return yield* staffRefusal("condition", forStaff.said("stock.noEmail"));
-  const { variant } = row;
-  const before = tellBuyers ? yield* allocation(sql`SELECT ${variant}`) : null;
+  const before = tellBuyers ? yield* allocation(sql`SELECT ${row.item}`) : null;
   yield* sql`UPDATE shop_expected SET day = ${day} WHERE id = ${id}`;
   if (!before) return;
-  const after = yield* allocation(sql`SELECT ${variant}`);
-  for (const [order, date] of after.dates) {
-    if (before.dates.get(order) !== date)
-      yield* yield* emailBuyer(order, { about: "expected", parcel: null, variant });
-  }
+  const after = yield* allocation(sql`SELECT ${row.item}`);
+  const changedOrders = [...after.dates]
+    .filter(([order, date]) => before.dates.get(order) !== date)
+    .map(([order]) => order);
+  if (!changedOrders.length) return;
+  const readAffected = rowsOf(Schema.Struct({ order_id: Schema.String, variant: Schema.String }));
+  const affected = yield* readAffected(sql`SELECT order_id,variant FROM shop_order_components
+    WHERE item=${row.item} AND ${isOneOf(sql, "order_id", changedOrders)}`);
+  for (const { order_id, variant } of affected)
+    yield* yield* emailBuyer(order_id, { about: "expected", parcel: null, variant });
 });
 
 export const expectedThing: ReadThing<
@@ -161,7 +209,7 @@ export const expectedThing: ReadThing<
 > = Effect.fnUntraced(function* (input) {
   const row = yield* delivery(idIn(input));
   if (!row) return null;
-  const { variant, day, units, received } = row;
+  const { item: variant, day, ordered, partial, received } = row;
   const [item] = (yield* presentStanding([...(yield* standingOf([variant])).values()])).items;
   return {
     kind: "stock",
@@ -170,8 +218,11 @@ export const expectedThing: ReadThing<
     needs: "stock.edit",
     fields: {
       day: { label: forStaff.said("stock.day"), value: day },
-      units: { label: forStaff.said("stock.units"), value: units },
-      received: { label: forStaff.said("stock.received"), value: received },
+      units: { label: forStaff.said("stock.units"), value: ordered },
+      received: {
+        label: forStaff.said("stock.received"),
+        value: received === null && !partial ? null : partial + (received ?? 0),
+      },
     },
   };
 });

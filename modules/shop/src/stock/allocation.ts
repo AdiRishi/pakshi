@@ -44,14 +44,14 @@ export const allocation = Effect.fnUntraced(function* (items: Statement<object>)
         JOIN shop_orders o ON o.id = l.order_id
       WHERE i.stock < 0 AND i.id IN (${items})
     ), supply AS (
-      SELECT id, variant, day, units,
-        sum(units) OVER (PARTITION BY variant ORDER BY day, id) AS finish
-      FROM shop_expected WHERE received IS NULL AND sells = 1 AND variant IN (${items})
+      SELECT id, item, day, units,
+        sum(units) OVER (PARTITION BY item ORDER BY day, id) AS finish
+      FROM shop_expected WHERE received IS NULL AND sells = 1 AND item IN (${items})
     )
     SELECT w.id,w.item,w.perUnit,w.order_id, min(w.needed, w.start + w.needed) AS short,
       s.id AS delivery, s.day,
       min(w.start + w.needed, s.finish) - max(w.start, s.finish - s.units) AS units
-    FROM wanted w LEFT JOIN supply s ON s.variant = w.item AND s.finish > w.start
+    FROM wanted w LEFT JOIN supply s ON s.item = w.item AND s.finish > w.start
       AND s.finish - s.units < w.start + w.needed
     WHERE w.start + w.needed > 0 ORDER BY s.day`);
   const now = yield* today;
