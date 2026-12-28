@@ -183,14 +183,24 @@ export async function listReleases(projectId: string, cursor: string | null = nu
     }),
   ]);
   return {
-    items: items.map(({ build, buildId, ...release }) => ({
-      ...release,
-      buildId,
-      build: build?.hash ?? "",
-      commit: commitOf(build),
-      isLive: buildId === project?.liveBuildId,
-      hasSource: commitOf(build) !== null,
-    })),
+    items: items.map((row) => describeRelease(row, project?.liveBuildId)),
     nextCursor,
+  };
+}
+
+export const findRelease = (projectId: string, number: number) =>
+  site.system.data.releases.get({ projectId, number }, { include: { build: true } });
+
+export function describeRelease(
+  { build, ...release }: NonNullable<Awaited<ReturnType<typeof findRelease>>>,
+  liveBuildId: string | null | undefined,
+) {
+  const commit = commitOf(build);
+  return {
+    ...release,
+    build: build?.hash ?? "",
+    commit,
+    isLive: release.buildId === liveBuildId,
+    hasSource: commit !== null,
   };
 }

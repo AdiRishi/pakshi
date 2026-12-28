@@ -20,7 +20,7 @@ import { emailOffline, emailPaused } from "./offline-email";
 import { retiringPreviews, reviewedBuild, week } from "./previews";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { atRest, isOffline } from "./record";
-import { findKept, findNewest, listReleases } from "./releases";
+import { describeRelease, findKept, findNewest, findRelease, listReleases } from "./releases";
 import { noOffer } from "./transfer";
 
 /**
@@ -591,10 +591,15 @@ export async function rollBack(
   const canComeBack = ({ isLive, build }: (typeof items)[number]) => !isLive && isKept(build);
   // After a way back, the one before it is the one that somebody didn't want.
   const newest = live ? (live.backTo ?? live.number) : last.number + 1;
-  const target =
-    release === null
-      ? items.find((one) => canComeBack(one) && one.number < newest && one.build !== live?.build)
-      : items.find(({ number }) => number === release);
+  let target: (typeof items)[number] | null | undefined;
+  if (release === null) {
+    target = items.find(
+      (one) => canComeBack(one) && one.number < newest && one.build !== live?.build,
+    );
+  } else {
+    const selected = await findRelease(project.id, release);
+    target = selected && describeRelease(selected, opened.liveBuildId);
+  }
   if (!target || !canComeBack(target)) {
     const others = items.flatMap((one) => (canComeBack(one) ? [one.number] : []));
     const what = target
