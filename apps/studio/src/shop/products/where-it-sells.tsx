@@ -15,6 +15,8 @@ interface WhereItSellsProps {
   /** The names of those that wait for the next publication. */
   added: readonly string[];
   canPrice: boolean;
+  /** The market with prices that somebody typed and hasn't saved. No other one can open until then. */
+  unsavedIn: string | undefined;
   onSetPrice: (market: string, variant: string) => void;
 }
 
@@ -24,6 +26,7 @@ export function WhereItSells({
   variants,
   added,
   canPrice,
+  unsavedIn,
   onSetPrice,
 }: WhereItSellsProps) {
   const text = useWords(words);
@@ -31,6 +34,7 @@ export function WhereItSells({
   const canCount = useCan()("stock.edit");
   const marketName = useMarketName();
   const isOne = variants.length === 1;
+  const isWaiting = ({ id }: Market) => unsavedIn !== undefined && unsavedIn !== id;
   const nameOf = ({ label }: { readonly label: string }) => label || text.whole;
 
   const mark = (among: readonly Market[]) => {
@@ -94,12 +98,16 @@ export function WhereItSells({
             >
               {some.length < variants.length && <li>{some.map(nameOf).join("; ")}</li>}
               {canPrice && (
-                <li>
+                <li className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <Button
                     label={text.setPrice}
                     about={marketName(market)}
+                    isDisabled={isWaiting(market)}
                     onAction={() => onSetPrice(market.id, first.variant)}
                   />
+                  {isWaiting(market) && (
+                    <span className="text-muted-foreground text-sm">{text.saveFirst}</span>
+                  )}
                 </li>
               )}
             </Blocker>

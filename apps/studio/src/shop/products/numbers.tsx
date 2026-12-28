@@ -161,7 +161,8 @@ export function useProductNumbers(product: string, isInShop: boolean, values: Va
             added={written
               .filter(({ id }) => !byVariant.get(id)?.isPublished)
               .map((item) => nameOfVariant(item))}
-            canPrice={current.canPrice && pricing.count === 0}
+            canPrice={can("prices.edit")}
+            unsavedIn={pricing.count > 0 ? current.market.id : undefined}
             onSetPrice={(id, variant) => {
               setChosen(id);
               setWanted({ market: id, variant });
