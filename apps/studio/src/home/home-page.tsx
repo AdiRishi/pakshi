@@ -1,15 +1,5 @@
 import { productsCollection } from "@repo/definition";
-import {
-  Empty,
-  Figure,
-  Figures,
-  LinkList,
-  Loaded,
-  Page,
-  Section,
-  useFormat,
-  useUi,
-} from "@repo/ui";
+import { Empty, LinkList, Loaded, Page, Section, useFormat, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
@@ -17,7 +7,7 @@ import { lazy, Suspense } from "react";
 import { ask } from "../api.ts";
 import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
-import { linkTo, useFirstPage, useMayOpen, useMenuItems } from "../shell/menu.tsx";
+import { linkTo, useFirstPage, useMayOpen, useMenuItems, usePageNames } from "../shell/menu.tsx";
 import { loadPart } from "../shell/part.ts";
 import { linkToPlace } from "../shell/places.ts";
 import { useCollection, useSite } from "../shell/site.ts";
@@ -28,7 +18,8 @@ import { words } from "./words.ts";
 
 // Most sites have no shop.
 const shopParts = () => loadPart(() => import("./shop-parts.tsx"));
-const ShopParts = lazy(async () => ({ default: (await shopParts()).ShopParts }));
+const Sales = lazy(async () => ({ default: (await shopParts()).Sales }));
+const RunningOut = lazy(async () => ({ default: (await shopParts()).RunningOut }));
 const BeforeSelling = lazy(async () => ({ default: (await shopParts()).BeforeSelling }));
 
 export function HomePage() {
@@ -39,6 +30,7 @@ export function HomePage() {
 
 function Home() {
   const { language, timeZone } = useUi();
+  const names = usePageNames();
   const query = useQuery(attentionQuery);
   const day = new Date(useNow()).toLocaleDateString(language, {
     weekday: "long",
@@ -47,7 +39,7 @@ function Home() {
     timeZone,
   });
   return (
-    <Page title={day.charAt(0).toLocaleUpperCase(language) + day.slice(1)}>
+    <Page title={names.home} facts={day.charAt(0).toLocaleUpperCase(language) + day.slice(1)}>
       <Loaded from={query}>{(items) => <Overview items={items} />}</Loaded>
     </Page>
   );
@@ -65,6 +57,7 @@ function Overview({ items }: { items: readonly Item[] }) {
   });
   // Until it is known, the page doesn't show what it may have to take away again.
   if (hasOrders && orders.isPending) return null;
+  if (!shop && !items.length && !tiles.length) return <Beginning />;
   const isNew = orders.data?.items.length === 0;
   /** Whether there is a step for this person before the shop can sell. */
   const canPrepare =
@@ -73,38 +66,38 @@ function Overview({ items }: { items: readonly Item[] }) {
   const waiting = items
     .filter(({ section }) => section === "waiting")
     .toSorted((one, other) => Number(isOrders(other)) - Number(isOrders(one)));
-  if (!shop && !items.length && !tiles.length)
-    return (
-      <div className="grid gap-4">
-        <Beginning />
-        <Visits />
-      </div>
-    );
   const lately = items
     .filter(({ section }) => section === "lately")
     .toSorted((one, other) => (other.at ?? 0) - (one.at ?? 0))
     .slice(0, 6);
   return (
-    // What stands in the first column says so, and the rest moves up beside it.
-    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-flow-dense lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      {/* Before the first order, a price for the delivery is a step and nothing that went wrong. */}
-      <Problems items={items.filter(({ opens }) => !(isNew && opens?.place === "deliveries"))} />
-      {shop && canPrepare && (isNew || !hasOrders) && (
-        <Suspense>
-          <BeforeSelling isKnownNew={isNew ?? false} />
-        </Suspense>
-      )}
-      {!(isNew && canPrepare && !waiting.length) && <Waiting items={waiting} />}
-      {shop && (
-        <Suspense>
-          <ShopParts isNew={isNew} />
-        </Suspense>
-      )}
-      <Visits />
-      <Tiles />
-      <Asked items={items.filter(({ section }) => section === "asked")} />
-      <Next items={items.filter(({ section }) => section === "next")} />
-      <Lately items={lately} />
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:has-[>aside:not(:empty)]:grid-cols-[minmax(0,1fr)_21rem]">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+        {/* Before the first order, a price for the delivery is a step and nothing that went wrong. */}
+        <Problems items={items.filter(({ opens }) => !(isNew && opens?.place === "deliveries"))} />
+        {shop && canPrepare && (isNew || !hasOrders) && (
+          <Suspense>
+            <BeforeSelling isKnownNew={isNew} />
+          </Suspense>
+        )}
+        {!(isNew && canPrepare && !waiting.length) && <Waiting items={waiting} />}
+        {shop && !isNew && mayOpen("/shop/sales") && (
+          <Suspense>
+            <Sales />
+          </Suspense>
+        )}
+        <Tiles />
+      </div>
+      <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 empty:hidden">
+        {shop && mayOpen("/inventory") && (
+          <Suspense>
+            <RunningOut />
+          </Suspense>
+        )}
+        <Asked items={items.filter(({ section }) => section === "asked")} />
+        <Next items={items.filter(({ section }) => section === "next")} />
+        <Lately items={lately} />
+      </aside>
     </div>
   );
 }
@@ -142,19 +135,15 @@ function Waiting({ items }: { items: readonly Item[] }) {
   });
   if (!rows.length) {
     return (
-      <div className="lg:col-start-1">
-        <Section title={text.calm}>
-          <p className="text-muted-foreground">{text.calmWhy}</p>
-        </Section>
-      </div>
+      <Section title={text.calm}>
+        <p className="text-muted-foreground">{text.calmWhy}</p>
+      </Section>
     );
   }
   return (
-    <div className="lg:col-start-1">
-      <Section title={text.waiting}>
-        <LinkList label={text.waiting} rows={rows} />
-      </Section>
-    </div>
+    <Section title={text.waiting}>
+      <LinkList label={text.waiting} rows={rows} />
+    </Section>
   );
 }
 
@@ -218,31 +207,11 @@ function Beginning() {
           rows={places.slice(0, 5).map((item) => ({
             id: `${item.link.to} ${item.label}`,
             label: item.label,
-            lead: <item.icon aria-hidden className="size-4 self-center" />,
+            lead: <item.icon aria-hidden className="size-4" />,
             link: <Link {...linkTo(item)} />,
           }))}
         />
       </Section>
     </div>
-  );
-}
-
-function Visits() {
-  const text = useWords(words);
-  const { number } = useFormat();
-  const { data } = useQuery(ask("visits.look", { period: "week" }));
-  if (!data) return null;
-  const before = data.before?.visits;
-  return (
-    <Figures>
-      <Figure
-        label={text.visits}
-        value={number(data.now.visits)}
-        link={<Link to="/visits" search={{ period: "week" }} />}
-        change={
-          before ? { by: (data.now.visits - before) / before, than: text.thanWeek } : undefined
-        }
-      />
-    </Figures>
   );
 }

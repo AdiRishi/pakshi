@@ -2,6 +2,10 @@ import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
+    blocked: "Blocked",
+    blockedWhy: "None of this goes on until somebody acts.",
+    moreFor: (title: string) => `More for “${title}”`,
+
     waiting: "Waiting for you",
     calm: "Nothing is waiting for you",
     calmWhy: "Whatever needs you shows up here.",
@@ -31,13 +35,11 @@ export const words = inLanguages({
 
     today: "Sales today",
     yesterday: "Sales yesterday",
-    visits: "Visits in the last 7 days",
     week: "Sales in the last 7 days",
     refunded: "Refunds of those sales",
     orders: (count: number, written: string) => `${written} ${count === 1 ? "order" : "orders"}`,
     thanWeekday: (weekday: string) => `than the ${weekday} before`,
     thanWeek: "than in the 7 days before",
-    bestSellers: "Best sellers in the last 7 days",
 
     untilOpen: "Until you can sell",
     untilOpenWhy: "Do these in any order.",
@@ -56,6 +58,10 @@ export const words = inLanguages({
     nothingHereWhy: "Ask an owner of the site what you should see.",
   },
   fr: {
+    blocked: "Bloqué",
+    blockedWhy: "Rien de tout cela n'avance sans l'intervention de quelqu'un.",
+    moreFor: (title) => `Plus pour « ${title} »`,
+
     waiting: "Ce qui vous attend",
     calm: "Rien ne vous attend",
     calmWhy: "Ce qui a besoin de vous s'affiche ici.",
@@ -85,13 +91,11 @@ export const words = inLanguages({
 
     today: "Ventes d'aujourd'hui",
     yesterday: "Ventes d'hier",
-    visits: "Visites des 7 derniers jours",
     week: "Ventes des 7 derniers jours",
     refunded: "Remboursements de ces ventes",
     orders: (count, written) => `${written} ${count < 2 ? "commande" : "commandes"}`,
     thanWeekday: (weekday) => `que le ${weekday} d'avant`,
     thanWeek: "que les 7 jours d'avant",
-    bestSellers: "Meilleures ventes des 7 derniers jours",
 
     untilOpen: "Avant de pouvoir vendre",
     untilOpenWhy: "Dans l'ordre que vous voulez.",
