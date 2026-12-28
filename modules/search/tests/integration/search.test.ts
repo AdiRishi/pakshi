@@ -442,17 +442,25 @@ it("applies current field filters before limiting search results", async () => {
   expect(await site.find("marigold", options)).toEqual([]);
 });
 
-it("finds a filtered semantic match behind a full page of excluded passages", async () => {
-  const instance = instanceInMemory((_, text) =>
-    text.startsWith("Forgive") ? 0.9 : text === "Let go" ? 0.8 : 0,
-  );
-  const site = await openSite(
-    siteOf(
-      { talks: { title: text, transcript: { kind: "transcript" }, series: text } },
-      { search: { talks: ["title", "transcript"] } },
-    ),
-    instance,
-  );
+const lectures = siteOf(
+  { talks: { title: text, transcript: { kind: "transcript" }, series: text } },
+  { search: { talks: ["title", "transcript"] } },
+);
+const spring = { visitor: true, in: ["talks"], where: { series: "Spring" } };
+const lectureIndex = () =>
+  instanceInMemory((query, text) => {
+    if (query === "mercy") return text === "Let go" ? 0.9 : 0;
+    if (text === "Moving on") return 0.95;
+    if (text.startsWith("Forgive")) return 0.9;
+    return text === "Let go" ? 0.8 : 0;
+  });
+
+async function publishLectures(site: Awaited<ReturnType<typeof openSite>>, firstSeries: string) {
+  const first = await site.publish("talks", {
+    title: "Moving on",
+    series: firstSeries,
+    transcript: subtitles("Introduction"),
+  });
   await site.publish("talks", {
     title: "Long lecture",
     series: "Autumn",
@@ -464,13 +472,72 @@ it("finds a filtered semantic match behind a full page of excluded passages", as
     transcript: subtitles("Welcome"),
   });
   await site.settle();
-  const found = await site.find("release", {
-    visitor: true,
-    in: ["talks"],
-    where: { series: "Spring" },
-    limit: 1,
+  return first;
+}
+
+it("finds a filtered semantic match behind a full page of excluded passages", async () => {
+  const site = await openSite(lectures, lectureIndex());
+  await publishLectures(site, "Autumn");
+  expect(titles(await site.find("release", { ...spring, limit: 1 }))).toEqual(["Let go"]);
+});
+
+it.each([
+  { reply: "fails", delay: null, expected: ["Moving on"] },
+  { reply: "arrives after the deadline", delay: 1300, expected: ["Moving on"] },
+  { reply: "arrives before the deadline", delay: 1100, expected: ["Moving on", "Let go"] },
+])(
+  "keeps the matching spring lectures when the next search page $reply",
+  async ({ delay, expected }) => {
+    const instance = lectureIndex();
+    const site = await openSite(
+      lectures,
+      {
+        ...instance,
+        async search(input) {
+          const latency = input.ai_search_options?.retrieval?.filters?.entry ? delay : 800;
+          if (latency === null) throw new Error("AI Search unavailable");
+          await site.elapse(latency);
+          return instance.search(input);
+        },
+      },
+      { useTestClock: true },
+    );
+    await publishLectures(site, "Spring");
+    expect(titles(await site.find("release", { ...spring, limit: 2 }))).toEqual(expected);
+  },
+);
+
+it("excludes a lecture moved out of the series while the next page fails", async () => {
+  const instance = lectureIndex();
+  const site = await openSite(lectures, {
+    ...instance,
+    async search(input) {
+      if (input.ai_search_options?.retrieval?.filters?.entry) {
+        await site.publish("talks", { series: "Autumn" }, { id });
+        throw new Error("AI Search unavailable");
+      }
+      return instance.search(input);
+    },
   });
-  expect(titles(found)).toEqual(["Let go"]);
+  const id = await publishLectures(site, "Spring");
+  expect(titles(await site.find("release", { ...spring, limit: 1 }))).toEqual(["Moving on"]);
+  expect(await site.find("release", { ...spring, limit: 2 })).toEqual([]);
+});
+
+it("leaves the next visitor a search when the first page already meets the filtered limit", async () => {
+  const instance = lectureIndex();
+  let remaining = 2;
+  const site = await openSite(lectures, {
+    ...instance,
+    async search(input) {
+      if (!remaining) throw new Error("AI Search quota exceeded");
+      remaining--;
+      return instance.search(input);
+    },
+  });
+  await publishLectures(site, "Spring");
+  expect(titles(await site.find("release", { ...spring, limit: 1 }))).toEqual(["Moving on"]);
+  expect(titles(await site.find("mercy", spring))).toEqual(["Let go"]);
 });
 
 it("checks hybrid results against the requested language, collection and current fields", async () => {

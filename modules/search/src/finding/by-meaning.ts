@@ -1,9 +1,11 @@
-import { log } from "@repo/module/runtime";
+import { published } from "@repo/data/contract";
+import { ask, log, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { findPassages, type Passage } from "../indexing/passages.ts";
 import { passageId, request, SearchIndex } from "../indexing/search-index.ts";
-import type { Among } from "./among.ts";
+import type { Among, Asked } from "./among.ts";
+import { show } from "./show.ts";
 
 export interface MeaningMatch {
   readonly passage: Passage;
@@ -11,16 +13,50 @@ export interface MeaningMatch {
 }
 
 const pageSize = 50;
-const noMatches: readonly MeaningMatch[] = [];
+const maxPages = 3;
+
+export const filterMatches = Effect.fnUntraced(function* (
+  asked: Asked,
+  language: string,
+  matches: readonly MeaningMatch[],
+) {
+  const collection = asked.in?.[0];
+  if (!asked.where || !collection) return { ids: null, hybrid: matches };
+  const ids = yield* ask(published, "ids", {
+    collection,
+    matching: { language, where: asked.where },
+  });
+  const allowed = new Set(ids);
+  return { ids, hybrid: matches.filter(({ passage }) => allowed.has(passage.entry)) };
+});
+
+const enough = Effect.fnUntraced(function* (
+  asked: Asked,
+  language: string,
+  matches: readonly MeaningMatch[],
+) {
+  const { hybrid } = yield* filterMatches(asked, language, matches);
+  if (hybrid.length < asked.limit) return false;
+  const visible = yield* show(
+    hybrid.map(({ passage }) => passage),
+    asked,
+  );
+  return visible.length >= asked.limit;
+}, transaction);
 
 /** Ask again without the first entries when one long recording fills a page. */
-export const matchMeaning = Effect.fn("search.hybrid")(
-  function* (query: string, language: string, { collections, besides }: Among, limit: number) {
-    const index = yield* SearchIndex;
-    if (!index || !query || !collections.length) return noMatches;
-    const matches: MeaningMatch[] = [];
+export const matchMeaning = Effect.fn("search.hybrid")(function* (
+  query: string,
+  language: string,
+  { collections, besides }: Among,
+  asked: Asked,
+) {
+  const index = yield* SearchIndex;
+  const matches: MeaningMatch[] = [];
+  if (!index || !query || !collections.length) return matches;
+  const pages = Effect.gen(function* () {
     const seen = new Set(besides);
-    for (let page = 0; page < 3; page++) {
+    for (let page = 1; page <= maxPages; page++) {
       const { chunks } = yield* request("search published text", () =>
         index.instance.search({
           query,
@@ -57,12 +93,15 @@ export const matchMeaning = Effect.fn("search.hybrid")(
         matches.push({ passage, closeness: score });
         seen.add(passage.entry);
       }
-      if (chunks.length < pageSize || seen.size === before || matches.length >= limit) break;
+      if (chunks.length < pageSize || seen.size === before || page === maxPages) break;
+      if (matches.length >= asked.limit && (yield* enough(asked, language, matches))) break;
     }
-    return matches;
-  },
-  Effect.timeout("2 seconds"),
-  Effect.catchTag(["TimeoutError", "SearchFailed"], () =>
-    Effect.as(log.warning("AI Search unavailable. Returning local matches."), noMatches),
-  ),
-);
+  });
+  yield* pages.pipe(
+    Effect.timeout("2 seconds"),
+    Effect.catchTag(["TimeoutError", "SearchFailed"], () =>
+      log.warning("AI Search interrupted. Returning available matches."),
+    ),
+  );
+  return matches;
+});

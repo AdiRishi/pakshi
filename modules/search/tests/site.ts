@@ -24,6 +24,7 @@ import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as TestClock from "effect/testing/TestClock";
 
 import type { search } from "../src/contract/index.ts";
 import { SearchIndex, searchModule, type SearchBinding } from "../src/runtime.ts";
@@ -75,6 +76,7 @@ export async function openSite(
     scheduled?: boolean;
     twice?: boolean;
     outage?: boolean;
+    useTestClock?: boolean;
     clock?: { now: number };
   } = {},
 ) {
@@ -86,6 +88,7 @@ export async function openSite(
       Collections.layer.pipe(
         Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret }))),
         Layer.provideMerge(SearchIndex.layer(instance)),
+        Layer.merge(optionsForJobs.useTestClock ? TestClock.layer() : Layer.empty),
         Layer.provideMerge(
           Layer.mergeAll(
             filesLayer({ bucket: env.FILES, secret }),
@@ -191,6 +194,7 @@ export async function openSite(
     },
     work,
     tick: site.tick,
+    elapse: (ms: number) => site.run(TestClock.adjust(ms)),
     async nightly() {
       for (const { job, payload } of searchModule.schedules?.(first) ?? [])
         await site.runJob(job, payload);
