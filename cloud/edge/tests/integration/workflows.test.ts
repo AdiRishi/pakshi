@@ -26,8 +26,12 @@ async function runReminder(sleep: () => Promise<void>, send: () => Promise<"offl
 
 it("holds a reminder while the site is offline and delivers it once when it returns", async () => {
   const reminders: string[] = [];
+  let waits = 0;
   await runReminder(
-    () => directory.put("online:walks", "1"),
+    async () => {
+      waits += 1;
+      if (waits === 3) await directory.put("online:walks", "1");
+    },
     async () => {
       expect(await directory.get("online:walks")).toBe("1");
       reminders.push("Asha");
