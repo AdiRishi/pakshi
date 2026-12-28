@@ -217,7 +217,7 @@ export async function openSite({ registers = false, definition: site = definitio
     correct: (sourceId: string, number: string) =>
       during(
         ask(invoices, "correct", {
-          once: "correction",
+          once: `correction:${number}`,
           source: "shop",
           sourceId,
           number,

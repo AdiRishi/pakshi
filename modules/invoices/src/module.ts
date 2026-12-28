@@ -27,11 +27,10 @@ import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
 import { correct } from "./issuing/correct.ts";
 import { issue } from "./issuing/issue.ts";
 import { putOff } from "./issuing/owed.ts";
-import { isReplaced } from "./issuing/replaced.ts";
 import { catchUpJob, keepJob, tidyJob } from "./jobs.ts";
 import { filesInSql } from "./keeping/files.ts";
 import { beginRegistration, recordRegistration } from "./keeping/fiscal.ts";
-import { keep } from "./keeping/keep.ts";
+import { keep, readySql } from "./keeping/keep.ts";
 import { sameNumberJob } from "./keeping/read-back.ts";
 import { asksForNumbers } from "./keeping/restores.ts";
 import { tidy } from "./keeping/tidy.ts";
@@ -83,7 +82,16 @@ const findRefused: FindAttention<never> = Effect.gen(function* () {
     Request: Schema.Void,
     Result: Refused,
     execute: () => sql`SELECT count(*) AS count, max(fiscal ->> 'at') AS at
-      FROM invoices_documents d WHERE fiscal ->> 'status' = 'rejected' AND NOT ${isReplaced(sql)}`,
+      FROM invoices_documents d WHERE fiscal ->> 'status' = 'rejected' AND NOT EXISTS (
+        WITH RECURSIVE replacements(number) AS (
+          SELECT d.number WHERE d.kind = 'invoice'
+          UNION
+          SELECT i.number FROM invoices_documents i JOIN replacements r
+            ON i.content ->> '$.document.corrects[0].number' = r.number
+          WHERE i.kind = 'invoice' AND i.source = d.source AND i.source_id = d.source_id
+        )
+        SELECT 1 FROM invoices_documents WHERE number IN replacements AND ${sql.literal(readySql)}
+      )`,
   });
   const { count, at } = yield* Effect.orDie(read());
   if (count === 0) return [];

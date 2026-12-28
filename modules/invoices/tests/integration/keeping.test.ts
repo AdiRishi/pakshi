@@ -310,6 +310,23 @@ it("holds a rejected submission and keeps the rejection after restore", async ()
   await expect(site.register(invoice.id)).rejects.toMatchObject({ code: "condition" });
 });
 
+it("issues no correction numbers until the tax office answers", async () => {
+  const site = await openSite({ registers: true });
+  await site.saveIssuer();
+  const invoice = await site.issue(orderOf("waiting"));
+  assert.isNotNull(invoice);
+  const correct = () => site.correct("waiting", invoice.number);
+  await expect(correct()).rejects.toMatchObject({ code: "condition" });
+  await site.begin(invoice.id);
+  await expect(correct()).rejects.toMatchObject({ code: "condition" });
+  expect((await site.ask("invoices.list", all, site.asStaff)).items).toHaveLength(1);
+  await site.register(invoice.id);
+  expect(await correct()).toMatchObject({
+    credit_note: { number: "RJ/26-27/C00001" },
+    invoice: { number: "RJ/26-27/I00002" },
+  });
+});
+
 it("lists what is on hold, and tells staff of a refusal until another invoice takes its place", async () => {
   const site = await openSite({ registers: true });
   await site.saveIssuer();
@@ -336,8 +353,16 @@ it("lists what is on hold, and tells staff of a refusal until another invoice ta
     },
   ]);
 
-  await site.correct("refused", refused.number);
+  const correction = await site.correct("refused", refused.number);
+  expect(await site.attention()).toMatchObject([{ title: "A tax office refused 1 document" }]);
+  await site.begin(correction.invoice.id);
+  await site.register(correction.invoice.id);
+  await site.settle();
   expect(await site.attention()).toEqual([]);
+  await site.begin(correction.credit_note.id);
+  await site.reject(correction.credit_note.id);
+  await site.settle();
+  expect(await site.attention()).toMatchObject([{ title: "A tax office refused 1 document" }]);
   expect(
     await site.ask("invoices.about", { source: "shop", sourceId: "refused" }, site.asStaff),
   ).toMatchObject([
@@ -345,6 +370,24 @@ it("lists what is on hold, and tells staff of a refusal until another invoice ta
     { number: "RJ/26-27/C00001", corrects: ["RJ/26-27/I00002"] },
     { number: "RJ/26-27/I00003", corrects: ["RJ/26-27/I00002", "RJ/26-27/C00001"] },
   ]);
+});
+
+it("keeps refusals visible through successive corrections until a replacement is archived", async () => {
+  const site = await openSite({ registers: true });
+  await site.saveIssuer();
+  const original = await site.issue(orderOf("twice"));
+  assert.isNotNull(original);
+  await site.begin(original.id);
+  await site.reject(original.id);
+  const first = await site.correct("twice", original.number);
+  await site.begin(first.invoice.id);
+  await site.reject(first.invoice.id);
+  const second = await site.correct("twice", first.invoice.number);
+  await site.begin(second.invoice.id);
+  await site.register(second.invoice.id);
+  expect(await site.attention()).toMatchObject([{ title: "A tax office refused 2 documents" }]);
+  await site.settle();
+  expect(await site.attention()).toEqual([]);
 });
 
 it("never publishes an unarchived number across an interrupted restore", async () => {
