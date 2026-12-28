@@ -10,7 +10,7 @@ import { dropCopies, withoutKeys } from "./drop-copies.ts";
 import { dropNested } from "./drop-nested.ts";
 import { indexesOf } from "./indexes.ts";
 import { collectionOf, tablesOf } from "./layout.ts";
-import { type NestedPath, readPath, storageKeys, topLevel } from "./paths.ts";
+import { isNestedKey, type NestedPath, readPath, storageKeys, topLevel } from "./paths.ts";
 import { identifier } from "./text.ts";
 
 /** A release is prepared a few minutes before it is stored, and must find its columns then. */
@@ -113,7 +113,7 @@ const dropFrom = Effect.fnUntraced(function* (
   const nested: NestedPath[] = [];
   const roots: Place[] = [];
   for (const field of fields) {
-    if (field.key.startsWith("[")) nested.push(readPath(field.key));
+    if (isNestedKey(field.key)) nested.push(readPath(field.key));
     else roots.push(field);
   }
   const keysIn = (wanted: Place["place"]) =>

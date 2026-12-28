@@ -21,7 +21,7 @@ import {
   type StoredField,
   newToken,
 } from "./layout.ts";
-import { storageKeys } from "./paths.ts";
+import { isNestedKey, storageKeys } from "./paths.ts";
 import { refuseBrokenPromises } from "./saved-entries.ts";
 import { identifier } from "./text.ts";
 
@@ -95,6 +95,22 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
       yield* sql.unsafe(text);
     yield* addIndex(table);
   }
+});
+
+/** The outgoing release may be the last definition that names a child inside a registered parent. */
+export const rememberOutgoingPaths = Effect.fnUntraced(function* (before: SiteDefinition) {
+  const collections = openCollections(before, () => "nowhere");
+  const paths = tablesOf(collections.values())
+    .flatMap(storageKeys)
+    .filter(([, key]) => isNestedKey(key));
+  if (!paths.length) return [];
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  return [
+    sql<object>`INSERT INTO pakshi_columns (table_name, key, place, wanted_at)
+    SELECT value ->> 0, value ->> 1, 'more', ${now} FROM json_each(${JSON.stringify(paths)}) WHERE true
+    ON CONFLICT(table_name, key) DO NOTHING`,
+  ];
 });
 
 /** The types can't see everything that a filter in the definition may get wrong. */

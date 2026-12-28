@@ -8,6 +8,7 @@ const Child = Schema.Struct({ type: Schema.NullOr(Schema.String), key: Schema.St
 const NestedPath = Schema.TupleWithRest(Schema.Tuple([Schema.String]), [Child]);
 export type NestedPath = typeof NestedPath.Type;
 export const readPath = Schema.decodeUnknownSync(Schema.fromJsonString(NestedPath));
+export const isNestedKey = (key: string) => key.startsWith("[");
 export const topLevel = "key NOT LIKE '[%'";
 
 export function childrenOf(field: FieldDefinition): readonly [string | null, Fields][] {

@@ -58,7 +58,7 @@ import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
 import { foldEmails } from "./schema/emails.ts";
 import { leavesBehind } from "./schema/left-behind.ts";
-import { prepare } from "./schema/prepare.ts";
+import { prepare, rememberOutgoingPaths } from "./schema/prepare.ts";
 import { checkReleaseData } from "./schema/saved-entries.ts";
 import { dataMigrations } from "./schema/tables.ts";
 import { sitemapRoutes } from "./sitemap/routes.ts";
@@ -179,7 +179,7 @@ export const dataModule: Module<Services> = {
     yield* checkReleaseData(site, before);
     yield* foldEmails;
     yield* approveWhatWasThere(site, before);
-    return [];
+    return before ? yield* rememberOutgoingPaths(before) : [];
   }),
   leavesBehind,
   remarks: menuRemarks,
