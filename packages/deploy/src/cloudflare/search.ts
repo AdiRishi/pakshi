@@ -7,9 +7,13 @@ import { at, call, orNull } from "./client.ts";
 import { CloudflareError } from "./errors.ts";
 
 const permission = "AI Search: Edit";
-const Instance = Schema.Struct({
+const Metadata = Schema.Struct({ worker_domain: Schema.optionalKey(Schema.NullOr(Schema.String)) });
+const ListedInstance = Schema.Struct({
   id: Schema.String,
-  metadata: Schema.NullishOr(Schema.Struct({ worker_domain: Schema.NullishOr(Schema.String) })),
+  metadata: Schema.optionalKey(Schema.NullOr(Metadata)),
+});
+const Instance = Schema.Struct({
+  ...ListedInstance.fields,
   public_endpoint_params: Schema.NullishOr(
     Schema.Struct({ enabled: Schema.optionalKey(Schema.Boolean) }),
   ),
@@ -18,7 +22,7 @@ const pageSize = 50;
 
 export const listSearchInstances = Effect.gen(function* () {
   const { id } = yield* Account;
-  const instances: (typeof Instance.Type)[] = [];
+  const instances: (typeof ListedInstance.Type)[] = [];
   for (let page = 1; ; page++) {
     const found = yield* call({
       doing: "list the AI Search instances",
@@ -26,7 +30,7 @@ export const listSearchInstances = Effect.gen(function* () {
       method: "GET",
       path: at`/accounts/${id}/ai-search/namespaces/default/instances`,
       query: { page: String(page), per_page: String(pageSize) },
-      answer: Schema.Array(Instance),
+      answer: Schema.Array(ListedInstance),
     });
     instances.push(...found);
     if (found.length < pageSize) return instances;

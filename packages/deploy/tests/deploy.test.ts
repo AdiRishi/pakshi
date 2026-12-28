@@ -1,4 +1,5 @@
-import { bindingOf, fakeAccount } from "@repo/testing/cloudflare";
+import type { Json } from "@repo/definition/wire";
+import { bindingOf, fakeAccount, type FakeAccount } from "@repo/testing/cloudflare";
 import { expect, it } from "vitest";
 
 import { describeLeftBehind } from "../src/index.ts";
@@ -512,6 +513,39 @@ it("finishes deleting a site when its AI Search instance is already gone", async
   expect(shop.account.workers.size).toBe(0);
 });
 
+function withSearchList(account: FakeAccount, body: Json) {
+  return openShop({
+    ...account,
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      return request.method === "GET" &&
+        new URL(request.url).pathname.endsWith("/ai-search/namespaces/default/instances")
+        ? Response.json(body)
+        : account.fetch(request);
+    },
+  });
+}
+
+it("leaves unmarked instances alone when listing search indexes for deletion", async () => {
+  const account = fakeAccount();
+  await openShop(account).deploy(withSearch("one"));
+  for (const id of ["other", "archive"]) account.indexes.set(id, { mark: "", filters: new Set() });
+  const shop = withSearchList(account, {
+    success: true,
+    result: [
+      { id: "other" },
+      { id: "archive", metadata: { created_from_aisearch_wizard: true } },
+      {
+        id: "shop-search-1",
+        metadata: { worker_domain: "pakshi:shop" },
+        public_endpoint_params: { enabled: false },
+      },
+    ],
+  });
+  await shop.destroy();
+  expect([...account.indexes.keys()]).toEqual(["other", "archive"]);
+});
+
 it.each([
   { problem: "missing success", body: { result: [] } },
   { problem: "malformed errors", body: { success: true, errors: {}, result: [] } },
@@ -521,15 +555,7 @@ it.each([
 ])("leaves a site intact when the AI Search list reports $problem", async ({ body }) => {
   const account = fakeAccount();
   await openShop(account).deploy(withSearch("one"));
-  const shop = openShop({
-    ...account,
-    async fetch(input, init) {
-      const request = new Request(input, init);
-      return new URL(request.url).pathname.endsWith("/ai-search/namespaces/default/instances")
-        ? Response.json(body)
-        : account.fetch(request);
-    },
-  });
+  const shop = withSearchList(account, body);
   await expect(shop.destroy()).rejects.toMatchObject({ _tag: "CloudflareError", status: 200 });
   expect(await shop.page()).toEqual(online("one", 1));
   expect([...account.indexes.keys()]).toEqual(["shop-search-1"]);

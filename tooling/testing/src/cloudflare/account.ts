@@ -458,7 +458,11 @@ export function fakeAccount() {
     const instance = (id: string, mark: string) => ({
       id,
       metadata: { worker_domain: mark },
-      public_endpoint_params: { enabled: indexes.get(id)?.public ?? false },
+      public_endpoint_params: {
+        enabled: indexes.get(id)?.public ?? false,
+        default_domain_enabled: true,
+        custom_domains: null,
+      },
     });
     if (name === undefined) {
       if (method === "GET") {
