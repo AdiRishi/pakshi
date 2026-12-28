@@ -6,6 +6,8 @@ export const fr = translation<typeof en>()({
   "media.gone": "Ce fichier n'est plus là.",
   "media.noFormer": "Cet ancien fichier n'est plus là.",
   "media.noUpload": "Le nouveau fichier n'est pas arrivé. Choisissez-le à nouveau.",
+  "media.saysOther":
+    "Le nouveau fichier est déjà à sa place, avec une autre description que celle-ci. Fermez ceci pour modifier la description.",
   "media.used": "Le site utilise ce fichier, il ne peut donc pas être supprimé.",
   "upload.brokenPart": "Cette partie n'est pas arrivée en entier. Renvoyez-la.",
   "upload.gone":

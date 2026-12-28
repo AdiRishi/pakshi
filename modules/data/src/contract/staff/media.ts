@@ -82,7 +82,8 @@ export const media = contract("media", {
     }),
     /**
      * It has to fit all of those places, and the refusal names the first that it doesn't fit. When the
-     * answer got lost, the same call can be sent again.
+     * answer got lost, the same call can be sent again. It changes nothing then, and gives `condition`
+     * if the description is another one by now.
      */
     replace: operation({
       says: "Puts a file that somebody has just uploaded in the place of this one, wherever the website uses it.",

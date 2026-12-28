@@ -3,6 +3,7 @@ import type { InputOf } from "@repo/module/contract";
 import { Database, isOneOf, Jobs, rowsOf, staffRefusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
@@ -21,8 +22,9 @@ const columns = Object.keys(contents).join(", ");
 const readStored = rowsOf(Stored);
 const readAny = rowsOf(Schema.Struct({ id: Schema.String }));
 
-const writeAlt = (alt: Contents["alt"]) =>
-  JSON.stringify(Object.fromEntries(Object.entries(alt).filter(([, words]) => words.trim())));
+const saidIn = (alt: Contents["alt"]) =>
+  Object.fromEntries(Object.entries(alt).filter(([, words]) => words.trim()));
+const writeAlt = (alt: Contents["alt"]) => JSON.stringify(saidIn(alt));
 
 export const change = Effect.fn("files.change")(function* ({
   id,
@@ -59,11 +61,11 @@ const exchange = Effect.fnUntraced(function* (
 
 export const replace = Effect.fn("files.replace")(function* ({ id, by, alt }: Input<"replace">) {
   const { sql } = yield* Database;
-  const { object } = yield* findRow(id);
-  // Somebody sends it again when the answer got lost, maybe with other words.
-  if (object === by) {
-    yield* sql`UPDATE files SET alt = ${writeAlt(alt)} WHERE id = ${id}`;
-    return;
+  const now = yield* findRow(id);
+  // Sent again after a lost answer. A colleague can have changed the description since.
+  if (now.object === by) {
+    if (Equal.equals(saidIn(now.alt), saidIn(alt))) return;
+    return yield* staffRefusal("condition", forStaff.said("media.saysOther"));
   }
   const [upload] = yield* readStored(sql`SELECT id, ${sql.literal(columns)} FROM files
     WHERE id = ${by} AND NOT in_library AND ${isUnused(sql)}`);

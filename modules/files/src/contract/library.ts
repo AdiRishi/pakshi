@@ -93,7 +93,7 @@ export const library = {
     who,
   }),
   replace: operation({
-    says: "Puts another file behind an ID, for everything that names it. The same one again changes only what it shows.",
+    says: "Puts another file behind an ID, for everything that names it. The same one again changes nothing, and is refused if the description is another one by now.",
     input: {
       id: Schema.String,
       /** An upload that nothing uses yet. */

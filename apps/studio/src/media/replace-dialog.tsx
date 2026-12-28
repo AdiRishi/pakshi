@@ -2,10 +2,11 @@ import { FormDialog, MediaField, TextField, toast, useForm, type Medium } from "
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
+import { api } from "../api.ts";
 import { isRecording } from "../fields/player.tsx";
 import { useWords } from "../i18n/words.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
-import { refreshMedia, replaceMedium, uploadInPlaceOf } from "./data.ts";
+import { refreshMedia, uploadInPlaceOf } from "./data.ts";
 import type { Opened } from "./medium-page.tsx";
 import { Uses } from "./uses.tsx";
 import { words } from "./words.ts";
@@ -46,13 +47,14 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
         languages.map((one) => [one, String(alts[`alt ${one}`] ?? "")]),
       );
       try {
-        await replaceMedium({
+        await api.call("media.replace", {
           id: medium.id,
           by: next.id,
           alt: next.kind === "image" ? alt : {},
         });
       } catch (error) {
-        refreshMedia(client).catch(reportError);
+        // Shows what is there now before somebody sends it again, which can be the work of a colleague.
+        await refreshMedia(client);
         throw error;
       }
       toast.success(text.isReplaced);
