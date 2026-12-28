@@ -2,6 +2,7 @@ import { StaffRefusal } from "@repo/staff-client";
 import {
   DataTable,
   FormDialog,
+  Mark,
   Page,
   PickField,
   RadioField,
@@ -181,7 +182,9 @@ export function OldAddressesPage() {
 
 function Target({ leadsTo }: Pick<Item, "leadsTo">) {
   const text = useWords(words);
-  if (!leadsTo) return text.isGone;
+  const { languages } = useSite();
+  const languageName = useSiteLanguageName();
+  if (!leadsTo) return <Mark tone="bad">{text.isGone}</Mark>;
   if ("address" in leadsTo) {
     const { address } = leadsTo;
     // One of the site opens on the site, and not here.
@@ -191,12 +194,26 @@ function Target({ leadsTo }: Pick<Item, "leadsTo">) {
       <TextLink link={<Anchor href={address} target="_blank" />}>{address}</TextLink>
     );
   }
-  const { collection, id, title, path } = leadsTo;
-  const name = title || text.untitled;
+  const { collection, id, title, path, language } = leadsTo;
   return (
-    <TextLink link={<Link to="/content/$collection/$id" params={{ collection, id }} />}>
-      {path === null ? text.offline(name) : name}
-    </TextLink>
+    <div className="max-w-md whitespace-normal">
+      <TextLink
+        link={
+          <Link to="/content/$collection/$id" params={{ collection, id }} search={{ language }} />
+        }
+      >
+        {title || text.untitled}
+      </TextLink>
+      {path === null ? (
+        <div>
+          <Mark tone="bad">{text.offline}</Mark>
+        </div>
+      ) : (
+        <p className="text-muted-foreground wrap-anywhere">
+          {languages.length > 1 ? text.opensIn(languageName(language), path) : path}
+        </p>
+      )}
+    </div>
   );
 }
 
