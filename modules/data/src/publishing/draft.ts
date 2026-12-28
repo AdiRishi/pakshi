@@ -36,6 +36,7 @@ const Entry = Schema.Struct({
   live: Schema.fromJsonString(Live),
   /** Another one after every change, so that two people can't overwrite each other. */
   revision: Schema.String,
+  last_version: Schema.Int,
   publish_at: Schema.NullOr(Schema.Int),
   publish_languages: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
   /** What goes online then. */
@@ -84,7 +85,7 @@ export const readEntries = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const entries =
-    yield* readRows(sql`SELECT id, draft, live, revision, publish_at, publish_languages, planned, planned_by,
+    yield* readRows(sql`SELECT id, draft, live, revision, last_version, publish_at, publish_languages, planned, planned_by,
         updated_at, updated_by, updated_by_id, dated_at
       FROM pakshi_entries WHERE collection = ${collection} AND deleted_at IS NULL
         AND ${isOneOf(sql, "id", ids)}`);
@@ -104,18 +105,31 @@ export const findEntry = Effect.fnUntraced(function* ({ collection, id }: EntryN
   return entry ?? (yield* noEntry(collection));
 });
 
+export interface SavedEntry extends EntryName {
+  readonly revision: string;
+}
+
+const changedSince = (collection: string) =>
+  new Refusal({
+    code: "condition",
+    message: "Somebody else has changed this entry in the meantime.",
+    fix: "Open it again to see their changes.",
+    says: forStaff.said("draft.changed"),
+    collection,
+  });
+
+export const findRevision = Effect.fnUntraced(function* (input: SavedEntry) {
+  const entry = yield* findEntry(input);
+  if (entry.revision !== input.revision) return yield* changedSince(input.collection);
+  return entry;
+});
+
 /** Refuses if somebody else has changed the entry in the meantime. */
 export const unchanged = Effect.map(
   Database,
   ({ sql }) =>
     ({ collection, id }: EntryName, revision: string): Part => ({
-      refusal: new Refusal({
-        code: "condition",
-        message: "Somebody else has changed this entry in the meantime.",
-        fix: "Open it again to see their changes.",
-        says: forStaff.said("draft.changed"),
-        collection,
-      }),
+      refusal: changedSince(collection),
       broken: sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_entries
         WHERE collection = ${collection} AND id = ${id} AND revision = ${revision}
           AND deleted_at IS NULL)`,

@@ -26,7 +26,7 @@ export const dataMigrations: Migrations = [
        site's code doesn't begin with it again. At "stopped_at" it should have been published, and "publish_problem" stopped that. */
     `CREATE TABLE pakshi_entries (
       collection TEXT NOT NULL, id TEXT NOT NULL,
-      draft TEXT NOT NULL, revision TEXT NOT NULL,
+      draft TEXT NOT NULL, revision TEXT NOT NULL, last_version INTEGER NOT NULL DEFAULT 0,
       summary TEXT NOT NULL, live TEXT NOT NULL DEFAULT '{}',
       changed TEXT NOT NULL DEFAULT '[]', rewritten TEXT NOT NULL DEFAULT '[]',
       lacking TEXT NOT NULL DEFAULT '[]',

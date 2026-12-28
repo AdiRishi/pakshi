@@ -23,6 +23,7 @@ export const en = {
   "did.content.ask_review": "Asked for a review of {thing}",
   "did.content.bring_back": "Brought {thing} back",
   "did.content.delete": "Deleted {thing}",
+  "did.content.discard": "Discarded draft changes to {thing}",
   "did.content.free_address": "Gave up an old address of {thing}",
   "did.content.publish": "Published {thing}",
   "did.content.put_into": "Changed where {thing} belongs",

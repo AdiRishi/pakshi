@@ -10,8 +10,19 @@ import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { clockOf, titleOfValues } from "../titles/title.ts";
-import { Draft, type EntryName, findContent, findEntry, storeDrafts, writeDraft } from "./draft.ts";
+import {
+  Draft,
+  type EntryName,
+  findContent,
+  findEntry,
+  findRevision,
+  type Entry,
+  type SavedEntry,
+  storeDrafts,
+  writeDraft,
+} from "./draft.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
+import { readOnline } from "./online.ts";
 import { valuesIn } from "./values-in.ts";
 
 const DraftText = Schema.fromJsonString(Draft);
@@ -78,13 +89,16 @@ const addVersion = Effect.fnUntraced(function* (
   const title = yield* Effect.orDie(titleOfValues(collections, name, values, languages[0], clock));
   const version = crypto.randomUUID();
   return [
+    // Expiring a draft must never let an old history link select a different version.
+    sql`UPDATE pakshi_entries SET last_version = last_version + 1
+      WHERE collection = ${name} AND id = ${id}`,
     sql`INSERT INTO pakshi_versions
       (id, collection, entry, number, title, draft, languages, made_at, made_by, made_by_id,
         published_at, replaced_at, was_planned)
-      SELECT ${version}, ${name}, ${id}, coalesce(max(number), 0) + 1, ${title}, ${writeDraft(draft)},
+      SELECT ${version}, ${name}, ${id}, last_version, ${title}, ${writeDraft(draft)},
         ${JSON.stringify(publishedIn)}, ${made.at}, ${made.name}, ${made.id}, ${publishedAt},
         ${replacedAt}, ${Number(wasPlanned)}
-      FROM pakshi_versions WHERE collection = ${name} AND entry = ${id}`,
+      FROM pakshi_entries WHERE collection = ${name} AND id = ${id}`,
     ...files.use(
       ownerOf.version({ collection: name, id }, version),
       filesOfDraft(draft),
@@ -179,18 +193,36 @@ export const findVersion = Effect.fnUntraced(function* ({
   );
 });
 
-/**
- * Makes the draft what it was in a version. Visitors see it once staff publish it. If the draft had
- * something that no version has, it is kept as one, so that the way back is the same.
- */
+const readNumbers = rowsOf(Schema.Struct({ number: Schema.Int }));
+
 export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
-  input: EntryName & { readonly number: number; readonly revision: string },
+  input: SavedEntry & { readonly number: number },
 ) {
+  const entry = yield* findRevision(input);
+  return yield* replaceDraft(input, entry, yield* findVersion(input));
+});
+
+export const discard = Effect.fn("data.discard")(function* (input: SavedEntry) {
+  const entry = yield* findRevision(input);
+  const { languages } = (yield* Call).release.definition;
+  const live = languages.filter((language) => language in entry.live);
+  if (!live.length)
+    return yield* staffRefusal("condition", forStaff.said("publish.notOnline"), {
+      collection: input.collection,
+    });
+  const online = yield* readOnline(input, live);
+  return yield* replaceDraft(input, entry, {
+    shared: online.shared,
+    languages: { ...entry.draft.languages, ...online.languages },
+    seo: { ...entry.draft.seo, ...online.seo },
+  });
+});
+
+/** Returns the exact version to use for undo, even when an earlier snapshot already matched. */
+const replaceDraft = Effect.fnUntraced(function* (input: EntryName, entry: Entry, version: Draft) {
   const { sql } = yield* Database;
   const collection = yield* findContent(input.collection);
-  const entry = yield* findEntry(input);
   const { draft } = entry;
-  const version = yield* findVersion(input);
   // It has every price as it was then.
   const { languages } = (yield* Call).release.definition;
   for (const language of languages)
@@ -199,29 +231,30 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
       valuesIn(collection, draft, language, languages),
       valuesIn(collection, version, language, languages),
     );
-  const same = yield* sql`SELECT 1 FROM pakshi_versions
-    WHERE collection = ${input.collection} AND entry = ${input.id} AND draft = ${writeDraft(draft)}`;
-  const keep = same.length
+  const [same] = yield* readNumbers(sql`SELECT number FROM pakshi_versions
+    WHERE collection = ${input.collection} AND entry = ${input.id} AND draft = ${writeDraft(draft)} ORDER BY number DESC LIMIT 1`);
+  const keep = same
     ? []
     : yield* keepReplaced(collection, input.id, draft, {
         at: entry.updated_at,
         name: entry.updated_by,
         id: entry.updated_by_id,
       });
-  const { id, revision } = input;
+  const { id } = input;
   // Somebody can have deleted a picture of it from the library since.
   const named = filesOfDraft(version);
   const there = yield* (yield* Files).describe(named, { private: false });
   const gone = new Set(named.filter((file) => !there.has(file)));
-  return yield* storeDrafts(
+  yield* storeDrafts(
     collection,
     [
       {
         id,
         draft: gone.size ? withoutFilesOf(version, gone) : version,
-        before: { ...entry, revision },
+        before: entry,
       },
     ],
     keep,
   );
+  return same?.number ?? entry.last_version + 1;
 });

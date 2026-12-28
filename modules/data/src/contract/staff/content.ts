@@ -394,6 +394,24 @@ export const content = contract("content", {
       who: { staff: reading },
       reads: true,
     }),
+    online: operation({
+      says: "The shared fields and latest published text of each language currently online.",
+      input: { ...entry, revision },
+      output: Schema.Struct(DraftContent),
+      who: { staff: reading },
+      reads: true,
+    }),
+    discard: operation({
+      says: "Reverts shared fields and live translations to what visitors see. Other translations stay in the draft.",
+      input: { ...entry, revision },
+      output: Schema.Struct({
+        state: EntryState,
+        /** The version to restore to undo this discard. */
+        undo: Schema.Int,
+      }),
+      who: { staff: editing },
+      thing: "entry",
+    }),
     open_version: operation({
       says: "What a version said, to compare it with the draft or with another one.",
       input: { ...entry, number: Schema.Int },

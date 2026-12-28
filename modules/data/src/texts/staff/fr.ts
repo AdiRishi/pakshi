@@ -30,6 +30,7 @@ export const fr = translation<typeof en>()({
   "did.content.ask_review": "A demandé une relecture de {thing}",
   "did.content.bring_back": "A rétabli {thing}",
   "did.content.delete": "A supprimé {thing}",
+  "did.content.discard": "A annulé les modifications du brouillon de {thing}",
   "did.content.free_address": "A libéré une ancienne adresse de {thing}",
   "did.content.publish": "A publié {thing}",
   "did.content.put_into": "A changé la place de {thing}",

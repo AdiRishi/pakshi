@@ -107,7 +107,7 @@ export const mostNew = Effect.fnUntraced(function* (
   // For the draft, the version and what visitors see. The library hears of it twice.
   const files = filesOfDraft(draft).length || addressesOfDraft(draft).length ? 3 * 3 + 2 : 3;
   const forEachLanguage = events.length ? 2 : 1;
-  const forEach = 3 + files + 2 * addresses + forEachLanguage * languages.length;
+  const forEach = 4 + files + 2 * addresses + forEachLanguage * languages.length;
   return Math.floor((mostStatements - reserved) / forEach);
 });
 

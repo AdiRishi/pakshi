@@ -19,7 +19,7 @@ import { setPublishedAt } from "../../publishing/set-published-at.ts";
 import { stateAfter } from "../../publishing/state.ts";
 import { takeOfflineAt } from "../../publishing/take-offline-at.ts";
 import { unpublish } from "../../publishing/unpublish.ts";
-import { listVersions, restoreVersion } from "../../publishing/versions.ts";
+import { discard, listVersions, restoreVersion } from "../../publishing/versions.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import { findForContent, mayDo } from "../find.ts";
 import { namingWhatNeeds } from "../still-needed.ts";
@@ -65,6 +65,12 @@ export const setPublishedAtOfEntry = changing(setPublishedAt);
 export const askForReviewOfEntry = changing(askForReview);
 export const withdrawReviewOfEntry = changing(withdrawReview);
 export const sendEntryBack = changing(sendBack);
+export const discardEntry = Effect.fnUntraced(function* (input: StaffInput<"content.discard">) {
+  yield* findForContent(input.collection);
+  const undo = yield* discard(input);
+  return { state: yield* stateAfter(input), undo };
+});
+
 export const restoreEntry = changing(restoreVersion);
 export const undeleteEntry = changing(bringBackEntry);
 export const scheduleEntry = changing((input: StaffInput<"content.schedule">) =>
