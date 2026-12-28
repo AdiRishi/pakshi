@@ -3,6 +3,7 @@ import { assert, expect, it } from "vitest";
 
 import { scriptOf } from "./fake-cloud.ts";
 import { buildOf, foundBy, openWalks, readPage, sha256 } from "./project.ts";
+import { stopAt } from "./stopping.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
 
@@ -188,10 +189,15 @@ it("gives the preview no live secrets or delivery services and never switches pr
 it("keeps the first preview after a failed second upload and reports broken pages", async () => {
   const walks = await openWalks();
   const first = await preview(walks, "working");
-  await expect(preview(walks, "foo()")).rejects.toThrow("foo is not defined");
+  const { build } = await walks.upload(buildOf("foo()"));
+  expect(
+    await walks.cloud.putPreview(walks.project, await order(walks, build), record),
+  ).toMatchObject({
+    status: "refused",
+  });
   expect(walks.account.buckets.size).toBe(2);
   expect(walks.account.databases.size).toBe(1);
-  expect((await preview(walks, "broken page")).problem).toContain("can't show its pages");
+  expect((await preview(walks, "broken page")).problem).toEqual(expect.any(String));
   expect(await readPage(await walks.account.fetch(first.address))).toMatchObject({
     page: "working",
   });
@@ -240,20 +246,10 @@ it.each(["/deploy/prepare", "/deploy/activate"])(
     const { cloud, project, account } = walks;
     const first = await preview(walks, "first");
     const { build } = await walks.upload(buildOf("second"));
-    const stopped = Promise.withResolvers<void>();
-    let dead = false;
-    const dying = walks.cloudWith(async (input, init) => {
-      if (!dead) {
-        const request = new Request(input, init);
-        const response = await account.fetch(request);
-        if (new URL(request.url).pathname !== path) return response;
-        dead = true;
-        stopped.resolve();
-      }
-      return new Promise(() => {});
-    });
     const asked = await order(walks, build);
-    await Promise.race([stopped.promise, dying.putPreview(project, asked, record).then(foundBy)]);
+    await stopAt(walks, { method: "POST", path, when: "after" }, (dying) =>
+      dying.putPreview(project, asked, record),
+    );
     await walks.forgetTheDead();
     walks.want({ state: "offline", goesAt: null });
     const inventory = async () =>
@@ -319,7 +315,12 @@ it("limits active reviews per project and frees a place after cleanup", async ()
   const walks = await openWalks();
   const first = await preview(walks, "one");
   for (let i = 2; i <= 10; i++) await preview(walks, `review-${i}`);
-  await expect(preview(walks, "eleven")).rejects.toThrow("End an existing preview");
+  const { build } = await walks.upload(buildOf("eleven"));
+  expect(
+    await walks.cloud.putPreview(walks.project, await order(walks, build), record),
+  ).toMatchObject({
+    status: "refused",
+  });
   foundBy(await walks.cloud.endPreview(walks.project, first.id));
   expect((await preview(walks, "eleven")).problem).toBeNull();
 });

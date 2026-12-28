@@ -1,11 +1,13 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { backUp, backupCalls, databaseCalls, fillSite, openBackup } from "@repo/deploy";
 import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -13,10 +15,11 @@ import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import { expect, it, onTestFinished } from "vitest";
 
+import { quickClock } from "./clock.ts";
 import { scriptOf } from "./fake-cloud.ts";
 import { openOwnSite } from "./own-site.ts";
 import { buildOf, foundBy, openWalks, siteOf } from "./project.ts";
-import { dieEverywhere } from "./stopping.ts";
+import { interruptions, stopAt } from "./stopping.ts";
 
 type Walks = Awaited<ReturnType<typeof openWalks>>;
 
@@ -24,6 +27,12 @@ async function openFolder() {
   const parent = await mkdtemp(join(tmpdir(), "pakshi-backup-"));
   onTestFinished(() => rm(parent, { recursive: true }));
   return join(parent, "copy");
+}
+
+function readBackup(folder: string) {
+  const database = new DatabaseSync(join(folder, "database.sqlite"), { readOnly: true });
+  onTestFinished(() => database.close());
+  return database;
 }
 
 /** What the `pakshi` command does on the computer of whoever makes or restores a backup. */
@@ -39,6 +48,7 @@ const onComputer = <A, E>(
     work.pipe(
       Effect.provide([NodeServices.layer, FetchHttpClient.layer]),
       Effect.provideService(FetchHttpClient.Fetch, fetch),
+      Effect.provideService(Clock.Clock, quickClock()),
     ),
   );
 
@@ -146,20 +156,31 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
     state: "online",
   });
   expect(await walks.page()).toMatchObject({ page: "hosted", trusted: true });
+  const firstCopy = await openFolder();
+  await copy(walks, firstCopy);
+  expect(contentOf(readBackup(firstCopy))).toBe(contentOf(readBackup(there)));
   const hosted = databaseOf(account, scriptOf.runtime("walks"));
-  expect(contentOf(hosted)).toBe(contentOf(sql));
-  expect(account.files.get("try-walks-id/files/a")).toEqual(new Uint8Array(Buffer.from("photo")));
-
   doBusiness(hosted, 1);
-  // As the Runtime does it. The fake one doesn't write into this table.
-  hosted
-    .prepare("INSERT OR IGNORE INTO pakshi_releases VALUES (?, ?, 0, 0, NULL)")
-    .run(walks.activated() ?? 0, JSON.stringify(build.definition));
   const back = await openFolder();
   expect((await copy(walks, back)).files).toBe(2);
+  const backup = readBackup(back);
+  expect(backup.prepare("SELECT email, credit FROM people WHERE id = 'p00011'").get()).toEqual({
+    email: "moved to 1",
+    credit: 15.5,
+  });
+  expect(
+    backup.prepare("SELECT person, night FROM bookings WHERE night > 1 ORDER BY night").all(),
+  ).toEqual([
+    { person: "z1", night: 2 },
+    { person: "a1", night: 3 },
+  ]);
+  expect(await readFile(join(back, "files", "files%2Fa"), "utf8")).toBe("photo");
   const second = openOwnSite("second", shop.account);
   await second.restore(back, build);
-  expect(contentOf(databaseOf(shop.account, "second-runtime"))).toBe(contentOf(hosted));
+  const returned = await openFolder();
+  await second.backUp(returned);
+  expect(contentOf(readBackup(returned))).toBe(contentOf(backup));
+  expect(await readFile(join(returned, "files", "files%2Fb"), "utf8")).toBe("other");
   expect(await second.page()).toMatchObject({ page: "shop", trusted: true });
 });
 
@@ -208,7 +229,33 @@ it("keeps an uploaded photo private if it was erased before the restore resumed"
   expect(account.files.get("try-fresh-id/files/b")).toEqual(new Uint8Array(Buffer.from("other")));
 });
 
-it.each([false, true])("goes on with a restore that stopped anywhere (%s)", async (applied) => {
+it.each(
+  interruptions([
+    { method: "PUT", path: "/runtimes/scripts/try-walks--pakshi" },
+    {
+      method: "POST",
+      path: "/deploy/database",
+      action: "creating the tables",
+      body: /CREATE TABLE/u,
+    },
+    {
+      method: "POST",
+      path: "/deploy/database",
+      action: "copying bookings",
+      body: /INSERT OR IGNORE/u,
+    },
+    { method: "PUT", path: "/deploy/file", key: "files/a" },
+    {
+      method: "POST",
+      path: "/deploy/database",
+      action: "finishing the import",
+      body: /CREATE TRIGGER/u,
+    },
+    { method: "POST", path: "/deploy/prepare" },
+    { method: "PUT", path: "/sites/scripts/try-walks" },
+    { method: "POST", path: "/deploy/activate" },
+  ]),
+)("restores bookings and photos after stopping $when $action", async (write) => {
   const shop = openOwnSite("shop");
   const build = siteOf("shop");
   await shop.deploy(build);
@@ -216,27 +263,23 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
   fillShop(sql, shop.account.files, 5, build.definition);
   const folder = await openFolder();
   await shop.backUp(folder);
-  const times = await dieEverywhere(async (at) => {
-    const walks = await openWalks();
-    const online = await walks.wantBuild(buildOf("hosted"));
-    const died = await walks.dieAt(at, applied, (cloud, fetch) =>
-      restore(walks, folder, { cloud, fetch }),
-    );
-    await walks.forgetTheDead();
-    walks.want(online);
-    const { cloud, account } = walks;
-    // The Cloud site refuses a restore into a project that is live, whose deployment then ends by itself.
-    const isLive = (walks.activated() ?? null) !== null;
-    expect(
-      await (isLive ? walks.converge() : restore(walks, folder, { cloud, fetch: account.fetch })),
-      `stopped at ${at}`,
-    ).toMatchObject({ status: "done" });
-    expect(contentOf(databaseOf(account, scriptOf.runtime("walks")))).toBe(contentOf(sql));
-    expect(await walks.page()).toMatchObject({ page: "hosted", trusted: true });
-    expect(account.files.size).toBe(2);
-    return died;
-  });
-  expect(times).toBeGreaterThan(30);
+  const walks = await openWalks();
+  const online = await walks.wantBuild(buildOf("hosted"));
+  await stopAt(walks, write, (cloud, fetch) => restore(walks, folder, { cloud, fetch }));
+  await walks.forgetTheDead();
+  walks.want(online);
+  const { cloud, account } = walks;
+  // The Cloud site refuses a restore into a project that is live, whose deployment then ends by itself.
+  const isLive = (walks.activated() ?? null) !== null;
+  expect(
+    await (isLive ? walks.converge() : restore(walks, folder, { cloud, fetch: account.fetch })),
+  ).toMatchObject({ status: "done" });
+  const recovered = await openFolder();
+  await copy(walks, recovered);
+  expect(contentOf(readBackup(recovered))).toBe(contentOf(readBackup(folder)));
+  expect(await readFile(join(recovered, "files", "files%2Fa"), "utf8")).toBe("photo");
+  expect(await readFile(join(recovered, "files", "files%2Fb"), "utf8")).toBe("other");
+  expect(await walks.page()).toMatchObject({ page: "hosted", trusted: true });
 });
 
 it("never puts a backup into a project that has other data", async () => {
@@ -249,57 +292,90 @@ it("never puts a backup into a project that has other data", async () => {
 
   const walks = await openWalks();
   await walks.deploy(buildOf("hosted"));
-  databaseOf(walks.account, scriptOf.runtime("walks")).exec("CREATE TABLE people (id TEXT)");
+  const original = databaseOf(walks.account, scriptOf.runtime("walks"));
+  fillShop(original, walks.account.files, 3, siteOf("hosted").definition, "try-walks-id");
+  doBusiness(original, 1);
+  const before = contentOf(original);
   const { cloud, account } = walks;
   expect(await restore(walks, folder, { cloud, fetch: account.fetch })).toMatchObject({
     status: "refused",
-    reason: expect.stringContaining("never overwrites"),
   });
+  const kept = await openFolder();
+  await copy(walks, kept);
+  expect(contentOf(readBackup(kept))).toBe(before);
   expect(await walks.page()).toMatchObject({ page: "hosted", release: 1 });
 });
 
-it("takes the records back once, also after a try that stopped anywhere", async () => {
+it.each(
+  interruptions([
+    {
+      method: "PUT",
+      path: "/builds",
+      key: "projects/walks-id/rewinds/r1.json",
+      action: "saving the return bookmark",
+      body: /"isOver":false/u,
+    },
+    { method: "POST", path: "/deploy/database/go" },
+    { method: "POST", path: "/deploy/runtime" },
+    { method: "POST", path: "/deploy/prepare" },
+    {
+      method: "POST",
+      path: "/deploy/database",
+      action: "restoring the releases",
+      body: /DELETE FROM/u,
+    },
+    {
+      method: "PUT",
+      path: "/builds",
+      key: "projects/walks-id/rewinds/r1.json",
+      action: "recording completion",
+      body: /"isOver":true/u,
+    },
+  ]),
+)("preserves later bookings on replay after a rewind stopped $when $action", async (write) => {
   const definition = siteOf("shop").definition;
   const at = new Date("2026-12-25T09:00Z");
-  const times = await dieEverywhere(async (request) => {
-    const walks = await openWalks();
-    await walks.deploy(buildOf("hosted"));
-    const { cloud, account, project } = walks;
-    const [database] = account.databases.values();
-    if (!database) throw new Error("The project has no database.");
-    const { sql } = database;
-    fillShop(sql, account.files, 5, definition);
-    const before = contentOf(sql);
-    noteState(database, at.getTime());
-    doBusiness(sql, 1);
-    const release = sql.prepare("INSERT INTO pakshi_releases VALUES (?, ?, 1, ?, NULL)");
-    release.run(2, JSON.stringify(definition), 1);
-    // A preview that doesn't fit the earlier records.
-    const payments = { currencies: { GBP: "strype" } };
-    release.run(3, JSON.stringify({ ...definition, payments }), null);
+  const walks = await openWalks();
+  await walks.deploy(buildOf("hosted"));
+  const { cloud, account, project } = walks;
+  const [database] = account.databases.values();
+  if (!database) throw new Error("The project has no database.");
+  const { sql } = database;
+  fillShop(sql, account.files, 5, definition, "try-walks-id");
+  const before = contentOf(sql);
+  noteState(database, at.getTime());
+  doBusiness(sql, 1);
+  foundBy(await walks.deploy(buildOf("new storefront")));
+  // The simulated Runtime only persists release metadata during an import.
+  const release = sql.prepare("INSERT INTO pakshi_releases VALUES (?, ?, 1, ?, NULL)");
+  release.run(2, JSON.stringify(definition), 1);
+  // A preview that doesn't fit the earlier records.
+  const payments = { currencies: { GBP: "strype" } };
+  release.run(3, JSON.stringify({ ...definition, payments }), null);
 
-    const { bookmark } = foundBy(await cloud.findMoment(project, at));
-    const rewind = (on: Walks["cloud"]) =>
-      on.rewind(project, {
-        id: "r1",
-        at,
-        bookmark,
-        note: async () => {},
-        report: async () => {},
-      });
-    const died = await walks.dieAt(request, true, rewind);
-    await walks.forgetTheDead();
-    expect(await rewind(cloud)).toEqual({ status: "done", problem: null });
-    expect(contentOf(sql), `stopped at ${request}`).toBe(before);
-    // As for a record of the Cloud site from before the rewind.
-    doBusiness(sql, 2);
-    const later = contentOf(sql);
-    expect(await rewind(cloud)).toEqual({ status: "done", problem: null });
-    expect(contentOf(sql)).toBe(later);
-    expect(sql.prepare("SELECT number FROM pakshi_releases").all()).toHaveLength(3);
-    return died;
-  });
-  expect(times).toBeGreaterThan(10);
+  const { bookmark } = foundBy(await cloud.findMoment(project, at));
+  const rewind = (on: Walks["cloud"]) =>
+    on.rewind(project, {
+      id: "r1",
+      at,
+      bookmark,
+      note: async () => {},
+      report: async () => {},
+    });
+  await stopAt(walks, write, rewind);
+  await walks.forgetTheDead();
+  expect(await rewind(cloud)).toEqual({ status: "done", problem: null });
+  const rewound = await openFolder();
+  await copy(walks, rewound);
+  expect(contentOf(readBackup(rewound))).toBe(before);
+  // As for a record of the Cloud site from before the rewind.
+  doBusiness(sql, 2);
+  const later = contentOf(sql);
+  expect(await rewind(cloud)).toEqual({ status: "done", problem: null });
+  const replayed = await openFolder();
+  await copy(walks, replayed);
+  expect(contentOf(readBackup(replayed))).toBe(later);
+  expect(await walks.page()).toMatchObject({ page: "new storefront", release: 2 });
 });
 
 it("goes on until today's records are back after a rewind that failed", async () => {
@@ -308,19 +384,29 @@ it("goes on until today's records are back after a rewind that failed", async ()
   const { account, project } = walks;
   const sql = databaseOf(account, scriptOf.runtime("walks"));
   const [database] = account.databases.values();
-  fillShop(sql, account.files, 5, siteOf("shop").definition);
+  fillShop(sql, account.files, 5, siteOf("shop").definition, "try-walks-id");
   const at = new Date("2026-12-25T09:00Z");
   if (database) noteState(database, at.getTime());
   doBusiness(sql, 1);
   const today = contentOf(sql);
 
-  let travels = 0;
+  let wayBack = "";
+  let unavailable = true;
   const cloud = walks.cloudWith(async (input, init) => {
-    const { url } = new Request(input, init);
-    if (url.endsWith("/deploy/prepare")) return new Response("It is broken.", { status: 500 });
-    if (url.endsWith("/deploy/database/go") && (travels += 1) === 2)
+    const request = new Request(input, init);
+    if (request.url.endsWith("/deploy/prepare"))
       return new Response("It is broken.", { status: 500 });
-    return account.fetch(input, init);
+    if (unavailable && request.url.endsWith("/deploy/database/go")) {
+      const target: unknown = await request.clone().json();
+      if (
+        typeof target === "object" &&
+        target &&
+        "bookmark" in target &&
+        target.bookmark === wayBack
+      )
+        return new Response("It is broken.", { status: 500 });
+    }
+    return account.fetch(request);
   });
   const { bookmark } = foundBy(await cloud.findMoment(project, at));
   const rewind = () =>
@@ -328,11 +414,17 @@ it("goes on until today's records are back after a rewind that failed", async ()
       id: "r1",
       at,
       bookmark,
-      note: async () => {},
+      note: async (bookmark) => {
+        wayBack = bookmark;
+      },
       report: async () => {},
     });
   expect(await rewind()).toMatchObject({ status: "later" });
-  expect(contentOf(sql)).not.toBe(today);
-  expect(await rewind()).toMatchObject({ problem: expect.stringContaining("problem of its own") });
-  expect(contentOf(sql)).toBe(today);
+  const partial = await openFolder();
+  await expect(copy(walks, partial)).rejects.toMatchObject({ _tag: "NotWhole" });
+  unavailable = false;
+  expect(await rewind()).toMatchObject({ status: "done", problem: expect.any(String) });
+  const recovered = await openFolder();
+  await copy(walks, recovered);
+  expect(contentOf(readBackup(recovered))).toBe(today);
 });

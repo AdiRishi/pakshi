@@ -1,46 +1,47 @@
-import { expect } from "vitest";
+import { dyingConnection } from "@repo/testing/cloudflare";
 
-import { buildOf, openWalks } from "./project.ts";
+import type { Engine, openWalks } from "./project.ts";
 
-/** A search adds steps to a deployment. */
-export const search = { articles: ["title"] };
-
-/** Runs something for a process that dies at the first request, at the second, and so on. Gives how often it died. */
-export async function dieEverywhere(dieAt: (at: number) => Promise<boolean>) {
-  let at = 1;
-  while (await dieAt(at)) at += 1;
-  return at - 1;
+interface Write {
+  readonly method: "POST" | "PUT" | "DELETE";
+  readonly path: string;
+  readonly key?: string;
+  readonly body?: RegExp;
+  readonly action?: string;
 }
 
-/** Stops the deployment of a new build at each request, and lets the next run finish it. */
-export const stopDeploymentEverywhere = (when: {
-  readonly first: boolean;
-  /** Whether the last request still did something. */
-  readonly applied: boolean;
-}) =>
-  dieEverywhere(async (at) => {
-    const walks = await openWalks();
-    if (!when.first) await walks.deploy(buildOf("old"));
-    await walks.wantBuild(buildOf("new", { search }), "second");
-    const died = await walks.dieAt(at, when.applied);
-    // Before a first deployment there is nothing to show.
-    const nothing = when.first ? "new" : "nothing";
-    expect((await walks.page())?.page ?? nothing).toMatch(/^(?:old|new)$/u);
-    await walks.forgetTheDead();
+export const interruptions = (writes: readonly Write[]) =>
+  writes.flatMap((write) => [
+    { ...write, action: write.action ?? write.path, when: "before" as const },
+    { ...write, action: write.action ?? write.path, when: "after" as const },
+  ]);
 
-    expect(await walks.converge(), `stopped at request ${at}`).toMatchObject({ status: "done" });
-    expect(await walks.page()).toMatchObject({ page: "new", trusted: true });
-    expect((await walks.page())?.release).toBe(walks.activated());
-    expect([walks.account.databases.size, walks.account.buckets.size]).toEqual([1, 2]);
-    expect([...walks.account.indexes]).toEqual([
-      [
-        "try-walks-id-search-1",
-        {
-          mark: "pakshi-cloud:try-walks-id",
-          filters: new Set(["collection", "entry", "language"]),
-        },
-      ],
-    ]);
-    expect(walks.boundTo("AI_SEARCH")?.instance_name).toBe("try-walks-id-search-1");
-    return died;
-  });
+/** Stop the process before a provider write or after acceptance but before the reply. */
+export async function stopAt(
+  walks: Awaited<ReturnType<typeof openWalks>>,
+  { when, method, path, key, body }: Write & { when: "before" | "after" },
+  work: (cloud: Engine, fetch: typeof globalThis.fetch) => Promise<object> = (cloud) =>
+    cloud.converge(walks.project, walks.record),
+) {
+  const { account } = walks;
+  const stopped = dyingConnection(account.fetch, 1, when === "after");
+  let dead = false;
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (
+      request.method === method &&
+      url.pathname.endsWith(path) &&
+      (key === undefined || url.searchParams.get("key") === key) &&
+      (!body || body.test(await request.clone().text()))
+    )
+      dead = true;
+    return dead ? stopped.fetch(request) : account.fetch(request);
+  };
+  await Promise.race([
+    stopped.died,
+    work(walks.cloudWith(fetch), fetch).then(() => {
+      throw new Error(`Finished without reaching ${method} ${path}`);
+    }),
+  ]);
+}
