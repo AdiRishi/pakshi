@@ -15,7 +15,7 @@ import {
 import { type Json } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 
-import type { api, Answer, Question } from "../api.ts";
+import type { Answer, Question } from "../api.ts";
 import { applyChange, type Change } from "../fields/change.ts";
 import type { Values } from "../fields/values.ts";
 import { joinItems } from "../saving/join-items.ts";
@@ -82,12 +82,11 @@ export function flatten(fields: Fields, { languages }: Pick<Opened, "languages">
   );
 }
 
-type Client = Pick<typeof api, "call">;
+type Submission = Omit<Question<"content.save_draft">, "collection" | "id">;
 
 interface Options {
-  readonly client: Client;
-  readonly collection: string;
-  readonly id: string;
+  readonly open: () => Promise<Opened>;
+  readonly save: (input: Submission) => Promise<EntryState>;
   readonly fields: Fields;
   /** What the fields start with, for an entry that nobody has saved yet. */
   readonly start: Values;
@@ -164,6 +163,7 @@ export class Draft {
   }
 
   get isUnsaved() {
+    if (this.#isUnsure) return true;
     const { edits, saved, state } = this.#now;
     // The values that an entry starts with are nothing that somebody wrote.
     const written = state === null ? withoutStart(edits, this.#options.start) : edits;
@@ -231,7 +231,7 @@ export class Draft {
       if (!this.#saving) {
         if (this.#now.clash) return false;
         // A page that nobody has saved yet can be published as it is.
-        const isKnown = !this.#isUnsure && (this.#now.state !== null || !isForced);
+        const isKnown = this.#now.state !== null || !isForced;
         if (!this.isUnsaved && isKnown) return true;
         this.#saving = this.#send().finally(() => {
           this.#saving = undefined;
@@ -243,18 +243,17 @@ export class Draft {
 
   async #send(): Promise<boolean> {
     const edits = unsaved(this.#now.edits, this.#now.saved);
-    const { collection, id, client } = this.#options;
+    const { open, save } = this.#options;
     this.#set({ isSaving: true, error: null });
     if (this.#isUnsure) return this.#meet();
     try {
       for (const input of this.#plan(edits)) {
         const revision = this.#now.state?.revision ?? null;
         this.#inDoubt.push(input.edits);
-        const question = { collection, id, revision, ...input.question };
-        this.#accept(input.edits, await client.call("content.save_draft", question));
+        this.#accept(input.edits, await save({ revision, ...input.question }));
       }
       if (this.#hasKeptMine) {
-        this.#take(await client.call("content.open", { collection, id }), true);
+        this.#take(await open(), true);
         this.#hasKeptMine = false;
       }
       this.#set({ isSaving: false });
@@ -264,7 +263,7 @@ export class Draft {
       // The Runtime has a new entry already if the answer to its first save got lost.
       if (code === "condition" || (code === "duplicate" && this.#now.state === null))
         return this.#meet();
-      this.#isUnsure = !(error instanceof StaffRefusal) && this.#now.state !== null;
+      this.#isUnsure = !(error instanceof StaffRefusal);
       this.#set({
         isSaving: false,
         error: error instanceof Error ? error : new Error(String(error)),
@@ -321,14 +320,20 @@ export class Draft {
 
   /** The Runtime has another version. Reads it, and saves again if both can be kept. */
   async #meet(): Promise<boolean> {
-    const { client, collection, id } = this.#options;
     try {
-      this.#take(await client.call("content.open", { collection, id }));
-      this.#isUnsure = false;
-      this.#inDoubt = [];
+      this.#take(await this.#options.open());
     } catch (error) {
-      this.#set({ error: error instanceof Error ? error : new Error(String(error)) });
+      const absent = error instanceof StaffRefusal && error.code === "not_found";
+      if (!absent || this.#now.state !== null) {
+        this.#set({
+          isSaving: false,
+          error: error instanceof Error ? error : new Error(String(error)),
+        });
+        return false;
+      }
     }
+    this.#isUnsure = false;
+    this.#inDoubt = [];
     this.#set({ isSaving: false });
     if (this.#now.clash || this.#now.error) return false;
     return this.isUnsaved ? this.#send() : true;

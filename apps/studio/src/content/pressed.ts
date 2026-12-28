@@ -1,4 +1,5 @@
-import type { Fields } from "@repo/definition";
+import { blockLabelOf, labelOf, type Fields } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import * as z from "zod/mini";
 
 import {
@@ -10,67 +11,134 @@ import {
   type Values,
 } from "../fields/values.ts";
 
-/** What the page of the website says about a press in it: the texts there from the inside out. */
-export const Pressed = z.object({
-  pakshi: z.literal("pressed"),
-  texts: z.array(z.string()),
-  image: z.nullable(z.string()),
-});
-type Pressed = z.infer<typeof Pressed>;
+export const Pressed = z.union([
+  z.object({ pakshi: z.literal("pressed"), field: z.array(z.string()) }),
+  z.object({
+    pakshi: z.literal("pressed"),
+    texts: z.array(z.string()),
+    image: z.nullable(z.string()),
+  }),
+]);
 
-interface Leaf {
+interface Target {
   readonly path: string;
+  readonly keys: readonly string[];
+  readonly label: string;
   readonly text?: string;
+  readonly private?: boolean;
+  readonly direct?: string;
   readonly image?: string;
 }
 
-/** The page can break lines elsewhere, and show a text in capitals. */
 const plain = (text: string) => text.replaceAll(/\s+/gu, " ").trim().toLowerCase();
 
-function leavesOf(fields: Fields, values: Values, prefix = ""): readonly Leaf[] {
-  return Object.entries(fields).flatMap(([name, field]): readonly Leaf[] => {
-    const path = prefix + name;
+/** Tiptap counts both images and site blocks when it names a nested field. */
+function partsIn(value: Json): Values[] {
+  const node = readObject(value);
+  if (!node) return [];
+  if (node.type === "block" || node.type === "image") return [readObject(node.attrs) ?? {}];
+  const children: readonly Json[] = Array.isArray(node.content) ? node.content : [];
+  return children.flatMap(partsIn);
+}
+
+/** Studio displays positions, while a page identifies each item by its permanent ID. */
+export function targetsIn(fields: Fields, values: Values, parent?: Target): Target[] {
+  return Object.entries(fields).flatMap(([name, field]): Target[] => {
+    if (
+      field.kind === "privateLink" ||
+      field.kind === "json" ||
+      ("staff" in field && field.staff && field.staff !== "edit")
+    )
+      return [];
+    const target = {
+      private: Boolean(parent?.private || ("private" in field && field.private)),
+      path: parent ? `${parent.path}.${name}` : name,
+      keys: [...(parent?.keys ?? []), name],
+      label: [parent?.label, labelOf(name, field)].filter(Boolean).join(" / "),
+    };
     const value = values[name];
+    const inside = (id: string, index: number, label: string) => ({
+      private: target.private,
+      path: `${target.path}.${index + 1}`,
+      keys: [...target.keys, id],
+      label: `${target.label} ${index + 1}${label ? " / " + label : ""}`,
+    });
     switch (field.kind) {
-      case "text":
+      case "text": {
+        const direct = readText(value) ?? "";
+        return [{ ...target, text: plain(direct), ...(!target.private && { direct }) }];
+      }
       case "select":
-        return [{ path, text: plain(readText(value) ?? "") }];
-      case "richText":
-        return [{ path, text: plain(readRichText(value)?.plain ?? "") }];
+        return [{ ...target, text: plain(readText(value) ?? "") }];
+      case "richText": {
+        const rich = readRichText(value);
+        const blocks = rich && field.blocks ? partsIn(rich.document) : [];
+        return [
+          { ...target, text: plain(rich?.plain ?? "") },
+          ...blocks.flatMap((attrs, index) => {
+            const type = readText(attrs.block);
+            const id = readText(attrs.id);
+            if (!type || !id) return [];
+            return targetsIn(
+              field.blocks?.[type] ?? {},
+              readObject(attrs.values) ?? {},
+              inside(id, index, blockLabelOf(field, type)),
+            );
+          }),
+        ];
+      }
       case "image":
-        return [{ path, image: readImage(value)?.id ?? "" }];
+        return [{ ...target, image: readImage(value)?.id ?? "" }];
       case "group":
-        return leavesOf(field.fields, readObject(value) ?? {}, `${path}.`);
+        return targetsIn(field.fields, readObject(value) ?? {}, target);
       case "list":
-      case "blocks":
-        return readItems(value).flatMap((item, index) => {
-          const inside =
-            field.kind === "list" ? field.fields : field.types[readText(item.type) ?? ""];
-          return leavesOf(inside ?? {}, item, `${path}.${index + 1}.`);
+      case "blocks": {
+        const items = readItems(value);
+        if (!items.length) return [target];
+        return items.flatMap((item, index) => {
+          const type = readText(item.type) ?? "";
+          const fields = field.kind === "list" ? field.fields : field.types[type];
+          const label = field.kind === "list" ? "" : blockLabelOf(field, type);
+          return targetsIn(fields ?? {}, item, inside(item.id, index, label));
         });
+      }
       default:
-        return [];
+        return [target];
     }
   });
 }
 
-/** Shorter ones are in half of all texts. */
-const least = 3;
+const unique = (matches: readonly Target[]) =>
+  matches.length === 1 ? matches[0]?.path : undefined;
 
-/** The path of the field that somebody pressed on the page, or nothing if it isn't from here. */
-export function placeOf({ texts, image }: Pressed, fields: Fields, values: Values) {
-  const leaves = leavesOf(fields, values);
-  if (image !== null) return leaves.find((leaf) => leaf.image && image.includes(leaf.image))?.path;
-  const written = leaves
-    .flatMap(({ path, text = "" }) => (text.length < least ? [] : [{ path, text }]))
-    .toSorted((one, other) => one.text.length - other.text.length);
-  const pressed = texts.map(plain).filter((text) => text.length >= least);
-  for (const text of pressed) {
-    const found =
-      written.find((leaf) => leaf.text === text) ??
-      written.find((leaf) => leaf.text.includes(text));
-    if (found) return found.path;
+export function placeOf(
+  pressed: z.infer<typeof Pressed>,
+  fields: Fields,
+  values: Values,
+  entry: { id: string; language: string },
+) {
+  const targets = targetsIn(fields, values);
+  if ("field" in pressed) {
+    const [id, language, ...keys] = pressed.field;
+    if (id !== entry.id || language !== entry.language) return undefined;
+    return unique(
+      targets.filter(
+        (target) =>
+          keys.length === target.keys.length &&
+          keys.every((key, index) => key === target.keys[index]),
+      ),
+    );
   }
-  // The site can add words of its own, such as "By Meera".
-  return written.findLast((leaf) => pressed[0]?.includes(leaf.text))?.path;
+  const { texts, image } = pressed;
+  if (image !== null)
+    return unique(targets.filter((leaf) => leaf.image && image.includes(leaf.image)));
+  const written = targets.filter(({ text }) => text && text.length >= 3);
+  const lines = texts.map(plain).filter((text) => text.length >= 3);
+  for (const line of lines) {
+    const exact = written.filter(({ text }) => text === line);
+    if (exact.length) return unique(exact);
+    const matches = written.filter(({ text }) => text?.includes(line));
+    if (matches.length) return unique(matches);
+  }
+  return unique(written.filter(({ text }) => text && lines[0]?.includes(text)));
 }

@@ -488,3 +488,19 @@ it("refuses a form reply that could expose private or staff answers or reach the
   for (const part of ["email address", "notes", "decision", "places", "missing"])
     expect(problems).toContainEqual(expect.stringContaining(part));
 });
+
+it("refuses two competing schemas for the same banner version", () => {
+  const site = siteOf({
+    pages: {
+      made: "content",
+      fields: {
+        sections: {
+          kind: "blocks",
+          types: { banner: { title: text }, winter: { caption: text }, summer: { heading: text } },
+          versions: { winter: { of: "banner", number: 2 }, summer: { of: "banner", number: 2 } },
+        },
+      },
+    },
+  });
+  expect(checkDefinition(site)).toContainEqual(expect.stringContaining("pages.sections"));
+});

@@ -23,7 +23,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
   let loses = false;
   let lastStep: EntryState["lastStep"] = null;
   let { shared, en, fr } = first;
-  const sent: Entry[] = [];
+  let disconnected = false;
   const state = (): EntryState => ({
     revision: String(number),
     draftRevision: String(number),
@@ -63,29 +63,29 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
       else fr = { title };
     }
   };
-  const answers = {
-    "content.open": read,
-    "content.save_draft": (input: { language: string; values: Entry; revision: string | null }) => {
-      const refuse = (code: "condition" | "duplicate") =>
-        new StaffRefusal({ _tag: "Refusal", code, message: "It is there already." });
-      if (input.revision === null && number > 0) throw refuse("duplicate");
-      if (input.revision !== null && input.revision !== String(number)) throw refuse("condition");
-      sent.push({ language: input.language, ...input.values });
-      save(input.language, input.values, "Mira");
-      const isLost = loses;
-      loses = false;
-      if (isLost) throw new StaffCallFailed("Pakshi didn't answer.");
-      return state();
-    },
+  const submit = (input: { language: string; values: Entry; revision: string | null }) => {
+    const refuse = (code: "condition" | "duplicate") =>
+      new StaffRefusal({ _tag: "Refusal", code, message: "It is there already." });
+    if (input.revision === null && number > 0) throw refuse("duplicate");
+    if (input.revision !== null && input.revision !== String(number)) throw refuse("condition");
+    if (disconnected) {
+      disconnected = false;
+      throw new StaffCallFailed("Offline.");
+    }
+    save(input.language, input.values, "Mira");
+    const isLost = loses;
+    loses = false;
+    if (isLost) throw new StaffCallFailed("Pakshi didn't answer.");
+    return state();
   };
   const draft = new Draft(
     {
-      // SAFETY: A draft only makes these two calls.
-      client: {
-        call: async (name: keyof typeof answers, input: never) => answers[name](input),
-      } as never,
-      collection: "courses",
-      id: "one",
+      open: async () => {
+        if (!number)
+          throw new StaffRefusal({ _tag: "Refusal", code: "not_found", message: "Not saved." });
+        return read();
+      },
+      save: async (input) => submit(input),
       fields,
       start: {},
       firstLanguage: "en",
@@ -95,7 +95,9 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
   );
   return {
     draft,
-    sent,
+    disconnect: () => {
+      disconnected = true;
+    },
     read,
     colleagueSaves: (language: string, values: Entry) => save(language, values),
     colleagueTakesOffline: () => {
@@ -153,16 +155,17 @@ it("doesn't take a new address of the same picture for a change", async () => {
   expect(now().shared).toMatchObject({ photo: { $image: { id: "peas" } }, price: 25 });
 });
 
-it("saves both languages, and what they share only once", async () => {
-  const { draft, sent } = openEntry(start);
+it("keeps both translations and their shared price after a save", async () => {
+  const { draft, now } = openEntry(start);
   draft.change("en/title", "Garden club");
   draft.change("fr/title", "Club de jardinage");
   draft.change("shared/price", 30);
   await draft.save();
-  expect(sent).toEqual([
-    { language: "en", title: "Garden club", price: 30 },
-    { language: "fr", title: "Club de jardinage" },
-  ]);
+  expect(now()).toMatchObject({
+    en: { title: "Garden club" },
+    fr: { title: "Club de jardinage" },
+    shared: { price: 30 },
+  });
 });
 
 it("says nothing when a colleague only plans the entry or sends it back", async () => {
@@ -262,4 +265,27 @@ it("says that a colleague took it offline, and not that they changed the text", 
   expect(draft.read()).toMatchObject({ news: null, step: { did: "unpublish", by: "Wren" } });
   draft.dismissStep();
   expect(draft.read().step).toBeNull();
+});
+
+it("retracts a new title even if the first save was accepted without an answer", async () => {
+  const { draft, loseNextAnswer, now } = openEntry({ shared: {}, en: {}, fr: {} }, { isNew: true });
+  loseNextAnswer();
+  draft.write("title", "en", "Withdrawn");
+  expect(await draft.save()).toBe(false);
+  draft.write("title", "en", null);
+  expect(draft.isUnsaved).toBe(true);
+  expect(await draft.save()).toBe(true);
+  expect(now().en).toEqual({ title: null });
+  expect(draft.isUnsaved).toBe(false);
+});
+
+it("leaves a cancelled draft absent if the first save never arrived", async () => {
+  const { draft, disconnect, read } = openEntry({ shared: {}, en: {}, fr: {} }, { isNew: true });
+  disconnect();
+  draft.write("title", "en", "Withdrawn");
+  expect(await draft.save()).toBe(false);
+  draft.write("title", "en", null);
+  expect(await draft.save()).toBe(true);
+  expect(read().state).toBeNull();
+  expect(draft.read().error).toBeNull();
 });

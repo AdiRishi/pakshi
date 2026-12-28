@@ -478,6 +478,7 @@ it("opens the field of what somebody presses on the page, and puts a change back
   const page = await openStudio({ width: 1440, height: 900 });
   await openPage(page, "Website", "News");
   await page.getByRole("link", { name: "Spring fair" }).first().click();
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
   // Playwright finds no place to click in a frame that is made smaller.
   await page.getByRole("button", { name: "As on a phone" }).click();
   await page.frameLocator("iframe").getByRole("heading", { name: "Spring fair" }).click();

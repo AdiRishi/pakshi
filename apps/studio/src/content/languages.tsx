@@ -29,7 +29,7 @@ export function Languages({ value, standingOf, problems, onChange, other }: Lang
   const [only] = others;
   const shown = other.language === value ? undefined : other.language;
   return (
-    <div className="border-border flex flex-wrap items-end justify-between gap-x-4 border-b">
+    <div className="flex flex-wrap items-center gap-x-4 @max-2xl:[&_button>span:not([class])]:sr-only">
       <fieldset aria-label={text.writeIn} className="flex flex-wrap gap-x-5">
         {languages.map((language) => {
           const standing = standingOf(language);
@@ -41,7 +41,7 @@ export function Languages({ value, standingOf, problems, onChange, other }: Lang
               type="button"
               aria-pressed={language === value}
               onClick={() => onChange(language)}
-              className="text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground -mb-px inline-flex items-center gap-2 border-b-2 border-transparent py-2 font-medium"
+              className="text-muted-foreground hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground inline-flex items-center gap-2 border-b-2 border-transparent py-1.5 font-medium pointer-coarse:py-2.5"
             >
               <span
                 aria-hidden

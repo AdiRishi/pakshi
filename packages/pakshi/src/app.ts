@@ -208,7 +208,8 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
     const moved = response.status === 404 ? await findMoved(request, visit) : null;
     if (moved) return movedTo(moved);
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;
-    const shown = visit.onlyLooks && isPlainPage(finished) ? asPreview(finished, draft) : finished;
+    const shown =
+      visit.onlyLooks && isPlainPage(finished) ? asPreview(finished, draft, studio) : finished;
     const answer = leaveCookies(visit, shown);
     visit.countPage?.(request, answer);
     return protectPage(answer, studio, visit.hasPrivateLink);

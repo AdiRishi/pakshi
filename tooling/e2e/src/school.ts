@@ -3,9 +3,8 @@ import { action, field, query } from "pakshi";
 
 import { site } from "./site";
 
-const language = "en-GB";
-
 export const openHomepage = query(async () => {
+  const language = site.language;
   const homepage = await site.data.homepage.get({ language });
   const { items } = await site.data.articles.list({
     language,
@@ -18,13 +17,17 @@ export const openHomepage = query(async () => {
 
 export const openArticle = query({
   input: { slug: field.text() },
-  run: async ({ input }) => (await site.data.articles.get(input, { language })) ?? notFound(),
+  run: async ({ input }) =>
+    (await site.data.articles.get(input, { language: site.language })) ?? notFound(),
 });
 
 export const openGuide = query({
   input: { slug: field.text() },
   run: async ({ input }) => {
-    const guide = await site.data.guides.get(input, { language, include: { parent: true } });
+    const guide = await site.data.guides.get(input, {
+      language: site.language,
+      include: { parent: true },
+    });
     return guide ?? notFound();
   },
 });

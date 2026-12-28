@@ -10,7 +10,7 @@ import { useUi } from "../app/context.ts";
 import { Saving, type SavingOptions } from "../form/saving.tsx";
 import { Readable } from "./readable.tsx";
 
-interface PageProps {
+export interface PageProps {
   title: string;
   /** Where this page belongs, such as the list of orders. The app finds the link by `data-back`. */
   back?: { readonly label: string; readonly link: ReactElement };
@@ -53,8 +53,8 @@ export function Page({
   state,
   facts,
   mainAction,
-  actions = [],
-  more = [],
+  actions,
+  more,
   beside,
   tabs,
   aside,
@@ -62,7 +62,6 @@ export function Page({
   saving,
   children,
 }: PageProps) {
-  const { texts } = useUi();
   const id = useId();
   const content = <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">{children}</div>;
   return (
@@ -75,50 +74,7 @@ export function Page({
     >
       <Saving {...saving}>
         <title>{title}</title>
-        <header className="mb-5 flex flex-wrap items-start gap-x-6 gap-y-3">
-          <div className="min-w-0 flex-1 basis-72">
-            {back && (
-              <PlainLink
-                data-back
-                link={back.link}
-                className="text-muted-foreground hover:text-foreground mb-1 inline-flex items-center gap-1 pointer-coarse:-mt-3 pointer-coarse:mb-0 pointer-coarse:min-h-11"
-              >
-                <ArrowLeft aria-hidden className="size-3.5 rtl:-scale-x-100" />
-                {back.label}
-              </PlainLink>
-            )}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h1 id={id} className="text-xl tracking-tight wrap-anywhere">
-                {title}
-              </h1>
-              {state}
-            </div>
-            {facts !== undefined && <div className="text-muted-foreground mt-1">{facts}</div>}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 print:hidden">
-            {beside?.previous && (
-              <Button
-                {...beside.previous}
-                isIconOnly
-                variant="quiet"
-                icon={<ChevronLeft aria-hidden className="rtl:-scale-x-100" />}
-              />
-            )}
-            {beside?.next && (
-              <Button
-                {...beside.next}
-                isIconOnly
-                variant="quiet"
-                icon={<ChevronRight aria-hidden className="rtl:-scale-x-100" />}
-              />
-            )}
-            <ActionMenu label={texts.moreActions} groups={more} />
-            {actions.map((action) => (
-              <Button key={action.label} {...action} />
-            ))}
-            {mainAction && <Button {...mainAction} variant="solid" />}
-          </div>
-        </header>
+        <PageHeader {...{ id, title, back, state, facts, mainAction, actions, more, beside }} />
         {tabs}
         {preview !== undefined ? (
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,36rem)_minmax(0,1fr)]">
@@ -135,6 +91,77 @@ export function Page({
         )}
       </Saving>
     </Readable>
+  );
+}
+
+type PageHeaderProps = Pick<
+  PageProps,
+  "title" | "back" | "state" | "facts" | "mainAction" | "actions" | "more" | "beside"
+> & {
+  /** Of the title, which names the page. */
+  id: string;
+  className?: string;
+};
+
+/** What a page is about, where it belongs, and what somebody can do with all of it. */
+export function PageHeader({
+  id,
+  title,
+  back,
+  state,
+  facts,
+  mainAction,
+  actions = [],
+  more = [],
+  beside,
+  className = "mb-5",
+}: PageHeaderProps) {
+  const { texts } = useUi();
+  return (
+    <header className={clsx("flex flex-wrap items-start gap-x-6 gap-y-3", className)}>
+      <div className="min-w-0 flex-1 basis-72">
+        {back && (
+          <PlainLink
+            data-back
+            link={back.link}
+            className="text-muted-foreground hover:text-foreground mb-1 inline-flex items-center gap-1 pointer-coarse:-mt-3 pointer-coarse:mb-0 pointer-coarse:min-h-11"
+          >
+            <ArrowLeft aria-hidden className="size-3.5 rtl:-scale-x-100" />
+            {back.label}
+          </PlainLink>
+        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h1 id={id} className="text-xl tracking-tight wrap-anywhere">
+            {title}
+          </h1>
+          {state}
+        </div>
+        {facts !== undefined && <div className="text-muted-foreground mt-1">{facts}</div>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 print:hidden">
+        {beside?.previous && (
+          <Button
+            {...beside.previous}
+            isIconOnly
+            variant="quiet"
+            icon={<ChevronLeft aria-hidden className="rtl:-scale-x-100" />}
+          />
+        )}
+        {beside?.next && (
+          <Button
+            {...beside.next}
+            isIconOnly
+            variant="quiet"
+            icon={<ChevronRight aria-hidden className="rtl:-scale-x-100" />}
+          />
+        )}
+        <ActionMenu label={texts.moreActions} groups={more} />
+        {actions.map((action) => (
+          <Button key={action.label} {...action} />
+        ))}
+        {mainAction && <Button {...mainAction} variant="solid" />}
+      </div>
+    </header>
   );
 }
 

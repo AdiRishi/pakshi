@@ -101,6 +101,8 @@ type Block = Fields | LabelledBlock;
 interface LabelledBlock {
   /** What staff read in Studio. Made from the name if you leave it out. */
   readonly label: string;
+  /** Keep the original type and add a new key with its own fields, e.g. `version: { of: "banner", number: 2 }`. Studio inserts the latest version and edits older ones in place. */
+  readonly version?: { readonly of: string; readonly number: number };
   readonly fields: Fields;
 }
 /** The fields of each block, however it was written. */
@@ -587,6 +589,9 @@ const isLabelled = (block: Block): block is LabelledBlock =>
 /** Keeps the labels of blocks apart from their fields, as the definition has them. */
 function divideBlocks(blocks: { readonly [name: string]: Block }) {
   const all = Object.entries(blocks);
+  const versions = all.flatMap(([name, block]) =>
+    isLabelled(block) && block.version ? [[name, block.version] as const] : [],
+  );
   const labels = all.flatMap(([name, block]) => (isLabelled(block) ? [[name, block.label]] : []));
   return {
     fields: Object.fromEntries(
@@ -596,6 +601,7 @@ function divideBlocks(blocks: { readonly [name: string]: Block }) {
         (isLabelled(block) ? block.fields : block) as FieldDefinitions,
       ]),
     ),
+    ...(versions.length > 0 && { versions: Object.fromEntries(versions) }),
     ...(labels.length > 0 && { labels: Object.fromEntries(labels) }),
   };
 }

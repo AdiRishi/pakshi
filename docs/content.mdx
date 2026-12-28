@@ -19,6 +19,17 @@ export const site = defineSite({
         slug: field.slug({ from: "title" }),
         story: field.richText(),
         featured: field.boolean({ default: false }),
+        sections: field.blocks({
+          optional: true,
+          types: {
+            banner: { caption: field.text() },
+            promotion: {
+              label: "Banner",
+              version: { of: "banner", number: 2 },
+              fields: { heading: field.text(), caption: field.text() },
+            },
+          },
+        }),
       },
     }),
   },
@@ -45,6 +56,43 @@ export const readArticle = query({
 ```
 
 `path` tells Pakshi where to preview and link to an entry. Add the [two routes](./pages.mdx) yourself. Without a path, entries can still supply parts of another page. Read one by `{ id }` or `{ slug }`. Use `list({ limit: 20, cursor })` for another page of results. A draft has no public page.
+
+## Connect the preview to a field
+
+Studio opens a page of blocks beside its preview. An article, which has a `field.richText` and no blocks, opens with the whole width for writing until the editor presses **Preview**. In a narrow window, **Preview** and **Write** switch between the page and its fields.
+
+In the article component, spread `previewField` onto each element that should open a field. Pass the item itself for each list or block. Studio uses its ID to find the right caption even when two buttons say "Book now" or the editor moves a section.
+
+```tsx title="src/article-banners.tsx"
+import type { RecordOf } from "pakshi";
+import { previewField } from "pakshi/react";
+import type { site } from "./site";
+
+type Article = RecordOf<typeof site.data.articles>;
+
+export function ArticleBanners({ article }: { article: Article }) {
+  return article.sections.map((section) => (
+    <section key={section.id}>
+      {section.type === "promotion" && (
+        <h2 {...previewField(article, "sections", section, "heading")}>{section.heading}</h2>
+      )}
+      <a href="/book" {...previewField(article, "sections", section, "caption")}>
+        {section.caption}
+      </a>
+    </section>
+  ));
+}
+```
+
+Read the entry in the page's language. Studio checks the entry ID and language before opening a field. A direct text label updates as you type. The site renders the whole preview again after a save. Visitors see only published changes.
+
+Without references, editors can use **Go to field**. Studio can also match a unique text or image in the preview.
+
+## Keep existing sections editable
+
+Give each new schema a distinct type key. Keep the original fields and renderer for `banner`. Studio offers `promotion` for new sections because it declares version 2 of `banner`. Existing banners keep their type when you edit, reorder, or restore them. The same rule applies to blocks inside `field.richText`.
+
+Duplicate a banner to edit its text independently. For shared holiday hours, store the hours in one content entry and link each page with `field.reference`. Publish the hours once to update every page that reads the entry.
 
 ## Prepare a draft from code
 

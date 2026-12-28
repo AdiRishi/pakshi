@@ -10,9 +10,9 @@ export const Route = createFileRoute("/news/$slug")({
 });
 
 function Article() {
-  const { title, photo, body, next } = Route.useLoaderData();
+  const { language, title, photo, body, next } = Route.useLoaderData();
   return (
-    <article>
+    <article lang={language}>
       <h1>{title}</h1>
       <Image image={photo} priority />
       <RichText

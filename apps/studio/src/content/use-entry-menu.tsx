@@ -78,8 +78,7 @@ export function useEntryMenu({
   }
 
   async function remove() {
-    // Waits for what is being saved, which would change the revision.
-    await draft.save();
+    if (!(await draft.save())) return;
     const { revision } = draft.read().state ?? {};
     if (revision === undefined) return;
     await api.call("content.delete", { collection: name, id, revision });

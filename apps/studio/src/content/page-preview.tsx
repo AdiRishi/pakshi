@@ -2,7 +2,6 @@ import { Button, useWidth } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Maximize2, Minimize2, Monitor, Smartphone } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import * as z from "zod/mini";
 
 import { api } from "../api.ts";
 import { useExplain } from "../errors.ts";
@@ -11,17 +10,15 @@ import { useMe } from "../shell/me.ts";
 import { useSite } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
 import { words } from "./editor-words.ts";
-import { Pressed } from "./pressed.ts";
+import { useLivePreview, type LivePreview } from "./use-live-preview.ts";
 
-interface PagePreviewProps {
+interface PagePreviewProps extends LivePreview {
   entry: { collection: string; id: string };
-  language: string;
   state: EntryState | null;
   path: string;
   /** Whether the page has the draft of now, without what isn't finished. */
   isShown: boolean;
   isUnfinished: boolean;
-  onPress: (pressed: z.infer<typeof Pressed>) => void;
 }
 
 /** A link shows the draft for an hour in the browser that opened it, so it's renewed before that. */
@@ -36,15 +33,16 @@ export function PagePreview({
   path,
   isShown,
   isUnfinished,
-  onPress,
+  ...liveDraft
 }: PagePreviewProps) {
   const text = useWords(words);
   const explain = useExplain();
-  const { address } = useSite();
+  const { address, languages } = useSite();
   const { isLooking } = useMe();
   const frame = useRef<HTMLIFrameElement>(null);
-  const [size, setSize] = useState<keyof typeof widths>("computer");
+  const [chosen, setSize] = useState<keyof typeof widths>();
   const { ref: room, width: available } = useWidth();
+  const size = chosen ?? (available < 640 ? "phone" : "computer");
   const whole = useRef<HTMLElement>(null);
   const [isLarge, setIsLarge] = useState(false);
   useEffect(() => {
@@ -70,33 +68,27 @@ export function PagePreview({
   });
   useEffect(() => showAgain(), [revision]);
 
-  const hear = useEffectEvent(({ source, data }: MessageEvent) => {
-    if (source !== frame.current?.contentWindow) return;
-    const pressed = z.safeParse(Pressed, data);
-    if (!pressed.success) return;
-    // The field that somebody wants to change stands beside the small one.
-    if (document.fullscreenElement) document.exitFullscreen().catch(reportError);
-    onPress(pressed.data);
+  const otherLanguage = useLivePreview({
+    ...liveDraft,
+    frame,
+    id: entry.id,
+    language,
+    origin: preview.data && !isLooking ? new URL(preview.data.url).origin : null,
   });
-  useEffect(() => {
-    const listen = (event: MessageEvent) => hear(event);
-    window.addEventListener("message", listen);
-    return () => window.removeEventListener("message", listen);
-  }, []);
 
   // A page that there is only one of has an address before anybody has written something.
   const fixed = path.replace("$language", language);
-  const live = state === null && !fixed.includes("$") ? new URL(fixed, address).href : undefined;
-  const page = preview.data?.url ?? live;
+  const live = state === null && !fixed.includes("$") ? new URL(fixed, address) : undefined;
+  if (live && languages.length > 1 && !path.includes("$language"))
+    live.searchParams.set("language", language);
+  const page = isLooking ? undefined : (preview.data?.url ?? live?.href);
   const width = widths[size];
   const scale = Math.min(1, (available || width) / width);
   return (
     <section
       ref={whole}
       aria-label={text.page}
-      className={
-        isLarge ? "bg-background grid grid-rows-[auto_minmax(0,1fr)] gap-2 p-4" : "grid gap-2"
-      }
+      className={`grid h-full min-h-0 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-2 ${isLarge ? "bg-background p-4" : ""}`}
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-muted-foreground">
@@ -104,11 +96,13 @@ export function PagePreview({
             ? isLooking
               ? text.pageNotNow
               : text.pageEmpty
-            : isUnfinished
-              ? isShown
-                ? text.leavesOut
-                : text.isOlder
-              : text.pressToChange}
+            : otherLanguage
+              ? text.previewLanguage(otherLanguage)
+              : isUnfinished
+                ? isShown
+                  ? text.leavesOut
+                  : text.isOlder
+                : text.pressToChange}
         </p>
         <div className="flex">
           <Button
@@ -136,12 +130,10 @@ export function PagePreview({
           />
         </div>
       </div>
-      <div
-        ref={room}
-        className={`bg-muted flex justify-center overflow-hidden ${isLarge ? "" : "h-[calc(100dvh-9rem)]"}`}
-      >
+      <div ref={room} className="bg-muted flex min-h-0 justify-center overflow-clip">
         {page !== undefined ? (
           <iframe
+            key={language}
             ref={frame}
             src={page}
             title={text.page}

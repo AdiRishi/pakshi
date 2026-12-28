@@ -23,6 +23,7 @@ Object.defineProperty(HTMLElement.prototype, "clientWidth", {
 });
 Object.assign(document, { elementFromPoint: () => null, elementsFromPoint: () => [] });
 Object.assign(globalThis, {
+  scrollTo() {},
   ResizeObserver: class {
     observe() {}
     unobserve() {}
