@@ -72,6 +72,7 @@ const words = {
 /** What matters now: the heading, and a sentence below it if there is more to say. */
 function newsIn(order: OpenedOrder): readonly [ReactNode, string?] {
   const { news, number, collect, buyerName, parcels } = order;
+  if (news === "held") return [words.held];
   if (order.checking.minorUnits) return [words.paying, words.payingWhy];
   if (order.declined) return [words.declined];
   if (order.deposit && order.paid.minorUnits && order.toPay) return [words.thanks(buyerName ?? "")];
@@ -79,8 +80,6 @@ function newsIn(order: OpenedOrder): readonly [ReactNode, string?] {
   switch (news) {
     case "to_pay":
       return [words.toPay];
-    case "held":
-      return [words.held];
     case "paying":
       return [words.paying, words.payingWhy];
     case "thanks":
@@ -131,9 +130,11 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
   const isInParts = status === "part_sent" || parcels.length > 1;
   const [title, why] = newsIn(order);
   const { paid, checking, credit, declined, deposit } = order;
-  const waiting = checking.minorUnits > 0 || order.news === "paying";
+  const waiting = !order.held && (checking.minorUnits > 0 || order.news === "paying");
   const split = deposit && paid.minorUnits === deposit.minorUnits && due && due.minorUnits > 0;
   const cash = order.payBy === "cash";
+  const showPayment =
+    !cash && (toPay || waiting || order.held || order.news === "thanks" || credit.minorUnits > 0);
   const place = collect?.place.split("\n") ?? address?.lines ?? [];
   return (
     <div data-block="order" className={purchase}>
@@ -143,7 +144,7 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
         {lines.map((line) => (
           <StockNotice key={line.id} line={line} />
         ))}
-        {!cash && (toPay || waiting || order.news === "thanks" || credit.minorUnits > 0) && (
+        {showPayment && (
           <>
             {total.minorUnits > 0 && !refunded.minorUnits && !goingBack.minorUnits && (
               <progress
@@ -227,7 +228,7 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
             </a>
           ))}
         </section>
-        {place.length > 0 && status !== "cancelled" && (
+        {place.length > 0 && !(collect && order.held) && status !== "cancelled" && (
           <section className="grid gap-2">
             <h2 className="m-0 text-xl font-semibold">
               {collect ? words.collectAt : words.goesTo}

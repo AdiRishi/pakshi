@@ -119,6 +119,7 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     }
     const parcel = yield* parcelById(id, what.parcel);
     if (parcel?.state !== (what.about === "sent" ? "sent" : "packed")) return;
+    if (what.about === "ready" && (order.released_at === null || parcel.told_at !== null)) return;
     yield* what.about === "sent"
       ? tell(orderSent, yield* sentNews(order, parcel), sending)
       : tell(orderReady, yield* readyNews(order), sending);

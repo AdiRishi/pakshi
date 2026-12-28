@@ -100,7 +100,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
     collect: order.collects
       ? {
           place: placeOf(order, costOf(lines).delivery.title),
-          isReady: order.fulfilment_state === "packed",
+          isReady: !funds.held && shown.status === "paid" && order.fulfilment_state === "packed",
         }
       : null,
   };

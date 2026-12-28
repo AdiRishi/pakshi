@@ -33,6 +33,7 @@ function newsIn(
   dayOf: (date: WireDate) => { readonly day: Value },
 ): readonly [string, string?] {
   const { news, number, buyerName, collect, parcels } = order;
+  if (news === "held") return [say("page.held")];
   if (order.checking.$money[0] > 0) return [say("page.paying"), say("page.payingWhy")];
   if (order.declined) return [say("page.declined")];
   if (order.deposit && order.paid.$money[0] > 0 && order.toPay)
@@ -41,8 +42,6 @@ function newsIn(
   switch (news) {
     case "to_pay":
       return [say("page.toPay", { number })];
-    case "held":
-      return [say("page.held")];
     case "paying":
       return [say("page.paying"), say("page.payingWhy")];
     case "thanks":
@@ -116,7 +115,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     discount ? say("withCode", { thing, code: discount.code }) : thing;
   const place = collect?.place.split("\n") ?? address?.lines;
   const { paid, checking, credit, declined, deposit } = order;
-  const checkingPayment = checking.$money[0] > 0 || order.news === "paying";
+  const checkingPayment = !order.held && (checking.$money[0] > 0 || order.news === "paying");
   const split = deposit && paid.$money[0] === deposit.$money[0] && due && due.$money[0] > 0;
   const cash = order.payBy === "cash";
   const pay = declined
@@ -134,7 +133,11 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
           ${lines.flatMap((line) => stockNotices(line, say).map((text) => notice(text)))}
           ${
             !cash &&
-            (toPay || checkingPayment || order.news === "thanks" || credit.$money[0] > 0) &&
+            (toPay ||
+              checkingPayment ||
+              order.held ||
+              order.news === "thanks" ||
+              credit.$money[0] > 0) &&
             html` <h2>${say("payment")}</h2>
               ${
                 total.$money[0] > 0 &&
@@ -210,6 +213,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
           )}
           ${
             place &&
+            !(collect && order.held) &&
             status !== "cancelled" &&
             html`<h2>${say(collect ? "mail.at" : "mail.to")}</h2>
               <p>${place.map((line, index) => html`${index > 0 && html`<br />`}${line}`)}</p>`

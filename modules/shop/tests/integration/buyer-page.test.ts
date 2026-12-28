@@ -199,3 +199,50 @@ it("asks consent to a larger deposit even when the order total is unchanged", as
   await shop.pay(bank ?? "");
   expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 6000 }]);
 });
+
+it.each(["pending", "declined"])(
+  "shows the hold ahead of a %s balance on the order page",
+  async (outcome) => {
+    const { shop, buyer, id, link } = await splitOrder();
+    const { bank } = await buyer.agree(link.url);
+    assert.isOk(bank);
+    await shop.pay(bank, { days: outcome === "pending" ? 1 : 0, bounces: true });
+    await buyer.comeBack(link.url);
+    await shop.takeBack(500);
+    const order = await buyer.order(id);
+    assert.isOk(order);
+    expect(order).toMatchObject({ news: "held", toPay: null, checkUrl: null });
+    const page = await buyer.get(order.url);
+    expect(page.text).toContain("Your order is on hold");
+    expect(page.text).not.toMatch(/checking your payment|Payment declined|retry|Check status/iu);
+  },
+);
+
+it("waits for a hold to clear before inviting the buyer to collect a packed order", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const coat = await addProduct(shop, { sizes: { M: [6000, 1] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(coat.ids["M"] ?? "");
+  const id = await buyer.buy({ delivery: "collect" });
+  await shop.staff("orders.ready", { id, canTakeBack: true });
+  await shop.takeBack(500);
+  await shop.advance(60_000);
+  const held = await buyer.order(id);
+  assert.isOk(held);
+  expect(held).toMatchObject({ news: "held", collect: { isReady: false } });
+  expect((await buyer.get(held.url)).text).not.toMatch(
+    /Your order is ready|You can collect it here/u,
+  );
+  const invitations = () => shop.emails.filter(({ text }) => text.includes("You can come for it"));
+  expect(invitations()).toHaveLength(0);
+
+  const [dispute] = await shop.refunds();
+  assert.isOk(dispute);
+  await shop.decide(dispute.id, "won");
+  await shop.compareWithBank();
+  await shop.advance(60_000);
+  expect(await buyer.order(id)).toMatchObject({ news: "ready", collect: { isReady: true } });
+  expect((await buyer.get(held.url)).text).toContain("Your order is ready");
+  expect(invitations()).toHaveLength(1);
+});
