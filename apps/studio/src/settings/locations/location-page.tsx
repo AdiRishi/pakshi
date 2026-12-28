@@ -26,7 +26,7 @@ import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { locationsQuery, useLocations, type Location } from "../../shop/stock/items.ts";
-import { deliveriesQuery } from "../delivery/data.ts";
+import { byMarketQuery, useMarketName } from "../delivery/data.ts";
 import { isSaved } from "./saved.ts";
 import { words } from "./words.ts";
 
@@ -225,8 +225,13 @@ function StockThere({ location }: { location: string }) {
 function Use({ location }: { location: Location }) {
   const text = useWords(words);
   const [language] = useSite().languages;
-  const { data: deliveries } = useQuery({ ...deliveriesQuery, enabled: location.pickup });
-  const using = deliveries?.filter((one) => one.location === location.id);
+  const marketName = useMarketName();
+  const { data: markets } = useQuery({ ...byMarketQuery, enabled: location.pickup });
+  const using = markets?.flatMap((market) =>
+    market.deliveries
+      .filter((one) => one.location === location.id)
+      .map((delivery) => ({ delivery, market })),
+  );
   return (
     <Section title={text.use}>
       <Facts items={[[text.order, location.id === "main" ? text.first : text.afterMain]]} />
@@ -236,16 +241,17 @@ function Use({ location }: { location: Location }) {
           label={text.offeredAs}
           rows={
             using.length
-              ? using.map(({ id, name }) => ({
+              ? using.map(({ delivery: { id, name }, market }) => ({
                   id,
                   label: name[language] ?? text.offeredAs,
+                  ...(markets && markets.length > 1 && { detail: marketName(market) }),
                   link: <Link to="/settings/delivery/$id" params={{ id }} />,
                 }))
               : [
                   {
                     id: "delivery",
                     label: text.offerPickup,
-                    link: <Link to="/settings/delivery" />,
+                    link: <Link to="/settings/delivery/new" search={{ location: location.id }} />,
                   },
                 ]
           }

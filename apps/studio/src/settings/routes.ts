@@ -63,6 +63,10 @@ const deliveries = createRoute({
 const newDelivery = createRoute({
   getParentRoute: () => delivery,
   path: "new",
+  validateSearch: z.object({
+    /** The place where buyers collect it. */
+    location: z.catch(z.optional(z.string()), undefined),
+  }),
   component: lazyPage(() => import("./delivery/delivery-page.tsx"), "NewDelivery"),
 });
 
