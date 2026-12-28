@@ -663,6 +663,9 @@ importers:
       '@repo/stripe':
         specifier: workspace:*
         version: link:../../modules/stripe
+      '@repo/visits':
+        specifier: workspace:*
+        version: link:../../modules/visits
       effect:
         specifier: 4.2.1
         version: 4.2.1

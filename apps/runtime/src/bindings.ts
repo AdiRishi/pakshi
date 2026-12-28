@@ -10,6 +10,7 @@ import type {
   SendEmail,
   Vectorize,
 } from "@cloudflare/workers-types";
+import type { VisitsBinding } from "@repo/visits/runtime";
 import * as Context from "effect/Context";
 import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
@@ -31,6 +32,8 @@ export interface Bound {
   readonly BROWSER?: BrowserRun;
   /** Vectorize, on a site with a search. */
   readonly VECTORS?: Vectorize;
+  /** Private service bound to this environment. Only the service can query Basin. */
+  readonly VISITS?: VisitsBinding;
   /** How many jobs a site on Pakshi Cloud may start in a minute. */
   readonly JOBS_A_MINUTE?: string;
   /** How long a site on Pakshi Cloud may let the AI listen to recordings. */

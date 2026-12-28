@@ -1,0 +1,165 @@
+import { dayOf } from "@repo/definition/values";
+import * as DateTime from "effect/DateTime";
+
+import type { Period, Report, View } from "./contract.ts";
+
+export function windowOf(period: Period, timeZone: string, now: number) {
+  const today = dayOf(now, timeZone);
+  const day = DateTime.makeUnsafe(today);
+  const length = { today: 1, week: 7, month: 30, year: 12 }[period];
+  const boundary =
+    period === "year"
+      ? DateTime.startOf(day, "month")
+      : period === "today"
+        ? DateTime.add(day, { days: 1 })
+        : day;
+  const step = (index: number) =>
+    DateTime.formatIsoDateUtc(
+      DateTime.add(boundary, period === "year" ? { months: index } : { days: index }),
+    );
+  const previous = step(-2 * length);
+  return {
+    period,
+    timeZone,
+    now,
+    today,
+    length,
+    step,
+    previous,
+    first: step(-length),
+    last: DateTime.formatIsoDateUtc(DateTime.subtract(boundary, { days: 1 })),
+    until: step(0),
+    // A collection check on either side distinguishes a whole quiet day from a gap.
+    start: DateTime.formatIsoDateUtc(DateTime.subtract(DateTime.makeUnsafe(previous), { days: 1 })),
+    end: DateTime.formatIsoDateUtc(DateTime.add(day, { days: 1 })),
+  };
+}
+
+export type Window = ReturnType<typeof windowOf>;
+
+export function eventOf(view: View | null, timeZone: string, now: number) {
+  const website = view?.arrival?.website ?? "";
+  const country = view?.arrival?.country ?? "";
+  return {
+    local_day: dayOf(now, timeZone),
+    time_zone: timeZone,
+    observed_ms: now,
+    route: view?.page ?? "",
+    page_view: view ? 1 : 0,
+    arrival: view?.arrival ? 1 : 0,
+    referrer: website,
+    referred: website ? 1 : 0,
+    country,
+    located: country ? 1 : 0,
+  };
+}
+
+export type Event = ReturnType<typeof eventOf>;
+export type Dimension = "route" | "country" | "referrer";
+export interface Day {
+  readonly local_day: string;
+  readonly first_zone: string;
+  readonly last_zone: string;
+  readonly latest: number;
+  readonly views: number;
+  readonly visits: number;
+  readonly referred: number;
+  readonly located: number;
+}
+
+export function missing(window: Window, status: "disabled" | "unavailable"): Report {
+  const { first, last, timeZone, now } = window;
+  return {
+    first,
+    last,
+    timeZone,
+    status,
+    refreshedAt: now,
+    latestAt: null,
+    mixedTimeZones: false,
+    now: null,
+    before: null,
+    points: [],
+    pages: [],
+    countries: [],
+    websites: [],
+    unknownCountry: 0,
+    direct: 0,
+  };
+}
+
+type Ranking = Report["pages"];
+
+function withOther(ranked: Ranking, total: number) {
+  const rest = total - ranked.reduce((sum, row) => sum + row.count, 0);
+  if (rest < 0 || (rest > 0 && ranked.length < 10))
+    throw new Error("The traffic totals and rankings disagree.");
+  return rest > 0 ? [...ranked, { name: "", count: rest }] : ranked;
+}
+
+export function reportOf(
+  window: Window,
+  days: readonly Day[],
+  ranks: Record<Dimension, Ranking>,
+): Report {
+  const { first, last, timeZone, now, length, step, previous, until } = window;
+  const byDay = new Map(days.map((row) => [row.local_day, row]));
+  const sameZone = (row: Day) => row.first_zone === timeZone && row.last_zone === timeZone;
+  const covered = (day: string) => {
+    const row = byDay.get(day);
+    return row !== undefined && sameZone(row);
+  };
+  function total(start: string, end: string) {
+    let views = 0,
+      visits = 0,
+      referred = 0,
+      located = 0;
+    let complete = covered(end);
+    let cursor = DateTime.makeUnsafe(start);
+    complete &&= covered(DateTime.formatIsoDateUtc(DateTime.subtract(cursor, { days: 1 })));
+    for (let day = start; day < end; day = DateTime.formatIsoDateUtc(cursor)) {
+      const row = byDay.get(day);
+      if (row) {
+        views += row.views;
+        visits += row.visits;
+        referred += row.referred;
+        located += row.located;
+      }
+      complete &&= row !== undefined && sameZone(row);
+      cursor = DateTime.add(cursor, { days: 1 });
+    }
+    return { complete, counts: complete || views ? { views, visits } : null, referred, located };
+  }
+  const current = total(first, until);
+  const earlier = total(previous, first);
+  const before = current.complete && earlier.complete ? earlier.counts : null;
+  const points = Array.from({ length }, (_, index) => {
+    const day = step(index - length);
+    const { counts } = total(day, step(index - length + 1));
+    const prior = index - 2 * length;
+    return {
+      day,
+      views: counts?.views ?? null,
+      visits: counts?.visits ?? null,
+      before: before ? (total(step(prior), step(prior + 1)).counts?.visits ?? null) : null,
+    };
+  });
+  const visits = current.counts?.visits ?? 0;
+  return {
+    first,
+    last,
+    timeZone,
+    mixedTimeZones: days.some((row) => !sameZone(row)),
+    refreshedAt: now,
+    latestAt: days.length ? Math.max(...days.map((row) => row.latest)) : null,
+    status: current.complete ? "ready" : "partial",
+    now: current.counts,
+    before,
+    points,
+    pages: withOther(ranks.route, current.counts?.views ?? 0),
+    websites: withOther(ranks.referrer, current.referred),
+    countries: withOther(ranks.country, current.located),
+    direct: visits - current.referred,
+    unknownCountry: visits - current.located,
+  };
+}
