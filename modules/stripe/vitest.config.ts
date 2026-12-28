@@ -1,3 +1,1 @@
-import { workerTests } from "@repo/testing/workers";
-
-export default workerTests();
+export { nodeTests as default } from "@repo/testing/node";
