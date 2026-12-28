@@ -34,6 +34,7 @@ async function school(onStart?: (id: string) => Promise<void>) {
     refuseStart: false,
     loseStart: false,
     loseStop: false,
+    payOnClose: false,
     eligible: true,
   };
   const lost = new ProviderUnclear({ message: "Connection lost", keyRefused: false });
@@ -62,6 +63,10 @@ async function school(onStart?: (id: string) => Promise<void>) {
         if (bank.cannotStop) return yield* lost;
         bank.stopped.add(reference);
         if (bank.loseStop) return yield* lost;
+        if (bank.payments.get(april)?.state === "retrying") {
+          if (bank.payOnClose) bank.payments.set(april, paid);
+          else bank.payments.delete(april);
+        }
       }),
   };
   const site = await openSite({
@@ -435,3 +440,29 @@ it.each([
     expect(await site.bank.charges()).toEqual([]);
   },
 );
+
+it.each([
+  { outcome: "closes the unpaid invoice", payOnClose: false, refunds: [] },
+  {
+    outcome: "returns the payment that raced invoice closure",
+    payOnClose: true,
+    refunds: [{ payment: "payment-april", amount: { minorUnits: 1200, currency: "GBP" } }],
+  },
+])("$outcome after losing the provider stop reply", async ({ payOnClose, refunds }) => {
+  const { site, bank, asha, join } = await school();
+  const plan = await join();
+  bank.payments.set(april, { state: "retrying" });
+  await site.advanceTo(april);
+  bank.loseStop = true;
+  await site.call("payments.cancel", { id: plan.id }, { visitor: asha.visitor });
+  await site.settleDown();
+  expect(bank.stopped.has(`series-${plan.id}`)).toBe(true);
+  expect(bank.payments.get(april)).toEqual({ state: "retrying" });
+  bank.loseStop = false;
+  bank.payOnClose = payOnClose;
+  await site.advance(day);
+  expect(bank.payments.get(april)).toEqual(payOnClose ? paid : undefined);
+  expect([...bank.refunds.values()]).toMatchObject(refunds);
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect(eventsOf(site)).not.toContain("subscription.renewed");
+});

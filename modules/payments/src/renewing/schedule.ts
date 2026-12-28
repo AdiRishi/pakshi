@@ -63,11 +63,15 @@ const observe = Effect.fn("payments.observeSchedule")(function* (one: Subscripti
     return yield* unresolved("The provider returned a different schedule.");
 
   const expired = now >= endsUnpaid(one) && current.payment?.state !== "paid";
-  if (current.state === "stopped" || (!expired && !mustStopSchedule(one))) return current;
+  if (!expired && !mustStopSchedule(one)) return current;
+  // A stopped series can still have a payable invoice after a lost reply or a failed debit.
+  if (current.state === "stopped" && current.payment?.state !== "retrying") return current;
   yield* schedules.stop(current.reference);
   const confirmed = yield* schedules.read({ ...query, reference: current.reference });
   if (!confirmed || confirmed.reference !== current.reference || confirmed.state !== "stopped")
     return yield* unresolved("The provider has not confirmed cancellation.");
+  if (confirmed.payment?.state === "retrying")
+    return yield* unresolved("The provider has not closed the unpaid invoice.");
   return confirmed;
 });
 
