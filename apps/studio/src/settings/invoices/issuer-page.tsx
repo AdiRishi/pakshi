@@ -32,10 +32,17 @@ import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { taxCountryQuery } from "../tax/data.ts";
 import { CollectsField } from "./collects-field.tsx";
-import { countryQuery, issuersQuery, type Collects, type Issuer, type Law } from "./data.ts";
+import {
+  countryQuery,
+  issuersQuery,
+  type Collects,
+  type Issuer,
+  type IssuerForm,
+  type Law,
+} from "./data.ts";
 import { words } from "./words.ts";
 
-interface Values extends Omit<Issuer, "id" | "next" | "otherNumbers" | "keepsFor" | "width"> {
+interface Values extends Omit<IssuerForm, "otherNumbers" | "keepsFor" | "width"> {
   /** By their names. The law of the country says which there are, and an older one can have others. */
   otherNumbers: Readonly<Record<string, string>>;
   width: number | null;
