@@ -112,17 +112,28 @@ it.each([
 });
 
 it("requires the buyer for each MUR 1,500 renewal and leaves refunds to staff", async () => {
-  const { run, fail } = start();
+  const { mips, run, fail } = start();
   const amount = { minorUnits: 150000, currency: "MUR" };
+  const checkout = checkoutOf("MUR", { amount, lines: [{ title: "Music school", amount }] });
+  await run(provider.open(checkout));
+  expect(mips.amountOf(checkout.id)).toBe("1500");
+  expect(await run(provider.look(checkout))).toEqual({ state: "open" });
+  mips.pay(checkout.id);
+  const first = await run(provider.look(checkout));
+  if (first?.state !== "paid") throw new Error("Expected the first period to be paid.");
+  expect(first.method).toBeNull();
+  const next = checkoutOf("MUR", { amount, lines: checkout.lines });
+  await run(provider.open(next));
+  expect(await run(provider.look(next))).toEqual({ state: "open" });
   expect(provider.renewals.kind).toBe("by_link");
   expect(provider.schedules).toBeUndefined();
   expect(provider.history).toBeNull();
   expect(provider.payouts).toBeNull();
   expect(
-    await fail(provider.refund({ id: "return", payment: paidOrder.id_order, amount })),
+    await fail(provider.refund({ id: "return", payment: first.reference, amount })),
   ).toMatchObject({ _tag: "ProviderRefused" });
   expect(
-    await run(provider.lookRefund({ id: "return", payment: paidOrder.id_order, amount })),
+    await run(provider.lookRefund({ id: "return", payment: first.reference, amount })),
   ).toBeNull();
 });
 

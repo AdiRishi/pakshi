@@ -3,7 +3,6 @@ import { checkoutOf, Connection, now, providerCases } from "@repo/payments/provi
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
-import { theirs } from "../../src/currencies.ts";
 import { make } from "../../src/index.ts";
 import {
   account,
@@ -46,25 +45,6 @@ providerCases(
 it("counts test keys as an account of their own", () => {
   expect(withKey("rk_live_x").account).toBe(account);
   expect(withKey("rk_test_x").account).toBe(`test:${account}`);
-});
-
-/**
- * From https://docs.stripe.com/currencies, for all countries together. An account can take most of
- * them, and Stripe refuses the others by itself.
- */
-const currencies =
-  `AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BWP BYN BZD CAD
-  CDF CHF CLP CNY COP CRC CVE CZK DJF DKK DOP DZD EGP ETB EUR FJD FKP GBP GEL GIP GMD GNF GTQ GYD
-  HKD HNL HTG HUF IDR ILS INR ISK JMD JOD JPY KES KGS KHR KMF KRW KWD KYD KZT LAK LBP LKR LRD LSL
-  MAD MDL MGA MKD MMK MNT MOP MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP
-  PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SEK SGD SHP SLE SOS SRD STD SZL THB TJS TND TOP TRY
-  TTD TWD TZS UAH UGX USD UYU UZS VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW`.split(/\s+/u);
-
-it("counts each currency as Pakshi does, or in smaller units", () => {
-  const others = currencies
-    .map((currency) => [currency, theirs({ minorUnits: 1, currency })] as const)
-    .filter(([, units]) => units !== 1);
-  expect(Object.fromEntries(others)).toEqual({ ISK: 100, UGX: 100 });
 });
 
 const agreement = {

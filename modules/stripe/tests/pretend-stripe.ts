@@ -374,6 +374,19 @@ export class PretendStripe implements PretendCompany {
     return true;
   };
 
+  readonly decline = (checkout: string) => {
+    const session = this.#session(checkout);
+    if (!session || !this.pay(checkout) || !session.payment) return false;
+    session.status = "open";
+    session.payment.status = "requires_payment_method";
+    session.payment.amount_received = 0;
+    session.payment.last_payment_error = {
+      code: "card_declined",
+      decline_code: "insufficient_funds",
+    };
+    return true;
+  };
+
   /** A bank debit, which takes days. */
   readonly payLater = (checkout: string) => {
     const isPaid = this.pay(checkout);
