@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
+import { Carrier } from "../contract/couriers.ts";
+import type { Location } from "../contract/stock.ts";
 import { pricedBy, Step } from "../rules/delivery-price.ts";
 
 const Translated = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
@@ -25,6 +27,9 @@ const DeliveryRow = Schema.Struct({
   goes_to: Names,
   not_to: Names,
   collects: Schema.BooleanFromBit,
+  market: Schema.String,
+  location: Schema.NullOr(Schema.String),
+  carrier: Schema.NullOr(Schema.fromJsonString(Carrier)),
   currency: Schema.String,
   priced_by: Schema.Literals(pricedBy),
   steps: Schema.fromJsonString(Schema.Array(Step)),
@@ -35,6 +40,9 @@ const DeliveryRow = Schema.Struct({
 export type DeliveryRow = typeof DeliveryRow.Type;
 const readDeliveries = rowsOf(DeliveryRow);
 export const writeDelivery = Schema.encodeSync(DeliveryRow.mapFields(Struct.omit(["id"])));
+
+export const serves = (location: Location | null | undefined, pickup: boolean) =>
+  location?.active && location.address && (!pickup || location.pickup);
 
 /** The places that staff named, by their names. */
 export const listZones = Effect.gen(function* () {
@@ -55,11 +63,17 @@ export const weightsOf = Effect.fnUntraced(function* (variants: readonly string[
   return (variant: string) => grams.get(variant) ?? null;
 });
 
-/** All ways of delivery in the shop's currency. The one that begins with the lowest price is first. */
-export const listDeliveries = Effect.fnUntraced(function* (currency: string) {
+/** All ways of delivery in a market. The one that begins with the lowest price is first. */
+export const listDeliveries = Effect.fnUntraced(function* ({
+  id,
+  currency,
+}: {
+  readonly id: string;
+  readonly currency: string;
+}) {
   const { sql } = yield* Database;
   return yield* Effect.orDie(
-    readDeliveries(sql`SELECT * FROM shop_deliveries WHERE currency = ${currency}
+    readDeliveries(sql`SELECT * FROM shop_deliveries WHERE market = ${id} AND currency = ${currency}
       ORDER BY steps ->> '$[0].price', id`),
   );
 });

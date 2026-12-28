@@ -30,6 +30,10 @@ export const en = {
   address: "Address",
   addressOnly: "Only if we deliver it.",
   none: "We don't deliver to {country} at the moment. Choose another country, or write to us.",
+  includedTax: "Included tax",
+  missingPostage:
+    "The courier has no price for this address. Check the address or try again later.",
+  missingTax: "We can't calculate the tax for this address. Contact the shop to check the rate.",
   noneHere: "We don't deliver to this address at the moment. Try another one, or write to us.",
   tooMuch:
     "We can't deliver an order of this size to you. Take something out of your cart, or write to us.",

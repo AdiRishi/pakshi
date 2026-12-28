@@ -1,4 +1,4 @@
-import { wireMoney } from "@repo/definition/wire";
+import { type CourierParcel, wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Database, log, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -53,6 +53,26 @@ export const checkPostage = Effect.fnUntraced(function* (courier: string) {
   return title;
 });
 
+export const parcelRates = Effect.fn("couriers.parcelRates")(function* (
+  courier: string,
+  about: CourierParcel,
+) {
+  const title = yield* checkPostage(courier);
+  const answer = yield* askCourier(courier, { ask: "offers", about }, Offered).pipe(
+    Effect.catchTag("CourierUnclear", (unclear) =>
+      Effect.andThen(
+        log.warning("A courier didn't say what a parcel costs", unclear),
+        Effect.fail(refused(forStaff.said("courier.silent", { title }))),
+      ),
+    ),
+  );
+  if ("refused" in answer)
+    return yield* refused(forStaff.said("courier.saidNo", { title, why: answer.refused }));
+  return answer
+    .map(({ days, price, ...offer }) => ({ ...offer, price: { ...price }, days: days ?? null }))
+    .toSorted((one, other) => one.price.minorUnits - other.price.minorUnits);
+});
+
 export const showOffers = Effect.fn("couriers.offers")(function* ({
   id,
   order: orderId,
@@ -63,32 +83,15 @@ export const showOffers = Effect.fn("couriers.offers")(function* ({
   const { sql } = yield* Database;
   const before = yield* bookingById(id);
   if (before && before.state !== "offered") return yield* refused(forStaff.said("courier.waits"));
-  const { name, phone, email, address } = yield* orderToBook(orderId);
+  const { name, phone, email, address, delivery_location: location } = yield* orderToBook(orderId);
   const { sender } = yield* findSender;
   if (!sender || !address) return yield* refused(forStaff.said("courier.sender"));
-  const title = yield* checkPostage(courier);
-  const question = {
-    ask: "offers",
-    about: {
-      from: sender,
-      to: { ...address, name: name ?? "", phone: phone ?? "", email: email ?? "" },
-      grams,
-      box,
-    },
-  } as const;
-  const answer = yield* askCourier(courier, question, Offered).pipe(
-    Effect.catchTag("CourierUnclear", (unclear) =>
-      Effect.andThen(
-        log.warning("A courier didn't say what a parcel costs", unclear),
-        Effect.fail(refused(forStaff.said("courier.silent", { title }))),
-      ),
-    ),
-  );
-  if ("refused" in answer)
-    return yield* refused(forStaff.said("courier.saidNo", { title, why: answer.refused }));
-  const offers = answer
-    .map(({ days, ...offer }) => ({ ...offer, days: days ?? null }))
-    .toSorted((one, other) => one.price.minorUnits - other.price.minorUnits);
+  const offers = yield* parcelRates(courier, {
+    from: location?.address ? { ...location.address, email: sender.email } : sender,
+    to: { ...address, name: name ?? "", phone: phone ?? "", email: email ?? "" },
+    grams,
+    box,
+  });
   const row = {
     order_id: orderId,
     courier,

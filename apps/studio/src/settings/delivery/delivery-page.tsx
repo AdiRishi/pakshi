@@ -152,6 +152,8 @@ function DeliveryForm({ shop, zones, delivery }: DeliveryFormProps) {
         goesTo: how === "collect" ? [] : goesTo,
         notTo: how === "collect" ? [] : notTo.filter(isWithin(goesTo)),
         collects: how === "collect",
+        location: delivery?.location ?? null,
+        carrier: how === "collect" ? null : (delivery?.carrier ?? null),
         price: priceOf(by, steps, gramsWithout ?? 0, currency),
         freeFrom:
           isAlwaysFree({ by, steps }) || freeFrom === null ? null : wireMoney(freeFrom, currency),

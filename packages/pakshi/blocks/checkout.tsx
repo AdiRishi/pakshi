@@ -70,7 +70,8 @@ const Instead = ({ title, why }: { readonly title: string; readonly why: string 
 );
 
 function Open({ first }: { readonly first: OpenedCheckout }) {
-  const [chosen, choose] = useState<Partial<Record<"country" | "region" | "postcode", string>>>({});
+  const { country, line1, line2, city, region, postcode } = first.typed;
+  const [chosen, choose] = useState({ country, line1, line2, city, region, postcode });
   const { data, pending, error } = useQuery(openCheckout, chosen);
   const now = data ?? first;
   const [delivery, setDelivery] = useState(first.deliveryId);
@@ -83,7 +84,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
   // Whoever could only collect it can write an address, and see whether somebody goes there.
   const hasAddress =
     (way && !way.collects) ||
-    chosen.postcode !== undefined ||
+    !!chosen.postcode ||
     (now.noDelivery !== null && now.noDelivery !== "not_in_country");
   // The first answer says the same as the page.
   const isLooking = pending && data !== undefined;
@@ -123,6 +124,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
           {cash && cash.rounding.minorUnits > 0 && (
             <Row name={words.rounding} amount={`−${cash.rounding.text}`} />
           )}
+          {payment?.tax && <Row name="Included tax" amount={payment.tax.text} />}
           {payment && (
             <Row
               name={words.total}
@@ -177,14 +179,24 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                     label={words.country}
                     choices={now.countries}
                     autoComplete="country"
-                    value={chosen.country ?? now.country}
-                    onChange={({ target }) => choose({ country: target.value })}
+                    value={chosen.country}
+                    onChange={({ target: { value } }) =>
+                      choose((before) =>
+                        before.country === value
+                          ? before
+                          : { ...before, country: value, region: "", postcode: "" },
+                      )
+                    }
                   />
                 ) : (
                   <input type="hidden" name="country" value={now.country} readOnly />
                 )}
               </div>
-              {now.noDelivery && <output className={notice}>{whyNone(now)[now.noDelivery]}</output>}
+              {now.noDelivery && (
+                <output className={notice}>
+                  {now.taxProblem ?? now.carrierProblem ?? whyNone(now)[now.noDelivery]}
+                </output>
+              )}
               {way && (
                 <fieldset className="m-0 grid gap-2 border-0 p-0">
                   <legend className={label}>{words.deliveryAsk}</legend>
@@ -224,7 +236,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                       wide: !isShort,
                     };
                     const remember = (value: string) =>
-                      choose((before) => ({ ...before, country: now.country, [name]: value }));
+                      choose((before) => ({ ...before, [name]: value }));
                     // Another country has other states and postcodes, and the postcode can say the state.
                     const own = name === "region" || name === "postcode" ? now.country : "";
                     return choices.length ? (
@@ -239,8 +251,12 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                         {...about}
                         key={`${name} ${own}`}
                         inputMode={inputMode}
-                        onBlur={({ target }) => {
-                          if (name === "postcode") remember(target.value);
+                        ref={(node) => {
+                          if (!node) return;
+                          // Native change commits typing once and also fires for unfocused autofill.
+                          const commit = () => remember(node.value);
+                          node.addEventListener("change", commit);
+                          return () => node.removeEventListener("change", commit);
                         }}
                       />
                     );

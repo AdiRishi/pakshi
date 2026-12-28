@@ -30,6 +30,7 @@ const files = {
   ...Object.fromEntries(blocks),
   "src/site.ts": `
 import { defineSite, field, records, single } from "pakshi";
+import { shippo } from "pakshi/couriers";
 
 export const site = defineSite({
   name: "Hill Lane Pottery",
@@ -38,7 +39,7 @@ export const site = defineSite({
   email: { from: "hello@hill-lane.example" },
   accounts: { join: "anyone" },
   payments: { currencies: { GBP: "stripe" } },
-  shop: { deliverTo: ["GB"] },
+  shop: { deliverTo: ["GB", "US"], couriers: [shippo()] },
   pages: { signIn: "/welcome", account: "/you", checkout: "/checkout", order: "/order" },
   data: {
     home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
@@ -351,9 +352,9 @@ it("signs in with a passkey, from the field for the address and with the button"
   );
 }, 60_000);
 
-it("leads whoever has paid to the page of their order, which opens on another device too", async (context) => {
-  const { address, runtime, newPage, page } = await openPottery(context);
-  const staff = createStaffClient({ send: runtime.askAsStaff });
+async function openShop(context: TestContext, units: number) {
+  const pottery = await openPottery(context);
+  const staff = createStaffClient({ send: pottery.runtime.askAsStaff });
   const variant = crypto.randomUUID();
   const [language, collection] = ["en-GB", "shop/products"];
   const values = { title: "Celadon bowl", variants: [{ id: variant, options: [] }] };
@@ -371,8 +372,87 @@ it("leads whoever has paid to the page of their order, which opens on another de
   await staff.call("content.publish", { ...entry, languages: [language], revision });
   await staff.call("stock.count", {
     once: "first",
-    changes: [{ product: entry.id, variant, revision: 0, from: 0, to: 1 }],
+    changes: [{ product: entry.id, variant, revision: 0, from: 0, to: units }],
   });
+  return { ...pottery, staff, variant, language };
+}
+
+it("quotes the complete address and takes payment when the courier is the only delivery", async (context) => {
+  const { address, page, staff, variant, language } = await openShop(context, 2);
+  await staff.call("couriers.save", {
+    sender: {
+      name: "Hill Lane Pottery",
+      email: "office@hill-lane.example",
+      phone: "01539 555123",
+      line1: "12 Mill Street",
+      line2: "",
+      city: "Kendal",
+      region: "",
+      postcode: "LA9 4AB",
+      country: "GB",
+    },
+    boxes: [{ id: "small", name: "Small", length: 30, width: 20, height: 10, grams: 50 }],
+  });
+  await staff.call("shop.save_delivery", {
+    id: "post",
+    name: { [language]: "Courier" },
+    help: {},
+    goesTo: ["GB", "US"],
+    notTo: [],
+    collects: false,
+    price: { by: "order", price: { $money: [395, "GBP"] } },
+    freeFrom: null,
+    notFor: [],
+    carrier: {
+      courier: "shippo",
+      service: "Pretend Post",
+      box: "small",
+      gramsWithout: 300,
+      charge: "carrier",
+    },
+  });
+  await page.goto(`${address}/buy/${variant}`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Buy it" }).click();
+  const field = (name: string) => page.getByLabel(name, { exact: true });
+  const country = field("Country");
+  await field("Email address").fill("emily@home.example");
+  await field("Name").fill("Emily Carter");
+  // A saved address fills several fields without moving focus to them.
+  await page.evaluate(() => {
+    const address = {
+      line1: "14 Hill Road",
+      line2: "Flat 5",
+      city: "Leeds",
+      postcode: "LS1 1AA",
+      country: "GB",
+    };
+    for (const [name, value] of Object.entries(address)) {
+      const input = document.querySelector(`[name="${name}"]`);
+      if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement))
+        throw new Error(`Missing address field ${name}`);
+      input.value = value;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+  const pay = page.getByRole("button", { name: "Pay £40.20" });
+  await expect(pay).toBeVisible();
+  await country.selectOption("US");
+  await expect(field("ZIP code")).toHaveValue("");
+  await expect(pay).toBeHidden();
+  await country.selectOption("GB");
+  await expect(field("Postcode")).toHaveValue("");
+  await field("Postcode").pressSequentially("LS1 1AA");
+  await field("Postcode").press("Tab");
+  await pay.click();
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Emily Carter");
+  await expect(page.getByText("£40.20")).toBeVisible();
+  await expect(page.getByText("Flat 5", { exact: true })).toBeVisible();
+}, 60_000);
+
+it("leads whoever has paid to the page of their order, which opens on another device too", async (context) => {
+  const { address, newPage, page, staff, variant, language } = await openShop(context, 1);
   const year = new Date().getUTCFullYear() + 1;
   await staff.call("stock.expect", {
     id: crypto.randomUUID(),

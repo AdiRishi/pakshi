@@ -9,7 +9,6 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
-import { inLanguage, listDeliveries } from "../delivery/rows.ts";
 import { orderUrl } from "../order-page/url.ts";
 import { missingOf, type Shortage } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -100,18 +99,13 @@ export const sentNews = Effect.fnUntraced(function* (order: OrderRow, parcel: Pa
   };
 });
 
-/** Where the buyer comes for it, and when, as staff say it now. */
-export const placeOf = Effect.fnUntraced(function* (order: OrderRow, delivery: string) {
-  const ways = yield* listDeliveries(order.currency);
-  const [first] = (yield* Call).release.definition.languages;
-  const help = ways.find(({ id }) => id === order.delivery_id)?.help ?? {};
-  return [delivery, inLanguage(help, order.language, first)].filter(Boolean).join("\n");
-});
+export const placeOf = (order: OrderRow, delivery: string) =>
+  [delivery, order.delivery_help].filter(Boolean).join("\n");
 
 export const readyNews = Effect.fnUntraced(function* (order: OrderRow) {
   const lines = yield* linesOfOrder(order);
   const { title } = costOf(lines).delivery;
-  return { ...(yield* newsOf(order, lines)), place: yield* placeOf(order, title) };
+  return { ...(yield* newsOf(order, lines)), place: placeOf(order, title) };
 });
 
 /** The address as its country writes it. Nothing for an order without one. */

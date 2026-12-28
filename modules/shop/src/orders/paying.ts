@@ -188,7 +188,7 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
     ],
   };
   const where = order.collects
-    ? whereToCollect(yield* placeOf(order, delivery.title), reader)
+    ? whereToCollect(placeOf(order, delivery.title), reader)
     : whereItGoes(order.address, order.name ?? "", reader);
   const tax: readonly EmailPart[] = included.length
     ? [{ small: say("mail.taxes", { taxes: { all: included } }) }]

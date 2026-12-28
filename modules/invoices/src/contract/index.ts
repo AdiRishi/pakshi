@@ -2,11 +2,18 @@ import { StaffMoney } from "@repo/definition/schema";
 import { contract, hook, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { Buyer, Document, DocumentLine, Kind, SupplyPlace } from "./document.ts";
+import { Buyer, Document, DocumentLine, Kind, Seller, SupplyPlace } from "./document.ts";
 import { Issuer, IssuerForm } from "./issuer.ts";
 
-export type { Document, DocumentLine, Kind, WhyNoTax } from "./document.ts";
-export type { Issuer, IssuerForm } from "./issuer.ts";
+export {
+  type Document,
+  type DocumentLine,
+  type Kind,
+  Seller,
+  SupplyPlace,
+  WhyNoTax,
+} from "./document.ts";
+export { Collects, type Issuer, type IssuerForm } from "./issuer.ts";
 
 const settings = { staff: { can: "settings.edit" } } as const;
 const reading = { staff: { can: "payments.read" } } as const;
@@ -194,7 +201,7 @@ export const invoices = contract("invoices", {
       output: Schema.NullOr(
         Schema.Struct({
           id: Schema.String,
-          place: SupplyPlace,
+          seller: Seller,
           timeZone: Issuer.fields.timeZone,
           collects: Issuer.fields.collects,
         }),

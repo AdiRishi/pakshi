@@ -1,4 +1,5 @@
 import { WireMoney } from "@repo/definition/schema";
+import { Collects, Seller, SupplyPlace, WhyNoTax } from "@repo/invoices/contract";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -36,11 +37,59 @@ const place = {
   region: Schema.String,
 };
 
-const settings = { staff: { can: "settings.edit" } } as const;
+export const TaxTerms = Schema.Struct({
+  on: Schema.NullOr(Day),
+  seller: Schema.NullOr(Seller),
+  registration: Schema.NullOr(Collects),
+  destination: Schema.NullOr(SupplyPlace),
+});
+export const RateSource = Schema.Struct({
+  id: Text,
+  from: Schema.NullOr(Day),
+  ...place,
+  kind,
+});
+export type RateSource = typeof RateSource.Type;
+export const Components = Schema.Array(
+  Schema.Struct({
+    name: Schema.String,
+    ppm: Schema.Int,
+    of: Schema.Int,
+    base: Schema.Int,
+    amount: Schema.Int,
+  }),
+);
+
+const settings = { business: true, staff: { can: "settings.edit" } } as const;
 
 /** How much tax is in what the shop sells. Where it collects any stands on the issuer of the invoices. */
 export const taxes = contract("taxes", {
   operations: {
+    of_order: operation({
+      says: "Read the original seller, registration and included tax by line in the smallest currency unit.",
+      input: { order: Schema.String },
+      output: Schema.Struct({
+        issuer: Text,
+        ...TaxTerms.fields,
+        currency: Schema.String,
+        lines: Schema.Array(
+          Schema.Struct({
+            line: Schema.String,
+            kind: Schema.Literals(["item", "delivery", "fee"]),
+            title: Schema.String,
+            taxClass: Text,
+            code: Text,
+            source: Schema.NullOr(RateSource),
+            value: Schema.Int,
+            discount: Schema.Int,
+            taxes: Components,
+            noTax: Schema.NullOr(WhyNoTax),
+          }),
+        ),
+      }),
+      who: { business: true, staff: { can: "orders.read" } },
+      reads: true,
+    }),
     places: operation({
       says: "The places where the shop collects tax, each with its rates now and from later days.",
       input: {},
@@ -89,7 +138,7 @@ export const taxes = contract("taxes", {
       says: "The kinds of goods that have a tax of their own in this shop, to choose one for a product.",
       input: {},
       output: Schema.Array(Schema.Struct({ kind: Schema.String, title: Schema.String })),
-      who: { staff: { can: "products.read" } },
+      who: { business: true, staff: { can: "products.read" } },
       reads: true,
     }),
     save_rate: operation({

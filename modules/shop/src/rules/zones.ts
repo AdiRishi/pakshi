@@ -29,7 +29,7 @@ function isIn({ countries, regions, postcodes }: Zone, to: Destination): Reaches
 
 /**
  * Whether a way of delivery reaches somebody. `goesTo` and `notTo` have countries, such as "GB", and IDs
- * of zones. Until the postcode is there, a way that only leaves some of them out does reach them.
+ * of zones. Exclusions must also be resolved before offering the service.
  */
 export function reaches(
   { goesTo, notTo }: { readonly goesTo: readonly string[]; readonly notTo: readonly string[] },
@@ -44,5 +44,8 @@ export function reaches(
     });
     return all.find((one) => one === "yes") ?? all.find((one) => one === "unknown") ?? "no";
   };
-  return within(notTo) === "yes" ? "no" : within(goesTo);
+  const included = within(goesTo);
+  const excluded = within(notTo);
+  if (included === "no" || excluded === "yes") return "no";
+  return excluded === "unknown" ? "unknown" : included;
 }

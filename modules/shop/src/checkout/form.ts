@@ -58,6 +58,7 @@ const sums = (
         </div>
         ${deliveries.some(({ cash }) => cash?.fee) && row(say("cash"), cash?.fee ?? "", ofDelivery.fee)}
         ${deliveries.some(({ cash }) => cash?.odd) && row(say("rounding"), cash?.rounding ?? "", ofDelivery.rounding)}
+        ${row(say("includedTax"), (cash ?? chosen).tax, ofDelivery.tax)}
         <div class="total">
           <dt>${say("total")}</dt>
           <dd id="${ofDelivery.total}" aria-live="polite">${cash?.total ?? chosen.total}</dd>
@@ -75,6 +76,7 @@ const writeWay = (way: Way, say: SayToBuyers, money: (minorUnits: number) => str
   const { cash } = way;
   const atDoor = cash && {
     seen: cash.seen,
+    tax: cash.tax === null ? "" : money(cash.tax),
     total: money(cash.total),
     fee: cash.fee ? money(cash.fee) : null,
     rounding: cash.odd ? money(-cash.odd) : null,
@@ -82,6 +84,7 @@ const writeWay = (way: Way, say: SayToBuyers, money: (minorUnits: number) => str
   };
   return {
     total,
+    tax: way.tax === null ? "" : money(way.tax),
     price: way.price === 0 ? say("free") : money(way.price),
     button: amount === 0 ? say("placeOrder") : say("pay", { amount: total }),
     atDoor,
@@ -102,7 +105,7 @@ const deliveries = (
     <fieldset class="field">
       <legend>${say("delivery")}</legend>
       ${quote.deliveries.map((way) => {
-        const { total, price, button, atDoor } = writeWay(way, say, money);
+        const { total, price, button, atDoor, tax } = writeWay(way, say, money);
         return html`<label class="check"
           ><input${attributes({
             type: "radio",
@@ -111,6 +114,8 @@ const deliveries = (
             checked: way === chosen,
             "data-seen": way.seen,
             "data-price": price,
+            "data-tax": tax,
+            "data-cash-tax": atDoor && atDoor.tax,
             "data-total": total,
             "data-button": button,
             "data-cash-seen": atDoor && atDoor.seen,
@@ -279,8 +284,7 @@ export function checkoutForm(shown: Shown) {
                   : [],
               ),
               ofChosen && html`<button id="${ofDelivery.button}">${ofChosen.button}</button>`,
-              // Whoever can collect it may find a way to their address too.
-              whyNone(quote) !== null &&
+              (whyNone(quote) !== null || quote.asksForPlace || quote.pending.length > 0) &&
                 quote.goesToCountry &&
                 html`<button${attributes({ class: ofChosen && "second", name: "looks", value: "yes" })}>
                   ${say("showDeliveries")}

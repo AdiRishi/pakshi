@@ -69,7 +69,7 @@ it.each([
   ["before they say where", ["south"], [], { country: "IN" }, "unknown"],
   ["what is left out", ["GB"], ["highlands"], { country: "GB", postcode: "IV2 3AA" }, "no"],
   ["the rest of it", ["GB"], ["highlands"], { country: "GB", postcode: "LS1 1AA" }, "yes"],
-  ["the rest before they say where", ["GB"], ["highlands"], { country: "GB" }, "yes"],
+  ["an unresolved exclusion", ["GB"], ["highlands"], { country: "GB" }, "unknown"],
 ])("knows whether a delivery reaches %s", (_, goesTo, notTo, to, answer) => {
   expect(reaches({ goesTo, notTo }, zones, { region: "", postcode: "", ...to })).toBe(answer);
 });

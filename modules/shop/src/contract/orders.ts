@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 
 import { parcelStates, reports } from "../rules/order.ts";
 import { Options, Order } from "./index.ts";
+import { Location } from "./stock.ts";
 
 const Text = Schema.NullOr(Schema.String);
 /** Milliseconds since 1970. */
@@ -201,6 +202,8 @@ export const orders = contract("orders", {
         ),
         discount: Schema.NullOr(Schema.Struct({ code: Schema.String, amount: StaffMoney })),
         deliveryPrice: StaffMoney,
+        deliveryLocation: Schema.NullOr(Location),
+        deliveryHelp: Text,
         /** What `total` includes, or `null` if the site has no tax. */
         tax: Schema.NullOr(StaffMoney),
         paidAt: Schema.NullOr(Time),
@@ -432,7 +435,7 @@ export const orders = contract("orders", {
       ...ofOrder,
     }),
     change_buyer: operation({
-      says: "Corrects who gets an order that waits, and where. The country stays, because the delivery is paid for it. Emails about the money go to the new address too.",
+      says: "Corrects who gets an order that waits, and where. The new address must stay within the accepted tax region and delivery route. Emails about the money go to the new address too.",
       input: {
         id: Schema.String,
         name: Schema.String,

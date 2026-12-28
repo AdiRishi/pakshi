@@ -1,0 +1,32 @@
+import { wireMoney } from "@repo/definition/wire";
+
+import type { Scope } from "../scope.ts";
+import type { Calls, Method } from "./rate-calls.ts";
+
+export interface Taxes {
+  /** Effective and scheduled rates where the seller collects tax. */
+  places(): Promise<Calls["taxes.places"]["output"]>;
+  country(country: string): Promise<Calls["taxes.country"]["output"]>;
+  kinds(): Promise<Calls["taxes.kinds"]["output"]>;
+  /** Rates are percentages. Use no parts for an exemption, or a named 0% part for zero rating. */
+  readonly saveRate: Method<"taxes.save_rate">;
+  deleteRate(id: string): Promise<Calls["taxes.delete_rate"]["output"]>;
+  /** Original seller, registration and line taxes. Amounts use the order currency's smallest unit. */
+  ofOrder(order: string): Promise<Calls["taxes.of_order"]["output"]>;
+}
+
+export const taxClient = ({ ask }: Scope): Taxes => ({
+  places: () => ask("taxes.places", {}),
+  country: (country) => ask("taxes.country", { country }),
+  kinds: () => ask("taxes.kinds", {}),
+  saveRate: ({ cheaper, ...rate }) =>
+    ask("taxes.save_rate", {
+      ...rate,
+      cheaper: cheaper && {
+        parts: cheaper.parts,
+        upTo: wireMoney(cheaper.upTo.minorUnits, cheaper.upTo.currency),
+      },
+    }),
+  deleteRate: (id) => ask("taxes.delete_rate", { id }),
+  ofOrder: (order) => ask("taxes.of_order", { order }),
+});

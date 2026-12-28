@@ -4,8 +4,8 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { TaxPlace } from "../rules/tax-area.ts";
-import { deliveryKind, type Rate } from "../rules/tax.ts";
-import { type KnownKind, knownKinds, knownOf } from "./known.ts";
+import { type AppliedRate, deliveryKind, type Rate } from "../rules/tax.ts";
+import { always, type KnownKind, knownKinds, knownOf } from "./known.ts";
 
 const Parts = Schema.Array(Schema.Struct({ name: Schema.String, ppm: Schema.Int }));
 const PartsText = Schema.fromJsonString(Parts);
@@ -34,7 +34,7 @@ export const readOwnRates = Effect.gen(function* () {
     Request: Schema.Void,
     Result: OwnRate,
     execute: () => sql`SELECT id, country, region, kind, starts_on, parts, cheaper
-      FROM shop_tax_rates WHERE country <> '' ORDER BY starts_on DESC`,
+      FROM shop_tax_rates ORDER BY starts_on DESC`,
   });
   return yield* Effect.orDie(read());
 });
@@ -94,7 +94,21 @@ export function rateFor(
   ratesOf: TaxPlace,
   to: TaxPlace,
   on: string,
-): Rate | null {
+): AppliedRate | null {
+  const apply = (
+    { rate, own: merchant, from }: FoundRate,
+    place: TaxPlace,
+    category: string | null,
+  ): AppliedRate => ({
+    parts: rate.parts,
+    cheaper: rate.cheaper,
+    source: {
+      ...place,
+      kind: category,
+      id: merchant?.id ?? null,
+      from: !merchant && from === always ? null : from,
+    },
+  });
   const { country } = ratesOf;
   const region = ratesOf.region || (to.country === country ? to.region : "");
   const places = (region ? [region, ""] : [""]).map((one) => ({ country, region: one }));
@@ -105,13 +119,13 @@ export function rateFor(
     for (const find of [ofStaff, ofPakshi])
       for (const place of places) {
         const found = find(place, kind);
-        if (found) return found.rate;
+        if (found) return apply(found, place, kind);
       }
     if (kind === deliveryKind) return null;
   }
   for (const place of places) {
     const found = ofStaff(place, null) ?? ofPakshi(place, null);
-    if (found) return found.rate;
+    if (found) return apply(found, place, null);
   }
   return null;
 }

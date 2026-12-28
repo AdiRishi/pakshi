@@ -1,6 +1,7 @@
 import type { Place } from "@repo/addresses";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { addressLines } from "@repo/addresses/world";
+import { WhyNoTax } from "@repo/invoices/contract";
 import { taxTotal } from "@repo/invoices/rules";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -8,8 +9,11 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { OptionsText } from "../catalogue/options.ts";
+import { Postage } from "../contract/couriers.ts";
 import type { Order } from "../contract/index.ts";
 import type { ListedOrder } from "../contract/orders.ts";
+import { Location } from "../contract/stock.ts";
+import { Components, RateSource, TaxTerms } from "../contract/taxes.ts";
 import type { Pool } from "../rules/books.ts";
 import { fulfilmentStates } from "../rules/order.ts";
 
@@ -23,17 +27,15 @@ export const writeAddress = Schema.encodeSync(AddressText);
 export const presentAddress = (place: Place | null, name: string | null, locale: string) =>
   place && { ...place, lines: addressLines({ ...place, name: name ?? "" }, locale) };
 
-export const Taxes = Schema.fromJsonString(
-  Schema.Array(
-    Schema.Struct({
-      name: Schema.String,
-      ppm: Schema.Int,
-      of: Schema.Int,
-      base: Schema.Int,
-      amount: Schema.Int,
-    }),
-  ),
-);
+const PostageText = Schema.fromJsonString(Postage);
+export const writePostage = Schema.encodeSync(PostageText);
+const LocationText = Schema.fromJsonString(Location);
+export const writeLocation = Schema.encodeSync(LocationText);
+const TaxTermsText = Schema.fromJsonString(TaxTerms);
+const RateText = Schema.fromJsonString(RateSource);
+export const writeTaxTerms = Schema.encodeSync(TaxTermsText);
+export const writeRateSource = Schema.encodeSync(RateText);
+export const Taxes = Schema.fromJsonString(Components);
 export const writeTaxes = Schema.encodeSync(Taxes);
 
 export const OrderRow = Schema.Struct({
@@ -59,7 +61,13 @@ export const OrderRow = Schema.Struct({
   address: Schema.NullOr(AddressText),
   /** Where it goes, also while the buyer still looks at the prices. */
   country: Text,
+  issuer_id: Text,
+  tax_terms: Schema.NullOr(TaxTermsText),
+  market: Schema.String,
   delivery_id: Text,
+  delivery_location: Schema.NullOr(LocationText),
+  delivery_help: Text,
+  postage: Schema.NullOr(PostageText),
   collects: Schema.BooleanFromBit,
   currency: Schema.String,
   code: Text,
@@ -93,6 +101,8 @@ export const LineRow = Schema.Struct({
   sku: Text,
   hs_code: Text,
   list_id: Text,
+  tax_class: Text,
+  tax_rate: Schema.NullOr(RateText),
   on_slip: Schema.NullOr(Schema.Int),
   note: Schema.String,
   quantity: Schema.Int,
@@ -102,7 +112,7 @@ export const LineRow = Schema.Struct({
   value: Schema.Int,
   taxes: Taxes,
   /** Why it has no tax. `null` if it has one, and in orders from before anybody said why. */
-  no_tax: Text,
+  no_tax: Schema.NullOr(WhyNoTax),
   unbilled_value: Schema.Int,
   unbilled_taxes: Taxes,
   sent_value: Schema.Int,

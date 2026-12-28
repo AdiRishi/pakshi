@@ -84,8 +84,8 @@ export const migrations: Migrations = [
       regions TEXT NOT NULL, postcodes TEXT NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_deliveries (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, help TEXT NOT NULL, goes_to TEXT NOT NULL,
-      not_to TEXT NOT NULL, collects INTEGER NOT NULL, currency TEXT NOT NULL,
-      priced_by TEXT NOT NULL, steps TEXT NOT NULL, grams_without INTEGER NOT NULL,
+      not_to TEXT NOT NULL, collects INTEGER NOT NULL, market TEXT NOT NULL, currency TEXT NOT NULL,
+      location TEXT REFERENCES shop_locations(id), carrier TEXT, priced_by TEXT NOT NULL, steps TEXT NOT NULL, grams_without INTEGER NOT NULL,
       free_from INTEGER, not_for TEXT NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_ways (
       way TEXT NOT NULL, currency TEXT NOT NULL, is_on INTEGER NOT NULL, fee INTEGER NOT NULL,
@@ -106,8 +106,8 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_codes_newest ON shop_codes (market, currency, created_at, code) WHERE archived = 0`,
     `CREATE TABLE shop_tax_rates (
       id TEXT PRIMARY KEY, starts_on TEXT NOT NULL, parts TEXT NOT NULL,
-      country TEXT NOT NULL DEFAULT '', region TEXT NOT NULL DEFAULT '',
-      kind TEXT NOT NULL DEFAULT '', cheaper TEXT) STRICT, WITHOUT ROWID`,
+      country TEXT NOT NULL, region TEXT NOT NULL, kind TEXT NOT NULL, cheaper TEXT,
+      UNIQUE (country, region, kind, starts_on)) STRICT, WITHOUT ROWID`,
 
     `CREATE TABLE shop_carts (
       owner TEXT PRIMARY KEY, market TEXT REFERENCES shop_markets(id), code TEXT, order_id TEXT, updated_at INTEGER NOT NULL)
@@ -128,13 +128,13 @@ export const migrations: Migrations = [
       follows_browser INTEGER NOT NULL DEFAULT 0,
       return_to TEXT NOT NULL, came_from TEXT NOT NULL,
       email TEXT, name TEXT, phone TEXT, address TEXT, country TEXT,
-      delivery_id TEXT, collects INTEGER NOT NULL DEFAULT 0,
+      delivery_id TEXT, collects INTEGER NOT NULL DEFAULT 0, delivery_location TEXT, delivery_help TEXT, postage TEXT,
       quote_id TEXT, quoted_at INTEGER, promotion_discount INTEGER NOT NULL DEFAULT 0 CHECK (promotion_discount >= 0),
       market TEXT NOT NULL DEFAULT 'default', currency TEXT NOT NULL, code TEXT, promotion_id TEXT REFERENCES shop_codes(id),
       fulfilment_state TEXT NOT NULL DEFAULT 'unsent',
       payment_id TEXT, held_until INTEGER, pay_until INTEGER, told_at INTEGER,
       updated_at INTEGER NOT NULL, placed_at INTEGER, paid_at INTEGER, cancelled_at INTEGER,
-      person_id TEXT, issuer_id TEXT,
+      person_id TEXT, issuer_id TEXT, tax_terms TEXT,
       pay_by TEXT NOT NULL DEFAULT 'online', cash_unit INTEGER NOT NULL DEFAULT 1,
       released_at INTEGER, paid_once INTEGER NOT NULL DEFAULT 0,
       revision INTEGER NOT NULL DEFAULT 0) STRICT`,
@@ -165,7 +165,7 @@ export const migrations: Migrations = [
       unbilled_value INTEGER NOT NULL CHECK (unbilled_value >= 0), unbilled_taxes TEXT NOT NULL,
       cancelled INTEGER NOT NULL DEFAULT 0, returned INTEGER NOT NULL DEFAULT 0,
       to_send INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0,
-      stranded INTEGER NOT NULL DEFAULT 0, hs_code TEXT, no_tax TEXT,
+      stranded INTEGER NOT NULL DEFAULT 0, hs_code TEXT, no_tax TEXT, tax_class TEXT, tax_rate TEXT,
       sent_value INTEGER NOT NULL DEFAULT 0, sent_taxes TEXT NOT NULL DEFAULT '[]',
       on_slip INTEGER,
       CHECK (cancelled + returned <= quantity)) STRICT, WITHOUT ROWID`,

@@ -64,7 +64,7 @@ import * as Schema from "effect/Schema";
 import type { couriers } from "../src/contract/couriers.ts";
 import type { pricing, ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
-import type { ShopStaffCalls } from "../src/contract/staff.ts";
+import type { deliverySettings, ShopStaffCalls } from "../src/contract/staff.ts";
 import type { waysToPay } from "../src/contract/staff/ways.ts";
 import type { stock } from "../src/contract/stock.ts";
 import type { taxes } from "../src/contract/taxes.ts";
@@ -198,7 +198,7 @@ const kendal: IssuerForm = {
   legalName: "Moor & Loom Ltd",
   legalForm: "",
   place: {
-    line1: "12 Mill Street",
+    line1: "12 Weaver Lane",
     line2: "",
     city: "Kendal",
     region: "",
@@ -395,6 +395,7 @@ export async function openShop({
         | typeof orders
         | typeof waysToPay
         | typeof couriers
+        | typeof deliverySettings
         | typeof pricing
         | typeof stock
         | typeof taxes

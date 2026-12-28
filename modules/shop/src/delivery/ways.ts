@@ -1,18 +1,25 @@
+import type { Place } from "@repo/addresses";
+import { addressLines, readAnywhere } from "@repo/addresses/world";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Offered } from "../catalogue/product.ts";
+import type { Postage } from "../contract/couriers.ts";
+import type { Market } from "../contract/pricing.ts";
+import { findSender } from "../couriers/rows.ts";
 import { priceFor, weigh } from "../rules/delivery-price.ts";
 import { isSameTag } from "../rules/tags.ts";
-import { type Destination, reaches } from "../rules/zones.ts";
-import { inLanguage, listDeliveries, listZones, weightsOf } from "./rows.ts";
+import { reaches } from "../rules/zones.ts";
+import { readLocations } from "../stock/locations.ts";
+import { type RateRequest, requestFor } from "./postage.ts";
+import { inLanguage, listDeliveries, listZones, serves, weightsOf } from "./rows.ts";
 
 type Bought = Offered & { readonly quantity: number };
 
 /** What is to be delivered. `worth` is what the things cost after a code. */
 interface Sent {
   readonly things: readonly Pick<Bought, "variant" | "title" | "tags" | "quantity">[];
-  readonly currency: string;
+  readonly market: Market;
   readonly worth: number;
 }
 
@@ -21,43 +28,92 @@ interface Sent {
  * no others.
  */
 export const waysTo = Effect.fnUntraced(function* (
-  to: Destination,
-  { things, worth, currency }: Sent,
+  to: Place,
+  { things, worth, market }: Sent,
   language: string,
+  postage: readonly Postage[],
 ) {
   const [first] = (yield* Call).release.definition.languages;
   const zones = new Map((yield* listZones).map((zone) => [zone.id, zone]));
-  const all = (yield* listDeliveries(currency)).map((way) => ({
-    way,
-    reaches: way.collects ? "yes" : reaches({ goesTo: way.goes_to, notTo: way.not_to }, zones, to),
-  }));
+  const methods = yield* listDeliveries(market);
+  const sites = methods.some((way) => way.location) ? yield* readLocations : [];
+  const locations = new Map(sites.map((site) => [site.id, site]));
+  const all = methods.flatMap((way) => {
+    const location = way.location ? locations.get(way.location) : null;
+    if (way.location && !serves(location, way.collects)) return [];
+    return [
+      {
+        way,
+        location: location ?? null,
+        reaches: way.collects
+          ? "yes"
+          : reaches({ goesTo: way.goes_to, notTo: way.not_to }, zones, to),
+      },
+    ];
+  });
   const weightOf = yield* weightsOf(things.map(({ variant }) => variant));
   const weighed = things.map(({ variant, quantity }) => ({ grams: weightOf(variant), quantity }));
   const here = all
     .filter((one) => one.reaches === "yes")
-    .map(({ way }) => {
+    .map(({ way, location }) => {
       const grams = weigh(weighed, way.grams_without);
       const tariff = { by: way.priced_by, steps: way.steps, freeFrom: way.free_from };
       const notTaken = things.filter(({ tags }) =>
         tags.some((tag) => way.not_for.some((one) => isSameTag(one, tag))),
       );
-      return { way, price: priceFor(tariff, { grams, worth }), notTaken };
+      return { way, location, price: priceFor(tariff, { grams, worth }), notTaken };
     });
+  const pending = new Map<string, RateRequest>();
+  const shipping = here.some(
+    ({ way, price, notTaken }) => way.carrier && price !== null && !notTaken.length,
+  )
+    ? yield* findSender
+    : null;
+  const needsAddress = shipping !== null && readAnywhere(to).wrong.length > 0;
+  const ways = [];
+  for (const { way, price, notTaken, location } of here) {
+    if (price === null || notTaken.length) continue;
+    const { id, collects, carrier } = way;
+    let quote: Postage | null = null;
+    let charge = price;
+    if (carrier && shipping) {
+      if (needsAddress) continue;
+      const request = yield* requestFor(
+        carrier,
+        shipping,
+        location,
+        to,
+        weigh(weighed, carrier.gramsWithout),
+        market.currency,
+      );
+      if (!request) continue;
+      quote = postage.find((one) => one.request === request.request) ?? null;
+      if (!quote) {
+        pending.set(request.request, request);
+        continue;
+      }
+      if (carrier.charge === "carrier" && (way.free_from === null || worth < way.free_from))
+        charge = quote.price.$money[0];
+    }
+    const name = inLanguage(way.name, language, first);
+    const details = inLanguage(way.help, language, first);
+    const help =
+      collects && location?.address
+        ? [details, ...addressLines(location.address, language), location.instructions]
+            .filter(Boolean)
+            .join("\n")
+        : details;
+    ways.push({ id, name, help, collects, price: charge, location, postage: quote });
+  }
   return {
-    ways: here
-      .flatMap(({ way, price, notTaken }) => {
-        if (price === null || notTaken.length) return [];
-        const { id, collects } = way;
-        const name = inLanguage(way.name, language, first);
-        return [{ id, name, help: inLanguage(way.help, language, first), collects, price }];
-      })
-      .toSorted((one, other) => one.price - other.price),
+    pending: [...pending.values()],
+    ways: ways.toSorted((one, other) => one.price - other.price),
     /** The titles of what keeps an order from a way that goes there. */
     notTaken: [...new Set(here.flatMap((one) => one.notTaken.map(({ title }) => title)))],
     /** Whether one goes there, and only takes orders that are lighter or cheaper. */
     isTooMuch: here.some(({ way, price }) => price === null && !way.collects),
     /** Whether there may be more ways once the buyer has said their state and their postcode. */
-    asksForPlace: all.some((one) => one.reaches === "unknown"),
+    asksForPlace: needsAddress || all.some((one) => one.reaches === "unknown"),
     /** Whether any of them goes to a part of the country. */
     goesToCountry: all.some(
       ({ way }) =>

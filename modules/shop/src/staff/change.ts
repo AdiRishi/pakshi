@@ -9,6 +9,7 @@ import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 
 import type { orders } from "../contract/orders.ts";
+import { listDeliveries, listZones } from "../delivery/rows.ts";
 import { refuseWhileOut } from "../orders/cash.ts";
 import { parcelsOf } from "../orders/parcels.ts";
 import { describe, isThere } from "../orders/paying.ts";
@@ -16,6 +17,7 @@ import { type OrderRow, writeAddress } from "../orders/rows.ts";
 import { cancelOrder as endOrder, personOf } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
+import { reaches } from "../rules/zones.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
 import { onlyIf, releasedOrder, placedOrder, saveOnce } from "./refuse.ts";
@@ -39,6 +41,20 @@ const placeOf = Effect.fnUntraced(function* (typed: Place | null, phone: string 
   return yield* staffRefusal("invalid", says, { problems });
 });
 
+const checkRoute = Effect.fnUntraced(function* (order: OrderRow, place: Place) {
+  const before = order.address;
+  if (!before || partsOfPlace.every((part) => place[part] === before[part])) return;
+  const changed = staffRefusal("condition", forStaff.said("order.route"), { fields: ["address"] });
+  if (order.postage || before.region !== place.region) return yield* changed;
+  if (before.postcode === place.postcode) return;
+  const methods = yield* listDeliveries({ id: order.market, currency: order.currency });
+  const method = methods.find((way) => way.id === order.delivery_id);
+  if (!method || method.collects || method.carrier) return yield* changed;
+  const zones = new Map((yield* listZones).map((zone) => [zone.id, zone]));
+  if (reaches({ goesTo: method.goes_to, notTo: method.not_to }, zones, place) !== "yes")
+    return yield* changed;
+});
+
 export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
   id,
   name: typed,
@@ -56,6 +72,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
   if (!name)
     return yield* staffRefusal("invalid", forStaff.said("order.name"), { fields: ["name"] });
   const place = order.collects ? null : yield* placeOf(address, phone);
+  if (place) yield* checkRoute(order, place);
   const isReaddressed = email.toLowerCase() !== order.email?.toLowerCase();
   const person = isReaddressed
     ? yield* personOf({ ...order, email, name, phone: phone?.trim() || null })

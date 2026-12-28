@@ -3,11 +3,19 @@ import { readerOf, write } from "@repo/definition/texts";
 import { dayOf, isDay } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Database, type ReadThing, staffReader, staffRefusal } from "@repo/module/runtime";
+import {
+  checkPerson,
+  Database,
+  type ReadThing,
+  staffReader,
+  staffRefusal,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { ShownRate, taxes } from "../contract/taxes.ts";
+import { linesOf } from "../orders/rows.ts";
+import { markets } from "../prices/markets.ts";
 import { placeKey, taxPlaceOf } from "../rules/tax-area.ts";
 import { deliveryKind, type Rate, type TaxPart } from "../rules/tax.ts";
 import { checkUnused, kindNamed, titleOf } from "../tax/kinds.ts";
@@ -23,11 +31,35 @@ import {
 } from "../tax/rates.ts";
 import { registrationNow } from "../tax/registration.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { minorOf } from "./amounts.ts";
+import { orderNamed } from "./refuse.ts";
 import { idIn } from "./thing.ts";
 
 type Input<Name extends keyof (typeof taxes)["operations"]> = InputOf<typeof taxes, Name>;
 type Place = Pick<Input<"save_rate">, "country" | "region">;
+
+export const orderTax = Effect.fn("taxes.ofOrder")(function* ({ order }: Input<"of_order">) {
+  yield* checkPerson("payments.read");
+  const { id, issuer_id: issuer, tax_terms: terms, currency } = yield* orderNamed(order);
+  if (!terms) return yield* staffRefusal("not_found", forStaff.said("order.none"));
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  return {
+    issuer,
+    ...terms,
+    currency,
+    lines: lines.map((line) => ({
+      line: line.id,
+      kind: line.kind,
+      title: line.title,
+      taxClass: line.tax_class,
+      code: line.hs_code,
+      source: line.tax_rate,
+      value: line.value,
+      discount: line.discount,
+      taxes: line.taxes,
+      noTax: line.no_tax,
+    })),
+  };
+});
 
 const inPercent = 10_000;
 const shownParts = (parts: readonly TaxPart[]) =>
@@ -175,7 +207,7 @@ const readParts = Effect.fnUntraced(function* (parts: Input<"save_rate">["parts"
     const name = typed.trim();
     const ppm = Math.round(percent * inPercent);
     if (!name || name.length > longest) return wrong("tax.name", "parts");
-    const isExact = Math.abs(percent * inPercent - ppm) < 1e-6;
+    const isExact = ppm / inPercent === percent;
     if (!isExact || ppm < 0 || ppm > 100 * inPercent) return wrong("tax.percent", "parts");
     return Effect.succeed({ name, ppm });
   });
@@ -196,10 +228,14 @@ export const saveRate = Effect.fnUntraced(function* (input: Input<"save_rate">) 
   const typed = input.kind?.trim().slice(0, longest) ?? "";
   const kind = typed && (yield* kindNamed(typed));
   const parts = writeParts(yield* readParts(input.parts));
-  if (cheaper?.upTo.$money[0] === 0)
+  if (
+    cheaper &&
+    (cheaper.upTo.$money[0] <= 0 ||
+      !(yield* markets()).some((market) => market.currency === cheaper.upTo.$money[1]))
+  )
     return yield* staffRefusal("invalid", forStaff.said("tax.upTo"), { fields: ["cheaper"] });
   const upTo = cheaper && {
-    upTo: yield* minorOf(cheaper.upTo),
+    upTo: cheaper.upTo.$money[0],
     currency: cheaper.upTo.$money[1],
     parts: yield* readParts(cheaper.parts),
   };

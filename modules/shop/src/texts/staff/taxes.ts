@@ -26,7 +26,7 @@ const en = {
   "tax.name": "Give the tax a name, such as VAT.",
   "tax.percent": "A rate is between 0 and 100 percent, with at most four decimals.",
   "tax.place": "Choose a country, and one of its regions if the rate is only for that.",
-  "tax.upTo": "Write up to which price the lower rate counts, in the currency of the shop.",
+  "tax.upTo": "Enter a positive price limit in a currency used by one of the shop’s markets.",
 } as const;
 
 const fr = translation<typeof en>()({
@@ -55,8 +55,7 @@ const fr = translation<typeof en>()({
   "tax.name": "Donnez un nom à la taxe, par exemple TVA.",
   "tax.percent": "Un taux est entre 0 et 100 pour cent, avec quatre décimales au plus.",
   "tax.place": "Choisissez un pays, et une de ses régions si le taux ne vaut que pour elle.",
-  "tax.upTo":
-    "Indiquez jusqu'à quel prix le taux réduit s'applique, dans la devise de la boutique.",
+  "tax.upTo": "Indiquez un plafond positif dans la devise d’un marché de la boutique.",
 });
 
 export const taxes = { en, fr };

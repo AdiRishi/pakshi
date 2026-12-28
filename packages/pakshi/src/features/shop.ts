@@ -22,8 +22,11 @@ import type { SiteDefinition, Language } from "../definition/site-definition.ts"
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
+import { deliveryClient, type Delivery } from "./delivery.ts";
 import { pricingClient, type Markets, type Pricing } from "./pricing.ts";
+import type { Calls } from "./rate-calls.ts";
 import { stockClient, type Stock } from "./stock.ts";
+import { taxClient, type Taxes } from "./taxes.ts";
 
 export type ProductFields<S extends SiteDefinition> = S["shop"] extends {
   fields: infer F extends Fields;
@@ -271,6 +274,11 @@ interface Choice {
   readonly value: string;
   readonly label: string;
 }
+type DeliveryQuote = Extract<
+  Calls["shop.open_checkout"]["output"],
+  { readonly deliveries: unknown }
+>["deliveries"][number];
+
 /** What a checkout shows for what the buyer has chosen so far. */
 export interface OpenedCheckout {
   /** What can be bought now. Empty if everything is sold out or gone. */
@@ -321,6 +329,10 @@ export interface OpenedCheckout {
     /** The buyer comes for it, so nobody needs their address. */
     readonly collects: boolean;
     readonly price: Money;
+    /** Included in the total. Null if no tax applies. */
+    readonly tax: Money | null;
+    /** In cart order, followed by delivery. Each component gives its gross basis and rate in parts per million. */
+    readonly taxLines: DeliveryQuote["taxLines"];
     /** What the whole order costs with this delivery. */
     readonly total: Money;
     /** Give it to `place` with the order, so that nobody pays a total that they haven't read. */
@@ -330,6 +342,9 @@ export interface OpenedCheckout {
       readonly fee: Money;
       /** What the shop leaves off so that nobody needs small change. */
       readonly rounding: Money;
+      readonly tax: Money | null;
+      /** After cash rounding, with the fee last when charged. */
+      readonly taxLines: DeliveryQuote["taxLines"];
       readonly total: Money;
       readonly seen: string;
     } | null;
@@ -348,6 +363,9 @@ export interface OpenedCheckout {
     | "not_there"
     | "not_in_country"
     | null;
+  /** Show this message instead of the delivery reason when a required tax rate is missing. */
+  readonly taxProblem: string | null;
+  readonly carrierProblem: string | null;
   /** The names of the things that keep it from being brought, for `"not_taken"`. */
   readonly notTaken: readonly string[];
   /** Pakshi's page for the same order. Link to it for browsers without JavaScript. */
@@ -461,6 +479,8 @@ type CancelParcel = Pick<TakeBack, "once" | "refund"> & { readonly parcel: numbe
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
   readonly pricing: Pricing;
+  readonly delivery: Delivery;
+  readonly taxes: Taxes;
   readonly stock: Stock;
   readonly orders: {
     /** Any order. */
@@ -546,8 +566,8 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
     start(options?: InLanguage<Language<S>>): Promise<{ readonly url: string } & Go>;
     /**
      * What your own checkout page shows, for a query. The address of the page says which checkout it is.
-     * Ask again with what changes the price: the country, the postcode, the state. `null` if this
-     * checkout isn't there any more, and once it is paid, the buyer goes on to their order.
+     * Send the full address again when any part changes. Pass an empty string to clear a saved field.
+     * Returns `null` for an unknown checkout and redirects paid buyers to their order.
      */
     open(chosen?: CheckoutTyped): Promise<OpenedCheckout | null>;
     /**
@@ -603,6 +623,8 @@ export function shopClient(scope: Scope) {
     );
   return {
     pricing: pricingClient(scope),
+    delivery: deliveryClient(scope),
+    taxes: taxClient(scope),
     markets: () => ask("pricing.markets", {}),
     stock: stockClient(scope),
     products: {
@@ -652,9 +674,7 @@ export function shopClient(scope: Scope) {
         const opened = await ask("shop.open_checkout", {
           ...speaking(),
           checkout: checkoutOf(context),
-          chosen: Object.fromEntries(
-            Object.entries(chosen).filter(([, value]) => value != null && value !== ""),
-          ),
+          chosen: Object.fromEntries(Object.entries(chosen).filter(([, value]) => value != null)),
           from: context.country,
         });
         if (opened && "ended" in opened) throw leadOn(context, opened.ended);

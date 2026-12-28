@@ -88,6 +88,8 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     })),
     discount: order.code === null ? null : { code: order.code, amount: money(discount) },
     deliveryPrice: money(delivery.price),
+    deliveryLocation: order.delivery_location,
+    deliveryHelp: order.delivery_help,
     tax: tax === null ? null : money(tax),
     paidAt: order.paid_at,
     paid: money(paid),

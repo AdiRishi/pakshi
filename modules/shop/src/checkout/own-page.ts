@@ -63,6 +63,19 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
   const noDelivery = whyNone(quote);
   const money = (amount: number) => wireMoney(amount, currency);
 
+  const included = ({ taxes, tax }: Pick<(typeof quote.deliveries)[number], "taxes" | "tax">) => ({
+    tax: tax === null ? null : money(tax),
+    taxLines: taxes.map((line) => ({
+      noTax: line.noTax,
+      taxes: line.taxes.map(({ name, ppm, base, amount }) => ({
+        name,
+        ppm,
+        base: money(base),
+        amount: money(amount),
+      })),
+    })),
+  });
+
   return {
     lines: things.map(({ title, options, image, quantity, waiting, comesOn, note, price }) => ({
       title,
@@ -82,24 +95,29 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
     address: partsOf(place, mistakes),
     phoneRequired: place.needsPhone,
     online: quote.online,
-    deliveries: quote.deliveries.map(({ id, name, help, collects, price, total, seen, cash }) => ({
-      id,
-      name,
-      help,
-      collects,
-      seen,
-      price: money(price),
-      total: money(total),
-      cash: cash && {
-        fee: money(cash.fee),
-        rounding: money(cash.odd),
-        total: money(cash.total),
-        seen: cash.seen,
+    deliveries: quote.deliveries.map((way) => ({
+      id: way.id,
+      name: way.name,
+      help: way.help,
+      collects: way.collects,
+      seen: way.seen,
+      price: money(way.price),
+      total: money(way.total),
+      ...included(way),
+      cash: way.cash && {
+        fee: money(way.cash.fee),
+        rounding: money(way.cash.odd),
+        total: money(way.cash.total),
+        seen: way.cash.seen,
+        ...included(way.cash),
       },
     })),
     deliveryId: deliveryOf(quote, typed.delivery)?.id ?? null,
     pakshiPage: new URL(pageOf(checkout), (yield* Site).address).href,
     noDelivery,
+    taxProblem: noDelivery && quote.missingTax ? forVisitors.in(reader)("missingTax") : null,
+    carrierProblem:
+      noDelivery && quote.pending.length ? forVisitors.in(reader)("missingPostage") : null,
     notTaken: noDelivery === "not_taken" ? quote.notTaken : [],
     typed: { ...Struct.omit(typed, ["delivery", "payBy"]), country },
   } satisfies OpenedCheckout;

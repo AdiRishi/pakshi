@@ -13,11 +13,11 @@ export const registrationNow = Effect.map(
   (found) =>
     found && {
       ...found,
-      place: taxPlaceOf(found.place),
-      collects: found.collects.map(({ place, ratesOf, goodsUpTo }) => ({
+      place: taxPlaceOf(found.seller.place),
+      collects: found.collects.map(({ place, ratesOf, ...limits }) => ({
+        ...limits,
         place: placeKey(taxPlaceOf(placeOfKey(place))),
         ratesOf: taxPlaceOf(ratesOf),
-        goodsUpTo,
       })),
     },
 );
