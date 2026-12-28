@@ -282,7 +282,10 @@ export class PretendStripe implements PretendCompany {
     if (kind === "invoices" && action === "void") {
       this.beforeVoid?.();
       const invoice = this.invoices.find((one) => one.id === id);
-      if (invoice?.["status"] !== "open" || invoice["amount_paid"] !== 0)
+      if (
+        (invoice?.["status"] !== "open" && invoice?.["status"] !== "uncollectible") ||
+        invoice["amount_paid"] !== 0
+      )
         return no(400, "invalid_request_error");
       invoice["status"] = "void";
       if (this.loseVoidReply) throw new TypeError("Connection lost");

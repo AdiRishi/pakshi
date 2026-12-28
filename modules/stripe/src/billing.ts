@@ -106,6 +106,9 @@ const paymentFor = Effect.fnUntraced(function* (
   return yield* collection(api, invoice, line, ended(sub));
 });
 
+// Stripe still accepts manual payment on invoices written off as bad debt.
+const payableStatuses = ["open", "uncollectible"];
+
 const collection = Effect.fnUntraced(function* (
   api: StripeApi,
   invoice: typeof Invoice.Type,
@@ -135,7 +138,8 @@ const collection = Effect.fnUntraced(function* (
     }
     if (invoice.status === "void" || (stopped && invoice.status === "draft" && !invoice.attempted))
       return null;
-    if (stopped && invoice.status === "open") return { state: "retrying" };
+    if (stopped && invoice.status && payableStatuses.includes(invoice.status))
+      return { state: "retrying" };
     return { state: invoice.attempted ? "retrying" : "processing" };
   }
   const [paid] = payments;
@@ -160,22 +164,23 @@ const collection = Effect.fnUntraced(function* (
   };
 });
 
-// Cancellation disables automatic retries, but an open invoice can still be paid manually.
 const closeInvoices = Effect.fnUntraced(function* (api: StripeApi, subscription: string) {
-  const open = yield* api
-    .list("invoices", Invoice, { subscription, status: "open" })
-    .pipe(Stream.runCollect);
-  for (const invoice of open) {
-    const line = cycleLine(invoice, subscription);
-    if (!line || invoice.status !== "open" || invoice.amount_paid !== 0) continue;
-    const payment = yield* collection(api, invoice, line, true);
-    if (payment?.state !== "retrying") continue;
-    const path = `invoices/${invoice.id}`;
-    const result = yield* api
-      .post(`${path}/void`, Invoice)
-      .pipe(Effect.catchTag("StripeDeclined", () => api.get(path, Invoice)));
-    if (result.id !== invoice.id || (result.status !== "void" && result.status !== "paid"))
-      return yield* unclear("Stripe did not confirm closure of the renewal invoice.");
+  for (const status of payableStatuses) {
+    const invoices = yield* api
+      .list("invoices", Invoice, { subscription, status })
+      .pipe(Stream.runCollect);
+    for (const invoice of invoices) {
+      const line = cycleLine(invoice, subscription);
+      if (!line || invoice.status !== status || invoice.amount_paid !== 0) continue;
+      const payment = yield* collection(api, invoice, line, true);
+      if (payment?.state !== "retrying") continue;
+      const path = `invoices/${invoice.id}`;
+      const result = yield* api
+        .post(`${path}/void`, Invoice)
+        .pipe(Effect.catchTag("StripeDeclined", () => api.get(path, Invoice)));
+      if (result.id !== invoice.id || (result.status !== "void" && result.status !== "paid"))
+        return yield* unclear("Stripe did not confirm closure of the renewal invoice.");
+    }
   }
 });
 
