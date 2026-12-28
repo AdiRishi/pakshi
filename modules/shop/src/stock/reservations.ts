@@ -6,7 +6,6 @@ import * as Schema from "effect/Schema";
 
 import type { stock } from "../contract/stock.ts";
 import { heldByOthers } from "../orders/held.ts";
-import { soldOut } from "../refusals.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alreadyApplied } from "./actions.ts";
 import { itemSupply } from "./free.ts";
@@ -38,7 +37,7 @@ export const reserve = Effect.fn("stock.reserve")(function* ({
     GROUP BY c.item`;
   const [short] = yield* sql`SELECT 1 FROM shop_reservations r JOIN shop_items i ON i.id=r.item
     WHERE r.id=${id} AND ${yield* itemSupply}<${yield* heldByOthers("stock", "i.id", null)} LIMIT 1`;
-  if (short) return yield* soldOut;
+  if (short) return yield* staffRefusal("full", forStaff.said("stock.notEnough"));
 });
 
 export const release = Effect.fn("stock.release")(function* ({
