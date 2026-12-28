@@ -10,7 +10,7 @@ import type { EditProps } from "../../fields/edit.tsx";
 import type { Values } from "../../fields/values.ts";
 import type { Language } from "../../i18n/index.ts";
 import { loadPart } from "../../shell/part.ts";
-import { marketIn, useAvailabilityFilter } from "./availability-filter.ts";
+import { availabilityIn, useAvailabilityFilter } from "./availability-filter.ts";
 import { CategoryProducts } from "./category-products.tsx";
 import { asTree } from "./category-tree.ts";
 import { useCountColumn } from "./count-column.ts";
@@ -30,7 +30,12 @@ interface Additions {
   readonly useColumns: <Row extends { readonly id: string; readonly title: string }>(
     rows: readonly Row[],
     filters: ListView["filters"],
-  ) => { columns: readonly Column<Row>[]; choice?: ReactNode; footer?: ReactNode };
+  ) => {
+    columns: readonly Column<Row>[];
+    choice?: ReactNode;
+    footer?: ReactNode;
+    search?: { market: string };
+  };
   readonly useFilters: () => OwnFilters;
   /** The order of the whole list while nobody looks for something in it. */
   readonly arrange?: typeof asTree;
@@ -74,13 +79,13 @@ const forProducts: Additions = {
     })),
   },
   useColumns: (rows, filters) => {
-    const prices = usePriceColumn(rows);
-    const columns = [
-      ...useShopColumn(rows, marketIn(filters)),
-      ...prices.columns,
-      ...useStockColumn(rows),
-    ];
-    return { ...prices, columns };
+    const wanted = availabilityIn(filters);
+    const missing = wanted?.is === "unpriced";
+    const shop = useShopColumn(rows, wanted?.market);
+    const prices = usePriceColumn(missing ? [] : rows);
+    const stock = useStockColumn(rows);
+    if (missing) return { columns: [...shop, ...stock], search: { market: wanted.market } };
+    return { ...prices, columns: [...shop, ...prices.columns, ...stock] };
   },
   useFilters: () => {
     const forBuyers = useAvailabilityFilter();

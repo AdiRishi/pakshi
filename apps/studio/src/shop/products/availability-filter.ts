@@ -8,26 +8,24 @@ import { useAvailability } from "./availability.ts";
 /** What the server calls it. */
 const name = "shop.availability";
 
-const blocked = (market?: string) => (market === undefined ? "blocked" : `blocked:${market}`);
+const unpriced = (market: string) => `unpriced:${market}`;
 
-export const blockedProducts = (market?: string) => ({
-  filters: { [name]: { choices: [blocked(market)] } },
+export const unpricedProducts = (market: string) => ({
+  filters: { [name]: { choices: [unpriced(market)] } },
 });
 
-const read = (filters: ListView["filters"]) => {
+export const availabilityIn = (filters: ListView["filters"]) => {
   const value = filters[name];
   const chosen = value && "choices" in value ? value.choices[0] : undefined;
   if (chosen === undefined) return undefined;
   const at = chosen.indexOf(":");
   const is = at < 0 ? chosen : chosen.slice(0, at);
   const market = at < 0 ? undefined : chosen.slice(at + 1);
-  return is === "buyable" || is === "blocked"
-    ? { is, ...(market !== undefined && { market }) }
-    : undefined;
+  if (is === "unpriced" && market) return { is, market } as const;
+  if (is === "buyable" || is === "blocked")
+    return { is, ...(market !== undefined && { market }) } as const;
+  return undefined;
 };
-
-/** The market that a list is about, if somebody chose one. */
-export const marketIn = (filters: ListView["filters"]) => read(filters)?.market;
 
 /** Finds products by what buyers can do, in one market or in any of them. */
 export function useAvailabilityFilter() {
@@ -40,9 +38,13 @@ export function useAvailabilityFilter() {
     ...(markets.length > 1
       ? markets.flatMap((market) => [
           { value: `buyable:${market.id}`, label: text.buyableIn(marketName(market)) },
-          { value: blocked(market.id), label: text.blockedIn(marketName(market)) },
+          { value: `blocked:${market.id}`, label: text.blockedIn(marketName(market)) },
         ])
       : []),
+    ...markets.map((market) => ({
+      value: unpriced(market.id),
+      label: text.unpricedIn(marketName(market)),
+    })),
   ];
   const listOf = (id: "buyable" | "blocked", title: string, why: string) => ({
     id,
@@ -57,7 +59,7 @@ export function useAvailabilityFilter() {
       listOf("blocked", text.blockedNone, text.blockedNoneWhy),
     ],
     whereOf: (filters: ListView["filters"]) => {
-      const wanted = read(filters);
+      const wanted = availabilityIn(filters);
       return wanted ? { [name]: wanted } : {};
     },
   };

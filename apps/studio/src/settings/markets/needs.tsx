@@ -9,7 +9,7 @@ import { useMayOpen } from "../../shell/menu.tsx";
 import { useCountryName } from "../../shop/countries.ts";
 import { inMarket } from "../../shop/markets.ts";
 import type { Market } from "../../shop/pricing/data.ts";
-import { blockedProducts } from "../../shop/products/availability-filter.ts";
+import { unpricedProducts } from "../../shop/products/availability-filter.ts";
 import { FillPrices } from "./fill-prices.tsx";
 import { words } from "./words.ts";
 
@@ -43,15 +43,7 @@ const Need = ({ level, title, action, who, children }: NeedProps) => (
 );
 
 /** Everything without which a buyer in this market can't order, each with the way to put it right. */
-export function Needs({
-  market,
-  usual,
-  isOnly,
-}: {
-  market: Market;
-  usual: string;
-  isOnly: boolean;
-}) {
+export function Needs({ market, usual }: { market: Market; usual: string }) {
   const text = useWords(words);
   const { language } = useUi();
   const { number } = useFormat();
@@ -103,11 +95,7 @@ export function Needs({
               <Link
                 to="/content/$collection"
                 params={{ collection: productsCollection }}
-                search={
-                  market.isOpen && published > 0 && priced === 0
-                    ? blockedProducts(isOnly ? undefined : market.id)
-                    : {}
-                }
+                search={market.isOpen && priced < published ? unpricedProducts(market.id) : {}}
               />
             }
           >

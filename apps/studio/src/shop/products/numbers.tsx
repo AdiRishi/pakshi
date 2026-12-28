@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { getRouteApi } from "@tanstack/react-router";
 import { createContext, use, useEffect, useState, type ReactNode } from "react";
 
 import { ask } from "../../api.ts";
@@ -72,12 +73,14 @@ export function useProductNumbers(product: string, isInShop: boolean, values: Va
   const seesPrices = can("payments.read");
   const availability = useAvailability([product]);
   const { markets, variants: available } = availability;
-  const [chosen, setChosen] = useState(usualMarket);
+  const { market: initial } = getRouteApi("/studio/content/$collection/$id").useSearch();
+  const [chosen, setChosen] = useState(initial ?? usualMarket);
   const [wanted, setWanted] = useState<PriceTarget>();
   const market = markets.find(({ id }) => id === chosen && id !== usualMarket);
+  const loadPrices = seesPrices && (chosen === usualMarket || availability.isKnown);
   const prices = useQuery({
     ...ask("shop.prices", { products: [product], ...(market && { market: market.id }) }),
-    enabled: seesPrices,
+    enabled: loadPrices,
   });
   const written = readItems(values.variants);
   const active = new Set(written.map(({ id }) => id));
@@ -90,7 +93,7 @@ export function useProductNumbers(product: string, isInShop: boolean, values: Va
     counting,
     stockOf: (variant) => known.get(variant) ?? neverCounted(product, variant),
   };
-  const isLoaded = prices.isSuccess;
+  const isLoaded = loadPrices && prices.isSuccess;
   useEffect(() => {
     if (!wanted || !isLoaded) return;
     const field = document.querySelector<HTMLElement>(
@@ -120,8 +123,8 @@ export function useProductNumbers(product: string, isInShop: boolean, values: Va
     market: { all: markets, id: market?.id ?? usualMarket, choose: setChosen, wanted },
     product,
     pricing,
-    canPrice: can("prices.edit") && prices.isSuccess,
-    seesPrices: seesPrices && prices.isSuccess,
+    canPrice: can("prices.edit") && isLoaded,
+    seesPrices: isLoaded,
     stock: canCount && !isPending && !failed ? numbers : undefined,
     why: isInShop ? text.countsNow : text.countsLater,
   };

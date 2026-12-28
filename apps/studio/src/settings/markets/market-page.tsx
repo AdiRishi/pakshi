@@ -162,13 +162,7 @@ function MarketForm({ all, market }: MarketFormProps) {
           {text.isClosedWhy}
         </Notice>
       )}
-      {market && (
-        <Needs
-          isOnly={!all.some((one) => one.isOpen && one.id !== market.id)}
-          market={market}
-          usual={usual?.currency ?? market.currency}
-        />
-      )}
+      {market && <Needs market={market} usual={usual?.currency ?? market.currency} />}
       {isUsual ? (
         <ByCountry market={market} note={text.usualFixed} />
       ) : (

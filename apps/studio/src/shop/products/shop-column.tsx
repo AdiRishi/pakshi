@@ -26,6 +26,19 @@ export function useShopColumn<Row extends { readonly id: string; readonly title:
     const found = forBuyers(own, here);
     if (found.kind === "unpublished")
       return <span className="text-muted-foreground">{text.unpublished}</span>;
+    const missing =
+      market && own.filter((one) => one.isPublished && !one.pricedIn.includes(market.id));
+    const detail = missing &&
+      missing.length > 0 &&
+      !(found.kind === "blocked" && found.isUnpriced) && (
+        <span className="text-sm wrap-anywhere">
+          {missing.length > 3 || missing.some(({ options }) => !Object.keys(options).length)
+            ? text.missingPrices(missing.length, number(missing.length))
+            : text.noPriceFor(
+                missing.map(({ options }) => Object.values(options).join(", ")).join("; "),
+              )}
+        </span>
+      );
     if (found.kind === "blocked") {
       const { by, isUnpriced, item } = found;
       const says = [
@@ -35,6 +48,7 @@ export function useShopColumn<Row extends { readonly id: string; readonly title:
       return (
         <span className="grid min-w-48 justify-items-start gap-0.5 *:whitespace-normal">
           <Mark tone={by === "held" && !isUnpriced ? "waiting" : "bad"}>{says}</Mark>
+          {detail}
           {item !== null && canCount && by !== "unpriced" && by !== "several" && (
             <span className="relative z-1 text-sm">
               <StockLink item={item}>
@@ -53,8 +67,9 @@ export function useShopColumn<Row extends { readonly id: string; readonly title:
       ...(found.unpriced.length ? [text.notIn(found.unpriced.map(marketName))] : []),
     ].join(", ");
     return (
-      <span className="inline-block min-w-48 *:whitespace-normal">
+      <span className="grid min-w-48 justify-items-start gap-0.5 *:whitespace-normal">
         <Mark tone={found.variants < found.of ? "waiting" : "good"}>{says}</Mark>
+        {detail}
       </span>
     );
   };

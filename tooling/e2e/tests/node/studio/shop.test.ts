@@ -12,6 +12,7 @@ import {
   openStudio,
   order,
   sendEnquiry,
+  settle,
   staff,
 } from "./school";
 
@@ -576,7 +577,10 @@ it.each([
 });
 
 it("opens the products and adds delivery for the market that needs them", async () => {
-  const { product, small } = await addJumper("Cotton shirt", 5);
+  const { product, small, medium } = await addJumper("Cotton shirt", 5);
+  const priced = await addJumper("Denim jacket", 0);
+  await addJumper("Wool coat", 5);
+  await settle();
   await staff.call("pricing.save_market", {
     id: "mu",
     name: "Mauritius",
@@ -595,12 +599,37 @@ it("opens the products and adds delivery for the market that needs them", async 
 
   await staff.call("pricing.set_prices", {
     market: "mu",
-    changes: [{ product, variant: small, price: { from: null, to: { $money: [95000, "MUR"] } } }],
+    changes: [
+      { product, variant: small },
+      { product: priced.product, variant: priced.small },
+      { product: priced.product, variant: priced.medium },
+    ].map((item) => ({ ...item, price: { from: null, to: { $money: [95000, "MUR"] } } })),
   });
   await page.goto(market);
   await products.click();
-  await expect(shirt).toBeVisible();
-  await page.goBack();
+  const coat = page.getByRole("link", { name: "Wool coat", exact: true });
+  await expect(coat).toBeVisible();
+  await expect(page.getByRole("link", { name: "Denim jacket", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("row").filter({ hasText: "Cotton shirt" })).toContainText(
+    "No price for M",
+  );
+  await shirt.click();
+  await expect(page.getByRole("combobox", { name: "Prices for buyers in" })).toHaveText(
+    "Mauritius, MUR",
+  );
+  await page.getByRole("button", { name: "Set a price: Mauritius" }).click();
+  const price = page.getByLabel("M, Price", { exact: true });
+  await expect(price).toBeFocused();
+  await price.fill("975");
+  await page.getByRole("button", { name: "Save prices", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Set a price: Mauritius" })).toHaveCount(0);
+  await page.getByRole("main").getByRole("link", { name: "Products", exact: true }).click();
+  await expect(coat).toBeVisible();
+  await expect(shirt).toHaveCount(0);
+  expect(await staff.call("shop.prices", { products: [product], market: "mu" })).toContainEqual(
+    expect.objectContaining({ variant: medium, price: { $money: [97500, "MUR"] } }),
+  );
+  await page.goto(market);
   await page.getByRole("link", { name: "Add a delivery" }).click();
   await page.getByLabel("Name (English)", { exact: true }).fill("Our drivers");
   await page.getByLabel("Price", { exact: true }).fill("150");

@@ -72,6 +72,7 @@ const one = createRoute({
     language: z.catch(z.optional(z.string()), undefined),
     /** Another language to have in view, such as the one to translate from. */
     beside: z.catch(z.optional(z.string()), undefined),
+    market: z.catch(z.optional(z.string()), undefined),
   }),
   component: OneEntry,
 });
