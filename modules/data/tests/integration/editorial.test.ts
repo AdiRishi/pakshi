@@ -226,3 +226,80 @@ it("refuses stale cancellations and withdrawals after a publisher replaces a pla
   });
   expect(cancelled.scheduled).toBeNull();
 });
+
+it("keeps a scheduled link on the same imported article after its old slug is reused", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const site = await openSite(
+    siteOf({
+      articles: collection(
+        "content",
+        { title: { kind: "text" }, slug: { kind: "slug", from: "title" } },
+        { path: "/news/$slug" },
+      ),
+      home: collection("single", { more: { kind: "link" } }),
+    }),
+  );
+  const { staff, importing } = site;
+  const run = crypto.randomUUID();
+  const { collection: name, id } = article;
+  const published = { languages: ["en"], publishedAt: null, id };
+  const source = {
+    language: "en",
+    values: { title: "Summer" },
+    seo: { title: null, description: null },
+    oldPaths: ["/breaking.html"],
+  };
+  await importing("import.save", {
+    collection: name,
+    run,
+    entries: [{ source: "news", entry: { id, languages: [source] } }],
+  });
+  await importing("import.publish", { collection: name, run, entries: [published] });
+  const oldLink = () => site.call("data.find_moved", { path: "/breaking.html" }, visitor);
+  expect(await oldLink()).toBe("/news/summer");
+  const home = { collection: "home", id: "home" };
+  const saved = await staff("content.save_draft", {
+    ...home,
+    language: "en",
+    values: { more: "/news/summer?from=front#dates" },
+    seo: null,
+    revision: null,
+  });
+  const at = Date.now() + 60000;
+  await staff("content.schedule", { ...home, revision: saved.revision, languages: ["en"], at });
+  const { state } = await staff("content.open", article);
+  const moved = await staff("content.save_draft", {
+    ...article,
+    language: "en",
+    values: { slug: "school" },
+    seo: null,
+    revision: state?.revision ?? null,
+  });
+  expect(await oldLink()).toBe("/news/summer");
+  await staff("content.publish", { ...article, revision: moved.revision, languages: ["en"] });
+  expect(await oldLink()).toBe("/news/school");
+  expect(await site.call("data.find_moved", { path: "/news/summer?ref=mail" }, visitor)).toBe(
+    "/news/school?ref=mail",
+  );
+  await staff("content.free_address", {
+    ...article,
+    field: "slug",
+    slug: "summer",
+    language: null,
+  });
+  const other = { collection: name, id: "other" };
+  const replacement = await staff("content.save_draft", {
+    ...other,
+    language: "en",
+    values: { title: "Summer" },
+    seo: null,
+    revision: null,
+  });
+  await staff("content.publish", { ...other, revision: replacement.revision, languages: ["en"] });
+  expect(await site.get(name, { slug: "summer" }, {}, visitor)).toMatchObject({ id: "other" });
+  vi.setSystemTime(at);
+  await site.settle();
+  expect(await site.get("home", "home", {}, visitor)).toMatchObject({
+    more: { $path: "/news/school?from=front#dates" },
+  });
+});

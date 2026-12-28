@@ -13,7 +13,6 @@ import { capacitiesOf } from "../capacity/rules.ts";
 import { checkContent } from "../checks/content.ts";
 import { published } from "../contract/published.ts";
 import { queriesAtOnce } from "../queries.ts";
-import { readTyped } from "../reading/links.ts";
 import { writeSeo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
@@ -40,6 +39,7 @@ import {
   noEntry,
   readEntries,
   unchanged,
+  withPages,
   writeDraft,
   type Draft,
   type Entry,
@@ -110,17 +110,6 @@ export const mostNew = Effect.fnUntraced(function* (
   return Math.floor((mostStatements - reserved) / forEach);
 });
 
-/** The same draft with links that follow the pages of the site whose addresses somebody typed. */
-const withPages = Effect.fnUntraced(function* <D extends Draft | null>(draft: D) {
-  if (!draft) return draft;
-  const { shared, languages, seo } = draft;
-  const lead = yield* readTyped([shared, ...Object.values(languages)]);
-  const inEach = Object.entries(languages).map(
-    ([language, own]) => [language, lead(own, language)] as const,
-  );
-  return { shared: lead(shared), languages: Object.fromEntries(inEach), seo };
-});
-
 /** Makes sure that all of them are finished. */
 const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: readonly ToPublish[]) {
   const entries = yield* readEntries(
@@ -135,11 +124,12 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
       const languages = input.scheduled
         ? input.scheduled.plan.languages
         : yield* languagesWith(collection, input.languages);
-      const planned = input.scheduled ? yield* withPages(input.scheduled.draft) : null;
-      const written = yield* withPages(entry.draft);
-      const out = withoutGone(collection, planned ?? written);
-      // What somebody took out of the draft since the plan can still come back with its words.
-      const draft = planned ? written : out;
+      // A pasted address may belong to a different page by the time the plan runs.
+      const out = withoutGone(
+        collection,
+        input.scheduled?.draft ?? (yield* withPages(entry.draft)),
+      );
+      const draft = input.scheduled ? entry.draft : out;
       const values = yield* finished(collection, out, languages);
       const ready: Ready = {
         ...input,

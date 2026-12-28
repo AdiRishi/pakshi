@@ -19,6 +19,8 @@ import {
   languagesWith,
   Plan,
   unchanged,
+  withPages,
+  writeDraft,
   type SavedEntry,
 } from "./draft.ts";
 import { changesElsewhere } from "./elsewhere.ts";
@@ -50,9 +52,10 @@ export const schedule = Effect.fn("data.schedule")(function* (
   const collection = yield* findContent(input.collection);
   const entry = yield* findRevision(input);
   const languages = yield* languagesWith(collection, input.languages);
-  const values = yield* finished(collection, entry.draft, languages);
-  yield* changesElsewhere(collection, { ...input, draft: entry.draft, values });
-  yield* checkContent(collection, { id: input.id, out: entry.draft, values });
+  const draft = yield* withPages(entry.draft);
+  const values = yield* finished(collection, draft, languages);
+  yield* changesElsewhere(collection, { ...input, draft, values });
+  yield* checkContent(collection, { id: input.id, out: draft, values });
   const at = input.at.getTime();
   if (!(at > (yield* Clock.currentTimeMillis)))
     return yield* staffRefusal("invalid", forStaff.said("publish.timePassed"), {
@@ -76,13 +79,13 @@ export const schedule = Effect.fn("data.schedule")(function* (
   yield* saveAll([
     isUnchanged({ collection: name, id }, revision),
     sql`UPDATE pakshi_entries SET plan = ${plan}, publish_problem = NULL, review = NULL,
-      planned = draft, plan_is_old = 0,
+      planned = ${writeDraft(draft)}, plan_is_old = 0,
       last_step = ${yield* stepOf("schedule")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name} AND id = ${id}`,
     ...(yield* Files).use(
       ownerOf.plan({ collection: name, id }),
-      filesOfDraft(entry.draft),
-      addressesOfDraft(entry.draft),
+      filesOfDraft(draft),
+      addressesOfDraft(draft),
     ),
     job,
   ]);

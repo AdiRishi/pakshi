@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
+import { readTyped } from "../reading/links.ts";
 import { Seo } from "../reading/pages.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { findCollection } from "../schema/collections.ts";
@@ -173,6 +174,16 @@ export interface Writing {
   readonly seo?: Seo;
 }
 
+/** The same draft with links that follow the pages of the site whose addresses somebody typed. */
+export const withPages = Effect.fnUntraced(function* (draft: Draft) {
+  const { shared, languages, seo } = draft;
+  const lead = yield* readTyped([shared, ...Object.values(languages)]);
+  const inEach = Object.entries(languages).map(
+    ([language, own]) => [language, lead(own, language)] as const,
+  );
+  return { shared: lead(shared), languages: Object.fromEntries(inEach), seo };
+});
+
 /** A draft with what somebody wrote in one language. Nothing is saved yet. */
 export const writeInto = Effect.fnUntraced(function* (
   collection: Collection,
@@ -210,7 +221,7 @@ export const writeInto = Effect.fnUntraced(function* (
   yield* checkLocked(fields, was, valuesIn(collection, draft, language, languages), {
     mayBring: true,
   });
-  return draft;
+  return yield* withPages(draft);
 });
 
 /** A whole draft that replaces what is there. */
