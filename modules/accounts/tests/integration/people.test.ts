@@ -14,7 +14,7 @@ const everybody = {
 type Site = Awaited<ReturnType<typeof openSite>>;
 
 const change = async (site: Site, id: string, values: Json) => {
-  const { version = null } = accountIn(await site.ask("accounts.open", { id }));
+  const { version } = await site.call("accounts.open", { id });
   return site.ask("accounts.change", { id, version, values });
 };
 
@@ -96,8 +96,8 @@ it("keeps somebody without an account away from the site's code until they sign 
     await site.ask("accounts.list", { search: "1234 567", limit: 10, cursor: null }),
   ).toMatchObject({ ok: { items: [{ id }] } });
   // They have no value for it, and nobody has asked them yet.
-  await site.deploy({ fields: { school, town: { kind: "text" } } });
-  await site.deploy({ fields: { school } });
+  expect(await site.deploy({ fields: { school, town: { kind: "text" } } })).toBeUndefined();
+  expect(await site.deploy({ fields: { school } })).toBeUndefined();
   expect(await site.events()).toEqual([]);
 
   const browser = site.browser();
@@ -282,8 +282,10 @@ it("gives an account to somebody whom the site's code adds, and keeps what staff
   // Anybody can type the address of somebody else into a form of the site.
   expect(await add("Mallory")).toMatchObject({ ok: account });
   expect(await add("Somebody else")).toMatchObject({ ok: account });
-  expect(await site.emails()).toHaveLength(1);
-  expect(await site.events()).toHaveLength(1);
+  expect(await site.emails()).toMatchObject([{ to: ines }]);
+  expect(await site.events()).toMatchObject([
+    { name: "account.created", event: { account: { ...account, email: ines } } },
+  ]);
 });
 
 it("knows who orders again by the address alone, and changes nothing about them", async () => {
@@ -332,7 +334,7 @@ it("lets staff correct an address until somebody has signed in with it", async (
   expect(await change(site, id, { email: ines })).toMatchObject({ ok: { email: ines } });
 
   // Whoever chose people to delete before that didn't know that this one would sign in.
-  const { version = null } = accountIn(await site.ask("accounts.open", { id }));
+  const { version } = await site.call("accounts.open", { id });
   await signIn(site, site.browser(), ines);
   expect(await site.ask("accounts.delete", { id, version })).toMatchObject({
     refused: { code: "condition" },
@@ -352,41 +354,70 @@ const clerk = {
   language: "en",
 } as const;
 
-it("sorts people into groups, by which staff find them", async () => {
+it("removes only the selected membership and preserves people when their group is deleted", async () => {
   const site = await openSite();
-  const add = async (name: string) =>
+  const add = (name: string) =>
     site.findOrAdd({ email: `${name}@home.example`, name, phone: null, language: null });
-  const [asha, ravi] = [await add("asha"), await add("ravi")];
-  const { id: group } = accountIn(await site.ask("groups.create", { name: " Wholesale " }));
-  expect(await site.ask("groups.create", { name: "wholesale" })).toMatchObject({
+  const asha = await add("asha");
+  const ravi = await add("ravi");
+  const { id: group } = await site.call("groups.create", { name: " Choir " });
+  expect(await site.ask("groups.create", { name: "choir" })).toMatchObject({
     refused: { code: "duplicate", fields: ["name"] },
   });
-  await site.ask("groups.join", { id: asha, group });
-  await site.ask("groups.join", { id: asha, group });
-  expect(await site.ask("groups.list", {})).toEqual({
-    ok: [{ id: group, name: "Wholesale", people: 1 }],
-  });
-  const find = (where: Json) =>
-    site.ask("accounts.list", { search: null, where, limit: 10, cursor: null });
-  expect(await find({ "in.group": group })).toMatchObject({
-    ok: { items: [{ id: asha, groups: [{ id: group, name: "Wholesale" }] }] },
-  });
-  expect(await find({ "in.group": "gone" })).toMatchObject({ ok: { items: [] } });
+  const band = await site.call("groups.create", { name: "Band" });
+  await site.call("groups.join", { id: asha, group });
+  await site.call("groups.join", { id: asha, group });
+  await site.call("groups.join", { id: ravi, group });
+  await site.call("groups.join", { id: asha, group: band.id });
+  expect(await site.call("groups.list", {})).toEqual([
+    { ...band, name: "Band", people: 1 },
+    { id: group, name: "Choir", people: 2 },
+  ]);
 
-  await site.rows("INSERT INTO carts VALUES (?)", ravi);
-  // Whoever doesn't see the orders could else find out who has one.
-  expect(await find({ "in.buyers": true })).toMatchObject({ refused: { code: "not_allowed" } });
-  const findBuyers = (where: Json) =>
+  await site.call("groups.leave", { id: asha, group });
+  const choir = () =>
+    site.call("accounts.list", { search: null, cursor: null, where: { "in.group": group } });
+  expect((await choir()).items).toMatchObject([
+    { id: ravi, groups: [{ id: group, name: "Choir" }] },
+  ]);
+  expect((await site.call("accounts.open", { id: asha })).groups).toEqual([
+    { ...band, name: "Band" },
+  ]);
+  await site.call("groups.delete", { id: group });
+  expect((await choir()).items).toEqual([]);
+  expect(await site.call("accounts.open", { id: ravi })).toMatchObject({
+    name: "ravi",
+    groups: [],
+  });
+  expect(await site.ask("groups.join", { id: ravi, group })).toMatchObject({
+    refused: { code: "not_found" },
+  });
+});
+
+it("stops a clerk filtering by the school's tutor list when their role loses staff access", async () => {
+  const site = await openSite();
+  const { id } = await site.call("accounts.add", {
+    person: { email: "tutor@school.example" },
+    invite: null,
+  });
+  const pupil = await addCaller(site);
+  const { id: group } = await site.call("groups.create", { name: "Choir" });
+  await site.call("groups.join", { id: pupil, group });
+  const find = (permissions: readonly ("people.read" | "staff.edit")[], where: Json) =>
     site.ask(
       "accounts.list",
-      { search: null, where, limit: 10, cursor: null },
-      { staff: { ...clerk, permissions: ["people.read", "orders.read"] } },
+      { search: null, where, cursor: null },
+      { staff: { ...clerk, permissions } },
     );
-  expect(await findBuyers({ "in.buyers": true })).toMatchObject({ ok: { items: [{ id: ravi }] } });
-  expect(await findBuyers({ "in.buyers": true, "in.group": group })).toMatchObject({
-    ok: { items: [] },
+  const tutors = { "in.tutors": true };
+  expect(await find(["people.read", "staff.edit"], tutors)).toMatchObject({
+    ok: { items: [{ id }] },
   });
-
-  await site.ask("groups.delete", { id: group });
-  expect(await site.ask("accounts.open", { id: asha })).toMatchObject({ ok: { groups: [] } });
+  expect(await find(["people.read", "staff.edit"], { ...tutors, "in.group": group })).toMatchObject(
+    { ok: { items: [] } },
+  );
+  expect(await find(["people.read"], tutors)).toMatchObject({ refused: { code: "not_allowed" } });
+  expect(await find(["people.read"], { "in.group": group })).toMatchObject({
+    ok: { items: [{ id: pupil }] },
+  });
 });

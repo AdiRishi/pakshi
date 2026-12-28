@@ -5,18 +5,18 @@ import { expect, vi } from "vitest";
 import type { Browser } from "./browser.ts";
 import { openSite } from "./site.ts";
 
-/** A site whose visitors can come with Google. `google` is what Google says about the next one. */
-export async function openWithGoogle(join: Join = "anyone", pages: SiteDefinition["pages"] = {}) {
-  let google = { email: "" };
-  const asked: URLSearchParams[] = [];
+/** Each provider callback gets an independent code, even when two sites sign in at once. */
+export function simulateGoogle() {
   const part = (value: Json) =>
     new TextEncoder()
       .encode(JSON.stringify(value))
       .toBase64({ alphabet: "base64url", omitPadding: true });
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+  const provider = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input, init);
     expect(request.url).toBe("https://oauth2.googleapis.com/token");
-    asked.push(new URLSearchParams(await request.text()));
+    const code = new URLSearchParams(await request.text()).get("code");
+    const google = profiles.get(code ?? "");
+    if (!google) return Response.json({ error: "invalid_grant" }, { status: 400 });
     const now = Math.floor(Date.now() / 1000);
     const claims = {
       iss: "https://accounts.google.com",
@@ -31,6 +31,19 @@ export async function openWithGoogle(join: Join = "anyone", pages: SiteDefinitio
     const id_token = `${part({ alg: "RS256", kid: "1" })}.${part(claims)}.x`;
     return Response.json({ id_token, access_token: "at", token_type: "Bearer", expires_in: 3599 });
   });
+  return () => {
+    provider.mockRestore();
+  };
+}
+
+interface Profile {
+  email: string;
+  hd?: string;
+  sub?: string;
+}
+const profiles = new Map<string, Profile>();
+
+export async function openWithGoogle(join: Join = "anyone", pages: SiteDefinition["pages"] = {}) {
   const site = await openSite({ accounts: { join, signInWith: ["email", "google"] }, pages });
   const goToGoogle = async (browser: Browser) => {
     const { url } = await browser.submit(
@@ -40,24 +53,28 @@ export async function openWithGoogle(join: Join = "anyone", pages: SiteDefinitio
     expect(url.origin).toBe("https://accounts.google.com");
     return url.searchParams;
   };
-  const comeBack = async (browser: Browser, sent: URLSearchParams) => {
+  const comeBack = async (browser: Browser, sent: URLSearchParams, profile: Profile) => {
     expect(sent.get("redirect_uri")).toBe("https://school.example/pakshi/auth/callback/google");
-    const answer = new URLSearchParams({ state: sent.get("state") ?? "", code: "g" });
-    return browser.open(`/pakshi/auth/callback/google?${answer.toString()}`);
+    const code = crypto.randomUUID();
+    profiles.set(code, profile);
+    try {
+      const answer = new URLSearchParams({ state: sent.get("state") ?? "", code });
+      return await browser.open(`/pakshi/auth/callback/google?${answer.toString()}`);
+    } finally {
+      profiles.delete(code);
+    }
   };
   return {
     ...site,
-    asked,
     goToGoogle,
     comeBack,
-    /** Whom Google names from now on. */
-    nextIs: (email: string) => {
-      google = { email };
-    },
     /** Goes there and back as somebody with this address. */
     comeWithGoogle: async (browser: Browser, email: string, hd?: string, sub?: string) => {
-      google = { email, ...(hd !== undefined && { hd }), ...(sub !== undefined && { sub }) };
-      return comeBack(browser, await goToGoogle(browser));
+      return comeBack(browser, await goToGoogle(browser), {
+        email,
+        ...(hd && { hd }),
+        ...(sub && { sub }),
+      });
     },
   };
 }

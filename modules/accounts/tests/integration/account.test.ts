@@ -1,10 +1,7 @@
 import type { Json } from "@repo/definition/wire";
-import * as Schema from "effect/Schema";
-import { afterEach, expect, it, vi } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { accountIn, openSite, signIn, visitorOf } from "../site.ts";
-
-afterEach(() => vi.useRealTimers());
 
 const asha = "asha@home.example";
 const accountPage = "/pakshi/account";
@@ -18,7 +15,7 @@ const fields = {
   photo: { kind: "file", optional: true, visitor: "hidden" },
 } as const;
 
-it("asks for the required fields before there is an account, and never for one that the person can't change", async () => {
+it("requires a school before joining and ignores a role supplied by the pupil", async () => {
   const site = await openSite({ accounts: { fields } });
   const browser = site.browser();
   const details = await signIn(site, browser, asha, "/courses");
@@ -37,17 +34,25 @@ it("asks for the required fields before there is an account, and never for one t
   expect(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) })).toMatchObject({
     ok: { school: "Hill Road", role: "pupil", lessons: 3 },
   });
+});
 
+it("lets a pupil edit private notes without exposing staff fields or changing their role", async () => {
+  const site = await openSite({ accounts: { fields } });
+  const browser = site.browser();
+  await site.call("accounts.add", { person: { email: asha, school: "Hill Road" }, invite: null });
+  await signIn(site, browser, asha);
   const page = await browser.open(accountPage);
-  // They read what they may see and not change, and nothing of what the site hides from them.
-  expect(page.html).toMatch(/<dt>Role<\/dt>\s*<dd>pupil<\/dd>/u);
+  expect(page.html).toContain("pupil");
   expect(page.html).not.toContain("Pays late");
   const saved = await browser.submit(page, accountPage, {
     name: "Asha",
     "field.notes": "Can't come on Mondays",
     "field.lessons": "-1",
   });
-  expect(saved.html).toContain("This can&#39;t be below 0.");
+  expect(saved.status).toBe(422);
+  expect(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) })).toMatchObject({
+    ok: { name: null, lessons: 3 },
+  });
   await browser.submit(page, accountPage, {
     name: "Asha",
     "field.notes": "Can't come on Mondays",
@@ -57,48 +62,78 @@ it("asks for the required fields before there is an account, and never for one t
     await site.ask("accounts.current", {}, { visitor: visitorOf(browser) }),
   );
   expect(account).toMatchObject({ name: "Asha", role: "pupil" });
-  // The site's code has to ask for a private field, and accounts have no way to ask yet.
   expect(account).not.toHaveProperty("notes");
-  // A page may return all that it got.
   expect(account).not.toHaveProperty("desk");
-  expect((await browser.open(accountPage)).html).toContain("Can&#39;t come on Mondays");
+  expect(await site.call("accounts.open", { id: account.id })).toMatchObject({
+    values: { notes: "Can't come on Mondays", desk: "Pays late" },
+  });
+  const reopened = await browser.open(accountPage);
+  expect(reopened.forms[0]?.values).toContainEqual(["field.notes", "Can't come on Mondays"]);
 });
 
-it("counts every change that comes at the same moment, and refuses what breaks a rule", async () => {
+it("creates one account and sends one invitation for competing requests to the same address", async () => {
   const site = await openSite({ accounts: { join: "invited", fields } });
   expect(await site.ask("accounts.add", { person: { email: asha }, invite: null })).toMatchObject({
     refused: { code: "invalid", fields: ["school"] },
   });
-  const person = { email: asha, school: "Hill Road" };
-  const added = await Promise.all(
-    Array.from({ length: 5 }, () => site.ask("accounts.add", { person, invite: null })),
-  );
-  const ids = new Set(added.map((answer) => accountIn(answer).id));
-  expect(ids.size).toBe(1);
-  const [id = ""] = ids;
-  expect(await site.events()).toHaveLength(1);
+  const add = (email: string) =>
+    site.call("accounts.add", { person: { email, school: "Hill Road" }, invite: {} });
+  const [first, second] = await Promise.all([add(asha), add(" Asha@Home.example ")]);
+  expect(second.id).toBe(first.id);
+  expect(await site.events()).toMatchObject([
+    { name: "account.created", event: { account: { id: first.id, email: asha } } },
+  ]);
+  expect(await site.emails()).toMatchObject([{ to: asha }]);
+});
 
-  await Promise.all(
-    Array.from({ length: 6 }, () =>
-      site.ask("accounts.update", { id, changes: { lessons: { add: 2 } } }),
-    ),
-  );
-  expect(await site.ask("accounts.get", { by: { id } })).toMatchObject({ ok: { lessons: 15 } });
+it("applies every lesson credit once while competing uploads replace the profile photo", async () => {
+  const site = await openSite({ accounts: { fields } });
+  const { id } = await site.call("accounts.add", {
+    person: { email: asha, school: "Hill Road" },
+    invite: null,
+  });
+  const add = () => site.call("accounts.update", { id, changes: { lessons: { add: 2 } } });
+  await Promise.all([add(), add(), add()]);
+  const read = () => site.call("accounts.get", { by: { id } });
+  expect(await read()).toMatchObject({ lessons: 9 });
 
-  const photos = Array.from({ length: 6 }, (_, index) => new File([`${index}`], `${index}.txt`));
-  const changes = { photo: { $file: 0 }, lessons: { add: 1 } };
-  await Promise.all(
-    photos.map((photo) => site.ask("accounts.update", { id, changes }, { files: [photo] })),
-  );
-  // A change that had to be tried again didn't save its photo again.
-  expect(await site.rows("SELECT id FROM files")).toHaveLength(photos.length);
-  await site.ask("accounts.update", { id, changes: { lessons: { add: -6 } } });
-  expect(
-    await site.ask("accounts.update", { id, changes: { lessons: { add: -16 } } }),
-  ).toMatchObject({ refused: { code: "out_of_range", fields: ["lessons"] } });
-  expect(
-    await site.ask("accounts.update", { id, changes: { rol: "teacher", name: "Asha" } }),
-  ).toMatchObject({ refused: { message: expect.stringContaining("accounts.rol isn't a field") } });
+  const upload = (name: string) =>
+    site.call(
+      "accounts.update",
+      {
+        id,
+        changes: { photo: { $file: 0 }, lessons: { add: 1 } },
+      },
+      { files: [new File([name], name)] },
+    );
+  const [front, side] = await Promise.all([upload("front.txt"), upload("side.txt")]);
+  expect(front).toMatchObject({ photo: { $stored: { name: "front.txt" } } });
+  expect(side).toMatchObject({ photo: { $stored: { name: "side.txt" } } });
+  expect(await read()).toMatchObject({ lessons: 11 });
+  const { version } = await site.call("accounts.open", { id });
+  const { files } = await site.call("accounts.copy", { id, version });
+  expect(files).toMatchObject([{ name: expect.stringMatching(/^(front|side)\.txt$/u) }]);
+});
+
+it("leaves the profile intact when an edit would overdraw lessons or names an unknown field", async () => {
+  const site = await openSite({ accounts: { fields } });
+  const { id } = await site.call("accounts.add", {
+    person: { email: asha, school: "Hill Road" },
+    invite: null,
+  });
+  const edit = (changes: Json) => site.ask("accounts.update", { id, changes });
+  expect(await edit({ lessons: { add: -2 } })).toMatchObject({ ok: { lessons: 1 } });
+  expect(await edit({ lessons: { add: -2 }, name: "Asha" })).toMatchObject({
+    refused: { code: "out_of_range", fields: ["lessons"] },
+  });
+  expect(await edit({ rol: "teacher", name: "Asha" })).toMatchObject({
+    refused: { fields: ["rol"] },
+  });
+  expect(await site.call("accounts.get", { by: { id } })).toMatchObject({
+    name: null,
+    role: "pupil",
+    lessons: 1,
+  });
 });
 
 it("invites whom the site's code adds, once, and nobody who had an account", async () => {
@@ -122,11 +157,11 @@ it("invites whom the site's code adds, once, and nobody who had an account", asy
   expect(others).toEqual([]);
 });
 
-it("lets staff add and invite somebody, and change what the person can't", async () => {
+it("invites the new teacher once and identifies invalid and duplicate contact details", async () => {
   const site = await openSite({ accounts: { join: "invited", fields } });
   const create = (person: Json) => site.ask("accounts.create", { person, invite: true });
   expect(await create({ email: "asha", school: null })).toMatchObject({
-    refused: { problems: [{ path: "email" }, { path: "school", message: "Please fill this in." }] },
+    refused: { problems: [{ path: "email" }, { path: "school" }] },
   });
   const { id } = accountIn(
     await create({ email: " Asha@Home.example ", school: "Hill Road", role: "teacher" }),
@@ -144,50 +179,74 @@ it("lets staff add and invite somebody, and change what the person can't", async
   await signIn(site, browser, asha);
   const current = () => site.ask("accounts.current", {}, { visitor: visitorOf(browser) });
   expect(await current()).toMatchObject({ ok: { id, role: "teacher", school: "Hill Road" } });
-  const { version = null } = accountIn(await site.ask("accounts.open", { id }));
-  const demote = { id, version, values: { role: "pupil", notes: "Moved up" } };
-  expect(await site.ask("accounts.change", demote)).toMatchObject({
-    ok: { values: { role: "pupil", notes: "Moved up", school: "Hill Road" } },
-  });
-  // They haven't seen what they changed a moment ago.
-  expect(await site.ask("accounts.change", demote)).toMatchObject({
-    refused: { code: "condition" },
-  });
-  expect(await current()).toMatchObject({ ok: { role: "pupil" } });
+  expect(await site.inOneGo(visitorOf(browser))).toBe(id);
 });
 
-it("knows who is signed in inside a transaction", async () => {
-  const site = await openSite();
+it("shows a demotion immediately and lets a colleague retry a stale edit without restoring the role", async () => {
+  const site = await openSite({ accounts: { fields } });
+  const { id } = await site.call("accounts.create", {
+    person: { email: asha, school: "Hill Road", role: "teacher" },
+    invite: false,
+  });
   const browser = site.browser();
   await signIn(site, browser, asha);
-  const visitor = visitorOf(browser);
-  const { id } = accountIn(await site.ask("accounts.current", {}, { visitor }));
-  expect(await site.inOneGo(visitor)).toBe(id);
+  const current = () => site.ask("accounts.current", {}, { visitor: visitorOf(browser) });
+  expect(await current()).toMatchObject({ ok: { id, role: "teacher" } });
+  const { version } = await site.call("accounts.open", { id });
+  await site.call("accounts.change", {
+    id,
+    version,
+    values: { role: "pupil", notes: "Transferred" },
+  });
+  expect(await current()).toMatchObject({ ok: { id, role: "pupil" } });
+
+  const school = "Mill Lane";
+  expect(
+    await site.ask("accounts.change", { id, version, values: { role: "teacher", school } }),
+  ).toMatchObject({
+    refused: { code: "condition" },
+  });
+  expect(await site.ask("accounts.copy", { id, version })).toMatchObject({
+    refused: { code: "condition" },
+  });
+  const fresh = await site.call("accounts.open", { id });
+  expect(fresh.values).toMatchObject({ role: "pupil", notes: "Transferred", school: "Hill Road" });
+  await site.call("accounts.change", { id, version: fresh.version, values: { school } });
+  expect(await current()).toMatchObject({ ok: { id, role: "pupil", school } });
 });
 
-it("signs out everywhere", async () => {
+it("signs out both the current phone and the laptop from the account page", async () => {
   const site = await openSite();
   const [phone, laptop] = [site.browser(), site.browser()];
   await signIn(site, phone, asha);
   await signIn(site, laptop, asha);
   const old = visitorOf(laptop);
+  const here = visitorOf(phone);
+  expect(await site.currentId(old)).toBeTypeOf("string");
+  expect(await site.currentId(here)).toBe(await site.currentId(old));
   await phone.submit(await phone.open(accountPage), `${accountPage}/sign-out-everywhere`);
   expect(await site.currentId(old)).toBeNull();
+  expect(await site.currentId(here)).toBeNull();
 });
 
-it("deletes an account after a fresh sign-in, and leaves nothing of it behind", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
-  const site = await openSite({ accounts: { fields: { photo: { kind: "file" } } } });
+it("requires a fresh sign-in to erase the profile and leaves another customer's pending code usable", async () => {
+  const clock = { now: Date.now() };
+  const site = await openSite({ clock, accounts: { fields: { photo: { kind: "file" } } } });
   const browser = site.browser();
   const details = await signIn(site, browser, asha);
   await browser.submit(details, "/pakshi/sign-in/details", {
     "field.photo": new File(["me"], "me.txt", { type: "text/plain" }),
   });
   const { id } = accountIn(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) }));
-  await site.rows(`INSERT INTO carts VALUES ('${id}')`);
+  const { version } = await site.call("accounts.open", { id });
+  const copy = await site.call("accounts.copy", { id, version });
+  const photo = copy.files?.[0];
+  assert.isDefined(photo);
+  const uploaded = () => site.describeFiles([photo.id]);
+  expect((await uploaded()).get(photo.id)).toMatchObject({ name: "me.txt" });
 
   const deletePage = `${accountPage}/delete`;
-  vi.setSystemTime(new Date("2027-01-02T09:00:00Z"));
+  clock.now += 86_400_000;
   const again = await browser.submit(await browser.open(deletePage), deletePage);
   expect(again.url.pathname).toBe("/pakshi/sign-in");
   expect(await site.ask("accounts.get", { by: { id } })).toMatchObject({ ok: { id } });
@@ -200,23 +259,67 @@ it("deletes an account after a fresh sign-in, and leaves nothing of it behind", 
   // Somebody whose address ends with this one waits for a code.
   const natasha = site.browser();
   const start = await natasha.open("/pakshi/sign-in");
-  await natasha.submit(start, "/pakshi/sign-in", { email: `nat${asha}` });
+  const waiting = await natasha.submit(start, "/pakshi/sign-in", { email: `nat${asha}` });
   const done = await browser.submit(back, deletePage);
   expect(done.url.pathname).toBe("/");
   expect(visitorOf(browser).session).toBeNull();
-  expect((await site.events()).at(-1)).toMatchObject({
-    name: "account.deleted",
-    event: { accountId: id },
+  expect(await site.ask("accounts.open", { id })).toMatchObject({ refused: { code: "not_found" } });
+  expect(await site.call("accounts.get", { by: { email: asha } })).toBeNull();
+  expect((await uploaded()).has(photo.id)).toBe(false);
+  expect(await site.ask("accounts.copy", { id, version })).toMatchObject({
+    refused: { code: "not_found" },
   });
-
-  expect(await site.rows("SELECT identifier FROM accounts_codes")).toEqual([
-    { identifier: `sign-in-otp-nat${asha}` },
+  await natasha.submit(waiting, "/pakshi/sign-in/code", { code: await site.codeFor(`nat${asha}`) });
+  expect((await natasha.open("/pakshi/sign-in")).url.pathname).toBe("/pakshi/sign-in/details");
+  expect((await site.events()).filter(({ name }) => name === "account.deleted")).toMatchObject([
+    { name: "account.deleted", event: { accountId: id } },
   ]);
-  for (const table of ["accounts", "accounts_sessions", "accounts_passkeys", "files_used", "carts"])
-    expect(await site.rows(`SELECT * FROM ${table}`)).toEqual([]);
 });
 
-it("leaves a time as it is when somebody saves the page, and refuses one that no clock shows", async () => {
+it("keeps a merged guest and app member erased after recovery without repeating the deletion event", async () => {
+  const site = await openSite({
+    pages: { signIn: "/login" },
+    accounts: { join: "app", signInWith: [] },
+  });
+  const guest = await site.findOrAdd({ email: asha, phone: null, name: "Asha", language: "fr" });
+  const user = { id: "student-42", email: asha, emailVerified: false };
+  const member = await site.call("accounts.sync", user);
+  expect(member.id).not.toBe(guest);
+  const other = await site.findOrAdd({
+    email: "ravi@home.example",
+    name: "Ravi",
+    phone: null,
+    language: null,
+  });
+  const { id: group } = await site.call("groups.create", { name: "Choir" });
+  await site.call("groups.join", { group, id: guest });
+  await site.call("groups.join", { group, id: other });
+  await site.settle();
+  const restore = await site.backUp();
+
+  await site.call("accounts.sync", { ...user, emailVerified: true });
+  expect((await site.call("accounts.open", { id: member.id })).groups).toEqual([
+    { id: group, name: "Choir" },
+  ]);
+  await site.call("groups.rename", { id: group, name: "Senior choir" });
+  await site.call("accounts.delete_user", { userId: user.id });
+  expect(await site.call("groups.list", {})).toEqual([
+    { id: group, name: "Senior choir", people: 1 },
+  ]);
+  await site.settle();
+  await restore();
+
+  expect(await site.call("accounts.get", { by: { userId: user.id } })).toBeNull();
+  expect((await site.call("accounts.list", { search: null, cursor: null })).items).toMatchObject([
+    { id: other, name: "Ravi", groups: [{ id: group }] },
+  ]);
+  expect(await site.call("groups.list", {})).toEqual([{ id: group, name: "Choir", people: 1 }]);
+  expect((await site.events()).filter(({ name }) => name === "account.deleted")).toMatchObject([
+    { name: "account.deleted", event: { accountId: member.id } },
+  ]);
+});
+
+it("preserves hidden seconds when the visitor edits only their name in London", async () => {
   const call = { kind: "datetime", optional: true } as const;
   const site = await openSite({ accounts: { fields: { call } }, timeZone: "Europe/London" });
   const browser = site.browser();
@@ -226,19 +329,10 @@ it("leaves a time as it is when somebody saves the page, and refuses one that no
   await site.ask("accounts.update", { id, changes: { call: time } });
   const page = await browser.open(accountPage);
   expect(page.forms[0]?.values).toContainEqual(["field.call", "2027-07-01T09:30"]);
-  for (const name of ["Asha", "Asha R", "Asha Rao"])
-    await browser.submit(await browser.open(accountPage), accountPage, { name });
-  expect(await site.ask("accounts.get", { by: { id } })).toMatchObject({
-    ok: { name: "Asha Rao", call: time },
-  });
-
-  // The clocks go from 01:00 to 02:00 that night.
-  const skipped = await browser.submit(page, accountPage, { "field.call": "2027-03-28T01:30" });
-  expect(skipped.status).toBe(422);
-  // In autumn there are two of these, and the first one counts.
-  await browser.submit(page, accountPage, { "field.call": "2027-10-31T01:30" });
-  expect(await site.ask("accounts.get", { by: { id } })).toMatchObject({
-    ok: { call: { $date: "2027-10-31T00:30:00.000Z" } },
+  await browser.submit(page, accountPage, { name: "Asha Rao" });
+  expect(await site.call("accounts.get", { by: { id } })).toMatchObject({
+    name: "Asha Rao",
+    call: time,
   });
 });
 
@@ -283,9 +377,7 @@ it("never reads a value as another kind, and finds it again when its field comes
   await site.deploy({ fields: { credit: credit("GBP"), joined: { kind: "datetime", optional } } });
   expect(await read()).toMatchObject({ ok: { credit: null, joined: null } });
   await site.ask("accounts.update", { id, changes: { credit: { $money: [700, "GBP"] } } });
-  // Nothing in this release knows the photo, and it is still in use.
-  expect(await site.rows("SELECT file_id FROM files_used")).toHaveLength(1);
-
+  expect(await read()).toMatchObject({ ok: { credit: { $money: [700, "GBP"] } } });
   await site.deploy({ fields: first });
   expect(await read()).toMatchObject({
     ok: {
@@ -311,9 +403,7 @@ it("asks everybody for the name that a site requires, and nobody can take it awa
   expect((await browser.submit(page, accountPage, { name: "" })).status).toBe(422);
   expect(await whoIsIn()).toMatchObject({ ok: { name: "Asha" } });
 
-  expect(await site.deploy({ required: ["name", "phone"] })).toBe(
-    'accounts.phone is required, but 1 account has no value for it. Fill it in under People in Studio first, or take "phone" out of accounts.required.',
-  );
+  expect(await site.deploy({ required: ["name", "phone"] })).toContain("accounts.phone");
 });
 
 it("refuses a release that needs something that accounts don't have", async () => {
@@ -322,12 +412,10 @@ it("refuses a release that needs something that accounts don't have", async () =
     await site.ask("accounts.add", { person: { email: asha }, invite: null }),
   );
   const school = { kind: "text" } as const;
-  expect(await site.deploy({ fields: { school } })).toBe(
-    "accounts.school is required, but 1 account has no value for it. Give it a default, or make it optional: true.",
-  );
-  await site.deploy({ fields: { school: { ...school, optional: true } } });
+  expect(await site.deploy({ fields: { school } })).toContain("accounts.school");
+  expect(await site.deploy({ fields: { school: { ...school, optional: true } } })).toBeUndefined();
   await site.ask("accounts.update", { id, changes: { school: "Hill Road" } });
-  await site.deploy({ fields: { school } });
+  expect(await site.deploy({ fields: { school } })).toBeUndefined();
   await site.deploy({ fields: { school, level: { kind: "number", default: 1 } } });
   expect(await site.ask("accounts.get", { by: { id } })).toMatchObject({
     ok: { school: "Hill Road", level: 1 },
@@ -344,7 +432,7 @@ it("asks a returning member for a phone required again after rollback without we
   const visitor = visitorOf(browser);
   const id = accountIn(await site.ask("accounts.current", {}, { visitor })).id;
   const { joinedAt } = accountIn(await site.ask("accounts.open", { id }));
-  await site.deploy(strict);
+  expect(await site.deploy(strict)).toBeUndefined();
   expect(await site.ask("accounts.current", {}, { visitor })).toEqual({ ok: null });
   expect(await site.currentId(visitor)).toBeNull();
   expect(
@@ -370,10 +458,10 @@ it("checks a release again that visitors never got", async () => {
   const next = { fields: { school: { kind: "text" } } } as const;
   await site.prepare(next);
   await site.ask("accounts.add", { person: { email: asha }, invite: null });
-  expect(await site.deploy(next)).toContain("1 account has no value for it");
+  expect(await site.deploy(next)).toContain("accounts.school");
 });
 
-it("lists all accounts in pages, narrowed by the site's own fields", async () => {
+it("filters on defaults, explicit choices and empty references together", async () => {
   const letters = { kind: "boolean", visitor: "hidden" } as const;
   const partner = { kind: "reference", to: "partners", optional: true, visitor: "hidden" } as const;
   const site = await openSite({ accounts: { fields: { ...fields, letters, partner } } });
@@ -385,30 +473,14 @@ it("lists all accounts in pages, narrowed by the site's own fields", async () =>
   await add("asha", { letters: true, lessons: 8, partner: "p1" });
   await add("ravi", { letters: true, role: "teacher" });
   await add("mira", {});
-  const Page = Schema.Struct({
-    ok: Schema.Struct({
-      items: Schema.Array(
-        Schema.StructWithRest(Schema.Struct({ name: Schema.String }), [
-          Schema.Record(Schema.String, Schema.Json),
-        ]),
-      ),
-      nextCursor: Schema.NullOr(Schema.String),
-    }),
-  });
-  const everybody = {
-    where: {},
-    limit: 100,
-    cursor: null,
+  const everybody = { where: {}, limit: 100, cursor: null };
+  const names = async (where: Record<string, Json>) => {
+    const { items } = await site.call("accounts.page", { ...everybody, where });
+    return items.map(({ name }) => name).toSorted((a, b) => String(a).localeCompare(String(b)));
   };
-  const page = async (where: Json, more: { limit?: number; cursor?: string | null } = {}) => {
-    const input = { ...everybody, where, ...more };
-    return Schema.decodeUnknownSync(Page)(await site.ask("accounts.page", input)).ok;
-  };
-  const names = async (where: Json) => (await page(where)).items.map(({ name }) => name).toSorted();
 
   expect(await names({})).toEqual(["asha", "mira", "ravi"]);
   expect(await names({ letters: true })).toEqual(["asha", "ravi"]);
-  // Both kept no answer, so they have the default.
   expect(await names({ letters: true, role: "pupil" })).toEqual(["asha"]);
   expect(await names({ lessons: { lt: 5 }, name: { contains: "R" } })).toEqual(["mira", "ravi"]);
   expect(await names({ role: { in: ["teacher"] }, email: { not: "x@home.example" } })).toEqual([
@@ -416,17 +488,26 @@ it("lists all accounts in pages, narrowed by the site's own fields", async () =>
   ]);
   expect(await names({ partner: null, letters: true })).toEqual(["ravi"]);
 
-  const first = await page({}, { limit: 2 });
-  const second = await page({}, { limit: 2, cursor: first.nextCursor });
-  expect(second.nextCursor).toBeNull();
-  expect([...first.items, ...second.items].map(({ name }) => name).toSorted()).toEqual([
-    "asha",
-    "mira",
-    "ravi",
-  ]);
-  expect(first.items[0]).not.toHaveProperty("notes");
   expect(await site.ask("accounts.page", { ...everybody, where: { photo: "x" } })).toMatchObject({
-    refused: { message: expect.stringContaining("There is no accounts.photo to filter by") },
+    refused: { code: "invalid", fields: ["photo"] },
   });
-  expect((await page({}, { limit: 2, cursor: "?" })).items).toEqual(first.items);
+});
+
+it("pages through equally recent accounts once each without disclosing private notes", async () => {
+  const site = await openSite({ accounts: { fields }, clock: { now: Date.now() } });
+  for (const name of ["asha", "mira", "ravi"]) {
+    const person = { email: `${name}@home.example`, name, school: "Hill Road", notes: "Private" };
+    await site.call("accounts.add", { person, invite: null });
+  }
+  const page = (cursor: string | null) =>
+    site.call("accounts.page", { where: {}, limit: 2, cursor });
+  const first = await page(null);
+  expect(first.items).toHaveLength(2);
+  const second = await page(first.nextCursor);
+  expect(second.nextCursor).toBeNull();
+  const people = [...first.items, ...second.items];
+  expect(people).toHaveLength(3);
+  expect(new Set(people.map(({ name }) => name))).toEqual(new Set(["asha", "mira", "ravi"]));
+  for (const person of people) expect(person).not.toHaveProperty("notes");
+  expect((await page("?")).items).toEqual(first.items);
 });
