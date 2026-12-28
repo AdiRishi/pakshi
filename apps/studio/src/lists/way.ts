@@ -1,7 +1,7 @@
 import type { Json } from "@repo/definition/wire";
 import { useCursorPages, type ListView } from "@repo/ui";
 import { hashKey } from "@tanstack/react-query";
-import { useLocation } from "@tanstack/react-router";
+import { trimPathRight, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 import { useMe } from "../shell/me.ts";
@@ -24,13 +24,25 @@ interface Way {
 }
 const ways = new Map<string, Way>();
 
+export function useListKey() {
+  return useRouterState({
+    select: ({ location, resolvedLocation, matches }) => {
+      // The router updates the URL before the new page's code has loaded.
+      const shown = matches.at(-1)?.pathname;
+      const leaving = shown && trimPathRight(shown) !== trimPathRight(location.pathname);
+      const { state } = leaving && resolvedLocation ? resolvedLocation : location;
+      return state.listKey ?? state.__TSR_key;
+    },
+  });
+}
+
 export function useListPages(
   collection: string,
   view: ListView,
   asked: Readonly<Record<string, Json>>,
 ) {
   const { id, role, permissions } = useMe();
-  const key = useLocation({ select: ({ state }) => state.listKey ?? state.__TSR_key });
+  const key = useListKey();
   const chosenIn = hashKey([id, role.id, permissions, collection, { ...asked, orderBy: null }]);
   const query = hashKey([chosenIn, view.id, view.sort]);
   const previous = wayOf(collection);

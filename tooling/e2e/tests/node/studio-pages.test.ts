@@ -260,3 +260,102 @@ it("applies stylesheet edits inside the open frame", async ({ onTestFinished }) 
   await color("navy");
   await expect(lessons).toHaveCSS("color", "rgb(0, 0, 128)", { timeout: 20_000 });
 }, 90_000);
+
+it("keeps a custom queue while a record loads and on return after an edit", async ({
+  onTestFinished,
+}) => {
+  const site = await copySite("examples/starter", "tooling/e2e", onTestFinished);
+  await writeFile(
+    join(site, "src/site.ts"),
+    `
+    import { defineSite, field, records } from "pakshi";
+    export const site = defineSite({
+      name: "Cafe", timeZone: "Australia/Sydney", languages: ["en-AU"],
+      data: { candidates: records({ fields: { name: field.text() } }) },
+      studio: { replace: [{ screen: { collection: "candidates" }, page: "pipeline" }] },
+    });
+  `,
+  );
+  await mkdir(join(site, "src/studio"));
+  await writeFile(
+    join(site, "src/studio/pipeline.tsx"),
+    `
+    import { useState } from "react";
+    export default {
+      label: "Pipeline", needs: "candidates.read",
+      component({ ui, useList, openRecord, returnedFrom }) {
+        const [search, find] = useState(returnedFrom?.filters.search ?? "");
+        const list = useList("candidates", { search });
+        return <>
+          <ui.TextField label="Find a candidate" value={search} onChange={find} />
+          <ui.Loaded from={list}>{({ items }) => items.map(({ id, title }) =>
+            <button key={id} autoFocus={id === returnedFrom?.id}
+              onClick={() => openRecord("candidates", id, { search })}>{title}</button>
+          )}</ui.Loaded>
+        </>;
+      },
+    };
+  `,
+  );
+  const { studio } = await startDevWithCleanup(onTestFinished, site);
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(studio);
+  await page.goto(new URL("/studio/records/candidates/new", studio).href);
+  const name = page.getByRole("textbox", { name: "Name" });
+  const save = page.getByRole("button", { name: "Save" });
+  await name.fill("Daniel Kim");
+  await save.click();
+  await expect(page.getByRole("heading", { name: "Daniel Kim" })).toBeVisible();
+  const candidates = page.getByRole("main").getByRole("link", { name: "Candidates" });
+  await page.goto(new URL("/studio/own/pipeline", studio).href);
+  const inside = page.frameLocator("main iframe");
+  const search = inside.getByRole("textbox", { name: "Find a candidate" });
+  const daniel = inside.getByRole("button", { name: "Daniel Kim" });
+  await search.fill("Daniel");
+  const release = Promise.withResolvers<void>();
+  await page.route("**/record-page*.js", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  const loading = page.waitForRequest("**/record-page*.js");
+  await daniel.press("Enter");
+  await loading;
+  try {
+    await expect(search).toHaveValue("Daniel");
+    await expect(daniel).toBeFocused();
+  } finally {
+    release.resolve();
+  }
+  await expect(name).toHaveValue("Daniel Kim");
+  await page.goBack();
+  await expect(search).toHaveValue("Daniel");
+  await expect(daniel).toBeFocused();
+
+  await daniel.press("Enter");
+  await candidates.click();
+  await search.fill("Daniel");
+  await daniel.press("Enter");
+  await name.fill("Daniel Lee");
+  await save.click();
+  await expect(page.getByRole("heading", { name: "Daniel Lee" })).toBeVisible();
+  await candidates.press("Enter");
+  await expect(search).toHaveValue("Daniel");
+  const updated = inside.getByRole("button", { name: "Daniel Lee" });
+  await expect(updated).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(name).toHaveValue("Daniel Lee");
+  await page.goBack();
+  await expect(search).toHaveValue("Daniel");
+  await expect(updated).toBeFocused();
+
+  await updated.press("Enter");
+  await expect(name).toHaveValue("Daniel Lee");
+  await page
+    .getByRole("navigation", { name: "Menu" })
+    .getByRole("link", { name: "Candidates" })
+    .click();
+  await expect(search).toHaveValue("");
+}, 90_000);

@@ -1,14 +1,15 @@
 import type { StudioPage } from "pakshi/studio";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default {
   label: { en: "At the door", fr: "À l’entrée" },
   needs: ["tickets.read", "concerts.read"],
-  component({ ui, language, useList, openRecord }) {
+  component({ ui, language, useList, openRecord, returnedFrom }) {
     const fr = language === "fr";
-    const [chosen, choose] = useState<string | null>(null);
-    const [search, find] = useState("");
-    const [cursor, turn] = useState<string | null>(null);
+    const filters = returnedFrom?.filters;
+    const [chosen, choose] = useState<string | null>(filters?.["concertId"] ?? null);
+    const [search, find] = useState(filters?.["search"] ?? "");
+    const [cursor, turn] = useState<string | null>(filters?.["cursor"] ?? null);
     const concerts = useList("concerts", { orderBy: [["starts", "desc"]] });
     const concertId = chosen ?? concerts.data?.items[0]?.id ?? "";
     const where = { concertId };
@@ -28,6 +29,13 @@ export default {
       orderBy: [["name", "asc"]],
     });
     const { number } = ui.useFormat();
+    const ticket = useRef<HTMLButtonElement>(null);
+    const waiting = useRef(returnedFrom !== undefined);
+    useEffect(() => {
+      if (!waiting.current || !concerts.data || !tickets.data) return;
+      waiting.current = false;
+      if (document.activeElement === document.body) ticket.current?.focus();
+    }, [concerts.data, tickets.data]);
 
     return (
       <ui.Loaded from={concerts}>
@@ -75,7 +83,14 @@ export default {
                             <button
                               type="button"
                               aria-label={values.name}
-                              onClick={() => openRecord("tickets", id)}
+                              ref={id === returnedFrom?.id ? ticket : undefined}
+                              onClick={() =>
+                                openRecord("tickets", id, {
+                                  concertId,
+                                  search,
+                                  ...(cursor && { cursor }),
+                                })
+                              }
                             />
                           ),
                           end: values.arrived ? (
@@ -91,12 +106,12 @@ export default {
                     {nextCursor && (
                       <ui.Button label={fr ? "Suite" : "Next"} onAction={() => turn(nextCursor)} />
                     )}
-                    {cursor && (
-                      <ui.Button label={fr ? "Début" : "First page"} onAction={() => turn(null)} />
-                    )}
                   </>
                 )}
               </ui.Loaded>
+              {cursor && (
+                <ui.Button label={fr ? "Début" : "First page"} onAction={() => turn(null)} />
+              )}
             </>
           ) : (
             <ui.Empty title={fr ? "Aucun concert prévu" : "No concerts planned"} />
