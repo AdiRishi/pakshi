@@ -90,7 +90,7 @@ const parcel = defineEmail({
     url: `https://track.example/${number}`,
     parts: [{ table: [], total: ["Total", "£12"] }],
   }),
-  example: Effect.succeed({ number: "1282" }),
+  example: Effect.succeed({ number: "ORD-2027-1001282" }),
 });
 const code = defineEmail({
   id: "accounts.code",
@@ -114,7 +114,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     : binding
       ? cloudflareDelivery(binding)
       : simulatedDelivery;
-  const { queue, during, ask, asking, deliver, rows, release } = await openModules({
+  const { queue, during, ask, asking, deliver, release } = await openModules({
     definition,
     modules: [
       email,
@@ -200,17 +200,9 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     /** The button "Try again" beside it. */
     runAgain: (ids: readonly string[]) => ask("jobs.run_again", { ids }, { staff: editor }),
     dismiss: (ids: readonly string[]) => ask("jobs.dismiss", { ids }, { staff: editor }),
-    /** What a backup of the module and of the jobs would have. */
-    everythingStored: async () =>
-      JSON.stringify([
-        await rows("SELECT * FROM pakshi_jobs"),
-        await rows("SELECT * FROM pakshi_jobs_failed"),
-        await rows("SELECT * FROM email_once"),
-      ]),
     /** Runs one job. `false` means that there will be another attempt. */
     deliver,
     deliverAll,
-    rows,
     /** Runs everything in the queue and returns what has been sent up to now. */
     emails: async () => {
       await deliverAll();

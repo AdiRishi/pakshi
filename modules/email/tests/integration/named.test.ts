@@ -297,3 +297,41 @@ it("tests a partial draft with the saved subject without publishing the new gree
     await site.asStaff("email.preview", { ...draft, texts: { subject: "" } }, asEditor),
   ).toMatchObject({ subject: "Réservation" });
 });
+
+it("falls back only where a release removed a token in published copy", async () => {
+  const site = await openSite();
+  await site.publishMessages(messages);
+  const id = await confirmationId(site);
+  await site.asStaff(
+    "email.change",
+    {
+      id,
+      texts: {
+        en: {
+          subject: { from: null, to: "Reserved {seats} seats" },
+          opening: { from: null, to: "See you soon {student}" },
+        },
+        fr: { subject: { from: null, to: "Bienvenue" } },
+      },
+    },
+    asEditor,
+  );
+  await site.publishMessages(englishOnly);
+  expect(await site.asStaff("email.open", { id }, asEditor)).toMatchObject({
+    languages: [{ texts: { opening: "See you soon {student}" }, outdated: ["subject"] }],
+  });
+  const list = await site.asStaff("email.list", {}, asEditor);
+  expect(list.find((one) => one.id === id)?.changed).toEqual(["en"]);
+  await site.ask("email.send_named", { ...booking, values: { student: "Ada", clay: 500 } });
+  expect(await site.emails()).toMatchObject([
+    { subject: "You're booked", text: expect.stringContaining("See you soon Ada") },
+  ]);
+  await site.asStaff(
+    "email.change",
+    { id, texts: { en: { subject: { from: null, to: "Welcome {student}" } } } },
+    asEditor,
+  );
+  expect(await site.asStaff("email.open", { id }, asEditor)).toMatchObject({
+    languages: [{ outdated: [] }],
+  });
+});
