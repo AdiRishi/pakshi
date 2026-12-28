@@ -204,17 +204,24 @@ export const reschedule = Effect.fn("stock.reschedule")(function* ({
     yield* yield* emailBuyer(order_id, { about: "expected", parcel: null, variant });
 });
 
+const readName = rowsOf(Schema.Struct({ name: Schema.NullOr(Schema.String) }));
+const itemName = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Database;
+  const [row] = yield* readName(sql`SELECT name FROM shop_items WHERE id=${id}`);
+  return row?.name ?? id;
+});
+
 export const expectedThing: ReadThing<
   Exclude<Effect.Services<ReturnType<typeof presentStanding>>, Call> | Database
 > = Effect.fnUntraced(function* (input) {
   const row = yield* delivery(idIn(input));
   if (!row) return null;
-  const { item: variant, day, ordered, partial, received } = row;
-  const [item] = (yield* presentStanding([...(yield* standingOf([variant])).values()])).items;
+  const { item, day, ordered, partial, received } = row;
+  const [variant] = (yield* presentStanding([...(yield* standingOf([item])).values()])).items;
   return {
     kind: "stock",
-    id: variant,
-    name: item ? nameOfThing(item) : variant,
+    id: item,
+    name: variant ? nameOfThing(variant) : yield* itemName(item),
     needs: "stock.edit",
     fields: {
       day: { label: forStaff.said("stock.day"), value: day },
