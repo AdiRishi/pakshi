@@ -1,4 +1,4 @@
-import { minute } from "@repo/definition/values";
+import { dayOf, minute } from "@repo/definition/values";
 import { job } from "@repo/module/contract";
 import { Call, defineModule, doing, log, nightly } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -11,7 +11,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { type Period, type Report, type View, visits } from "./contract.ts";
-import { eventOf, missing, windowOf } from "./report.ts";
+import { eventOf, missing, windowOf, withGaps } from "./report.ts";
 import { simulation } from "./simulation.ts";
 
 export interface VisitsBinding {
@@ -43,12 +43,21 @@ export const simulatedVisits = Layer.sync(Traffic, () => {
 export const liveVisits = (binding?: VisitsBinding) =>
   Layer.sync(Traffic, () => {
     const cache = new Map<Period, Report>();
+    const gaps = new Set<string>();
     return Traffic.of({
-      send: (view, zone) =>
+      send: (view, zone, now) =>
         binding
           ? Effect.tryPromise(() => binding.collect(view, zone)).pipe(
               Effect.timeout("10 seconds"),
-              Effect.catch((error) => log.warning("Visit delivery was not confirmed", error)),
+              Effect.catch((error) => {
+                const day = dayOf(now, zone);
+                if (!gaps.has(day)) {
+                  const { start } = windowOf("year", zone, now);
+                  for (const lost of gaps) if (lost < start) gaps.delete(lost);
+                  gaps.add(day);
+                }
+                return log.warning("Visit delivery was not confirmed", error);
+              }),
             )
           : Effect.void,
       read: (period, zone, now) => {
@@ -62,10 +71,13 @@ export const liveVisits = (binding?: VisitsBinding) =>
           cached.timeZone === zone &&
           now - cached.refreshedAt < ttl
         )
-          return Effect.succeed(cached);
+          return Effect.succeed(withGaps(cached, window, gaps));
         return Effect.tryPromise(() => binding.look(period, zone)).pipe(
           Effect.timeout("20 seconds"),
-          Effect.tap((report) => Effect.sync(() => cache.set(period, report))),
+          Effect.map((report) => {
+            cache.set(period, report);
+            return withGaps(report, window, gaps);
+          }),
           Effect.catch((error) =>
             Effect.as(
               log.warning("Visit reports are unavailable", error),

@@ -110,3 +110,49 @@ it("keeps a page usable during a service failure without reporting zero", async 
     latestAt: null,
   });
 });
+
+it("refreshes late arrivals after the sink delay and never carries today's counts past midnight", async () => {
+  const start = "2026-10-04T23:55:00Z";
+  const source = await open(start, "UTC");
+  const { clock, ask } = await open(
+    start,
+    "UTC",
+    liveVisits({
+      collect: async () => {},
+      look: (period) => source.ask("visits.look", { period }),
+    }),
+  );
+  const report = () => ask("visits.look", { period: "today" });
+  expect((await report()).now).toBeNull();
+  await source.ask("visits.count", { page: "/sale", arrival });
+  clock.now = source.clock.now = Date.parse("2026-10-04T23:56:00Z");
+  expect((await report()).refreshedAt).toBe(Date.parse(start));
+  clock.now = source.clock.now = Date.parse("2026-10-04T23:59:00Z");
+  expect((await report()).now).toEqual({ views: 1, visits: 1 });
+  clock.now = source.clock.now = Date.parse("2026-10-05T00:00:00Z");
+  expect(await report()).toMatchObject({ first: "2026-10-05", now: null });
+});
+
+it("does not report a known delivery failure as a quiet day", async () => {
+  const start = "2026-10-01T04:00:00Z";
+  const source = await open(start, "UTC");
+  const { clock, ask } = await open(
+    start,
+    "UTC",
+    liveVisits({
+      collect: async () => {
+        throw new Error("Pipeline offline");
+      },
+      look: (period) => source.ask("visits.look", { period }),
+    }),
+  );
+  for (let i = 0; i < 9; i++) {
+    clock.now = source.clock.now;
+    await source.site.runJob("visits.check", {});
+    if (i === 4) await ask("visits.count", { page: "/missed", arrival });
+    if (i < 8) source.clock.now += 86_400_000;
+  }
+  const week = await ask("visits.look", { period: "week" });
+  expect(week).toMatchObject({ status: "partial", now: null, before: null });
+  expect(week.points[3]).toMatchObject({ day: "2026-10-05", views: null, visits: null });
+});

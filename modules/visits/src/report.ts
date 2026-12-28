@@ -22,7 +22,6 @@ export function windowOf(period: Period, timeZone: string, now: number) {
     period,
     timeZone,
     now,
-    today,
     length,
     step,
     previous,
@@ -161,5 +160,27 @@ export function reportOf(
     countries: withOther(ranks.country, current.located),
     direct: visits - current.referred,
     unknownCountry: visits - current.located,
+  };
+}
+
+/** A check can arrive even when a view failed earlier that day. */
+export function withGaps(report: Report, window: Window, gaps: ReadonlySet<string>): Report {
+  const { first, previous, until, period } = window;
+  const missing = [...gaps].filter((day) => day >= previous && day < until);
+  if (!missing.length) return report;
+  const current = missing.some((day) => day >= first);
+  return {
+    ...report,
+    status: current ? "partial" : report.status,
+    now: current && !report.now?.views ? null : report.now,
+    before: null,
+    points: report.points.map(({ day, views, visits }) => {
+      const lost =
+        !views &&
+        missing.some((gap) =>
+          period === "year" ? gap.slice(0, 7) === day.slice(0, 7) : gap === day,
+        );
+      return { day, views: lost ? null : views, visits: lost ? null : visits, before: null };
+    }),
   };
 }
