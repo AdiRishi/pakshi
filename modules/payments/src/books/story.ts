@@ -20,6 +20,8 @@ export const Note = Schema.TaggedUnion({
   arrived: {},
   /** Staff have the money, and no provider knows of it. */
   recorded: { staff: Text, way: Schema.Literals(ways) },
+  /** The provider didn't answer, and staff found no payment there. */
+  not_there: { staff: Text, provider: Text },
   at_the_door: {},
   nothing_to_pay: {},
   unusable: { because },

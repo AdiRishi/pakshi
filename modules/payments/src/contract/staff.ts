@@ -467,6 +467,8 @@ export const money = contract("money", {
         ),
         /** What they said the last time. */
         place: Schema.NullOr(PlaceSchema),
+        /** Such as "Stripe", if it hasn't said whether this was paid there. Then `checked` is needed. */
+        unsureAt: Text,
       }),
       who: recording,
       reads: true,
@@ -478,6 +480,8 @@ export const money = contract("money", {
         way: Schema.Literals(ways),
         /** The day on which they got it, such as "2027-03-04", on the calendar of the site. */
         day: Schema.String,
+        /** Staff looked at the provider, which doesn't answer, and this wasn't paid there. */
+        checked: Schema.optionalKey(Schema.Boolean),
         /** What `money.prepare_record` says is missing. */
         buyer: Schema.NullOr(
           Schema.Struct({
@@ -488,6 +492,14 @@ export const money = contract("money", {
           }),
         ),
       },
+      output: Schema.Void,
+      who: recording,
+      thing: "payment",
+      waits: true,
+    }),
+    look_again: operation({
+      says: "Asks the provider now what became of a payment, which Pakshi does by itself from time to time.",
+      input: { payment: Schema.String },
       output: Schema.Void,
       who: recording,
       thing: "payment",

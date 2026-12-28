@@ -301,6 +301,11 @@ export const en = {
   "pause.over": "It isn't paused any more.",
   "record.later": "Choose today or a day before.",
   "record.paid": "This is paid already, or the money is on its way.",
+  "record.unsure":
+    "{provider} doesn't answer, so Pakshi can't tell whether this was paid online. Try again in a few minutes, or look for the payment at {provider} first.",
+  "note.not_there":
+    "{staff} looked at {provider}, which didn't answer Pakshi, and found no payment there.",
+  "did.money.look_again": "Asked the provider about {thing}",
   "record.uncounted": "The money for this has arrived already. Pakshi still has to write it down.",
   "record.over": "Nobody can pay this any more.",
   "record.needsBuyer": "The buyer has to choose something for this membership. Send them the link.",

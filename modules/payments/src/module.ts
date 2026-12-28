@@ -87,6 +87,7 @@ import { moneyAbout } from "./staff/about.ts";
 import { findAttention, findWaiting, listAlerts, markSolved } from "./staff/alerts.ts";
 import {
   askForMoney,
+  lookAgain,
   prepareRecord,
   recordPayment,
   recordWasAMistake,
@@ -202,6 +203,7 @@ const forStudio = defineModule(money, {
     take_bill_back: takeBillBack,
     prepare_record: prepareRecord,
     record: recordPayment,
+    look_again: lookAgain,
     was_a_mistake: recordWasAMistake,
     prepare_refund: prepareRefund,
     refund: refundByStaff,
