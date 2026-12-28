@@ -1,16 +1,10 @@
 import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
+import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
 import { endKey, listKeys, addKey } from "../../src/command/keys";
-import { changeRole, listMembers } from "../../src/people/members";
-import { openTeamFor } from "../../src/people/people";
-import { site } from "../../src/site";
-import { commandOf, invite, type Invited, local, upload } from "../cloud";
-
-const makeLead = async ({ accountId }: Invited, teamId: string) => {
-  await site.system.data.memberships.create({ accountId, teamId, role: "lead" });
-  return openTeamFor(accountId, teamId, "lead");
-};
+import { openTeam, setRole } from "../../src/pages/people";
+import { commandOf, invite, join, local, upload } from "../cloud";
 
 it("lets a deploy key deploy its own project and read the status, and nothing else", async () => {
   const [kim, lou] = [await invite("kim"), await invite("lou")];
@@ -28,16 +22,16 @@ it("lets a deploy key deploy its own project and read the status, and nothing el
     expect.objectContaining({ release: 1, by: "deploy key GitHub Actions" }),
   ]);
 
-  await expect(ci((cloud) => cloud.secrets.list({ params }))).rejects.toThrow("can only deploy");
-  await expect(ci((cloud) => cloud.deletion.start({ params }))).rejects.toThrow("can only deploy");
+  await expect(ci((cloud) => cloud.secrets.list({ params }))).rejects.toThrow(DeployKeyRefused);
+  await expect(ci((cloud) => cloud.deletion.start({ params }))).rejects.toThrow(DeployKeyRefused);
   await expect(ci((cloud) => cloud.data.openImportDoor({ params }))).rejects.toThrow(
-    "can only deploy",
+    DeployKeyRefused,
   );
-  await expect(ci((cloud) => cloud.data.planBackup({ params }))).rejects.toThrow("can only deploy");
+  await expect(ci((cloud) => cloud.data.planBackup({ params }))).rejects.toThrow(DeployKeyRefused);
   await expect(ci((cloud) => cloud.data.openRestoreDoor({ params }))).rejects.toThrow(
-    "can only deploy",
+    DeployKeyRefused,
   );
-  await expect(ci((cloud) => cloud.account.projects())).rejects.toThrow("can only deploy");
+  await expect(ci((cloud) => cloud.account.projects())).rejects.toThrow(DeployKeyRefused);
   await expect(ci((cloud) => cloud.project.status({ params: lou.params }))).rejects.toThrow(
     NoProject,
   );
@@ -50,29 +44,93 @@ it("lets a deploy key deploy its own project and read the status, and nothing el
 });
 
 it("ends a deploy key when whoever made it isn't a lead any more", async () => {
-  const [pia, boss] = [await invite("pia"), await invite("boss")];
+  const pia = await invite("pia");
+  const boss = await join(pia, "boss@example.com", "lead");
   const { params, teamId, accountId, visitor } = pia;
   const project = await pia.opened();
   const key = await visitor.run(() => addKey(project, "CI"));
   const ci = commandOf(await local.visitor(), key);
   expect(await ci((cloud) => cloud.project.status({ params }))).toMatchObject({ name: "pia-site" });
 
-  const setRole = (role: "developer" | "lead") =>
-    visitor.run(async () => {
-      const team = await openTeamFor(accountId, teamId, "developer");
-      const [own] = await listMembers(teamId);
-      await changeRole(
-        role === "lead" ? await makeLead(boss, teamId) : team,
-        team,
-        own?.id ?? "",
-        role,
-      );
-    });
-  await setRole("developer");
+  const { members } = await boss.visitor.run(() => openTeam({ id: teamId }));
+  const own = members.find((member) => member.accountId === accountId);
+  expect.assert(own);
+  const change = (role: "developer" | "lead") =>
+    boss.visitor.run(() => setRole({ team: teamId, id: own.id, role }));
+  expect(await change("developer")).toMatchObject({ ok: true });
   const isRefused = () =>
     expect(ci((cloud) => cloud.project.status({ params }))).rejects.toThrow(DeployKeyRefused);
   await isRefused();
   // Whoever comes back gets none of their old keys back.
-  await setRole("lead");
+  expect(await change("lead")).toMatchObject({ ok: true });
   await isRefused();
+});
+
+it("lets a deploy key save the source and never read it", async () => {
+  const nora = await invite("nora");
+  const { params, visitor } = nora;
+  const project = await nora.opened();
+  const key = await visitor.run(() => addKey(project, "CI"));
+  const ci = commandOf(await local.visitor(), key);
+  const stranger = await invite("orla");
+
+  /** What `git` asks first, with the token of a login or a key. */
+  const start = async (token: string, use: "save" | "read") => {
+    const response = await visitor.fetch(
+      `/api/projects/${params.project}/source/${use}/info/refs`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          [commandVersionHeader]: String(commandVersion),
+        },
+      },
+    );
+    return { status: response.status, text: await response.text() };
+  };
+
+  expect(await ci((cloud) => cloud.source.open({ params }))).toEqual({ newest: null });
+  expect(await start(key, "save")).toMatchObject({
+    status: 200,
+    text: expect.stringContaining("service=git-receive-pack"),
+  });
+  expect(await start(key, "read")).toMatchObject({ status: 403 });
+  await expect(
+    ci((cloud) => cloud.source.find({ params, payload: { release: null } })),
+  ).rejects.toThrow(DeployKeyRefused);
+
+  expect(await start(nora.token, "read")).toMatchObject({
+    status: 200,
+    text: expect.stringContaining("service=git-upload-pack"),
+  });
+  expect(await start(stranger.token, "read")).toMatchObject({ status: 404 });
+  expect(await start(stranger.token, "save")).toMatchObject({ status: 404 });
+});
+
+it("takes one new commit for the branch from a push, and nothing else", async () => {
+  const roman = await invite("roman");
+  const { params, token, visitor, ask } = roman;
+  await ask((cloud) => cloud.source.open({ params }));
+  const [none, commit] = ["0".repeat(40), "a".repeat(40)];
+  const line = (text: string) => (text.length + 4).toString(16).padStart(4, "0") + text;
+  const push = async (...lines: readonly string[]) => {
+    const response = await visitor.fetch(
+      `/api/projects/${params.project}/source/save/git-receive-pack`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          [commandVersionHeader]: String(commandVersion),
+        },
+        body: `${lines.map(line).join("")}0000`,
+      },
+    );
+    return response.status;
+  };
+  const main = `${none} ${commit} refs/heads/main\0 report-status`;
+  expect(await push(`shallow ${commit}`, main)).toBe(200);
+  expect(await push(`${none} ${commit} refs/heads/other\0 report-status`)).toBe(409);
+  expect(await push(`${none} ${commit} refs/tags/v1\0 report-status`)).toBe(409);
+  expect(await push(`${commit} ${none} refs/heads/main\0 report-status`)).toBe(409);
+  expect(await push(main, `${none} ${commit} refs/heads/other`)).toBe(409);
+  expect(await push()).toBe(409);
 });

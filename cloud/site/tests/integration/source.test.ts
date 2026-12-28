@@ -1,80 +1,8 @@
-import { DeployKeyRefused } from "@repo/cloud-contract";
-import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
-import { addKey } from "../../src/command/keys";
 import { goBack, openSite, publishPreview, readReleases } from "../../src/pages/site";
 import { site } from "../../src/site";
-import { commandOf, invite, local } from "../cloud";
-
-it("lets a deploy key save the source and never read it", async () => {
-  const nora = await invite("nora");
-  const { params, visitor } = nora;
-  const project = await nora.opened();
-  const key = await visitor.run(() => addKey(project, "CI"));
-  const ci = commandOf(await local.visitor(), key);
-  const stranger = await invite("orla");
-
-  /** What `git` asks first, with the token of a login or a key. */
-  const start = async (token: string, use: "save" | "read") => {
-    const response = await visitor.fetch(
-      `/api/projects/${params.project}/source/${use}/info/refs`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          [commandVersionHeader]: String(commandVersion),
-        },
-      },
-    );
-    return { status: response.status, text: await response.text() };
-  };
-
-  expect(await ci((cloud) => cloud.source.open({ params }))).toEqual({ newest: null });
-  expect(await start(key, "save")).toMatchObject({
-    status: 200,
-    text: expect.stringContaining("service=git-receive-pack"),
-  });
-  expect(await start(key, "read")).toMatchObject({ status: 403 });
-  await expect(
-    ci((cloud) => cloud.source.find({ params, payload: { release: null } })),
-  ).rejects.toThrow(DeployKeyRefused);
-
-  expect(await start(nora.token, "read")).toMatchObject({
-    status: 200,
-    text: expect.stringContaining("service=git-upload-pack"),
-  });
-  expect(await start(stranger.token, "read")).toMatchObject({ status: 404 });
-  expect(await start(stranger.token, "save")).toMatchObject({ status: 404 });
-});
-
-it("takes one new commit for the branch from a push, and nothing else", async () => {
-  const roman = await invite("roman");
-  const { params, token, visitor, ask } = roman;
-  await ask((cloud) => cloud.source.open({ params }));
-  const [none, commit] = ["0".repeat(40), "a".repeat(40)];
-  const line = (text: string) => (text.length + 4).toString(16).padStart(4, "0") + text;
-  const push = async (...lines: readonly string[]) => {
-    const response = await visitor.fetch(
-      `/api/projects/${params.project}/source/save/git-receive-pack`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          [commandVersionHeader]: String(commandVersion),
-        },
-        body: `${lines.map(line).join("")}0000`,
-      },
-    );
-    return response.status;
-  };
-  const main = `${none} ${commit} refs/heads/main\0 report-status`;
-  expect(await push(`shallow ${commit}`, main)).toBe(200);
-  expect(await push(`${none} ${commit} refs/heads/other\0 report-status`)).toBe(409);
-  expect(await push(`${none} ${commit} refs/tags/v1\0 report-status`)).toBe(409);
-  expect(await push(`${commit} ${none} refs/heads/main\0 report-status`)).toBe(409);
-  expect(await push(main, `${none} ${commit} refs/heads/other`)).toBe(409);
-  expect(await push()).toBe(409);
-});
+import { invite, local } from "../cloud";
 
 it("keeps the original source for each release when deployments reuse identical files", async () => {
   const pete = await invite("pete");
@@ -174,9 +102,8 @@ it("restores the retained release selected on an older page of history", async (
   });
 
   const page = (cursor: string | null) => visitor.run(() => readReleases({ name, cursor }));
-  const latest = await page(null);
-  const middle = await page(latest.nextCursor);
-  const earliest = await page(middle.nextCursor);
+  let earliest = await page(null);
+  while (earliest.nextCursor) earliest = await page(earliest.nextCursor);
   expect(earliest.items.at(-1)).toMatchObject({ number: 1, canComeBack: true, commit });
   const source = () => ask((cloud) => cloud.source.find({ params, payload: { release: 1 } }));
   expect(await source()).toEqual({ release: 1, commit, isLive: false });
