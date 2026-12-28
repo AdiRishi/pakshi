@@ -43,18 +43,24 @@ const root = createRoute({
   },
 });
 
+/** The language to write in, for a page that there is only one of. */
+const Written = z.object({ language: z.catch(z.optional(z.string()), undefined) });
+type ListSearch = Parameters<typeof readAddress>[0] & z.input<typeof Written>;
+
 const list = createRoute({
   getParentRoute: () => root,
   path: "/",
-  validateSearch: readAddress,
+  validateSearch: (search: ListSearch) => ({ ...readAddress(search), ...Written.parse(search) }),
   component: CollectionPage,
 });
 
 /** A page of its own, such as the homepage, opens at once. Everything else has a list first. */
 function CollectionPage() {
   const { collection: name } = getRouteApi("/studio/content/$collection/").useParams();
+  const { language } = list.useSearch();
   const collection = useCollection(name);
-  if (collection?.made === "single") return <EntryPage collection={name} id={name} isNew={false} />;
+  if (collection?.made === "single")
+    return <EntryPage collection={name} id={name} isNew={false} language={language} />;
   return collection?.made === "content" ? <EntriesPage collection={collection} /> : <NotFound />;
 }
 

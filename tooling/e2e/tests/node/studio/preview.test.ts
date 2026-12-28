@@ -104,3 +104,25 @@ it("takes a French writer to the French text of shared content, and says what ev
     )
     .toEqual(["Spring fair", "Fête des familles"]);
 });
+
+it("comes back to the French text of a page after a look at shared content", async () => {
+  await publishHomepage(await addFair());
+  const page = await openStudio({ width: 1440, height: 900 });
+  await openPage(page, "Website", "Homepage");
+  const headline = page.getByRole("textbox", { name: "Headline" });
+  const french = page.getByRole("button", { name: /^French/u });
+  await french.click();
+  await expect(headline).toHaveValue("Visites");
+  await headline.fill("Portes ouvertes");
+  await page.getByRole("button", { name: /^English/u }).click();
+  await expect(headline).toHaveValue("Visits");
+  await french.click();
+  await expect(headline).toHaveValue("Portes ouvertes");
+
+  await page.getByRole("link", { name: "Open shared content" }).click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Fête du printemps");
+  await page.goBack();
+  await expect(headline).toHaveValue("Portes ouvertes");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/studio\/$/u);
+});

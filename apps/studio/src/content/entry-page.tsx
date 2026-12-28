@@ -15,7 +15,7 @@ import {
   type SavingOptions,
 } from "@repo/ui";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import clsx from "clsx";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -145,9 +145,18 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
   /** Why it isn't saved, or can't go online yet. */
   const notices = useRef<HTMLDivElement>(null);
   const { name, fields, path, label, made, can } = collection;
-  const [language, setLanguage] = useState<string>(
-    languages.find((one) => one === wanted) ?? languages[0],
-  );
+  const language = languages.find((one) => one === wanted) ?? languages[0];
+  const navigate = useNavigate();
+  /** Back leads to the same language, and not through each one that somebody looked at. */
+  const setLanguage = (next: string) => {
+    navigate({
+      to: ".",
+      search: (now) => ({ ...now, language: next }),
+      replace: true,
+      resetScroll: false,
+      ignoreBlocker: true,
+    }).catch(reportError);
+  };
   const [otherLanguage, setOtherLanguage] = useState(languages.find((one) => one === beside));
   const [asked, setAsked] = useState<Asked>();
   const [reached, setReached] = useState<Editing["reached"]>();
@@ -185,6 +194,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
   });
 
   const isTranslating = languages.some((one) => one === beside);
+  const [translated] = useState(wanted);
   // Whoever comes to translate starts at the first thing that is missing.
   const [isArriving, setIsArriving] = useState(isTranslating);
   if (isArriving && unfinished) {
@@ -367,7 +377,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
         back: isTranslating
           ? {
               label: names.translations,
-              link: <Link to="/translations" search={{ language: wanted }} />,
+              link: <Link to="/translations" search={{ language: translated }} />,
             }
           : {
               label,

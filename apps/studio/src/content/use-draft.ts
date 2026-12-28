@@ -86,7 +86,7 @@ export function useDraft({ collection, id, opened, isNew }: Editing) {
     navigate({
       to: "/content/$collection/$id",
       params: { collection: name, id },
-      search: {},
+      search: ({ language }) => ({ language }),
       replace: true,
       ignoreBlocker: true,
     }).catch(reportError);
