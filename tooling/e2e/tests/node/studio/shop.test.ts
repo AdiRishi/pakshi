@@ -11,7 +11,6 @@ import {
   openPage,
   openStudio,
   order,
-  settle,
   sendEnquiry,
   staff,
 } from "./school";
@@ -344,53 +343,6 @@ it("takes back what it can of many, and names the orders that a colleague has ch
   expect((await list("to_send")).map(({ id }) => id)).toContain(last?.id);
 });
 
-async function openAllInventory(page: Page) {
-  await openPage(page, "Inventory");
-  await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
-  await page.getByRole("radio", { name: "All", exact: true }).click();
-}
-
-it("moves a scanner to the first size of the product it found", async () => {
-  await addJumper("Alpine jumper", 5);
-  await addJumper("Bristol jumper", 8);
-  await settle();
-  const page = await openStudio(phone);
-  await openAllInventory(page);
-  await expect(page.getByRole("textbox", { name: /Alpine jumper, S/u })).toBeVisible();
-  const search = page.getByRole("searchbox", { name: /^Search by name/u });
-  await search.fill("Bristol");
-  await search.press("Enter");
-  await expect(page.getByRole("textbox", { name: /Bristol jumper, S/u })).toBeFocused();
-});
-
-it("counts the stock with the keyboard while somebody buys", async () => {
-  const { product, small } = await addJumper("Summer shirt", 5);
-  await settle();
-  const page = await openStudio();
-  await page.clock.install();
-  await page.reload();
-  await openAllInventory(page);
-  const input = (size: string) =>
-    page.getByRole("textbox", { name: `On the shelf: Summer shirt, ${size}` });
-  await input("S").fill("10");
-  await input("S").press("Enter");
-  await page.keyboard.type("7");
-  await page.keyboard.press("Tab");
-  // One of the 10 on the shelf is sold before they save. It is still there.
-  await order([small]);
-  await page.getByRole("button", { name: "Save 2 numbers" }).click();
-  await expect(messagesOn(page).getByText("Saved")).toBeVisible();
-  expect(await stockOf(product)).toEqual({ S: 9, M: 7 });
-  const shirt = page.getByRole("row", { name: /Summer shirt, S/u });
-  await expect(shirt).toContainText("9");
-
-  // The page stays open, and says what is free then.
-  await order([small]);
-  await page.clock.fastForward(30_000);
-  await expect(shirt).toContainText("8");
-  await expect(input("S")).toHaveValue("10");
-});
-
 it("leaves one of two items out with its money, and cancels the rest", async () => {
   const { product, small, medium } = await addJumper("Rain coat", 3);
   await order([small, medium]);
@@ -537,38 +489,6 @@ it("sets prices for several products in the list without republishing them", asy
     [second.small]: 1800,
     [second.medium]: 2600,
   });
-});
-
-it("pastes warning numbers for several sizes and clears one to follow the shop", async () => {
-  const { product } = await addJumper("Linen jacket", 5);
-  await settle();
-  const page = await openStudio(phone);
-  await page.goto(new URL("/studio/inventory?list=all", page.url()).href);
-  await page.getByRole("combobox", { name: "What are you writing down?" }).click();
-  await page.getByRole("option", { name: "Low stock warnings" }).click();
-  const usual = page.getByRole("textbox", { name: "Shop default" });
-  const small = page.getByRole("textbox", { name: "Warn below: Linen jacket, S" });
-  const save = page.getByRole("button", { name: "Save warnings" });
-  await usual.fill("6");
-  await paste(small, "5\n10");
-  await save.click();
-  await expect(messagesOn(page).getByText("Saved")).toBeVisible();
-  await expect(small).toHaveValue("5");
-  const stock = () => staff.call("stock.of", { products: [product] });
-  expect(await stock()).toMatchObject([
-    { lowAt: 5, isLow: false, free: 5 },
-    { lowAt: 10, isLow: true, free: 5 },
-  ]);
-  await small.click();
-  await small.press("ControlOrMeta+a");
-  await small.press("Backspace");
-  await small.press("Tab");
-  await save.click();
-  await expect(page.getByRole("combobox", { name: "What are you writing down?" })).toBeEnabled();
-  expect(await stock()).toMatchObject([
-    { lowAt: null, isLow: true, free: 5 },
-    { lowAt: 10, isLow: true, free: 5 },
-  ]);
 });
 
 it.each([

@@ -1,0 +1,256 @@
+import { StaffRefusal } from "@repo/staff-client";
+import {
+  AddressField,
+  CheckField,
+  Facts,
+  Form,
+  LinkList,
+  Loaded,
+  LongTextField,
+  Mark,
+  Section,
+  TextField,
+  toast,
+  useForm,
+  useFormat,
+} from "@repo/ui";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+
+import { api, ask, type Question } from "../../api.ts";
+import { useWords } from "../../i18n/words.ts";
+import { refreshShopAndMoney } from "../../money/data.ts";
+import { useCan } from "../../shell/me.ts";
+import { NotFound } from "../../shell/not-found.tsx";
+import { Page } from "../../shell/page.tsx";
+import { useSite } from "../../shell/site.ts";
+import { locationsQuery, useLocations, type Location } from "../../shop/stock/items.ts";
+import { deliveriesQuery } from "../delivery/data.ts";
+import { isSaved } from "./saved.ts";
+import { words } from "./words.ts";
+
+export function NewLocation() {
+  return <LocationForm />;
+}
+
+export function LocationPage() {
+  const { id } = getRouteApi("/studio/settings/locations/$id").useParams();
+  const { query } = useLocations();
+  return (
+    <Loaded from={query}>
+      {(all) => {
+        const location = all.find((one) => one.id === id);
+        return location ? <LocationForm key={id} location={location} /> : <NotFound />;
+      }}
+    </Loaded>
+  );
+}
+
+type Address = NonNullable<Location["address"]>;
+type Saving = Question<"stock.save_location">;
+
+const nowhere = {
+  name: "",
+  line1: "",
+  line2: "",
+  city: "",
+  region: "",
+  postcode: "",
+  country: "",
+  phone: "",
+};
+
+interface Values {
+  readonly name: string;
+  readonly hasAddress: boolean;
+  readonly address: Address;
+  readonly pickup: boolean;
+  readonly instructions: string;
+}
+
+/** A place that keeps goods or hands them over. Without `location` it is a new one. */
+function LocationForm({ location }: { location?: Location }) {
+  const text = useWords(words);
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const { shop } = useSite();
+  const [id] = useState(() => location?.id ?? crypto.randomUUID());
+  const country = shop?.deliverTo.length === 1 ? (shop.deliverTo[0] ?? "") : "";
+
+  /** Saves it, also when the answer to an earlier try got lost and the shop already has it. */
+  async function store(wanted: Saving) {
+    try {
+      await api.call("stock.save_location", wanted);
+    } catch (error) {
+      if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
+      const all = await client.query({ ...locationsQuery, staleTime: 0 });
+      if (!all.some((one) => isSaved(one, wanted))) throw error;
+    }
+    await refreshShopAndMoney(client);
+  }
+
+  const form = useForm<Values>({
+    saved: {
+      name: location?.name ?? "",
+      hasAddress: location ? location.address !== null : true,
+      address: location?.address ?? { ...nowhere, country },
+      pickup: location?.pickup ?? false,
+      instructions: location?.instructions ?? "",
+    },
+    required: ["name"],
+    save: ({ name, hasAddress, address, pickup, instructions }) =>
+      store({
+        id,
+        name: name.trim(),
+        address: hasAddress ? address : null,
+        pickup: hasAddress && pickup,
+        instructions: instructions.trim() || null,
+        active: location?.active ?? true,
+        revision: location?.revision ?? 0,
+      }),
+  });
+  const { hasAddress, pickup } = form.values;
+  const goBack = () => navigate({ to: "/settings/locations", ignoreBlocker: true });
+
+  const change = (active: boolean) => async () => {
+    if (!location) return;
+    await store({ ...location, active });
+    toast.success(active ? text.isOpen(location.name) : text.isClosed(location.name));
+  };
+
+  return (
+    <Page
+      title={location?.name ?? text.add}
+      back={{ label: text.title, link: <Link to="/settings/locations" /> }}
+      {...(location && {
+        state: location.active ? <Mark tone="good">{text.open}</Mark> : <Mark>{text.closed}</Mark>,
+        aside: <Now location={location} />,
+        // The first place of a shop is where its orders and returns go.
+        ...(location.id !== "main" && {
+          more: [
+            [
+              location.active
+                ? {
+                    label: text.close,
+                    asks: {
+                      kind: "stop",
+                      question: text.closeTitle(location.name),
+                      consequence: text.closeWhy,
+                      confirm: text.close,
+                    },
+                    onAction: change(false),
+                  }
+                : { label: text.openAgain, onAction: change(true) },
+            ],
+          ],
+        }),
+      })}
+      saving={{
+        done: text.saved,
+        isNew: !location,
+        onSaved: () => {
+          if (!location) goBack().catch(reportError);
+        },
+      }}
+    >
+      <div className="max-w-2xl">
+        <Form form={form}>
+          <TextField label={text.name} hint={text.nameWhy} {...form.field("name")} />
+          <CheckField
+            label={text.hasAddress}
+            hint={text.hasAddressWhy}
+            {...form.field("hasAddress")}
+          />
+          {hasAddress && (
+            <AddressField label={text.address} {...form.field("address")} isRequired />
+          )}
+          {hasAddress && (
+            <CheckField label={text.pickup} hint={text.pickupWhy} {...form.field("pickup")} />
+          )}
+          {hasAddress && pickup && (
+            <LongTextField
+              label={text.instructions}
+              hint={text.instructionsWhy}
+              rows={3}
+              {...form.field("instructions")}
+            />
+          )}
+        </Form>
+      </div>
+    </Page>
+  );
+}
+
+/** What depends on it, before somebody changes or closes it. */
+function Now({ location }: { location: Location }) {
+  return (
+    <>
+      {useCan()("stock.edit") && <StockThere location={location.id} />}
+      <Use location={location} />
+    </>
+  );
+}
+
+const shows = ["all", "uncounted", "expected"] as const;
+
+function StockThere({ location }: { location: string }) {
+  const text = useWords(words);
+  const { number } = useFormat();
+  const { isSeveral } = useLocations();
+  const totals = useQueries({
+    queries: shows.map((show) =>
+      ask("stock.items", { show, location, search: null, cursor: null, limit: 1, total: true }),
+    ),
+  });
+  const filters = isSeveral ? { location: { choices: [location] } } : {};
+  return (
+    <Section title={text.now}>
+      <LinkList
+        label={text.now}
+        rows={shows.map((show, index) => {
+          const total = totals[index]?.data?.total;
+          return {
+            id: show,
+            label: text.shows[show],
+            end: typeof total === "number" && number(total),
+            link: <Link to="/inventory" search={{ list: show, filters }} />,
+          };
+        })}
+      />
+    </Section>
+  );
+}
+
+function Use({ location }: { location: Location }) {
+  const text = useWords(words);
+  const [language] = useSite().languages;
+  const { data: deliveries } = useQuery({ ...deliveriesQuery, enabled: location.pickup });
+  const using = deliveries?.filter((one) => one.location === location.id);
+  return (
+    <Section title={text.use}>
+      <Facts items={[[text.order, location.id === "main" ? text.first : text.afterMain]]} />
+      {using && !using.length && <Mark tone="waiting">{text.notOffered}</Mark>}
+      {using && (
+        <LinkList
+          label={text.offeredAs}
+          rows={
+            using.length
+              ? using.map(({ id, name }) => ({
+                  id,
+                  label: name[language] ?? text.offeredAs,
+                  link: <Link to="/settings/delivery/$id" params={{ id }} />,
+                }))
+              : [
+                  {
+                    id: "delivery",
+                    label: text.offerPickup,
+                    link: <Link to="/settings/delivery" />,
+                  },
+                ]
+          }
+        />
+      )}
+    </Section>
+  );
+}

@@ -1,6 +1,7 @@
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import { createRoute } from "@tanstack/react-router";
 import { Boxes, PackageCheck, Tags, Shirt, TicketPercent } from "lucide-react";
+import * as z from "zod/mini";
 
 import { readView } from "../listing/view.ts";
 import { readAddress } from "../lists/address.ts";
@@ -106,12 +107,56 @@ const sales = createRoute({
   staticData: { isHere: ({ can }) => can("payments.read") },
 });
 
-export const stockRoute = createRoute({
+const stockRoot = createRoute({
   getParentRoute: () => shellRoute,
   path: "/inventory",
-  validateSearch: readAddress,
-  component: lazyPage(() => import("./stock/stock-page.tsx"), "StockPage"),
   staticData: { isHere: ({ opens }) => opens("stock") },
+});
+
+const stock = createRoute({
+  getParentRoute: () => stockRoot,
+  path: "/",
+  validateSearch: readAddress,
+  component: lazyPage(() => import("./stock/inventory-page.tsx"), "InventoryPage"),
+});
+
+const Ids = z.catch(z.optional(z.array(z.string())), undefined);
+const Id = z.catch(z.optional(z.string()), undefined);
+
+const count = createRoute({
+  getParentRoute: () => stockRoot,
+  path: "count",
+  /** Where somebody counts, and only these items if they chose some. */
+  validateSearch: z.object({ at: Id, items: Ids }),
+  component: lazyPage(() => import("./stock/count-page.tsx"), "CountPage"),
+});
+
+const transfers = createRoute({
+  getParentRoute: () => stockRoot,
+  path: "transfers",
+  validateSearch: readAddress,
+  component: lazyPage(() => import("./stock/transfers-page.tsx"), "TransfersPage"),
+});
+
+const newTransfer = createRoute({
+  getParentRoute: () => stockRoot,
+  path: "transfers/new",
+  validateSearch: z.object({ from: Id, items: Ids }),
+  component: lazyPage(() => import("./stock/new-transfer.tsx"), "NewTransfer"),
+});
+
+const transfer = createRoute({
+  getParentRoute: () => stockRoot,
+  path: "transfers/$id",
+  component: lazyPage(() => import("./stock/transfer-page.tsx"), "TransferPage"),
+});
+
+const stockItem = createRoute({
+  getParentRoute: () => stockRoot,
+  path: "$item",
+  /** A product that can't be bought leads here, and Back goes to the products as they were. */
+  validateSearch: z.object({ from: z.catch(z.optional(z.literal("products")), undefined) }),
+  component: lazyPage(() => import("./stock/item-page.tsx"), "ItemPage"),
 });
 
 const codes = createRoute({
@@ -124,3 +169,11 @@ const codes = createRoute({
 
 export const shopRoute = root.addChildren([sales, codes]);
 export const ordersRoute = ordersRoot.addChildren([orders, send, order]);
+export const stockRoute = stockRoot.addChildren([
+  stock,
+  count,
+  transfers,
+  newTransfer,
+  transfer,
+  stockItem,
+]);

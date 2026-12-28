@@ -90,6 +90,30 @@ const oneDelivery = createRoute({
   component: lazyPage(() => import("./delivery/delivery-page.tsx"), "DeliveryPage"),
 });
 
+const locations = createRoute({
+  getParentRoute: () => root,
+  path: "locations",
+  staticData: { isHere: isPageHere.locations },
+});
+
+const allLocations = createRoute({
+  getParentRoute: () => locations,
+  path: "/",
+  component: lazyPage(() => import("./locations/list-page.tsx"), "LocationsPage"),
+});
+
+const newLocation = createRoute({
+  getParentRoute: () => locations,
+  path: "new",
+  component: lazyPage(() => import("./locations/location-page.tsx"), "NewLocation"),
+});
+
+const oneLocation = createRoute({
+  getParentRoute: () => locations,
+  path: "$id",
+  component: lazyPage(() => import("./locations/location-page.tsx"), "LocationPage"),
+});
+
 const ways = createRoute({
   getParentRoute: () => root,
   path: "ways",
@@ -246,6 +270,7 @@ export const settingsRoute = root.addChildren([
   invoices.addChildren([issuers, newIssuer, oneIssuer]),
   ways,
   tax.addChildren([taxPlaces, taxPlace.addChildren([taxRates, taxRate, newTaxKind])]),
+  locations.addChildren([allLocations, newLocation, oneLocation]),
   delivery.addChildren([deliveries, newDelivery, courier, newZone, oneZone, oneDelivery]),
   apps.addChildren([allApps, oneApp]),
   team,
