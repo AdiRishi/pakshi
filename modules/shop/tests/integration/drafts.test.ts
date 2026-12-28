@@ -367,3 +367,89 @@ it("keeps the reviewed staff deposit when the storefront default changes", async
     quote: { dueNow: pounds(3000), dueLater: pounds(8600) },
   });
 });
+
+it("renews a £120 order after the link expires and honours only its new approval", async () => {
+  const { shop, input, id, coats, inventory } = await outfit();
+  await coats.changePrices({ M: 6000 });
+  const { revision } = await shop.staff("orders.save_draft", input);
+  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
+  const submit = { id, revision, confirmation };
+  const first = await shop.staff("orders.submit_draft", submit);
+  await shop.advance(aWhile);
+  expect(await inventory()).toMatchObject({ held: 0 });
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({ state: "expired", url: null });
+  expect(await shop.staff("orders.submit_draft", submit)).toMatchObject({
+    state: "expired",
+    url: null,
+  });
+  const renewed = await shop.staff("orders.save_draft", { ...input, revision: first.revision });
+  expect(renewed).toMatchObject({ state: "held", payment: null, url: null });
+  const next = { id, revision: renewed.revision };
+  await expect(shop.staff("orders.submit_draft", { ...next, confirmation })).rejects.toMatchObject({
+    code: "condition",
+  });
+  const review = await shop.staff("orders.review_draft", next);
+  const send = { ...next, confirmation: review.confirmation };
+  const second = await shop.staff("orders.submit_draft", send);
+  expect(second.url).not.toBe(first.url);
+  expect(await shop.staff("orders.submit_draft", send)).toEqual(second);
+  await shop.settle();
+  expect(shop.emails).toMatchObject([
+    { text: expect.stringContaining(first.url ?? "") },
+    { text: expect.stringContaining(second.url ?? "") },
+  ]);
+  expect(shop.emails[0]?.text).toMatch(/Pay by\s+10 March 2027.*09:40.*(GMT|UTC|London)/u);
+  expect(await inventory()).toMatchObject({ held: 2 });
+  const buyer = browserOf(shop, "buyer", "sophie");
+  expect((await buyer.agree(first.url ?? "")).bank).toBeNull();
+  const { bank } = await buyer.agree(second.url ?? "");
+  await shop.pay(bank ?? "");
+  await buyer.comeBack(second.url ?? "");
+  expect(await buyer.orders()).toMatchObject([{ id, total: pounds(12000) }]);
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 12000 }]);
+  expect(await inventory()).toMatchObject({ held: 0, toSend: 2 });
+});
+
+it("does not replace a payment with a lost reply, even after the original hold deadline", async () => {
+  const { shop, input, id } = await outfit();
+  const buyer = browserOf(shop, "buyer", "sophie");
+  const { revision } = await shop.staff("orders.save_draft", input);
+  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
+  const sent = await shop.staff("orders.submit_draft", { id, revision, confirmation });
+  await shop.advance(10 * 60_000);
+  const { bank } = await buyer.agree(sent.url ?? "");
+  await shop.advance(31 * 60_000);
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({
+    state: "submitted",
+    url: sent.url,
+  });
+  await shop.pay(bank ?? "");
+  await shop.bankAnswers(false);
+  await buyer.comeBack(sent.url ?? "");
+  await shop.advance(11 * 60_000);
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({ state: "submitted", url: null });
+  const renew = () => shop.staff("orders.save_draft", { ...input, revision: sent.revision });
+  await expect(renew()).rejects.toMatchObject({ code: "condition" });
+  await shop.bankAnswers(true);
+  await buyer.comeBack(sent.url ?? "");
+  await shop.compareWithBank();
+  await expect(renew()).rejects.toMatchObject({ code: "condition" });
+  expect(await buyer.orders()).toMatchObject([{ id, total: pounds(11600) }]);
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 11600 }]);
+});
+
+it("does not reclaim a coat promised to another buyer after the payment link expired", async () => {
+  const { shop, input, id, coat, inventory } = await outfit();
+  const { revision } = await shop.staff("orders.save_draft", input);
+  const { confirmation } = await shop.staff("orders.review_draft", { id, revision });
+  const sent = await shop.staff("orders.submit_draft", { id, revision, confirmation });
+  await shop.advance(aWhile);
+  const buyer = browserOf(shop, "other");
+  await buyer.add(coat);
+  await buyer.checkout();
+  await expect(
+    shop.staff("orders.save_draft", { ...input, revision: sent.revision }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({ state: "expired", url: null });
+  expect(await inventory()).toMatchObject({ held: 0 });
+});

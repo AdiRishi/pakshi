@@ -35,7 +35,9 @@ export const submitDraft = Effect.fn("orders.submitDraft")(function* (
       } else {
         const payment = yield* openFunding(found.order, found.order.draft_deposit);
         if (payment.amount > 0)
-          yield* carryOut([yield* emailBuyer(id, { about: "draft", parcel: null })]);
+          yield* carryOut([
+            yield* emailBuyer(id, { about: "draft", parcel: null, payment: payment.id }),
+          ]);
       }
       return yield* getDraft({ id });
     }),

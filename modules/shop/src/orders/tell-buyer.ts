@@ -1,11 +1,11 @@
 import { Email } from "@repo/email";
 import { call } from "@repo/module/contract";
-import { ask, Database, Jobs, readerFor, log } from "@repo/module/runtime";
-import { orderMoney } from "@repo/payments/contract";
+import { Call, Database, Jobs, readerFor, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { draftStatus } from "./draft-payment.ts";
 import {
   draftLink,
   orderLink,
@@ -25,10 +25,11 @@ import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
 
 /** What happened, and the parcel that it happened to, if it is about one. */
 const About = Schema.Union([
+  Schema.Struct({ about: Schema.Literal("draft"), parcel: Schema.Null, payment: Schema.String }),
   Schema.Struct({ about: Schema.Literal("expected"), parcel: Schema.Null, variant: Schema.String }),
   Schema.Struct({ about: Schema.Literals(["sent", "ready"]), parcel: Schema.String }),
   Schema.Struct({
-    about: Schema.Literals(["placed", "unpaid", "link", "draft"]),
+    about: Schema.Literals(["placed", "unpaid", "link"]),
     parcel: Schema.Null,
   }),
 ]);
@@ -87,9 +88,9 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
   } as const;
   const send = Effect.gen(function* () {
     if (what.about === "draft") {
-      const payments = yield* ask(orderMoney, "of", { order: id });
-      const payment = payments.find(({ id }) => id === order.payment_id);
-      if (!payment?.url) return;
+      if (what.payment !== order.payment_id) return;
+      const payment = yield* draftStatus(order);
+      if (!payment.url) return;
       const lines = (yield* linesOf([id])).get(id) ?? [];
       return yield* tell(
         draftLink,
@@ -99,6 +100,8 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
           url: payment.url,
           total: costOf(lines).total,
           amount: payment.amount,
+          until: payment.heldUntil,
+          timeZone: (yield* Call).release.definition.timeZone,
           currency: order.currency,
         },
         sending,

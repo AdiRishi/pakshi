@@ -89,6 +89,7 @@ export const fr = translation<typeof en>()({
   "code.tooLittle": "Ce code vaut pour les commandes de {amount} ou plus.",
   "mail.draft": "Vérifiez votre commande",
   "mail.draftText": "Bonjour {name}, vérifiez les articles et le total avant de payer.",
+  "mail.draftDeadline": "À payer avant le",
   "mail.draftBalance": "Solde après ce paiement",
   "mail.placed": "Votre commande {number}",
   "mail.placedHeading": "Nous avons votre commande",

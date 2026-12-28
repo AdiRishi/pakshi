@@ -6,7 +6,6 @@ import { newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import {
-  ask,
   Call,
   Database,
   hash,
@@ -16,7 +15,6 @@ import {
   transaction,
 } from "@repo/module/runtime";
 import { closeUnpaid, isSettled } from "@repo/payments";
-import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -29,6 +27,7 @@ import type { orders } from "../contract/orders.ts";
 import { inLanguage, listDeliveries } from "../delivery/rows.ts";
 import { orderUrl } from "../order-page/url.ts";
 import { carryOut } from "../orders/carry-out.ts";
+import { draftStatus } from "../orders/draft-payment.ts";
 import { endHolds } from "../orders/holds.ts";
 import { describe } from "../orders/paying.ts";
 import { costOf, itemsIn, orderById } from "../orders/rows.ts";
@@ -89,27 +88,15 @@ const readDraft = Effect.fnUntraced(function* (id: string) {
   if (!found?.order.staff_draft)
     return yield* staffRefusal("not_found", forStaff.said("order.none"));
   const { order, lines } = found;
-  const {
-    currency,
-    draft_deposit: deposit,
-    pay_by: payBy,
-    held_until: heldUntil,
-    payment_id: payment,
-  } = order;
+  const { currency, draft_deposit: deposit, pay_by: payBy, payment_id: payment } = order;
   const { total, delivery, discount, fee, tax } = costOf(lines);
   const money = (amount: number) => wireMoney(amount, currency);
-  const state =
-    order.status !== "draft"
-      ? order.status
-      : order.draft_confirmation !== null
-        ? "submitted"
-        : heldUntil !== null && heldUntil > (yield* Clock.currentTimeMillis)
-          ? "held"
-          : "expired";
+  const { state, url, heldUntil } = yield* draftStatus(order);
   const draft = {
     id,
     revision: order.revision,
     state,
+    url,
     heldUntil,
     payment,
     language: order.language,
@@ -165,14 +152,12 @@ const readDraft = Effect.fnUntraced(function* (id: string) {
       tax: tax === null ? null : money(tax),
       ...totals(currency, total, deposit, payBy),
     },
-  } satisfies Omit<Draft, "url">;
+  } satisfies Draft;
   return { order, draft };
 });
 
 export const getDraft = Effect.fn("orders.draft")(function* ({ id }: { readonly id: string }) {
-  const { draft } = yield* readDraft(id);
-  const payments = draft.state === "submitted" ? yield* ask(orderMoney, "of", { order: id }) : [];
-  return { ...draft, url: payments.find(({ id }) => id === draft.payment)?.url ?? null };
+  return (yield* readDraft(id)).draft;
 });
 
 const checkBuyer = Effect.fnUntraced(function* ({
@@ -278,30 +263,41 @@ const editable = Effect.fnUntraced(function* ({ id, revision }: Key) {
     !order?.staff_draft ||
     order.status !== "draft" ||
     order.revision !== revision ||
-    order.draft_confirmation !== null
+    (order.draft_confirmation !== null && (yield* draftStatus(order)).state !== "expired")
   )
     return yield* changed;
   return order;
 });
 
+const settleDraft = Effect.fnUntraced(function* (payment: string | null) {
+  if (payment && !(yield* isSettled(payment)))
+    return yield* staffRefusal("condition", forStaff.said("draft.checking"));
+});
+
 export const saveDraft = Effect.fn("orders.saveDraft")(function* (input: Input) {
   yield* canDraft;
   const { id, revision, accountId, deposit } = input;
-  if (revision !== 0) yield* editable(input);
+  const known = revision === 0 ? null : yield* editable(input);
   yield* checkBuyer(input);
   const language = yield* chooseLanguage(input.language);
   const { quote, answers } = yield* priceDraft({ ...input, language });
+  if (known) yield* settleDraft(known.payment_id);
   return yield* transaction(
     Effect.gen(function* () {
       const { sql } = yield* Database;
       yield* checkBuyer(input);
       const previous = revision === 0 ? null : yield* editable(input);
-      const link = previous?.link ?? newSecret(20);
+      if (previous?.payment_id) yield* closeUnpaid(previous.payment_id);
+      const link = previous && !previous.payment_id ? previous.link : newSecret(20);
       const page = yield* orderUrl({ link, language });
       const fields = {
         language,
         account_id: accountId,
         draft_deposit: deposit,
+        draft_confirmation: null,
+        payment_id: null,
+        deposit: null,
+        link,
         return_to: page.pathname + page.search,
       };
       if (previous) {
@@ -310,7 +306,6 @@ export const saveDraft = Effect.fn("orders.saveDraft")(function* (input: Input) 
         const inserted = yield* sql`INSERT INTO shop_orders ${sql.insert({
           id,
           ...fields,
-          link,
           secret: newSecret(20),
           staff_draft: 1,
           status: "draft",
@@ -373,8 +368,7 @@ export const confirmDraft = Effect.fnUntraced(function* (
 export const cancelDraft = Effect.fn("orders.cancelDraft")(function* ({ id, revision }: Key) {
   const { order } = yield* readDraft(id);
   if (order.status !== "draft" || order.revision !== revision) return yield* changed;
-  if (order.payment_id && !(yield* isSettled(order.payment_id)))
-    return yield* staffRefusal("condition", forStaff.said("draft.checking"));
+  yield* settleDraft(order.payment_id);
   yield* transaction(
     Effect.gen(function* () {
       const { sql } = yield* Database;

@@ -78,6 +78,7 @@ export const hi = translation<typeof en>()({
   "code.tooLittle": "यह कोड {amount} या उससे ज़्यादा के ऑर्डर के लिए है।",
   "mail.draft": "अपना ऑर्डर जाँचें",
   "mail.draftText": "नमस्ते {name}, भुगतान से पहले सामान और कुल राशि जाँचें।",
+  "mail.draftDeadline": "भुगतान की अंतिम समय सीमा",
   "mail.draftBalance": "इस भुगतान के बाद बकाया",
   "mail.placed": "आपका ऑर्डर {number}",
   "mail.placedHeading": "हमें आपका ऑर्डर मिल गया है",

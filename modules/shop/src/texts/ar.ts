@@ -86,6 +86,7 @@ export const ar = translation<typeof en>()({
   "code.tooLittle": "هذا الرمز للطلبات بقيمة {amount} أو أكثر.",
   "mail.draft": "راجع طلبك",
   "mail.draftText": "مرحبًا {name}، راجع المنتجات والمجموع قبل الدفع.",
+  "mail.draftDeadline": "ادفع قبل",
   "mail.draftBalance": "الرصيد بعد هذه الدفعة",
   "mail.placed": "طلبك {number}",
   "mail.placedHeading": "وصلنا طلبك",
