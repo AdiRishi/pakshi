@@ -478,6 +478,13 @@ type CancelParcel = Pick<TakeBack, "once" | "refund"> & { readonly parcel: numbe
 
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
+  /**
+   * Whether buyers can buy each variant of up to 100 products now, and what stops them: it isn't
+   * published, it has no price in a market, or its stock. A published product isn't always for sale.
+   */
+  availability(options: {
+    readonly products: readonly string[];
+  }): Promise<Calls["catalogue.availability"]["output"]>;
   readonly pricing: Pricing;
   readonly delivery: Delivery;
   readonly taxes: Taxes;
@@ -622,6 +629,8 @@ export function shopClient(scope: Scope) {
       await ask("orders.all", { status: status ?? null, ...listing }),
     );
   return {
+    availability: ({ products }: { readonly products: readonly string[] }) =>
+      ask("catalogue.availability", { products }),
     pricing: pricingClient(scope),
     delivery: deliveryClient(scope),
     taxes: taxClient(scope),

@@ -1,12 +1,13 @@
 import type { SiteCall } from "../calling/calls.ts";
 import type { Decoded } from "../data/decode.ts";
 
-type RateCall = Extract<
+type ExpandedCall = Extract<
   SiteCall,
   {
     readonly _tag:
       | `taxes.${string}`
       | `couriers.${string}`
+      | "catalogue.availability"
       | "shop.open_checkout"
       | "shop.deliveries"
       | "shop.save_delivery"
@@ -19,7 +20,7 @@ type RateCall = Extract<
 >;
 
 declare const contracts: {
-  [Call in RateCall as Call["_tag"]]: {
+  [Call in ExpandedCall as Call["_tag"]]: {
     input: Decoded<Call["payloadSchema"]["Encoded"]>;
     output: Decoded<Call["successSchema"]["Encoded"]>;
   };

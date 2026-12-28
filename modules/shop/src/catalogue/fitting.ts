@@ -5,13 +5,43 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { ProductsWithStock, stockFilter } from "../contract/staff/products.ts";
+import {
+  availabilityFilter,
+  ProductsForBuyers,
+  ProductsWithStock,
+  stockFilter,
+} from "../contract/staff/products.ts";
+import { marketById, markets } from "../prices/markets.ts";
 import { available } from "../stock/free.ts";
+import { isBuyable } from "./availability.ts";
+import { termOf } from "./terms.ts";
 
 const readWanted = Schema.decodeUnknownOption(ProductsWithStock);
+const readForBuyers = Schema.decodeUnknownOption(ProductsForBuyers);
 const readIds = rowsOf(Schema.Struct({ product: Schema.String }));
 
-/** The products that a list of staff finds by their stock. One size is enough. */
+/** The published products of which a buyer can get something, or nothing. */
+const forBuyers = Effect.fnUntraced(function* ({
+  is,
+  market,
+  category,
+}: typeof ProductsForBuyers.Type) {
+  const { sql } = yield* Database;
+  const buyable = yield* isBuyable(
+    market === undefined ? yield* markets() : [yield* marketById(market)],
+  );
+  const found = yield* readIds(sql`SELECT t.product
+    FROM (SELECT DISTINCT product FROM shop_variants WHERE on_sale = 1) t
+    WHERE ${is === "buyable" ? buyable : sql`NOT ${buyable}`} AND ${
+      category === undefined
+        ? sql`1`
+        : sql`EXISTS (SELECT 1 FROM shop_terms s
+            WHERE s.product = t.product AND s.term = ${termOf.category(category)})`
+    }`);
+  return { ids: found.map(({ product }) => product), needs: "products.read" as const };
+});
+
+/** The products that a list of staff finds by what buyers can get, or by their stock. One size is enough. */
 export const fittingProducts = Effect.fnUntraced(function* ({
   collection,
   filter,
@@ -21,7 +51,12 @@ export const fittingProducts = Effect.fnUntraced(function* ({
   readonly filter: string;
   readonly wanted: Json;
 }) {
-  if (collection !== productsCollection || filter !== stockFilter) return null;
+  if (collection !== productsCollection) return null;
+  if (filter === availabilityFilter) {
+    const asked = Option.getOrUndefined(readForBuyers(wanted));
+    return asked === undefined ? null : yield* forBuyers(asked);
+  }
+  if (filter !== stockFilter) return null;
   const asked = Option.getOrUndefined(readWanted(wanted));
   if (asked === undefined) return null;
   const { sql } = yield* Database;

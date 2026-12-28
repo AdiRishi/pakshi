@@ -48,6 +48,7 @@ const inputs = (booking: string, account: string) => ({
     returnTo: null,
   },
   "accounts.page": { where: {}, ...firstPage },
+  "catalogue.availability": { products: ["1"] },
   "couriers.of_order": { order: "order" },
   "data.count": { ...bookings, where: {} },
   "data.find_moved": { path: "/old" },

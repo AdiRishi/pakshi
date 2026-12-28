@@ -61,6 +61,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import type { catalogue } from "../src/contract/catalogue.ts";
 import type { couriers } from "../src/contract/couriers.ts";
 import type { pricing, ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
@@ -394,6 +395,7 @@ export async function openShop({
         | typeof money
         | typeof orders
         | typeof waysToPay
+        | typeof catalogue
         | typeof couriers
         | typeof deliverySettings
         | typeof pricing

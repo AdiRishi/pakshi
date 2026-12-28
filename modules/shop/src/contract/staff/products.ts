@@ -13,6 +13,19 @@ export const stockFilter = "shop.stock";
 /** What it takes. A product fits if one of its sizes does. */
 export const ProductsWithStock = Schema.Literals(["sold_out", "low", "uncounted"]);
 
+/** The name of the filter of `content.list` that finds published products by what buyers can do. */
+export const availabilityFilter = "shop.availability";
+/**
+ * What it takes. `buyable` has a variant that a buyer can put into the cart now, and `blocked` has none.
+ * Without a market, any of them counts.
+ */
+export const ProductsForBuyers = Schema.Struct({
+  is: Schema.Literals(["buyable", "blocked"]),
+  market: Schema.optionalKey(Schema.String),
+  /** Only those that this category shows, with the ones of the categories inside it. */
+  category: Schema.optionalKey(Schema.String),
+});
+
 /** What staff do with products beside their texts. */
 export const ProductCalls = calls(
   /**
@@ -25,10 +38,12 @@ export const ProductCalls = calls(
     staff: { can: "products.edit" },
     thing: "copied_product",
   }),
-  /** How many products that are in the shop each of these categories has. */
+  /** How many published products each of these categories has, and how many of those can be bought. */
   call("shop.category_counts", {
     input: { categories: Schema.Array(Schema.String) },
-    output: Schema.Array(Schema.Struct({ category: Schema.String, products: Schema.Int })),
+    output: Schema.Array(
+      Schema.Struct({ category: Schema.String, products: Schema.Int, buyable: Schema.Int }),
+    ),
     staff: { can: "products.read" },
     reads: true,
   }),
