@@ -155,26 +155,6 @@ const newTaxKind = createRoute({
   component: lazyPage(() => import("./tax/rate-page.tsx"), "NewKind"),
 });
 
-const emails = createRoute({
-  getParentRoute: () => root,
-  path: "emails",
-  staticData: { isHere: isPageHere.emails },
-});
-
-const allEmails = createRoute({
-  getParentRoute: () => emails,
-  path: "/",
-  component: lazyPage(() => import("./emails/list-page.tsx"), "EmailsPage"),
-});
-
-const oneEmail = createRoute({
-  getParentRoute: () => emails,
-  path: "$id",
-  validateSearch: z.object({ language: z.catch(z.optional(z.string()), undefined) }),
-  component: lazyPage(() => import("./emails/email-page.tsx"), "EmailPage"),
-  staticData: { isHere: ({ can }) => can("settings.edit") },
-});
-
 const apps = createRoute({
   getParentRoute: () => root,
   path: "apps",
@@ -266,7 +246,6 @@ export const settingsRoute = root.addChildren([
   ways,
   tax.addChildren([taxPlaces, taxPlace.addChildren([taxRates, taxRate, newTaxKind])]),
   delivery.addChildren([deliveries, newDelivery, courier, newZone, oneZone, oneDelivery]),
-  emails.addChildren([allEmails, oneEmail]),
   apps.addChildren([allApps, oneApp]),
   team,
   roles.addChildren([allRoles, newRole, oneRole]),

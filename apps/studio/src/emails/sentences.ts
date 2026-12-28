@@ -67,3 +67,12 @@ export const pakshisSentences = ({ pakshis, language }: InOneLanguage, values: V
 /** What the email says now: the words of the staff, and those of Pakshi where staff have none. */
 export const sentencesNow = ({ pakshis, texts, language }: InOneLanguage, values: Values) =>
   forPeople({ ...pakshis, ...texts }, values, language);
+
+/**
+ * Whether the reader gets an address in it as plain text. Only one of the site itself becomes a link,
+ * and not if a value stands in it.
+ */
+export const hasPlainAddress = (sentence: string, home: string) =>
+  (sentence.match(/https?:\/\/[^\s<>"]+/gu) ?? []).some(
+    (address) => /[{}\u2068]/u.test(address) || URL.parse(address)?.origin !== home,
+  );

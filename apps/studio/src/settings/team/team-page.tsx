@@ -1,6 +1,7 @@
 import {
   DataTable,
   Mark,
+  Notice,
   openView,
   Page,
   toast,
@@ -9,7 +10,7 @@ import {
   type Column,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { UserPlus } from "lucide-react";
 import { useState } from "react";
 
@@ -17,6 +18,7 @@ import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useMe } from "../../shell/me.ts";
 import { useBackToSettings } from "../back.tsx";
+import { words as settingsWords } from "../words.ts";
 import { teamQuery, useRefreshTeam, type Team } from "./data.ts";
 import { InviteDialog, LinkDialog, RoleDialog, type NewLink } from "./dialogs.tsx";
 import { words } from "./words.ts";
@@ -38,6 +40,7 @@ const all = { id: "all", name: "", view: {} };
 /** Who works on the site, and what each of them can do. */
 export function TeamPage() {
   const text = useWords(words);
+  const { nobodyGets, nobodyGetsWhy, yourAccount } = useWords(settingsWords);
   const { momentInside } = useFormat();
   const back = useBackToSettings();
   const me = useMe();
@@ -185,6 +188,15 @@ export function TeamPage() {
         onAction: () => navigate({ to: "/settings/team", search: { invites: true } }),
       }}
     >
+      {query.data && !query.data.members.some(({ getsEmails }) => getsEmails) && (
+        <Notice
+          tone="waiting"
+          title={nobodyGets}
+          actions={[{ label: yourAccount, link: <Link to="/me" /> }]}
+        >
+          {nobodyGetsWhy}
+        </Notice>
+      )}
       <DataTable
         label={text.team}
         rows={rows}

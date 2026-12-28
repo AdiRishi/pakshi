@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { emailStandingQuery } from "../emails/data.ts";
 import { attentionQuery } from "../home/attention.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
@@ -13,7 +14,6 @@ import { words as appWords } from "./apps/words.ts";
 import { toneOfEmails } from "./connections-page.tsx";
 import { deliveriesQuery } from "./delivery/data.ts";
 import { usePriceText } from "./delivery/use-price-text.ts";
-import { emailStandingQuery } from "./emails/data.ts";
 import { issuersQuery } from "./invoices/data.ts";
 import { useMissing } from "./languages-page.tsx";
 import { useSettingsPages } from "./pages.ts";
@@ -36,7 +36,6 @@ export function SettingsPage() {
   const text = useWords(words);
   const pages = useSettingsPages();
   const has = (wanted: string) => pages.some(({ page }) => page === wanted);
-  const team = useTeam(has("team"));
   const lines: Record<(typeof pages)[number]["page"], Line> = {
     connections: useConnections(has("connections")),
     languages: useLanguages(has("languages")),
@@ -45,8 +44,8 @@ export function SettingsPage() {
     ways: useWays(has("ways")),
     tax: useTax(has("tax")),
     apps: useApps(has("apps")),
-    emails: team.emails,
-    team: team.people,
+    emails: useEmails(has("emails")),
+    team: useTeam(has("team")),
     roles: useRoles(has("roles")),
     website: useWebsite(),
     activity: { detail: text.activityWhy },
@@ -193,17 +192,21 @@ function useTax(enabled: boolean): Line {
   };
 }
 
-function useTeam(enabled: boolean): Record<"people" | "emails", Line> {
-  const { howMany, getEmails, nobodyGets } = useWords(words);
-  const few = useFew();
+function useEmails(enabled: boolean): Line {
+  const { data } = useQuery({ ...emailStandingQuery, enabled });
+  return { detail: data?.from ?? undefined };
+}
+
+function useTeam(enabled: boolean): Line {
+  const { howMany, nobodyGets } = useWords(words);
   const { data } = useQuery({ ...teamQuery, enabled });
-  if (!data) return { people: {}, emails: {} };
-  const reached = data.members.filter((member) => member.getsEmails).map(({ name }) => name);
+  if (!data) return {};
+  const { members, invitations } = data;
   return {
-    people: { detail: howMany(data.members.length, data.invitations.length) },
-    emails: reached.length
-      ? { detail: getEmails(few(reached), reached.length) }
-      : { end: <Mark tone="waiting">{nobodyGets}</Mark> },
+    detail: howMany(members.length, invitations.length),
+    end: members.some(({ getsEmails }) => getsEmails) ? undefined : (
+      <Mark tone="waiting">{nobodyGets}</Mark>
+    ),
   };
 }
 
