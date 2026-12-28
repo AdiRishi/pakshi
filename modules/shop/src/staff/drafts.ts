@@ -236,12 +236,12 @@ const priceDraft = Effect.fnUntraced(function* (input: Input) {
     return yield* staffRefusal("invalid", forStaff.said("draft.deposit"), { fields: ["deposit"] });
   if (deposit !== null)
     yield* checkDeposit(quote.currency, total, deposit).pipe(
-      Effect.catchTag("Refusal", (error) =>
-        Effect.fail(
-          error.code === "invalid"
-            ? new Refusal({ ...error, message: error.message, fields: ["deposit"] })
-            : error,
-        ),
+      Effect.mapError((error) =>
+        error._tag === "Refusal" && error.code === "invalid"
+          ? staffRefusal("invalid", error.says ?? forStaff.said("draft.deposit"), {
+              fields: ["deposit"],
+            })
+          : error,
       ),
     );
   const money = (amount: number) => wireMoney(amount, quote.currency);
@@ -357,7 +357,8 @@ export const review = Effect.fnUntraced(function* ({ id, revision }: Key) {
     JSON.stringify(draft.deposit),
     JSON.stringify(priced.current),
   );
-  const saved = draft.previous ?? draft.quote;
+  const saved =
+    draft.previous && !Equal.equals(draft.previous, priced.current) ? draft.previous : draft.quote;
   return {
     ...priced,
     comparison: {

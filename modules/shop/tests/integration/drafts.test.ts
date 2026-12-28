@@ -617,3 +617,19 @@ it("distinguishes held, expired, submitted and uncertain payments in the draft q
   await shop.advance(aWhile);
   await checkList("checking");
 });
+
+it("compares with the latest save when a price returns to the earlier quote before review", async () => {
+  const { shop, input, id, coats } = await outfit();
+  const saved = await shop.staff("orders.save_draft", input);
+  await coats.changePrices({ M: 6000 });
+  const { revision } = await shop.staff("orders.save_draft", {
+    ...input,
+    revision: saved.revision,
+  });
+  await coats.changePrices({ M: 5600 });
+  expect(await shop.staff("orders.review_draft", { id, revision })).toMatchObject({
+    changed: true,
+    saved: { total: pounds(12000) },
+    current: { total: pounds(11600) },
+  });
+});
