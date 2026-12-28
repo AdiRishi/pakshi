@@ -46,7 +46,13 @@ export const entriesPage = (input: Question<"content.list">) =>
 export const deletedQuery = (input: Question<"content.list_deleted">) =>
   ask("content.list_deleted", input);
 
-const lists = ["content.list", "content.list_deleted", "attention.list"];
+const lists = [
+  "content.list",
+  "content.list_deleted",
+  "content.overview",
+  "content.translations",
+  "attention.list",
+];
 
 export const refreshLists = (client: QueryClient) =>
   client.invalidateQueries({

@@ -1,13 +1,13 @@
 import { isOfShop } from "@repo/definition";
 import { createRoute, getRouteApi } from "@tanstack/react-router";
-import { FileText, Languages, PanelTop, Plus } from "lucide-react";
+import { FileText, Languages, LayoutList, PanelTop, Plus } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
-import { useCollection } from "../shell/site.ts";
+import { useCollection, type Collection } from "../shell/site.ts";
 
 const EntriesPage = lazyPage(() => import("./list-page.tsx"), "EntriesPage");
 const HistoryPage = lazyPage(() => import("./history-page.tsx"), "HistoryPage");
@@ -97,6 +97,28 @@ function OneHistory() {
   const { collection, id } = history.useParams();
   return <HistoryPage key={`${collection} ${id}`} collection={collection} id={id} />;
 }
+
+const isOwnPage = ({ name, made }: Collection) =>
+  made === "single" || (made === "content" && !isOfShop(name));
+
+export const overviewRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/website",
+  component: lazyPage(() => import("./overview-page.tsx"), "OverviewPage"),
+  staticData: {
+    // The menu leads straight to the only one.
+    isHere: ({ site, opens }) => opens("content") && site.collections.filter(isOwnPage).length > 1,
+    menu: ({ names }) => [
+      {
+        part: "website",
+        page: "content",
+        label: names.content,
+        icon: LayoutList,
+        link: { to: "/website" },
+      },
+    ],
+  },
+});
 
 export const translationsRoute = createRoute({
   getParentRoute: () => shellRoute,

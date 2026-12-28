@@ -145,6 +145,7 @@ export const StudioSchema = Schema.Struct({
       codes: optional(Name),
       people: optional(Name),
       payments: optional(Name),
+      content: optional(Name),
       media: optional(Name),
       menus: optional(Name),
       translations: optional(Name),

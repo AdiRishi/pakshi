@@ -698,6 +698,37 @@ it("leads from what isn't translated to the first field that needs it, beside th
   await expect(page.getByRole("link", { name: "Hat for the summer" })).toHaveCount(0);
 });
 
+it("leads from all content to a correction that waits in one language, and publishes it there", async () => {
+  const entry = { collection: "articles", id: await addFair() };
+  const { state } = await staff.call("content.open", entry);
+  await staff.call("content.save_draft", {
+    ...entry,
+    language: "fr",
+    values: { title: "Fête du printemps, sous la pluie" },
+    seo: null,
+    revision: state?.revision ?? null,
+  });
+  const page = await openStudio();
+  await openPage(page, "Website", "All content");
+  const waiting = page.getByRole("list", { name: "Not online yet" }).getByRole("listitem");
+  await expect(waiting.filter({ has: page.locator(`a[href*="${entry.id}"]`) })).toContainText(
+    "News. French.",
+  );
+  await page.getByRole("main").getByRole("link", { name: "Translations" }).click();
+  await page
+    .getByRole("list", { name: "Changes to publish" })
+    .getByRole("link", { name: "Fête du printemps, sous la pluie" })
+    .press("Enter");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish in French" }).click();
+  await expect(messagesOn(page).getByText("It's online")).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Translations" }).click();
+  await expect(page.getByRole("heading", { name: "Translations" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /sous la pluie/u })).toHaveCount(0);
+  const { state: after } = await staff.call("content.open", entry);
+  expect(after?.changed).toEqual([]);
+});
+
 it("publishes a colleague's change only after somebody has looked at it", async () => {
   const id = await addFair();
   const page = await openStudio();
@@ -819,6 +850,11 @@ it("puts a page into the menu of the website, below another entry", async () => 
   await expect(messagesOn(page).getByText("The menu is online")).toBeVisible();
   const shown = await visit("/");
   expect(shown.replaceAll(/\s+/gu, " ")).toContain("Home Visit us Spring fair");
+
+  await page.getByRole("combobox", { name: "As visitors see it in" }).click();
+  await page.getByRole("option", { name: "French" }).click();
+  await expect(page.getByText("Fête du printemps", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nous rendre visite", { exact: true })).toBeVisible();
 });
 
 it("makes a role for a weekend, and invites a colleague to it", async () => {
