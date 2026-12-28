@@ -4,13 +4,13 @@ import { goOn, html, leave, show, textIn, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import { explainCode } from "../cart/explain-code.ts";
-import { orderUrl } from "../order-page/url.ts";
 import type { OrderRow } from "../orders/rows.ts";
 import { forVisitors } from "../texts/index.ts";
 import { fieldsOf, type Mistakes, typedIn } from "./answers.ts";
 import { type Draft, findCheckout, lookAt } from "./draft.ts";
 import { checkoutForm } from "./form.ts";
 import { placeOrder } from "./place.ts";
+import { displayQuote, needsReview } from "./quote.ts";
 import { pageOf } from "./start.ts";
 
 const message = Effect.fnUntraced(function* (
@@ -33,34 +33,35 @@ const message = Effect.fnUntraced(function* (
  * of the browser, which the order then keeps.
  */
 const open = Effect.fnUntraced(function* (asked: Visit) {
-  const { order, draft } = yield* findCheckout(asked.params["secret"] ?? "");
-  if (!order) return { visit: asked, order, draft };
-  const language = order.follows_browser ? asked.language : yield* readerFor(order.language);
-  return {
-    visit: { ...asked, language },
-    order,
-    draft: draft && { ...draft, order: { ...order, language: language.tag } },
-  };
-});
-
-/** What the page says instead once nobody can change the order any more. */
-const instead = Effect.fnUntraced(function* (visit: Visit, order: OrderRow | null) {
-  const say = forVisitors.in(visit.language);
-  if (!order) return yield* message(visit, [say("lost"), say("lostWhy")], "/", 404);
-  if (order.status === "draft")
-    return yield* message(visit, [say("closed"), say("closedWhy")], order.came_from);
-  return yield* leave(visit, yield* orderUrl(order));
+  const { order, draft, ended } = yield* findCheckout(asked.params["secret"] ?? "");
+  if (ended) return { response: yield* leave(asked, ended) };
+  const language =
+    order && !order.follows_browser ? yield* readerFor(order.language) : asked.language;
+  const visit = { ...asked, language };
+  if (!draft) {
+    const say = forVisitors.in(language);
+    const response = order
+      ? yield* message(visit, [say("closed"), say("closedWhy")], order.came_from)
+      : yield* message(visit, [say("lost"), say("lostWhy")], "/", 404);
+    return { response };
+  }
+  return { visit, draft: { ...draft, order: { ...draft.order, language: language.tag } } };
 });
 
 const look = Effect.fnUntraced(function* (visit: Visit, draft: Draft, form: FormData) {
   const country = form.get(fieldsOf);
+  const seen = textIn(form, "seen");
+  const refreshingAddress = form.get("looks") === "yes" && !needsReview(seen);
   const shown = yield* lookAt(draft, {
-    previousSeen: textIn(form, "seen"),
+    previousSeen: refreshingAddress ? undefined : seen,
     typed: typedIn(form),
     fieldsOf: typeof country === "string" ? country : undefined,
     from: visit.headers.get("CF-IPCountry"),
   });
-  return { ...shown, previousTotal: textIn(form, "previousTotal").slice(0, 80) || null };
+  const previousTotal = refreshingAddress
+    ? null
+    : textIn(form, "previousTotal").slice(0, 80) || null;
+  return { ...shown, previousTotal };
 });
 
 const showForm = Effect.fnUntraced(function* (
@@ -76,7 +77,7 @@ const showForm = Effect.fnUntraced(function* (
   const page = checkoutForm({
     path: pageOf(secret),
     back,
-    quote,
+    quote: yield* displayQuote(quote),
     ...seen,
     language,
     mistakes: { ...already, ...mistakes },
@@ -87,14 +88,16 @@ const showForm = Effect.fnUntraced(function* (
 });
 
 export const showCheckout = Effect.fnUntraced(function* (asked: Visit) {
-  const { visit, order, draft } = yield* open(asked);
-  if (!draft) return yield* instead(visit, order);
+  const opened = yield* open(asked);
+  if ("response" in opened) return opened.response;
+  const { visit, draft } = opened;
   return yield* showForm(visit, draft.order, yield* look(visit, draft, new FormData()));
 });
 
 export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: FormData) {
-  const { visit, order, draft } = yield* open(asked);
-  if (!draft) return yield* instead(visit, order);
+  const opened = yield* open(asked);
+  if ("response" in opened) return opened.response;
+  const { visit, draft } = opened;
   const seen = yield* look(visit, draft, form);
   if (form.get("looks") === "yes" || !seen.quote.things.length)
     return yield* showForm(visit, draft.order, seen);

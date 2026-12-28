@@ -1,6 +1,6 @@
 import { autoComplete, isNumber, type PlaceForm } from "@repo/addresses";
 import { chooseLanguage } from "@repo/data";
-import { inEnglish, type Said } from "@repo/definition/texts";
+import { inEnglish, type Said, write } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
 import { readerFor, Refusal, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -8,22 +8,21 @@ import * as Struct from "effect/Struct";
 
 import { explainCode } from "../cart/explain-code.ts";
 import type { OpenedCheckout, ShopInput } from "../contract/index.ts";
-import { orderUrl } from "../order-page/url.ts";
 import { forVisitors } from "../texts/index.ts";
 import { fields, type Mistakes } from "./answers.ts";
 import { tellDifference } from "./differences.ts";
 import { type Draft, findCheckout, lookAt } from "./draft.ts";
-import { nameOfCountry, whyNone } from "./no-delivery.ts";
+import { nameOfCountry, sayNone, whyNone } from "./no-delivery.ts";
 import { placeOrder } from "./place.ts";
-import { deliveryOf, payByOf } from "./quote.ts";
+import { deliveryOf, displayQuote, payByOf } from "./quote.ts";
 import { pageOf } from "./start.ts";
 
 /** The checkout in the language of the page, which the order then keeps. */
 const open = Effect.fnUntraced(function* (secret: string, asked: string | null) {
-  const { order, draft } = yield* findCheckout(secret);
+  const { ended, draft } = yield* findCheckout(secret);
   const language = yield* chooseLanguage(asked);
   const mine: Draft | null = draft && { ...draft, order: { ...draft.order, language } };
-  return { order, draft: mine, reader: yield* readerFor(language) };
+  return { ended, draft: mine, reader: yield* readerFor(language) };
 });
 
 const partsOf = ({ rows, labels, needs, regions, postcode }: PlaceForm, mistakes: Mistakes) =>
@@ -51,16 +50,23 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
   previousSeen,
   from,
 }: ShopInput<"shop.open_checkout">) {
-  const { order, draft, reader } = yield* open(checkout, language);
-  if (order && order.status !== "draft") return { ended: (yield* orderUrl(order)).href };
+  const { ended, draft, reader } = yield* open(checkout, language);
+  if (ended) return { ended: ended.href };
   if (!draft) return null;
-  const { quote, typed, place, countries, mistakes } = yield* lookAt(draft, {
+  const {
+    quote: current,
+    typed,
+    place,
+    countries,
+    mistakes,
+  } = yield* lookAt(draft, {
     typed: chosen,
     previousSeen,
     // What was typed belongs to the country beside it, and what is known perhaps to the one before.
     fieldsOf: chosen.postcode === undefined ? undefined : chosen.country,
     from,
   });
+  const quote = yield* displayQuote(current);
   const { things, code, currency, country } = quote;
   const noDelivery = whyNone(quote);
   const selected = deliveryOf(quote, typed.delivery);
@@ -122,6 +128,7 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
     payBy: selected ? payByOf(quote, selected, typed.payBy) : null,
     pakshiPage: new URL(pageOf(checkout), (yield* Site).address).href,
     noDelivery,
+    noDeliveryMessage: noDelivery ? write(sayNone(quote, reader), reader) : null,
     taxProblem: noDelivery && quote.missingTax ? forVisitors.in(reader)("missingTax") : null,
     carrierProblem:
       noDelivery && quote.pending.length ? forVisitors.in(reader)("missingPostage") : null,
@@ -141,8 +148,8 @@ export const placeFromSite = Effect.fn("shop.place_order")(function* ({
   acceptedChanges,
   typed,
 }: ShopInput<"shop.place_order">) {
-  const { order, draft } = yield* open(checkout, language);
-  if (order && order.status !== "draft") return { url: (yield* orderUrl(order)).href };
+  const { ended, draft } = yield* open(checkout, language);
+  if (ended) return { url: ended.href };
   if (!draft) return yield* refuse("not_found", forVisitors.said("lost"));
   const shown = yield* lookAt(draft, { typed, from: null, fieldsOf: typed.country });
   if (!shown.quote.things.length) return yield* refuse("condition", forVisitors.said("nothing"));

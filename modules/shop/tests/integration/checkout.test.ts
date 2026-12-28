@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { addCode, addDeliveries, addProduct, browserOf, stockOf, setDelivery } from "../buyer.ts";
-import { openShop, pounds } from "../site.ts";
+import { openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
 
@@ -148,7 +148,10 @@ it("asks again if postage changes while the bank closes the previous payment pag
   });
   const changed = await buyer.fill(url, page, post);
   expect(changed.location).toBeNull();
-  const { bank } = await buyer.pressPay(url, changed, post);
+  const refreshed = await buyer.fill(url, changed, { ...post, looks: "yes" });
+  const unchecked = await buyer.fill(url, refreshed, post);
+  expect(unchecked.location).toBeNull();
+  const { bank } = await buyer.pressPay(url, unchecked, { ...post, acceptedChanges: "yes" });
   await shop.pay(bank ?? "");
   expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 4200, currency: "GBP" }]);
 });
@@ -254,14 +257,17 @@ it("keeps what somebody typed if the bank doesn't answer, and asks for the money
   await asha.add(jumper.ids["S"] ?? "");
   const url = await asha.checkout();
   await shop.bankAnswers(false);
-  const refused = await asha.fill(url, await asha.get(url), { ...post, city: "Hebden Bridge" });
-  expect(refused.html).toContain('role="alert"');
+  const waiting = await asha.fill(url, await asha.get(url), { ...post, city: "Hebden Bridge" });
+  expect(waiting.location).toMatch(/\/back$/u);
   expect(await shop.paymentsAtBank()).toEqual([]);
-  expect(refused.html).toContain('value="Hebden Bridge"');
 
   await shop.bankAnswers(true);
-  const { url: payment, bank } = await asha.pressPay(url, refused, post);
-  expect((await asha.pressPay(url, refused, post)).bank).toBe(bank);
+  const back = await asha.get(waiting.location ?? "");
+  expect(new URL(back.location ?? "", url).href).toBe(url);
+  const resumed = await asha.get(url);
+  expect(resumed.html).toContain('value="Hebden Bridge"');
+  const { url: payment, bank } = await asha.pressPay(url, resumed, post);
+  expect((await asha.pressPay(url, resumed, post)).bank).toBe(bank);
   await shop.pay(bank ?? "");
   await asha.comeBack(payment);
   expect(await shop.paymentsAtBank()).toMatchObject([{ currency: "GBP", minorUnits: 2195 }]);
@@ -378,14 +384,7 @@ it("takes no orders and keeps no stock before the owner has payment keys", async
   expect(stock(jumper.ids["S"])).toMatchObject({ stock: 5, held: 0 });
 });
 
-it("requires consent to the £120 quote and invalidates it if the deposit changes", async () => {
-  const shop = await openShop();
-  await addDeliveries(shop);
-  const shirts = await addProduct(shop, { title: "Shirt", sizes: { S: [3000, 2] } });
-  const coat = await addProduct(shop, { title: "Field coat", sizes: { M: [5600, 1] } });
-  const buyer = browserOf(shop, "sophie");
-  await buyer.add(shirts.ids["S"] ?? "", 2);
-  await buyer.add(coat.ids["M"] ?? "");
+async function pickup(shop: Shop, buyer: ReturnType<typeof browserOf>) {
   const checkout = new URL(await buyer.checkout()).pathname.split("/").at(-1) ?? "";
   const request = { checkout, language: null };
   const who = { visitor: buyer.visitor };
@@ -413,6 +412,18 @@ it("requires consent to the £120 quote and invalidates it if the deposit change
   };
   const place = (seen: string, acceptedChanges = false) =>
     shop.call("shop.place_order", { ...request, typed, seen, acceptedChanges }, who);
+  return { open, place, typed };
+}
+
+it("requires consent to the £120 quote and invalidates it if the deposit changes", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const shirts = await addProduct(shop, { title: "Shirt", sizes: { S: [3000, 2] } });
+  const coat = await addProduct(shop, { title: "Field coat", sizes: { M: [5600, 1] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(shirts.ids["S"] ?? "", 2);
+  await buyer.add(coat.ids["M"] ?? "");
+  const { open, place, typed } = await pickup(shop, buyer);
   const first = await open();
   expect(first.delivery.total).toEqual(pounds(11600));
   await coat.changePrices({ M: 6000 });
@@ -436,4 +447,73 @@ it("requires consent to the £120 quote and invalidates it if the deposit change
     balance: pounds(9000),
   });
   expect(await shop.paymentsAtBank()).toEqual([]);
+});
+
+it("requires explicit acceptance after a deposit change even when the order total stays the same", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const coat = await addProduct(shop, { sizes: { M: [6000, 1] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(coat.ids["M"] ?? "");
+  const { open, place } = await pickup(shop, buyer);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  const first = await open();
+  expect(first.delivery.deposit).toEqual(pounds(1500));
+  await shop.staff("ways_to_pay.save_deposit", { from: 2500, rate: null });
+  const full = await open(first.delivery.seen);
+  expect(full.opened).toMatchObject({ requiresAcceptance: true, changes: [] });
+  await expect(place(full.delivery.seen)).rejects.toMatchObject({ code: "condition" });
+  const { url } = await place(full.delivery.seen, true);
+  expect((await buyer.get(url)).html).toContain("/pakshi/pretend/");
+});
+
+it("sends the guest back to payment status while the bank cannot confirm a deposit", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  const coat = await addProduct(shop, { sizes: { M: [6000, 1] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(coat.ids["M"] ?? "");
+  const url = await buyer.checkout();
+  const page = await buyer.get(url);
+  const payment = await buyer.pressPay(url, page, post);
+  await shop.pay(payment.bank ?? "");
+  await shop.bankAnswers(false);
+  await buyer.comeBack(payment.url);
+
+  const status = payment.url + "/back";
+  expect((await buyer.get(url)).location).toBe(status);
+  expect((await buyer.fill(url, page, post)).location).toBe(status);
+  const checkout = new URL(url).pathname.split("/").at(-1) ?? "";
+  const request = { checkout, language: null };
+  const who = { visitor: buyer.visitor };
+  const ended = new URL(status, url).href;
+  expect(
+    await shop.call("shop.open_checkout", { ...request, chosen: {}, from: null }, who),
+  ).toEqual({ ended });
+  expect(await shop.call("shop.place_order", { ...request, seen: "", typed: {} }, who)).toEqual({
+    url: ended,
+  });
+  expect((await browserOf(shop, "ben").get(url)).status).toBe(404);
+  await shop.bankAnswers(true);
+  const order = await buyer.comeBack(payment.url);
+  expect((await buyer.get(url)).location).toBe(order.location);
+  expect(await shop.paymentsAtBank()).toMatchObject([{ currency: "GBP", minorUnits: 1599 }]);
+});
+
+it("rejects an old quantity after a cart edit even when stock limits both quotes to one item", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const coat = await addProduct(shop, { sizes: { M: [6000, 1] } });
+  const buyer = browserOf(shop, "sophie");
+  const cart = await buyer.add(coat.ids["M"] ?? "", 2);
+  const { open, place } = await pickup(shop, buyer);
+  const first = await open();
+  expect(first.opened).toMatchObject({ requiresAcceptance: true, lines: [{ quantity: 1 }] });
+  await buyer.set(cart.lines[0]?.id ?? "", 3);
+  await expect(place(first.delivery.seen, true)).rejects.toMatchObject({ code: "condition" });
+  const current = await open(first.delivery.seen);
+  expect(current.delivery.total).toEqual(pounds(6000));
+  const { url } = await place(current.delivery.seen, true);
+  expect((await buyer.get(url)).html).toContain("/pakshi/pretend/");
 });

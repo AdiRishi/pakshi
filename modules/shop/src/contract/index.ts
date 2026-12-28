@@ -18,6 +18,7 @@ export const Options = Schema.Record(Schema.String, Schema.String);
 const Discount = Schema.Struct({ code: Schema.String, amount: WireMoney });
 
 export const Cart = Schema.Struct({
+  revision: Schema.String,
   market: Schema.String,
   lines: Schema.Array(
     Schema.Struct({
@@ -238,6 +239,7 @@ export type Product = typeof Product.Type;
 
 /** `null` on a site with one language. */
 const language = Text;
+const cartEdit = { language, revision: Schema.optionalKey(Schema.String) };
 
 /** What a buyer types or chooses at the checkout. What is missing is as it was, or as their account says. */
 const Typed = Schema.Struct({
@@ -354,6 +356,7 @@ const OpenedCheckout = Schema.Struct({
   ),
   /** Show this message instead of the generic delivery reason when a required tax rate is missing. */
   taxProblem: Text,
+  noDeliveryMessage: Text,
   carrierProblem: Text,
   /** The names of the things that aren't taken. */
   notTaken: Schema.Array(Schema.String),
@@ -400,7 +403,7 @@ export const ShopCalls = calls(
   /** All of them, by their title. */
   call("shop.categories", { input: { language }, output: Schema.Array(Category), reads: true }),
   call("shop.cart.market", {
-    input: { market: Schema.NonEmptyString, language },
+    input: { ...cartEdit, market: Schema.NonEmptyString },
     output: Cart,
     log: "never",
   }),
@@ -411,18 +414,18 @@ export const ShopCalls = calls(
     log: "never",
   }),
   call("shop.cart.set", {
-    input: { language, lineId: Schema.String, quantity: Schema.Finite },
+    input: { ...cartEdit, lineId: Schema.String, quantity: Schema.Finite },
     output: Cart,
     log: "never",
   }),
   call("shop.cart.applyCode", {
-    input: { language, code: Schema.String },
+    input: { ...cartEdit, code: Schema.String },
     output: Cart,
     log: "never",
   }),
   call("shop.checkout", {
     input: {
-      language,
+      ...cartEdit,
       /** The page that the visitor was on, where somebody who doesn't pay goes back to. */
       cameFrom: Schema.String,
     },
@@ -430,8 +433,8 @@ export const ShopCalls = calls(
     log: "never",
   }),
   /**
-   * What a checkout shows for what the buyer has chosen. `null` if it isn't theirs. `ended` is the page of
-   * the order once it is placed.
+   * What a checkout shows for what the buyer has chosen. `null` if it isn't theirs. `ended` points to
+   * the payment status while uncertain and to the order once placed.
    */
   call("shop.open_checkout", {
     input: {

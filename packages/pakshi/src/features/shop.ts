@@ -83,7 +83,13 @@ export interface Variant {
   /** Show this expected stock day beside the size. YYYY-MM-DD, or null for no wait. */
   readonly comesOn: string | null;
 }
+export interface CartEdit<L> extends InLanguage<L> {
+  /** Pass the revision on display to reject stale edits with a "condition" refusal. */
+  readonly revision?: string;
+}
+
 export interface Cart {
+  readonly revision: string;
   readonly market: string;
   readonly lines: readonly {
     readonly id: string;
@@ -388,6 +394,8 @@ export interface OpenedCheckout {
     | null;
   /** Show this message instead of the delivery reason when a required tax rate is missing. */
   readonly taxProblem: string | null;
+  /** Localised delivery explanation, including tax or courier problems. Show it even if pickup is available. */
+  readonly noDeliveryMessage: string | null;
   readonly carrierProblem: string | null;
   /** The names of the things that keep it from being brought, for `"not_taken"`. */
   readonly notTaken: readonly string[];
@@ -579,7 +587,7 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
   /** The visitor's cart. Every method returns the cart as it is now, in this language. */
   readonly cart: {
     /** Reprice this cart and the catalogue in the selected market. A switch clears the code. */
-    selectMarket(market: string, options?: InLanguage<Language<S>>): Promise<Cart>;
+    selectMarket(market: string, options?: CartEdit<Language<S>>): Promise<Cart>;
     get(options?: InLanguage<Language<S>>): Promise<Cart>;
     /** Adds to what is there. A `note` is the buyer's wish for this line, such as the words on a cake. */
     add(
@@ -588,9 +596,9 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
       options?: InLanguage<Language<S>> & { note?: string },
     ): Promise<Cart>;
     /** Sets the number. 0 takes it out. */
-    set(lineId: string, quantity: number, options?: InLanguage<Language<S>>): Promise<Cart>;
+    set(lineId: string, quantity: number, options?: CartEdit<Language<S>>): Promise<Cart>;
     /** An unknown code adds a message to `problems`. An empty text removes the code. */
-    applyCode(code: string, options?: InLanguage<Language<S>>): Promise<Cart>;
+    applyCode(code: string, options?: CartEdit<Language<S>>): Promise<Cart>;
   };
   readonly checkout: {
     /**
@@ -599,12 +607,12 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
      * out or changed its price. Whoever has paid goes on to the page of their order. For an action, which
      * returns what this gives.
      */
-    start(options?: InLanguage<Language<S>>): Promise<{ readonly url: string } & Go>;
+    start(options?: CartEdit<Language<S>>): Promise<{ readonly url: string } & Go>;
     /**
      * What your own checkout page shows, for a query. The address of the page says which checkout it is.
      * Send the full address again when any part changes. Pass an empty string to clear a saved field.
      * On a stale quote, pass the submitted mark as `previousSeen` and show the new terms.
-     * Returns `null` for an unknown checkout and redirects paid buyers to their order.
+     * Returns `null` for an unknown checkout. Redirects to payment status while the bank confirms, then to the order.
      */
     open(
       chosen?: CheckoutTyped & { readonly previousSeen?: string },
@@ -642,6 +650,10 @@ export function shopClient(scope: Scope) {
   const { ask } = scope;
   const speaking = ({ language }: { readonly language?: string } = {}) => ({
     language: languageOf(scope, language),
+  });
+  const editing = ({ revision, ...options }: CartEdit<string> = {}) => ({
+    ...speaking(options),
+    ...(revision !== undefined && { revision }),
   });
   const readProducts = async (
     { category, search, tag, options, inStock, language }: ProductQuery,
@@ -690,24 +702,24 @@ export function shopClient(scope: Scope) {
     categories: async (options?: { language?: string }) =>
       ask("shop.categories", speaking(options)),
     cart: {
-      selectMarket: (market: string, options?: { language?: string }) =>
-        ask("shop.cart.market", { market, ...speaking(options) }),
+      selectMarket: (market: string, options?: CartEdit<string>) =>
+        ask("shop.cart.market", { market, ...editing(options) }),
       get: async (options?: { language?: string }) => ask("shop.cart.get", speaking(options)),
       add: async (
         variantId: string,
         quantity = 1,
         { note = null, ...options }: { note?: string | null; language?: string } = {},
       ) => ask("shop.cart.add", { ...speaking(options), variantId, quantity, note }),
-      set: async (lineId: string, quantity: number, options?: { language?: string }) =>
-        ask("shop.cart.set", { ...speaking(options), lineId, quantity }),
-      applyCode: async (code: string, options?: { language?: string }) =>
-        ask("shop.cart.applyCode", { ...speaking(options), code }),
+      set: async (lineId: string, quantity: number, options?: CartEdit<string>) =>
+        ask("shop.cart.set", { ...editing(options), lineId, quantity }),
+      applyCode: async (code: string, options?: CartEdit<string>) =>
+        ask("shop.cart.applyCode", { ...editing(options), code }),
     },
     checkout: {
-      start: async (options?: { language?: string }) =>
+      start: async (options?: CartEdit<string>) =>
         leadTo(
           await ask("shop.checkout", {
-            ...speaking(options),
+            ...editing(options),
             cameFrom: currentContext().page,
           }),
         ),

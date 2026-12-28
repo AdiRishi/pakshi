@@ -2,9 +2,11 @@ import { Accounts, CurrentAccount } from "@repo/accounts";
 import { readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import { Database, readerFor } from "@repo/module/runtime";
+import { checkingPayment } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
 import { cartOfOrder, isTheirs } from "../cart/owner.ts";
+import { orderUrl } from "../order-page/url.ts";
 import { findOrders, type OrderRow } from "../orders/rows.ts";
 import { marketOfCart } from "../prices/markets.ts";
 import { completed, type Typed, typedFor } from "./answers.ts";
@@ -17,16 +19,20 @@ export interface Draft {
   readonly owner: string;
 }
 
-/** The order of this checkout, if it is the visitor's. `draft` is `null` once nobody can change it. */
+/** Only the owner may resume an order or check its payment. */
 export const findCheckout = Effect.fnUntraced(function* (secret: string) {
   const { sql, hasModule } = yield* Database;
-  if (!hasModule("shop")) return { order: null, draft: null };
+  const missing = { order: null, draft: null, ended: null };
+  if (!hasModule("shop")) return missing;
   const [order] = yield* findOrders(sql`secret = ${secret}`);
-  if (!order || !(yield* isTheirs)(order)) return { order: null, draft: null };
+  if (!order || !(yield* isTheirs)(order)) return missing;
+  if (order.status !== "draft") return { order, draft: null, ended: yield* orderUrl(order) };
+  if (order.payment_id !== null) {
+    const ended = yield* checkingPayment(order.payment_id);
+    if (ended) return { order, draft: null, ended };
+  }
   const cart = yield* cartOfOrder(order.id);
-  const draft: Draft | null =
-    cart && order.status === "draft" ? { order, owner: cart.owner } : null;
-  return { order, draft };
+  return { order, draft: cart ? { order, owner: cart.owner } : null, ended: null };
 });
 
 /** What the buyer typed the last time, or what their account says. */

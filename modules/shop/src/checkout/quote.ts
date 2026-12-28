@@ -156,6 +156,27 @@ export const quoteFor = Effect.fnUntraced(function* (
 
 export type Quote = Effect.Success<ReturnType<typeof quoteFor>>;
 
+// A changed quote still needs consent after the buyer refreshes the address.
+const reviewPrefix = "review_";
+export const needsReview = (seen: string) => seen.startsWith(reviewPrefix);
+export const reviewMark = (seen: string) =>
+  Effect.map(hash("review", seen), (mark) => reviewPrefix + mark);
+
+export const displayQuote = Effect.fnUntraced(function* (quote: Quote) {
+  if (!quote.requiresAcceptance) return quote;
+  const deliveries = yield* Effect.forEach(
+    quote.deliveries,
+    Effect.fnUntraced(function* (way) {
+      return {
+        ...way,
+        seen: yield* reviewMark(way.seen),
+        cash: way.cash && { ...way.cash, seen: yield* reviewMark(way.cash.seen) },
+      };
+    }),
+  );
+  return { ...quote, deliveries };
+});
+
 export const offers = ({ deliveries }: Quote, seen: string) =>
   deliveries.some((way) => way.seen === seen || way.cash?.seen === seen);
 

@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import type { Cart } from "../contract/index.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { explainCode } from "./explain-code.ts";
-import { priceCart, type CartLine, type CartNow } from "./read.ts";
+import { cartRevision, priceCart, type CartLine, type CartNow } from "./read.ts";
 
 function lineProblems({ offered, quantity, given, title, options }: CartLine, say: SayToBuyers) {
   if (given === quantity) return [];
@@ -31,6 +31,7 @@ export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: st
   const problems = lines.flatMap((line) => lineProblems(line, say));
   if (problem && lines.length) problems.push(yield* explainCode(problem, currency, reader));
   return {
+    revision: yield* cartRevision(cart),
     market: cart.market.id,
     problems,
     lines: lines.map((line) => ({

@@ -25,7 +25,12 @@ export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: 
     const [cart] = yield* sql`SELECT 1 FROM shop_carts WHERE owner = ${from}`;
     if (!cart) return;
   }
-  const checkout = email === undefined ? sql`NULL` : sql`order_id`;
+  const belongs = sql`guest = ${guest} AND account_id IS NULL
+    AND (email IS NULL OR lower(email) = lower(${email ?? null}))`;
+  const checkout =
+    email === undefined
+      ? sql`NULL`
+      : sql`(SELECT id FROM shop_orders WHERE id = shop_carts.order_id AND ${belongs})`;
   const now = yield* Clock.currentTimeMillis;
   const same = sql`SELECT g.quantity FROM shop_cart_lines g WHERE g.owner = ${from}
       AND g.variant = l.variant AND g.note = l.note`;
@@ -52,8 +57,7 @@ export const moveCart = Effect.fnUntraced(function* ({ guest, account, email }: 
   ]);
   if (email === undefined) return;
   yield* batch([
-    sql`UPDATE shop_orders SET account_id = ${account} WHERE guest = ${guest}
-        AND account_id IS NULL AND (email IS NULL OR lower(email) = lower(${email}))`,
+    sql`UPDATE shop_orders SET account_id = ${account} WHERE ${belongs}`,
     ...(yield* keepThingsOf(account, {
       kind: "order",
       ids: sql`SELECT id FROM shop_orders WHERE account_id = ${account}`,

@@ -97,7 +97,9 @@ it("allocates a shared piece only once within a basket and returns the sold comp
   await asha.add(bundle);
   await shop.advance(1);
   expect(await asha.add(shirt)).toMatchObject({ total: pounds(2400) });
-  const id = await asha.buy({ delivery: "post" });
+  const url = await asha.checkout();
+  expect((await asha.fill(url, await asha.get(url), { delivery: "post" })).location).toBeNull();
+  const id = await asha.buy({ delivery: "post", acceptedChanges: "yes" });
   expect(await stock()).toMatchObject([
     { onShelf: 1, promised: 1, free: 0 },
     { onShelf: 5, promised: 2, free: 3 },

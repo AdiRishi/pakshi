@@ -46,6 +46,6 @@ export const isTheirs = Effect.gen(function* () {
   return (row: { readonly account_id: string | null; readonly guest: string | null }) =>
     visitor === null ||
     (row.account_id === null
-      ? row.guest !== null && row.guest === guest
+      ? accountId === null && row.guest !== null && row.guest === guest
       : row.account_id === accountId);
 });
