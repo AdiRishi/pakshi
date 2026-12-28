@@ -25,6 +25,19 @@ function barIn(language: string, draft: Draft | null) {
 const tellStudio = (studio: string) => `<script>(() => {
   if (parent === window) return;
   const studio = ${JSON.stringify(studio)};
+  const { port1, port2 } = new MessageChannel();
+  const nodes = [...document.querySelectorAll("[data-pakshi-field]")];
+  const fields = nodes.map(node => [node.dataset.pakshiField, node.childElementCount ? null : node.textContent]);
+  const language = document.querySelector("main[lang],article[lang]")?.lang || document.documentElement.lang;
+  parent.postMessage({ pakshi: "preview", language, fields }, studio, [port2]);
+  port1.onmessage = ({ data }) => {
+    if (data.top !== undefined) scrollTo(0, data.top);
+    for (const [index, value] of data.changes ?? []) {
+      const node = nodes[index];
+      if (!node.childElementCount && node.textContent !== value) node.textContent = value;
+    }
+  };
+  addEventListener("scroll", () => port1.postMessage(scrollY), { passive: true });
   addEventListener("click", (event) => {
     const { target } = event;
     if (!(target instanceof Element)) return;

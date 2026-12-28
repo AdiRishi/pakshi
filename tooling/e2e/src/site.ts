@@ -80,6 +80,10 @@ export const site = defineSite({
         headline: field.text({ default: "Welcome to Mill Street School", translated: true }),
         welcome: field.text({ multiline: true, translated: true, optional: true }),
         photo: field.image({ optional: true }),
+        banners: field.blocks({
+          optional: true,
+          types: { booking: { caption: field.text({ translated: true }) } },
+        }),
         openingHours: field.list({
           optional: true,
           fields: {

@@ -217,6 +217,8 @@ export const words = inLanguages({
         : `${count} pages below this one move along.`,
 
     page: "The page",
+    previewLanguage: (language: string) =>
+      `This page declares a different language (${language}). Check the translation before publishing.`,
     pressToChange: "Press a text or a picture on the page to change it.",
     onPhone: "As on a phone",
     onComputer: "As on a computer",
@@ -464,6 +466,8 @@ export const words = inLanguages({
       count === 1 ? "1 page en dessous suit." : `${count} pages en dessous suivent.`,
 
     page: "La page",
+    previewLanguage: (language) =>
+      `La page indique une autre langue (${language}). Vérifiez la traduction avant de publier.`,
     pressToChange: "Appuyez sur un texte ou une image de la page pour le modifier.",
     onPhone: "Comme sur un téléphone",
     onComputer: "Comme sur un ordinateur",

@@ -37,6 +37,9 @@ export const startPreview = Effect.fn("content.preview")(function* (
     yield* finished(collection, draft, [language]);
     return yield* Effect.die(new Error("A finished draft has no row."));
   }
+  const path = pathOfRow(collection, row);
+  const { languages } = (yield* Call).release.definition;
+  const needsLanguage = languages.length > 1 && !collection.definition.path?.includes("$language");
   const secret = newSecret();
   yield* sql`INSERT INTO pakshi_previews ${sql.insert({
     link: yield* hash(secret),
@@ -44,7 +47,7 @@ export const startPreview = Effect.fn("content.preview")(function* (
     collection: collection.name,
     entry: input.id,
     revision,
-    path: pathOfRow(collection, row),
+    path: needsLanguage ? `${path}?language=${encodeURIComponent(language)}` : path,
     rows: writeRows(rows),
   })}`;
   return { url: new URL(`/pakshi/preview/${secret}`, (yield* Site).address).href };

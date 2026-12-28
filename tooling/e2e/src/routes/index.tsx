@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { previewField } from "pakshi";
 import { Form, Image } from "pakshi/react";
 
 import { openHomepage } from "../school";
@@ -8,7 +9,7 @@ export const Route = createFileRoute("/")({ loader: () => openHomepage(), compon
 function Homepage() {
   const { homepage, news, menu } = Route.useLoaderData();
   return (
-    <main>
+    <main lang={homepage.language}>
       <nav aria-label="Main">
         <ul>
           {menu.map(({ label, url, items }) => (
@@ -25,7 +26,12 @@ function Homepage() {
           ))}
         </ul>
       </nav>
-      <h1>{homepage.headline}</h1>
+      <h1 {...previewField(homepage, "headline")}>{homepage.headline}</h1>
+      {homepage.banners.map((banner) => (
+        <a key={banner.id} href="/visit" {...previewField(homepage, "banners", banner, "caption")}>
+          {banner.caption}
+        </a>
+      ))}
       <p>{homepage.welcome}</p>
       {homepage.photo && <Image image={homepage.photo} />}
       <ul>

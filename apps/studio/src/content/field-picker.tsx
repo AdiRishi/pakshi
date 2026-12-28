@@ -1,5 +1,6 @@
 import { hiddenFields, type Fields } from "@repo/definition";
-import { SelectField } from "@repo/ui";
+import { ActionMenu } from "@repo/ui";
+import { ListTree } from "lucide-react";
 
 import type { Values } from "../fields/values.ts";
 import { inLanguages, useWords } from "../i18n/words.ts";
@@ -23,16 +24,11 @@ export function FieldPicker({ fields, values, showIf = {}, onChoose }: FieldPick
   const hidden = hiddenFields(fields, showIf, (name) => values[name]);
   const choices = targetsIn(fields, values)
     .filter(({ keys }) => !hidden.has(keys[0] ?? ""))
-    .map(({ path, label }) => ({ value: path, label }));
-  if (!choices.length) return null;
+    .map(({ path, label }) => ({ label, onAction: () => onChoose(path) }));
   return (
-    <SelectField
-      label={text.choose}
-      value={null}
-      choices={choices}
-      onChange={(path) => {
-        if (path) onChoose(path);
-      }}
-    />
+    <ActionMenu label={text.choose} groups={[choices]}>
+      <ListTree aria-hidden />
+      <span className="hidden sm:inline">{text.choose}</span>
+    </ActionMenu>
   );
 }

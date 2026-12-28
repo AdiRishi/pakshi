@@ -408,6 +408,9 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
       {...(path !== null && {
         preview: hasPreviewRoom ? (
           <PagePreview
+            fields={fields}
+            values={values}
+            saved={valuesIn(fields, draft.read().saved, language)}
             entry={entry}
             language={language}
             state={state}

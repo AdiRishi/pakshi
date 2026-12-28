@@ -165,7 +165,7 @@ async function call(
 export const addPerson = (person: { email: string; name: string; phone?: string }) =>
   call("accounts.add", { person, invite: null });
 
-async function publish(
+export async function publish(
   collection: string,
   languages: readonly string[],
   values: Readonly<Record<string, Json>>,

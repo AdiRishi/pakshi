@@ -25,6 +25,8 @@ interface Target {
   readonly keys: readonly string[];
   readonly label: string;
   readonly text?: string;
+  readonly private?: boolean;
+  readonly direct?: string;
   readonly image?: string;
 }
 
@@ -49,18 +51,23 @@ export function targetsIn(fields: Fields, values: Values, parent?: Target): Targ
     )
       return [];
     const target = {
+      private: Boolean(parent?.private || ("private" in field && field.private)),
       path: parent ? `${parent.path}.${name}` : name,
       keys: [...(parent?.keys ?? []), name],
       label: [parent?.label, labelOf(name, field)].filter(Boolean).join(" / "),
     };
     const value = values[name];
     const inside = (id: string, index: number, label: string) => ({
+      private: target.private,
       path: `${target.path}.${index + 1}`,
       keys: [...target.keys, id],
       label: `${target.label} ${index + 1}${label ? " / " + label : ""}`,
     });
     switch (field.kind) {
-      case "text":
+      case "text": {
+        const direct = readText(value) ?? "";
+        return [{ ...target, text: plain(direct), ...(!target.private && { direct }) }];
+      }
       case "select":
         return [{ ...target, text: plain(readText(value) ?? "") }];
       case "richText": {

@@ -6,6 +6,7 @@ import { site } from "./site";
 const language = "en-GB";
 
 export const openHomepage = query(async () => {
+  const language = site.language;
   const homepage = await site.data.homepage.get({ language });
   const { items } = await site.data.articles.list({
     language,
