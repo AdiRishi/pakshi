@@ -26,6 +26,11 @@ const Limits = Schema.Struct({
 const Hostname = Schema.String.check(
   Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]*[a-z0-9]$/u),
 );
+const Secret = Schema.Struct({
+  name: SecretName,
+  value: Schema.String,
+  reader: Schema.Literals(["site", "runtime"]),
+});
 /** A function of the Cloud site. */
 const Callback = Schema.declare(Predicate.isFunction);
 /** What the Cloud site says when the engine asks it what is wanted. */
@@ -72,14 +77,8 @@ const door = {
   previewLink: [Project, PreviewId, Schema.String],
   previewEmails: [Project, PreviewId, Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))],
   isNameTaken: [Name],
-  setSecret: [
-    Project,
-    Schema.Struct({
-      name: SecretName,
-      value: Schema.String,
-      reader: Schema.Literals(["site", "runtime"]),
-    }),
-  ],
+  setSecret: [Project, Secret],
+  completeSecrets: [Project, BuildId, Schema.Array(Secret)],
   listSecrets: [Project, Schema.optional(Schema.NullOr(BuildId))],
   deleteSecret: [Project, SecretName],
   domainRecords: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],

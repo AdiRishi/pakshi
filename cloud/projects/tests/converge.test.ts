@@ -267,6 +267,37 @@ it("deletes a secret everywhere, and refuses names that it can't keep", async ()
   expect(await cloud.deleteSecret(project, "CRM_KEY")).toEqual({ status: "done", readers: [] });
 });
 
+it("completes the secrets of a build at once, and replaces none that is there", async () => {
+  const walks = await openWalks();
+  const { cloud, project } = walks;
+  const site = buildOf("one", { secrets: ["CRM_KEY", "MAP_KEY"] });
+  const { build } = await walks.upload(site);
+  const secret = (name: string, value: string) => ({ name, value, reader: "site" }) as const;
+  const complete = (...secrets: readonly ReturnType<typeof secret>[]) =>
+    cloud.completeSecrets(project, build, secrets);
+
+  expect(await complete(secret("CRM_KEY", "a"))).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("also needs MAP_KEY"),
+  });
+  await cloud.setSecret(project, secret("MAP_KEY", "theirs"));
+  expect(await complete(secret("CRM_KEY", "a"), secret("MAP_KEY", "mine"))).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("doesn't wait for MAP_KEY"),
+  });
+  expect(await cloud.listSecrets(project, build)).toMatchObject({
+    missing: [{ name: "CRM_KEY" }],
+  });
+  const both = await Promise.all([
+    complete(secret("CRM_KEY", "b")),
+    complete(secret("CRM_KEY", "c")),
+  ]);
+  expect(both.filter(({ status }) => status === "done")).toHaveLength(1);
+  await walks.deploy(site);
+  const kept = both[0]?.status === "done" ? "b" : "c";
+  expect(await walks.page()).toMatchObject({ secrets: { CRM_KEY: kept, MAP_KEY: "theirs" } });
+});
+
 it("says which secrets a build still needs, and what for", async () => {
   const walks = await openWalks();
   const { cloud, project } = walks;

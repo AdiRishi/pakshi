@@ -2,7 +2,7 @@ import { NotNow, NoProject, Refused } from "@repo/cloud-contract";
 import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
 import { refusedOnPage } from "../command/on-page";
-import { failWith } from "../data/refusals";
+import { failWith, ignore } from "../data/refusals";
 import { findBookmark } from "../data/rewinds";
 import type { DeedKind } from "../deeds/kinds";
 import { asLongAsAllowed, endDeed, noteIn } from "../deeds/note";
@@ -15,6 +15,7 @@ import { hasChanged, save } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
+import { completeSecrets, type GivenSecret, limitSecrets } from "./complete-secrets";
 import { emailOffline, emailPaused } from "./offline-email";
 import { retiringPreviews, reviewedBuild, week } from "./previews";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
@@ -45,7 +46,7 @@ export async function start(
           readonly dataGoesAt: null;
           readonly restoring?: null;
           readonly rewindId?: null;
-          readonly run?: null;
+          readonly run?: string | null;
           readonly liveBuildId?: string | null;
           readonly liveRuntime?: string | null;
           readonly newestRelease?: number;
@@ -84,6 +85,8 @@ export const by =
     noteIn(data, project.actor, { what, project, ...deed });
   };
 type Saving = NonNullable<Parameters<typeof start>[2]>;
+/** The project is still as somebody saw it when they decided. */
+type AsLooked = Extract<Saving["if"], { readonly ownership: number }>;
 
 /** Who wants a build from now on, and the line that says so until visitors get it. */
 function wantedFrom(project: Asked, what: DeedKind, about?: string) {
@@ -305,6 +308,16 @@ async function limitDeployments({ id }: Project) {
 
 type OpenProject = Awaited<ReturnType<typeof openToChange>>;
 
+/** The version of the Runtime that production gets, which has to be the one of the review. */
+async function productionRuntime(project: OpenProject, reviewed: string | null) {
+  const wanted = await runtimeFor(project);
+  if (reviewed !== null && reviewed !== wanted)
+    throw new Refused({
+      reason: `The preview used Runtime ${reviewed}, but production would use ${wanted}. Ask the administrator to align the preview and production versions, then run \`npx pakshi preview --prebuilt\` and review the new link before publishing.`,
+    });
+  return wanted;
+}
+
 /**
  * As in an owner's account, a deployment brings the newest Runtime along. One that goes on after it was
  * refused stays that of whoever began it.
@@ -321,11 +334,7 @@ async function wantBuild(
     >,
   onlyIf: NonNullable<Saving["if"]>,
 ) {
-  const wantedRuntime = await runtimeFor(project);
-  if (from.reviewedRuntime !== null && from.reviewedRuntime !== wantedRuntime)
-    throw new Refused({
-      reason: `The preview used Runtime ${from.reviewedRuntime}, but production would use ${wantedRuntime}. Ask the administrator to align the preview and production versions, then run \`npx pakshi preview --prebuilt\` and review the new link before publishing.`,
-    });
+  const wantedRuntime = await productionRuntime(project, from.reviewedRuntime);
   await wantRelease(
     project.id,
     {
@@ -371,6 +380,8 @@ export async function dropRefused(asked: Asked, build: string) {
 interface PreviewApproval {
   readonly preview: string;
   readonly replaces: number | null;
+  /** What production still misses for this build. */
+  readonly secrets?: readonly GivenSecret[];
 }
 
 async function checkApproval({ id, name, run, liveBuildId }: OpenProject, replaces: number | null) {
@@ -404,7 +415,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
     : { build: await findBuild(project, taken), runtime: null };
   const { alsoSave, ...from } = wantedFrom(asked, backup ? "data.restored" : "site.deployed");
   const { accountId, deployKey } = asked.actor;
-  const allowed: Saving["if"] = {
+  const allowed: AsLooked = {
     teamId: asked.teamId,
     ownership: asked.ownership,
     takenOffline: false,
@@ -417,7 +428,16 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
       newestRelease: project.newestRelease,
     }),
   };
-  const submit = () =>
+  /** The review is still open. Whoever published it meanwhile, or ended it, has changed this record. */
+  const withReview = (data: BatchOf<typeof site.system>) => {
+    if (reviewing)
+      data.previews.update(
+        taken.preview,
+        { buildId: build.id },
+        { if: { projectId: project.id, buildId: build.id, until: { gt: site.now() } } },
+      );
+  };
+  const submit = (onlyIf: AsLooked) =>
     wantBuild(
       project,
       build.id,
@@ -427,14 +447,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
         ...(backup && { restoring: backup }),
         alsoSave(data) {
           alsoSave(data);
-          if (reviewing)
-            data.previews.update(
-              taken.preview,
-              { buildId: build.id },
-              {
-                if: { projectId: project.id, buildId: build.id, until: { gt: site.now() } },
-              },
-            );
+          withReview(data);
           data.builds.update(build.id, {
             problem: null,
             ...(build.id !== project.liveBuildId && {
@@ -445,16 +458,48 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
           });
         },
       },
-      allowed,
+      onlyIf,
     );
-  if (!reviewing) return asLongAsAllowed(asked, submit);
-  await submit().catch(
-    failWith(
-      `${project.name} changed. Reload the page and check the preview again.`,
-      "condition",
-      "not_found",
-    ),
+  if (!reviewing) return asLongAsAllowed(asked, () => submit(allowed));
+  const { secrets = [] } = taken;
+  const asReviewed = <Saved>(work: () => Promise<Saved>) =>
+    work().catch(
+      failWith(
+        `${project.name} changed. Reload the page and check the preview again.`,
+        "condition",
+        "not_found",
+      ),
+    );
+  if (!secrets.length) return asReviewed(() => submit(allowed));
+  await productionRuntime(project, reviewedRuntime);
+  await limitSecrets(project);
+  // Values are kept outside of this database. So the project first belongs to this approval, and no other
+  // one can save a value or begin a release until it is done.
+  const claim = crypto.randomUUID();
+  await asReviewed(() =>
+    site.system.batch((data) => {
+      onlyForCaller(data, asked);
+      withReview(data);
+      data.projects.update(
+        project.id,
+        { run: claim, step: "Saving the secrets of the build", progressAt: site.now() },
+        { if: allowed },
+      );
+    }),
   );
+  let isSaved = false;
+  try {
+    await completeSecrets(asked, build.hash, secrets);
+    isSaved = true;
+    await asReviewed(() => submit({ ...allowed, run: claim }));
+  } catch (error) {
+    await site.system.data.projects
+      .update(project.id, { run: null, step: null }, { if: { run: claim } })
+      .catch(ignore("condition"));
+    if (isSaved && error instanceof Refused)
+      throw new Refused({ reason: `${error.reason} The secrets are saved.` });
+    throw error;
+  }
 }
 
 export const deploy = (asked: Asked, taken: BuildTaken | PreviewApproval) =>

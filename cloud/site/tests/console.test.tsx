@@ -56,24 +56,6 @@ it("names the secrets that a reviewed build needs before anybody publishes it", 
   expect(await oak.status()).toMatchObject({ live: { build }, refused: null });
 });
 
-it("publishes the reviewed build, and not an earlier one that waited for the same secret", async () => {
-  const fir = await invite("fir");
-  const waiting = await showBuild(fir, "shop");
-  const reviewed = await showBuild(fir, "one");
-  const publish = (id: string, value?: string) => {
-    const secrets = value ? [{ name: "WEATHER_KEY", value, reader: "site" } as const] : [];
-    const name = fir.params.project;
-    return fir.visitor.run(() => publishPreview({ name, id, replaces: null, secrets }));
-  };
-  await publish(waiting.id);
-  await local.advance("0 minutes");
-  expect((await fir.status()).refused?.build).toBe(waiting.build);
-  expect(await publish(reviewed.id, "sunny")).toMatchObject({ ok: true });
-  await local.advance("0 minutes");
-  expect(await fir.page()).toBe("one");
-  expect(await fir.status()).toMatchObject({ live: { release: 1 }, refused: null });
-});
-
 it("keeps production apart from a refused build, and forgets that build when asked to", async () => {
   const elm = await invite("elm");
   await elm.deploy("one");

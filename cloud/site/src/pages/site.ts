@@ -15,7 +15,6 @@ import {
 } from "../projects/previews";
 import { linkForOwner, readState } from "../projects/projects";
 import { compareLeft, findKept, findNewest, isLeft, listReleases } from "../projects/releases";
-import { saveSecrets } from "../projects/secrets";
 import {
   cancelOffer,
   declineOffer,
@@ -228,15 +227,14 @@ export const publishPreview = action({
   input: {
     ...selection,
     replaces: field.number({ optional: true, min: 1 }),
-    /** What this build still needs. Given apart, it could put another build online that waits for it. */
+    /** What this build still needs. They are saved only if it is published. */
     secrets: field.list({ optional: true, max: mostSecretsAtOnce, fields: givenSecret }),
   },
   refusals,
   run: ({ input: { name, id, replaces, secrets }, account, refuse }) =>
     orRefuse(refuse, async () => {
       const project = await openProjectFor(account, name, "developer");
-      if (secrets?.length) await saveSecrets(project, secrets, { isPublishing: true });
-      await deploy(project, { preview: id, replaces });
+      await deploy(project, { preview: id, replaces, secrets: secrets ?? [] });
     }),
 });
 
