@@ -49,43 +49,81 @@ it("shows mIPS's own page in a frame, and no other", async () => {
 });
 
 it("lets nobody pay an order that it closed", async () => {
-  const { mips, run } = start();
+  const { run } = start();
   const checkout = checkoutOf("MUR");
   await run(provider.open(checkout));
   expect(await run(provider.close(checkout))).toMatchObject({ state: "failed" });
-  expect(mips.pay(checkout.id)).toBe(false);
+  expect(await run(provider.look(checkout))).toMatchObject({ state: "failed" });
 });
 
 it("keeps looking for money if mIPS doesn't cancel the order", async () => {
-  const { mips, run } = start();
+  const { mips, run, fail } = start();
   mips.quirks.cancels = false;
-  const checkout = checkoutOf("MUR", { expiresAt: new Date("2026-12-25T10:35:00Z") });
-  await run(provider.open(checkout));
-  expect(await run(provider.close(checkout))).toEqual({
-    state: "abandoned",
-    lateUntil: new Date("2026-12-29T10:35:00Z"),
+  const checkout = checkoutOf("MUR", {
+    id: "7d880775-df21-4dba-8256-f0d2a79db611",
+    expiresAt: new Date("2026-12-19T10:35:00Z"),
   });
+  await run(provider.open(checkout));
+  mips.decline(checkout.id);
+  expect(await fail(provider.close(checkout))).toMatchObject({ _tag: "ProviderUnclear" });
   mips.pay(checkout.id);
   expect(await run(provider.look(checkout))).toEqual({
     state: "paid",
     amount: checkout.amount,
-    // mIPS writes the time in Mauritius.
     at: new Date("2026-12-25T09:58:00Z"),
-    reference: mips.orders[0]?.id_order,
+    reference: "7fjk7xlr24oir13djcy2f88wh",
     method: null,
   });
 });
 
-it("understands an amount in cents", async () => {
+const paidOrder = {
+  id_order: "7fjk7xlr24oir13djcy2f88wh",
+  order_status: "success",
+  amount: 1999,
+  currency: "MUR",
+};
+const small = checkoutOf("MUR", {
+  id: "7d880775-df21-4dba-8256-f0d2a79db611",
+  amount: { minorUnits: 1999, currency: "MUR" },
+});
+
+it("keeps MUR 1,999 distinct from MUR 19.99 regardless of the quote", async () => {
   const { mips, run } = start();
-  mips.quirks.minorAmounts = true;
-  const checkout = checkoutOf("MUR");
-  await run(provider.open(checkout));
-  mips.pay(checkout.id);
-  expect(await run(provider.look(checkout))).toMatchObject({
+  mips.lookup = { orders: [paidOrder] };
+  expect(await run(provider.look(small))).toMatchObject({
     state: "paid",
-    amount: checkout.amount,
+    amount: { minorUnits: 199900, currency: "MUR" },
   });
+  mips.lookup = { orders: [{ ...paidOrder, amount: 19.99, currency: "EUR" }] };
+  expect(await run(provider.look(small))).toMatchObject({
+    state: "paid",
+    amount: { minorUnits: 1999, currency: "EUR" },
+  });
+});
+
+it.each([
+  { answer: { orders: [paidOrder] } },
+  { orders: [{ ...paidOrder, id_order: "another" }] },
+  { orders: [{ ...paidOrder, amount: 19.991 }] },
+])("keeps inconclusive order evidence unresolved (%j)", async (response) => {
+  const { mips, fail } = start();
+  mips.lookup = response;
+  expect(await fail(provider.look(small))).toMatchObject({ _tag: "ProviderUnclear" });
+});
+
+it("requires the buyer for each MUR 1,500 renewal and leaves refunds to staff", async () => {
+  const { run, fail } = start();
+  const amount = { minorUnits: 150000, currency: "MUR" };
+  expect(provider.renewals.kind).toBe("by_link");
+  expect(provider.schedules).toBeUndefined();
+  expect(provider.history).toBeNull();
+  expect(provider.payouts).toBeNull();
+  expect(
+    await fail(provider.refund({ id: "return", payment: paidOrder.id_order, amount })),
+  ).toMatchObject({ _tag: "ProviderRefused" });
+  expect(
+    await run(provider.lookRefund({ id: "return", payment: paidOrder.id_order, amount })),
+  ).toBeNull();
 });
 
 it("opens a notice in each form that mIPS may send it", async () => {
