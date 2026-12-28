@@ -192,7 +192,7 @@ function Missing({ keys, notices, noticesTo }: MissingProps) {
       </ol>
       <p className="text-pretty">{text.missingNext}</p>
       {noticesTo && (
-        <div className="grid gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2">
           <p className="text-pretty">{notices}</p>
           <CopyText text={noticesTo} label={text.copyAddress} />
         </div>
