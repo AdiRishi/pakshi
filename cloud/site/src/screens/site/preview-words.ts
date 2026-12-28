@@ -60,11 +60,11 @@ export const words = inLanguages({
     noPayments: "Nobody can pay at first",
     noPaymentsWhy: (names: string) =>
       `The site goes online without ${names}. Add them under Secrets, and people can pay without another deployment.`,
-    leavesTitle: "Some saved values are left out",
+    leavesTitle: "Review changes to saved data",
     publishAsk: (build: string, site: string) => `Publish build ${build} of ${site}?`,
     publishFirst: "This is the first release. The live site starts with data of its own.",
     publishNext: (release: number) =>
-      `Visitors get this build instead of release ${release}. The live data stays as it is.`,
+      `This build replaces release ${release} and uses the live site's data.`,
     publishOlder: "What that release changed goes away, unless this build has it too.",
     leavesBehind: (values: string, day: string) =>
       `This build no longer uses ${values}. If you publish now, the 30-day rollback window runs until ${day}. After that, nightly cleanup permanently deletes each value once no supported release needs it.`,
@@ -147,11 +147,11 @@ export const words = inLanguages({
     noPayments: "Personne ne peut payer au début",
     noPaymentsWhy: (names) =>
       `Le site est mis en ligne sans ${names}. Ajoutez-les sous Secrets, et on peut payer sans déployer à nouveau.`,
-    leavesTitle: "Certaines valeurs enregistrées sont laissées de côté",
+    leavesTitle: "Vérifiez les modifications des données enregistrées",
     publishAsk: (build, site) => `Publier le build ${build} de ${site} ?`,
     publishFirst: "C'est la première version. Le site en ligne commence avec ses propres données.",
     publishNext: (release) =>
-      `Les visiteurs reçoivent ce build à la place de la version ${release}. Les données en ligne ne changent pas.`,
+      `Ce build remplace la version ${release} et utilise les données du site en ligne.`,
     publishOlder: "Ce que cette version a changé disparaît, sauf si ce build l'a aussi.",
     leavesBehind: (values, day) =>
       `Ce build n'utilise plus ${values}. Si vous publiez maintenant, vous avez 30 jours pour revenir à la version actuelle, jusqu'au ${day}. Passé ce délai, le nettoyage nocturne supprime définitivement chaque valeur dès qu'aucune version prise en charge n'en a besoin.`,
