@@ -62,7 +62,7 @@ test("what a colleague saves shows, except where somebody typed", async () => {
   await press("Colleague");
   expect([valueOf("Title"), valueOf("Text")]).toEqual(["My kurta", "Red"]);
 
-  await press("Take theirs");
+  await press("Use saved value");
   expect(valueOf("Title")).toBe("Long kurta");
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
 });
@@ -500,7 +500,7 @@ test("an address that a colleague changed says so, and needs nothing if it is op
   expect(screen.getByLabelText("Town or city").getAttribute("aria-required")).toBe("false");
   await type("Town or city", "York");
   await press("Colleague");
-  await press("Take theirs");
+  await press("Use saved value");
   expect([valueOf("Street and number"), valueOf("Town or city")]).toEqual(["2 Mill Lane", "Leeds"]);
 });
 
