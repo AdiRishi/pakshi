@@ -16,7 +16,7 @@ Choose a dedicated active zone in one account, such as `acme-sites.com`. Pakshi 
 
 By default, Pakshi also routes customer domains through its edge Worker. Enable Cloudflare for SaaS on the zone for this setup.
 
-If teams only need preview and production addresses under `acme-sites.com`, install with `npx @pakshi/cli host --without-customer-domains`. This skips Cloudflare for SaaS. The console stays at `pakshi.acme-sites.com`.
+If teams only need preview and production addresses under `acme-sites.com`, install with `npx @pakshi/cli host --without-customer-domains`. This skips Cloudflare for SaaS. The console stays at `pakshi.acme-sites.com`. You can't add customer domains to this installation later.
 
 If you use a subdomain of another zone, arrange wildcard certificate coverage below it. Subdomain installations always exclude customer domains.
 
