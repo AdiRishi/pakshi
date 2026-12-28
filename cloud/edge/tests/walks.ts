@@ -1,11 +1,11 @@
+import type { SiteDefinition } from "@repo/definition";
 import { fromPakshi, newDeployerKey } from "@repo/definition/hosting";
 import { type CallAnswer, type Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
-import { content, defineSite, field, form, money, records } from "pakshi";
-import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
-import { expect, vi } from "vitest";
+import { content, defineSite, field, form, records } from "pakshi";
+import { createSiteWorker } from "pakshi/worker";
+import { expect } from "vitest";
 
-import { scriptNames } from "../src/names.ts";
 import { visit } from "../src/visitors.ts";
 import { fakeNamespace } from "./namespace.ts";
 
@@ -29,66 +29,33 @@ const site = defineSite({
     questions: form({ fields: { question: field.text() } }),
   },
 });
-startHandlers("walks.ts");
-const remind = site.workflow("remind", { input: { name: field.text() }, run: async () => {} });
-endHandlers("walks.ts");
 
-/** Does what a page of the site is for, and gives its text. */
-async function doWhat(request: Request) {
-  const { pathname } = new URL(request.url);
-  switch (pathname) {
-    case "/": {
-      const bookings = await site.system.data.bookings.all();
-      return bookings.map(({ name, photo }) => `${name} ${photo?.url ?? "without a photo"}`).join();
-    }
-    case "/me":
-      return (await site.accounts.current())?.email ?? "nobody";
-    case "/often":
-      await site.rateLimit("often", { times: 1, per: "hour", for: "everybody" });
-      return "Welcome";
-    case "/book": {
+const worker = createSiteWorker({
+  site,
+  handler: {
+    async fetch(request) {
+      if (new URL(request.url).pathname === "/me") {
+        const account = await site.accounts.current();
+        return account ? new Response(account.id) : new Response(null, { status: 401 });
+      }
       const photo = (await request.formData()).get("photo");
-      const booking = { name: "Asha", ...(photo instanceof File && { photo }) };
-      await site.system.data.bookings.create(booking);
-      break;
-    }
-    case "/email":
-      await site.system.email.send({ to: "asha@walks.example", subject: "Hello", text: "Hello" });
-      break;
-    case "/remind":
-      await remind.start({ name: "Asha" }, { id: "asha" });
-      break;
-    case "/pay":
-      await site.payments.start({ amount: money(5, "GBP"), title: "A walk", returnTo: "/" });
-      break;
-    case "/join":
-      await site.system.accounts.add({ email: "asha@walks.example" });
-      break;
-  }
-  return "Done";
-}
+      const booking = await site.system.data.bookings.create({
+        name: "Asha",
+        ...(photo instanceof File && { photo }),
+      });
+      return new Response(booking.id);
+    },
+  },
+});
 
-/** As TanStack Start does with a page, and with a redirect that it throws. */
-async function answer(request: Request) {
-  try {
-    return new Response(`<html lang="en"><body>${await doWhat(request)}</body></html>`, {
-      headers: { "Content-Type": "text/html" },
-    });
-  } catch (thrown) {
-    if (thrown instanceof Response) return thrown;
-    throw thrown;
-  }
-}
-const worker = createSiteWorker({ site, handler: { fetch: answer } });
-
-export const live = "walks.sites.example";
+const live = "walks.sites.example";
 
 /** Gives orders to the live Runtime, as a deployment does. */
 async function openDeployer() {
   const { key, file } = await newDeployerKey(Date.now());
   await env.FILES.put(file, "");
   return async <Answer = { readonly url?: string }>(order: string, body: string) => {
-    const runtime = env.RUNTIMES.get(scriptNames.runtime(env.INSTALLATION, "walks"));
+    const runtime = env.RUNTIMES.get("try-walks--pakshi");
     const answer = await runtime.fetch(`https://walks--studio.sites.example/deploy/${order}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -103,48 +70,10 @@ async function openDeployer() {
 async function readDefinition() {
   const bindings = { PAKSHI: { fetch: async () => new Response() } };
   const asked = new Request("https://site/pakshi/definition");
-  return (await worker.fetch(asked, bindings, fromPakshi)).text();
+  return (await worker.fetch(asked, bindings, fromPakshi)).json<SiteDefinition>();
 }
 
 type Order = Awaited<ReturnType<typeof openDeployer>>;
-
-/** Every row of every table of the project. */
-async function readAll(order: Order) {
-  const ask = (batch: readonly { readonly sql: string }[]) =>
-    order<Json[][][]>("database", JSON.stringify({ batch })).then((rows) => rows ?? []);
-  // Without the tables in which SQLite keeps the words of the search itself, which are bytes.
-  const [names = []] = await ask([
-    {
-      sql: "SELECT name FROM pragma_table_list WHERE type IN ('table', 'virtual') AND schema = 'main' AND name NOT LIKE '\\_cf%' ESCAPE '\\' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'",
-    },
-  ]);
-  const tables = names.flat().map(String);
-  const columns = await ask(
-    tables.map((name) => ({ sql: `SELECT name FROM pragma_table_info('${name}')` })),
-  );
-  const all = await ask(tables.map((name) => ({ sql: `SELECT * FROM "${name}"` })));
-  return Object.fromEntries(
-    tables.map((name, table) => [
-      name,
-      all[table]?.map((row) =>
-        Object.fromEntries(row.map((value, column) => [columns[table]?.[column]?.[0], value])),
-      ),
-    ]),
-  );
-}
-
-/** Lets the project do what a new release brings, and then nothing more by itself. */
-async function letItRest(order: Order) {
-  await vi.waitFor(
-    async () => {
-      const due =
-        "SELECT id FROM pakshi_jobs WHERE state = 'running' OR (state = 'waiting' AND attempts = 0)";
-      expect(await order("database", JSON.stringify({ batch: [{ sql: due }] }))).toEqual([[]]);
-    },
-    { timeout: 10_000 },
-  );
-  await order("rest", "");
-}
 
 const seller = {
   legalName: "Walks Ltd",
@@ -287,26 +216,29 @@ const addOrder = (order: Order) =>
 export async function openWalks() {
   const order = await openDeployer();
   const definition = await readDefinition();
-  await order("prepare", definition);
+  await order("prepare", JSON.stringify(definition));
   await order("activate", JSON.stringify({ release: 1 }));
-  await letItRest(order);
-  const PAKSHI = exports.ToRuntime({ props: { project: "walks", release: 1 } });
+  await order("rest", "");
+  const runtime = (release: number) => exports.ToRuntime({ props: { project: "walks", release } });
   const edge = {
     ...env,
     SITES_DOMAIN: "sites.example",
     SITES: fakeNamespace({
-      walks: (request) => worker.fetch(request, { PAKSHI }),
+      "try-walks": (request) => worker.fetch(request, { PAKSHI: runtime(1) }),
     }),
     PREVIEWS: fakeNamespace({}),
   };
-  const ask = (host: string, path = "/", init?: RequestInit) =>
+  const ask = (path: string, init?: RequestInit) =>
     // A request that comes from outside leaves redirects to the browser.
     visit(
-      new Request<unknown, {}>(new URL(path, `https://${host}`), { redirect: "manual", ...init }),
+      new Request<unknown, {}>(new URL(path, `https://${live}`), { redirect: "manual", ...init }),
       edge,
     );
   return {
-    async call(call: string, input: Json) {
+    prepare: (menus: SiteDefinition["menus"]) =>
+      order<{ release: number }>("prepare", JSON.stringify({ ...definition, menus })),
+    activate: (release: number) => order<{ live: number }>("activate", JSON.stringify({ release })),
+    async call(call: string, input: Json, release = 1) {
       const visitor = { session: null, guest: "a guest", preview: null, address: null };
       const body = JSON.stringify({
         call,
@@ -318,19 +250,28 @@ export async function openWalks() {
         actor: "business",
       });
       const request = new Request("https://runtime/call", { method: "POST", body });
-      return (await PAKSHI.fetch(request)).json<CallAnswer>();
+      return (await runtime(release).fetch(request)).json<CallAnswer>();
     },
-    open: ask,
-    /** The cookies of somebody who has signed in on the live site. */
+    async book(body: FormData) {
+      const response = await ask("/book", { method: "POST", body });
+      expect(response.status).toBe(200);
+      return response.text();
+    },
     async signIn(email: string) {
       const { url = "" } = (await order("sign-in", JSON.stringify({ email }))) ?? {};
       const { searchParams } = new URL(url);
-      const { headers } = await ask(live, "/pakshi/sign-in/code", {
+      const { headers } = await ask("/pakshi/sign-in/code", {
         method: "POST",
         headers: { Origin: `https://${live}` },
         body: new URLSearchParams(searchParams),
       });
-      return headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
+      const cookie = headers
+        .getSetCookie()
+        .map((one) => one.split(";")[0])
+        .join("; ");
+      const response = await ask("/me", { headers: { cookie } });
+      expect(response.status).toBe(200);
+      return response.text();
     },
     /** Its ID is "invoice". */
     addInvoice: () => addInvoice(order),
@@ -338,7 +279,15 @@ export async function openWalks() {
     addMembership: () => addMembership(order),
     /** Its ID is "order", and that of its line "maps". */
     addOrder: () => addOrder(order),
-    /** Everything that is in the project's database. */
-    readAll: () => readAll(order),
+    async writes() {
+      const rows = await order<[[[number]]]>(
+        "database",
+        JSON.stringify({
+          batch: [{ sql: "SELECT total_changes()" }],
+        }),
+      );
+      if (!rows) throw new Error("Missing SQLite write count");
+      return rows[0][0][0];
+    },
   };
 }

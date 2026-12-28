@@ -17,7 +17,8 @@ class Opened extends RpcTarget {
 }
 
 export default class extends WorkerEntrypoint {
-  get(_project, { props = {} } = {}) {
+  get(script, { props = {} } = {}) {
+    if (script !== "try-walks--pakshi") throw new Error("Worker not found.");
     return new Opened(exports.Runtime({ props }));
   }
 }

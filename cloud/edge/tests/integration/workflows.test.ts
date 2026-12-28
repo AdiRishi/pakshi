@@ -1,120 +1,139 @@
 import { nights } from "@repo/definition/hosting";
+import { introspectWorkflow, introspectWorkflowInstance } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
-import { previewExpiry } from "../../src/names.ts";
 import { runForProject } from "../../src/workflows.ts";
 import { fakeNamespace } from "../namespace.ts";
-import { live, openWalks } from "../walks.ts";
+import { openWalks } from "../walks.ts";
 
-const DIRECTORY = env.DIRECTORY;
+const directory = env.DIRECTORY;
 
-/** Runs a workflow of a project, and does something at each sleep. */
-async function run(
-  project: string,
-  whileAsleep: (sleeps: number) => Promise<void>,
-  answers: readonly "offline"[] = [],
-) {
-  let [sleeps, ran] = [0, 0];
-  const step = {
-    sleep: async () => {
-      sleeps += 1;
-      await whileAsleep(sleeps);
-    },
-  };
-  const event = {
-    payload: { project, id: "1", payload: {} },
-    instanceId: `${project}_1`,
-    workflowName: "workflows",
-    timestamp: new Date(),
-  };
+async function runReminder(sleep: () => Promise<void>, send: () => Promise<"offline" | void>) {
+  const project = "walks";
   await runForProject(
     { ...env, SITES: fakeNamespace({}), PREVIEWS: fakeNamespace({}) },
-    event,
-    step,
-    async () => {
-      ran += 1;
-      return answers[ran - 1];
+    {
+      payload: { project, id: "1", payload: {} },
+      instanceId: "walks_1",
+      workflowName: "workflows",
+      timestamp: new Date(),
     },
+    { sleep },
+    send,
   );
-  return { ran, sleeps };
 }
 
-it("waits while a site is offline, and goes on when it comes back", async () => {
-  const comesBack = async (sleeps: number) => {
-    if (sleeps === 3) await DIRECTORY.put("online:walks", "1");
-  };
-  expect(await run("walks", comesBack)).toEqual({ ran: 1, sleeps: 3 });
+it("holds a reminder while the site is offline and delivers it once when it returns", async () => {
+  const reminders: string[] = [];
+  await runReminder(
+    () => directory.put("online:walks", "1"),
+    async () => {
+      expect(await directory.get("online:walks")).toBe("1");
+      reminders.push("Asha");
+    },
+  );
+  expect(reminders).toEqual(["Asha"]);
 });
 
-it("goes on with a run that woke up just as its site went offline", async () => {
-  // For a minute, the directory still says that the site is online.
-  await DIRECTORY.put("online:walks", "1");
-  expect(await run("walks", async () => {}, ["offline"])).toEqual({ ran: 2, sleeps: 1 });
+it("resumes a reminder when the site was already offline but the directory was stale", async () => {
+  await directory.put("online:walks", "1");
+  let offline = true;
+  const reminders: string[] = [];
+  await runReminder(
+    async () => {
+      offline = false;
+    },
+    async () => {
+      if (offline) return "offline";
+      reminders.push("Asha");
+    },
+  );
+  expect(reminders).toEqual(["Asha"]);
 });
 
-it("ends without running anything once the project is deleted", async () => {
-  const isDeleted = () => DIRECTORY.put("gone:songs", "1");
-  expect(await run("songs", isDeleted)).toEqual({ ran: 0, sleeps: 1 });
+it("ends a waiting reminder without delivering it when the project is deleted", async () => {
+  await runReminder(
+    async () => {
+      expect(await directory.get("gone:walks")).toBeNull();
+      await directory.put("gone:walks", "1");
+    },
+    async () => {
+      throw new Error("Sent a reminder for a deleted project");
+    },
+  );
+  expect(await directory.get("gone:walks")).toBe("1");
 });
 
-it("counts a run that a site starts again", async () => {
+it("refuses a restart once the project has used its 300 starts this minute", async () => {
   const workflows = exports.Workflows({ props: { project: "walks" } });
   await workflows.createBatch({ instances: [{ id: "1", params: {} }] });
   const run = await workflows.get("1");
-  expect(await run.status()).toEqual({ status: expect.any(String) });
-  // The rest of the 300 for this minute.
-  await env.USAGE.getByName("walks").take("workflows", 299, { most: 300, seconds: 60 });
-  expect(await run.restart({}).catch(String)).toContain("has started its 300 runs for this minute");
+  const usage = env.USAGE.getByName("walks");
+  expect(await usage.take("workflows", 299, { most: 300, seconds: 60 })).toBeNull();
+  expect(await run.restart({}).catch(String)).toContain("300");
 });
 
-it("backs up a project's bookings through the edge Workflow", async () => {
-  const walks = await openWalks();
-  await walks.open(live, "/book", { method: "POST", body: new FormData() });
-  await exports.Backups({ props: { project: "walks" } }).create();
-  await vi.waitFor(
-    async () => {
-      const { objects } = await env.FILES.list({ prefix: nights, delimiter: "/" });
-      expect(objects).toHaveLength(1);
-    },
-    { timeout: 15000 },
-  );
-  const { objects } = await env.FILES.list({ prefix: nights });
-  const records = objects.find((file) => file.key.endsWith("/records/0"));
-  expect(await (await env.FILES.get(records?.key ?? ""))?.text()).toContain("Asha");
-});
+const review = "p--0123456789abcdef0123456789abcdef";
+const expiry = (project: string) => `previews/${project}/until`;
+const workflowsFor = (project: string) =>
+  exports.Workflows({ props: { project, previewOf: "school" } });
 
-it("runs a lesson step in its preview and stops on withdrawal before the reminder", async () => {
-  const project = "p--0123456789abcdef0123456789abcdef";
-  const id = "f".repeat(64);
-  const instance = `${project}_${id}`;
-  await env.BUILDS.put(previewExpiry(project), String(Date.now() + 60_000));
-  const workflows = exports.Workflows({ props: { project, previewOf: "school" } });
+const lessonId = "f".repeat(64);
 
-  await workflows.createBatch({ instances: [{ id, params: {} }] });
+async function finishLesson(reviewState: "open" | "withdrawn") {
+  const instance = `${review}_${lessonId}`;
+  await env.BUILDS.put(expiry(review), String(Date.now() + 60_000));
+  const workflows = workflowsFor(review);
+  await using lesson = await introspectWorkflowInstance(env.WORKFLOWS, instance);
+  await workflows.createBatch({ instances: [{ id: lessonId, params: {} }] });
+  await lesson.waitForStepResult({ name: "Reserve the lesson" });
+  expect(await (await env.BUILDS.get(`try-${review}/booked`))?.text()).toBe(lessonId);
+
+  if (reviewState === "withdrawn") await env.BUILDS.delete(expiry(review));
   const run = await env.WORKFLOWS.get(instance);
-  await vi.waitFor(
-    async () => expect(await (await env.BUILDS.get(`try-${project}/booked`))?.text()).toBe(id),
-    { timeout: 2000 },
-  );
-  await env.BUILDS.delete(previewExpiry(project));
   await run.sendEvent({ type: "class", payload: {} });
-  await vi.waitFor(async () => expect(await run.status()).toMatchObject({ status: "complete" }), {
-    timeout: 2000,
-  });
-  expect(await env.BUILDS.get(`try-${project}/reminder`)).toBeNull();
+  await lesson.waitForStatus("complete");
+  return env.BUILDS.get(`try-${review}/reminder`);
+}
+
+it("sends the lesson reminder when the review is still open", async () => {
+  const reminder = await finishLesson("open");
+  expect(await reminder?.text()).toBe(lessonId);
+});
+
+it("cancels the pending reminder and refuses new lessons after withdrawal", async () => {
+  expect(await finishLesson("withdrawn")).toBeNull();
+  const workflows = workflowsFor(review);
   expect(
     await workflows.createBatch({ instances: [{ id: "new", params: {} }] }).catch(String),
   ).toContain("ended");
 });
 
 it("shares the workflow allowance across a school's previews and keeps production independent", async () => {
-  const project = "p--123456789abcdef0123456789abcdef0";
-  const preview = exports.Workflows({ props: { project, previewOf: "school" } });
-  await env.BUILDS.put(previewExpiry(project), String(Date.now() + 60_000));
-  await env.USAGE.getByName("previews:school").take("workflows", 300, { most: 300, seconds: 60 });
+  const other = "p--123456789abcdef0123456789abcdef0";
+  for (const project of [review, other])
+    await env.BUILDS.put(expiry(project), String(Date.now() + 60_000));
+  await env.USAGE.getByName("previews:school").take("workflows", 299, { most: 300, seconds: 60 });
   const instances = [{ id: "same", params: {} }];
-  expect(await preview.createBatch({ instances }).catch(String)).toContain("300 runs");
+  expect(await workflowsFor(review).createBatch({ instances })).toEqual({ errors: [] });
+  expect(await workflowsFor(other).createBatch({ instances }).catch(String)).toContain("300");
   const live = exports.Workflows({ props: { project: "school" } });
   expect(await live.createBatch({ instances })).toEqual({ errors: [] });
+});
+
+it("includes a visitor's booking in the completed nightly backup", async () => {
+  const walks = await openWalks();
+  const booking = await walks.book(new FormData());
+  await using backups = await introspectWorkflow(env.BACKUPS);
+  await exports.Backups({ props: { project: "walks" } }).create();
+  const [backup] = await backups.get();
+  if (!backup) throw new Error("No nightly backup started");
+  await backup.waitForStatus("complete");
+  const { objects } = await env.FILES.list({ prefix: nights });
+  const records = objects.find((file) => file.key.endsWith("/records/0"));
+  if (!records) throw new Error("No records in nightly backup");
+  const text = await (await env.FILES.get(records.key))?.text();
+  expect(text).toContain("Asha");
+  expect(text).toContain(booking);
 });

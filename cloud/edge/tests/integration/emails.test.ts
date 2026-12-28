@@ -10,12 +10,12 @@ const email = {
   html: "<p>Hello</p>",
 };
 
-it("counts codes, letters and other emails of a project apart, up to its own number", async () => {
+it("keeps bulk mail separate from sign-in codes, notices and other projects", async () => {
   const limits: Limits = { forAll: 1, sites: [{ name: "emails", emailsADay: 2 }] };
   await env.DIRECTORY.put("limits", JSON.stringify(limits));
-  const send = async (purpose: "code" | "letter" | "notice") => {
+  const send = async (purpose: "code" | "letter" | "notice", project = "emails") => {
     try {
-      await exports.Email({ props: { project: "emails" } }).send(email, { purpose });
+      await exports.Email({ props: { project } }).send(email, { purpose });
       return "sent";
     } catch (error) {
       return error;
@@ -26,6 +26,9 @@ it("counts codes, letters and other emails of a project apart, up to its own num
     code: "E_DAILY_LIMIT_EXCEEDED",
     roomAt: expect.any(Number),
   });
+  expect(await send("letter", "songs")).toBe("sent");
+  expect(await send("letter", "songs")).toBe("sent");
+  expect(await send("letter", "songs")).toMatchObject({ code: "E_DAILY_LIMIT_EXCEEDED" });
   expect(await send("code")).toBe("sent");
   expect(await send("notice")).toBe("sent");
 });

@@ -6,6 +6,7 @@ declare namespace Cloudflare {
     /** One project with the real Runtime, see `runtimes.js`. */
     readonly RUNTIMES: DispatchNamespace;
     readonly WORKFLOWS: Workflow<import("../src/workflows.ts").ProjectRun>;
+    readonly BACKUPS: Workflow<{ project: string }>;
     /** The bucket of that project, where a deployer leaves the file of its key. */
     readonly FILES: R2Bucket;
     readonly BUILDS: R2Bucket;
