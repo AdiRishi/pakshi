@@ -14,7 +14,7 @@ const readMarkets = rowsOf(
   }),
 );
 
-export const defaultMarket = Effect.gen(function* () {
+const defaultMarket = Effect.gen(function* () {
   const { currency, deliverTo } = yield* shopOfSite;
   return { id: "default", name: currency, currency, countries: deliverTo, revision: 0 };
 });

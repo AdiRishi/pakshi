@@ -18,7 +18,7 @@ export interface Price {
   readonly recommended: number | null;
 }
 
-export const buyerGroups = Effect.gen(function* () {
+const buyerGroups = Effect.gen(function* () {
   const account = yield* (yield* CurrentAccount).id;
   const memberships = account ? yield* ask(groups, "of", { id: account }) : [];
   return new Set(memberships.map(({ id }) => id));
