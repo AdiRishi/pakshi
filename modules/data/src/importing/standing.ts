@@ -11,6 +11,7 @@ const readStanding = rowsOf(
   Schema.Struct({
     id: Schema.String,
     source: Schema.String,
+    saved_revision: Schema.NullOr(Schema.String),
     is_same: Schema.BooleanFromBit,
     is_published: Schema.BooleanFromBit,
   }),
@@ -43,7 +44,7 @@ function standingOf(collection: Collection) {
  * The entries that imports have made, or those with these IDs, and whether they are still as an
  * import left them. The only entry of a single is there as well if staff wrote it.
  */
-export const listImported = Effect.fnUntraced(function* (
+const readImported = Effect.fnUntraced(function* (
   collection: Collection,
   only: readonly string[] | null = null,
 ) {
@@ -55,9 +56,9 @@ export const listImported = Effect.fnUntraced(function* (
       ? `UNION ALL SELECT collection, id, '', NULL, NULL FROM pakshi_entries
         WHERE collection = ?1 AND id NOT IN (SELECT entry FROM pakshi_imported WHERE collection = ?1)`
       : "";
-  const rows = yield* readStanding(
+  return yield* readStanding(
     sql.unsafe(
-      `SELECT i.entry AS id, i.source, ${isSame} AS is_same,
+      `SELECT i.entry AS id, i.source, i.saved_revision, ${isSame} AS is_same,
       ${isPublished} AS is_published
     FROM (SELECT collection, entry, source, saved_revision, published_in FROM pakshi_imported
       ${single}) i
@@ -65,6 +66,13 @@ export const listImported = Effect.fnUntraced(function* (
       only ? [name, JSON.stringify(only)] : [name],
     ),
   );
+});
+
+export const listImported = Effect.fnUntraced(function* (
+  collection: Collection,
+  only?: readonly string[],
+) {
+  const rows = yield* readImported(collection, only);
   return rows.map(({ id, source, is_same, is_published }) => ({
     id,
     source,
@@ -73,18 +81,25 @@ export const listImported = Effect.fnUntraced(function* (
   }));
 });
 
-/** The IDs of those that an import has made. It refuses if one isn't as an import left it. */
+export const changedImport = (collection: string) =>
+  new Refusal({
+    code: "condition",
+    message: "This item does not match a saved import, so it stays as it is.",
+    collection,
+  });
+
+/** A later staff edit must still fail the revision check when the batch commits. */
 export const findImported = Effect.fnUntraced(function* (
   collection: Collection,
   ids: readonly string[],
 ) {
-  const found = yield* listImported(collection, ids);
-  if (!found.some(({ isStaffs }) => isStaffs)) return new Set(found.map(({ id }) => id));
-  return yield* new Refusal({
-    code: "condition",
-    message: "Somebody has changed this since it was imported, so it stays as it is.",
-    collection: collection.name,
-  });
+  const found = yield* readImported(collection, ids);
+  const revisions = new Map<string, string>();
+  for (const { id, is_same, saved_revision } of found) {
+    if (!is_same || saved_revision === null) return yield* changedImport(collection.name);
+    revisions.set(id, saved_revision);
+  }
+  return revisions;
 });
 
 const readKey = rowsOf(Schema.Struct({ secret: Schema.String }));

@@ -25,7 +25,7 @@ import { keepOldPaths } from "./old-paths.ts";
 import { allPeople, savePeople } from "./people.ts";
 import { saveRecords } from "./records.ts";
 import { inRun } from "./run-line.ts";
-import { findImported, rememberImported } from "./standing.ts";
+import { changedImport, findImported, rememberImported } from "./standing.ts";
 
 /** The whole entry as a draft. What an earlier import wrote and isn't there any more is gone. */
 export const draftOf = Effect.fnUntraced(function* (
@@ -132,7 +132,9 @@ const saveDrafts = Effect.fnUntraced(function* (collection: Collection, toSave: 
     collection,
     entries.map(({ id }) => id),
   );
-  const before = yield* readEntries(collection.name, [...known]);
+  const before = yield* readEntries(collection.name, [...known.keys()]);
+  for (const [id, revision] of known)
+    if (before.get(id)?.revision !== revision) return yield* changedImport(collection.name);
   const drafts = yield* Effect.forEach(
     entries,
     (entry) =>
@@ -203,20 +205,26 @@ export const publishImported = Effect.fn("data.publishImported")(function* ({
     entries,
     Effect.fnUntraced(function* (some) {
       const ids = some.map(({ id }) => id);
-      yield* findImported(collection, ids);
       const saving = yield* inRun({ thing: wholeOf(collection), run, step: "publish", ids });
-      yield* saving(
-        isModerated(collection)
-          ? transaction(approve(collection, ids))
-          : publishTogether(
-              collection,
-              some.map(({ publishedAt, ...one }) => ({
-                ...one,
-                collection: name,
-                imported: { publishedAt },
-              })),
-            ),
-      );
+      if (isModerated(collection)) {
+        return yield* saving(
+          transaction(
+            Effect.gen(function* () {
+              const owned = yield* findImported(collection, ids);
+              if (ids.some((id) => !owned.has(id))) return yield* changedImport(name);
+              yield* approve(collection, ids);
+            }),
+          ),
+        );
+      }
+      const owned = yield* findImported(collection, ids);
+      const drafts = [];
+      for (const { id, languages, publishedAt } of some) {
+        const revision = owned.get(id);
+        if (revision === undefined) return yield* changedImport(name);
+        drafts.push({ collection: name, id, languages, revision, imported: { publishedAt } });
+      }
+      yield* saving(publishTogether(collection, drafts));
     }),
   );
 });

@@ -93,6 +93,7 @@ it("leads to a page wherever it is now, and nowhere while it isn't online", asyn
       revision: revision ?? "",
     });
     ({ revision } = answer);
+    return answer;
   };
   await write("en", { title: "Storm" });
   await write("fr", { title: "Tempête" });
@@ -125,10 +126,10 @@ it("leads to a page wherever it is now, and nowhere while it isn't online", asyn
   expect(titles).toContainEqual({ ...storm, title: "Storm" });
 
   await write("en", { slug: "the-storm" });
-  await publish();
+  const moved = await publish();
   expect(await linksIn("en")).toEqual(linked("/en/news/the-storm"));
 
-  await olga.call("content.unpublish", { ...storm, languages });
+  await olga.call("content.unpublish", { ...storm, languages, revision: moved.revision });
   expect(await linksIn("en")).toEqual({ button: null, rows: [null], inText: [] });
 });
 

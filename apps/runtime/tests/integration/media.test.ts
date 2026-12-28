@@ -221,12 +221,12 @@ it("changes nothing that visitors see for somebody who may not publish", async (
     for (const attempt of attempts)
       await expect(attempt()).rejects.toMatchObject({ code: "not_allowed" });
   };
-  await wes.call("content.ask_review", { ...nameOf("birds"), languages, revision });
+  const request = await wes.call("content.ask_review", { ...nameOf("birds"), languages, revision });
   await refused();
   await olga.call("content.schedule", {
     ...nameOf("birds"),
     languages,
-    revision,
+    revision: request.revision,
     at: Date.now() + 86_400_000,
   });
   await refused();
@@ -485,4 +485,56 @@ it("reading an article leaves no guest cookie for its private attachment", async
   expect(ok).toMatchObject({ title: "Birds" });
   expect(ok).not.toHaveProperty("scan");
   expect(response.headers.has("Pakshi-Remember-Guest")).toBe(false);
+});
+
+it("keeps the scheduled English photo and text when French goes online first", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const article = nameOf("birds");
+  const { id } = await upload(olga, "owl.png");
+  const photo = { $image: { id, alt: "Owl" } };
+  const first = await save(olga, "birds", { title: "Owls", photo });
+  const at = Date.now() + 86_400_000;
+  const plan = await olga.call("content.schedule", {
+    ...article,
+    languages: ["en"],
+    at,
+    revision: first.revision,
+  });
+  const later = await save(olga, "birds", { title: "Private notes", photo: null }, plan.revision);
+  const french = await olga.call("content.save_draft", {
+    ...article,
+    language: "fr",
+    values: { title: "Hiboux" },
+    seo: null,
+    revision: later.revision,
+  });
+  const online = await olga.call("content.publish", {
+    ...article,
+    languages: ["fr"],
+    revision: french.revision,
+  });
+  expect(online.scheduled).toMatchObject({
+    at,
+    languages: ["en"],
+    revision: first.revision,
+    isOld: true,
+  });
+  expect((await olga.call("media.open", { id })).uses).toMatchObject([{ state: "planned" }]);
+  await expect(olga.call("media.delete", { ids: [id] })).rejects.toMatchObject({ code: "in_use" });
+  await advanceTo(at + 1);
+  const { state } = await olga.call("content.open", article);
+  expect(state).toMatchObject({
+    scheduled: null,
+    draftRevision: french.draftRevision,
+    rewritten: ["en"],
+  });
+  const published = await olga.call("content.online", {
+    ...article,
+    revision: state?.revision ?? "",
+  });
+  expect(published.languages).toMatchObject([
+    { language: "en", values: { title: "Owls", photo } },
+    { language: "fr", values: { title: "Hiboux", photo } },
+  ]);
 });

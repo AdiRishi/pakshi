@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 import type { StaffInput } from "../contract/staff.ts";
 import { chooseAddresses, withOthersOnline } from "../publishing/addresses.ts";
 import { sayMoves } from "../publishing/below.ts";
-import { findContent, findEntry, languagesWith } from "../publishing/draft.ts";
+import { findContent, findEntry, findRevision, languagesWith } from "../publishing/draft.ts";
 import { changesElsewhere, sayLeftOut } from "../publishing/elsewhere.ts";
 import { finished, showable } from "../publishing/finished.ts";
 import { chooseLanguage } from "../reading/scope.ts";
@@ -75,7 +75,7 @@ export const findLeftOut = Effect.fn("content.left_out")(function* (
   input: StaffInput<"content.left_out">,
 ) {
   const { whole: collection } = yield* findForContent(input.collection);
-  const { draft, live } = yield* findEntry(input);
+  const { draft, live } = yield* findRevision(input);
   const { languages } = (yield* Call).release.definition;
   const chosen = yield* languagesWith(collection, input.languages);
   const online = languages.filter((one) => one in live);

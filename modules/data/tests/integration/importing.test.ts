@@ -194,3 +194,28 @@ it("reports an imported draft as unpublished while an earlier revision is live",
   });
   expect(await status()).toMatchObject([{ isPublished: true, isStaffs: false }]);
 });
+
+it("publishes only drafts owned by the import, even in a mixed batch", async () => {
+  const { site, course, save } = await openCourses();
+  const run = crypto.randomUUID();
+  await save(run, "Wheel throwing");
+  const { collection } = course;
+  await site.staff("content.save_draft", {
+    collection,
+    id: "kiln",
+    language: "en",
+    values: { title: "Unannounced" },
+    seo: null,
+    revision: null,
+  });
+  const result = await site.importing("import.publish", {
+    collection,
+    run,
+    entries: ["wheel", "kiln"].map((id) => ({ id, languages: ["en"], publishedAt: null })),
+  });
+  expect(await site.get(collection, "kiln", {}, visitor)).toBeNull();
+  expect(await site.get(collection, "wheel", {}, visitor)).toMatchObject({
+    title: "Wheel throwing",
+  });
+  expect(result).toMatchObject([null, { isStaffs: true }]);
+});

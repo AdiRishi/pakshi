@@ -27,7 +27,7 @@ const scopes = {
   draft: isOffline,
   published: isOnline,
   changed: "e.changed <> '[]'",
-  scheduled: "e.publish_at IS NOT NULL",
+  scheduled: "e.plan IS NOT NULL",
   review: `e.${isAsked}`,
 };
 

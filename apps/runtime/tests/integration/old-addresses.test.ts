@@ -92,7 +92,7 @@ it("leads an old address to a page, and nowhere while that page is offline", asy
     seo: null,
     revision: online.revision,
   });
-  await olga.call("content.publish", {
+  const moved = await olga.call("content.publish", {
     ...storm,
     languages: ["en"],
     revision: renamed.revision,
@@ -103,7 +103,7 @@ it("leads an old address to a page, and nowhere while that page is offline", asy
     { path: "/en/news/storm", leadsTo: { title: "Storm", path: "/en/news/the-storm" } },
   ]);
 
-  await olga.call("content.unpublish", { ...storm, languages: ["en"] });
+  await olga.call("content.unpublish", { ...storm, languages: ["en"], revision: moved.revision });
   expect(await follow("/2019/05/storm.html")).toBeNull();
   const kept = await olga.call("old_addresses.list", { ...asked, show: "staff", total: true });
   expect(kept).toMatchObject({

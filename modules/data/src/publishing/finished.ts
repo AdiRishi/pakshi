@@ -7,14 +7,13 @@ import {
   type Problem,
   type Stored,
 } from "@repo/fields";
-import { Call, Refusal } from "@repo/module/runtime";
+import { Call } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 
 import { withoutHidden } from "../conditions/hidden.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
-import { forStaff } from "../texts/staff/index.ts";
-import type { Draft } from "./draft.ts";
+import { chosenLanguages, type Draft } from "./draft.ts";
 import { withoutDeleted } from "./existing.ts";
 import { valuesIn } from "./values-in.ts";
 
@@ -45,18 +44,8 @@ export const finished = Effect.fnUntraced(function* (
   languages: readonly string[],
   leavesOut: LeavesOut = new Map(),
 ) {
-  const { languages: known } = (yield* Call).release.definition;
   const { name } = collection;
-  const unknown = languages.find((language) => !known.includes(language));
-  if (unknown !== undefined || !languages.length)
-    return yield* new Refusal({
-      code: "invalid",
-      message: `Choose the languages to publish from ${known.join(", ")}.`,
-      says: forStaff.said("publish.chooseLanguage"),
-      collection: name,
-    });
-  // In the order of the site, so that a slug for all languages comes from the first.
-  const chosen = known.filter((language) => languages.includes(language));
+  const { known, chosen } = yield* chosenLanguages(collection, languages);
   const values = new Map(
     [...(yield* valuesOf(collection, draft, chosen))].map(([language, stored]) => [
       language,

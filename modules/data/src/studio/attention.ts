@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { formsInNeed } from "../forms/settings.ts";
-import { PublishProblem } from "../publishing/draft.ts";
+import { Plan, PublishProblem } from "../publishing/draft.ts";
 import { isAsked, Review } from "../publishing/review.ts";
 import { missingIn } from "../reading/singles.ts";
 import { keptLonger } from "../retaining.ts";
@@ -134,13 +134,11 @@ const arrived = Effect.gen(function* () {
 const Changed = Schema.Struct({
   collection: Schema.String,
   id: Schema.String,
-  publish_at: Schema.NullOr(Schema.Int),
-  publish_languages: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
+  plan: Schema.NullOr(Plan),
   publish_problem: Schema.NullOr(PublishProblem),
   stopped_at: Schema.NullOr(Schema.Int),
   offline_at: Schema.NullOr(Schema.Int),
   offline_by: Schema.NullOr(Schema.String),
-  planned_by: Schema.NullOr(Schema.String),
   review: Schema.NullOr(Schema.fromJsonString(Review)),
   updated_at: Schema.Int,
   updated_by: Schema.NullOr(Schema.String),
@@ -158,7 +156,7 @@ const entries = Effect.gen(function* () {
     [...collections.values()].filter(isForContent).map(({ name }) => name),
   );
   const columns = sql.literal(
-    "collection, id, publish_at, publish_languages, publish_problem, stopped_at, planned_by, offline_at, offline_by, review, updated_at, updated_by",
+    "collection, id, plan, publish_problem, stopped_at, offline_at, offline_by, review, updated_at, updated_by",
   );
   // The plus keeps SQLite from reading a whole collection. It then follows the index of the order.
   const theirs = sql`deleted_at IS NULL AND +collection IN (SELECT value FROM json_each(${known}))`;
@@ -171,7 +169,7 @@ const entries = Effect.gen(function* () {
   const stopped = yield* read(
     sql`publish_problem IS NOT NULL ORDER BY stopped_at DESC LIMIT ${most}`,
   );
-  const planned = yield* read(sql`publish_at IS NOT NULL ORDER BY publish_at LIMIT ${most}`);
+  const planned = yield* read(sql`plan IS NOT NULL ORDER BY plan ->> 'at' LIMIT ${most}`);
   const ending = yield* read(
     sql`offline_at IS NOT NULL AND live <> '{}' ORDER BY offline_at LIMIT ${most}`,
   );
@@ -240,11 +238,11 @@ const entries = Effect.gen(function* () {
       section: "next",
       ...(languages.length > 1 && {
         detail: forStaff.said("publish.languages", {
-          languages: { languages: entry.publish_languages ?? [] },
+          languages: { languages: entry.plan?.languages ?? [] },
         }),
       }),
-      at: entry.publish_at,
-      by: entry.planned_by,
+      at: entry.plan?.at ?? null,
+      by: entry.plan?.by ?? null,
     })),
     ...ending.map((entry): Noticed => ({
       ...about(entry),

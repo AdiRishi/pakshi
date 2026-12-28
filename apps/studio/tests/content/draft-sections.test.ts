@@ -46,6 +46,7 @@ function openPage() {
   };
   const state = () => ({
     revision: String(number),
+    draftRevision: String(number),
     published: [],
     changed: [],
     rewritten: [],

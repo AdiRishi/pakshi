@@ -7,7 +7,7 @@ import { saveAll } from "../writing/parts.ts";
 import {
   emptyDraft,
   findContent,
-  findEntry,
+  findRevision,
   storeDrafts,
   unchanged,
   writeDraft,
@@ -35,7 +35,14 @@ const oneTurn = 5 * 60_000;
  */
 const keepBefore = Effect.fnUntraced(function* (
   collection: Collection,
-  { id, draft, updated_at: at, updated_by: name, updated_by_id: byId }: Entry,
+  {
+    id,
+    draft,
+    draft_revision: revision,
+    updated_at: at,
+    updated_by: name,
+    updated_by_id: byId,
+  }: Entry,
 ) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
@@ -49,7 +56,7 @@ const keepBefore = Effect.fnUntraced(function* (
   const [kept] = yield* sql`SELECT 1 FROM pakshi_versions
     WHERE collection = ${collection.name} AND entry = ${id}
       AND (replaced_at > ${since} OR draft = ${writeDraft(draft)})`;
-  return kept ? [] : yield* keepReplaced(collection, id, draft, { at, name, id: byId });
+  return kept ? [] : yield* keepReplaced(collection, id, draft, { at, name, id: byId, revision });
 });
 
 /** Keeps what staff have written. It may be unfinished, and nobody else sees it. */
@@ -63,7 +70,7 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
       collection: name,
     });
   const { id, revision } = input;
-  const entry = revision === null ? undefined : { ...(yield* findEntry(input)), revision };
+  const entry = revision === null ? undefined : yield* findRevision({ ...input, revision });
   const before = entry?.draft ?? emptyDraft;
   const draft = yield* writeInto(collection, before, input);
   if (revision !== null && writeDraft(draft) === writeDraft(before)) {

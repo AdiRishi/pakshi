@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import { checkContent } from "../checks/content.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { saveAll } from "../writing/parts.ts";
-import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
+import { findContent, findRevision, languagesWith, unchanged, type SavedEntry } from "./draft.ts";
 import { finished } from "./finished.ts";
 import type { ToPublish } from "./publish.ts";
 
@@ -18,12 +18,14 @@ export const Review = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("asked"),
     by: Colleague,
+    revision: Schema.String,
     at: Schema.Int,
     languages: Schema.Array(Schema.String),
   }),
   Schema.Struct({
     kind: Schema.Literal("sent_back"),
     by: Colleague,
+    revision: Schema.String,
     at: Schema.Int,
     note: Schema.String,
     /** The ID of whoever asked. */
@@ -49,37 +51,49 @@ export const askForReview = Effect.fn("data.askForReview")(function* (input: ToP
   const { sql } = yield* Database;
   const isUnchanged = yield* unchanged;
   const collection = yield* findContent(input.collection);
-  const { draft } = yield* findEntry(input);
-  const values = yield* finished(collection, draft, input.languages);
+  const { draft, draft_revision } = yield* findRevision(input);
+  const languages = yield* languagesWith(collection, input.languages);
+  const values = yield* finished(collection, draft, languages);
   yield* checkContent(collection, { id: input.id, out: draft, values });
-  const { collection: name, id, revision, languages } = input;
+  const { collection: name, id, revision } = input;
   const at = yield* Clock.currentTimeMillis;
-  const review = writeReview({ kind: "asked", by: yield* whoAsks, at, languages });
+  const review = writeReview({
+    kind: "asked",
+    by: yield* whoAsks,
+    at,
+    languages,
+    revision: draft_revision,
+  });
   yield* saveAll([
     isUnchanged({ collection: name, id }, revision),
-    sql`UPDATE pakshi_entries SET review = ${review}
+    sql`UPDATE pakshi_entries SET review = ${review}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name} AND id = ${id}`,
   ]);
 });
 
-const nobodyAsks = ({ collection }: EntryName) =>
-  staffRefusal("condition", forStaff.said("review.over"), { collection });
+const reviewConflict = Effect.fnUntraced(function* (entry: SavedEntry) {
+  yield* findRevision(entry);
+  return yield* staffRefusal("condition", forStaff.said("review.over"), {
+    collection: entry.collection,
+  });
+});
 
 /** For whoever asked, and for those who could answer. */
-export const withdrawReview = Effect.fn("data.withdrawReview")(function* (entry: EntryName) {
+export const withdrawReview = Effect.fn("data.withdrawReview")(function* (entry: SavedEntry) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const isOpen = sql`collection = ${entry.collection} AND id = ${entry.id}
-    AND ${sql.literal(isAsked)}`;
+    AND revision = ${entry.revision} AND ${sql.literal(isAsked)}`;
   const mayAnswer = Number(mayDo(staff, permissionOn(entry.collection, "publish")));
-  const [found] = yield* sql`UPDATE pakshi_entries SET review = NULL
+  const [found] =
+    yield* sql`UPDATE pakshi_entries SET review = NULL, revision = ${crypto.randomUUID()}
     WHERE ${isOpen} AND (${mayAnswer} OR review ->> '$.by.id' = ${staff?.id ?? null})
     RETURNING id`;
   if (found) return;
   const [others] = yield* sql`SELECT id FROM pakshi_entries WHERE ${isOpen}`;
   return yield* others
     ? staffRefusal("not_allowed", forStaff.said("review.others"), { collection: entry.collection })
-    : nobodyAsks(entry);
+    : reviewConflict(entry);
 });
 
 const longest = 1000;
@@ -106,16 +120,16 @@ export const noteFor = Effect.fnUntraced(function* ({
 export const sendBack = Effect.fn("data.sendBack")(function* ({
   note: written,
   ...entry
-}: EntryName & { readonly note: string }) {
+}: SavedEntry & { readonly note: string }) {
   const { sql } = yield* Database;
   const note = yield* noteFor({ ...entry, note: written });
   const by = yield* whoAsks;
   const at = yield* Clock.currentTimeMillis;
-  const answer = writeReview({ kind: "sent_back", by, at, note, to: "" });
+  const answer = writeReview({ kind: "sent_back", by, at, note, to: "", revision: "" });
   const [found] = yield* sql`UPDATE pakshi_entries
-    SET review = json_set(${answer}, '$.to', review ->> '$.by.id'),
+    SET review = json_set(${answer}, '$.to', review ->> '$.by.id', '$.revision', draft_revision),
       revision = ${crypto.randomUUID()}
-    WHERE collection = ${entry.collection} AND id = ${entry.id} AND ${sql.literal(isAsked)}
+    WHERE collection = ${entry.collection} AND id = ${entry.id} AND revision = ${entry.revision} AND ${sql.literal(isAsked)}
     RETURNING id`;
-  if (!found) return yield* nobodyAsks(entry);
+  if (!found) return yield* reviewConflict(entry);
 });

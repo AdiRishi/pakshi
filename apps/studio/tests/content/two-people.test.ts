@@ -60,6 +60,7 @@ function openPage(start: readonly Item[]) {
   };
   const state = () => ({
     revision: String(number),
+    draftRevision: String(number),
     published: [],
     changed: [],
     rewritten: [],

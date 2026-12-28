@@ -12,7 +12,17 @@ import { checkContent } from "../checks/content.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { saveAll } from "../writing/parts.ts";
-import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
+import {
+  findContent,
+  findEntry,
+  findRevision,
+  languagesWith,
+  Plan,
+  unchanged,
+  withPages,
+  writeDraft,
+  type SavedEntry,
+} from "./draft.ts";
 import { changesElsewhere } from "./elsewhere.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
@@ -24,7 +34,10 @@ export const publishJob = job("data.publish", {
   collection: Schema.String,
   id: Schema.String,
   at: Schema.Int,
+  draftRevision: Schema.String,
 });
+
+const writePlan = Schema.encodeSync(Plan);
 
 /**
  * Publishes the draft of now at a time. What somebody changes until then isn't in it, because whoever
@@ -37,43 +50,53 @@ export const schedule = Effect.fn("data.schedule")(function* (
   const { sql } = yield* Database;
   const isUnchanged = yield* unchanged;
   const collection = yield* findContent(input.collection);
-  const entry = yield* findEntry(input);
-  const values = yield* finished(collection, entry.draft, input.languages);
-  yield* changesElsewhere(collection, { ...input, draft: entry.draft, values });
-  yield* checkContent(collection, { id: input.id, out: entry.draft, values });
+  const entry = yield* findRevision(input);
+  const languages = yield* languagesWith(collection, input.languages);
+  const draft = yield* withPages(entry.draft);
+  const values = yield* finished(collection, draft, languages);
+  yield* changesElsewhere(collection, { ...input, draft, values });
+  yield* checkContent(collection, { id: input.id, out: draft, values });
   const at = input.at.getTime();
   if (!(at > (yield* Clock.currentTimeMillis)))
     return yield* staffRefusal("invalid", forStaff.said("publish.timePassed"), {
       collection: collection.name,
     });
-  const { collection: name, id, revision, languages } = input;
+  const { collection: name, id, revision } = input;
   const job = yield* (yield* Jobs).save(
     publishJob,
-    { collection: name, id, at },
+    { collection: name, id, at, draftRevision: entry.draft_revision },
     { key: `${name}/${id}`, at: input.at },
   );
-  const { staff } = yield* Call;
+  const { staff, release } = yield* Call;
+  const text = writeDraft(draft);
+  const plan = writePlan({
+    at,
+    languages,
+    timeZone: release.definition.timeZone,
+    revision: entry.draft_revision,
+    by: staff?.name ?? null,
+    byId: staff?.id ?? null,
+  });
   yield* saveAll([
     isUnchanged({ collection: name, id }, revision),
-    sql`UPDATE pakshi_entries SET publish_at = ${at}, publish_problem = NULL, review = NULL,
-      publish_languages = ${JSON.stringify(languages)}, planned = draft,
-      planned_by = ${staff?.name ?? null}, plan_is_old = 0,
+    sql`UPDATE pakshi_entries SET plan = ${plan}, publish_problem = NULL, review = NULL,
+      draft = ${text}, planned = ${text}, plan_is_old = 0,
       last_step = ${yield* stepOf("schedule")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name} AND id = ${id}`,
     ...(yield* Files).use(
       ownerOf.plan({ collection: name, id }),
-      filesOfDraft(entry.draft),
-      addressesOfDraft(entry.draft),
+      filesOfDraft(draft),
+      addressesOfDraft(draft),
     ),
     job,
   ]);
 });
 
 /** Leaves it a draft after all. The job finds that nothing is planned any more. */
-export const unschedule = Effect.fn("data.unschedule")(function* (name: EntryName) {
+export const unschedule = Effect.fn("data.unschedule")(function* (name: SavedEntry) {
   const { sql } = yield* Database;
-  yield* findEntry(name);
   yield* saveAll([
+    (yield* unchanged)(name, name.revision),
     sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
       last_step = ${yield* stepOf("unschedule")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name.collection} AND id = ${name.id}`,
@@ -91,31 +114,40 @@ export const publishDue = Effect.fnUntraced(function* ({
   collection,
   id,
   at,
+  draftRevision,
 }: typeof publishJob.payloadSchema.Type) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const files = yield* Files;
   const name = { collection, id };
   // Without it, nothing could be published, and somebody has to hear of that.
   yield* findContent(collection);
   const entry = yield* findEntry(name).pipe(Effect.catchTag("Refusal", () => Effect.undefined));
   // It was deleted, published or planned for another time. This job can also arrive twice.
-  if (entry?.publish_at !== at) return;
-  const { revision, publish_languages: languages } = entry;
-  yield* publish({ ...name, revision, languages: languages ?? [], isPlanned: true }).pipe(
+  if (entry?.plan?.at !== at || entry.plan.revision !== draftRevision || !entry.planned) return;
+  const { revision, plan, planned } = entry;
+  yield* publish({
+    ...name,
+    revision,
+    languages: plan.languages,
+    scheduled: { plan, draft: planned },
+  }).pipe(
     Effect.catchTag("Refusal", (refusal) =>
-      // Somebody saved the draft at this very moment, or the rule of the site is away.
-      refusal.code === "condition" || hadNoAnswer(refusal)
-        ? Effect.die(new PlanWaits({ message: refusal.message, says: saidTo(refusal) }))
-        : Effect.gen(function* () {
-            yield* batch([
-              sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
-              publish_problem = ${JSON.stringify(saidTo(refusal))},
-              stopped_at = ${yield* Clock.currentTimeMillis}, revision = ${crypto.randomUUID()}
-              WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
-              ...files.use(ownerOf.plan(name), []),
-            ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
-            yield* tellSoon;
-          }),
+      Effect.gen(function* () {
+        if (refusal.code === "condition" || hadNoAnswer(refusal)) return yield* refusal;
+        yield* saveAll([
+          (yield* unchanged)(name, revision),
+          sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
+          publish_problem = ${JSON.stringify(saidTo(refusal))},
+          stopped_at = ${yield* Clock.currentTimeMillis}, revision = ${crypto.randomUUID()}
+          WHERE collection = ${collection} AND id = ${id}`,
+          ...files.use(ownerOf.plan(name), []),
+        ]);
+        yield* tellSoon;
+      }),
+    ),
+    // An autosave can race either publication or recording why it failed.
+    Effect.catchTag("Refusal", (refusal) =>
+      Effect.die(new PlanWaits({ message: refusal.message, says: saidTo(refusal) })),
     ),
   );
 });

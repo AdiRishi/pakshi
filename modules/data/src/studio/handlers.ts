@@ -22,11 +22,12 @@ import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
 import { findEntries, titlesOfEntries } from "./entries/names.ts";
-import { openEntry, openVersion } from "./entries/open.ts";
+import { openEntry, openOnline, openPlanned, openVersion } from "./entries/open.ts";
 import { putInto } from "./entries/put-into.ts";
 import {
   askForReviewOfEntry,
   beforeRepeat,
+  discardEntry,
   freeAddressOfEntry,
   publishEntry,
   removeEntry,
@@ -125,6 +126,9 @@ export const staffModules = [
       unfinished: said(findUnfinished),
       left_out: said(findLeftOut),
       versions: said(versionsOfEntry),
+      online: said(openOnline),
+      planned: said(openPlanned),
+      discard: said(discardEntry),
       open_version: said(openVersion),
       restore_version: said(restoreEntry),
       free_address: said(freeAddressOfEntry),

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
 import type { StaffInput } from "../../contract/staff.ts";
-import { findEntry } from "../../publishing/draft.ts";
+import { findRevision } from "../../publishing/draft.ts";
 import { publish } from "../../publishing/publish.ts";
 import { saveDraft } from "../../publishing/save-draft.ts";
 import { readState, stateAfter } from "../../publishing/state.ts";
@@ -24,7 +24,7 @@ export const putInto = Effect.fnUntraced(function* (input: StaffInput<"content.p
     });
   const { staff, release } = yield* Call;
   const { languages } = release.definition;
-  const { draft, ...entry } = yield* findEntry(input);
+  const { draft } = yield* findRevision(input);
   const stored = valuesIn(seen, draft, languages[0], languages)[reference.key];
   const now = Array.isArray(stored) ? stored.filter(Predicate.isString) : [];
   if (now.includes(target) === isIn) return yield* stateAfter(input);
@@ -34,13 +34,18 @@ export const putInto = Effect.fnUntraced(function* (input: StaffInput<"content.p
   const { revision } = yield* saveDraft({
     collection: name,
     id,
-    revision: input.revision ?? entry.revision,
+    revision: input.revision,
     language: languages[0],
     values: { [field]: selectedValues(reference.field, next) },
   });
   const online = before?.published.map(({ language }) => language) ?? [];
   // Whatever else waits in the draft goes online only when somebody has looked at it.
-  if (online.length && !before?.changed.length && mayDo(staff, permissionOn(name, "publish")))
+  if (
+    online.length &&
+    !before?.scheduled &&
+    !before?.changed.length &&
+    mayDo(staff, permissionOn(name, "publish"))
+  )
     yield* publish({ collection: name, id, languages: online, revision });
   return yield* stateAfter(input);
 });

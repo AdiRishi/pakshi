@@ -30,6 +30,7 @@ export const fr = translation<typeof en>()({
   "did.content.ask_review": "A demandé une relecture de {thing}",
   "did.content.bring_back": "A rétabli {thing}",
   "did.content.delete": "A supprimé {thing}",
+  "did.content.discard": "A annulé les modifications du brouillon de {thing}",
   "did.content.free_address": "A libéré une ancienne adresse de {thing}",
   "did.content.publish": "A publié {thing}",
   "did.content.put_into": "A changé la place de {thing}",
@@ -168,6 +169,7 @@ export const fr = translation<typeof en>()({
   "publish.dateTooOld": "Cette date est trop ancienne. Vérifiez l'année.",
   "publish.dateToCome":
     "Cette date est à venir. Pour publier ce jour-là, choisissez « Publier plus tard ».",
+  "publish.noPlan": "Aucune publication n’est prévue pour ce contenu.",
   "publish.notOnline": "Ceci n'est pas en ligne, donc il n'a pas encore de date.",
   "job.goneForm":
     "Le site n’a plus de formulaire « {form} », donc personne n’a été informé de cette réponse.",

@@ -39,19 +39,19 @@ export function useSteps(draft: Draft, entry: { collection: string; id: string }
         return api.call("content.schedule", { ...entry, languages, at, revision });
       }
       case "unschedule":
-        return api.call("content.unschedule", entry);
+        return api.call("content.unschedule", { ...entry, revision });
       case "ask_review":
         return api.call("content.ask_review", { ...entry, languages: step.languages, revision });
       case "withdraw_review":
-        return api.call("content.withdraw_review", entry);
+        return api.call("content.withdraw_review", { ...entry, revision });
       case "send_back":
-        return api.call("content.send_back", { ...entry, note: step.note });
+        return api.call("content.send_back", { ...entry, revision, note: step.note });
       case "unpublish":
-        return api.call("content.unpublish", { ...entry, languages: step.languages });
+        return api.call("content.unpublish", { ...entry, revision, languages: step.languages });
       case "take_offline_at":
-        return api.call("content.take_offline_at", { ...entry, at: step.at });
+        return api.call("content.take_offline_at", { ...entry, revision, at: step.at });
       case "set_published_at":
-        return api.call("content.set_published_at", { ...entry, at: step.at });
+        return api.call("content.set_published_at", { ...entry, revision, at: step.at });
       case "restore":
         return api.call("content.restore_version", { ...entry, number: step.number, revision });
     }

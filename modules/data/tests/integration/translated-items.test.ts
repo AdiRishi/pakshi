@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
 import { openDraft, publish, saveDraft } from "../../src/index.ts";
-import { findLeftOut, findUnfinished } from "../../src/previews/previews.ts";
+import { findUnfinished } from "../../src/previews/previews.ts";
 import { listEntries } from "../../src/studio/entries/list.ts";
 import { openEntry } from "../../src/studio/entries/open.ts";
 import { collection, openSite, siteOf } from "../site.ts";
@@ -49,7 +49,8 @@ async function openPage(
     },
     online: async (language: string) =>
       (await site.get("pages", "one", { language }))?.["sections"],
-    leftOut: (...languages: readonly string[]) => site.during(findLeftOut({ ...page, languages })),
+    leftOut: (...languages: readonly string[]) =>
+      site.staff("content.left_out", { ...page, languages, revision: revision ?? "" }),
     unfinished: (language: string) => site.during(findUnfinished({ ...page, language })),
     state: async () => (await site.during(openEntry(page))).state,
     missingIn: async (language: string) => {

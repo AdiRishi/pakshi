@@ -201,9 +201,11 @@ export async function openSite(
   storage?: (real: SiteStorage) => SiteStorage,
   /** Hears what the module tells others. */
   others: readonly Module<Database | Modules>[] = [],
+  options: Pick<Parameters<typeof openModules>[0], "site" | "onFailedJob"> = {},
 ) {
   const files = filesInMemory();
   const site = await openModules({
+    ...options,
     ...(storage && { storage }),
     definition: first,
     modules: [dataModule, accessModule, importModule, ...others],

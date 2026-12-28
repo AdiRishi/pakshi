@@ -1,6 +1,6 @@
 import { dayOf } from "@repo/definition/values";
 import { ChecksField, FormDialog, MomentField, Notice, useForm, useFormat } from "@repo/ui";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery } from "@tanstack/react-query";
 
 import { api } from "../api.ts";
 import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
@@ -78,11 +78,13 @@ export function PublishDialog({
   const at = timeOf(form.values.when);
   const chosen = form.values.languages;
   const { data: leftOut = [] } = useQuery({
-    queryFn: () => api.call("content.left_out", { ...entry, languages: chosen }),
+    queryFn: state
+      ? () =>
+          api.call("content.left_out", { ...entry, languages: chosen, revision: state.revision })
+      : skipToken,
     // The question can come before the last words are saved.
     queryKey: ["content.left_out", entry, chosen, state?.revision],
     enabled: state !== null && chosen.length > 0 && !isAsking,
-    placeholderData: keepPreviousData,
   });
   const says = {
     publish: { title: text.publishTitle, why: text.publishWhy, submit: text.publish },

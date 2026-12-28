@@ -4,11 +4,6 @@ import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { published, records, type Row } from "../../src/contract/index.ts";
-import { deleteEntry, publish, saveDraft, unpublish } from "../../src/index.ts";
-import { schedule } from "../../src/publishing/schedule.ts";
-import { listVersions, restoreVersion } from "../../src/publishing/versions.ts";
-import type { Seo } from "../../src/reading/pages.ts";
-import { openEntry } from "../../src/studio/entries/open.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -22,31 +17,43 @@ async function openStudio(
   const languages = definition.languages;
   const entry = (collection: string, id: string) => {
     const name = { collection, id };
+    const open = () => site.staff("content.open", name);
     let revision: string | null = null;
     const known = async () => {
-      const [row] = await site.rows(
-        `SELECT revision FROM pakshi_entries WHERE collection = '${collection}' AND id = '${id}'`,
-      );
-      return String(row?.revision);
+      const { state } = await open();
+      if (!state) throw new Error("Save the entry before publishing it.");
+      return state.revision;
     };
     return {
-      save: async (values: Row, language: string | null = null, seo: Seo = {}) => {
+      save: async (values: Row, language = languages[0], seo?: { title: string }) => {
         if (revision !== null) revision = await known();
-        ({ revision } = await site.during(saveDraft({ ...name, language, values, seo, revision })));
+        ({ revision } = await site.staff("content.save_draft", {
+          ...name,
+          language,
+          values,
+          seo: seo ? { ...seo, description: null, image: null } : null,
+          revision,
+        }));
         return revision;
       },
       publish: async (chosen: readonly string[] = languages) =>
-        site.during(publish({ ...name, languages: chosen, revision: await known() })),
-      publishAs: (revision: string) => site.during(publish({ ...name, languages, revision })),
+        site.staff("content.publish", { ...name, languages: chosen, revision: await known() }),
+      publishAs: (revision: string) =>
+        site.staff("content.publish", { ...name, languages, revision }),
       schedule: async (at: Date) =>
-        site.during(schedule({ ...name, languages, at, revision: await known() })),
-      unpublish: (chosen: readonly string[]) =>
-        site.during(unpublish({ ...name, languages: chosen })),
-      delete: async () => site.during(deleteEntry({ ...name, revision: await known() })),
-      open: () => site.during(openEntry(name)),
-      versions: () => site.during(listVersions(name)),
+        site.staff("content.schedule", {
+          ...name,
+          languages,
+          at: at.getTime(),
+          revision: await known(),
+        }),
+      unpublish: async (chosen: readonly string[]) =>
+        site.staff("content.unpublish", { ...name, languages: chosen, revision: await known() }),
+      delete: async () => site.staff("content.delete", { ...name, revision: await known() }),
+      open,
+      versions: () => site.staff("content.versions", name),
       restore: async (number: number) =>
-        site.during(restoreVersion({ ...name, number, revision: await known() })),
+        site.staff("content.restore_version", { ...name, number, revision: await known() }),
       read: (language: string | null = null, options: Parameters<typeof site.get>[2] = {}) =>
         site.get(collection, id, { language, ...options }),
     };
@@ -90,7 +97,7 @@ it("publishes three languages at once, or none of them", async () => {
   await expect(article.publish()).rejects.toMatchObject({
     code: "invalid",
     fields: ["intro"],
-    message: "In hi: articles.intro is required.",
+    problems: [{ field: "intro", language: "hi" }],
   });
   expect(await Promise.all(news.languages.map((language) => article.read(language)))).toEqual([
     null,
@@ -236,18 +243,18 @@ it("publishes no part of a page or a text without what it needs", async () => {
   const missing = {
     code: "invalid",
     fields: ["body", "sections"],
-    message: [
-      "stories.body.1.lines is required.",
-      "stories.body.2.image is required.",
-      "stories.body.3 needs a picture.",
-      "stories.body.4.year is required.",
-      "stories.sections.1.image is required.",
-    ].join("\n"),
+    problems: [
+      { field: "body", path: "body.1.lines" },
+      { field: "body", path: "body.2.image" },
+      { field: "body", path: "body.3" },
+      { field: "body", path: "body.4.year" },
+      { field: "sections", path: "sections.1.image" },
+    ],
   };
   await expect(story.publish()).rejects.toMatchObject(missing);
   await expect(story.schedule(new Date(Date.now() + 60_000))).rejects.toMatchObject(missing);
   await story.save({ body: textOf({ type: "paragraph" }), sections: [] });
-  await expect(story.publish()).rejects.toMatchObject({ message: "stories.body is required." });
+  await expect(story.publish()).rejects.toMatchObject({ problems: [{ field: "body" }] });
 
   await story.save({
     body: textOf(
@@ -292,7 +299,9 @@ it("publishes a page in every language at once when nothing on it is translated"
   });
   expect(await front.read("fr")).toMatchObject({ languages, seo: { title: "À la une" } });
   await front.unpublish(["fr"]);
-  expect(await studio.rows("SELECT language FROM content_front")).toEqual([]);
+  expect((await front.open()).state?.published).toEqual([]);
+  for (const language of languages)
+    expect(await front.read(language)).toMatchObject({ lead: null });
 });
 
 const hall = {
@@ -412,7 +421,7 @@ it("restores a version as a draft, and lets nobody overwrite the change of anoth
   const twice = await Promise.allSettled([event.publish(), event.publish()]);
   expect(twice.map(({ status }) => status).toSorted()).toEqual(["fulfilled", "rejected"]);
   expect(await event.versions()).toMatchObject([
-    { number: 2, made_by: "Asha" },
+    { number: 2, by: "Asha" },
     { number: 1, languages: ["en"] },
   ]);
   await event.restore(1);
@@ -637,7 +646,7 @@ it("gives a single in every language what all of them share, as soon as one is p
   // What the languages share is missing once.
   await page.save({ note: "Write to us" }, "en");
   await expect(page.publish(["en", "pl"])).rejects.toMatchObject({
-    message: "front.replyUntil is required.",
+    problems: [{ field: "replyUntil" }],
   });
   const shared = { replyUntil: "2027-05-01", photos: [{ id: "a", name: "The barn" }] };
   await page.save({ ...shared, note: "Napisz do nas" }, "pl");

@@ -70,7 +70,9 @@ it("puts a product into a category at once, unless something else in it waits", 
 
   const put = async (id: string, isIn: boolean) => {
     const what = { field: "categoryIds", target: "knits", isIn };
+    const { state } = await olga.call("content.open", { collection: "shop/products", id });
     const { changed } = await olga.call("content.put_into", {
+      revision: state?.revision ?? "",
       collection: "shop/products",
       id,
       ...what,

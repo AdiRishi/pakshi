@@ -10,7 +10,7 @@ import { readSaved, slugsInPath, type SavedRow } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { findContent, PublishProblem, type EntryName } from "./draft.ts";
+import { findContent, Plan, PublishProblem, type EntryName } from "./draft.ts";
 import { Review } from "./review.ts";
 import { LastStep } from "./step.ts";
 
@@ -21,10 +21,9 @@ const readRow = Schema.decodeUnknownSync(
     changed: Languages,
     rewritten: Languages,
     lacking: Languages,
-    publish_at: Schema.NullOr(Schema.Int),
-    publish_languages: Schema.NullOr(Languages),
+    draft_revision: Schema.String,
+    plan: Schema.NullOr(Plan),
     publish_problem: Schema.NullOr(PublishProblem),
-    planned_by: Schema.NullOr(Schema.String),
     plan_is_old: Schema.BooleanFromBit,
     offline_at: Schema.NullOr(Schema.Int),
     offline_by: Schema.NullOr(Schema.String),
@@ -48,10 +47,9 @@ export function stateColumns(collection: Collection, alias: string) {
     "changed",
     "rewritten",
     "lacking",
-    "publish_at",
-    "publish_languages",
+    "draft_revision",
+    "plan",
     "publish_problem",
-    "planned_by",
     "plan_is_old",
     "offline_at",
     "offline_by",
@@ -70,8 +68,7 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
   const { address } = yield* Site;
   const { staff, release } = yield* Call;
   const { languages } = release.definition;
-  const { live, changed, rewritten, lacking, publish_at, publish_languages, ...rest } =
-    readRow(row);
+  const { live, changed, rewritten, lacking, plan, ...rest } = readRow(row);
   const published = languages.flatMap((language) => {
     const found = live.find(([one]) => one === language);
     if (!found) return [];
@@ -83,6 +80,7 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
   });
   const state: typeof EntryState.Type = {
     revision: rest.revision,
+    draftRevision: rest.draft_revision,
     published,
     changed: published.flatMap(({ language }) => (changed.includes(language) ? [language] : [])),
     rewritten: published.flatMap(({ language }) =>
@@ -90,12 +88,14 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
     ),
     lacking: published.flatMap(({ language }) => (lacking.includes(language) ? [language] : [])),
     scheduled:
-      publish_at === null
+      plan === null
         ? null
         : {
-            at: publish_at,
-            languages: publish_languages ?? languages,
-            by: rest.planned_by,
+            at: plan.at,
+            timeZone: plan.timeZone,
+            revision: plan.revision,
+            languages: plan.languages,
+            by: plan.by,
             isOld: rest.plan_is_old,
           },
     offline: rest.offline_at === null ? null : { at: rest.offline_at, by: rest.offline_by },

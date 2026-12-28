@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import type { StaffInput } from "../../contract/staff.ts";
 import { bringBackEntry } from "../../publishing/bring-back.ts";
 import { deleteEntry } from "../../publishing/delete-entry.ts";
-import type { EntryName } from "../../publishing/draft.ts";
+import { changedSince, type EntryName } from "../../publishing/draft.ts";
 import { freeAddress } from "../../publishing/free-address.ts";
 import { publish } from "../../publishing/publish.ts";
 import { describeRepeat, repeat } from "../../publishing/repeat.ts";
@@ -19,7 +19,7 @@ import { setPublishedAt } from "../../publishing/set-published-at.ts";
 import { stateAfter } from "../../publishing/state.ts";
 import { takeOfflineAt } from "../../publishing/take-offline-at.ts";
 import { unpublish } from "../../publishing/unpublish.ts";
-import { listVersions, restoreVersion } from "../../publishing/versions.ts";
+import { discard, listVersions, restoreVersion } from "../../publishing/versions.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import { findForContent, mayDo } from "../find.ts";
 import { namingWhatNeeds } from "../still-needed.ts";
@@ -44,8 +44,10 @@ const readSeo = Effect.fnUntraced(function* ({ title, description, image }: Seo)
 export const saveEntry = Effect.fnUntraced(function* (input: StaffInput<"content.save_draft">) {
   yield* findForContent(input.collection);
   const { seo, ...draft } = input;
-  yield* saveDraft(seo ? { ...draft, seo: yield* readSeo(seo) } : draft);
-  return yield* stateAfter(input);
+  const { revision } = yield* saveDraft(seo ? { ...draft, seo: yield* readSeo(seo) } : draft);
+  const state = yield* stateAfter(input);
+  if (state.revision !== revision) return yield* changedSince(input.collection);
+  return state;
 });
 
 /** Does something to an entry that staff can see, and answers with where it stands then. */
@@ -65,6 +67,12 @@ export const setPublishedAtOfEntry = changing(setPublishedAt);
 export const askForReviewOfEntry = changing(askForReview);
 export const withdrawReviewOfEntry = changing(withdrawReview);
 export const sendEntryBack = changing(sendBack);
+export const discardEntry = Effect.fnUntraced(function* (input: StaffInput<"content.discard">) {
+  yield* findForContent(input.collection);
+  const undo = yield* discard(input);
+  return { state: yield* stateAfter(input), undo };
+});
+
 export const restoreEntry = changing(restoreVersion);
 export const undeleteEntry = changing(bringBackEntry);
 export const scheduleEntry = changing((input: StaffInput<"content.schedule">) =>
@@ -114,14 +122,16 @@ export const versionsOfEntry = Effect.fnUntraced(function* (input: EntryName) {
   yield* findForContent(input.collection);
   const versions = yield* listVersions(input);
   return versions.map(
-    ({ number, title, languages, made_at, made_by, published_at, was_planned }) => ({
+    ({ number, title, languages, made_at, made_by, published_at, revision, scheduled }) => ({
       number,
       title,
       languages,
       at: made_at,
       by: made_by,
       isPublished: published_at !== null,
-      wasPlanned: was_planned,
+      revision,
+      scheduled,
+      wasPlanned: scheduled !== null,
     }),
   );
 });

@@ -13,7 +13,6 @@ import { capacitiesOf } from "../capacity/rules.ts";
 import { checkContent } from "../checks/content.ts";
 import { published } from "../contract/published.ts";
 import { queriesAtOnce } from "../queries.ts";
-import { readTyped } from "../reading/links.ts";
 import { writeSeo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
@@ -33,16 +32,20 @@ import {
 import { checkAbove, settle } from "./below.ts";
 import { compareWithLive } from "./changed.ts";
 import {
+  changedSince,
   emptyDraft,
   findContent,
   languagesWith,
   noEntry,
   readEntries,
+  remainingPlan,
   unchanged,
+  withPages,
   writeDraft,
   type Draft,
   type Entry,
   type EntryName,
+  type Plan,
 } from "./draft.ts";
 import { changesElsewhere } from "./elsewhere.ts";
 import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
@@ -66,13 +69,13 @@ export interface ToPublish extends EntryName {
    */
   readonly imported?: { readonly publishedAt: number | null };
   /** Its time has come, so what somebody planned goes out and not the draft of today. */
-  readonly isPlanned?: boolean;
+  readonly scheduled?: { readonly plan: Plan; readonly draft: Draft };
 }
 
 /** An entry that has everything that it needs to be published. */
 export interface Ready extends ToPublish {
-  readonly entry: Pick<Entry, "draft" | "live"> &
-    Partial<Pick<Entry, "planned" | "planned_by" | "dated_at">>;
+  readonly entry: Pick<Entry, "draft" | "live" | "draft_revision" | "plan" | "planned"> &
+    Partial<Pick<Entry, "dated_at">>;
   /** What visitors get. */
   readonly out: Draft;
   readonly values: ReadonlyMap<string, Stored>;
@@ -81,9 +84,6 @@ export interface Ready extends ToPublish {
   /** The same batch makes the entry. */
   readonly isNew?: boolean;
 }
-
-/** Without a revision, it is the draft that is there when this starts. */
-type AsItIsNow = Omit<ToPublish, "revision"> & Partial<Pick<ToPublish, "revision">>;
 
 /** Nobody else gets an answer from the site's object while a batch runs. */
 const mostStatements = 800;
@@ -107,23 +107,12 @@ export const mostNew = Effect.fnUntraced(function* (
   // For the draft, the version and what visitors see. The library hears of it twice.
   const files = filesOfDraft(draft).length || addressesOfDraft(draft).length ? 3 * 3 + 2 : 3;
   const forEachLanguage = events.length ? 2 : 1;
-  const forEach = 3 + files + 2 * addresses + forEachLanguage * languages.length;
+  const forEach = 4 + files + 2 * addresses + forEachLanguage * languages.length;
   return Math.floor((mostStatements - reserved) / forEach);
 });
 
-/** The same draft with links that follow the pages of the site whose addresses somebody typed. */
-const withPages = Effect.fnUntraced(function* <D extends Draft | null>(draft: D) {
-  if (!draft) return draft;
-  const { shared, languages, seo } = draft;
-  const lead = yield* readTyped([shared, ...Object.values(languages)]);
-  const inEach = Object.entries(languages).map(
-    ([language, own]) => [language, lead(own, language)] as const,
-  );
-  return { shared: lead(shared), languages: Object.fromEntries(inEach), seo };
-});
-
 /** Makes sure that all of them are finished. */
-const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: readonly AsItIsNow[]) {
+const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: readonly ToPublish[]) {
   const entries = yield* readEntries(
     collection.name,
     inputs.map(({ id }) => id),
@@ -132,15 +121,18 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
     inputs,
     Effect.fnUntraced(function* (input) {
       const entry = entries.get(input.id) ?? (yield* noEntry(collection.name));
-      const languages = yield* languagesWith(collection, input.languages);
-      const planned = input.isPlanned ? yield* withPages(entry.planned) : null;
-      const written = yield* withPages(entry.draft);
-      const out = withoutGone(collection, planned ?? written);
-      // What somebody took out of the draft since the plan can still come back with its words.
-      const draft = planned ? written : out;
+      if (input.revision !== entry.revision) return yield* changedSince(collection.name);
+      const languages = input.scheduled
+        ? input.scheduled.plan.languages
+        : yield* languagesWith(collection, input.languages);
+      // A pasted address may belong to a different page by the time the plan runs.
+      const out = withoutGone(
+        collection,
+        input.scheduled?.draft ?? (yield* withPages(entry.draft)),
+      );
+      const draft = input.scheduled ? entry.draft : out;
       const values = yield* finished(collection, out, languages);
       const ready: Ready = {
-        revision: entry.revision,
         ...input,
         languages,
         entry: { ...entry, draft },
@@ -176,7 +168,7 @@ export const publish = Effect.fn("data.publish")(function* (input: ToPublish) {
 /** Shows some drafts of a collection to everybody, all or none. */
 export const publishTogether = Effect.fnUntraced(function* (
   collection: Collection,
-  inputs: readonly AsItIsNow[],
+  inputs: readonly ToPublish[],
 ) {
   const ready = yield* prepare(collection, inputs);
   for (const one of ready) yield* checkContent(collection, one);
@@ -297,7 +289,7 @@ const showEntry = Effect.fnUntraced(function* (
   {
     id,
     imported,
-    isPlanned = false,
+    scheduled,
     isNew = false,
     entry,
     out,
@@ -369,6 +361,7 @@ const showEntry = Effect.fnUntraced(function* (
     );
   });
 
+  const remaining = yield* remainingPlan(entry, languages);
   const revision = crypto.randomUUID();
   return [
     ...shown,
@@ -389,13 +382,14 @@ const showEntry = Effect.fnUntraced(function* (
     ...(yield* keepPublished(collection, id, out, {
       at: now,
       publishedIn: languages,
-      ...(isPlanned && { plannedBy: entry.planned_by ?? null }),
+      revision: entry.draft_revision,
+      plan: scheduled?.plan,
     })),
     // Somebody can have asked for a review of what they changed after the plan.
-    sql`UPDATE pakshi_entries SET revision = ${revision}, ${sql.literal(withoutPlan)},
-      draft = ${writeDraft(entry.draft)}, publish_problem = NULL, review = ${isPlanned ? sql.literal("review") : null}, live = ${live},
+    sql`UPDATE pakshi_entries SET revision = ${revision}, ${remaining ?? sql.literal(withoutPlan)},
+      draft = ${writeDraft(entry.draft)}, publish_problem = NULL, review = ${scheduled ? sql.literal("review") : null}, live = ${live},
       changed = ${changed}, rewritten = ${rewritten}, lacking = ${lacking},
-      last_step = ${yield* stepOf(isPlanned ? "due" : "publish")}
+      last_step = ${yield* stepOf(scheduled ? "due" : "publish")}
       WHERE collection = ${name} AND id = ${id}`,
     ...(imported
       ? [
@@ -403,7 +397,7 @@ const showEntry = Effect.fnUntraced(function* (
             WHERE collection = ${name} AND entry = ${id}`,
         ]
       : []),
-    ...(entry.planned ? files.use(ownerOf.plan({ collection: name, id }), []) : []),
+    ...(entry.planned && !remaining ? files.use(ownerOf.plan({ collection: name, id }), []) : []),
     ...files.use(
       ownerOf.online({ collection: name, id }),
       [...new Set([shownNow, elsewhere].flatMap(filesOfDraft))],

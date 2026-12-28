@@ -140,8 +140,12 @@ it("gives a page the title and the description that staff wrote for it, and lets
       seo: { title: `${values.title} for Google`, description: "Two boats are home.", image: null },
       revision: null,
     });
-    await staff.call("content.publish", { ...entry, languages: ["en-GB"], revision });
-    return entry;
+    const online = await staff.call("content.publish", {
+      ...entry,
+      languages: ["en-GB"],
+      revision,
+    });
+    return { ...entry, revision: online.revision };
   };
   const storm = await publish({ title: "Storm", slug: "storm" });
   await publish({ title: "Own", slug: "own" });

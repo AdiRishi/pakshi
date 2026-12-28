@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
+import { readTyped } from "../reading/links.ts";
 import { Seo } from "../reading/pages.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { findCollection } from "../schema/collections.ts";
@@ -30,17 +31,30 @@ export type Draft = typeof Draft.Type;
 const DraftText = Schema.fromJsonString(Draft);
 export const writeDraft = Schema.encodeSync(DraftText);
 
+export const Plan = Schema.fromJsonString(
+  Schema.Struct({
+    at: Schema.Int,
+    timeZone: Schema.String,
+    revision: Schema.String,
+    languages: Schema.Array(Schema.String),
+    by: Schema.NullOr(Schema.String),
+    byId: Schema.NullOr(Schema.String),
+  }),
+);
+export type Plan = typeof Plan.Type;
+
 const Entry = Schema.Struct({
   id: Schema.String,
   draft: DraftText,
   live: Schema.fromJsonString(Live),
   /** Another one after every change, so that two people can't overwrite each other. */
   revision: Schema.String,
-  publish_at: Schema.NullOr(Schema.Int),
-  publish_languages: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
+  last_version: Schema.Int,
+  draft_revision: Schema.String,
+  offline_at: Schema.NullOr(Schema.Int),
+  plan: Schema.NullOr(Plan),
   /** What goes online then. */
   planned: Schema.NullOr(DraftText),
-  planned_by: Schema.NullOr(Schema.String),
   updated_at: Schema.Int,
   updated_by: Schema.NullOr(Schema.String),
   /** Their account, because two colleagues can have one name. */
@@ -49,6 +63,21 @@ const Entry = Schema.Struct({
   dated_at: Schema.NullOr(Schema.Int),
 });
 export type Entry = typeof Entry.Type;
+
+/** A publication or withdrawal supersedes the plan only in the languages it covers. */
+export const remainingPlan = Effect.fnUntraced(function* (
+  { plan, planned, draft }: Pick<Entry, "plan" | "planned" | "draft">,
+  covered: readonly string[],
+) {
+  if (!plan || !planned) return null;
+  const languages = plan.languages.filter((language) => !covered.includes(language));
+  if (!languages.length) return null;
+  const { sql } = yield* Database;
+  const isOld = !isSameIn(languages, planned, draft);
+  return sql`plan = json_set(plan, '$.languages', json(${JSON.stringify(languages)})),
+    plan_is_old = ${Number(isOld)}`;
+});
+
 const readRows = rowsOf(Entry);
 
 /** Why Pakshi couldn't publish an entry when its time came. Nobody knows yet who will read it. */
@@ -69,12 +98,28 @@ export const findContent = Effect.fnUntraced(function* (name: string) {
   });
 });
 
-/** The languages that change together with these. */
-export const languagesWith = Effect.fnUntraced(function* (
-  { definition }: Collection,
+/** Validate before expanding the scope of pages whose fields are all shared. */
+export const chosenLanguages = Effect.fnUntraced(function* (
+  { name }: Collection,
   languages: readonly string[],
 ) {
-  return isSameEverywhere(definition) ? (yield* Call).release.definition.languages : languages;
+  const { languages: known } = (yield* Call).release.definition;
+  if (!languages.length || languages.some((one) => !known.includes(one)))
+    return yield* new Refusal({
+      code: "invalid",
+      message: `Choose the languages to publish from ${known.join(", ")}.`,
+      says: forStaff.said("publish.chooseLanguage"),
+      collection: name,
+    });
+  return { known, chosen: known.filter((one) => languages.includes(one)) };
+});
+
+export const languagesWith = Effect.fnUntraced(function* (
+  collection: Collection,
+  languages: readonly string[],
+) {
+  const { known, chosen } = yield* chosenLanguages(collection, languages);
+  return isSameEverywhere(collection.definition) ? known : chosen;
 });
 
 /** Those with these IDs that are there. */
@@ -84,7 +129,7 @@ export const readEntries = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const entries =
-    yield* readRows(sql`SELECT id, draft, live, revision, publish_at, publish_languages, planned, planned_by,
+    yield* readRows(sql`SELECT id, draft, live, revision, last_version, draft_revision, offline_at, plan, planned,
         updated_at, updated_by, updated_by_id, dated_at
       FROM pakshi_entries WHERE collection = ${collection} AND deleted_at IS NULL
         AND ${isOneOf(sql, "id", ids)}`);
@@ -104,18 +149,31 @@ export const findEntry = Effect.fnUntraced(function* ({ collection, id }: EntryN
   return entry ?? (yield* noEntry(collection));
 });
 
+export interface SavedEntry extends EntryName {
+  readonly revision: string;
+}
+
+export const changedSince = (collection: string) =>
+  new Refusal({
+    code: "condition",
+    message: "Somebody else has changed this entry in the meantime.",
+    fix: "Open it again to see their changes.",
+    says: forStaff.said("draft.changed"),
+    collection,
+  });
+
+export const findRevision = Effect.fnUntraced(function* (input: SavedEntry) {
+  const entry = yield* findEntry(input);
+  if (entry.revision !== input.revision) return yield* changedSince(input.collection);
+  return entry;
+});
+
 /** Refuses if somebody else has changed the entry in the meantime. */
 export const unchanged = Effect.map(
   Database,
   ({ sql }) =>
     ({ collection, id }: EntryName, revision: string): Part => ({
-      refusal: new Refusal({
-        code: "condition",
-        message: "Somebody else has changed this entry in the meantime.",
-        fix: "Open it again to see their changes.",
-        says: forStaff.said("draft.changed"),
-        collection,
-      }),
+      refusal: changedSince(collection),
       broken: sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_entries
         WHERE collection = ${collection} AND id = ${id} AND revision = ${revision}
           AND deleted_at IS NULL)`,
@@ -130,6 +188,16 @@ export interface Writing {
   readonly values: Row;
   readonly seo?: Seo;
 }
+
+/** The same draft with links that follow the pages of the site whose addresses somebody typed. */
+export const withPages = Effect.fnUntraced(function* (draft: Draft) {
+  const { shared, languages, seo } = draft;
+  const lead = yield* readTyped([shared, ...Object.values(languages)]);
+  const inEach = Object.entries(languages).map(
+    ([language, own]) => [language, lead(own, language)] as const,
+  );
+  return { shared: lead(shared), languages: Object.fromEntries(inEach), seo };
+});
 
 /** A draft with what somebody wrote in one language. Nothing is saved yet. */
 export const writeInto = Effect.fnUntraced(function* (
@@ -168,7 +236,7 @@ export const writeInto = Effect.fnUntraced(function* (
   yield* checkLocked(fields, was, valuesIn(collection, draft, language, languages), {
     mayBring: true,
   });
-  return draft;
+  return yield* withPages(draft);
 });
 
 /** A whole draft that replaces what is there. */
@@ -176,9 +244,7 @@ interface ToStore {
   readonly id: string;
   readonly draft: Draft;
   /** The entry that this changes. A new one has none. */
-  readonly before?:
-    | Pick<Entry, "revision" | "draft" | "live" | "planned" | "publish_languages">
-    | undefined;
+  readonly before?: Pick<Entry, "revision" | "draft" | "live" | "planned" | "plan"> | undefined;
 }
 
 /** What replaces some drafts, and the revision that those get. */
@@ -210,19 +276,20 @@ export const draftsToStore = Effect.fnUntraced(function* (
     if (!before)
       return [
         sql<object>`INSERT INTO pakshi_entries
-          (collection, id, draft, summary, folded, revision, created_at, updated_at, updated_by,
+          (collection, id, draft, summary, folded, revision, draft_revision, created_at, updated_at, updated_by,
             updated_by_id, is_staffs)
-          VALUES (${name}, ${id}, ${text}, ${summary}, ${folded}, ${next}, ${now}, ${now}, ${by}, ${byId},
+          VALUES (${name}, ${id}, ${text}, ${summary}, ${folded}, ${next}, ${next}, ${now}, ${now}, ${by}, ${byId},
             ${isStaffs})`,
         ...use,
       ];
     const { live, changed, rewritten } = yield* compareWithLive(collection, draft, before);
-    const { planned, publish_languages: languages } = before;
-    const isPlanOld = planned !== null && !isSameIn(languages ?? [], planned, draft);
+    const { planned, plan } = before;
+    const isPlanOld =
+      planned !== null && plan !== null && !isSameIn(plan.languages, planned, draft);
     return [
       isUnchanged({ collection: name, id }, before.revision),
       sql<object>`UPDATE pakshi_entries SET draft = ${text}, summary = ${summary}, folded = ${folded},
-        live = ${live}, changed = ${changed}, rewritten = ${rewritten}, revision = ${next},
+        live = ${live}, changed = ${changed}, rewritten = ${rewritten}, revision = ${next}, draft_revision = ${next},
         plan_is_old = ${Number(isPlanOld)}, updated_at = ${now}, updated_by = ${by},
         updated_by_id = ${byId}, is_staffs = max(is_staffs, ${isStaffs})
         WHERE collection = ${name} AND id = ${id}`,
