@@ -98,7 +98,8 @@ it("undoes a discard even if another version already held that draft", async () 
 it("publishes the scheduled English revision and keeps later work private in both languages", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T03:00:00Z") });
   const { site, staff, save, live, read } = await newsroom();
-  const saved = await save(live.revision, "en", "Summer classes");
+  const pending = await save(live.revision, "fr", "Cours en préparation");
+  const saved = await save(pending.revision, "en", "Summer classes");
   const english = { ...article, languages: ["en"] };
   const review = await staff("content.ask_review", { ...english, revision: saved.revision });
   expect(review.review).toMatchObject({
@@ -172,7 +173,7 @@ it("checks the language selection before expanding an untranslated page to all l
     ...home,
     revision,
     languages: ["en"],
-    at: Date.now() + 60000,
+    at: Date.now() + 60_000,
   });
   expect(plan.scheduled?.languages).toEqual(["en", "fr"]);
 });
@@ -193,7 +194,7 @@ it("requires another decision after a colleague changes the draft under review",
   await expect(staff("content.withdraw_review", stale)).rejects.toMatchObject(conflict);
   await expect(staff("content.publish", publish)).rejects.toMatchObject(conflict);
   await expect(
-    staff("content.schedule", { ...publish, at: Date.now() + 60000 }),
+    staff("content.schedule", { ...publish, at: Date.now() + 60_000 }),
   ).rejects.toMatchObject(conflict);
   await expect(staff("content.restore_version", { ...stale, number: 1 })).rejects.toMatchObject(
     conflict,
@@ -209,7 +210,7 @@ it("requires another decision after a colleague changes the draft under review",
 
 it("refuses stale cancellations and withdrawals after a publisher replaces a plan", async () => {
   const { staff, live, save } = await newsroom();
-  const publish = { ...article, languages: ["en"], at: Date.now() + 60000 };
+  const publish = { ...article, languages: ["en"], at: Date.now() + 60_000 };
   const original = await staff("content.schedule", { ...publish, revision: live.revision });
   const edited = await save(original.revision, "en", "New dates");
   const replacement = await staff("content.schedule", { ...publish, revision: edited.revision });
@@ -265,7 +266,7 @@ it("keeps a scheduled link on the same imported article after its old slug is re
     seo: null,
     revision: null,
   });
-  const at = Date.now() + 60000;
+  const at = Date.now() + 60_000;
   await staff("content.schedule", { ...home, revision: saved.revision, languages: ["en"], at });
   const { state } = await staff("content.open", article);
   const moved = await staff("content.save_draft", {

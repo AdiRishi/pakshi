@@ -759,6 +759,14 @@ it("lets a writer change what is online only as a draft", async () => {
     wes.call("content.publish", { ...storm, languages: ["en"], revision: changed.revision }),
   ).rejects.toMatchObject(notAllowed);
   await expect(
+    wes.call("content.schedule", {
+      ...storm,
+      languages: ["en"],
+      revision: changed.revision,
+      at: Date.now() + 60_000,
+    }),
+  ).rejects.toMatchObject(notAllowed);
+  await expect(
     wes.call("content.delete", { ...storm, revision: changed.revision }),
   ).rejects.toMatchObject(notAllowed);
   // Of many, only that one stays.
