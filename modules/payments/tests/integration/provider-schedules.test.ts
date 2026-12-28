@@ -30,6 +30,7 @@ async function school(onStart?: (id: string) => Promise<void>) {
     payments: new Map<number, ScheduledPayment>(),
     stopped: new Set<string>(),
     cannotStop: false,
+    unreadableInvoice: false,
     refunds: new Map<string, Refund>(),
     refuseStart: false,
     loseStart: false,
@@ -48,8 +49,10 @@ async function school(onStart?: (id: string) => Promise<void>) {
         if (bank.loseStart) return yield* lost;
         return `series-${schedule.id}`;
       }),
-    read: ({ id, due }) =>
-      Effect.succeed(
+    read: ({ id, due }) => {
+      if (bank.unreadableInvoice)
+        return new ProviderUnclear({ message: "Unexpected invoice lines", keyRefused: false });
+      return Effect.succeed(
         bank.series.has(id)
           ? {
               state: bank.stopped.has(`series-${id}`) ? "stopped" : "active",
@@ -57,7 +60,8 @@ async function school(onStart?: (id: string) => Promise<void>) {
               payment: bank.payments.get(due.getTime()) ?? null,
             }
           : null,
-      ),
+      );
+    },
     stop: (reference) =>
       Effect.gen(function* () {
         if (bank.cannotStop) return yield* lost;
@@ -465,4 +469,32 @@ it.each([
   expect([...bank.refunds.values()]).toMatchObject(refunds);
   expect(await site.has("asha", "videos")).toBe(false);
   expect(eventsOf(site)).not.toContain("subscription.renewed");
+});
+
+it("stops future debits while a renewal invoice still needs reconciliation", async () => {
+  const { site, asha, bank, join } = await school();
+  const plan = await join();
+  await site.advanceTo(april - 1);
+  bank.payments.set(april, paid);
+  bank.unreadableInvoice = true;
+  await site.advanceTo(april);
+  await site.call("payments.cancel", { id: plan.id }, { visitor: asha.visitor });
+  await site.settleDown();
+  expect(bank.stopped.has(`series-${plan.id}`)).toBe(true);
+  const pending = await site.staff("money.membership", { id: plan.id });
+  expect(pending.renewal).toBe("stopping");
+  expect(pending.alerts).toHaveLength(1);
+  expect(bank.refunds.size).toBe(0);
+
+  bank.unreadableInvoice = false;
+  await site.advance(day);
+  expect(await site.staff("money.membership", { id: plan.id })).toMatchObject({
+    renewal: "off",
+    alerts: [],
+  });
+  expect([...bank.refunds.values()]).toMatchObject([
+    { payment: "payment-april", amount: { minorUnits: 1200, currency: "GBP" } },
+  ]);
+  expect(eventsOf(site)).not.toContain("subscription.renewed");
+  expect(await site.has("asha", "videos")).toBe(false);
 });

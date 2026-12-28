@@ -8,8 +8,10 @@ import { nameFor } from "../books/names.ts";
 import { newAttempt, type Subscription } from "../books/rows.ts";
 import { doAt, scheduleJob } from "../jobs.ts";
 import {
+  type ProviderSchedules,
   ProviderUnclear,
   type ScheduledPayment,
+  type ScheduleQuery,
   type ScheduleStanding,
 } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
@@ -23,6 +25,22 @@ import { stopRenewing } from "./stop.ts";
 
 const unresolved = (message: string) => new ProviderUnclear({ message, keyRefused: false });
 
+const stopAndConfirm = Effect.fnUntraced(function* (
+  schedules: ProviderSchedules,
+  query: ScheduleQuery & { readonly reference: string },
+) {
+  const stop = yield* Effect.result(schedules.stop(query.reference));
+  // The provider may have stopped the series even if its reply was lost.
+  const confirmed = yield* schedules.read(query);
+  if (!confirmed || confirmed.reference !== query.reference || confirmed.state !== "stopped")
+    return yield* stop._tag === "Failure"
+      ? stop.failure
+      : unresolved("The provider has not confirmed cancellation.");
+  if (confirmed.payment?.state === "retrying")
+    return yield* unresolved("The provider has not closed the unpaid invoice.");
+  return confirmed;
+});
+
 const observe = Effect.fn("payments.observeSchedule")(function* (one: Subscription) {
   const { id, method, scheduleZone, scheduleReference: reference, provider, paidUntil } = one;
   if (!provider || !method || !scheduleZone)
@@ -31,12 +49,16 @@ const observe = Effect.fn("payments.observeSchedule")(function* (one: Subscripti
   if (!schedules || account !== one.account)
     return yield* unresolved("Restore the original billing account to reconcile this schedule.");
 
-  const query = { id, reference, method, due: new Date(paidUntil) };
-  const current = yield* schedules.read(query);
+  const query = { id, method, due: new Date(paidUntil) };
+  const stopping = mustStopSchedule(one);
+  // An unreadable invoice must not block cancellation of a known series.
+  if (stopping && reference !== null)
+    return yield* stopAndConfirm(schedules, { ...query, reference });
+  const current = yield* schedules.read({ ...query, reference });
   const now = yield* Clock.currentTimeMillis;
   if (!current) {
     if (reference !== null) return yield* unresolved("The provider cannot find the schedule.");
-    if (mustStopSchedule(one)) return null;
+    if (stopping) return null;
     const { attempts, subscriptions } = yield* Books;
     const amount = { minorUnits: one.price, currency: one.currency };
     const terms = { amount, method, every: one.every };
@@ -63,16 +85,10 @@ const observe = Effect.fn("payments.observeSchedule")(function* (one: Subscripti
     return yield* unresolved("The provider returned a different schedule.");
 
   const expired = now >= endsUnpaid(one) && current.payment?.state !== "paid";
-  if (!expired && !mustStopSchedule(one)) return current;
+  if (!expired && !stopping) return current;
   // A stopped series can still have a payable invoice after a lost reply or a failed debit.
   if (current.state === "stopped" && current.payment?.state !== "retrying") return current;
-  yield* schedules.stop(current.reference);
-  const confirmed = yield* schedules.read({ ...query, reference: current.reference });
-  if (!confirmed || confirmed.reference !== current.reference || confirmed.state !== "stopped")
-    return yield* unresolved("The provider has not confirmed cancellation.");
-  if (confirmed.payment?.state === "retrying")
-    return yield* unresolved("The provider has not closed the unpaid invoice.");
-  return confirmed;
+  return yield* stopAndConfirm(schedules, { ...query, reference: current.reference });
 });
 
 const credit = Effect.fnUntraced(function* (
