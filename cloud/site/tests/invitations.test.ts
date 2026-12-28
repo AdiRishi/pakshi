@@ -143,9 +143,9 @@ it("removes one of two people who share a mailbox, and names the other", async (
 
 it("lets in whoever was in the mailbox before, also if they open the website later than the removal", async () => {
   const lead = await invite("shared");
-  const ann = await join(lead, "desk+ann@example.com", "developer");
+  const ann = await join(lead, "counter+ann@example.com", "developer");
   // Somebody added him in the website's own Studio, and he has never come.
-  const ben = await local.visitor({ email: "desk+ben@example.com" });
+  const ben = await local.visitor({ email: "counter+ben@example.com" });
   await ada.run(() =>
     site.system.data.memberships.create({
       accountId: ben.accountId ?? "",
@@ -156,7 +156,7 @@ it("lets in whoever was in the mailbox before, also if they open the website lat
   await remove(ann.id);
   expect(await ben.run(() => openDoor())).toMatchObject({ signedIn: true });
   expect(await sitesOf(ben)).toEqual(["shared-site"]);
-  expect((await findRemoved("desk+ann@example.com"))?.id).toBe(ann.id);
+  expect((await findRemoved("counter+ann@example.com"))?.id).toBe(ann.id);
 });
 
 it("gives an address to nobody else while the earlier account can still open a Studio", async () => {

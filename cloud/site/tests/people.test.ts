@@ -18,8 +18,10 @@ import { commandOf, invite, join, local, login, named, openInstallation, sitesOf
 it("names the first administrator once, and lets another one in later", async () => {
   const { visitor, id, by } = await openInstallation();
   expect(await by()).toMatchObject({ actor: { email: named } });
-  const email = (await local.emails()).findLast(({ to }) => to === named);
-  expect(email?.text).toContain("As an administrator");
+  const greetings = (await local.emails()).filter(
+    ({ to, text }) => to === named && text.includes("As an administrator"),
+  );
+  expect(greetings).toHaveLength(1);
   const bea = await local.visitor({ email: "bea@acme.example" });
   const first = await by();
   await visitor.run(() => setAdministrator(first, bea.accountId ?? "", true));
@@ -93,7 +95,7 @@ it("ends everything that somebody can do, in every project, and keeps them out",
   // Of the Studio of the other project, only that one knows.
   await other.setStaff("eve@example.com", "owner@example.com");
 
-  const { visitor, by } = await openInstallation();
+  const { visitor, by, findRemoved } = await openInstallation();
   const actor = await by();
   await visitor.run(() => removePerson(actor, eve.id));
   await expect(eve.ask((cloud) => cloud.project.status({ params }))).rejects.toThrow(LoginNeeded);
@@ -101,8 +103,8 @@ it("ends everything that somebody can do, in every project, and keeps them out",
   expect(await eve.visitor.run(() => site.accounts.current())).toBeNull();
   await local.advance("0 minutes");
   expect(await readBackup()).toBe(404);
-  const { people, ownerless } = await visitor.run(listRemoved);
-  expect(people).toMatchObject([{ email: "eve@example.com", by: named, open: null }]);
+  expect(await findRemoved("eve@example.com")).toMatchObject({ by: named, open: null });
+  const { ownerless } = await visitor.run(listRemoved);
   expect(ownerless).not.toContain("other-site");
   expect(await dora.status()).toMatchObject({ live: { release: 1 } });
 

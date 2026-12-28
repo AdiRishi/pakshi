@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 
 import { listReleased } from "../src/installation/runtimes";
 import { openDoor } from "../src/pages/frame";
@@ -77,8 +77,11 @@ it("puts a version that has stopped before everything else about the installatio
   await ada.run(async () => {
     const [current] = await listReleased();
     expect.assert(current);
-    const failed = { stopped: true, refusedBy: "birch-site" };
-    await site.system.data.runtimes.update(current.id, failed);
+    const { runtimes } = site.system.data;
+    await runtimes.update(current.id, { stopped: true, refusedBy: "birch-site" });
+    onTestFinished(async () => {
+      await ada.run(() => runtimes.update(current.id, { stopped: false, refusedBy: null }));
+    });
   });
   expect((await draw(ada, "/installation")).text).toMatch(
     /1 item needs attention.+has stopped.+The update failed for birch-site.+Next steps/u,
@@ -96,7 +99,7 @@ it("has one page of teams, with all of them only for an administrator", async ()
   expect(own.text).toContain("You lead this team.");
   expect(own.text).not.toContain("New team");
   const all = await draw(ada, "/teams");
-  expect(all.text).toContain("Team of fern");
+  expect(all.text).toMatch(/Team of oat .+Team of rye /u);
   expect(all.text).toContain("New team");
 });
 

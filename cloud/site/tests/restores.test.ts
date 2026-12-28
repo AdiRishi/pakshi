@@ -92,6 +92,8 @@ it("deletes no project that was brought back, also if it is offline now", async 
 
 it("notices a restore, and helps with what came after the backup", async () => {
   const { visitor: ada, by } = await openInstallation();
+  // Once a minute, the site notes the time that a restore takes back.
+  await local.advance("1 minute");
   const [wanda, vikram, ursula] = await Promise.all(["wanda", "vikram", "ursula"].map(invite));
   if (!wanda || !vikram || !ursula) throw new Error("Somebody is missing.");
   await wanda.deploy("one");
@@ -112,7 +114,8 @@ it("notices a restore, and helps with what came after the backup", async () => {
   });
 
   await local.advance("5 minutes");
-  const [restore] = (await visitor.run(() => site.system.data.restores.list({ limit: 1 }))).items;
+  const last = { orderBy: { until: "desc" }, limit: 1 } as const;
+  const [restore] = (await visitor.run(() => site.system.data.restores.list(last))).items;
   expect(restore).toMatchObject({ from: new Date("2026-12-01T09:00Z"), toldAt: null });
   const trouble = (await vikram.record())?.trouble;
   expect(trouble).toContain(`"${words.en.keepLive}"`);
@@ -222,10 +225,15 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
 });
 
 /** What the edge reads. Only this file writes it, because all test files share one directory. */
-const readAtEdge = async () => {
+const readAtEdge = async (name: string) => {
   const answer = await fetch(new URL("/limits", inject("cloud").address));
-  return answer.json();
+  const { forAll, sites } = Limits.parse(await answer.json());
+  return { forAll, own: sites.flatMap((one) => (one.name === name ? [one.emailsADay] : [])) };
 };
+const Limits = z.object({
+  forAll: z.number(),
+  sites: z.array(z.object({ name: z.string(), emailsADay: z.number() })),
+});
 
 /** The site finds out by itself that its records are from before. */
 const restoreEverything = async ({ visitor }: Invited) => {
@@ -246,14 +254,14 @@ it("tells the edge how many emails each site may send, and again after a restore
       limitOne(await openProjectFor({ id }, "digest-site", "administrator"), emailsADay),
     );
   await own(3000);
-  const before = { forAll: 500, sites: [{ name: "digest-site", emailsADay: 3000 }] };
-  expect(await readAtEdge()).toEqual(before);
+  const before = { forAll: 500, own: [3000] };
+  expect(await readAtEdge("digest-site")).toEqual(before);
   await own(null);
-  expect(await readAtEdge()).toEqual({ forAll: 500, sites: [] });
+  expect(await readAtEdge("digest-site")).toEqual({ forAll: 500, own: [] });
 
   await ada.run(() => site.system.data.projects.update(digest.projectId, { emailsADay: 3000 }));
   await restoreEverything(digest);
-  expect(await readAtEdge()).toEqual(before);
+  expect(await readAtEdge("digest-site")).toEqual(before);
 });
 
 it("republishes saved email limits on the next comparison even without a restore", async () => {
@@ -262,9 +270,7 @@ it("republishes saved email limits on the next comparison even without a restore
     await site.system.data.projects.update(bulletin.projectId, { emailsADay: 7 });
     await markDifferences();
   });
-  expect(await readAtEdge()).toMatchObject({
-    sites: expect.arrayContaining([{ name: "bulletin-site", emailsADay: 7 }]),
-  });
+  expect((await readAtEdge("bulletin-site")).own).toEqual([7]);
 });
 
 it("notices that its records are from some minutes ago", async () => {
