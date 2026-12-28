@@ -179,7 +179,7 @@ it("keeps a subscriber's access while nobody knows whether they paid", async () 
   expect(await site.has("asha", "videos")).toBe(true);
   expect(eventsOf(site)).not.toContain("access.ended");
   expect(await site.staff("money.membership", { id })).toMatchObject({
-    access: { state: "open", until: null },
+    access: { state: "open", until: at("2027-05-10T08:00"), unlessPaid: true },
   });
   await site.bank.feel({ answers: true });
   await site.advance(day);

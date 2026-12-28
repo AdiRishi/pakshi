@@ -44,6 +44,13 @@ Use [the payment form](./payments.mdx) for the first payment. A member can manag
 
 `every` accepts `"week"`, `"month"`, `"quarter"` or `"year"`. Set `first` to a different first amount for an introductory period. To sell access permanently in three monthly payments, add `times: 3`. The amount is one instalment. After the last payment the access stays.
 
-Use [access](./access.mdx) to decide what someone can open. A cancelled plan lasts until `paidUntil`. A failed renewal gives seven days to pay. A paused subscription opens nothing while paused. A subscription can create a record that expires with it. A record that already existed and was named in `for` stays.
+Use [access](./access.mdx) to decide what someone can open. A cancelled plan lasts until `paidUntil`. A paused subscription opens nothing while paused. A subscription can create a record that expires with it. A record that already existed and was named in `for` stays.
+
+How long access lasts after `paidUntil` depends on what the payment provider says about the renewal.
+
+- **It was not paid.** The bank declined it, or the buyer did not use the link. Access stays for seven days after `paidUntil`, so the buyer can still pay.
+- **Nobody knows yet.** The buyer went to pay, or a charge was sent, and the provider does not answer. Pakshi asks the provider again by itself and asks the buyer for nothing. Access stays for up to 30 days after `paidUntil`. Studio shows the day.
+
+An answer ends the uncertainty. If the renewal was paid, the period counts once and access goes on. If it was not, the seven days after `paidUntil` apply again, and access closes at once when they are over. Neither rule opens a cancelled, paused or ended plan again. Ask `site.access.has` instead of working out these days yourself.
 
 `subscription.renewed` and `payment.paid` describe the same successful renewal. Send one confirmation. Use `subscription.payment_failed`, `subscription.cancelled` and `subscription.ended` for distinct changes. For a test, pay once, call `local.declineRenewals()` and [advance the clock](./testing.mdx) past the renewal and grace period.

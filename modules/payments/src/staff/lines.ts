@@ -2,6 +2,7 @@ import { Accounts } from "@repo/accounts";
 import { write } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
 import { Call, isOneOf, rowsOf, staffReader } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -16,6 +17,7 @@ import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
 import { automaticRenewals, eachProviderOnce, Providers, providerTitle } from "../providers.ts";
 import { endsUnpaid, shownRenewal } from "../renewing/calendar.ts";
 import { isBeingPaid } from "../renewing/next-payment.ts";
+import { isKeptOpen } from "../renewing/unsettled.ts";
 import { isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -144,6 +146,7 @@ const bankOf = Effect.fnUntraced(function* (one: Subscription) {
   const id = one.nextPayment;
   return {
     isOnItsWay: yield* isBeingPaid(one),
+    isKeptOpen: yield* isKeptOpen(one),
     mayBePaid: id !== null && (yield* mayBePaid([id])).has(id),
   };
 });
@@ -176,7 +179,7 @@ export const membershipLine = Effect.fnUntraced(function* (one: Subscription) {
     renewal: renewal.kind,
     provider: one.provider === null ? null : yield* providerTitle(one.provider),
     next: nextOf(one, renewal, bank),
-    access: accessOf(one, renewal, bank.isOnItsWay || bank.mayBePaid),
+    access: accessOf(one, renewal, bank, yield* Clock.currentTimeMillis),
     isTest: one.account !== null && isTestAccount(one.account),
   } satisfies MembershipLine;
 });

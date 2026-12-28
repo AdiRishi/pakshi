@@ -20,6 +20,7 @@ import { Providers, readTakenBack } from "../providers.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { periodWhileCharging, renewalOf } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
+import { matchAccess } from "../renewing/unsettled.ts";
 import { isExpected, isWatched } from "../rules/attempts.ts";
 import { goneIn } from "../rules/taken-back.ts";
 import { siteTimeZone } from "../site.ts";
@@ -212,22 +213,11 @@ const writeDown = (attempt: Attempt, heard: Heard, scheduled: boolean) => {
   );
 };
 
-/**
- * Nobody loses what they may have paid for. It stays open for as long as for money that is on its way,
- * and closes at once when the plan ends.
- */
-const keepOpen = Effect.fnUntraced(function* ({ subscriptionId, paymentId }: Attempt) {
-  const one = yield* (yield* Books).subscriptions.one(subscriptionId);
-  if (one?.state === "active" && one.renews && one.nextPayment === paymentId)
-    yield* changeAccess(one, periodWhileCharging(one, one.paidUntil));
-});
-
 const notCounted = Effect.fnUntraced(function* (attempt: Attempt, cause: Cause.Cause<unknown>) {
   const { attempts, alertStaff, solved } = yield* Books;
   yield* log.error("Money arrived and couldn't be counted", Cause.squash(cause));
   if (!(yield* attempts.isStill(attempt))) return null;
   yield* lookLater(attempt, { silentSince: null });
-  yield* keepOpen(attempt);
   yield* solved(unclearAlert(attempt));
   const amount = { minorUnits: attempt.amount, currency: attempt.currency };
   yield* alertStaff(
@@ -235,6 +225,7 @@ const notCounted = Effect.fnUntraced(function* (attempt: Attempt, cause: Cause.C
     { payment: attempt.paymentId, subscription: attempt.subscriptionId },
     { _tag: "uncounted", amount },
   );
+  yield* matchAccess(attempt.paymentId);
   return "unknown";
 }, transaction);
 
@@ -250,7 +241,7 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   if (heard.state === "unknown") {
     const silentSince = attempt.silentSince ?? (yield* Clock.currentTimeMillis);
     yield* lookLater(attempt, { silentSince });
-    yield* keepOpen(attempt);
+    yield* matchAccess(attempt.paymentId);
     if (heard.alert) yield* alertStaff(unclearAlert(attempt), about, heard.alert);
     return "unknown";
   }
@@ -259,13 +250,14 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
     const asked = { minorUnits: attempt.amount, currency: attempt.currency };
     const { has, provider } = heard;
     yield* lookLater(attempt, { silentSince: null });
-    yield* keepOpen(attempt);
     yield* alertOnce(wrongMoney, about, { _tag: "wrong_amount", provider, has, asked });
+    yield* matchAccess(attempt.paymentId);
     return "unknown";
   }
   if (heard.state === "open") {
     if (scheduled || attempt.silentSince !== null)
       yield* lookLater(attempt, { silentSince: null }, attempt.expiresAt ?? Infinity);
+    yield* matchAccess(attempt.paymentId);
     return "open";
   }
   const payment = yield* payments.one(attempt.paymentId);
@@ -294,21 +286,23 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
       const until = heard.lateUntil.getTime();
       if (until <= now) yield* giveUp(attempt, payment, nobodyPaid);
       else yield* lookLater(attempt, { state: "late", expiresAt: until, silentSince: null }, until);
-      return "failed";
+      break;
     }
     case "failed":
       yield* giveUp(attempt, payment, { reason: heard.reason });
-      return "failed";
+      break;
     case "needs_buyer":
       yield* giveUp(attempt, payment, {
         reason: { because: "needs_buyer", said: null },
         needsBuyer: true,
       });
-      return "failed";
+      break;
     case "revoked":
       yield* giveUp(attempt, payment, { reason: heard.reason, revoked: true });
-      return "failed";
+      break;
   }
+  yield* matchAccess(attempt.paymentId);
+  return "failed";
 }, transaction);
 
 /** Saves when to look at an attempt next, and what else changed about it. */

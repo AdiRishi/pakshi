@@ -143,3 +143,9 @@ export const periodWhileCharging = (
   closesAt: new Date(Math.max(paidUntil, now) + 30 * day),
   closesAs: "payment_failed",
 });
+/**
+ * While nobody knows whether the next period is paid. It is counted from the paid day, so that looking
+ * again never makes it longer.
+ */
+export const periodWhileUnsettled = (one: Pick<Subscription, "paidUntil">) =>
+  periodWhileCharging(one, one.paidUntil);

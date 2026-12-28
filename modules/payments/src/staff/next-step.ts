@@ -2,7 +2,7 @@ import type * as Effect from "effect/Effect";
 
 import type { Subscription } from "../books/rows.ts";
 import type { MembershipLine } from "../contract/staff.ts";
-import { endsUnpaid, type renewalOf, stepOf } from "../renewing/calendar.ts";
+import { endsUnpaid, periodWhileUnsettled, type renewalOf, stepOf } from "../renewing/calendar.ts";
 import { isPaidUp } from "../rules/renewals.ts";
 
 type Renewal = Effect.Success<ReturnType<typeof renewalOf>>;
@@ -46,7 +46,8 @@ export function nextOf(
 export function accessOf(
   one: Subscription,
   renewal: Renewal,
-  isUndecided: boolean,
+  bank: { readonly isOnItsWay: boolean; readonly isKeptOpen: boolean },
+  now: number,
 ): MembershipLine["access"] {
   if (one.recordId === null && (!one.opens || one.accountId === null)) return null;
   const open = (until: number | null, unlessPaid = false) =>
@@ -56,7 +57,12 @@ export function accessOf(
   if (isOver(one)) return shut("closed", one.endedAt ?? one.paidUntil);
   if (one.state === "waiting") return shut("not_yet", one.startsAt);
   if (one.pausedUntil !== null) return shut("paused", one.pausedUntil);
-  if (isPaidUp(one) || isPaused(one) || isUndecided) return open(null);
+  if (isPaidUp(one) || isPaused(one)) return open(null);
+  if (bank.isKeptOpen && one.renews && one.replacedBy === null) {
+    const until = periodWhileUnsettled(one).closesAt?.getTime() ?? null;
+    return until !== null && until <= now ? shut("closed", until) : open(until, true);
+  }
+  if (bank.isOnItsWay) return open(null);
   if (!one.renews || one.replacedBy !== null || renewal.kind === "held") return open(one.paidUntil);
   return open(endsUnpaid(one), true);
 }
