@@ -97,6 +97,14 @@ export const correct = Effect.fn("invoices.correct")(function* ({
       once: names.invoice,
       kind: "invoice",
       buyer,
+      ...(document.taxOn && {
+        sale: {
+          taxOn: document.taxOn,
+          payment: document.payment ?? null,
+          registration: document.registration ?? null,
+          seller,
+        },
+      }),
       place: destination,
       suppliedAt: now,
       lines: [first, ...others],

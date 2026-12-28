@@ -1,4 +1,4 @@
-import type { Collects } from "@repo/invoices/contract";
+import type { Collects, RateSource } from "@repo/invoices/contract";
 import {
   partOf,
   regionalNames,
@@ -8,7 +8,6 @@ import {
   type WhyNoTax,
 } from "@repo/invoices/rules";
 
-import type { RateSource } from "../contract/taxes.ts";
 import { areaOf, isLeftOut, placeKey, type TaxPlace, taxPlaceOf } from "./tax-area.ts";
 
 /** One named part of a rate, such as VAT at 20%. */

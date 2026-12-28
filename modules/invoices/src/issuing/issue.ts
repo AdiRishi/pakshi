@@ -41,6 +41,10 @@ const usualPlace = ({ buyer }: Asked, issuer: Issuer) => {
 /** Who sells and where the tax is due. A credit note says it as the invoice that it corrects. */
 const partiesOf = (asked: Asked, issuer: Issuer) => {
   const place = asked.place ?? usualPlace(asked, issuer);
+  if (asked.sale) {
+    const { seller, registration } = asked.sale;
+    return { seller: { ...seller, taxNumber: registration?.taxNumber ?? seller.taxNumber }, place };
+  }
   const { legalName, legalForm, taxNumberName, otherNumbers, footer } = issuer;
   const taxNumber = taxNumberAt(issuer, place);
   const seller = {
@@ -69,13 +73,17 @@ export const write = Effect.fn("invoices.write")(function* (
   const issuedOn = dayOf(issuedAt, issuer.timeZone);
   const original = credit?.original.document;
   const { seller, place } = original ?? partiesOf(asked, issuer);
-  const lines =
-    credit?.lines ??
-    ("back" in asked.lines
-      ? yield* new Refusal({ code: "invalid", message: "An invoice needs its own lines." })
-      : asked.lines.map((line) => inRegion(line, (others.seller ?? seller).place, place)));
+  let lines: Document["lines"] | { readonly back: number } = asked.lines;
+  if (credit) lines = credit.lines;
+  else {
+    if ("back" in lines)
+      return yield* new Refusal({ code: "invalid", message: "An invoice needs its own lines." });
+    if (!asked.sale)
+      lines = lines.map((line) => inRegion(line, (others.seller ?? seller).place, place));
+  }
   const corrects = credit?.corrects ?? [];
   const { prefix, count, number } = yield* takeNumber(issuer, kind, issuedOn);
+  const sale = original ?? asked.sale;
   const document: Document = {
     kind,
     number,
@@ -85,6 +93,9 @@ export const write = Effect.fn("invoices.write")(function* (
     language,
     seller,
     buyer: original?.buyer ?? buyer,
+    ...(sale?.taxOn !== undefined && { taxOn: sale.taxOn }),
+    ...(sale?.registration !== undefined && { registration: sale.registration }),
+    ...(sale?.payment !== undefined && { payment: sale.payment }),
     ...(asked.reason && { reason: asked.reason }),
     place,
     corrects,
@@ -216,7 +227,10 @@ export const findIssuerFor = Effect.fnUntraced(function* (asked: Asked) {
     return { issuer, credit };
   }
   const original = yield* issuerAt(id, asked.suppliedAt);
-  const issuer = original ?? all.find((one) => (id === null ? one.isMain : one.id === id));
+  const issuer =
+    original ??
+    all.find((one) => (id === null ? one.isMain : one.id === id)) ??
+    (asked.sale ? (yield* readFormerIssuers).find((one) => one.id === id) : undefined);
   if (issuer) return { issuer };
   if (id !== null)
     return yield* new Refusal({ code: "not_found", message: `Nobody issues invoices as ${id}.` });

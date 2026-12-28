@@ -26,6 +26,7 @@ import { issuerThing } from "./issuers/thing.ts";
 import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
 import { correct } from "./issuing/correct.ts";
 import { issue } from "./issuing/issue.ts";
+import { putOff } from "./issuing/owed.ts";
 import { catchUpJob, keepJob, tidyJob } from "./jobs.ts";
 import { filesInSql } from "./keeping/files.ts";
 import { beginRegistration, recordRegistration } from "./keeping/fiscal.ts";
@@ -37,7 +38,14 @@ import { previewIssuer } from "./page/preview.ts";
 import { invoiceRoutes } from "./page/routes.ts";
 import { downloadAddress } from "./reading/download.ts";
 import { findDocuments, listDocuments } from "./reading/list.ts";
-import { copies, documentsAbout, forEmail, issuedBetween, showDocument } from "./reading/one.ts";
+import {
+  available,
+  copies,
+  documentsAbout,
+  forEmail,
+  issuedBetween,
+  showDocument,
+} from "./reading/one.ts";
 import { documentsThing } from "./reading/thing.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
@@ -109,6 +117,8 @@ export const invoicesModule = defineModule(invoices, {
   installWhen: (site) => !!site.payments,
   handlers: {
     issue,
+    request: putOff,
+    available,
     correct,
     about: documentsAbout,
     copies,

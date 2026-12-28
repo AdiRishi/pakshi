@@ -132,6 +132,8 @@ export const mfe = translation<typeof en>()({
   "page.refunded": "Ranbourse",
   "page.gone":
     "Ladres-la pa konple, ouswa komann-la finn efase. Get lien-la dan dernie imel lor ou komann.",
+  "page.invoice": "Faktir {number}",
+  "page.credit": "Not kredi {number}",
   "page.shop": "Al dan laboutik",
   "page.see": "Get ou komann",
 });

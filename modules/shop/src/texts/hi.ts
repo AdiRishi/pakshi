@@ -129,6 +129,8 @@ export const hi = translation<typeof en>()({
   "page.signIn": "सब कुछ देखने के लिए साइन इन करें",
   "page.refunded": "आपको वापस किया गया",
   "page.gone": "पता अधूरा है, या ऑर्डर हटा दिया गया है। अपने ऑर्डर के सबसे नए ईमेल में लिंक देखें।",
+  "page.invoice": "चालान {number}",
+  "page.credit": "क्रेडिट नोट {number}",
   "page.shop": "दुकान पर जाएँ",
   "page.see": "अपना ऑर्डर देखें",
 });

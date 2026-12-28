@@ -25,6 +25,12 @@ export const documentsAbout = Effect.fnUntraced(function* ({ source, sourceId }:
   return yield* findNamed(sql`source = ${source} AND source_id = ${sourceId}`);
 });
 
+export const available = Effect.fnUntraced(function* ({ source, sourceId }: Input<"available">) {
+  const { sql } = yield* Database;
+  return yield* findNamed(sql`source = ${source} AND source_id = ${sourceId}
+    AND copy_bytes IS NOT NULL AND (fiscal IS NULL OR fiscal ->> 'status' = 'accepted')`);
+});
+
 export const copies = Effect.fnUntraced(function* ({ source, ids }: Input<"copies">) {
   const { sql } = yield* Database;
   const found = yield* findStored(sql`source = ${source} AND ${isOneOf(sql, "source_id", ids)}`);

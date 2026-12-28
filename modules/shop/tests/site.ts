@@ -394,6 +394,7 @@ export async function openShop({
     | CallsOf<typeof ShopStaffCalls>
     | OperationsOf<
         | typeof money
+        | typeof invoices
         | typeof orders
         | typeof waysToPay
         | typeof catalogue

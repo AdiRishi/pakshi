@@ -2,10 +2,12 @@ import { StaffMoney } from "@repo/definition/schema";
 import { contract, hook, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { Buyer, Document, DocumentLine, Kind, Seller, SupplyPlace } from "./document.ts";
+import { Buyer, Document, DocumentLine, Kind, Sale, Seller, SupplyPlace } from "./document.ts";
 import { Issuer, IssuerForm } from "./issuer.ts";
 
 export {
+  Collects,
+  RateSource,
   type Document,
   type DocumentLine,
   type Kind,
@@ -13,7 +15,7 @@ export {
   SupplyPlace,
   WhyNoTax,
 } from "./document.ts";
-export { Collects, type Issuer, type IssuerForm } from "./issuer.ts";
+export { type Issuer, type IssuerForm } from "./issuer.ts";
 
 const settings = { business: true, staff: { can: "settings.edit" } } as const;
 const reading = { business: true, staff: { can: "payments.read" } } as const;
@@ -22,7 +24,7 @@ const byModules = { modules: true } as const;
 /** What a document is about, by the name of a module and its own ID. */
 const source = { source: Schema.String, sourceId: Schema.String };
 
-const Named = Schema.Struct({
+export const Named = Schema.Struct({
   id: Schema.String,
   kind: Kind,
   number: Schema.String,
@@ -98,45 +100,66 @@ export const Fiscalisation = Schema.Union([
 ]);
 export type Fiscalisation = typeof Fiscalisation.Type;
 
+const issuance = {
+  /** Of all with this name, only the first is issued. Start it with the name of your module. */
+  once: Schema.String,
+  kind: Kind,
+  sale: Schema.optionalKey(Sale),
+  reason: Schema.optionalKey(Schema.String),
+  ...source,
+  /** The attempt that paid for this purchase, if the source tracks attempts. */
+  sourceAttempt: Schema.optionalKey(Schema.String),
+  /** `null` for the main one, or for whoever issued what a credit note takes back. */
+  issuer: Schema.NullOr(Schema.String),
+  currency: Schema.String,
+  language: Schema.String,
+  buyer: Buyer,
+  /**
+   * `null` for the region of the buyer if the tax there depends on it, and else for where the
+   * issuer is. A credit note has that of its invoice.
+   */
+  place: Schema.NullOr(SupplyPlace),
+  /** In milliseconds since 1970. The time zone of the issuer says which day that was. */
+  suppliedAt: Schema.Int,
+  /**
+   * `back` is for a credit note of a seller that keeps no books of its lines: so much money of
+   * whatever its invoices still say.
+   */
+  lines: Schema.Union([
+    Schema.NonEmptyArray(DocumentLine),
+    Schema.Struct({ back: Schema.Int, invoice: Schema.optionalKey(Schema.String) }),
+  ]),
+};
+
 export const invoices = contract("invoices", {
   operations: {
     issue: operation({
       says: "Issues an invoice or a credit note, with the next number of its series.",
-      input: {
-        /** Of all with this name, only the first is issued. Start it with the name of your module. */
-        once: Schema.String,
-        kind: Kind,
-        reason: Schema.optionalKey(Schema.String),
-        ...source,
-        /** The attempt that paid for this purchase, if the source tracks attempts. */
-        sourceAttempt: Schema.optionalKey(Schema.String),
-        /** `null` for the main one, or for whoever issued what a credit note takes back. */
-        issuer: Schema.NullOr(Schema.String),
-        currency: Schema.String,
-        language: Schema.String,
-        buyer: Buyer,
-        /**
-         * `null` for the region of the buyer if the tax there depends on it, and else for where the
-         * issuer is. A credit note has that of its invoice.
-         */
-        place: Schema.NullOr(SupplyPlace),
-        /** In milliseconds since 1970. The time zone of the issuer says which day that was. */
-        suppliedAt: Schema.Int,
-        /**
-         * `back` is for a credit note of a seller that keeps no books of its lines: so much money of
-         * whatever its invoices still say.
-         */
-        lines: Schema.Union([
-          Schema.NonEmptyArray(DocumentLine),
-          Schema.Struct({ back: Schema.Int, invoice: Schema.optionalKey(Schema.String) }),
-        ]),
-      },
+      input: issuance,
       /**
        * `null` if it can't have a number yet. It is issued as soon as it can. Also `null` for a credit
        * note about something that never had an invoice.
        */
       output: Schema.NullOr(Named),
       who: byModules,
+    }),
+    request: operation({
+      says: "Save the accepted sale for issuance after the selling transaction commits.",
+      input: {
+        ...issuance,
+        kind: Schema.Literal("invoice"),
+        sale: Sale,
+        lines: Schema.NonEmptyArray(DocumentLine),
+      },
+      output: Schema.Void,
+      who: byModules,
+    }),
+    available: operation({
+      says: "Only the archived and cleared documents that may be linked from a buyer page.",
+      input: source,
+      output: Schema.Array(Named),
+      who: byModules,
+      reads: true,
     }),
     correct: operation({
       says: "Takes back the selected invoice with a credit note, and issues a new one for another buyer or place. No money moves.",

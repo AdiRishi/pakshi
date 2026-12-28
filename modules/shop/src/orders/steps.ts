@@ -13,6 +13,7 @@ import { forVisitors } from "../texts/index.ts";
 import { carryOut } from "./carry-out.ts";
 import { closeUnpaidAt } from "./close-unpaid.ts";
 import { endHolds } from "./holds.ts";
+import { invoiceOrder } from "./invoice.ts";
 import { countParcels, isStranded, type ParcelRow } from "./parcels.ts";
 import { presentOrder } from "./present.ts";
 import { hereOf, itemsIn, type LineRow, type OrderRow, poolHere, writeHere } from "./rows.ts";
@@ -109,6 +110,7 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
     placed_at: now,
     ...(order.pay_by === "cash" && { released_at: now }),
   } as const;
+  if (placed.pay_by === "cash") yield* invoiceOrder(placed, lines, now);
   const { save } = yield* Events;
   yield* carryOut([
     sql`UPDATE shop_orders SET released_at = ${placed.released_at} WHERE id = ${id}`,
@@ -124,6 +126,7 @@ export const payOrder = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { save } = yield* Events;
   const paid = { ...order, paid_at: paidAt, released_at: order.released_at ?? paidAt };
+  if (paid.pay_by === "online" && !paid.paid_once) yield* invoiceOrder(paid, lines, paidAt);
   yield* carryOut([
     sql`UPDATE shop_orders SET paid_at = ${paidAt}, released_at = coalesce(released_at, ${paidAt}),
       paid_once = 1, pay_until = NULL WHERE id = ${order.id}`,

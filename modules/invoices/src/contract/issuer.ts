@@ -1,21 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { Seller, SupplyPlace } from "./document.ts";
-
-/** One place where a registration collects tax. */
-export const Collects = Schema.Struct({
-  /** A country, such as "FR", or one region of it, such as "US-WA". */
-  place: Schema.String,
-  /** Whose rates count there. A small shop in Berlin charges Germany's rates in France. */
-  ratesOf: SupplyPlace,
-  /**
-   * Only while the goods are worth at most this, in the smallest unit of the market's currency. Above
-   * it the buyer pays the tax at the border, as in the UK above £135.
-   */
-  goodsUpTo: Schema.NullOr(Schema.Int),
-  /** The number that the business has there, if it is another one. */
-  taxNumber: Schema.NullOr(Schema.String),
-});
+import { Collects, Seller } from "./document.ts";
 
 /** Who issues documents: one tax registration of the business. */
 export const IssuerForm = Schema.Struct({

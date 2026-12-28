@@ -208,6 +208,8 @@ interface OpenedParcel extends Parcel {
  * those, `site.system.shop.orders.get` takes its `id`.
  */
 export interface OpenedOrder extends SharedOrderDetails {
+  /** Archived invoices and credits. Empty when the link no longer shows buyer details. */
+  readonly documents: NonNullable<Answer<"shop.orders.get">>["documents"];
   /**
    * What matters now, for the heading of the page. `placed`: the buyer pays at the door, and nothing has
    * left yet. `not_arrived`: a parcel was refused, or is back or

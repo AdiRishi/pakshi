@@ -29,11 +29,24 @@ export const WhyNoTax = Schema.Literals([
 ]);
 export type WhyNoTax = typeof WhyNoTax.Type;
 
+export const RateSource = Schema.Struct({
+  id: Schema.NullOr(Schema.String),
+  from: Schema.NullOr(Schema.String),
+  country: Schema.String,
+  region: Schema.String,
+  kind: Schema.NullOr(Schema.String),
+});
+export type RateSource = typeof RateSource.Type;
+
 export const DocumentLine = Schema.Struct({
   /** Whoever sells it knows this line by it. A credit note takes back a line of the same name. */
   source: Schema.String,
   /** The original invoice number of this credit line. */
   invoice: Schema.optionalKey(Schema.String),
+  /** Accepted tax classification, effective rule and tax-inclusive discount on an order. */
+  taxClass: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  rateSource: Schema.optionalKey(Schema.NullOr(RateSource)),
+  grossDiscount: Schema.optionalKey(Schema.Int),
   title: Schema.String,
   /** Such as "Size L, blue". It can be empty. */
   detail: Schema.String,
@@ -87,6 +100,28 @@ export const Buyer = Schema.Struct({
 /** Where the tax is due. */
 export const SupplyPlace = Schema.Struct({ country: Schema.String, region: Schema.String });
 
+/** One place where a registration collects tax. */
+export const Collects = Schema.Struct({
+  /** A country, such as "FR", or one region of it, such as "US-WA". */
+  place: Schema.String,
+  /** Whose rates count there. A small shop in Berlin charges Germany's rates in France. */
+  ratesOf: SupplyPlace,
+  /**
+   * Only while the goods are worth at most this, in the smallest unit of the market's currency. Above
+   * it the buyer pays the tax at the border, as in the UK above £135.
+   */
+  goodsUpTo: Schema.NullOr(Schema.Int),
+  /** The number that the business has there, if it is another one. */
+  taxNumber: Schema.NullOr(Schema.String),
+});
+
+export const Sale = Schema.Struct({
+  seller: Seller,
+  registration: Schema.NullOr(Collects),
+  taxOn: Schema.String,
+  payment: Schema.NullOr(Schema.String),
+});
+
 /** An invoice or a credit note as it was issued. Nothing changes it afterwards. */
 export const Document = Schema.Struct({
   kind: Kind,
@@ -100,6 +135,9 @@ export const Document = Schema.Struct({
   seller: Seller,
   buyer: Buyer,
   place: SupplyPlace,
+  registration: Schema.optionalKey(Sale.fields.registration),
+  taxOn: Schema.optionalKey(Sale.fields.taxOn),
+  payment: Schema.optionalKey(Sale.fields.payment),
   reason: Schema.optionalKey(Schema.String),
   /**
    * For a credit note: the invoices that have its lines. For an invoice that takes the place of a wrong

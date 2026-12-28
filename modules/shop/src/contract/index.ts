@@ -1,7 +1,7 @@
 import { partsOfPlace } from "@repo/addresses";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireImage, WireMoney, WireText } from "@repo/definition/schema";
-import { WhyNoTax } from "@repo/invoices/contract";
+import { Named, WhyNoTax } from "@repo/invoices/contract";
 import { call, calls, siteListing, sitePageOf } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -131,6 +131,7 @@ export type Order = typeof Order.Type;
 const { buyer: _, accountId: __, parcels: ___, ...ofOrder } = Order.fields;
 /** An order as its own page shows it, to whoever has the address. */
 const OpenedOrder = Schema.Struct({
+  documents: Schema.Array(Named),
   ...ofOrder,
   /**
    * What matters now, for the heading of the page. `placed`: the buyer pays at the door, and nothing has
