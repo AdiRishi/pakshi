@@ -67,6 +67,7 @@ export const hi = translation<typeof en>()({
   "cart.gone": "{thing} अब उपलब्ध नहीं है।",
   "cart.soldOut": "{thing} आउट ऑफ़ स्टॉक है।",
   "cart.only": { one: "{thing} के सिर्फ़ {count} बचा है।", other: "{thing} के सिर्फ़ {count} बचे हैं।" },
+  "code.ineligible": "यह कोड इस कार्ट पर लागू नहीं होता।",
   "code.unknown": "ऐसा कोई कोड नहीं है।",
   "code.notYet": "यह कोड {day} से चलेगा।",
   "code.over": "यह कोड एक्सपायर हो गया है।",

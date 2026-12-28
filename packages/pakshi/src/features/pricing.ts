@@ -18,6 +18,16 @@ const change = ({ from, to }: { readonly from: Money | null; readonly to: Money 
 export const pricingClient = ({ ask }: Scope) => ({
   /** Use revision zero to add a market. Configure payment collection separately for each currency. */
   saveMarket: (market: Settings<"pricing.save_market">) => ask("pricing.save_market", market),
+  lists: (market: string) => ask("pricing.lists", { market }),
+  /** Set regular or scheduled prices for everyone or an account group. Times are UTC milliseconds, until exclusive. */
+  saveList: ({ prices, ...settings }: Settings<"pricing.save_list">) =>
+    ask("pricing.save_list", {
+      ...settings,
+      prices: prices.map(({ variant, price }) => ({
+        variant,
+        price: wireMoney(price.minorUnits, price.currency),
+      })),
+    }),
   prices: (options: Settings<"pricing.prices">) => ask("pricing.prices", options),
   /** Write the regular prices as a batch. A stale previous price rejects the whole change. */
   setPrices: ({ market, changes }: Settings<"pricing.set_prices">) =>

@@ -12,6 +12,19 @@ export const Market = Schema.Struct({
 });
 export type Market = typeof Market.Type;
 
+const PriceList = Schema.Struct({
+  id: Name,
+  name: Name,
+  market: Name,
+  revision: Market.fields.revision,
+  group: Schema.NullOr(Name),
+  from: Schema.NullOr(Schema.Int),
+  until: Schema.NullOr(Schema.Int),
+  prices: Schema.Array(Schema.Struct({ variant: Name, price: WireMoney })).check(
+    Schema.isMaxLength(1000),
+  ),
+});
+
 const Changed = Schema.Struct({ from: Schema.NullOr(WireMoney), to: Schema.NullOr(WireMoney) });
 export const priceChanges = Schema.Array(
   Schema.Struct({
@@ -37,6 +50,19 @@ export const pricing = contract("pricing", {
       says: "Add a market with revision zero or update its name and destinations at the revision shown.",
       input: Market.fields,
       output: Market,
+      who: editing,
+    }),
+    lists: operation({
+      says: "Read regular and scheduled price lists for this market.",
+      input: { market: Name },
+      output: Schema.Array(PriceList),
+      who: editing,
+      reads: true,
+    }),
+    save_list: operation({
+      says: "Replace a list at its current revision. Only a lower eligible price applies. An empty list ends the offer.",
+      input: PriceList.fields,
+      output: PriceList,
       who: editing,
     }),
     prices: operation({

@@ -134,6 +134,7 @@ export interface Offered {
   readonly tags: readonly string[];
   /** For one, in the smallest unit. */
   readonly price: number;
+  readonly list: string | null;
 }
 
 /**
@@ -176,6 +177,7 @@ export const offeredBy = Effect.fnUntraced(function* (
           sku: variant.sku,
           tags: tagsIn(tags),
           price: now.price,
+          list: now.list,
         };
         return [[variant.id, offered]];
       }),

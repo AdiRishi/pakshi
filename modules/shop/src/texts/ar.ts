@@ -75,6 +75,7 @@ export const ar = translation<typeof en>()({
     many: "بقيت {count} قطعة من {thing} فقط.",
     other: "بقيت {count} قطعة من {thing} فقط.",
   },
+  "code.ineligible": "لا ينطبق هذا الرمز على هذه السلة.",
   "code.unknown": "لا يوجد رمز كهذا.",
   "code.notYet": "يمكنك استخدام هذا الرمز ابتداءً من {day}.",
   "code.over": "انتهت صلاحية هذا الرمز.",

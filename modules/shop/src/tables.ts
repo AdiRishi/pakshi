@@ -32,6 +32,17 @@ export const migrations: Migrations = [
       is_staffs INTEGER NOT NULL,
       PRIMARY KEY (variant, market, currency)) STRICT, WITHOUT ROWID`,
 
+    `CREATE TABLE shop_price_lists (
+      id TEXT PRIMARY KEY, market TEXT NOT NULL, currency TEXT NOT NULL, name TEXT NOT NULL,
+      revision INTEGER NOT NULL CHECK (revision > 0), group_id TEXT, starts INTEGER, ends INTEGER,
+      CHECK (starts IS NULL OR ends IS NULL OR starts < ends)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_lists_market ON shop_price_lists (market, currency)`,
+    `CREATE TABLE shop_list_prices (
+      list_id TEXT NOT NULL REFERENCES shop_price_lists(id),
+      variant TEXT NOT NULL REFERENCES shop_variants(id),
+      price INTEGER NOT NULL CHECK (price >= 0), PRIMARY KEY (list_id, variant)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_lists_variant ON shop_list_prices (variant)`,
+
     `CREATE TABLE shop_import_drafts (
       collection TEXT NOT NULL, entry TEXT NOT NULL, revision TEXT NOT NULL,
       PRIMARY KEY (collection, entry)) STRICT, WITHOUT ROWID`,
@@ -140,6 +151,7 @@ export const migrations: Migrations = [
       kind TEXT NOT NULL, product TEXT, variant TEXT,
       title TEXT NOT NULL, options TEXT NOT NULL,
       sku TEXT, note TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0),
+      list_id TEXT REFERENCES shop_price_lists(id),
       price INTEGER NOT NULL, amount INTEGER NOT NULL, discount INTEGER NOT NULL,
       value INTEGER NOT NULL CHECK (value >= 0), taxes TEXT NOT NULL,
       unbilled_value INTEGER NOT NULL CHECK (unbilled_value >= 0), unbilled_taxes TEXT NOT NULL,

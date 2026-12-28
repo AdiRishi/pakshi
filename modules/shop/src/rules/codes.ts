@@ -20,6 +20,7 @@ type NotNow =
 export type CodeProblem =
   | NotNow
   | { readonly is: "unknown" }
+  | { readonly is: "ineligible" }
   | { readonly is: "too_little"; readonly least: number };
 
 /** Why nobody can use a code now, whatever they buy, or `null` if it works. */

@@ -67,6 +67,7 @@ export const mfe = translation<typeof en>()({
   "cart.gone": "Nou nepli vann {thing}.",
   "cart.soldOut": "{thing} finn fini.",
   "cart.only": { other: "Res zis {count} {thing}." },
+  "code.ineligible": "Sa kod-la pa aplik pou sa panie-la.",
   "code.unknown": "Sa kod-la pa egziste.",
   "code.notYet": "Ou kapav servi sa kod-la apartir {day}.",
   "code.over": "Sa kod-la nepli bon.",

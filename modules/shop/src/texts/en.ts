@@ -65,6 +65,7 @@ export const en = {
   "cart.gone": "{thing} is no longer sold.",
   "cart.soldOut": "{thing} is sold out.",
   "cart.only": { one: "Only one of {thing} is left.", other: "Only {count} of {thing} are left." },
+  "code.ineligible": "This code does not apply to this cart.",
   "code.unknown": "There is no such code.",
   "code.notYet": "You can use this code from {day} on.",
   "code.over": "This code has ended.",

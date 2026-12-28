@@ -1,7 +1,7 @@
 import { wireMoney } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
-import { addProduct, browserOf } from "../buyer.ts";
+import { addCode, addDeliveries, addProduct, browserOf, day } from "../buyer.ts";
 import { openShop, pounds } from "../site.ts";
 
 const euro = (minor: number) => wireMoney(minor, "EUR");
@@ -96,5 +96,46 @@ it("checks the market destination and keeps euro sales out of sterling reports",
     total: euro(2800),
     delivery: euro(500),
     things: [{ total: euro(2300) }],
+  });
+});
+
+it("requires a fresh quote when the weekend ends and keeps the sale price on the earlier order", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 8] } });
+  const variant = jumper.ids["S"] ?? "";
+  const from = shop.now() + 3 * day;
+  const sale = await shop.staff("pricing.save_list", {
+    id: "weekend",
+    market: "default",
+    name: "Weekend",
+    revision: 0,
+    group: null,
+    from,
+    until: from + 2 * day,
+    prices: [{ variant, price: pounds(1500) }],
+  });
+  const buyer = browserOf(shop, "asha");
+  const { visitor } = buyer;
+  expect((await buyer.add(variant)).total).toEqual(pounds(1800));
+  await shop.advance(3 * day);
+  expect(
+    await shop.call("shop.products.get", { by: { id: jumper.id }, language: null }, { visitor }),
+  ).toMatchObject({ variants: [{ price: pounds(1500), was: pounds(1800) }] });
+  await addCode(shop, { code: "WELCOME", takes: { percent: 50 } });
+  expect(await buyer.useCode("WELCOME")).toMatchObject({ total: pounds(1500), discount: null });
+  const order = await buyer.buy({ delivery: "post" });
+  const ben = browserOf(shop, "ben");
+  await ben.add(variant);
+  const url = await ben.checkout();
+  const page = await ben.get(url);
+  await shop.advance(2 * day);
+  expect((await ben.cart()).total).toEqual(pounds(1800));
+  expect((await ben.fill(url, page, { delivery: "post" })).location).toBeNull();
+  await shop.staff("pricing.save_list", { ...sale, prices: [{ variant, price: pounds(1300) }] });
+  await jumper.changePrices({ S: 2200 });
+  expect(await buyer.order(order)).toMatchObject({
+    lines: [{ price: pounds(1500) }],
+    total: pounds(1895),
   });
 });

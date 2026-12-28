@@ -45,7 +45,8 @@ export const quoteFor = Effect.fnUntraced(function* (
   }));
   const tax = yield* taxNow(currency);
   const { ways, ...found } = yield* waysTo(to, { things, worth, currency }, language);
-  const bought = things.map(({ variant, price, quantity, note, comesOn, waiting }, index) => [
+  const bought = things.map(({ variant, price, list, quantity, note, comesOn, waiting }, index) => [
+    list,
     variant,
     note,
     price,

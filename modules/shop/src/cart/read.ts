@@ -81,7 +81,7 @@ export const buyable = ({ lines }: Pick<CartNow, "lines">) =>
 /** The code of a cart, with what is wrong with it for things of this price. */
 export const codeOf = Effect.fnUntraced(function* (
   { code: name, currency, market, order }: Pick<CartNow, "code" | "currency" | "market" | "order">,
-  things: Parameters<typeof priceOfThings>[0],
+  things: ReturnType<typeof buyable>,
 ) {
   if (name === null) return { name, promotionId: null, takes: null, problem: null };
   const { sql } = yield* Database;
@@ -89,7 +89,9 @@ export const codeOf = Effect.fnUntraced(function* (
     sql`code = ${name} AND market = ${market.id} AND currency = ${currency}`,
     order,
   );
-  const problem = problemOf(code, priceOfThings(things), yield* Clock.currentTimeMillis);
+  const problem =
+    problemOf(code, priceOfThings(things), yield* Clock.currentTimeMillis) ??
+    (things.some((item) => item.list !== null) ? { is: "ineligible" as const } : null);
   const promotionId = !problem && code ? code.id : null;
   return { name, promotionId, takes: problem ? null : (code?.takes ?? null), problem };
 });
