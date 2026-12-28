@@ -22,6 +22,12 @@ export const advanceSales = Effect.gen(function* () {
   const { sql } = yield* Database;
   return sql`(SELECT coalesce(sum(e.units), 0) FROM shop_expected e WHERE ${yield* forSale})`;
 });
+/** What staff offer before it arrives, also while a late delivery pauses the orders for it. */
+export const plannedSales = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  return sql`(SELECT coalesce(sum(e.units), 0) FROM shop_expected e
+    WHERE e.item = i.id AND e.received IS NULL AND e.sells = 1)`;
+});
 export const itemSupply = Effect.gen(function* () {
   const { sql } = yield* Database;
   return sql`(i.stock + ${yield* advanceSales})`;

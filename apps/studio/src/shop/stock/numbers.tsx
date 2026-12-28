@@ -2,6 +2,7 @@ import { Mark, useFormat } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
 import type { Item, Level } from "./items.ts";
+import { missingOf, stateOf } from "./state.ts";
 import { words } from "./words.ts";
 
 /** What an item has altogether, or on one shelf. */
@@ -53,11 +54,21 @@ export function Available({ isCounted, available, held }: Numbers) {
 export function ItemMark({ item }: { item: Item }) {
   const text = useWords(words);
   const { number } = useFormat();
-  const { free, held, isCounted, isLow, variants } = item;
-  if (free === null) return null;
-  if (!isCounted) return <Mark tone="waiting">{text.neverCounted}</Mark>;
-  if (free < 0) return <Mark tone="bad">{text.short(number(-free))}</Mark>;
-  if (!variants.some(({ isOnSale }) => isOnSale)) return <Mark>{text.offSale}</Mark>;
-  if (free - held <= 0) return <Mark tone="bad">{held > 0 ? text.allHeld : text.soldOut}</Mark>;
-  return isLow ? <Mark tone="waiting">{text.low}</Mark> : null;
+  const state = stateOf(item);
+  if (state === null) return null;
+  return (
+    <Mark tone={tones[state]}>
+      {state === "short" ? text.short(number(missingOf(item))) : text.marks[state]}
+    </Mark>
+  );
 }
+
+const tones = {
+  uncounted: "waiting",
+  short: "bad",
+  offSale: "neutral",
+  soldOut: "bad",
+  allHeld: "bad",
+  advance: "neutral",
+  low: "waiting",
+} as const;

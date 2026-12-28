@@ -61,6 +61,10 @@ const Item = Schema.Struct({
   free: Units,
   held: Schema.Int,
   promised: Schema.Int,
+  /** How many incoming pieces buyers can order now. Zero while an overdue delivery pauses this. */
+  advance: Schema.Int,
+  /** The same without the pause, so the pieces that orders can wait for. */
+  sells: Schema.Int,
   variants: Schema.Array(
     Schema.Struct({
       variant: Schema.String,
@@ -227,7 +231,7 @@ export const stock = contract("stock", {
       output: Item,
     }),
     items: operation({
-      says: "The stock items with their pieces at every location. `all` leaves out items that nobody sells or keeps. `uncounted` have no count, and `out` were counted and have no free pieces left. `expected` are on their way. With a location, `uncounted` are those without a count there, and the other lists have what is or arrives there. The search finds words of a name, a SKU or a barcode, also of the variants that use an item.",
+      says: "The stock items with their pieces at every location. `all` leaves out items that nobody sells or keeps. `uncounted` have no count, and `out` were counted and have nothing left to order, on a shelf or before it arrives. `expected` are on their way. With a location, `uncounted` are those without a count there, and the other lists have what is or arrives there. The search finds words of a name, a SKU or a barcode, also of the variants that use an item.",
       input: {
         ...listing,
         show: Schema.Literals(["all", "low", "out", "uncounted", "expected"]),

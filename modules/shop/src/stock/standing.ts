@@ -7,7 +7,7 @@ import { OptionsText } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
 import type { Standing } from "../contract/stock.ts";
 import { heldByOthers } from "../orders/held.ts";
-import { advanceSales } from "./free.ts";
+import { advanceSales, plannedSales } from "./free.ts";
 
 /* What there is of a variant: free ones, and those that are promised to orders and still here. */
 
@@ -82,7 +82,7 @@ export const findStanding = Effect.fnUntraced(function* (where: Statement<object
     c.item,c.units,i.stock AS free,i.promised,${yield* advanceSales} AS advance,
     ${yield* heldByOthers("stock", "i.id", null)} AS held,
     (SELECT coalesce(sum(e.units),0) FROM shop_expected e WHERE e.item=i.id AND e.received IS NULL) AS incoming,
-    (SELECT coalesce(sum(e.units),0) FROM shop_expected e WHERE e.item=i.id AND e.received IS NULL AND e.sells=1) AS sells
+    ${yield* plannedSales} AS sells
     FROM shop_variants v JOIN shop_components c ON c.variant=v.id JOIN shop_inventory i ON i.id=c.item WHERE ${where}`);
   return [...Map.groupBy(rows, (row) => row.variant).values()].map(totals);
 });

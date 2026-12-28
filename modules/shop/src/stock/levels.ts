@@ -11,6 +11,7 @@ import { heldByOthers } from "../orders/held.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alreadyApplied } from "./actions.ts";
 import { moveStock } from "./change.ts";
+import { advanceSales, plannedSales } from "./free.ts";
 import { locationById } from "./locations.ts";
 import { presentStanding, standingOf } from "./standing.ts";
 
@@ -38,6 +39,8 @@ const readItems = rowsOf(
     counted: Schema.BooleanFromBit,
     held: Schema.Int,
     promised: Schema.Int,
+    advance: Schema.Int,
+    sells: Schema.Int,
     usual: Schema.Int,
   }),
 );
@@ -103,6 +106,7 @@ const readStock = Effect.fnUntraced(function* (ids: readonly string[]) {
   const { sql } = yield* Database;
   const records = yield* readItems(sql`SELECT i.id,i.name,i.stock AS free,i.counted,
     ${yield* heldByOthers("stock", "i.id", null)} AS held,i.promised,
+    ${yield* advanceSales} AS advance,${yield* plannedSales} AS sells,
     (SELECT low_at FROM shop_stock_settings) AS usual
     FROM shop_inventory i WHERE ${isOneOf(sql, "i.id", ids)}`);
   const shelves = yield* readLevels(sql`SELECT i.id AS item,l.id AS location,

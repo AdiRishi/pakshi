@@ -347,9 +347,9 @@ function SoldAs({ item, sold }: { item: Item; sold: readonly Stock[] }) {
                 text.uses(unitsOf(one.variant)),
                 one.components.length > 1 && text.kitOf(one.components.length),
                 !one.isOnSale
-                  ? text.offSale
+                  ? text.marks.offSale
                   : !one.isCounted
-                    ? text.neverCounted
+                    ? text.marks.uncounted
                     : one.sellable !== null && text.canSell(number(one.sellable)),
               ]
                 .filter(Boolean)

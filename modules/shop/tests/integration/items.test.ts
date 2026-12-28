@@ -1,6 +1,6 @@
 import { assert, expect, it } from "vitest";
 
-import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
+import { addDeliveries, addProduct, browserOf, day } from "../buyer.ts";
 import { openShop, pounds, type Shop } from "../site.ts";
 
 type Show = "all" | "low" | "out" | "uncounted" | "expected";
@@ -48,6 +48,44 @@ it("tells an item that nobody counted from an empty shelf and from one held for 
     { isCounted: true, free: 0, held: 0, levels: [{ onShelf: 0, available: 0 }, {}] },
     { isCounted: false, levels: [{ isCounted: false }, { isCounted: false }] },
   ]);
+});
+
+it("keeps an item off the sold out list while buyers can order it before it arrives", async () => {
+  const shop = await openShop();
+  const { id, ids } = await addProduct(shop, { sizes: { S: [1800, 0] } });
+  const item = ids["S"];
+  assert(item !== undefined);
+  await addDeliveries(shop);
+  expect(await listed(shop, "out")).toEqual(["Moor jumper, S"]);
+  const delivery = { id: "supplier", item, day: "2027-03-11", units: 4, sells: true };
+  await shop.staff("stock.expect", delivery);
+  expect(await listed(shop, "out")).toEqual([]);
+
+  const asha = browserOf(shop, "asha");
+  await asha.add(item, 2);
+  await asha.buy({ delivery: "post" });
+  const read = () => shop.staff("stock.item", { item });
+  expect(await read()).toMatchObject({ free: -2, held: 0, advance: 4, sells: 4 });
+  expect(await listed(shop, "out")).toEqual([]);
+  const ben = browserOf(shop, "ben");
+  await ben.add(item, 2);
+  await ben.checkout();
+  expect(await read()).toMatchObject({ free: -2, held: 2, advance: 4 });
+  expect(await listed(shop, "out")).toEqual(["Moor jumper, S"]);
+  const [sold] = await shop.staff("stock.of", { products: [id] });
+  expect(sold?.sellable).toBe(0);
+});
+
+it("lists an item as sold out once a late delivery pauses its advance orders", async () => {
+  const shop = await openShop();
+  const { ids } = await addProduct(shop, { sizes: { S: [1800, 0] } });
+  const item = ids["S"];
+  assert(item !== undefined);
+  const later = new Date(shop.now() + day).toISOString().slice(0, 10);
+  await shop.staff("stock.expect", { id: "supplier", item, day: later, units: 4, sells: true });
+  await shop.advance(3 * day);
+  expect(await listed(shop, "out")).toEqual(["Moor jumper, S"]);
+  expect(await shop.staff("stock.item", { item })).toMatchObject({ advance: 0, sells: 4 });
 });
 
 it("narrows the items to one warehouse and lists what still has no count there", async () => {
