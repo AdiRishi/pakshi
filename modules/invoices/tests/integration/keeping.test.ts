@@ -1,4 +1,7 @@
 import type { InputOf } from "@repo/module/contract";
+import * as Effect from "effect/Effect";
+import * as Zip from "effect/encoding/Zip";
+import * as Stream from "effect/Stream";
 import { assert, expect, it } from "vitest";
 
 import type { invoices } from "../../src/contract/index.ts";
@@ -14,7 +17,6 @@ it("shows a document to whoever has its address, also while nobody can make a PD
   site.browser.isDown = true;
   const invoice = await site.issue(orderOf("one"));
   await site.settle();
-  expect(site.problems).toEqual(["invoices.keep"]);
   expect(await site.attach("one")).toMatchObject({ number: "RJ/26-27/I00001", file: null });
 
   const url = invoice?.url ?? "";
@@ -34,7 +36,8 @@ it("shows a document to whoever has its address, also while nobody can make a PD
   const pdf = await site.open(`${url}/pdf`);
   expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
   expect(await site.attach("one")).toMatchObject({ file: { name: "RJ-26-27-I00001.pdf" } });
-  expect(site.browser.printed).toBe(1);
+  site.browser.isDown = true;
+  expect(await (await site.open(`${url}/pdf`)).bytes()).toEqual(await pdf.bytes());
 });
 
 it("packs what somebody chose into one file, for an hour", async () => {
@@ -56,17 +59,25 @@ it("packs what somebody chose into one file, for an hour", async () => {
   const { cursor: _, ...everything } = all;
   const namesIn = async (chosen: Question["chosen"]) => {
     const { url } = await site.ask("invoices.download", { chosen }, site.asStaff);
-    const zip = await (await site.open(url)).text();
-    return { url, names: [...new Set(zip.match(/RJ-26-27-I\d+\.pdf/gu))] };
+    const names = await Stream.succeed(await (await site.open(url)).bytes()).pipe(
+      Stream.pipeThroughChannel(Zip.decode()),
+      Stream.map(({ header }) => header.path),
+      Stream.runCollect,
+      Effect.runPromise,
+    );
+    return { url, names };
   };
   const { url, names } = await namesIn({ ...everything, except: [] });
-  expect(names).toEqual(["RJ-26-27-I00001.pdf", "RJ-26-27-I00002.pdf"]);
-  expect(await (await site.open(url)).text()).toContain("invoices.csv");
+  expect(names).toEqual(["RJ-26-27-I00001.pdf", "RJ-26-27-I00002.pdf", "invoices.csv"]);
   const [two] = items;
   expect((await namesIn({ ...everything, except: [two?.id ?? ""] })).names).toEqual([
     "RJ-26-27-I00001.pdf",
+    "invoices.csv",
   ]);
-  expect((await namesIn({ ids: [two?.id ?? ""] })).names).toEqual(["RJ-26-27-I00002.pdf"]);
+  expect((await namesIn({ ids: [two?.id ?? ""] })).names).toEqual([
+    "RJ-26-27-I00002.pdf",
+    "invoices.csv",
+  ]);
   site.clock.now += 3_600_000;
   expect((await site.open(url)).status).toBe(404);
 });
@@ -234,7 +245,7 @@ it("waits for a tax office before the buyer has the document", async () => {
   const url = invoice?.url ?? "";
   expect(await (await site.open(url)).text()).toContain("The tax office is registering it.");
   expect(await site.attach("one")).toBeNull();
-  expect(site.browser.printed).toBe(0);
+  expect((await site.open(`${url}/pdf`)).headers.get("Content-Type")).not.toBe("application/pdf");
 
   assert.isNotNull(invoice);
   await expect(

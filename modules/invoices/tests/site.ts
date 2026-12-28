@@ -153,16 +153,14 @@ interface Options {
 /** Starts the module with a real database and bucket, a clock, and a browser that can be down. */
 export async function openSite({ registers = false, definition: site = definition }: Options = {}) {
   const clock = { now: Date.parse("2026-12-26T09:00:00Z") };
-  const browser = { isDown: false, printed: 0 };
+  const browser = { isDown: false };
   const bucket = { isDown: false, stopCopy: false };
-  const problems: string[] = [];
   const all = [invoicesModule, ...(registers ? [taxOffice] : [])];
   const printer = Layer.succeed(Printer, {
     print: () =>
       Effect.suspend(() => {
         if (browser.isDown)
           return Effect.fail(new PrintFailed({ message: "The browser is down." }));
-        browser.printed += 1;
         return Effect.succeed(new TextEncoder().encode("%PDF"));
       }),
   });
@@ -172,7 +170,10 @@ export async function openSite({ registers = false, definition: site = definitio
     clock,
     modules: [...all, attentionModule(all)],
     layer: Layer.mergeAll(printer, Layer.succeed(Bucket, breakable(env.FILES, bucket))),
-    onFailedJob: ({ name }) => problems.push(name),
+    onFailedJob: ({ name }) => {
+      if (!browser.isDown && !bucket.isDown && !bucket.stopCopy)
+        throw new Error(`The job ${name} failed.`);
+    },
   });
   const { asking, context, during, inObject, rows, serve, settle } = opened;
   const web = HttpRouter.toWebHandler(
@@ -188,8 +189,6 @@ export async function openSite({ registers = false, definition: site = definitio
     clock,
     browser,
     bucket,
-    /** The names of the jobs that would be tried again. */
-    problems,
     settle,
     advanceTo: opened.advanceTo,
     tick: opened.tick,
