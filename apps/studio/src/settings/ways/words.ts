@@ -20,7 +20,7 @@ export const words = inLanguages({
     anyAmount: "Any",
     byBuyer: "The buyer pays each one through a link that Pakshi emails.",
     byProvider: (provider: string) =>
-      `${provider} takes each one. Pakshi does it for plans with a fixed number of payments.`,
+      `${provider} takes each one of a new plan that has no fixed end. Pakshi takes them if the number of payments is fixed, or if the plan starts after another one. Each subscription says who acts next.`,
     byPakshi: "Pakshi takes each one.",
     byPakshiWith: (methods: string) => `Pakshi takes each one from the buyer's ${methods}.`,
     allowedWith: { card: "card", upi: "UPI account" },
@@ -100,7 +100,7 @@ export const words = inLanguages({
     anyAmount: "Tous",
     byBuyer: "L'acheteur paie chacun par un lien que Pakshi envoie par e-mail.",
     byProvider: (provider) =>
-      `${provider} prélève chacun. Pakshi le fait pour les formules à nombre fixe de paiements.`,
+      `${provider} prélève chacun pour une nouvelle formule sans fin prévue. Pakshi les prélève si le nombre de paiements est fixe, ou si la formule en suit une autre. Chaque abonnement dit qui agit ensuite.`,
     byPakshi: "Pakshi prélève chacun.",
     byPakshiWith: (methods) => `Pakshi prélève chacun sur ${methods} de l'acheteur.`,
     allowedWith: { card: "la carte", upi: "le compte UPI" },
