@@ -156,14 +156,14 @@ const tokenRequest = Schema.Struct({
   policies: Schema.Array(Schema.JsonObject),
 });
 
-function rotation(sitesDomain = "club.example") {
+function rotation(sitesDomain = "club.example", domainsZone: string | null = zone) {
   const { engine } = hostedWorkers(
     {
       account,
       sitesDomain,
       directory: "directory",
       prefix: "club",
-      domainsZone: sitesDomain === "club.example" ? zone : null,
+      domainsZone,
     },
     organization,
   );
@@ -287,13 +287,16 @@ it("replaces the engine secret with a separate account token restricted to proje
   expect(cloud.secret()).toEqual({ name: "TOKEN", type: "secret_text", text: "cfat_replacement" });
 });
 
-it("does not grant the engine access to the parent zone of a subdomain", async () => {
-  const cloud = rotation("sites.club.example");
-  await cloud.run("club");
-  expect(cloud.issued[0]?.policies.map((policy) => policy.resources)).toEqual([
-    { [`com.cloudflare.api.account.${account}`]: "*" },
-  ]);
-});
+it.each(["sites.club.example", "club.example"])(
+  "keeps the Engine token account-only when %s has no customer domains",
+  async (sitesDomain) => {
+    const cloud = rotation(sitesDomain, null);
+    await cloud.run("club");
+    expect(cloud.issued[0]?.policies.map((policy) => policy.resources)).toEqual([
+      { [`com.cloudflare.api.account.${account}`]: "*" },
+    ]);
+  },
+);
 
 it("leaves the account alone when the installation name isn't confirmed", async () => {
   const cloud = rotation();

@@ -127,7 +127,7 @@ const giveLink = Effect.fnUntraced(function* (website: string, address: string, 
 });
 
 type Action =
-  | { kind: "host"; approvals: readonly string[] | null }
+  | { kind: "host"; approvals: readonly string[] | null; withoutCustomerDomains: boolean }
   | { kind: "admin"; email: string }
   | { kind: "token" };
 
@@ -148,7 +148,13 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
       yield* Console.error("The saved sign-in domains include an invalid email domain.");
       values = { ...values, domains: yield* askDomains(ask) };
     }
-    const domain = yield* hostingDomain(zones, sitesDomain);
+    const optOut = action.kind === "host" && action.withoutCustomerDomains;
+    if (saved?.domainsZone && optOut)
+      return yield* new HostError({
+        message: "This installation already supports customer domains.",
+        advice: "Omit --without-customer-domains to keep them enabled.",
+      });
+    const domain = yield* hostingDomain(zones, sitesDomain, optOut || saved?.domainsZone === null);
     if (saved && saved.domainsZone !== domain.domainsZone)
       return yield* new HostError({
         message:
@@ -239,7 +245,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
           `Cloudflare will host the sites, Studio, storage and email under ${sitesDomain}. Charges can apply.`,
           domain.domainsZone
             ? "Use this zone only for Pakshi. All customer domains will go to the edge."
-            : "This is a subdomain. You need a wildcard certificate for it. Customer domains are unavailable.",
+            : "You need a wildcard certificate for this domain. Customer domains are unavailable.",
           "Sites share a domain. Use __Host- cookies in your own code to keep them separate.",
         ].join("\n"),
       );
@@ -361,18 +367,19 @@ const command = Effect.fnUntraced(function* (name: string, action: Action) {
 export const host = Effect.fnUntraced(function* ({
   name,
   approvedRuntimeAdditions: list = null,
+  withoutCustomerDomains = false,
 }: {
   name: string;
   approvedRuntimeAdditions?: string | null;
+  withoutCustomerDomains?: boolean;
 }) {
-  if (list === null) return yield* command(name, { kind: "host", approvals: null });
-  const approvals = list === "none" ? [] : list.toLowerCase().split(/\s*,\s*/u);
-  if (!Schema.is(Schema.Array(FileHash))(approvals))
+  const approvals = list === "none" ? [] : (list?.toLowerCase().split(/\s*,\s*/u) ?? null);
+  if (approvals !== null && !Schema.is(Schema.Array(FileHash))(approvals))
     return yield* new HostError({
       message:
         "Give --approved-runtime-additions the full SHA-256 hashes of reviewed added-modules.js files, separated by commas, or none to clear approvals.",
     });
-  return yield* command(name, { kind: "host", approvals });
+  return yield* command(name, { kind: "host", approvals, withoutCustomerDomains });
 });
 export const recover = ({ name, email }: { name: string; email: string }) =>
   command(name, { kind: "admin", email });

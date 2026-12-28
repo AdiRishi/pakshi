@@ -19,10 +19,7 @@ export const Installation = Schema.Struct({
   /** The bucket with the builds of all projects. */
   builds: Schema.String,
   sitesDomain: Hostname,
-  /**
-   * The ID of the zone that takes the domains of customers. `null` without a zone of its own for
-   * `sitesDomain`, because the edge then can't answer for every hostname that leads there.
-   */
+  /** The zone ID for customer domains, or `null` when the installation only serves project addresses. */
   domainsZone: Schema.NullOr(Schema.String),
 });
 export type Installation = typeof Installation.Type;

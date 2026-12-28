@@ -12,9 +12,13 @@ Use Node 26 and an empty folder. Until release, use a registry with the Pakshi p
 
 ## Prepare the account
 
-Choose a dedicated active zone in one account, such as `acme-sites.com`. Pakshi routes customer domains through its edge Worker and sets a wildcard for sites. Keep other services off this zone. Have a workers.dev subdomain and enable Workers Paid, Workers for Platforms, R2, Email Service and Cloudflare for SaaS. Check charges with the account owner.
+Choose a dedicated active zone in one account, such as `acme-sites.com`. Pakshi sets a wildcard for sites. Keep other services off this zone. Have a workers.dev subdomain and enable Workers Paid, Workers for Platforms, R2 and Email Service. Check charges with the account owner.
 
-If you use a subdomain of another zone, arrange wildcard certificate coverage below it. That setup can't connect customer domains.
+By default, Pakshi also routes customer domains through its edge Worker. Enable Cloudflare for SaaS on the zone for this setup.
+
+If teams only need preview and production addresses under `acme-sites.com`, install with `npx @pakshi/cli host --without-customer-domains`. This skips Cloudflare for SaaS. The console stays at `pakshi.acme-sites.com`.
+
+If you use a subdomain of another zone, arrange wildcard certificate coverage below it. Subdomain installations always exclude customer domains.
 
 Choose an installation name. The default is `pakshi`. For another name, append `--name acme` to every hosting command. Use 1 to 17 lowercase letters or digits. Keep the name and the account ID for upgrades.
 
@@ -32,7 +36,7 @@ npx @pakshi/cli host
 
 Pakshi uses a temporary Cloudflare profile and leaves your usual login alone. The installer sets up storage, dispatch namespaces, Workers, DNS, routes, and email. Only the Engine receives the new token as a Worker secret. Keep the token name printed by the command for recovery.
 
-The Engine can edit Workers Scripts, Workers R2 Storage, Vectorize, and Artifacts in that account. It can read Workers Observability. For a dedicated zone, it can also edit SSL and Certificates on that zone to connect customer domains. A subdomain installation grants the Engine no zone access.
+The Engine can edit Workers Scripts, Workers R2 Storage, Vectorize, and Artifacts in that account. It can read Workers Observability. Only installations that support customer domains grant this token access to the zone to edit SSL and Certificates.
 
 ## Install without a browser
 
@@ -54,7 +58,7 @@ If Pakshi refuses a preview because a module lacks preview support, update the m
 npx @pakshi/cli@latest host
 ```
 
-Use the same account and installation name. Confirm the target in the terminal. With `CLOUDFLARE_API_TOKEN`, a completed installation can update without another prompt. An upgrade keeps the current Engine secret and updates the Engine, edge, and management website. Existing sites keep their Runtime until you roll out a version.
+Use the same account and installation name. Pakshi remembers whether you enabled customer domains. You can omit `--without-customer-domains` on upgrades. The flag cannot disable customer domains on an existing installation. Confirm the target in the terminal. With `CLOUDFLARE_API_TOKEN`, a completed installation can update without another prompt. An upgrade keeps the current Engine secret and updates the Engine, edge, and management website. Existing sites keep their Runtime until you roll out a version.
 
 Omit `--approved-runtime-additions` to keep the installation's current approvals. Pakshi refuses an upgrade if a replacement list omits an `added-modules.js` hash needed for the current release, the new release or recovery.
 
