@@ -207,3 +207,26 @@ it("gives everybody the same Runtime after a rewind", async (context) => {
   await switchTo("third");
   expect(await ask(release)).toBe("third");
 });
+
+it("reports a late delivery after rollback when the next release still lacks its module", async (context) => {
+  const { activate, ask, settle, works, prepare, staff, before, added } = await addModule(context, {
+    manualJobs: true,
+  });
+  await activate(added);
+  await activate(before);
+  expect(await ask(added, "queue")).toBe("second");
+  await settle();
+
+  const next = await prepare("first", false);
+  expect(await works(next)).toBe(true);
+  await activate(next);
+  await settle();
+  const problem = (await staff.call("attention.list", {})).find((item) => item.failedJobs);
+  assert.isDefined(problem?.failedJobs);
+  expect(problem.detail).toContain("acme-follow.tell");
+  const repaired = await prepare("second", true);
+  await activate(repaired);
+  await staff.call("jobs.run_again", { ids: problem.failedJobs.ids });
+  await settle();
+  expect(await ask(repaired, "deliveries")).toEqual([{ runtime: "second", release: repaired }]);
+});

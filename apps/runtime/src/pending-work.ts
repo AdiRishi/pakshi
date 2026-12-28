@@ -26,14 +26,15 @@ export const checkPendingWork = Effect.gen(function* () {
     ...(handlers.webhooks ?? []).map((name) => handlerName("webhook", name)),
     ...Object.keys(webhooks ?? {}).map((name) => handlerName("provider", `webhooks.${name}`)),
   ]);
+  // Only activation can wake a blocked job for delivery or staff recovery.
   const work = yield* readWork(sql`SELECT DISTINCT name, payload_version,
     CASE name
       WHEN ${runHandler._tag} THEN payload ->> 'handler'
       WHEN ${sendJob._tag} THEN ${handlerName("provider", "webhooks.")} || (payload ->> 'webhook')
     END AS handler FROM pakshi_jobs
-    WHERE name <> ${sendJob._tag} OR EXISTS (
+    WHERE state <> 'blocked_release' AND (name <> ${sendJob._tag} OR EXISTS (
       SELECT 1 FROM pakshi_outgoing WHERE id = (payload ->> 'id') AND state = 'waiting'
-    )`);
+    ))`);
   for (const { name, payload_version, handler } of work) {
     if (canRun(name, payload_version) && (handler === null || available.has(handler))) continue;
     return yield* new Refusal({
