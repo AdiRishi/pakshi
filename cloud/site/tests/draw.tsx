@@ -15,5 +15,7 @@ export async function draw(visitor: TestVisitor, address: string) {
     return renderToStaticMarkup(<RouterProvider router={router} />);
   });
   const html = /<main[\s\S]*<\/main>/u.exec(page)?.[0] ?? "";
-  return { html, text: html.replaceAll(/<[^>]+>/gu, " ").replaceAll(/\s+/gu, " ") };
+  const menu = /<nav aria-label="Menu"[\s\S]*?<\/nav>/u.exec(page)?.[0] ?? "";
+  const textIn = (part: string) => part.replaceAll(/<[^>]+>/gu, " ").replaceAll(/\s+/gu, " ");
+  return { html, text: textIn(html), menu: textIn(menu) };
 }

@@ -129,7 +129,8 @@ function useSitePlaces(): readonly MenuPart[] | null {
   const text = useWords(words);
   const match = useMatch({ from: "/_app/sites/$name", shouldThrow: false });
   const pages = useSitePages(match?.params.name ?? "");
-  if (!match) return null;
+  // Somebody can type the name of a site that isn't theirs.
+  if (!match?.loaderData) return null;
   return [
     {
       places: [

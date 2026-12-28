@@ -1,17 +1,19 @@
 import {
   type Action,
+  ActionMenu,
   CopyText,
   Dialog,
   FormDialog,
+  Notice,
   PageTabs,
   TextField,
   TextLink,
   useForm,
 } from "@repo/ui";
-import { getRouteApi, Link, Outlet, useLocation } from "@tanstack/react-router";
-import { ExternalLink, KeyRound } from "lucide-react";
+import { getRouteApi, Link, Outlet } from "@tanstack/react-router";
+import { ChevronDown, ExternalLink, KeyRound } from "lucide-react";
 import { useAction, useFreshPage } from "pakshi/react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import { openOwnerLink } from "../../pages/site";
 import { useWords } from "../../words";
@@ -19,6 +21,7 @@ import { Outside } from "../anchor";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
 import { useSitePages } from "../frame/site-pages";
+import { words as frameWords } from "../frame/words";
 import { State } from "../sites/state";
 import { words as listWords } from "../sites/words";
 import { orSay } from "../use-do";
@@ -30,7 +33,7 @@ export const useSite = () => route.useLoaderData();
 /** What stands above every page of a site: what visitors get, whatever was tried last. */
 export function SiteFrame() {
   const site = useSite();
-  const { name, state, live, address, studio, isLead, canChange, working, team } = site;
+  const { name, state, live, address, studio, isLead, canChange, working, restoring, team } = site;
   const { hasTeams } = useMe();
   const text = useWords(words);
   const { title: allSites } = useWords(listWords);
@@ -97,6 +100,17 @@ export function SiteFrame() {
       more={[owner]}
       tabs={<PhoneTabs name={name} />}
     >
+      {/* On every page, and nowhere a second time. A refusal takes its place as soon as it is known. */}
+      <div aria-live="polite" className="empty:absolute">
+        {working !== null && (
+          <Notice
+            tone="waiting"
+            title={live ? text.working : restoring ? text.gettingReady : text.goingOnline}
+          >
+            {working}
+          </Notice>
+        )}
+      </div>
       <Outlet />
       <FormDialog
         form={form}
@@ -120,18 +134,36 @@ export function SiteFrame() {
   );
 }
 
+/** So many pages of a site fit beside each other on a phone. The others are in a menu. */
+const mostTabs = 3;
+
 /** The menu of a phone is behind a button, so the pages of the site also stand here. */
 function PhoneTabs({ name }: { readonly name: string }) {
-  const { pathname } = useLocation();
-  const tabs = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    tabs.current
-      ?.querySelector("[aria-current=page]")
-      ?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [pathname]);
+  const text = useWords(frameWords);
+  const pages = useSitePages(name);
+  const others = pages.slice(mostTabs);
+  const here = others.find(({ isHere }) => isHere);
   return (
-    <div ref={tabs} className="md:hidden">
-      <PageTabs label={name} links={useSitePages(name)} />
+    <div className="flex md:hidden">
+      <div className="min-w-0 flex-1">
+        <PageTabs label={name} links={pages.slice(0, mostTabs)} />
+      </div>
+      <div
+        className={`mb-4 shrink-0 ${
+          here
+            ? "text-foreground shadow-[inset_0_-2px_var(--ui-primary)]"
+            : "text-muted-foreground shadow-[inset_0_-1px_var(--ui-border)]"
+        }`}
+      >
+        <ActionMenu
+          variant="quiet"
+          label={here ? `${here.label}, ${text.morePages}` : text.morePages}
+          groups={[others.map(({ label, icon, link }) => ({ label, icon, link }))]}
+        >
+          <span>{here?.label ?? text.morePages}</span>
+          <ChevronDown aria-hidden />
+        </ActionMenu>
+      </div>
     </div>
   );
 }

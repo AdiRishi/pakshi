@@ -267,7 +267,13 @@ export function RefusedRow() {
   return (
     <Row
       icon={<Boxes />}
-      title={isWaiting ? text.waitsFor(what, missing.join(", ")) : text.notPublished(what)}
+      title={
+        isWaiting
+          ? text.waitsFor(what, missing.join(", "))
+          : release === null
+            ? text.notPublished(what)
+            : text.notRolledBack(release)
+      }
       detail={isWaiting ? `${still} ${text.goesOnItself}` : still}
       state={
         isWaiting ? { tone: "waiting", label: text.waits } : { tone: "bad", label: text.refused }
@@ -292,7 +298,7 @@ export function RefusedRow() {
                     kind: "publish" as const,
                     question: text.backAsk(release),
                     consequence: text.backWhy,
-                    confirm: text.back,
+                    confirm: text.backTo(release),
                   },
                 },
               ]

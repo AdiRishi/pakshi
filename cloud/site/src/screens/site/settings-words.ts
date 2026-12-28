@@ -7,6 +7,7 @@ export const words = inLanguages({
       "Visitors reach the site at each of these. Emails and payments lead to the main one.",
     ownAddress: "Always leads here",
     alsoLeads: "Also leads here",
+    notYetLeads: "Doesn't lead here yet",
     noDomainYet: "A domain comes after the first release",
     noDomainYetWhy: (host: string) =>
       `Before that, it would lead to nothing. The first release goes online at ${host}, and then you can add your own domain here.`,
@@ -65,7 +66,7 @@ export const words = inLanguages({
 
     keys: "Deploy keys",
     keysWhy:
-      "For a service that deploys this site without a person, such as GitHub Actions. A key can deploy, make a preview, go back and read the state, and nothing else.",
+      "For a service that deploys this site without a person, such as GitHub Actions. A key can deploy, make a preview, roll back and read the state, and nothing else.",
     noKeys: "No deploy key yet.",
     newKey: "Make a key",
     keyFor: "What it is for",
@@ -103,7 +104,6 @@ export const words = inLanguages({
     rewindWhy:
       "Everything that was saved since then goes away: orders, messages, and changes in Studio. You can undo it for 30 days.",
     rewindYes: "Take them back",
-    rewindStarted: "The records go back now",
     backup: "A copy on your computer",
     backupWhy:
       "It has all records and files, and a site in another account can start from it. This command makes it:",
@@ -165,6 +165,7 @@ export const words = inLanguages({
       "Les visiteurs trouvent le site à chacune de ces adresses. Les e-mails et les paiements mènent à la principale.",
     ownAddress: "Mène toujours ici",
     alsoLeads: "Mène aussi ici",
+    notYetLeads: "Ne mène pas encore ici",
     noDomainYet: "Un domaine vient après la première version",
     noDomainYetWhy: (host) =>
       `Avant cela, il ne mènerait à rien. La première version est mise en ligne à ${host}, et vous pouvez alors ajouter votre domaine ici.`,
@@ -262,7 +263,6 @@ export const words = inLanguages({
     rewindWhy:
       "Tout ce qui a été enregistré depuis disparaît : commandes, messages et changements dans Studio. Vous pouvez l'annuler pendant 30 jours.",
     rewindYes: "Les ramener",
-    rewindStarted: "Les données reviennent en arrière",
     backup: "Une copie sur votre ordinateur",
     backupWhy:
       "Elle contient toutes les données et tous les fichiers, et un site dans un autre compte peut en partir. Cette commande la crée :",

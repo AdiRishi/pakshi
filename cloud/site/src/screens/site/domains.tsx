@@ -120,7 +120,7 @@ function DomainRow({ domain }: { readonly domain: Domain }) {
       {...(isReady && { link: <Outside href={`https://${hostname}`} /> })}
       detail={
         <>
-          {main ? text.main : text.alsoLeads}
+          {main ? text.main : isReady ? text.alsoLeads : text.notYetLeads}
           {problem !== null && <p className="text-foreground">{problem}</p>}
         </>
       }

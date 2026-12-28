@@ -104,3 +104,13 @@ it("finds the sites of somebody's own teams, and people only for an administrato
     people: [{ email: "yew@example.com" }],
   });
 });
+
+it("gives a site its own menu, and somebody without that site only the menu of everything", async () => {
+  const [bay, rue] = [await invite("bay"), await invite("rue")];
+  const own = await draw(bay.visitor, "/sites/bay-site/domains");
+  expect(own.menu).toMatch(/All sites .*Overview .*Releases .*Domains .*Secrets/u);
+  const other = await draw(rue.visitor, "/sites/bay-site/domains");
+  expect(other.text).toContain("This page isn&#x27;t here");
+  expect(other.menu).toContain("Sites");
+  expect(other.menu).not.toContain("Domains");
+});

@@ -4,7 +4,6 @@ import {
   Facts,
   Loading,
   NextStep,
-  Notice,
   Section,
   TextLink,
   useFormat,
@@ -17,7 +16,6 @@ import { useState } from "react";
 import { putSiteOnline, readSiteDeeds, undoDeletion } from "../../pages/site";
 import { useWords } from "../../words";
 import { Outside } from "../anchor";
-import { useMe } from "../frame/frame";
 import { places } from "../sites/words";
 import { orSay } from "../use-do";
 import { Attention } from "./attention";
@@ -32,14 +30,13 @@ const shownPreviews = 3;
 
 export function Overview() {
   const site = useSite();
-  const { name, live, visitors, runtime, team, canChange, restoring } = site;
+  const { name, live, visitors, runtime, canChange, restoring } = site;
   const text = useWords(words);
   const placeText = useWords(places);
-  const { hasTeams } = useMe();
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-        <Now />
+        <Stopped />
         {live && canChange && <Production />}
         <Attention />
         {!live && canChange && !restoring && <Launch />}
@@ -52,14 +49,6 @@ export function Overview() {
         <Section title={text.details}>
           <Facts
             items={[
-              [
-                text.team,
-                hasTeams && (
-                  <TextLink link={<Link to="/teams/$id" params={{ id: team.id }} />}>
-                    {team.name}
-                  </TextLink>
-                ),
-              ],
               [text.place, visitors && placeText[visitors]],
               [text.version, runtime],
             ]}
@@ -121,10 +110,9 @@ export const publisherOf = (
   return who.deployKey === null ? who.by : text.withKey(who.by, who.deployKey);
 };
 
-/** What was stopped on purpose, or is on its way right now. */
-function Now() {
-  const { name, isLead, live, state, takenOffline, dataGoesAt, deletedBy, working, restoring } =
-    useSite();
+/** What was stopped on purpose, and the way back. */
+function Stopped() {
+  const { name, isLead, state, takenOffline, dataGoesAt, deletedBy } = useSite();
   const text = useWords(words);
   const { momentInside } = useFormat();
   const online = useAction(putSiteOnline);
@@ -170,14 +158,6 @@ function Now() {
           {takenOffline.why && <p className="wrap-anywhere">{takenOffline.why}</p>}
           <p>{stopped.why}</p>
         </NextStep>
-      )}
-      {working !== null && (
-        <Notice
-          tone="waiting"
-          title={live ? text.working : restoring ? text.gettingReady : text.goingOnline}
-        >
-          {working}
-        </Notice>
       )}
     </div>
   );

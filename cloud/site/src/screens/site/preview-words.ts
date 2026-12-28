@@ -44,7 +44,6 @@ export const words = inLanguages({
     publish: "Publish this build",
     publishWith: (count: number): string =>
       count === 1 ? "Save the secret and publish" : "Save the secrets and publish",
-    publishing: (build: string) => `Build ${build} is on its way`,
     goesTo: "Visitors get it at",
     nowLive: "Online now",
     releaseIs: (release: number, build: string) => `Release ${release}, build ${build}`,
@@ -92,7 +91,7 @@ export const words = inLanguages({
     toReview: "À examiner",
     stopped: "Personne ne peut créer d'aperçu maintenant",
     stoppedWhy:
-      "Les aperçus ont pris fin quand le site a été arrêté. De nouveaux seront possibles quand un responsable l'autorise sur la page d'aperçu général.",
+      "Les aperçus ont pris fin quand le site a été arrêté. De nouveaux seront possibles quand un responsable l'autorise sur la page de résumé.",
     why: "Chaque aperçu garde son build et a ses propres données, son Studio et sa boîte de test. Les paiements sont simulés, et les e-mails vont dans cette boîte et à personne d'autre. Toute personne qui a le lien peut l'ouvrir.",
     noneWhy:
       "Cette commande, dans le dossier du site, en crée un avec son propre lien, ses données, son Studio et sa boîte de test. Le site lui-même ne change pas.",
@@ -129,7 +128,6 @@ export const words = inLanguages({
     publish: "Publier ce build",
     publishWith: (count) =>
       count === 1 ? "Enregistrer le secret et publier" : "Enregistrer les secrets et publier",
-    publishing: (build) => `Le build ${build} est en route`,
     goesTo: "Les visiteurs le reçoivent à",
     nowLive: "En ligne",
     releaseIs: (release, build) => `Version ${release}, build ${build}`,

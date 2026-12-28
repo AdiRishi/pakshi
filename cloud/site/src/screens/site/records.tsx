@@ -20,7 +20,10 @@ export function Records() {
     saved: { to: null },
     required: ["to"],
     // On the clock of this computer, as the field shows it.
-    save: async ({ to }) => orRefuseForm(run)({ name, to: new Date(to ?? "") }),
+    save: async ({ to }) => {
+      const refused = await orRefuseForm(run)({ name, to: new Date(to ?? "") });
+      return refused ?? setIsOpen(false);
+    },
   });
   if (!live) return <Empty title={text.noRecordsYet}>{text.noRecordsYetWhy}</Empty>;
   return (
@@ -48,7 +51,6 @@ export function Records() {
         form={form}
         title={text.rewindAsk}
         submit={text.rewindYes}
-        done={text.rewindStarted}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
         needsPerson={{ kind: "delete", consequence: text.rewindWhy }}

@@ -29,7 +29,7 @@ export function Sites() {
   const text = useWords(words);
   const describe = useDeeds();
   const { momentInside } = useFormat();
-  const { teams, hasTeams, waiting } = useMe();
+  const { teams, hasTeams, waiting, isAdministrator } = useMe();
   const { leads, offers } = route.useLoaderData();
   const isLead = teams.some((team) => team.isLead);
 
@@ -56,6 +56,9 @@ export function Sites() {
     state: siteStates.find((one) => one === state) ?? null,
     cursor,
   });
+
+  const isNarrowed = view.search !== "" || Object.keys(view.filters).length > 0;
+  const isFirst = view.id === "all" && !isNarrowed && data?.total === 0;
 
   const columns: readonly Column<Row>[] = [
     {
@@ -161,6 +164,14 @@ export function Sites() {
           {text.offerWhy(by, from)}
         </Notice>
       ))}
+      {isAdministrator && isFirst && (
+        <Notice
+          title={text.setUp}
+          actions={[{ label: text.setUpLook, link: <Link to="/installation" /> }]}
+        >
+          {text.setUpWhy}
+        </Notice>
+      )}
       <DataTable
         label={text.title}
         rows={data?.items}

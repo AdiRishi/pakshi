@@ -35,7 +35,7 @@ export const words = inLanguages({
     nobody: "Nobody who is here now",
 
     isOld: "This page couldn't be refreshed. We try again by ourselves",
-    spreading: "For up to a minute, some visitors still get what was there before",
+    spreading: "Some visitors may see the previous release for up to a minute.",
     offline: {
       now: (by: string | null) =>
         by ? `${by} has taken this site offline` : "This site was taken offline",
@@ -61,10 +61,10 @@ export const words = inLanguages({
     goingOnline: "It's going online",
     gettingReady: "Getting ready for the data of a backup",
     lastAttempt: "Latest attempt",
-    lastAttemptWhy: "What somebody tried last. Visitors haven't got it.",
     refused: "Refused",
     buildOf: (build: string) => `Build ${build}`,
     notPublished: (what: string) => `${what} wasn't published`,
+    notRolledBack: (release: number) => `The rollback to release ${release} was refused`,
     waitsFor: (what: string, secrets: string) => `${what} waits for ${secrets}`,
     stillGet: (release: number) => `Visitors still get release ${release}.`,
     stillNothing: "Nothing is online yet.",
@@ -82,7 +82,7 @@ export const words = inLanguages({
     makeAgainAsk: (site: string) => `Make ${site} as its record says?`,
     makeAgainWhy:
       "This makes again what is missing. If visitors have a newer release than the record knows, they get the earlier one.",
-    needsOwner: "Nobody is an owner in its Studio",
+    needsOwner: "Studio needs an owner",
     needsOwnerWhy:
       "Visitors can use the site, but nobody can change its content. This stays here until somebody opens the link.",
     needsOwnerFor: "Nobody can change its content. A lead of the team can make somebody the owner.",
@@ -160,24 +160,25 @@ export const words = inLanguages({
     who: "Who",
     what: "What changed",
     live: "Online now",
-    back: "Go back…",
-    backTo: (number: number) => `Go back to release ${number}`,
-    goesBackTo: "Goes back to",
+    back: "Roll back…",
+    backTo: (number: number) => `Roll back to release ${number}`,
+    goesBackTo: "Rolls back to",
     dataLabel: "Data",
     dataStays: "Stays as it is, with everything entered since",
     ifUnsafe: "If it can't work",
     ifUnsafeWhy:
       "Pakshi first checks that release against today's data and unfinished jobs. If something would break, nothing changes and the site says what to fix.",
-    backAsk: (number: number) => `Go back to release ${number}?`,
+    backAsk: (number: number) => `Roll back to release ${number}?`,
     backWhy: "Visitors get it again within a minute.",
-    backDone: (number: number) => `Release ${number} is on its way`,
     wentBack: (number: number) => `The same as release ${number}`,
     first: "The first one",
     noStory: {
-      no_source: "The source of this one or of the one before wasn't saved, so nobody can say.",
-      too_many: "The site has more than 1,000 files, so nobody has compared them.",
+      no_source:
+        "The files can't be compared, because the source of this release or the one before wasn't saved.",
+      too_many: "The files can't be compared, because the site has more than 1,000.",
     },
-    noStoryYet: "Nobody has compared them yet. Look again in a minute.",
+    noStoryYet:
+      "The files haven't been compared with the release before yet. Look again in a minute.",
     nothing: "The same source, built again",
     files: (count: number, names: string) =>
       `${count === 1 ? "1 file" : `${count} files`}: ${names}`,
@@ -246,7 +247,7 @@ export const words = inLanguages({
     nobody: "Quelqu'un qui n'est plus ici",
 
     isOld: "Cette page n'a pas pu être actualisée. Un nouvel essai a lieu tout seul",
-    spreading: "Pendant une minute au plus, certains visiteurs ont encore ce qui était là avant",
+    spreading: "Certains visiteurs peuvent voir la version précédente pendant une minute au plus.",
     offline: {
       now: (by) => (by ? `${by} a mis ce site hors ligne` : "Ce site a été mis hors ligne"),
       why: "Les visiteurs ne trouvent aucun site. Ses données et son Studio n'ont pas changé.",
@@ -272,10 +273,10 @@ export const words = inLanguages({
     goingOnline: "Le site arrive en ligne",
     gettingReady: "Préparation pour les données d'une sauvegarde",
     lastAttempt: "Dernier essai",
-    lastAttemptWhy: "Ce que quelqu'un a essayé en dernier. Les visiteurs ne l'ont pas reçu.",
     refused: "Refusé",
     buildOf: (build) => `Build ${build}`,
     notPublished: (what) => `Pas publié : ${what}`,
+    notRolledBack: (release) => `Le retour à la version ${release} a été refusé`,
     waitsFor: (what, secrets) => `${what} attend ${secrets}`,
     stillGet: (release) => `Les visiteurs ont toujours la version ${release}.`,
     stillNothing: "Rien n'est encore en ligne.",
@@ -293,7 +294,7 @@ export const words = inLanguages({
     makeAgainAsk: (site) => `Mettre ${site} comme sa fiche le dit ?`,
     makeAgainWhy:
       "Ceci refait ce qui manque. Si les visiteurs ont une version plus récente que celle de la fiche, ils reçoivent l'ancienne.",
-    needsOwner: "Personne n'est propriétaire dans son Studio",
+    needsOwner: "Studio a besoin d'un propriétaire",
     needsOwnerWhy:
       "Les visiteurs peuvent utiliser le site, mais personne ne peut changer son contenu. Ceci reste ici tant que personne n'a ouvert le lien.",
     needsOwnerFor:
@@ -384,15 +385,15 @@ export const words = inLanguages({
       "Pakshi vérifie d'abord cette version avec les données et les tâches en cours. Si quelque chose devait casser, rien ne change et le site dit quoi corriger.",
     backAsk: (number) => `Revenir à la version ${number} ?`,
     backWhy: "Les visiteurs la retrouvent en moins d'une minute.",
-    backDone: (number) => `La version ${number} est en route`,
     wentBack: (number) => `La même que la version ${number}`,
     first: "La première",
     noStory: {
       no_source:
-        "Le code source de celle-ci ou de la précédente n'a pas été enregistré, donc personne ne peut le dire.",
-      too_many: "Le site a plus de 1 000 fichiers, donc personne ne les a comparés.",
+        "Les fichiers ne peuvent pas être comparés, car le code source de cette version ou de la précédente n'a pas été enregistré.",
+      too_many: "Les fichiers ne peuvent pas être comparés, car le site en a plus de 1 000.",
     },
-    noStoryYet: "Personne ne les a encore comparées. Regardez de nouveau dans une minute.",
+    noStoryYet:
+      "Les fichiers n'ont pas encore été comparés avec la version précédente. Regardez de nouveau dans une minute.",
     nothing: "Le même code source, construit à nouveau",
     files: (count, names) => `${count === 1 ? "1 fichier" : `${count} fichiers`} : ${names}`,
     more: (count) => `et ${count} de plus`,

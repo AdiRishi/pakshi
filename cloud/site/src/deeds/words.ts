@@ -15,7 +15,7 @@ const words = inLanguages<Words>({
     done: {
       "site.made": (site) => `Made ${site}`,
       "site.deployed": (site) => `Deployed ${site}`,
-      "site.went_back": (site, about) => `Took ${site} back to release ${about}`,
+      "site.went_back": (site, about) => `Rolled ${site} back to release ${about}`,
       "site.dropped": (site) => `Kept ${site} as it was, without the build that was refused`,
       "site.offline": (site, about) => `Took ${site} offline${about && `: ${about}`}`,
       "site.online": (site) => `Put ${site} online again`,
@@ -68,7 +68,7 @@ const words = inLanguages<Words>({
     },
     began: {
       "site.deployed": (site) => `Began to deploy ${site}`,
-      "site.went_back": (site, about) => `Began to take ${site} back to release ${about}`,
+      "site.went_back": (site, about) => `Began to roll ${site} back to release ${about}`,
       "preview.made": (site) => `Began to make a preview of ${site}`,
       "secret.set": (site, about) => `Began to set the secret ${about} of ${site}`,
       "secret.deleted": (site, about) => `Began to delete the secret ${about} of ${site}`,

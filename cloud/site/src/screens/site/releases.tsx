@@ -4,6 +4,7 @@ import {
   CopyText,
   Empty,
   Facts,
+  Failed,
   FormDialog,
   Loading,
   Section,
@@ -33,7 +34,7 @@ export function Releases() {
   const text = useWords(words);
   const { moment } = useFormat();
   const [cursor, setCursor] = useState<string | null>(null);
-  const { data } = useQuery(readReleases, { name, cursor });
+  const { data, error } = useQuery(readReleases, { name, cursor });
   const isCompared = data?.isCompared ?? true;
   useEffect(() => {
     if (!isCompared) compareReleases({ name, cursor }).catch(console.error);
@@ -50,14 +51,18 @@ export function Releases() {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {refused && canChange && (
-        <Section title={text.lastAttempt} description={text.lastAttemptWhy}>
+        <Section title={text.lastAttempt}>
           <Rows>
             <RefusedRow />
           </Rows>
         </Section>
       )}
       {!items ? (
-        <Loading />
+        error ? (
+          <Failed error={error} />
+        ) : (
+          <Loading />
+        )
       ) : items.length ? (
         <Section title={text.releases} description={text.releasesWhy}>
           <Rows label={text.releases}>
@@ -120,14 +125,16 @@ function GoBack({ to, onClose }: { readonly to: Release; readonly onClose: () =>
   const { run } = useAction(goBack);
   const form = useForm({
     saved: {},
-    save: async () => orRefuseForm(run)({ name, release: to.number }),
+    save: async () => {
+      const refused = await orRefuseForm(run)({ name, release: to.number });
+      return refused ?? onClose();
+    },
   });
   return (
     <FormDialog
       form={form}
       title={text.backAsk(to.number)}
       submit={text.backTo(to.number)}
-      done={text.backDone(to.number)}
       isWide
       isOpen
       onOpenChange={onClose}
