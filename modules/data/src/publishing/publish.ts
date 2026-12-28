@@ -84,9 +84,6 @@ export interface Ready extends ToPublish {
   readonly isNew?: boolean;
 }
 
-/** Without a revision, it is the draft that is there when this starts. */
-type AsItIsNow = Omit<ToPublish, "revision"> & Partial<Pick<ToPublish, "revision">>;
-
 /** Nobody else gets an answer from the site's object while a batch runs. */
 const mostStatements = 800;
 
@@ -125,7 +122,7 @@ const withPages = Effect.fnUntraced(function* <D extends Draft | null>(draft: D)
 });
 
 /** Makes sure that all of them are finished. */
-const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: readonly AsItIsNow[]) {
+const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: readonly ToPublish[]) {
   const entries = yield* readEntries(
     collection.name,
     inputs.map(({ id }) => id),
@@ -134,8 +131,7 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
     inputs,
     Effect.fnUntraced(function* (input) {
       const entry = entries.get(input.id) ?? (yield* noEntry(collection.name));
-      if (input.revision !== undefined && input.revision !== entry.revision)
-        return yield* changedSince(collection.name);
+      if (input.revision !== entry.revision) return yield* changedSince(collection.name);
       const languages = input.scheduled
         ? input.scheduled.plan.languages
         : yield* languagesWith(collection, input.languages);
@@ -146,7 +142,6 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
       const draft = planned ? written : out;
       const values = yield* finished(collection, out, languages);
       const ready: Ready = {
-        revision: entry.revision,
         ...input,
         languages,
         entry: { ...entry, draft },
@@ -182,7 +177,7 @@ export const publish = Effect.fn("data.publish")(function* (input: ToPublish) {
 /** Shows some drafts of a collection to everybody, all or none. */
 export const publishTogether = Effect.fnUntraced(function* (
   collection: Collection,
-  inputs: readonly AsItIsNow[],
+  inputs: readonly ToPublish[],
 ) {
   const ready = yield* prepare(collection, inputs);
   for (const one of ready) yield* checkContent(collection, one);
