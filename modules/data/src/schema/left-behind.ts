@@ -1,6 +1,5 @@
 import {
   type FieldDefinition,
-  type Fields,
   hasOwnWords,
   type SiteDefinition,
   wordsKeyOf,
@@ -12,7 +11,8 @@ import * as Schema from "effect/Schema";
 
 import { openCollections, readPlaces } from "./collections.ts";
 import { contentsIn, type Objects } from "./contents.ts";
-import { isContent, storedValue, type Collection, type StoredField } from "./layout.ts";
+import { isContent, storedValue, tablesOf, type Collection, type StoredField } from "./layout.ts";
+import { childrenOf } from "./paths.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
 /** One place where a collection keeps its values. */
@@ -63,19 +63,20 @@ export const leavesBehind = Effect.fn("data.leavesBehind")(
   Effect.catchTag("SqlError", Effect.die),
 );
 
-/** Content is there twice: what visitors see, and the draft, which may never have been published. */
-function sourcesOf({ name, table, definition }: Collection): readonly Source[] {
-  const saved = (tests: readonly string[]): Source => ({
+function sourcesOf(collection: Collection): readonly Source[] {
+  const { name, definition } = collection;
+  const saved = (table: string, tests: readonly string[]): Source => ({
     objects: { source: `${identifier(table)} e`, item: "e.more", tests, depth: 0 },
     valueOf: (field) => storedValue(field, "e"),
   });
-  if (!isContent(definition)) return [saved(["e.deleted_at IS NULL"])];
+  if (!isContent(definition))
+    return tablesOf([collection]).map(({ table }) => saved(table, ["e.deleted_at IS NULL"]));
   const entries = `FROM pakshi_entries d`;
   const isThere = `d.collection = ${literal(name)} AND d.deleted_at IS NULL`;
   const drafts = `(SELECT d.id, d.draft -> '$.shared' AS more ${entries} WHERE ${isThere}
     UNION ALL SELECT d.id, l.value ${entries}, json_each(d.draft, '$.languages') l WHERE ${isThere}) e`;
   return [
-    saved([]),
+    saved(collection.table, []),
     {
       objects: { source: drafts, item: "e.more", tests: [], depth: 0 },
       valueOf: ({ key }) => `(e.more ->> ${literal(`$."${key}"`)})`,
@@ -125,9 +126,10 @@ function unusedInside(
   // A draft keeps the words of each language beside what all of them share.
   const keys = hasOwnWords(live) ? [key, wordsKeyOf(key)] : [key];
   const contents = keys.flatMap((one) => contentsIn(live, objects, one));
+  const following = new Map(childrenOf(next));
   return contents.flatMap(({ type, fields, objects: inner }) => {
     const here = type === null ? place : `${place}.${type}`;
-    const now = fieldsInside(next, type);
+    const now = following.get(type);
     if (!now) return [{ place: here, isInside: true, ids: idsIn(inner) }];
     const kept = new Map(Object.entries(now).map(([name, field]) => [keyOf(name, field), field]));
     return Object.entries(fields).flatMap(([name, field]): readonly Unused[] => {
@@ -138,11 +140,4 @@ function unusedInside(
       return [{ place: own.place, isInside: true, ids: idsIn(inner, hasValue(field, value)) }];
     });
   });
-}
-
-function fieldsInside(field: FieldDefinition, type: string | null): Fields | undefined {
-  if (field.kind === "list" || field.kind === "group") return field.fields;
-  if (type === null) return undefined;
-  if (field.kind === "blocks") return field.types[type];
-  return field.kind === "richText" ? field.blocks?.[type] : undefined;
 }

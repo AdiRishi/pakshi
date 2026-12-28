@@ -1,5 +1,6 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
 
+import { childrenOf } from "./paths.ts";
 import { literal } from "./text.ts";
 
 /** Some JSON objects that a query goes through, such as the items of a list. */
@@ -34,23 +35,11 @@ export function contentsIn(
     item: `${row}.value`,
     depth: depth + 1,
   };
-  switch (field.kind) {
-    case "list":
-    case "group": {
-      // SQLite gives one row without a value for a list that is `null`.
-      const objects = { ...items, tests: [...tests, `${row}.value IS NOT NULL`] };
-      return [{ type: null, fields: field.fields, objects }];
-    }
-    case "blocks":
-      return Object.entries(field.types).map(([type, fields]) => ({
-        type,
-        fields,
-        objects: { ...items, tests: [...tests, `${row}.value ->> '$.type' = ${literal(type)}`] },
-      }));
-    case "richText": {
+  return childrenOf(field).map(([type, fields]) => {
+    if (field.kind === "richText") {
       // A block can be anywhere in the document, such as in a quote.
       const attribute = (name: string) => `${item} -> (${row}.path || '.attrs.${name}')`;
-      return Object.entries(field.blocks ?? {}).map(([type, fields]) => ({
+      return {
         type,
         fields,
         objects: {
@@ -63,9 +52,11 @@ export function contentsIn(
           ],
           depth: depth + 1,
         },
-      }));
+      };
     }
-    default:
-      return [];
-  }
+    // SQLite gives one row without a value for a list that is `null`.
+    const test =
+      type === null ? `${row}.value IS NOT NULL` : `${row}.value ->> '$.type' = ${literal(type)}`;
+    return { type, fields, objects: { ...items, tests: [...tests, test] } };
+  });
 }

@@ -21,6 +21,7 @@ import {
   type StoredField,
   newToken,
 } from "./layout.ts";
+import { isNestedKey, storageKeys } from "./paths.ts";
 import { refuseBrokenPromises } from "./saved-entries.ts";
 import { identifier } from "./text.ts";
 
@@ -67,17 +68,12 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
     next,
     (table, key) => known.get(`${table} ${key}`) ?? added.get(`${table} ${key}`) ?? "nowhere",
   );
-  const keys = tablesOf(wanted.values()).flatMap(({ table, fields }) =>
-    [...fields.values()].map(({ key, place }) => [table, key, place]),
-  );
+  const keys = tablesOf(wanted.values()).flatMap(storageKeys);
   const isKnown = ({ table }: Collection, { key }: StoredField) => known.has(`${table} ${key}`);
 
   yield* sql`INSERT INTO pakshi_columns (table_name, key, place, wanted_at)
-    SELECT value ->> 0, value ->> 1, value ->> 2, ${now} FROM json_each(${JSON.stringify(
-      keys.filter(([table, key]) => !known.has(`${table} ${key}`)),
-    )})`;
-  yield* sql`UPDATE pakshi_columns SET wanted_at = ${now} WHERE (table_name, key) IN
-    (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(keys)}))`;
+    SELECT value ->> 0, value ->> 1, value ->> 2, ${now} FROM json_each(${JSON.stringify(keys)}) WHERE true
+    ON CONFLICT(table_name, key) DO UPDATE SET wanted_at = excluded.wanted_at`;
   for (const collection of tablesOf(wanted.values())) {
     const { table, fields } = collection;
     const fresh = [...fields.values()].filter((field) => !isKnown(collection, field));
@@ -99,6 +95,22 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
       yield* sql.unsafe(text);
     yield* addIndex(table);
   }
+});
+
+/** The outgoing release may be the last definition that names a child inside a registered parent. */
+export const rememberOutgoingPaths = Effect.fnUntraced(function* (before: SiteDefinition) {
+  const collections = openCollections(before, () => "nowhere");
+  const paths = tablesOf(collections.values())
+    .flatMap(storageKeys)
+    .filter(([, key]) => isNestedKey(key));
+  if (!paths.length) return [];
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  return [
+    sql<object>`INSERT INTO pakshi_columns (table_name, key, place, wanted_at)
+    SELECT value ->> 0, value ->> 1, 'more', ${now} FROM json_each(${JSON.stringify(paths)}) WHERE true
+    ON CONFLICT(table_name, key) DO NOTHING`,
+  ];
 });
 
 /** The types can't see everything that a filter in the definition may get wrong. */
