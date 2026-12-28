@@ -1,3 +1,5 @@
+import type { access } from "@repo/access/contract";
+import { accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { deleteEntry, openDraft, publish, saveDraft, unpublish } from "@repo/data";
 import { Collections } from "@repo/data";
@@ -12,15 +14,16 @@ import {
 import type { Json } from "@repo/definition/wire";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { Database, Refusal } from "@repo/module/runtime";
+import type { OperationsOf } from "@repo/module/contract";
+import { Call, Database, Refusal } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
 
-import { SearchIndex, searchModule, type Meaning } from "../src/runtime.ts";
+import type { search } from "../src/contract/index.ts";
+import { SearchIndex, searchModule, type SearchBinding } from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {
@@ -49,35 +52,22 @@ export const siteOf = (
   ...options,
 });
 
-const Found = Schema.Struct({
-  ok: Schema.Array(
-    Schema.Struct({
-      collection: Schema.String,
-      language: Schema.String,
-      entry: Schema.Record(Schema.String, Schema.Json),
-      passage: Schema.Struct({
-        text: Schema.NullOr(Schema.String),
-        field: Schema.String,
-        at: Schema.NullOr(Schema.Finite),
-      }),
-    }),
-  ),
-});
-const readFound = Schema.decodeUnknownSync(Found);
-
 interface Asked {
   readonly visitor?: boolean;
+  readonly session?: string;
+  readonly where?: Readonly<Record<string, Json>>;
+  readonly exact?: boolean;
   readonly in?: readonly string[];
   readonly limit?: number;
-  readonly languages?: readonly string[];
+  readonly languages?: readonly [string, ...string[]];
 }
 
-/** Nobody signs in on this site, and it sends no emails. */
-const nobody = Layer.mergeAll(
+/** The session identifies the signed-in reader. Access grants live in the real site database. */
+const readers = Layer.mergeAll(
   Layer.effect(
     CurrentAccount,
     Effect.map(Database, ({ sql }) => ({
-      id: Effect.succeed(null),
+      id: Effect.map(Call, ({ visitor }) => visitor?.session ?? null),
       require: Effect.fail(new Refusal({ code: "signed_out", message: "Nobody is signed in." })),
       query: Effect.succeed(sql<object>`SELECT NULL AS account_id`),
       chosenIn: () => Effect.succeed(null),
@@ -102,18 +92,22 @@ const nobody = Layer.mergeAll(
 );
 
 /** A site with the real data and files modules, which finds what its content says. */
-export async function openSite(first: SiteDefinition, meaning: Meaning) {
+export async function openSite(
+  first: SiteDefinition,
+  instance?: SearchBinding,
+  optionsForJobs: { twice?: boolean; outage?: boolean; clock?: { now: number } } = {},
+) {
   const site = await openModules({
     definition: first,
-    modules: [filesModule, dataModule, searchModule],
+    modules: [filesModule, dataModule, accessModule, searchModule],
     layer: Collections.layer.pipe(
-      Layer.provideMerge(nobody),
-      Layer.provideMerge(SearchIndex.layer(meaning)),
+      Layer.provideMerge(readers),
+      Layer.provideMerge(SearchIndex.layer(instance)),
       Layer.provideMerge(filesLayer({ bucket: env.FILES, secret: Redacted.make("secret") })),
     ),
-    twice: true,
-    // The queue gives it up. The index finds out every hour what it missed.
-    onFailedJob: () => undefined,
+    twice: optionsForJobs.twice ?? false,
+    ...(optionsForJobs.clock && { clock: optionsForJobs.clock }),
+    ...(optionsForJobs.outage && { onFailedJob: () => undefined }),
   });
   const { during, work, settle } = site;
 
@@ -121,18 +115,21 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
     during(searchModule.whenLive?.(definition) ?? Effect.void);
   await follow(first);
 
-  const ask = async (call: string, input: { readonly [name: string]: Json }, asked: Asked) => {
-    const { in: collections = null, limit = 10 } = asked;
-    const visitor = { session: null, guest: null, preview: null, address: null };
-    return readFound(
-      await site.ask(
-        call,
-        { ...input, in: collections, limit },
-        asked.visitor ? { actor: "visitor", visitor } : {},
-      ),
-    ).ok;
-  };
+  const ask = site.asking<OperationsOf<typeof search | typeof access>>();
+  const options = ({ in: collections, limit = 10, where }: Asked) => ({
+    in: collections ?? null,
+    limit,
+    ...(where && { where }),
+  });
+  const caller = ({ visitor, session }: Asked) =>
+    visitor || session
+      ? {
+          actor: "visitor" as const,
+          visitor: { session: session ?? null, guest: null, preview: null, address: null },
+        }
+      : {};
 
+  const known = new Set<string>();
   let entries = 0;
   /** A `File` stands for an upload. */
   async function draft(
@@ -148,10 +145,11 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
       ]),
     );
     const name = { collection, id };
-    const revision = await during(currentRevision(id));
+    const revision = known.has(id) ? (await during(openDraft(name, language))).revision : null;
     const saved = await during(saveDraft({ ...name, language, values: row, revision }), {
       files,
     });
+    known.add(id);
     return { ...name, languages: [language], revision: saved.revision };
   }
 
@@ -172,32 +170,54 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
     },
     delete: (collection: string, id: string) =>
       during(
-        Effect.flatMap(currentRevision(id), (revision) =>
-          deleteEntry({ collection, id, revision: revision ?? "" }),
+        Effect.flatMap(openDraft({ collection, id }, "en"), ({ revision }) =>
+          deleteEntry({ collection, id, revision }),
         ),
       ),
     settle,
     work,
-    /** What the clock starts every hour. */
-    async checkHourly() {
+    async nightly() {
       for (const { job, payload } of searchModule.schedules?.(first) ?? [])
         await site.runJob(job, payload);
     },
     /** What the clock starts every night to forget old releases. */
     tidy: () => site.runJob("data.tidy", {}),
-    /** What the word index holds, whether somebody can find it or not. */
-    passages: () => site.rows("SELECT text FROM passages"),
+    rebuild: () =>
+      ask(
+        "search.rebuild",
+        {},
+        {
+          staff: {
+            id: "asha",
+            name: "Asha",
+            email: "asha@example.com",
+            language: "en",
+            permissions: ["settings.edit"],
+            hasAuthenticator: false,
+            passedSecondStep: false,
+          },
+        },
+      ),
+    give: (accountId: string, id: string) =>
+      ask("access.give", { accountId, opens: { talks: id }, until: null }),
+    revoke: (accountId: string, id: string) =>
+      ask("access.end", { accountId, opens: { talks: id } }),
     find: (words: string, asked: Asked = {}) =>
-      ask("search.find", { words, languages: asked.languages ?? null }, asked),
+      ask(
+        "search.find",
+        {
+          words,
+          languages: asked.languages ?? null,
+          ...options(asked),
+          ...(asked.exact && { exact: true }),
+        },
+        caller(asked),
+      ),
     like: (collection: string, id: string, asked: Asked = {}) =>
-      ask("search.like", { entry: { [collection]: id }, language: null }, asked),
+      ask(
+        "search.like",
+        { entry: { [collection]: id }, language: null, ...options(asked) },
+        caller(asked),
+      ),
   };
 }
-
-const currentRevision = Effect.fnUntraced(function* (id: string) {
-  const { sql } = yield* Database;
-  const [entry] = yield* sql<{
-    revision: string;
-  }>`SELECT revision FROM pakshi_entries WHERE id = ${id}`;
-  return entry?.revision ?? null;
-});

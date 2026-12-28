@@ -8,7 +8,7 @@ import type {
   R2Bucket,
   WorkerVersionMetadata,
   SendEmail,
-  Vectorize,
+  AiSearchInstance,
 } from "@cloudflare/workers-types";
 import type { VisitsBinding } from "@repo/visits/runtime";
 import * as Context from "effect/Context";
@@ -30,8 +30,8 @@ export interface Bound {
   readonly AI?: Ai;
   /** Cloudflare Browser Run, which makes the PDFs of invoices. */
   readonly BROWSER?: BrowserRun;
-  /** Vectorize, on a site with a search. */
-  readonly VECTORS?: Vectorize;
+  /** The private instance for this site environment. */
+  readonly AI_SEARCH?: AiSearchInstance;
   /** Private service bound to this environment. Only the service can query Basin. */
   readonly VISITS?: VisitsBinding;
   /** How many jobs a site on Pakshi Cloud may start in a minute. */

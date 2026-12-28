@@ -11,11 +11,11 @@ import { fieldsOf } from "../schema/layout.ts";
 import { literal } from "../schema/text.ts";
 import { currenciesFor } from "./currencies.ts";
 import { get } from "./get.ts";
-import { list } from "./list.ts";
+import { conditionsOf, list } from "./list.ts";
 import { rightsTo, visitorRights } from "./opened.ts";
 import { present } from "./present.ts";
 import { columnsOf, readSaved, storedIn } from "./rows.ts";
-import { chooseLanguage } from "./scope.ts";
+import { chooseLanguage, seenIn, sourceFor } from "./scope.ts";
 import { textsIn } from "./texts.ts";
 
 type Input<Name extends keyof (typeof published)["operations"]> = InputOf<typeof published, Name>;
@@ -117,8 +117,20 @@ const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
 const ids = Effect.fnUntraced(function* (asked: Input<"ids">) {
   const { sql } = yield* Database;
-  const { table } = yield* findCollection(asked.collection);
-  return (yield* readIds(sql`SELECT DISTINCT id FROM ${sql(table)}`)).map(({ id }) => id);
+  const collection = yield* findCollection(asked.collection);
+  if (!asked.matching)
+    return (yield* readIds(sql`SELECT DISTINCT id FROM ${sql(collection.table)}`)).map(
+      ({ id }) => id,
+    );
+  const source = yield* seenIn(collection, asked.matching);
+  const wanted = yield* conditionsOf(source, asked.matching);
+  const matches = yield* readIds(
+    sql.unsafe(
+      `SELECT e.id FROM ${sourceFor(source, wanted)} e WHERE ${wanted.text}`,
+      wanted.values,
+    ),
+  );
+  return matches.map(({ id }) => id);
 });
 
 /** It has no tables of its own, so it is a part of the module `data`. */

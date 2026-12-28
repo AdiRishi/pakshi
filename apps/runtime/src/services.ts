@@ -21,7 +21,7 @@ import {
   WorkersAi,
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
-import { cloudflareMeaning, SearchIndex, wordsOnly } from "@repo/search/runtime";
+import { SearchIndex } from "@repo/search/runtime";
 import { couriersThroughSite, pretendCouriers, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import { liveVisits, simulatedVisits } from "@repo/visits/runtime";
@@ -108,7 +108,7 @@ const kernelOf = ({ bound, storage, key, begin }: Options) => {
  */
 export const servicesOf = (options: Options) => {
   const { bound, storage, key } = options;
-  const { AI, FILES, VECTORS } = bound;
+  const { AI_SEARCH, FILES } = bound;
   const mode = modeOf(bound);
   return Layer.mergeAll(staffLayer({ storage, secret: key }), shopLayer).pipe(
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, Collections.layer)),
@@ -119,11 +119,7 @@ export const servicesOf = (options: Options) => {
         mode === "live" ? couriersThroughSite : pretendCouriers,
       ),
     ),
-    Layer.provideMerge(
-      SearchIndex.layer(
-        mode !== "preview" && AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly,
-      ),
-    ),
+    Layer.provideMerge(SearchIndex.layer(mode === "live" ? AI_SEARCH : undefined)),
     Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret: key }))),
     Layer.provideMerge(
       emailServiceLayer.pipe(Layer.provideMerge(filesLayer({ bucket: FILES, secret: key }))),

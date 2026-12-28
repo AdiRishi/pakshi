@@ -32,6 +32,7 @@ it("only has rules for a backup that fit the tables of the modules", async () =>
   await post("/deploy/prepare", JSON.stringify(definition));
   const { migrations, rules } = await backupInfo();
   expect(migrations).not.toHaveProperty("payments");
+  expect(migrations).not.toHaveProperty("search");
   expect(migrations).not.toHaveProperty("invoices");
   const { without, files, afterwards, withoutKey } = rules;
   const statements = [

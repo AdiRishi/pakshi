@@ -4,69 +4,53 @@ import { ask, Call, Database, hash, isOneOf, rowsOf } from "@repo/module/runtime
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { cutIntoPassages, type Line } from "../text/passages.ts";
+import { cutIntoPassages } from "../text/passages.ts";
 import { addPassages, type NewPassage, removePassages } from "./passages.ts";
 
-/**
- * Part of every passage's ID, so that a change makes the whole index again. Raise the number when
- * passages are cut, or their words are read, in another way.
- */
-export const howItIsMade = `3 ${embedding.index}`;
+export const howItIsMade = `4 ${embedding.index}`;
 
-const longestTitle = 200;
-
-/** A short field, such as a title, says what the first passage of the next one is about. */
-const titleIn = ([only, another]: readonly Line[] = []) =>
-  only && !another && only.text.length <= longestTitle ? only.text : null;
-
-/** What the index should have, by ID. A passage that stays the same keeps its ID. */
-const readPassages = Effect.fnUntraced(function* (collection: string, entries: readonly string[]) {
-  const { search, languages } = (yield* Call).release.definition;
+/** The ID includes the exact published words, visibility and seek point. An old hit cannot name a replacement. */
+export const currentPassages = Effect.fnUntraced(function* (
+  collection: string,
+  ids: readonly string[],
+  only?: string,
+) {
+  const { search, languages, collections } = (yield* Call).release.definition;
   const fields = search?.[collection];
   if (!fields) return new Map<string, NewPassage>();
-  const texts = yield* ask(published, "texts", { collection, ids: entries, fields, languages });
-  const cut = texts.flatMap(({ id: entry, language, fields: found }) => {
-    const passages = found.map(({ lines }) => cutIntoPassages(lines, language));
-    return found.flatMap(({ field }, index) =>
-      (passages[index] ?? []).map(({ at, text }, place) => ({
-        collection,
-        entry,
-        language,
-        field,
-        at,
-        title: place === 0 ? titleIn(passages[index - 1]) : null,
-        text,
-      })),
-    );
+  const texts = yield* ask(published, "texts", {
+    collection,
+    ids,
+    fields,
+    languages: only ? [only] : languages,
   });
-  const named = yield* Effect.forEach(cut, (passage) =>
-    Effect.map(hash(JSON.stringify([howItIsMade, passage])), (id): NewPassage => ({
-      id,
-      ...passage,
-    })),
-  );
-  return new Map(named.map((passage) => [passage.id, passage]));
+  const current = new Map<string, NewPassage>();
+  for (const { id: entry, language, fields: found } of texts) {
+    for (const { field, lines } of found) {
+      const definition = collections[collection]?.fields[field];
+      const hidden = definition && "private" in definition && definition.private === true;
+      for (const { at, text } of cutIntoPassages(lines, language)) {
+        const passage = { collection, entry, language, field, at, text, private: hidden ? 1 : 0 };
+        const id = yield* hash(howItIsMade, JSON.stringify(passage));
+        current.set(id, { id, ...passage });
+      }
+    }
+  }
+  return current;
 });
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
-/** Makes the passages and their words fit what is published of some entries now. */
+/** Runs inside the publication or rebuild transaction. */
 export const update = Effect.fn("search.update")(function* (
   collection: string,
   entries: readonly string[],
 ) {
   const { sql } = yield* Database;
-  // Somebody can publish in the meantime, and another job works beside this one. So it looks again
-  // until there is nothing to do.
-  for (;;) {
-    const wanted = yield* readPassages(collection, entries);
-    const there = yield* readIds(sql`SELECT id FROM passages
+  const wanted = yield* currentPassages(collection, entries);
+  const there = yield* readIds(sql`SELECT id FROM passages
       WHERE collection = ${collection} AND ${isOneOf(sql, "entry", entries)}`);
-    const known = new Set(there.map(({ id }) => id));
-    const gone = [...known].filter((id) => !wanted.has(id));
-    const added = [...wanted.values()].filter(({ id }) => !known.has(id));
-    if (!gone.length && !added.length) return;
-    yield* removePassages(gone);
-    yield* addPassages(added);
-  }
+  const known = new Set(there.map(({ id }) => id));
+  yield* removePassages([...known].filter((id) => !wanted.has(id)));
+  yield* addPassages([...wanted.values()].filter(({ id }) => !known.has(id)));
 });
