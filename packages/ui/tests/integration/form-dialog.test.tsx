@@ -1,4 +1,12 @@
-import { CheckField, FormDialog, pageAgent, TextField, useForm, type Refused } from "@repo/ui";
+import {
+  CheckField,
+  FormDialog,
+  NumberField,
+  pageAgent,
+  TextField,
+  useForm,
+  type Refused,
+} from "@repo/ui";
 import { act, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
@@ -73,4 +81,42 @@ test("a tracking correction locks during Save and reopens for editing on refusal
   await press("Save");
   expect(sent).toEqual([original, { tracking: "PX102", tellBuyer: true }]);
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a refund quote blocks submission while the quantity remains editable", async () => {
+  const sent: { quantity: number | null; amount: number | null }[] = [];
+  function Return({ amount }: { amount: number | null }) {
+    const form = useForm<{ quantity: number | null }>({
+      saved: { quantity: 1 },
+      save: async ({ quantity }) => {
+        sent.push({ quantity, amount });
+      },
+    });
+    return (
+      <FormDialog
+        form={{ ...form, isReceiving: amount === null }}
+        isOpen
+        onOpenChange={() => {}}
+        title="Return"
+        submit="Refund"
+      >
+        <NumberField label="Shirts" hasSteps {...form.field("quantity")} />
+      </FormDialog>
+    );
+  }
+  const { rerender } = show(<Return amount={null} />);
+  const field = screen.getByLabelText<HTMLInputElement>("Shirts");
+  const edited = await pageAgent().act({
+    steps: [{ ref: "Shirts", action: "setValue", args: [12] }],
+  });
+  expect(edited.ok).toBe(true);
+  expect(field.value).toBe("12");
+  await act(async () => field.form?.requestSubmit());
+  await press("Refund");
+  expect(sent).toEqual([]);
+  expect(screen.getByRole("button", { name: "Refund", busy: true }).ariaDisabled).toBe("true");
+
+  rerender(<Return amount={120_00} />);
+  await press("Refund");
+  expect(sent).toEqual([{ quantity: 12, amount: 120_00 }]);
 });

@@ -132,7 +132,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
   }
   const amount = pays ? amountIn(values) : undefined;
   // Until then the amount is the one of what was chosen before.
-  const isAsking = prepared.isLoading || (pays && !values.typed && price.isFetching);
+  const isAsking = prepared.isLoading || (pays && price.isFetching);
   const isAll = lines.every((line) => values.counts[line.id] === mostOf(line));
   const happens = [
     amount ? sayRefund(amount, most, buyer.name) : text.noMoney,
@@ -145,7 +145,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
       onOpenChange={(isOpen) => {
         if (!isOpen) onClose();
       }}
-      form={{ ...form, isSaving: form.isSaving || isAsking }}
+      form={{ ...form, isReceiving: isAsking }}
       title={parcel ? text.cancelParcelTitle : isHere ? text.leaveOutTitle : text.returnTitle}
       description={
         parcel

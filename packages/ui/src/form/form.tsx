@@ -81,7 +81,7 @@ export function FormElement({
   const complete = useMemo<FormHandle>(
     () => ({
       ...form,
-      isReceiving: pending.length > 0,
+      isReceiving: form.isReceiving || pending.length > 0,
       discard() {
         for (const cancel of pending) cancel();
         form.discard();
