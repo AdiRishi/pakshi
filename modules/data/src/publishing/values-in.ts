@@ -309,10 +309,10 @@ export function withLanguageOf(
       else if (read !== undefined) own[key] = read;
       continue;
     }
-    // An older draft gives the first language what was shared before. Visitors can read something newer.
     const value = valueIn(field, key, seen ? { ...was, isFirst: false } : was, keyOf) ?? null;
-    const known = seen ? divideWords(field, seen[key] ?? null, keyOf).own : was.own[wordsKey];
-    const words = divideWords(field, value, keyOf, known).own;
+    const then = divideWords(field, value, keyOf, was.own[wordsKey]).own;
+    // What visitors read wins, also where a list in an item got languages of its own.
+    const words = seen ? divideWords(field, seen[key] ?? null, keyOf, then).own : then;
     if (words.length) own[wordsKey] = words;
   }
   return {

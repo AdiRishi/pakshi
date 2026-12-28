@@ -41,6 +41,7 @@ async function openPage(fields: Fields) {
       const { languages } = await staff("content.online", input);
       return languages.map(({ values }) => values);
     },
+    discard: async () => staff("content.discard", { ...page, revision: await revision() }),
     draft: async () => {
       const { languages } = await open();
       return languages.map(({ values }) => values);
@@ -237,5 +238,21 @@ it("reads a name in a list as the last language to publish it left it for all", 
   expect(await page.online()).toMatchObject([
     { courses: [{ name: "Rowing" }, { name: "Sails" }] },
     { courses: [{ name: "Aviron" }, { name: "Voiles" }] },
+  ]);
+});
+
+it("discards to the live French text and leaves English, which nobody has published", async () => {
+  const page = await openPage({ title: words, courses: courses(shared) });
+  await page.first({ title: "Open day", courses: [{ id: "a", name: "Boats", year: 1904 }] });
+  await page.save("fr", { title: "Portes ouvertes" });
+  await page.publish("fr");
+
+  await page.release({ title: words, courses: courses(words) });
+  await page.save("en", { courses: [{ id: "a", name: "Rowing", year: 1904 }] });
+  await page.save("fr", { courses: [{ id: "a", name: "Aviron", year: 1904 }] });
+  await page.discard();
+  expect(await page.draft()).toMatchObject([
+    { title: "Open day", courses: [{ name: "Rowing" }] },
+    { title: "Portes ouvertes", courses: [{ name: "Boats" }] },
   ]);
 });

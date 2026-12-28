@@ -97,7 +97,8 @@ const readAllPublished = Effect.fnUntraced(function* (entries: readonly OnlineIn
           })
         : draft;
     }, kept);
-    return { kept, online };
+    // Putting a value in its place can write it for others too, and their drafts are nobody's to touch.
+    return { kept, online: onlyIn(languages, online) };
   });
 });
 

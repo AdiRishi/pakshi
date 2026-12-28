@@ -190,3 +190,85 @@ it.each(behind)(
     });
   },
 );
+
+it("keeps the picture that visitors still see in a list inside a section that all languages share", async () => {
+  const pageWith = (
+    questions: { readonly translated?: true },
+    ask: { readonly translated?: true },
+  ) =>
+    siteOf({
+      languages: ["en", "fr"],
+      collections: {
+        events: {
+          made: "content",
+          fields: {
+            title: { kind: "text" },
+            sections: {
+              kind: "list",
+              fields: {
+                questions: {
+                  kind: "list",
+                  ...questions,
+                  fields: { image: { kind: "image" }, ask: { kind: "text", ...ask } },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+  await openSite(pageWith({}, { translated: true }));
+  const olga = await openAsOwner("Olga");
+  const upload = async (name: string) => {
+    const file = new File([Uint8Array.fromBase64(pixel)], name, { type: "image/png" });
+    return (await olga.upload(file, { accepts: { image: true, types: null, maxMb: null } })).id;
+  };
+  const [first, second, english] = [
+    await upload("first.png"),
+    await upload("second.png"),
+    await upload("english.png"),
+  ];
+  const sections = (id: string, ask: string) => [
+    { id: "s", questions: [{ id: "q", image: { $image: { id, alt: "A stall" } }, ask }] },
+  ];
+  const save = async (language: Language, values: Record<string, Json>, isNew = false) =>
+    olga.call("content.save_draft", {
+      ...event,
+      language,
+      values,
+      seo: null,
+      revision: isNew ? null : await revisionOf(olga),
+    });
+  const publish = async (...chosen: readonly Language[]) =>
+    olga.call("content.publish", {
+      ...event,
+      languages: chosen,
+      revision: await revisionOf(olga),
+    });
+  await save("en", { title: "Fair", sections: sections(first, "Where is it?") }, true);
+  await save("fr", { sections: sections(first, "Où est-ce ?") });
+  await publish("en", "fr");
+  await save("en", { sections: sections(second, "Where is it?") });
+  await publish("en");
+
+  await openSite(pageWith({ translated: true }, {}));
+  await save("en", { sections: sections(english, "Where is the fair?") });
+  await publish("en");
+  await save("en", { sections: sections(english, "Where do we meet?") });
+  await publish("en");
+
+  const shown = (id: string, ask: string) => [
+    { questions: [{ image: { $image: expect.objectContaining({ id }) }, ask }] },
+  ];
+  expect(await seenIn("fr")).toMatchObject({ sections: shown(second, "Où est-ce ?") });
+  const online = await olga.call("content.online", { ...event, revision: await revisionOf(olga) });
+  expect.soft(online.languages[1]?.values).toMatchObject({
+    sections: shown(second, "Où est-ce ?"),
+  });
+  await olga.call("content.discard", { ...event, revision: await revisionOf(olga) });
+  expect.soft((await draftOf(olga))[1]).toMatchObject({ sections: shown(second, "Où est-ce ?") });
+  await expect.soft(olga.call("media.delete", { ids: [second] })).rejects.toMatchObject({
+    code: "in_use",
+  });
+  expect(await seenIn("fr")).toMatchObject({ sections: shown(second, "Où est-ce ?") });
+});
