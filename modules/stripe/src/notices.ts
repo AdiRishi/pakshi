@@ -13,6 +13,12 @@ export const noticeEvents = [
   "checkout.session.expired",
   "checkout.session.async_payment_succeeded",
   "checkout.session.async_payment_failed",
+  "customer.subscription.created",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+  "invoice.paid",
+  "invoice.payment_failed",
+  "invoice.payment_action_required",
   "payment_intent.succeeded",
   "payment_intent.payment_failed",
   "refund.created",
@@ -49,9 +55,13 @@ export const readNotice = Effect.fnUntraced(function* (
 
   const event = Option.getOrNull(decodeEvent(body));
   if (!event) return null;
-  const { metadata, payment_intent: reference } = event.data.object;
+  const { metadata, parent, payment_intent: reference } = event.data.object;
   const id =
-    metadata?.["pakshi_checkout"] ?? metadata?.["pakshi_charge"] ?? metadata?.["pakshi_refund"];
+    metadata?.["pakshi_checkout"] ??
+    metadata?.["pakshi_charge"] ??
+    metadata?.["pakshi_refund"] ??
+    metadata?.["pakshi_subscription"] ??
+    parent?.subscription_details?.metadata?.["pakshi_subscription"];
   if (id !== undefined) return { id };
   return reference ? { reference } : null;
 });

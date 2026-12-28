@@ -1,18 +1,24 @@
 import { ProviderRefused, type Webhook, type Webhooks } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
-import { apiVersion, refused, type StripeApi } from "./api.ts";
+import { apiVersion, unanswered, refused, type StripeApi } from "./api.ts";
 import { noticeEvents } from "./notices.ts";
 import { WebhookEndpoint } from "./objects.ts";
+
+const Deleted = Schema.Struct({ deleted: Schema.Literal(true) });
 
 export const webhooks = (api: StripeApi, ownerHasOne: boolean): Webhooks => ({
   connect: Effect.fn("Stripe.connect")(
     function* (url, last) {
       if (ownerHasOne) return null;
       const known = yield* api.list("webhook_endpoints", WebhookEndpoint).pipe(
-        Stream.filter((endpoint) => endpoint.id === last?.id || endpoint.url === url),
+        Stream.filter(
+          (endpoint) =>
+            endpoint.id === last?.id || (endpoint.url === url && endpoint.description === "Pakshi"),
+        ),
         Stream.runCollect,
       );
       const wanted = { url, "enabled_events[]": noticeEvents };
@@ -27,14 +33,16 @@ export const webhooks = (api: StripeApi, ownerHasOne: boolean): Webhooks => ({
         });
       const next = last && stays ? { ...last, url } : yield* create(api, wanted);
       const others = known.filter(({ id }) => id !== next.id);
-      yield* Effect.forEach(others, ({ id }) => api.remove(`webhook_endpoints/${id}`));
+      yield* Effect.forEach(others, ({ id }) => api.remove(`webhook_endpoints/${id}`, Deleted));
       return next;
     },
     Effect.catchTag("StripeDeclined", (declined) => Effect.fail(refused(declined))),
   ),
   disconnect: Effect.fn("Stripe.disconnect")(
-    (id: string) => Effect.asVoid(api.remove(`webhook_endpoints/${id}`)),
-    Effect.catchTag("StripeDeclined", () => Effect.void),
+    (id: string) => Effect.asVoid(api.remove(`webhook_endpoints/${id}`, Deleted)),
+    Effect.catchTag("StripeDeclined", (error) =>
+      error.missing ? Effect.void : Effect.fail(unanswered(error)),
+    ),
   ),
 });
 

@@ -89,7 +89,7 @@ function standingOf(checkout: Checkout, session: Session): Standing {
   if (payment?.status === "succeeded" && payment.latest_charge)
     return {
       state: "paid",
-      amount: ours(payment.amount, payment.currency.toUpperCase()),
+      amount: ours(payment.amount_received, payment.currency.toUpperCase()),
       at: new Date(payment.latest_charge.created * 1000),
       reference: payment.id,
       method: methodFrom(checkout, payment.payment_method),
@@ -117,15 +117,26 @@ function standingOf(checkout: Checkout, session: Session): Standing {
 }
 
 export function checkouts(api: StripeApi) {
-  const read = (id: string) =>
-    api.get(`checkout/sessions/${id}`, CheckoutSession, {
-      "expand[]": [
-        "payment_intent.latest_charge",
-        "payment_intent.payment_method",
-        "setup_intent.payment_method",
-        "setup_intent.latest_attempt",
-      ],
-    });
+  const read = (id: string, checkout: Checkout) =>
+    api
+      .get(`checkout/sessions/${id}`, CheckoutSession, {
+        "expand[]": [
+          "payment_intent.latest_charge",
+          "payment_intent.payment_method",
+          "setup_intent.payment_method",
+          "setup_intent.latest_attempt",
+        ],
+      })
+      .pipe(
+        Effect.filterOrFail(
+          (session) => session.id === id && session.metadata?.["pakshi_checkout"] === checkout.id,
+          () =>
+            new ProviderUnclear({
+              message: "Stripe returned a different checkout.",
+              keyRefused: false,
+            }),
+        ),
+      );
 
   /**
    * Stripe can't look for our name, so this reads what was opened in the day before `expiresAt`. A
@@ -141,11 +152,11 @@ export function checkouts(api: StripeApi) {
         Stream.filter(({ metadata }) => metadata?.["pakshi_checkout"] === checkout.id),
         Stream.runHead,
       );
-    return Option.isNone(found) ? null : yield* read(found.value.id);
+    return Option.isNone(found) ? null : yield* read(found.value.id, checkout);
   });
 
   const known = (checkout: Checkout) =>
-    checkout.reference === null ? find(checkout) : read(checkout.reference);
+    checkout.reference === null ? find(checkout) : read(checkout.reference, checkout);
 
   return {
     /**
@@ -164,7 +175,7 @@ export function checkouts(api: StripeApi) {
         )
         .pipe(Effect.catchTag("StripeDeclined", (declined) => Effect.fail(refused(declined))));
       // The answer can be an old one, so ask how it is now.
-      const session = yield* read(id);
+      const session = yield* read(id, checkout);
       const standing = standingOf(checkout, session);
       if (standing.state === "open" && session.url)
         return { entrance: { kind: "redirect", url: session.url }, reference: id } as const;
@@ -190,7 +201,7 @@ export function checkouts(api: StripeApi) {
             // The buyer was faster, and the next look says so.
             .pipe(Effect.catchTag("StripeDeclined", () => Effect.void))
         );
-      return standingOf(checkout, yield* read(session.id));
+      return standingOf(checkout, yield* read(session.id, checkout));
     }),
   };
 }

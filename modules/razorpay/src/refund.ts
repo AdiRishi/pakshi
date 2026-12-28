@@ -1,9 +1,14 @@
-import type { Refund, RefundStanding, TakenBack } from "@repo/payments/provider";
+import {
+  ProviderUnclear,
+  type Refund,
+  type RefundStanding,
+  type TakenBack,
+} from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
-import { type RazorpayApi, refused } from "./api.ts";
+import { allPages, pageSize, type RazorpayApi, refused } from "./api.ts";
 import { ours, theirs } from "./currencies.ts";
 import * as objects from "./objects.ts";
 
@@ -58,10 +63,22 @@ const entry = (
   at: new Date(created_at * 1000),
 });
 
+const differentPayment = () =>
+  new ProviderUnclear({
+    message: "Razorpay returned a refund of another payment.",
+    keyRefused: false,
+  });
+
 const refundsOf = (api: RazorpayApi, payment: string) =>
-  api
-    .get(`payments/${payment}/refunds`, objects.Refunds, { count: 100 })
-    .pipe(Effect.map(({ items }) => items));
+  allPages((skip) =>
+    api.get(`payments/${payment}/refunds`, objects.Refunds, { count: pageSize, skip }).pipe(
+      Effect.map(({ items }) => items),
+      Effect.filterOrFail(
+        (items) => items.every((refund) => refund.payment_id === payment),
+        differentPayment,
+      ),
+    ),
+  );
 
 export function refunds(api: RazorpayApi) {
   const look = Effect.fn("Razorpay.lookRefund")(function* ({ id, payment }: Refund) {
@@ -83,6 +100,7 @@ export function refunds(api: RazorpayApi) {
           { "X-Refund-Idempotency": `pakshi-refund-${id}` },
         )
         .pipe(
+          Effect.filterOrFail((one) => one.payment_id === payment, differentPayment),
           Effect.map(standingOf),
           Effect.catchTag(
             "RazorpayDeclined",
@@ -100,9 +118,7 @@ export function refunds(api: RazorpayApi) {
         { concurrency: "unbounded" },
       );
       const processed = sentBack.filter(({ status }) => status === "processed");
-      const taken = processed.map((one) =>
-        entry(ourName(one) ?? one.id, "refund", one.amount, one),
-      );
+      const taken: TakenBack[] = [];
       for (const dispute of disputes) {
         const { id, status, amount, currency, amount_deducted, base_currency } = dispute;
         if (status === "won") {
@@ -114,22 +130,31 @@ export function refunds(api: RazorpayApi) {
 
         // Razorpay debits the merchant in base_currency, even when the buyer paid in another currency.
         const units = base_currency === currency && amount_deducted ? amount_deducted : amount;
-        // Razorpay can also report a lost dispute as a refund.
-        // https://razorpay.com/docs/payments/refunds/auto-refunds#identify-auto-refunds
-        if (
-          lost &&
-          processed.some(
+        const deduction = dispute.lifecycle?.findLast(
+          (event) => event.change.new.deduction_source_id,
+        )?.change.new;
+        if (lost && deduction?.deduction_source_type !== "dispute_journal") {
+          // A lost dispute can also appear as a refund. Keep the ID of the original debit.
+          // https://razorpay.com/docs/payments/refunds/auto-refunds
+          const source = deduction?.deduction_source_id;
+          const duplicate = processed.findIndex(
             (refund) =>
-              ourName(refund) === undefined &&
               refund.currency === currency &&
               refund.amount === units &&
-              refund.created_at >= dispute.created_at,
-          )
-        )
-          continue;
+              (source
+                ? refund.id === source || refund.id === `rfnd_${source}`
+                : !refund.receipt &&
+                  ourName(refund) === undefined &&
+                  refund.created_at >= dispute.created_at),
+          );
+          if (duplicate !== -1) processed.splice(duplicate, 1);
+        }
         taken.push(entry(id, "dispute", units, dispute, lost ? "lost" : null));
       }
-      return taken;
+      return [
+        ...processed.map((one) => entry(ourName(one) ?? one.id, "refund", one.amount, one)),
+        ...taken,
+      ];
     }),
   };
 }

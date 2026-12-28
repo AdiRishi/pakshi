@@ -1,3 +1,4 @@
+import { decimalsOf } from "@repo/definition/values";
 import type { Amount } from "@repo/payments/provider";
 import { ProviderUnclear } from "@repo/payments/provider";
 import * as Effect from "effect/Effect";
@@ -8,23 +9,27 @@ import type { MipsApi } from "./api.ts";
 export const Order = Schema.Struct({
   id_order: Schema.String,
   order_status: Schema.String,
-  amount: Schema.Finite,
-  currency: Schema.String,
+  amount: Schema.Finite.check(
+    Schema.makeFilter((value) => {
+      const cents = Math.round(value * 100);
+      return cents >= 0 && Number.isSafeInteger(cents) && cents / 100 === value;
+    }),
+  ),
+  currency: Schema.String.check(Schema.makeFilter((code) => decimalsOf(code) === 2)),
   order_link: Schema.optionalKey(Schema.NullOr(Schema.String)),
   last_transaction_date: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
-const Orders = Schema.Struct({ orders: Schema.optionalKey(Schema.Array(Order)) });
+const Orders = Schema.Struct({ orders: Schema.Array(Order) });
 
-/** mIPS writes amounts with a point, such as 19.99. All its currencies have two decimals. */
+/** The web order uses major units. Confirm the same scale on orders_management before launch. */
 export const orderFor = (reference: string, { minorUnits, currency }: Amount) => ({
   id_order: reference,
   currency,
   amount: minorUnits / 100,
 });
 
-/** The documents disagree on whether mIPS answers 19.99 or 1999, so both are the 1999 that was asked. */
-export const amountIn = ({ amount, currency }: typeof Order.Type, asked: Amount): Amount => ({
-  minorUnits: amount === asked.minorUnits ? amount : Math.round(amount * 100),
+export const amountIn = ({ amount, currency }: typeof Order.Type): Amount => ({
+  minorUnits: Math.round(amount * 100),
   currency,
 });
 
@@ -37,12 +42,16 @@ export function orders(api: MipsApi) {
   return {
     /** `null` if mIPS has no such order. */
     find: Effect.fnUntraced(function* (reference: string, amount: Amount) {
-      const { orders: found = [] } = yield* manage("get_order_all_data", reference, amount).pipe(
+      const { orders: found } = yield* manage("get_order_all_data", reference, amount).pipe(
         Effect.catchTag("MipsDeclined", ({ message, missingOrder }) =>
           missingOrder ? Effect.succeed({ orders: [] }) : Effect.fail(unclear(message)),
         ),
       );
-      return found.find((one) => one.id_order === reference) ?? null;
+      if (found.length === 0) return null;
+      const [order] = found;
+      if (found.length !== 1 || order?.id_order !== reference)
+        return yield* unclear("mIPS did not identify this order.");
+      return order;
     }),
     /** Does nothing if mIPS refuses, for example because somebody has paid. */
     cancel: (reference: string, amount: Amount) =>

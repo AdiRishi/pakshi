@@ -4,6 +4,20 @@ import * as Schema from "effect/Schema";
 import { referenceOf } from "../src/reference.ts";
 
 const Question = Schema.Struct({
+  authentify: Schema.Struct({
+    id_merchant: Schema.Literal("walks-merchant"),
+    id_entity: Schema.Literal("walks-entity"),
+    id_operator: Schema.Literal("walks-operator"),
+    operator_password: Schema.Literal("operator-password"),
+  }),
+  request_mode: Schema.optionalKey(Schema.String),
+  touchpoint: Schema.optionalKey(Schema.String),
+  iframe_behavior: Schema.optionalKey(
+    Schema.Struct({
+      custom_redirection_url: Schema.String,
+      language: Schema.Literals(["EN", "FR"]),
+    }),
+  ),
   instruction: Schema.optionalKey(Schema.String),
   order: Schema.optionalKey(
     Schema.Struct({ id_order: Schema.String, currency: Schema.String, amount: Schema.Finite }),
@@ -29,7 +43,8 @@ const fail = (operation_details: string) => ({ operation_status: "fail", operati
 export class PretendMips implements PretendCompany {
   readonly orders: Order[] = [];
   /** What the documentation leaves open. */
-  readonly quirks = { cancels: true, links: true, minorAmounts: false };
+  readonly quirks = { cancels: true, links: true };
+  lookup: object | null = null;
   readonly #messages = new Map<string, object>();
 
   readonly answer = async (request: Request) => {
@@ -44,6 +59,12 @@ export class PretendMips implements PretendCompany {
     }
     const order = this.orders.find(({ id_order }) => id_order === asked?.id_order);
     if (path === "/api/load_payment_zone") {
+      if (
+        rest.request_mode !== "simple" ||
+        rest.touchpoint !== "web" ||
+        rest.iframe_behavior?.custom_redirection_url !== "https://walks.example/pakshi/pay/1"
+      )
+        return Response.json(fail("Invalid web payment"));
       if (!asked || order) return Response.json({ answer: fail("id_order already exists") });
       const link = `https://go.mips.mu/mipsit.php?c=${asked.id_order}&smid=walks`;
       this.orders.push({
@@ -58,14 +79,19 @@ export class PretendMips implements PretendCompany {
         answer: { operation_status: "success", payment_zone_data: html },
       });
     }
+    if (
+      path !== "/api/orders_management" ||
+      (instruction !== "cancel_order" && instruction !== "get_order_all_data")
+    )
+      return Response.json(fail("Invalid instruction"));
+    if (instruction === "get_order_all_data" && this.lookup) return Response.json(this.lookup);
     if (!order) return Response.json(fail("Order not found"));
     if (instruction === "cancel_order") {
       if (!this.quirks.cancels || order.order_status === "success")
         return Response.json(fail("This order cannot be cancelled"));
       order.order_status = "cancelled";
     }
-    const amount = this.quirks.minorAmounts ? Math.round(order.amount * 100) : order.amount;
-    return Response.json({ operation_status: "success", orders: [{ ...order, amount }] });
+    return Response.json({ operation_status: "success", orders: [order] });
   };
 
   readonly #of = (checkout: string) =>
@@ -73,7 +99,7 @@ export class PretendMips implements PretendCompany {
 
   readonly #end = (checkout: string, status: string) => {
     const [order] = this.#of(checkout);
-    if (order?.order_status !== "waiting") return false;
+    if (order?.order_status !== "waiting" && order?.order_status !== "fail") return false;
     order.order_status = status;
     order.last_transaction_date = "2026-12-25 13:58:00";
     return true;

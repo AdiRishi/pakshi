@@ -19,7 +19,7 @@ export class MipsDeclined extends Schema.TaggedError<
 
 // We only have the text of operation_details to distinguish refusals. See https://docs.mips.mu/
 const keyRefused = /authenti/iu;
-const orderNotFound = /not found|no order|not exist|unknown order/iu;
+const orderNotFound = /^order not found[.]?$/iu;
 
 const Failure = Schema.Struct({
   operation_status: Schema.Literal("fail"),

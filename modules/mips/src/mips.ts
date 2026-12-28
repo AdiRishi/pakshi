@@ -43,7 +43,7 @@ export function make(keys: MipsSettings): PaymentProvider {
     refund: () =>
       new ProviderRefused({ message: "Refund this payment in mIPS's back office, my.mips.mu." }),
     lookRefund: () => Effect.succeed(null),
-    // mIPS tells nobody about refunds and disputes.
+    // The merchant has to reconcile refunds and disputes in the back office.
     takenBack: () => Effect.succeed([]),
     history: null,
     payouts: null,

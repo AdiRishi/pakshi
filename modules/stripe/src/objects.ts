@@ -3,7 +3,7 @@ import * as Schema from "effect/Schema";
 
 /** Only what Pakshi reads. The names are Stripe's: https://docs.stripe.com/api */
 
-const Names = Schema.NullOr(Schema.Record(Schema.String, Schema.String));
+export const Names = Schema.NullOr(Schema.Record(Schema.String, Schema.String));
 
 const Failure = Schema.Struct({
   code: Schema.optionalKey(Schema.String),
@@ -22,7 +22,7 @@ export const PaymentMethod = Schema.Struct({
 export const PaymentIntent = Schema.Struct({
   id: Schema.String,
   status: Schema.String,
-  amount: Schema.Int,
+  amount_received: Schema.Int,
   currency: Schema.String,
   metadata: Names,
   latest_charge: Schema.NullOr(Schema.Struct({ created: Schema.Int })),
@@ -31,6 +31,7 @@ export const PaymentIntent = Schema.Struct({
 
 /** With everything expanded that has fields here. */
 export const CheckoutSession = Schema.Struct({
+  metadata: Names,
   id: Schema.String,
   status: Schema.NullOr(Schema.Literals(["open", "complete", "expired"])),
   url: Schema.NullOr(Schema.String),
@@ -63,6 +64,7 @@ export const ListedSession = Schema.Struct({
 });
 
 export const ListedPayment = Schema.Struct({
+  amount_received: Schema.Int,
   id: Schema.String,
   status: Schema.String,
   amount: Schema.Int,
@@ -96,6 +98,7 @@ export const Dispute = Schema.Struct({
 export const Account = Schema.Struct({ id: Schema.String });
 
 export const WebhookEndpoint = Schema.Struct({
+  description: Schema.NullOr(Schema.String),
   id: Schema.String,
   url: Schema.String,
   status: Schema.String,
@@ -108,6 +111,15 @@ const Event = Schema.Struct({
   data: Schema.Struct({
     object: Schema.Struct({
       metadata: Schema.optionalKey(Names),
+      parent: Schema.optionalKey(
+        Schema.NullOr(
+          Schema.Struct({
+            subscription_details: Schema.optionalKey(
+              Schema.NullOr(Schema.Struct({ metadata: Names })),
+            ),
+          }),
+        ),
+      ),
       payment_intent: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),
   }),
@@ -130,6 +142,7 @@ export const reasonIn = (text: string) =>
 export const Payout = Schema.Struct({
   id: Schema.String,
   arrival_date: Schema.Int,
+  reconciliation_status: Schema.String,
   /** Stripe only knows what was in a payout that it made by itself. */
   automatic: Schema.Boolean,
 });

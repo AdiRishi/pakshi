@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 
 import type { PretendCompany } from "@repo/payments/provider-cases";
 import { now } from "@repo/payments/provider-cases";
+import type { Json } from "effect/Schema";
 
 export const key = "rk_test_right";
 export const webhookSecret = "whsec_test";
@@ -22,6 +23,7 @@ interface Item {
 interface Payment extends Item {
   status: string;
   readonly amount: number;
+  amount_received: number;
   readonly currency: string;
   readonly customer: string | null;
   readonly payment_method: string;
@@ -40,7 +42,7 @@ interface Refund extends Item {
   readonly payment_intent: string;
   readonly amount: number;
   readonly currency: string;
-  readonly status: string;
+  status: string;
 }
 
 const seconds = now.getTime() / 1000;
@@ -56,13 +58,40 @@ const metadataIn = (form: Form) =>
 
 /** The parts of https://docs.stripe.com/api that Pakshi uses. */
 export class PretendStripe implements PretendCompany {
+  readonly products: Item[] = [];
+  readonly subscriptions: (Item & {
+    customer: string | undefined;
+    default_payment_method: string | undefined;
+    status: string;
+    form: Form;
+  })[] = [];
+  readonly invoices: {
+    id: string;
+    subscription: string;
+    lines: { data: { id: string; [key: string]: Json }[]; has_more: boolean };
+    [key: string]: Json;
+  }[] = [];
+  readonly invoicePayments: {
+    id: string;
+    invoice: string;
+    status: string;
+    [key: string]: Json;
+  }[] = [];
   readonly sessions: Session[] = [];
   readonly intents: Payment[] = [];
   readonly refunds: Refund[] = [];
-  readonly disputes: object[] = [];
+  readonly disputes: { id: string; [key: string]: Json }[] = [];
+  pageSize = 100;
+  loseSubscriptionReply = false;
+  loseCancellationReply = false;
+  loseVoidReply = false;
+  beforeVoid: (() => void) | null = null;
   /** The address that each customer has now. */
   readonly emails = new Map<string, string>();
-  readonly webhooks = new Map<string, { id: string; url: string; api_version: string }>();
+  readonly webhooks = new Map<
+    string,
+    { id: string; url: string; api_version: string; status: string; description: string | null }
+  >();
   /** How the bank answers the next charge without the buyer. */
   declineCode: string | null = null;
   /** Stripe may forget the names of questions after a day. */
@@ -83,6 +112,13 @@ export class PretendStripe implements PretendCompany {
     if (path.startsWith("webhook_endpoints"))
       return this.#webhook(request.method, path.split("/")[1], new URLSearchParams(text));
     if (request.method === "GET") return this.#read(path, url.searchParams);
+    if (request.method === "DELETE" && path.startsWith("subscriptions/")) {
+      const sub = this.subscriptions.find((one) => path === `subscriptions/${one.id}`);
+      if (!sub || sub.status === "canceled") return no(404, "invalid_request_error");
+      sub.status = "canceled";
+      if (this.loseCancellationReply) throw new TypeError("Connection lost");
+      return Response.json(sub);
+    }
     const name = request.headers.get("idempotency-key");
     const earlier = name === null ? undefined : this.answered.get(name);
     if (earlier)
@@ -96,18 +132,22 @@ export class PretendStripe implements PretendCompany {
         status: answer.status,
         text: await answer.clone().text(),
       });
+    if (path === "subscriptions" && this.loseSubscriptionReply)
+      throw new TypeError("Connection lost");
     return answer;
   };
 
   /** https://docs.stripe.com/api/webhook_endpoints */
   #webhook(method: string, id: string | undefined, form: URLSearchParams) {
     const known = id === undefined ? undefined : this.webhooks.get(id);
-    if (id !== undefined && !known) return no(404, "invalid_request_error");
+    if (id !== undefined && !known)
+      return no(404, "invalid_request_error", { code: "resource_missing" });
     if (method === "GET")
       return Response.json({ data: [...this.webhooks.values()], has_more: false });
     if (method === "DELETE") return Response.json({ deleted: this.webhooks.delete(id ?? "") });
     const webhook = {
       status: "enabled",
+      description: form.get("description"),
       api_version: form.get("api_version") ?? "",
       ...(known ?? this.#item("we", new Map())),
       url: form.get("url") ?? "",
@@ -117,19 +157,81 @@ export class PretendStripe implements PretendCompany {
   }
 
   /** What each payout had in it, for the tests that write them. */
-  readonly payouts: { readonly payout: object; readonly had: readonly object[] }[] = [];
+  readonly payouts: {
+    readonly payout: {
+      id: string;
+      arrival_date: number;
+      automatic: boolean;
+      status: string;
+      reconciliation_status: string;
+    };
+    readonly had: readonly { id: string; [key: string]: Json }[];
+  }[] = [];
 
   #read(path: string, query: URLSearchParams) {
     const [kind, id, second] = path.split("/");
-    if (kind === "payouts")
-      return Response.json({ data: this.payouts.map(({ payout }) => payout), has_more: false });
-    if (kind === "balance_transactions") {
-      const isAsked = ({ payout }: { readonly payout: object }) =>
-        Object.entries(payout).some(
-          ([name, value]) => name === "id" && value === query.get("payout"),
-        );
-      return Response.json({ data: this.payouts.find(isAsked)?.had ?? [], has_more: false });
+    const page = (items: readonly { id: string }[]) => {
+      const start = items.findIndex((item) => item.id === query.get("starting_after")) + 1;
+      const end = start + Math.min(this.pageSize, Number(query.get("limit") ?? 10));
+      return Response.json({ data: items.slice(start, end), has_more: end < items.length });
+    };
+    if (kind === "subscriptions") {
+      if (id) {
+        const sub = this.subscriptions.find((one) => one.id === id);
+        return sub ? Response.json(sub) : no(404, "invalid_request_error");
+      }
+      return page(
+        this.subscriptions.filter(
+          (one) =>
+            one.customer === query.get("customer") &&
+            (query.get("status") === "all" || one.status !== "canceled"),
+        ),
+      );
     }
+    if (kind === "invoices") {
+      if (id) {
+        const invoice = this.invoices.find((one) => one.id === id);
+        if (!invoice) return no(404, "invalid_request_error");
+        return second === "lines" ? page(invoice.lines.data) : Response.json(invoice);
+      }
+      return page(
+        this.invoices
+          .filter(
+            (one) =>
+              one.subscription === query.get("subscription") &&
+              (!query.has("status") || one["status"] === query.get("status")),
+          )
+          .map((invoice) => {
+            const { data } = invoice.lines;
+            return data.length <= this.pageSize
+              ? invoice
+              : { ...invoice, lines: { data: data.slice(0, this.pageSize), has_more: true } };
+          }),
+      );
+    }
+    if (kind === "invoice_payments")
+      return page(
+        this.invoicePayments.filter(
+          (one) =>
+            one.invoice === query.get("invoice") &&
+            (!query.has("status") || one.status === query.get("status")),
+        ),
+      );
+    if (kind === "payouts") {
+      const first = Number(query.get("arrival_date[gte]"));
+      return page(
+        this.payouts
+          .map(({ payout }) => payout)
+          .filter(
+            (payout) =>
+              payout.arrival_date >= first &&
+              (!query.has("status") || payout.status === query.get("status")),
+          )
+          .toReversed(),
+      );
+    }
+    if (kind === "balance_transactions")
+      return page(this.payouts.find(({ payout }) => payout.id === query.get("payout"))?.had ?? []);
     if (kind === "account") return Response.json({ id: account });
     if (kind === "checkout" && second !== undefined) {
       const session = this.sessions.find((one) => one.id === second);
@@ -160,7 +262,7 @@ export class PretendStripe implements PretendCompany {
           : kind === "refunds"
             ? of(this.refunds, "payment_intent")
             : of(this.disputes, "payment_intent");
-    return Response.json({ data: all.toReversed(), has_more: false });
+    return page(all.toReversed());
   }
 
   #expanded(session: Session) {
@@ -173,13 +275,56 @@ export class PretendStripe implements PretendCompany {
     };
     return {
       ...rest,
-      setup_intent: null,
+      setup_intent:
+        session.form.get("mode") === "setup" && session.status === "complete"
+          ? {
+              id: "seti_1",
+              status: "succeeded",
+              latest_attempt: { created: seconds },
+              payment_method: {
+                id: "pm_1",
+                type: "card",
+                customer: "cus_1",
+                card: { brand: "visa", last4: "4242" },
+              },
+            }
+          : null,
       payment_intent: payment && { ...payment, payment_method: method },
     };
   }
 
   #change(path: string, form: Form) {
     const [kind, id, action] = path.split("/");
+    if (kind === "invoices" && action === "void") {
+      this.beforeVoid?.();
+      const invoice = this.invoices.find((one) => one.id === id);
+      if (
+        (invoice?.["status"] !== "open" && invoice?.["status"] !== "uncollectible") ||
+        invoice["amount_paid"] !== 0
+      )
+        return no(400, "invalid_request_error");
+      invoice["status"] = "void";
+      if (this.loseVoidReply) throw new TypeError("Connection lost");
+      return Response.json(invoice);
+    }
+    if (kind === "products") {
+      const product = this.#item("prod", form);
+      this.products.push(product);
+      return Response.json(product);
+    }
+    if (kind === "subscriptions") {
+      if (!this.products.some((one) => one.id === form.get("items[0][price_data][product]")))
+        return no(400, "invalid_request_error");
+      const sub = {
+        ...this.#item("sub", form),
+        customer: form.get("customer"),
+        default_payment_method: form.get("default_payment_method"),
+        status: "trialing",
+        form,
+      };
+      this.subscriptions.push(sub);
+      return Response.json(sub);
+    }
     if (path === "checkout/sessions") {
       const lines = [...form].filter(([name]) => name.endsWith("[unit_amount]"));
       if (lines.some(([, amount]) => Number(amount) < 0)) return no(400, "invalid_request_error");
@@ -187,8 +332,11 @@ export class PretendStripe implements PretendCompany {
         ...this.#item("cs", form),
         status: "open",
         url: `https://checkout.stripe.com/c/pay/${this.#number}`,
-        amount_total: lines.reduce((sum, [, amount]) => sum + Number(amount), 0),
-        currency: form.get("line_items[0][price_data][currency]") ?? "",
+        amount_total:
+          form.get("mode") === "setup"
+            ? null
+            : lines.reduce((sum, [, amount]) => sum + Number(amount), 0),
+        currency: form.get("currency") ?? form.get("line_items[0][price_data][currency]") ?? "",
         form,
         payment: null,
       };
@@ -207,6 +355,7 @@ export class PretendStripe implements PretendCompany {
         ...this.#item("pi", form),
         status: code ? "requires_payment_method" : "succeeded",
         amount: Number(form.get("amount")),
+        amount_received: code ? 0 : Number(form.get("amount")),
         currency: form.get("currency") ?? "",
         customer: form.get("customer") ?? null,
         payment_method: form.get("payment_method") ?? "",
@@ -221,7 +370,11 @@ export class PretendStripe implements PretendCompany {
     if (kind === "refunds") {
       const payment = this.intents.find((one) => one.id === form.get("payment_intent"));
       const amount = Number(form.get("amount"));
-      if (!payment || amount > payment.amount) return no(400, "invalid_request_error");
+      const returned = this.refunds
+        .filter((one) => one.payment_intent === payment?.id && one.status !== "failed")
+        .reduce((total, one) => total + one.amount, 0);
+      if (!payment || amount + returned > payment.amount_received)
+        return no(400, "invalid_request_error");
       const refund: Refund = {
         ...this.#item("re", form),
         payment_intent: payment.id,
@@ -244,11 +397,13 @@ export class PretendStripe implements PretendCompany {
     const session = this.#session(checkout);
     if (session?.status !== "open") return false;
     session.status = "complete";
+    if (session.form.get("mode") === "setup") return true;
     const saved = session.form.get("payment_intent_data[setup_future_usage]") === "off_session";
     session.payment = {
       ...this.#item("pi", new Map()),
       status: "succeeded",
       amount: session.amount_total ?? 0,
+      amount_received: session.amount_total ?? 0,
       currency: session.currency,
       customer: saved ? "cus_1" : null,
       payment_method: "pm_1",
@@ -259,10 +414,26 @@ export class PretendStripe implements PretendCompany {
     return true;
   };
 
+  readonly decline = (checkout: string) => {
+    const session = this.#session(checkout);
+    if (!session || !this.pay(checkout) || !session.payment) return false;
+    session.status = "open";
+    session.payment.status = "requires_payment_method";
+    session.payment.amount_received = 0;
+    session.payment.last_payment_error = {
+      code: "card_declined",
+      decline_code: "insufficient_funds",
+    };
+    return true;
+  };
+
   /** A bank debit, which takes days. */
   readonly payLater = (checkout: string) => {
     const isPaid = this.pay(checkout);
-    Object.assign(this.#session(checkout)?.payment ?? {}, { status: "processing" });
+    Object.assign(this.#session(checkout)?.payment ?? {}, {
+      status: "processing",
+      amount_received: 0,
+    });
     return isPaid;
   };
 
@@ -279,6 +450,7 @@ export interface Notified {
   readonly id?: string;
   readonly metadata?: Readonly<Record<string, string>>;
   readonly payment_intent?: string;
+  readonly parent?: { subscription_details: { metadata: Record<string, string> } };
 }
 
 export async function signed(object: Notified, at = seconds) {

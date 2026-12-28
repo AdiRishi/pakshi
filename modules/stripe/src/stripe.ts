@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
 import { stripeApi } from "./api.ts";
+import { billing } from "./billing.ts";
 import { charges } from "./charge.ts";
 import { checkouts } from "./checkout.ts";
 import { least } from "./currencies.ts";
@@ -43,6 +44,7 @@ export function make(keys: StripeSettings): PaymentProvider & { readonly webhook
     account: accountOf(keys.STRIPE_ACCOUNT, keys.STRIPE_SECRET_KEY),
     least,
     renewals,
+    schedules: billing(api),
     refunds: about.refunds,
     ...checkouts(api),
     ...charges(api),

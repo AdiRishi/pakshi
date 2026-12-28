@@ -15,6 +15,7 @@ const decodeBody = Schema.decodeUnknownSync(Schema.fromJsonString(Body));
 interface Payment {
   readonly id: string;
   readonly order_id: string;
+  readonly currency: Schema.Json;
   readonly amount: number;
   status: string;
   captured: boolean;
@@ -43,7 +44,15 @@ const list = (items: readonly object[]) => Response.json({ entity: "collection",
 export class PretendRazorpay implements PretendCompany {
   readonly orders: Order[] = [];
   readonly paid: Payment[] = [];
-  readonly refunds: object[] = [];
+  readonly refunds: {
+    id: string;
+    payment_id: string;
+    amount: number;
+    status: string;
+    [key: string]: Schema.Json;
+  }[] = [];
+  readonly #refundKeys = new Map<string, { text: string; response: object }>();
+  refundInFlight = false;
   /** What was settled on a day such as "2027-3-12", for the tests that write it. */
   readonly settlements = new Map<string, readonly object[]>();
   readonly disputes: object[] = [];
@@ -51,6 +60,9 @@ export class PretendRazorpay implements PretendCompany {
   mandate: { method: string; status: string } | null = { method: "upi", status: "confirmed" };
   /** Not every account knows `unique_receipt`, by one of the two pages that say what happens. */
   refusesRepeatedReceipts = false;
+  refusesCancellation = false;
+  refusesTokenRead = false;
+  loseDebitReply = false;
   #number = 0;
   readonly #id = (kind: string) => `${kind}_${(this.#number += 1)}`;
 
@@ -61,14 +73,19 @@ export class PretendRazorpay implements PretendCompany {
         { status: 401 },
       );
     const url = new URL(request.url);
-    const [kind, id, part, , action] = url.pathname.replace("/v1/", "").split("/");
+    const [kind, id, part, token, action] = url.pathname.replace("/v1/", "").split("/");
     const text = await request.text();
     const body = text ? decodeBody(text) : {};
+    const page = (items: readonly object[]) => {
+      const skip = Number(url.searchParams.get("skip"));
+      const count = Number(url.searchParams.get("count") ?? 10);
+      return list(items.slice(skip, skip + count));
+    };
     const asks = `${request.method} ${kind}${id === undefined ? "" : "/:id"}${part === undefined ? "" : `/${part}`}`;
     switch (asks) {
       case "GET orders": {
         const receipt = url.searchParams.get("receipt");
-        return list(this.orders.filter((order) => receipt === null || order.receipt === receipt));
+        return page(this.orders.filter((order) => receipt === null || order.receipt === receipt));
       }
       case "POST orders":
         return this.#order(body);
@@ -77,8 +94,11 @@ export class PretendRazorpay implements PretendCompany {
       case "POST customers":
         return Response.json({ id: "cust_1", ...body });
       case "GET customers/:id/tokens":
-        return this.mandate
+        if (this.refusesTokenRead) return no("Cannot fetch this token");
+        if (!token) return list(this.mandate ? [{ id: "token_1" }] : []);
+        return this.mandate && token === "token_1" && id === "cust_1"
           ? Response.json({
+              id: token,
               method: this.mandate.method,
               card: this.mandate.method === "card" ? { last4: "0153", network: "Visa" } : null,
               recurring: true,
@@ -86,9 +106,11 @@ export class PretendRazorpay implements PretendCompany {
             })
           : no("The id provided does not exist");
       case "PUT customers/:id/tokens":
+        if (this.refusesCancellation) return no("Cannot cancel this mandate");
         if (this.mandate && action === "cancel") this.mandate.status = "cancellation_initiated";
         return Response.json({ status: "cancellation_initiated" });
       case "DELETE customers/:id/tokens":
+        if (this.refusesCancellation) return no("Cannot remove this token");
         this.mandate = null;
         return Response.json({ deleted: true });
       case "POST payments/:id/create":
@@ -97,24 +119,42 @@ export class PretendRazorpay implements PretendCompany {
       case "GET payments/:id":
         return Response.json(this.paid.find((payment) => payment.id === id));
       case "GET payments/:id/refunds":
-        return list(this.refunds);
+        return page(this.refunds.filter((one) => one.payment_id === id));
       case "POST payments/:id/refund": {
         const payment = this.paid.find((one) => one.id === id);
-        if (!payment || Number(body["amount"]) > payment.amount)
+        const key = request.headers.get("x-refund-idempotency") ?? "";
+        if (!/^[a-zA-Z0-9_-]{10,}$/u.test(key)) return no("Bad key");
+        if (this.refundInFlight) return Response.json({}, { status: 409 });
+        const prior = this.#refundKeys.get(key);
+        if (prior)
+          return prior.text === text ? Response.json(prior.response) : no("Different refund");
+        const amount = Number(body["amount"]);
+        const returned = this.refunds
+          .filter((one) => one.payment_id === id && one.status !== "failed")
+          .reduce((total, one) => total + one.amount, 0);
+        if (!payment || amount + returned > payment.amount)
           return no("The refund amount provided is greater than amount captured");
-        if ((request.headers.get("x-refund-idempotency") ?? "").length < 10) return no("Bad key");
-        const refund = { ...body, id: this.#id("rfnd"), currency: "INR", created_at: seconds };
+        const refund = {
+          ...body,
+          id: this.#id("rfnd"),
+          payment_id: payment.id,
+          amount,
+          currency: payment.currency,
+          created_at: seconds,
+        };
         this.refunds.push({ ...refund, status: "processed" });
-        return Response.json({ ...refund, status: "pending" });
+        const response = { ...refund, status: "pending" };
+        this.#refundKeys.set(key, { text, response });
+        return Response.json(response);
       }
       case "GET payments":
-        return list(this.paid);
+        return page(this.paid);
       case "GET settlements/:id/combined": {
         const day = ["year", "month", "day"].map((part) => url.searchParams.get(part)).join("-");
-        return list(this.settlements.get(day) ?? []);
+        return page(this.settlements.get(day) ?? []);
       }
       case "GET refunds":
-        return list([]);
+        return page(this.refunds);
       case "GET disputes": {
         const skip = Number(url.searchParams.get("skip"));
         const page = this.disputes.slice(skip, skip + 100);
@@ -132,6 +172,11 @@ export class PretendRazorpay implements PretendCompany {
     if (earlier && this.refusesRepeatedReceipts)
       return no("Duplicate request. This request has already been processed.");
     if (earlier) return Response.json(earlier);
+    if (body["token"]) {
+      const method = body["method"];
+      if (method !== "upi" && method !== "card") return no("Registration method required");
+      this.mandate = { method, status: "confirmed" };
+    }
     const order: Order = {
       id: this.#id("order"),
       receipt: body["receipt"] ?? null,
@@ -151,12 +196,20 @@ export class PretendRazorpay implements PretendCompany {
       return no("Token is not active", "mandate_not_active");
     const order = this.orders.find(({ id }) => id === body["order_id"]);
     if (!order || order.amount !== body["amount"]) return no("The id provided does not exist");
+    if (
+      body["customer_id"] !== "cust_1" ||
+      body["token"] !== "token_1" ||
+      body["recurring"] !== true ||
+      (this.mandate.method === "upi" && body["method"] !== "upi")
+    )
+      return no("Invalid recurring payment");
     if (body["contact"] !== "+919876543210") return no("The contact field is required.");
     const payment = this.#payment(order, body["notes"] ?? []);
     // The bank warns the buyer first.
     payment.status = "created";
     payment.captured = false;
     order.status = "attempted";
+    if (this.loseDebitReply) throw new TypeError("Connection lost");
     return Response.json({ razorpay_payment_id: payment.id });
   }
 
@@ -164,6 +217,7 @@ export class PretendRazorpay implements PretendCompany {
     const payment = {
       id: this.#id("pay"),
       order_id: order.id,
+      currency: order.currency,
       amount: order.amount,
       status: "captured",
       captured: true,
@@ -191,9 +245,11 @@ export class PretendRazorpay implements PretendCompany {
 
   /** The bank has said yes, and Razorpay hasn't taken the money. */
   readonly payLater = (checkout: string) => {
-    const isPaid = this.pay(checkout);
-    Object.assign(this.paid.at(-1) ?? {}, { status: "authorized", captured: false });
-    return isPaid;
+    const order = this.orderOf(checkout);
+    if (!order || order.status === "paid") return false;
+    Object.assign(this.#payment(order, []), { status: "authorized", captured: false });
+    order.status = "attempted";
+    return true;
   };
   readonly decline = (checkout: string) => {
     const order = this.orderOf(checkout);
@@ -217,8 +273,8 @@ export interface Payload {
   readonly [kind: string]: { readonly entity: object | undefined };
 }
 
-export async function signed(payload: Payload) {
-  const body = JSON.stringify({ entity: "event", account_id: "acc_1", payload });
+export async function signed(payload: Payload, account = "acc_1Walks") {
+  const body = JSON.stringify({ entity: "event", account_id: account, payload });
   const signature = createHmac("sha256", webhookSecret).update(body).digest("hex");
   return {
     headers: new Headers({ "x-razorpay-signature": signature }),

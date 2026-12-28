@@ -1,5 +1,5 @@
+import { decimalsOf } from "@repo/definition/values";
 import {
-  type Amount,
   type Checkout,
   type Opened,
   ProviderRefused,
@@ -7,7 +7,6 @@ import {
   type Standing,
 } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -26,9 +25,6 @@ const PaymentZone = Schema.Struct({
   }),
 });
 
-/** mIPS doesn't say how late a bank can answer. Four days is what Razorpay's banks need at most. */
-const lateMillis = Duration.toMillis("4 days");
-
 /** Such as "2026-12-25 14:03:59", in Mauritius. The present if mIPS doesn't say. */
 const paidAt = Effect.fnUntraced(function* ({ last_transaction_date: date }: typeof Order.Type) {
   const now = yield* Clock.currentTimeMillis;
@@ -40,13 +36,12 @@ const framed = (url: string): Opened => ({ entrance: { kind: "frame", url }, ref
 
 const standingOf = Effect.fnUntraced(function* (
   order: typeof Order.Type,
-  asked: Amount,
 ): Effect.fn.Return<Standing> {
   switch (order.order_status) {
     case "success":
       return {
         state: "paid",
-        amount: amountIn(order, asked),
+        amount: amountIn(order),
         at: yield* paidAt(order),
         reference: order.id_order,
         // The buyer pays each renewal themselves.
@@ -70,7 +65,7 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
   const look = Effect.fn("Mips.look")(function* ({ id, amount }: Checkout) {
     const reference = referenceOf(id);
     const order = reference && (yield* find(reference, amount));
-    return order ? yield* standingOf(order, amount) : null;
+    return order ? yield* standingOf(order) : null;
   });
 
   /** For an order that exists, mIPS makes no second page, and its link leads to the first. */
@@ -81,13 +76,13 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
   ): Effect.fn.Return<Opened, ProviderRefused | ProviderUnclear> {
     const order = yield* find(reference, amount);
     if (!order) return yield* new ProviderRefused({ message: refusal });
-    const { minorUnits, currency } = amountIn(order, amount);
+    const { minorUnits, currency } = amountIn(order);
     if (minorUnits !== amount.minorUnits || currency !== amount.currency)
       return yield* new ProviderUnclear({
         message: "mIPS has this order with another amount.",
         keyRefused: false,
       });
-    const standing = yield* standingOf(order, amount);
+    const standing = yield* standingOf(order);
     if (standing.state === "failed")
       return yield* new ProviderRefused({ message: "Nobody can pay this order any more." });
     const url = order.order_link ? pageOfMips(order.order_link) : null;
@@ -109,7 +104,11 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
       const reference = referenceOf(id);
       if (reference === null)
         return yield* new ProviderRefused({ message: "mIPS needs a UUID for a payment." });
-      if (!currencies.includes(amount.currency) || amount.minorUnits < least)
+      if (
+        decimalsOf(amount.currency) !== 2 ||
+        !currencies.includes(amount.currency) ||
+        amount.minorUnits < least
+      )
         return yield* new ProviderRefused({
           message: `mIPS takes at least 1.00 in ${currencies.join(", ")} here.`,
         });
@@ -147,10 +146,10 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
       const standing = yield* look(checkout);
       if (!standing) return { state: "failed", reason: { because: "nobody_paid", said: null } };
       if (standing.state !== "open") return standing;
-      return {
-        state: "abandoned",
-        lateUntil: new Date(checkout.expiresAt.getTime() + lateMillis),
-      };
+      return yield* new ProviderUnclear({
+        message: "mIPS still has this order open after cancellation.",
+        keyRefused: false,
+      });
     }),
   };
 }

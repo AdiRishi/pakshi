@@ -1,4 +1,4 @@
-import type { Payouts, Settled } from "@repo/payments/provider";
+import { type Payouts, type Settled, ProviderUnclear } from "@repo/payments/provider";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -12,26 +12,24 @@ const mostDays = 10;
 
 type Line = (typeof Reconciled.Type)["items"][number];
 
-function settledIn(line: Line): readonly Settled[] {
-  const { entity_id: id, type, debit, credit, fee, currency, description, settled_at } = line;
-  if (settled_at === null) return [];
-  const kind = type === "payment" ? "payment" : type === "refund" ? "back" : "other";
-  return [
-    {
-      id,
-      kind,
-      payment: kind === "payment" ? id : kind === "back" ? line.payment_id : null,
-      refund: kind === "back" ? id : null,
-      // The fee is off already.
-      amount: ours(credit - debit + fee, currency),
-      fee: ours(fee, currency).minorUnits,
-      title: kind === "other" ? (description ?? type) : null,
-      payout: {
-        id: line.settlement_utr ?? line.settlement_id ?? "",
-        at: new Date(settled_at * 1000),
-      },
+function settledIn(line: Line, payout: string, at: number): Settled {
+  const { entity_id: id, type, debit, credit, fee, currency, description } = line;
+  const kind =
+    type === "payment" ? "payment" : type === "refund" || line.dispute_id ? "back" : "other";
+  return {
+    id,
+    kind,
+    payment: kind === "payment" ? id : kind === "back" ? line.payment_id : null,
+    refund: kind === "back" ? (line.dispute_id ?? id) : null,
+    // The fee is off already.
+    amount: ours(credit - debit + fee, currency),
+    fee: ours(fee, currency).minorUnits,
+    title: kind === "other" ? (description ?? type) : null,
+    payout: {
+      id: payout,
+      at: new Date(at * 1000),
     },
-  ];
+  };
 }
 
 /** What was in the settlements of each day. https://razorpay.com/docs/api/settlements/fetch-recon */
@@ -55,7 +53,16 @@ export const payouts = (api: RazorpayApi) =>
           count: pageSize,
           skip,
         });
-        settled.push(...items.flatMap(settledIn));
+        for (const line of items) {
+          if (line.settled_at === null) continue;
+          const payout = line.settlement_utr || line.settlement_id;
+          if (!payout)
+            return yield* new ProviderUnclear({
+              message: "Razorpay did not identify this settlement.",
+              keyRefused: false,
+            });
+          settled.push(settledIn(line, payout, line.settled_at));
+        }
         if (items.length < pageSize) break;
       }
     const until = day.toZonedDateTime("Asia/Kolkata").epochMilliseconds;

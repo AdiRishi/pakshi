@@ -40,12 +40,17 @@ export const history = (api: StripeApi) =>
           },
         ];
       }),
-      ...payments.flatMap(({ id: payment, status, metadata, amount, currency }) => {
-        const name = metadata?.["pakshi_charge"];
-        if (name === undefined || !arrives.has(status)) return [];
-        const sum = ours(amount, currency.toUpperCase());
-        return [{ id: name, reference: null, amount: sum, email: null, payment }];
-      }),
+      ...payments.flatMap(
+        ({ id: payment, status, metadata, amount, amount_received, currency }) => {
+          const name = metadata?.["pakshi_charge"];
+          if (name === undefined || !arrives.has(status)) return [];
+          const sum = ours(
+            status === "succeeded" ? amount_received : amount,
+            currency.toUpperCase(),
+          );
+          return [{ id: name, reference: null, amount: sum, email: null, payment }];
+        },
+      ),
     ];
     const takenBack = [...refunds, ...disputes].flatMap(({ payment_intent: id }) => id ?? []);
     return { paid, takenBack: [...new Set(takenBack)] };

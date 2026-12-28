@@ -11,10 +11,10 @@ export function savedMethod({
   type,
   card,
 }: typeof PaymentMethod.Type): SavedMethod | null {
-  if (customer === null) return null;
+  if (customer === null || type !== "card") return null;
   return {
     reference: `${customer}/${id}`,
-    label: card ? `${capital(card.brand)} ${card.last4}` : capital(type.replaceAll("_", " ")),
+    label: card ? `${capital(card.brand)} ${card.last4}` : "Card",
   };
 }
 
