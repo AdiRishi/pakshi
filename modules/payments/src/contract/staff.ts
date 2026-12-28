@@ -283,6 +283,8 @@ export const money = contract("money", {
             endedAt: Schema.NullOr(Time),
             /** When Pakshi asks the provider again. */
             looksAt: Schema.NullOr(Time),
+            /** The provider hasn't answered since then. */
+            silentSince: Schema.NullOr(Time),
             until: Schema.NullOr(Time),
           }),
         ),

@@ -99,12 +99,16 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
   );
   return all.map(({ title: sold, buyer: payer, alert, ...row }) => {
     const sale = alert?._tag === "unknown_money" ? sales.get(alert.reference) : undefined;
-    const { title, buyer } = sale ?? { title: sold, buyer: payer };
+    const { title, buyer } = sale ?? { title: sold ?? payoutName(alert), buyer: payer };
     return { ...row, alert, sale, title: title && buyer ? `${title}, ${buyer}` : title };
   });
 });
 
 const payoutOf = (alert: Alert | null) => (alert && "payout" in alert ? alert.payout : null);
+
+/** Such as "Stripe po_1RkX", for an alert that is about no payment. */
+const payoutName = (alert: Alert | null) =>
+  alert && "payout" in alert ? `${alert.provider} ${alert.reference}` : null;
 
 const wantsDecision = (alert: Alert | null) =>
   alert?._tag === "taken_back" || alert?._tag === "won_back";

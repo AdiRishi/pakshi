@@ -52,6 +52,7 @@ export const attemptLines = (attempts: readonly Attempt[]) =>
         startedAt: one.createdAt,
         endedAt: one.paidAt ?? one.failedAt,
         looksAt: one.lookAt,
+        silentSince: one.silentSince,
         until: one.state === "late" ? one.expiresAt : null,
       })),
   );

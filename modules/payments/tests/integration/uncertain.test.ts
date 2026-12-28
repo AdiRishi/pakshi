@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { browserOf } from "../people.ts";
-import { day, minute, money, openSite, type TestSite } from "../site.ts";
+import { day, money, openSite, type TestSite } from "../site.ts";
 
 const email = "asha@home.example";
 
@@ -12,6 +12,7 @@ async function paidInSilence() {
   const { id, url } = await guest.start({ title: "Pottery class", amount: 1200, email });
   await site.bank.pay(guest.checkoutIn(await guest.agree(url)) ?? "");
   await site.bank.feel({ answers: false });
+  await guest.get(`${new URL(url).pathname}/back`);
   return { site, id };
 }
 const cash = (site: TestSite, payment: string, checked?: boolean) =>
@@ -28,11 +29,6 @@ const unresolved = async (site: TestSite) =>
 it("takes no cash for a class that may be paid online, and finds the online payment", async () => {
   const { site, id } = await paidInSilence();
   await expect(cash(site, id)).rejects.toMatchObject({ code: "invalid", fields: ["checked"] });
-  await site.advance(5 * 60 * minute);
-  await site.advance(5 * 60 * minute);
-  await site.advance(5 * 60 * minute);
-  await site.advance(5 * 60 * minute);
-  await site.advance(5 * 60 * minute);
   expect(await unresolved(site)).toMatchObject([{ id, isUnsure: true }]);
   expect(await site.staff("money.prepare_record", { payment: id })).toMatchObject({
     unsureAt: "pretend",
@@ -45,7 +41,7 @@ it("takes no cash for a class that may be paid online, and finds the online paym
     standing: "paid",
     isUnsure: false,
     byHand: null,
-    attempts: [{ state: "paid", provider: "pretend", amount: money(1200) }],
+    attempts: [{ state: "paid", silentSince: null, provider: "pretend", amount: money(1200) }],
   });
   expect(await unresolved(site)).toEqual([]);
   expect(await site.bank.payments()).toHaveLength(1);

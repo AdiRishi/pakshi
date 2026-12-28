@@ -35,11 +35,9 @@ export const isBill = Effect.map(
 /** A provider was asked for the money of these, and hasn't said what became of it. */
 export const unsurePayments = Effect.map(
   Books,
-  ({ sql }) => sql`SELECT payment_id AS id FROM payments_attempts
-      WHERE look_at IS NOT NULL AND state = 'asked' AND looks > 0 AND payment_id IS NOT NULL
-    UNION ALL SELECT payment_id FROM payments_attention
-      WHERE solved_at IS NULL AND payment_id IS NOT NULL
-        AND alert ->> '_tag' IN ('payment_unclear', 'other_account')`,
+  ({ sql, payable }) => sql`SELECT payment_id AS id FROM payments_attempts
+    WHERE look_at IS NOT NULL AND silent_since IS NOT NULL AND ${payable}
+      AND payment_id IS NOT NULL`,
 );
 
 /** Where a payment stands, as SQL, so that a list can also be narrowed by it. */

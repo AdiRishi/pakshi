@@ -234,7 +234,8 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   const about = { payment: attempt.paymentId, subscription: attempt.subscriptionId };
   const [troubleWith, wrongMoney] = [`attempt:${attempt.id}`, `wrong:${attempt.id}`];
   if (heard.state === "unknown") {
-    yield* lookLater(attempt);
+    const silentSince = attempt.silentSince ?? (yield* Clock.currentTimeMillis);
+    yield* lookLater(attempt, { silentSince });
     if (heard.alert) yield* alertStaff(troubleWith, about, heard.alert);
     return "unknown";
   }
@@ -246,7 +247,8 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
     return "unknown";
   }
   if (heard.state === "open") {
-    if (scheduled) yield* lookLater(attempt, {}, attempt.expiresAt ?? Infinity);
+    if (scheduled || attempt.silentSince !== null)
+      yield* lookLater(attempt, { silentSince: null }, attempt.expiresAt ?? Infinity);
     return "open";
   }
   yield* solved(troubleWith);
@@ -264,7 +266,7 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   const now = yield* Clock.currentTimeMillis;
   switch (heard.state) {
     case "processing":
-      yield* lookLater(attempt, { state: "processing" });
+      yield* lookLater(attempt, { state: "processing", silentSince: null });
       if (!payment || !isExpected(payment, attempt)) return "processing";
       if (attempt.state !== "processing") yield* onItsWay(payment);
       yield* transaction(holdLonger(payment, now + 14 * day)).pipe(
@@ -275,7 +277,7 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
     case "abandoned": {
       const until = heard.lateUntil.getTime();
       if (until <= now) yield* giveUp(attempt, payment, nobodyPaid);
-      else yield* lookLater(attempt, { state: "late", expiresAt: until }, until);
+      else yield* lookLater(attempt, { state: "late", expiresAt: until, silentSince: null }, until);
       return "failed";
     }
     case "failed":
@@ -382,7 +384,12 @@ const onItsWay = Effect.fnUntraced(function* (payment: Payment) {
 /** The buyer gave another card for later. Nothing was charged. */
 const saveCard = Effect.fnUntraced(function* ({ attempt, at, method }: Arrived) {
   const { subscriptions, attempts, note } = yield* Books;
-  yield* attempts.update(attempt.id, { state: "paid", paidAt: at, lookAt: null });
+  yield* attempts.update(attempt.id, {
+    state: "paid",
+    paidAt: at,
+    lookAt: null,
+    silentSince: null,
+  });
   const one = yield* subscriptions.one(attempt.subscriptionId);
   if (!method || !one || one.state === "ended" || one.state === "replaced") return;
   const current = yield* attempts.one(one.approvedBy);

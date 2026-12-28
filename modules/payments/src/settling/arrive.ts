@@ -50,7 +50,13 @@ export interface Arrived {
 /** Writes down that the money of an attempt is there. */
 const attemptIsPaid = Effect.fnUntraced(function* ({ attempt, at, reference }: Arrived) {
   const { subscriptions, attempts } = yield* Books;
-  yield* attempts.update(attempt.id, { state: "paid", paidAt: at, reference, lookAt: null });
+  yield* attempts.update(attempt.id, {
+    state: "paid",
+    paidAt: at,
+    reference,
+    lookAt: null,
+    silentSince: null,
+  });
   yield* subscriptions.clearChanging(attempt.id);
 });
 
