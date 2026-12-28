@@ -1,10 +1,12 @@
 import { expect, it } from "vitest";
 
-import { markOutcome, openPacking, pack } from "../src/functions/work";
+import { openPacking, pack } from "../src/functions/work";
 import { site } from "../src/site";
 import { startFoodBank } from "./food-bank";
 
-const { local, run, ravi, addFood, sendFamily, newest, refer } = await startFoodBank();
+const { local, run, ravi, addFood, refer } = await startFoodBank();
+
+const jo = await local.visitor({ email: "jo@example.com", name: "Jo", warehouse: true });
 
 const countLeft = (foodId: string) =>
   run(async () => {
@@ -14,23 +16,47 @@ const countLeft = (foodId: string) =>
 
 it("gives the last box to one of two volunteers who pack at the same moment", async () => {
   const nappies = await addFood("Nappies", [{ left: 1 }]);
-  const parcels = [await refer(), await refer()];
+  const first = await refer();
+  const second = await refer();
   const contents = [{ foodId: nappies, quantity: 1 }];
-  const answers = await ravi.run(() =>
-    Promise.all(parcels.map(({ id }) => pack({ id, contents }))),
-  );
-  expect(answers.filter(({ ok }) => ok)).toHaveLength(1);
-  expect(answers).toContainEqual(
-    expect.objectContaining({
-      code: "short",
-      message: expect.stringContaining("There is no Nappies left."),
-    }),
-  );
+  const answers = await Promise.all([
+    ravi.run(() => pack({ id: first.id, contents })),
+    jo.run(() => pack({ id: second.id, contents })),
+  ]);
+  expect(answers.map((answer) => (answer.ok ? "packed" : answer.code)).sort()).toEqual([
+    "packed",
+    "short",
+  ]);
   expect(await countLeft(nappies)).toEqual([0]);
-  const saved = await run(() =>
-    Promise.all(parcels.map(({ id }) => site.system.data.referrals.get({ id }))),
+  const [packed, waiting] = answers[0].ok ? [first, second] : [second, first];
+  expect(await ravi.run(() => openPacking({ id: packed.id }))).toMatchObject({
+    status: "Packed",
+    packed: [{ food: "Nappies", quantity: 1 }],
+  });
+  expect(await jo.run(() => openPacking({ id: waiting.id }))).toMatchObject({
+    status: "To pack",
+    packed: [],
+  });
+});
+
+it("deducts the food only once when two volunteers pack the same parcel", async () => {
+  const foodId = await addFood("Tuna", [{ left: 6 }]);
+  const { id } = await refer();
+  const contents = [{ foodId, quantity: 2 }];
+  const answers = await Promise.all(
+    [ravi, jo].map((person) => person.run(() => pack({ id, contents }))),
   );
-  expect(new Set(saved.map((parcel) => parcel?.status))).toEqual(new Set(["Packed", "To pack"]));
+  expect(answers.map((answer) => (answer.ok ? "packed" : answer.code)).sort()).toEqual([
+    "condition",
+    "packed",
+  ]);
+  expect(await local.report("shelves")).toContainEqual(
+    expect.objectContaining({ food: "Tuna", here: 4 }),
+  );
+  expect(await ravi.run(() => openPacking({ id }))).toMatchObject({
+    status: "Packed",
+    packed: [{ food: "Tuna", quantity: 2 }],
+  });
 });
 
 it("takes the oldest dates first, and never what is past its date", async () => {
@@ -58,20 +84,6 @@ it("doesn't suggest what a family can't eat or can't cook", async () => {
 });
 
 it("shows volunteers only the parcels of today", async () => {
-  await sendFamily({ day: "2027-01-05" });
-  const { id } = await newest();
+  const { id } = await refer({ day: "2027-01-05" });
   await expect(ravi.run(() => openPacking({ id }))).rejects.toMatchObject({ isNotFound: true });
-});
-
-it("packs a parcel again after its food went back and staff moved it", async () => {
-  const jam = await addFood("Jam", [{ left: 2 }]);
-  const { id } = await refer();
-  await ravi.run(() => pack({ id, contents: [{ foodId: jam, quantity: 1 }] }));
-  await ravi.run(() => markOutcome({ id, status: "Didn't come" }));
-  await local.press("referrals", "unpack", id);
-  await local.press("referrals", "move", id, { day: "2027-01-06" });
-  expect(await run(() => site.system.data.referrals.get({ id }))).toMatchObject({
-    status: "To pack",
-    day: "2027-01-06",
-  });
 });

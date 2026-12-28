@@ -27,11 +27,12 @@ export async function startFoodBank() {
   const asha = await colleagueOf(school, "asha@example.com");
 
   let lastPhone = 7700900100;
+  const nextPhone = () => `0${++lastPhone}`;
   const sendFamily = (values: Typed = {}, by = asha) =>
     by.run(() =>
       send({
         name: "Sam Pascoe",
-        phone: `0${++lastPhone}`,
+        phone: values.phone ?? nextPhone(),
         address: "2 Fore Street",
         postcode: "pl189ab",
         adults: 2,
@@ -40,16 +41,6 @@ export async function startFoodBank() {
         ...values,
       }),
     );
-  const newest = () =>
-    run(async () => {
-      const { items } = await site.system.data.referrals.list({
-        orderBy: { createdAt: "desc" },
-        limit: 1,
-      });
-      if (!items[0]) throw new Error("Nobody has sent a family.");
-      return items[0];
-    });
-
   return {
     local,
     run,
@@ -60,11 +51,19 @@ export async function startFoodBank() {
     ben: await colleagueOf(practice, "ben@example.com"),
     school,
     sendFamily,
-    newest,
     /** Sends a family, for today unless `values` name a day, and returns its referral. */
-    refer: async (values: Typed = {}) => {
-      expect(await sendFamily(values)).toMatchObject({ ok: true });
-      return newest();
+    refer: async (values: Omit<Typed, "phone"> = {}) => {
+      const phone = nextPhone();
+      expect(await sendFamily({ ...values, phone })).toMatchObject({ ok: true });
+      const referral = await run(() =>
+        site.system.data.referrals.get({
+          partnerId: school,
+          phone,
+          day: values.day ?? today,
+        }),
+      );
+      expect.assert(referral);
+      return referral;
     },
     addFood: (
       name: string,
