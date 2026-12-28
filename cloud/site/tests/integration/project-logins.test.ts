@@ -8,16 +8,16 @@ import {
 import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
-import { connection } from "../src/command/connection";
+import { connection } from "../../src/command/connection";
 import {
   connectProject,
   disconnectComputer,
   openComputers,
   openProjectConnection,
-} from "../src/pages/frame";
-import { addMember, openTeam, setRole, takeOut } from "../src/pages/people";
-import { openPerson } from "../src/people/list";
-import { commandOf, invite, join, local, upload } from "./cloud";
+} from "../../src/pages/frame";
+import { addMember, openTeam, setRole, takeOut } from "../../src/pages/people";
+import { openPerson } from "../../src/people/list";
+import { commandOf, invite, join, local, upload } from "../cloud";
 
 async function requestLogin(visitor: TestVisitor, project: string) {
   const secret = crypto.randomUUID();

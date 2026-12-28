@@ -1,16 +1,16 @@
 import { expect, it } from "vitest";
 
-import { listDeeds } from "../src/deeds/list";
-import { describeDeed } from "../src/deeds/words";
-import { openDoor } from "../src/pages/frame";
-import { openPerson } from "../src/people/list";
-import { invitePerson, setAdministrator } from "../src/people/members";
-import { openProjectFor } from "../src/people/people";
-import { removeAddress } from "../src/people/removal";
-import { connectDomain } from "../src/projects/domains";
-import { saveSecrets } from "../src/projects/secrets";
-import { site } from "../src/site";
-import { before, changeAddress, invite, join, local, openInstallation, sitesOf } from "./cloud";
+import { listDeeds } from "../../src/deeds/list";
+import { describeDeed } from "../../src/deeds/words";
+import { openDoor } from "../../src/pages/frame";
+import { openPerson } from "../../src/people/list";
+import { invitePerson, setAdministrator } from "../../src/people/members";
+import { openProjectFor } from "../../src/people/people";
+import { removeAddress } from "../../src/people/removal";
+import { connectDomain } from "../../src/projects/domains";
+import { saveSecrets } from "../../src/projects/secrets";
+import { site } from "../../src/site";
+import { before, changeAddress, invite, join, local, openInstallation, sitesOf } from "../cloud";
 
 const {
   visitor: ada,

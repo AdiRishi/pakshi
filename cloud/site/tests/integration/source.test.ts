@@ -2,10 +2,10 @@ import { DeployKeyRefused } from "@repo/cloud-contract";
 import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
-import { addKey } from "../src/command/keys";
-import { goBack, openSite, publishPreview, readReleases } from "../src/pages/site";
-import { site } from "../src/site";
-import { commandOf, invite, local } from "./cloud";
+import { addKey } from "../../src/command/keys";
+import { goBack, openSite, publishPreview, readReleases } from "../../src/pages/site";
+import { site } from "../../src/site";
+import { commandOf, invite, local } from "../cloud";
 
 it("lets a deploy key save the source and never read it", async () => {
   const nora = await invite("nora");

@@ -1,9 +1,9 @@
 import { hashOf, LoginNeeded } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { allowComputer, listComputers } from "../src/command/logins";
-import { site } from "../src/site";
-import { commandOf, invite, local } from "./cloud";
+import { allowComputer, listComputers } from "../../src/command/logins";
+import { site } from "../../src/site";
+import { commandOf, invite, local } from "../cloud";
 
 it("gives nothing away to somebody who sends their own login link to another person", async () => {
   const victim = await local.visitor({ email: "victim@example.com" });

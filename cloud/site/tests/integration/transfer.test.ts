@@ -1,11 +1,11 @@
 import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
 import { expect, it, vi } from "vitest";
 
-import { addMember, openTeam, setRole } from "../src/pages/people";
-import { addDeployKey } from "../src/pages/settings";
-import { declineSite, keepInTeam, openOffer, openSite, takeSite } from "../src/pages/site";
-import { site } from "../src/site";
-import { commandOf, invite, type Invited, local, reviewOffer } from "./cloud";
+import { addMember, openTeam, setRole } from "../../src/pages/people";
+import { addDeployKey } from "../../src/pages/settings";
+import { declineSite, keepInTeam, openOffer, openSite, takeSite } from "../../src/pages/site";
+import { site } from "../../src/site";
+import { commandOf, invite, type Invited, local, reviewOffer } from "../cloud";
 
 const moveTo = ({ ask, params }: Invited, name: string) =>
   ask((cloud) => cloud.transfer.start({ params, payload: { team: `Team of ${name}` } }));

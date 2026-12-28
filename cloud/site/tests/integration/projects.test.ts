@@ -1,7 +1,7 @@
 import { expect, inject, it } from "vitest";
 
-import { readReleases } from "../src/pages/site";
-import { invite, local } from "./cloud";
+import { readReleases } from "../../src/pages/site";
+import { invite, local } from "../cloud";
 
 it("puts a project online, goes back, and says why a build was refused", async () => {
   const tara = await invite("tara");

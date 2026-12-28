@@ -1,12 +1,12 @@
 import { expect, it, onTestFinished } from "vitest";
 
-import { listReleased } from "../src/installation/runtimes";
-import { openDoor } from "../src/pages/frame";
-import { readDeeds } from "../src/pages/installation";
-import { inviteAnybody, openOne, openTeam, openTeams, remind } from "../src/pages/people";
-import { site } from "../src/site";
-import { invite, join, local, openInstallation } from "./cloud";
-import { draw } from "./draw";
+import { listReleased } from "../../src/installation/runtimes";
+import { openDoor } from "../../src/pages/frame";
+import { readDeeds } from "../../src/pages/installation";
+import { inviteAnybody, openOne, openTeam, openTeams, remind } from "../../src/pages/people";
+import { site } from "../../src/site";
+import { invite, join, local, openInstallation } from "../cloud";
+import { draw } from "../draw";
 
 const { visitor: ada, remove } = await openInstallation();
 const lettersTo = async (email: string) =>

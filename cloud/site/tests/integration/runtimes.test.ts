@@ -2,10 +2,10 @@ import { siteFormat } from "@repo/definition";
 import { env } from "cloudflare:workers";
 import { beforeEach, expect, inject, it, onTestFinished, vi } from "vitest";
 
-import { giveRuntime, tryRuntime } from "../src/installation/upgrades";
-import { openPlatform } from "../src/platform";
-import { site } from "../src/site";
-import { type Invited, invite, local, openInstallation, openRuntime, publish } from "./cloud";
+import { giveRuntime, tryRuntime } from "../../src/installation/upgrades";
+import { openPlatform } from "../../src/platform";
+import { site } from "../../src/site";
+import { type Invited, invite, local, openInstallation, openRuntime, publish } from "../cloud";
 
 const { visitor: ada, by } = await openInstallation();
 /** What an administrator presses. */

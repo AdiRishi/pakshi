@@ -2,10 +2,10 @@ import { env } from "cloudflare:workers";
 import type { SiteBindings } from "pakshi/worker";
 import { assert, expect, it, onTestFinished, vi } from "vitest";
 
-import { readReleases } from "../src/pages/site";
-import { takeOffline } from "../src/projects/wanted";
-import { site } from "../src/site";
-import { before, invite, local } from "./cloud";
+import { readReleases } from "../../src/pages/site";
+import { takeOffline } from "../../src/projects/wanted";
+import { site } from "../../src/site";
+import { before, invite, local } from "../cloud";
 
 it("reports an unconfirmed start and recovers the first deployment without another upload", async () => {
   const lake = await invite("waiting-lake");

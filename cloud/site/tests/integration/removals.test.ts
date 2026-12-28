@@ -1,9 +1,9 @@
 import { expect, it, vi } from "vitest";
 
-import { chooseAdministrator, removeByAddress, removeFromAll } from "../src/pages/people";
-import { openSite, readSiteDeeds, takeSite, undoDeletion } from "../src/pages/site";
-import { takeOffline } from "../src/projects/wanted";
-import { site } from "../src/site";
+import { chooseAdministrator, removeByAddress, removeFromAll } from "../../src/pages/people";
+import { openSite, readSiteDeeds, takeSite, undoDeletion } from "../../src/pages/site";
+import { takeOffline } from "../../src/projects/wanted";
+import { site } from "../../src/site";
 import {
   before,
   changeAddress,
@@ -14,7 +14,7 @@ import {
   openInstallation,
   outside,
   reviewOffer,
-} from "./cloud";
+} from "../cloud";
 
 const { visitor: ada, remove, findRemoved } = await openInstallation();
 

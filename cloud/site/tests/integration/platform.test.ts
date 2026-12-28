@@ -3,9 +3,9 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { env } from "cloudflare:workers";
 import { expect, it, onTestFinished } from "vitest";
 
-import { openPlatform } from "../src/platform";
-import { site } from "../src/site";
-import { local } from "./cloud";
+import { openPlatform } from "../../src/platform";
+import { site } from "../../src/site";
+import { local } from "../cloud";
 
 it("still knows its request when the engine calls it back", async () => {
   // As from another Worker, which has nothing of the request that asked it.

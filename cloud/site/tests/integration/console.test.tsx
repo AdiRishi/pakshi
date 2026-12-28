@@ -1,13 +1,13 @@
 import { expect, it, vi } from "vitest";
 
-import { bringAbout } from "../src/handlers/bring-about";
-import { saveSecret } from "../src/pages/settings";
-import { keepCurrent, planPreview, publishPreview } from "../src/pages/site";
-import { findAnything } from "../src/pages/sites";
-import type { Asked } from "../src/people/people";
-import { bringBack, deleteProject, takeOffline } from "../src/projects/wanted";
-import { before, invite, type Invited, local, openInstallation } from "./cloud";
-import { draw } from "./draw";
+import { bringAbout } from "../../src/handlers/bring-about";
+import { saveSecret } from "../../src/pages/settings";
+import { keepCurrent, planPreview, publishPreview } from "../../src/pages/site";
+import { findAnything } from "../../src/pages/sites";
+import type { Asked } from "../../src/people/people";
+import { bringBack, deleteProject, takeOffline } from "../../src/projects/wanted";
+import { before, invite, type Invited, local, openInstallation } from "../cloud";
+import { draw } from "../draw";
 
 it("pauses deployments of a site that visitors never had, without saying that it was online", async () => {
   const fig = await invite("fig");

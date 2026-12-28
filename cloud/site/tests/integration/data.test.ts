@@ -1,10 +1,10 @@
 import { LeadNeeded, Refused } from "@repo/cloud-contract";
 import { expect, it, onTestFinished, vi } from "vitest";
 
-import { openPerson } from "../src/people/list";
-import { deleteProject } from "../src/projects/wanted";
-import { site } from "../src/site";
-import { before, type Invited, invite, local, outside } from "./cloud";
+import { openPerson } from "../../src/people/list";
+import { deleteProject } from "../../src/projects/wanted";
+import { site } from "../../src/site";
+import { before, type Invited, invite, local, outside } from "../cloud";
 
 const backup = crypto.randomUUID();
 const earlier = new Date("2026-12-01T09:00Z");

@@ -3,17 +3,17 @@ import type { TestVisitor } from "pakshi/testing";
 import { expect, inject, it, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 
-import { limitAll, limitOne } from "../src/installation/limits";
-import { findDifferences, markDifferences, writeDownAll } from "../src/installation/reconcile";
-import { tellLeads } from "../src/installation/restores";
-import { addFromCloudflare } from "../src/installation/write-down";
-import { chooseLanguage } from "../src/pages/frame";
-import { bringInLine, compareNow, keepLive, repairAll } from "../src/pages/installation";
-import { openProjectFor } from "../src/people/people";
-import { words } from "../src/screens/site/words";
-import { site } from "../src/site";
-import { invite, type Invited, local, openInstallation } from "./cloud";
-import { draw } from "./draw";
+import { limitAll, limitOne } from "../../src/installation/limits";
+import { findDifferences, markDifferences, writeDownAll } from "../../src/installation/reconcile";
+import { tellLeads } from "../../src/installation/restores";
+import { addFromCloudflare } from "../../src/installation/write-down";
+import { chooseLanguage } from "../../src/pages/frame";
+import { bringInLine, compareNow, keepLive, repairAll } from "../../src/pages/installation";
+import { openProjectFor } from "../../src/people/people";
+import { words } from "../../src/screens/site/words";
+import { site } from "../../src/site";
+import { invite, type Invited, local, openInstallation } from "../cloud";
+import { draw } from "../draw";
 
 // This site is brought back from a backup, and projects have changed since.
 

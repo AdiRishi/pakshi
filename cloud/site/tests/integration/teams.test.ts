@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { endTeam, inviteAnybody, newTeam, openTeams } from "../src/pages/people";
-import { local, openInstallation } from "./cloud";
+import { endTeam, inviteAnybody, newTeam, openTeams } from "../../src/pages/people";
+import { local, openInstallation } from "../cloud";
 
 it("keeps one team when two administrators delete different teams at the same time", async () => {
   const { visitor: ada } = await openInstallation();

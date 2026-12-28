@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 
-import { publishPreview } from "../src/pages/site";
-import { invite, local } from "./cloud";
-import { draw } from "./draw";
+import { publishPreview } from "../../src/pages/site";
+import { invite, local } from "../cloud";
+import { draw } from "../draw";
 
 it("offers every open review of a site before its launch, and says what came online after one", async () => {
   const { visitor, params, ask, upload } = await invite("preview-board");

@@ -1,10 +1,10 @@
 import { NoProject, NotNow, Refused } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { addKey, endKey, listKeys } from "../src/command/keys";
-import { findDifferences } from "../src/installation/reconcile";
-import { tryRuntime } from "../src/installation/upgrades";
-import { openTeam, takeOut } from "../src/pages/people";
+import { addKey, endKey, listKeys } from "../../src/command/keys";
+import { findDifferences } from "../../src/installation/reconcile";
+import { tryRuntime } from "../../src/installation/upgrades";
+import { openTeam, takeOut } from "../../src/pages/people";
 import {
   openPreviewLink,
   openSite,
@@ -13,10 +13,10 @@ import {
   readPreviewEmails,
   stopPreview,
   undoDeletion,
-} from "../src/pages/site";
-import { endPreview } from "../src/projects/previews";
-import { deploy } from "../src/projects/wanted";
-import { site } from "../src/site";
+} from "../../src/pages/site";
+import { endPreview } from "../../src/projects/previews";
+import { deploy } from "../../src/projects/wanted";
+import { site } from "../../src/site";
 import {
   before,
   commandOf,
@@ -29,7 +29,7 @@ import {
   outside,
   publish,
   startTrial,
-} from "./cloud";
+} from "../cloud";
 
 const show = async ({ ask, params, upload }: Invited, page: "one" | "two" | "broken" | "shop") => {
   const build = await upload(page);

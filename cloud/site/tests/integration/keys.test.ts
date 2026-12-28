@@ -1,11 +1,11 @@
 import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { endKey, listKeys, addKey } from "../src/command/keys";
-import { changeRole, listMembers } from "../src/people/members";
-import { openTeamFor } from "../src/people/people";
-import { site } from "../src/site";
-import { commandOf, invite, type Invited, local, upload } from "./cloud";
+import { endKey, listKeys, addKey } from "../../src/command/keys";
+import { changeRole, listMembers } from "../../src/people/members";
+import { openTeamFor } from "../../src/people/people";
+import { site } from "../../src/site";
+import { commandOf, invite, type Invited, local, upload } from "../cloud";
 
 const makeLead = async ({ accountId }: Invited, teamId: string) => {
   await site.system.data.memberships.create({ accountId, teamId, role: "lead" });

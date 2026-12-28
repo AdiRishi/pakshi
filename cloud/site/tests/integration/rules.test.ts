@@ -2,9 +2,9 @@ import { Refused } from "@repo/cloud-contract";
 import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
-import { openTeamFor } from "../src/people/people";
-import { addProject } from "../src/projects/projects";
-import { invite, local } from "./cloud";
+import { openTeamFor } from "../../src/people/people";
+import { addProject } from "../../src/projects/projects";
+import { invite, local } from "../cloud";
 
 it("deploys only what was uploaded for the same project", async () => {
   const [olga, petr] = [await invite("olga"), await invite("petr")];

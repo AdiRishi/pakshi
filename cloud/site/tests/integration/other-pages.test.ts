@@ -1,8 +1,8 @@
 import { CloudApi } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { getRouter } from "../src/router";
-import { local } from "./cloud";
+import { getRouter } from "../../src/router";
+import { local } from "../cloud";
 
 it("refuses a neighbouring page on every website route, even with a signed-in visitor", async () => {
   const visitor = await local.visitor({ email: "asha@example.com" });

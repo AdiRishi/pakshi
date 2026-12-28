@@ -2,11 +2,11 @@ import { Refused } from "@repo/cloud-contract";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { saveSecret } from "../src/pages/settings";
-import { goBack, publishPreview, readReleases, stopPreview } from "../src/pages/site";
-import { deploy, rollBack } from "../src/projects/wanted";
-import { site } from "../src/site";
-import { before, invite, type Invited, join, local, startTrial } from "./cloud";
+import { saveSecret } from "../../src/pages/settings";
+import { goBack, publishPreview, readReleases, stopPreview } from "../../src/pages/site";
+import { deploy, rollBack } from "../../src/projects/wanted";
+import { site } from "../../src/site";
+import { before, invite, type Invited, join, local, startTrial } from "../cloud";
 
 const given = (value: string) => [{ name: "WEATHER_KEY", value, reader: "site" }] as const;
 

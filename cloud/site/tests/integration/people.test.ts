@@ -1,19 +1,19 @@
 import { LeadNeeded, LoginNeeded, NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { checkCode, sendCode } from "../src/blocks/sign-in-actions";
-import { addKey } from "../src/command/keys";
-import { openDoor } from "../src/data/data";
-import { addMember, inviteAnybody } from "../src/pages/people";
-import { begin } from "../src/people/beginning";
-import { listRemoved } from "../src/people/list";
-import { addToTeam, setAdministrator } from "../src/people/members";
-import { openAsAdministrator, openProjectFor, openTeamFor } from "../src/people/people";
-import { removePerson } from "../src/people/removal";
-import { putPreview } from "../src/projects/previews";
-import { deleteProject, deploy } from "../src/projects/wanted";
-import { site } from "../src/site";
-import { commandOf, invite, join, local, login, named, openInstallation, sitesOf } from "./cloud";
+import { checkCode, sendCode } from "../../src/blocks/sign-in-actions";
+import { addKey } from "../../src/command/keys";
+import { openDoor } from "../../src/data/data";
+import { addMember, inviteAnybody } from "../../src/pages/people";
+import { begin } from "../../src/people/beginning";
+import { listRemoved } from "../../src/people/list";
+import { addToTeam, setAdministrator } from "../../src/people/members";
+import { openAsAdministrator, openProjectFor, openTeamFor } from "../../src/people/people";
+import { removePerson } from "../../src/people/removal";
+import { putPreview } from "../../src/projects/previews";
+import { deleteProject, deploy } from "../../src/projects/wanted";
+import { site } from "../../src/site";
+import { commandOf, invite, join, local, login, named, openInstallation, sitesOf } from "../cloud";
 
 it("names the first administrator once, and lets another one in later", async () => {
   const { visitor, id, by } = await openInstallation();
