@@ -10,7 +10,7 @@ const withTwoDecimals =
   NPR NZD PEN PGK PHP PKR PLN QAR RON RSD RUB SAR SCR SEK SGD SLL SOS SVC SZL THB TRY TTD TWD TZS UAH
   USD UYU UZS XCD YER ZAR ZMW`.split(/\s+/u);
 
-it("counts each currency as Pakshi does, or in smaller units", () => {
+it("scales only MGA by 100 among the currencies Razorpay counts in hundredths", () => {
   const others = withTwoDecimals
     .map((currency) => [currency, theirs({ minorUnits: 1, currency })] as const)
     .filter(([, units]) => units !== 1);

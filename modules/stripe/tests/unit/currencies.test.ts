@@ -14,7 +14,7 @@ const currencies =
   PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SEK SGD SHP SLE SOS SRD STD SZL THB TJS TND TOP TRY
   TTD TWD TZS UAH UGX USD UYU UZS VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW`.split(/\s+/u);
 
-it("counts each currency as Pakshi does, or in smaller units", () => {
+it("scales only ISK and UGX by 100 for Stripe charges", () => {
   const others = currencies
     .map((currency) => [currency, theirs({ minorUnits: 1, currency })] as const)
     .filter(([, units]) => units !== 1);

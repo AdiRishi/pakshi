@@ -57,7 +57,8 @@ async function member(mandateMethod?: MandateMethod) {
   const razorpay = new PretendRazorpay();
   const { run, fail } = new Connection(razorpay);
   const checkout = checkoutOf("INR", {
-    amount: rupees(499),
+    amount: agreement.amount,
+    lines: [{ title: "Choir membership", amount: agreement.amount }],
     agreement,
     ...(mandateMethod && { mandateMethod }),
   });
@@ -115,26 +116,35 @@ it("cannot reuse a card order or its mandate after a buyer switches to UPI", asy
   expect(await run(provider.look(upi))).toMatchObject({ state: "paid", method: null });
 });
 
-it("finds the first order if Razorpay refuses the same receipt", async () => {
+it("recovers a refused duplicate receipt only at the original price", async () => {
   const razorpay = new PretendRazorpay();
   razorpay.refusesRepeatedReceipts = true;
-  const { run } = new Connection(razorpay);
+  const { run, fail } = new Connection(razorpay);
   const checkout = checkoutOf("INR");
   const first = await run(provider.open(checkout));
   expect(await run(provider.open(checkout))).toEqual(first);
+  expect(await fail(provider.open({ ...checkout, amount: rupees(19) }))).toMatchObject({
+    _tag: "ProviderUnclear",
+  });
 });
 
-it("charges once, and waits while the bank warns the buyer", async () => {
+it("recovers a single UPI debit when the reply is lost and payment details arrive late", async () => {
   const { razorpay, run, fail, method } = await member("upi");
   const charge = chargeOf(method);
   expect(await run(provider.lookCharge(charge))).toBeNull();
   razorpay.loseDebitReply = true;
   expect(await fail(provider.charge(charge))).toMatchObject({ _tag: "ProviderUnclear" });
   razorpay.loseDebitReply = false;
+  razorpay.orderPayments = [];
+  expect(await fail(provider.charge(charge))).toMatchObject({ _tag: "ProviderUnclear" });
+  razorpay.orderPayments = null;
   expect(await run(provider.charge(charge))).toEqual({ state: "processing" });
-  expect(razorpay.paid).toHaveLength(2);
-  const debit = razorpay.paid[1]!;
+  expect(razorpay.attempts).toHaveLength(2);
+  const debit = razorpay.attempts[1]!;
   Object.assign(debit, { status: "captured", captured: true });
+  razorpay.orderOf(charge.id)!.status = "paid";
+  const notice = await signed({ payment: { entity: debit } });
+  expect(await run(provider.readNotice(notice))).toEqual({ id: charge.id });
   expect(await run(provider.lookCharge(charge))).toEqual({
     state: "paid",
     amount: charge.amount,
@@ -142,9 +152,23 @@ it("charges once, and waits while the bank warns the buyer", async () => {
     reference: debit.id,
     method,
   });
+  expect(await run(provider.readNotice(notice))).toEqual({ id: charge.id });
+  expect(await run(provider.charge(charge))).toMatchObject({ state: "paid", reference: debit.id });
+  expect(razorpay.attempts).toHaveLength(2);
 });
 
-it("asks the bank for nothing above 15,000 rupees, because it wants the buyer then", async () => {
+it.each([{ customer_id: "cust_other" }, { token_id: "token_other" }])(
+  "blocks a debit if the original authorization changes to %j",
+  async (change) => {
+    const { razorpay, fail, method } = await member("upi");
+    const charge = chargeOf(method);
+    razorpay.attempts[0] = { ...razorpay.attempts[0]!, ...change };
+    expect(await fail(provider.charge(charge))).toMatchObject({ _tag: "ProviderUnclear" });
+    expect(razorpay.attempts).toHaveLength(1);
+  },
+);
+
+it("requires the buyer before creating a debit above ₹15,000", async () => {
   const { razorpay, run, method } = await member();
   const charge = { ...chargeOf(method), amount: rupees(15_001) };
   expect(await run(provider.charge(charge))).toEqual({ state: "needs_buyer" });
@@ -156,20 +180,16 @@ it.each([
   ["mandate_cancelled", "confirmed", "revoked"],
   ["payment_failed", "cancelled", "revoked"],
   ["mandate_paused", "paused", "needs_buyer"],
-])(
-  "tells a debit that failed (%s, mandate %s) from an agreement that is over",
-  async (reason, status, state) => {
-    const { razorpay, run, method } = await member();
-    const charge = chargeOf(method);
-    await run(provider.charge(charge));
-    Object.assign(razorpay.paid[1]!, { status: "failed", error_reason: reason });
-    razorpay.mandate!.status = status;
-    expect(await run(provider.lookCharge(charge))).toMatchObject({ state });
-    // The same charge never tries a second time.
-    expect(await run(provider.charge(charge))).toMatchObject({ state });
-    expect(razorpay.paid).toHaveLength(2);
-  },
-);
+])("reports %s with a %s mandate as %s without a second debit", async (reason, status, state) => {
+  const { razorpay, run, method } = await member();
+  const charge = chargeOf(method);
+  await run(provider.charge(charge));
+  Object.assign(razorpay.attempts[1]!, { status: "failed", error_reason: reason });
+  razorpay.mandate!.status = status;
+  expect(await run(provider.lookCharge(charge))).toMatchObject({ state });
+  expect(await run(provider.charge(charge))).toMatchObject({ state });
+  expect(razorpay.attempts).toHaveLength(2);
+});
 
 it("requires buyer action while the mandate is paused", async () => {
   const { razorpay, run, method } = await member();
@@ -185,7 +205,7 @@ it("waits for UPI cancellation confirmation and blocks new debits meanwhile", as
   razorpay.mandate!.status = "cancelled";
   await run(provider.forget(method));
   expect(razorpay.mandate?.status).toBe("cancelled");
-  expect(razorpay.paid).toHaveLength(1);
+  expect(razorpay.attempts).toHaveLength(1);
 });
 
 it("distinguishes a refused token operation from a deleted card", async () => {
@@ -200,7 +220,7 @@ it("distinguishes a refused token operation from a deleted card", async () => {
   await run(provider.forget(method));
   expect(razorpay.mandate).toBeNull();
   expect(await run(provider.charge(chargeOf(method)))).toMatchObject({ state: "revoked" });
-  expect(razorpay.paid).toHaveLength(1);
+  expect(razorpay.attempts).toHaveLength(1);
 });
 
 it("waits through UPI retries and reports the final failure on that same debit", async () => {
@@ -208,20 +228,23 @@ it("waits through UPI retries and reports the final failure on that same debit",
   const charge = chargeOf(method);
   await run(provider.charge(charge));
   expect(await run(provider.lookCharge(charge))).toEqual({ state: "processing" });
-  Object.assign(razorpay.paid[1]!, { status: "failed", error_reason: "insufficient_funds" });
+  Object.assign(razorpay.attempts[1]!, { status: "failed", error_reason: "insufficient_funds" });
   expect(await run(provider.lookCharge(charge))).toMatchObject({
     state: "failed",
     reason: { because: "declined", said: "insufficient_funds" },
   });
   expect(await run(provider.charge(charge))).toMatchObject({ state: "failed" });
-  expect(razorpay.paid).toHaveLength(2);
+  expect(razorpay.attempts).toHaveLength(2);
 });
 
-it("still takes money for five days after it stops offering an order", async () => {
+it("reports a five-day late capture window and finds payment after checkout closes", async () => {
   const razorpay = new PretendRazorpay();
   const { run } = new Connection(razorpay);
   const checkout = checkoutOf("INR", { expiresAt: new Date("2026-12-25T10:35:00Z") });
   await run(provider.open(checkout));
+  expect(razorpay.orderOf(checkout.id)?.body).toMatchObject({
+    payment: { capture: "automatic", capture_options: { automatic_expiry_period: 7200 } },
+  });
   expect(await run(provider.close(checkout))).toEqual({
     state: "abandoned",
     lateUntil: new Date("2026-12-30T10:35:00Z"),
@@ -232,11 +255,11 @@ it("still takes money for five days after it stops offering an order", async () 
 
 it("uses the captured payment amount and currency after a late authorization", async () => {
   const company = new PretendRazorpay();
-  const { run, fail } = new Connection(company);
+  const { run } = new Connection(company);
   const checkout = checkoutOf("INR", { amount: rupees(2100) });
   await run(provider.open(checkout));
   company.decline(checkout.id);
-  const attempt = company.paid[0]!;
+  const attempt = company.attempts[0]!;
   Object.assign(attempt, { status: "authorized" });
   expect(await run(provider.look(checkout))).toEqual({ state: "processing" });
   Object.assign(attempt, { status: "captured", captured: true, amount: 209900, currency: "INR" });
@@ -250,11 +273,34 @@ it("uses the captured payment amount and currency after a late authorization", a
     amount: { currency: "EUR", minorUnits: 209900 },
   });
   company.orders[0]!.status = "paid";
-  Object.assign(attempt, { order_id: "order_elsewhere" });
-  expect(await fail(provider.look(checkout))).toMatchObject({ _tag: "ProviderUnclear" });
+  if (!provider.history) throw new Error("Expected Razorpay history");
+  expect((await run(provider.history(now))).paid).toMatchObject([
+    {
+      id: checkout.id,
+      payment: attempt.id,
+      amount: { currency: "EUR", minorUnits: 209900 },
+    },
+  ]);
 });
 
-it("keeps an in-flight partial refund unresolved and finds it after the first page", async () => {
+it("leaves a paid order unresolved without one matching captured payment", async () => {
+  const company = new PretendRazorpay();
+  const { run, fail } = new Connection(company);
+  const checkout = checkoutOf("INR");
+  await run(provider.open(checkout));
+  company.pay(checkout.id);
+  const capture = company.attempts[0]!;
+  for (const payments of [
+    [],
+    [{ ...capture, order_id: "order_elsewhere" }],
+    [capture, { ...capture, id: "pay_other" }],
+  ]) {
+    company.orderPayments = payments;
+    expect(await fail(provider.look(checkout))).toMatchObject({ _tag: "ProviderUnclear" });
+  }
+});
+
+it("recovers a ₹100 refund after a conflict and refuses more than the remaining ₹399", async () => {
   const { razorpay, run, fail, payment } = await member();
   const refund = { id: crypto.randomUUID(), payment, amount: rupees(100) };
   razorpay.refundInFlight = true;
@@ -267,9 +313,14 @@ it("keeps an in-flight partial refund unresolved and finds it after the first pa
     at: now,
   });
   expect(razorpay.refunds).toHaveLength(1);
-  const tooMuch = { ...refund, id: "another", amount: rupees(5000) };
+  const tooMuch = { ...refund, id: crypto.randomUUID(), amount: rupees(400) };
   expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });
+});
 
+it("finds a partial refund behind 100 later refunds and reports its reversal", async () => {
+  const { razorpay, run, payment } = await member();
+  const refund = { id: crypto.randomUUID(), payment, amount: rupees(100) };
+  await run(provider.refund(refund));
   const first = razorpay.refunds[0]!;
   for (let index = 0; index < 100; index += 1)
     razorpay.refunds.unshift({
@@ -297,7 +348,13 @@ it("keeps a dispute debit and an independent dashboard refund of equal value", a
   const more = { currency: "INR", created_at };
   // Razorpay lists the disputes of everybody.
   for (let other = 0; other < 100; other += 1)
-    razorpay.disputes.push({ ...more, id: "o", payment_id: "pay_o", amount: 100, status: "lost" });
+    razorpay.disputes.push({
+      ...more,
+      id: `disp_${other}`,
+      payment_id: `pay_${other + 100}`,
+      amount: 100,
+      status: "lost",
+    });
   razorpay.disputes.push(
     {
       ...more,
@@ -335,17 +392,12 @@ it("keeps a dispute debit and an independent dashboard refund of equal value", a
   };
   razorpay.refunds.push(written);
   const taken = await run(provider.takenBack(payment));
-  expect(taken).toHaveLength(4);
-  expect(
-    new Set(taken.map(({ id, why, amount, decided }) => [id, why, amount.minorUnits, decided])),
-  ).toEqual(
-    new Set([
-      ["disp_lost", "dispute", 20_000, "lost"],
-      ["rfnd_dashboard", "refund", 20_000, null],
-      ["disp_won", "dispute", 5000, "won"],
-      ["disp_taken", "dispute", 3000, null],
-    ]),
-  );
+  expect(taken.toSorted((a, b) => a.id.localeCompare(b.id))).toMatchObject([
+    { id: "disp_lost", why: "dispute", amount: rupees(200), decided: "lost" },
+    { id: "disp_taken", why: "dispute", amount: rupees(30), decided: null },
+    { id: "disp_won", why: "dispute", amount: rupees(50), decided: "won" },
+    { id: "rfnd_dashboard", why: "refund", amount: rupees(200), decided: null },
+  ]);
 });
 
 it("counts a sterling dispute once when Razorpay debits the merchant in rupees", async () => {
@@ -430,7 +482,7 @@ it("rejects a signed webhook sent for a different merchant account", async () =>
   expect(await fail(provider.readNotice(notice))).toMatchObject({ _tag: "NoticeForged" });
 });
 
-it("reads who a notice is about", async () => {
+it("routes refund and dispute notices before the accompanying payment", async () => {
   const { run } = new Connection(new PretendRazorpay());
   const about = async (payload: Payload) => run(provider.readNotice(await signed(payload)));
   const payment = { entity: { id: "pay_1", notes: { pakshi_charge: "c1" } } };
@@ -450,7 +502,7 @@ it("reads who a notice is about", async () => {
   expect(await about({ order: { entity: { id: "order_1", notes: [] } } })).toBeNull();
 });
 
-it("says what each day's settlement had, with the number on the bank statement", async () => {
+it("reconciles fees and debits by bank reference through the last complete Indian day", async () => {
   const company = new PretendRazorpay();
   const settled_at = Date.parse("2026-12-22T09:00:00Z") / 1000;
   // From the example of https://razorpay.com/docs/api/settlements/fetch-recon
@@ -480,10 +532,10 @@ it("says what each day's settlement had, with the number on the bank statement",
     { ...line, entity_id: "adj_1", type: "adjustment", credit: 1012, description: "test reason" },
   ]);
   const { payouts } = provider;
-  expect(payouts).not.toBeNull();
-  if (!payouts) return;
+  if (!payouts) throw new Error("Expected Razorpay settlements");
   const since = new Date("2026-12-20T10:00:00Z");
-  const { settled } = await new Connection(company).run(payouts({ since, beyond: since }));
+  const { settled, until } = await new Connection(company).run(payouts({ since, beyond: since }));
+  expect(until).toEqual(new Date("2026-12-24T18:30:00Z"));
   const payout = { id: "1568176960vxp0rj", at: new Date(settled_at * 1000) };
   expect(settled).toMatchObject([
     { kind: "payment", payment: "pay_1", amount: { minorUnits: 100_000 }, fee: 2900, payout },

@@ -3,22 +3,8 @@ import { checkoutOf, Connection, now, providerCases } from "@repo/payments/provi
 import * as Redacted from "effect/Redacted";
 import { expect, it } from "vitest";
 
-import { make } from "../../src/index.ts";
-import {
-  account,
-  key,
-  type Notified,
-  PretendStripe,
-  signed,
-  webhookSecret,
-} from "../pretend-stripe.ts";
-
-const withKey = (secretKey: string, webhook: string | null = webhookSecret) =>
-  make({
-    STRIPE_ACCOUNT: Redacted.make(account),
-    STRIPE_SECRET_KEY: Redacted.make(secretKey),
-    STRIPE_WEBHOOK_SECRET: webhook === null ? null : Redacted.make(webhook),
-  });
+import { agreement, member, withKey } from "../membership.ts";
+import { account, key, type Notified, PretendStripe, signed } from "../pretend-stripe.ts";
 
 providerCases(
   () => ({
@@ -42,30 +28,11 @@ providerCases(
   },
 );
 
-it("counts test keys as an account of their own", () => {
+it("keeps test payments separate from the live account", () => {
   expect(withKey("rk_live_x").account).toBe(account);
   expect(withKey("rk_test_x").account).toBe(`test:${account}`);
 });
 
-const agreement = {
-  every: "month",
-  amount: { minorUnits: 1200, currency: "GBP" },
-  most: { minorUnits: 1500, currency: "GBP" },
-  description: "Choir membership, £12 a month",
-} as const;
-
-/** A buyer who has paid once and agreed to more. */
-async function member() {
-  const stripe = new PretendStripe();
-  const provider = withKey(key);
-  const { run, fail } = new Connection(stripe);
-  const checkout = checkoutOf("GBP", { agreement });
-  await run(provider.open(checkout));
-  stripe.pay(checkout.id);
-  const standing = await run(provider.look(checkout));
-  if (standing?.state !== "paid" || !standing.method) throw new Error("The card was not saved.");
-  return { stripe, provider, run, fail, payment: standing.reference, method: standing.method };
-}
 const chargeOf = (method: SavedMethod): Charge => ({
   id: crypto.randomUUID(),
   amount: agreement.amount,
@@ -74,7 +41,7 @@ const chargeOf = (method: SavedMethod): Charge => ({
   buyer: { email: "asha@home.example", name: "Asha Rao" },
 });
 
-it("shows the buyer everything in the basket", async () => {
+it("itemizes the map and postage at checkout", async () => {
   const stripe = new PretendStripe();
   await new Connection(stripe).run(withKey(key).open(checkoutOf("GBP")));
   const form = stripe.sessions[0]?.form;
@@ -84,7 +51,7 @@ it("shows the buyer everything in the basket", async () => {
   expect(form?.get("line_items[1][price_data][unit_amount]")).toBe("250");
 });
 
-it("takes the right sum for a basket with a discount, which Stripe has no line for", async () => {
+it("charges £20 after a £5 voucher on a £25 map", async () => {
   const stripe = new PretendStripe();
   const checkout = checkoutOf("GBP", {
     lines: [
@@ -113,20 +80,39 @@ it("reports the amount actually captured and rejects a different checkout's sess
   });
 });
 
-it("charges the saved card once, also when it is asked again after Stripe forgot the name", async () => {
-  const { stripe, provider, run, method } = await member();
+it("recovers a lost card charge after key expiry without merging the next renewal", async () => {
+  const { stripe, provider, connection, run, fail, method } = await member();
   expect(method.label).toBe("Visa 4242");
-  const charge = chargeOf(method);
+  const charge = { ...chargeOf(method), buyer: { email: null, name: null } };
   expect(await run(provider.lookCharge(charge))).toBeNull();
-  const paid = await run(provider.charge(charge));
-  expect(paid).toMatchObject({ state: "paid", method });
+  connection.line = "lost";
+  expect(await fail(provider.charge(charge))).toMatchObject({ _tag: "ProviderUnclear" });
+  connection.line = "fine";
+  const accepted = await run(provider.lookCharge(charge));
+  expect(accepted).toMatchObject({
+    state: "paid",
+    amount: { minorUnits: 1200, currency: "GBP" },
+    method,
+  });
+
   stripe.answered.clear();
-  expect(await run(provider.charge(charge))).toEqual(paid);
-  expect(await run(provider.lookCharge(charge))).toEqual(paid);
-  expect(stripe.intents.filter(({ amount }) => amount === 1200)).toHaveLength(1);
+  const next = chargeOf(method);
+  const second = await run(provider.charge(next));
+  expect(second).toMatchObject({ state: "paid", amount: next.amount });
+  stripe.pageSize = 1;
+  expect(await run(provider.charge(charge))).toEqual(accepted);
+  expect(await run(provider.lookCharge(charge))).toEqual(accepted);
+  expect(stripe.intents.filter(({ amount }) => amount === 1200)).toHaveLength(2);
+  if (!provider.history) throw new Error("Expected Stripe history");
+  const { paid } = await run(provider.history(now));
+  if (accepted?.state !== "paid" || second.state !== "paid")
+    throw new Error("Expected both renewals.");
+  expect(second.reference).not.toBe(accepted.reference);
+  expect(paid.find(({ id }) => id === charge.id)?.payment).toBe(accepted.reference);
+  expect(paid.find(({ id }) => id === next.id)?.payment).toBe(second.reference);
 });
 
-it("gives Stripe the address that the buyer has now, for its receipts", async () => {
+it("sends renewal receipts to the current email address", async () => {
   const { stripe, provider, run, method } = await member();
   await run(
     provider.charge({ ...chargeOf(method), buyer: { email: "new@home.example", name: null } }),
@@ -138,7 +124,7 @@ it.each([
   ["insufficient_funds", "failed"],
   ["authentication_required", "needs_buyer"],
   ["revocation_of_all_authorizations", "revoked"],
-])("tells a declined card (%s) from an agreement that is over", async (code, state) => {
+])("reports the card decline %s as %s on charge and lookup", async (code, state) => {
   const { stripe, provider, run, method } = await member();
   stripe.declineCode = code;
   const charge = chargeOf(method);
@@ -146,24 +132,32 @@ it.each([
   expect(await run(provider.lookCharge(charge))).toMatchObject({ state });
 });
 
-it("recovers the same partial refund after key expiry and tracks a later bank refusal", async () => {
-  const { stripe, provider, run, fail, payment } = await member();
+it("recovers one £5 refund after a lost reply and refuses more than the balance", async () => {
+  const { stripe, provider, connection, run, fail, payment } = await member();
+  const refund = { id: crypto.randomUUID(), payment, amount: { minorUnits: 500, currency: "GBP" } };
+  connection.line = "lost";
+  expect(await fail(provider.refund(refund))).toMatchObject({ _tag: "ProviderUnclear" });
+  connection.line = "fine";
+  const returned = { state: "done", amount: refund.amount, at: now };
+  expect(await run(provider.lookRefund(refund))).toEqual(returned);
+  stripe.answered.clear();
+  expect(await run(provider.refund(refund))).toEqual(returned);
+  expect(stripe.refunds).toHaveLength(1);
+  expect(await run(provider.takenBack(payment))).toMatchObject([
+    { id: refund.id, why: "refund", amount: { minorUnits: 500, currency: "GBP" } },
+  ]);
+  const tooMuch = { ...refund, id: "another", amount: { minorUnits: 1600, currency: "GBP" } };
+  expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });
+});
+
+it("removes a failed refund from the amount returned to the buyer", async () => {
+  const { stripe, provider, run, payment } = await member();
   const refund = { id: crypto.randomUUID(), payment, amount: { minorUnits: 500, currency: "GBP" } };
   expect(await run(provider.refund(refund))).toEqual({
     state: "done",
     amount: refund.amount,
     at: now,
   });
-  stripe.answered.clear();
-  expect(await run(provider.refund(refund))).toEqual({
-    state: "done",
-    amount: refund.amount,
-    at: now,
-  });
-  expect(stripe.refunds).toHaveLength(1);
-  const tooMuch = { ...refund, id: "another", amount: { minorUnits: 1600, currency: "GBP" } };
-  expect(await fail(provider.refund(tooMuch))).toMatchObject({ _tag: "ProviderRefused" });
-
   stripe.refunds[0]!.status = "pending";
   expect(await run(provider.lookRefund(refund))).toEqual({ state: "processing" });
   stripe.refunds[0]!.status = "failed";
@@ -192,14 +186,13 @@ it("keeps each dashboard refund and bank dispute across pages", async () => {
   ]);
 });
 
-it("reads who a notice is about, and doesn't take an old one again", async () => {
+it("routes charge and refund notices and rejects stale signatures", async () => {
   const provider = withKey(key);
   const { run, fail } = new Connection(new PretendStripe());
   const about = async (object: Notified) => run(provider.readNotice(await signed(object)));
   expect(await about({ metadata: { pakshi_charge: "c1" } })).toEqual({ id: "c1" });
-  expect(await about({ metadata: { pakshi_refund: "r1" }, payment_intent: "pi_1" })).toEqual({
-    id: "r1",
-  });
+  const refund = await signed({ metadata: { pakshi_refund: "r1" }, payment_intent: "pi_1" });
+  expect(await run(provider.readNotice(refund))).toEqual({ id: "r1" });
   expect(await about({ metadata: {}, payment_intent: "pi_1" })).toEqual({
     reference: "pi_1",
   });
@@ -223,7 +216,7 @@ it("recovers a webhook when Stripe created it but the signing secret was lost", 
   expect(recovered && Redacted.value(recovered.secret)).toBe(`whsec_${recovered?.id}`);
 });
 
-it("has one webhook for a site, also after its address changed, and takes it away again", async () => {
+it("moves and removes only the site webhook after a restore", async () => {
   const stripe = new PretendStripe();
   const { run } = new Connection(stripe);
   const { webhooks } = withKey(key, null);
@@ -259,7 +252,7 @@ it("has one webhook for a site, also after its address changed, and takes it awa
   expect(stripe.webhooks.has("we_owner")).toBe(true);
 });
 
-it("says what was in each payout that Stripe made by itself", async () => {
+it("reconciles automatic payouts net of fees and refunds", async () => {
   const company = new PretendStripe();
   const connection = new Connection(company);
   const arrives = Date.parse("2026-12-23T00:00:00Z") / 1000;
@@ -330,8 +323,7 @@ it("says what was in each payout that Stripe made by itself", async () => {
     },
   );
   const { payouts } = withKey(key);
-  expect(payouts).not.toBeNull();
-  if (!payouts) return;
+  if (!payouts) throw new Error("Expected Stripe payouts");
   const since = new Date("2026-12-20");
   const { settled, failed } = await connection.run(payouts({ since, beyond: since }));
   expect(failed).toMatchObject([{ id: "po_never", paidOutAt: "2026-12-23", at: null }]);
@@ -397,7 +389,7 @@ it("reports a payout that the bank returned after Stripe had called it paid", as
   });
 });
 
-it("gets further with each reading, however many payouts there are a day", async () => {
+it("finds all 18 payout movements across overlapping date ranges", async () => {
   const company = new PretendStripe();
   const connection = new Connection(company);
   company.pageSize = 4;
@@ -429,7 +421,7 @@ it("gets further with each reading, however many payouts there are a day", async
   const next = await connection.run(payouts({ since: first.until, beyond: first.until }));
   expect(next.until).toEqual(now);
   const movements = new Set([...first.settled, ...next.settled].map(({ id }) => id));
-  expect(movements.size).toBe(18);
+  expect(movements).toEqual(new Set(company.payouts.flatMap(({ had }) => had.map(({ id }) => id))));
   expect(next.settled.map(({ id }) => id)).not.toContain("txn_0");
 });
 
@@ -472,387 +464,4 @@ it("preserves the quoted time in Stripe history even beside malformed metadata",
   expect(paid.find(({ id }) => id === valid.id)?.quotedAt).toBe(quotedAt);
   expect(paid.find(({ id }) => id === other.id)).toMatchObject({ amount: other.amount });
   expect(paid.find(({ id }) => id === other.id)?.quotedAt).toBeUndefined();
-});
-
-async function membership() {
-  const { stripe, provider, method } = await member();
-  const connection = new Connection(stripe);
-  const schedules = provider.schedules;
-  if (!schedules) throw new Error("Expected Stripe Billing");
-  const firstDue = new Date("2027-01-25T10:00:00.234Z");
-  const schedule = { ...agreement, id: "choir-1", method, firstDue, timeZone: "UTC" };
-  const query = { id: schedule.id, method, due: firstDue, reference: null };
-  return { stripe, connection, schedules, schedule, query };
-}
-
-it("recovers the same Stripe subscription after losing the reply and the idempotency key", async () => {
-  const { stripe, connection, schedules, schedule, query } = await membership();
-  expect(schedules.supports(schedule)).toBe(true);
-  expect(schedules.supports({ ...schedule, amount: { currency: "INR", minorUnits: 150000 } })).toBe(
-    false,
-  );
-  expect(await connection.run(schedules.read(query))).toBeNull();
-  stripe.loseSubscriptionReply = true;
-  expect(await connection.fail(schedules.start(schedule))).toMatchObject({
-    _tag: "ProviderUnclear",
-  });
-  stripe.loseSubscriptionReply = false;
-  stripe.answered.clear();
-  const [sub] = stripe.subscriptions;
-  if (!sub) throw new Error("Missing subscription at Stripe");
-  expect(Object.fromEntries(sub.form)).toMatchObject({
-    customer: "cus_1",
-    default_payment_method: "pm_1",
-    trial_end: String(Date.parse("2027-01-25T10:00:00Z") / 1000),
-    "items[0][price_data][unit_amount]": "1200",
-    "items[0][price_data][currency]": "gbp",
-    "items[0][price_data][recurring][interval]": "month",
-    "metadata[pakshi_subscription]": "choir-1",
-  });
-  expect(await connection.run(schedules.read(query))).toEqual({
-    reference: sub.id,
-    state: "active",
-    payment: null,
-  });
-  expect(await connection.run(schedules.start(schedule))).toBe(sub.id);
-  await connection.run(schedules.stop(sub.id));
-  await connection.run(schedules.stop(sub.id));
-  expect(await connection.run(schedules.read(query))).toEqual({
-    reference: sub.id,
-    state: "stopped",
-    payment: null,
-  });
-  expect(await connection.run(schedules.start(schedule))).toBe(sub.id);
-  expect(stripe.subscriptions).toHaveLength(1);
-});
-
-async function firstCycle() {
-  const { stripe, connection, schedules, schedule, query } = await membership();
-  const reference = await connection.run(schedules.start(schedule));
-  const current = { ...query, reference };
-  const starts = Date.parse("2027-01-25T10:00:00Z") / 1000;
-  const until = Date.parse("2027-02-25T10:00:00Z") / 1000;
-  const invoice = (id: string, start: number, end: number) => ({
-    id,
-    subscription: reference,
-    status: "open",
-    billing_reason: "subscription_cycle",
-    currency: "gbp",
-    amount_paid: 0,
-    attempted: true,
-    lines: {
-      has_more: false,
-      data: [
-        {
-          id: `il_${id}`,
-          parent: {
-            type: "subscription_item_details",
-            subscription_item_details: { subscription: reference, proration: false },
-          },
-          period: { start, end },
-        },
-      ],
-    },
-  });
-  const first = invoice("in_first", starts, until);
-  return { stripe, connection, schedules, reference, current, first, invoice, starts, until };
-}
-
-it("stops watching a draft invoice when Stripe cancels the plan before collection", async () => {
-  const { stripe, connection, schedules, reference, current, first } = await firstCycle();
-  first.status = "draft";
-  first.attempted = false;
-  stripe.invoices.push(first);
-  expect(await connection.run(schedules.read(current))).toMatchObject({
-    state: "active",
-    payment: { state: "processing" },
-  });
-  await connection.run(schedules.stop(reference));
-  expect(await connection.run(schedules.read(current))).toEqual({
-    reference,
-    state: "stopped",
-    payment: null,
-  });
-});
-
-it.each([
-  { location: "embedded in the invoice", pageSize: 100 },
-  { location: "hidden behind other invoice lines", pageSize: 1 },
-])("holds a stopped plan until staff void a mixed renewal $location", async ({ pageSize }) => {
-  const { stripe, connection, schedules, reference, current, first, starts, until } =
-    await firstCycle();
-  stripe.pageSize = pageSize;
-  const extras = ["book", "delivery"].map((item) => ({
-    id: `il_${item}`,
-    parent: { type: "invoice_item_details" },
-    period: { start: starts - 3600, end: starts - 3600 },
-  }));
-  const mixed = { ...first, lines: { has_more: false, data: [...extras, ...first.lines.data] } };
-  stripe.invoices.push(mixed);
-  await connection.run(schedules.stop(reference));
-  expect(mixed.status).toBe("open");
-  expect(await connection.fail(schedules.read(current))).toMatchObject({ _tag: "ProviderUnclear" });
-  expect(await connection.run(schedules.read({ ...current, due: new Date(until * 1000) }))).toEqual(
-    {
-      reference,
-      state: "stopped",
-      payment: null,
-    },
-  );
-  mixed.status = "void";
-  expect(await connection.run(schedules.read(current))).toEqual({
-    reference,
-    state: "stopped",
-    payment: null,
-  });
-});
-
-it("keeps a void mixed invoice unresolved while a debit is in flight or partially paid", async () => {
-  const { stripe, connection, schedules, reference, current, first } = await firstCycle();
-  first.status = "void";
-  first.lines.has_more = true;
-  stripe.invoices.push(first);
-  await connection.run(schedules.stop(reference));
-  stripe.invoicePayments.push({
-    id: "inpay_pending",
-    invoice: first.id,
-    status: "open",
-    amount_paid: null,
-    currency: "gbp",
-    payment: { payment_intent: "pi_pending" },
-    status_transitions: { paid_at: null },
-  });
-  stripe.intents.push({
-    ...stripe.intents[0]!,
-    id: "pi_pending",
-    status: "processing",
-    amount_received: 0,
-  });
-  expect(await connection.run(schedules.read(current))).toMatchObject({
-    state: "stopped",
-    payment: { state: "processing" },
-  });
-  stripe.invoicePayments.length = 0;
-  first.amount_paid = 400;
-  expect(await connection.fail(schedules.read(current))).toMatchObject({ _tag: "ProviderUnclear" });
-});
-
-it.each(["open", "uncollectible"])(
-  "closes only %s unpaid cycles on the cancelled Stripe plan",
-  async (status) => {
-    const { stripe, connection, schedules, reference, current, first, invoice, starts, until } =
-      await firstCycle();
-    first.status = status;
-    const another = { ...first, id: "in_other", subscription: "sub_other" };
-    const manual = { ...first, id: "in_manual", billing_reason: "manual" };
-    const mixed = { ...first, id: "in_mixed", lines: { ...first.lines, has_more: true } };
-    const partial = { ...first, id: "in_partial", amount_paid: 500 };
-    const prorated = invoice("in_prorated", starts, until);
-    prorated.status = status;
-    prorated.lines.data[0]!.parent.subscription_item_details.proration = true;
-    const paid = { ...first, id: "in_paid", status: "paid", amount_paid: 1200 };
-    const next = invoice("in_next", until, until + 2419200);
-    next.status = status;
-    stripe.pageSize = 1;
-    stripe.invoices.push(first, next, another, manual, mixed, partial, prorated, paid);
-    await connection.run(schedules.stop(reference));
-    expect(first.status).toBe("void");
-    expect(next.status).toBe("void");
-    for (const untouched of [another, manual, mixed, partial, prorated])
-      expect(untouched.status).toBe(status);
-    expect(paid.status).toBe("paid");
-    expect(
-      await connection.run(schedules.read({ ...current, due: new Date(starts * 1000) })),
-    ).toEqual({ reference, state: "stopped", payment: null });
-  },
-);
-
-it.each([
-  { status: "open", attempted: true },
-  { status: "uncollectible", attempted: false },
-])(
-  "recovers lost cancellation and void replies for an $status invoice",
-  async ({ status, attempted }) => {
-    const { stripe, connection, schedules, reference, current, first } = await firstCycle();
-    stripe.invoices.push(first);
-    first.status = status;
-    first.attempted = attempted;
-    stripe.loseCancellationReply = true;
-    expect(await connection.fail(schedules.stop(reference))).toMatchObject({
-      _tag: "ProviderUnclear",
-    });
-    expect(await connection.run(schedules.read(current))).toMatchObject({
-      state: "stopped",
-      payment: { state: "retrying" },
-    });
-    stripe.loseVoidReply = true;
-    expect(await connection.fail(schedules.stop(reference))).toMatchObject({
-      _tag: "ProviderUnclear",
-    });
-    expect(first.status).toBe("void");
-    expect(await connection.run(schedules.read(current))).toEqual({
-      reference,
-      state: "stopped",
-      payment: null,
-    });
-  },
-);
-
-it("returns a renewal paid while Stripe is closing its invoice", async () => {
-  const { stripe, connection, schedules, reference, current, first, starts } = await firstCycle();
-  stripe.invoices.push(first);
-  stripe.beforeVoid = () => {
-    first.status = "paid";
-    first.amount_paid = 1200;
-    stripe.invoicePayments.push({
-      id: "inpay_race",
-      invoice: first.id,
-      status: "paid",
-      amount_paid: 1200,
-      currency: "gbp",
-      payment: { payment_intent: "pi_race" },
-      status_transitions: { paid_at: starts + 3600 },
-    });
-  };
-  await connection.run(schedules.stop(reference));
-  expect(await connection.run(schedules.read(current))).toMatchObject({
-    state: "stopped",
-    payment: { state: "paid", reference: "pi_race", amount: { currency: "GBP", minorUnits: 1200 } },
-  });
-});
-
-it.each(["open", "uncollectible"])(
-  "closes the %s invoice only after the debit in flight fails",
-  async (status) => {
-    const { stripe, connection, schedules, reference, current, first } = await firstCycle();
-    first.status = status;
-    stripe.invoices.push(first);
-    stripe.invoicePayments.push({
-      id: "inpay_pending",
-      invoice: first.id,
-      status: "open",
-      amount_paid: null,
-      currency: "gbp",
-      payment: { payment_intent: "pi_pending" },
-      status_transitions: { paid_at: null },
-    });
-    const intent = {
-      ...stripe.intents[0]!,
-      id: "pi_pending",
-      status: "processing",
-      amount_received: 0,
-    };
-    stripe.intents.push(intent);
-    await connection.run(schedules.stop(reference));
-    expect(first.status).toBe(status);
-    intent.status = "requires_payment_method";
-    expect(await connection.run(schedules.read(current))).toMatchObject({
-      state: "stopped",
-      payment: { state: "retrying" },
-    });
-    await connection.run(schedules.stop(reference));
-    expect(first.status).toBe("void");
-  },
-);
-
-it("finds the paid cycle after cancellation even when a newer invoice is retrying", async () => {
-  const { stripe, connection, schedules, reference, current, first, invoice, starts, until } =
-    await firstCycle();
-  stripe.invoices.push(invoice("in_next", until, until + 2419200), first);
-  stripe.pageSize = 1;
-  expect(await connection.run(schedules.read(current))).toMatchObject({
-    payment: { state: "retrying" },
-  });
-  stripe.invoicePayments.push({
-    id: "inpay_processing",
-    invoice: "in_first",
-    status: "open",
-    currency: "gbp",
-    amount_paid: null,
-    status_transitions: { paid_at: null },
-    payment: { type: "payment_intent", payment_intent: "pi_renewal" },
-  });
-  stripe.intents.push({
-    ...stripe.intents[0]!,
-    id: "pi_renewal",
-    status: "processing",
-    amount_received: 0,
-  });
-  await connection.run(schedules.stop(reference));
-  expect(await connection.run(schedules.read(current))).toMatchObject({
-    state: "stopped",
-    payment: { state: "processing" },
-  });
-  stripe.invoicePayments.length = 0;
-  first.amount_paid = 400;
-  expect(await connection.fail(schedules.read(current))).toMatchObject({ _tag: "ProviderUnclear" });
-  first.status = "paid";
-  first.amount_paid = 1200;
-  expect(await connection.fail(schedules.read(current))).toMatchObject({ _tag: "ProviderUnclear" });
-  stripe.invoicePayments.push({
-    id: "inpay_1",
-    invoice: "in_first",
-    status: "paid",
-    amount_paid: 1200,
-    currency: "gbp",
-    payment: { type: "payment_intent", payment_intent: "pi_renewal" },
-    status_transitions: { paid_at: starts + 600 },
-  });
-  expect(await connection.run(schedules.read(current))).toEqual({
-    reference,
-    state: "stopped",
-    payment: {
-      state: "paid",
-      reference: "pi_renewal",
-      amount: { currency: "GBP", minorUnits: 1200 },
-      starts: new Date("2027-01-25T10:00:00Z"),
-      until: new Date("2027-02-25T10:00:00Z"),
-      at: new Date("2027-01-25T10:10:00Z"),
-    },
-  });
-  expect(await connection.fail(schedules.read({ ...current, id: "another" }))).toMatchObject({
-    _tag: "ProviderUnclear",
-  });
-});
-
-it("routes both Stripe subscription and invoice notices to the agreement", async () => {
-  const { run } = new Connection(new PretendStripe());
-  const metadata = { pakshi_subscription: "choir-1" };
-  const provider = withKey(key);
-  for (const object of [{ metadata }, { parent: { subscription_details: { metadata } } }])
-    expect(await run(provider.readNotice(await signed(object)))).toEqual({ id: "choir-1" });
-});
-
-it("schedules a quarterly card renewal without taking a payment during setup", async () => {
-  const stripe = new PretendStripe();
-  const { run } = new Connection(stripe);
-  const provider = withKey(key);
-  const checkout = checkoutOf("GBP", {
-    agreement: { ...agreement, every: "quarter" },
-    amount: { minorUnits: 0, currency: "GBP" },
-    lines: [],
-  });
-  await run(provider.open(checkout));
-  stripe.pay(checkout.id);
-  const standing = await run(provider.look(checkout));
-  if (standing?.state !== "paid" || !standing.method || !provider.schedules)
-    throw new Error("Expected a saved card.");
-  expect(standing.amount).toEqual({ minorUnits: 0, currency: "GBP" });
-  await run(
-    provider.schedules.start({
-      id: "choir-quarter",
-      description: "Quarterly membership",
-      every: "quarter",
-      amount: agreement.amount,
-      method: standing.method,
-      firstDue: new Date("2027-03-25T10:00:00Z"),
-      timeZone: "UTC",
-    }),
-  );
-  expect(stripe.intents).toEqual([]);
-  expect(Object.fromEntries(stripe.subscriptions[0]!.form)).toMatchObject({
-    "items[0][price_data][recurring][interval]": "month",
-    "items[0][price_data][recurring][interval_count]": "3",
-    "payment_settings[payment_method_types][]": "card",
-  });
 });

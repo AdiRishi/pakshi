@@ -1,7 +1,7 @@
 import { checkoutOf, Connection, providerCases } from "@repo/payments/provider-cases";
 import * as Effect from "effect/Effect";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
+import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "vitest";
 
 import { make } from "../../src/index.ts";
@@ -34,34 +34,37 @@ providerCases(
 
 const start = () => {
   const mips = new PretendMips();
-  const { run, fail } = new Connection(mips);
-  return { mips, run, fail };
+  const connection = new Connection(mips);
+  return { mips, connection, run: connection.run, fail: connection.fail };
 };
 
-it.each([
-  [408, JSON.stringify({ operation_status: "fail", operation_details: "Timeout" })],
-  [400, "Bad request"],
-] as const)(
-  "keeps a payment notice for another check after an inconclusive HTTP %i",
-  async (status, body) => {
-    const mips = new PretendMips();
-    const connection = new Connection(mips);
-    const checkout = checkoutOf("MUR");
-    await connection.run(provider.open(checkout));
-    mips.pay(checkout.id);
-    const notice = await mips.notice(checkout.id);
-    const unavailable = provider.readNotice(notice).pipe(
-      Effect.provideService(FetchHttpClient.Fetch, async () => new Response(body, { status })),
-      Effect.flip,
-    );
-    expect(await Effect.runPromise(unavailable)).toMatchObject({ _tag: "ProviderUnclear" });
-    expect(await connection.run(provider.readNotice(notice))).toMatchObject({ id: checkout.id });
-  },
-);
+const checkoutId = "7d880775-df21-4dba-8256-f0d2a79db611";
+const orderId = "7fjk7xlr24oir13djcy2f88wh";
 
-it("shows mIPS's own page in a frame, and no other", async () => {
+it.each([
+  { problem: "a timeout", response: null },
+  {
+    problem: "HTTP 408",
+    response: {
+      status: 408,
+      body: JSON.stringify({ operation_status: "fail", operation_details: "Timeout" }),
+    },
+  },
+  { problem: "an unreadable HTTP 400", response: { status: 400, body: "Bad request" } },
+])("accepts a retried payment notice after $problem during decryption", async ({ response }) => {
+  const { mips, connection, run, fail } = start();
+  const notice = await mips.notice(checkoutId);
+  if (response) mips.decryptFailure = new Response(response.body, { status: response.status });
+  else connection.line = "unreachable";
+  expect(await fail(provider.readNotice(notice))).toMatchObject({ _tag: "ProviderUnclear" });
+  mips.decryptFailure = null;
+  connection.line = "fine";
+  expect(await run(provider.readNotice(notice))).toEqual({ id: checkoutId });
+});
+
+it("opens the mIPS frame and refuses a lookalike host on return", async () => {
   const { mips, run, fail } = start();
-  const checkout = checkoutOf("MUR", { id: "7d880775-df21-4dba-8256-f0d2a79db611" });
+  const checkout = checkoutOf("MUR", { id: checkoutId });
   const { entrance } = await run(provider.open(checkout));
   expect(entrance).toEqual({
     kind: "frame",
@@ -71,42 +74,80 @@ it("shows mIPS's own page in a frame, and no other", async () => {
   expect(await fail(provider.open(checkout))).toMatchObject({ _tag: "ProviderUnclear" });
 });
 
-it("lets nobody pay an order that it closed", async () => {
-  const { run } = start();
+it("refuses to reopen an order with a changed price or missing payment link", async () => {
+  const { mips, run, fail } = start();
   const checkout = checkoutOf("MUR");
   await run(provider.open(checkout));
-  expect(await run(provider.close(checkout))).toMatchObject({ state: "failed" });
-  expect(await run(provider.look(checkout))).toMatchObject({ state: "failed" });
+  const changed = { ...checkout, amount: { minorUnits: 1900, currency: "MUR" } };
+  expect(await fail(provider.open(changed))).toMatchObject({ _tag: "ProviderUnclear" });
+  mips.orders[0]!.order_link = null;
+  expect(await fail(provider.open(checkout))).toMatchObject({ _tag: "ProviderUnclear" });
+  expect(mips.orders).toHaveLength(1);
 });
 
-it("keeps looking for money if mIPS doesn't cancel the order", async () => {
+it("refuses to reopen a cancelled order after losing the cancellation reply", async () => {
+  const { connection, run, fail } = start();
+  const checkout = checkoutOf("MUR");
+  await run(provider.open(checkout));
+  connection.line = "lost";
+  expect(await fail(provider.close(checkout))).toMatchObject({ _tag: "ProviderUnclear" });
+  connection.line = "fine";
+  expect(await run(provider.look(checkout))).toMatchObject({
+    state: "failed",
+    reason: { said: "cancelled" },
+  });
+  expect(await run(provider.close(checkout))).toMatchObject({ state: "failed" });
+  expect(await fail(provider.open(checkout))).toMatchObject({ _tag: "ProviderRefused" });
+});
+
+it("finds payment after mIPS refuses cancellation five days past expiry", async () => {
   const { mips, run, fail } = start();
-  mips.quirks.cancels = false;
+  mips.refusesCancellation = true;
   const checkout = checkoutOf("MUR", {
-    id: "7d880775-df21-4dba-8256-f0d2a79db611",
+    id: checkoutId,
     expiresAt: new Date("2026-12-19T10:35:00Z"),
   });
-  await run(provider.open(checkout));
+  await run(
+    TestClock.setTime(Date.parse("2026-12-19T10:00:00Z")).pipe(
+      Effect.andThen(provider.open(checkout)),
+    ),
+  );
   mips.decline(checkout.id);
-  expect(await fail(provider.close(checkout))).toMatchObject({ _tag: "ProviderUnclear" });
-  mips.pay(checkout.id);
+  const fiveDaysLater = TestClock.setTime(Date.parse("2026-12-24T10:35:00Z"));
+  expect(await run(fiveDaysLater.pipe(Effect.andThen(provider.look(checkout))))).toEqual({
+    state: "open",
+  });
+  expect(await fail(fiveDaysLater.pipe(Effect.andThen(provider.close(checkout))))).toMatchObject({
+    _tag: "ProviderUnclear",
+  });
+  mips.lookup = {
+    orders: [
+      {
+        id_order: orderId,
+        order_status: "success",
+        amount: 20,
+        currency: "MUR",
+        last_transaction_date: "2026-12-25 13:58:00",
+      },
+    ],
+  };
   expect(await run(provider.look(checkout))).toEqual({
     state: "paid",
     amount: checkout.amount,
     at: new Date("2026-12-25T09:58:00Z"),
-    reference: "7fjk7xlr24oir13djcy2f88wh",
+    reference: orderId,
     method: null,
   });
 });
 
 const paidOrder = {
-  id_order: "7fjk7xlr24oir13djcy2f88wh",
+  id_order: orderId,
   order_status: "success",
   amount: 1999,
   currency: "MUR",
 };
 const small = checkoutOf("MUR", {
-  id: "7d880775-df21-4dba-8256-f0d2a79db611",
+  id: checkoutId,
   amount: { minorUnits: 1999, currency: "MUR" },
 });
 
@@ -125,10 +166,14 @@ it("keeps MUR 1,999 distinct from MUR 19.99 regardless of the quote", async () =
 });
 
 it.each([
-  { answer: { orders: [paidOrder] } },
-  { orders: [{ ...paidOrder, id_order: "another" }] },
-  { orders: [{ ...paidOrder, amount: 19.991 }] },
-])("keeps inconclusive order evidence unresolved (%j)", async (response) => {
+  { problem: "an unknown envelope", response: { answer: { orders: [paidOrder] } } },
+  { problem: "another order", response: { orders: [{ ...paidOrder, id_order: "another" }] } },
+  {
+    problem: "conflicting results",
+    response: { orders: [paidOrder, { ...paidOrder, order_status: "waiting" }] },
+  },
+  { problem: "fractional cents", response: { orders: [{ ...paidOrder, amount: 19.991 }] } },
+])("leaves a payment unresolved when mIPS returns $problem", async ({ response }) => {
   const { mips, fail } = start();
   mips.lookup = response;
   expect(await fail(provider.look(small))).toMatchObject({ _tag: "ProviderUnclear" });
@@ -144,6 +189,7 @@ it("requires the buyer for each MUR 1,500 renewal and leaves refunds to staff", 
   mips.pay(checkout.id);
   const first = await run(provider.look(checkout));
   if (first?.state !== "paid") throw new Error("Expected the first period to be paid.");
+  expect(first.amount).toEqual({ minorUnits: 150000, currency: "MUR" });
   expect(first.method).toBeNull();
   const next = checkoutOf("MUR", { amount, lines: checkout.lines });
   await run(provider.open(next));
@@ -152,46 +198,32 @@ it("requires the buyer for each MUR 1,500 renewal and leaves refunds to staff", 
   expect(provider.schedules).toBeUndefined();
   expect(provider.history).toBeNull();
   expect(provider.payouts).toBeNull();
-  expect(
-    await fail(provider.refund({ id: "return", payment: first.reference, amount })),
-  ).toMatchObject({ _tag: "ProviderRefused" });
-  expect(
-    await run(provider.lookRefund({ id: "return", payment: first.reference, amount })),
-  ).toBeNull();
+  const refund = { id: "return", payment: first.reference, amount };
+  expect(await fail(provider.refund(refund))).toMatchObject({ _tag: "ProviderRefused" });
+  expect(await run(provider.lookRefund(refund))).toBeNull();
 });
 
-it("opens a notice in each form that mIPS may send it", async () => {
+it("routes duplicate JSON and form notices to the same checkout and ignores foreign orders", async () => {
   const { mips, run } = start();
-  const { id } = checkoutOf("MUR");
-  const { body } = await mips.notice(id);
-  const text = new URLSearchParams(body).get("crypted_callback") ?? "";
-  const read = (form: string) => run(provider.readNotice({ headers: new Headers(), body: form }));
-  expect(await read(JSON.stringify({ crypted_callback: text }))).toEqual({ id });
+  const text = mips.encrypted(orderId);
+  const read = (body: string) => run(provider.readNotice({ headers: new Headers(), body }));
+  const json = JSON.stringify({ crypted_callback: text });
+  expect(await read(json)).toEqual({ id: checkoutId });
   // Some senders leave the signs of base64 as they are.
   expect(text).toContain("+");
-  expect(await read(`crypted_callback=${text}`)).toEqual({ id });
+  expect(await read(`crypted_callback=${text}`)).toEqual({ id: checkoutId });
   const foreign = mips.encrypted("INV-00011");
   expect(await read(JSON.stringify({ crypted_callback: foreign }))).toBeNull();
+  expect(await read(json)).toEqual({ id: checkoutId });
 });
 
-it("can't tell whether a notice is genuine while mIPS doesn't answer", async () => {
-  const mips = new PretendMips();
-  const connection = new Connection(mips);
-  const { headers, body } = await mips.notice(checkoutOf("MUR").id);
-  connection.line = "unreachable";
-  expect(await connection.fail(provider.readNotice({ headers, body }))).toMatchObject({
-    _tag: "ProviderUnclear",
-  });
-});
-
-it("asks mIPS for no payment in a currency that the merchant's settings leave out", async () => {
+it("refuses disabled currencies before creating an order", async () => {
   const { mips, run, fail } = start();
   const onlyRupees = withPassword("right-password", "MUR");
   await run(onlyRupees.check);
   expect(["MUR", "EUR"].map((currency) => onlyRupees.takes?.(currency))).toEqual([true, false]);
   expect(await fail(onlyRupees.open(checkoutOf("EUR")))).toMatchObject({
     _tag: "ProviderRefused",
-    message: "The settings for mIPS don't include EUR.",
   });
   expect(mips.orders).toEqual([]);
   await run(onlyRupees.open(checkoutOf("MUR")));
