@@ -39,5 +39,30 @@ it.each([
   { texts: ["Subscribe to our letter"], image: null, place: undefined },
   { texts: ["Indigo at the river"], image: "https://site.example/logo.svg", place: undefined },
 ])("finds the field of $texts and $image", ({ place, ...pressed }) => {
-  expect(placeOf({ pakshi: "pressed", ...pressed }, fields, values)).toBe(place);
+  expect(placeOf({ pakshi: "pressed", ...pressed }, fields, values, entry)).toBe(place);
+});
+
+const repeated = {
+  sections: [
+    { id: "top", type: "words", heading: "Book now" },
+    { id: "bottom", type: "words", heading: "Book now" },
+  ],
+};
+const click = { pakshi: "pressed" as const, texts: ["Book now"], image: null };
+const entry = { id: "home", language: "en" };
+const second = { ...click, field: ["home", "en", "sections", "bottom", "heading"] };
+
+it("follows the second booking button through a reorder and stops when it is removed", () => {
+  expect(placeOf(second, fields, repeated, entry)).toBe("sections.2.heading");
+  expect(placeOf(second, fields, { sections: repeated.sections.toReversed() }, entry)).toBe(
+    "sections.1.heading",
+  );
+  expect(
+    placeOf(second, fields, { sections: repeated.sections.slice(0, 1) }, entry),
+  ).toBeUndefined();
+});
+
+it("does not guess between identical buttons or follow a different translation", () => {
+  expect(placeOf(click, fields, repeated, entry)).toBeUndefined();
+  expect(placeOf(second, fields, repeated, { ...entry, language: "fr" })).toBeUndefined();
 });

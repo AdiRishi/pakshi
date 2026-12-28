@@ -21,29 +21,34 @@ function barIn(language: string, draft: Draft | null) {
   return `<div role="status" lang="${speech}" style="position:fixed;inset:auto 0 0;z-index:2147483647;display:flex;gap:1rem;justify-content:center;padding:.6rem 1rem;background:#1f2937;color:#fff;font:14px/1.4 system-ui,sans-serif">${texts.join(" ")}${end}</div>`;
 }
 
-/**
- * In Studio, the page stands beside the fields. It tells Studio what somebody pressed, so that the
- * field with that text or picture opens. A tab of its own tells nobody. The cookie of a preview in a
- * frame is only for the site that the frame was opened in, so no other site gets this page.
- */
-const tellStudio = `<script>(() => {
+/** Only the Studio that framed this draft may receive its field references or text. */
+const tellStudio = (studio: string) => `<script>(() => {
   if (parent === window) return;
+  const studio = ${JSON.stringify(studio)};
   addEventListener("click", (event) => {
     const { target } = event;
     if (!(target instanceof Element)) return;
-    if (target.closest("a")) event.preventDefault();
+    const field = target.closest("[data-pakshi-field]")?.getAttribute("data-pakshi-field");
+    if (field !== undefined || target.closest("a,button")) event.preventDefault();
+    if (field !== undefined) {
+      event.stopImmediatePropagation();
+      try {
+        parent.postMessage({ pakshi: "pressed", field: JSON.parse(field) }, studio);
+      } catch {}
+      return;
+    }
     const texts = [];
     for (let at = target; at && at !== document.body && texts.length < 4; at = at.parentElement) {
       const text = (at.innerText ?? "").trim();
       if (text && text.length < 5000) texts.push(text);
     }
     const image = target.closest("picture")?.querySelector("img") ?? target;
-    parent.postMessage({ pakshi: "pressed", texts, image: image.currentSrc || null }, "*");
+    parent.postMessage({ pakshi: "pressed", texts, image: image.currentSrc || null }, studio);
   }, true);
 })()</script>`;
 
 /** Adds the bar in the language that the page says it is in, once the whole page has gone by. */
-function addBar(draft: Draft | null) {
+function addBar(draft: Draft | null, studio: string | null) {
   const decoder = new TextDecoder();
   let start = "";
   return new TransformStream<Uint8Array, Uint8Array>({
@@ -54,7 +59,7 @@ function addBar(draft: Draft | null) {
     flush(page) {
       const [, language = ""] = /<html[^>]*\slang=["']?([\w-]+)/iu.exec(start) ?? [];
       const bar = barIn(language.toLowerCase(), draft);
-      page.enqueue(new TextEncoder().encode(draft ? bar + tellStudio : bar));
+      page.enqueue(new TextEncoder().encode(draft && studio ? bar + tellStudio(studio) : bar));
     },
   });
 }
@@ -64,9 +69,10 @@ function addBar(draft: Draft | null) {
  * it: no cache, no search engine. The bar follows after the rest of the page. Browsers move it into
  * the body, and React leaves it alone there.
  */
-export function asPreview(response: Response, draft: Draft | null) {
+export function asPreview(response: Response, draft: Draft | null, studio: string | null) {
   const isPage = response.headers.get("Content-Type")?.includes("text/html") === true;
-  const body = isPage && response.body ? response.body.pipeThrough(addBar(draft)) : response.body;
+  const body =
+    isPage && response.body ? response.body.pipeThrough(addBar(draft, studio)) : response.body;
   const shown = new Response(body, response);
   shown.headers.set("Cache-Control", "private, no-store");
   shown.headers.set("X-Robots-Tag", "noindex");

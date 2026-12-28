@@ -70,8 +70,8 @@ export function PagePreview({
   });
   useEffect(() => showAgain(), [revision]);
 
-  const hear = useEffectEvent(({ source, data }: MessageEvent) => {
-    if (source !== frame.current?.contentWindow) return;
+  const hear = useEffectEvent(({ source, data, origin }: MessageEvent) => {
+    if (source !== frame.current?.contentWindow || origin !== new URL(address).origin) return;
     const pressed = z.safeParse(Pressed, data);
     if (!pressed.success) return;
     // The field that somebody wants to change stands beside the small one.

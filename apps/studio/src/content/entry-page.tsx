@@ -41,6 +41,7 @@ import { Differences } from "./differences.tsx";
 import { DraftClashes, DraftNotices, News } from "./draft-notices.tsx";
 import { isGone, partsOf, seoKey, shared, type Draft, type Opened, type Seo } from "./draft.ts";
 import { EntryFields, valuesIn } from "./entry-fields.tsx";
+import { FieldPicker } from "./field-picker.tsx";
 import { Languages } from "./languages.tsx";
 import { OtherLanguage } from "./other-language.tsx";
 import { PagePreview } from "./page-preview.tsx";
@@ -413,7 +414,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
             path={path}
             isShown={unfinished?.isShown ?? true}
             isUnfinished={Boolean(unfinished?.missing.length)}
-            onPress={(pressed) => reach(placeOf(pressed, fields, values))}
+            onPress={(pressed) => reach(placeOf(pressed, fields, values, { id, language }))}
           />
         ) : null,
       })}
@@ -520,6 +521,14 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
                 ))}
               </ul>
             </div>
+          )}
+          {path !== null && (
+            <FieldPicker
+              fields={fields}
+              values={values}
+              showIf={collection.showIf}
+              onChoose={reach}
+            />
           )}
           <EditingProvider value={place}>
             {numbers.wrap(

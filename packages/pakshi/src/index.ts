@@ -38,6 +38,7 @@ export type { StaffMember } from "./handlers/staff.ts";
 export type { Workflow } from "./handlers/workflows.ts";
 export { action } from "./page/action.ts";
 export { go } from "./page/go.ts";
+export { previewField } from "./page/preview-field.ts";
 export { query } from "./page/query.ts";
 export type { Action, Answer, Go, Query } from "./page/types.ts";
 export { refused, type Refusal, type RefusalCode } from "./refusal.ts";
