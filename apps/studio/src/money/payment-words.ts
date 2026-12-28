@@ -36,8 +36,8 @@ export const words = inLanguages({
       `${provider} hasn't answered since ${since}. Don't ask the buyer to pay again before it does. Pakshi asks again ${next}.`,
     theProvider: "The payment provider",
     mayBePaid: "The buyer may have paid already",
-    mayBePaidWhy:
-      "Don't ask them to pay again before that is clear. The payment says what is known.",
+    mayBePaidWait: "Don't ask them to pay again before that is clear.",
+    mayBePaidSee: "The payment says what is known.",
     seePayment: "See the payment",
     lookAgain: "Ask again now",
     looked: "Asked again",
@@ -120,8 +120,8 @@ export const words = inLanguages({
       `${provider} ne répond pas depuis ${since}. Ne demandez pas à l'acheteur de payer de nouveau avant sa réponse. Pakshi redemande ${next}.`,
     theProvider: "Le prestataire de paiement",
     mayBePaid: "L'acheteur a peut-être déjà payé",
-    mayBePaidWhy:
-      "Ne demandez pas un deuxième paiement avant de le savoir. La page du paiement dit ce qui est connu.",
+    mayBePaidWait: "Ne demandez pas un deuxième paiement avant de le savoir.",
+    mayBePaidSee: "La page du paiement dit ce qui est connu.",
     seePayment: "Voir le paiement",
     lookAgain: "Redemander maintenant",
     looked: "Demande renvoyée",

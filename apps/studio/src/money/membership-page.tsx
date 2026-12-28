@@ -192,7 +192,7 @@ function Next({ membership }: { membership: Membership }) {
   if (!next) return null;
   if (next.what === "find_out") {
     const open = payments.find(({ mayBePaid }) => mayBePaid);
-    return open && <MayBePaid payment={open.id} />;
+    return <MayBePaid payment={open?.id ?? null} />;
   }
   const { title, text } = own.next[next.what];
   const known = {

@@ -114,6 +114,21 @@ const payoutName = (alert: Alert | null) =>
 const wantsDecision = (alert: Alert | null) =>
   alert?._tag === "taken_back" || alert?._tag === "won_back";
 
+/** Why staff can't take it off the list, or `null` if they can. */
+function whyItStays(alert: Alert | null) {
+  switch (alert?._tag) {
+    case "refund_match":
+      return forStaff.said("refund.changed");
+    case "refund_restored":
+      return forStaff.said("alert.refund_restored", { amount: alert.amount });
+    // Access goes by it.
+    case "schedule_unclear":
+      return forStaff.said("alert.schedule_unclear");
+    default:
+      return null;
+  }
+}
+
 export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object>) {
   const theirs = yield* staffReader;
   const timeZone = yield* siteTimeZone;
@@ -124,6 +139,7 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     refund: alert && "refund" in alert ? alert.refund : null,
     payout: payoutOf(alert),
     isLostPayout: alert?._tag === "payout_failed" && alert.payout === null,
+    canSolve: whyItStays(alert) === null,
     canTryAgain:
       !restored &&
       alert?._tag !== "refund_match" &&
@@ -214,13 +230,8 @@ export const findAttention: FindAttention<Modules> = Effect.gen(function* () {
 export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "solved">) {
   const { sql, solved, refunds, note } = yield* Books;
   const [taken] = yield* openAlerts(1, sql`a.about = ${about}`);
-  if (taken?.alert?._tag === "refund_match")
-    return yield* staffRefusal("condition", forStaff.said("refund.changed"));
-  if (taken?.alert?._tag === "refund_restored")
-    return yield* staffRefusal(
-      "condition",
-      forStaff.said("alert.refund_restored", { amount: taken.alert.amount }),
-    );
+  const why = whyItStays(taken?.alert ?? null);
+  if (why) return yield* staffRefusal("condition", why);
   if (taken?.alert?._tag === "which_refund" && taken.alert.held) {
     const { marked, taken: reference } = taken.alert;
     const earlier = yield* refunds.one(marked.refund);

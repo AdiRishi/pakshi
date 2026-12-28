@@ -618,7 +618,7 @@ it("blocks stale staff retries before recovery runs and through a second restore
   const held = async () => {
     const [alert] = await site.staff("money.alerts", {});
     assert(alert);
-    expect(alert).toMatchObject({ ...request, payment: id, canTryAgain: false });
+    expect(alert).toMatchObject({ ...request, payment: id, canTryAgain: false, canSolve: false });
     await expect(site.staff("money.solved", { about: alert.about })).rejects.toMatchObject({
       code: "condition",
     });
@@ -670,7 +670,7 @@ it("counts one dashboard return when staff verify it covers the restored refund"
   expect(pending).toMatchObject({
     isBack: false,
     left: money(0),
-    alerts: [{ refundMatch: { requested: request.refund }, canTryAgain: false }],
+    alerts: [{ refundMatch: { requested: request.refund }, canTryAgain: false, canSolve: false }],
   });
   expect(await buyer.payment(id)).toMatchObject({ status: "paid", refunded: money(2400) });
   expect(await reported(site)).toEqual({ file: ["24.00"], refunds: [money(2400)] });
