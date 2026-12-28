@@ -1,6 +1,8 @@
 /** The parts of the page that another country can change, by their ID. */
 export const ofCountry = {
   sums: "country-sums",
+  changes: "country-changes",
+  payment: "country-payment",
   seen: "country-seen",
   phone: "country-phone",
   place: "country-place",
@@ -54,22 +56,28 @@ function follow(parts: readonly string[], showFields: string) {
       for (const field of part.querySelectorAll("input, select")) {
         if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) continue;
         const value = typed.get(field.name);
-        if (field.type === "hidden" || value === undefined) continue;
+        if (field.type === "hidden" || field.type === "checkbox" || value === undefined) continue;
         if (field instanceof HTMLInputElement && field.type === "radio")
           field.checked ||= field.value === value;
         else field.value = value;
       }
     }
-    form.dispatchEvent(new Event("change"));
     const field = name && isInside && form.elements.namedItem(name);
     if (field instanceof HTMLElement) field.focus();
   };
   country.addEventListener("change", () => {
     last?.abort();
+    button.remove();
+    form.setAttribute("aria-busy", "true");
     const { signal } = (last = new AbortController());
-    refresh(signal).catch(() => {
-      if (!signal.aborted) country.insertAdjacentElement("afterend", button);
-    });
+    refresh(signal)
+      .then(() => {
+        form.removeAttribute("aria-busy");
+        form.dispatchEvent(new Event("change"));
+      })
+      .catch(() => {
+        if (!signal.aborted) country.insertAdjacentElement("afterend", button);
+      });
   });
 }
 

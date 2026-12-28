@@ -5,6 +5,7 @@ import { Call, readerFor } from "@repo/module/runtime";
 import { html, notice, pageRoutes, type PageRoute, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
+import { buyerStyles } from "../buyer-styles.ts";
 import type { OpenedOrder } from "../contract/index.ts";
 import { stockNotices } from "../orders/stock-notice.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
@@ -19,6 +20,10 @@ function newsIn(
   dayOf: (date: WireDate) => { readonly day: Value },
 ): readonly [string, string?] {
   const { news, number, buyerName, collect, parcels } = order;
+  if (order.checking.$money[0] > 0) return [say("page.paying"), say("page.payingWhy")];
+  if (order.declined) return [say("page.declined")];
+  if (order.deposit && order.paid.$money[0] > 0 && order.toPay)
+    return [say("page.thanks", { name: buyerName ?? "" })];
   const last = parcels.findLast(({ state }) => state === "sent");
   switch (news) {
     case "to_pay":
@@ -97,70 +102,112 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
   const named = (thing: string) =>
     discount ? say("withCode", { thing, code: discount.code }) : thing;
   const place = collect?.place.split("\n") ?? address?.lines;
+  const { paid, checking, credit, declined, deposit } = order;
+  const checkingPayment = checking.$money[0] > 0 || order.news === "paying";
+  const split = deposit && paid.$money[0] === deposit.$money[0] && due && due.$money[0] > 0;
+  const cash = order.payBy === "cash";
+  const pay = declined
+    ? say("page.retry")
+    : split
+      ? say("page.reviewBalance")
+      : toPay && say("pay", { amount: money(toPay.amount) });
   return {
     title,
-    // The money can come at any moment, and nobody has to press anything for that.
-    ...(order.news === "paying" && { refreshAfter: 60 }),
-    body: html`${why !== undefined && html`<p class="lead">${why}</p>`}
-      ${lines.flatMap((line) => stockNotices(line, say).map((text) => notice(text)))}
-      ${toPay && html`<p><a class="button" href="${toPay.url}">${say("pay", { amount: money(toPay.amount) })}</a></p>`}
-      ${due && due.$money[0] > 0 && html`<p>${say("mail.toPay")}: <strong>${money(due)}</strong></p>`}
-      ${parcels.map(aboutParcel)}
-      ${
-        status === "part_sent" &&
-        html`<p>${say("mail.later")}</p>
-          ${listed(toCome)}`
-      }
-      <h2>${order.news === "nothing" ? say("yourOrder") : say("order", { number })}</h2>
-      <dl class="sums">
-        ${lines.map(
-          (line) =>
-            html`<div>
-              <dt>
-                ${named(describeThing(line))}${
-                  line.cancelled > 0 &&
-                  status !== "cancelled" &&
-                  html`<span class="help"
-                    ><br />${say("page.cancelled", { count: line.cancelled })}</span
-                  >`
-                }${
-                  line.returned > 0 &&
-                  html`<span class="help"
-                    ><br />${say("page.returned", { count: line.returned })}</span
-                  >`
-                }
-              </dt>
-              <dd>${money(line.total)}</dd>
-            </div>`,
-        )}
-        ${row(say("forDelivery"), delivery.$money[0] === 0 ? say("free") : money(delivery))}
-        ${fee && row(say("cash"), money(fee))}
-        <div class="total">
-          <dt>${say("total")}</dt>
-          <dd>${money(total)}</dd>
+    styles: buyerStyles,
+    ...(checkingPayment && { refreshAfter: 60 }),
+    body: html`<div class="purchase">
+        <div>
+          ${why !== undefined && html`<p class="lead">${why}</p>`}
+          ${lines.flatMap((line) => stockNotices(line, say).map((text) => notice(text)))}
+          ${
+            !cash &&
+            (toPay || checkingPayment || order.news === "thanks" || credit.$money[0] > 0) &&
+            html` <h2>${say("payment")}</h2>
+              ${
+                total.$money[0] > 0 &&
+                !refunded.$money[0] &&
+                !goingBack.$money[0] &&
+                html` <progress
+                  aria-label="${say("page.paid")}"
+                  max="${total.$money[0]}"
+                  value="${paid.$money[0]}"
+                  class="${checkingPayment ? "pending" : ""}"
+                ></progress>`
+              }
+              <dl class="sums">
+                ${row(say("total"), money(total))}
+                ${paid.$money[0] > 0 && row(say(split ? "page.deposit" : "page.paid"), money(paid))}
+                ${checking.$money[0] > 0 && row(say("page.checking"), money(checking))}
+                ${due && due.$money[0] > 0 && !checkingPayment && row(say("balance"), money(due))}
+                ${credit.$money[0] > 0 && row(say("page.creditDue"), money(credit))}
+              </dl>`
+          }
+          ${
+            checkingPayment
+              ? html`<a class="button second" href="${order.url}">${say("page.check")}</a>`
+              : toPay && html`<a class="button" href="${toPay.url}">${pay}</a>`
+          }
+          ${cash && due && due.$money[0] > 0 && html`<p>${say("mail.toPay")}: <strong>${money(due)}</strong></p>`}
+          ${parcels.map(aboutParcel)}
+          ${
+            status === "part_sent" &&
+            html`<p>${say("mail.later")}</p>
+              ${listed(toCome)}`
+          }
         </div>
-        ${refunded.$money[0] > 0 && row(say("page.refunded"), money(refunded))}
-        ${goingBack.$money[0] > 0 && row(say("page.goingBack"), money(goingBack))}
-      </dl>
-      ${order.documents.map(
-        ({ kind, number, url }) =>
-          html`<p>
-            <a href="${url}"
-              >${say(kind === "invoice" ? "page.invoice" : "page.credit", { number })}</a
-            >
-          </p>`,
-      )}
-      ${
-        place &&
-        status !== "cancelled" &&
-        html`<h2>${say(collect ? "mail.at" : "mail.to")}</h2>
-          <p>${place.map((line, index) => html`${index > 0 && html`<br />`}${line}`)}</p>`
-      }
-      ${
-        leftOut &&
-        html`<p>${say("page.leftOut")}</p>
-          ${leftOut.signInUrl !== null && html`<p><a class="button second" href="${leftOut.signInUrl}">${say("page.signIn")}</a></p>`}`
-      }
+        <div class="summary">
+          <h2>${order.news === "nothing" ? say("yourOrder") : say("order", { number })}</h2>
+          <dl class="sums">
+            ${lines.map(
+              (line) =>
+                html`<div class="item">
+                  <dt>
+                    ${named(describeThing(line))}${
+                      line.cancelled > 0 &&
+                      status !== "cancelled" &&
+                      html`<span class="help"
+                        ><br />${say("page.cancelled", { count: line.cancelled })}</span
+                      >`
+                    }${
+                      line.returned > 0 &&
+                      html`<span class="help"
+                        ><br />${say("page.returned", { count: line.returned })}</span
+                      >`
+                    }
+                  </dt>
+                  <dd>${money(line.total)}</dd>
+                </div>`,
+            )}
+            ${row(say("forDelivery"), delivery.$money[0] === 0 ? say("free") : money(delivery))}
+            ${fee && row(say("cash"), money(fee))}
+            <div class="total">
+              <dt>${say("total")}</dt>
+              <dd>${money(total)}</dd>
+            </div>
+            ${refunded.$money[0] > 0 && row(say("page.refunded"), money(refunded))}
+            ${goingBack.$money[0] > 0 && row(say("page.goingBack"), money(goingBack))}
+          </dl>
+          ${order.documents.map(
+            ({ kind, number, url }) =>
+              html`<p>
+                <a href="${url}"
+                  >${say(kind === "invoice" ? "page.invoice" : "page.credit", { number })}</a
+                >
+              </p>`,
+          )}
+          ${
+            place &&
+            status !== "cancelled" &&
+            html`<h2>${say(collect ? "mail.at" : "mail.to")}</h2>
+              <p>${place.map((line, index) => html`${index > 0 && html`<br />`}${line}`)}</p>`
+          }
+          ${
+            leftOut &&
+            html`<p>${say("page.leftOut")}</p>
+              ${leftOut.signInUrl !== null && html`<p><a class="button second" href="${leftOut.signInUrl}">${say("page.signIn")}</a></p>`}`
+          }
+        </div>
+      </div>
       <p class="others"><a href="/">${say("page.shop")}</a></p>`,
   };
 }

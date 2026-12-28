@@ -1,47 +1,56 @@
-/** What a way of delivery or of paying changes on the page, by its ID. */
-export const ofDelivery = {
-  price: "delivery-price",
-  total: "delivery-total",
-  tax: "delivery-tax",
-  button: "delivery-button",
-  fee: "cash-fee",
-  rounding: "cash-rounding",
-  choice: "cash-choice",
-} as const;
-
-/** Shows the totals that the server wrote beside each delivery. */
-function follow(ids: typeof ofDelivery) {
+/** Keep all copies of the selected offer in sync with the server's wording and mark. */
+function follow() {
   const form = document.querySelector<HTMLInputElement>('[name="seen"]')?.form;
   if (!form) return;
+  const desktop = matchMedia("(min-width:48rem)");
+  const expand = () => {
+    document.querySelector<HTMLDetailsElement>("details.summary")!.open = desktop.matches;
+  };
+  desktop.addEventListener("change", expand);
+  expand();
+  const accept = () => form.querySelector<HTMLInputElement>('[name="acceptedChanges"]');
   const showTotal = () => {
     const chosen = form.querySelector<HTMLInputElement>('[name="delivery"]:checked');
     if (!chosen) return;
-    const { dataset } = chosen;
-    const choice = document.getElementById(ids.choice);
+    const choice = document.getElementById("cash-choice");
     const cash = choice?.querySelector<HTMLInputElement>('[value="cash"]');
-    if (choice) choice.hidden = !dataset.cashSeen;
+    if (choice) choice.hidden = !chosen.dataset.cashSeen;
     if (cash && !choice?.querySelector('[value="online"]')) cash.checked = true;
-    const isCash = dataset.cashSeen && cash?.checked;
-    document.getElementById(ids.price)!.textContent = dataset.price!;
-    document.getElementById(ids.total)!.textContent = (isCash ? dataset.cashTotal : dataset.total)!;
-    document.getElementById(ids.button)!.textContent = (
-      isCash ? dataset.cashButton : dataset.button
-    )!;
-    for (const key of ["fee", "rounding", "tax"] as const) {
-      const row = document.getElementById(ids[key]);
-      if (!row) continue;
-      const value =
-        key === "tax" ? (isCash ? dataset.cashTax : dataset.tax) : isCash && dataset[key];
-      row.hidden = !value;
-      row.querySelector("dd")!.textContent = value || "";
+    const prefix = chosen.dataset.cashSeen && cash?.checked ? "data-cash-" : "data-";
+    const value = (key: string) => chosen.getAttribute(prefix + key)!;
+    const address = document.getElementById("shipping-address");
+    if (address) address.hidden = chosen.hasAttribute("data-pickup");
+    const seen = form.querySelector<HTMLInputElement>('[name="seen"]')!;
+    const consent = accept();
+    if (consent && seen.value !== value("seen")) consent.checked = false;
+    seen.value = value("seen");
+    form.querySelector<HTMLInputElement>('[name="previousTotal"]')!.value = value("total");
+    for (const part of document.querySelectorAll<HTMLElement>("[data-value]")) {
+      const text = value(part.dataset.value!);
+      part.textContent = text;
+      if (part.tagName === "DD" || (part.tagName === "STRONG" && part.dataset.value === "deposit"))
+        part.parentElement!.hidden = !text;
+      if (part instanceof HTMLButtonElement)
+        part.disabled = form.hasAttribute("aria-busy") || (!!consent && !consent.checked);
     }
-    form.querySelector<HTMLInputElement>('[name="seen"]')!.value = (
-      isCash ? dataset.cashSeen : dataset.seen
-    )!;
   };
-  form.addEventListener("change", showTotal);
-  // A browser remembers what was chosen when somebody comes back to the page.
+  form.addEventListener("submit", (event) => {
+    const consent = accept();
+    if (form.hasAttribute("aria-busy") && event.submitter?.getAttribute("name") !== "looks") {
+      event.preventDefault();
+      document.querySelector<HTMLButtonElement>('[name="looks"]')?.focus();
+    }
+    if (consent && !consent.checked && event.submitter?.getAttribute("name") !== "looks") {
+      event.preventDefault();
+      consent.focus();
+    }
+  });
+  form.addEventListener("change", (event) => {
+    if (event.target === form) expand();
+    showTotal();
+  });
   addEventListener("pageshow", showTotal);
+  document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 }
 
-export const followDelivery = `(${follow.toString()})(${JSON.stringify(ofDelivery)});`;
+export const followDelivery = `(${follow.toString()})();`;
