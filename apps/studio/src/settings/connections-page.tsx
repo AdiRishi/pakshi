@@ -13,8 +13,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, type Answer } from "../api.ts";
 import { emailsQuery, emailStandingQuery } from "../emails/data.ts";
-import { attentionQuery } from "../home/attention.ts";
-import { Problems } from "../home/problems.tsx";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite } from "../shell/site.ts";
@@ -28,24 +26,12 @@ type Provider = Answer<"money.providers">[number];
 export function ConnectionsPage() {
   const text = useWords(words);
   const { payments, shop } = useSite();
-  const attention = useQuery(attentionQuery);
   return (
     <Page title={text.pages.connections} back={useBackToSettings()}>
       <div className="grid max-w-2xl gap-4">
         {payments && <Payments />}
         {shop?.hasCouriers && <Couriers />}
         <Emails />
-        <Section title={text.failed} description={text.failedWhy}>
-          <Loaded from={attention}>
-            {(items) =>
-              items.some(({ section }) => section === "problem") ? (
-                <Problems items={items} />
-              ) : (
-                <p>{text.nothingFailed}</p>
-              )
-            }
-          </Loaded>
-        </Section>
       </div>
     </Page>
   );
@@ -217,10 +203,16 @@ export function CourierStanding({ courier }: { courier: Courier }) {
 }
 
 function Couriers() {
-  const { data } = useQuery(couriersQuery);
-  return data?.couriers.map((courier) => (
-    <Section key={courier.id} title={courier.title}>
-      <CourierStanding courier={courier} />
-    </Section>
-  ));
+  const query = useQuery(couriersQuery);
+  return (
+    <Loaded from={query}>
+      {({ couriers }) =>
+        couriers.map((courier) => (
+          <Section key={courier.id} title={courier.title}>
+            <CourierStanding courier={courier} />
+          </Section>
+        ))
+      }
+    </Loaded>
+  );
 }

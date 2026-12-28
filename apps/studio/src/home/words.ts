@@ -2,7 +2,7 @@ import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
-    blocked: "Blocked",
+    blocked: "Needs attention",
     moreFor: (title: string) => `More for “${title}”`,
 
     waiting: "Waiting for you",
@@ -57,7 +57,7 @@ export const words = inLanguages({
     nothingHereWhy: "Ask an owner of the site what you should see.",
   },
   fr: {
-    blocked: "Bloqué",
+    blocked: "À vérifier",
     moreFor: (title) => `Plus pour « ${title} »`,
 
     waiting: "Ce qui vous attend",
