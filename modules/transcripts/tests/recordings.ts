@@ -74,12 +74,12 @@ export const camera = async () =>
     { type: "video/quicktime" },
   );
 
-/** 205 seconds as WAV, with 8,000 bytes for each. */
-export function tape() {
+/** A WAV recording, with 8,000 bytes for each. */
+export function tape(seconds = 205) {
   const header = new DataView(new ArrayBuffer(44));
   const name = (at: number, text: string) =>
     new Uint8Array(header.buffer).set(new TextEncoder().encode(text), at);
-  const sound = new Uint8Array(205 * 8000).fill(128);
+  const sound = new Uint8Array(seconds * 8000).fill(128);
   name(0, "RIFF");
   header.setUint32(4, 36 + sound.length, true);
   name(8, "WAVEfmt ");

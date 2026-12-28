@@ -86,7 +86,8 @@ const start = Effect.fnUntraced(function* (work: Work) {
     ON CONFLICT (file_id) DO UPDATE SET status = excluded.status, why = NULL,
       expected_at = excluded.expected_at`;
   yield* jobs.forgetFailure(writeJob, { key: recording });
-  yield* yield* jobs.save(writeJob, work, { key: recording });
+  const enqueue = yield* jobs.save(writeJob, work, { key: recording });
+  yield* enqueue;
 });
 
 /** What was said in the last file goes with it. If somebody had asked for it, it is written again. */
