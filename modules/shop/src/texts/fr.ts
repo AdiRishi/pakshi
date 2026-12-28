@@ -76,6 +76,7 @@ export const fr = translation<typeof en>()({
     one: "Il ne reste que {count} exemplaire de {thing}.",
     other: "Il ne reste que {count} exemplaires de {thing}.",
   },
+  "code.ineligible": "Ce code ne s'applique pas à ce panier.",
   "code.unknown": "Ce code n'existe pas.",
   "code.notYet": "Ce code est utilisable à partir du {day}.",
   "code.over": "Ce code n'est plus valable.",

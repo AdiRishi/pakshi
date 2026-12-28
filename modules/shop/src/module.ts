@@ -20,7 +20,7 @@ import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
-import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
+import { addToCart, applyCode, chooseMarket, getCart, setQuantity } from "./cart/change.ts";
 import { claimOrders, moveCart, readdressOrders, whatTheyOrdered } from "./cart/for-accounts.ts";
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
@@ -56,6 +56,7 @@ import { couriers } from "./parts/couriers.ts";
 import { deliveries } from "./parts/deliveries.ts";
 import { orders } from "./parts/orders.ts";
 import { prices } from "./parts/prices.ts";
+import { merchantPricing } from "./parts/pricing.ts";
 import { products } from "./parts/products.ts";
 import { sales } from "./parts/sales.ts";
 import type { Services } from "./parts/services.ts";
@@ -95,6 +96,7 @@ export const shopModule: Module<
   ...orders,
   operations: [
     ...orders.operations,
+    ...(merchantPricing.operations ?? []),
     ...ways.operations,
     ...(couriers.operations ?? []),
     ...(stock.operations ?? []),
@@ -180,6 +182,7 @@ const CallsLayer = ShopCalls.toLayer(
     "shop.products.get": handle(getProduct),
     "shop.products.list": handle(listProducts),
     "shop.categories": handle(listCategories),
+    "shop.cart.market": handle(chooseMarket),
     "shop.cart.get": handle(getCart),
     "shop.cart.add": handle(addToCart),
     "shop.cart.set": handle(setQuantity),

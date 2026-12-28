@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import type { ShopInput } from "../contract/index.ts";
 import { havingAll } from "../finding/terms.ts";
 import { heldByOthers } from "../orders/held.ts";
+import { selectedMarket } from "../prices/markets.ts";
 import { shopOfSite } from "../site.ts";
 import { available } from "../stock/free.ts";
 import { findCategory } from "./categories.ts";
@@ -51,7 +52,14 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
   const inLanguage = yield* chooseLanguage(language);
   const words = wordsOf(search ?? "", inLanguage);
   const wanted = Object.entries(options);
-  if (category === null && !words.length && tag === null && !wanted.length && !inStock) {
+  if (
+    category === null &&
+    !words.length &&
+    tag === null &&
+    !wanted.length &&
+    !inStock &&
+    (yield* selectedMarket).id === "default"
+  ) {
     const page = yield* ask(published, "list", {
       collection: productsCollection,
       language,
@@ -59,7 +67,6 @@ export const listProducts = Effect.fn("shop.products.list")(function* ({
     });
     return { ...page, items: yield* presentProducts(page.items, language) };
   }
-
   const asked = yield* checkPage(listing);
   const found = category === null ? null : yield* findCategory(category, inLanguage);
   if (category !== null && found === null)
@@ -93,9 +100,11 @@ interface Wanted {
 /** Whether the product of `t` has a variant on sale that fits. */
 const hasVariant = Effect.fnUntraced(function* ({ options, inStock }: Wanted) {
   const { sql } = yield* Database;
-  if (!options.length && !inStock) return sql<object>`1`;
+  const market = yield* selectedMarket;
   const conditions = [
     sql`v.product = t.product AND v.on_sale = 1`,
+    sql`EXISTS (SELECT 1 FROM shop_prices p WHERE p.variant = v.id AND p.market = ${market.id}
+      AND p.currency = ${market.currency} AND p.price IS NOT NULL)`,
     ...(inStock
       ? [
           sql`(v.stock IS NULL OR ${yield* available} > ${yield* heldByOthers("stock", "v.id", null)})`,

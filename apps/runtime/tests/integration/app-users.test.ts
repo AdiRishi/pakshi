@@ -218,7 +218,7 @@ it.each(["unverified", "shared", "no longer verified"])(
   },
 );
 
-it("merges this browser's guest cart when a returning app user signs in", async () => {
+async function openClothingShop() {
   const shop = { deliverTo: ["GB"], fields: {} };
   await openSite(
     siteOf({
@@ -245,6 +245,51 @@ it("merges this browser's guest cart when a returning app user signs in", async 
     once: "first",
     changes: [{ product: product.id, variant: variant.id, revision: 0, from: 0, to: 5 }],
   });
+  return { staff, variant };
+}
+
+it("quotes wholesale only while the signed-in customer belongs to the merchant's group", async () => {
+  const { staff, variant } = await openClothingShop();
+  const { id } = await visit(asha);
+  const group = (await staff.call("groups.create", { name: "Wholesale" })).id;
+  await staff.call("groups.join", { id, group });
+  const settings = {
+    id: "trade",
+    market: "default",
+    name: "Trade",
+    revision: 0,
+    group,
+    from: null,
+    until: null,
+    prices: [{ variant: variant.id, price: { $money: [1200, "GBP"] as const } }],
+  };
+  expect(await ask("pricing.save_list", settings, asha)).toMatchObject({
+    refused: { code: "invalid" },
+  });
+  await staff.call("pricing.save_list", settings);
+  const cart = (user: AppUser) =>
+    ask(
+      "shop.cart.add",
+      {
+        language: "en",
+        variantId: variant.id,
+        quantity: 1,
+        note: null,
+      },
+      user,
+    );
+  expect(await cart(asha)).toMatchObject({ ok: { total: { $money: [1200, "GBP"] } } });
+  expect(await cart({ ...asha, id: "ravi" })).toMatchObject({
+    ok: { total: { $money: [1800, "GBP"] } },
+  });
+  await staff.call("groups.leave", { id, group });
+  expect(await ask("shop.cart.get", { language: "en" }, asha)).toMatchObject({
+    ok: { total: { $money: [1800, "GBP"] } },
+  });
+});
+
+it("merges this browser's guest cart when a returning app user signs in", async () => {
+  const { variant } = await openClothingShop();
   const user = { ...asha, email: null, emailVerified: false };
   const phone = { guest: "phone" };
   const cart = async (who: AppUser | typeof phone, quantity?: number) => {

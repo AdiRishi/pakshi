@@ -14,6 +14,8 @@ export const explainCode = Effect.fnUntraced(function* (
   const say = forVisitors.in(language);
   const { timeZone } = (yield* Call).release.definition;
   switch (problem.is) {
+    case "ineligible":
+      return say("code.ineligible");
     case "unknown":
       return say("code.unknown");
     case "not_yet":

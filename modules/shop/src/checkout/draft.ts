@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 
 import { cartOfOrder, isTheirs } from "../cart/owner.ts";
 import { findOrders, type OrderRow } from "../orders/rows.ts";
-import { shopOfSite } from "../site.ts";
+import { marketOfCart } from "../prices/markets.ts";
 import { completed, type Typed, typedFor } from "./answers.ts";
 import { quoteFor } from "./quote.ts";
 
@@ -68,7 +68,7 @@ export const lookAt = Effect.fnUntraced(function* (
   { order, owner }: Draft,
   { typed: asked, fieldsOf, from }: Asked,
 ) {
-  const { deliverTo } = yield* shopOfSite;
+  const { countries: deliverTo } = yield* marketOfCart(owner);
   const known = yield* knownAbout(order);
   const all = completed(asked, { ...(from !== null && { country: from }), ...known });
   const country = deliverTo.includes(all.country) ? all.country : (deliverTo[0] ?? "");
@@ -79,6 +79,7 @@ export const lookAt = Effect.fnUntraced(function* (
   const { place: to, mistakes } = readPlace(place, typed);
   const wrongPostcode = typed.postcode ? mistakes.postcode : undefined;
   return {
+    outsideMarket: !!asked.country && !deliverTo.includes(asked.country),
     countries: deliverTo,
     place,
     // The postcode mostly says the state.

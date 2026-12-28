@@ -5,11 +5,13 @@ import * as Effect from "effect/Effect";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
-/** An amount in the currency of the shop, which is the only one that anything costs here. */
-export const minorOf = Effect.fnUntraced(function* ({ $money: [minorUnits, currency] }: WireMoney) {
-  const shop = yield* shopOfSite;
-  if (currency === shop.currency && minorUnits >= 0) return minorUnits;
-  return yield* staffRefusal("invalid", forStaff.said("price.wrong", { currency: shop.currency }));
+export const minorOf = Effect.fnUntraced(function* (
+  { $money: [minorUnits, currency] }: WireMoney,
+  expected?: string,
+) {
+  const wanted = expected ?? (yield* shopOfSite).currency;
+  if (currency === wanted && minorUnits >= 0) return minorUnits;
+  return yield* staffRefusal("invalid", forStaff.said("price.wrong", { currency: wanted }));
 });
-export const maybeMinor = (amount: WireMoney | null) =>
-  amount === null ? Effect.succeed(null) : minorOf(amount);
+export const maybeMinor = (amount: WireMoney | null, expected?: string) =>
+  amount === null ? Effect.succeed(null) : minorOf(amount, expected);

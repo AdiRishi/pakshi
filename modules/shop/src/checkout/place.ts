@@ -17,11 +17,12 @@ import { askForMoney, placeWithCash } from "./pay.ts";
  */
 export const placeOrder = Effect.fnUntraced(function* (
   order: OrderRow,
-  { quote, typed, place }: Look,
+  { quote, typed, place, outsideMarket }: Look,
   seen: string,
 ) {
   const reader = yield* readerFor(order.language);
   const { said } = forVisitors;
+  if (outsideMarket) return { trouble: said("changed") };
   const checked = check(typed, quote, place, forVisitors.in(reader));
   if ("mistakes" in checked)
     return Object.keys(checked.mistakes).length ? checked : { trouble: sayNone(quote, reader) };

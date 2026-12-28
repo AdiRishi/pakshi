@@ -8,7 +8,6 @@ import { waysTo } from "../delivery/ways.ts";
 import type { OrderRow } from "../orders/rows.ts";
 import { totalsOf } from "../rules/totals.ts";
 import type { Destination } from "../rules/zones.ts";
-import { shopOfSite } from "../site.ts";
 import { taxFactsOf, taxNow } from "../tax/at-checkout.ts";
 import { cashSettings, withCash } from "./cash.ts";
 import { differencesIn } from "./differences.ts";
@@ -30,9 +29,9 @@ export const quoteFor = Effect.fnUntraced(function* (
   { language, id }: Pick<OrderRow, "language" | "id">,
   to: Destination,
 ) {
-  const { currency } = yield* shopOfSite;
   // Another order may have been started in another tab, and this one doesn't stand in its own way.
   const cart = { ...(yield* readCart(owner, language)), order: id };
+  const { currency, market } = cart;
   const things = buyable(cart);
   const code = yield* codeOf(cart, things);
   const { discount, lines, total: worth } = totalsOf(things, code.takes);
@@ -44,9 +43,10 @@ export const quoteFor = Effect.fnUntraced(function* (
     amount: price * quantity,
     value: lines[index] ?? 0,
   }));
-  const tax = yield* taxNow;
-  const { ways, ...found } = yield* waysTo(to, { things, worth }, language);
-  const bought = things.map(({ variant, price, quantity, note, comesOn, waiting }, index) => [
+  const tax = yield* taxNow(currency);
+  const { ways, ...found } = yield* waysTo(to, { things, worth, currency }, language);
+  const bought = things.map(({ variant, price, list, quantity, note, comesOn, waiting }, index) => [
+    list,
     variant,
     note,
     price,
@@ -89,6 +89,7 @@ export const quoteFor = Effect.fnUntraced(function* (
       const total = worth + way.price;
       const shared = JSON.stringify([
         id,
+        market.id,
         currency,
         bought,
         code.promotionId,
@@ -108,6 +109,7 @@ export const quoteFor = Effect.fnUntraced(function* (
   );
   return {
     currency,
+    market,
     country: to.country,
     things,
     code,

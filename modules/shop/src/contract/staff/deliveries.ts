@@ -71,14 +71,14 @@ const Zone = Schema.Struct({
 export const DeliveryCalls = calls(
   /** All ways of delivery. The one that begins with the lowest price is first. */
   call("shop.deliveries", {
-    input: {},
+    input: { market: Schema.optionalKey(Schema.String) },
     output: Schema.Array(Delivery),
     staff: { can: "settings.edit" },
     reads: true,
   }),
   /** Orders that are there keep the price that their buyer paid. */
   call("shop.save_delivery", {
-    input: Delivery.fields,
+    input: { ...Delivery.fields, market: Schema.optionalKey(Schema.String) },
     output: Schema.Null,
     staff: { can: "settings.edit" },
     thing: "delivery",

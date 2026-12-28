@@ -12,6 +12,7 @@ import type { StaffInput } from "../contract/staff.ts";
 import { shopOfSite } from "../site.ts";
 import { maybeMinor } from "../staff/amounts.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { marketById } from "./markets.ts";
 
 /**
  * Statements that change prices, for the transaction of whoever saves them. It stops if a colleague
@@ -19,9 +20,10 @@ import { forStaff } from "../texts/staff/index.ts";
  */
 export const settingPrices = Effect.fnUntraced(function* (
   changes: StaffInput<"shop.set_prices">["changes"],
+  market = "default",
 ) {
   const { sql } = yield* Database;
-  const { currency } = yield* shopOfSite;
+  const { currency } = yield* marketById(market);
   const refuse = yield* refuseIf;
   const taken = yield* takeVariants(changes);
   const ids = changes.map(({ variant }) => variant);
@@ -29,17 +31,20 @@ export const settingPrices = Effect.fnUntraced(function* (
   const setting = yield* Effect.forEach(
     changes,
     Effect.fnUntraced(function* ({ variant, price, recommended }) {
-      const isHere = sql`variant = ${variant} AND currency = ${currency}`;
+      const isHere = sql`variant = ${variant} AND market = ${market} AND currency = ${currency}`;
       const statements: Statement<object>[] = [
-        sql`INSERT INTO shop_prices (variant, currency, is_staffs)
-          VALUES (${variant}, ${currency}, 1) ON CONFLICT DO UPDATE SET is_staffs = 1`,
+        sql`INSERT INTO shop_prices (variant, market, currency, is_staffs)
+          VALUES (${variant}, ${market}, ${currency}, 1) ON CONFLICT DO UPDATE SET is_staffs = 1`,
       ];
       for (const [column, change] of [
         ["price", price],
         ["recommended", recommended],
       ] as const) {
         if (!change) continue;
-        const [from, to] = [yield* maybeMinor(change.from), yield* maybeMinor(change.to)];
+        const [from, to] = [
+          yield* maybeMinor(change.from, currency),
+          yield* maybeMinor(change.to, currency),
+        ];
         const now = sql.literal(column);
         statements.push(
           refuse(
@@ -53,13 +58,14 @@ export const settingPrices = Effect.fnUntraced(function* (
       return statements;
     }),
   );
+  if (market !== "default") return [...taken, ...setting.flat()];
   return [
     ...taken,
     ...setting.flat(),
     refuse(
       staffRefusal("invalid", forStaff.said("price.needed")),
       sql`SELECT 1 FROM shop_variants v
-        LEFT JOIN shop_prices p ON p.variant = v.id AND p.currency = ${currency}
+        LEFT JOIN shop_prices p ON p.variant = v.id AND p.market = 'default' AND p.currency = ${currency}
         WHERE ${isOneOf(sql, "v.id", ids)} AND v.on_sale = 1 AND p.price IS NULL`,
     ),
   ];
@@ -75,7 +81,7 @@ export const refuseWithoutPrice = Effect.fnUntraced(function* (
   const { currency } = yield* shopOfSite;
   const ids = shown.map(({ item }) => item);
   const priced = yield* readPriced(sql`SELECT variant FROM shop_prices
-    WHERE currency = ${currency} AND price IS NOT NULL
+    WHERE market = 'default' AND currency = ${currency} AND price IS NOT NULL
       AND ${isOneOf(sql, "variant", ids)}`);
   const known = new Set(priced.map(({ variant }) => variant));
   const says = forStaff.said("price.missing");
@@ -108,8 +114,8 @@ export const copyPrices = Effect.fnUntraced(function* (
   const taken = yield* takeVariants(pairs.map(([, variant]) => ({ product, variant })));
   yield* batch([
     ...taken,
-    sql`INSERT INTO shop_prices (variant, currency, price, recommended, is_staffs)
-      SELECT c.value ->> 1, p.currency, p.price, p.recommended, 1
+    sql`INSERT INTO shop_prices (variant, market, currency, price, recommended, is_staffs)
+      SELECT c.value ->> 1, p.market, p.currency, p.price, p.recommended, 1
       FROM json_each(${listed}) c JOIN shop_prices p ON p.variant = c.value ->> 0
       WHERE true ON CONFLICT DO NOTHING`,
   ]);

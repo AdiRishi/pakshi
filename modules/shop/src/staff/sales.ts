@@ -61,17 +61,18 @@ const readSoldItems = rowsOf(
 );
 
 /** The orders that count for a time. */
-const soldIn = (sql: SqlClient, from: number, until: number) =>
-  sql`paid_at >= ${from} AND paid_at < ${until} AND status <> 'cancelled'`;
+const soldIn = (sql: SqlClient, from: number, until: number, currency: string) =>
+  sql`currency = ${currency} AND paid_at >= ${from} AND paid_at < ${until} AND status <> 'cancelled'`;
 
 /** The database adds them up, because a month can have more orders than fit into the memory. */
 export const showSales = Effect.fn("shop.sales")(function* ({
   from,
   until,
+  currency: requested,
 }: StaffInput<"shop.sales">) {
   const { sql } = yield* Database;
-  const { currency } = yield* shopOfSite;
-  const sold = soldIn(sql, from, until);
+  const currency = requested ?? (yield* shopOfSite).currency;
+  const sold = soldIn(sql, from, until, currency);
   const [sums] = yield* readSalesTotals(sql`
     SELECT count(DISTINCT id) AS orders, coalesce(sum(amount), 0) AS total,
       coalesce(sum(lost), 0) AS refunded,
@@ -100,13 +101,14 @@ const readSums = rowsOf(Schema.Struct({ at: Schema.Int, orders: Schema.Int, tota
 export const showSalesOverTime = Effect.fn("shop.salesOverTime")(function* ({
   steps,
   until,
+  currency: requested,
 }: StaffInput<"shop.sales_over_time">) {
   const { sql } = yield* Database;
-  const { currency } = yield* shopOfSite;
+  const currency = requested ?? (yield* shopOfSite).currency;
   const [from = until] = steps;
   const sums = yield* readSums(sql`SELECT ${sql.literal(quarterOf("paid_at"))} AS at,
       count(DISTINCT id) AS orders, sum(amount) AS total
-    FROM (${receipts(sql, soldIn(sql, from, until))}) GROUP BY at`);
+    FROM (${receipts(sql, soldIn(sql, from, until, currency))}) GROUP BY at`);
   return inSteps(steps, sums).map((some) => ({
     orders: some.reduce((sum, { orders }) => sum + orders, 0),
     total: wireMoney(

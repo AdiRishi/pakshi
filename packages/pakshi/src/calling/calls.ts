@@ -21,7 +21,7 @@ import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 /** The kernel is no module, so it stands beside them. */
 export type SiteCall = ModulesCall | SiteOperationsOf<typeof workflows | typeof webhooks>;
 
-export type Answer<Name extends Tag<SiteCall>> = Decoded<Output<SiteCall, Name>>;
+export type CallResult<Name extends Tag<SiteCall>> = Decoded<Output<SiteCall, Name>>;
 
 export type Ask = ReturnType<typeof callerOf>;
 
@@ -49,12 +49,12 @@ class RuntimeUnreachable extends Error {
 export function callerOf({ extension, actor, signInPath }: Caller) {
   function ask(added: AddedOperation, input: JsonObject): Promise<Value>;
   // SAFETY: The Runtime encodes each built-in reply with that call's success schema.
-  // TypeScript cannot check that decode returns the corresponding Answer<Name>.
+  // TypeScript cannot check that decode returns the corresponding CallResult<Name>.
   function ask<const Name extends Tag<SiteCall>>(
     call: Name,
     input: Input<SiteCall, Name>,
     files?: readonly File[],
-  ): Promise<Answer<Name>>;
+  ): Promise<CallResult<Name>>;
   async function ask(
     name: Tag<SiteCall> | AddedOperation,
     input: JsonObject,

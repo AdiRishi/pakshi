@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { writeOptions } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
 import type { ShopInput } from "../contract/index.ts";
+import { marketById, selectedMarket } from "../prices/markets.ts";
 import { nameOfCode } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
 import { cartOwner, currentBuyer, guestCart } from "./owner.ts";
@@ -48,6 +49,22 @@ const touch = Effect.fnUntraced(function* (owner: string) {
     ON CONFLICT (owner) DO UPDATE SET updated_at = excluded.updated_at`;
 });
 
+export const chooseMarket = Effect.fn("shop.cart.market")(function* ({
+  market,
+  language,
+}: ShopInput<"shop.cart.market">) {
+  const { sql, batch } = yield* Database;
+  const owner = yield* cartOwner;
+  yield* shopOfSite;
+  yield* marketById(market);
+  yield* batch([
+    yield* touch(owner),
+    sql`UPDATE shop_carts SET market = ${market === "default" ? null : market}, code = NULL
+        WHERE owner = ${owner} AND coalesce(market, 'default') <> ${market}`,
+  ]);
+  return yield* show(owner, yield* chooseLanguage(language));
+});
+
 const readProducts = rowsOf(Schema.Struct({ product: Schema.String }));
 
 export const addToCart = Effect.fn("shop.cart.add")(function* ({
@@ -70,7 +87,8 @@ export const addToCart = Effect.fn("shop.cart.add")(function* ({
   const [known] = yield* readProducts(
     sql`SELECT product FROM shop_variants WHERE id = ${variantId}`,
   );
-  const offered = known && (yield* offeredBy([known.product], language)).get(variantId);
+  const market = yield* selectedMarket;
+  const offered = known && (yield* offeredBy([known.product], language, market)).get(variantId);
   if (!offered)
     return yield* new Refusal({
       code: "not_found",
@@ -93,10 +111,11 @@ export const addToCart = Effect.fn("shop.cart.add")(function* ({
       title,
       options: writeOptions(options),
       price,
+      currency: market.currency,
       added_at: yield* Clock.currentTimeMillis,
     })} ON CONFLICT (owner, variant, note) DO UPDATE SET
       quantity = min(quantity + excluded.quantity, ${mostOfOne}), title = excluded.title,
-      options = excluded.options, price = excluded.price`,
+      options = excluded.options, price = excluded.price, currency = excluded.currency`,
     guard(
       "too many lines",
       sql`SELECT 1 WHERE ${mostLines} < (SELECT count(*) FROM shop_cart_lines

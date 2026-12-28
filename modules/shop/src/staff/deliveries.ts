@@ -15,15 +15,17 @@ import * as Schema from "effect/Schema";
 import { termOf } from "../catalogue/terms.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { type DeliveryRow, listDeliveries, listZones, writeDelivery } from "../delivery/rows.ts";
+import { marketById } from "../prices/markets.ts";
 import { goUp } from "../rules/delivery-price.ts";
 import { tagsIn } from "../rules/tags.ts";
-import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { maybeMinor, minorOf } from "./amounts.ts";
 import { idIn } from "./thing.ts";
 
-export const showDeliveries = Effect.fnUntraced(function* () {
-  const { currency } = yield* shopOfSite;
+export const showDeliveries = Effect.fnUntraced(function* ({
+  market,
+}: StaffInput<"shop.deliveries">) {
+  const { currency } = yield* marketById(market);
   const money = (minorUnits: number) => wireMoney(minorUnits, currency);
   const priceOf = ({ priced_by: by, steps, grams_without: gramsWithout }: DeliveryRow) => {
     if (by === "order") return { by, price: money(steps[0]?.price ?? 0) };
@@ -51,15 +53,18 @@ export const showDeliveries = Effect.fnUntraced(function* () {
 });
 
 /** The steps in smallest units. What has one price has one step. */
-const stepsOf = Effect.fnUntraced(function* (price: StaffInput<"shop.save_delivery">["price"]) {
-  if (price.by === "order") return [{ upTo: null, price: yield* minorOf(price.price) }];
+const stepsOf = Effect.fnUntraced(function* (
+  price: StaffInput<"shop.save_delivery">["price"],
+  currency: string,
+) {
+  if (price.by === "order") return [{ upTo: null, price: yield* minorOf(price.price, currency) }];
   const steps =
     price.by === "weight"
       ? yield* Effect.forEach(price.steps, ({ upTo, price: one }) =>
-          Effect.map(minorOf(one), (minor) => ({ upTo, price: minor })),
+          Effect.map(minorOf(one, currency), (minor) => ({ upTo, price: minor })),
         )
       : yield* Effect.forEach(price.steps, ({ upTo, price: one }) =>
-          Effect.all({ upTo: maybeMinor(upTo), price: minorOf(one) }),
+          Effect.all({ upTo: maybeMinor(upTo, currency), price: minorOf(one, currency) }),
         );
   if (goUp(steps)) return steps;
   return yield* staffRefusal("invalid", forStaff.said("delivery.steps"), { fields: ["steps"] });
@@ -67,7 +72,7 @@ const stepsOf = Effect.fnUntraced(function* (price: StaffInput<"shop.save_delive
 
 export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop.save_delivery">) {
   const { sql } = yield* Database;
-  const { currency, deliverTo } = yield* shopOfSite;
+  const { currency, countries: deliverTo } = yield* marketById(input.market);
   const [first] = (yield* Call).release.definition.languages;
   if (!input.name[first]?.trim())
     return yield* staffRefusal("invalid", forStaff.said("delivery.name"));
@@ -86,9 +91,9 @@ export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop
     collects: input.collects,
     currency,
     priced_by: input.price.by,
-    steps: yield* stepsOf(input.price),
+    steps: yield* stepsOf(input.price, currency),
     grams_without: input.price.by === "weight" ? input.price.gramsWithout : 0,
-    free_from: yield* maybeMinor(input.freeFrom),
+    free_from: yield* maybeMinor(input.freeFrom, currency),
     not_for: tagsIn(input.notFor.join(",")),
   });
   yield* sql`INSERT INTO shop_deliveries ${sql.insert({ id: input.id, ...row })}
@@ -120,8 +125,14 @@ export const deleteDelivery = Effect.fnUntraced(function* ({
   return null;
 });
 
+const readCurrency = rowsOf(Schema.Struct({ currency: Schema.String }));
 export const deliveryThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
-  const { currency } = yield* shopOfSite;
+  const { sql } = yield* Database;
+  const [known] = yield* readCurrency(
+    sql`SELECT currency FROM shop_deliveries WHERE id = ${idIn(input)}`,
+  );
+  if (!known) return null;
+  const { currency } = known;
   const [language] = (yield* Call).release.definition.languages;
   const id = idIn(input);
   const row = (yield* listDeliveries(currency)).find((one) => one.id === id);

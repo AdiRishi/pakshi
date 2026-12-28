@@ -7,7 +7,7 @@ import type { PostedForm } from "../page/typed.ts";
 import type { Scope } from "../scope.ts";
 import type { Work } from "../worker/log.ts";
 import type { WordsOfStaff } from "../worker/questions.ts";
-import type { Answer } from "./calls.ts";
+import type { CallResult } from "./calls.ts";
 import type { WorkflowsBinding } from "./cloudflare-workflows.ts";
 import type { NewCookie } from "./cookies.ts";
 
@@ -47,7 +47,7 @@ export interface Context {
   /** `null` in a handler. */
   readonly visitor: Visitor | null;
   /** Whose session it is, once a query of the page has asked. */
-  account?: Promise<Answer<"accounts.current">>;
+  account?: Promise<CallResult<"accounts.current">>;
   /** What staff write for the forms of the site. It is there when the page renders. */
   words: WordsOfStaff;
   /** The same while the queries of the page run. `prepareRouter` waits for it before the page renders. */

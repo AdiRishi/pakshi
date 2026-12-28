@@ -13,7 +13,6 @@ import { orderUrl } from "../order-page/url.ts";
 import { holdThings } from "../orders/holds.ts";
 import { orderById, type OrderRow } from "../orders/rows.ts";
 import { again, changed } from "../refusals.ts";
-import { shopOfSite } from "../site.ts";
 import { cashSettings } from "./cash.ts";
 
 /** Pakshi's page for this checkout, which every site has. */
@@ -45,9 +44,9 @@ const open = Effect.fnUntraced(function* (
   { language: asked, cameFrom }: ShopInput<"shop.checkout">,
 ) {
   const { sql, batch, guard } = yield* Database;
-  const { currency } = yield* shopOfSite;
   const language = yield* chooseLanguage(asked);
   const cart = yield* readCart(owner, language);
+  const { currency } = cart;
   if (!cart.lines.length)
     return yield* new Refusal({
       code: "condition",
@@ -92,6 +91,7 @@ const open = Effect.fnUntraced(function* (
           status: "draft",
           account_id: accountId,
           guest,
+          market: cart.market.id,
           currency,
         })}`,
     sql`UPDATE shop_carts SET order_id = ${order.id}, updated_at = ${now} WHERE owner = ${owner}`,

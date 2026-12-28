@@ -17,7 +17,7 @@ export const withoutPrices = Effect.fnUntraced(function* (
     readMissing(sql`
       SELECT count(DISTINCT v.product) AS products FROM shop_variants v
       WHERE v.on_sale = 1 AND NOT EXISTS (SELECT 1 FROM shop_prices p
-        WHERE p.variant = v.id AND p.currency = ${after} AND p.price IS NOT NULL)`),
+        WHERE p.variant = v.id AND p.market = 'default' AND p.currency = ${after} AND p.price IS NOT NULL)`),
   );
   const products = row?.products ?? 0;
   return products

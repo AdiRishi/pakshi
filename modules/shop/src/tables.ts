@@ -21,11 +21,27 @@ export const migrations: Migrations = [
       WHERE on_sale = 1 AND stock IS NOT NULL AND (counted = 0 OR low_since IS NOT NULL)`,
     `CREATE INDEX shop_stock_warnings ON shop_variants (low_since, id)
       WHERE low_since IS NOT NULL AND low_told = 0`,
+    `CREATE TABLE shop_markets (
+      id TEXT PRIMARY KEY CHECK (id <> 'default'), name TEXT NOT NULL,
+      currency TEXT NOT NULL, countries TEXT NOT NULL CHECK (json_array_length(countries) > 0),
+      revision INTEGER NOT NULL CHECK (revision > 0)) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_prices (
-      variant TEXT NOT NULL, currency TEXT NOT NULL,
+      variant TEXT NOT NULL REFERENCES shop_variants(id), market TEXT NOT NULL DEFAULT 'default',
+      currency TEXT NOT NULL,
       price INTEGER CHECK (price >= 0), recommended INTEGER CHECK (recommended >= 0),
       is_staffs INTEGER NOT NULL,
-      PRIMARY KEY (variant, currency)) STRICT, WITHOUT ROWID`,
+      PRIMARY KEY (variant, market, currency)) STRICT, WITHOUT ROWID`,
+
+    `CREATE TABLE shop_price_lists (
+      id TEXT PRIMARY KEY, market TEXT NOT NULL, currency TEXT NOT NULL, name TEXT NOT NULL,
+      revision INTEGER NOT NULL CHECK (revision > 0), group_id TEXT, starts INTEGER, ends INTEGER,
+      CHECK (starts IS NULL OR ends IS NULL OR starts < ends)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_lists_market ON shop_price_lists (market, currency)`,
+    `CREATE TABLE shop_list_prices (
+      list_id TEXT NOT NULL REFERENCES shop_price_lists(id),
+      variant TEXT NOT NULL REFERENCES shop_variants(id),
+      price INTEGER NOT NULL CHECK (price >= 0), PRIMARY KEY (list_id, variant)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_lists_variant ON shop_list_prices (variant)`,
 
     `CREATE TABLE shop_import_drafts (
       collection TEXT NOT NULL, entry TEXT NOT NULL, revision TEXT NOT NULL,
@@ -73,28 +89,28 @@ export const migrations: Migrations = [
       PRIMARY KEY (way, currency)) STRICT, WITHOUT ROWID`,
 
     `CREATE TABLE shop_codes (
-      id TEXT PRIMARY KEY, code TEXT NOT NULL, currency TEXT NOT NULL,
+      id TEXT PRIMARY KEY, code TEXT NOT NULL, market TEXT NOT NULL DEFAULT 'default', currency TEXT NOT NULL,
       archived INTEGER NOT NULL DEFAULT 0,
       percent INTEGER CHECK (percent BETWEEN 1 AND 100), amount INTEGER CHECK (amount >= 0),
       least INTEGER NOT NULL, starts INTEGER, ends INTEGER, most INTEGER,
       created_at INTEGER NOT NULL,
       CHECK ((percent IS NULL) <> (amount IS NULL))) STRICT, WITHOUT ROWID`,
-    `CREATE UNIQUE INDEX shop_live_codes ON shop_codes (currency, code) WHERE archived = 0`,
-    `CREATE INDEX shop_codes_newest ON shop_codes (currency, created_at, code) WHERE archived = 0`,
+    `CREATE UNIQUE INDEX shop_live_codes ON shop_codes (market, currency, code) WHERE archived = 0`,
+    `CREATE INDEX shop_codes_newest ON shop_codes (market, currency, created_at, code) WHERE archived = 0`,
     `CREATE TABLE shop_tax_rates (
       id TEXT PRIMARY KEY, starts_on TEXT NOT NULL, parts TEXT NOT NULL,
       country TEXT NOT NULL DEFAULT '', region TEXT NOT NULL DEFAULT '',
       kind TEXT NOT NULL DEFAULT '', cheaper TEXT) STRICT, WITHOUT ROWID`,
 
     `CREATE TABLE shop_carts (
-      owner TEXT PRIMARY KEY, code TEXT, order_id TEXT, updated_at INTEGER NOT NULL)
+      owner TEXT PRIMARY KEY, market TEXT REFERENCES shop_markets(id), code TEXT, order_id TEXT, updated_at INTEGER NOT NULL)
       STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_carts_updated ON shop_carts (updated_at)`,
     `CREATE INDEX shop_carts_order ON shop_carts (order_id) WHERE order_id IS NOT NULL`,
     `CREATE TABLE shop_cart_lines (
       id TEXT PRIMARY KEY, owner TEXT NOT NULL, product TEXT NOT NULL, variant TEXT NOT NULL,
       note TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0),
-      title TEXT NOT NULL, options TEXT NOT NULL, price INTEGER NOT NULL, added_at INTEGER NOT NULL,
+      title TEXT NOT NULL, options TEXT NOT NULL, price INTEGER NOT NULL, currency TEXT NOT NULL, added_at INTEGER NOT NULL,
       UNIQUE (owner, variant, note)) STRICT, WITHOUT ROWID`,
 
     // A guest can enter someone else's email, so person_id cannot authorize order history.
@@ -106,7 +122,7 @@ export const migrations: Migrations = [
       return_to TEXT NOT NULL, came_from TEXT NOT NULL,
       email TEXT, name TEXT, phone TEXT, address TEXT, country TEXT,
       delivery_id TEXT, collects INTEGER NOT NULL DEFAULT 0,
-      currency TEXT NOT NULL, code TEXT, promotion_id TEXT REFERENCES shop_codes(id),
+      market TEXT NOT NULL DEFAULT 'default', currency TEXT NOT NULL, code TEXT, promotion_id TEXT REFERENCES shop_codes(id),
       fulfilment_state TEXT NOT NULL DEFAULT 'unsent',
       payment_id TEXT, held_until INTEGER, pay_until INTEGER, told_at INTEGER,
       updated_at INTEGER NOT NULL, placed_at INTEGER, paid_at INTEGER, cancelled_at INTEGER,
@@ -135,6 +151,7 @@ export const migrations: Migrations = [
       kind TEXT NOT NULL, product TEXT, variant TEXT,
       title TEXT NOT NULL, options TEXT NOT NULL,
       sku TEXT, note TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0),
+      list_id TEXT REFERENCES shop_price_lists(id),
       price INTEGER NOT NULL, amount INTEGER NOT NULL, discount INTEGER NOT NULL,
       value INTEGER NOT NULL CHECK (value >= 0), taxes TEXT NOT NULL,
       unbilled_value INTEGER NOT NULL CHECK (unbilled_value >= 0), unbilled_taxes TEXT NOT NULL,

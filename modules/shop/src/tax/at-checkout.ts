@@ -6,7 +6,6 @@ import * as Schema from "effect/Schema";
 
 import type { TaxPlace } from "../rules/tax-area.ts";
 import { taxIn, type TaxedLine } from "../rules/tax.ts";
-import { shopOfSite } from "../site.ts";
 import { rateFor, readOwnRates } from "./rates.ts";
 import { registrationNow } from "./registration.ts";
 
@@ -30,8 +29,7 @@ export const taxFactsOf = Effect.fnUntraced(function* (variants: readonly string
  * Works out the tax of orders with the registrations and the rates of this moment. `null` if nobody has
  * said how much it is where the order goes. Without a place, the buyer comes for it.
  */
-export const taxNow = Effect.gen(function* () {
-  const { currency } = yield* shopOfSite;
+export const taxNow = Effect.fnUntraced(function* (currency: string) {
   const from = yield* registrationNow;
   const own = yield* readOwnRates;
   const on = from ? dayOf(yield* Clock.currentTimeMillis, from.timeZone) : "";

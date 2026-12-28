@@ -5,9 +5,9 @@ import * as Schema from "effect/Schema";
 
 import { OptionsText } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
+import { marketOfCart } from "../prices/markets.ts";
 import { problemOf } from "../rules/codes.ts";
 import { priceOfThings } from "../rules/totals.ts";
-import { shopOfSite } from "../site.ts";
 import { allot } from "../stock/allot.ts";
 import { findCodes } from "./code.ts";
 
@@ -24,13 +24,14 @@ const checkLines = checkRows(
     title: Schema.String,
     options: OptionsText,
     price: Schema.Int,
+    currency: Schema.String,
   }),
 );
 
 /** A cart with the prices and the stock of this moment. */
 export const readCart = Effect.fnUntraced(function* (owner: string, language: string) {
   const { sql, batch } = yield* Database;
-  const { currency } = yield* shopOfSite;
+  const market = yield* marketOfCart(owner);
   const [carts, items] = yield* batch([
     sql`SELECT code, order_id FROM shop_carts WHERE owner = ${owner}`,
     sql`SELECT * FROM shop_cart_lines WHERE owner = ${owner} ORDER BY added_at, id`,
@@ -42,6 +43,7 @@ export const readCart = Effect.fnUntraced(function* (owner: string, language: st
   const offered = yield* offeredBy(
     rows.map(({ product }) => product),
     language,
+    market,
   );
   const quantities = yield* allot(rows, order);
   const lines = rows.map((row, index) => {
@@ -54,6 +56,7 @@ export const readCart = Effect.fnUntraced(function* (owner: string, language: st
       note: row.note,
       /** What it costed when the buyer chose it. */
       seenPrice: row.price,
+      seenCurrency: row.currency,
       /** `null` for something that isn't sold any more. The title is then the last one. */
       offered: now,
       title: now?.title ?? row.title,
@@ -64,7 +67,7 @@ export const readCart = Effect.fnUntraced(function* (owner: string, language: st
       waiting: stock?.waiting ?? 0,
     };
   });
-  return { order, code, currency, lines };
+  return { order, code, currency: market.currency, market, lines };
 });
 export type CartNow = Effect.Success<ReturnType<typeof readCart>>;
 export type CartLine = CartNow["lines"][number];
@@ -77,13 +80,18 @@ export const buyable = ({ lines }: Pick<CartNow, "lines">) =>
 
 /** The code of a cart, with what is wrong with it for things of this price. */
 export const codeOf = Effect.fnUntraced(function* (
-  { code: name, currency, order }: Pick<CartNow, "code" | "currency" | "order">,
-  things: Parameters<typeof priceOfThings>[0],
+  { code: name, currency, market, order }: Pick<CartNow, "code" | "currency" | "market" | "order">,
+  things: ReturnType<typeof buyable>,
 ) {
   if (name === null) return { name, promotionId: null, takes: null, problem: null };
   const { sql } = yield* Database;
-  const [code = null] = yield* findCodes(sql`code = ${name} AND currency = ${currency}`, order);
-  const problem = problemOf(code, priceOfThings(things), yield* Clock.currentTimeMillis);
+  const [code = null] = yield* findCodes(
+    sql`code = ${name} AND market = ${market.id} AND currency = ${currency}`,
+    order,
+  );
+  const problem =
+    problemOf(code, priceOfThings(things), yield* Clock.currentTimeMillis) ??
+    (things.some((item) => item.list !== null) ? { is: "ineligible" as const } : null);
   const promotionId = !problem && code ? code.id : null;
   return { name, promotionId, takes: problem ? null : (code?.takes ?? null), problem };
 });

@@ -13,7 +13,7 @@ import type {
   Wrong,
 } from "@repo/module/site";
 
-import type { Answer } from "../calling/calls.ts";
+import type { CallResult } from "../calling/calls.ts";
 import { type Context, currentContext, noteHeadOf } from "../calling/context.ts";
 import { leadOn } from "../calling/redirect.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
@@ -22,6 +22,7 @@ import type { SiteDefinition, Language } from "../definition/site-definition.ts"
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
+import { pricingClient, type Markets, type Pricing } from "./pricing.ts";
 import { stockClient, type Stock } from "./stock.ts";
 
 export type ProductFields<S extends SiteDefinition> = S["shop"] extends {
@@ -78,6 +79,7 @@ export interface Variant {
   readonly comesOn: string | null;
 }
 export interface Cart {
+  readonly market: string;
   readonly lines: readonly {
     readonly id: string;
     readonly variantId: string;
@@ -373,6 +375,8 @@ interface Among {
 }
 /** What `site.shop` and `site.system.shop` both have. */
 interface Goods<S extends SiteDefinition> {
+  /** Markets served by this shop. The initial selection is "default". */
+  markets(): Promise<Markets>;
   readonly products: {
     get(
       which: { readonly slug: string } | { readonly id: string },
@@ -454,6 +458,7 @@ type CancelParcel = Pick<TakeBack, "once" | "refund"> & { readonly parcel: numbe
 
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
+  readonly pricing: Pricing;
   readonly stock: Stock;
   readonly orders: {
     /** Any order. */
@@ -515,6 +520,8 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
 export interface Shop<S extends SiteDefinition> extends Goods<S> {
   /** The visitor's cart. Every method returns the cart as it is now, in this language. */
   readonly cart: {
+    /** Reprice this cart and the catalogue in the selected market. A switch clears the code. */
+    selectMarket(market: string, options?: InLanguage<Language<S>>): Promise<Cart>;
     get(options?: InLanguage<Language<S>>): Promise<Cart>;
     /** Adds to what is there. A `note` is the buyer's wish for this line, such as the words on a cake. */
     add(
@@ -577,7 +584,7 @@ export function shopClient(scope: Scope) {
     { category, search, tag, options, inStock, language }: ProductQuery,
     listing: ReturnType<typeof listingOf>,
   ) =>
-    showPage<Answer<"shop.products.list">["items"][number], boolean>(
+    showPage<CallResult<"shop.products.list">["items"][number], boolean>(
       await ask("shop.products.list", {
         category: category ?? null,
         search: search ?? null,
@@ -589,10 +596,12 @@ export function shopClient(scope: Scope) {
       }),
     );
   const readOrders = async ({ status }: WithStatus, listing: ReturnType<typeof listingOf>) =>
-    showPage<Answer<"orders.all">["items"][number], boolean>(
+    showPage<CallResult<"orders.all">["items"][number], boolean>(
       await ask("orders.all", { status: status ?? null, ...listing }),
     );
   return {
+    pricing: pricingClient(scope),
+    markets: () => ask("pricing.markets", {}),
     stock: stockClient(scope),
     products: {
       get: async (
@@ -614,6 +623,8 @@ export function shopClient(scope: Scope) {
     categories: async (options?: { language?: string }) =>
       ask("shop.categories", speaking(options)),
     cart: {
+      selectMarket: (market: string, options?: { language?: string }) =>
+        ask("shop.cart.market", { market, ...speaking(options) }),
       get: async (options?: { language?: string }) => ask("shop.cart.get", speaking(options)),
       add: async (
         variantId: string,

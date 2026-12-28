@@ -76,25 +76,28 @@ const linesFor = Effect.fnUntraced(function* (
     discount: 0,
   });
   return [
-    ...things.map(({ product, variant, title, options, sku, note, quantity, price }, position) => {
-      const amount = price * quantity;
-      const value = (cash?.lines ?? lines)[position] ?? 0;
-      return {
-        ...line(position, value),
-        kind: "item",
-        product,
-        variant,
-        title,
-        options: writeOptions(options),
-        sku,
-        hs_code: hsCodes[position] ?? null,
-        note,
-        quantity,
-        price,
-        amount,
-        discount: amount - value,
-      };
-    }),
+    ...things.map(
+      ({ product, variant, title, options, sku, note, quantity, price, list }, position) => {
+        const amount = price * quantity;
+        const value = (cash?.lines ?? lines)[position] ?? 0;
+        return {
+          ...line(position, value),
+          kind: "item",
+          list_id: list,
+          product,
+          variant,
+          title,
+          options: writeOptions(options),
+          sku,
+          hs_code: hsCodes[position] ?? null,
+          note,
+          quantity,
+          price,
+          amount,
+          discount: amount - value,
+        };
+      },
+    ),
     extra("delivery", things.length, delivery.name, delivery.price),
     ...(cash && cash.fee > 0 ? [extra("fee", things.length + 1, say("cash"), cash.fee)] : []),
   ];
@@ -128,6 +131,7 @@ const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answ
       country,
       delivery_id: delivery.id,
       collects: Number(delivery.collects),
+      market: quote.market.id,
       currency,
       issuer_id: quote.issuer,
       code: code.takes ? code.name : null,

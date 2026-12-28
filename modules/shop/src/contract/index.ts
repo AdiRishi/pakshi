@@ -8,6 +8,8 @@ import * as Schema from "effect/Schema";
 
 import { reports } from "../rules/order.ts";
 
+export { pricing } from "./pricing.ts";
+
 const Text = Schema.NullOr(Schema.String);
 /** Such as `{ Size: "S" }`. */
 export const Options = Schema.Record(Schema.String, Schema.String);
@@ -15,6 +17,7 @@ export const Options = Schema.Record(Schema.String, Schema.String);
 const Discount = Schema.Struct({ code: Schema.String, amount: WireMoney });
 
 export const Cart = Schema.Struct({
+  market: Schema.String,
   lines: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -357,6 +360,11 @@ export const ShopCalls = calls(
   }),
   /** All of them, by their title. */
   call("shop.categories", { input: { language }, output: Schema.Array(Category), reads: true }),
+  call("shop.cart.market", {
+    input: { market: Schema.NonEmptyString, language },
+    output: Cart,
+    log: "never",
+  }),
   call("shop.cart.get", { input: { language }, output: Cart, reads: true }),
   call("shop.cart.add", {
     input: { language, variantId: Schema.String, quantity: Schema.Finite, note: Text },

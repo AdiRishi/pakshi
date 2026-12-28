@@ -9,7 +9,7 @@ import type { CallsOf, SiteOperationsOf, StaffOperationsOf } from "@repo/module/
 import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
 import type { search } from "@repo/search/contract";
-import type { ShopCalls } from "@repo/shop/contract";
+import type { pricing, ShopCalls } from "@repo/shop/contract";
 import type { couriers } from "@repo/shop/contract/couriers";
 import type { orders } from "@repo/shop/contract/orders";
 import type { ShopStaffCalls } from "@repo/shop/contract/staff";
@@ -36,6 +36,7 @@ export type SiteCall =
       | typeof payments
       | typeof search
       | typeof visits
+      | typeof pricing
       | typeof stock
     >
   | CallsOf<typeof ShopCalls>;
@@ -55,6 +56,7 @@ export type StaffCall =
       | typeof own
       | typeof waysToPay
       | typeof taxes
+      | typeof pricing
       | typeof stock
       | typeof team
       | typeof transcripts

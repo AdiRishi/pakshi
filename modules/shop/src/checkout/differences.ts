@@ -6,19 +6,27 @@ type Difference =
   | { readonly is: "gone"; readonly title: string }
   | { readonly is: "sold_out"; readonly title: string }
   | { readonly is: "fewer"; readonly title: string; readonly count: number }
-  | { readonly is: "price"; readonly title: string; readonly from: number; readonly to: number };
+  | {
+      readonly is: "price";
+      readonly title: string;
+      readonly from: number;
+      readonly seenCurrency: string;
+      readonly to: number;
+    };
 
-export const differencesIn = ({ lines }: CartNow) =>
-  lines.flatMap(({ offered, title, quantity, given, seenPrice }): readonly Difference[] => {
-    if (!offered) return [{ is: "gone", title }];
-    if (given === 0) return [{ is: "sold_out", title }];
-    return [
-      ...(given < quantity ? [{ is: "fewer", title, count: given } as const] : []),
-      ...(offered.price === seenPrice
-        ? []
-        : [{ is: "price", title, from: seenPrice, to: offered.price } as const]),
-    ];
-  });
+export const differencesIn = ({ lines, currency }: CartNow) =>
+  lines.flatMap(
+    ({ offered, title, quantity, given, seenPrice, seenCurrency }): readonly Difference[] => {
+      if (!offered) return [{ is: "gone", title }];
+      if (given === 0) return [{ is: "sold_out", title }];
+      return [
+        ...(given < quantity ? [{ is: "fewer", title, count: given } as const] : []),
+        ...(offered.price === seenPrice && seenCurrency === currency
+          ? []
+          : [{ is: "price", title, from: seenPrice, seenCurrency, to: offered.price } as const]),
+      ];
+    },
+  );
 
 /** Says it to the buyer. */
 export const tellDifference = (difference: Difference, say: SayToBuyers, currency: string) => {
@@ -32,7 +40,7 @@ export const tellDifference = (difference: Difference, say: SayToBuyers, currenc
     case "price":
       return say("price", {
         thing: difference.title,
-        from: { minorUnits: difference.from, currency },
+        from: { minorUnits: difference.from, currency: difference.seenCurrency },
         to: { minorUnits: difference.to, currency },
       });
   }

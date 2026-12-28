@@ -28,7 +28,7 @@ export const listCodes = Effect.fnUntraced(function* ({
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
   const start = nameOfCode(search);
-  const rows = yield* findCodes(sql`currency = ${currency}
+  const rows = yield* findCodes(sql`market = 'default' AND currency = ${currency}
       AND ${start ? sql`code >= ${start} AND code <= ${`${start}\u{10FFFF}`}` : sql`1`}
       AND ${afterPosition(sql, cursor, sql`(created_at, code)`, "desc")}
     ORDER BY created_at DESC, code DESC LIMIT ${pageSize + 1}`);
@@ -68,7 +68,7 @@ export const saveCode = Effect.fnUntraced(function* (input: StaffInput<"shop.sav
   };
   if (!isNew) {
     const known = yield* sql`UPDATE shop_codes SET ${sql.update(row)}
-      WHERE code = ${code} AND currency = ${currency} AND archived = 0
+      WHERE market = 'default' AND code = ${code} AND currency = ${currency} AND archived = 0
       RETURNING code`;
     if (known.length) return null;
     return yield* staffRefusal("not_found", forStaff.said("code.gone"));
@@ -87,7 +87,7 @@ export const deleteCode = Effect.fnUntraced(function* ({ code }: StaffInput<"sho
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
   yield* sql`UPDATE shop_codes SET archived = 1
-    WHERE currency = ${currency} AND code = ${nameOfCode(code)} AND archived = 0`;
+    WHERE market = 'default' AND currency = ${currency} AND code = ${nameOfCode(code)} AND archived = 0`;
   return null;
 });
 
@@ -111,7 +111,7 @@ export const codeThing: ReadThing<Database> = Effect.fnUntraced(function* (input
     Request: Schema.Void,
     Result: CodeRow,
     execute: () => sql`SELECT currency, percent, amount, least, starts, ends, most FROM shop_codes
-      WHERE code = ${code} AND currency = ${currency} AND archived = 0`,
+      WHERE market = 'default' AND code = ${code} AND currency = ${currency} AND archived = 0`,
   });
   const [row] = yield* read();
   if (!row) return null;

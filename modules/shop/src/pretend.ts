@@ -5,7 +5,7 @@ import { cartOfOrder } from "./cart/owner.ts";
 import { askForMoney } from "./checkout/pay.ts";
 import { deliveryOf, quoteFor } from "./checkout/quote.ts";
 import { findOrders } from "./orders/rows.ts";
-import { shopOfSite } from "./site.ts";
+import { marketOfCart } from "./prices/markets.ts";
 
 const missing = (message: string) => new Refusal({ code: "not_found", message });
 
@@ -19,11 +19,11 @@ export const checkOutAsBuyer = Effect.fnUntraced(function* (address: string) {
   const inPath = pathname.startsWith("/pakshi/checkout/") ? pathname.split("/")[3] : undefined;
   const secret = searchParams.get("checkout") ?? inPath;
   if (secret === undefined) return null;
-  const [country = ""] = (yield* shopOfSite).deliverTo;
   const { sql } = yield* Database;
   const [order] = yield* findOrders(sql`secret = ${secret} AND status = 'draft'`);
   if (!order) return yield* missing(`There is no open order at ${address}.`);
   const cart = yield* cartOfOrder(order.id);
+  const [country = ""] = (yield* marketOfCart(cart?.owner ?? null)).countries;
   const place = {
     line1: "1 Mill Street",
     line2: "",
