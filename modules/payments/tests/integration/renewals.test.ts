@@ -482,3 +482,29 @@ it("keeps renewing by link after restoring a payment made with the new provider"
   expect(await charged(site)).toEqual([1200, 1200, 1200]);
   expect(await site.bank.charges()).toEqual([]);
 });
+
+it("requests cancellation for both unused mandates even when the bank needs another day", async () => {
+  const pending = new Set<string>();
+  const cancelled = new Set<string>();
+  let confirmed = false;
+  const forget = Effect.fnUntraced(function* ({ reference }: SavedMethod) {
+    if (!confirmed) {
+      pending.add(reference);
+      return yield* new ProviderUnclear({ message: "Cancellation pending", keyRefused: false });
+    }
+    pending.delete(reference);
+    cancelled.add(reference);
+  });
+  const site = await openSite({ bankIs: { forget } });
+  for (const buyer of [browserOf(site, "asha"), browserOf(site, "ben")]) {
+    await buyer.buy(club);
+    const [plan] = await buyer.plans();
+    await buyer.send(plan?.manageUrl ?? "", [["do", "stop"]]);
+  }
+  await site.advance(32 * day);
+  expect(pending.size).toBe(2);
+  confirmed = true;
+  await site.advance(day);
+  expect(pending.size).toBe(0);
+  expect(cancelled.size).toBe(2);
+});

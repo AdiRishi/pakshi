@@ -125,7 +125,12 @@ const forgetCards = Effect.gen(function* () {
   const { payments } = (yield* Call).release.definition;
   const { sql, subscriptions } = yield* Books;
   for (const name of new Set(Object.values(payments?.currencies ?? {}))) {
-    const provider = yield* (yield* Providers).get(name);
+    const available = yield* (yield* Providers).get(name).pipe(Effect.result);
+    if (available._tag === "Failure") {
+      yield* log.warning("Could not check unused cards", available.failure);
+      continue;
+    }
+    const provider = available.success;
     const unused = yield* readMethods(sql`SELECT method, method AS card FROM payments_cards c
       WHERE provider = ${name} AND account = ${provider.account}
         AND NOT EXISTS (SELECT 1 FROM payments_subscriptions s
@@ -134,7 +139,11 @@ const forgetCards = Effect.gen(function* () {
               AND (s.times IS NULL OR s.times_paid < s.times))))
       LIMIT ${atOnce}`);
     for (const { method, card } of unused) {
-      yield* provider.forget(card);
+      const forgotten = yield* provider.forget(card).pipe(Effect.result);
+      if (forgotten._tag === "Failure") {
+        yield* log.warning("A provider still keeps a card that nothing needs", forgotten.failure);
+        continue;
+      }
       yield* transaction(
         Effect.gen(function* () {
           yield* subscriptions.updateAll(
@@ -150,9 +159,4 @@ const forgetCards = Effect.gen(function* () {
       );
     }
   }
-}).pipe(
-  // It tries again in the next night.
-  Effect.catchTag("ProviderUnclear", (error) =>
-    log.warning("A provider still keeps a card that nothing needs", error),
-  ),
-);
+});
