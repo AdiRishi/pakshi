@@ -31,7 +31,7 @@ import { EntryMark } from "./state.tsx";
 import { useDecision } from "./use-decision.tsx";
 import { useEntry } from "./use-entry.ts";
 import { useEditorWords } from "./use-list-words.ts";
-import { usePlanned, versionQuery, versionsQuery } from "./use-online.ts";
+import { versionQuery, versionsQuery } from "./use-online.ts";
 import { NotSaved } from "./use-publish.ts";
 
 const route = getRouteApi("/studio/content/$collection/$id/history");
@@ -93,8 +93,8 @@ function History({ collection, id, opened }: HistoryProps) {
   const hasLanguages = languages.length > 1 && !isSameEverywhere(collection);
   const language = languages.find((one) => one === search.language) ?? languages[0];
   const open = useEntry({ collection, id, opened, isNew: false, language });
-  const { entry, draft, state, now, titles, title, online, complete, runStep, changed } = open;
-  const planned = usePlanned(entry, fields, state);
+  const { entry, draft, state, now, titles, title, online, planned } = open;
+  const { complete, runStep, changed } = open;
   const { data: versions = [], error, refetch } = useQuery(versionsQuery(entry, state?.revision));
   const [showsNews, setShowsNews] = useState(false);
   const { decide, question } = useDecision({

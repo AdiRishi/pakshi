@@ -179,7 +179,7 @@ function useRows(language: string) {
     entry.published.map((one) => one.language).filter((one) => one !== language);
   const planText = (entry: Changed) => {
     const plan = planOf(entry);
-    return plan ? [text.isPlanned(momentInside(plan.at))] : [];
+    return plan ? [(plan.isOld ? text.isPlannedOld : text.isPlanned)(momentInside(plan.at))] : [];
   };
   const row = (
     { name, label }: Named,

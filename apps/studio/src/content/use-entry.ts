@@ -3,12 +3,12 @@ import type { Values } from "../fields/values.ts";
 import { isSame } from "../saving/merge.ts";
 import { useSite, type Collection } from "../shell/site.ts";
 import { changedKeys, useKeyName, withAddresses } from "./differences.tsx";
-import { partsOf, readIn, type Opened } from "./draft.ts";
+import { partsOf, readIn, shared, type Opened } from "./draft.ts";
 import { valuesIn } from "./entry-fields.tsx";
 import { standingOf } from "./online.ts";
 import { useDraft } from "./use-draft.ts";
 import { useEditorWords } from "./use-list-words.ts";
-import { useOnline } from "./use-online.ts";
+import { useOnline, usePlanned } from "./use-online.ts";
 import { useSteps } from "./use-publish.ts";
 
 interface EntryOptions {
@@ -46,6 +46,14 @@ export function useEntry({ collection, id, opened, isNew, language }: EntryOptio
   const nowSeen = complete(now);
   const nameOfKey = useKeyName(fields);
   const changed = online ? changedKeys(fields, complete(online.values), nowSeen) : [];
+  const planned = usePlanned(entry, fields, state);
+  /** What all languages share, and says something else in the plan. It goes online in each of them. */
+  const sharedInPlan = (than: Values) =>
+    planned
+      ? changedKeys(fields, complete(planned.values), than)
+          .filter((key) => partsOf(key).language === shared)
+          .map(nameOfKey)
+      : [];
   return {
     ...editing,
     entry,
@@ -55,6 +63,11 @@ export function useEntry({ collection, id, opened, isNew, language }: EntryOptio
     titles,
     title: made === "single" ? label : ownTitle || (state ? text.untitled : text.newIn(label)),
     online,
+    planned,
+    /** What the plan changes in every language that is online. */
+    planShares: online ? sharedInPlan(complete(online.values)) : [],
+    /** What it takes back there, if the draft goes online before it. */
+    planUndoes: sharedInPlan(nowSeen),
     /** Adds the web addresses to what somebody wrote. */
     complete,
     nowSeen,

@@ -1,6 +1,16 @@
 import { dayOf } from "@repo/definition/values";
-import { ChecksField, FormDialog, MomentField, Notice, useForm, useFormat } from "@repo/ui";
+import {
+  CheckField,
+  ChecksField,
+  FormDialog,
+  MomentField,
+  Notice,
+  TextLink,
+  useForm,
+  useFormat,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
 import { api } from "../api.ts";
 import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
@@ -10,6 +20,13 @@ import { shared, type EntryState } from "./draft.ts";
 import type { Standing } from "./online.ts";
 import { useEditorWords } from "./use-list-words.ts";
 import type { Step } from "./use-publish.ts";
+
+interface Answers {
+  readonly languages: readonly string[];
+  readonly when: string | null;
+  /** What somebody has agreed to, so that another choice asks again. */
+  readonly agreed: string;
+}
 
 interface PublishDialogProps {
   kind: "publish" | "schedule" | "ask_review";
@@ -27,6 +44,8 @@ interface PublishDialogProps {
   standingOf: (language: string) => Standing;
   /** What visitors don't see yet, for an entry that is online. */
   changed: readonly { readonly language: string; readonly name: string }[];
+  /** What a plan for another language would take back, by the names of the fields. */
+  planUndoes: readonly string[];
   /** What is saved with it and isn't a part of the draft. */
   also?: string | undefined;
   /** The page says how it went. */
@@ -48,6 +67,7 @@ export function PublishDialog({
   asksLanguages,
   standingOf,
   changed,
+  planUndoes,
   also,
   onStep,
   onLook,
@@ -64,7 +84,24 @@ export function PublishDialog({
   const { draftRevision, scheduled: planned, review } = state;
   const isStale = draftRevision !== opened.draftRevision;
   const timeOf = (when: string | null) => (when === null ? undefined : fromLocalInput(when, clock));
-  const form = useForm<{ languages: readonly string[]; when: string | null }>({
+  /** What becomes of the plan that is there. An entry has one, so another takes its place. */
+  const replaced = ({ languages: chosen, when }: Pick<Answers, "languages" | "when">) => {
+    if (!isLater || !planned) return undefined;
+    const isMoved = timeOf(when) !== planned.at;
+    const ended = planned.languages.filter((one) => !chosen.includes(one));
+    const isKept = !isMoved && !planned.isOld;
+    if (isKept && !ended.length) return undefined;
+    const touched = isKept ? ended : planned.languages;
+    return {
+      ended,
+      isMoved: isMoved && ended.length < planned.languages.length,
+      takesDraft: planned.isOld && ended.length < planned.languages.length,
+      /** Those that somebody may not have thought of, who came for another language. */
+      others: touched.filter((one) => !languages.includes(one)),
+      key: JSON.stringify([ended, when]),
+    };
+  };
+  const form = useForm<Answers>({
     saved: {
       languages:
         isLater && planned
@@ -73,12 +110,18 @@ export function PublishDialog({
       when: planned
         ? toLocalInput(planned.at, clock)
         : `${addDays(dayOf(now, clock.timeZone), 1)}T09:00`,
+      agreed: "",
     },
     required: isStale ? [] : ["languages", ...(isLater ? (["when"] as const) : [])],
-    check: ({ when }) => ({
-      when:
-        !isStale && isLater && (timeOf(when) ?? Infinity) <= Date.now() ? text.whenPast : undefined,
-    }),
+    check: (answers) => {
+      if (isStale) return {};
+      const plan = replaced(answers);
+      return {
+        when:
+          isLater && (timeOf(answers.when) ?? Infinity) <= Date.now() ? text.whenPast : undefined,
+        agreed: plan?.others.length && answers.agreed !== plan.key ? text.agreeFirst : undefined,
+      };
+    },
     save: async ({ languages: chosen, when }) => {
       if (isStale) return onLook();
       const at = timeOf(when);
@@ -94,10 +137,25 @@ export function PublishDialog({
   // The answer to this person's own step comes before the question closes.
   const hasMovedOn = !isStale && !form.isSaving && state.revision !== opened.revision;
   const chosen = form.values.languages;
-  // An entry has one plan, so another one takes its place in every language.
-  const unplanned = isLater
-    ? (planned?.languages ?? []).filter((language) => !chosen.includes(language))
-    : [];
+  const plan = replaced(form.values);
+  // These stay planned, with what all languages share as it was then.
+  const stillPlanned =
+    kind === "publish" ? (planned?.languages ?? []).filter((one) => !chosen.includes(one)) : [];
+  const toPlanned = planned && (
+    <TextLink
+      link={
+        // In a tab of its own, so that nobody loses what they have chosen here.
+        <Link
+          to="/content/$collection/$id/history"
+          params={entry}
+          search={{ language: planned.languages[0], version: "planned" }}
+          target="_blank"
+        />
+      }
+    >
+      {text.seePlannedText}
+    </TextLink>
+  );
   const isAfterReview =
     kind === "publish" && review?.kind === "asked" && review.revision !== draftRevision;
   const { data: leftOut = [] } = useQuery({
@@ -165,12 +223,27 @@ export function PublishDialog({
           {null}
         </Notice>
       )}
-      {planned && unplanned.length > 0 && (
+      {!isStale && planned && plan && (
         <Notice
           tone="waiting"
-          title={text.endsPlan(unplanned.map(languageName), momentInside(planned.at))}
+          title={text.hasPlan(
+            asksLanguages ? planned.languages.map(languageName) : [],
+            momentInside(planned.at),
+          )}
         >
-          {text.endsPlanWhy}
+          {plan.ended.length > 0 && <p>{text.planEnds(plan.ended.map(languageName))}</p>}
+          {plan.isMoved && at !== undefined && <p>{text.planMoves(momentInside(at))}</p>}
+          {plan.takesDraft && <p>{text.planTakesDraft}</p>}
+          {toPlanned}
+        </Notice>
+      )}
+      {!isStale && planned && stillPlanned.length > 0 && planUndoes.length > 0 && (
+        <Notice
+          tone="waiting"
+          title={text.planUndoes(stillPlanned.map(languageName), momentInside(planned.at))}
+        >
+          <p>{text.planUndoesWhy(planUndoes)}</p>
+          {toPlanned}
         </Notice>
       )}
       {goesOut.length > 0 && (
@@ -203,6 +276,15 @@ export function PublishDialog({
             label: text.standing[standingOf(language)](languageName(language)),
           }))}
           {...form.field("languages")}
+        />
+      )}
+      {plan && plan.others.length > 0 && !isStale && (
+        <CheckField
+          label={text.agreesToReplace(plan.others.map(languageName))}
+          isRequired
+          value={form.values.agreed === plan.key}
+          onChange={(agrees) => form.change("agreed", agrees ? plan.key : "")}
+          error={form.field("agreed").error}
         />
       )}
     </FormDialog>

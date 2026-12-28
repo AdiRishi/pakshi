@@ -427,6 +427,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
               state={state}
               asksLanguage={asksLanguage}
               runStep={runStep}
+              planShares={open.planShares}
               onSendBack={() => setAsked("send_back")}
               onTakeAlong={async ({ at, languages: chosen }) => {
                 const current = await readDraft();

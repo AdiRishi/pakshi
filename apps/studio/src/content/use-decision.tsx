@@ -43,7 +43,7 @@ export function useDecision({
   const { momentInside } = useFormat();
   const { languages } = useSite();
   const [deciding, setDeciding] = useState<Deciding>();
-  const { draft, state, step: taken, news, entry, title, changed, standing } = open;
+  const { draft, state, step: taken, news, entry, title, changed, standing, planUndoes } = open;
   const asksLanguage = languages.length > 1 && !isSameEverywhere(collection);
 
   /** Saves what is typed and gives where that stands. What a colleague changed is looked at first. */
@@ -73,6 +73,7 @@ export function useDecision({
       asksLanguages={asksLanguage}
       standingOf={standing}
       changed={changed}
+      planUndoes={planUndoes}
       also={deciding.kind === "publish" ? also : undefined}
       onStep={async (step) => {
         if (!(await onStep(step))) return;

@@ -698,6 +698,45 @@ it("leads from what isn't translated to the first field that needs it, beside th
   await expect(page.getByRole("link", { name: "Hat for the summer" })).toHaveCount(0);
 });
 
+it("asks before another language's planned text gives way to the draft of today", async () => {
+  const entry = { collection: "articles", id: await addFair() };
+  const write = async (title: string) => {
+    const { state } = await staff.call("content.open", entry);
+    return staff.call("content.save_draft", {
+      ...entry,
+      language: "en-GB",
+      values: { title },
+      seo: null,
+      revision: state?.revision ?? null,
+    });
+  };
+  const { revision } = await write("Approved title");
+  const at = Date.UTC(2035, 5, 1, 9);
+  await staff.call("content.schedule", { ...entry, languages: ["en-GB"], at, revision });
+  await write("Title that nobody approved");
+
+  const page = await openStudio();
+  await page.goto(
+    new URL(`/studio/content/articles/${entry.id}/history?language=fr`, page.url()).href,
+  );
+  await page.getByRole("button", { name: "Schedule…" }).click();
+  const question = page.getByRole("dialog");
+  await expect(question).toContainText(/English is planned for .*2035/u);
+  await expect(question).toContainText("The draft as it is now goes online");
+  const confirm = question.getByRole("button", { name: /^Publish: /u });
+  await confirm.click();
+  await expect(question).toContainText("Agree to this first");
+  expect((await staff.call("content.open", entry)).state?.scheduled).toMatchObject({ isOld: true });
+
+  await question.getByRole("checkbox", { name: "Replace the plan for English" }).click();
+  await confirm.click();
+  await expect(messagesOn(page).getByText(/It goes online: .*2035/u)).toBeVisible();
+  expect((await staff.call("content.open", entry)).state?.scheduled).toMatchObject({
+    languages: ["en-GB", "fr"],
+    isOld: false,
+  });
+});
+
 it("leads from all content to a correction that waits in one language, and publishes it there", async () => {
   const entry = { collection: "articles", id: await addFair() };
   const { state } = await staff.call("content.open", entry);

@@ -15,6 +15,8 @@ interface PublicationNoticesProps {
   state: EntryState;
   asksLanguage: boolean;
   runStep: RunStep;
+  /** What the plan changes in every language that is online, by the names of the fields. */
+  planShares: readonly string[];
   onSendBack: () => void;
   onTakeAlong: (plan: NonNullable<EntryState["scheduled"]>) => Promise<void>;
 }
@@ -22,9 +24,10 @@ interface PublicationNoticesProps {
 export function PublicationNotices({
   collection: { name, can },
   id,
-  state: { revision, problem, scheduled: plan, offline, review, draftRevision },
+  state: { revision, published, problem, scheduled: plan, offline, review, draftRevision },
   asksLanguage,
   runStep,
+  planShares,
   onSendBack,
   onTakeAlong,
 }: PublicationNoticesProps) {
@@ -41,6 +44,9 @@ export function PublicationNotices({
   const stay = run({ kind: "take_offline_at", at: null }, text.stays);
   const withdraw = run({ kind: "withdraw_review" }, text.isWithdrawn);
 
+  const alsoIn = published
+    .map(({ language }) => language)
+    .filter((language) => !plan?.languages.includes(language));
   const isOldReview = review?.kind === "asked" && review.revision !== draftRevision;
   const { data: asked } = useQuery({
     ...versionsQuery(entry, revision),
@@ -66,7 +72,21 @@ export function PublicationNotices({
             can.publish
               ? [
                   ...(plan.isOld
-                    ? [{ label: text.takeAlong, onAction: () => onTakeAlong(plan) }]
+                    ? [
+                        {
+                          label: text.takeAlong,
+                          onAction: () => onTakeAlong(plan),
+                          asks: {
+                            kind: "publish",
+                            question: text.takeAlongTitle,
+                            consequence: text.takeAlongWhy(
+                              asksLanguage ? plan.languages.map(languageName) : [],
+                              momentInside(plan.at),
+                            ),
+                            confirm: text.takeAlong,
+                          },
+                        } as const,
+                      ]
                     : []),
                   { label: text.dontPublish, onAction: drop },
                 ]
@@ -74,6 +94,9 @@ export function PublicationNotices({
           }
         >
           {plan.isOld && `${text.oldPlanWhy} `}
+          {alsoIn.length > 0 &&
+            planShares.length > 0 &&
+            `${text.planShares(planShares, alsoIn.map(languageName))} `}
           <TextLink
             link={
               <Link

@@ -77,6 +77,11 @@ export const words = inLanguages({
         : `This goes online without the latest changes: ${moment}`,
     oldPlanWhy: "It goes online as it was when it was planned.",
     takeAlong: "Take them along",
+    takeAlongTitle: "Replace the text that was planned?",
+    takeAlongWhy: (languages: readonly string[], moment: string) =>
+      languages.length
+        ? `The draft as it is now goes online in ${new Intl.ListFormat("en").format(languages)}: ${moment}`
+        : `The draft as it is now goes online: ${moment}`,
     isTakenAlong: "The latest changes go online too",
     dontPublish: "Don't publish",
     staysDraft: "It stays a draft",
@@ -99,9 +104,21 @@ export const words = inLanguages({
     changedAfterReview: (name: string) => `The draft has changed since ${name} asked for a review`,
     sharedToo: (languages: readonly string[]) =>
       `What all languages share changes in ${new Intl.ListFormat("en").format(languages)} too.`,
-    endsPlan: (languages: readonly string[], moment: string) =>
-      `This ends the plan for ${new Intl.ListFormat("en").format(languages)}: ${moment}`,
-    endsPlanWhy: "Choose that language too, or plan it again afterwards.",
+    hasPlan: (languages: readonly string[], moment: string) =>
+      `${languages.length ? new Intl.ListFormat("en").format(languages) : "This"} is planned for ${moment}`,
+    planEnds: (languages: readonly string[]) =>
+      `The plan for ${new Intl.ListFormat("en").format(languages)} ends.`,
+    planMoves: (moment: string) => `It goes online ${moment} instead.`,
+    planTakesDraft: "The draft as it is now goes online, and not the text that was planned.",
+    agreesToReplace: (languages: readonly string[]) =>
+      `Replace the plan for ${new Intl.ListFormat("en").format(languages)}`,
+    agreeFirst: "Agree to this first, or cancel to keep the plan.",
+    planUndoes: (languages: readonly string[], moment: string) =>
+      `The plan for ${new Intl.ListFormat("en").format(languages)} takes a part of this back: ${moment}`,
+    planUndoesWhy: (names: readonly string[]) =>
+      `It has an earlier text for what all languages share: ${new Intl.ListFormat("en").format(names)}. To keep the new one, check that draft afterwards and plan it again.`,
+    planShares: (names: readonly string[], languages: readonly string[]) =>
+      `It also changes ${new Intl.ListFormat("en").format(names)} in ${new Intl.ListFormat("en").format(languages)}.`,
     waits: "This waits for somebody who may publish it",
     waitsWhy: "You can go on writing. They see the page as it is then.",
     withdraw: "Don't ask after all",
@@ -181,6 +198,7 @@ export const words = inLanguages({
     goesOnlineAsPlanned: (moment: string) => `Goes online ${moment}, as it was when planned.`,
     history: "History",
     seePlanned: "See what goes online",
+    seePlannedText: "See the planned text",
     seeSince: "See what changed since",
 
     writeIn: "The language you write in",
@@ -300,6 +318,11 @@ export const words = inLanguages({
         : `Mise en ligne sans les derniers changements : ${moment}`,
     oldPlanWhy: "La mise en ligne se fait avec le contenu du moment où elle a été prévue.",
     takeAlong: "Les inclure",
+    takeAlongTitle: "Remplacer le texte prévu ?",
+    takeAlongWhy: (languages, moment) =>
+      languages.length
+        ? `Le brouillon de maintenant sera mis en ligne en ${new Intl.ListFormat("fr").format(languages.map(inside))} : ${moment}`
+        : `Le brouillon de maintenant sera mis en ligne : ${moment}`,
     isTakenAlong: "Les derniers changements seront aussi mis en ligne",
     dontPublish: "Ne pas publier",
     staysDraft: "Cela reste un brouillon",
@@ -322,9 +345,23 @@ export const words = inLanguages({
     changedAfterReview: (name) => `Le brouillon a changé depuis la demande de relecture de ${name}`,
     sharedToo: (languages) =>
       `Ce que toutes les langues partagent change aussi en ${new Intl.ListFormat("fr").format(languages.map(inside))}.`,
-    endsPlan: (languages, moment) =>
-      `Ceci annule la mise en ligne prévue en ${new Intl.ListFormat("fr").format(languages.map(inside))} : ${moment}`,
-    endsPlanWhy: "Choisissez aussi cette langue, ou prévoyez-la à nouveau ensuite.",
+    hasPlan: (languages, moment) =>
+      languages.length
+        ? `Mise en ligne prévue en ${new Intl.ListFormat("fr").format(languages.map(inside))} : ${moment}`
+        : `Mise en ligne prévue : ${moment}`,
+    planEnds: (languages) =>
+      `Elle est annulée en ${new Intl.ListFormat("fr").format(languages.map(inside))}.`,
+    planMoves: (moment) => `Elle se fait plutôt : ${moment}.`,
+    planTakesDraft: "Le brouillon de maintenant sera en ligne, et non le texte prévu.",
+    agreesToReplace: (languages) =>
+      `Remplacer la mise en ligne prévue en ${new Intl.ListFormat("fr").format(languages.map(inside))}`,
+    agreeFirst: "Acceptez-le d'abord, ou annulez pour garder ce qui est prévu.",
+    planUndoes: (languages, moment) =>
+      `La mise en ligne prévue en ${new Intl.ListFormat("fr").format(languages.map(inside))} annule une partie de ceci : ${moment}`,
+    planUndoesWhy: (names) =>
+      `Elle a un texte précédent pour ce que toutes les langues partagent : ${new Intl.ListFormat("fr").format(names)}. Pour garder le nouveau, vérifiez ensuite ce brouillon et prévoyez-le à nouveau.`,
+    planShares: (names, languages) =>
+      `Cela change aussi ${new Intl.ListFormat("fr").format(names)} en ${new Intl.ListFormat("fr").format(languages.map(inside))}.`,
     waits: "Ceci attend une personne qui peut le publier",
     waitsWhy: "Vous pouvez continuer à écrire. Elle verra la page telle qu'elle sera alors.",
     withdraw: "Ne plus demander",
@@ -410,6 +447,7 @@ export const words = inLanguages({
       `Mise en ligne : ${moment}, avec le contenu du moment où elle a été prévue.`,
     history: "Historique",
     seePlanned: "Voir ce qui sera en ligne",
+    seePlannedText: "Voir le texte prévu",
     seeSince: "Voir ce qui a changé depuis",
 
     writeIn: "La langue dans laquelle vous écrivez",
