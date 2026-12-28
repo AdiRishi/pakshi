@@ -88,7 +88,7 @@ export const words = inLanguages({
     makeAgain: "Apply the site record",
     makeAgainAsk: (site: string) => `Apply the record of ${site}?`,
     makeAgainWhy:
-      "Pakshi changes the site to match its record. If visitors have a newer release, the recorded one replaces it. If the record has no release or says offline, the site goes offline. Pakshi also creates what is missing on Cloudflare. This doesn't bring back lost data.",
+      "The recorded release replaces any newer one. If the record says offline or has no release, the site goes offline. If it says deleted, the site goes offline and Pakshi schedules its data for permanent deletion. Pakshi recreates missing resources on Cloudflare but cannot recover lost data.",
     needsOwner: "Studio needs an owner",
     needsOwnerWhy:
       "Visitors can use the site, but nobody can change its content. This message stays until somebody opens the owner link.",
@@ -314,7 +314,7 @@ export const words = inLanguages({
     makeAgain: "Appliquer la fiche du site",
     makeAgainAsk: (site) => `Appliquer la fiche de ${site} ?`,
     makeAgainWhy:
-      "Pakshi modifie le site pour suivre sa fiche. Si les visiteurs ont une version plus récente, celle de la fiche la remplace. Si la fiche n'a aucune version ou dit hors ligne, le site est mis hors ligne. Pakshi crée aussi ce qui manque chez Cloudflare. Les données perdues ne reviennent pas.",
+      "La version de la fiche remplace toute version plus récente. Si la fiche indique que le site est hors ligne ou ne contient aucune version, le site est mis hors ligne. Si elle indique que le site a été supprimé, Pakshi le met hors ligne et programme la suppression définitive de ses données. Pakshi recrée les ressources manquantes chez Cloudflare sans récupérer les données perdues.",
     needsOwner: "Studio a besoin d'un propriétaire",
     needsOwnerWhy:
       "Les visiteurs peuvent utiliser le site, mais personne ne peut changer son contenu. Ceci reste ici tant que personne n'a ouvert le lien.",
