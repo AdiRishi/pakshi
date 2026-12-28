@@ -469,6 +469,7 @@ async function firstCycle() {
       has_more: false,
       data: [
         {
+          id: `il_${id}`,
           parent: {
             type: "subscription_item_details",
             subscription_item_details: { subscription: reference, proration: false },
@@ -499,18 +500,30 @@ it("stops watching a draft invoice when Stripe cancels the plan before collectio
   });
 });
 
-it("releases a stopped plan after staff void its unpaid mixed invoice", async () => {
-  const { stripe, connection, schedules, reference, current, first, starts } = await firstCycle();
-  const book = {
+it.each([
+  { location: "embedded in the invoice", pageSize: 100 },
+  { location: "hidden behind other invoice lines", pageSize: 1 },
+])("holds a stopped plan until staff void a mixed renewal $location", async ({ pageSize }) => {
+  const { stripe, connection, schedules, reference, current, first, starts, until } =
+    await firstCycle();
+  stripe.pageSize = pageSize;
+  const extras = ["book", "delivery"].map((item) => ({
+    id: `il_${item}`,
     parent: { type: "invoice_item_details" },
     period: { start: starts - 3600, end: starts - 3600 },
-  };
-  const mixed = { ...first, lines: { has_more: false, data: [book, ...first.lines.data] } };
+  }));
+  const mixed = { ...first, lines: { has_more: false, data: [...extras, ...first.lines.data] } };
   stripe.invoices.push(mixed);
   await connection.run(schedules.stop(reference));
   expect(mixed.status).toBe("open");
   expect(await connection.fail(schedules.read(current))).toMatchObject({ _tag: "ProviderUnclear" });
-
+  expect(await connection.run(schedules.read({ ...current, due: new Date(until * 1000) }))).toEqual(
+    {
+      reference,
+      state: "stopped",
+      payment: null,
+    },
+  );
   mixed.status = "void";
   expect(await connection.run(schedules.read(current))).toEqual({
     reference,

@@ -65,7 +65,12 @@ export class PretendStripe implements PretendCompany {
     status: string;
     form: Form;
   })[] = [];
-  readonly invoices: { id: string; subscription: string; [key: string]: Json }[] = [];
+  readonly invoices: {
+    id: string;
+    subscription: string;
+    lines: { data: { id: string; [key: string]: Json }[]; has_more: boolean };
+    [key: string]: Json;
+  }[] = [];
   readonly invoicePayments: {
     id: string;
     invoice: string;
@@ -184,13 +189,24 @@ export class PretendStripe implements PretendCompany {
       );
     }
     if (kind === "invoices") {
-      if (id) return Response.json(this.invoices.find((one) => one.id === id));
+      if (id) {
+        const invoice = this.invoices.find((one) => one.id === id);
+        if (!invoice) return no(404, "invalid_request_error");
+        return second === "lines" ? page(invoice.lines.data) : Response.json(invoice);
+      }
       return page(
-        this.invoices.filter(
-          (one) =>
-            one.subscription === query.get("subscription") &&
-            (!query.has("status") || one["status"] === query.get("status")),
-        ),
+        this.invoices
+          .filter(
+            (one) =>
+              one.subscription === query.get("subscription") &&
+              (!query.has("status") || one["status"] === query.get("status")),
+          )
+          .map((invoice) => {
+            const { data } = invoice.lines;
+            return data.length <= this.pageSize
+              ? invoice
+              : { ...invoice, lines: { data: data.slice(0, this.pageSize), has_more: true } };
+          }),
       );
     }
     if (kind === "invoice_payments")

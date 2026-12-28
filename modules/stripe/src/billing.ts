@@ -39,6 +39,8 @@ const Line = Schema.Struct({
   period: Schema.Struct({ start: Schema.Int, end: Schema.Int }),
 });
 
+const ListedLine = Schema.Struct({ id: Schema.String, ...Line.fields });
+
 const Invoice = Schema.Struct({
   id: Schema.String,
   billing_reason: Schema.NullOr(Schema.String),
@@ -92,12 +94,19 @@ const paymentFor = Effect.fnUntraced(function* (
 ): Effect.fn.Return<ScheduledPayment | null, ProviderUnclear> {
   const { id: subscription } = sub;
   const start = seconds(due);
+  const matches = (line: typeof Line.Type) =>
+    line.period.start === start && isRenewalLine(line, subscription);
   const found = yield* api.list("invoices", Invoice, { subscription }).pipe(
-    Stream.filter(
-      (invoice) =>
-        invoice.billing_reason === "subscription_cycle" &&
-        invoice.lines.data.some((line) => line.period.start === start),
-    ),
+    Stream.filter((invoice) => invoice.billing_reason === "subscription_cycle"),
+    Stream.mapEffect((invoice) => {
+      const { lines } = invoice;
+      if (!lines.has_more || lines.data.some(matches)) return Effect.succeed(invoice);
+      return api.list(`invoices/${invoice.id}/lines`, ListedLine).pipe(
+        Stream.runCollect,
+        Effect.map((data) => ({ ...invoice, lines: { ...lines, data } })),
+      );
+    }),
+    Stream.filter((invoice) => invoice.lines.data.some((line) => line.period.start === start)),
     Stream.runHead,
   );
   if (Option.isNone(found)) return null;
@@ -105,9 +114,7 @@ const paymentFor = Effect.fnUntraced(function* (
   const stopped = ended(sub);
   const line =
     stopped && invoice.status === "void"
-      ? invoice.lines.data.find(
-          (item) => item.period.start === start && isRenewalLine(item, subscription),
-        )
+      ? invoice.lines.data.find(matches)
       : cycleLine(invoice, subscription);
   if (!line) return yield* unclear("Stripe returned an unexpected renewal invoice.");
   return yield* collection(api, invoice, line, stopped);
