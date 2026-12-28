@@ -153,13 +153,14 @@ it("gives up on an address that is refused, and waits when Cloudflare is busy", 
 });
 
 it("keeps letters until there is room for more, and sends a code meanwhile", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T09:00:00Z") });
-  const roomAt = Date.now() + 86_400_000;
+  const clock = { now: Date.UTC(2027, 0, 4, 9) };
+  const roomAt = clock.now + 86_400_000;
   const sent: string[] = [];
   const site = await openSite({
+    clock,
     binding: {
       send: async (email, { purpose }) => {
-        if (purpose === "letter" && Date.now() < roomAt)
+        if (purpose === "letter" && clock.now < roomAt)
           throw Object.assign(new Error("No."), { code: "E_DAILY_LIMIT_EXCEEDED", roomAt });
         sent.push(`${purpose} to ${JSON.stringify(email.to)}`);
       },
@@ -168,25 +169,25 @@ it("keeps letters until there is room for more, and sends a code meanwhile", asy
   const unsubscribe = "https://school.example/letters/1";
   await site.send({ to: "asha@home.example", unsubscribe });
   await site.send({ to: "ravi@home.example", secret: true });
-  const [letter, code] = site.queue;
-  expect(await site.deliver(letter!, 11)).toBe(false);
-  expect(await site.deliver(code!)).toBe(true);
+  await site.deliverAll();
   expect(sent).toEqual(['code to "ravi@home.example"']);
   expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
     { state: "accepted" },
     { state: "retrying" },
   ]);
 
-  vi.setSystemTime(roomAt + 1);
-  expect(await site.deliver(letter!, 12)).toBe(true);
+  clock.now = roomAt;
+  await site.deliverAll();
   expect(sent).toContain('letter to "asha@home.example"');
   expect(await site.problems()).toEqual([]);
 });
 
 it("keeps codes out of staff history and job recovery while the service is busy", async () => {
   let isBusy = true;
+  const clock = { now: Date.now() };
   const sent: EmailMessageBuilder[] = [];
   const site = await openSite({
+    clock,
     binding: {
       send: async (email: EmailMessage | EmailMessageBuilder) => {
         if ("raw" in email) throw new Error("Pakshi sends no raw message.");
@@ -202,8 +203,7 @@ it("keeps codes out of staff history and job recovery while the service is busy"
     text: "Your code is 1613 5817.",
     secret: true,
   });
-  const [message] = site.queue;
-  expect(await site.deliver(message!)).toBe(false);
+  await site.deliverAll();
   const problems = await site.problems();
   expect(problems).toMatchObject([{ title: expect.stringContaining("asha@home.example") }]);
   expect(JSON.stringify(problems)).not.toContain("1613 5817");
@@ -212,7 +212,8 @@ it("keeps codes out of staff history and job recovery while the service is busy"
   expect(JSON.stringify(history)).not.toMatch(/1613 5817|asha@home/u);
 
   isBusy = false;
-  expect(await site.deliver(message!, 2)).toBe(true);
+  clock.now += 20_000;
+  await site.deliverAll();
   expect(sent).toMatchObject([{ subject: "1613 5817 is your code" }]);
   expect(await site.problems()).toEqual([]);
 });
@@ -233,6 +234,20 @@ it("lets staff dismiss a secret email that nobody took, and not send it again", 
   expect(await site.runAgain(ids)).toMatchObject({ refused: { code: "not_found" } });
   await site.dismiss(ids);
   expect(await site.problems()).toEqual([]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([{ state: "refused" }]);
+});
+
+it("keeps a dismissed exhausted send out of the queue", async () => {
+  const site = await openSite({ answer: async () => Response.json({ ok: { retry: true } }) });
+  await site.send({ to: "asha@home.example" });
+  const message = site.queue.shift();
+  expect(await site.deliver(message!, 12)).toBe(true);
+  const [problem] = await site.problems();
+  const history = () => site.asStaff("email.history", {}, asEditor);
+  expect(await history()).toMatchObject([{ state: "failed" }]);
+  await site.dismiss(problem?.failedJobs?.ids ?? []);
+  expect(await site.problems()).toEqual([]);
+  expect(await history()).toMatchObject([{ state: "failed" }]);
 });
 
 it("tells staff once why many emails failed, and sends all of them again together", async () => {
@@ -365,8 +380,10 @@ it("sends through a provider that the site brings", async () => {
 
 it("retries a custom provider only when it confirms it did not accept the message", async () => {
   let busy = true;
+  const clock = { now: Date.now() };
   const sent: OutgoingEmail[] = [];
   const site = await openSite({
+    clock,
     answer: async (request) => {
       if (busy) return Response.json({ ok: { retry: true } });
       const { input } = await request.json<{ input: OutgoingEmail }>();
@@ -375,10 +392,11 @@ it("retries a custom provider only when it confirms it did not accept the messag
     },
   });
   await site.send({ to: "asha@home.example" });
-  const [message] = site.queue;
-  expect(await site.deliver(message!)).toBe(false);
+  await site.deliverAll();
   const [pending] = await site.asStaff("email.history", {}, asEditor);
+  expect(pending).toMatchObject({ state: "retrying", attempts: 1 });
   busy = false;
+  clock.now += 20_000;
   await site.deliverAll();
   expect(sent).toMatchObject([{ id: pending?.id, to: "asha@home.example" }]);
   expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([

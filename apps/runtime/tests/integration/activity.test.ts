@@ -589,3 +589,18 @@ it("names the unlisted stock item in the delivery log", async () => {
   const [delivery] = await linesFor(owner, { kinds: ["stock"] });
   expect(delivery).toMatchObject({ thing: { name: "Spare button" } });
 });
+
+it("removes a pending email from the queue when its recipient is erased", async () => {
+  const { olga, accountId } = await openDesk();
+  const to = "asha@home.example";
+  const letter = { ...plain, to, subject: "See you Friday" };
+  await askAsSite("email.send", letter, null);
+  const [queued] = await olga.call("email.history", {});
+  expect(queued).toMatchObject({ state: "queued", attempts: 0 });
+  await olga.call("accounts.delete", { id: accountId });
+  await settle();
+  expect(await olga.call("email.history", {})).toContainEqual(
+    expect.objectContaining({ id: queued?.id, state: "failed", attempts: 0 }),
+  );
+  expect((await readEmails()).some((mail) => mail.to === to)).toBe(false);
+});

@@ -104,8 +104,10 @@ it("rejects missing facts before taking the booking key", async () => {
 
 it("keeps the original confirmation through a failed delivery and a new release", async () => {
   let busy = true;
+  const clock = { now: Date.now() };
   const received: EmailMessageBuilder[] = [];
   const site = await openSite({
+    clock,
     binding: {
       send: async (email) => {
         if (busy) throw Object.assign(new Error("Busy"), { code: "E_RATE_LIMIT_EXCEEDED" });
@@ -120,8 +122,7 @@ it("keeps the original confirmation through a failed delivery and a new release"
   expect(await history()).toMatchObject([
     { template: id, state: "queued", language: "fr", attempts: 0 },
   ]);
-  const [pending] = site.queue;
-  expect(await site.deliver(pending!)).toBe(false);
+  await site.deliverAll();
   expect(received).toEqual([]);
   expect(await history()).toMatchObject([{ state: "retrying", trouble: "service", attempts: 1 }]);
   await site.publishMessages(
@@ -136,6 +137,7 @@ it("keeps the original confirmation through a failed delivery and a new release"
     "The new school",
   );
   busy = false;
+  clock.now += 20_000;
   await site.ask("email.send_named", booking);
   await site.deliverAll();
   expect(received).toMatchObject([

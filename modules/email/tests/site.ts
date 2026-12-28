@@ -2,9 +2,10 @@ import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { readerOf, visitorTexts } from "@repo/definition/texts";
 import type { SiteEmailMessage } from "@repo/definition/wire";
 import { noFiles } from "@repo/files/pretend";
-import { attentionModule } from "@repo/kernel";
+import { attentionModule, runTaken, takeJobs } from "@repo/kernel";
 import type { attention, jobs } from "@repo/kernel/contract";
 import type { InputOf, OperationsOf } from "@repo/module/contract";
+import { dispatcherOf } from "@repo/module/host";
 import { Bucket, defineEmail, Site, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
@@ -64,6 +65,8 @@ interface Options {
   /** Stands for the site, with a provider that it brings. */
   readonly answer?: (request: Request) => Promise<Response>;
   readonly staff?: readonly StaffReader[];
+  /** Use the kernel queue and retry schedule instead of collecting deliveries by hand. */
+  readonly clock?: { now: number };
 }
 
 type Send = InputOf<typeof contract, "send">;
@@ -105,8 +108,21 @@ const code = defineEmail({
 });
 const email = emailModule<never>(() => [parcel, code]);
 
+const scheduled = Effect.gen(function* () {
+  const room = { places: 10, left: Infinity };
+  const due = yield* takeJobs({
+    secret: room,
+    pakshi: room,
+    site: room,
+    both: room,
+    services: room,
+  });
+  const jobs = dispatcherOf([], email.work);
+  for (const job of due) yield* runTaken(job, jobs.run);
+});
+
 /** Starts the module, and the list of problems that staff see. */
-export async function openSite({ binding, answer, staff = [] }: Options = {}) {
+export async function openSite({ binding, answer, staff = [], clock }: Options = {}) {
   const outside = answer
     ? siteDelivery.pipe(
         Layer.provide(Site.layer({ send: answer, address: "https://site.example" })),
@@ -116,6 +132,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
       : simulatedDelivery;
   const { queue, during, ask, asking, deliver, release } = await openModules({
     definition,
+    ...(clock && { clock, beforeSending: () => false as const }),
     modules: [
       email,
       { id: "email-simulation", migrations: simulatedEmailMigrations },
@@ -151,6 +168,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
   });
   const askAttention = asking<OperationsOf<typeof attention | typeof jobs>>();
   const deliverAll = async () => {
+    if (clock) return during(scheduled);
     for (const message of queue.splice(0)) await deliver(message);
   };
 

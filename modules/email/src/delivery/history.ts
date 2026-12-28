@@ -26,11 +26,11 @@ export const history = Effect.fn("email.history")(function* ({
     CASE WHEN d.skipped_at IS NOT NULL THEN 'skipped'
       WHEN a.state = 'sending' THEN iif(a.updated_at <= ${now - providerTimeout}, 'uncertain', 'queued')
       WHEN a.state IN ('captured', 'accepted', 'refused', 'uncertain') THEN a.state
-      WHEN f.status = 'failed' THEN 'failed'
+      WHEN j.id IS NULL THEN 'failed'
       ELSE coalesce(a.state, 'queued') END AS state
     FROM email_deliveries d
     LEFT JOIN email_attempts a ON a.number = (SELECT max(number) FROM email_attempts WHERE delivery = d.id)
-    LEFT JOIN pakshi_jobs_failed f ON f.id = d.job
+    LEFT JOIN pakshi_jobs j ON j.id = d.job
     WHERE d.queued_at >= ${now - remember} AND ${template}
     ORDER BY d.queued_at DESC, d.rowid DESC LIMIT 100`);
 }, Effect.orDie);
