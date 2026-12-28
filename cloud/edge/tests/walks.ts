@@ -146,7 +146,34 @@ async function letItRest(order: Order) {
   await order("rest", "");
 }
 
-const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "", country: "GB" };
+const seller = {
+  legalName: "Walks Ltd",
+  legalForm: "",
+  place: {
+    line1: "4 Mill Street",
+    line2: "",
+    city: "Leeds",
+    region: "",
+    postcode: "LS1 4AB",
+    country: "GB",
+  },
+  taxNumberName: "VAT",
+  taxNumber: "",
+  otherNumbers: [],
+  footer: "",
+};
+export const issuer = {
+  ...seller,
+  timeZone: "Europe/London",
+  yearStarts: 4,
+  invoiceFormat: "W",
+  creditFormat: "C",
+  width: 1,
+  keepsFor: 6,
+  isMain: true,
+  collects: [],
+} satisfies Parameters<typeof site.system.invoices.saveIssuer>[0]["issuer"];
+
 /** An invoice without lines, because only modules can issue a real one. */
 const invoice = {
   id: "invoice",
@@ -154,7 +181,7 @@ const invoice = {
   secret: "secret",
   source: "test",
   sourceId: "1",
-  issuerId: "walks",
+  issuer: { ...issuer, id: "walks" },
   prefix: "W",
   count: 1,
   issuedAt: 0,
@@ -166,15 +193,7 @@ const invoice = {
     suppliedOn: "2026-12-26",
     currency: "GBP",
     language: "en",
-    seller: {
-      legalName: "Walks Ltd",
-      legalForm: "",
-      place: nowhere,
-      taxNumberName: "VAT",
-      taxNumber: "",
-      otherNumbers: [],
-      footer: "",
-    },
+    seller,
     buyer: { name: "Asha", place: null, taxNumber: null },
     place: { country: "GB", region: "" },
     corrects: [],
@@ -210,9 +229,9 @@ const addInvoice = (order: Order) =>
         {
           sql: `INSERT INTO invoices_documents (id, once, secret, kind, issuer_id, prefix, count,
               number, source, source_id, issued_at, issued_on, keep_until, issuer_name, buyer_name,
-              currency, net, gross, content, is_late, registering)
+              currency, net, gross, content, is_late)
             VALUES ('invoice', 'test:1', 'secret', 'invoice', 'walks', 'W', 1, 'W1', 'test', '1', 0,
-              '2026-12-26', '2100-01-01', 'Walks Ltd', 'Asha', 'GBP', 0, 0, ?, 0, 0)`,
+              '2026-12-26', '2100-01-01', 'Walks Ltd', 'Asha', 'GBP', 0, 0, ?, 0)`,
           params: [JSON.stringify(invoice)],
         },
       ],
