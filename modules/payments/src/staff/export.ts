@@ -74,7 +74,10 @@ const Settled = Schema.Struct({
 });
 type Settled = typeof Settled.Type;
 const readSettled = rowsOf(Settled);
-const settledColumns = Object.keys(Settled.fields).join(", ");
+/** What was in the payouts, each with the provider's name for its payout. */
+const settled = `(SELECT s.provider, s.account, s.kind, s.id, s.payment, s.refund, s.amount, s.fee,
+    s.currency, s.title, p.reference AS payout, p.paid_out_at, p.failed_at
+  FROM payments_settled s JOIN payments_payouts p ON p.id = s.payout)`;
 
 /**
  * Each payment on the day when the money arrived, and each refund on the day when it was decided. One
@@ -116,7 +119,7 @@ const readBooks = Effect.fnUntraced(function* (which: Statement<object>) {
 const compareWithBank = Effect.fnUntraced(function* (from: number, until: number) {
   const { sql } = yield* Books;
   const inTime = yield* readBooks(sql`at >= ${from} AND at < ${until}`);
-  const paidOut = yield* readSettled(sql`SELECT ${sql.literal(settledColumns)} FROM payments_settled
+  const paidOut = yield* readSettled(sql`SELECT * FROM ${sql.literal(settled)}
     WHERE paid_out_at >= ${from} AND paid_out_at < ${until} AND account NOT LIKE ${testAccounts}
     ORDER BY paid_out_at, payout, id`);
   // Two refunds of one payment can look the same, so each needs all that there is about its payment.
@@ -125,12 +128,34 @@ const compareWithBank = Effect.fnUntraced(function* (from: number, until: number
     ...paidOut.flatMap(({ payment }) => payment ?? []),
   ];
   const lines = yield* readBooks(isOneOf(sql, "reference", payments));
-  const items = yield* readSettled(sql`SELECT ${sql.literal(settledColumns)} FROM payments_settled
+  const items = yield* readSettled(sql`SELECT * FROM ${sql.literal(settled)}
     WHERE ${isOneOf(sql, "payment", payments)} ORDER BY paid_out_at, id`);
   return matchSettled(
     [...lines, ...inTime.filter(({ reference }) => reference === null)],
     [...items, ...paidOut.filter(({ payment }) => payment === null)],
   );
+});
+const readSentBack = rowsOf(
+  Schema.Struct({
+    provider: Schema.String,
+    payout: Schema.String,
+    currency: Schema.String,
+    received: Schema.Int,
+    paid_out_at: Schema.Int,
+    failed_at: Schema.Int,
+  }),
+);
+/**
+ * The payouts that the bank sent back in this time, whenever they were paid out. A file that somebody
+ * made before stays right, because this one takes the money off again.
+ */
+const sentBackIn = Effect.fnUntraced(function* (from: number, until: number) {
+  const { sql } = yield* Books;
+  return yield* readSentBack(sql`SELECT provider, payout, currency, sum(amount - fee) AS received,
+      paid_out_at, failed_at
+    FROM ${sql.literal(settled)}
+    WHERE failed_at >= ${from} AND failed_at < ${until} AND account NOT LIKE ${testAccounts}
+    GROUP BY provider, account, payout ORDER BY failed_at, payout`);
 });
 type Compared = Effect.Success<ReturnType<typeof compareWithBank>>;
 type Line = Compared["lines"][number]["line"];
@@ -139,7 +164,7 @@ type Line = Compared["lines"][number]["line"];
  * The file of a time for the bookkeeper. By the day of the sale, it has the books, and beside each line
  * what the bank account got for it. By the day of the payout, it has whole payouts, each with its sum, so
  * that they are easy to find on the bank statement. What the provider paid out and the books don't have
- * is in both.
+ * is in both, like the payouts that the bank sent back.
  */
 export const exportPayments = Effect.fnUntraced(function* ({
   from,
@@ -151,6 +176,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
   const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
   const isIn = (time: number) => time >= from && time < until;
   const { lines, others } = yield* compareWithBank(from, until);
+  const sentBack = yield* sentBackIn(from, until);
 
   const paidWith = (line: Line) => {
     const way = wayOf(line);
@@ -196,6 +222,24 @@ export const exportPayments = Effect.fnUntraced(function* ({
       id: "",
       ...bank(item),
     });
+  const ofSentBack = (payout: (typeof sentBack)[number]) =>
+    row({
+      date: day.format(payout.failed_at),
+      kind: say("kind.payoutBack"),
+      amount: "",
+      currency: "",
+      title: say("export.sentBack"),
+      name: "",
+      email: "",
+      provider: payout.provider,
+      reference: "",
+      id: "",
+      fee: "",
+      received: wireMoney(-payout.received, payout.currency),
+      receivedCurrency: payout.currency,
+      payout: payout.payout,
+      paidOut: day.format(payout.paid_out_at),
+    });
   const unknown = others.filter((item) => isIn(item.paid_out_at));
 
   const byPayout = () => {
@@ -232,10 +276,12 @@ export const exportPayments = Effect.fnUntraced(function* ({
       ];
     });
   };
-  const rows =
-    by === "payout"
+  const rows = [
+    ...(by === "payout"
       ? byPayout()
-      : [...lines.filter(({ line }) => isIn(line.at)).map(ofBooks), ...unknown.map(ofBank)];
+      : [...lines.filter(({ line }) => isIn(line.at)).map(ofBooks), ...unknown.map(ofBank)]),
+    ...sentBack.map(ofSentBack),
+  ];
   yield* checkDownload(rows.length);
   return {
     name: `${by === "payout" ? "payouts" : "payments"}-${day.format(from)}-to-${day.format(until - 1)}.csv`,

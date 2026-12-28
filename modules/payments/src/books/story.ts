@@ -154,6 +154,25 @@ export const Alert = Schema.TaggedUnion({
   not_compared: { provider: Text },
   /** The bookkeeper's file lacks what the bank account got since then. */
   payouts_unread: { provider: Text, since: Schema.Int },
+  /** The provider had paid it out, and its bank sent it back. `seenBy` had found it on the statement. */
+  payout_failed: {
+    payout: Text,
+    reference: Text,
+    provider: Text,
+    amount: Amount,
+    since: Schema.Int,
+    said: Schema.NullOr(Text),
+    seenBy: Schema.NullOr(Text),
+  },
+  /** Staff didn't find it on the bank statement. */
+  payout_missing: {
+    payout: Text,
+    reference: Text,
+    provider: Text,
+    amount: Amount,
+    since: Schema.Int,
+    staff: Text,
+  },
   /** Only staff know what they took themselves since the backup was made. */
   compare_own_money: { since: Schema.Int },
   /** The provider can't say what was paid since the backup was made. */
@@ -163,3 +182,4 @@ export type Alert = typeof Alert.Type;
 
 /** What names the alert for money that only a provider knows, by its own name there. */
 export const aboutUnknown = (reference: string) => `unknown:${reference}`;
+export const aboutPayout = (id: string) => `payout:${id}`;

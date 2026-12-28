@@ -199,11 +199,25 @@ export const fr = translation<typeof en>()({
   "export.paidOut": "Viré le",
   "export.notInBooks": "Absent des comptes : {what}",
   "export.sum": "Total de ce virement",
+  "export.sentBack": "La banque a renvoyé ce virement",
   "alert.not_compared":
     "Une erreur s'est produite dans Pakshi en comparant ce paiement avec {provider}. Pakshi réessaie, et tous les autres sont comparés. Vérifiez chez {provider} si de l'argent a été rendu ou si l'acheteur conteste.",
   "alert.payouts_unread":
     "Pakshi ne peut pas lire ce que {provider} a viré depuis le {day}, et cela manque dans le fichier pour la comptabilité. Vérifiez dans les réglages que la clé de {provider} peut lire les virements. Pakshi continue d'essayer.",
+  "alert.payout_failed":
+    "La banque a renvoyé {amount} à {provider}, donc l'argent n'est pas sur votre compte. C'était le virement {reference} du {day}.",
+  "alert.payout_seen": "{staff} l'avait trouvé sur le relevé bancaire : regardez-le de nouveau.",
+  "alert.payout_retry":
+    "Vérifiez le compte bancaire sur lequel {provider} verse l'argent. Il reste dans votre solde là-bas jusqu'au prochain virement.",
+  "alert.payout_missing":
+    "{staff} n'a pas trouvé {amount} du {day} sur le relevé bancaire. Demandez à {provider} où est le virement {reference}.",
+  "payout.failed":
+    "Selon {provider}, la banque a renvoyé ce virement. Il ne peut donc pas être arrivé.",
+  "did.money.check_payout": "A comparé {thing} avec le relevé bancaire",
+  "log.inBank": "Sur le relevé bancaire",
+  "log.payout": "le virement {reference} de {provider}",
   "kind.payout": "virement",
+  "kind.payoutBack": "virement renvoyé",
   "kind.payment": "paiement",
   "kind.refund": "remboursement",
   "kind.other": "autre",

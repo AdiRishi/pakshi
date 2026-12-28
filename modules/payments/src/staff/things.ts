@@ -75,6 +75,41 @@ export const paymentThing: ReadThing<Database> = Effect.fnUntraced(function* (in
   };
 });
 
+const PayoutRow = Schema.Struct({
+  id: Schema.String,
+  provider: Schema.String,
+  reference: Schema.String,
+  checked: Schema.NullOr(Schema.String),
+});
+const readPayout = Schema.decodeUnknownOption(Schema.Struct({ payout: Schema.String }));
+
+/** A payout for the activity log, with whether staff found it on the bank statement. */
+export const payoutThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
+  const payout = Option.getOrUndefined(readPayout(input))?.payout ?? null;
+  const { sql } = yield* Database;
+  const read = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: PayoutRow,
+    execute: () =>
+      sql`SELECT id, provider, reference, checked FROM payments_payouts WHERE id = ${payout}`,
+  });
+  const [row] = yield* read();
+  if (!row) return null;
+  const { id, provider, reference, checked } = row;
+  return {
+    kind: "payout",
+    id,
+    name: forStaff.said("log.payout", { provider, reference }),
+    needs: "payments.read",
+    fields: {
+      inBank: {
+        label: forStaff.said("log.inBank"),
+        value: checked === null ? null : checked === "arrived",
+      },
+    },
+  };
+});
+
 const SubscriptionRow = Schema.Struct({
   id: Schema.String,
   title: Schema.String,

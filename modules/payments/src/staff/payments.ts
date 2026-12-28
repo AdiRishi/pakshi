@@ -16,7 +16,15 @@ import { totalOf } from "../rules/money.ts";
 import { sayCause } from "../sentences.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alertsAbout } from "./alerts.ts";
-import { accountOfBuyer, contains, isBill, paymentLines, storyOf } from "./lines.ts";
+import { agreedTo, attemptLines, periodPaid, settledOf, titleOf } from "./evidence.ts";
+import {
+  accountOfBuyer,
+  contains,
+  isBill,
+  paymentLines,
+  storyOf,
+  unsurePayments,
+} from "./lines.ts";
 import { paymentsTable } from "./lists.ts";
 
 export const missing = () => staffRefusal("not_found", forStaff.said("gone"));
@@ -49,12 +57,18 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
 /** All of them, for whoever chooses many. */
 export const choosePayments = Effect.fnUntraced(function* (asked: typeof PaymentsAsked.Type) {
   const { sql } = yield* Books;
-  // Each of them but the first has an index of its own, so these are the words of that index.
+  // Each of them but the first has an index, so these are the words of that index.
   const shown = {
     all: sql`1`,
+    unresolved: sql`id IN (${yield* unsurePayments}
+      UNION ALL SELECT payment_id FROM payments_attempts
+        WHERE look_at IS NOT NULL AND state = 'processing' AND payment_id IS NOT NULL
+      UNION ALL SELECT payment_id FROM payments_attention
+        WHERE solved_at IS NULL AND payment_id IS NOT NULL)`,
     bills: yield* isBill,
     failed: sql`failed_at IS NOT NULL`,
     refunded: sql`refunded > 0`,
+    disputed: sql`id IN (SELECT source FROM payments_refunds WHERE kind = 'dispute')`,
   };
   const wanted = sql`${shown[asked.show]} AND ${yield* matching(asked.search)}`;
   return yield* chooseIn(paymentsTable, wanted, asked);
@@ -82,11 +96,22 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
   if (!line) return yield* missing();
   const theirs = yield* staffReader;
   const left = (yield* holdings.of([id])).get(id) ?? [];
-  const attempt = yield* attempts.one(paidBy);
+  const tried = yield* attempts.find(sql`payment_id = ${id}`);
+  const attempt = tried.find((one) => one.id === paidBy) ?? null;
   const byHand = attempt && wayOf(attempt);
+  const accepted = attempt ?? tried.findLast(({ payer }) => payer !== null);
   const refunds = yield* allRefunds.find(
     sql`(source = ${id} OR payment_id = ${id})
       AND (state <> 'done' OR counts_at IS NOT NULL)`,
+  );
+  const sentWith = new Map(
+    (yield* attempts.find(
+      isOneOf(
+        sql,
+        "id",
+        refunds.map(({ attemptId }) => attemptId),
+      ),
+    )).map((one) => [one.id, one]),
   );
   const record = recordFor(payment);
   const paid = record
@@ -96,6 +121,12 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
   return {
     ...line,
     accountId: yield* accountOfBuyer(payment),
+    startedAt: payment.createdAt,
+    paidAt: payment.paidAt,
+    period: periodPaid(payment, attempt),
+    agreed: accepted ? yield* agreedTo(payment, accepted) : null,
+    attempts: yield* attemptLines(tried),
+    settled: yield* settledOf(tried),
     left: wireMoney(totalOf(left), currency),
     credit: wireMoney(credit, currency),
     creates,
@@ -113,13 +144,25 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
       buyer: { name: one.buyerName, email: one.buyerEmail },
       amount: wireMoney(one.amount - one.refunded, one.currency),
     })),
-    refunds: refunds.map((one) => ({
-      id: one.id,
-      amount: wireMoney(one.amount, one.currency),
-      state: isWon(one) ? ("won" as const) : one.state,
-      why: write(sayCause(one.cause), theirs),
-      at: one.createdAt,
-    })),
+    refunds: yield* Effect.forEach(
+      refunds,
+      Effect.fnUntraced(function* (one) {
+        const source = sentWith.get(one.attemptId);
+        const provider = source ? yield* titleOf(source) : null;
+        const other = one.source === id ? one.paymentId : one.source;
+        return {
+          id: one.id,
+          amount: wireMoney(one.amount, one.currency),
+          state: isWon(one) ? ("won" as const) : one.state,
+          why: write(sayCause(one.cause), theirs),
+          at: one.createdAt,
+          doneAt: one.doneAt,
+          provider,
+          reference: provider === null ? null : one.name,
+          other: other === id ? null : other,
+        };
+      }),
+    ),
     alerts: yield* alertsAbout(sql`a.payment_id = ${id}`),
     story: yield* storyOf(sql`payment_id = ${id}`),
   };

@@ -5,7 +5,10 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
-import { Providers } from "../providers.ts";
+import { nameFor } from "../books/names.ts";
+import { aboutPayout } from "../books/story.ts";
+import type { FailedPayout } from "../provider/index.ts";
+import { Providers, providerTitle } from "../providers.ts";
 import { siteTimeZone } from "../site.ts";
 
 /** A provider can write a payout down some days after it was made. */
@@ -13,6 +16,48 @@ const overlap = 3 * day;
 
 const Time = Schema.Struct({ at: Schema.NullOr(Schema.Int) });
 const readTime = rowsOf(Time);
+
+const Known = Schema.Struct({
+  id: Schema.String,
+  paidOutAt: Schema.Int,
+  checked: Schema.NullOr(Schema.String),
+  checkedBy: Schema.NullOr(Schema.String),
+  minorUnits: Schema.Int,
+  currency: Schema.String,
+});
+const readKnown = rowsOf(Known);
+
+/** The bank sent it back after the provider had said that it was paid. */
+const writeFailed = Effect.fnUntraced(function* (
+  { name, account, title }: { name: string; account: string; title: string },
+  { id: reference, at, said }: FailedPayout,
+) {
+  const { sql, alertStaff } = yield* Books;
+  const [known] = yield* readKnown(sql`SELECT p.id, p.paid_out_at AS paidOutAt, p.checked,
+      p.checked_by AS checkedBy, sum(s.amount - s.fee) AS minorUnits, s.currency
+    FROM payments_payouts p JOIN payments_settled s ON s.payout = p.id
+    WHERE p.provider = ${name} AND p.account = ${account} AND p.reference = ${reference}
+      AND p.failed_at IS NULL
+    GROUP BY p.id`);
+  if (!known) return;
+  const { id, paidOutAt: since, checked, checkedBy, minorUnits, currency } = known;
+  const failedAt = at?.getTime() ?? (yield* Clock.currentTimeMillis);
+  yield* sql`UPDATE payments_payouts SET failed_at = ${failedAt} WHERE id = ${id}`;
+  yield* alertStaff(
+    aboutPayout(id),
+    {},
+    {
+      _tag: "payout_failed",
+      payout: id,
+      reference,
+      provider: title,
+      amount: { minorUnits, currency },
+      since,
+      said,
+      seenBy: checked === "arrived" ? checkedBy : null,
+    },
+  );
+});
 
 /** So long it can go wrong before staff hear of it. */
 const patience = 3 * day;
@@ -39,22 +84,34 @@ export const readPayouts = Effect.fnUntraced(function* (name: string) {
   const timeZone = yield* siteTimeZone;
   const unread = `payouts:${name}:${since}`;
   yield* payouts({ since: new Date(since - overlap), beyond: new Date(since) }).pipe(
-    Effect.flatMap(({ settled, until }) =>
+    Effect.flatMap(({ settled, failed, until }) =>
       transaction(
         Effect.gen(function* () {
-          for (const { payout, amount, ...one } of settled)
-            yield* sql`INSERT INTO payments_settled ${sql.insert({
-              ...one,
+          for (const [reference, items] of Map.groupBy(settled, ({ payout }) => payout.id)) {
+            const id = yield* nameFor("payout", name, account, reference);
+            const at = items[0]?.payout.at ?? until;
+            yield* sql`INSERT INTO payments_payouts ${sql.insert({
+              id,
               provider: name,
               account,
-              amount: amount.minorUnits,
-              currency: amount.currency,
-              payout: payout.id,
+              reference,
               paid_out_at:
-                typeof payout.at === "string"
-                  ? Temporal.PlainDate.from(payout.at).toZonedDateTime(timeZone).epochMilliseconds
-                  : payout.at.getTime(),
-            })} ON CONFLICT DO UPDATE SET payout = excluded.payout, paid_out_at = excluded.paid_out_at`;
+                typeof at === "string"
+                  ? Temporal.PlainDate.from(at).toZonedDateTime(timeZone).epochMilliseconds
+                  : at.getTime(),
+            })} ON CONFLICT (id) DO UPDATE SET paid_out_at = excluded.paid_out_at, failed_at = NULL`;
+            for (const { amount, ...one } of items)
+              yield* sql`INSERT INTO payments_settled ${sql.insert({
+                ...one,
+                provider: name,
+                account,
+                amount: amount.minorUnits,
+                currency: amount.currency,
+                payout: id,
+              })} ON CONFLICT DO UPDATE SET payout = excluded.payout`;
+          }
+          const title = yield* providerTitle(name);
+          for (const one of failed) yield* writeFailed({ name, account, title }, one);
           yield* sql`UPDATE payments_compared SET payouts_until = ${until.getTime()}
             WHERE provider = ${name} AND account = ${account}`;
           yield* solved(unread);

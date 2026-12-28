@@ -104,6 +104,8 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
   });
 });
 
+const payoutOf = (alert: Alert | null) => (alert && "payout" in alert ? alert.payout : null);
+
 const wantsDecision = (alert: Alert | null) =>
   alert?._tag === "taken_back" || alert?._tag === "won_back";
 
@@ -115,6 +117,7 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     ...row,
     words: write(sayAlert(alert, timeZone, sale), theirs),
     refund: alert && "refund" in alert ? alert.refund : null,
+    payout: payoutOf(alert),
     canTryAgain:
       !restored &&
       alert?._tag !== "refund_match" &&
@@ -179,22 +182,27 @@ export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
 export const findAttention: FindAttention<Modules> = Effect.gen(function* () {
   const timeZone = yield* siteTimeZone;
   const alerts = yield* openAlerts(10);
-  return alerts.map(({ alert, sale, title, at, payment, subscription }) => ({
-    needs: "payments.record",
-    section: "problem",
-    kind: `payments.${alert?._tag ?? "unreadable"}`,
-    title: title ?? forStaff.said("payments"),
-    detail: sayAlert(alert, timeZone, sale),
-    count: null,
-    at,
-    by: null,
-    opens:
-      payment !== null
-        ? { place: "payment", id: payment }
-        : subscription !== null
-          ? { place: "subscription", id: subscription }
-          : { place: "payments" },
-  }));
+  return alerts.map(({ alert, sale, title, at, payment, subscription }) => {
+    const payout = payoutOf(alert);
+    return {
+      needs: "payments.record",
+      section: "problem",
+      kind: `payments.${alert?._tag ?? "unreadable"}`,
+      title: title ?? forStaff.said("payments"),
+      detail: sayAlert(alert, timeZone, sale),
+      count: null,
+      at,
+      by: null,
+      opens:
+        payment !== null
+          ? { place: "payment", id: payment }
+          : subscription !== null
+            ? { place: "subscription", id: subscription }
+            : payout !== null
+              ? { place: "payout", id: payout }
+              : { place: "payments" },
+    };
+  });
 });
 
 export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "solved">) {

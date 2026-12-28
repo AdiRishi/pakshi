@@ -1,0 +1,90 @@
+import { wireMoney } from "@repo/definition/wire";
+import { isOneOf, rowsOf } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { Books } from "../books/books.ts";
+import { dealOf, type Attempt, type Payment } from "../books/rows.ts";
+import { providerTitle } from "../providers.ts";
+import { wayOf } from "../rules/by-hand.ts";
+import { payoutState } from "./payouts.ts";
+
+/** Who has the money, or `null` if staff took it. */
+export const titleOf = (attempt: Attempt) =>
+  wayOf(attempt) ? Effect.succeed(null) : providerTitle(attempt.provider);
+
+/** What somebody said yes to, from the attempt that they made with it. */
+export const agreedTo = Effect.fnUntraced(function* (payment: Payment, attempt: Attempt) {
+  if (!attempt.payer || attempt.terms === null) return null;
+  const terms = yield* (yield* Books).payments.offered(payment, attempt.terms);
+  const agreement = attempt.asked && "lines" in attempt.asked ? attempt.asked.agreement : null;
+  const { name, email } = attempt.payer;
+  const { title, price, firstPrice, every, currency } = terms;
+  return {
+    at: attempt.createdAt,
+    by: { name, email },
+    title,
+    price: wireMoney(price, currency),
+    firstPrice: firstPrice === null ? null : wireMoney(firstPrice, currency),
+    every,
+    most: agreement && wireMoney(agreement.most.minorUnits, agreement.most.currency),
+  };
+});
+
+export const periodPaid = (payment: Payment, attempt: Attempt | null) => {
+  const deal = attempt ? dealOf(payment, attempt) : payment.deal;
+  return payment.subscriptionId !== null && deal ? { from: deal.starts, until: deal.until } : null;
+};
+
+export const attemptLines = (attempts: readonly Attempt[]) =>
+  Effect.forEach(
+    // A card that is only saved has no payment.
+    attempts.flatMap((one) => (one.kind === "card" ? [] : [{ ...one, kind: one.kind }])),
+    (one) =>
+      Effect.map(titleOf(one), (provider) => ({
+        id: one.id,
+        kind: one.kind,
+        state: one.state,
+        provider,
+        byHand: wayOf(one),
+        reference: one.reference,
+        amount: wireMoney(one.amount, one.currency),
+        startedAt: one.createdAt,
+        endedAt: one.paidAt ?? one.failedAt,
+        looksAt: one.lookAt,
+        until: one.state === "late" ? one.expiresAt : null,
+      })),
+  );
+
+const readSettled = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    kind: Schema.Literals(["payment", "back"]),
+    amount: Schema.Int,
+    fee: Schema.Int,
+    currency: Schema.String,
+    payout: Schema.String,
+    reference: Schema.String,
+    at: Schema.Int,
+    failedAt: Schema.NullOr(Schema.Int),
+    checked: Schema.NullOr(Schema.Literals(["arrived", "missing"])),
+  }),
+);
+
+/** What was paid out of the money that these brought, and what was taken off for refunds. */
+export const settledOf = Effect.fnUntraced(function* (attempts: readonly Attempt[]) {
+  const { sql } = yield* Books;
+  const ids = attempts.map(({ id }) => id);
+  const rows = yield* readSettled(sql`SELECT s.id, s.kind, s.amount, s.fee, s.currency, s.payout,
+      p.reference, p.paid_out_at AS at, p.failed_at AS failedAt, p.checked
+    FROM payments_attempts a JOIN payments_settled s ON s.payment = a.reference
+        AND s.provider = a.provider AND s.account = a.account
+      JOIN payments_payouts p ON p.id = s.payout
+    WHERE ${isOneOf(sql, "a.id", ids)} AND a.state = 'paid' ORDER BY at, s.id`);
+  return rows.map(({ amount, fee, currency, checked, ...row }) => ({
+    ...row,
+    amount: wireMoney(amount, currency),
+    fee: wireMoney(fee, currency),
+    state: payoutState({ failedAt: row.failedAt, checked }),
+  }));
+});
