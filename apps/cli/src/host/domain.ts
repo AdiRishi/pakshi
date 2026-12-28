@@ -7,7 +7,10 @@ import * as Schema from "effect/Schema";
 import { occupied, type zonesOfToken } from "./account.ts";
 import { HostError } from "./questions.ts";
 
-const Route = Schema.Struct({ pattern: Schema.String, script: Schema.NullishOr(Schema.String) });
+const Route = Schema.Struct({
+  pattern: Schema.String,
+  script: Schema.optionalKey(Schema.NullOr(Schema.String)),
+});
 const Record = Schema.Struct({
   type: Schema.String,
   content: Schema.String,

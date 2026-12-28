@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { organization } from "@repo/cloud-contract/organization";
+import { accountId, fakeAccount } from "@repo/testing/cloudflare";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -20,8 +21,12 @@ import { browserLogin } from "../src/sign-in.ts";
 
 const token = "only-for-the-engine";
 
-const run = (fetch: typeof globalThis.fetch, input = "") =>
-  host({ name: "club" }).pipe(
+const run = (
+  fetch: typeof globalThis.fetch,
+  input = "",
+  options: Parameters<typeof host>[0] = { name: "club" },
+) =>
+  host(options).pipe(
     Effect.provide(
       Layer.merge(
         NodeServices.layer,
@@ -101,6 +106,32 @@ it("rejects a sign-in domain that the website would refuse before creating anyth
 
 const account = "1".repeat(32);
 const zone = "2".repeat(32);
+
+it("protects an existing console route even when the new installation skips customer domains", async () => {
+  const cloud = fakeAccount();
+  const ok = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
+  const fetch: typeof globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const { pathname } = new URL(request.url);
+    if (pathname.endsWith("/zones"))
+      return ok([{ id: zone, name: "club.example", account: { id: accountId } }]);
+    if (pathname.endsWith("/workers/routes")) return ok([{ pattern: "pakshi.club.example/*" }]);
+    if (pathname.endsWith("/custom_hostnames/fallback_origin"))
+      return Response.json(
+        { success: false, errors: [{ code: 1456, message: "Cloudflare for SaaS is not enabled" }] },
+        { status: 401 },
+      );
+    if (pathname.endsWith("/namespaces") || pathname.includes(`/zones/${zone}/`)) return ok([]);
+    request.headers.set("Authorization", `Bearer ${cloud.token}`);
+    return cloud.fetch(request);
+  };
+  const answers = "club.example\nLake House\nexample.org\nada@example.org\nclub\n";
+  await expect(run(fetch, answers)).rejects.toThrow("Cloudflare for SaaS");
+  await expect(run(fetch, answers, { name: "club", withoutCustomerDomains: true })).rejects.toThrow(
+    "pakshi.club.example/* is already in use",
+  );
+});
+
 const loginScript = `
   const fs = require("node:fs");
   fs.mkdirSync("cloudflare/config", { recursive: true });
