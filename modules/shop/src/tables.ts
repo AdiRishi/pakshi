@@ -90,10 +90,13 @@ export const migrations: Migrations = [
 
     `CREATE TABLE shop_codes (
       id TEXT PRIMARY KEY, code TEXT NOT NULL, market TEXT NOT NULL DEFAULT 'default', currency TEXT NOT NULL,
-      archived INTEGER NOT NULL DEFAULT 0,
+      archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0,1)),
+      group_id TEXT, combine_lists INTEGER NOT NULL DEFAULT 0 CHECK (combine_lists IN (0,1)),
+      revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0),
       percent INTEGER CHECK (percent BETWEEN 1 AND 100), amount INTEGER CHECK (amount >= 0),
       least INTEGER NOT NULL, starts INTEGER, ends INTEGER, most INTEGER,
       created_at INTEGER NOT NULL,
+      CHECK (starts IS NULL OR ends IS NULL OR starts < ends),
       CHECK ((percent IS NULL) <> (amount IS NULL))) STRICT, WITHOUT ROWID`,
     `CREATE UNIQUE INDEX shop_live_codes ON shop_codes (market, currency, code) WHERE archived = 0`,
     `CREATE INDEX shop_codes_newest ON shop_codes (market, currency, created_at, code) WHERE archived = 0`,

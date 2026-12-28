@@ -1,6 +1,8 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "did.pricing.save_promotion": "Saved a promotion",
+  "did.pricing.archive_promotion": "Archived a promotion",
   "did.pricing.save_list": "Saved a price list",
   "did.pricing.save_market": "Saved a market",
   "did.pricing.set_prices": "Changed the price of {thing}",
@@ -14,6 +16,8 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "did.pricing.save_promotion": "A enregistré une promotion",
+  "did.pricing.archive_promotion": "A archivé une promotion",
   "did.pricing.save_list": "A enregistré une liste de prix",
   "did.pricing.save_market": "A enregistré un marché",
   "did.pricing.set_prices": "A changé le prix de {thing}",

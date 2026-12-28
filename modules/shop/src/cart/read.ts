@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { OptionsText } from "../catalogue/options.ts";
 import { offeredBy } from "../catalogue/product.ts";
 import { marketOfCart } from "../prices/markets.ts";
+import { buyerGroups } from "../prices/now.ts";
 import { problemOf } from "../rules/codes.ts";
 import { priceOfThings } from "../rules/totals.ts";
 import { allot } from "../stock/allot.ts";
@@ -89,9 +90,11 @@ export const codeOf = Effect.fnUntraced(function* (
     sql`code = ${name} AND market = ${market.id} AND currency = ${currency}`,
     order,
   );
+  const wrongGroup = code?.group && !(yield* buyerGroups).has(code.group);
+  const combined = !code?.combineWithLists && things.some((item) => item.list !== null);
   const problem =
     problemOf(code, priceOfThings(things), yield* Clock.currentTimeMillis) ??
-    (things.some((item) => item.list !== null) ? { is: "ineligible" as const } : null);
+    (wrongGroup || combined ? { is: "ineligible" as const } : null);
   const promotionId = !problem && code ? code.id : null;
   return { name, promotionId, takes: problem ? null : (code?.takes ?? null), problem };
 });

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { addCode, addDeliveries, addProduct, aWhile, browserOf } from "../buyer.ts";
-import { openShop } from "../site.ts";
+import { openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
 
@@ -81,4 +81,55 @@ it("requires confirmation when staff replace a promotion even at the same price"
   expect(refused.location).toBeNull();
   await addCode(shop, { ...offer, isNew: false, most: 200 });
   expect((await buyer.pressPay(url, refused, post)).bank).toBeTruthy();
+});
+
+it("only combines a code with list prices by agreement and preserves that discount after edits", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const variant = jumper.ids["S"] ?? "";
+  const market = "default";
+  await shop.staff("pricing.save_list", {
+    market,
+    id: "sale",
+    name: "Sale",
+    group: null,
+    from: null,
+    until: null,
+    revision: 0,
+    prices: [{ variant, price: pounds(1500) }],
+  });
+  const deal = {
+    market,
+    id: "launch",
+    revision: 0,
+    code: "WELCOME",
+    group: null,
+    combineWithLists: false,
+    takes: { percent: 10 },
+    least: pounds(2500),
+    from: null,
+    until: null,
+    most: 10,
+  };
+  await shop.staff("pricing.save_promotion", deal);
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(variant, 2);
+  expect((await buyer.useCode("welcome")).discount).toBeNull();
+  const saved = await shop.staff("pricing.promotions", { market, search: "wel", cursor: null });
+  expect(saved.items).toMatchObject([{ ...deal, revision: 1 }]);
+  const combined = { ...deal, revision: 1, combineWithLists: true };
+  await shop.staff("pricing.save_promotion", combined);
+  expect((await buyer.cart()).total).toEqual(pounds(2700));
+  const order = await buyer.buy(post);
+  await shop.staff("pricing.save_promotion", {
+    ...combined,
+    revision: 2,
+    takes: { amount: pounds(500) },
+  });
+  await shop.staff("pricing.archive_promotion", { id: deal.id, revision: 3 });
+  expect(await buyer.order(order)).toMatchObject({
+    discount: { code: "WELCOME", amount: pounds(300) },
+    total: pounds(3095),
+  });
 });

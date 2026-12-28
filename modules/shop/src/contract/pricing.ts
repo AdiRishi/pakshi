@@ -25,6 +25,32 @@ const PriceList = Schema.Struct({
   ),
 });
 
+const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+
+export const Code = Schema.Struct({
+  /** In capitals. People type it in any way. */
+  code: Schema.NonEmptyString.check(Schema.isMaxLength(50)),
+  takes: Schema.Union([
+    Schema.Struct({ percent: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 })) }),
+    Schema.Struct({ amount: WireMoney }),
+  ]),
+  /** What the things have to cost before the code. */
+  least: Schema.NullOr(WireMoney),
+  from: Schema.NullOr(Schema.Int),
+  until: Schema.NullOr(Schema.Int),
+  /** How many orders can use it. */
+  most: Schema.NullOr(Count),
+});
+
+const Promotion = Schema.Struct({
+  ...Code.fields,
+  id: Name,
+  revision: Market.fields.revision,
+  market: Name,
+  group: Schema.NullOr(Name),
+  combineWithLists: Schema.Boolean,
+});
+
 const Changed = Schema.Struct({ from: Schema.NullOr(WireMoney), to: Schema.NullOr(WireMoney) });
 export const priceChanges = Schema.Array(
   Schema.Struct({
@@ -63,6 +89,34 @@ export const pricing = contract("pricing", {
       says: "Replace a list at its current revision. Only a lower eligible price applies. An empty list ends the offer.",
       input: PriceList.fields,
       output: PriceList,
+      who: editing,
+    }),
+    promotions: operation({
+      says: "List promotion codes in a market, with eligibility and current usage.",
+      input: { market: Name, search: Schema.String, cursor: Schema.NullOr(Schema.String) },
+      output: Schema.Struct({
+        items: Schema.Array(
+          Schema.Struct({
+            ...Promotion.fields,
+            used: Schema.Int,
+            standing: Schema.Literals(["works", "not_yet", "over", "used_up"]),
+          }),
+        ),
+        nextCursor: Schema.NullOr(Schema.String),
+      }),
+      who: editing,
+      reads: true,
+    }),
+    save_promotion: operation({
+      says: "Create a campaign with revision zero or update its terms. Codes apply to one market.",
+      input: Promotion.fields,
+      output: Schema.Null,
+      who: editing,
+    }),
+    archive_promotion: operation({
+      says: "Retire a promotion without transferring earlier redemptions when its code is reused.",
+      input: { id: Name, revision: Market.fields.revision },
+      output: Schema.Void,
       who: editing,
     }),
     prices: operation({
