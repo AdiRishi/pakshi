@@ -7,7 +7,6 @@ import {
   LinkList,
   Loading,
   Mark,
-  Page,
   Section,
   TextField,
   toast,
@@ -29,6 +28,7 @@ import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
 import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
+import { Page } from "../shell/page.tsx";
 import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
 import { mediumQuery, refreshMedia } from "./data.ts";
 import { useMayChangeMedia } from "./may-change.ts";
