@@ -95,7 +95,7 @@ export function readFileType(
   { types }: { readonly types?: readonly string[] },
   mostMb: number,
 ): { readonly type: string } | { readonly wrong: WrongFile } {
-  if (!size) return { wrong: { is: "empty" } };
+  if (size <= 0) return { wrong: { is: "empty" } };
   if (size > mostMb * megabyte) return { wrong: { is: "too large" } };
   const claimed = cleanType(type);
   if (types && !types.includes(claimed)) return { wrong: { is: "another type", type: claimed } };

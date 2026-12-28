@@ -410,3 +410,9 @@ it("checks the reader before serving a private range or a cached resized image",
   expect((await visitor.open(file.url, range)).status).toBe(206);
   expect((await stranger.open(file.url, range)).status).toBe(403);
 });
+
+it("refuses an impossible size before opening a multipart upload", async () => {
+  await expect(
+    site.staff(staff).call("files.start_upload", { ...start, bytes: -1 }),
+  ).rejects.toMatchObject({ code: "invalid" });
+});

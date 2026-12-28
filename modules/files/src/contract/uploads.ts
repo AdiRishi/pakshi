@@ -49,7 +49,7 @@ export const uploads = {
       name: Schema.String,
       /** The MIME type that the browser gives. */
       type: Schema.String,
-      bytes: Schema.Int.check(Schema.isGreaterThan(0)),
+      bytes: Schema.Int,
       /** `lastModified` of the file, to know it again. */
       modified: Schema.Int,
       accepts: Accepts,
