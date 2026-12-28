@@ -31,6 +31,8 @@ export default async function seed({ site, staff, importFolder }) {
     revision: french.revision,
   });
 
+  const editor = await staff.call("staff.invite", { role: "editor", email: "anais@example.com" });
+
   return {
     title: "La Vigie",
     steps: [
@@ -39,6 +41,7 @@ export default async function seed({ site, staff, importFolder }) {
       'Press "Publish". Check English alongside French, then press "Publish" again.',
       "Refresh the English front page. Follow the new red alert to the port story.",
       `Check that the alert at ${new URL("/fr", site)} is in French.`,
+      `Join as editor in a private window. Studio opens on the articles. ${editor.url}`,
     ],
   };
 }

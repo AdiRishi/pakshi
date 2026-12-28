@@ -6,6 +6,7 @@ import {
   advanceTo,
   emails,
   messagesOn,
+  openBrowser,
   openCheckout,
   openPage,
   openStudio,
@@ -62,6 +63,28 @@ it("says what is left until the shop can sell, and sets a price for the delivery
   await openPage(page, "Home");
   const step = page.getByRole("listitem").filter({ hasText: "Say how orders reach your buyers" });
   await expect(step).toContainText("Done");
+});
+
+it("opens the orders to send for a packer, and goes back to the one that they looked at", async () => {
+  const { small } = await addJumper("Team hoodie", 2);
+  await order([small]);
+  const { url } = await staff.call("staff.invite", {
+    email: "tom@millstreet.example",
+    role: "packer",
+  });
+  const page = await openBrowser();
+  await page.goto(url);
+  await page.getByLabel("Your name").fill("Tom");
+  await page.getByLabel("Choose a password").fill("frogs in the pond");
+  await page.getByRole("button", { name: "Get started" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "Team hoodie" }).getByRole("link");
+  await row.press("Enter");
+  await expect(page.getByRole("heading", { level: 1, name: /^Order \d/u })).toBeVisible();
+  await page.goBack();
+  await expect(row).toBeFocused();
+  await openPage(page, "Home");
+  await expect(page.getByRole("link", { name: /Orders to send/u })).toBeVisible();
 });
 
 it("sends two orders in a row on a phone with a scanner, and takes the second one back", async () => {

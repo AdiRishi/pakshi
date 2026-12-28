@@ -10,6 +10,22 @@ export const site = defineSite({
   timeZone,
   languages,
   email: { from: "La Vigie <redaction@lavigie.example>" },
+  studio: {
+    byRole: {
+      editor: {
+        opensOn: { collection: "stories" },
+        menu: [
+          { collection: "stories" },
+          { collection: "front" },
+          { collection: "alert" },
+          "media",
+          { collection: "topics" },
+          { collection: "authors" },
+        ],
+      },
+      writer: { opensOn: { collection: "stories" }, menu: [{ collection: "stories" }, "media"] },
+    },
+  },
   // The page that says what is wrong with a tip.
   pages: {
     look: {
