@@ -566,8 +566,8 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
     start(options?: InLanguage<Language<S>>): Promise<{ readonly url: string } & Go>;
     /**
      * What your own checkout page shows, for a query. The address of the page says which checkout it is.
-     * Ask again with what changes the price: the country, the postcode, the state. `null` if this
-     * checkout isn't there any more, and once it is paid, the buyer goes on to their order.
+     * Send the full address again when any part changes. Pass an empty string to clear a saved field.
+     * Returns `null` for an unknown checkout and redirects paid buyers to their order.
      */
     open(chosen?: CheckoutTyped): Promise<OpenedCheckout | null>;
     /**
@@ -674,9 +674,7 @@ export function shopClient(scope: Scope) {
         const opened = await ask("shop.open_checkout", {
           ...speaking(),
           checkout: checkoutOf(context),
-          chosen: Object.fromEntries(
-            Object.entries(chosen).filter(([, value]) => value != null && value !== ""),
-          ),
+          chosen: Object.fromEntries(Object.entries(chosen).filter(([, value]) => value != null)),
           from: context.country,
         });
         if (opened && "ended" in opened) throw leadOn(context, opened.ended);

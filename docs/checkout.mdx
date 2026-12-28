@@ -67,7 +67,11 @@ In **Settings**, fill in **Business and invoices** and check **Tax**. Record whe
 
 ## Keep the total the buyer saw
 
-The copied query calls `site.shop.checkout.open(chosen)` again when the country, region or postcode changes. Show `changes`, `codeProblem` and `noDelivery` even when collection is available. For online payment pass the chosen delivery's `seen` to `site.shop.checkout.place`. For cash show `cash.total` and submit `cash.seen` with `payBy: "cash"`. A null `cash` means the option is unavailable. On `condition`, refresh and ask again. The provider collects card details.
+When any address field changes, call `site.shop.checkout.open(chosen)` again with the full delivery address. Include `country`, `line1`, `line2`, `city`, `region` and `postcode`. Use an empty string to clear a saved field. When the buyer changes country, keep the street and city but clear the region and postcode. A courier can quote only after the address is complete.
+
+Show `changes`, `codeProblem` and `noDelivery` even when collection is available. If `taxProblem` or `carrierProblem` has a message, show it in place of the generic delivery message.
+
+For online payment pass the chosen delivery's `seen` to `site.shop.checkout.place`. For cash show `cash.total` and submit `cash.seen` with `payBy: "cash"`. A null `cash` means the option is unavailable. On `condition`, refresh and ask again. The provider collects card details.
 
 ## Show the order
 

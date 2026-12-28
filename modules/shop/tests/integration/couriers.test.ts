@@ -432,12 +432,20 @@ it("reconfirms changed courier prices and keeps postage apart from free delivery
       charge: "carrier",
     } as const,
   };
+  await shop.staff("shop.save_delivery", {
+    ...method,
+    id: "van",
+    name: { "en-GB": "Local van" },
+    carrier: null,
+    price: { by: "weight", gramsWithout: 300, steps: [{ upTo: 200, price: pounds(100) }] },
+  });
   await shop.staff("shop.save_delivery", method);
   const { ids } = await addProduct(shop, { sizes: { S: [1000, 5] }, grams: 300 });
   const buyer = browserOf(shop, "guest");
   await buyer.add(ids["S"] ?? "");
   const url = await buyer.checkout();
   const page = await buyer.get(url);
+  expect(page.text).toContain("Write your address to see how your order can reach you.");
   expect(page.text).not.toContain("Express");
   const review = () => buyer.fill(url, page, { looks: "yes" });
   const quoted = await review();

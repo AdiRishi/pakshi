@@ -64,7 +64,11 @@ export const waysTo = Effect.fnUntraced(function* (
       return { way, location, price: priceFor(tariff, { grams, worth }), notTaken };
     });
   const pending = new Map<string, RateRequest>();
-  const shipping = here.some(({ way }) => way.carrier) ? yield* findSender : null;
+  const shipping = here.some(
+    ({ way, price, notTaken }) => way.carrier && price !== null && !notTaken.length,
+  )
+    ? yield* findSender
+    : null;
   const needsAddress = shipping !== null && readAnywhere(to).wrong.length > 0;
   const ways = [];
   for (const { way, price, notTaken, location } of here) {

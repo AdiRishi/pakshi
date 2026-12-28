@@ -9,9 +9,9 @@ export const nameOfCountry = (country: string, { locale }: Reader) =>
 /** Why nobody can bring an order to its buyer, who may still collect it. `null` if somebody can. */
 export function whyNone({ deliveries, notTaken, isTooMuch, asksForPlace, goesToCountry }: Quote) {
   if (deliveries.some(({ collects }) => !collects)) return null;
+  if (asksForPlace) return "say_where";
   if (notTaken.length) return "not_taken";
   if (isTooMuch) return "too_much";
-  if (asksForPlace) return "say_where";
   return goesToCountry ? "not_there" : "not_in_country";
 }
 
