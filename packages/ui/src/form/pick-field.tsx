@@ -14,11 +14,13 @@ import {
   ComboboxTrigger,
 } from "@ui-sdk/react/combobox";
 import { Plus, X } from "lucide-react";
+import { use } from "react";
 
 import { useUi } from "../app/context.ts";
 import { useLatest } from "../app/use-latest.ts";
 import type { Choice } from "./choice-field.tsx";
 import { Field, frameOf, type FieldProps } from "./field.tsx";
+import { ReceivingContext } from "./unreadable.tsx";
 
 /** Something to pick, such as a customer. */
 export interface Found extends Choice {
@@ -48,11 +50,31 @@ interface SearchProps {
 }
 
 /** What both fields share: the answers of the server, and the list that shows them. */
-function useFound({ search, onCreate }: SearchProps, chosen: readonly Found[]) {
+function useFound(
+  { search, onCreate }: SearchProps,
+  chosen: readonly Found[],
+  onPick: (made: Found) => void,
+) {
   const { texts } = useUi();
   const found = useAsyncOptions(search);
   const known = [...chosen, ...found.items];
-  const list = (onPick: (made: Found) => void) => (
+  const pick = useLatest(onPick);
+  const receive = use(ReceivingContext);
+  const create =
+    onCreate &&
+    (async (text: string) => {
+      let discarded = false;
+      const finish = receive?.(() => {
+        discarded = true;
+      });
+      try {
+        const made = await onCreate(text);
+        if (!discarded) pick.read()(made);
+      } finally {
+        finish?.();
+      }
+    });
+  const list = (
     <ComboboxContent>
       <ComboboxList>
         {found.items.map(({ value, label, hint }) => (
@@ -64,8 +86,8 @@ function useFound({ search, onCreate }: SearchProps, chosen: readonly Found[]) {
             <ComboboxItemIndicator />
           </ComboboxItem>
         ))}
-        {onCreate && (
-          <ComboboxCreate onCreate={async (text) => onPick(await onCreate(text))}>
+        {create && (
+          <ComboboxCreate onCreate={create}>
             {({ query }) => (
               <>
                 <Plus aria-hidden />
@@ -109,7 +131,11 @@ type PickFieldProps = FieldProps<Found | null> & SearchProps;
 /** One of many that only the server knows. */
 export function PickField({ search, placeholder, onCreate, ...field }: PickFieldProps) {
   const { texts } = useUi();
-  const { list, find, options } = useFound({ search, onCreate }, field.value ? [field.value] : []);
+  const { list, find, options } = useFound(
+    { search, onCreate },
+    field.value ? [field.value] : [],
+    field.onChange,
+  );
   return (
     <Field {...frameOf(field)}>
       <Combobox
@@ -124,7 +150,7 @@ export function PickField({ search, placeholder, onCreate, ...field }: PickField
           />
           <ComboboxTrigger aria-label={texts.pick.open(field.label)} />
         </div>
-        {list(field.onChange)}
+        {list}
       </Combobox>
     </Field>
   );
@@ -140,9 +166,9 @@ export function PickSeveralField({
   ...field
 }: PickSeveralFieldProps) {
   const { texts } = useUi();
-  const { list, find, options } = useFound({ search, onCreate }, field.value);
-  // Somebody can pick another one while the server still makes the new one.
-  const latest = useLatest(field.value);
+  const { list, find, options } = useFound({ search, onCreate }, field.value, (made) =>
+    field.onChange([...field.value, made]),
+  );
   return (
     <Field {...frameOf(field)}>
       <Combobox
@@ -165,7 +191,7 @@ export function PickSeveralField({
             aria-required={field.isRequired}
           />
         </ComboboxChips>
-        {list((made) => field.onChange([...latest.read(), made]))}
+        {list}
       </Combobox>
     </Field>
   );

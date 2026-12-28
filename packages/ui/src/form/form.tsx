@@ -72,18 +72,18 @@ export function FormElement({
   const { watch, leadsToButton } = useEnter();
   const [hasTried, setHasTried] = useState(false);
   const { id, refusals } = form;
-  const [uploads, setUploads] = useState<readonly (() => void)[]>([]);
+  const [pending, setPending] = useState<readonly (() => void)[]>([]);
   const receive = useCallback((cancel: () => void) => {
-    setUploads((now) => [...now, cancel]);
-    return () => setUploads((now) => now.filter((other) => other !== cancel));
+    setPending((now) => [...now, cancel]);
+    return () => setPending((now) => now.filter((other) => other !== cancel));
   }, []);
 
   const complete = useMemo<FormHandle>(
     () => ({
       ...form,
-      isReceiving: uploads.length > 0,
+      isReceiving: pending.length > 0,
       discard() {
-        for (const cancel of uploads) cancel();
+        for (const cancel of pending) cancel();
         form.discard();
       },
       check() {
@@ -96,7 +96,7 @@ export function FormElement({
         return isRight && !unreadable;
       },
     }),
-    [form, uploads],
+    [form, pending],
   );
   // Before the browser draws, so that an agent finds the button that saves right after its change.
   useLayoutEffect(() => onForm?.(complete), [onForm, complete]);
@@ -124,6 +124,7 @@ export function FormElement({
         event.preventDefault();
         // A form in a dialog lies in the form that opened it, as React sees it.
         event.stopPropagation();
+        if (complete.isReceiving) return;
         if (!isSerious || !leadsToButton(event.nativeEvent)) onSubmit(complete);
       }}
     >

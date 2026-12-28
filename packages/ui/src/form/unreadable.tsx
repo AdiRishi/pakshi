@@ -12,9 +12,9 @@ interface UnreadableProps {
 
 /** Whether somebody has tried to send the form around it. */
 export const TriedContext = createContext(false);
-/** Registers a field's pending uploads so the form can discard them. */
+/** Registers a field's pending changes so the form can discard them. */
 export const ReceivingContext = createContext<((cancel: () => void) => () => void) | null>(null);
-/** A form cannot submit while a file is uploading. */
+/** A form cannot submit while a field is waiting for the server. */
 export const IsReceivingContext = createContext(false);
 /** Tells the field around it that it has a mistake, until the function that this returns runs. */
 export const MistakeContext = createContext<(() => () => void) | null>(null);

@@ -45,7 +45,7 @@ export interface FormHandle {
   readonly id: string;
   readonly hasChanges: boolean;
   readonly isSaving: boolean;
-  /** A file is on its way into one of its fields, so it can't be sent yet. */
+  /** A field is waiting for its value, so the form can't be sent yet. */
   readonly isReceiving: boolean;
   readonly problem: string | undefined;
   /** Counts the times that mistakes were found, so that the first one gets the focus each time. */
