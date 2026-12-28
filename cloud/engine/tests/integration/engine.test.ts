@@ -31,8 +31,7 @@ const build: BuildManifest = {
 const otherForm = "SchemaError";
 const bodyOf = (bytes: Uint8Array) => new Response(bytes).body!;
 
-it("stores the Runtime that it brings along, once somebody asks which there are", async () => {
-  expect((await env.BUILDS.list()).objects).toEqual([]);
+it("lists the bundled Runtime once across repeated lookups", async () => {
   const [first, ...others] = await engine.listRuntimes();
   expect([first?.version, others]).toEqual(["1.0.0-own", []]);
   expect(await engine.findFormats("1.0.0-own")).toEqual({ oldest: 1, newest: 2 });
@@ -50,7 +49,7 @@ it("keeps the Runtime assets private even on a direct request", async () => {
   expect(response.status).toBe(404);
 });
 
-it("takes the files of a build that was offered, and nothing else", async () => {
+it("keeps a missing build file retryable until its size and contents match", async () => {
   const offer = await engine.offerBuild(walks, build, []);
   if (offer.status !== "done") throw new Error(offer.reason);
   expect(offer.missing).toEqual([{ hash, size: code.byteLength }]);
@@ -66,27 +65,35 @@ it("takes the files of a build that was offered, and nothing else", async () => 
   expect(await engine.offerBuild(walks, build, [])).toEqual({ ...offer, missing: [] });
 });
 
-it("asks whoever wants a deployment what is wanted, although that is another Worker", async () => {
-  let asked = 0;
+it("leaves workflows online when a run loses the project and lets its successor take it offline", async () => {
+  await env.DIRECTORY.put("online:walks", "1");
+  const offline = { state: "offline", known: 0, goesAt: null } as const;
+  let requested: typeof offline | null = offline;
   const wanted = async () => {
-    asked += 1;
-    return null;
+    const current = requested;
+    requested = null;
+    return current;
   };
-  // Another run works on the project, says the Cloud site.
   expect(await engine.converge(walks, { wanted })).toMatchObject({ status: "later" });
-  expect(asked).toBeGreaterThan(0);
+  expect(await env.DIRECTORY.get("online:walks")).toBe("1");
+
+  expect(await engine.converge(walks, { wanted: async () => offline })).toMatchObject({
+    status: "done",
+    state: "offline",
+  });
+  expect(await env.DIRECTORY.get("online:walks")).toBeNull();
 });
 
 it("refuses a build that names a Worker to be bound to", async () => {
   const bound = { ...build, services: { OTHER: "somebody-elses-shop" } };
   expect(await engine.offerBuild(walks, bound, [])).toMatchObject({ status: "refused" });
-  expect((await env.BUILDS.list()).objects).toEqual([]);
+  expect(await engine.listBuilds(walks)).toEqual({ status: "done", builds: [] });
 });
 
 /** `expect` looks at more than the answer, and each look at a call to another Worker is a call too. */
 const answerOf = async (call: PromiseLike<unknown>) => call;
 
-it("lets nobody name anything else in the account", async () => {
+it("rejects invalid resource names in requests and deployment replies", async () => {
   const gone = { state: "deleted", goesAt: 1, known: 0 } as const;
   const wanted = async () => gone;
   const elsewhere = [
@@ -117,14 +124,29 @@ it("lets nobody name anything else in the account", async () => {
     known: 0,
   });
   await expect(answerOf(engine.converge(walks, { wanted: lies }))).rejects.toThrow(otherForm);
-  // @ts-expect-error Uploads are made of it, and it isn't for the Cloud site.
+});
+
+it("keeps upload lookup private to the engine Worker", async () => {
+  // @ts-expect-error The Cloud site may upload files but cannot ask for their storage keys.
   await expect(answerOf(engine.findUpload(walks, "", ""))).rejects.toThrow("findUpload");
 });
 
-it("reads failures and request logs for the website", async () => {
+it("returns the failing request and its log through Worker RPC", async () => {
+  const failure = { by: "site", request: "77aa", what: "A handler failed", kind: "TypeError" };
   for (const limit of [1, 2_000])
-    expect(await engine.findFailures(walks, limit)).toMatchObject({ status: "done", failures: [] });
-  expect(await engine.findRequest(walks, "77aa")).toEqual({ status: "done", lines: [] });
+    expect(await engine.findFailures(walks, limit)).toMatchObject({
+      status: "done",
+      total: 1,
+      failures: [failure],
+    });
+  expect(await engine.findRequest(walks, "77aa")).toMatchObject({
+    status: "done",
+    lines: [failure],
+  });
+  expect(await engine.findRequest(walks, "77bb")).toEqual({ status: "done", lines: [] });
+});
+
+it("rejects failure limits outside 1 to 2,000 whole records", async () => {
   for (const limit of [0, 1.5, 2_001])
     await expect(answerOf(engine.findFailures(walks, limit))).rejects.toThrow(otherForm);
 });

@@ -17,8 +17,25 @@ const runtime = new Map([
 export default workerTests({
   main: "./src/worker.ts",
   miniflare: {
-    // Cloudflare's API, for an account that has nothing.
-    outboundService: () => Response.json({ success: true, errors: [], result: { script: null } }),
+    outboundService: (request: Request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname.endsWith("/workers/observability/telemetry/query")) {
+        const failure = {
+          timestamp: Date.now() - 1_000,
+          source: { level: "error", what: "A handler failed", request: "77aa", error: "TypeError" },
+          $metadata: { service: "try-walks", level: "error" },
+          $workers: { dispatchNamespace: "sites" },
+        };
+        return Response.json({
+          success: true,
+          errors: [],
+          result: { events: { events: [failure] } },
+        });
+      }
+      if (request.method === "GET" && pathname.includes("/workers/dispatch/namespaces/"))
+        return Response.json({ success: true, errors: [], result: { script: null } });
+      throw new Error(`Unexpected Cloudflare request: ${request.method} ${pathname}`);
+    },
     r2Buckets: ["BUILDS"],
     kvNamespaces: ["DIRECTORY"],
     bindings: {
