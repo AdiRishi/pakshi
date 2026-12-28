@@ -11,7 +11,11 @@ const permission = "Workers Scripts: Edit";
 const Worker = Schema.Struct({
   name: Schema.String,
   tags: Schema.Array(Schema.String),
-  subdomain: Schema.Struct({ url: Schema.optionalKey(Schema.String) }),
+  subdomain: Schema.Struct({
+    url: Schema.optionalKey(Schema.String),
+    enabled: Schema.optionalKey(Schema.Boolean),
+    previews_enabled: Schema.optionalKey(Schema.Boolean),
+  }),
 });
 export type Worker = typeof Worker.Type;
 
@@ -107,7 +111,11 @@ export const findWorker = Effect.fn("findWorker")(function* (name: string) {
   );
 });
 
-export const createWorker = Effect.fn("createWorker")(function* (name: string, mark: string) {
+export const createWorker = Effect.fn("createWorker")(function* (
+  name: string,
+  mark: string,
+  { workersDev = true }: { readonly workersDev?: boolean } = {},
+) {
   const { id } = yield* Account;
   const create = call({
     doing: `create the Worker ${name}`,
@@ -117,7 +125,7 @@ export const createWorker = Effect.fn("createWorker")(function* (name: string, m
     body: {
       name,
       tags: [mark],
-      subdomain: { enabled: true, previews_enabled: false },
+      subdomain: { enabled: workersDev, previews_enabled: false },
       observability,
     },
     answer: Worker,
@@ -148,7 +156,7 @@ export const deleteWorker = Effect.fn("deleteWorker")(function* (name: string) {
 export const uploadVersion = Effect.fn("uploadVersion")(function* (
   worker: string,
   { main, modules, compatibility, bindings, assets, tag, objects = [] }: NewVersion,
-  { live }: { readonly live: boolean } = { live: false },
+  { live, once }: { readonly live: boolean; readonly once?: true } = { live: false },
 ) {
   const { id } = yield* Account;
   return yield* call({
@@ -156,6 +164,7 @@ export const uploadVersion = Effect.fn("uploadVersion")(function* (
     permission,
     method: "POST",
     path: at`/accounts/${id}/workers/workers/${worker}/versions`,
+    ...(once && { once }),
     ...(live && { query: { deploy: "true" } }),
     body: {
       main_module: main,
@@ -215,11 +224,7 @@ export const listVersions = Effect.fn("listVersions")(function* (worker: string)
 
 const Share = Schema.Struct({ version_id: Schema.String, percentage: Schema.Finite });
 
-/**
- * The IDs of the versions that visitors got, newest first. The first one is live, and a Worker
- * without code has none.
- */
-export const listLiveVersions = Effect.fn("listLiveVersions")(function* (worker: string) {
+export const listDeployments = Effect.fn("listDeployments")(function* (worker: string) {
   const { id } = yield* Account;
   const { deployments } = yield* call({
     doing: `show what is live on ${worker}`,
@@ -231,6 +236,15 @@ export const listLiveVersions = Effect.fn("listLiveVersions")(function* (worker:
       deployments: Schema.Array(Schema.Struct({ versions: Schema.Array(Share) })),
     }),
   });
+  return deployments;
+});
+
+/**
+ * The IDs of the versions that visitors got, newest first. The first one is live, and a Worker
+ * without code has none.
+ */
+export const listLiveVersions = Effect.fn("listLiveVersions")(function* (worker: string) {
+  const deployments = yield* listDeployments(worker);
   return deployments.flatMap(
     ({ versions }) => versions.toSorted((a, b) => b.percentage - a.percentage)[0]?.version_id ?? [],
   );

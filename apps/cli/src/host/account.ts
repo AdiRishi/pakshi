@@ -77,6 +77,9 @@ const Binding = Schema.Struct({
   type: Schema.optionalKey(Schema.String),
   text: Schema.optionalKey(Schema.String),
   json: Schema.optionalKey(Schema.Unknown),
+  outbound: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ worker: Schema.Struct({ service: Schema.String }) })),
+  ),
 });
 const settings = Effect.fnUntraced(function* (name: string) {
   const { id } = yield* Account;
@@ -201,5 +204,5 @@ export const checkAccount = Effect.fnUntraced(function* (
     );
     if (conflict) return yield* occupied(conflict.namespace_name);
   }
-  return directory;
+  return { directory, edge: worker };
 });

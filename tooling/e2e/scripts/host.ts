@@ -12,6 +12,7 @@ import {
   AccountId,
   Cloudflare,
   Credentials,
+  findWorker,
   Hostname,
   listLiveVersions,
 } from "@repo/deploy";
@@ -86,6 +87,7 @@ const [found] = await list(at`/zones`, Id, { name: zone, "account.id": account }
 assert(found, "The zone must belong to the account.");
 const z = at`/zones/${found.id}`;
 const edge = `${prefix}-edge`;
+const outbound = `${prefix}-outbound`;
 const web = `${prefix}-website`;
 const routes = at`${z}/workers/routes`;
 const domains = at`${base}/workers/domains`;
@@ -132,7 +134,7 @@ async function clean() {
     prefix + "-backups",
   ])
     await remove(at`${base}/workflows/${name}`);
-  for (const name of [web, web + "-runtime", prefix + "-engine", edge])
+  for (const name of [web, web + "-runtime", edge, prefix + "-engine"])
     await remove(at`${base}/workers/workers/${name}`, { force: "true" });
   for (const suffix of ["sites", "site-candidates", "previews", "runtimes"]) {
     const space = at`${base}/workers/dispatch/namespaces/${prefix + "-" + suffix}`;
@@ -151,7 +153,15 @@ async function clean() {
     Schema.Struct({ id: Schema.String, title: Schema.String }),
     { per_page: "1000" },
   ))
-    if (title === prefix + "-directory") await remove(at`${directory}/${id}`);
+    if (title === prefix + "-directory") {
+      const worker = await runtime.runPromise(findWorker(outbound));
+      if (worker) {
+        assert(worker.tags.includes(`pakshi:outbound:${id}`));
+        await remove(at`${base}/workers/workers/${outbound}`);
+      }
+      await remove(at`${directory}/${id}`);
+    }
+  assert.equal(await runtime.runPromise(findWorker(outbound)), null);
   assert.equal((await bucketNames()).length, 0);
   assert(!(await list(mail, named)).some((record) => record.name.endsWith("." + domain)));
   assert(
@@ -309,14 +319,18 @@ async function check() {
     const engine = prefix + "-engine";
     const firstEngine = await current(engine);
     const firstEdge = await current(edge);
+    const firstOutbound = await current(outbound);
+    assert(firstOutbound, "Install with a CLI that has a private preview outbound Worker.");
     const before = await release();
     await command(host, "", cli, true);
     assert.notEqual(await current(engine), firstEngine);
     assert.equal(await current(edge), firstEdge);
+    assert.equal(await current(outbound), firstOutbound);
     assert.equal(await release(), before);
     await online(home);
     await command(host);
     assert.notEqual(await current(edge), firstEdge);
+    assert.equal(await current(outbound), firstOutbound);
     assert((await release()) > before);
     await online(home);
     await make(copy);

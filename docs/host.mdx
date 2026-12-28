@@ -46,6 +46,8 @@ On a new installation, the installer saves the supplied token as the Engine secr
 
 ## Review Runtime modules for previews
 
+The edge routes outbound requests from preview sites to a private Worker named `pakshi-outbound`. If you chose another installation name, replace `pakshi` with that name. This Worker has no bindings or public address and returns HTTP 404 for every request. Pakshi checks its code on upgrades and leaves it in place.
+
 Before approval, review `.cloudflare/output/v1/added-modules.js` from the exact build. Check the module's startup code, jobs and dependencies for requests to live services.
 
 In hosted previews, the HTTP client that Pakshi supplies to installed modules returns a transport error without sending the request. Modules run as trusted code inside a Durable Object. Cloudflare's [outbound Worker](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/configuration/outbound-workers/) does not filter requests from that object. A module can still use `fetch` directly or supply its own client.
@@ -59,6 +61,12 @@ npx @pakshi/cli@latest host
 ```
 
 Use the same account and installation name. Pakshi remembers whether you enabled customer domains. You can omit `--without-customer-domains` on upgrades. The flag cannot disable customer domains on an existing installation. Confirm the target in the terminal. With `CLOUDFLARE_API_TOKEN`, a completed installation can update without another prompt. An upgrade keeps the current Engine secret and updates the Engine, edge, and management website. Existing sites keep their Runtime until you roll out a version.
+
+Earlier installations used the Engine as the outbound Worker. Cloudflare can refuse to update the Engine while that binding is in use. If the installer stops after preparing `pakshi-outbound`, keep the current edge code.
+
+1. In the current edge release's Build Output, open `workers/default/worker.config.json`. Change only `env.PREVIEWS.outbound.worker` from `pakshi-engine` to `pakshi-outbound`.
+2. Deploy that edge release with the new binding in one step. Never remove the outbound restriction, even temporarily. If you don't have the current release, recover it before proceeding.
+3. Verify the new target on the edge, then run the upgrade again.
 
 Omit `--approved-runtime-additions` to keep the installation's current approvals. Pakshi refuses an upgrade if a replacement list omits an `added-modules.js` hash needed for the current release, the new release or recovery.
 
@@ -76,3 +84,7 @@ If the command stopped before publishing the Engine, check **Account API Tokens*
 If Cloudflare did not confirm the Engine upload or a replacement, the token may already be in use. Keep both tokens until you verify the replacement. Run `npx @pakshi/cli host token` for an existing Engine if you cannot identify the active token. Verify the new token before revoking earlier ones.
 
 Run the installation command again with the same account and name. Pakshi keeps the secret of an existing Engine. A certificate can take time. You may need to confirm the first administrator again.
+
+## Remove the preview outbound Worker
+
+When retiring an installation, remove the edge before deleting its outbound Worker. Check that the Worker has the tag `pakshi:outbound:<directory ID>` for this installation's KV directory. Leave Workers with a different tag alone. Keep the outbound Worker while the edge can serve previews.

@@ -256,6 +256,12 @@ it.for([
         cwd,
         env: { ...env, CLOUDFLARE_ACCOUNT_ID: settings.account },
       });
+    const edgeConfig = join(prepared.edge, build, "workers/default/worker.config.json");
+    expect(JSON.parse(await readFile(edgeConfig, "utf8"))).toMatchObject({
+      env: {
+        PREVIEWS: { namespace: `${prefix}-previews`, outbound: { worker: `${prefix}-outbound` } },
+      },
+    });
     const engine = join(prepared.engine, build);
     const workers = new Miniflare({
       cf: false,

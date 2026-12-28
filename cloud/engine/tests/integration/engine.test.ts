@@ -45,7 +45,7 @@ it("makes the bundled Runtime available before a first preview", async () => {
   expect(await engine.findFormats(version)).toEqual({ oldest: 1, newest: 2 });
 });
 
-it("denies outbound preview requests even for a path matching an engine asset", async () => {
+it("keeps the Runtime assets private even on a direct request", async () => {
   const response = await engine.fetch("https://provider.example/files.json");
   expect(response.status).toBe(404);
 });
