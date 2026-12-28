@@ -560,9 +560,15 @@ it("holds a delivery with a lost response even if the queue replays it", async (
   expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
     { state: "uncertain", attempts: 1 },
   ]);
+  expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
+    state: "uncertain",
+    lastSentAt: null,
+    why: expect.any(String),
+  });
 });
 
 it("shows an outstanding handoff without reporting a failure while the provider is answering", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
   const started = Promise.withResolvers<void>();
   const reply = Promise.withResolvers<EmailSendResult>();
   const site = await openSite({
@@ -580,6 +586,12 @@ it("shows an outstanding handoff without reporting a failure while the provider 
     expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
       { state: "queued", attempts: 1, trouble: null },
     ]);
+    expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({ state: "unused" });
+    vi.advanceTimersByTime(61_000);
+    expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
+      state: "uncertain",
+      why: expect.any(String),
+    });
   } finally {
     reply.resolve({ messageId: "receipt-3" });
     await work;
@@ -587,4 +599,8 @@ it("shows an outstanding handoff without reporting a failure while the provider 
   expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
     { state: "accepted", attempts: 1, trouble: null },
   ]);
+  expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
+    state: "ready",
+    why: null,
+  });
 });

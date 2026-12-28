@@ -112,11 +112,20 @@ export const email = contract("email", {
       input: {},
       output: Schema.Struct({
         /**
-         * `ready` if the last one went out. `unverified`: Cloudflare doesn't let the site send from its
-         * address. `refused`: the last one didn't go out for another reason. `unused`: there was none
-         * yet from this address. `missing`: until the site is deployed again. `pretend`: a trial, which sends nothing.
+         * `ready` means the service accepted the last email. `uncertain` means it may have accepted it.
+         * `unverified` means the sender address was rejected. `refused` covers other refusals.
+         * `unused` means no result yet for this sender. `missing` means no provider is configured.
+         * `pretend` means all messages stay in the simulator.
          */
-        state: Schema.Literals(["ready", "unverified", "refused", "unused", "missing", "pretend"]),
+        state: Schema.Literals([
+          "ready",
+          "unverified",
+          "refused",
+          "uncertain",
+          "unused",
+          "missing",
+          "pretend",
+        ]),
         /** The address that they come from. `null` for a site that sends none. */
         from: Schema.NullOr(Schema.String),
         /** In milliseconds since 1970. `null` if none has gone out from this address. */
