@@ -21,7 +21,7 @@ import { recordingIn, useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { LostFilters } from "../lists/lost-filters.tsx";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
-import { useTeamViews } from "../lists/team-views.ts";
+import { TeamViews, useTeamViews } from "../lists/team-views.tsx";
 import { useWhileHere } from "../lists/use-while-here.ts";
 import { useKeepWay, useListPages } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
@@ -119,7 +119,11 @@ export function EntriesPage({ collection }: { collection: Collection }) {
       {isDeleted ? (
         <Deleted collection={collection} />
       ) : (
-        <Entries key={name} collection={collection} add={can.create ? add : undefined} />
+        <TeamViews key={name} operation="content.list" collection={name}>
+          {(team) => (
+            <Entries team={team} collection={collection} add={can.create ? add : undefined} />
+          )}
+        </TeamViews>
       )}
     </Page>
   );
@@ -142,11 +146,12 @@ function useShow({ name }: Collection) {
 }
 
 interface EntriesProps {
+  team: TeamViews;
   collection: Collection;
   add: Action | undefined;
 }
 
-function Entries({ collection, add }: EntriesProps) {
+function Entries({ collection, add, team }: EntriesProps) {
   const text = useListWords(collection.name);
   const clock = useClock();
   const { languages } = useSite();
@@ -162,8 +167,7 @@ function Entries({ collection, add }: EntriesProps) {
       orderBy: sort ? [[sort.by, sort.isDescending ? "desc" : "asc"] as const] : [],
     }) as const;
   const { lists, openOf, savingOf } = useTeamViews({
-    operation: "content.list",
-    collection: name,
+    team,
     ...useLists(collection),
     askedOf,
     countOf: async (question, signal) => {

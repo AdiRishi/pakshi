@@ -7,6 +7,7 @@ import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { usePeriods } from "../lists/filters.ts";
 import { LostFilters } from "../lists/lost-filters.tsx";
+import { TeamViews } from "../lists/team-views.tsx";
 import { usePageNames } from "../shell/menu.tsx";
 import { useSite } from "../shell/site.ts";
 import { AllAlerts } from "./alerts.tsx";
@@ -26,7 +27,7 @@ import { words } from "./words.ts";
 const standings = ["paid", "open", "processing", "refunded", "failed", "cancelled"] as const;
 const ways = ["online", "cash", "transfer", "other"] as const;
 
-function usePayments(columns: readonly Column<PaymentLine>[]) {
+function usePayments(columns: readonly Column<PaymentLine>[], team: TeamViews) {
   const text = useWords(words);
   const { ways: named } = useWords(byHand);
   const { past } = usePeriods();
@@ -39,7 +40,7 @@ function usePayments(columns: readonly Column<PaymentLine>[]) {
     view: {},
   });
   const money = useMoneyList({
-    operation: "money.payments",
+    team,
     lists: [
       list("all"),
       { ...list("bills"), empty: { title: text.listDone.bills } },
@@ -79,6 +80,14 @@ function usePayments(columns: readonly Column<PaymentLine>[]) {
 }
 
 export function PaymentsPage() {
+  return (
+    <TeamViews operation="money.payments" collection={null}>
+      {(team) => <Payments team={team} />}
+    </TeamViews>
+  );
+}
+
+function Payments({ team }: { team: TeamViews }) {
   const text = useWords(words);
   const names = usePageNames();
   const { moment } = useFormat();
@@ -111,7 +120,7 @@ export function PaymentsPage() {
       cell: ({ at }) => moment(at),
     },
   ];
-  const { table, known, search, show, asked } = usePayments(columns);
+  const { table, known, search, show, asked } = usePayments(columns, team);
   const bills = useManyBills(asked);
   return (
     <Page

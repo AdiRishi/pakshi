@@ -566,3 +566,18 @@ it("pastes warning numbers for several sizes and clears one to follow the shop",
     { lowAt: 10, isLow: true, free: 5 },
   ]);
 });
+
+it("retries a failed first load of team views without leaving Orders", async () => {
+  const { small } = await addJumper("Rain jacket", 1);
+  await order([small]);
+  const page = await openStudio(phone);
+  await page.route("**/staff/call", (route) =>
+    route.request().postData()?.includes('"staff.views"') ? route.abort() : route.continue(),
+  );
+  await openPage(page, "Orders");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible({ timeout: 10_000 });
+  await page.unroute("**/staff/call");
+  await retry.click();
+  await expect(page.getByRole("row").filter({ hasText: "Rain jacket" })).toBeVisible();
+});

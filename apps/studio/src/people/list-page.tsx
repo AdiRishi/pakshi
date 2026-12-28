@@ -21,7 +21,7 @@ import { useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { LostFilters } from "../lists/lost-filters.tsx";
 import { usePlaying } from "../lists/playing.tsx";
-import { useTeamViews } from "../lists/team-views.ts";
+import { TeamViews, useTeamViews } from "../lists/team-views.tsx";
 import { useWhileHere } from "../lists/use-while-here.ts";
 import { useKeepWay, useListPages } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
@@ -53,7 +53,12 @@ function useSeesOrders() {
 /** Everybody whom the website knows, also without an account. */
 export function PeoplePage() {
   const { accounts } = useSite();
-  return accounts ? <People accounts={accounts} /> : <NotFound />;
+  if (!accounts) return <NotFound />;
+  return (
+    <TeamViews operation="accounts.list" collection={null}>
+      {(team) => <People team={team} accounts={accounts} />}
+    </TeamViews>
+  );
 }
 
 /** The list as the parts for collections see it, with the site's own fields and those of Pakshi. */
@@ -161,7 +166,7 @@ function useOrdersOf(people: readonly string[]) {
   return new Map(data.map((one) => [one.person, one]));
 }
 
-function People({ accounts }: { accounts: Accounts }) {
+function People({ accounts, team }: { accounts: Accounts; team: TeamViews }) {
   const text = useWords(words);
   const textOfGroups = useWords(ofGroups);
   const { join } = accounts;
@@ -187,8 +192,7 @@ function People({ accounts }: { accounts: Accounts }) {
       orderBy: sort ? [[sort.by, sort.isDescending ? "desc" : "asc"] as const] : [],
     }) as const;
   const { lists, openOf, savingOf } = useTeamViews({
-    operation: "accounts.list",
-    collection: null,
+    team,
     lists: [everybody],
     everything: everybody,
     askedOf,

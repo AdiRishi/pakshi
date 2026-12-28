@@ -8,6 +8,7 @@ import { useWords } from "../../i18n/words.ts";
 import { searchPeople, usePeriods } from "../../lists/filters.ts";
 import { LostFilters } from "../../lists/lost-filters.tsx";
 import { readSelected } from "../../lists/read-selected.ts";
+import { TeamViews } from "../../lists/team-views.tsx";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useMoney } from "../../money/names.ts";
 import { useMoneyList } from "../../money/use-list.ts";
@@ -61,15 +62,20 @@ export function OrdersPage() {
   const { toSend, toCollect } = waiting;
   const opens =
     search.q || !canSend ? "all" : toSend > 0 ? "to_send" : toCollect > 0 ? "to_collect" : "all";
-  return <Orders waiting={waiting} opens={opens} />;
+  return (
+    <TeamViews operation="orders.list" collection={null}>
+      {(team) => <Orders waiting={waiting} opens={opens} team={team} />}
+    </TeamViews>
+  );
 }
 
 interface OrdersProps {
+  team: TeamViews;
   waiting: { readonly toSend: number; readonly toCollect: number; readonly toDecide: number };
   opens: "to_send" | "to_collect" | "all";
 }
 
-function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: OrdersProps) {
+function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens, team }: OrdersProps) {
   const text = useWords(words);
   const { past } = usePeriods();
   const navigate = useNavigate();
@@ -91,7 +97,7 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
   const decides = waiting.toDecide > 0 || search.list === "to_decide";
   const collects = waiting.toCollect > 0 || search.list === "to_collect";
   const money = useMoneyList({
-    operation: "orders.list",
+    team,
     lists: [
       list("to_send", waiting.toSend),
       ...(decides ? [list("to_decide", waiting.toDecide)] : []),

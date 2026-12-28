@@ -13,7 +13,7 @@ import {
   type ListAddress,
 } from "../lists/address.ts";
 import type { ListPage } from "../lists/read-selected.ts";
-import { useTeamViews } from "../lists/team-views.ts";
+import { useTeamViews, type TeamViews } from "../lists/team-views.tsx";
 import { useWhileHere } from "../lists/use-while-here.ts";
 import { useKeepWay, useListPages } from "../lists/way.ts";
 import { useClock, useSite } from "../shell/site.ts";
@@ -36,7 +36,7 @@ type Read<Row, Show> = (
 type MoneyList<Show> = SavedView & { readonly show: Show };
 
 interface Options<Row, Show> {
-  readonly operation: "money.payments" | "money.memberships" | "orders.list";
+  readonly team: TeamViews;
   readonly lists: readonly [MoneyList<Show>, ...MoneyList<Show>[]];
   /** The one that opens, and else the first. */
   readonly opens?: Show;
@@ -74,7 +74,7 @@ function useAmounts(currencies: readonly string[]) {
 
 /** The list of payments or of memberships, with what the team has saved of it. */
 export function useMoneyList<Row extends { readonly id: string }, Show extends string>({
-  operation,
+  team,
   lists,
   columns,
   read,
@@ -104,9 +104,9 @@ export function useMoneyList<Row extends { readonly id: string }, Show extends s
         ? [[sort.by === "amount" ? "amount" : "at", sort.isDescending ? "desc" : "asc"]]
         : [],
     }) satisfies Asked<Show>;
+  const { operation } = team.list;
   const views = useTeamViews({
-    operation,
-    collection: null,
+    team,
     lists,
     everything: lists.find(({ show }) => show === everything) ?? lists[0],
     askedOf,

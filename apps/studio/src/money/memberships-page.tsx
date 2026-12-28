@@ -5,6 +5,7 @@ import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { usePeriods } from "../lists/filters.ts";
 import { LostFilters } from "../lists/lost-filters.tsx";
+import { TeamViews } from "../lists/team-views.tsx";
 import { useSite } from "../shell/site.ts";
 import type { MembershipLine } from "./data.ts";
 import { useManyMemberships } from "./many.ts";
@@ -15,6 +16,14 @@ import { useMoneyList } from "./use-list.ts";
 import { words } from "./words.ts";
 
 export function MembershipsPage() {
+  return (
+    <TeamViews operation="money.memberships" collection={null}>
+      {(team) => <Memberships team={team} />}
+    </TeamViews>
+  );
+}
+
+function Memberships({ team }: { team: TeamViews }) {
   const text = useWords(words);
   const money = useMoney();
   const nameOf = useBuyerName();
@@ -46,7 +55,7 @@ export function MembershipsPage() {
     view: {},
   });
   const { table, known, show, asked } = useMoneyList({
-    operation: "money.memberships",
+    team,
     lists: [list("running"), list("failing"), list("stopped"), list("over")],
     filters: [
       {

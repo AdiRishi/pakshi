@@ -18,7 +18,7 @@ import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lis
 import { recordingIn } from "../lists/field-columns.tsx";
 import { LostFilters } from "../lists/lost-filters.tsx";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
-import { useTeamViews } from "../lists/team-views.ts";
+import { TeamViews, useTeamViews } from "../lists/team-views.tsx";
 import { useWhileHere } from "../lists/use-while-here.ts";
 import { useKeepWay, useListPages } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
@@ -43,7 +43,11 @@ export function RecordsPage() {
   const { collection: name } = route.useParams();
   const collection = useCollection(name);
   if (collection?.made !== "records" && collection?.made !== "form") return <NotFound />;
-  return <Records key={name} collection={collection} />;
+  return (
+    <TeamViews key={name} operation="records.list" collection={name}>
+      {(team) => <Records team={team} collection={collection} />}
+    </TeamViews>
+  );
 }
 
 /** The list that opens first: what waits, or all of them if nothing does. */
@@ -57,7 +61,7 @@ function useFirstList({ name, todo, moderated }: Collection) {
   return { first, counts };
 }
 
-function Records({ collection }: { collection: Collection }) {
+function Records({ collection, team }: { collection: Collection; team: TeamViews }) {
   const text = useWords(words);
   const clock = useClock();
   const navigate = useNavigate();
@@ -97,8 +101,7 @@ function Records({ collection }: { collection: Collection }) {
     openOf,
     savingOf,
   } = useTeamViews({
-    operation: "records.list",
-    collection: name,
+    team,
     ...useLists(collection, counts, isDeleted),
     askedOf,
     countOf: async (question, signal) => {
