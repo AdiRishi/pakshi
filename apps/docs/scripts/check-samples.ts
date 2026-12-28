@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { cp, mkdir, mkdtempDisposable, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, glob, mkdir, mkdtempDisposable, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
@@ -17,16 +17,25 @@ for (const file of await readdir("../../docs"))
 const pages = [...guides].map((file) => join(docs, file));
 pages.push(join(starter, "AGENTS.md"), join(installed, "llms.txt"));
 
+const checks = new Map<string, string>();
+const names = new Set(pages.map((page) => parse(page).name));
+for await (const file of glob("tests/integration/*.test.ts")) {
+  const name = parse(file).base.replace(".test.ts", "");
+  if (!names.has(name)) throw new Error(`No guide for ${file}.`);
+  checks.set(name, file);
+}
+const definitions = new Set(["import", "roles", "views", "visits", "worker"]);
 const starts = `
 import { startTestSite } from "pakshi/testing";
 import { it } from "vitest";
 import { site } from "../src/site";
-it("starts", async () => (await startTestSite(site)).stop());
+it("initialises the site with the published definition", async () => (await startTestSite(site)).stop());
 `;
 
 const continues = new Map([
   ["pages", "content"],
   ["cart", "shop"],
+  ["existing-app", "pages"],
 ]);
 const copiedBlocks = new Map([
   ["blocks", ["header"]],
@@ -70,6 +79,14 @@ async function samples(page: string, name: string) {
       files.set(file, sample);
     }
   }
+  if (name === "existing-app") {
+    const articles = "src/articles.ts";
+    const source = await readGuide(join(docs, "content.md"), installed);
+    const queries = source.get(articles);
+    if (!queries || files.has(articles))
+      throw new Error(`${page} must use ${articles} from content.md.`);
+    files.set(articles, queries);
+  }
   for (const file of starterEdits.get(name) ?? ["src/site.ts"])
     if (!files.has(file)) throw new Error(`${page} is missing ${file}.`);
   return files;
@@ -82,12 +99,17 @@ async function prepare(name: string, folder: string, files: Map<string, Sample>)
     ? ["tsconfig.json", "vite.config.ts", "src", "tests"]
     : ["tsconfig.json", "vite.config.ts", "src/router.tsx", "src/routes/__root.tsx"];
   for (const path of paths) await cp(join(starter, path), join(folder, path), { recursive: true });
-  if (!editsStarter) {
-    if (!hasWorker) await cp(join(starter, "src/pakshi.gen.ts"), join(folder, "src/pakshi.gen.ts"));
-    if (![...files.keys()].some((file) => /\.test\.tsx?$/u.test(file))) {
-      await mkdir(join(folder, "tests"));
-      await writeFile(join(folder, "tests/starts.test.ts"), starts);
-    }
+  if (!editsStarter && !hasWorker)
+    await cp(join(starter, "src/pakshi.gen.ts"), join(folder, "src/pakshi.gen.ts"));
+  const tests = join(folder, "tests");
+  const check = checks.get(name);
+  if (check) {
+    await cp("tests/local.ts", join(tests, "local.ts"));
+    await cp(check, join(folder, check));
+  } else if (!editsStarter && ![...files.keys()].some((file) => /\.test\.tsx?$/u.test(file))) {
+    if (!definitions.has(name)) throw new Error(`Missing guide test for ${name}.`);
+    await mkdir(tests);
+    await writeFile(join(tests, "starts.test.ts"), starts);
   }
   for (const [file, { code }] of files) {
     const path = join(folder, file);
@@ -138,9 +160,16 @@ async function compile(projects: string[], typed: Map<string, Sample>) {
   }
 }
 
-const selected = new Set(process.argv.slice(2));
-for (const name of selected)
-  if (!pages.some((page) => parse(page).name === name)) throw new Error(`Unknown guide: ${name}`);
+const args = process.argv.slice(2);
+const selected = new Set<string>();
+while (args[0] && names.has(args[0])) {
+  selected.add(args[0]);
+  args.shift();
+}
+const [first] = args;
+const filter = first && !first.startsWith("-") ? first.toLowerCase() : undefined;
+if (selected.size && filter) throw new Error(`Unknown guide: ${first}`);
+
 await mkdir(".samples", { recursive: true });
 await using samplesDir = await mkdtempDisposable(".samples/run-");
 const output = samplesDir.path;
@@ -149,6 +178,7 @@ const typed = new Map<string, Sample>();
 for (const page of pages) {
   const name = parse(page).name;
   if (selected.size && !selected.has(name)) continue;
+  if (filter && !checks.get(name)?.toLowerCase().includes(filter)) continue;
   const files = await samples(page, name);
   if (!files) continue;
   const folder = resolve(output, name);
@@ -157,11 +187,16 @@ for (const page of pages) {
   for (const [file, sample] of files)
     if (typeScript.test(file)) typed.set(join(folder, file), sample);
 }
-if (projects.length) {
-  await compile(projects, typed);
+if (projects.length) await compile(projects, typed);
+const suites = [
+  ...(selected.size ? [] : [{ test: { include: ["tests/unit/**/*.test.ts"] } }]),
+  ...(projects.length ? [join(output, "*/vite.config.ts")] : []),
+];
+if (suites.length) {
+  const config = join(output, "vitest.config.ts");
   await writeFile(
-    join(output, "vitest.config.ts"),
-    'export default { test: { projects: ["*/vite.config.ts"], maxWorkers: 3 } };\n',
+    config,
+    `export default ${JSON.stringify({ test: { projects: suites, maxWorkers: 3 } })};\n`,
   );
-  execFileSync("vitest", ["run", "--root", output], { stdio: "inherit" });
+  execFileSync("vitest", ["run", "--config", config, ...args], { stdio: "inherit" });
 }
