@@ -148,7 +148,7 @@ export function EmailHistoryPage() {
           />
           <div className="flex flex-wrap gap-2">
             <OpenEmail id={emailOf(one)?.id} language={one.language} label={text.openEmail} />
-            {(one.state === "failed" || one.state === "refused") && (
+            {needsLook(one) && (
               <Button label={text.connections} link={<Link to="/settings/connections" />} />
             )}
           </div>

@@ -127,8 +127,8 @@ export const words = inLanguages({
     },
     troubles: {
       sender: "Your website may not send from its address yet. Connections says what to do.",
-      reader: "The address doesn't take emails. Check it where the reader gave it to you.",
-      service: "The trouble was at the email service, and not with the address.",
+      reader: "“What failed” in Connections has the reason that the service gave.",
+      service: "The trouble came from the email service.",
     },
   },
   fr: {
@@ -268,8 +268,8 @@ export const words = inLanguages({
     troubles: {
       sender:
         "Votre site ne peut pas encore envoyer depuis son adresse. Les connexions disent quoi faire.",
-      reader: "L'adresse n'accepte pas d'e-mails. Vérifiez-la là où le lecteur vous l'a donnée.",
-      service: "Le problème venait du service d'e-mail, et non de l'adresse.",
+      reader: "« Ce qui a échoué », dans les connexions, donne la raison indiquée par le service.",
+      service: "Le problème venait du service d'e-mail.",
     },
   },
 });
