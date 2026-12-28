@@ -70,7 +70,7 @@ export function MembershipsPage() {
     read: (input, options) => api.call("money.memberships", input, options),
     search,
     onAddress: (address) =>
-      navigate({ to: "/payments/memberships", search: address, replace: true }),
+      navigate({ to: "/payments/memberships", search: address, replace: true, resetScroll: false }),
   });
   const many = useManyMemberships(asked);
   return (

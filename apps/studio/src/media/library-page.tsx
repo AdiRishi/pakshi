@@ -127,7 +127,9 @@ export function LibraryPage() {
         search={text.search}
         view={view}
         onView={(next) => {
-          whileHere(() => navigate({ to: "/media", search: toAddress(next), replace: true }));
+          whileHere(() =>
+            navigate({ to: "/media", search: toAddress(next), replace: true, resetScroll: false }),
+          );
         }}
         views={lists}
         pages={pages(nextCursor)}

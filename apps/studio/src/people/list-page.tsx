@@ -313,7 +313,9 @@ function People({ accounts }: { accounts: Accounts }) {
   useKeepWay(position, address, query.isPlaceholderData ? undefined : rows?.map(({ id }) => id));
 
   const show = (next: ListView) => {
-    whileHere(() => navigate({ to: "/people", search: toAddress(next), replace: true }));
+    whileHere(() =>
+      navigate({ to: "/people", search: toAddress(next), replace: true, resetScroll: false }),
+    );
   };
   const add: Action = {
     label: newOne("people"),

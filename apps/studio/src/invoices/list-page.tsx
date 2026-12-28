@@ -168,6 +168,7 @@ export function InvoicesPage() {
             to: "/payments/invoices",
             search: toAddress(next),
             replace: true,
+            resetScroll: false,
           }).catch(reportError);
         }}
         views={lists}

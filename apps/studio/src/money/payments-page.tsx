@@ -72,7 +72,8 @@ function usePayments(columns: readonly Column<PaymentLine>[]) {
     columns,
     read: (input, options) => api.call("money.payments", input, options),
     search,
-    onAddress: (address) => navigate({ to: "/payments", search: address, replace: true }),
+    onAddress: (address) =>
+      navigate({ to: "/payments", search: address, replace: true, resetScroll: false }),
   });
   return { ...money, search };
 }

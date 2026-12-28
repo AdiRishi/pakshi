@@ -11,6 +11,23 @@ import { TextField } from "../form/text-field.tsx";
 import { useForm } from "../form/use-form.ts";
 import { isViewChanged, openView, type KeptView, type ListView, type SavedView } from "./view.ts";
 
+// scrollIntoView would also move the page away from the row someone just returned to.
+function revealView(item: HTMLElement | null) {
+  const strip = item?.parentElement;
+  if (!strip || !item) return undefined;
+  const reveal = () => {
+    const bounds = strip.getBoundingClientRect();
+    const { left, right } = item.getBoundingClientRect();
+    if (left < bounds.left) strip.scrollLeft += Math.floor(left - bounds.left);
+    else if (right > bounds.right) strip.scrollLeft += Math.ceil(right - bounds.right);
+  };
+  reveal();
+  const observer = new ResizeObserver(reveal);
+  observer.observe(strip);
+  observer.observe(item);
+  return () => observer.disconnect();
+}
+
 export interface ViewsProps {
   views: readonly SavedView[];
   view: ListView;
@@ -84,7 +101,12 @@ export function Views({
         className="ui-views"
       >
         {shown.map(({ id, name, count, group }) => (
-          <SegmentedControlItem key={id} value={id} data-line>
+          <SegmentedControlItem
+            key={id}
+            value={id}
+            ref={view.id === id ? revealView : undefined}
+            data-line
+          >
             {group?.name ?? name}
             {/* An agent finds a view by its name alone, so the number isn't in the text. */}
             {count !== undefined && <span data-count={count.toLocaleString(language)} />}

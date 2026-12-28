@@ -135,6 +135,7 @@ function useShow({ name }: Collection) {
         params: { collection: name },
         search: toAddress(view),
         replace: true,
+        resetScroll: false,
       }),
     );
   };

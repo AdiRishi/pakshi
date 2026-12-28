@@ -124,7 +124,8 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
     columns,
     read: (input, options) => api.call("orders.list", input, options),
     search,
-    onAddress: (address) => navigate({ to: "/orders", search: address, replace: true }),
+    onAddress: (address) =>
+      navigate({ to: "/orders", search: address, replace: true, resetScroll: false }),
   });
   return { ...money, search };
 }

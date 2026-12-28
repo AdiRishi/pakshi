@@ -170,6 +170,7 @@ function Records({ collection }: { collection: Collection }) {
         params: { collection: name },
         search: lookedAt(toAddress(next), search),
         replace: true,
+        resetScroll: false,
       }),
     );
   };
