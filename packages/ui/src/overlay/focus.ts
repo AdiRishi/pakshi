@@ -1,10 +1,7 @@
-/**
- * What opened a dialog can be gone when it closes, such as the row that it deleted. The page gets
- * the focus then, so that a keyboard doesn't start again at the top.
- */
-export function focusPageIfLost() {
+export function focusPageIfLost(trigger?: Element | null) {
   setTimeout(() => {
-    if (document.activeElement !== document.body) return;
+    // A disabled page button can lose focus while the next rows are still loading.
+    if (trigger?.isConnected || document.activeElement !== document.body) return;
     document.querySelector("main")?.focus({ preventScroll: true });
   });
 }

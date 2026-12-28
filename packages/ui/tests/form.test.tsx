@@ -15,7 +15,7 @@ import {
   type Refused,
   type SavingOptions,
 } from "@repo/ui";
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
 
@@ -579,6 +579,22 @@ test("the search of a long list has the names that begin with the text first", a
   fireEvent.keyDown(screen.getByLabelText("Search"), { key: "Enter" });
   await settle();
   expect(screen.getByRole("combobox", { name: "Country" }).textContent).toContain("India");
+});
+
+test("dismissing a notice keeps keyboard focus on the page after its button disappears", async () => {
+  function Notice() {
+    const [visible, setVisible] = useState(true);
+    return (
+      <main tabIndex={-1}>
+        {visible && <Button label="Dismiss" onAction={() => setVisible(false)} />}
+      </main>
+    );
+  }
+  show(<Notice />);
+  const button = screen.getByRole("button", { name: "Dismiss" });
+  button.focus();
+  fireEvent.click(button);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("main")));
 });
 
 test("a dialog leaves the focus in the page when the button that opened it is gone", async () => {

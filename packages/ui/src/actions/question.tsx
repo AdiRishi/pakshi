@@ -41,13 +41,13 @@ export async function runAction(
     inBackground(askAndRun(asks, onAction));
     return;
   }
+  const trigger = document.activeElement;
   try {
     await onAction();
   } catch (thrown) {
     toast.error(explain(toError(thrown)));
   }
-  // What it changed can take the button away, such as a notice that is dealt with.
-  focusPageIfLost();
+  focusPageIfLost(trigger);
 }
 
 /** Shows the questions of the whole app. `UiProvider` has it. */
