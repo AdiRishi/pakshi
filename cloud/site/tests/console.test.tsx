@@ -1,7 +1,10 @@
 import { expect, it } from "vitest";
 
+import { saveSecret } from "../src/pages/settings";
+import { keepCurrent, planPreview, publishPreview } from "../src/pages/site";
+import { findAnything } from "../src/pages/sites";
 import { takeOffline } from "../src/projects/wanted";
-import { before, invite, local } from "./cloud";
+import { before, invite, type Invited, local, openInstallation } from "./cloud";
 import { draw } from "./draw";
 
 it("pauses deployments of a site that visitors never had, without saying that it was online", async () => {
@@ -28,4 +31,59 @@ it("pauses deployments of a site that visitors never had, without saying that it
   expect(await fig.page()).toBe("one");
   await fig.takeOffline();
   expect((await draw(fig.visitor, address)).text).toContain("Put it online again");
+});
+
+const showBuild = async ({ ask, params, upload }: Invited, page: "one" | "two" | "shop") => {
+  const payload = { build: await upload(page) };
+  return ask((cloud) => cloud.project.preview({ params, payload }));
+};
+
+it("names the secrets that a reviewed build needs before anybody publishes it", async () => {
+  const oak = await invite("oak");
+  const { id, build } = await showBuild(oak, "shop");
+  const selection = { name: oak.params.project, id };
+  const plan = await oak.visitor.run(() => planPreview(selection));
+  expect(plan).toMatchObject({
+    missing: [
+      { name: "WEATHER_KEY", reader: "site", company: null },
+      { name: "STRIPE_ACCOUNT", company: "Stripe" },
+      { name: "STRIPE_SECRET_KEY", company: "Stripe" },
+    ],
+  });
+  const secrets = [{ name: "WEATHER_KEY", value: "sunny", reader: "site" }] as const;
+  await oak.visitor.run(() => saveSecret({ name: oak.params.project, secrets }));
+  await oak.visitor.run(() => publishPreview({ ...selection, replaces: null }));
+  await local.advance("0 minutes");
+  expect(await oak.status()).toMatchObject({ live: { build }, refused: null });
+});
+
+it("keeps production apart from a refused build, and forgets that build when asked to", async () => {
+  const elm = await invite("elm");
+  await elm.deploy("one");
+  const build = await elm.deploy("shop");
+  const address = `/sites/${elm.params.project}`;
+  const { text } = await draw(elm.visitor, `${address}/releases`);
+  expect(text).toMatch(/elm-site Online .*Latest attempt .*Visitors still get release 1/u);
+
+  expect((await draw(elm.visitor, address)).text).toContain("Refused");
+  const name = elm.params.project;
+  expect(await elm.visitor.run(() => keepCurrent({ name, build }))).toMatchObject({ ok: true });
+  const secrets = [{ name: "WEATHER_KEY", value: "sunny", reader: "site" }] as const;
+  await elm.visitor.run(() => saveSecret({ name, secrets }));
+  await local.advance("0 minutes");
+  expect(await elm.page()).toBe("one");
+  expect((await draw(elm.visitor, address)).text).not.toContain("Refused");
+});
+
+it("finds the sites of somebody's own teams, and people only for an administrator", async () => {
+  const [ash, yew] = [await invite("ash"), await invite("yew")];
+  const found = ({ visitor }: Pick<Invited, "visitor">) =>
+    visitor.run(() => findAnything({ search: "yew" }));
+  expect(await found(ash)).toEqual({ sites: [], people: [] });
+  expect(await found(yew)).toMatchObject({ sites: [{ name: "yew-site" }], people: [] });
+  const { visitor: ada } = await openInstallation();
+  expect(await found({ visitor: ada })).toMatchObject({
+    sites: [{ name: "yew-site", team: "Team of yew" }],
+    people: [{ email: "yew@example.com" }],
+  });
 });

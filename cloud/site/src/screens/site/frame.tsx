@@ -5,19 +5,20 @@ import {
   FormDialog,
   PageTabs,
   TextField,
+  TextLink,
   useForm,
-  useFormat,
 } from "@repo/ui";
-import { getRouteApi, Link, Outlet } from "@tanstack/react-router";
+import { getRouteApi, Link, Outlet, useLocation } from "@tanstack/react-router";
 import { ExternalLink, KeyRound } from "lucide-react";
 import { useAction, useFreshPage } from "pakshi/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { openOwnerLink } from "../../pages/site";
 import { useWords } from "../../words";
 import { Outside } from "../anchor";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
+import { useSitePages } from "../frame/site-pages";
 import { State } from "../sites/state";
 import { words as listWords } from "../sites/words";
 import { orSay } from "../use-do";
@@ -26,20 +27,19 @@ import { words } from "./words";
 const route = getRouteApi("/_app/sites/$name");
 export const useSite = () => route.useLoaderData();
 
-/** What stands above every part of a site. */
+/** What stands above every page of a site: what visitors get, whatever was tried last. */
 export function SiteFrame() {
   const site = useSite();
-  const { name, state, live, isSpreading, address, studio, isLead, working, team } = site;
+  const { name, state, live, address, studio, isLead, canChange, working, team } = site;
   const { hasTeams } = useMe();
   const text = useWords(words);
   const { title: allSites } = useWords(listWords);
-  const { momentInside } = useFormat();
   // Somebody may deploy from a terminal while this page is open.
   const { isOld } = useFreshPage({ seconds: working === null ? 30 : 1.5 });
   const [link, setLink] = useState<string>();
   const [isAsking, setIsAsking] = useState(false);
   const { run } = useAction(openOwnerLink);
-  const isOpen = live !== null && state !== "offline" && state !== "deleted";
+  const isOpen = live !== null && canChange;
   const actions: readonly Action[] = isOpen
     ? [
         {
@@ -84,30 +84,18 @@ export function SiteFrame() {
       state={<State state={state} />}
       facts={
         <span className="flex flex-wrap gap-x-4">
-          {isOpen && (
-            <span>{text.onlineSince(live.release, momentInside(live.since.getTime()))}</span>
+          <span className="wrap-anywhere">{new URL(address).host}</span>
+          {hasTeams && (
+            <TextLink link={<Link to="/teams/$id" params={{ id: team.id }} />}>
+              {team.name}
+            </TextLink>
           )}
-          {isOpen && isSpreading && <span>{text.spreading}</span>}
-          {hasTeams && <span>{team.name}</span>}
           {isOld && <output>{text.isOld}</output>}
         </span>
       }
       actions={actions}
       more={[owner]}
-      tabs={
-        <PageTabs
-          label={name}
-          links={[
-            {
-              label: text.overview,
-              link: <Link to="/sites/$name" params={{ name }} activeOptions={{ exact: true }} />,
-            },
-            { label: text.releases, link: <Link to="/sites/$name/releases" params={{ name }} /> },
-            { label: text.failures, link: <Link to="/sites/$name/failures" params={{ name }} /> },
-            { label: text.settings, link: <Link to="/sites/$name/settings" params={{ name }} /> },
-          ]}
-        />
-      }
+      tabs={<PhoneTabs name={name} />}
     >
       <Outlet />
       <FormDialog
@@ -129,5 +117,21 @@ export function SiteFrame() {
         <CopyText text={link ?? ""} label={text.copyLink} />
       </Dialog>
     </Page>
+  );
+}
+
+/** The menu of a phone is behind a button, so the pages of the site also stand here. */
+function PhoneTabs({ name }: { readonly name: string }) {
+  const { pathname } = useLocation();
+  const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tabs.current
+      ?.querySelector("[aria-current=page]")
+      ?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [pathname]);
+  return (
+    <div ref={tabs} className="md:hidden">
+      <PageTabs label={name} links={useSitePages(name)} />
+    </div>
   );
 }

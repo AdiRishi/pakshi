@@ -1,13 +1,10 @@
 import {
-  ActionMenu,
-  askAndRun,
   Button,
   CopyButton,
   CopyText,
   Dialog,
   Disclosure,
   Empty,
-  Mark,
   Notice,
   Section,
   SidePanel,
@@ -15,36 +12,41 @@ import {
   toast,
   useFormat,
 } from "@repo/ui";
-import { ExternalLink } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ExternalLink, Eye } from "lucide-react";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
-import {
-  openPreviewLink,
-  openSite,
-  planPreview,
-  publishPreview,
-  readPreviewEmails,
-  stopPreview,
-} from "../../pages/site";
+import { openPreviewLink, readPreviewEmails, stopPreview } from "../../pages/site";
 import { useWords } from "../../words";
 import { Outside } from "../anchor";
 import { useMe } from "../frame/frame";
-import { orSay, SaysNo } from "../use-do";
+import { Row, Rows } from "../frame/rows";
+import { orSay } from "../use-do";
 import { useSite } from "./frame";
 import { words } from "./preview-words";
-
-type Site = Awaited<ReturnType<typeof openSite>>;
-type Preview = Site["previews"][number];
-type Plan = Awaited<ReturnType<typeof planPreview>>;
-
-/** Enough of a build's name to tell it from the others. */
-const shortBuild = ({ build }: Preview) => build.slice(0, 8);
+import { type Preview, Publish, shortBuild } from "./publish";
 
 export function Previews() {
-  const { previews, live } = useSite();
+  const { name, previews, canChange } = useSite();
+  const text = useWords(words);
+  if (!canChange) return <Empty title={text.stopped}>{text.stoppedWhy}</Empty>;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+      <PreviewList key={name} title={text.title} />
+      <Section title={previews.length ? text.another : text.none} description={text.noneWhy}>
+        <CopyText text="npx pakshi preview" label={text.copyCommand} />
+      </Section>
+    </div>
+  );
+}
+
+/** Builds to look at before anybody publishes one. */
+export function PreviewList({ title, most }: { readonly title: string; readonly most?: number }) {
+  const { name, previews } = useSite();
   const text = useWords(words);
   const [leaving, setLeaving] = useState<readonly Preview[]>([]);
+  const shown = previews.slice(0, most);
   return (
     <>
       {/* It stays while it is empty, also without a gap, or nobody hears a warning that comes. */}
@@ -56,25 +58,28 @@ export function Previews() {
           </Notice>
         ))}
       </div>
-      {(live || previews.length > 0) && (
-        <Section title={text.title} description={previews.length ? text.why : text.noneWhy}>
-          {previews.length ? (
-            <ul className="divide-border divide-y">
-              {previews.map((preview) => (
-                <li
-                  key={preview.id}
-                  className="border-border grid grid-cols-[minmax(0,1fr)] gap-3 py-4 first:border-t last:pb-0"
-                >
-                  <Review
-                    preview={preview}
-                    onLeaving={() => setLeaving((before) => [...before, preview])}
-                  />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <CopyText text="npx pakshi preview" label={text.copyCommand} />
-          )}
+      {shown.length > 0 && (
+        <Section
+          title={title}
+          {...(most === undefined && { description: text.why })}
+          action={
+            shown.length < previews.length
+              ? {
+                  label: text.all(previews.length),
+                  link: <Link to="/sites/$name/previews" params={{ name }} />,
+                }
+              : undefined
+          }
+        >
+          <Rows label={title}>
+            {shown.map((preview) => (
+              <Review
+                key={preview.id}
+                preview={preview}
+                onLeaving={() => setLeaving((before) => [...before, preview])}
+              />
+            ))}
+          </Rows>
         </Section>
       )}
     </>
@@ -100,7 +105,7 @@ function Review({
   const short = shortBuild(preview);
   const made = momentInside(createdAt.getTime());
   const about = `${text.build(short)}, ${made}`;
-  const isRefused = refused?.build === build;
+  const isRefused = refused?.build === build && !preview.isLive;
   const close = () => setOpen(null);
   async function readEmails(known: Emails) {
     const { emails: found } = await orSay(reading.run)({ name, id, skip: known.length });
@@ -112,63 +117,66 @@ function Review({
     else toast.success(text.ended(short));
   }
   return (
-    <>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-0.5">
-        <div className="flex flex-wrap items-center gap-x-3">
-          <h3 className="font-semibold">{text.build(short)}</h3>
-          {preview.isLive ? (
-            <Mark tone="good">{text.live}</Mark>
-          ) : (
-            isRefused && <Mark tone="bad">{text.refused}</Mark>
-          )}
-        </div>
-        <p className="text-muted-foreground">{text.dates(made, momentInside(until.getTime()))}</p>
+    <Row
+      icon={<Eye />}
+      title={text.build(short)}
+      detail={
+        <>
+          <p>{text.dates(made, momentInside(until.getTime()))}</p>
+          {newer && !preview.isLive && <p>{text.newerWhy(newer.release, newer.by)}</p>}
+        </>
+      }
+      state={
+        preview.isLive
+          ? { tone: "good", label: text.live }
+          : isRefused
+            ? { tone: "bad", label: text.refused }
+            : { tone: "neutral", label: text.toReview }
+      }
+      more={{
+        label: text.more(about),
+        groups: [
+          [
+            {
+              label: text.end,
+              asks: {
+                kind: "delete",
+                question: text.endAsk(short),
+                consequence: text.endWhy(name),
+                confirm: text.end,
+              },
+              onAction: end,
+            },
+          ],
+        ],
+      }}
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:ps-11">
         <div className="flex items-center gap-1">
           <span className="min-w-0 overflow-clip text-ellipsis whitespace-nowrap [overflow-clip-margin:4px]">
             <TextLink link={<Outside href={address} />}>{new URL(address).host}</TextLink>
           </span>
           <CopyButton text={address} label={text.copyLink} />
         </div>
-        {isRefused && <p>{text.refusedWhy}</p>}
-        {newer && !preview.isLive && <p>{text.newerWhy(newer.release, newer.by)}</p>}
-      </div>
-      <div className="flex flex-wrap justify-between gap-x-6 gap-y-2">
-        <div className="flex flex-wrap gap-2">
-          <Button
-            label={text.open}
-            about={about}
-            icon={<ExternalLink aria-hidden />}
-            link={<Outside href={address} />}
-          />
-          <Button label={text.studio} about={about} onAction={() => setOpen("studio")} />
-          <Button
-            label={text.inbox}
-            about={about}
-            onAction={async () => {
-              await readEmails([]);
-              setOpen("inbox");
-            }}
-          />
-        </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-between gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              label={text.open}
+              about={about}
+              icon={<ExternalLink aria-hidden />}
+              link={<Outside href={address} />}
+            />
+            <Button label={text.studio} about={about} onAction={() => setOpen("studio")} />
+            <Button
+              label={text.inbox}
+              about={about}
+              onAction={async () => {
+                await readEmails([]);
+                setOpen("inbox");
+              }}
+            />
+          </div>
           {!preview.isLive && <Publish preview={preview} about={about} />}
-          <ActionMenu
-            label={text.more(about)}
-            groups={[
-              [
-                {
-                  label: text.end,
-                  asks: {
-                    kind: "delete",
-                    question: text.endAsk(short),
-                    consequence: text.endWhy(name),
-                    confirm: text.end,
-                  },
-                  onAction: end,
-                },
-              ],
-            ]}
-          />
         </div>
       </div>
       <Dialog
@@ -190,64 +198,8 @@ function Review({
       >
         <Inbox emails={emails} onLook={() => readEmails(emails)} />
       </SidePanel>
-    </>
+    </Row>
   );
-}
-
-function Publish({ preview, about }: { readonly preview: Preview; readonly about: string }) {
-  const { name, working } = useSite();
-  const { id } = preview;
-  const text = useWords(words);
-  const consequencesOf = useConsequences();
-  const { run, pending } = useAction(publishPreview);
-
-  /** Somebody else may have published since this page was read, so the question reads it again. */
-  async function ask() {
-    const [site, plan] = await Promise.all([openSite({ name }), planPreview({ name, id })]);
-    const chosen = site.previews.find((one) => one.id === id);
-    if (!chosen) throw new SaysNo(text.gone);
-    if (site.working !== null) throw new SaysNo(text.busy(name));
-    await askAndRun(
-      {
-        kind: "publish",
-        question: text.publishAsk(shortBuild(chosen), name),
-        consequence: consequencesOf(site, chosen, plan),
-        confirm: text.publish,
-      },
-      async () => {
-        await orSay(run)({ name, id, replaces: site.live?.release ?? null });
-      },
-    );
-  }
-  return (
-    <Button
-      label={text.publish}
-      about={about}
-      isDisabled={working !== null || pending}
-      onAction={ask}
-    />
-  );
-}
-
-/** What visitors get and lose if this preview is published now. */
-function useConsequences() {
-  const text = useWords(words);
-  const { day } = useFormat();
-  return ({ live, address }: Site, { newerThanPreview: newer }: Preview, plan: Plan) => {
-    if (!live) return `${text.publishFirst(new URL(address).host)} ${text.publishSecrets}`;
-    const sentences = [text.publishNext(live.release)];
-    if (newer) sentences.push(text.publishOlder(newer.release, newer.by));
-    if ("problem" in plan || !plan.isKnown) sentences.push(text.leavesUnknown);
-    else {
-      if (plan.values.length) {
-        const values = plan.values.map(({ place, entries }) => text.inEntries(place, entries));
-        const keptUntil = day(plan.keptUntil.toISOString().slice(0, 10));
-        sentences.push(text.leavesBehind(values.join(", "), keptUntil));
-      }
-      sentences.push(...plan.remarks);
-    }
-    return [...sentences, text.publishSecrets].join(" ");
-  };
 }
 
 function Studio({

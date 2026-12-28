@@ -123,11 +123,20 @@ export async function reviewedBuild(asked: Asked, id: string) {
   return { build: row.build, runtime: row.runtime, project: row.project };
 }
 
-export async function leftBehindByPreview(project: Asked, id: string) {
+/** What production still needs for this build, and what the build would leave behind there. */
+export async function planPublication(project: Asked, id: string) {
   const review = await reviewedBuild(project, id);
+  await limitTo(20, "plan of a preview", project.id, "minute");
+  const [{ missing }, left] = await Promise.all([
+    openPlatform().listSecrets(project, review.build.hash).then(foundIn),
+    findLeftBehind(project, review),
+  ]);
+  return { ...left, missing };
+}
+
+async function findLeftBehind(project: Asked, review: Awaited<ReturnType<typeof reviewedBuild>>) {
   if (review.project.liveBuildId === null)
     return { values: [], remarks: [], keptUntil: site.now(), isKnown: true };
-  await limitTo(20, "plan of a preview", project.id, "minute");
   const { leftBehind } = foundIn(await openPlatform().findLeftBehind(project, review.build.hash));
   if (!leftBehind) return { values: [], remarks: [], keptUntil: site.now(), isKnown: false };
   return {

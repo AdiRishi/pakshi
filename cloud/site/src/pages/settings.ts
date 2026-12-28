@@ -12,14 +12,37 @@ import { site } from "../site";
 
 const one = { name: field.text() };
 
+export const openDomains = query({
+  signedIn: true,
+  input: one,
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    return answerOf(() => listDomains(project));
+  },
+});
+
+export const openKeys = query({
+  signedIn: true,
+  input: one,
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    return Promise.all(
+      (await listKeys(project.id)).map(async ({ id, name, madeBy, usedAt }) => ({
+        id,
+        name,
+        madeBy: (await site.system.accounts.get({ id: madeBy }))?.email ?? null,
+        usedAt,
+      })),
+    );
+  },
+});
+
 export const openSettings = query({
   signedIn: true,
   input: one,
   run: async ({ input, account }) => {
     const project = await orNotFound(openProjectFor(account, input.name, "developer"));
-    const [domains, keys, teams, own, limits] = await Promise.all([
-      answerOf(() => listDomains(project)),
-      listKeys(project.id),
+    const [teams, own, limits] = await Promise.all([
       isAllowed(project.role, "lead")
         ? site.system.data.teams.all({ orderBy: { name: "asc" } })
         : [],
@@ -29,15 +52,6 @@ export const openSettings = query({
     const led = new Set(own.filter(({ role }) => isAllowed(role, "lead")).map(({ id }) => id));
     return {
       emails: { own: project.emailsADay, forAll: limits.forAll },
-      domains,
-      keys: await Promise.all(
-        keys.map(async ({ id, name, madeBy, usedAt }) => ({
-          id,
-          name,
-          madeBy: (await site.system.accounts.get({ id: madeBy }))?.email ?? null,
-          usedAt,
-        })),
-      ),
       /** The teams to which it can move. One that this person doesn't lead has to accept it first. */
       otherTeams: teams.flatMap(({ id, name }) =>
         id === project.teamId ? [] : [{ name, isLed: led.has(id) }],

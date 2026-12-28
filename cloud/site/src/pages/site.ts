@@ -5,16 +5,16 @@ import { answerOf, orNotFound, orRefuse, refusals } from "../command/answers";
 import { listDeeds } from "../deeds/list";
 import { openProjectFor } from "../people/people";
 import { addressesOf } from "../platform";
-import { stateOf } from "../projects/list";
+import { attemptOf, stateOf } from "../projects/list";
 import {
   activeReviews,
   endPreview,
-  leftBehindByPreview,
+  planPublication,
   previewEmails,
   previewLink,
 } from "../projects/previews";
 import { linkForOwner, readState } from "../projects/projects";
-import { compareLeft, findKept, isLeft, listReleases } from "../projects/releases";
+import { compareLeft, findKept, findNewest, isLeft, listReleases } from "../projects/releases";
 import {
   cancelOffer,
   declineOffer,
@@ -28,6 +28,7 @@ import {
   cancelDeletion,
   deleteProject,
   deploy,
+  dropRefused,
   rewind,
   rollBack,
   takeOffline,
@@ -42,27 +43,49 @@ export const openSite = query({
   run: async ({ input, account }) => {
     const project = await orNotFound(openProjectFor(account, input.name, "developer"));
     const isLead = isAllowed(project.role, "lead");
-    const [{ notices: _, ...status }, offer, team, reviews] = await Promise.all([
-      readState(project),
-      findOffer(project),
-      site.system.data.teams.get({ id: project.teamId }),
-      activeReviews(project),
-    ]);
+    const { refusedBuildId, refusedRuntime, skippedRuntime } = project;
+    const [{ notices: _, refused, ...status }, offer, team, reviews, domains, again] =
+      await Promise.all([
+        readState(project),
+        findOffer(project),
+        site.system.data.teams.get({ id: project.teamId }),
+        activeReviews(project),
+        site.system.data.domains.all({
+          where: { projectId: project.id, state: { not: "ready" } },
+          orderBy: { createdAt: "asc" },
+        }),
+        refusedBuildId === null ? null : findNewest(project.id, refusedBuildId),
+      ]);
     const deleter =
       project.deletedBy === null ? null : await site.system.accounts.get({ id: project.deletedBy });
     const { live } = status;
-    const newer =
-      live && reviews.some(({ createdAt }) => live.since > createdAt)
-        ? await site.system.data.releases.get({ projectId: project.id, number: live.release })
-        : null;
+    const published =
+      live &&
+      (await site.system.data.releases.get({ projectId: project.id, number: live.release }));
     return {
       ...status,
+      /** Who put the live release online. */
+      published: published && { by: published.by, deployKey: published.deployKey },
+      /** `release` is there if visitors had this build before, and somebody went back to it. */
+      refused: refused && { ...refused, release: again?.number ?? null },
+      /** A version of Pakshi that this site couldn't get. */
+      upgrade:
+        refusedRuntime !== null
+          ? { version: refusedRuntime, why: project.refusedRuntimeWhy, isTried: true }
+          : skippedRuntime !== null
+            ? { version: skippedRuntime, why: project.skippedRuntimeWhy, isTried: false }
+            : null,
+      waitingDomains: domains.flatMap(({ hostname }) =>
+        hostname === project.stoppedDomain ? [] : [hostname],
+      ),
       previews: reviews.map(({ preview, isLive, createdAt }) => ({
         ...preview,
         createdAt,
         isLive,
         newerThanPreview:
-          newer && newer.at > createdAt ? { release: newer.number, by: newer.by } : null,
+          published && published.at > createdAt
+            ? { release: published.number, by: published.by }
+            : null,
       })),
       stoppedDomain: project.stoppedDomain,
       /** Cloudflare gives some visitors the release before for a while. */
@@ -73,6 +96,9 @@ export const openSite = query({
       /** The address that every site has, also with a domain of its own. */
       ownAddress: addressesOf(project.name).address,
       state: stateOf(project),
+      attempt: attemptOf(project),
+      /** Nobody changes a site that was stopped on purpose. */
+      canChange: !project.takenOffline && project.dataGoesAt === null,
       isLead,
       isAdministrator: project.role === "administrator",
       team: { id: project.teamId, name: team?.name ?? "" },
@@ -99,6 +125,8 @@ export const readReleases = query({
       items: items.map(({ id, number, at, by, deployKey, backTo, changed, files, ...release }) => ({
         id,
         number,
+        build: release.build,
+        commit: release.commit,
         at,
         by,
         deployKey,
@@ -145,6 +173,16 @@ export const goBack = action({
     }),
 });
 
+export const keepCurrent = action({
+  signedIn: true,
+  input: { ...one, build: field.text() },
+  refusals,
+  run: ({ input: { name, build }, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      dropRefused(await openProjectFor(account, name, "developer"), build),
+    ),
+});
+
 const selection = { ...one, id: field.text() };
 
 export const openPreviewLink = action({
@@ -173,13 +211,13 @@ export const stopPreview = action({
     orRefuse(refuse, async () => endPreview(await openProjectFor(account, name, "developer"), id)),
 });
 
-/** What putting a preview online would leave behind. It is asked right before somebody decides. */
+/** What production still needs for a preview, and what it would leave behind. */
 export const planPreview = query({
   signedIn: true,
   input: selection,
   run: async ({ input: { name, id }, account }) => {
     const project = await orNotFound(openProjectFor(account, name, "developer"));
-    return answerOf(() => leftBehindByPreview(project, id));
+    return answerOf(() => planPublication(project, id));
   },
 });
 

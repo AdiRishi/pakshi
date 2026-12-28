@@ -11,6 +11,7 @@ import { runtimeFor } from "../installation/runtimes";
 import { lookAndWriteDown } from "../installation/write-down";
 import { listLeads } from "../people/members";
 import { type Asked, onlyForCaller } from "../people/people";
+import { hasChanged, save } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
@@ -330,6 +331,20 @@ export async function resumeDeployment(project: OpenProject, refusedBuildId: str
       data.builds.update(refusedBuildId, { problem: error.reason });
     });
   }
+}
+
+/** Visitors keep what they have, and a build that was refused doesn't go on once its secrets are there. */
+export async function dropRefused(asked: Asked, build: string) {
+  const { id, refusedBuildId, refusedBuild } = await openToChange(asked);
+  if (refusedBuild?.hash !== build) throw hasChanged();
+  await save(asked, (data) => {
+    data.projects.update(
+      id,
+      { refusedBuildId: null, reviewedRuntime: null },
+      { if: { run: null, refusedBuildId } },
+    );
+    noteIn(data, asked.actor, { what: "site.dropped", project: asked });
+  });
 }
 
 interface PreviewApproval {

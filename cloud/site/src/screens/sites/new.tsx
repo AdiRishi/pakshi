@@ -1,3 +1,4 @@
+import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { placeNames } from "@repo/definition/hosting";
 import { Form, SelectField, TextField, useForm } from "@repo/ui";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
@@ -33,6 +34,7 @@ export function NewSite() {
       return undefined;
     },
   });
+  const typed = form.values.name.trim().toLowerCase();
   return (
     <Page
       title={text.new}
@@ -42,7 +44,15 @@ export function NewSite() {
       <div className="grid max-w-md gap-5">
         <p className="text-muted-foreground">{text.newWhy}</p>
         <Form form={form}>
-          <TextField label={text.name} hint={text.nameHint(sitesDomain)} {...form.field("name")} />
+          <TextField
+            label={text.name}
+            hint={
+              typed && refuseProjectName(typed) === null
+                ? text.nameIs(`${typed}.${sitesDomain}`)
+                : text.nameHint(sitesDomain)
+            }
+            {...form.field("name")}
+          />
           <SelectField
             label={text.place}
             hint={text.placeHint}

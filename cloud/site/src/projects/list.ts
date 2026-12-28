@@ -2,7 +2,7 @@ import type { RecordOf } from "pakshi";
 
 import { addressesOf, mainAddressOf } from "../platform";
 import { site } from "../site";
-import type { AskedState, SiteState } from "./states";
+import type { Attempt, SiteState } from "./states";
 
 /** The teams that somebody is in, as `listTeams` gives them. */
 type Teams = readonly { readonly id: string; readonly name: string; readonly role: string }[];
@@ -11,20 +11,21 @@ type Project = RecordOf<typeof site.system.data.projects>;
 export function stateOf({
   dataGoesAt,
   takenOffline,
+  liveBuildId,
+}: Pick<Project, "dataGoesAt" | "takenOffline" | "liveBuildId">): SiteState {
+  if (dataGoesAt) return "deleted";
+  if (takenOffline) return liveBuildId === null ? "paused" : "offline";
+  return liveBuildId === null ? "new" : "online";
+}
+
+export function attemptOf({
   run,
   refusedBuildId,
   trouble,
-  liveBuildId,
-}: Pick<
-  Project,
-  "dataGoesAt" | "takenOffline" | "run" | "refusedBuildId" | "trouble" | "liveBuildId"
->): SiteState {
-  if (dataGoesAt) return "deleted";
-  if (takenOffline) return liveBuildId === null ? "paused" : "offline";
+}: Pick<Project, "run" | "refusedBuildId" | "trouble">): Attempt | null {
   if (trouble !== null) return "trouble";
   if (run !== null) return "working";
-  if (refusedBuildId !== null) return "refused";
-  return liveBuildId === null ? "new" : "online";
+  return refusedBuildId === null ? null : "refused";
 }
 
 /**
@@ -86,7 +87,7 @@ export async function listSites(
     readonly isWaiting: boolean;
     readonly search: string | null;
     readonly team: string | null;
-    readonly state: AskedState | null;
+    readonly state: SiteState | null;
     readonly cursor: string | null;
   },
 ) {
@@ -115,6 +116,7 @@ export async function listSites(
       id: project.id,
       name: project.name,
       state: stateOf(project),
+      attempt: attemptOf(project),
       ...remarksOn(project),
       /** Why it is refused or in trouble. Only an administrator can do something about the second. */
       why: project.refusedBuild?.problem ?? (looksAfterAll ? project.trouble : null),

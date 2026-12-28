@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { openFailures, openRequest } from "../../pages/failures";
 import { useWords } from "../../words";
-import { Line, Lines } from "../frame/lines";
+import { Row, Rows } from "../frame/rows";
 import { words } from "./failures-words";
 import { useSite } from "./frame";
 
@@ -23,7 +23,7 @@ const describe = ({ at, by, what, operation, module, kind, place, message, ended
     .join("\n  ");
 
 export function Failures() {
-  const { name } = useSite();
+  const { name, live } = useSite();
   const text = useWords(words);
   const { momentInside } = useFormat();
   const [request, setRequest] = useState<string | null>(null);
@@ -33,26 +33,26 @@ export function Failures() {
   const often = ({ count, at }: { readonly count: number; readonly at: Date }) =>
     `${text.times(count)}, ${text.last(inside(at))}`;
   return (
-    <div className="grid max-w-3xl gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       {data.givenUp.length > 0 && (
         <Section title={text.stopped} description={text.stoppedWhy}>
-          <Lines>
+          <Rows>
             {data.givenUp.map((one) => (
-              <Line key={one.what} title={one.what} detail={often(one)} />
+              <Row key={one.what} title={one.what} detail={often(one)} />
             ))}
-          </Lines>
+          </Rows>
         </Section>
       )}
       {"problem" in data ? (
         <Notice tone="bad">{data.problem}</Notice>
       ) : data.failures.length ? (
         <Section title={text.title} description={text.why}>
-          <Lines>
+          <Rows>
             {data.failures.map((one) => {
               const { by, what, operation, module, kind, place, message, request: id } = one;
               const where = [kind, module, place && text.at(place)].filter(Boolean).join(", ");
               return (
-                <Line
+                <Row
                   key={`${by} ${what} ${operation} ${where}`}
                   title={operation === null ? what : `${what}: ${operation}`}
                   detail={
@@ -72,13 +72,15 @@ export function Failures() {
                 />
               );
             })}
-          </Lines>
+          </Rows>
           {data.total > data.failures.reduce((sum, { count }) => sum + count, 0) && (
             <p className="text-muted-foreground mt-3">{text.more(data.total)}</p>
           )}
         </Section>
+      ) : live ? (
+        <Empty title={text.none}>{text.noneWhy}</Empty>
       ) : (
-        <Empty title={text.none} />
+        <Empty title={text.noRelease}>{text.noReleaseWhy}</Empty>
       )}
       <Dialog
         title={text.request(request ?? "")}

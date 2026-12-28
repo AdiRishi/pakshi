@@ -2,10 +2,19 @@ import { inLanguages } from "../../words";
 
 export const words = inLanguages({
   en: {
-    overview: "Overview",
-    releases: "Releases",
-    failures: "Failures",
-    settings: "Settings",
+    production: "Production",
+    allReleases: "All releases",
+    releaseLabel: "Release",
+    build: "Build",
+    publishedBy: "Published by",
+    publishedAt: "Published",
+    details: "Details",
+    toReview: "Previews to review",
+    attention: "Needs attention",
+    waits: "Waits for you",
+    waitsForThem: "Waits for their answer",
+    broken: "Broken",
+
     openSite: "Open the site",
     openStudio: "Open Studio",
     becomeOwner: "Become an owner in Studio",
@@ -25,8 +34,6 @@ export const words = inLanguages({
     version: "Version of Pakshi",
     nobody: "Nobody who is here now",
 
-    onlineSince: (release: number, moment: string) =>
-      `Release ${release} has been online since ${moment}`,
     isOld: "This page couldn't be refreshed. We try again by ourselves",
     spreading: "For up to a minute, some visitors still get what was there before",
     offline: {
@@ -53,8 +60,19 @@ export const words = inLanguages({
     working: "A change is on its way",
     goingOnline: "It's going online",
     gettingReady: "Getting ready for the data of a backup",
-    refused: "The last deployment was refused",
-    refusedStill: "Visitors still get the release before.",
+    lastAttempt: "Latest attempt",
+    lastAttemptWhy: "What somebody tried last. Visitors haven't got it.",
+    refused: "Refused",
+    buildOf: (build: string) => `Build ${build}`,
+    notPublished: (what: string) => `${what} wasn't published`,
+    waitsFor: (what: string, secrets: string) => `${what} waits for ${secrets}`,
+    stillGet: (release: number) => `Visitors still get release ${release}.`,
+    stillNothing: "Nothing is online yet.",
+    goesOnItself: "It goes online by itself once the values are saved.",
+    addSecrets: (count: number): string => (count === 1 ? "Add the secret" : "Add the secrets"),
+    tryAgain: "Try again…",
+    keepRelease: (release: number) => `Keep release ${release}`,
+    dontPublish: "Don't publish it",
     trouble: "The platform couldn't do this",
     troubleFor: "An administrator can mend it.",
     keepLive: "Keep what visitors get",
@@ -66,13 +84,20 @@ export const words = inLanguages({
       "This makes again what is missing. If visitors have a newer release than the record knows, they get the earlier one.",
     needsOwner: "Nobody is an owner in its Studio",
     needsOwnerWhy:
-      "The site goes on, and nobody can change its content. This stays here until somebody has opened the link.",
+      "Visitors can use the site, but nobody can change its content. This stays here until somebody opens the link.",
+    needsOwnerFor: "Nobody can change its content. A lead of the team can make somebody the owner.",
+    domainWaits: (domain: string) => `${domain} isn't ready yet`,
+    domainWaitsWhy:
+      "Its DNS records or its certificate are missing. Visitors don't reach the site there.",
+    upgrade: (version: string) => `This site couldn't get version ${version} of Pakshi`,
+    upgradeWhy: "It keeps the version that it has, and visitors notice nothing.",
     stopped: (domain: string) => `${domain} doesn't show this site any more`,
     stoppedWhy: (host: string) =>
       `Its emails and payments now lead to ${host}, where the site works. The settings say what the domain needs.`,
     toDomains: "Look at the domain",
-    offered: (team: string) => `${team} can take this site over`,
-    offeredWhy: "Nothing changes until one of its leads accepts it.",
+    offered: (team: string) => `Offered to ${team}`,
+    offeredWhy: (to: string, from: string) =>
+      `A lead of ${to} can accept or decline it. Until then it stays in ${from}, and you can withdraw the offer.`,
     keepIt: "Withdraw the offer",
     restoring: "This site waits for the rest of a backup",
     restoringWhy:
@@ -92,34 +117,59 @@ export const words = inLanguages({
       `The site is online without ${keys}. Once these secrets are set, people can pay with ${companies}. Nobody has to deploy again.`,
     setThem: "Set them",
 
-    agent: "Let an agent build it",
+    launch: "Get it online",
+    launchWhy: "From an empty folder to the first release.",
+    done: "Done",
+    nextStep: "Next",
+    agent: "Connect the agent that builds it",
+    agentDone: "The site has a build.",
     agentWhy:
       "The agent runs this in the folder of the website. Give it a workspace with a home directory of its own, without another login or a deploy key.",
     agentAccess:
       "The command prints a link for your browser. There you choose whether the agent may only build and preview this site, or also deploy it to production. Each build that it previews comes to this page, with a link of its own.",
     ownerLater: "After the first release, a lead can make the link for the owner of Studio here.",
-    start: "Put it online yourself",
-    startWhy: "In a terminal, in the folder of the website:",
+    start: "Deploy it yourself",
+    startSummary: "From a terminal, in the folder of the website",
+    reviewStep: "Review a preview",
+    reviewStepWhy:
+      "Each preview has its own link, data, Studio and test inbox. Try the site there before visitors get it.",
+    publishStep: "Publish the build that you reviewed",
+    publishStepWhy:
+      "Visitors get exactly the files of that preview. Missing secrets are asked for first.",
+    ownerStep: "Take over its Studio",
     startLogin: "Let this computer work on all your sites. You need this once.",
     startDeploy: (site: string) =>
       `Deploy. When it asks where the site should run, choose Pakshi Cloud and ${site}.`,
-    startOwner: "The first deployment ends with a link with which you become the owner of Studio.",
+    startOwner:
+      "After the first release, you become the owner of Studio with a link on this page. A deployment from your terminal ends with the same link.",
     elsewhere: "Go on with it on another computer",
     elsewhereWhy: "This gets the source of the live release, without secrets.",
 
-    happened: "What happened",
+    happened: "Recent activity",
     earlier: "Earlier",
     newest: "The newest",
     withKey: (by: string, key: string) => `${by}, with the deploy key ${key}`,
 
+    releases: "Releases",
+    releasesWhy: "What visitors got, the newest first.",
     release: (number: number) => `Release ${number}`,
+    source: "Source commit",
+    noSource: "Not saved",
+    getSource: "Get this source",
     when: "When",
     who: "Who",
     what: "What changed",
     live: "Online now",
-    back: "Go back to this",
+    back: "Go back…",
+    backTo: (number: number) => `Go back to release ${number}`,
+    goesBackTo: "Goes back to",
+    dataLabel: "Data",
+    dataStays: "Stays as it is, with everything entered since",
+    ifUnsafe: "If it can't work",
+    ifUnsafeWhy:
+      "Pakshi first checks that release against today's data and unfinished jobs. If something would break, nothing changes and the site says what to fix.",
     backAsk: (number: number) => `Go back to release ${number}?`,
-    backWhy: "Visitors get it again within a minute. The data stays as it is.",
+    backWhy: "Visitors get it again within a minute.",
     backDone: (number: number) => `Release ${number} is on its way`,
     wentBack: (number: number) => `The same as release ${number}`,
     first: "The first one",
@@ -132,9 +182,10 @@ export const words = inLanguages({
     files: (count: number, names: string) =>
       `${count === 1 ? "1 file" : `${count} files`}: ${names}`,
     more: (count: number) => `and ${count} more`,
-    changes: { added: "new", changed: "", deleted: "deleted" },
+    changes: { added: "New", changed: "Changed", deleted: "Deleted" },
     noReleases: "No release yet",
-    noReleasesWhy: "Each deployment that visitors get stands here, with what changed.",
+    noReleasesWhy:
+      "Each build that visitors get stands here, with what changed and a way back to it.",
 
     takeTitle: (site: string, team: string) => `Move ${site} to ${team}?`,
     offer: "The offer",
@@ -162,10 +213,19 @@ export const words = inLanguages({
       "Only a lead of the team that gets it can accept it. The offer is also gone once somebody accepted it, declined it or took it back.",
   },
   fr: {
-    overview: "Aperçu",
-    releases: "Versions",
-    failures: "Échecs",
-    settings: "Réglages",
+    production: "Production",
+    allReleases: "Toutes les versions",
+    releaseLabel: "Version",
+    build: "Build",
+    publishedBy: "Publiée par",
+    publishedAt: "Publiée",
+    details: "Détails",
+    toReview: "Aperçus à examiner",
+    attention: "À voir",
+    waits: "Vous attend",
+    waitsForThem: "Attend leur réponse",
+    broken: "En panne",
+
     openSite: "Ouvrir le site",
     openStudio: "Ouvrir Studio",
     becomeOwner: "Devenir propriétaire dans Studio",
@@ -185,7 +245,6 @@ export const words = inLanguages({
     version: "Version de Pakshi",
     nobody: "Quelqu'un qui n'est plus ici",
 
-    onlineSince: (release, moment) => `La version ${release} est en ligne depuis ${moment}`,
     isOld: "Cette page n'a pas pu être actualisée. Un nouvel essai a lieu tout seul",
     spreading: "Pendant une minute au plus, certains visiteurs ont encore ce qui était là avant",
     offline: {
@@ -197,9 +256,7 @@ export const words = inLanguages({
     },
     paused: {
       now: (by) =>
-        by
-          ? `${by} a mis les déploiements en pause`
-          : "Les déploiements de ce site sont en pause",
+        by ? `${by} a mis les déploiements en pause` : "Les déploiements de ce site sont en pause",
       why: "Personne ne peut le prévisualiser ni le déployer. Rien n'est encore en ligne.",
       end: "Autoriser les déploiements",
       endAsk: (site) => `Autoriser de nouveau les déploiements de ${site} ?`,
@@ -214,8 +271,19 @@ export const words = inLanguages({
     working: "Un changement est en route",
     goingOnline: "Le site arrive en ligne",
     gettingReady: "Préparation pour les données d'une sauvegarde",
-    refused: "Le dernier déploiement a été refusé",
-    refusedStill: "Les visiteurs ont toujours la version d'avant.",
+    lastAttempt: "Dernier essai",
+    lastAttemptWhy: "Ce que quelqu'un a essayé en dernier. Les visiteurs ne l'ont pas reçu.",
+    refused: "Refusé",
+    buildOf: (build) => `Build ${build}`,
+    notPublished: (what) => `Pas publié : ${what}`,
+    waitsFor: (what, secrets) => `${what} attend ${secrets}`,
+    stillGet: (release) => `Les visiteurs ont toujours la version ${release}.`,
+    stillNothing: "Rien n'est encore en ligne.",
+    goesOnItself: "Il est mis en ligne tout seul quand les valeurs sont enregistrées.",
+    addSecrets: (count) => (count === 1 ? "Ajouter le secret" : "Ajouter les secrets"),
+    tryAgain: "Réessayer…",
+    keepRelease: (release) => `Garder la version ${release}`,
+    dontPublish: "Ne pas le publier",
     trouble: "La plateforme n'a pas pu faire ceci",
     troubleFor: "Un administrateur peut le réparer.",
     keepLive: "Garder ce que les visiteurs ont",
@@ -227,13 +295,21 @@ export const words = inLanguages({
       "Ceci refait ce qui manque. Si les visiteurs ont une version plus récente que celle de la fiche, ils reçoivent l'ancienne.",
     needsOwner: "Personne n'est propriétaire dans son Studio",
     needsOwnerWhy:
-      "Le site continue, et personne ne peut changer son contenu. Ceci reste ici tant que personne n'a ouvert le lien.",
+      "Les visiteurs peuvent utiliser le site, mais personne ne peut changer son contenu. Ceci reste ici tant que personne n'a ouvert le lien.",
+    needsOwnerFor:
+      "Personne ne peut changer son contenu. Un responsable de l'équipe peut nommer un propriétaire.",
+    domainWaits: (domain) => `${domain} n'est pas encore prêt`,
+    domainWaitsWhy:
+      "Ses enregistrements DNS ou son certificat manquent. Les visiteurs n'y trouvent pas le site.",
+    upgrade: (version) => `Ce site n'a pas pu recevoir la version ${version} de Pakshi`,
+    upgradeWhy: "Il garde la version qu'il a, et les visiteurs ne remarquent rien.",
     stopped: (domain) => `${domain} ne montre plus ce site`,
     stoppedWhy: (host) =>
       `Ses e-mails et ses paiements mènent maintenant à ${host}, où le site fonctionne. Les réglages disent ce qu'il faut au domaine.`,
     toDomains: "Voir le domaine",
-    offered: (team) => `${team} peut reprendre ce site`,
-    offeredWhy: "Rien ne change tant qu'un de ses responsables ne l'a pas repris.",
+    offered: (team) => `Proposé à ${team}`,
+    offeredWhy: (to, from) =>
+      `Un responsable de ${to} peut l'accepter ou le refuser. D'ici là, il reste dans ${from}, et vous pouvez retirer l'offre.`,
     keepIt: "Retirer l'offre",
     restoring: "Ce site attend le reste d'une sauvegarde",
     restoringWhy:
@@ -254,37 +330,60 @@ export const words = inLanguages({
       `Le site est en ligne sans ${keys}. Quand ces secrets sont enregistrés, on peut payer avec ${companies}. Pas besoin de déployer à nouveau.`,
     setThem: "Les enregistrer",
 
-    agent: "Le faire construire par un agent",
+    launch: "Le mettre en ligne",
+    launchWhy: "D'un dossier vide à la première version.",
+    done: "Fait",
+    nextStep: "Ensuite",
+    agent: "Connecter l'agent qui le construit",
+    agentDone: "Le site a un build.",
     agentWhy:
       "L'agent lance ceci dans le dossier du site. Donnez-lui un espace de travail avec son propre dossier personnel, sans autre connexion ni clé de déploiement.",
     agentAccess:
       "La commande affiche un lien pour votre navigateur. Vous y choisissez si l'agent peut seulement construire et prévisualiser ce site, ou aussi le mettre en production. Chaque build qu'il prévisualise arrive sur cette page, avec son propre lien.",
     ownerLater:
       "Après la première version, un responsable peut créer ici le lien pour le propriétaire de Studio.",
-    start: "Le mettre en ligne vous-même",
-    startWhy: "Dans un terminal, dans le dossier du site :",
+    start: "Le déployer vous-même",
+    startSummary: "Depuis un terminal, dans le dossier du site",
+    reviewStep: "Examiner un aperçu",
+    reviewStepWhy:
+      "Chaque aperçu a son lien, ses données, son Studio et sa boîte de test. Essayez-y le site avant les visiteurs.",
+    publishStep: "Publier le build que vous avez examiné",
+    publishStepWhy:
+      "Les visiteurs reçoivent exactement les fichiers de cet aperçu. Les secrets manquants sont demandés d'abord.",
+    ownerStep: "Reprendre son Studio",
     startLogin: "Autorisez cet ordinateur à travailler sur tous vos sites. Une seule fois suffit.",
     startDeploy: (site) =>
       `Déployez. Quand la commande demande où mettre le site, choisissez Pakshi Cloud et ${site}.`,
     startOwner:
-      "Le premier déploiement se termine par un lien avec lequel vous devenez propriétaire de Studio.",
+      "Après la première version, vous devenez propriétaire de Studio avec un lien sur cette page. Un déploiement depuis votre terminal se termine par le même lien.",
     elsewhere: "Continuer sur un autre ordinateur",
     elsewhereWhy: "Ceci donne le code source de la version en ligne, sans les secrets.",
 
-    happened: "Ce qui s'est passé",
+    happened: "Activité récente",
     earlier: "Plus tôt",
     newest: "Le plus récent",
     withKey: (by, key) => `${by}, avec la clé de déploiement ${key}`,
 
+    releases: "Versions",
+    releasesWhy: "Ce que les visiteurs ont reçu, le plus récent d'abord.",
     release: (number) => `Version ${number}`,
+    source: "Commit source",
+    noSource: "Pas enregistré",
+    getSource: "Obtenir ce code source",
     when: "Quand",
     who: "Qui",
     what: "Ce qui a changé",
     live: "En ligne",
-    back: "Revenir à celle-ci",
+    back: "Revenir…",
+    backTo: (number) => `Revenir à la version ${number}`,
+    goesBackTo: "Revient à",
+    dataLabel: "Données",
+    dataStays: "Restent comme elles sont, avec tout ce qui a été saisi depuis",
+    ifUnsafe: "Si elle ne peut pas fonctionner",
+    ifUnsafeWhy:
+      "Pakshi vérifie d'abord cette version avec les données et les tâches en cours. Si quelque chose devait casser, rien ne change et le site dit quoi corriger.",
     backAsk: (number) => `Revenir à la version ${number} ?`,
-    backWhy:
-      "Les visiteurs la retrouvent en moins d'une minute. Les données restent comme elles sont.",
+    backWhy: "Les visiteurs la retrouvent en moins d'une minute.",
     backDone: (number) => `La version ${number} est en route`,
     wentBack: (number) => `La même que la version ${number}`,
     first: "La première",
@@ -297,9 +396,10 @@ export const words = inLanguages({
     nothing: "Le même code source, construit à nouveau",
     files: (count, names) => `${count === 1 ? "1 fichier" : `${count} fichiers`} : ${names}`,
     more: (count) => `et ${count} de plus`,
-    changes: { added: "nouveau", changed: "", deleted: "supprimé" },
+    changes: { added: "Nouveau", changed: "Modifié", deleted: "Supprimé" },
     noReleases: "Aucune version pour l'instant",
-    noReleasesWhy: "Chaque déploiement que les visiteurs reçoivent est ici, avec ce qui a changé.",
+    noReleasesWhy:
+      "Chaque build que les visiteurs reçoivent est ici, avec ce qui a changé et un moyen d'y revenir.",
 
     takeTitle: (site, team) => `Donner ${site} à ${team} ?`,
     offer: "L'offre",
@@ -313,8 +413,7 @@ export const words = inLanguages({
     takeOffline:
       "Il n'est pas en ligne maintenant. Ses données, ses fichiers, ses domaines et ses secrets restent.",
     takeSource: "Votre équipe peut obtenir le code source de ses versions et le déployer.",
-    takeStudio:
-      "L'équipe de son Studio reste. Donner le site n'y ajoute et n'y retire personne.",
+    takeStudio: "L'équipe de son Studio reste. Donner le site n'y ajoute et n'y retire personne.",
     takeEnds: "Ce qui prend fin",
     takeAccess: (team) => `${team} ne peut plus l'ouvrir ni le déployer ici.`,
     takeKeys: "Ses clés de déploiement et ses aperçus.",

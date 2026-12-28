@@ -4,6 +4,8 @@ export const deeds = [
   "site.deployed",
   /** The number of the release. */
   "site.went_back",
+  /** A build that was refused, and won't go online by itself any more. */
+  "site.dropped",
   "site.offline",
   "site.online",
   /** The same for a site that visitors never had. */
