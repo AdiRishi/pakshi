@@ -80,8 +80,13 @@ function usePayments(columns: readonly Column<PaymentLine>[], team: TeamViews) {
 }
 
 export function PaymentsPage() {
+  const names = usePageNames();
   return (
-    <TeamViews operation="money.payments" collection={null}>
+    <TeamViews
+      operation="money.payments"
+      collection={null}
+      loadingPage={{ title: names.payments, tabs: <MoneyTabs /> }}
+    >
       {(team) => <Payments team={team} />}
     </TeamViews>
   );

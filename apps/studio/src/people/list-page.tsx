@@ -52,10 +52,11 @@ function useSeesOrders() {
 
 /** Everybody whom the website knows, also without an account. */
 export function PeoplePage() {
+  const names = usePageNames();
   const { accounts } = useSite();
   if (!accounts) return <NotFound />;
   return (
-    <TeamViews operation="accounts.list" collection={null}>
+    <TeamViews operation="accounts.list" collection={null} loadingPage={{ title: names.people }}>
       {(team) => <People team={team} accounts={accounts} />}
     </TeamViews>
   );

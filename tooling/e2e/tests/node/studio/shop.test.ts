@@ -577,6 +577,10 @@ it("retries a failed first load of team views without leaving Orders", async () 
   await openPage(page, "Orders");
   const retry = page.getByRole("button", { name: "Try again" });
   await expect(retry).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Orders" }).getByRole("link", { name: "Sales" }),
+  ).toBeVisible();
   await page.unroute("**/staff/call");
   await retry.click();
   await expect(page.getByRole("row").filter({ hasText: "Rain jacket" })).toBeVisible();

@@ -1,6 +1,7 @@
 import type { Json } from "@repo/definition/wire";
 import {
   Loaded,
+  Page,
   openView,
   type KeptView,
   type ListView,
@@ -8,7 +9,7 @@ import {
   type ViewsProps,
 } from "@repo/ui";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { api, ask, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
@@ -36,13 +37,17 @@ export interface TeamViews {
 export function TeamViews({
   operation,
   collection,
+  loadingPage,
   children,
 }: TeamList & {
+  /** Omit when the list already sits inside its page. */
+  loadingPage?: Pick<ComponentProps<typeof Page>, "title" | "tabs">;
   children: (team: TeamViews) => ReactNode;
 }) {
   const list = { operation, collection };
   const query = useQuery(ask("staff.views", { list }));
-  return <Loaded from={query}>{(saved) => children({ list, saved })}</Loaded>;
+  const content = <Loaded from={query}>{(saved) => children({ list, saved })}</Loaded>;
+  return loadingPage && !query.data ? <Page {...loadingPage}>{content}</Page> : content;
 }
 
 interface Options<List extends SavedView, Asked extends Readonly<Record<string, Json>>> {

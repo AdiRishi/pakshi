@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { PackageCheck, Printer, Send } from "lucide-react";
 
-import { api, ask } from "../../api.ts";
+import { api, ask, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { searchPeople, usePeriods } from "../../lists/filters.ts";
 import { LostFilters } from "../../lists/lost-filters.tsx";
@@ -49,39 +49,31 @@ const { useSearch } = getRouteApi("/studio/orders/");
 
 export function OrdersPage() {
   const names = usePageNames();
-  const search = useSearch();
-  const canSend = useCan()("orders.fulfil");
   const { data: waiting } = useQuery({ ...ask("orders.waiting", {}), refetchInterval: 60_000 });
-  // Which list opens depends on what waits, and another one a moment later would confuse.
-  if (!waiting)
-    return (
-      <Page title={names.orders} tabs={<OrderTabs />}>
-        {null}
-      </Page>
-    );
-  const { toSend, toCollect } = waiting;
-  const opens =
-    search.q || !canSend ? "all" : toSend > 0 ? "to_send" : toCollect > 0 ? "to_collect" : "all";
   return (
-    <TeamViews operation="orders.list" collection={null}>
-      {(team) => <Orders waiting={waiting} opens={opens} team={team} />}
-    </TeamViews>
+    <Page title={names.orders} tabs={<OrderTabs />}>
+      {waiting && (
+        <TeamViews operation="orders.list" collection={null}>
+          {(team) => <Orders waiting={waiting} team={team} />}
+        </TeamViews>
+      )}
+    </Page>
   );
 }
 
 interface OrdersProps {
   team: TeamViews;
-  waiting: { readonly toSend: number; readonly toCollect: number; readonly toDecide: number };
-  opens: "to_send" | "to_collect" | "all";
+  waiting: Answer<"orders.waiting">;
 }
 
-function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens, team }: OrdersProps) {
+function useOrders(columns: readonly Column<ListedOrder>[], { waiting, team }: OrdersProps) {
   const text = useWords(words);
   const { past } = usePeriods();
   const navigate = useNavigate();
   const search = useSearch();
   const { shop } = useSite();
   const can = useCan();
+  const waitingList = waiting.toSend > 0 ? "to_send" : waiting.toCollect > 0 ? "to_collect" : "all";
   const seesMoney = can("payments.read");
   const seesPeople = can("people.read");
   const list = <const Show extends keyof typeof text.lists>(show: Show, count = 0) => ({
@@ -106,7 +98,7 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens, te
       list("sent"),
       list("all"),
     ],
-    opens,
+    opens: search.q || !can("orders.fulfil") ? "all" : waitingList,
     everything: "all",
     currencies: seesMoney && shop ? [shop.currency] : [],
     nameOf,
@@ -257,7 +249,7 @@ function Orders(props: OrdersProps) {
     return show === "sent" ? [print, delivered] : [print];
   };
   return (
-    <Page title={names.orders} tabs={<OrderTabs />}>
+    <>
       <JustDoneNotice />
       <LostFilters asked={search} known={known} />
       <DataTable
@@ -276,6 +268,6 @@ function Orders(props: OrdersProps) {
         empty={{ title: text.noOrders, text: text.noOrdersWhy }}
       />
       {slips.printout}
-    </Page>
+    </>
   );
 }

@@ -44,7 +44,12 @@ export function RecordsPage() {
   const collection = useCollection(name);
   if (collection?.made !== "records" && collection?.made !== "form") return <NotFound />;
   return (
-    <TeamViews key={name} operation="records.list" collection={name}>
+    <TeamViews
+      key={name}
+      operation="records.list"
+      collection={name}
+      loadingPage={{ title: collection.label }}
+    >
       {(team) => <Records team={team} collection={collection} />}
     </TeamViews>
   );

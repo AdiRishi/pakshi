@@ -16,10 +16,13 @@ import { useMoneyList } from "./use-list.ts";
 import { words } from "./words.ts";
 
 export function MembershipsPage() {
+  const text = useWords(words);
   return (
-    <TeamViews operation="money.memberships" collection={null}>
-      {(team) => <Memberships team={team} />}
-    </TeamViews>
+    <Page title={text.memberships} tabs={<MoneyTabs />}>
+      <TeamViews operation="money.memberships" collection={null}>
+        {(team) => <Memberships team={team} />}
+      </TeamViews>
+    </Page>
   );
 }
 
@@ -83,7 +86,7 @@ function Memberships({ team }: { team: TeamViews }) {
   });
   const many = useManyMemberships(asked);
   return (
-    <Page title={text.memberships} tabs={<MoneyTabs />}>
+    <>
       <LostFilters asked={search} known={known} />
       <DataTable
         label={text.memberships}
@@ -99,6 +102,6 @@ function Memberships({ team }: { team: TeamViews }) {
         {...(show !== "over" && many)}
         empty={{ title: text.membershipsNone, text: text.membershipsNoneWhy }}
       />
-    </Page>
+    </>
   );
 }
