@@ -53,6 +53,12 @@ interface FormElementProps extends FormProps {
   isPanel?: boolean;
 }
 
+// The sticky save bar can cover a control the browser considers visible.
+function focusMistake(control: HTMLElement) {
+  control.focus({ preventScroll: true });
+  control.scrollIntoView({ block: "center", inline: "nearest" });
+}
+
 /** A form for whoever has a button for it, such as `FormDialog`. */
 export function FormElement({
   form,
@@ -83,8 +89,10 @@ export function FormElement({
       check() {
         const isRight = form.check();
         const unreadable = findUnreadable(element.current);
-        if (unreadable) setHasTried(true);
-        if (isRight) unreadable?.focus();
+        if (unreadable) {
+          setHasTried(true);
+          if (isRight) focusMistake(unreadable);
+        }
         return isRight && !unreadable;
       },
     }),
@@ -93,7 +101,9 @@ export function FormElement({
   // Before the browser draws, so that an agent finds the button that saves right after its change.
   useLayoutEffect(() => onForm?.(complete), [onForm, complete]);
   useEffect(() => {
-    if (refusals) element.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
+    if (!refusals) return;
+    const invalid = element.current?.querySelector<HTMLElement>("[aria-invalid=true]");
+    if (invalid) focusMistake(invalid);
   }, [refusals]);
 
   const hold = useCallback(

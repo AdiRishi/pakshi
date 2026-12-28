@@ -191,6 +191,52 @@ test("what the server refuses stands at its field until somebody changes that", 
   expect(screen.getByText("Product saved")).toBeTruthy();
 });
 
+test("a nested error focuses the refused row and a retry sends only the corrected list", async () => {
+  const saved: Partial<{ title: string; answers: string[] }>[] = [];
+  function Question() {
+    const form = useForm({
+      saved: { title: "Preferred time", answers: ["Morning", "Afternoon"] },
+      save: async ({ answers }, changes) => {
+        if (answers[1] === "Morning") return { mistakes: { "answers.1": "Duplicate answer." } };
+        saved.push(changes);
+        return undefined;
+      },
+    });
+    const { value, onChange } = form.field("answers");
+    return (
+      <Page title="Question">
+        <Form form={form}>
+          <TextField label="Title" {...form.field("title")} />
+          {value.map((answer, index) => (
+            <TextField
+              key={index}
+              label={`Answer ${index + 1}`}
+              value={answer}
+              onChange={(next) => onChange(value.with(index, next))}
+              error={form.mistakeAt(`answers.${index}`)}
+            />
+          ))}
+        </Form>
+      </Page>
+    );
+  }
+
+  show(<Question />);
+  await type("Answer 2", "Morning");
+  await press("Save");
+  const field = screen.getByLabelText("Answer 2");
+  expect(document.activeElement).toBe(field);
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  expect(document.getElementById(field.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+    "Duplicate answer.",
+  );
+
+  await type("Answer 2", "Evening");
+  expect(screen.queryByText("Duplicate answer.")).toBeNull();
+  await press("Save");
+  expect(saved).toEqual([{ answers: ["Morning", "Evening"] }]);
+});
+
 function TwoForms({ onSend }: { onSend: (what: string) => void | Promise<void> }) {
   const about = useForm({
     saved: { title: "Kurta" },
