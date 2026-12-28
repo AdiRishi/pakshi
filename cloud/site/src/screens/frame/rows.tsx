@@ -18,7 +18,7 @@ export const Rows = ({
 );
 
 /** Stands before a line and says what kind of thing it is, for whoever looks quickly. */
-export const Tile = ({ children }: { readonly children: ReactNode }) => (
+const Tile = ({ children }: { readonly children: ReactNode }) => (
   <span
     aria-hidden
     className="border-border text-muted-foreground rounded-ui bg-background grid size-8 shrink-0 place-items-center border [&>svg]:size-4"
