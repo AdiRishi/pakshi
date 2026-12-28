@@ -1,7 +1,6 @@
-import { FormDialog, MediaField, TextField, TextLink, toast, useForm, type Medium } from "@repo/ui";
+import { FormDialog, MediaField, TextField, toast, useForm, type Medium } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { api } from "../api.ts";
 import { isRecording } from "../fields/player.tsx";
@@ -9,6 +8,7 @@ import { useWords } from "../i18n/words.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { refreshMedia, uploadInPlaceOf } from "./data.ts";
 import type { Opened } from "./medium-page.tsx";
+import { Uses } from "./uses.tsx";
 import { words } from "./words.ts";
 
 interface ReplaceDialogProps {
@@ -28,6 +28,7 @@ const isAlike = (one: Proportions, other: Proportions) =>
 export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
   const { medium, uses, hidden, isInVersions, accepts } = opened;
   const text = useWords(words);
+  const usesId = useId();
   const client = useQueryClient();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
@@ -45,11 +46,17 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
       const alt = Object.fromEntries(
         languages.map((one) => [one, String(alts[`alt ${one}`] ?? "")]),
       );
-      await api.call("media.replace", {
-        id: medium.id,
-        by: next.id,
-        alt: next.kind === "image" ? alt : {},
-      });
+      try {
+        await api.call("media.replace", {
+          id: medium.id,
+          by: next.id,
+          alt: next.kind === "image" ? alt : {},
+        });
+      } catch (error) {
+        // Shows what is there now before somebody sends it again, which can be the work of a colleague.
+        await refreshMedia(client);
+        throw error;
+      }
       toast.success(text.isReplaced);
       onClose();
       await refreshMedia(client);
@@ -57,9 +64,11 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
   });
   const [next] = form.values.files;
   const following = uses.filter(({ follows }) => follows).length;
-  const own = uses.filter(({ alt }) => alt.length > 0);
+  const isDescribed = Object.keys(medium.alt).length > 0;
+  const hasOwn = uses.some(({ alt }) => alt.length > 0);
   const why = [
     text.replaceWhy,
+    text.linksToo,
     isRecording(medium) && text.subtitlesGo,
     isInVersions && text.versionsToo,
   ]
@@ -110,7 +119,9 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
           </div>
           {size && medium.width > 0 && !isAlike(size, medium) && <p>{text.otherProportions}</p>}
           <fieldset className="grid gap-4">
-            <legend className="mb-3 font-semibold">{text.stillTrue}</legend>
+            <legend className="mb-3 font-semibold">
+              {isDescribed ? text.stillTrue : text.describeNew}
+            </legend>
             {languages.map((one) => (
               <TextField
                 key={one}
@@ -119,35 +130,32 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
                 label={languages.length > 1 ? text.describeIn(languageName(one)) : text.describe}
               />
             ))}
-            {following > 0 && <p>{text.pagesFollow(following)}</p>}
-            {own.length > 0 && (
-              <div>
-                <p>{text.pagesSay}</p>
-                <ul className="list-disc ps-5">
-                  {own.map(({ collection, id, title, alt }) => (
-                    <li key={`${collection} ${id}`}>
-                      <TextLink
-                        link={
-                          <Link
-                            to="/content/$collection/$id"
-                            params={{ collection, id }}
-                            target="_blank"
-                          />
-                        }
-                      >
-                        {title}
-                      </TextLink>
-                      <span className="text-muted-foreground block">
-                        {[...new Set(alt.map(({ text: words }) => words))].join(" / ")}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            {isDescribed && following > 0 && <p>{text.pagesFollow(following)}</p>}
+            {hasOwn && <p>{text.pagesSay}</p>}
           </fieldset>
         </>
       )}
+      <section aria-labelledby={usesId} className="grid gap-2">
+        <h3 id={usesId}>{count ? text.changesOn(count) : text.usedNowhere}</h3>
+        {uses.length > 0 && (
+          <div className="max-h-96 overflow-y-auto">
+            <Uses
+              label={text.changesOn(count)}
+              uses={uses}
+              isBeside
+              more={({ alt }) =>
+                next?.kind === "image" &&
+                [...new Set(alt.map(({ text: words }) => words))].map((words) => (
+                  <q key={words} className="block">
+                    {words}
+                  </q>
+                ))
+              }
+            />
+          </div>
+        )}
+        {hidden > 0 && <p className="text-muted-foreground">{text.hidden(hidden)}</p>}
+      </section>
     </FormDialog>
   );
 }

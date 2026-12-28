@@ -25,7 +25,12 @@ const shows = {
 };
 const hasWords = `(instr(lower(f.name), lower(?)) OR EXISTS (
   SELECT 1 FROM json_each(f.alt) a WHERE instr(lower(a.value), lower(?))))`;
-const orders = { newest: "f.added_at", largest: "f.bytes" };
+const orders = {
+  newest: { value: "f.added_at", direction: "desc" },
+  oldest: { value: "f.added_at", direction: "asc" },
+  largest: { value: "f.bytes", direction: "desc" },
+  smallest: { value: "f.bytes", direction: "asc" },
+} as const;
 
 interface Condition {
   readonly text: string;
@@ -67,8 +72,8 @@ export const list = Effect.fn("files.list")(function* ({
       values: conditions.flatMap(({ values = [] }) => values),
     },
     order: [
-      { value: orders[orderBy], is: "number", direction: "desc" },
-      { value: "f.id", is: "text", direction: "desc" },
+      { ...orders[orderBy], is: "number" },
+      { ...orders[orderBy], value: "f.id", is: "text" },
     ],
     limit: yield* checkLimit(page.limit),
     cursor: page.cursor,

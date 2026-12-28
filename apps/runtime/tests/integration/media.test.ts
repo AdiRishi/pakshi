@@ -177,6 +177,59 @@ it("replaces a picture on every page, and gives each former one back that staff 
   });
 });
 
+it("knows a replacement that is sent again, and keeps what a colleague did since", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: owl } = await upload(olga, "owl.png");
+  await olga.call("media.add", { ids: [owl] });
+  const { id: hers } = await upload(olga, "hero.png");
+  const replace = async (by: string, alt: string) =>
+    olga.call("media.replace", { id: owl, by, alt: { en: alt } });
+  await replace(hers, "Her hero");
+  await replace(hers, "Her hero");
+  const oscar = await openAsColleague(olga, "Oscar", "editor");
+  const said = { en: "A hero on a horse" };
+  await oscar.call("media.change", { id: owl, name: "hero.png", alt: said, focus });
+  await expect(replace(hers, "Her hero")).rejects.toMatchObject({
+    code: "condition",
+    message: expect.stringContaining("in its place already"),
+  });
+  const now = await olga.call("media.open", { id: owl });
+  expect(now).toMatchObject({ medium: { alt: said }, former: [{ name: "owl.png" }] });
+  const former = now.former[0]?.id ?? "";
+  await olga.call("media.bring_back", { id: owl, former });
+  await olga.call("media.bring_back", { id: owl, former });
+  expect((await olga.call("media.open", { id: owl })).former).toMatchObject([{ name: "hero.png" }]);
+
+  const { id: his } = await upload(oscar, "hero.png");
+  await oscar.call("media.replace", { id: owl, by: his, alt: { en: "His hero" } });
+  await expect(replace(hers, "Her hero")).rejects.toMatchObject({ code: "not_found" });
+  expect((await olga.call("media.open", { id: owl })).medium.alt).toEqual({ en: "His hero" });
+});
+
+it("puts the smallest and the oldest files first on request, across pages", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: owl } = await upload(olga, "owl.png");
+  await advanceTo(Date.now() + 60_000);
+  const { id: letter } = await uploadPdf(olga, "letter.pdf");
+  await olga.call("media.add", { ids: [owl, letter] });
+  const inOrder = async (orderBy: "newest" | "oldest" | "largest" | "smallest") => {
+    const first = await olga.call("media.list", { ...wanted, orderBy, limit: 1 });
+    const second = await olga.call("media.list", {
+      ...wanted,
+      orderBy,
+      limit: 1,
+      cursor: first.nextCursor,
+    });
+    return [...first.items, ...second.items].map(({ name }) => name);
+  };
+  expect(await inOrder("smallest")).toEqual(["letter.pdf", "owl.png"]);
+  expect(await inOrder("largest")).toEqual(["owl.png", "letter.pdf"]);
+  expect(await inOrder("oldest")).toEqual(["owl.png", "letter.pdf"]);
+  expect(await inOrder("newest")).toEqual(["letter.pdf", "owl.png"]);
+});
+
 it("replaces no picture that something beside the website holds", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");

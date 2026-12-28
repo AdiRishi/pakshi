@@ -28,6 +28,7 @@ export const media = contract("media", {
         medium: Medium,
         /** What it was before somebody replaced it, the latest first. */
         former: Schema.Array(Former),
+        /** What visitors see comes first, and in each state what somebody changed last. */
         uses: Schema.Array(
           Schema.Struct({
             collection: Schema.String,
@@ -79,7 +80,11 @@ export const media = contract("media", {
       who: { staff },
       thing: "medium",
     }),
-    /** It has to fit all of those places, and the refusal names the first that it doesn't fit. */
+    /**
+     * It has to fit all of those places, and the refusal names the first that it doesn't fit. When the
+     * answer got lost, the same call can be sent again. It changes nothing then, and gives `condition`
+     * if the description is another one by now.
+     */
     replace: operation({
       says: "Puts a file that somebody has just uploaded in the place of this one, wherever the website uses it.",
       input: { id, by: id, /** What the new one shows. */ alt: Alt },

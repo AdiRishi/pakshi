@@ -6,9 +6,11 @@ export const words = inLanguages({
     media: "Pictures and files",
     all: "All",
     unused: "Not used",
+    isUnused: "Not used",
     unusedNone: "Everything here is in use",
     unusedNoneWhy: "What no page needs shows up here, so that you can delete it.",
     undescribed: "Without a description",
+    lacksWords: "No description",
     undescribedNone: "Every picture has a description",
     undescribedNoneWhy: "People who can't see a picture hear what it shows.",
     search: "Search by name or description",
@@ -20,9 +22,11 @@ export const words = inLanguages({
       count === 1 ? `1 file, ${size}` : `${files} files, ${size}`,
     none: "No pictures or files yet",
     noneWhy: "What somebody puts on a page is here too. Files of customers and orders aren't.",
+    kindNone: "No files of this kind yet",
 
     add: "Add files",
     addFiles: "Files",
+    addWhy: "Anyone who has the link to a file here can open it, also before a page shows it.",
     addSome: (count: number) => (count > 1 ? `Add ${count} files` : "Add"),
     isAdded: (count: number) => (count === 1 ? "1 file is added" : `${count} files are added`),
     delete: "Delete…",
@@ -36,6 +40,7 @@ export const words = inLanguages({
       count === 1 ? "1 file is deleted" : `${count} files are deleted`,
 
     open: "Open the file",
+    file: "The file",
     name: "Name",
     describe: "What it shows",
     describeIn: (language: string) => `What it shows, in ${language}`,
@@ -46,6 +51,12 @@ export const words = inLanguages({
     addedAt: (moment: string) => `added ${moment}`,
     facts: (width: number, height: number) => `${width} × ${height}`,
     uses: (count: number) => (count === 1 ? "Used on 1 page" : `Used on ${count} pages`),
+    changesAll: "A replacement shows there at once.",
+    deleteFirst: "To delete the file, take it off every page first.",
+    changesOn: (count: number) =>
+      count === 1 ? "What changes: 1 page" : `What changes: ${count} pages`,
+    access: "Who can open it",
+    accessWhy: "Anyone who has the link, also before a page with it is online.",
     usedNowhere: "No page uses it",
     usedNowhereWhy: "You can delete it, or put it on a page.",
     hidden: (count: number) =>
@@ -60,12 +71,13 @@ export const words = inLanguages({
       online: "Online",
       planned: "Planned",
       draft: "In a draft",
-      deleted: "Deleted, and can come back",
+      deleted: "Deleted, can come back",
     },
 
     replace: "Replace everywhere…",
     replaceTitle: (name: string) => `Replace “${name}” everywhere`,
     replaceWhy: "Every page that uses it shows the new one at once.",
+    linksToo: "Anyone with a link to the old file gets the new one.",
     newFile: "The new file",
     before: "Before",
     now: "New",
@@ -80,10 +92,11 @@ export const words = inLanguages({
     otherProportions:
       "The new picture has another shape. Where a page cuts it, look at the result.",
     stillTrue: "Is this still true for the new picture?",
+    describeNew: "What does the new picture show?",
     pagesFollow: (count: number) =>
       count === 1 ? "1 page shows this description." : `${count} pages show this description.`,
     pagesSay:
-      "These pages say it in their own words, which stay. Change them there if you have to:",
+      "Pages with words of their own keep them. You find those below, and can change them there.",
     isReplaced: "The new one is in its place",
     former: (count: number): string => (count === 1 ? "Former file" : "Former files"),
     formerWhy: "Old links open the current file. You can still bring back a former file.",
@@ -97,10 +110,12 @@ export const words = inLanguages({
     media: "Images et fichiers",
     all: "Tous",
     unused: "Non utilisés",
+    isUnused: "Non utilisé",
     unusedNone: "Tout est utilisé ici",
     unusedNoneWhy:
       "Ce dont aucune page n'a besoin apparaît ici, pour que vous puissiez le supprimer.",
     undescribed: "Sans description",
+    lacksWords: "Sans description",
     undescribedNone: "Chaque image a une description",
     undescribedNoneWhy: "Les personnes qui ne voient pas une image entendent ce qu'elle montre.",
     search: "Rechercher par nom ou description",
@@ -113,9 +128,12 @@ export const words = inLanguages({
     none: "Encore aucune image ni aucun fichier",
     noneWhy:
       "Ce qui se trouve sur une page est aussi ici. Les fichiers des clients et des commandes n'y sont pas.",
+    kindNone: "Encore aucun fichier de ce type",
 
     add: "Ajouter des fichiers",
     addFiles: "Fichiers",
+    addWhy:
+      "Toute personne qui a le lien d'un fichier d'ici peut l'ouvrir, même avant qu'une page le montre.",
     addSome: (count) => (count > 1 ? `Ajouter ${count} fichiers` : "Ajouter"),
     isAdded: (count) => (count === 1 ? "1 fichier est ajouté" : `${count} fichiers sont ajoutés`),
     delete: "Supprimer…",
@@ -129,6 +147,7 @@ export const words = inLanguages({
       count === 1 ? "1 fichier est supprimé" : `${count} fichiers sont supprimés`,
 
     open: "Ouvrir le fichier",
+    file: "Le fichier",
     name: "Nom",
     describe: "Ce que montre l'image",
     describeIn: (language) => `Ce que montre l'image, en ${inside(language)}`,
@@ -139,6 +158,12 @@ export const words = inLanguages({
     addedAt: (moment) => `ajouté ${moment}`,
     facts: (width, height) => `${width} × ${height}`,
     uses: (count) => (count === 1 ? "Utilisé sur 1 page" : `Utilisé sur ${count} pages`),
+    changesAll: "Un remplacement y apparaît aussitôt.",
+    deleteFirst: "Pour supprimer le fichier, retirez-le d'abord de chaque page.",
+    changesOn: (count) =>
+      count === 1 ? "Ce qui change : 1 page" : `Ce qui change : ${count} pages`,
+    access: "Qui peut l'ouvrir",
+    accessWhy: "Toute personne qui a le lien, même avant qu'une page avec lui soit en ligne.",
     usedNowhere: "Aucune page ne l'utilise",
     usedNowhereWhy: "Vous pouvez le supprimer, ou le mettre sur une page.",
     hidden: (count) =>
@@ -154,12 +179,13 @@ export const words = inLanguages({
       online: "En ligne",
       planned: "Prévu",
       draft: "Dans un brouillon",
-      deleted: "Supprimé, et peut revenir",
+      deleted: "Supprimé, peut revenir",
     },
 
     replace: "Remplacer partout…",
     replaceTitle: (name) => `Remplacer « ${name} » partout`,
     replaceWhy: "Chaque page qui l'utilise montre aussitôt le nouveau.",
+    linksToo: "Toute personne qui a un lien vers l'ancien fichier obtient le nouveau.",
     newFile: "Le nouveau fichier",
     before: "Avant",
     now: "Nouveau",
@@ -174,12 +200,13 @@ export const words = inLanguages({
     otherProportions:
       "La nouvelle image a une autre forme. Là où une page la recadre, regardez le résultat.",
     stillTrue: "Est-ce encore vrai pour la nouvelle image ?",
+    describeNew: "Que montre la nouvelle image ?",
     pagesFollow: (count) =>
       count === 1
         ? "1 page montre cette description."
         : `${count} pages montrent cette description.`,
     pagesSay:
-      "Ces pages le disent avec leurs propres mots, qui restent. Modifiez-les là si nécessaire :",
+      "Les pages qui ont leurs propres mots les gardent. Vous les trouvez ci-dessous, et pouvez les y modifier.",
     isReplaced: "Le nouveau est à sa place",
     former: (count) => (count === 1 ? "Ancien fichier" : "Anciens fichiers"),
     formerWhy:

@@ -4,7 +4,6 @@ import {
   MediaField,
   Page,
   toast,
-  useCursorPages,
   useForm,
   useFormat,
   type Action,
@@ -22,8 +21,9 @@ import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
 import { toAddress, toView } from "../lists/address.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
+import { useKeepWay, useListPages } from "../lists/way.ts";
 import { usePageNames } from "../shell/menu.tsx";
-import { useClock } from "../shell/site.ts";
+import { useClock, useSite } from "../shell/site.ts";
 import { inGroups, mediaQuery, refreshMedia, shown, uploadFile, type Medium } from "./data.ts";
 import { useMayChangeMedia } from "./may-change.ts";
 import { words } from "./words.ts";
@@ -34,12 +34,18 @@ const pageSize = 48;
 type Asked = Question<"media.list">;
 interface List extends SavedView {
   readonly show: Asked["show"];
+  readonly kind?: Asked["kind"];
 }
 
 const kinds = ["picture", "recording", "document"] as const;
 function kindIn({ filters: { kind } }: ListView) {
   const chosen = kind && "choices" in kind ? kind.choices[0] : undefined;
   return kinds.find((one) => one === chosen) ?? "all";
+}
+
+function orderOf(sort: ListView["sort"]): Asked["orderBy"] {
+  if (sort?.by === "size") return sort.isDescending ? "largest" : "smallest";
+  return !sort || sort.isDescending ? "newest" : "oldest";
 }
 
 /** Every picture and file of the website, which stay until somebody deletes them. */
@@ -52,16 +58,18 @@ export function LibraryPage() {
   const whileHere = useWhileHere();
   const client = useQueryClient();
   const canChange = useMayChangeMedia();
+  const { languages } = useSite();
   const [isAdding, setIsAdding] = useState(false);
   const lists: readonly List[] = [
     { id: "all", name: text.all, show: "all", view: {} },
-    {
-      id: "unused",
-      name: text.unused,
-      show: "unused",
-      view: { sort: { by: "size", isDescending: true } },
-      empty: { title: text.unusedNone, text: text.unusedNoneWhy },
-    },
+    ...kinds.map((kind) => ({
+      id: kind,
+      name: text.kinds[kind],
+      show: "all" as const,
+      kind,
+      view: {},
+      empty: { title: text.kindNone },
+    })),
     {
       id: "undescribed",
       name: text.undescribed,
@@ -69,23 +77,40 @@ export function LibraryPage() {
       view: {},
       empty: { title: text.undescribedNone, text: text.undescribedNoneWhy },
     },
+    {
+      id: "unused",
+      name: text.unused,
+      show: "unused",
+      view: { sort: { by: "size", isDescending: true } },
+      empty: { title: text.unusedNone, text: text.unusedNoneWhy },
+    },
   ];
   const address = route.useSearch();
   const list = lists.find(({ id }) => id === address.list) ?? lists[0];
-  const view = { ...toView(address, "all"), sort: address.sort ?? list?.view.sort ?? null };
-  const { cursor, pages } = useCursorPages(view);
+  const shows = list?.show ?? "all";
+  const view = {
+    ...toView(address, "all"),
+    // The other lists have a kind of their own, or show them all.
+    ...(shows !== "unused" && { filters: {} }),
+    sort: address.sort ?? list?.view.sort ?? null,
+  };
+  const asked = {
+    search: view.search.trim() || null,
+    kind: list?.kind ?? kindIn(view),
+    show: shows,
+  };
+  const { cursor, pages, chosenIn, position } = useListPages("media", view, asked);
   const query = useQuery({
     ...mediaQuery({
-      search: view.search.trim() || null,
-      kind: kindIn(view),
-      show: list?.show ?? "all",
-      orderBy: view.sort?.by === "size" ? "largest" : "newest",
+      ...asked,
+      orderBy: orderOf(view.sort),
       limit: pageSize,
       cursor,
     }),
     placeholderData: keepPreviousData,
   });
   const { items: rows, size, nextCursor } = query.data ?? {};
+  useKeepWay(position, address, query.isPlaceholderData ? undefined : rows?.map(({ id }) => id));
   const add: Action = {
     label: text.add,
     icon: <Upload aria-hidden />,
@@ -110,20 +135,28 @@ export function LibraryPage() {
         columns={[{ name: "size", label: text.size, isSortable: true, cell: () => null }]}
         tile={{
           medium: shown,
-          detail: ({ bytes, width, height }) =>
-            [width > 0 && text.facts(width, height), formatBytes(bytes, locale)]
-              .filter(Boolean)
-              .join(", "),
-        }}
-        filters={[
-          {
-            name: "kind",
-            label: text.kind,
-            kind: "choice",
-            takesOne: true,
-            choices: kinds.map((value) => ({ value, label: text.kinds[value] })),
+          detail: ({ bytes, width, height, alt, isUsed }) => {
+            const weight = formatBytes(bytes, locale);
+            if (!isUsed) return `${text.isUnused}, ${weight}`;
+            if (width > 0 && languages.some((one) => !alt[one]))
+              return <span className="text-warning">{`${text.lacksWords}, ${weight}`}</span>;
+            return width > 0 ? `${text.facts(width, height)}, ${weight}` : weight;
           },
-        ]}
+        }}
+        filters={
+          shows === "unused"
+            ? [
+                {
+                  name: "kind",
+                  label: text.kind,
+                  kind: "choice",
+                  takesOne: true,
+                  choices: kinds.map((value) => ({ value, label: text.kinds[value] })),
+                },
+              ]
+            : []
+        }
+        chosenIn={chosenIn}
         search={text.search}
         view={view}
         onView={(next) => {
@@ -139,17 +172,20 @@ export function LibraryPage() {
           await query.refetch();
         }}
         {...(canChange &&
-          list?.show === "unused" && {
+          shows === "unused" && {
             bulkActions: ({ selection, count, clear }) => [
               {
                 label: text.delete,
                 icon: <Trash2 aria-hidden />,
                 onAction: async () => {
                   if (selection.kind !== "rows") return;
-                  await inGroups(selection.ids, (ids) => api.call("media.delete", { ids }));
+                  try {
+                    await inGroups(selection.ids, (ids) => api.call("media.delete", { ids }));
+                  } finally {
+                    await refreshMedia(client);
+                  }
                   clear();
                   toast.success(text.isDeleted(count));
-                  await refreshMedia(client);
                 },
                 asks: {
                   kind: "delete",
@@ -174,13 +210,16 @@ function AddDialog({ onClose }: { onClose: () => void }) {
     saved: { files: [] },
     required: ["files"],
     save: async ({ files }) => {
-      await inGroups(
-        files.map(({ id }) => id),
-        (ids) => api.call("media.add", { ids }),
-      );
+      try {
+        await inGroups(
+          files.map(({ id }) => id),
+          (ids) => api.call("media.add", { ids }),
+        );
+      } finally {
+        await refreshMedia(client);
+      }
       toast.success(text.isAdded(files.length));
       onClose();
-      await refreshMedia(client);
     },
   });
   return (
@@ -195,6 +234,7 @@ function AddDialog({ onClose }: { onClose: () => void }) {
     >
       <MediaField
         label={text.addFiles}
+        hint={text.addWhy}
         upload={uploadFile}
         max={Infinity}
         {...form.field("files")}

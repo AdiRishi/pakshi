@@ -103,11 +103,13 @@ const usesOf = Effect.fnUntraced(function* (file: string, content: readonly stri
 });
 type Use = Effect.Success<ReturnType<typeof usesOf>>["entries"][number];
 
-function stateOf({ isDeleted, isPlanned, parts }: Use) {
-  if (isDeleted) return "deleted" as const;
-  if (parts.has("online")) return "online" as const;
-  return isPlanned && parts.has("planned") ? ("planned" as const) : ("draft" as const);
+function stateOf({ isDeleted, isPlanned, parts }: Use): (typeof states)[number] {
+  if (isDeleted) return "deleted";
+  if (parts.has("online")) return "online";
+  return isPlanned && parts.has("planned") ? "planned" : "draft";
 }
+
+const states = ["online", "planned", "draft", "deleted"] as const;
 
 export const listMedia = Effect.fn("media.list")(function* (input: StaffInput<"media.list">) {
   yield* check("read");
@@ -202,7 +204,7 @@ export const openMedium = Effect.fn("media.open")(function* ({ id }: StaffInput<
   return {
     medium,
     former,
-    uses,
+    uses: uses.toSorted((one, other) => states.indexOf(one.state) - states.indexOf(other.state)),
     hidden: entries.length - uses.length,
     isHeld,
     isInVersions,

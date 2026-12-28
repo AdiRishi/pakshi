@@ -2,6 +2,7 @@ import {
   Form,
   FormDialog,
   MediaField,
+  MediaPicker,
   Page,
   TextField,
   useForm,
@@ -137,6 +138,68 @@ test("choosing a library logo supersedes an unfinished upload", async () => {
   await act(async () => upload.resolve(picture("replacement.png")));
   await press("Save");
   expect(saved).toEqual(["library.png"]);
+});
+
+test("a search of the library that failed can be tried again, and what was chosen stays", async () => {
+  let isDown = false;
+  const picked: string[] = [];
+  show(
+    <MediaPicker
+      isOpen
+      onOpenChange={() => {}}
+      room={1}
+      onPick={(media) => picked.push(...media.map(({ id }) => id))}
+      search={async (text) => {
+        if (isDown) throw new Error("No connection");
+        return { items: [picture(text ? "crane.png" : "quay.png")], hasMore: false };
+      }}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("option", { name: "quay.png" }));
+  isDown = true;
+  fireEvent.input(screen.getByRole("searchbox"), { target: { value: "crane" } });
+  expect(await screen.findByText("No connection")).toBeTruthy();
+  expect(screen.queryByRole("option", { name: "quay.png" })).toBeNull();
+
+  isDown = false;
+  await press("Try again");
+  expect(await screen.findByRole("option", { name: "crane.png" })).toBeTruthy();
+  await press("Use this file");
+  expect(picked).toEqual(["quay.png"]);
+});
+
+test("a next page of the library that failed is asked for again, below what is there", async () => {
+  let isDown = false;
+  const picked: string[] = [];
+  show(
+    <MediaPicker
+      isOpen
+      onOpenChange={() => {}}
+      room={1}
+      onPick={(media) => picked.push(...media.map(({ id }) => id))}
+      search={async (_, { page }) => {
+        if (isDown) throw new Error("No connection");
+        return { items: [picture(`page-${page}.png`)], hasMore: page < 2 };
+      }}
+    />,
+  );
+  fireEvent.click(await screen.findByRole("option", { name: "page-0.png" }));
+  await press("Show more");
+  await screen.findByRole("option", { name: "page-1.png" });
+  screen.getByRole("button", { name: "Show more" }).focus();
+  isDown = true;
+  await press("Show more");
+  expect(await screen.findByText("No connection")).toBeTruthy();
+  const names = () => screen.getAllByRole("option").map(({ textContent }) => textContent);
+  expect(names()).toEqual(["page-0.png", "page-1.png"]);
+  expect(document.activeElement?.textContent).toBe("Try again");
+
+  isDown = false;
+  await press("Try again");
+  await screen.findByRole("option", { name: "page-2.png" });
+  expect(names()).toEqual(["page-0.png", "page-1.png", "page-2.png"]);
+  await press("Use this file");
+  expect(picked).toEqual(["page-0.png"]);
 });
 
 /** Gives a field that already has two pictures and takes four, and what ends each upload. */

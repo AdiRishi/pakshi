@@ -2,12 +2,13 @@ import { useAsyncOptions } from "@ui-sdk/react/async-options";
 import { Input } from "@ui-sdk/react/input";
 import { usePart, usePrimitive } from "@ui-sdk/react/primitive";
 import { Check } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
+import { toError } from "../app/to-error.ts";
 import { Dialog } from "../overlay/dialog.tsx";
-import { Empty, Loading } from "../page/states.tsx";
+import { Empty, Failed, Loading } from "../page/states.tsx";
 import type { Medium, SearchMedia } from "./medium.ts";
 import { pictureGrid } from "./picture-grid.ts";
 import { Thumbnail } from "./thumbnail.tsx";
@@ -37,7 +38,27 @@ interface PickerProps extends Omit<MediaPickerProps, "isOpen" | "onOpenChange"> 
 
 function Picker({ search, room, onPick, onClose }: PickerProps) {
   const { texts } = useUi();
-  const found = useAsyncOptions(search, { immediate: true });
+  const [failedPage, setFailedPage] = useState(0);
+  const found = useAsyncOptions<Medium>(
+    async (text, options) => {
+      try {
+        return await search(text, options);
+      } catch (error) {
+        if (!options.signal.aborted) setFailedPage(options.page);
+        throw error;
+      }
+    },
+    { immediate: true },
+  );
+  const hasFailed = found.status === "error";
+  // What it found before a failed search is the answer to another question. More of it isn't.
+  const lacksAnswer = hasFailed && failedPage === 0;
+  const lacksMore = hasFailed && !lacksAnswer;
+  const end = useRef<HTMLDivElement>(null);
+  // It is larger than the button was, so it would begin just below what somebody sees.
+  useEffect(() => {
+    if (lacksMore) end.current?.scrollIntoView({ block: "nearest" });
+  }, [lacksMore]);
   // What was chosen stays chosen while somebody searches for more.
   const [chosen, setChosen] = useState<readonly Medium[]>([]);
   const ids = chosen.map(({ id }) => id);
@@ -67,7 +88,7 @@ function Picker({ search, room, onPick, onClose }: PickerProps) {
               </span>
             )}
           </span>
-          <span className="block truncate pt-1 text-xs">{medium.name}</span>
+          <span className="line-clamp-2 pt-1 text-xs wrap-anywhere">{medium.name}</span>
         </Picture>
       )),
     },
@@ -78,30 +99,36 @@ function Picker({ search, room, onPick, onClose }: PickerProps) {
     <>
       <Input
         type="search"
+        className="shrink-0"
         aria-label={texts.media.search}
         placeholder={texts.media.search}
         onValueChange={(text) => found.setQuery(text)}
       />
       <div className="min-h-48 overflow-y-auto">
-        {found.items.length > 0 ? (
+        {lacksAnswer ? (
+          <Failed error={toError(found.error)} onRetry={found.reload} />
+        ) : found.items.length > 0 ? (
           list
         ) : found.status === "loading" ? (
           <Loading />
         ) : (
-          <Empty title={found.status === "error" ? texts.failed : texts.table.nothingFound} />
+          <Empty title={texts.table.nothingFound} />
         )}
-        {found.hasMore && (
-          <div className="pt-3">
-            <Button label={texts.media.more} onAction={found.loadMore} />
+        {!lacksAnswer && found.hasMore && (
+          <div ref={end} className="pt-3">
+            {lacksMore && <Failed error={toError(found.error)} />}
+            {/* One button for both, which keeps the focus. */}
+            <Button
+              label={lacksMore ? texts.tryAgain : texts.media.more}
+              onAction={found.loadMore}
+            />
           </div>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        {room > 1 && (
-          <output className="text-muted-foreground me-auto tabular-nums">
-            {texts.media.chosen(chosen.length, room)}
-          </output>
-        )}
+        <output className="text-muted-foreground me-auto min-w-0 wrap-anywhere tabular-nums">
+          {room > 1 ? texts.media.chosen(chosen.length, room) : chosen[0]?.name}
+        </output>
         <Button label={texts.cancel} onAction={onClose} />
         <Button
           variant="solid"
