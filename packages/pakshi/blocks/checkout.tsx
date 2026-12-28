@@ -23,14 +23,15 @@ const words = {
   choose: "Choose one",
   deliveryAsk: "How should it reach you?",
   free: "free",
-  sayWhere: "Write your address to see how your order can reach you.",
-  notTaken: (things: readonly string[]) =>
-    `We can't deliver this to you: ${new Intl.ListFormat("en").format(things)}. Take it out of your basket, or write to us.`,
-  tooMuch:
-    "Your order is too large for the ways that go there. Take something out, or write to us.",
-  notThere: "We don't deliver to this address at the moment. Try another one, or write to us.",
-  notInCountry:
-    "We don't deliver to this country at the moment. Choose another one, or write to us.",
+  noDelivery: (things: readonly string[]) => ({
+    say_where: "Write your address to see how your order can reach you.",
+    not_taken: `We can't deliver this to you: ${new Intl.ListFormat("en").format(things)}. Take it out of your basket, or write to us.`,
+    too_much:
+      "Your order is too large for the ways that go there. Take something out, or write to us.",
+    not_there: "We don't deliver to this address at the moment. Try another one, or write to us.",
+    not_in_country:
+      "We don't deliver to this country at the moment. Choose another one, or write to us.",
+  }),
   discount: (code: string) => `Discount ${code}`,
   delivery: "Delivery",
   total: "Total",
@@ -46,14 +47,6 @@ const words = {
   otherPage: "Check out on a page without it",
   offline: "We couldn't work out the price for this. Check your connection and choose again.",
 };
-
-const whyNone = ({ notTaken }: OpenedCheckout) => ({
-  not_taken: words.notTaken(notTaken),
-  too_much: words.tooMuch,
-  say_where: words.sayWhere,
-  not_there: words.notThere,
-  not_in_country: words.notInCountry,
-});
 
 /** `checkout` is what `openCheckout` gives, from the loader of your page. */
 export function Checkout({ checkout }: { readonly checkout: OpenedCheckout | null }) {
@@ -81,20 +74,26 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
   const [atDoor, setAtDoor] = useState(false);
   const cash = (atDoor || !now.online) && way?.cash;
   const payment = cash || way;
+  const seen = payment?.seen;
+  const [pressed, press] = useState<string>();
+  // Leaving the last address field can change the quote before the click.
+  const rememberOffer = () => press(seen);
   // Whoever could only collect it can write an address, and see whether somebody goes there.
   const hasAddress =
     (way && !way.collects) ||
     !!chosen.postcode ||
     (now.noDelivery !== null && now.noDelivery !== "not_in_country");
-  // The first answer says the same as the page.
-  const isLooking = pending && data !== undefined;
   return (
-    <div data-block="checkout" className="grid max-w-5xl items-start gap-10 lg:grid-cols-5">
+    <div
+      data-block="checkout"
+      className="grid max-w-5xl items-start gap-10 lg:grid-cols-5"
+      onSubmit={() => press(undefined)}
+    >
       <h1 className="m-0 text-3xl font-semibold lg:col-span-5">{words.title}</h1>
       <section
         className="grid gap-3 lg:order-last lg:col-span-2"
         aria-label={words.order}
-        aria-busy={isLooking}
+        aria-busy={pending}
       >
         {now.changes.map((change) => (
           <output key={change} className={notice}>
@@ -141,7 +140,20 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
           </a>
         </p>
       </noscript>
-      <ActionForm action={placeOrder} noValidate className="grid gap-8 lg:col-span-3">
+      <ActionForm
+        action={placeOrder}
+        noValidate
+        className="grid gap-8 lg:col-span-3"
+        onKeyDown={(event) => {
+          if (
+            event.key === "Enter" ||
+            (event.key === " " && event.target instanceof HTMLButtonElement)
+          ) {
+            if (event.repeat) event.preventDefault();
+            else rememberOffer();
+          }
+        }}
+      >
         {(form) => {
           const input = (name: Exclude<keyof OpenedCheckout["typed"], "country">) => {
             const { defaultValue = now.typed[name], ...attributes } = form.field(name);
@@ -149,12 +161,6 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
           };
           return (
             <>
-              <input
-                type="hidden"
-                name={form.field("seen").name}
-                value={payment?.seen ?? ""}
-                readOnly
-              />
               <div className="grid gap-4">
                 <Input
                   {...input("email")}
@@ -194,7 +200,9 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
               </div>
               {now.noDelivery && (
                 <output className={notice}>
-                  {now.taxProblem ?? now.carrierProblem ?? whyNone(now)[now.noDelivery]}
+                  {now.taxProblem ??
+                    now.carrierProblem ??
+                    words.noDelivery(now.notTaken)[now.noDelivery]}
                 </output>
               )}
               {way && (
@@ -313,7 +321,13 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                 </p>
               )}
               {way && (
-                <button disabled={form.pending} className={strong}>
+                <button
+                  disabled={form.pending}
+                  className={strong}
+                  name={form.field("seen").name}
+                  value={pressed ?? seen}
+                  onPointerDown={rememberOffer}
+                >
                   {cash
                     ? words.orderFor(cash.total.text)
                     : way.total.minorUnits
