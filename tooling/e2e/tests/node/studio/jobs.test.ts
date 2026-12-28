@@ -353,6 +353,27 @@ it("adds and invites a parent, and says which club they run", async () => {
   expect(await visit(new URL(link).pathname)).toContain("Email");
 });
 
+it("focuses a refused notification address and keeps the visitor's message", async () => {
+  const page = await openStudio(phone);
+  await page.goto(new URL("/studio/records/enquiries/settings", page.url()).href);
+  const message = page.getByRole("textbox", { name: "What the visitor reads (English)" });
+  await message.fill("We will confirm the date tomorrow.");
+  await page.getByRole("radio", { name: "Certain addresses" }).click();
+  const addresses = page.getByRole("textbox", { name: "Addresses" });
+  await addresses.fill("office");
+  const publish = page.getByRole("button", { name: "Publish", exact: true });
+  await publish.click();
+  await expect(addresses).toBeFocused();
+  await expect(addresses).toHaveAttribute("aria-invalid", "true");
+
+  await addresses.fill("office@millstreet.example");
+  await publish.click();
+  await expect(publish).toBeHidden();
+  await page.reload();
+  await expect(addresses).toHaveValue("office@millstreet.example");
+  await expect(message).toHaveValue("We will confirm the date tomorrow.");
+});
+
 it("answers a message with the person's own email program", async () => {
   await sendEnquiry({
     name: "Hannah Weiss",
@@ -925,6 +946,9 @@ it("makes a role for a weekend, and invites a colleague to it", async () => {
   await owner.getByRole("radio", { name: /^Weekend help/u }).click();
   await owner.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(owner.getByText(/on its way to sam@/u)).toBeVisible();
+  await owner.setViewportSize({ width: 320, height: 740 });
+  const pending = owner.getByRole("row").filter({ hasText: "sam@millstreet.example" });
+  await expect(pending.getByText(/The link works until/u)).toBeInViewport({ ratio: 1 });
 
   await settle();
   const invitation = (await emails()).find(({ to }) => to === "sam@millstreet.example");

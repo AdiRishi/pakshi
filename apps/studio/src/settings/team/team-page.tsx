@@ -61,7 +61,7 @@ export function TeamPage() {
     ...query.data.invitations.map((invitation): Row => ({ ...invitation, invitation })),
   ];
   const columns: Column<Row>[] = [
-    { name: "role", label: text.role, onPhone: "beside", cell: ({ role }) => role.label },
+    { name: "role", label: text.role, cell: ({ role }) => role.label },
     {
       name: "email",
       label: text.email,
@@ -69,7 +69,11 @@ export function TeamPage() {
         "member" in row ? (
           row.email
         ) : (
-          <Mark tone="waiting">{text.invited(momentInside(row.invitation.expiresAt))}</Mark>
+          <Mark tone="waiting">
+            <span className="text-balance whitespace-normal">
+              {text.invited(momentInside(row.invitation.expiresAt))}
+            </span>
+          </Mark>
         ),
     },
     {
