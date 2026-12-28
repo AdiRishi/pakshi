@@ -94,6 +94,7 @@ export const site = defineSite({
             },
           },
         }),
+        noticeId: field.reference({ to: "articles", optional: true, label: "Shared notice" }),
         openingHours: field.list({
           optional: true,
           fields: {

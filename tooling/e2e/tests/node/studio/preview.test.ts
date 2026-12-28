@@ -1,19 +1,19 @@
 import { expect } from "@playwright/test";
 import { it } from "vitest";
 
-import { openPage, openStudio, publish, staff, visit } from "./school";
+import { addFair, openPage, openStudio, publish, staff, visit } from "./school";
 
 const homepage = { collection: "homepage", id: "homepage" };
 const bannersOf = (caption: string) =>
   ["top", "bottom"].map((id) => ({ id, type: "booking", caption }));
 
 /** The site has one homepage, so each test puts back what it starts with. */
-async function publishHomepage() {
+async function publishHomepage(noticeId: string | null = null) {
   const { state } = await staff.call("content.open", homepage);
   await publish(
     "homepage",
     ["en-GB", "fr"],
-    { headline: "Visits", banners: bannersOf("Book now") },
+    { headline: "Visits", banners: bannersOf("Book now"), noticeId },
     { headline: "Visites", banners: bannersOf("Réserver") },
     "homepage",
     state?.revision,
@@ -83,4 +83,21 @@ it("leads from a button in the preview to its field on a phone, and back to the 
   await expect(links.filter({ hasText: /^Book/u })).toHaveText(["Book now", "Book a visit"]);
   await page.getByRole("button", { name: "Write", exact: true }).click();
   await expect(caption).toBeFocused();
+});
+
+it("takes a French writer to the French text of shared content", async () => {
+  const fair = await addFair();
+  await publishHomepage(fair);
+  const page = await openStudio({ width: 1440, height: 900 });
+  await openPage(page, "Website", "Homepage");
+  await page.getByRole("button", { name: /^French/u }).click();
+  await page.getByRole("link", { name: "Open shared content" }).click();
+  await page.getByRole("textbox", { name: "Title" }).fill("Fête des familles");
+  await expect
+    .poll(async () =>
+      (await staff.call("content.open", { collection: "articles", id: fair })).languages.map(
+        ({ values }) => values["title"],
+      ),
+    )
+    .toEqual(["Spring fair", "Fête des familles"]);
 });

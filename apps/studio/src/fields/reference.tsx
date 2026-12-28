@@ -13,7 +13,6 @@ import { useState } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import { searchPeople, useChoices } from "../lists/filters.ts";
-import { linkToRecord } from "../records/link.ts";
 import { useCollection } from "../shell/site.ts";
 import { useTitleOf } from "./describe.ts";
 import { useOwn, type EditProps } from "./edit.tsx";
@@ -25,7 +24,7 @@ import { words } from "./words.ts";
 export function ReferenceField({ value, onChange, ...props }: EditProps<"reference">) {
   const { to, many = false, max = Infinity } = props.field;
   const text = useWords(words);
-  const { titles, area } = useEditing();
+  const { titles, area, language } = useEditing();
   const source = useCollection(to);
   const titleOf = useTitleOf();
   const own = useOwn(props);
@@ -51,7 +50,9 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
         {chosen.map(({ value, label }) => (
           <Link
             key={value}
-            {...linkToRecord(source, value)}
+            to="/content/$collection/$id"
+            params={{ collection: to, id: value }}
+            search={{ language }}
             className="text-ink underline underline-offset-4"
           >
             {text.openShared(label)}
