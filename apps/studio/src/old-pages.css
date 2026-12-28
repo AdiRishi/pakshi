@@ -29,13 +29,6 @@
 
   --shadow-pop: var(--ui-shadow), 0 0 0 1px var(--ui-border);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-
-  --animate-late: late 200ms ease-out 250ms backwards;
-  @keyframes late {
-    from {
-      opacity: 0;
-    }
-  }
 }
 
 @layer base {

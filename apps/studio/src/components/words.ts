@@ -2,12 +2,6 @@ import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
-    search: "Search",
-    more: "Show more",
-    loading: "Loading",
-    notLoaded: "This couldn't be loaded",
-    notFound: "This page isn't here",
-    retry: "Try again",
     cancel: "Cancel",
 
     leaveTitle: "Leave without saving?",
@@ -18,12 +12,6 @@ export const words = inLanguages({
     stay: "Stay here",
   },
   fr: {
-    search: "Rechercher",
-    more: "Afficher la suite",
-    loading: "Chargement",
-    notLoaded: "Impossible de charger cette page",
-    notFound: "Cette page n'est pas ici",
-    retry: "Réessayer",
     cancel: "Annuler",
 
     leaveTitle: "Quitter sans enregistrer ?",
