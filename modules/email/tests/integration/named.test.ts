@@ -242,3 +242,17 @@ it("keeps queued words but rejects old edits after the author revises the messag
     { subject: "Réservation" },
   ]);
 });
+
+it("refuses unknown examples and never forwards a real customer's data in a test", async () => {
+  const site = await openSite();
+  const draft = { id: "accounts.parcel", language: "en" };
+  expect(await site.ask("email.preview", { ...draft, example: "wrong" }, asEditor)).toMatchObject({
+    refused: { code: "not_found" },
+  });
+  expect(
+    await site.ask("email.send_to_myself", { ...draft, example: "latest" }, asEditor),
+  ).toMatchObject({
+    refused: { code: "invalid", fields: ["example"] },
+  });
+  expect(await site.emails()).toEqual([]);
+});

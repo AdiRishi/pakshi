@@ -77,6 +77,33 @@ interface Renewal {
   readonly parts: { readonly paid: number; readonly of: number } | null;
 }
 
+function receiptExample(kind: "once" | "order" | "renewal" | "instalment" | "invoice") {
+  return Effect.map(example, ({ title, amount, today, nextMonth, link, tax }) => {
+    const repeats = kind === "renewal" || kind === "instalment";
+    const renewal: Renewal | null = repeats
+      ? {
+          amount,
+          every: "month",
+          on: nextMonth,
+          collection: "automatic",
+          parts: kind === "instalment" ? { paid: 1, of: 3 } : null,
+        }
+      : null;
+    return {
+      title: kind === "order" ? "Order 1282" : title,
+      amount,
+      on: today,
+      credit: null,
+      tax,
+      document:
+        kind === "invoice" ? { kind: "invoice" as const, number: "INV-0001", url: link } : null,
+      renewal,
+      manage: repeats ? link : null,
+      about: kind === "order" ? [{ things: [{ title: "Moor jumper", detail: "Moss, S" }] }] : [],
+    };
+  });
+}
+
 export const paidEmail = defineEmail({
   id: "payments.paid",
   title: forStaff.said("email.paid"),
@@ -126,23 +153,18 @@ export const paidEmail = defineEmail({
       ],
     };
   },
-  example: Effect.map(example, ({ title, amount, today, nextMonth, link, tax, invoice }) => ({
-    title,
-    amount,
-    on: today,
-    credit: null,
-    tax,
-    document: invoice,
-    renewal: {
-      amount,
-      every: "month" as const,
-      on: nextMonth,
-      collection: "automatic" as const,
-      parts: null,
+  exampleLabel: forStaff.said("email.once"),
+  example: receiptExample("once"),
+  examples: [
+    { id: "order", label: forStaff.said("email.order"), facts: receiptExample("order") },
+    { id: "renewal", label: forStaff.said("email.renewal"), facts: receiptExample("renewal") },
+    {
+      id: "instalment",
+      label: forStaff.said("email.instalment"),
+      facts: receiptExample("instalment"),
     },
-    manage: link,
-    about: [],
-  })),
+    { id: "invoice", label: forStaff.said("email.invoice"), facts: receiptExample("invoice") },
+  ],
 });
 
 const renews = (

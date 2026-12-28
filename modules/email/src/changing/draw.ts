@@ -15,8 +15,9 @@ export const drawEmail = Effect.fnUntraced(function* <Services>(
   >,
   reader: Reader,
   own?: OwnTexts,
+  example?: string,
 ) {
-  const { content, isReal } = yield* kind.example(reader);
+  const { content, isReal } = yield* kind.example(reader, example);
   const texts = own ?? (yield* readOwnTexts(kind, reader.tag)).texts;
   const look = kind.to === "staff" ? ("pakshi" as const) : ("site" as const);
   const letter = { ...writeEmail(kind, content, reader, texts), look };

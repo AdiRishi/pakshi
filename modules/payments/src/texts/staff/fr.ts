@@ -226,6 +226,11 @@ export const fr = translation<typeof en>()({
   "alert.whichOne":
     "Lequel des deux a été fait chez {provider} ? Si c'est celui qui était marqué, l'acheteur doit encore recevoir l'autre.",
   "refund.answered": "Quelqu'un a déjà répondu.",
+  "email.once": "Paiement unique",
+  "email.order": "Commande",
+  "email.renewal": "Renouvellement",
+  "email.instalment": "Paiement en plusieurs fois",
+  "email.invoice": "Paiement avec facture",
   "email.paid": "Reçu",
   "email.paidWhen": "Quand un paiement arrive, aussi à chaque renouvellement d'un abonnement.",
   "email.late_invoice": "Facture qui arrive plus tard",

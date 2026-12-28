@@ -47,24 +47,35 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
   const readerIn = (kind: Template<Services>, language: string) =>
     kind.languages.includes(language) ? Effect.succeed(kind.readerFor(language)) : none();
 
+  const choices = (kind: Template<Services>, staff: Reader) =>
+    [
+      { id: "sample", label: kind.exampleLabel ?? forStaff.said("change.sample") },
+      ...(kind.examples ?? []),
+      ...(kind.hasReal ? [{ id: "latest", label: forStaff.said("change.latest") }] : []),
+    ].map(({ id, label }) => ({ id, label: write(label, staff) }));
+
   const draw = Effect.fnUntraced(function* ({
     id,
     language,
+    example,
     texts,
   }: InputOf<typeof email, "preview">) {
     const kind = yield* find(id);
     const reader = yield* readerIn(kind, language);
     const staff = yield* staffReader;
-    if (!texts) return yield* drawEmail(kind, reader);
+    if (example !== undefined && !choices(kind, staff).some(({ id }) => id === example))
+      return yield* none();
+    if (!texts) return yield* drawEmail(kind, reader, undefined, example);
     const { own, problems } = check(kind, texts, { reader, staff, path: "texts" });
-    return problems.length ? yield* refuse(problems) : yield* drawEmail(kind, reader, own);
+    return problems.length ? yield* refuse(problems) : yield* drawEmail(kind, reader, own, example);
   });
 
   return {
     list: Effect.fn("email.list")(function* () {
       const reader = yield* staffReader;
       const changed = yield* readChanged;
-      return (yield* all).map(({ id, title, when, languages }) => ({
+      return (yield* all).map(({ id, title, when, languages, canChange }) => ({
+        editable: canChange.length > 0,
         id,
         title: write(title, reader),
         when: write(when, reader),
@@ -78,6 +89,7 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
         id,
         title: write(kind.title, staff),
         when: write(kind.when, staff),
+        examples: choices(kind, staff),
         places: kind.canChange,
         values: Object.entries(kind.labels).map(([name, label]) => ({
           name,
@@ -152,6 +164,10 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     ) {
       const { staff } = yield* Call;
       if (!staff) return yield* staffRefusal("invalid", forStaff.said("change.nobody"));
+      if (input.example === "latest")
+        return yield* staffRefusal("invalid", forStaff.said("change.onlySample"), {
+          fields: ["example"],
+        });
       const { letter } = yield* draw(input);
       const name = ["email", "to myself", staff.id];
       if (!(yield* (yield* Limits).take([{ name, ...anHour }])))

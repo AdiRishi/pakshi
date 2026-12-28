@@ -39,6 +39,8 @@ const Change = Schema.optionalKey(
 const draft = {
   id: Schema.String,
   language: Schema.String,
+  /** Defaults to the first fictional example. Only preview can use "latest". */
+  example: Schema.optionalKey(Schema.String),
   /** To look at words that aren't saved yet. Without it, it has those that are. */
   texts: Schema.optionalKey(Texts),
 };
@@ -103,6 +105,7 @@ export const email = contract("email", {
       output: Schema.Array(
         Schema.Struct({
           ...about,
+          editable: Schema.Boolean,
           /** The languages in which staff say something themselves. */
           changed: Schema.Array(Schema.String),
         }),
@@ -115,6 +118,7 @@ export const email = contract("email", {
       input: { id: Schema.String },
       output: Schema.Struct({
         ...about,
+        examples: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
         /** Where staff can put words of their own. None for an email with a code. */
         places: Schema.Array(Place),
         /** What can stand in a text, as `{number}`. */

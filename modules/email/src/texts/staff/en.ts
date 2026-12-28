@@ -28,6 +28,9 @@ export const en = {
     "It could not go out before its code or link stopped working. They can ask for a new one.",
   "refused.sender":
     "Cloudflare doesn't let the site send from {from} yet, so nobody gets its emails. Whoever looks after the site sets up the domain of this address in Cloudflare Email Service.",
+  "change.sample": "Example",
+  "change.latest": "Latest order if available",
+  "change.onlySample": "Choose an example without customer data for a test email.",
   "change.none": "Pakshi has no such email, or the site isn't in this language.",
   "change.nobody": "Only somebody who works in Studio can get this.",
   "change.tooMany": "You sent yourself many emails in the last hour. Try again later.",
