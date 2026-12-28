@@ -72,8 +72,8 @@ interface Options<Services, E> {
   readonly clock?: { now: number };
   /** Stands between the modules and the database, to watch it or to cut it off. */
   readonly storage?: (real: SiteStorage) => SiteStorage;
-  /** Runs before a test sees the jobs that are due. If it throws, they stay in the database. */
-  readonly beforeSending?: () => void;
+  /** Return false to leave due jobs for the scheduler. A simulated interruption also keeps them. */
+  readonly beforeSending?: () => void | false;
   /** Does each job twice at the same moment, as after an object that ended in the middle of one. */
   readonly twice?: boolean;
   /** Hears of a job that would be tried again. Without it, the test fails. */
@@ -170,7 +170,7 @@ export async function openModules<Services, E>({
    */
   const collect = async () => {
     try {
-      beforeSending?.();
+      if (beforeSending?.() === false) return false;
     } catch {
       return false;
     }

@@ -5,12 +5,14 @@ import * as Effect from "effect/Effect";
 import { cut } from "../cut.ts";
 import type { NewEmail } from "../email.ts";
 import { plain } from "../writing/addresses.ts";
-import type { Letter } from "../writing/compose.ts";
+import type { Letter } from "../writing/compose.tsx";
 
 /** Gmail cuts off what comes after 102 KB. */
 const mostBytes = 100_000;
 /** Mail programs show less than this. Nobody gets no email because a visitor wrote a long name. */
 const mostSubject = 200;
+export const subjectOf = (subject: string) =>
+  cut(subject.replaceAll(/[\s\p{Cc}]+/gu, " ").trim(), mostSubject);
 /** Cloudflare Email Service takes headers of 2048 bytes. */
 const mostAddress = 2000;
 
@@ -26,7 +28,7 @@ export const checkLetter = Effect.fnUntraced(function* (email: Asked) {
   const { parts, language, look } = email;
   const replyTo = email.replyTo?.trim() ?? null;
   // A visitor's name in a subject can bring a line break, which would end the header.
-  const subject = cut(email.subject.replaceAll(/[\s\p{Cc}]+/gu, " ").trim(), mostSubject);
+  const subject = subjectOf(email.subject);
   if (replyTo !== null && !isEmailAddress(replyTo)) return yield* notAnAddress("replyTo");
   const unsubscribe =
     email.unsubscribe === undefined ? null : (URL.parse(email.unsubscribe)?.href ?? "");

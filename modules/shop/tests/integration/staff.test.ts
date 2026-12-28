@@ -29,7 +29,7 @@ async function sellOne() {
 it("shows the last order in the preview of an email only to staff who may see orders", async () => {
   const { shop } = await sellOne();
   const preview = (permissions: readonly Permission[]) =>
-    shop.during(orderSent.example(readerOf("en", {})), {
+    shop.during(orderSent.example(readerOf("en", {}), "latest"), {
       staff: { ...mira, permissions },
     });
   const real = await preview(["settings.edit", "orders.read"]);

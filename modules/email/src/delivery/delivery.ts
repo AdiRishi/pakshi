@@ -30,13 +30,25 @@ export class DeliveryFailed extends Schema.TaggedError<
   againAt: Schema.optionalKey(Schema.Finite),
 }) {}
 
-/** Hands an email to the service that sends it. */
+/** The provider may already have accepted the message. */
+export class DeliveryUncertain extends Schema.TaggedError<
+  DeliveryUncertain,
+  { readonly brand: unique symbol }
+>("@repo/email/DeliveryUncertain")("DeliveryUncertain", {
+  message: Schema.String,
+}) {}
+
+/**
+ * The active release selects the site's provider. A successful send can return its message ID.
+ *
+ * @effect-expect-leaking Call
+ */
 export class Delivery extends Context.Service<
   Delivery,
   {
     readonly state: Effect.Effect<"ready" | "missing" | "pretend", never, Call>;
     readonly deliver: (
       email: OutgoingEmail,
-    ) => Effect.Effect<void, DeliveryRefused | DeliveryFailed, Call>;
+    ) => Effect.Effect<string | void, DeliveryRefused | DeliveryFailed | DeliveryUncertain, Call>;
   }
 >()("@repo/email/Delivery") {}

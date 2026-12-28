@@ -121,7 +121,7 @@ it("writes the definition down as data, with the secrets of its email provider",
   });
 });
 
-it("gives an email provider the email and its own secrets, and passes on that it refused", async () => {
+it("passes through the email provider's acceptance, refusal and retry request", async () => {
   const site = defineSite({
     ...basics,
     email: {
@@ -129,7 +129,11 @@ it("gives an email provider the email and its own secrets, and passes on that it
       provider: {
         secrets: ["SMS_KEY"],
         send: async ({ to }: { to: string }, { SMS_KEY }: { SMS_KEY: string }) =>
-          to === "gone@x.example" ? { refused: `No such address for ${SMS_KEY}.` } : undefined,
+          to === "busy@x.example"
+            ? { retry: true }
+            : to === "gone@x.example"
+              ? { refused: `No such address for ${SMS_KEY}.` }
+              : undefined,
       },
     },
     data: {},
@@ -137,6 +141,9 @@ it("gives an email provider the email and its own secrets, and passes on that it
   const { handle } = openSite(site);
 
   expect(await handle("provider:email.send", { to: "asha@x.example" })).toEqual({ ok: null });
+  expect(await handle("provider:email.send", { to: "busy@x.example" })).toEqual({
+    ok: { retry: true },
+  });
   expect(await handle("provider:email.send", { to: "gone@x.example" })).toEqual({
     ok: { refused: "No such address for sms-1." },
   });

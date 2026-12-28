@@ -124,7 +124,7 @@ export const servicesOf = (options: Options) => {
     ),
     Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret: key }))),
     Layer.provideMerge(
-      Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, secret: key })),
+      emailServiceLayer.pipe(Layer.provideMerge(filesLayer({ bucket: FILES, secret: key }))),
     ),
     Layer.provideMerge(
       Layer.mergeAll(

@@ -1,12 +1,25 @@
 import type { Permission } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
-import { Call, Database, hash, Jobs, Refusal, studioLanguage, log } from "@repo/module/runtime";
+import type { Files } from "@repo/files";
+import { jobId } from "@repo/module/host";
+import {
+  Call,
+  Database,
+  type Site,
+  hash,
+  Jobs,
+  Refusal,
+  studioLanguage,
+  log,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
+import { currentBrand } from "../changing/brand.ts";
 import { readOwnTexts } from "../changing/texts.ts";
-import { deliverJob, remember } from "../delivery/jobs.ts";
+import { remember } from "../delivery/history.ts";
+import { deliverJob } from "../delivery/jobs.ts";
 import { Email, type NewEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -20,7 +33,7 @@ const notNow = new Refusal({
   says: forVisitors.said("notNow"),
 });
 
-type Sending = Pick<NewEmail, "once" | "secret" | "attachments">;
+type Sending = Pick<NewEmail, "once" | "secret" | "attachments" | "template" | "test">;
 interface Name {
   readonly key: string;
   readonly forgetAt: number | null;
@@ -32,6 +45,10 @@ const make = Effect.gen(function* () {
   const { sql, transaction } = database;
   const jobs = yield* Jobs;
   const staff = yield* StaffAddresses;
+  const brand = Effect.provideContext(
+    currentBrand,
+    yield* Effect.context<Database | Site | Files>(),
+  );
 
   /**
    * Names an email that is sent a single time, or gives `null` for one that isn't a repeat of any.
@@ -101,12 +118,22 @@ const make = Effect.gen(function* () {
       const saved = yield* transaction(
         Effect.gen(function* () {
           if (name && !(yield* claim(name))) return [];
-          if (secret)
-            return yield* Effect.forEach(deliveries, (one) =>
-              jobs.saveSecret(deliverJob, one, { to: one.to }),
-            );
-          for (const one of deliveries) yield* yield* jobs.save(deliverJob, one);
-          return [];
+          const queued = yield* Clock.currentTimeMillis;
+          const snapshot = JSON.stringify(yield* brand);
+          yield* sql`DELETE FROM email_deliveries WHERE queued_at < ${queued - remember}
+            AND NOT EXISTS (SELECT 1 FROM pakshi_jobs WHERE id = email_deliveries.job)`;
+          const saved = [];
+          for (const one of deliveries) {
+            const job = secret
+              ? yield* jobs.saveSecret(deliverJob, one, { to: one.to })
+              : jobId(deliverJob, one.id);
+            if (!secret) yield* yield* jobs.save(deliverJob, one, { key: one.id });
+            yield* sql`INSERT INTO email_deliveries (id, job, template, language, test, queued_at, brand)
+              VALUES (${one.id}, ${job}, ${sending.template ?? null}, ${one.language},
+                ${Number(sending.test ?? false)}, ${queued}, ${snapshot})`;
+            saved.push(job);
+          }
+          return saved;
         }),
       );
       if (
@@ -141,7 +168,7 @@ const make = Effect.gen(function* () {
       );
       const letter = writeEmail(kind, kind.write(facts, reader), reader, own.texts);
       const checked = yield* checkEmail({ ...letter, to, replyTo, look: "site" });
-      yield* save(sending, [kind.id, facts, to], [checked]);
+      yield* save({ ...sending, template: kind.id }, [kind.id, facts, to], [checked]);
     }),
     tellStaff: Effect.fn("Email.tellStaff")(function* (
       kind,
@@ -164,7 +191,12 @@ const make = Effect.gen(function* () {
         const letter = writeEmail(kind, kind.write(facts, reader), reader);
         return checkEmail({ ...letter, to: one.email, replyTo, look: "pakshi" });
       });
-      yield* save(sending, [kind.id, told.map(({ facts }) => facts), to], letters);
+      yield* save(
+        { ...sending, template: kind.id },
+        [kind.id, told.map(({ facts }) => facts), to],
+        letters,
+        to === "staff" ? needs : undefined,
+      );
     }),
   });
 });

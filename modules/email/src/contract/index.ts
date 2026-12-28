@@ -39,9 +39,32 @@ const Change = Schema.optionalKey(
 const draft = {
   id: Schema.String,
   language: Schema.String,
-  /** To look at words that aren't saved yet. Without it, it has those that are. */
+  /** Defaults to the first fictional example. Only preview can use "latest". */
+  example: Schema.optionalKey(Schema.String),
+  /** Draft fields replace saved words. Omit a field to keep it or use an empty string to restore its default. */
   texts: Schema.optionalKey(Texts),
 };
+
+export const DeliveryRecord = Schema.Struct({
+  id: Schema.String,
+  template: Schema.NullOr(Schema.String),
+  language: Schema.NullOr(Schema.String),
+  test: Schema.Boolean,
+  queuedAt: Schema.Int,
+  updatedAt: Schema.Int,
+  attempts: Schema.Int,
+  trouble: Schema.NullOr(Schema.Literals(["sender", "reader", "service"])),
+  state: Schema.Literals([
+    "queued",
+    "captured",
+    "accepted",
+    "refused",
+    "retrying",
+    "failed",
+    "skipped",
+    "uncertain",
+  ]),
+});
 
 export const email = contract("email", {
   operations: {
@@ -77,16 +100,32 @@ export const email = contract("email", {
       waits: true,
       thing: "sent_email",
     }),
+    history: operation({
+      says: "The latest 100 deliveries, optionally for one template revision. Acceptance does not confirm receipt.",
+      input: { id: Schema.optionalKey(Schema.String) },
+      output: Schema.Array(DeliveryRecord),
+      who: settings,
+      reads: true,
+    }),
     standing: operation({
       says: "Whether the emails of the site go out, and how the last one went.",
       input: {},
       output: Schema.Struct({
         /**
-         * `ready` if the last one went out. `unverified`: Cloudflare doesn't let the site send from its
-         * address. `refused`: the last one didn't go out for another reason. `unused`: there was none
-         * yet from this address. `missing`: until the site is deployed again. `pretend`: a trial, which sends nothing.
+         * `ready` means the service accepted the last email. `uncertain` means it may have accepted it.
+         * `unverified` means the sender address was rejected. `refused` covers other refusals.
+         * `unused` means no result yet for this sender. `missing` means no provider is configured.
+         * `pretend` means all messages stay in the simulator.
          */
-        state: Schema.Literals(["ready", "unverified", "refused", "unused", "missing", "pretend"]),
+        state: Schema.Literals([
+          "ready",
+          "unverified",
+          "refused",
+          "uncertain",
+          "unused",
+          "missing",
+          "pretend",
+        ]),
         /** The address that they come from. `null` for a site that sends none. */
         from: Schema.NullOr(Schema.String),
         /** In milliseconds since 1970. `null` if none has gone out from this address. */
@@ -103,6 +142,8 @@ export const email = contract("email", {
       output: Schema.Array(
         Schema.Struct({
           ...about,
+          editable: Schema.Boolean,
+          languages: Schema.Array(Schema.String),
           /** The languages in which staff say something themselves. */
           changed: Schema.Array(Schema.String),
         }),
@@ -115,6 +156,7 @@ export const email = contract("email", {
       input: { id: Schema.String },
       output: Schema.Struct({
         ...about,
+        examples: Schema.Array(Schema.Struct({ id: Schema.String, label: Schema.String })),
         /** Where staff can put words of their own. None for an email with a code. */
         places: Schema.Array(Place),
         /** What can stand in a text, as `{number}`. */

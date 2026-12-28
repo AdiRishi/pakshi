@@ -5,4 +5,4 @@ import * as Schema from "effect/Schema";
 export class CantRunAgain extends Schema.TaggedError<
   CantRunAgain,
   { readonly brand: unique symbol }
->("@repo/kernel/CantRunAgain")("CantRunAgain", { message: Schema.String, says: SaidSchema }) {}
+>("@repo/module/CantRunAgain")("CantRunAgain", { message: Schema.String, says: SaidSchema }) {}

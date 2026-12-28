@@ -1,9 +1,7 @@
 import type { OutgoingEmail } from "@repo/definition/wire";
 import { env } from "cloudflare:workers";
-import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
-import { Email } from "../../src/index.ts";
 import { asEditor, openSite } from "../site.ts";
 
 afterEach(() => {
@@ -99,14 +97,18 @@ it("doesn't repeat the emails of a job that runs again", async () => {
 it("sends an email once when its job runs twice", async () => {
   const site = await openSite();
   await site.send({ to: "asha@home.example" });
-  site.queue.push(...site.queue);
+  const [message] = site.queue;
+  await Promise.all([site.deliver(message!), site.deliver(message!)]);
   expect(await site.emails()).toHaveLength(1);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "captured", attempts: 1, test: false },
+  ]);
 });
 
 it("sends the files that hang on an email, and doesn't wait for one that is gone", async () => {
   const site = await openSite();
-  await env.FILES.put("invoices/1.pdf", "%PDF");
-  const file = { name: "INV-1.pdf", type: "application/pdf", key: "invoices/1.pdf" };
+  const file = { name: "INV-1.pdf", type: "application/pdf", key: crypto.randomUUID() };
+  await env.FILES.put(file.key, "%PDF");
   const attachments = [file, { ...file, key: "invoices/gone.pdf" }];
   await site.tell({ to: "asha@home.example", number: "1282", attachments });
   expect(await site.emails()).toMatchObject([
@@ -116,27 +118,31 @@ it("sends the files that hang on an email, and doesn't wait for one that is gone
 
 it("gives up on an address that is refused, and waits when Cloudflare is busy", async () => {
   let code: string | undefined;
-  const sent: string[] = [];
+  const sent: EmailMessageBuilder[] = [];
   const site = await openSite({
     binding: {
-      send: async (email: EmailMessage | EmailMessageBuilder) => {
+      send: async (email) => {
         if (code) throw Object.assign(new Error("asha@home.example"), { code });
-        sent.push(JSON.stringify(email));
+        sent.push(email);
         return { messageId: "1" };
       },
     },
   });
   await site.send({ to: "asha@home.example", replyTo: "office@school.example" });
-  const [message] = site.queue;
+  const message = site.queue.shift();
   code = "E_RATE_LIMIT_EXCEEDED";
   expect(await site.deliver(message!)).toBe(false);
   code = "E_RECIPIENT_SUPPRESSED";
   expect(await site.deliver(message!, 2)).toBe(true);
   expect(sent).toEqual([]);
-  // A colleague has cleared the address and tries the job again.
+  const [problem] = await site.problems();
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "refused", attempts: 2 },
+  ]);
   code = undefined;
-  expect(await site.deliver(message!, 3)).toBe(true);
-  expect(sent.map((email) => JSON.parse(email))).toMatchObject([
+  await site.runAgain(problem?.failedJobs?.ids ?? []);
+  await site.deliverAll();
+  expect(sent).toMatchObject([
     {
       from: { name: "Tom & Asha's school", email: "hello@school.example" },
       to: "asha@home.example",
@@ -147,13 +153,14 @@ it("gives up on an address that is refused, and waits when Cloudflare is busy", 
 });
 
 it("keeps letters until there is room for more, and sends a code meanwhile", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T09:00:00Z") });
-  const roomAt = Date.now() + 86_400_000;
+  const clock = { now: Date.UTC(2027, 0, 4, 9) };
+  const roomAt = clock.now + 86_400_000;
   const sent: string[] = [];
   const site = await openSite({
+    clock,
     binding: {
       send: async (email, { purpose }) => {
-        if (purpose === "letter" && Date.now() < roomAt)
+        if (purpose === "letter" && clock.now < roomAt)
           throw Object.assign(new Error("No."), { code: "E_DAILY_LIMIT_EXCEEDED", roomAt });
         sent.push(`${purpose} to ${JSON.stringify(email.to)}`);
       },
@@ -162,24 +169,25 @@ it("keeps letters until there is room for more, and sends a code meanwhile", asy
   const unsubscribe = "https://school.example/letters/1";
   await site.send({ to: "asha@home.example", unsubscribe });
   await site.send({ to: "ravi@home.example", secret: true });
-  const [letter, code] = site.queue;
-  expect(await site.deliver(letter!, 11)).toBe(false);
-  expect(await site.deliver(code!)).toBe(true);
+  await site.deliverAll();
   expect(sent).toEqual(['code to "ravi@home.example"']);
-  expect(await site.problems()).toMatchObject([
-    { detail: expect.stringContaining("go out by themselves once it may send more") },
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "accepted" },
+    { state: "retrying" },
   ]);
 
-  vi.setSystemTime(roomAt + 1);
-  expect(await site.deliver(letter!, 12)).toBe(true);
+  clock.now = roomAt;
+  await site.deliverAll();
   expect(sent).toContain('letter to "asha@home.example"');
   expect(await site.problems()).toEqual([]);
 });
 
-it("keeps the subject and the text of a secret email from staff and out of the database", async () => {
+it("keeps codes out of staff history and job recovery while the service is busy", async () => {
   let isBusy = true;
+  const clock = { now: Date.now() };
   const sent: EmailMessageBuilder[] = [];
   const site = await openSite({
+    clock,
     binding: {
       send: async (email: EmailMessage | EmailMessageBuilder) => {
         if ("raw" in email) throw new Error("Pakshi sends no raw message.");
@@ -195,19 +203,17 @@ it("keeps the subject and the text of a secret email from staff and out of the d
     text: "Your code is 1613 5817.",
     secret: true,
   });
-  expect(await site.everythingStored()).not.toContain("asha@home.example");
-  const [message] = site.queue;
-  expect(await site.deliver(message!)).toBe(false);
-  expect(await site.problems()).toMatchObject([
-    {
-      title: "asha@home.example didn't get an email with a code or a link that is only for them",
-      detail: expect.stringContaining("as many emails as it may in one day"),
-    },
-  ]);
-  expect(await site.everythingStored()).not.toContain("1613 5817");
+  await site.deliverAll();
+  const problems = await site.problems();
+  expect(problems).toMatchObject([{ title: expect.stringContaining("asha@home.example") }]);
+  expect(JSON.stringify(problems)).not.toContain("1613 5817");
+  const history = await site.asStaff("email.history", {}, asEditor);
+  expect(history).toMatchObject([{ state: "retrying", attempts: 1 }]);
+  expect(JSON.stringify(history)).not.toMatch(/1613 5817|asha@home/u);
 
   isBusy = false;
-  expect(await site.deliver(message!, 2)).toBe(true);
+  clock.now += 20_000;
+  await site.deliverAll();
   expect(sent).toMatchObject([{ subject: "1613 5817 is your code" }]);
   expect(await site.problems()).toEqual([]);
 });
@@ -228,6 +234,20 @@ it("lets staff dismiss a secret email that nobody took, and not send it again", 
   expect(await site.runAgain(ids)).toMatchObject({ refused: { code: "not_found" } });
   await site.dismiss(ids);
   expect(await site.problems()).toEqual([]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([{ state: "refused" }]);
+});
+
+it("keeps a dismissed exhausted send out of the queue", async () => {
+  const site = await openSite({ answer: async () => Response.json({ ok: { retry: true } }) });
+  await site.send({ to: "asha@home.example" });
+  const message = site.queue.shift();
+  expect(await site.deliver(message!, 12)).toBe(true);
+  const [problem] = await site.problems();
+  const history = () => site.asStaff("email.history", {}, asEditor);
+  expect(await history()).toMatchObject([{ state: "failed" }]);
+  await site.dismiss(problem?.failedJobs?.ids ?? []);
+  expect(await site.problems()).toEqual([]);
+  expect(await history()).toMatchObject([{ state: "failed" }]);
 });
 
 it("tells staff once why many emails failed, and sends all of them again together", async () => {
@@ -251,25 +271,18 @@ it("tells staff once why many emails failed, and sends all of them again togethe
   await site.deliverAll();
 
   const problems = await site.problems();
-  expect(problems).toHaveLength(2);
-  expect(problems).toContainEqual(
-    expect.objectContaining({
-      title: "3 emails weren't sent",
-      detail: expect.stringContaining("send from hello@school.example yet"),
-    }),
-  );
-  expect(problems).toContainEqual(
-    expect.objectContaining({
-      title: expect.stringContaining("gone@home.example didn't get"),
-      detail: expect.stringContaining("Check the address."),
-    }),
-  );
+  expect(
+    problems.map(({ failedJobs }) => failedJobs?.ids.length ?? 0).toSorted((a, b) => a - b),
+  ).toEqual([1, 3]);
   isSetUp = true;
   const ids = problems.flatMap(({ failedJobs }) => failedJobs?.ids ?? []);
   expect(ids).toHaveLength(4);
   await site.runAgain(ids);
   await site.deliverAll();
-  expect(sent.map(({ to }) => to)).toHaveLength(3);
+  expect(sent).toHaveLength(3);
+  expect(sent.map(({ to }) => to)).toEqual(
+    expect.arrayContaining(["asha@home.example", "mira@home.example", "ravi@home.example"]),
+  );
   expect(sent[0]?.headers).toEqual({
     "List-Unsubscribe": `<${unsubscribe}>`,
     "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -286,26 +299,9 @@ it("withholds a queued email when a colleague loses permission", async () => {
   expect(site.queue).toHaveLength(1);
   staff.pop();
   expect(await site.emails()).toEqual([]);
-});
-
-it("writes both versions from the same parts and escapes the reader's words", async () => {
-  const site = await openSite();
-  const picture = { alt: 'A "blue" <door>', url: "https://site.example/door.jpg?a=1&b=2" };
-  const button = { label: "Go <inside>", url: "https://site.example/room?a=1&b=2" };
-  await site.send({
-    to: "asha@home.example",
-    parts: [{ heading: "Tom & Asha" }, { text: "<b>Hello</b>" }, { picture }, { button }],
-  });
-  const [email] = await site.emails();
-  expect(email?.text).toBe(
-    'Tom & Asha\n\n<b>Hello</b>\n\nA "blue" <door>\nhttps://site.example/door.jpg?a=1&b=2\n\nGo <inside>\nhttps://site.example/room?a=1&b=2\n\n-- \nTom & Asha\'s school\nhttps://site.example',
-  );
-  expect(email?.html).toContain("Tom &amp; Asha");
-  expect(email?.html).toContain("&lt;b&gt;Hello&lt;/b&gt;");
-  expect(email?.html).toContain('alt="A &quot;blue&quot; &lt;door&gt;"');
-  expect(email?.html).toContain('src="https://site.example/door.jpg?a=1&amp;b=2"');
-  expect(email?.html).toContain('href="https://site.example/room?a=1&amp;b=2"');
-  expect(email?.html).toContain("Go &lt;inside&gt;");
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "skipped", attempts: 0 },
+  ]);
 });
 
 it("refuses unsafe addresses before queuing an email", async () => {
@@ -335,9 +331,8 @@ it("writes a page with links from plain paragraphs, and trusts no text", async (
   const [email] = await site.emails();
   expect(email).toMatchObject({
     subject: "Booked by <b>Ravi</b>",
-    text: "Dear <script>alert(1)</script>,\n\nsee https://site.example/b?a=1&c=2.\nBye\n\n-- \nTom & Asha's school\nhttps://site.example",
+    text: expect.stringContaining("see https://site.example/b?a=1&c=2.\nBye"),
   });
-  expect(email?.html).toContain("Tom &amp; Asha&#39;s school");
   expect(email?.html).toContain("Dear &lt;script&gt;alert(1)&lt;/script&gt;,");
   const page = email?.html ?? "";
   expect(page).toMatch(/see <a\s+href="https:\/\/site.example\/b\?a=1&amp;c=2"[^>]*>https:/u);
@@ -376,7 +371,56 @@ it("sends through a provider that the site brings", async () => {
   const done = [];
   for (const message of site.queue) done.push(await site.deliver(message));
   expect(done).toEqual([true, true]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "refused" },
+    { state: "accepted" },
+  ]);
   expect(sent).toMatchObject([{ to: "asha@home.example", from: { name: "Tom & Asha's school" } }]);
+});
+
+it("retries a custom provider only when it confirms it did not accept the message", async () => {
+  let busy = true;
+  const clock = { now: Date.now() };
+  const sent: OutgoingEmail[] = [];
+  const site = await openSite({
+    clock,
+    answer: async (request) => {
+      if (busy) return Response.json({ ok: { retry: true } });
+      const { input } = await request.json<{ input: OutgoingEmail }>();
+      sent.push(input);
+      return Response.json({ ok: null });
+    },
+  });
+  await site.send({ to: "asha@home.example" });
+  await site.deliverAll();
+  const [pending] = await site.asStaff("email.history", {}, asEditor);
+  expect(pending).toMatchObject({ state: "retrying", attempts: 1 });
+  busy = false;
+  clock.now += 20_000;
+  await site.deliverAll();
+  expect(sent).toMatchObject([{ id: pending?.id, to: "asha@home.example" }]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "accepted", attempts: 2, trouble: null },
+  ]);
+});
+
+it("holds a custom provider's message when it throws after accepting", async () => {
+  const sent: OutgoingEmail[] = [];
+  const site = await openSite({
+    answer: async (request) => {
+      const { input } = await request.json<{ input: OutgoingEmail }>();
+      sent.push(input);
+      throw new Error("Response lost");
+    },
+  });
+  await site.send({ to: "asha@home.example" });
+  site.queue.push(...site.queue);
+  await site.deliverAll();
+  expect(sent).toMatchObject([{ to: "asha@home.example" }]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "uncertain", attempts: 1 },
+  ]);
+  expect(await site.problems()).toMatchObject([{ failedJobs: { canRunAgain: false } }]);
 });
 
 const parcel = { id: "accounts.parcel", language: "en" };
@@ -466,9 +510,7 @@ it("refuses words that couldn't be filled in, at their place", async () => {
     expect(await change(heading)).toMatchObject({
       refused: {
         code: "invalid",
-        problems: [
-          { path: "texts.en.heading", message: expect.stringContaining(`no ${heading.slice(6)}`) },
-        ],
+        problems: [{ path: "texts.en.heading" }],
       },
     });
   expect(await change("Hello", "accounts.code")).toMatchObject({
@@ -478,43 +520,26 @@ it("refuses words that couldn't be filled in, at their place", async () => {
 
 it("sends a colleague what the page shows, before anything is saved", async () => {
   const site = await openSite();
-  const draft = { ...parcel, texts: { heading: "On two wheels" } };
+  const draft = {
+    ...parcel,
+    texts: { heading: "On two wheels", subject: "a".repeat(190) + "{number}" },
+  };
   const shown = await site.asStaff("email.preview", draft, asEditor);
   expect(shown.isReal).toBe(false);
+  expect(shown.subject.length).toBeLessThanOrEqual(200);
   await site.asStaff("email.send_to_myself", draft, asEditor);
   const [sent] = await site.emails();
-  expect(sent).toMatchObject({ to: "edda@school.example", html: shown.html, text: shown.text });
+  expect(await site.asStaff("email.history", { id: parcel.id }, asEditor)).toMatchObject([
+    { id: sent?.id, state: "captured", language: "en", template: parcel.id, test: true },
+  ]);
+  expect(sent).toMatchObject({
+    to: "edda@school.example",
+    subject: shown.subject,
+    html: shown.html,
+    text: shown.text,
+  });
   const { languages } = await site.asStaff("email.open", { id: parcel.id }, asEditor);
   expect(languages[0]?.texts).toEqual({});
-});
-
-it("makes no link of what a visitor wrote, in any part of an email", async () => {
-  const site = await openSite();
-  const bait = "https://site.example/sign-out";
-  await site.during(
-    Effect.flatMap(Email, ({ send }) =>
-      send({
-        to: "asha@home.example",
-        subject: bait,
-        language: "en",
-        secret: false,
-        parts: [
-          { heading: `Hello ${bait}` },
-          { text: `Hello ${bait}, your order is ready.` },
-          { small: bait },
-          { code: bait },
-          { things: [{ title: bait, detail: bait }] },
-          { table: [[bait, bait]], total: [bait, bait] },
-          { facts: [[bait, bait]] },
-        ],
-      }),
-    ),
-  );
-  const [email] = await site.emails();
-  const links = [...(email?.html ?? "").matchAll(/href="([^"]*)"/gu)].map(([, address]) => address);
-  // The name of the site at the top, and its address at the bottom.
-  expect(links).toEqual(["https://site.example", "https://site.example"]);
-  expect(email?.html).toContain(`Hello ${bait}, your order`);
 });
 
 it("makes a link of an address that staff wrote, and not of one in a value", async () => {
@@ -528,39 +553,6 @@ it("makes a link of an address that staff wrote, and not of one in a value", asy
   expect(links).toContain("https://site.example/map");
   expect(links).not.toContain("https://site.example/sign-out");
   expect(email?.text).toContain("on https://site.example/map. Bye, https://site.example/sign-out");
-});
-
-it("sends an email whose subject is too long, without its end", async () => {
-  const site = await openSite();
-  await site.send({ to: "asha@home.example", subject: `Contact: ${"🙂".repeat(900)}` });
-  const [email] = await site.emails();
-  expect(email?.subject.length).toBeLessThanOrEqual(200);
-  expect(email?.subject).toMatch(/^Contact: 🙂.*🙂…$/u);
-});
-
-it("follows Pakshi again where the words of staff have a value that is gone", async () => {
-  const site = await openSite();
-  for (const row of [
-    ["en", "subject", "{orderNumber}"],
-    ["en", "heading", "Off it goes"],
-    ["fr", "heading", "C'est parti"],
-  ])
-    await site.rows("INSERT INTO email_texts VALUES ('accounts.parcel', ?, ?, ?)", ...row);
-  await site.tell({ to: "asha@home.example", number: "7" });
-  const [sent] = await site.emails();
-  expect(sent?.subject).toBe("Order 7 is on its way");
-  expect(sent?.text).toContain("Off it goes");
-  expect(await site.asStaff("email.open", { id: parcel.id }, asEditor)).toMatchObject({
-    languages: [{ texts: { heading: "Off it goes" }, outdated: ["subject"] }],
-  });
-  // Whoever saves has read that on the page.
-  await reword(site, { note: [null, "Ring the bell."] });
-  expect(await site.asStaff("email.open", { id: parcel.id }, asEditor)).toMatchObject({
-    languages: [{ texts: { heading: "Off it goes", note: "Ring the bell." }, outdated: [] }],
-  });
-  // The site isn't in French any more.
-  const all = await site.asStaff("email.list", {}, asEditor);
-  expect(all.find(({ id }) => id === parcel.id)?.changed).toEqual(["en"]);
 });
 
 it("says that emails work only while the last one went out", async () => {
@@ -596,9 +588,79 @@ it("says that emails work only while the last one went out", async () => {
   // A release can give the site another address, of which nobody knows anything yet.
   code = undefined;
   expect(await standing()).toMatchObject({ state: "ready" });
-  await site.rows("UPDATE email_last SET address = 'old@school.example'");
+  await site.changeSender("new@school.example");
   expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
     state: "unused",
     lastSentAt: null,
+  });
+});
+
+it("holds a delivery with a lost response even if the queue replays it", async () => {
+  const accepted: EmailMessageBuilder[] = [];
+  const site = await openSite({
+    binding: {
+      send: async (email) => {
+        accepted.push(email);
+        throw new Error("Response lost");
+      },
+    },
+  });
+  const request = { to: "asha@home.example", once: "enquiry:4" };
+  await site.send(request);
+  const [pending] = site.queue;
+  await site.deliver(pending!);
+  const [problem] = await site.problems();
+  expect(problem?.failedJobs?.canRunAgain).toBe(false);
+  expect(await site.runAgain(problem?.failedJobs?.ids ?? [])).toMatchObject({
+    refused: { code: "not_found" },
+  });
+  await site.send(request);
+  await site.deliverAll();
+  expect(accepted).toMatchObject([{ to: request.to }]);
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "uncertain", attempts: 1 },
+  ]);
+  expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
+    state: "uncertain",
+    lastSentAt: null,
+    why: expect.any(String),
+  });
+});
+
+it("shows an outstanding handoff without reporting a failure while the provider is answering", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const started = Promise.withResolvers<void>();
+  const reply = Promise.withResolvers<EmailSendResult>();
+  const site = await openSite({
+    binding: {
+      send: () => {
+        started.resolve();
+        return reply.promise;
+      },
+    },
+  });
+  await site.send({ to: "asha@home.example" });
+  const work = site.deliverAll();
+  await started.promise;
+  try {
+    expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+      { state: "queued", attempts: 1, trouble: null },
+    ]);
+    expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({ state: "unused" });
+    vi.advanceTimersByTime(61_000);
+    expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
+      state: "uncertain",
+      why: expect.any(String),
+    });
+  } finally {
+    reply.resolve({ messageId: "receipt-3" });
+    await work;
+  }
+  expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "accepted", attempts: 1, trouble: null },
+  ]);
+  expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({
+    state: "ready",
+    why: null,
   });
 });

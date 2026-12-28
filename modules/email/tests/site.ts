@@ -2,9 +2,10 @@ import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { readerOf, visitorTexts } from "@repo/definition/texts";
 import type { SiteEmailMessage } from "@repo/definition/wire";
 import { noFiles } from "@repo/files/pretend";
-import { attentionModule } from "@repo/kernel";
+import { attentionModule, runTaken, takeJobs } from "@repo/kernel";
 import type { attention, jobs } from "@repo/kernel/contract";
 import type { InputOf, OperationsOf } from "@repo/module/contract";
+import { dispatcherOf } from "@repo/module/host";
 import { Bucket, defineEmail, Site, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
@@ -64,6 +65,8 @@ interface Options {
   /** Stands for the site, with a provider that it brings. */
   readonly answer?: (request: Request) => Promise<Response>;
   readonly staff?: readonly StaffReader[];
+  /** Use the kernel queue and retry schedule instead of collecting deliveries by hand. */
+  readonly clock?: { now: number };
 }
 
 type Send = InputOf<typeof contract, "send">;
@@ -90,7 +93,7 @@ const parcel = defineEmail({
     url: `https://track.example/${number}`,
     parts: [{ table: [], total: ["Total", "£12"] }],
   }),
-  example: Effect.succeed({ number: "1282" }),
+  example: Effect.succeed({ number: "ORD-2027-1001282" }),
 });
 const code = defineEmail({
   id: "accounts.code",
@@ -105,8 +108,21 @@ const code = defineEmail({
 });
 const email = emailModule<never>(() => [parcel, code]);
 
+const scheduled = Effect.gen(function* () {
+  const room = { places: 10, left: Infinity };
+  const due = yield* takeJobs({
+    secret: room,
+    pakshi: room,
+    site: room,
+    both: room,
+    services: room,
+  });
+  const jobs = dispatcherOf([], email.work);
+  for (const job of due) yield* runTaken(job, jobs.run);
+});
+
 /** Starts the module, and the list of problems that staff see. */
-export async function openSite({ binding, answer, staff = [] }: Options = {}) {
+export async function openSite({ binding, answer, staff = [], clock }: Options = {}) {
   const outside = answer
     ? siteDelivery.pipe(
         Layer.provide(Site.layer({ send: answer, address: "https://site.example" })),
@@ -114,8 +130,9 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     : binding
       ? cloudflareDelivery(binding)
       : simulatedDelivery;
-  const { queue, during, ask, asking, deliver, rows, release } = await openModules({
+  const { queue, during, ask, asking, deliver, release } = await openModules({
     definition,
+    ...(clock && { clock, beforeSending: () => false as const }),
     modules: [
       email,
       { id: "email-simulation", migrations: simulatedEmailMigrations },
@@ -151,14 +168,20 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
   });
   const askAttention = asking<OperationsOf<typeof attention | typeof jobs>>();
   const deliverAll = async () => {
+    if (clock) return during(scheduled);
     for (const message of queue.splice(0)) await deliver(message);
   };
 
   return {
     queue,
-    publishMessages: (messages: Readonly<Record<string, SiteEmailMessage>>) =>
+    changeSender: (from: string) => release({ ...definition, email: { from } }),
+    publishMessages: (
+      messages: Readonly<Record<string, SiteEmailMessage>>,
+      name = definition.name,
+    ) =>
       release({
         ...definition,
+        name,
         languages: ["en", "fr"],
         email: { from: "hello@school.example", messages },
       }),
@@ -195,17 +218,9 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     /** The button "Try again" beside it. */
     runAgain: (ids: readonly string[]) => ask("jobs.run_again", { ids }, { staff: editor }),
     dismiss: (ids: readonly string[]) => ask("jobs.dismiss", { ids }, { staff: editor }),
-    /** What a backup of the module and of the jobs would have. */
-    everythingStored: async () =>
-      JSON.stringify([
-        await rows("SELECT * FROM pakshi_jobs"),
-        await rows("SELECT * FROM pakshi_jobs_failed"),
-        await rows("SELECT * FROM email_once"),
-      ]),
     /** Runs one job. `false` means that there will be another attempt. */
     deliver,
     deliverAll,
-    rows,
     /** Runs everything in the queue and returns what has been sent up to now. */
     emails: async () => {
       await deliverAll();

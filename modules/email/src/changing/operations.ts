@@ -47,24 +47,42 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
   const readerIn = (kind: Template<Services>, language: string) =>
     kind.languages.includes(language) ? Effect.succeed(kind.readerFor(language)) : none();
 
+  const choices = (kind: Template<Services>, staff: Reader, latest: boolean) =>
+    [
+      { id: "sample", label: kind.exampleLabel ?? forStaff.said("change.sample") },
+      ...(kind.examples ?? []),
+      ...(latest ? [{ id: "latest", label: forStaff.said("change.latest") }] : []),
+    ].map(({ id, label }) => ({ id, label: write(label, staff) }));
+
   const draw = Effect.fnUntraced(function* ({
     id,
     language,
+    example,
     texts,
   }: InputOf<typeof email, "preview">) {
     const kind = yield* find(id);
     const reader = yield* readerIn(kind, language);
     const staff = yield* staffReader;
-    if (!texts) return yield* drawEmail(kind, reader);
-    const { own, problems } = check(kind, texts, { reader, staff, path: "texts" });
-    return problems.length ? yield* refuse(problems) : yield* drawEmail(kind, reader, own);
+    if (
+      example !== undefined &&
+      example !== "sample" &&
+      example !== "latest" &&
+      !kind.examples?.some(({ id }) => id === example)
+    )
+      return yield* none();
+    if (!texts) return yield* drawEmail(kind, reader, undefined, example);
+    const saved = yield* readOwnTexts(kind, language);
+    const { own, problems } = check(kind, texts, { reader, staff, path: "texts" }, saved.texts);
+    return problems.length ? yield* refuse(problems) : yield* drawEmail(kind, reader, own, example);
   });
 
   return {
     list: Effect.fn("email.list")(function* () {
       const reader = yield* staffReader;
       const changed = yield* readChanged;
-      return (yield* all).map(({ id, title, when, languages }) => ({
+      return (yield* all).map(({ id, title, when, languages, canChange }) => ({
+        editable: canChange.length > 0,
+        languages,
         id,
         title: write(title, reader),
         when: write(when, reader),
@@ -74,10 +92,12 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     open: Effect.fn("email.open")(function* ({ id }: InputOf<typeof email, "open">) {
       const kind = yield* find(id);
       const staff = yield* staffReader;
+      const latest = kind.hasReal ? yield* kind.hasReal : false;
       return {
         id,
         title: write(kind.title, staff),
         when: write(kind.when, staff),
+        examples: choices(kind, staff, latest),
         places: kind.canChange,
         values: Object.entries(kind.labels).map(([name, label]) => ({
           name,
@@ -98,6 +118,7 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     }),
     preview: Effect.fn("email.preview")(function* (input: InputOf<typeof email, "preview">) {
       const { composed, isReal } = yield* draw(input);
+      if (input.example === "latest" && !isReal) return yield* none();
       return { ...composed, isReal };
     }),
     change: Effect.fn("email.change")(function* ({ id, texts }: InputOf<typeof email, "change">) {
@@ -152,11 +173,15 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
     ) {
       const { staff } = yield* Call;
       if (!staff) return yield* staffRefusal("invalid", forStaff.said("change.nobody"));
+      if (input.example === "latest")
+        return yield* staffRefusal("invalid", forStaff.said("change.onlySample"), {
+          fields: ["example"],
+        });
       const { letter } = yield* draw(input);
       const name = ["email", "to myself", staff.id];
       if (!(yield* (yield* Limits).take([{ name, ...anHour }])))
         return yield* staffRefusal("too_many", forStaff.said("change.tooMany"));
-      yield* (yield* Email).send({ ...letter, to: staff.email, secret: false });
+      yield* (yield* Email).send({ ...letter, test: true, to: staff.email, secret: false });
     }),
   };
 };
@@ -170,18 +195,24 @@ function check(
     staff,
     path,
   }: { readonly reader: Reader; readonly staff: Reader; readonly path: string },
+  saved: OwnTexts = {},
 ) {
   const { canChange, labels } = kind;
   const pakshis = defaultTexts(kind, reader);
-  const own: { [Place in EmailPlace]?: string } = {};
+  const own = { ...saved };
   const problems = emailPlaces.flatMap((place) => {
+    if (texts[place] === undefined) return [];
+    if (!canChange.includes(place))
+      return [problemAt(place, forStaff.said("change.fixed"), { staff, path })];
     const isLong = place === "opening" || place === "note";
-    const text = (isLong ? texts[place] : texts[place]?.replaceAll(/\s+/gu, " "))?.trim();
-    if (!text || text === pakshis[place]) return [];
+    const text = (isLong ? texts[place] : texts[place].replaceAll(/\s+/gu, " ")).trim();
+    if (!text || text === pakshis[place]) {
+      delete own[place];
+      return [];
+    }
     const stray = strayBraces(text, labels);
-    const wrong = !canChange.includes(place)
-      ? forStaff.said("change.fixed")
-      : stray !== undefined
+    const wrong =
+      stray !== undefined
         ? forStaff.said("change.unknown", { name: stray })
         : text.length > longest[place]
           ? forStaff.said("change.tooLong", { most: longest[place] })

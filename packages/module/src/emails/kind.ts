@@ -41,9 +41,13 @@ export interface ShownEmail<Services = never> extends About {
   readonly texts: { readonly [Place in EmailPlace]?: string };
   /** What staff call the values that a sentence can have. */
   readonly labels: { readonly [name: string]: Said };
-  /** One as somebody got it, if whoever looks may see that, and else one that is made up. */
+  readonly exampleLabel?: Said;
+  readonly examples?: readonly { readonly id: string; readonly label: Said }[];
+  /** The latest example checks the caller's permission before reading real facts. */
+  readonly hasReal?: Effect.Effect<boolean, never, Services | Call>;
   readonly example: (
     reader: Reader,
+    id?: string,
   ) => Effect.Effect<
     { readonly content: EmailContent; readonly isReal: boolean },
     never,
@@ -85,7 +89,9 @@ export const defineEmail = <
   labels,
   write,
   example,
-  real = Effect.undefined,
+  exampleLabel,
+  examples,
+  real,
 }: Partial<Pick<About, "to">> &
   Omit<About, "to" | "canChange"> & {
     /**
@@ -102,6 +108,13 @@ export const defineEmail = <
     ) => EmailContent<{ readonly [Name in ValuesOf<English, Used>]: Value }>;
     /** Plausible facts, for somebody who only wants to see how it looks. */
     readonly example: Effect.Effect<Facts, never, Services>;
+    readonly exampleLabel?: Said;
+    /** Named alternatives to the default example. */
+    readonly examples?: readonly {
+      readonly id: string;
+      readonly label: Said;
+      readonly facts: Effect.Effect<NoInfer<Facts>, never, Services>;
+    }[];
     /** What really happened last. It has to check itself that whoever looks may see it. */
     readonly real?: Effect.Effect<Facts | undefined, never, Services | Call>;
   }): EmailKind<Facts, Services> => ({
@@ -119,10 +132,14 @@ export const defineEmail = <
   ),
   labels,
   write,
-  example: Effect.fnUntraced(function* (reader) {
-    const facts = yield* real;
+  ...(exampleLabel && { exampleLabel }),
+  ...(examples && { examples }),
+  ...(real && { hasReal: Effect.map(real, (facts) => facts !== undefined) }),
+  example: Effect.fnUntraced(function* (reader, id) {
+    const facts = real && id === "latest" ? yield* real : undefined;
+    const sample = examples?.find((choice) => choice.id === id)?.facts ?? example;
     return {
-      content: write(facts ?? (yield* example), reader),
+      content: write(facts ?? (yield* sample), reader),
       isReal: facts !== undefined,
     };
   }),

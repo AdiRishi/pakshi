@@ -212,6 +212,11 @@ export const en = {
   "alert.whichOne":
     "Which one was it at {provider}? If it was the marked one, the buyer still has to get the other one.",
   "refund.answered": "Somebody has answered this already.",
+  "email.once": "One-time payment",
+  "email.order": "Shop order",
+  "email.renewal": "Subscription renewal",
+  "email.instalment": "Instalment",
+  "email.invoice": "Payment with invoice",
   "email.paid": "Receipt",
   "email.paidWhen": "When a payment arrives, also each time that a subscription is renewed.",
   "email.late_invoice": "Invoice that comes later",

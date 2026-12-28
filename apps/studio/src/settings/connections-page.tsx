@@ -142,6 +142,7 @@ const emailTones: Record<Answer<"email.standing">["state"], Tone> = {
   ready: "good",
   unverified: "bad",
   refused: "bad",
+  uncertain: "waiting",
   unused: "waiting",
   missing: "bad",
   pretend: "neutral",

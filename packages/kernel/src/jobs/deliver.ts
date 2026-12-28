@@ -5,6 +5,7 @@ import type { Json } from "@repo/definition/wire";
 import { beginWork, finishWork, type JobMessage } from "@repo/module/host";
 import {
   type Call,
+  CantRunAgain,
   CurrentWork,
   Database,
   log,
@@ -21,7 +22,6 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { forStaff } from "../texts/staff/index.ts";
-import { CantRunAgain } from "./cant-run-again.ts";
 
 /** In milliseconds. Each pause is twice as long as the one before. */
 export const firstRetry = 20_000;

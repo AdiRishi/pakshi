@@ -104,8 +104,10 @@ it("rejects missing facts before taking the booking key", async () => {
 
 it("keeps the original confirmation through a failed delivery and a new release", async () => {
   let busy = true;
+  const clock = { now: Date.now() };
   const received: EmailMessageBuilder[] = [];
   const site = await openSite({
+    clock,
     binding: {
       send: async (email) => {
         if (busy) throw Object.assign(new Error("Busy"), { code: "E_RATE_LIMIT_EXCEEDED" });
@@ -115,23 +117,40 @@ it("keeps the original confirmation through a failed delivery and a new release"
   });
   await site.publishMessages(messages);
   await site.ask("email.send_named", booking);
-  const [pending] = site.queue;
-  expect(await site.deliver(pending!)).toBe(false);
+  const id = await confirmationId(site);
+  const history = () => site.asStaff("email.history", { id }, asEditor);
+  expect(await history()).toMatchObject([
+    { template: id, state: "queued", language: "fr", attempts: 0 },
+  ]);
+  await site.deliverAll();
   expect(received).toEqual([]);
-  await site.publishMessages({
-    ...messages,
-    "booking.confirmed": {
-      ...confirmation,
-      revision: 2,
-      defaults: { en: { ...confirmation.defaults.en, subject: "New confirmation" } },
+  expect(await history()).toMatchObject([{ state: "retrying", trouble: "service", attempts: 1 }]);
+  await site.publishMessages(
+    {
+      ...messages,
+      "booking.confirmed": {
+        ...confirmation,
+        revision: 2,
+        defaults: { en: { ...confirmation.defaults.en, subject: "New confirmation" } },
+      },
     },
-  });
+    "The new school",
+  );
   busy = false;
+  clock.now += 20_000;
   await site.ask("email.send_named", booking);
   await site.deliverAll();
   expect(received).toMatchObject([
-    { to: booking.to, subject: "Réservation", text: expect.stringContaining("Places\n1") },
+    {
+      to: booking.to,
+      subject: "Réservation",
+      text: expect.stringContaining("Places\n1"),
+      html: expect.stringContaining("Tom &amp; Asha"),
+    },
   ]);
+  expect(await history()).toMatchObject([{ template: id, state: "accepted", attempts: 2 }]);
+  const next = await confirmationId(site);
+  expect(await site.asStaff("email.history", { id: next }, asEditor)).toEqual([]);
 });
 
 it("refuses to change the staff permission on a retry even if nobody has it", async () => {
@@ -181,6 +200,9 @@ it("only offers, previews and saves languages the message declares", async () =>
   const id = await confirmationId(site);
   const opened = await site.asStaff("email.open", { id }, asEditor);
   expect(opened.languages.map(({ language }) => language)).toEqual(["en"]);
+  expect(await site.asStaff("email.list", {}, asEditor)).toContainEqual(
+    expect.objectContaining({ id, languages: ["en"] }),
+  );
   expect(await site.ask("email.preview", { id, language: "fr" }, asEditor)).toMatchObject({
     refused: { code: "not_found" },
   });
@@ -241,4 +263,80 @@ it("keeps queued words but rejects old edits after the author revises the messag
     { subject: "Ancienne réservation" },
     { subject: "Réservation" },
   ]);
+});
+
+it("refuses unknown examples and never forwards a real customer's data in a test", async () => {
+  const site = await openSite();
+  const draft = { id: "accounts.parcel", language: "en" };
+  expect(await site.ask("email.preview", { ...draft, example: "wrong" }, asEditor)).toMatchObject({
+    refused: { code: "not_found" },
+  });
+  expect(
+    await site.ask("email.send_to_myself", { ...draft, example: "latest" }, asEditor),
+  ).toMatchObject({
+    refused: { code: "invalid", fields: ["example"] },
+  });
+  expect(await site.emails()).toEqual([]);
+});
+
+it("tests a partial draft with the saved subject without publishing the new greeting", async () => {
+  const site = await openSite();
+  await site.publishMessages(messages);
+  const id = await confirmationId(site);
+  await site.asStaff(
+    "email.change",
+    { id, texts: { fr: { subject: { from: null, to: "Atelier de mai" } } } },
+    asEditor,
+  );
+  const draft = { id, language: "fr", texts: { opening: "À bientôt {student}" } };
+  const shown = await site.asStaff("email.preview", draft, asEditor);
+  expect(shown.subject).toBe("Atelier de mai");
+  expect(shown.text).toContain("À bientôt Lee\n\nPlaces\n2");
+  await site.asStaff("email.send_to_myself", draft, asEditor);
+  await site.ask("email.send_named", booking);
+  expect(await site.emails()).toMatchObject([
+    { to: asEditor.staff.email, subject: shown.subject, html: shown.html, text: shown.text },
+    { to: booking.to, subject: "Atelier de mai", text: expect.stringContaining("Bonjour Ada") },
+  ]);
+  expect(
+    await site.asStaff("email.preview", { ...draft, texts: { subject: "" } }, asEditor),
+  ).toMatchObject({ subject: "Réservation" });
+});
+
+it("falls back only where a release removed a token in published copy", async () => {
+  const site = await openSite();
+  await site.publishMessages(messages);
+  const id = await confirmationId(site);
+  await site.asStaff(
+    "email.change",
+    {
+      id,
+      texts: {
+        en: {
+          subject: { from: null, to: "Reserved {seats} seats" },
+          opening: { from: null, to: "See you soon {student}" },
+        },
+        fr: { subject: { from: null, to: "Bienvenue" } },
+      },
+    },
+    asEditor,
+  );
+  await site.publishMessages(englishOnly);
+  expect(await site.asStaff("email.open", { id }, asEditor)).toMatchObject({
+    languages: [{ texts: { opening: "See you soon {student}" }, outdated: ["subject"] }],
+  });
+  const list = await site.asStaff("email.list", {}, asEditor);
+  expect(list.find((one) => one.id === id)?.changed).toEqual(["en"]);
+  await site.ask("email.send_named", { ...booking, values: { student: "Ada", clay: 500 } });
+  expect(await site.emails()).toMatchObject([
+    { subject: "You're booked", text: expect.stringContaining("See you soon Ada") },
+  ]);
+  await site.asStaff(
+    "email.change",
+    { id, texts: { en: { subject: { from: null, to: "Welcome {student}" } } } },
+    asEditor,
+  );
+  expect(await site.asStaff("email.open", { id }, asEditor)).toMatchObject({
+    languages: [{ outdated: [] }],
+  });
 });

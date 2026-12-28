@@ -1,5 +1,5 @@
 import { readerOf, write } from "@repo/definition/texts";
-import { drawEmail } from "@repo/email/runtime";
+import { drawEmail, siteTemplates } from "@repo/email/runtime";
 import { Call, studioLanguage } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import * as Effect from "effect/Effect";
@@ -8,7 +8,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 
-import { emails } from "../modules.ts";
+import { emails as builtIn } from "../modules.ts";
 
 const path = "/pakshi/emails";
 
@@ -31,8 +31,9 @@ const readChoice = Effect.gen(function* () {
   const { languages } = definition;
   const language = languages.find((one) => one === asked.get("language")) ?? languages[0];
   const show = asked.get("show") ?? "all";
+  const emails = [...siteTemplates(definition), ...builtIn];
   const id = asked.get("email") ?? emails[0]?.id;
-  return { definition, language, show, id };
+  return { definition, language, show, id, emails };
 });
 
 const ways = [
@@ -42,7 +43,7 @@ const ways = [
 ] as const;
 
 const list = Effect.gen(function* () {
-  const { definition, language, show, id: chosen } = yield* readChoice;
+  const { definition, language, show, id: chosen, emails } = yield* readChoice;
   const english = readerOf("en", {});
   const to = (tag: string, way: string, email = chosen) =>
     `${path}?email=${email}&language=${tag}&show=${way}`;
@@ -120,10 +121,13 @@ const list = Effect.gen(function* () {
 
 const one = Effect.gen(function* () {
   const { id = "" } = yield* HttpRouter.params;
-  const { definition, language, show } = yield* readChoice;
+  const { definition, language, show, emails } = yield* readChoice;
   const email = emails.find((kind) => kind.id === id);
   if (!email) return HttpServerResponse.text("Pakshi has no such email.", { status: 404 });
-  const reader = readerOf(email.to === "staff" ? studioLanguage(language) : language, definition);
+  const reader =
+    "readerFor" in email
+      ? email.readerFor(language)
+      : readerOf(email.to === "staff" ? studioLanguage(language) : language, definition);
   const { subject, html: designed, text } = (yield* drawEmail(email, reader)).composed;
   if (show === "text") return HttpServerResponse.text(`${subject}\n\n${text}`);
   // An email runs no scripts, and many mail programs load no pictures before somebody asks.
