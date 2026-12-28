@@ -58,13 +58,14 @@ export const words = inLanguages({
       "It has a code that only its reader may know. So it always says the same, and nobody can be talked into passing the code on.",
     outdated: (places: string, count: number) =>
       `${places} ${count === 1 ? "is" : "are"} in Pakshi's words again. Yours had something in them that this email doesn't know any more.`,
-    clash:
-      "Somebody else changed this email meanwhile. Choose whose words stay, and publish again.",
+    clash: "This email changed. Choose the wording to keep, then publish again.",
     notPublished: "Not published",
     publish: "Publish",
     published: "Email published",
     publishWhy: (languages: string) =>
-      `Readers of ${languages} get your words from the next email on.`,
+      languages
+        ? `Readers of ${languages} get your words from the next email on.`
+        : "Your wording will apply to future emails.",
     unavailable:
       "You can no longer publish this version. Copy your changes before going back to Emails.",
     reset: "Restore original wording",
@@ -196,13 +197,14 @@ export const words = inLanguages({
       "Il contient un code que seul son lecteur doit connaître. Il dit donc toujours la même chose, et personne ne peut être amené à transmettre le code.",
     outdated: (places, count) =>
       `${places} : ${count === 1 ? "ce texte est" : "ces textes sont"} de nouveau dans les mots de Pakshi. Les vôtres contenaient quelque chose que cet e-mail ne connaît plus.`,
-    clash:
-      "Quelqu'un d'autre a modifié cet e-mail entre-temps. Choisissez les mots à garder, puis publiez de nouveau.",
+    clash: "Cet e-mail a changé. Choisissez le texte à garder, puis publiez à nouveau.",
     notPublished: "Non publié",
     publish: "Publier",
     published: "E-mail publié",
     publishWhy: (languages) =>
-      `Langues modifiées : ${languages}. Vos mots comptent dès le prochain e-mail.`,
+      languages
+        ? `Langues modifiées : ${languages}. Vos mots comptent dès le prochain e-mail.`
+        : "Votre texte sera utilisé pour les prochains e-mails.",
     unavailable:
       "Vous ne pouvez plus publier cette version. Copiez vos modifications avant de revenir aux e-mails.",
     reset: "Rétablir le texte d'origine",

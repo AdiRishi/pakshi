@@ -99,7 +99,7 @@ it("asks whose words stay when two people change the same place, and keeps both 
   await subject.fill("Bienvenue");
   await colleague({ from: "Entrez", to: "Venez" });
   await button.click();
-  await expect(page.getByText("Choose whose words stay")).toBeVisible();
+  await expect(page.getByText("Choose the wording to keep")).toBeVisible();
   await expect(subject).toHaveValue("Bienvenue");
   await main.getByRole("button", { name: "Use saved value" }).click();
   await expect(subject).toHaveValue("Venez");

@@ -50,7 +50,7 @@ export const words = inLanguages({
     addressChanged: "The address is changed",
     notYours: "Your role can't change these",
     saved: "Saved",
-    changedMeanwhile: "A colleague changed the same thing meanwhile. Choose, and save again.",
+    changedMeanwhile: "The saved value changed. Choose which value to keep, then save again.",
     previous: "The one before",
     next: "The next one",
 
@@ -203,7 +203,7 @@ export const words = inLanguages({
     notYours: "Votre rôle ne peut pas modifier ceci",
     saved: "Enregistré",
     changedMeanwhile:
-      "Un collègue a modifié la même chose entre-temps. Choisissez, puis enregistrez de nouveau.",
+      "La valeur enregistrée a changé. Choisissez la valeur à garder, puis enregistrez à nouveau.",
     previous: "Précédent",
     next: "Suivant",
 

@@ -2,21 +2,20 @@ import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
-    colleague: "A colleague",
-    clashTitle: (name: string) => `${name} changed this at the same time`,
-    clashHelp: "Choose what to keep. Everything else has been kept from both of you.",
-    yours: "Yours",
-    theirs: (name: string) => `From ${name}`,
-    keepYours: "Keep mine",
-    useTheirs: "Take this one",
+    clashTitle: "The saved version changed",
+    clashHelp: "Choose which value to keep for each field. Your other edits are still here.",
+    yours: "Your edit",
+    theirs: (name: string | null) => (name ? `Saved by ${name}` : "Saved value"),
+    keepYours: "Keep my edit",
+    useTheirs: "Use saved value",
   },
   fr: {
-    colleague: "Un collègue",
-    clashTitle: (name) => `${name} a modifié ceci en même temps`,
-    clashHelp: "Choisissez ce qu'il faut garder. Tout le reste a été gardé de part et d'autre.",
-    yours: "Votre version",
-    theirs: (name) => `Version de ${name}`,
-    keepYours: "Garder la mienne",
-    useTheirs: "Prendre celle-ci",
+    clashTitle: "La version enregistrée a changé",
+    clashHelp:
+      "Choisissez la valeur à garder pour chaque champ. Vos autres modifications sont conservées.",
+    yours: "Votre modification",
+    theirs: (name) => (name ? `Enregistrée par ${name}` : "Valeur enregistrée"),
+    keepYours: "Garder ma modification",
+    useTheirs: "Utiliser la valeur enregistrée",
   },
 });

@@ -21,15 +21,14 @@ interface ClashesProps {
   onChoose: (key: string, whose: "mine" | "theirs") => void;
 }
 
-/** Two people changed the same thing. Everything else is kept from both, and this one is a choice. */
+/** Only fields where the saved value conflicts with an edit need a decision. */
 export function Clashes({ by, clashes, mine, theirs, titles, onChoose }: ClashesProps) {
   const text = useWords(words);
   const valueOf = (whose: "mine" | "theirs", key: string) =>
     (whose === "mine" ? mine : theirs)[key];
-  const other = by ?? text.colleague;
   return (
     <section role="alert" className="bg-beak-wash mb-8 rounded-xl p-4 sm:p-5">
-      <h2 className="text-beak-ink text-lg">{text.clashTitle(other)}</h2>
+      <h2 className="text-beak-ink text-lg">{text.clashTitle}</h2>
       <p className="mt-1 text-pretty">{text.clashHelp}</p>
       <ul className="mt-4 grid gap-4">
         {clashes.map(({ key, label, field }) => (
@@ -40,7 +39,7 @@ export function Clashes({ by, clashes, mine, theirs, titles, onChoose }: Clashes
                 <div key={whose} className="bg-paper grid content-between gap-3 rounded-lg p-3.5">
                   <div>
                     <p className="text-muted-foreground text-sm">
-                      {whose === "mine" ? text.yours : text.theirs(other)}
+                      {whose === "mine" ? text.yours : text.theirs(by)}
                     </p>
                     <div className="mt-0.5 max-h-60 overflow-y-auto wrap-anywhere">
                       {isField(field) ? (
