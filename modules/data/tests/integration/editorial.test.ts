@@ -1,3 +1,4 @@
+import type { JobMessage } from "@repo/module/host";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { collection, openSite, signedInAs, siteOf } from "../site.ts";
@@ -335,4 +336,57 @@ it("keeps only the outstanding translations in a plan after a partial publicatio
   await site.settle();
   expect(await read("en")).toMatchObject({ title: "Summer classes" });
   expect(await read("fr")).toMatchObject({ title: "Cours d'été" });
+});
+
+it("reports a site refusal even if the draft is saved during the scheduled check", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const definition = siteOf({ articles: collection("content", { title: { kind: "text" } }) });
+  const retries: JobMessage[] = [];
+  let autosave: (() => Promise<void>) | undefined;
+  const at = Date.now() + 60_000;
+  const site = await openSite(
+    { ...definition, handlers: { ...definition.handlers, checks: ["articles"] } },
+    undefined,
+    [],
+    {
+      site: {
+        send: async () => {
+          if (Date.now() < at) return Response.json({ ok: [null] });
+          await autosave?.();
+          return Response.json({ ok: [{ refused: "Registration closed" }] });
+        },
+      },
+      onFailedJob: (message) => retries.push(message),
+    },
+  );
+  const save = (revision: string | null, title: string) =>
+    site.staff("content.save_draft", {
+      ...article,
+      revision,
+      language: "en",
+      values: { title },
+      seo: null,
+    });
+  const draft = await save(null, "Summer classes");
+  const scheduled = await site.staff("content.schedule", {
+    ...article,
+    revision: draft.revision,
+    languages: ["en"],
+    at,
+  });
+  autosave = async () => {
+    await save(scheduled.revision, "New dates");
+    autosave = undefined;
+  };
+  vi.setSystemTime(at);
+  await site.settle();
+  site.queue.push(...retries);
+  await site.settle();
+  const { state, languages } = await site.staff("content.open", article);
+  expect(state).toMatchObject({
+    scheduled: null,
+    problem: expect.stringContaining("Registration closed"),
+    published: [],
+  });
+  expect(languages[0]?.values).toMatchObject({ title: "New dates" });
 });

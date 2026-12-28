@@ -131,20 +131,22 @@ export const publishDue = Effect.fnUntraced(function* ({
     scheduled: { plan, draft: planned },
   }).pipe(
     Effect.catchTag("Refusal", (refusal) =>
-      // Somebody saved the draft at this very moment, or the rule of the site is away.
-      refusal.code === "condition" || hadNoAnswer(refusal)
-        ? Effect.die(new PlanWaits({ message: refusal.message, says: saidTo(refusal) }))
-        : Effect.gen(function* () {
-            yield* saveAll([
-              (yield* unchanged)(name, revision),
-              sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
-              publish_problem = ${JSON.stringify(saidTo(refusal))},
-              stopped_at = ${yield* Clock.currentTimeMillis}, revision = ${crypto.randomUUID()}
-              WHERE collection = ${collection} AND id = ${id}`,
-              ...files.use(ownerOf.plan(name), []),
-            ]);
-            yield* tellSoon;
-          }),
+      Effect.gen(function* () {
+        if (refusal.code === "condition" || hadNoAnswer(refusal)) return yield* refusal;
+        yield* saveAll([
+          (yield* unchanged)(name, revision),
+          sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
+          publish_problem = ${JSON.stringify(saidTo(refusal))},
+          stopped_at = ${yield* Clock.currentTimeMillis}, revision = ${crypto.randomUUID()}
+          WHERE collection = ${collection} AND id = ${id}`,
+          ...files.use(ownerOf.plan(name), []),
+        ]);
+        yield* tellSoon;
+      }),
+    ),
+    // An autosave can race either publication or recording why it failed.
+    Effect.catchTag("Refusal", (refusal) =>
+      Effect.die(new PlanWaits({ message: refusal.message, says: saidTo(refusal) })),
     ),
   );
 });
