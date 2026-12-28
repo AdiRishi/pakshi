@@ -83,6 +83,11 @@ it("opens the orders to send for a packer, and goes back to the one that they lo
   await expect(page.getByRole("heading", { level: 1, name: /^Order \d/u })).toBeVisible();
   await page.goBack();
   await expect(row).toBeFocused();
+  await page.keyboard.press("Enter");
+  // Nothing of the list is in memory after this, as when an order has been open for long.
+  await page.reload();
+  await page.getByRole("main").getByRole("link", { name: "Orders", exact: true }).click();
+  await expect(row).toBeFocused();
   await openPage(page, "Home");
   await expect(page.getByRole("link", { name: /Orders to send/u })).toBeVisible();
 });
