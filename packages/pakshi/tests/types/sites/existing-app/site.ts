@@ -1,4 +1,5 @@
-import { defineSite, field, query } from "pakshi";
+import { createServerFn } from "@tanstack/react-start";
+import { defineSite, field, money, query } from "pakshi";
 import { joinApp } from "pakshi/app";
 
 const site = defineSite({
@@ -20,6 +21,8 @@ export const member = query({
   signedIn: true,
   run: ({ account }) => (account.member ? account.userId : null),
 });
+
+export const membershipPrice = createServerFn().handler(async () => ({ price: money(25, "GBP") }));
 
 interface Env {
   auth: {

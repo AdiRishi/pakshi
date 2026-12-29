@@ -40,8 +40,8 @@ export interface Amount<C extends Currency> {
   readonly currency: C;
   /** Ready to show, in the site's own format: "£25.00" or "₹4,999". */
   readonly text: string;
-  // The browser receives a plain copy without the server's conversion guard.
-  readonly [Symbol.toPrimitive]: (() => never) | undefined;
+  // TanStack Start checks every key for functions, but copies omit this non-enumerable guard.
+  readonly [Symbol.toPrimitive]: object | undefined;
 }
 
 /**
