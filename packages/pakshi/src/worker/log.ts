@@ -50,7 +50,7 @@ const ofTanStack =
 
 /**
  * A renderer can print an error with everything the visitor typed. Keep the location and error
- * types. Leave the site's other console output alone.
+ * types. Locally, leave the developer's own console calls alone.
  */
 export function catchPageErrors() {
   if (isCatching) return;
@@ -58,10 +58,10 @@ export function catchPageErrors() {
   for (const level of ["error", "warn"] as const) {
     const write = console[level].bind(console);
     console[level] = (...all: readonly unknown[]) => {
-      const isTheirs = all.length > 1 && ofTanStack.test(String(all[0]));
+      const isTheirs = all.length > 1 && typeof all[0] === "string" && ofTanStack.test(all[0]);
       const thrown = isTheirs ? all[1] : all.find((one) => one instanceof Error);
       const work = currentWork();
-      if (work && (isTheirs || thrown !== undefined))
+      if (work && (isTheirs || (work.isOnline && thrown !== undefined)))
         tellFailure("A page failed", work, {}, thrown, level);
       else write(...all);
     };

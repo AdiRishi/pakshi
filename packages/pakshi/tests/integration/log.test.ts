@@ -185,3 +185,33 @@ it.each([
   );
   expect(printed()).not.toContain(asha);
 });
+
+it("keeps the developer's local console output while protecting renderer errors", async () => {
+  const { open } = openSite(site, {
+    pages: async () => {
+      console.error("Stock sync failed", new Error("Warehouse offline"));
+      console.warn("Error in renderToReadableStream:", new Error(`Cannot render ${asha}`));
+      return new Response("Stock unavailable");
+    },
+  });
+  await open("/stock");
+  expect(printed()).toContain("Stock sync failed");
+  expect(printed()).toContain("Warehouse offline");
+  expect(printed()).not.toContain(asha);
+  expect(lines()).toContainEqual(expect.objectContaining({ level: "warn", error: "Error" }));
+});
+
+it("keeps a deployed console error traceable without its label or message", async () => {
+  const { open } = openSite(site, {
+    isOnline: true,
+    pages: async () => {
+      console.warn(`Stock sync for ${asha}`, new Error("Supplier refused sample-key"));
+      return new Response("Stock unavailable");
+    },
+  });
+  await open("/stock", { headers: { "Cf-Ray": "cafe-LHR" } });
+  expect(lines()).toContainEqual(
+    expect.objectContaining({ level: "warn", request: "cafe", error: "Error" }),
+  );
+  expect(printed()).not.toMatch(/asha@home|sample-key/u);
+});
