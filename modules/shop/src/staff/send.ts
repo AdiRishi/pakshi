@@ -141,6 +141,7 @@ export const markSent = Effect.fn("orders.send")(function* ({
   items,
   once,
   revision,
+  checkSlip,
   tracking,
   canTakeBack,
 }: InputOf<typeof orders, "send">) {
@@ -180,9 +181,13 @@ export const markSent = Effect.fn("orders.send")(function* ({
     // After an hour a packer can check with the courier and send by hand. Bulk sending never can.
     const [unanswered] = yield* sql`SELECT 1 FROM shop_bookings
       WHERE order_id = ${id} AND state = 'asked' AND at < ${(yield* Clock.currentTimeMillis) - 60 * 60_000}`;
-    if (!once || !items || !unanswered) return yield* refused(forStaff.said("courier.waits"));
+    if (!once || !items || checkSlip || !unanswered)
+      return yield* refused(forStaff.said("courier.waits"));
   }
-  if (!items && lines.some((line) => line.on_slip !== null && line.on_slip !== packable(line)))
+  if (
+    (!items || checkSlip) &&
+    lines.some((line) => line.on_slip !== null && line.on_slip !== unitsOf(wanted, line.id))
+  )
     return yield* staffRefusal("condition", forStaff.said("order.slipChanged"));
   if (items) yield* checkChosen(items, lines, packable);
   if (!wanted.length) {

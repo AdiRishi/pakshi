@@ -43,7 +43,7 @@ async function prepare({ id, name, revision }: Parcel) {
   return {
     id,
     name,
-    request,
+    request: { ...request, checkSlip: true },
     buyer: order.buyer.name || order.buyer.email,
     town: order.town,
     service: booking?.service ?? order.delivery,

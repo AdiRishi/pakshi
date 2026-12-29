@@ -191,6 +191,7 @@ const slipped = ({ title, options, quantity, sku, note }: LineRow) => ({
 export const showSlips = Effect.fn("orders.slips")(function* ({
   orders,
   only,
+  preview,
 }: InputOf<typeof contract, "slips">) {
   const { sql } = yield* Database;
   const { payments } = yield* orderAccess;
@@ -265,7 +266,7 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
     return [slip(things, later, collect)];
   };
   const slips = new Map(found.map((order) => [order.id, forOrder(order)]));
-  if (printed.length)
+  if (!preview && printed.length)
     yield* sql`UPDATE shop_order_lines SET on_slip = j.value ->> 1
       FROM json_each(${JSON.stringify(printed)}) j WHERE shop_order_lines.id = j.value ->> 0`;
   return orders.flatMap((id) => slips.get(id) ?? []);

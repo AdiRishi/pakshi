@@ -25,6 +25,7 @@ it("charges postage once and gives the buyer a tracking number for each parcel",
   const { shop, asha, id, order, jumpers, scarf } = await sellThree();
   const waiting = async () =>
     (await shop.staff("orders.list", { show: "to_send", search: null, cursor: null })).items;
+  await shop.staff("orders.slips", { orders: [id] });
   const items = [{ line: jumpers, quantity: 1 }];
   await shop.staff("orders.send", { id, items, tracking: "AB1" });
   await shop.settle();

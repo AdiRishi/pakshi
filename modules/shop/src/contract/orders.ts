@@ -443,6 +443,8 @@ export const orders = contract("orders", {
       says: "Prepare slips in the requested order. The next bulk send checks the quantities on the latest slip.",
       input: {
         orders: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)),
+        /** Preview the contents without replacing the last printed quantities. */
+        preview: Schema.optionalKey(Schema.Boolean),
         /** Of a single order: the parcel that has left, or what somebody has chosen for the next one. */
         only: Schema.optionalKey(
           Schema.Union([
@@ -482,6 +484,8 @@ export const orders = contract("orders", {
         revision: Schema.optionalKey(Schema.Int),
         /** What is in it. Without it, everything that still has to be sent and isn't missing. */
         items: Schema.optionalKey(ParcelItems),
+        /** Check these items against the latest packing slip, as for a send without items. */
+        checkSlip: Schema.optionalKey(Schema.Boolean),
         /**
          * Names this parcel in its order, so a second call with the same things sends nothing more. With
          * other things it is refused. Once the parcel is taken back, the name is free again.

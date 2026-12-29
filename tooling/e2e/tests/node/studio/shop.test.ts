@@ -838,3 +838,37 @@ it("opens a market from the payment method for its currency", async () => {
   await market("MUR").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rodrigues");
 });
+
+it("leaves the order in the queue if a batch includes more than the printed slip", async () => {
+  const { small } = await addJumper("Packing gloves", 3);
+  await order([small, small]);
+  await order([small]);
+  const { items } = await staff.call("orders.list", {
+    show: "to_send",
+    search: null,
+    cursor: null,
+    limit: 100,
+  });
+  const pair = items.find(
+    ({ things }) => things[0]?.title === "Packing gloves" && things[0].quantity === 2,
+  );
+  if (!pair) throw new Error("Missing order for two pairs of gloves");
+  const {
+    lines: [line],
+  } = await staff.call("orders.get", { order: pair.id });
+  if (!line) throw new Error("Missing gloves");
+  await staff.call("orders.slips", {
+    orders: [pair.id],
+    only: { items: [{ line: line.id, quantity: 1 }] },
+  });
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await chooseToSend(page, /Packing gloves/u, 2);
+  await page.getByRole("button", { name: "Review 2 selected" }).click();
+  await page.getByRole("button", { name: "Confirm collection" }).click();
+  await expect(page.getByText(/print a new slip/u)).toBeVisible();
+  expect(await staff.call("orders.get", { order: pair.id })).toMatchObject({
+    status: "to_send",
+    parcels: [],
+  });
+});

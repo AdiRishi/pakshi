@@ -472,6 +472,8 @@ export interface WithStatus {
   status?: Order["status"];
 }
 export type SendOptions = {
+  /** Check explicit items against the latest printed slip, as for a send without items. */
+  checkSlip?: boolean;
   /** The order revision returned by packing when the parcel was reviewed. */
   revision?: number;
   /** The number of the parcel, or the link to follow it. */
@@ -905,11 +907,12 @@ export function shopClient(scope: Scope) {
         everything("orders", (listing) => readOrders(options, listing)),
       send: async (
         { id }: { readonly id: string },
-        { items, once, tracking, revision }: SendOptions = {},
+        { items, once, tracking, revision, checkSlip }: SendOptions = {},
       ) => {
         await ask("orders.send", {
           id,
           ...(items && { items }),
+          ...(checkSlip && { checkSlip }),
           ...(revision !== undefined && { revision }),
           ...(once !== undefined && { once }),
           tracking: tracking ?? null,

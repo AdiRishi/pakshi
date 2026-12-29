@@ -123,6 +123,7 @@ async function bookSmall(title: string) {
 
 it("uses the booked subset in a batch and leaves the manual scan for the other order", async () => {
   const { first, booking } = await bookSmall("Checked shirt");
+  await staff.call("orders.slips", { orders: [first.id] });
   const { small } = await addJumper("Cotton cap", 2);
   await order([small]);
   const page = await openStudio();

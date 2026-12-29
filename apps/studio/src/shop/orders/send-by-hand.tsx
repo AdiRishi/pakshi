@@ -80,7 +80,7 @@ export function SendByHand({ otherWay, ...props }: SendByHandProps) {
 function AtDoor({ order: { id }, items }: { order: Order; items: Items }) {
   const text = useWords(words);
   const query = useQuery({
-    ...ask("orders.slips", { orders: [id], only: { items } }),
+    ...ask("orders.slips", { orders: [id], only: { items }, preview: true }),
   });
   return (
     <Loaded from={query}>
