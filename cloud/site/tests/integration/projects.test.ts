@@ -4,7 +4,7 @@ import { expect, inject, it } from "vitest";
 
 import { readReleases } from "../../src/pages/site";
 import { createSite } from "../../src/pages/sites";
-import { invite, local } from "../cloud";
+import { firstRelease, invite, local, repeatLastPair } from "../cloud";
 
 it("puts a project online, goes back, and says why a build was refused", async () => {
   const tara = await invite("tara");
@@ -35,10 +35,18 @@ it("puts a project online, goes back, and says why a build was refused", async (
   await expect(goBack()).rejects.toThrow("can bring back 2");
 });
 
-it("keeps the releases that somebody can go back to, however many previews come", async () => {
+it("keeps an older distinct build through repeated rollbacks and new preview offers", async () => {
   const noa = await invite("noa");
   await noa.deploy("one");
   await noa.deploy("two");
+  await noa.ask((cloud) =>
+    cloud.secrets.set({
+      params: { ...noa.params, name: "WEATHER_KEY" },
+      payload: { reader: "site", value: "sunny" },
+    }),
+  );
+  await noa.deploy("shop");
+  await repeatLastPair(noa, 3);
   const { definition, ...manifest } = JSON.parse(inject("builds")["two"]?.manifest ?? "");
   for (let preview = 1; preview <= 13; preview += 1) {
     const payload = {
@@ -47,13 +55,9 @@ it("keeps the releases that somebody can go back to, however many previews come"
     await noa.ask((cloud) => cloud.project.offer({ params: noa.params, payload }));
   }
 
-  const { items } = await noa.visitor.run(() =>
-    readReleases({ name: noa.params.project, cursor: null }),
-  );
-  expect(items.map(({ number, canComeBack }) => [number, canComeBack])).toEqual([
-    [2, false],
-    [1, true],
-  ]);
+  const { items } = await noa.visitor.run(() => readReleases({ name: noa.params.project }));
+  expect(items[0]).toMatchObject({ number: 303, canComeBack: false });
+  expect(await firstRelease(noa)).toMatchObject({ number: 1, canComeBack: true });
   await local.advance("2 minutes");
   await noa.ask((cloud) => cloud.project.rollBack({ params: noa.params, payload: { release: 1 } }));
   await local.advance("0 minutes");

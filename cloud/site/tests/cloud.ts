@@ -13,14 +13,14 @@ import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 import { startTestSite, type TestVisitor } from "pakshi/testing";
 import type { SiteBindings } from "pakshi/worker";
-import { afterAll, afterEach, assert, inject, onTestFinished, vi } from "vitest";
+import { afterAll, afterEach, assert, expect, inject, onTestFinished, vi } from "vitest";
 import { z } from "zod";
 
 import { allowComputer } from "../src/command/logins";
 import { findNewRuntimes } from "../src/installation/runtimes";
 import { tryRuntime } from "../src/installation/upgrades";
 import { lookAndWriteDown } from "../src/installation/write-down";
-import { openOffer, readSiteDeeds } from "../src/pages/site";
+import { openOffer, readReleases, readSiteDeeds } from "../src/pages/site";
 import { readSites } from "../src/pages/sites";
 import { begin } from "../src/people/beginning";
 import { listRemoved } from "../src/people/list";
@@ -257,6 +257,33 @@ export function loseStart() {
   assert.isDefined(WORKFLOWS);
   const start = vi.spyOn(WORKFLOWS, "createBatch").mockRejectedValueOnce(new Error("No reply"));
   onTestFinished(() => start.mockRestore());
+}
+
+/** Three hundred rollbacks span more than one page of the release iterator. */
+export async function repeatLastPair({ visitor, projectId }: Invited, latest: number) {
+  await visitor.run(async () => {
+    const { releases } = site.system.data;
+    const first = await releases.get({ projectId, number: latest - 1 });
+    const second = await releases.get({ projectId, number: latest });
+    expect.assert(first && second);
+    for (const start of [latest, latest + 100, latest + 200]) {
+      await site.system.batch((data) => {
+        for (let offset = 1; offset <= 100; offset++) {
+          const number = start + offset;
+          const { buildId } = offset % 2 ? first : second;
+          data.releases.create({ projectId, buildId, number, at: site.now(), backTo: number - 2 });
+        }
+      });
+    }
+  });
+}
+
+export async function firstRelease({ visitor, params }: Invited) {
+  const page = (cursor: string | null) =>
+    visitor.run(() => readReleases({ name: params.project, cursor }));
+  let earliest = await page(null);
+  while (earliest.nextCursor) earliest = await page(earliest.nextCursor);
+  return earliest.items.at(-1);
 }
 
 export async function reviewOffer({ visitor }: Invited, { params }: Invited) {
