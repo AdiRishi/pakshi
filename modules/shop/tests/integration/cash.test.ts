@@ -760,9 +760,17 @@ it("uses the cash receipt of the returned parcel even when the same variant ship
   ]);
   await shop.staff("orders.approve_refund", { ...input, seen: review.seen, once: "cash" }, auth);
   await shop.settle();
-  expect(await shop.staff("orders.refunds", { id })).toMatchObject([
-    { parts: [{ state: "by_hand", payment: received?.id, amount: pounds(1002) }] },
+  const refunds = await shop.staff("orders.refunds", { id });
+  expect(refunds).toMatchObject([
+    {
+      parts: [{ state: "by_hand", payment: received?.id, amount: pounds(1002), nextCheckAt: null }],
+    },
   ]);
+  const part = refunds[0]?.parts[0];
+  assert.isDefined(part);
+  await expect(
+    shop.staff("orders.retry_refund", { id, refund: part.refund }, auth),
+  ).rejects.toMatchObject({ code: "condition" });
   expect(await shop.refunds()).toEqual([]);
 });
 

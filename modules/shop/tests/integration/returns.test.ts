@@ -171,6 +171,34 @@ async function inspectedShirts() {
   return { ...sale, review, approval, refunds };
 }
 
+it("checks a queued refund only on its own order without sending money", async () => {
+  const { shop, buyer, shirts, id, approval, refunds } = await inspectedShirts();
+  await buyer.add(shirts.ids["L"] ?? "");
+  const other = await buyer.buy({ delivery: "post" });
+  await shop.staff("orders.approve_refund", approval, verified);
+  const [queued] = await refunds();
+  const part = queued?.parts[0];
+  assert.isDefined(part);
+  expect(part.state).toBe("pending");
+  const { refund } = part;
+  await expect(
+    shop.staff("orders.check_refund", { id: other, refund }, verified),
+  ).rejects.toMatchObject({ code: "condition" });
+  await expect(
+    shop.staff(
+      "orders.check_refund",
+      { id, refund },
+      {
+        staff: { ...verified.staff, permissions: ["payments.refund"] },
+      },
+    ),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  await shop.staff("orders.check_refund", { id, refund }, verified);
+  expect(await shop.refunds()).toEqual([]);
+  await shop.settle();
+  expect(await shop.refunds()).toHaveLength(2);
+});
+
 it("reserves the missing £30 until the bank confirms it, even with two callbacks", async () => {
   const { shop, show, shirts, id, buyer, stock, deposit, balance, review, approval, refunds } =
     await inspectedShirts();
@@ -219,7 +247,7 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
     credits: [{ number: "CN-0001" }],
     inspection: "shirts",
     parts: [
-      { payment: deposit, state: "confirmed", amount: pounds(3000) },
+      { payment: deposit, state: "confirmed", amount: pounds(3000), nextCheckAt: null },
       { payment: balance, state: "pending", amount: pounds(3000), nextCheckAt: expect.any(Number) },
     ],
   });
