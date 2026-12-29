@@ -11,7 +11,7 @@ export async function printLabel(booking: string, order: string) {
   const type = "application/pdf";
   if (!navigator.pdfViewerEnabled) {
     download({ name: `label-${order}.pdf`, type, content: bytes });
-    return false;
+    return;
   }
   const frame = document.createElement("iframe");
   const address = URL.createObjectURL(new Blob([bytes], { type }));
@@ -22,13 +22,13 @@ export async function printLabel(booking: string, order: string) {
   frame.style.cssText =
     "position:fixed;inset:auto 0 0 auto;width:1px;height:1px;border:0;opacity:0";
   try {
-    return await new Promise<boolean>((resolve, reject) => {
-      frame.onerror = () => resolve(false);
+    return await new Promise<void>((resolve, reject) => {
+      frame.onerror = () => resolve();
       frame.onload = () => {
         const viewer = frame.contentWindow;
-        if (!viewer) return resolve(false);
+        if (!viewer) return resolve();
         try {
-          viewer.addEventListener("afterprint", () => resolve(true), { once: true });
+          viewer.addEventListener("afterprint", () => resolve(), { once: true });
           viewer.print();
         } catch (error) {
           reject(error);

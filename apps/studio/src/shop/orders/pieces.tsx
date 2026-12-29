@@ -3,7 +3,9 @@ import { useState, type ReactNode } from "react";
 
 import { useWords } from "../../i18n/words.ts";
 import type { Order } from "../data.ts";
-import { type Chosen, chosenOf, Counts } from "./counts.tsx";
+import { useThings } from "../things.ts";
+import { type Chosen, chosenOf, Counts, type Items } from "./counts.tsx";
+import { packingWords } from "./packing-words.ts";
 import { words } from "./words.ts";
 
 export const packable = (line: Order["lines"][number]) => line.toSend - line.missing - line.waiting;
@@ -15,9 +17,20 @@ export const piecesOf = ({ lines: all }: Order) => {
   return { lines, counts };
 };
 
+export function contentsOf(order: Order, items: Items) {
+  const selected = new Map(items.map(({ line, quantity }) => [line, quantity]));
+  const inside = [];
+  const left = [];
+  for (const line of order.lines) {
+    const quantity = selected.get(line.id) ?? 0;
+    if (quantity) inside.push({ ...line, quantity });
+    if (line.toSend > quantity) left.push({ ...line, quantity: line.toSend - quantity });
+  }
+  return { inside, left };
+}
+
 const sum = (counts: readonly number[]) => counts.reduce((all, one) => all + one, 0);
 
-/** Such as "Pack 3 items and send them". */
 export function usePackTitle(order: Order, counts: Chosen) {
   const text = useWords(words);
   const { lines } = piecesOf(order);
@@ -39,22 +52,34 @@ interface PiecesProps {
 export function Pieces({ order, counts, onChange, error, otherWay }: PiecesProps) {
   const text = useWords(words);
   const { lines } = piecesOf(order);
-  // Whoever packs sends what is there, unless they choose something else.
-  const [isPart, setIsPart] = useState(order.missing + order.waiting > 0);
-  const items = sum(chosenOf(lines, counts).map(({ quantity }) => quantity));
-  const all = sum(lines.map(({ toSend }) => toSend));
+  const pack = useWords(packingWords);
+  const describe = useThings();
+  const { inside, left } = contentsOf(order, chosenOf(lines, counts));
+  const [isPart, setIsPart] = useState(left.length > 0);
+  const items = sum(inside.map(({ quantity }) => quantity));
+  const remaining = sum(left.map(({ quantity }) => quantity));
   return (
     <>
+      {!isPart && (
+        <p className="wrap-anywhere">
+          <strong>{pack.inside}</strong> · {describe(inside)}
+        </p>
+      )}
       {isPart && (
         <Counts lines={lines} mostOf={packable} counts={counts} onChange={onChange} error={error} />
       )}
       <div className="-ms-3 flex flex-wrap empty:hidden">
-        {!isPart && all > 1 && (
+        {!isPart && items > 1 && (
           <Button label={text.sendPart} variant="quiet" onAction={() => setIsPart(true)} />
         )}
         {otherWay}
       </div>
-      {items < all && items > 0 && <p>{text.restWaits(all - items)}</p>}
+      {remaining > 0 && items > 0 && (
+        <div className="text-muted-foreground wrap-anywhere">
+          <p>{text.restWaits(remaining)}</p>
+          {describe(left)}
+        </div>
+      )}
     </>
   );
 }

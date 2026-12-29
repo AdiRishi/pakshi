@@ -1,4 +1,13 @@
-import { ActionMenu, CopyButton, Mark, Section, TextLink, toast, useFormat } from "@repo/ui";
+import {
+  ActionMenu,
+  CopyButton,
+  Disclosure,
+  Mark,
+  Section,
+  TextLink,
+  toast,
+  useFormat,
+} from "@repo/ui";
 import {
   CircleHelp,
   PackageCheck,
@@ -23,9 +32,12 @@ import { usePrintLabel } from "../couriers/print-label.ts";
 import { useCancelLabel } from "../couriers/use-cancel-label.ts";
 import { WithCourier } from "../couriers/with-courier.tsx";
 import type { Order } from "../data.ts";
+import { mostItems, useItems, useLocations } from "../stock/items.ts";
 import { useThings } from "../things.ts";
 import { CameBack } from "./came-back.tsx";
 import { CorrectTracking } from "./correct-tracking.tsx";
+import { packingWords } from "./packing-words.ts";
+import { contentsOf } from "./pieces.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
 import { words } from "./words.ts";
@@ -57,7 +69,7 @@ export function ParcelList({ order, onPrint }: ParcelListProps) {
   const [first] = sent;
   if (!first) return null;
   // The buyer came for it.
-  if (order.address === null)
+  if (order.status === "collected")
     return (
       <Section title={text.whereIsIt}>{text.collectedAt(momentInside(first.sentAt ?? 0))}</Section>
     );
@@ -81,6 +93,7 @@ export function ParcelList({ order, onPrint }: ParcelListProps) {
 }
 
 const reportIcons = {
+  back: <Undo2 aria-hidden />,
   sent: <Truck aria-hidden />,
   delivered: <PackageCheck aria-hidden />,
   refused: <PackageX aria-hidden />,
@@ -99,6 +112,8 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
   const text = useWords(words);
   const { momentInside } = useFormat();
   const now = useNow();
+  const pack = useWords(packingWords);
+  const late = parcel.lateDeliveryAt;
   const canSend = useCan()("orders.fulfil");
   const describe = useThings();
   const money = useMoney();
@@ -111,12 +126,9 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
     parcel;
   if (sentAt === null) return null;
   const isTold = whenTold(parcel, sentAt) !== null;
-  const contents = order.lines.flatMap((line) => {
-    const quantity = things.find((one) => one.line === line.id)?.quantity ?? 0;
-    return quantity > 0 ? [{ ...line, quantity }] : [];
-  });
+  const { inside: contents } = contentsOf(order, things);
   const unfit = things.reduce((sum, one) => sum + one.unfit, 0);
-  const report = (to: "sent" | "delivered" | "refused" | "lost") => ({
+  const report = (to: "sent" | "delivered" | "refused" | "lost" | "back") => ({
     label: text.reports[to],
     icon: reportIcons[to],
     onAction: async () => {
@@ -125,12 +137,14 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
     },
   });
   const others = (["delivered", "refused", "lost", "sent"] as const).filter(
-    // Once somebody has decided, it can only turn up or be lost after all.
-    (to) => to !== state && (decided === null || to === "lost"),
+    (to) =>
+      to !== state &&
+      (decided === null || to === "lost" || to === "delivered") &&
+      (late === null || (to !== "lost" && to !== "delivered")),
   );
   return (
     <li className="flex items-start gap-3 py-3">
-      <div className="grid min-w-0 flex-1 gap-1">
+      <div className="grid min-w-0 flex-1 gap-1 wrap-anywhere">
         {!isOnly && (
           <p>
             <strong>{text.parcel(number)}</strong> {describe(contents)}
@@ -140,16 +154,26 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
           {text.sentAt(momentInside(sentAt))}.{" "}
           {isTold ? text.told : now - sentAt < aMinute ? text.isTold : text.wasNotTold}
         </p>
-        {state !== "sent" && state !== "packed" && (
+        {parcel.courier && !booking && <p>{parcel.courier}</p>}
+        {late !== null ? (
           <p>
-            <Mark tone={state === "delivered" ? "good" : "bad"}>
-              {text.reportedAt[state](momentInside(parcel.reportedAt ?? sentAt))}
-            </Mark>
+            <Mark tone="waiting">{pack.late(momentInside(late))}</Mark>
           </p>
+        ) : (
+          state !== "sent" &&
+          state !== "packed" && (
+            <p>
+              <Mark tone={state === "delivered" ? "good" : "bad"}>
+                {text.reportedAt[state](momentInside(parcel.reportedAt ?? sentAt))}
+              </Mark>
+            </p>
+          )
         )}
-        {collect && order.status !== "cancelled" && (state === "sent" || state === "delivered") && (
-          <p>{(state === "sent" ? text.collectsCash : text.broughtCash)(money(collect))}</p>
-        )}
+        {collect?.$money &&
+          order.status !== "cancelled" &&
+          (state === "sent" || state === "delivered") && (
+            <p>{(state === "sent" ? text.collectsCash : text.broughtCash)(money(collect))}</p>
+          )}
         {booking && <WithCourier parcel={parcel} booking={booking} />}
         {state === "back" && !isUnseen && unfit > 0 && <p>{text.unfit(unfit)}</p>}
         {decided && <p className="text-muted-foreground">{text.decided[decided]}</p>}
@@ -166,6 +190,7 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
           </p>
         )}
         {!tracking && !trackingUrl && <p className="text-muted-foreground">{text.noTracking}</p>}
+        <History parcel={parcel} />
       </div>
       {canSend && (
         <ActionMenu
@@ -173,6 +198,20 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
           label={text.parcelActions(number)}
           groups={[
             [
+              ...(late === null
+                ? []
+                : [
+                    {
+                      ...report(state === "back" ? "back" : "lost"),
+                      label: pack.correct,
+                      asks: {
+                        kind: "stop" as const,
+                        question: state === "back" ? pack.returned : pack.lost,
+                        consequence: pack.reverse,
+                        confirm: pack.correct,
+                      },
+                    },
+                  ]),
               ...others.map(report),
               {
                 label:
@@ -232,5 +271,54 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
       />
       {open === "back" && <CameBack order={order} parcel={parcel} onClose={close} />}
     </li>
+  );
+}
+
+function History({ parcel }: { parcel: Parcel }) {
+  const [open, setOpen] = useState(false);
+  const text = useWords(packingWords);
+  const order = useWords(words);
+  const { moment } = useFormat();
+  const stock = useCan()("stock.edit") && parcel.picks.length > 0;
+  const { address, observations, trackingHistory } = parcel;
+  if (!address && !stock && !observations.length && !trackingHistory.length) return null;
+  return (
+    <Disclosure title={text.history} isOpen={open} onOpenChange={setOpen}>
+      <div className="grid gap-2 py-2">
+        {address && (
+          <p>
+            {text.destination} · {address.lines.join(", ")}
+          </p>
+        )}
+        {open && stock && <Picks picks={parcel.picks} />}
+        {trackingHistory.map(({ tracking, trackingUrl, changedAt }, index) => (
+          <p key={index}>
+            {moment(changedAt)} · {order.tracking} · {tracking ?? trackingUrl ?? order.noTracking}
+          </p>
+        ))}
+        {observations.map(({ state, at, applied }, index) => (
+          <p key={index}>
+            {moment(at)} · {text.event[state]}
+            {!applied && ` · ${text.ignored}`}
+          </p>
+        ))}
+      </div>
+    </Disclosure>
+  );
+}
+
+function Picks({ picks }: Pick<Parcel, "picks">) {
+  const text = useWords(packingWords);
+  const locations = useLocations();
+  const { itemOf } = useItems([...new Set(picks.map(({ item }) => item))].slice(0, mostItems));
+  return (
+    <div>
+      <strong>{text.picked}</strong>
+      {picks.map(({ item, location, units }) => (
+        <p key={JSON.stringify([item, location])}>
+          {units} × {itemOf(item)?.name ?? item} · {locations.nameOf(location)}
+        </p>
+      ))}
+    </div>
   );
 }

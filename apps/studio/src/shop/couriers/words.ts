@@ -29,10 +29,8 @@ export const words = inLanguages({
     notBookedBefore: (courier: string) =>
       `${courier} didn't book it, so nobody pays. Try it again.`,
 
-    stick: "Stick the label on and send it",
     booked: (service: string, courier: string, price: string) =>
       `${service} with ${courier}${price && `, ${price}`}.`,
-    send: "Send",
     print: "Print label",
     printAgain: "Print label again",
     oldAddress: "The label has the old address",
@@ -112,9 +110,7 @@ export const words = inLanguages({
     notBookedBefore: (courier) =>
       `${courier} ne l'a pas réservé, donc personne ne paie. Réessayez.`,
 
-    stick: "Collez l'étiquette et envoyez le colis",
     booked: (service, courier, price) => `${service} avec ${courier}${price && `, ${price}`}.`,
-    send: "Envoyer",
     print: "Imprimer l'étiquette",
     printAgain: "Réimprimer l'étiquette",
     oldAddress: "L'étiquette porte l'ancienne adresse",

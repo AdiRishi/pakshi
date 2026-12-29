@@ -1,6 +1,7 @@
 import { dayOf } from "@repo/definition/values";
-import { Button, NextStep, toast, useFormat, useUi } from "@repo/ui";
+import { Button, NextStep, Section, toast, useFormat, useUi } from "@repo/ui";
 import { Copy, HandHelping, PackageCheck } from "lucide-react";
+import { useState } from "react";
 
 import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
@@ -10,8 +11,11 @@ import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
 import { SendStep } from "../couriers/send-step.tsx";
 import type { Order } from "../data.ts";
+import { useThings } from "../things.ts";
+import { packingWords } from "./packing-words.ts";
 import { whenTold } from "./parcel-list.tsx";
 import { packable } from "./pieces.tsx";
+import { progressWords } from "./progress-words.ts";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
 import { type StepProps, useGoOn } from "./use-send.ts";
@@ -28,8 +32,9 @@ export function First({ payment, ...props }: FirstProps) {
   const canSend = useCan()("orders.fulfil");
   const blocked = order.missing + order.waiting > 0;
   switch (order.status) {
-    case "to_send":
     case "part_sent":
+      return canSend && order.lines.some((line) => packable(line) > 0) && <Remaining {...props} />;
+    case "to_send":
       return canSend && order.lines.some((line) => packable(line) > 0) && <SendStep {...props} />;
     case "to_collect":
       return canSend && !blocked && <GetReady {...props} />;
@@ -45,12 +50,43 @@ export function First({ payment, ...props }: FirstProps) {
   }
 }
 
+function Remaining(props: StepProps) {
+  const { order } = props;
+  const text = useWords(packingWords);
+  const describe = useThings();
+  const [packing, setPacking] = useState(false);
+  if (packing || order.label || order.missing || order.waiting) return <SendStep {...props} />;
+  return (
+    <Section title={text.here}>
+      <p className="font-semibold wrap-anywhere">{describe(order.things)}</p>
+      <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+        <span className="text-muted-foreground">{order.delivery}</span>
+        <Button
+          label={text.pack}
+          variant="solid"
+          icon={<PackageCheck aria-hidden />}
+          onAction={() => setPacking(true)}
+        />
+      </div>
+    </Section>
+  );
+}
+
 function useCollected(order: Order) {
   const text = useWords(words);
   const call = useOrderCall();
-  return async () => {
-    await call("orders.collected", { id: order.id });
-    toast.success(text.isCollected(nameOf(order)));
+  const pack = useWords(packingWords);
+  return {
+    asks: {
+      kind: "send",
+      question: pack.pickup,
+      consequence: pack.pickedUp,
+      confirm: text.collected,
+    } as const,
+    onAction: async () => {
+      await call("orders.collected", { id: order.id });
+      toast.success(text.isCollected(nameOf(order)));
+    },
   };
 }
 
@@ -76,7 +112,7 @@ function GetReady(props: StepProps) {
     >
       <p>{text.readyWhy(buyer.name)}</p>
       <div className="-ms-3 mt-1">
-        <Button label={text.alreadyCollected} variant="quiet" onAction={collected} />
+        <Button label={text.alreadyCollected} variant="quiet" {...collected} />
       </div>
     </NextStep>
   );
@@ -95,7 +131,7 @@ function HandOver({ order }: { order: Order }) {
       action={{
         label: text.collected,
         icon: <HandHelping aria-hidden />,
-        onAction: collected,
+        ...collected,
       }}
     >
       {told === null ? text.notTold : text.toldReady(momentInside(told))}
@@ -106,19 +142,20 @@ function HandOver({ order }: { order: Order }) {
 function Unpaid({ order, payment }: Pick<FirstProps, "order" | "payment">) {
   const text = useWords(words);
   const { texts, timeZone } = useUi();
+  const progress = useWords(progressWords);
   const { day } = useFormat();
   const now = useNow();
   const money = useMoney();
   const { buyer, status, payUntil, funding } = order;
   const name = buyer.name || buyer.email;
   const link = payment?.link;
-  if (funding?.held) return <NextStep title={text.held}>{text.heldWhy}</NextStep>;
-  const checking = funding?.payments.find((one) => one.state === "checking");
+  if (!funding) return <NextStep title={progress.hold}>{progress.pause}</NextStep>;
+  if (funding.held) return <NextStep title={progress.held}>{progress.heldWhy}</NextStep>;
+  const checking = funding.payments.find((one) => one.state === "checking");
   if (checking) return <MayBePaid payment={checking.id} />;
   if (payment?.mayBePaid) return <MayBePaid payment={payment.id} />;
   if (status === "started") return <NextStep title={text.left(name)}>{text.leftWhy}</NextStep>;
   if (
-    funding &&
     funding.due.$money[0] > 0 &&
     funding.payments.some((one) => one.purpose === "balance" && one.state === "open")
   ) {

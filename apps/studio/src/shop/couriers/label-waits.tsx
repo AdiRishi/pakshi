@@ -5,9 +5,9 @@ import { useWords } from "../../i18n/words.ts";
 import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
+import { packingWords } from "../orders/packing-words.ts";
 import { nameOf } from "../orders/use-queue.ts";
-import { type StepProps, useSend } from "../orders/use-send.ts";
-import { words as ofOrders } from "../orders/words.ts";
+import { handover, type StepProps, useSend } from "../orders/use-send.ts";
 import { type Booking, usePacking, waitingOf } from "./data.ts";
 import { usePrintLabel } from "./print-label.ts";
 import { useCancelLabel } from "./use-cancel-label.ts";
@@ -24,17 +24,17 @@ export function useBookedText() {
 export function LabelWaits({ booking, ...props }: StepProps & { booking: Booking }) {
   const { order } = props;
   const text = useWords(words);
-  const { sendWhy } = useWords(ofOrders);
+  const pack = useWords(packingWords);
   const describe = useBookedText();
   const printLabel = usePrintLabel();
   const cancelLabel = useCancelLabel(order);
   const send = useSend(props);
   const { id, courier, tracking, trackingUrl, isForOldAddress, canCancel } = booking;
   const { items } = booking;
-  const consequence = sendWhy(order.buyer.name);
+  const consequence = pack.notify;
   const form = useForm({
     saved: {},
-    save: () => send({ items, once: id, tracking: trackingUrl ?? tracking }, () => ({ label: id })),
+    save: () => send(handover(order, items, tracking ?? trackingUrl, id), id),
   });
   if (isForOldAddress)
     return (
@@ -43,9 +43,9 @@ export function LabelWaits({ booking, ...props }: StepProps & { booking: Booking
       </NextStep>
     );
   return (
-    <NextStep title={text.stick}>
+    <NextStep title={pack.label}>
       <p>
-        {describe(booking)} {consequence}
+        {describe(booking)} {tracking ?? trackingUrl}
       </p>
       <ul className="mt-2">
         {items.map(({ line, quantity }) => {
@@ -59,11 +59,12 @@ export function LabelWaits({ booking, ...props }: StepProps & { booking: Booking
           );
         })}
       </ul>
+      <p className="mt-2">{pack.print}</p>
       <div className="text-foreground -ms-3 mt-1 mb-3 flex flex-wrap">
         <Button {...printLabel.first(id, nameOf(order))} variant="quiet" />
         {canCancel && <Button {...cancelLabel(booking)} variant="quiet" />}
       </div>
-      <StepForm form={form} submit={text.send} needsPerson={{ kind: "send", consequence }}>
+      <StepForm form={form} submit={pack.handover} needsPerson={{ kind: "send", consequence }}>
         {null}
       </StepForm>
     </NextStep>

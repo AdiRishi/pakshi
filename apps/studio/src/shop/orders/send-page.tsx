@@ -1,7 +1,6 @@
+import { StaffRefusal } from "@repo/staff-client";
 import {
-  askAndRun,
   Button,
-  Empty,
   Loaded,
   Mark,
   Notice,
@@ -9,15 +8,15 @@ import {
   StepForm,
   TextField,
   TextLink,
-  toast,
+  Section,
   useForm,
   useFormat,
   useUi,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { X } from "lucide-react";
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 
 import { api, ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
@@ -25,11 +24,15 @@ import { backToList } from "../../lists/way.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
-import type { OrderStatus } from "../data.ts";
-import { toParcel, type Parcel } from "./parcels.ts";
+import { useThings } from "../things.ts";
+import { batchWords } from "./batch-words.ts";
+import { Done } from "./just-done.tsx";
+import { packingWords } from "./packing-words.ts";
+import { prepareBatch, toParcel, type Parcel, type Prepared } from "./parcels.ts";
 import { inTurns } from "./turns.ts";
 import { useColumn } from "./use-column.ts";
 import { useScanOnButton } from "./use-scan-on-button.ts";
+import { focusPackingPage } from "./use-send.ts";
 import { words } from "./words.ts";
 
 /** Sends the orders that somebody chose in the list, or else those that have waited longest. */
@@ -54,11 +57,6 @@ export function SendPage() {
   );
 }
 
-interface Gone {
-  readonly name: string;
-  readonly is: OrderStatus;
-}
-
 interface ParcelsProps {
   chosen: readonly Parcel[];
   back: { readonly label: string; readonly link: ReactElement };
@@ -66,86 +64,114 @@ interface ParcelsProps {
 
 function Parcels({ chosen, back }: ParcelsProps) {
   const text = useWords(words);
-  const { number, day } = useFormat();
+  const [selection] = useState(chosen);
+  const query = useQuery({
+    queryKey: ["packing", selection],
+    queryFn: () => prepareBatch(selection),
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+  const { number } = useFormat();
+  if (!query.data)
+    return (
+      <Page title={text.sendManyTitle(selection.length, number(selection.length))} back={back}>
+        <Loaded from={query}>{() => null}</Loaded>
+      </Page>
+    );
+  return <Batch {...query.data} back={back} />;
+}
+
+type BatchProps = Awaited<ReturnType<typeof prepareBatch>> & Pick<ParcelsProps, "back">;
+type Numbers = Readonly<Record<string, string>>;
+
+function Batch({ parcels: initial, blocked, back }: BatchProps) {
+  const text = useWords(words);
+  const batch = useWords(batchWords);
   const { explain } = useUi();
-  const client = useQueryClient();
-  const navigate = useNavigate();
-  const [parcels, setParcels] = useState(chosen);
-  const [done, setDone] = useState<number>();
-  /** Those that somebody else has sent or cancelled in the meantime. */
-  const [gone, setGone] = useState<readonly Gone[]>([]);
-  /** What somebody pasted into the field of this order and that doesn't fit. */
+  const { number } = useFormat();
+  const [parcels, setParcels] = useState<readonly Prepared[]>(initial);
+  const [review, setReview] = useState<readonly Prepared[]>();
+  if (review)
+    return (
+      <Review
+        rows={review}
+        back={back}
+        edit={() => {
+          setParcels(review);
+          setReview(undefined);
+        }}
+      />
+    );
+  return (
+    <Page
+      title={text.sendManyTitle(parcels.length, number(parcels.length))}
+      back={back}
+      facts={parcels.some((one) => !one.booked) ? text.sendManyWhy : batch.frozen}
+    >
+      {blocked.length > 0 && (
+        <Notice tone="waiting" title={batch.blocked}>
+          {blocked.map(({ name, error }) => (
+            <p key={name}>
+              <OrderLink name={name} /> · {error ? explain(error) : batch.changed}
+            </p>
+          ))}
+        </Notice>
+      )}
+      {parcels.length ? (
+        <TrackingFields
+          rows={parcels}
+          review={setReview}
+          remove={(id) => setParcels((now) => now.filter((one) => one.id !== id))}
+        />
+      ) : (
+        <Button label={batch.back} link={back.link} />
+      )}
+    </Page>
+  );
+}
+
+function TrackingFields({
+  rows: parcels,
+  review,
+  remove,
+}: {
+  rows: readonly Prepared[];
+  review: (rows: readonly Prepared[]) => void;
+  remove: (id: string) => void;
+}) {
+  const text = useWords(words);
+  const batch = useWords(batchWords);
+  const pack = useWords(packingWords);
+  const { number } = useFormat();
+  const manual = parcels.filter((one) => !one.booked);
   const [unfit, setUnfit] = useState<{ readonly id: string; readonly why: string }>();
   const [isOneTooMany, setIsOneTooMany] = useState(false);
   const count = number(parcels.length);
-
-  const form = useForm<{ numbers: Readonly<Record<string, string>> }>({
-    saved: { numbers: {} },
+  const form = useForm<{ numbers: Numbers }>({
+    saved: {
+      numbers: Object.fromEntries(manual.map(({ id, request }) => [id, request.tracking ?? ""])),
+    },
     check: ({ numbers }) =>
       Object.fromEntries(
-        twice(parcels.map(({ id }) => [id, numbers[id]?.trim() ?? ""])).map((id) => [
-          `numbers.${id}`,
-          text.twice,
-        ]),
+        twice(
+          parcels.map(({ id, booked, request }) => [
+            id,
+            booked ? (request.tracking ?? "") : (numbers[id]?.trim() ?? ""),
+          ]),
+        ).map((id) => [`numbers.${id}`, text.twice]),
       ),
     save: async ({ numbers }) => {
-      const without = parcels.filter(({ id }) => !numbers[id]?.trim()).length;
-      if (without === 0) return sendAll(numbers);
-      let refused: Awaited<ReturnType<typeof sendAll>>;
-      await askAndRun(
-        {
-          kind: "send",
-          question: text.sendWithoutTitle(without, number(without)),
-          consequence: text.sendWithoutWhy,
-          confirm: text.sendMany(count),
-        },
-        async () => {
-          refused = await sendAll(numbers);
-        },
+      if (unfit || isOneTooMany) return {};
+      review(
+        parcels.map((row) =>
+          row.booked
+            ? row
+            : { ...row, request: { ...row.request, tracking: numbers[row.id]?.trim() || null } },
+        ),
       );
-      // Without an answer nothing is saved, and what somebody typed stays.
-      return refused ?? {};
+      return undefined;
     },
   });
-
-  async function sendAll(numbers: Readonly<Record<string, string>>) {
-    const at = Date.now();
-    setDone(0);
-    const sent = new Map<Parcel, string>();
-    const failed = await inTurns(parcels, async (parcel) => {
-      const { id } = parcel;
-      try {
-        const tracking = numbers[id]?.trim() || null;
-        const answer = await api.call("orders.send", { id, tracking, canTakeBack: true });
-        sent.set(parcel, answer.parcel);
-      } finally {
-        setDone((now = 0) => now + 1);
-      }
-    });
-    setDone(undefined);
-    await refreshShopAndMoney(client);
-    if (!failed.size) {
-      const justDone = {
-        orders: [...sent].map(([{ id, name }, parcel]) => ({ id, name, parcel })),
-        step: "sent",
-        at,
-      } as const;
-      await navigate({ to: "/orders", search: { list: "to_send" }, state: { justDone } });
-      return undefined;
-    }
-    if (sent.size) toast.success(text.areSent(sent.size, number(sent.size)));
-    const status = new Map<Parcel, OrderStatus>();
-    await inTurns([...failed.keys()], async (parcel) => {
-      const now = await api.call("orders.get", { order: parcel.name });
-      if (now.status !== "to_send" && now.status !== "part_sent") status.set(parcel, now.status);
-    });
-    setGone((now) => [...now, ...[...status].map(([{ name }, is]) => ({ name, is }))]);
-    const left = [...failed].filter(([parcel]) => !status.has(parcel));
-    setParcels(left.map(([parcel]) => parcel));
-    return {
-      mistakes: Object.fromEntries(left.map(([{ id }, why]) => [`numbers.${id}`, explain(why)])),
-    };
-  }
 
   function write(numbers: Readonly<Record<string, string>>) {
     setUnfit(undefined);
@@ -154,7 +180,7 @@ function Parcels({ chosen, back }: ParcelsProps) {
   }
 
   const column = useColumn((from, lines) => {
-    const below = parcels.slice(from);
+    const below = manual.slice(from);
     const [first] = below;
     const pasted = lines.map((line) => line.trim());
     const why =
@@ -172,62 +198,49 @@ function Parcels({ chosen, back }: ParcelsProps) {
   });
   // The packer has to look which label belongs to nothing here, so nothing is sent before they do.
   const around = useScanOnButton(() => {
+    if (!manual.length) return;
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     setIsOneTooMany(true);
   });
 
-  const title = text.sendManyTitle(parcels.length, count);
-  const whatIsGone = gone.length > 0 && (
-    <Notice tone="waiting" title={text.goneTitle}>
-      <ul>
-        {gone.map(({ name, is }) => (
-          <li key={name}>
-            <OrderLink name={name} />: {text.status[is]}
-          </li>
-        ))}
-      </ul>
-    </Notice>
-  );
-  if (!parcels.length)
-    return (
-      <Page title={text.sendMany("")} back={back}>
-        {whatIsGone || <Empty title={text.none.to_send} />}
-      </Page>
-    );
   return (
-    <Page title={title} back={back} facts={text.sendManyWhy}>
-      <div ref={around} className="grid max-w-3xl gap-5">
-        {whatIsGone}
-        <StepForm
-          form={form}
-          submit={text.sendMany(count)}
-          needsPerson={{ kind: "send", consequence: text.sendManyEmails(parcels.length, count) }}
-          takesFocus
-        >
-          <div ref={column} className="border-border divide-border divide-y border-y">
-            {parcels.map(({ id, name, buyer, town, missing, comesOn }) => (
-              <div key={id} className="flex flex-wrap items-start gap-x-4 gap-y-1.5 py-3">
-                <div className="min-w-0 flex-1 basis-52">
-                  <p className="font-semibold wrap-anywhere">
-                    <OrderLink name={name} /> {buyer}
-                  </p>
-                  <p className="text-muted-foreground flex flex-wrap gap-x-3">
-                    {town}
-                    {comesOn && <Mark tone="waiting">{text.waitsUntil(day(comesOn))}</Mark>}
-                    {missing > 0 && <Mark tone="bad">{text.itemsMissing(missing)}</Mark>}
-                  </p>
-                </div>
+    <div ref={around} className="grid max-w-3xl min-w-0 gap-4">
+      <StepForm
+        form={form}
+        submit={batch.review(count)}
+        needsPerson={{ kind: "send", consequence: batch.frozen }}
+        takesFocus
+      >
+        <div ref={column} className="ui-panel divide-border divide-y">
+          {parcels.map((row) => {
+            const { id, name, booked, request } = row;
+            const error = unfit?.id === id ? unfit.why : form.mistakeAt(`numbers.${id}`);
+            return (
+              <div key={id} className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">
+                <ParcelName row={row} />
                 <div className="flex min-w-0 flex-1 basis-64 items-start gap-1">
-                  <div className="min-w-0 flex-1">
-                    <TextField
-                      label={text.trackingOf(name)}
-                      placeholder={text.tracking}
-                      isLabelHidden
-                      isScanned
-                      value={form.values.numbers[id] ?? ""}
-                      onChange={(typed) => write({ [id]: typed })}
-                      error={unfit?.id === id ? unfit.why : form.mistakeAt(`numbers.${id}`)}
-                    />
+                  <div className="min-w-0 flex-1 wrap-anywhere">
+                    {booked ? (
+                      <>
+                        <Mark tone="good">{pack.label}</Mark>
+                        <p>{request.tracking ?? text.noTracking}</p>
+                        {error && (
+                          <p role="alert" className="text-destructive">
+                            {error}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <TextField
+                        label={text.trackingOf(name)}
+                        placeholder={text.tracking}
+                        isLabelHidden
+                        isScanned
+                        value={form.values.numbers[id] ?? ""}
+                        onChange={(typed) => write({ [id]: typed })}
+                        error={error}
+                      />
+                    )}
                   </div>
                   <Button
                     label={text.notNow}
@@ -235,20 +248,181 @@ function Parcels({ chosen, back }: ParcelsProps) {
                     variant="quiet"
                     isIconOnly
                     icon={<X aria-hidden />}
-                    onAction={() => setParcels((now) => now.filter((one) => one.id !== id))}
+                    onAction={() => {
+                      if (unfit?.id === id) setUnfit(undefined);
+                      remove(id);
+                    }}
                   />
                 </div>
               </div>
-            ))}
-          </div>
-          <p className="text-muted-foreground">{text.sendManyEmails(parcels.length, count)}</p>
-          {isOneTooMany && (
-            <p ref={takeFocus} role="alert" tabIndex={-1} className="text-destructive outline-none">
-              {text.oneTooMany}
-            </p>
-          )}
-          {done !== undefined && <ProgressBar label={title} done={done} of={parcels.length} />}
-        </StepForm>
+            );
+          })}
+        </div>
+        {isOneTooMany && (
+          <p ref={takeFocus} role="alert" tabIndex={-1} className="text-destructive outline-none">
+            {text.oneTooMany}
+          </p>
+        )}
+      </StepForm>
+    </div>
+  );
+}
+
+function ParcelName({ row }: { row: Prepared }) {
+  const text = useWords(words);
+  const pack = useWords(packingWords);
+  const describe = useThings();
+  return (
+    <div className="min-w-0 flex-1 basis-52 wrap-anywhere">
+      <p className="font-semibold">
+        <OrderLink name={row.name} /> {row.buyer}
+      </p>
+      <p>{describe(row.inside)}</p>
+      <p className="text-muted-foreground">
+        {[row.town, row.service, row.cash && text.cash].filter(Boolean).join(" · ")}
+      </p>
+      {row.left.length > 0 && (
+        <p>
+          {pack.left} · {describe(row.left)}
+        </p>
+      )}
+    </div>
+  );
+}
+
+interface Results {
+  at: number;
+  sent: ReadonlyMap<Prepared, string>;
+  failed: ReadonlyMap<Prepared, Error>;
+}
+
+function Review({
+  rows,
+  back,
+  edit,
+}: {
+  rows: readonly Prepared[];
+  back: ParcelsProps["back"];
+  edit: () => void;
+}) {
+  const client = useQueryClient();
+  const batch = useWords(batchWords);
+  const text = useWords(words);
+  const { explain } = useUi();
+  const { number } = useFormat();
+  const [result, setResult] = useState<Results>();
+  const [done, setDone] = useState(0);
+  const pending = result
+    ? rows.filter((row) => {
+        const failure = result.failed.get(row);
+        return failure && !(failure instanceof StaffRefusal);
+      })
+    : rows;
+  useEffect(focusPackingPage, [result]);
+  const form = useForm({
+    saved: {},
+    save: async () => {
+      const sent = new Map(result?.sent);
+      const at = result?.at ?? Date.now();
+      setDone(0);
+      const failed = await inTurns(pending, async (row) => {
+        try {
+          const answer = await api.call("orders.send", row.request);
+          sent.set(row, answer.parcel);
+        } finally {
+          setDone((value) => value + 1);
+        }
+      });
+      for (const [row, error] of result?.failed ?? []) {
+        if (error instanceof StaffRefusal) failed.set(row, error);
+      }
+      await refreshShopAndMoney(client);
+      setResult({ sent, failed, at });
+    },
+  });
+  const title = result ? batch.results : batch.check;
+  const [first] = pending;
+  const submit = !result
+    ? batch.confirm
+    : first && pending.length === 1
+      ? batch.retry(first.name)
+      : batch.retryMany(number(pending.length));
+  return (
+    <Page title={title} back={back} facts={result ? undefined : batch.frozen}>
+      <div className="grid max-w-3xl min-w-0 gap-4">
+        <Section title={text.parcels}>
+          <ul className="divide-border divide-y">
+            {rows.map((row) => {
+              const error = result?.failed.get(row);
+              return (
+                <li key={row.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
+                  <ParcelName row={row} />
+                  <div className="grid min-w-0 basis-60 justify-items-start gap-1 wrap-anywhere">
+                    <p>{row.request.tracking ?? text.noTracking}</p>
+                    {error ? (
+                      <>
+                        <Mark tone="bad">{batch.failed}</Mark>
+                        <p>{explain(error)}</p>
+                        {error instanceof StaffRefusal && (
+                          <TextLink
+                            link={<Link to="/orders/$order" params={{ order: row.name }} />}
+                          >
+                            {text.order(row.name)}
+                          </TextLink>
+                        )}
+                      </>
+                    ) : (
+                      result && <Mark tone="good">{text.status.sent}</Mark>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Section>
+        {result && !pending.length ? (
+          <>
+            {!result.failed.size && (
+              <Done
+                batch
+                done={{
+                  step: "sent",
+                  at: result.at,
+                  orders: rows.flatMap((row) => {
+                    const parcel = result.sent.get(row);
+                    return parcel ? [{ id: row.id, name: row.name, parcel }] : [];
+                  }),
+                }}
+              />
+            )}
+            <Button label={batch.back} link={back.link} />
+          </>
+        ) : (
+          <StepForm
+            form={form}
+            submit={submit}
+            needsPerson={{
+              kind: "send",
+              consequence: text.sendManyEmails(pending.length, number(pending.length)),
+            }}
+          >
+            {!result && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p>{text.sendManyEmails(rows.length, number(rows.length))}</p>
+                <Button
+                  label={batch.edit}
+                  variant="quiet"
+                  onAction={edit}
+                  isDisabled={form.isSaving}
+                />
+              </div>
+            )}
+            {!result && rows.some(({ request }) => !request.tracking) && (
+              <Notice tone="waiting">{text.sendWithoutWhy}</Notice>
+            )}
+            {form.isSaving && <ProgressBar label={title} done={done} of={pending.length} />}
+          </StepForm>
+        )}
       </div>
     </Page>
   );

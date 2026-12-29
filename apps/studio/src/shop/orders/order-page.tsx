@@ -2,7 +2,6 @@ import { StaffRefusal } from "@repo/staff-client";
 import { Loaded, Notice, toast, useFormat, type Action, type LinkAction } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
-import clsx from "clsx";
 import {
   Link2,
   MapPin,
@@ -32,14 +31,16 @@ import { useOrdersBack } from "./back.tsx";
 import { Beside, useBuyerAccess } from "./beside.tsx";
 import { Cancel } from "./cancel.tsx";
 import { ChangeBuyer } from "./change-buyer.tsx";
-import type { Items as Chosen } from "./counts.tsx";
+import { chosenOf, type Chosen } from "./counts.tsx";
 import { Happened } from "./happened.tsx";
 import { Items } from "./items.tsx";
 import { JustDoneNotice } from "./just-done.tsx";
 import { NewLink } from "./new-link.tsx";
 import { First } from "./next-step.tsx";
 import { OrderMark } from "./order-mark.tsx";
+import { packingWords } from "./packing-words.ts";
 import { ParcelList } from "./parcel-list.tsx";
+import { piecesOf } from "./pieces.tsx";
 import { Return } from "./return.tsx";
 import { RevisionHistory } from "./revision-history.tsx";
 import { revisionWords } from "./revision-words.ts";
@@ -89,16 +90,23 @@ type Dialog = "refund" | "leave out" | "return" | "cancel" | "buyer" | "new link
 
 function OneOrder({ order: saved }: { order: Order }) {
   const text = useWords(words);
-  const { erased, contacts } = useBuyerAccess(saved);
-  const order = erased ? { ...saved, buyer: { ...saved.buyer, name: text.erasedBuyer } } : saved;
-  const { moment } = useFormat();
   const can = useCan();
   const back = useOrdersBack();
+  const pack = useWords(packingWords);
+  const { contacts, erased } = useBuyerAccess(saved);
+  const order =
+    erased || !contacts
+      ? { ...saved, buyer: { ...saved.buyer, name: erased ? text.erasedBuyer : pack.buyer } }
+      : saved;
+  const { moment } = useFormat();
   const queue = useQueue(order);
   const slips = useSlips();
   const call = useOrderCall();
   const [open, setOpen] = useState<Dialog>();
-  const [chosen, setChosen] = useState<Chosen>();
+  const [chosen, setChosen] = useState<{ revision: number; counts: Chosen }>();
+  const pieces = piecesOf(order);
+  const counts = chosen?.revision === order.revision ? chosen.counts : pieces.counts;
+  const items = chosenOf(pieces.lines, counts);
   const close = () => setOpen(undefined);
   const { id, number, status, buyer, address, at, isReleased, canLeaveOut, parcels } = order;
   const payment = useQuery({
@@ -158,11 +166,16 @@ function OneOrder({ order: saved }: { order: Order }) {
             link: <Link to="/orders/$order/edit" params={{ order: name }} />,
           },
         ),
-        ...when(isReleased && can("orders.fulfil"), {
-          label: text.printSlip,
-          icon: <Printer aria-hidden />,
-          onAction: () => slips.print([id], here && chosen ? { items: chosen } : undefined),
-        }),
+        ...when(
+          isReleased &&
+            can("orders.fulfil") &&
+            (!here || items.length > 0 || order.label === "booked"),
+          {
+            label: text.printSlip,
+            icon: <Printer aria-hidden />,
+            onAction: () => slips.print([id], here && items.length ? { items } : undefined),
+          },
+        ),
         ...when(canRefund && isReleased && payment.left.$money[0] > 0, {
           label: text.refund,
           icon: <Undo2 aria-hidden />,
@@ -208,41 +221,37 @@ function OneOrder({ order: saved }: { order: Order }) {
         }),
         history,
       ]}
-      aside={<Beside order={order} payment={payment} />}
+      aside={<Beside order={order} payment={payment} contacts={contacts} erased={erased} />}
     >
-      {order.refundProblems.map((problem) => (
-        <Notice key={problem} tone="bad">
-          {problem}
-        </Notice>
-      ))}
       <div className="empty:hidden">
-        <NewestNote about={{ kind: "order", collection: null, id }} />
-      </div>
-      <div className={clsx("empty:hidden", here && "max-md:order-2")}>
         <First
+          key={order.revision}
           order={order}
           findNext={queue.findNext}
-          onChoose={setChosen}
+          counts={counts}
+          onChoose={(counts) => setChosen({ revision: order.revision, counts })}
           onType={(isIt) => {
             isTyping.current = isIt;
           }}
           payment={payment}
         />
       </div>
+      {can("payments.read") &&
+        order.refundProblems.map((problem) => (
+          <Notice key={problem} tone="bad">
+            {problem}
+          </Notice>
+        ))}
+      <div className="empty:hidden">
+        <NewestNote about={{ kind: "order", collection: null, id }} />
+      </div>
       <Stranded order={order} />
       <SpareLabel order={order} />
       <JustDoneNotice />
-      <div className={clsx("empty:hidden", here && "max-md:order-2")}>
-        <ParcelList order={order} onPrint={(parcel) => slips.print([id], { parcel })} />
-      </div>
-      {/* On a phone, whoever packs takes the things from the shelf first, and then has a number to scan. */}
-      <div className={clsx(here && "max-md:order-1")}>
-        <Items order={order} />
-      </div>
-      <div className={clsx("empty:hidden", here && "max-md:order-3")}>
-        <Happened order={order} />
-      </div>
       {mayRevise && revisions.data && <RevisionHistory history={revisions.data.history} />}
+      <ParcelList order={order} onPrint={(parcel) => slips.print([id], { parcel })} />
+      <Items order={order} />
+      <Happened order={order} />
       {slips.printout}
       <ChangeBuyer
         order={order}

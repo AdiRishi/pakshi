@@ -52,7 +52,6 @@ export function SendStep(props: StepProps) {
   }
   return (
     <div className="grid gap-5">
-      {!isSetUp(all.data) && <NotSetUp {...all.data} />}
       <SendByHand
         {...props}
         otherWay={
@@ -61,6 +60,7 @@ export function SendStep(props: StepProps) {
           )
         }
       />
+      {!isSetUp(all.data) && <NotSetUp {...all.data} />}
     </div>
   );
 }
