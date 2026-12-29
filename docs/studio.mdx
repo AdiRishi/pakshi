@@ -146,7 +146,9 @@ export default {
 
 Use `useList` for collection rows and `openRecord` for the standard detail page. Here `useReport` supplies today's rows and `openAction` opens Studio's confirmation for the current record. Studio refreshes the page queries when the dialog closes. The report runs again on download and exports every row it returns. A limit on the report query would also limit the download. The Home tile counts all matching bookings independently.
 
-Use `studio.menu` for the shared menu and `studio.byRole` for a role's starting page and menu. **Find** can reach omitted pages. To replace a list, set `studio.replace` to `[{ screen: { collection: "bookings" }, page: "roster" }]` and keep the collection in the menu. Staff without page access keep the original list. Filtered links and individual bookings still open in Studio.
+Use `studio.menu` for the shared menu and `studio.byRole` for a role's starting page and menu. Group pages with `{ group: "Office", items: ["people", { collection: "bookings" }] }` in the menu. To rename **People**, add `names: { people: "Students" }` to `studio`. **Find** can reach omitted pages.
+
+To replace a list, set `studio.replace` to `[{ screen: { collection: "bookings" }, page: "roster" }]` and keep the collection in the menu. Staff without page access keep the original list. Filtered links and individual bookings still open in Studio.
 
 ## Check the register with two staff accounts
 
