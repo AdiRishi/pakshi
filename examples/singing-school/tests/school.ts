@@ -7,8 +7,8 @@ import { weekdayOf } from "../src/when";
 
 const file = (name: string, type: string) => new File([name], name, { type });
 
-/** The real site on Tuesday, 1 December 2026, with prices, two courses and nothing else. */
-export async function openSchool() {
+/** The real site on Tuesday, 1 December 2026, with prices and optional recorded courses. */
+export async function openSchool({ courses = false } = {}) {
   const local = await startTestSite(site, { now: "2026-12-01" });
   afterAll(() => local.stop());
   await local.publish("teaching", {
@@ -36,11 +36,21 @@ export async function openSchool() {
         },
       ],
     });
-  await publishCourse("First steps", "முதல் படிகள்");
-  await publishCourse("Morning songs", "காலைப் பாடல்கள்");
+  if (courses) {
+    await publishCourse("First steps", "முதல் படிகள்");
+    await publishCourse("Morning songs", "காலைப் பாடல்கள்");
+  }
+  const visitor = await local.visitor();
   return {
     local,
-    visitor: await local.visitor(),
+    visitor,
+    openHours: (day: string, from: string, until: string) =>
+      visitor.run(() =>
+        site.system.data.openHours.create({
+          starts: inChennai(day, from),
+          ends: inChennai(day, until),
+        }),
+      ),
     student: (name: string, country = "IN") =>
       local.visitor(
         { email: `${name}@example.com`, name },

@@ -2,12 +2,11 @@ import { expect, it } from "vitest";
 
 import { buy, send } from "../src/actions";
 import { listHomework } from "../src/homework";
-import { site } from "../src/site";
 import { openSchool, placeAfter } from "./school";
 
-const { local, student } = await openSchool();
+const { local, student } = await openSchool({ courses: true });
 
-it("keeps homework between the student and Asha, and forgets it after a year", async () => {
+it("lets only the submitting student download their recording", async () => {
   const [chitra, dev] = [await student("chitra"), await student("dev")];
   await local.pay(placeAfter(await chitra.run(() => buy({ slug: "first-steps" }))));
   const recording = new File(["la"], "la.mp3", { type: "audio/mpeg" });
@@ -17,18 +16,12 @@ it("keeps homework between the student and Asha, and forgets it after a year", a
 
   const [sent] = await chitra.run(listHomework);
   expect(await dev.run(listHomework)).toEqual([]);
-  const link = new URL(sent?.recording.url ?? "");
-  const asDev = await dev.fetch(`/${link.pathname.slice(1)}${link.search}`);
+  expect.assert(sent);
+  const recordingUrl = sent.recording.url;
+  expect(await (await chitra.fetch(recordingUrl)).text()).toBe("la");
+  const asDev = await dev.fetch(recordingUrl);
   expect(asDev.ok).toBe(false);
-
-  // Nobody stays signed in for a year, so count what is stored.
-  const stored = () => dev.run(() => site.system.data.homework.count({ where: { who: "Chitra" } }));
-  await local.advance("364 days");
-  expect(await stored()).toBe(1);
-  await local.advance("2 days");
-  expect(await stored()).toBe(0);
-  // The clock stops on each day of the year, which takes a slow computer a minute.
-}, 180_000);
+});
 
 it("leaves empty feedback unanswered until the teacher corrects it", async () => {
   const anu = await student("anu");

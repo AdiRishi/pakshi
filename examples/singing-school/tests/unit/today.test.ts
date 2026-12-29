@@ -1,9 +1,8 @@
 import { expect, it } from "vitest";
 
-import { classesIn, classToOpen } from "../src/studio/classes";
-import { inChennai } from "./school";
+import { classesIn, classToOpen } from "../../src/studio/classes";
 
-const at = (time: string) => inChennai("2026-12-01", time);
+const at = (time: string) => new Date(`2026-12-01T${time}+05:30`);
 const meeting = (time: string, calledOff = false) => ({
   starts: at(time),
   minutes: 60,

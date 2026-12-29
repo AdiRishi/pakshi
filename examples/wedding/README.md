@@ -27,4 +27,4 @@ Press Ctrl+C and run the command again for a fresh guest list and new links.
 - [The invitation](src/invitation.ts) looks up the household by its link and saves everyone's answers together. [The plan](src/plan.ts) filters events by invitation or by public visibility.
 - [Studio actions](src/handlers/invitations.ts) send invitations and seat guests. [Reports](src/handlers/lists.ts) use the same guest records to count meals and flag allergies.
 
-Run `pnpm --filter @example/wedding check` at the repository root to build, run the tests and check types. [RSVP tests](tests/answers.test.ts) cover competing requests for the last bus seat. [Staff tests](tests/staff.test.ts) cover reminders, the reply deadline and photo access.
+Run `pnpm --filter @example/wedding check` at the repository root to build, run the tests and check types. [RSVP tests](tests/answers.test.ts) cover competing requests for the last bus seat. Separate tests cover [reminders](tests/staff.test.ts), [the reply deadline](tests/deadline.test.ts) and [photo access](tests/photos.test.ts).

@@ -13,10 +13,16 @@ const run = promisify(execFile);
 
 type Dependencies = Record<string, string>;
 
-export async function openExample(folder: string, name: string, packed: Dependencies) {
+export async function openExample(
+  folder: string,
+  name: string,
+  packed: Dependencies,
+  files: Readonly<Record<string, string>> = {},
+) {
   const source = join(workspace, "examples", name);
   const cwd = join(folder, name);
   await copySource(source, cwd);
+  for (const [file, code] of Object.entries(files)) await writeFile(join(cwd, file), code);
   const path = join(cwd, "package.json");
   const manifest: { dependencies: Dependencies; devDependencies: Dependencies } = JSON.parse(
     await readFile(path, "utf8"),
@@ -53,8 +59,9 @@ export async function openExample(folder: string, name: string, packed: Dependen
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.waitForURL((url) => url.pathname !== path);
   }
-  function invitation(part: string) {
+  function invitation(part: string, role = "") {
     const link = steps
+      .filter((step) => step.includes(role))
       .flatMap((step) => step.split(" "))
       .find((word) => word.startsWith("http:") && word.includes(part));
     if (!link) throw new Error("Missing invitation in the " + name + " walkthrough.");
