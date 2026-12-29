@@ -4,6 +4,7 @@ export {
   adviceFor,
   refuseToRun,
   type Problem,
+  type RejectOptions,
   type Unavailable,
   type TurnedOff,
   type Wrong,
@@ -75,7 +76,7 @@ export {
   type Money,
   type Amount,
 } from "./site/money.ts";
-export { otherNames, type OtherNames } from "./site/other-names.ts";
+export { otherNames } from "./site/other-names.ts";
 export { refuseText } from "./site/refuse-text.ts";
 export type {
   RichTextMark,

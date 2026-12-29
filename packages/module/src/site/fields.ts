@@ -10,7 +10,7 @@ import type { Problem } from "./advice.ts";
 import type { Without } from "./field-values.ts";
 import type { BlockValues } from "./field-values.ts";
 import type { Currency, Money } from "./money.ts";
-import { otherNames, type OtherNames } from "./other-names.ts";
+import { otherNames } from "./other-names.ts";
 import type {
   Address,
   FileValue,
@@ -178,22 +178,20 @@ type ProblemsInText<F> = {
 
 /** What a field is called elsewhere. */
 const elsewhere = {
-  /** @deprecated */ string: "Use field.text().",
-  /** @deprecated */ email: 'Use field.text({ format: "email" }).',
-  /** @deprecated */ url: 'Use field.text({ format: "url" }).',
-  /** @deprecated */ enum: 'Use field.select({ options: ["a", "b"] }).',
-  /** @deprecated */ markdown: "Use field.richText(). Your code writes it with markdown().",
-  /** @deprecated */ html: "Use field.richText(). Your code writes it with html().",
-  /** @deprecated */ location: "Use field.address(), or two field.number() for a point on a map.",
-  /** @deprecated */ relation:
-    'Use field.reference({ to: "collection" }), in a field called like courseId.',
-  /** @deprecated */ array:
-    "Use field.list({ fields: { ... } }), or field.select({ options, many: true }).",
-  /** @deprecated */ object: "Use field.group({ fields: { ... } }).",
-  /** @deprecated */ user: "Use field.account(), in a field called like cookId.",
-  /** @deprecated */ integer: "Use field.number(). It is whole unless you set decimals.",
-  /** @deprecated */ timestamp: "Use field.datetime().",
-  /** @deprecated */ id: "Every entry has an id already. For a link to another collection use field.reference.",
+  string: "Use field.text().",
+  email: 'Use field.text({ format: "email" }).',
+  url: 'Use field.text({ format: "url" }).',
+  enum: 'Use field.select({ options: ["a", "b"] }).',
+  markdown: "Use field.richText(). Your code writes it with markdown().",
+  html: "Use field.richText(). Your code writes it with html().",
+  location: "Use field.address(), or two field.number() for a point on a map.",
+  relation: 'Use field.reference({ to: "collection" }), in a field called like courseId.',
+  array: "Use field.list({ fields: { ... } }), or field.select({ options, many: true }).",
+  object: "Use field.group({ fields: { ... } }).",
+  user: "Use field.account(), in a field called like cookId.",
+  integer: "Use field.number(). It is whole unless you set decimals.",
+  timestamp: "Use field.datetime().",
+  id: "Every entry has an id already. For a link to another collection use field.reference.",
 } as const;
 
 interface JsonOptions extends Named {
@@ -225,7 +223,7 @@ interface JsonFunction {
   ): JsonField<Value, false, false>;
 }
 
-interface FieldFunctions extends OtherNames<typeof elsewhere> {
+interface FieldFunctions {
   text<
     O extends boolean = false,
     P extends boolean = false,
@@ -635,8 +633,8 @@ function wireOne(text: WrittenText): WireText {
   return { $text: { document, plain } };
 }
 
-type Builders = OtherNames<typeof elsewhere> & {
-  [Name in Exclude<keyof FieldFunctions, keyof typeof elsewhere>]: (
+type Builders = {
+  [Name in keyof FieldFunctions]: (
     ...args: Parameters<FieldFunctions[Name]>
   ) => Pick<ReturnType<FieldFunctions[Name]>, "kind">;
 };

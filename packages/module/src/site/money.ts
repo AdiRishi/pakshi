@@ -1,7 +1,7 @@
 import { isMinorUnits } from "@repo/definition";
 import { decimalsOf, moneyText } from "@repo/definition/values";
 
-import type { Problem, Unavailable } from "./advice.ts";
+import type { Problem } from "./advice.ts";
 import { refuseText } from "./refuse-text.ts";
 
 export type Currency =
@@ -40,8 +40,8 @@ export interface Amount<C extends Currency> {
   readonly currency: C;
   /** Ready to show, in the site's own format: "£25.00" or "₹4,999". */
   readonly text: string;
-  /** Pakshi has no `minor`, `amount`, `value` or `cents` on money. */
-  readonly minor: Unavailable<"Money has no minor. Show it with price.text. For sums use money.add and money.times, and minorUnits where a number is needed.">;
+  // The browser receives a plain copy without the server's conversion guard.
+  readonly [Symbol.toPrimitive]: (() => never) | undefined;
 }
 
 /**
@@ -88,8 +88,7 @@ export function fromMinor(minorUnits: number, currency: Currency): Money {
       return moneyText(minorUnits, currency, language);
     },
   };
-  // SAFETY: One amount has one currency, and `Money` is the union of them. `minor` is only in the
-  // type, where it holds the sentence for whoever reads it.
+  // SAFETY: The constructor checks the units and binds them to one currency.
   return refuseText(amount as Money, "Show an amount with its text, as in ${price.text}.");
 }
 

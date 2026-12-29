@@ -24,11 +24,8 @@ import type {
   Read,
   Simplify,
   Fields,
-  OtherNames,
 } from "@repo/module/site";
 
-import type { otherReads, otherWrites } from "./client.ts";
-import type { otherDraftWrites, publishing } from "./drafts.ts";
 import type {
   Everything,
   FieldsOf,
@@ -56,12 +53,7 @@ type Draft<F extends Fields, P extends boolean> = Simplify<
  * Every entry as staff see it in Studio, whether it is online or not. Your code writes drafts here,
  * and only staff publish them.
  */
-interface DraftsClient<D extends Collections, N extends keyof D, F extends Fields, L>
-  extends
-    OtherNames<typeof otherReads>,
-    OtherNames<typeof otherWrites>,
-    OtherNames<typeof otherDraftWrites>,
-    OtherNames<typeof publishing> {
+interface DraftsClient<D extends Collections, N extends keyof D, F extends Fields, L> {
   /**
    * Writes a draft in one language. It may be unfinished. With a `key`, the same call again changes
    * the same draft, as in `{ key: `press:${id}` }`, also in another language. Refusals: "invalid",
@@ -88,18 +80,23 @@ interface DraftsClient<D extends Collections, N extends keyof D, F extends Field
   /** The ones that staff or your code changed last come first. A long text comes without its end. */
   list<
     const W extends Filters<D, D[N], "business">,
-    Many extends number = never,
+    Many extends number = number,
     P extends boolean = false,
     T extends boolean = false,
+    Keys extends string = string,
   >(
     options: InLanguage<L> &
-      Find<D[N], Filters<D, D[N], "business">, W> &
-      Paged<T, Many> &
+      Find<D[N], Filters<D, D[N], "business">, W, Keys> &
+      Paged<T, Many, Keys> &
       AlsoPrivate<P>,
   ): Promise<Page<Draft<F, P>, T>>;
   /** All of them: `await` it for a list, or loop over it with `for await`. */
-  all<const W extends Filters<D, D[N], "business">, P extends boolean = false>(
-    options?: InLanguage<L> & Find<D[N], Filters<D, D[N], "business">, W> & AlsoPrivate<P>,
+  all<
+    const W extends Filters<D, D[N], "business">,
+    P extends boolean = false,
+    Keys extends string = string,
+  >(
+    options?: InLanguage<L> & Find<D[N], Filters<D, D[N], "business">, W, Keys> & AlsoPrivate<P>,
   ): Everything<Draft<F, P>>;
   /**
    * Deletes a draft that isn't online or planned. Staff can bring it back for 30 days. Refusals:
@@ -108,7 +105,7 @@ interface DraftsClient<D extends Collections, N extends keyof D, F extends Field
   delete(id: string): Promise<void>;
 }
 /** The same for a single, which always exists. */
-interface DraftClient<F extends Fields, L> extends OtherNames<typeof publishing> {
+interface DraftClient<F extends Fields, L> {
   /** Changes the draft in one language. Studio keeps the one of somebody else as an earlier version. */
   update<P extends boolean = false>(
     changes: DraftValues<F>,
@@ -153,9 +150,10 @@ interface SingleClient<C, A, All, L, Cur> {
     I extends keyof All = never,
     P extends boolean = false,
     S extends keyof ReadOne<C, true, L> = never,
+    Keys extends string = string,
   >(
     options?: ReadIn<L> &
-      One<I, P, Cur, S, HiddenIn<C, P>> &
+      One<I, P, Cur, S, HiddenIn<C, P>, Keys> &
       (A extends "visitor"
         ? {
             withPrivate?: Problem<"Nobody gets access to a single(), so a page never has its private fields. Read them with site.system.data.">;
@@ -200,7 +198,7 @@ type AlsoPrivate<P> = {
 };
 
 /** Each of these returns the saved record. If nothing was saved, it throws a `Refusal`, so you can't miss it. */
-interface Writes<C, F extends Fields, O, A, L> extends OtherNames<typeof otherWrites> {
+interface Writes<C, F extends Fields, O, A, L> {
   /** Refusals: "invalid", "out_of_range", "duplicate", "full". */
   create<P extends boolean = false>(
     values: NewOf<F, O, A>,
@@ -256,17 +254,6 @@ interface RecordsClient<
    */
   readonly left: LeftOf<D[N]>;
 }
-/** In a page, the visitor's own records. Whoever isn't signed in has none, and goes to sign in to write one. */
-interface OwnRecords<
-  D extends Collections,
-  N extends keyof D,
-  F extends Fields,
-  All,
-  L,
-  Cur,
-> extends RecordsClient<D, N, F, true, "visitor", All, L, Cur> {
-  readonly mine: Unavailable<Say<"alreadyMine">>;
-}
 /** A private link's token, as in `{ link: token }`. */
 type LinkKey<F extends Fields> = {
   [K in keyof F]: F[K] extends { kind: "privateLink" } ? { readonly [Q in K]: string } : never;
@@ -321,7 +308,7 @@ type VisitorsClient<
 > = M extends "form"
   ? Unavailable<Say<"formsAreRead">>
   : O extends true
-    ? OwnRecords<D, N, F, All, L, PricedIn<D>>
+    ? RecordsClient<D, N, F, true, "visitor", All, L, PricedIn<D>>
     : D[N] extends { readonly shared: true }
       ? SharedRecords<D, N, All, L, PricedIn<D>>
       : [LinkKey<F>] extends [never]

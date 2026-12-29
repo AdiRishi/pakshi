@@ -12,14 +12,13 @@ export interface DraftOptions {
 export type By = { readonly id: string } | { readonly key: string };
 
 /** What publishing is called. Only staff do it. */
-export const publishing = {
-  /** @deprecated */ publish: "Only staff publish, in Studio. Your draft waits for them there.",
-  /** @deprecated */ unpublish: "Only staff take something off the website, in Studio.",
-  /** @deprecated */ schedule: "Only staff plan when something goes online, in Studio.",
+const publishing = {
+  publish: "Only staff publish, in Studio. Your draft waits for them there.",
+  unpublish: "Only staff take something off the website, in Studio.",
+  schedule: "Only staff plan when something goes online, in Studio.",
 } as const;
-export const otherDraftWrites = {
-  /** @deprecated */ upsert:
-    'Use create({ ... }, { key: "press:42" }). The same key finds the same draft.',
+const otherDraftWrites = {
+  upsert: 'Use create({ ... }, { key: "press:42" }). The same key finds the same draft.',
 } as const;
 
 const asked = (scope: Scope, name: string, { language, withPrivate = false }: DraftOptions) => ({

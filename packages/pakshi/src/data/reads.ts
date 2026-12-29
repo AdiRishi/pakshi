@@ -9,19 +9,16 @@ import type {
   KeyOf,
   Money,
   OrderOf,
-  OtherNames,
   PrivateLink,
   Problem,
   Read,
   ReadOne,
+  RejectOptions,
   Rule,
   Scalar,
   Say,
   Simplify,
-  Unavailable,
 } from "@repo/module/site";
-
-import type { otherReads } from "./client.ts";
 
 export type Page<T, Total extends boolean = false> = {
   readonly items: readonly T[];
@@ -64,8 +61,9 @@ export type One<
   I extends PropertyKey,
   P,
   Cur,
-  S extends PropertyKey = never,
-  Hidden = never,
+  S extends PropertyKey,
+  Hidden,
+  Keys extends string,
 > = InCurrency<Cur> & {
   /** Brings what a reference points at. It is `null` if that isn't published. */
   include?: { readonly [K in I]?: true };
@@ -83,13 +81,13 @@ export type One<
       ? Problem<`${K & string} is private. Add withPrivate: true, and check first that this visitor may see it.`>
       : true;
   };
-  /** @deprecated */ populate?: Problem<"Use include, as in include: { course: true }.">;
-  /** @deprecated */ with?: Problem<"Use include, as in include: { course: true }.">;
-  /** @deprecated */ depth?: Problem<"Use include, as in include: { course: true }.">;
-  /** @deprecated */ fields?: Problem<"Use select, as in select: { title: true }.">;
-  /** @deprecated */ columns?: Problem<"Use select, as in select: { title: true }.">;
-  /** @deprecated */ locale?: Problem<"Use language.">;
-};
+} & RejectOptions<
+    Keys,
+    "populate" | "with" | "depth",
+    "Use include, as in include: { course: true }."
+  > &
+  RejectOptions<Keys, "fields" | "columns", "Use select, as in select: { title: true }."> &
+  RejectOptions<Keys, "locale", "Use language.">;
 /** The private fields, unless the read asks for them. */
 export type HiddenIn<C, P> = [P] extends [true]
   ? never
@@ -100,39 +98,25 @@ type HiddenOwner<A, C> = A extends "visitor"
     ? "accountId"
     : never
   : never;
-type Filtered<Allowed, W> = {
+type Filtered<Allowed, W, Keys extends string> = {
   /** As in `{ status: "open", seats: { gte: 2 }, repliedAt: null }`. Every line must match. */
   where?: W & Checked<W, Allowed>;
-  /** @deprecated */ filter?: Problem<"Use where.">;
-};
-type Sorted<C> = {
+} & RejectOptions<Keys, "filter", "Use where.">;
+export type Find<C, Allowed, W, Keys extends string> = Filtered<Allowed, W, Keys> & {
   orderBy?: OrderOf<C>;
-  /** @deprecated */ sort?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
-  /** @deprecated */ order?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
-  /** @deprecated */ sortBy?: Problem<'Use orderBy, as in orderBy: { day: "asc" }.'>;
-};
-/** `Many` is inferred, and is `never` if somebody forgot it. So the compiler can say what else there is. */
-type HowMany<Many> = {
-  /** How many at most, up to 100. For all of them use `all()`. */
-  limit?: Many;
-} & ([Many] extends [never] ? Problem<Say<"noLimit">> : unknown);
-/** What to find, and in which order. */
-export type Find<C, Allowed, W> = Filtered<Allowed, W> & Sorted<C>;
+} & RejectOptions<Keys, "sort" | "order" | "sortBy", 'Use orderBy, as in orderBy: { day: "asc" }.'>;
 /** How much of a list. Every list in Pakshi takes these. */
-export type Paged<T extends boolean = boolean, Many extends number = number> = HowMany<Many> & {
+export type Paged<T extends boolean, Many extends number, Keys extends string> = {
+  /** How many at most, up to 100. For all of them use `all()`. */
+  limit: Many;
   /** For "Show more": the `nextCursor` of the page before. An unknown one starts from the top. */
   cursor?: string | null;
   /** For page numbers, from 1. Use it with `total: true`. */
   page?: number;
   /** Adds `total`, the number of all matches. */
   total?: T;
-  /** @deprecated */ take?: Problem<"Use limit.">;
-  /** @deprecated */ first?: Problem<"Use limit.">;
-  /** @deprecated */ pageSize?: Problem<"Use limit.">;
-  /** @deprecated */ perPage?: Problem<"Use limit.">;
-  /** @deprecated */ skip?: Problem<"Use page: 2 for page numbers, or cursor for Show more.">;
-  /** @deprecated */ offset?: Problem<"Use page: 2 for page numbers, or cursor for Show more.">;
-};
+} & RejectOptions<Keys, "take" | "first" | "pageSize" | "perPage", "Use limit."> &
+  RejectOptions<Keys, "skip" | "offset", "Use page: 2 for page numbers, or cursor for Show more.">;
 
 export type With<
   C,
@@ -198,7 +182,7 @@ type SumProblem<C, X, Hidden> = X extends Hidden
   : X extends Summable<FieldsOf<C>>
     ? unknown
     : Problem<"sum adds up a number or an amount. To count entries by something, use count({ by: [...] }).">;
-type Tallied<Allowed, W, B, P> = Filtered<Allowed, W> & {
+type Tallied<Allowed, W, B, P, Keys extends string> = Filtered<Allowed, W, Keys> & {
   /**
    * One row for each value, as in `by: ["status"]`, or for each month, as in
    * `by: [{ month: "createdAt" }]`. There is also `day`, `week` and `year`, in the time zone of the
@@ -260,7 +244,7 @@ export interface Reads<
   Cur,
   Key = KeyOf<C, A>,
   Allowed = Filters<D, C, A>,
-> extends OtherNames<typeof otherReads> {
+> {
   /** For the types only. */
   readonly [reads]?: { readonly of: C; readonly language: L };
   /** One, by its ID or by something unique, as in `get({ slug })`. `null` if there is none. */
@@ -269,9 +253,10 @@ export interface Reads<
     I extends keyof All = never,
     P extends boolean = false,
     S extends keyof ReadOne<C, true, L> = never,
+    Keys extends string = string,
   >(
     key: K & KeyProblem<K, Key>,
-    options?: ReadIn<L> & One<I, P, Cur, S, HiddenIn<C, P>>,
+    options?: ReadIn<L> & One<I, P, Cur, S, HiddenIn<C, P>, Keys>,
   ): Promise<With<C, A, All, I, P, L, true, S> | null>;
   /** One page of them, at most `limit`. */
   list<
@@ -279,25 +264,24 @@ export interface Reads<
     I extends keyof All = never,
     P extends boolean = false,
     T extends boolean = false,
-    Many extends number = never,
+    Many extends number = number,
     S extends keyof ReadOne<C, true, L, false> = never,
+    Keys extends string = string,
   >(
     options: ReadIn<L> &
-      Filtered<Allowed, W> &
-      Sorted<C> &
-      Paged<T, Many> &
-      One<I, P, Cur, S, HiddenIn<C, P>>,
+      Find<C, Allowed, W, Keys> &
+      Paged<T, Many, Keys> &
+      One<I, P, Cur, S, HiddenIn<C, P>, Keys>,
   ): Promise<Page<With<C, A, All, I, P, L, false, S>, T>>;
-  /** @deprecated */
-  list(): Unavailable<Say<"noLimit">>;
   /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
   all<
     const W extends Allowed,
     I extends keyof All = never,
     P extends boolean = false,
     S extends keyof ReadOne<C, true, L, false> = never,
+    Keys extends string = string,
   >(
-    options?: ReadIn<L> & Filtered<Allowed, W> & Sorted<C> & One<I, P, Cur, S, HiddenIn<C, P>>,
+    options?: ReadIn<L> & Find<C, Allowed, W, Keys> & One<I, P, Cur, S, HiddenIn<C, P>, Keys>,
   ): Everything<With<C, A, All, I, P, L, false, S>>;
   /**
    * How many match. With `by` it is a row for each group, as in `count({ by: ["status"] })`, which gives
@@ -307,8 +291,9 @@ export interface Reads<
     const W extends Allowed,
     P extends boolean = false,
     const B extends readonly By<C, HiddenIn<C, P> | HiddenOwner<A, C>>[] = never,
+    Keys extends string = string,
   >(
-    options?: ReadIn<L> & Tallied<Allowed, W, B, P>,
+    options?: ReadIn<L> & Tallied<Allowed, W, B, P, Keys>,
   ): Promise<
     [B] extends [never] ? number : readonly Simplify<GroupOf<C, B> & { readonly count: number }>[]
   >;
@@ -322,9 +307,10 @@ export interface Reads<
     const W extends Allowed,
     P extends boolean = false,
     const B extends readonly By<C, HiddenIn<C, P> | HiddenOwner<A, C>>[] = never,
+    Keys extends string = string,
   >(
     field: X & SumProblem<C, X, HiddenIn<C, P>>,
-    options?: ReadIn<L> & Tallied<Allowed, W, B, P>,
+    options?: ReadIn<L> & Tallied<Allowed, W, B, P, Keys>,
   ): Promise<
     [B] extends [never]
       ? Summed<FieldsOf<C>[X]>

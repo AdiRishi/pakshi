@@ -39,8 +39,9 @@ export function query<
   const I extends WrittenInput = {},
   R = Returned,
   const G extends boolean = false,
+  Keys extends string = string,
 >(
-  options: (() => Awaitable<R | NotFoundError>) | QueryOptions<I, R, G>,
+  options: (() => Awaitable<R | NotFoundError>) | QueryOptions<I, R, G, Keys>,
 ): Query<Passed<FieldsOf<I>>, Answered<Awaited<R>>>;
 export function query<I extends WrittenInput, R extends Returned>(
   written: Written<I, R> | Written<I, R>["run"],
