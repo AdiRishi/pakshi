@@ -7,8 +7,9 @@ import type { Manifest } from "./manifest.ts";
 const starter = "node_modules/@example/starter";
 const template = "dist/template";
 
-for (const file of ["src", "tests", "AGENTS.md", "tsconfig.json", "vite.config.ts"])
+for (const file of ["src", "tests", "tsconfig.json", "vite.config.ts"])
   await cp(join(starter, file), join(template, file), { recursive: true });
+await cp("template/AGENTS.md", join(template, "AGENTS.md"));
 // npm leaves a .gitignore out of a package.
 await cp(join(starter, ".gitignore"), join(template, "gitignore"));
 
