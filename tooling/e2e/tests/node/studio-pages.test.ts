@@ -125,6 +125,169 @@ it("opens isolated site and module pages from the Studio menu", async ({ onTestF
   await expect(inside.getByText("7 patients")).toBeVisible();
 }, 90_000);
 
+it("lets a tutor hand over a ticket from an installed module's page and an observer only read it", async ({
+  onTestFinished,
+}) => {
+  const site = await copySite("examples/starter", "tooling/e2e", onTestFinished);
+  const save = (path: string, source: string) => writeFile(join(site, "src", path), source);
+  const manifest = join(site, "package.json");
+  const pkg = JSON.parse(await readFile(manifest, "utf8"));
+  await writeFile(
+    manifest,
+    JSON.stringify({
+      ...pkg,
+      imports: {
+        "#equipment/runtime": "./src/equipment.ts",
+        "#equipment/studio/pickups": "./src/pickups.tsx",
+      },
+    }),
+  );
+  await save(
+    "site.ts",
+    `
+    import { siteModule } from "@pakshi/module";
+    import { defineSite, field, single } from "pakshi";
+    import type { equipmentContract } from "./contract";
+    export const site = defineSite({
+      name: "Kiln", timeZone: "Europe/London", languages: ["en-GB"],
+      data: { home: single({ path: "/", fields: { headline: field.text({ default: "Hello" }) } }) },
+      modules: { equipment: siteModule<typeof equipmentContract>({
+        id: "kiln-equipment", package: "#equipment",
+        permissions: { "kiln-equipment.collect": "Hand over equipment" },
+        studio: { pickups: { label: "Equipment pickups", needs: "people.read" } },
+      }) },
+      roles: {
+        tutor: { label: "Tutor", can: ["people.read", "kiln-equipment.collect"] },
+        observer: { label: "Observer", can: ["people.read"] },
+      },
+    });
+  `,
+  );
+  await save(
+    "contract.ts",
+    `
+    import { contract, operation } from "@pakshi/module/contract";
+    import * as Schema from "effect/Schema";
+    export const ticket = Schema.Struct({ reference: Schema.String, student: Schema.String });
+    export const equipmentContract = contract("kiln-equipment", { operations: {
+      waiting: operation({ says: "Tickets to hand over", input: {}, output: Schema.Array(ticket),
+        who: { staff: { can: "people.read" } }, reads: true }),
+      collect: operation({ says: "Hand over one ticket", input: { reference: Schema.String },
+        output: Schema.String, who: { staff: { can: "kiln-equipment.collect" } } }),
+    } });
+  `,
+  );
+  await save(
+    "equipment.ts",
+    `
+    import { Database, Refusal, defineModule, rowsOf } from "@pakshi/module/runtime";
+    import * as Effect from "effect/Effect";
+    import * as Schema from "effect/Schema";
+    import { equipmentContract, ticket } from "./contract";
+    const tickets = rowsOf(ticket);
+    const references = rowsOf(Schema.Struct({ reference: Schema.String }));
+    export default defineModule(equipmentContract, {
+      migrations: [[
+        "CREATE TABLE kiln_equipment_tickets (reference TEXT PRIMARY KEY, student TEXT NOT NULL, collected INTEGER NOT NULL DEFAULT 0) STRICT",
+        "INSERT INTO kiln_equipment_tickets (reference, student) VALUES ('WHEEL-4', 'Aya'), ('ROLLER-1', 'Lee')",
+      ]],
+      handlers: {
+        waiting: () => Database.use(({ sql }) => tickets(sql\`SELECT reference, student
+          FROM kiln_equipment_tickets WHERE collected = 0 ORDER BY student\`)),
+        collect: Effect.fnUntraced(function* ({ reference }) {
+          const { sql } = yield* Database;
+          const changed = yield* references(sql\`UPDATE kiln_equipment_tickets SET collected = 1
+            WHERE reference = \${reference} AND collected = 0 RETURNING reference\`);
+          if (!changed.length)
+            return yield* new Refusal({ code: "condition", message: "This ticket was already collected." });
+          return reference;
+        }),
+      },
+    });
+  `,
+  );
+  await save(
+    "pickups.tsx",
+    `
+    import type { ModulePage } from "pakshi/studio";
+    import type { equipmentContract } from "./contract";
+    export default { component({ ui, staff, useQuery, openModuleAction }) {
+      return <ui.Loaded from={useQuery("waiting", {})}>{(tickets) => tickets.length
+        ? <ul>{tickets.map(({ reference, student }) => <li key={reference}>
+            {student}, {reference}
+            {staff.can("kiln-equipment.collect") && <ui.Button label={"Hand over to " + student}
+              onAction={() => openModuleAction("collect", { reference })} />}
+          </li>)}</ul>
+        : <p>Nothing to hand over</p>}</ui.Loaded>;
+    } } satisfies ModulePage<typeof equipmentContract>;
+  `,
+  );
+  const { studio } = await startDevWithCleanup(onTestFinished, site);
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const owner = await browser.newPage();
+  await owner.goto(studio);
+  await expect(owner.getByRole("navigation", { name: "Menu" })).toBeVisible();
+
+  async function openPickups(role: string) {
+    const answer = await owner.request.post(new URL("/staff/call", studio).href, {
+      headers: { Origin: new URL(studio).origin },
+      data: { call: "staff.invite", input: { role, email: `${role}@kiln.example` } },
+    });
+    const { ok }: { ok: { url: string } } = await answer.json();
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    await page.goto(ok.url);
+    await page.getByLabel("Your name").fill(role);
+    await page.getByLabel("Choose a password").fill("clay in the kiln");
+    await page.getByRole("button", { name: "Get started" }).click();
+    await page.getByRole("button", { name: "Menu" }).click();
+    await page
+      .getByRole("navigation", { name: "Menu" })
+      .getByRole("link", { name: "Equipment pickups" })
+      .click();
+    return { page, queue: page.frameLocator("main iframe").getByRole("listitem") };
+  }
+
+  const { page: tutor, queue } = await openPickups("tutor");
+  const inside = tutor.frameLocator("main iframe");
+  const aya = inside.getByRole("button", { name: "Hand over to Aya" });
+  const review = tutor.getByRole("dialog", { name: "Hand over equipment" });
+  const confirm = review.getByRole("button", { name: "Hand over equipment" });
+  await aya.press("Enter");
+  await expect(review).toContainText("Equipment pickups");
+  await expect(review).toContainText("WHEEL-4");
+  await tutor.keyboard.press("Escape");
+  await expect(review).toHaveCount(0);
+  await expect(aya).toBeFocused();
+  await expect(queue).toHaveCount(2);
+  await tutor.keyboard.press("Enter");
+  await confirm.dblclick();
+  await expect(queue).toHaveCount(1);
+  await expect(queue).toContainText("Lee");
+
+  const { page: observer, queue: seen } = await openPickups("observer");
+  await expect(seen).toHaveCount(1);
+  await expect(seen).toContainText("Lee");
+  await expect(
+    observer.frameLocator("main iframe").getByRole("button", { name: /^Hand over/u }),
+  ).toHaveCount(0);
+
+  await inside.getByRole("button", { name: "Hand over to Lee" }).click();
+  await expect(review).toContainText("ROLLER-1");
+  await owner
+    .getByRole("navigation", { name: "Menu" })
+    .getByRole("link", { name: "Equipment pickups" })
+    .click();
+  await owner.frameLocator("main iframe").getByRole("button", { name: "Hand over to Lee" }).click();
+  await owner.getByRole("dialog").getByRole("button", { name: "Hand over equipment" }).click();
+  await expect(owner.frameLocator("main iframe").getByText("Nothing to hand over")).toBeVisible();
+  await confirm.click();
+  await expect(review.getByRole("alert")).toHaveText("This ticket was already collected.");
+  await review.getByRole("button", { name: "Cancel" }).click();
+  await expect(inside.getByText("Nothing to hand over")).toBeVisible();
+}, 120_000);
+
 it("lets staff read offers, schedule a shift and open a volunteer's answer", async ({
   onTestFinished,
 }) => {
