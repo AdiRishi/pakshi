@@ -132,16 +132,26 @@ it("goes on with the numbers after the database went back to before there was an
   expect((await site.open(invoice?.url ?? "")).status).toBe(200);
 });
 
-it("asks which number comes next after a backup was put into a new site", async () => {
+it("requires both current and retired issuers to confirm their series after a move", async () => {
   const site = await openSite();
   const { id } = await site.saveIssuer();
+  const { id: retired } = await site.saveIssuer({
+    isMain: false,
+    legalName: "Rangrez Wholesale",
+    taxNumber: "08AABCR1234M2Z5",
+    invoiceFormat: "WHOLE/I",
+    creditFormat: "WHOLE/C",
+  });
   await site.issue(orderOf("one"));
+  await site.issue(orderOf("wholesale", { issuer: retired }));
+  await site.ask("invoices.remove_issuer", { id: retired }, site.asStaff);
   await site.settle();
   const files = await site.files();
   const goBack = await site.backUp();
   site.clock.now += 86_400_000;
   // Buyers have these, and the new site can't know it.
   for (const order of ["two", "three"]) await site.issue(orderOf(order));
+  expect(await site.issue(creditOf("wholesale"))).toMatchObject({ number: "WHOLE/C00001" });
   await site.settle();
   await goBack();
   await site.moveBucket(files);
@@ -150,21 +160,34 @@ it("asks which number comes next after a backup was put into a new site", async 
   await site.settle();
   expect(await site.attention()).toMatchObject([{ opens: { place: "issuers" } }]);
   const { toConfirm } = await site.ask("invoices.issuers", {}, site.asStaff);
-  expect(toConfirm).toMatchObject([{ id, next: { invoice: { count: 2 } } }]);
+  expect(toConfirm).toMatchObject([
+    { id, next: { invoice: { count: 2 } } },
+    { id: retired, next: { invoice: { count: 2 }, credit_note: { count: 1 } } },
+  ]);
 
   const confirm = (invoice: number) =>
     site.ask(
       "invoices.confirm_numbers",
-      { issuers: [{ id, invoice, credit_note: 1 }] },
+      {
+        issuers: [
+          { id, invoice, credit_note: 1 },
+          { id: retired, invoice: 2, credit_note: 2 },
+        ],
+      },
       site.asStaff,
     );
   await expect(
-    site.ask("invoices.confirm_numbers", { issuers: [] }, site.asStaff),
+    site.ask(
+      "invoices.confirm_numbers",
+      { issuers: [{ id, invoice: 4, credit_note: 1 }] },
+      site.asStaff,
+    ),
   ).rejects.toMatchObject({ code: "condition" });
   await expect(confirm(1)).rejects.toMatchObject({ code: "condition" });
   await confirm(4);
   await site.settle();
   expect(await site.issue(orderOf("four"))).toMatchObject({ number: "RJ/26-27/I00004" });
+  expect(await site.issue(creditOf("wholesale"))).toMatchObject({ number: "WHOLE/C00002" });
   expect(await site.attention()).toEqual([]);
 });
 
