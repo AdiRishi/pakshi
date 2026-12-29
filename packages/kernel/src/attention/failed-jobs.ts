@@ -113,8 +113,6 @@ export const jobKind = (sql: SqlClient) =>
 
 function groupKey(job: ReturnType<typeof readListed>, work: FailedWork) {
   const { kind, status, payload_version, is_forgotten, can_run_again, error } = job;
-  // A restored webhook or an email that may have arrived needs an individual decision.
-  if (status === "unconfirmed" || (error !== null && !can_run_again)) return JSON.stringify(job.id);
   return JSON.stringify([
     kind,
     work.needs,
@@ -135,7 +133,7 @@ const follows = (position: FailurePosition, after: FailurePosition) =>
 
 const grouped = Effect.fnUntraced(function* <Services>(
   modules: readonly Module<Services>[],
-  names: readonly string[],
+  many: ReadonlyMap<string, NonNullable<Module["explainMany"]>[string]>,
   audience: "email" | "studio",
   after?: FailurePosition,
 ) {
@@ -161,7 +159,7 @@ const grouped = Effect.fnUntraced(function* <Services>(
     )
     SELECT id, revision, name, payload, payload_version, is_forgotten, can_run_again,
       status, attempts, says, request, batch.failed_at, saved_at, quantity, since,
-      iif(name IN (SELECT value FROM json_each(${JSON.stringify(names)})), error, NULL) AS error,
+      iif(name IN (SELECT value FROM json_each(${JSON.stringify([...many.keys()])})), error, NULL) AS error,
       ${jobKind(sql)} AS kind
     FROM batch JOIN pakshi_jobs_failed ON rowid = number
     ORDER BY batch.failed_at DESC, id DESC`;
@@ -175,7 +173,10 @@ const grouped = Effect.fnUntraced(function* <Services>(
         const job = readListed(row);
         const work = explain(modules, job);
         if (forEmail ? work.isQuiet : !mayDo(staff, work.needs)) continue;
-        const key = groupKey(job, work);
+        const key =
+          job.status === "unconfirmed" || many.get(job.name)?.separate(job.says)
+            ? JSON.stringify(job.id)
+            : groupKey(job, work);
         if (skipped.has(key)) continue;
         const group = groups.get(key);
         if (group) {
@@ -220,7 +221,7 @@ export const findFailedJobs = Effect.fnUntraced(function* <Services>(
 ) {
   const { timeZone } = (yield* Call).release.definition;
   const many = new Map(modules.flatMap(({ explainMany = {} }) => Object.entries(explainMany)));
-  const groups = yield* grouped(modules, [...many.keys()], audience, after);
+  const groups = yield* grouped(modules, many, audience, after);
   const page = audience === "studio" ? groups.slice(0, pageSize) : groups;
   const shared = page.filter(({ ids }) => ids.length > 1).length;
   const perGroup = shared ? 1 + Math.floor((idsPerList - page.length) / shared) : 1;
@@ -244,7 +245,7 @@ export const findFailedJobs = Effect.fnUntraced(function* <Services>(
             received: { moment: saved_at ?? failed_at, timeZone },
           })
         : null;
-    const ofMany = count > 1 ? many.get(name)?.(count) : undefined;
+    const ofMany = count > 1 ? many.get(name)?.title(count) : undefined;
     const often =
       count > 1 ? forStaff.said("job.often", { count, since: { moment: since, timeZone } }) : "";
     const shown: Noticed & { nextFailures?: FailurePosition } = {

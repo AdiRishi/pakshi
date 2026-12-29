@@ -63,10 +63,11 @@ const readBrand = rowsOf(
     uncertain: Schema.BooleanFromBit,
   }),
 );
+export const uncertainDelivery = forStaff.said("uncertain");
 const hold = Effect.die(
   new CantRunAgain({
     message: "The provider may already have accepted this email.",
-    says: forStaff.said("uncertain"),
+    says: uncertainDelivery,
   }),
 );
 const readAttempt = rowsOf(Schema.Struct({ number: Schema.Int }));
@@ -83,7 +84,7 @@ const markTrouble = Effect.fnUntraced(function* (
     DeliveryFailed: "retrying",
     DeliveryUncertain: "uncertain",
   }[error._tag];
-  const why = error._tag === "DeliveryUncertain" ? forStaff.said("uncertain") : error.says;
+  const why = error._tag === "DeliveryUncertain" ? uncertainDelivery : error.says;
   const says = about === "reader" || !why ? null : writeSaid(why);
   yield* sql`UPDATE email_attempts SET state = ${state}, updated_at = ${yield* Clock.currentTimeMillis},
     trouble = ${about}, says = ${says} WHERE number = ${number}`;

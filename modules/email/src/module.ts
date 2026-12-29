@@ -16,6 +16,7 @@ import {
   type Site,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { readLogo, setLogo } from "./changing/logo.ts";
@@ -24,7 +25,7 @@ import { emailThing, logoThing } from "./changing/things.ts";
 import { email } from "./contract/index.ts";
 import type { Delivery } from "./delivery/delivery.ts";
 import { history } from "./delivery/history.ts";
-import { deliver, deliverJob, ShownEmail } from "./delivery/jobs.ts";
+import { deliver, deliverJob, ShownEmail, uncertainDelivery } from "./delivery/jobs.ts";
 import { standing } from "./delivery/standing.ts";
 import { Email } from "./email.ts";
 import { namedLetter } from "./named.ts";
@@ -116,6 +117,9 @@ export const emailModule = <Services>(
     things: { email: emailThing(emails), email_logo: logoThing },
     explainJob,
     explainMany: {
-      [deliverJob._tag]: (count) => forStaff.said("job.many", { count }),
+      [deliverJob._tag]: {
+        title: (count) => forStaff.said("job.many", { count }),
+        separate: (reason) => Equal.equals(reason, uncertainDelivery),
+      },
     },
   });

@@ -103,11 +103,13 @@ export interface Module<Services = never> extends MigrationsOf {
   readonly attention?: FindAttention<Services>;
   /** Tells staff what one of its jobs didn't do. Without it, only owners see that something failed. */
   readonly explainJob?: ExplainJob;
-  /**
-   * For jobs of which many can fail for one reason, such as emails: the title for so many. Staff see
-   * them as one, and try them again together.
-   */
-  readonly explainMany?: { readonly [job: string]: (count: number) => Said };
+  /** Group jobs that failed for the same reason unless each needs a separate decision. */
+  readonly explainMany?: {
+    readonly [job: string]: {
+      readonly title: (count: number) => Said;
+      readonly separate: (reason: Said | null) => boolean;
+    };
+  };
   /** Every email that it sends, so that people can look at them and change their words. */
   readonly emails?: readonly ShownEmail<Services>[];
   /** What a backup has to know about its tables. Everything else in the database is copied. */

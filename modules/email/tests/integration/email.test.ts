@@ -297,6 +297,27 @@ it("keeps codes out of staff history and job recovery while the service is busy"
   expect(await site.problems()).toEqual([]);
 });
 
+it("dismisses private sign-in emails together when the service refused the whole account", async () => {
+  const site = await openSite({
+    binding: {
+      send: async () => {
+        throw Object.assign(new Error("Account suspended"), { code: "E_ACCOUNT_SUSPENDED" });
+      },
+    },
+  });
+  for (const to of ["asha@home.example", "ben@home.example"])
+    await site.send({ to, secret: true, subject: "Sign in with 742 915" });
+  await site.deliverAll();
+  const problems = await site.problems();
+  expect(problems).toMatchObject([{ count: 2, failedJobs: { canRunAgain: false } }]);
+  expect(JSON.stringify(problems)).not.toContain("742 915");
+  const group = problems[0]?.failedJobs;
+  assert.isDefined(group);
+  expect(await site.runAgain(group.ids)).toMatchObject({ refused: { code: "not_found" } });
+  await site.dismiss(group.ids);
+  expect(await site.problems()).toEqual([]);
+});
+
 it("lets staff dismiss a secret email that nobody took, and not send it again", async () => {
   const site = await openSite({
     binding: {
