@@ -26,7 +26,7 @@ function Choice({
     <label
       className={`border-pine has-checked:border-wine has-checked:bg-petal hover:bg-blush relative flex min-h-14 cursor-pointer items-center gap-2.5 border-2 px-3.5 py-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-3 sm:gap-3 sm:px-5 ${className}`}
     >
-      <input type="radio" required className="accent-wine size-5 shrink-0" {...input} />
+      <input type="radio" required className="accent-wine z-10 size-5 shrink-0" {...input} />
       <span>{children}</span>
     </label>
   );
