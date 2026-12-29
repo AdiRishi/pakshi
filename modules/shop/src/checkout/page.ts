@@ -9,9 +9,9 @@ import { forVisitors } from "../texts/index.ts";
 import { fieldsOf, type Mistakes, typedIn } from "./answers.ts";
 import { type Draft, findCheckout, lookAt } from "./draft.ts";
 import { checkoutForm } from "./form.ts";
-import { placeOrder } from "./place.ts";
 import { displayQuote, needsReview } from "./quote.ts";
 import { pageOf } from "./start.ts";
+import { submitCheckout } from "./submit.ts";
 
 const message = Effect.fnUntraced(function* (
   visit: Visit,
@@ -104,16 +104,16 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
   const seen = yield* look(visit, draft, form);
   if (form.get("looks") === "yes" || !seen.quote.things.length)
     return yield* showForm(visit, draft.order, seen);
-  const placed = yield* placeOrder(
+  const submitted = yield* submitCheckout(
     draft.order,
     seen,
     textIn(form, "seen"),
     form.get("acceptedChanges") === "yes",
   );
-  if ("mistakes" in placed) return yield* showForm(visit, draft.order, seen, placed);
-  if ("trouble" in placed)
-    return yield* showForm(visit, draft.order, yield* look(visit, draft, form), placed);
-  const { url } = placed;
+  if ("mistakes" in submitted) return yield* showForm(visit, draft.order, seen, submitted);
+  if ("trouble" in submitted)
+    return yield* showForm(visit, draft.order, yield* look(visit, draft, form), submitted);
+  const { url } = submitted;
   return url.pathname.startsWith("/pakshi/")
     ? yield* goOn(visit, url.pathname)
     : yield* leave(visit, url);

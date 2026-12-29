@@ -44,6 +44,7 @@ export function cashSettlement(
 }
 
 type PaymentStep =
+  | { readonly kind: "open_balance"; readonly amount: number }
   | { readonly kind: "hold" }
   | { readonly kind: "pay"; readonly at: OrderPayment["paidAt"] }
   | { readonly kind: "wait"; readonly until: OrderPayment["until"] }
@@ -61,6 +62,15 @@ export function onlineSettlement(payments: readonly OrderPayment[], total: numbe
   const open = payments.find(({ state }) => state === "open");
 
   function next(order: OrderRow): PaymentStep {
+    const { deposit } = order;
+    if (
+      deposit !== null &&
+      !order.paid_once &&
+      payments.every((p) => p.once === null) &&
+      receipts.some((p) => p.refunded === 0 && p.amount === deposit)
+    )
+      return { kind: "open_balance", amount: total - deposit };
+
     const unpaid = order.paid_at === null;
     const unchanged = { kind: "unchanged" } as const;
     if (holdsOrder(order, disputed))

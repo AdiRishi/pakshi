@@ -95,25 +95,11 @@ export const followMoney = Effect.fn("orders.followMoney")(function* ({
   }
   const current = (yield* describe(id)) ?? found;
   yield* allocatePayments(current.order, current.lines, payments);
-  const { deposit } = current.order;
-  if (
-    deposit !== null &&
-    !current.order.paid_once &&
-    payments.every((p) => p.once === null) &&
-    payments.some(
-      (p) =>
-        p.state === "paid" &&
-        !p.isMistaken &&
-        !p.isCancelled &&
-        p.refunded === 0 &&
-        p.amount === deposit,
-    )
-  ) {
-    yield* openBalance(current.order, total - deposit, "balance");
-    return;
-  }
   const step = bill.next(current.order);
   switch (step.kind) {
+    case "open_balance":
+      yield* openBalance(current.order, step.amount, "balance");
+      return;
     case "hold":
       yield* sql`UPDATE shop_orders SET released_at = NULL WHERE id=${id}`;
       return;

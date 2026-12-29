@@ -17,12 +17,8 @@ const problem = Effect.fnUntraced(function* (paymentId: string | null, trouble: 
   return url ? { url } : { trouble };
 });
 
-/**
- * Asks for the money of an order, once nothing is missing and the buyer has seen what it costs. `seen`
- * is that of the delivery that the page showed. It gives the address where the buyer goes on, or the
- * mistakes, or `trouble`, which says why nothing was charged.
- */
-export const placeOrder = Effect.fnUntraced(function* (
+/** `seen` identifies the delivery quote shown to the buyer. */
+export const submitCheckout = Effect.fnUntraced(function* (
   order: OrderRow,
   { quote, typed, place, outsideMarket }: Look,
   seen: string,
