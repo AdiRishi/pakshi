@@ -1,9 +1,13 @@
 import { formInputs } from "@repo/definition/wire";
+import { readHtml } from "@repo/formatted-text";
+import { createStaffClient } from "@repo/staff-client";
 import { action, defineSite, field, query } from "pakshi";
 import { serve } from "pakshi/worker";
-import { assert, expect, it } from "vitest";
+import { assert, expect, expectTypeOf, it } from "vitest";
 
 import { localSite } from "../support/local.ts";
+import { buyMembership, cancelMembership, openAccount } from "../types/sites/school/src/buying.ts";
+import { site as school } from "../types/sites/school/src/site.ts";
 
 const site = defineSite({
   name: "School",
@@ -43,6 +47,42 @@ it("keeps each visitor's account and page number during overlapping queries", as
     ],
     next: { owner: "asha@school.example", page: 2 },
   });
+});
+
+it("lets a student see and cancel their paid school membership", async (context) => {
+  const { visit, runtime } = await localSite(context, school);
+  const studio = createStaffClient({ send: runtime.askAsStaff });
+  const entry = { collection: "membership", id: "membership" };
+  const pitch = "Take every course for a year.";
+  const { revision } = await studio.call("content.save_draft", {
+    ...entry,
+    language: "en-IN",
+    values: {
+      title: "Annual membership",
+      pricePerYear: { $money: [120_000, "INR"] },
+      pitch: { $text: { document: readHtml(pitch), plain: pitch } },
+    },
+    seo: null,
+    revision: null,
+  });
+  await studio.call("content.publish", { ...entry, languages: ["en-IN"], revision });
+
+  const { result: student } = await visit(() =>
+    school.system.accounts.add({ email: "asha@school.example" }),
+  );
+  const cookie = `__Host-pakshi-session=${await runtime.signIn(student.id)}`;
+  const { result: sale } = await visit(buyMembership, cookie);
+  assert.isTrue(sale.ok);
+  await runtime.pay(new URL(sale.go, "https://saanjh.example").href, "paid");
+  await runtime.settle();
+
+  const { result: account } = await visit(openAccount, cookie);
+  const courses = account.membership?.opens?.courses;
+  expectTypeOf(courses).toEqualTypeOf<readonly string[] | undefined>();
+  expect(courses).toEqual(["all"]);
+  await visit(cancelMembership, cookie);
+  const { result: updated } = await visit(openAccount, cookie);
+  expect(updated.membership?.renewal).toBe("off");
 });
 
 it("signs in with the emailed code and invalidates the browser session on sign-out", async (context) => {

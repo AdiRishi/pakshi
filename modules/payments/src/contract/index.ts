@@ -1,4 +1,4 @@
-import { Opens } from "@repo/access/contract";
+import { Opens, OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireMoney } from "@repo/definition/schema";
 import { subscriptionRenewals } from "@repo/definition/wire";
@@ -24,7 +24,7 @@ export const Subscription = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   amount: WireMoney,
-  opens: Schema.NullOr(Opens),
+  opens: Schema.NullOr(OpensItems),
   for: Schema.NullOr(OneRecord),
   every: Every,
   paidUntil: WireDate,
@@ -55,7 +55,7 @@ export const Payment = Schema.Struct({
   ]),
   buyer: Schema.Struct({ name: Text, email: Schema.String }),
   accountId: Text,
-  opens: Schema.NullOr(Opens),
+  opens: Schema.NullOr(OpensItems),
   once: Text,
   for: Schema.NullOr(OneRecord),
   metadata: Metadata,

@@ -22,8 +22,10 @@ import type { Go } from "../page/types.ts";
 import { collectionOf, languageOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
 import type { NonEmpty, Opens, WrittenOpens } from "./access.ts";
 
+type OpenedCollections = { readonly [collection: string]: readonly string[] };
+
 export interface Payment<
-  Opened = { readonly [collection: string]: string | readonly string[] },
+  Opened = OpenedCollections,
   For = { readonly [collection: string]: string | undefined },
   C extends Currency = Currency,
 > {
@@ -63,7 +65,7 @@ export interface Started extends Go {
 export type Every = "week" | "month" | "quarter" | "year";
 /** An agreement to pay again and again. */
 export interface Subscription<
-  Opened = { readonly [collection: string]: string | readonly string[] },
+  Opened = OpenedCollections,
   For = { readonly [collection: string]: string | undefined },
   C extends Currency = Currency,
 > {
@@ -101,13 +103,16 @@ type OneRecord<S extends SiteDefinition> = {
     readonly [K in Exclude<RecordNames<S["data"]>, N>]?: never;
   };
 }[RecordNames<S["data"]>];
+type OpenedFor<S extends SiteDefinition> = NonEmpty<{
+  readonly [N in keyof Opens<S>]?: readonly string[];
+}>;
 export type PaymentOf<S extends SiteDefinition> = Payment<
-  NonEmpty<Opens<S>>,
+  OpenedFor<S>,
   OneRecord<S>,
   CurrencyOf<S>
 >;
 export type SubscriptionOf<S extends SiteDefinition> = Subscription<
-  NonEmpty<Opens<S>>,
+  OpenedFor<S>,
   OneRecord<S>,
   CurrencyOf<S>
 >;
