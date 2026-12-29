@@ -39,7 +39,7 @@ it("charges postage once and gives the buyer a tracking number for each parcel",
   });
   const page = async () => (await asha.get((await asha.order(id))?.url ?? "")).text;
   expect(await page()).toMatch(
-    /A part of your order is on its way Parcel 1 Moor jumper, S Tracking number: AB1 This comes in another parcel: Moor jumper, S Scarf Order 1001/u,
+    /A part of your order is on its way .*Parcel 1 .*Moor jumper, S .*AB1 .*another parcel: Moor jumper, S Scarf/u,
   );
   // The rest hasn't left, however long ago the first one was.
   await shop.advance(40 * day);
@@ -50,7 +50,7 @@ it("charges postage once and gives the buyer a tracking number for each parcel",
   expect(await waiting()).toEqual([]);
   expect(shop.emails.at(-1)?.text).toContain("AB2");
   expect(shop.emails.at(-1)?.text).not.toContain("another parcel");
-  expect(await page()).toMatch(/AB1 Parcel 2 Moor jumper, S Scarf Tracking number: AB2/u);
+  expect(await page()).toMatch(/Parcel 2 .*Moor jumper, S Scarf .*AB2 .*Parcel 1 .*AB1/u);
   const parcels = [
     { number: 1, tracking: "AB1", things: [{ line: jumpers, quantity: 1 }] },
     {
@@ -240,8 +240,10 @@ it("sends a parcel again that came back, with a new piece for a torn one", async
   await shop.staff("orders.send_again", { id, parcel: 1 });
   expect(await waiting()).toBe(1);
   expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 2 });
-  // The name of the first parcel is free again too.
-  await shop.staff("orders.send", { id, once: "shipment 7", tracking: "AB2" });
+  await expect(
+    shop.staff("orders.send", { id, once: "shipment 7", tracking: "AB1" }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("orders.send", { id, once: "shipment 8", tracking: "AB2" });
   await shop.staff("orders.report", { id, parcel: 2, state: "delivered" });
   expect(await asha.order(id)).toMatchObject({
     status: "delivered",
@@ -263,23 +265,27 @@ it("says on the page of the order what became of each parcel, and promises no mo
   await shop.staff("orders.send", { id, tracking: link });
   const why = "We know about it and will get in touch with you.";
   await report(1, "refused");
-  expect(await page()).toContain(`Your parcel didn't reach you ${why} See where it is`);
+  expect(await page()).toContain(why);
+  expect((await asha.get(await url())).html).toContain(link);
   await report(1, "lost");
   const lost = await page();
-  expect(lost).toContain(`Your parcel didn't reach you ${why} Order 1001`);
+  expect(lost).toMatch(/Lost .*Delivery refused .*Dispatched/u);
+  expect((await asha.get(await url())).html).not.toContain(link);
   await shop.staff("orders.send_again", { id, parcel: 1 });
   expect(await page()).toContain("We're sending your order again");
 
   // The new one counts, and the old one stands below it.
   await shop.staff("orders.send", { id, items: [{ line: jumpers, quantity: 2 }], tracking: "AB2" });
   expect(await page()).toMatch(
-    /A part of your order is on its way Parcel 2 .* AB2 Parcel 1 .*This parcel didn't reach you\. This comes in another parcel: Scarf Order/u,
+    /A part of your order is on its way .*Parcel 2 .*AB2 .*Parcel 1 .*Lost .*another parcel: Scarf/u,
   );
   await shop.staff("orders.send", { id, items: [{ line: scarf, quantity: 1 }], tracking: null });
   await shop.advance(20 * day);
   await report(2, "delivered");
   await report(3, "delivered");
-  expect(await page()).toMatch(/Your order has arrived Parcel 2 .*It arrived on 30 March 2027/u);
+  expect(await page()).toMatch(
+    /Your order has arrived .*Parcel 3 .*Delivered .*30 Mar 2027.*Parcel 2 .*Delivered .*30 Mar 2027/u,
+  );
   // The month begins on the day that it arrived.
   await shop.advance(20 * day);
   expect(await page()).toContain("Leeds");
@@ -386,8 +392,19 @@ it("keeps the latest report, in whatever order the courier sends them", async ()
   const report = (state: "refused" | "delivered" | "lost", hours: number) =>
     shop.staff("orders.report", { id, parcel: 1, state, at: start + hours * hour });
   await report("delivered", 6);
+  const receivedAt = shop.now();
   await report("refused", 2);
-  expect((await order()).status).toBe("delivered");
+  expect(await order()).toMatchObject({
+    status: "delivered",
+    parcels: [
+      {
+        observations: [
+          { state: "delivered", at: start + 6 * hour, applied: true },
+          { state: "refused", at: start + 2 * hour, receivedAt, applied: false },
+        ],
+      },
+    ],
+  });
 
   // Nobody knew where it was, and it had arrived long before.
   await shop.staff("orders.report", { id, parcel: 1, state: "lost" });

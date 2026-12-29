@@ -67,7 +67,16 @@ it("allocates held and committed pieces once across warehouses and consumes the 
     { committed: 0, onShelf: 0 },
     { committed: 0, onShelf: 2 },
   ]);
+  expect((await shop.staff("orders.get", { order: id })).parcels).toMatchObject([
+    {
+      picks: [
+        { item, location: "main", units: 4 },
+        { item, location: "north", units: 1 },
+      ],
+    },
+  ]);
   await shop.staff("orders.step_back", { id, parcel, from: "sent" });
+  expect((await shop.staff("orders.get", { order: id })).parcels).toMatchObject([{ picks: [] }]);
   expect((await inventory()).levels).toMatchObject([
     { onShelf: 4, committed: 4 },
     { onShelf: 3, committed: 1 },

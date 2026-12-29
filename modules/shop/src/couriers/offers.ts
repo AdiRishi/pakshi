@@ -1,4 +1,4 @@
-import { type CourierParcel, wireMoney } from "@repo/definition/wire";
+import type { CourierParcel } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Database, log, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import { Connection, type couriers } from "../contract/couriers.ts";
 import { checkChosen, packableFor } from "../orders/pieces.ts";
 import { itemsIn, linesOf } from "../orders/rows.ts";
+import { orderAccess } from "../staff/lines.ts";
 import { releasedOrder } from "../staff/refuse.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Offered } from "./answers.ts";
@@ -103,8 +104,9 @@ export const showOffers = Effect.fn("couriers.offers")(function* ({
   };
   yield* sql`INSERT INTO shop_bookings ${sql.insert({ id, ...row })}
     ON CONFLICT (id) DO UPDATE SET ${sql.update(row)} WHERE state = 'offered'`;
+  const { money } = yield* orderAccess;
   return offers.map(({ price, ...offer }) => ({
     ...offer,
-    price: wireMoney(price.minorUnits, price.currency),
+    price: money(price.minorUnits, price.currency),
   }));
 });

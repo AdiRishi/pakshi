@@ -87,7 +87,8 @@ export const eraseOrders = Effect.fnUntraced(function* (
     sql`DELETE FROM shop_order_terms WHERE order_id IN (${theirs})
       AND term <> (SELECT CAST(number AS TEXT) FROM shop_orders o WHERE o.id = order_id)`,
     sql`UPDATE shop_order_lines SET note = '' WHERE order_id IN (${theirs})`,
-    sql`UPDATE shop_parcels SET tracking = NULL, tracking_url = NULL WHERE order_id IN (${theirs})`,
+    sql`UPDATE shop_parcels SET tracking = NULL, tracking_url = NULL, tracking_history = '[]',
+      recipient = NULL, address = NULL WHERE order_id IN (${theirs})`,
     sql`UPDATE shop_orders SET return_to = '/', came_from = '/', name = NULL, email = NULL, phone = NULL, address = NULL,
       guest = NULL, account_id = NULL, person_id = NULL, link = ${newLink(sql)}
       WHERE person_id = ${account}`,

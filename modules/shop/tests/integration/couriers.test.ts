@@ -7,6 +7,8 @@ import { addDeliveries, addProduct, allowCash, browserOf, setDelivery } from "..
 import { quote, sending } from "../courier.ts";
 import { minute, mira, openShop, pounds } from "../site.ts";
 
+const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
+
 async function pack() {
   const post = {
     connection: "ready",
@@ -16,6 +18,7 @@ async function pack() {
     refunded: false,
     charges: 0,
     label: "first",
+    tracking: "AB1",
     state: "waiting",
   };
   const courier = Layer.succeed(Couriers, {
@@ -36,7 +39,8 @@ async function pack() {
           return Effect.succeed({
             state: "booked",
             reference: about.id,
-            tracking: "AB1",
+            tracking: post.tracking,
+            trackingUrl: "https://post.example/track/" + post.tracking,
             label: "https://post.example/label",
           });
         case "look":
@@ -117,7 +121,7 @@ it("keeps a paid label pending through an empty search and recovers it without b
 });
 
 it("charges once across a retry, remembers the selected pieces and gets a fresh label for each print", async () => {
-  const { post, request, book, packing, label, line } = await pack();
+  const { post, request, book, packing, label, line, get, send } = await pack();
   const first = await book();
   expect(await book()).toEqual(first);
   expect(post.charges).toBe(420);
@@ -130,6 +134,38 @@ it("charges once across a retry, remembers the selected pieces and gets a fresh 
   expect(await label()).toEqual({ pdf: btoa("first") });
   post.label = "replacement";
   expect(await label()).toEqual({ pdf: btoa("replacement") });
+  expect(await get()).toMatchObject({ status: "to_send", parcels: [] });
+  const sent = await send();
+  expect(await send()).toEqual(sent);
+  expect(await get()).toMatchObject({
+    status: "sent",
+    parcels: [{ courier: "Post", tracking: "AB1", trackingUrl: "https://post.example/track/AB1" }],
+  });
+});
+
+it("lets packers book and read labels without seeing postage or the buyer charge", async () => {
+  const { shop, order, request } = await pack();
+  const id = crypto.randomUUID();
+  const offers = await shop.staff(
+    "couriers.offers",
+    {
+      id,
+      order,
+      courier: "post",
+      grams: 650,
+      box: { length: 30, width: 20, height: 10 },
+    },
+    packer,
+  );
+  expect(offers).toMatchObject([{ service: "Tracked 48", price: { $money: null } }]);
+  expect(await shop.staff("couriers.book", request, packer)).toMatchObject({
+    state: "booked",
+    price: { $money: null },
+  });
+  expect(await shop.staff("couriers.of_order", { order }, packer)).toMatchObject({
+    buyerCharge: { $money: null },
+    bookings: [{ tracking: "AB1", price: { $money: null } }],
+  });
 });
 
 it("lets only one of two packers buy a label and keeps the order out of bulk sending", async () => {
@@ -191,6 +227,11 @@ it("keeps a label out of use while the courier processes the refund", async () =
   post.refunded = true;
   await shop.advance(4 * minute);
   expect((await packing()).bookings).toMatchObject([{ state: "cancelled" }]);
+  await expect(send()).rejects.toMatchObject({ code: "condition" });
+  expect(await shop.staff("orders.get", { order })).toMatchObject({
+    status: "to_send",
+    parcels: [],
+  });
 });
 
 it.each(["by hand", "with a new label"])(
@@ -209,6 +250,7 @@ it.each(["by hand", "with a new label"])(
       { state: "packed", tracking: null, trackingUrl: null },
     ]);
     post.refundPending = false;
+    post.tracking = "NEW1";
     await shop.advance(7 * 60 * minute);
     await expect(send()).rejects.toMatchObject({ code: "condition" });
     await expect(label()).rejects.toThrow("no label");
@@ -280,6 +322,14 @@ it("asks the courier about a forged delivery and keeps a returned parcel's label
   await shop.staff("orders.send_again", { id: order, parcel: 1 });
   expect(await get()).toMatchObject({ status: "to_send", label: null });
   expect((await packing()).bookings).toMatchObject([{ parcel: 1, said: { state: "back" } }]);
+  await shop.staff("orders.send", { id: order, tracking: "RM2" });
+  await shop.advance(minute);
+  post.state = "delivered";
+  await notice();
+  expect((await get()).parcels).toMatchObject([
+    { state: "back", decided: "again", lateDeliveryAt: expect.any(Number) },
+    { state: "sent", tracking: "RM2" },
+  ]);
 });
 
 it("forgets the label, number and tracking link when the buyer is erased", async () => {
@@ -292,12 +342,19 @@ it("forgets the label, number and tracking link when the buyer is erased", async
     items,
     tracking: "https://post.example/AB1",
   });
+  const [sent] = (await get()).parcels;
+  await shop.staff("orders.correct_tracking", {
+    id: order,
+    parcel: sent!.id,
+    tracking: "REVISED",
+    tellBuyer: false,
+  });
   await shop.staff("orders.send", { id: order, tracking: "AB2" });
   await shop.erase("asha");
   await expect(label()).rejects.toThrow("no label");
   expect((await get()).parcels).toMatchObject([
-    { tracking: null, trackingUrl: null },
-    { tracking: null, trackingUrl: null },
+    { tracking: null, trackingUrl: null, trackingHistory: [], address: null },
+    { tracking: null, trackingUrl: null, trackingHistory: [], address: null },
   ]);
 });
 
@@ -359,7 +416,13 @@ it("keeps cash collection with staff when the courier only ships prepaid orders"
   await asha.add(jumper.ids["S"] ?? "");
   const id = await asha.orderWithCash();
   await expect(quote(shop, id)).rejects.toMatchObject({ code: "condition" });
+  const slips = { orders: [id] };
+  expect(await shop.staff("orders.slips", slips, packer)).toMatchObject([
+    { collect: null, address: { city: "Leeds" } },
+  ]);
+  expect(await shop.staff("orders.slips", slips)).toMatchObject([{ collect: "£13.00" }]);
   await shop.staff("orders.send", { id, tracking: "RM1" });
+  expect(await shop.staff("orders.slips", slips, packer)).toMatchObject([{ collect: null }]);
   expect((await shop.staff("orders.get", { order: id })).parcels).toMatchObject([
     { tracking: "RM1", collect: pounds(1300) },
   ]);
@@ -449,6 +512,11 @@ it("reconfirms changed courier prices and keeps postage apart from free delivery
     postcode: "LS1 1AA",
   };
   const sample = { courier: "post", box: "small", location: "north", to: leeds, grams: 300 };
+  await expect(
+    shop.staff("couriers.services", sample, {
+      staff: { ...mira, permissions: ["settings.edit"] },
+    }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
   expect(await shop.staff("couriers.services", sample)).toMatchObject([
     { service: "Express", price: { $money: [1, "USD"] } },
     { service: "Economy", price: pounds(100) },
@@ -503,6 +571,10 @@ it("reconfirms changed courier prices and keeps postage apart from free delivery
   const { bank, url: payment } = await buyer.pressPay(url, free, { delivery: "express" });
   await shop.pay(bank ?? "");
   const order = await buyer.orderAt(await buyer.comeBack(payment));
+  expect(await shop.staff("couriers.of_order", { order }, packer)).toMatchObject({
+    buyerCharge: { $money: null },
+    quote: { price: { $money: null } },
+  });
   expect(await shop.staff("couriers.of_order", { order })).toMatchObject({
     buyerCharge: pounds(0),
     quote: { courier: "post", service: "Express", price: pounds(500), grams: 350 },

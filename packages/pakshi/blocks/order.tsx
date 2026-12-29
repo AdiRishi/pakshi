@@ -38,9 +38,19 @@ const words = {
   partSent: "A part of your order is on its way",
   arrived: "Your order has arrived",
   partArrived: "A part of your order has arrived",
-  arrivedOn: "It arrived on",
+  handover: "Dispatched",
+  progress: {
+    sent: "On its way",
+    delivered: "Delivered",
+    back: "Returned to shop",
+    lost: "Lost",
+    refused: "Delivery refused",
+  },
+  pickup: "Pickup",
+  reference: "Show your order number at pickup",
+  wait: "Wait for the pickup email before you visit.",
+  pickedUp: "Collected",
   notArrived: "Your parcel didn't reach you",
-  parcelNotArrived: "This parcel didn't reach you.",
   notArrivedWhy: "We know about it and will get in touch with you.",
   again: "We're sending your order again",
   againWhy: "The first parcel didn't reach you. We'll write to you when the new one is on its way.",
@@ -65,7 +75,6 @@ const words = {
   leftOut: "The name, the address and the tracking are only here for 30 days.",
   signIn: "Sign in to see everything",
   goesTo: "It goes to",
-  collectAt: "You can collect it here",
   shop: "Go to the shop",
 };
 
@@ -127,15 +136,20 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
     );
   const { number, status, lines, discount, delivery, fee, total, refunded, goingBack, due } = order;
   const { toPay, toCome, collect, address, parcels, leftOut } = order;
-  const isInParts = status === "part_sent" || parcels.length > 1;
+  const pickedUp = collect && status === "collected" && parcels[0];
   const [title, why] = newsIn(order);
   const { paid, checking, credit, declined, deposit } = order;
   const waiting = !order.held && (checking.minorUnits > 0 || order.news === "paying");
   const split = deposit && paid.minorUnits === deposit.minorUnits && due && due.minorUnits > 0;
   const cash = order.payBy === "cash";
   const showPayment =
-    !cash && (toPay || waiting || order.held || order.news === "thanks" || credit.minorUnits > 0);
-  const place = collect?.place.split("\n") ?? address?.lines ?? [];
+    !cash &&
+    (toPay ||
+      waiting ||
+      order.held ||
+      (order.news === "thanks" && !collect && total.minorUnits > 0) ||
+      credit.minorUnits > 0);
+
   return (
     <div data-block="order" className={purchase}>
       <div className="grid min-w-0 gap-4">
@@ -181,10 +195,38 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
           )
         )}
         {cash && due && due.minorUnits > 0 && <p className="m-0">{words.dueAtDoor(due.text)}</p>}
-        {parcels.map((parcel) => (
-          <AboutParcel key={parcel.number} parcel={parcel} isInParts={isInParts} />
-        ))}
-        {status === "part_sent" && (
+        {collect && !order.held && status !== "cancelled" && (
+          <section className="grid gap-3">
+            <h2 className={heading}>{words.pickup}</h2>
+            {pickedUp ? (
+              <p className="m-0">
+                {words.pickedUp} <Time value={pickedUp.sentAt} />
+              </p>
+            ) : (
+              <>
+                <p className="m-0 whitespace-pre-line">{collect.place}</p>
+                {collect.isReady ? (
+                  <p className={notice}>
+                    {words.reference} <strong>{number}</strong>
+                  </p>
+                ) : (
+                  <p className="m-0">{words.wait}</p>
+                )}
+              </>
+            )}
+          </section>
+        )}
+        {!collect &&
+          parcels
+            .toSorted((a, b) => Number(stranded(a)) - Number(stranded(b)) || b.number - a.number)
+            .map((parcel) => (
+              <AboutParcel
+                key={parcel.number}
+                parcel={parcel}
+                explain={order.news !== "not_arrived"}
+              />
+            ))}
+        {status === "part_sent" && toCome.length > 0 && (
           <section className="grid gap-3">
             <p className="m-0">{words.later}</p>
             <Things things={toCome} />
@@ -212,7 +254,7 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
                 amount={amount.text}
               />
             ))}
-            <Row name={words.delivery} amount={delivery.text} />
+            <Row name={collect ? words.pickup : words.delivery} amount={delivery.text} />
             {fee && <Row name={words.cash} amount={fee.text} />}
             <Row
               name={words.total}
@@ -228,13 +270,11 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
             </a>
           ))}
         </section>
-        {place.length > 0 && !(collect && order.held) && status !== "cancelled" && (
+        {address && status !== "cancelled" && (
           <section className="grid gap-2">
-            <h2 className="m-0 text-xl font-semibold">
-              {collect ? words.collectAt : words.goesTo}
-            </h2>
+            <h2 className="m-0 text-xl font-semibold">{words.goesTo}</h2>
             <address className="not-italic">
-              {place.map((line) => (
+              {address.lines.map((line) => (
                 <bdi key={line} className="block">
                   {line}
                 </bdi>
@@ -257,43 +297,52 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
   );
 }
 
-function AboutParcel({
-  parcel: { number, things, tracking, trackingUrl, state, reportedAt, isUndecided },
-  isInParts,
-}: {
-  readonly parcel: OpenedOrder["parcels"][number];
-  readonly isInParts: boolean;
-}) {
+type Parcel = OpenedOrder["parcels"][number];
+
+const stranded = ({ state }: Parcel) => state === "back" || state === "lost";
+
+function AboutParcel({ parcel, explain }: { readonly parcel: Parcel; readonly explain: boolean }) {
+  const { number, things, tracking, trackingUrl, courier, state, history, sentAt, due } = parcel;
   const isComing = state === "sent" || state === "refused";
-  const didntArrive = state === "refused" || state === "back" || state === "lost";
+  const update = (state: string, at: Date, index: number) => (
+    <li key={index} className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+      {state} <Time value={at} options={{ dateStyle: "medium", timeStyle: "short" }} />
+    </li>
+  );
   return (
-    <section className="grid justify-items-start gap-3 empty:hidden">
-      {isInParts && (
-        <>
-          <h2 className="m-0 text-xl font-semibold">{words.parcel(number)}</h2>
-          <Things things={things} />
-        </>
-      )}
-      {state === "delivered" && reportedAt && (
+    <section className="border-border grid gap-3 border-t pt-4">
+      <h2 className={`${heading} flex flex-wrap items-center justify-between gap-2`}>
+        {words.parcel(number)}
+        <span className="bg-muted rounded-full px-3 py-1 text-sm font-medium">
+          {words.progress[state]}
+        </span>
+      </h2>
+      <Things things={things} />
+      {(courier || tracking) && (
         <p className="m-0">
-          {words.arrivedOn} <Time value={reportedAt} show="date" />
+          {courier ?? words.tracking}
+          {tracking && (
+            <>
+              : <bdi>{tracking}</bdi>
+            </>
+          )}
         </p>
       )}
-      {isInParts && didntArrive && (
-        <p className="m-0">
-          {words.parcelNotArrived} {(state === "refused" || isUndecided) && words.notArrivedWhy}
-        </p>
-      )}
-      {isComing && trackingUrl !== null && (
-        <a href={trackingUrl} className={quiet}>
+      {isComing && trackingUrl && (
+        <a href={trackingUrl} rel="noreferrer" className={`${quiet} justify-self-start`}>
           {words.track}
         </a>
       )}
-      {tracking !== null && (
-        <p className="m-0">
-          {words.tracking}: <bdi>{tracking}</bdi>
-        </p>
+      {due && <p className="m-0">{words.dueAtDoor(due.text)}</p>}
+      {explain && (state === "refused" || parcel.isUndecided) && (
+        <p className="m-0">{words.notArrivedWhy}</p>
       )}
+      <ol className="m-0 grid list-none gap-2 p-0 text-sm tabular-nums">
+        {history
+          .toReversed()
+          .map(({ state, at }, index) => update(words.progress[state], at, index))}
+        {update(words.handover, sentAt, history.length)}
+      </ol>
     </section>
   );
 }

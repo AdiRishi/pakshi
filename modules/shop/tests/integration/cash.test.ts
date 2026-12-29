@@ -67,6 +67,13 @@ it("collects with two parcels exactly what the order costs, and is paid after th
   await report(1, "delivered");
   await shop.settle();
   expect(await order()).toMatchObject({ paidAt: null, due: pounds(2100) });
+  expect(await asha.order(id)).toMatchObject({
+    due: pounds(2100),
+    parcels: [
+      { number: 1, due: null },
+      { number: 2, due: pounds(2100) },
+    ],
+  });
   const collected = (amount: number) => ({
     name: "payment.paid",
     event: { payment: { orderId: id, source: "shop", amount: pounds(amount) } },
@@ -136,15 +143,86 @@ it("counts £13 and sends one receipt when the courier repeats a late delivery a
 
 it("reverses mistaken cash on a late parcel and accepts a later collection on that parcel", async () => {
   const { shop, order, receipts, report } = await replaceLostJumper();
-  await report("delivered");
+  const delivered = shop.now();
+  await report("delivered", delivered);
   await shop.advance(day);
   await report("lost");
+  await report("delivered", delivered);
+  await report("delivered", delivered + minute);
   expect(await order()).toMatchObject({ paid: pounds(0), paidAt: null });
   await shop.advance(day);
   await report("delivered");
   await report("delivered");
   expect((await order()).paid).toEqual(pounds(1300));
   expect(receipts()).toHaveLength(2);
+});
+
+it("keeps the courier event on the original parcel after a replacement and a correction", async () => {
+  const { shop, id, order, receipts, report } = await replaceLostJumper();
+  const source = { account: "post", event: "arrival-17" };
+  const arrival = { id, parcel: 1, source, state: "delivered" } as const;
+  const courier = { actor: "business", staff: null } as const;
+  const delivered = shop.now();
+  await shop.staff("orders.report", arrival, courier);
+  await shop.staff("orders.arrival_seen", { id, parcel: 1 });
+  expect((await order()).parcels[0]).toMatchObject({
+    state: "lost",
+    arrivedAt: null,
+    lateDeliveryAt: delivered,
+  });
+  await shop.advance(day);
+  await report("lost");
+  await shop.advance(day);
+  await shop.staff("orders.report", arrival, courier);
+  await expect(
+    shop.staff("orders.report", { ...arrival, parcel: 2 }, courier),
+  ).rejects.toMatchObject({ code: "condition" });
+  await shop.settle();
+  expect(await order()).toMatchObject({
+    paid: pounds(0),
+    parcels: [
+      {
+        state: "lost",
+        lateDeliveryAt: null,
+        observations: [{ state: "lost" }, { state: "delivered", at: delivered }, { state: "lost" }],
+      },
+      { state: "sent", observations: [] },
+    ],
+  });
+  expect(receipts()).toHaveLength(1);
+  await shop.staff(
+    "orders.report",
+    { ...arrival, source: { ...source, account: "local" } },
+    courier,
+  );
+  expect((await order()).paid).toEqual(pounds(1300));
+});
+
+it("reverses a late collection when the courier confirms a return without changing the inspection", async () => {
+  const { shop, id, order, send, report, stock } = await orderThree();
+  await send(3);
+  await report(1, "back");
+  await shop.staff("orders.send_again", { id, parcel: 1 });
+  await send(3);
+  await shop.advance(day);
+  await report(1, "delivered");
+  expect((await order()).paid).toEqual(pounds(3600));
+  await shop.advance(day);
+  await shop.staff("orders.report", { id, parcel: 1, state: "back", at: shop.now() });
+  expect(await order()).toMatchObject({
+    paid: pounds(0),
+    parcels: [
+      {
+        state: "back",
+        decided: "again",
+        lateDeliveryAt: null,
+        isUnseen: false,
+        things: [{ unfit: 0 }],
+      },
+      { state: "sent" },
+    ],
+  });
+  expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 0 });
 });
 
 it("reserves cash orders and records a refused parcel when staff put it back on sale", async () => {

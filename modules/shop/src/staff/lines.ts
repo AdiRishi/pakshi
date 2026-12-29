@@ -61,8 +61,12 @@ export const notedAmong = Effect.fnUntraced(function* (orders: readonly string[]
 });
 
 export const orderAccess = Effect.map(Call, (call) => {
-  const payments = seesAmounts(call);
-  const contacts = mayDo(call.staff, "orders.edit") || mayDo(call.staff, "people.read");
+  const staff = call.staff ?? call.pressedBy;
+  const payments = seesAmounts({ staff, release: call.release });
+  const contacts =
+    (call.actor === "business" && !staff) ||
+    mayDo(staff, "orders.edit") ||
+    mayDo(staff, "people.read");
   return {
     payments,
     contacts,

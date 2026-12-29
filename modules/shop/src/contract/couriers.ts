@@ -85,7 +85,7 @@ const Booking = Schema.Struct({
   at: Schema.Int,
 });
 
-const sending = { staff: { can: "orders.fulfil" } } as const;
+const sending = { business: true, staff: { can: "orders.fulfil" } } as const;
 const ofBooking = { thing: "booking" } as const;
 /** `crypto.randomUUID()`, made when somebody opens the form, so that two clicks book one parcel. */
 const id = Schema.NonEmptyString;
@@ -157,7 +157,7 @@ export const couriers = contract("couriers", {
         /** The one of the last parcel. */
         box: Schema.NullOr(Box),
       }),
-      who: { ...sending, business: true },
+      who: sending,
       reads: true,
     }),
     offers: operation({

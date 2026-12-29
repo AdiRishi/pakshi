@@ -210,15 +210,20 @@ export const migrations: Migrations = [
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL, state TEXT NOT NULL,
       tracking_url TEXT, packed_at INTEGER, sent_at INTEGER, tracking TEXT,
       number INTEGER NOT NULL DEFAULT 1, told_at INTEGER, once TEXT,
-      decided TEXT, reported_at INTEGER, looked_at INTEGER, arrived_at INTEGER,
-      collect INTEGER, cash_payment TEXT) STRICT, WITHOUT ROWID`,
+      recipient TEXT, address TEXT, courier TEXT, tracking_history TEXT NOT NULL DEFAULT '[]',
+      decided TEXT, reported_at INTEGER, looked_at INTEGER, arrived_at INTEGER, late_delivery_at INTEGER,
+      collect INTEGER, cash_payment TEXT, UNIQUE(order_id, number), UNIQUE(order_id, once)) STRICT, WITHOUT ROWID`,
     // Tracking corrections and cash receipts can change a parcel without a recount.
     `CREATE TRIGGER shop_parcels_revision AFTER UPDATE OF tracking, tracking_url, cash_payment, arrived_at
       ON shop_parcels BEGIN UPDATE shop_orders SET revision = revision + 1 WHERE id = NEW.order_id; END`,
-    `CREATE INDEX shop_parcels_order ON shop_parcels (order_id)`,
     `CREATE INDEX shop_parcels_waiting ON shop_parcels (reported_at, id, order_id)
       WHERE arrived_at IS NOT NULL OR (state IN ('back', 'lost') AND decided IS NULL)
         OR (state = 'back' AND looked_at IS NULL)`,
+    `CREATE TABLE shop_parcel_reports (
+      event TEXT NOT NULL UNIQUE, parcel_id TEXT NOT NULL REFERENCES shop_parcels(id) ON DELETE CASCADE,
+      state TEXT NOT NULL, at INTEGER NOT NULL, received_at INTEGER NOT NULL,
+      inspection TEXT, applied INTEGER NOT NULL CHECK (applied IN (0,1))) STRICT`,
+    `CREATE INDEX shop_parcel_reports_parcel ON shop_parcel_reports (parcel_id)`,
     `CREATE TABLE shop_parcel_lines (
       parcel_id TEXT NOT NULL, line_id TEXT NOT NULL, units INTEGER NOT NULL CHECK (units > 0),
       unfit INTEGER NOT NULL DEFAULT 0,

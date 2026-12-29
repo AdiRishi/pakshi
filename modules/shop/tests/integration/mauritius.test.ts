@@ -254,8 +254,18 @@ it("keeps the chosen store and pickup instructions after the store closes", asyn
   await buyer.add(ids["S"] ?? "");
   expect(await open("")).toMatchObject({ deliveries: [{ id: "second" }] });
   await shop.staff("shop.delete_delivery", { id: "city", revision: 1 });
+  const business = { actor: "business", staff: null } as const;
+  await shop.staff("orders.ready", { id: order }, business);
   expect(await buyer.order(order)).toMatchObject({
-    collect: { place: expect.stringContaining("garden gate") },
+    news: "ready",
+    collect: { place: expect.stringContaining("garden gate"), isReady: true },
+    parcels: [],
+  });
+  await shop.staff("orders.collected", { id: order }, business);
+  expect(await buyer.order(order)).toMatchObject({
+    news: "collected",
+    collect: { isReady: false },
+    parcels: [{ tracking: null, courier: null }],
   });
   expect(await shop.staff("orders.get", { order })).toMatchObject({
     deliveryLocation: { id: "city", address: { postcode: "11328" } },

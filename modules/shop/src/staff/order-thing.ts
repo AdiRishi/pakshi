@@ -46,7 +46,7 @@ export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (inpu
     Result: OrderRow,
     execute:
       () => sql`SELECT o.id, o.number, currency, o.revision, (o.staff_draft AND o.placed_at IS NULL) AS draft,
-        (SELECT coalesce(sum(value),0) FROM shop_order_lines WHERE order_id=o.id) AS total, account_id, name, email, phone, address,
+        (SELECT coalesce(sum(value),0) FROM shop_order_lines WHERE order_id=o.id) AS total, account_id, name, email, phone, o.address,
         group_concat(coalesce(p.tracking, p.tracking_url), ', ') AS tracking,
         max(p.packed_at) AS ready_at, max(p.sent_at) AS sent_at, cancelled_at,
         coalesce(sum(p.state <> 'packed'), 0) AS parcels,

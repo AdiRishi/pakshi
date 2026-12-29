@@ -182,6 +182,45 @@ it("sends a part of an order a single time, also if its handler runs again", asy
   expect((await local.emails()).filter(({ text }) => text.includes("HAT1"))).toHaveLength(1);
 });
 
+it("lets the warehouse correct tracking and retry delivery without exposing the packing record", async () => {
+  const { variantIds } = await local.shop.addProduct({
+    title: "Flannel shirt",
+    variants: [{ price: pounds(30), stock: 2 }],
+  });
+  const guest = await local.visitor();
+  await guest.run(() => site.shop.cart.add(variantIds[0] ?? "", 2));
+  const { returnedTo } = await local.pay(await checkOut(guest));
+  const link = linkIn(returnedTo);
+  await guest.run(async () => {
+    const { orders } = site.system.shop;
+    const id = (await site.shop.orders.get({ link }))!.id;
+    const { lines, revision } = await orders.packing({ id });
+    const items = [{ line: lines[0]!.id, quantity: 1, of: 2 }];
+    const send = { items, revision, once: "dispatch-19", tracking: "POST1" };
+    await orders.send({ id }, send);
+    await orders.send({ id }, send);
+    const { parcels } = await orders.packing({ id });
+    const parcel = parcels[0]!.id;
+    await orders.correctTracking({ id, parcel, tracking: "POST2", tellBuyer: false });
+    const source = { account: "courier", event: "delivery-19" };
+    const delivery = { state: "delivered", parcel: 1, source } as const;
+    await orders.report({ id }, delivery);
+    await orders.report({ id }, delivery);
+    expect(await orders.packing({ id })).toMatchObject({
+      status: "part_sent",
+      parcels: [
+        { trackingHistory: [{ tracking: "POST1" }], observations: [{ state: "delivered" }] },
+      ],
+    });
+    const shown = await site.shop.orders.get({ link });
+    expect(shown?.parcels).toMatchObject([
+      { tracking: "POST2", history: [{ state: "delivered", at: expect.any(Date) }] },
+    ]);
+    expect(shown?.parcels[0]).not.toHaveProperty("trackingHistory");
+    expect(shown?.parcels[0]).not.toHaveProperty("address");
+  });
+});
+
 it("shows the picture of a variant in the basket, and else the first one of the product", async () => {
   const picture = (name: string) => new File([pixel], name, { type: "image/png" });
   const { variantIds } = await local.shop.addProduct({

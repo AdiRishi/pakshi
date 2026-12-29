@@ -41,6 +41,8 @@ interface OrderNews {
 }
 
 interface ParcelNews extends OrderNews {
+  readonly parcel: number;
+  readonly courier: string | null;
   /** What comes in another parcel. */
   readonly later: OrderNews["things"];
   readonly address: Place | null;
@@ -86,13 +88,15 @@ export const sentNews = Effect.fnUntraced(function* (order: OrderRow, parcel: Pa
   const lines = yield* linesOfOrder(order);
   return {
     ...(yield* newsOf(order, lines)),
+    parcel: parcel.number,
+    courier: parcel.courier,
     things: named(linesIn(parcel, lines)),
     later: named(
       itemsIn(lines)
         .map((line) => ({ ...line, quantity: hereOf(line) }))
         .filter(({ quantity }) => quantity > 0),
     ),
-    address: order.address,
+    address: parcel.address,
     tracking: parcel.tracking,
     trackingUrl: parcel.tracking_url,
     due: parcel.collect ? amountOf(parcel.collect, order) : null,
@@ -168,6 +172,8 @@ const asha: OrderNews = {
 
 const ashasParcel: ParcelNews = {
   ...asha,
+  parcel: 1,
+  courier: null,
   address: {
     line1: "12 MG Road",
     line2: "",
@@ -244,6 +250,11 @@ export const orderSent = defineEmail({
       values: { number, name },
       url,
       parts: [
+        {
+          text: [say("page.parcel", { number: String(order.parcel) }), order.courier]
+            .filter(Boolean)
+            .join(" · "),
+        },
         ...(trackingUrl === null ? [] : [{ link: { label: say("mail.track"), url: trackingUrl } }]),
         thingsOf(order),
         ...(tracking === null ? [] : [{ facts: [[say("mail.tracking"), tracking] as const] }]),
@@ -263,6 +274,8 @@ export const orderSent = defineEmail({
       const news = yield* orderNews(order);
       return {
         ...news,
+        parcel: 1,
+        courier: null,
         address: order.address,
         later: [],
         tracking: null,
@@ -287,7 +300,11 @@ export const orderReady = defineEmail({
   write: (order: PickUpNews, reader) => ({
     values: { number: order.number, name: order.name },
     url: order.url,
-    parts: [thingsOf(order), ...whereToCollect(order.place, reader)],
+    parts: [
+      thingsOf(order),
+      ...whereToCollect(order.place, reader),
+      { facts: [[forVisitors.in(reader)("delivery.reference"), order.number]] },
+    ],
   }),
   example: Effect.succeed({ ...asha, place: "7 Chhipa Mohalla\n10:00 - 18:00" }),
   real: lastOrder((sql) => sql`paid_at IS NOT NULL AND collects = 1`, readyNews),

@@ -1,5 +1,6 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
+import { checkPerson } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { couriers } from "../contract/couriers.ts";
@@ -15,6 +16,7 @@ export const showServices = Effect.fn("couriers.services")(function* ({
   location,
   ...sample
 }: InputOf<typeof couriers, "services">) {
+  yield* checkPerson("payments.read");
   const from = location === null ? null : yield* locationById(location);
   const parcel = parcelFor(yield* findSender, { ...sample, location: from });
   if (!parcel) return yield* refused(forStaff.said("courier.sender"));

@@ -55,13 +55,20 @@ const report = Effect.fnUntraced(function* (row: BookingRow, parcel: number, tra
       const current = yield* bookingById(id);
       if (current?.parcel !== parcel || current.state !== "booked") return;
       const { said } = current;
-      if (said && (said.at > at || (said.at === at && said.state === state))) return;
+      if (said?.at === at && said.state === state) return;
       if (state !== "waiting")
-        yield* reportParcel({ id: order, parcel, state, at }).pipe(
+        yield* reportParcel({
+          id: order,
+          parcel,
+          state,
+          at,
+          source: { account: courier, event: JSON.stringify([id, state, at]) },
+        }).pipe(
           Effect.catchTag("Refusal", (refusal) =>
             log.warning("What a courier said about a parcel doesn't fit its order", refusal),
           ),
         );
+      if (said && said.at > at) return;
       const { sql } = yield* Database;
       yield* sql`UPDATE shop_bookings SET said = ${writeSaid({ state, at })} WHERE id = ${id}`;
     }),
@@ -84,14 +91,15 @@ export const followParcel = Effect.fn("shop.followParcel")(function* ({
   if (row?.state !== "booked" || row.tracking === null || now - row.at > longest) return;
   const [parcel] = yield* readSentParcels(sql`SELECT number, state
     FROM shop_parcels WHERE order_id = ${row.order_id} AND number = ${row.parcel} AND state <> 'packed'`);
-  if (parcel && !["sent", "refused"].includes(parcel.state) && row.said?.state === parcel.state)
-    return;
   if (parcel)
     yield* report(row, parcel.number, row.tracking).pipe(
       Effect.catchTag("CourierUnclear", (unclear) =>
         log.warning("A courier didn't say where a parcel is", unclear),
       ),
     );
+  // A new notice can correct a final result even after regular polling stopped.
+  if (parcel && !["sent", "refused"].includes(parcel.state) && row.said?.state === parcel.state)
+    return;
   yield* batch([yield* followAt(id, now + apart)]).pipe(Effect.catchTag("RuleBroken", Effect.die));
 });
 

@@ -5,9 +5,9 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
 import { add, type Pool, take } from "../rules/books.ts";
-import { parcelStates } from "../rules/order.ts";
+import { parcelStates, reports } from "../rules/order.ts";
 import { applyFulfilment } from "../stock/levels.ts";
-import { type LineRow, poolHere, poolOut, Taxes, writeHere, writeOut } from "./rows.ts";
+import { type LineRow, OrderRow, poolHere, poolOut, Taxes, writeHere, writeOut } from "./rows.ts";
 
 /*
  * What leaves of an order leaves in parcels. One that is `packed` hasn't left: it holds a place on the
@@ -26,6 +26,27 @@ const ParcelRow = Schema.Struct({
   state: Schema.Literals(parcelStates),
   tracking: Text,
   tracking_url: Text,
+  tracking_history: Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({
+        tracking: Text,
+        trackingUrl: Text,
+        changedAt: Schema.Int,
+      }),
+    ),
+  ),
+  recipient: Text,
+  address: OrderRow.fields.address,
+  courier: Text,
+  picks: Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({
+        item: Schema.String,
+        location: Schema.String,
+        units: Schema.Int,
+      }),
+    ),
+  ),
   packed_at: Time,
   /** When it left, or when the buyer came for it. */
   sent_at: Time,
@@ -45,6 +66,17 @@ const ParcelRow = Schema.Struct({
   looked_at: Time,
   /** When it arrived after all, until staff have seen that. They had decided about it before. */
   arrived_at: Time,
+  late_delivery_at: Time,
+  observations: Schema.fromJsonString(
+    Schema.Array(
+      Schema.Struct({
+        state: Schema.Literals(reports),
+        at: Schema.Int,
+        receivedAt: Schema.Int,
+        applied: Schema.BooleanFromBit,
+      }),
+    ),
+  ),
   /** What staff decided about one that is back or lost. */
   decided: Schema.NullOr(Schema.Literals(["again", "cancelled"])),
   things: Schema.fromJsonString(
@@ -62,6 +94,10 @@ export const parcelsOf = Effect.fnUntraced(function* (orders: readonly string[])
       'quantity', x.units, 'unfit', x.unfit) ORDER BY l.position) FROM shop_parcel_lines x
         JOIN shop_order_lines l ON l.id = x.line_id AND l.kind = 'item'
       WHERE x.parcel_id = p.id) AS things,
+      (SELECT json_group_array(json_object('item', s.item, 'location', s.location, 'units', s.units)
+        ORDER BY s.item, s.location) FROM shop_parcel_stock s WHERE s.parcel = p.id) AS picks,
+      (SELECT json_group_array(json_object('state', r.state, 'at', r.at, 'receivedAt', r.received_at,
+        'applied', r.applied) ORDER BY r.rowid) FROM shop_parcel_reports r WHERE r.parcel_id = p.id) AS observations,
       (SELECT coalesce(sum(value), 0) FROM shop_parcel_lines WHERE parcel_id = p.id) AS value
     FROM json_each(${JSON.stringify(orders)}) wanted
       JOIN shop_parcels p ON p.order_id = wanted.value ORDER BY p.order_id, p.number`;
