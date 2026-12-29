@@ -502,15 +502,21 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
           )}
         </div>
         <DraftClashes collection={collection} open={open} />
-        {opened && opened.actions.length > 0 && (
+        {!isLost && collection.actions.length > 0 && (
           <Actions
+            key={language}
             collection={collection}
-            area="content"
             id={id}
             language={language}
-            values={values}
-            available={opened.actions}
-            titles={titles}
+            live={online?.live}
+            baseRevision={open.baseRevision}
+            isEdited={
+              draft.isUnsaved ||
+              isSaving ||
+              isSending ||
+              hasNumbers ||
+              Boolean(online?.isRefreshing)
+            }
             onDone={() => client.invalidateQueries({ queryKey: entryQuery(name, id).queryKey })}
           />
         )}

@@ -122,5 +122,5 @@ export function FormDialog({
 }
 
 /** Moves to the first field that needs attention. */
-export const focusProblem = (within: HTMLElement | null) =>
+const focusProblem = (within: HTMLElement | null) =>
   within?.querySelector<HTMLElement>("[aria-invalid='true'], [data-invalid]")?.focus();

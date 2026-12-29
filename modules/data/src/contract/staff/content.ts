@@ -276,8 +276,6 @@ export const content = contract("content", {
         tree: Schema.NullOr(
           Schema.Struct({ above: Schema.NullOr(Schema.String), below: Schema.Int }),
         ),
-        /** The names of the actions that fit it as it is published. */
-        actions: Schema.Array(Schema.String),
       }),
       who: { staff: reading },
       reads: true,
@@ -461,7 +459,16 @@ export const content = contract("content", {
     online: operation({
       says: "The shared fields and latest published text of each language currently online.",
       input: { ...entry, revision },
-      output: Schema.Struct(DraftContent),
+      output: Schema.Struct({
+        languages: Schema.Array(
+          Schema.Struct({
+            ...DraftContent.languages.value.fields,
+            /** The actions this person can run on this published translation. */
+            actions: Schema.Array(Schema.String),
+          }),
+        ),
+        titles: Titles,
+      }),
       who: { staff: reading },
       reads: true,
     }),

@@ -1,10 +1,10 @@
 import type { Json } from "@repo/definition/wire";
 import { decode, describeImage, filesIn, findFiles } from "@repo/fields";
-import { Call, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, mayDo, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { fittingColumn } from "../../actions/actions.ts";
+import { actionsOn, fittingColumn } from "../../actions/actions.ts";
 import { withoutHidden } from "../../conditions/hidden.ts";
 import type { StaffInput } from "../../contract/staff.ts";
 import { readTree } from "../../publishing/below.ts";
@@ -46,19 +46,25 @@ export const openEntry = Effect.fn("content.open")(function* ({ collection: name
     ...(yield* describeDraft(collection, draft)),
     addresses: yield* listAddresses(collection, id),
     tree: yield* readTree(collection, id),
-    actions: yield* fittingActions(collection, id),
   };
 });
 
 export const openOnline = Effect.fn("content.online")(function* (
   input: StaffInput<"content.online">,
 ) {
-  const { seen } = yield* findForContent(input.collection);
+  const { seen, whole } = yield* findForContent(input.collection);
   const { live } = yield* findRevision(input);
   const { languages } = (yield* Call).release.definition;
   const published = languages.filter((language) => language in live);
   const draft = yield* readOnline(input, published);
-  return yield* describeDraft(seen, draft, published);
+  const { languages: translations, titles } = yield* describeDraft(seen, draft, published);
+  const actions = new Map(
+    (yield* fittingActions(whole, input.id)).map(({ language, fitting }) => [language, fitting]),
+  );
+  return {
+    languages: translations.map((row) => ({ ...row, actions: actions.get(row.language) ?? [] })),
+    titles,
+  };
 });
 
 export const openPlanned = Effect.fn("content.planned")(function* (
@@ -148,16 +154,20 @@ const describeDraft = Effect.fnUntraced(function* (
 });
 
 const readFitting = rowsOf(
-  Schema.Struct({ fitting: Schema.fromJsonString(Schema.Array(Schema.String)) }),
+  Schema.Struct({
+    language: Schema.String,
+    fitting: Schema.fromJsonString(Schema.Array(Schema.String)),
+  }),
 );
 
 /** An action gets what visitors see, so one that nobody published has none. */
 const fittingActions = Effect.fnUntraced(function* (collection: Collection, id: string) {
   const { sql } = yield* Database;
-  const { handlers, languages } = (yield* Call).release.definition;
-  const [row] = yield* readFitting(sql`
-    SELECT ${sql.literal(fittingColumn(collection, handlers, "e"))} AS fitting
-    FROM ${sql(collection.table)} e WHERE e.id = ${id}
-    ORDER BY e.language = ${languages[0]} DESC LIMIT 1`);
-  return row?.fitting ?? [];
+  const { staff, release } = yield* Call;
+  const { handlers } = release.definition;
+  const actions = actionsOn(collection, handlers).filter(({ needs }) => mayDo(staff, needs));
+  if (!actions.length) return [];
+  return yield* readFitting(sql`
+    SELECT e.language, ${sql.literal(fittingColumn(collection, { ...handlers, actions }, "e"))} AS fitting
+    FROM ${sql(collection.table)} e WHERE e.id = ${id}`);
 });

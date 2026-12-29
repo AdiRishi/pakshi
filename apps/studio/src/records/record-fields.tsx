@@ -11,6 +11,7 @@ interface RecordFieldsProps {
   /** The collection that has these fields. The input of a button has the one that it belongs to. */
   collection: string;
   area?: Editing["area"];
+  language?: string;
   fields: Fields;
   form: RecordForm;
   titles: Titles;
@@ -22,6 +23,7 @@ interface RecordFieldsProps {
 export function RecordFields({
   collection,
   area = "records",
+  language,
   fields,
   form,
   titles,
@@ -33,7 +35,7 @@ export function RecordFields({
       value={{
         collection,
         area,
-        language: languages[0],
+        language: language ?? languages[0],
         titles,
         problems: form.problems,
         tries: form.refusals,

@@ -24,15 +24,24 @@ export const versionQuery = (entry: EntryName, number: number) => ({
 /** What visitors see, by `keyFor`, in the languages that are online. Undefined until that is known. */
 export function useOnline(entry: EntryName, fields: Fields, state: EntryState | null) {
   const isOnline = state !== null && state.published.length > 0;
-  const { data } = useQuery({
+  const { data, isPlaceholderData } = useQuery({
     queryKey: ["content.online", entry, state?.revision],
     queryFn: isOnline
-      ? () => api.call("content.online", { ...entry, revision: state.revision })
+      ? async () => ({
+          ...(await api.call("content.online", { ...entry, revision: state.revision })),
+          revision: state.revision,
+        })
       : skipToken,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
   });
-  return isOnline && data ? { values: flatten(fields, data), titles: data.titles } : undefined;
+  if (!isOnline || !data) return undefined;
+  return {
+    values: flatten(fields, data),
+    titles: data.titles,
+    live: data,
+    isRefreshing: isPlaceholderData,
+  };
 }
 
 /** What goes online at the planned time, by `keyFor`, in the planned languages. */

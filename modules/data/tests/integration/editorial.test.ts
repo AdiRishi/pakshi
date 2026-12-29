@@ -586,3 +586,52 @@ it("keeps a newer edit private if it arrives during a publisher's site check", a
     { title: "Summer", isPublished: true },
   ]);
 });
+
+it("offers actions for the published translation even when its draft no longer qualifies", async () => {
+  const definition = siteOf({
+    articles: collection("content", { title: { kind: "text", translated: true } }),
+  });
+  const { staff } = await openSite({
+    ...definition,
+    languages: ["en", "fr", "hi"],
+    handlers: {
+      ...definition.handlers,
+      actions: [
+        {
+          collection: "articles",
+          name: "feature",
+          label: "Feature",
+          needs: "articles.publish",
+          when: { title: "Summer" },
+          input: {},
+        },
+      ],
+    },
+  });
+  const save = (revision: string | null, language: string, title: string) =>
+    staff("content.save_draft", { ...article, language, revision, values: { title }, seo: null });
+  const en = await save(null, "en", "Summer");
+  const fr = await save(en.revision, "fr", "Autumn");
+  const live = await staff("content.publish", {
+    ...article,
+    languages: ["en", "fr"],
+    revision: fr.revision,
+  });
+  const draft = await save(live.revision, "en", "Winter");
+  const input = { ...article, revision: draft.revision };
+  expect((await staff("content.online", input)).languages).toMatchObject([
+    { language: "en", actions: ["feature"], values: { title: "Summer" } },
+    { language: "fr", actions: [], values: { title: "Autumn" } },
+  ]);
+  const limited = await staff("content.online", input, editor("Maya"));
+  expect(limited.languages[0]?.actions).toEqual([]);
+  await expect(
+    staff("content.run_action", {
+      ...article,
+      revision: live.revision,
+      language: "en",
+      input: {},
+      action: "feature",
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+});

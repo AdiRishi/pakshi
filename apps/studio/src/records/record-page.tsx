@@ -64,7 +64,8 @@ export function RecordPage() {
   const query = useQuery({ ...recordQuery(name, id), enabled: collection?.made === "records" });
   if (collection?.made !== "records") return <NotFound />;
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
-  if (query.data) return <Record key={id} collection={collection} opened={query.data} />;
+  if (query.data)
+    return <Record key={`${name} ${id}`} collection={collection} opened={query.data} />;
   return (
     <Page title={collection.label} back={backTo(collection)}>
       <Loaded from={query}>{() => null}</Loaded>
@@ -89,7 +90,7 @@ function Record({ collection, opened }: RecordProps) {
   const title = record.title || text.untitled;
 
   const form = useSavedRecord({ collection, record });
-  const site = useSiteActions({ collection, record, titles });
+  const site = useSiteActions({ collection, record, titles }, form.hasChanges || form.isSaving);
   const moderating = useModerating(collection, record, { title, isEdited: form.hasChanges });
   const [first, second, ...others] = [...moderating.actions, ...site.actions];
   const deleting = useDeleting(collection, record, () =>
@@ -136,6 +137,7 @@ function Record({ collection, opened }: RecordProps) {
           )}
         </span>
       }
+      saving={{ note: site.actions.length ? text.saveBeforeAction : undefined }}
       mainAction={first}
       actions={second ? [second] : []}
       more={[

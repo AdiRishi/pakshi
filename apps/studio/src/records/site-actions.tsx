@@ -29,7 +29,7 @@ interface SiteActions {
 export const actionFits = (record: SavedRecord, action: SiteAction) =>
   record.deletedAt === null && record.actions.includes(action.name);
 
-function useRun({ collection, record }: Options) {
+function useRun({ collection, record }: Options, onSuccess?: () => void) {
   const { actionDone } = useWords(words);
   const [language] = useSite().languages;
   const client = useQueryClient();
@@ -43,6 +43,7 @@ function useRun({ collection, record }: Options) {
         language,
         input,
       });
+      onSuccess?.();
       toast.success(message ?? actionDone(action.label));
     } finally {
       // The record may have changed, and then another button fits it.
@@ -55,52 +56,64 @@ function useRun({ collection, record }: Options) {
  * The site's own buttons that fit a record now. One that asks for something opens a form beside the
  * page, so that somebody still sees what they need to answer it.
  */
-export function useSiteActions(options: Options): SiteActions {
+export function useSiteActions(options: Options, isEdited = false): SiteActions {
   const { collection, record } = options;
   const run = useRun(options);
   const hasSecondStep = useHasSecondStep();
-  const [open, setOpen] = useState<string>();
+  const [open, setOpen] = useState<Options & { action: SiteAction }>();
   const close = () => setOpen(undefined);
-  const current = collection.actions.find(({ name }) => name === open);
+  const current = collection.actions.find(({ name }) => name === open?.action.name);
   return {
     actions: collection.actions
       .filter((action) => actionFits(record, action))
       .map((action): Action => {
-        const { name, label, confirm, input, needsCode } = action;
+        const { label, confirm, input, needsCode } = action;
         if (Object.keys(input).length || (needsCode && !hasSecondStep)) {
-          return { label, onAction: () => setOpen(name) };
+          return { label, isDisabled: isEdited, onAction: () => setOpen({ ...options, action }) };
         }
         return {
           label,
+          isDisabled: isEdited,
           onAction: () => run(action, {}),
           ...(confirm !== null && {
             asks: { kind: "send", question: `${label}?`, consequence: confirm, confirm: label },
           }),
         };
       }),
-    dialog: current && <ActionDialog {...options} action={current} onClose={close} />,
+    dialog: open && current && (
+      <ActionDialog
+        {...open}
+        isStale={
+          isEdited ||
+          open.collection.name !== collection.name ||
+          open.record.id !== record.id ||
+          open.record.version !== record.version ||
+          !actionFits(record, current)
+        }
+        onClose={close}
+      />
+    ),
   };
 }
 
 interface ActionDialogProps extends Options {
   action: SiteAction;
   initial?: Values;
+  isStale?: boolean;
   onClose: () => void;
 }
 
-export function ActionDialog({ action, initial, onClose, ...options }: ActionDialogProps) {
+export function ActionDialog({ action, initial, isStale, onClose, ...options }: ActionDialogProps) {
+  const text = useWords(words);
   const { collection, record, titles } = options;
   const { label, input } = action;
   const target = `${collection.label} · ${record.title || record.id}`;
   const consequence = action.confirm ?? (initial && target);
-  const run = useRun(options);
+  const run = useRun(options, onClose);
   const form = useRecordForm({
     fields: input,
     saved: { ...startsOf(input), ...initial },
-    send: async (values) => {
-      await run(action, values);
-      onClose();
-    },
+    send: (values) => run(action, values),
   });
   const dialog = (
     <FormDialog
@@ -109,19 +122,21 @@ export function ActionDialog({ action, initial, onClose, ...options }: ActionDia
       onOpenChange={(isOpen) => {
         if (!isOpen) onClose();
       }}
-      form={form}
+      form={isStale ? { ...form, problem: text.actionChanged } : form}
       title={label}
       description={action.confirm === null ? undefined : target}
-      submit={label}
-      needsPerson={consequence === undefined ? undefined : { kind: "send", consequence }}
+      submit={isStale ? undefined : label}
+      needsPerson={isStale || consequence === undefined ? undefined : { kind: "send", consequence }}
     >
-      <RecordFields
-        collection={collection.name}
-        fields={input}
-        form={form}
-        titles={titles}
-        days={daysIn(collection.fields, record.values)}
-      />
+      <fieldset disabled={isStale} className="contents">
+        <RecordFields
+          collection={collection.name}
+          fields={input}
+          form={form}
+          titles={titles}
+          days={daysIn(collection.fields, record.values)}
+        />
+      </fieldset>
     </FormDialog>
   );
   return action.needsCode ? <SecondStep onClose={onClose}>{dialog}</SecondStep> : dialog;

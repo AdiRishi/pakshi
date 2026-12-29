@@ -102,6 +102,8 @@ export interface Snapshot {
   readonly edits: Values;
   /** `null` until somebody saves it for the first time. */
   readonly state: EntryState | null;
+  /** The revision before this editor's uninterrupted sequence of draft saves. */
+  readonly baseRevision: string | null;
   readonly isSaving: boolean;
   /** Why the last try didn't save. Nothing is lost, and the next change tries again. */
   readonly error: Error | null;
@@ -143,6 +145,7 @@ export class Draft {
       saved: opened ? flatten(options.fields, opened) : {},
       edits: opened ? {} : options.start,
       state: opened?.state ?? null,
+      baseRevision: opened?.state?.revision ?? null,
       isSaving: false,
       error: null,
       clash: null,
@@ -384,6 +387,7 @@ export class Draft {
       saved: theirs,
       edits: unsaved(mine, theirs),
       state: opened.state,
+      baseRevision: opened.state?.revision ?? null,
       clash: keys.length ? { by, keys } : null,
       news: before.length && !isMine ? { by, before: Object.fromEntries(before) } : null,
       error: isGone(error) ? null : error,
@@ -484,7 +488,7 @@ export class Draft {
 
   /** After a publication or another step that answers with where the entry stands now. */
   readonly moveOn = (state: EntryState) => {
-    this.#set({ state });
+    this.#set({ state, baseRevision: state.revision });
     this.#options.onSaved(state);
   };
 
