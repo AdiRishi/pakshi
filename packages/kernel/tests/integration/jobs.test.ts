@@ -170,7 +170,7 @@ it(
 );
 
 it(
-  "pages through tied handler failures without repeating other Home items or acting on a failure",
+  "reaches each tied handler failure once and keeps the last one visible after a retry",
   withQueue(function* () {
     const jobs = yield* Jobs;
     const notices = attentionModule([
