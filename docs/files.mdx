@@ -1,10 +1,18 @@
 ---
-title: "Keep uploads private"
-description: "Let signed-in visitors upload a PDF and open their own documents later."
+title: "Keep PDFs private and publish a photo"
+description: "Give club members a private upload page and let staff publish a photo that anyone can see."
 ---
 
+Use an owned record for each member's PDF. Use a separate [single](./singles.mdx) for the public photo. Never put a private upload in a public image field or in `public/`.
+
+## Choose who can see each file
+
+Replace the starter's `src/site.ts`. Keep its home route, query, and test. This example uses [invitations](./accounts.mdx). On a site with accounts, keep your policy. Export `pdf` and add `papers` and `photo` to `data`.
+
 ```ts title="src/site.ts"
-import { defineSite, field, records } from "pakshi";
+import { defineSite, field, records, single } from "pakshi";
+
+export const pdf = field.file({ types: ["application/pdf"], maxMb: 5 });
 
 export const site = defineSite({
   name: "Harbour Club",
@@ -13,22 +21,34 @@ export const site = defineSite({
   email: { from: "desk@club.example" },
   accounts: { join: "invited" },
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+    photo: single({
+      path: "/photo",
+      fields: { caption: field.text(), picture: field.image() },
+    }),
     papers: records({
       owned: true,
+      staff: "hidden",
       whenAccountDeleted: "delete",
-      fields: { copy: field.file({ types: ["application/pdf"], maxMb: 5 }) },
+      fields: { copy: pdf },
     }),
   },
 });
 ```
 
-```ts title="src/papers.ts"
-import { action, field, query } from "pakshi";
-import { site } from "./site";
+`owned` limits visitor reads to their own records. `staff: "hidden"` hides the collection in Studio. Deleting the account deletes its records. Business code can still read them, so use `site.data` for the member's list.
+
+## Add the upload and download page
+
+Create `src/media.ts` for the action and both queries. Pass the `File` to `create` or `update`. Omit the field on update to keep the previous file.
+
+```ts title="src/media.ts"
+import { action, query } from "pakshi";
+import { pdf, site } from "./site";
 
 export const upload = action({
   signedIn: true,
-  input: { copy: field.file({ types: ["application/pdf"], maxMb: 5 }) },
+  input: { copy: pdf },
   run: async ({ input }) => {
     await site.data.papers.create(input);
   },
@@ -38,23 +58,28 @@ export const mine = query({
   signedIn: true,
   run: () => site.data.papers.all(),
 });
+
+export const readPhoto = query(() => site.data.photo.get());
 ```
 
-```tsx title="src/routes/index.tsx"
+Create `src/routes/papers.tsx`. The loader asks guests to sign in before they choose a file.
+
+```tsx title="src/routes/papers.tsx"
 import { createFileRoute } from "@tanstack/react-router";
 import { ActionForm } from "pakshi/react";
-import { mine, upload } from "../papers";
+import { mine, upload } from "../media";
 
-export const Route = createFileRoute("/")({ loader: () => mine(), component: Papers });
+export const Route = createFileRoute("/papers")({ loader: () => mine(), component: Papers });
 
 function Papers() {
   return (
     <main>
+      <h1>My documents</h1>
       <ActionForm action={upload}>
         {(form) => (
           <>
             <label>
-              PDF <input {...form.field("copy")} />
+              PDF up to 5 MB <input {...form.field("copy")} />
             </label>
             {form.errors.copy}
             {form.refused && <p role="alert">{form.refused.message}</p>}
@@ -72,8 +97,41 @@ function Papers() {
 }
 ```
 
-Pass the `File` to `create` or `update`. Omit the field on update to keep the file. Files on records and forms are private. Use a fresh URL from the reader's own request. A private URL expires and another visitor can't reuse it. Test with `visitor.fetch(copy.url)`.
+Pakshi checks the reader's access each time they open a link from `mine()`. The owner can reuse the URL after signing in again. Copying it gives another member no access. Never return a file from `site.system` without checking access first. A business read can grant the requesting browser temporary access.
 
-A published file is public by default. For a members' PDF on a public entry use `private: true` and [check access](./access.mdx). Never publish a private copy as an image or static asset.
+Files on ordinary records and form submissions are private. Publishing content or approving a moderated submission can make its files public. For a members' PDF on a published entry, set `private: true` on the file field and [check access](./access.mdx). The [family membership test](./families.mdx) shows how to try one URL as two readers.
 
-For pictures use `field.image()` and `<Image image={photo} sizes="50vw" />` from `pakshi/react`. Supply alt text in Studio. Reserve `priority` for the main picture visible immediately. For audio or video give `field.file` the allowed MIME types. A `field.transcript({ from: "video", optional: true })` can hold captions. Read the entry with `get` to receive them.
+## Show the public photo
+
+Create `src/routes/photo.tsx`. Before staff publish, the picture is absent. Reserve `priority` for the main image visible when the page opens.
+
+```tsx title="src/routes/photo.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { Image } from "pakshi/react";
+import { readPhoto } from "../media";
+
+export const Route = createFileRoute("/photo")({ loader: () => readPhoto(), component: Photo });
+
+function Photo() {
+  const { picture, caption } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>Club photo</h1>
+      {picture && (
+        <figure>
+          <Image image={picture} sizes="50vw" style={{ width: "50vw", height: "auto" }} priority />
+          <figcaption>{caption}</figcaption>
+        </figure>
+      )}
+    </main>
+  );
+}
+```
+
+For audio or video, give `field.file` the allowed MIME types. Add `field.transcript({ from: "video", optional: true })` beside a field named `video` for captions. Read the entry with `get` to receive them.
+
+## Try both pages
+
+1. Run `npm run check`, then `npm run dev`. In Studio, invite two members. Use separate browser profiles to sign in.
+2. At `/papers`, upload a PDF as the first member. Open the link. As the second member, check that the list is empty. Opening the copied URL should return `403`.
+3. In Studio, open **Photo**. Upload a picture, supply alt text and a caption, and publish. Open `/photo` while signed out. The picture and caption should both appear.
