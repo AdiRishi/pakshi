@@ -221,7 +221,7 @@ const apart = <A, E, R>(id: string, job: typeof settleJob, work: Effect.Effect<A
   );
 };
 
-export const checkTakenBack = (attempt: Attempt) =>
+const checkTakenBack = (attempt: Attempt) =>
   apart(attempt.id, takenBackJob, compareTakenBack(attempt));
 
 /** Settles what was paid without Pakshi knowing. `false` if more was forgotten than fits into one run. */
@@ -560,12 +560,42 @@ const followUnknown = Effect.fnUntraced(function* (
       AND (alert ->> 'isDisputed' = 1 OR alert ->> 'currencyMismatchAt' IS NOT NULL
         OR alert -> 'at' ->> 'payment'
         IN (SELECT value FROM json_each(${JSON.stringify(takenBack)})))
-    ORDER BY alert ->> 'currencyMismatchAt' NULLS FIRST, at, about LIMIT ${mostAtOnce}`);
-  for (const { alert } of open) {
+    ORDER BY alert ->> 'currencyMismatchAt' NULLS FIRST, at, about`);
+  for (const [index, { alert }] of open.entries()) {
     if (alert._tag !== "unknown_money" || !alert.at) continue;
-    const gone = yield* goneOf(provider, alert.at.payment, alert.amount.currency);
-    yield* transaction(saveUnknown(gone, alert));
+    // History can advance past this refund while the oldest disputes stay open.
+    if (index >= mostAtOnce) yield* doAt(takenBackJob, alert.reference);
+    else yield* checkUnknown(provider, alert, alert.at.payment);
   }
+});
+
+const checkUnknown = Effect.fnUntraced(function* (
+  provider: PaymentProvider,
+  alert: UnknownMoney,
+  payment: string,
+) {
+  const gone = yield* goneOf(provider, payment, alert.amount.currency);
+  const { sql } = yield* Books;
+  yield* transaction(
+    Effect.gen(function* () {
+      // The attempt may have been recovered while the provider answered.
+      const [open] = yield* sql`SELECT 1 FROM payments_attention
+        WHERE about = ${aboutUnknown(alert.reference)} AND solved_at IS NULL`;
+      if (open) yield* saveUnknown(gone, alert);
+    }),
+  );
+});
+
+export const lookAtTakenBack = Effect.fnUntraced(function* (id: string) {
+  const { attempts, sql } = yield* Books;
+  const attempt = yield* attempts.one(id);
+  if (attempt) return yield* checkTakenBack(attempt);
+  const [open] = yield* readUnknown(sql`SELECT alert FROM payments_attention
+    WHERE about = ${aboutUnknown(id)} AND solved_at IS NULL`);
+  const alert = open?.alert;
+  if (alert?._tag !== "unknown_money" || !alert.at) return;
+  const provider = yield* (yield* Providers).get(alert.at.provider);
+  yield* checkUnknown(provider, alert, alert.at.payment);
 });
 
 const tellOfUnknown = Effect.fnUntraced(function* (

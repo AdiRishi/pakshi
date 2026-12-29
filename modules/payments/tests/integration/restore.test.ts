@@ -1,11 +1,11 @@
 import { accounts } from "@repo/accounts/contract";
 import { tell } from "@repo/module/runtime";
 import * as Struct from "effect/Struct";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { browserOf, business, checkBooks, createRecord, listOf } from "../people.ts";
 import { openSchool } from "../school.ts";
-import { day, minute, money, openSite } from "../site.ts";
+import { day, definition, minute, money, openSite } from "../site.ts";
 
 const at = (text: string) => Date.parse(`${text}Z`);
 const club = { title: "The club", every: "month", opens: { videos: "all" }, amount: 1200 } as const;
@@ -455,4 +455,36 @@ it("leaves an upgrade unresolved when the original quote time was lost", async (
   expect(await site.staff("money.payment", { id: upgrade.id })).toMatchObject({ link: null });
   expect(asha.checkoutIn(await asha.agree(upgrade.url))).toBeNull();
   expect(await site.bank.refunds()).toEqual([]);
+});
+
+it("clears a recovered sale refunded behind ten older unresolved disputes", async () => {
+  const site = await openSite({
+    definition: { ...definition, payments: { currencies: { GBP: "pretend" } } },
+  });
+  const asha = browserOf(site, "asha");
+  const alerts = () => site.staff("money.alerts", {});
+  const restore = await site.backUp();
+  for (let n = 0; n < 10; n++) await asha.buy({ title: `Gift ${n}`, amount: 1200 });
+  await site.advance(minute);
+  await restore();
+  await site.hourly();
+  for (const { reference } of await site.bank.payments())
+    expect(await site.bank.takeBack(reference, "dispute", 1200)).toBe(true);
+  await site.hourly();
+  const disputes = (await alerts()).map(({ about }) => about).toSorted();
+  expect(disputes).toHaveLength(10);
+
+  await site.advance(minute);
+  const again = await site.backUp();
+  await asha.buy({ title: "Another gift", amount: 1400 });
+  const paid = (await site.bank.payments()).find(({ minorUnits }) => minorUnits === 1400);
+  assert.isDefined(paid);
+  await site.advance(minute);
+  await again();
+  await site.hourly();
+  expect(await alerts()).toHaveLength(11);
+  expect(await site.bank.takeBack(paid.reference, "refund", 1400)).toBe(true);
+  await site.advance(3 * day);
+  await site.hourly();
+  expect((await alerts()).map(({ about }) => about).toSorted()).toEqual(disputes);
 });

@@ -39,7 +39,7 @@ import {
   showBooks,
   whatTheyPaid,
 } from "./accounts.ts";
-import { Books } from "./books/books.ts";
+import type { Books } from "./books/books.ts";
 import { copyBooks } from "./books/personal.ts";
 import { migrations } from "./books/tables.ts";
 import { orderMoney, payments } from "./contract/index.ts";
@@ -59,7 +59,7 @@ import {
   sweepJob,
   takenBackJob,
 } from "./jobs.ts";
-import { checkTakenBack, compareAll } from "./notices/compare.ts";
+import { compareAll, lookAtTakenBack } from "./notices/compare.ts";
 import { noticeRoute, readAgain } from "./notices/receive.ts";
 import { sweep } from "./notices/sweep.ts";
 import { connectProvider } from "./notices/webhooks.ts";
@@ -177,12 +177,6 @@ export type PaymentsServices =
   | Modules
   | Providers
   | Site;
-
-const lookAtTakenBack = Effect.fnUntraced(function* (id: string) {
-  const { attempts } = yield* Books;
-  const found = yield* attempts.one(id);
-  if (found) yield* checkTakenBack(found);
-});
 
 /** What staff do with money. It belongs to this module, and has a contract of its own for Studio. */
 const forStudio = defineModule(money, {
