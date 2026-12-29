@@ -55,8 +55,7 @@ export type StaffRequest<Operation extends Call> = {
   [Name in Operation]: { call: Name; input: Question<Name> };
 }[Operation];
 
-export function renderStudio<Operation extends Call>(
-  path: string,
+export function answerStaff<Operation extends Call>(
   answer: (request: StaffRequest<Operation>) => Response | Promise<Response>,
 ) {
   vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
@@ -75,6 +74,13 @@ export function renderStudio<Operation extends Call>(
     localStorage.clear();
     sessionStorage.clear();
   });
+}
+
+export function renderStudio<Operation extends Call>(
+  path: string,
+  answer: (request: StaffRequest<Operation>) => Response | Promise<Response>,
+) {
+  answerStaff(answer);
   history.replaceState(null, "", `/studio/${path}`);
   render(<App />);
 }

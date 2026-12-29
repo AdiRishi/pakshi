@@ -54,6 +54,7 @@ const changes = [
   "orders.list",
   "orders.history",
   "orders.get",
+  "orders.prepare_cancel",
   "orders.refunds",
   "orders.claims",
   "orders.draft",

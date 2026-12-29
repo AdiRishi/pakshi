@@ -157,6 +157,44 @@ it("uses the remaining revision credit before crediting extra goodwill", async (
   );
 });
 
+it("quotes only the coat's remaining £60 after an £18 upgrade refund and preserves the shirts", async () => {
+  const { shop, id, buyer, get, sent, change } = await shippedBeforeIncrease();
+  const link = (await buyer.order(id))?.toPay;
+  assert.isOk(link);
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(link.url);
+  const { payment } = await get();
+  assert.isNotNull(payment);
+  const coat = {
+    id,
+    from: "shelf",
+    things: [{ line: change.line, quantity: 1, restock: true }],
+  } as const;
+  expect(await shop.staff("orders.price_of", coat)).toEqual(pounds(7800));
+  const { left, seen } = await shop.staff("money.prepare_refund", { payment, left: null });
+  await shop.staff("money.refund", {
+    payment,
+    once: "upgrade",
+    left,
+    seen,
+    keep: true,
+    amount: pounds(1800),
+  });
+  await shop.settle();
+  const amount = await shop.staff("orders.price_of", coat);
+  expect(amount).toEqual(pounds(6000));
+  await shop.staff("orders.take_back_and_refund", { ...coat, once: "coat", amount }, verified);
+  await shop.settle();
+  expect((await get()).funding?.retained).toEqual(pounds(6000));
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 1800 }, { minorUnits: 6000 }]);
+
+  await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
+  const things = [{ line: sent.id, quantity: 2, restock: false }];
+  expect(await shop.staff("orders.price_of", { id, from: "shelf", things })).toEqual(pounds(6000));
+});
+
 it("refunds shipped shirts without releasing the coat or increasing its unpaid revision", async () => {
   const { shop, id, buyer, get, sent, payment, change } = await shippedBeforeIncrease();
   const { revision } = await get();

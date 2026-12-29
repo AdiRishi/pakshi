@@ -96,13 +96,57 @@ export type Reason =
     }
   | { kind: "goodwill"; payment: string; amount: number };
 
+const refundSources = Effect.fnUntraced(function* (id: string) {
+  const allocated = yield* allocationsFor([id]);
+  const receipts = yield* ask(orderMoney, "of", { order: id });
+  const available = receipts
+    .filter((p) => p.state === "paid" && !p.isMistaken && !p.isCancelled)
+    .map((p) => {
+      const credit = creditOn(p, allocated);
+      const shares = (allocated.get(p.id) ?? []).map(({ line, remaining }) => ({
+        line,
+        left: line === null ? credit : remaining,
+      }));
+      return {
+        payment: p.id,
+        credit,
+        left: p.amount - p.refunded,
+        shares,
+        taken: new Map<string | null, number>(),
+      };
+    });
+  const take = (receipt: (typeof available)[number], line: string | null, limit: number) => {
+    const share = receipt.shares.find((s) => s.line === line);
+    if (!share) return 0;
+    const amount = Math.min(limit, receipt.left, share.left);
+    if (amount <= 0) return 0;
+    receipt.left -= amount;
+    share.left -= amount;
+    receipt.taken.set(line, (receipt.taken.get(line) ?? 0) + amount);
+    return amount;
+  };
+  function takeLine(line: string, value: number, sources = available) {
+    let left = value;
+    for (const receipt of sources) left -= take(receipt, line, left);
+    return value - left;
+  }
+  return { available, allocated, receipts, take, takeLine };
+});
+
+export const refundableUnsent = Effect.fnUntraced(function* (
+  id: string,
+  pieces: readonly Pick<ReturnedPiece, "line" | "value">[],
+) {
+  const { takeLine } = yield* refundSources(id);
+  return pieces.reduce((sum, piece) => sum + takeLine(piece.line, piece.value), 0);
+});
+
 /** Reserve against the receipts that covered the selected lines, including earlier pending refunds. */
 export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: Reason) {
   const { id, currency } = order;
   const original = (yield* linesOf([id])).get(id) ?? [];
   const previous = yield* refundsFor(id);
-  const allocated = yield* allocationsFor([id]);
-  const receipts = yield* ask(orderMoney, "of", { order: id });
+  const { available, allocated, receipts, take, takeLine } = yield* refundSources(id);
   const parcels = order.pay_by === "cash" ? ((yield* parcelsOf([id])).get(id) ?? []) : [];
   const late = new Set(
     parcels.flatMap((parcel) =>
@@ -124,22 +168,6 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
       ? yield* ask(invoices, "remaining", { source: "shop", sourceId: id })
       : [];
   const bySource = new Map(balances.map((line) => [line.source, line]));
-  const available = receipts
-    .filter((p) => p.state === "paid" && !p.isMistaken && !p.isCancelled)
-    .map((p) => {
-      const credit = creditOn(p, allocated);
-      const shares = (allocated.get(p.id) ?? []).map(({ line, remaining }) => ({
-        line,
-        left: line === null ? credit : remaining,
-      }));
-      return {
-        payment: p.id,
-        credit,
-        left: p.amount - p.refunded,
-        shares,
-        taken: new Map<string | null, number>(),
-      };
-    });
   if (
     reason.kind === "goodwill" &&
     available.some((receipt) => receipt.payment !== reason.payment && receipt.credit > 0)
@@ -152,30 +180,21 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
   if (requested <= 0)
     return yield* staffRefusal("invalid", forStaff.said("return.amount", { currency }));
   let remaining = requested;
-  const take = (receipt: (typeof available)[number], line: string | null, limit: number) => {
-    const share = receipt.shares.find((s) => s.line === line);
-    if (!share) return 0;
-    const amount = Math.min(remaining, limit, receipt.left, share.left);
-    if (amount <= 0) return 0;
-    receipt.left -= amount;
-    share.left -= amount;
-    remaining -= amount;
-    receipt.taken.set(line, (receipt.taken.get(line) ?? 0) + amount);
-    return amount;
-  };
   if (close) {
-    for (const receipt of available) take(receipt, null, receipt.credit);
+    for (const receipt of available)
+      remaining -= take(receipt, null, Math.min(remaining, receipt.credit));
   }
   if (reason.kind !== "goodwill") {
     for (const piece of reason.pieces) {
       const cash = parcels.find((p) => p.number === piece.parcel)?.cash_payment;
       // A payment-page refund after cancellation can have credited both goods and postage.
-      let left = piece.value;
-      if (close && sale) left = Math.min(left, bySource.get(piece.line)?.gross ?? 0);
-      for (const receipt of available) {
-        if (order.pay_by === "cash" && receipt.payment !== cash) continue;
-        left -= take(receipt, piece.line, left);
-      }
+      const limit =
+        close && sale ? Math.min(piece.value, bySource.get(piece.line)?.gross ?? 0) : piece.value;
+      const sources =
+        order.pay_by === "cash"
+          ? available.filter((receipt) => receipt.payment === cash)
+          : available;
+      remaining -= takeLine(piece.line, Math.min(remaining, limit), sources);
     }
   }
   // The combined operation allows an explicit adjustment on top of the price of the goods.
@@ -189,15 +208,15 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
       .toReversed()
       .filter((receipt) => reason.kind !== "goodwill" || reason.payment === receipt.payment);
     // A price reduction already credited the sale. Only the unapplied money still needs to move.
-    for (const receipt of targets) take(receipt, null, remaining);
+    for (const receipt of targets) remaining -= take(receipt, null, remaining);
     for (const receipt of targets) {
       if (late.has(receipt.payment)) {
         const shares = allocated.get(receipt.payment) ?? [];
         for (const part of lateCreditParts(receipt.payment, shares, bySource, remaining))
-          take(receipt, part.line, part.amount);
+          remaining -= take(receipt, part.line, Math.min(remaining, part.amount));
       }
       for (const share of receipt.shares.toReversed())
-        if (share.line !== null) take(receipt, share.line, remaining);
+        if (share.line !== null) remaining -= take(receipt, share.line, remaining);
     }
   }
   if (remaining && (reason.kind !== "return" || remaining === requested))
