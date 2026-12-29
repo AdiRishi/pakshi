@@ -697,6 +697,33 @@ it("says what staff wrote, with the values that they chose, and Pakshi's own wor
   expect((await site.emails()).at(-1)?.subject).toBe("Order 8 is on its way");
 });
 
+it("keeps the Australian parcel subject when staff edit and reset the British one", async () => {
+  const site = await openSite();
+  const shared = "We sent parcel {number}";
+  await reword(site, { subject: [null, shared] });
+  await site.changeLanguages(["en-GB", "en-AU"]);
+
+  const id = parcel.id;
+  const change = (from: string, to: string) =>
+    site.asStaff("email.change", { id, texts: { "en-GB": { subject: { from, to } } } }, asEditor);
+  const british = "Parcel {number} is with Royal Mail";
+  await change(shared, british);
+  await site.tell({ language: "en-AU", to: "ada@home.example", number: "7" });
+  await site.tell({ language: "en-GB", to: "lee@home.example", number: "8" });
+  expect(await site.emails()).toMatchObject([
+    { subject: "We sent parcel 7" },
+    { subject: "Parcel 8 is with Royal Mail" },
+  ]);
+
+  await change(british, "");
+  const preview = (language: string) => site.asStaff("email.preview", { id, language }, asEditor);
+  expect((await preview("en-GB")).subject).toBe("Order ORD-2027-1001282 is on its way");
+  expect((await preview("en-AU")).subject).toBe("We sent parcel ORD-2027-1001282");
+  expect(await site.asStaff("email.list", {}, asEditor)).toContainEqual(
+    expect.objectContaining({ id, changed: ["en-AU"] }),
+  );
+});
+
 it("keeps what two people change in different places, and asks about the same one", async () => {
   const site = await openSite();
   const texts = async () =>
