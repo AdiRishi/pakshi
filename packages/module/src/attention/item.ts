@@ -13,7 +13,7 @@ export const AttentionItem = Schema.Struct({
   title: Schema.String,
   /** A sentence, such as "Goes live in en and fr." It is empty if the title says everything. */
   detail: Schema.String,
-  /** How many there are, for something that waits. 100 stands for 100 or more. */
+  /** The total for failed jobs. For waiting items, 100 stands for 100 or more. */
   count: Schema.NullOr(Schema.Int),
   /** Milliseconds since 1970: when it happened, or when it will. */
   at: Schema.NullOr(Schema.Int),
@@ -24,7 +24,7 @@ export const AttentionItem = Schema.Struct({
   /** Only for work that Pakshi has given up. */
   failedJobs: Schema.optionalKey(
     Schema.Struct({
-      /** For `jobs.run_again` and `jobs.dismiss`. */
+      /** The current batch of failure IDs. Pass these unchanged to `jobs.run_again` or `jobs.dismiss`. */
       ids: Schema.NonEmptyArray(Schema.String),
       /**
        * Not for a secret email, because Pakshi doesn't keep it, and not for a workflow that was

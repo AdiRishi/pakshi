@@ -574,6 +574,24 @@ it("retries a custom provider only when it confirms it did not accept the messag
   ]);
 });
 
+it("lets staff resolve one uncertain delivery without dismissing the other recipient", async () => {
+  const site = await openSite({
+    answer: async () => {
+      throw new Error("Response lost");
+    },
+  });
+  await site.send({ to: "asha@home.example" });
+  await site.send({ to: "ben@home.example" });
+  await site.deliverAll();
+  const problems = await site.problems();
+  const asha = problems.find(({ title }) => title.includes("asha@home.example"));
+  assert.isDefined(asha?.failedJobs);
+  await site.dismiss(asha.failedJobs.ids);
+  expect(await site.problems()).toMatchObject([
+    { title: expect.stringContaining("ben@home.example"), failedJobs: { canRunAgain: false } },
+  ]);
+});
+
 it.each(["lost response", "contradictory response"])(
   "holds a custom provider's accepted message after a %s",
   async (failure) => {

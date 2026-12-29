@@ -4,13 +4,24 @@ import * as Schema from "effect/Schema";
 
 const who = { staff: { can: "any staff" } } as const;
 
+const FailurePosition = Schema.Struct({ rank: Schema.Int, at: Schema.Int, id: Schema.String });
+export type FailurePosition = typeof FailurePosition.Type;
+
 /** What staff should look at, for the first page of Studio and for its menu. */
 export const attention = contract("attention", {
   operations: {
     list: operation({
       says: "What this person can do something about.",
-      input: {},
-      output: Schema.Array(AttentionItem),
+      input: {
+        /** Pass nextFailures to read only the next page of failed work. */
+        after: Schema.optionalKey(FailurePosition),
+      },
+      output: Schema.Array(
+        Schema.Struct({
+          ...AttentionItem.fields,
+          nextFailures: Schema.optionalKey(FailurePosition),
+        }),
+      ),
       who,
       reads: true,
     }),
@@ -25,7 +36,9 @@ export const attention = contract("attention", {
   },
 });
 
-const input = { ids: Schema.NonEmptyArray(Schema.String) };
+export const batchSize = 50;
+export const failureIds = Schema.NonEmptyArray(Schema.String).check(Schema.isMaxLength(batchSize));
+const input = { ids: failureIds };
 
 /** Work that Pakshi has given up. Whoever sees the problem in `attention.list` can do these. */
 export const jobs = contract("jobs", {

@@ -1,10 +1,13 @@
 import { job } from "@repo/module/contract";
 import { dispatcherOf, runHandler, saveOutgoing } from "@repo/module/host";
 import {
+  ask,
+  Call,
   CurrentWork,
   Database,
   doing,
   Jobs,
+  Modules,
   RetryJob,
   Site,
   type SiteStorage,
@@ -17,8 +20,11 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { assert, expect, it } from "vitest";
 
+import { attention, jobs as recovery } from "../../src/contract.ts";
 import {
   type Taken,
+  attentionModule,
+  siteModule,
   activateRelease,
   addRelease,
   leaveToRelease,
@@ -79,7 +85,7 @@ it(
     yield* notify("Ana");
     yield* runTaken(yield* takeOne, () => offline);
     expect(yield* problems).toMatchObject([{ section: "problem" }]);
-    expect(yield* listGivenUp([])).toEqual([]);
+    expect(yield* listGivenUp).toEqual([]);
     yield* TestClock.adjust("20 seconds");
     yield* runTaken(yield* takeOne, () => offline);
     yield* TestClock.adjust("39 seconds");
@@ -104,12 +110,12 @@ it(
       }),
     );
     for (const seconds of retryDelays) {
-      expect(yield* listGivenUp([])).toEqual([]);
+      expect(yield* listGivenUp).toEqual([]);
       yield* TestClock.adjust(seconds * 1000);
       yield* runTaken(yield* takeOne, () => offline);
     }
     assert.isDefined(request);
-    expect(yield* listGivenUp([])).toMatchObject([{ what: "classes.confirm", request }]);
+    expect(yield* listGivenUp).toMatchObject([{ what: "classes.confirm", request }]);
     yield* TestClock.adjust("1 day");
     expect(yield* take).toEqual([]);
     yield* retry;
@@ -117,6 +123,141 @@ it(
     yield* mail.deliver;
     expect(mail.received).toEqual(["Ana"]);
     expect(yield* problems).toEqual([]);
+  }),
+);
+
+const failed = (key: string) => ({ key, error: "Offline", says: null, canRunAgain: true });
+
+it(
+  "shows staff their own confirmations even when other courses and handlers fail more recently",
+  withQueue(function* () {
+    const jobs = yield* Jobs;
+    const course = job("classes.remind", { course: Schema.String });
+    const reminders = attentionModule([
+      siteModule,
+      {
+        id: "classes",
+        migrations: [],
+        work: [doing(course, () => Effect.void)],
+        explainJob: (_, payload) => {
+          const { course: title } = Schema.decodeUnknownSync(course.payloadSchema)(payload);
+          return { needs: title === "Clay" ? "settings.edit" : "people.edit", title };
+        },
+      },
+    ]);
+    yield* jobs.giveUp(course, { course: "Clay" }, failed("clay"));
+    yield* TestClock.adjust(1);
+    yield* jobs.giveUp(course, { course: "Glass" }, failed("glass"));
+    const list = problems.pipe(Effect.provide(Modules.layer([reminders], { areAll: false })));
+    const own = yield* list;
+    expect(own).toMatchObject([{ title: "Clay", at: 0 }]);
+    yield* TestClock.adjust(1);
+    for (let i = 0; i < 25; i++)
+      yield* jobs.giveUp(runHandler, { handler: "job:report" + i, input: {} }, failed(String(i)));
+    const all = yield* list;
+    expect(all).toHaveLength(26);
+    expect(all).toContainEqual(own[0]);
+    const call = yield* Call;
+    assert.isNotNull(call.staff);
+    const restricted = { ...call.staff, permissions: ["people.edit"] } as const;
+    const visible = yield* list.pipe(Effect.provideService(Call, { ...call, staff: restricted }));
+    expect(visible).toMatchObject([{ title: "Glass", count: 1 }]);
+    expect(JSON.stringify(visible)).not.toContain("clay");
+  }),
+);
+
+it(
+  "pages through tied handler failures without repeating other Home items or acting on a failure",
+  withQueue(function* () {
+    const jobs = yield* Jobs;
+    const notices = attentionModule([
+      siteModule,
+      {
+        id: "classes",
+        migrations: [],
+        attention: Effect.succeed([
+          {
+            section: "next",
+            title: "Term starts",
+            needs: "settings.edit",
+            at: 1,
+            count: null,
+            by: null,
+            opens: null,
+          },
+        ]),
+      },
+    ]);
+    const view = Modules.layer([notices], { areAll: false });
+    for (let i = 0; i < 101; i++)
+      yield* jobs.giveUp(runHandler, { handler: "job:report" + i, input: {} }, failed(String(i)));
+    const first = yield* problems.pipe(Effect.provide(view));
+    expect(first.filter((item) => item.failedJobs)).toHaveLength(100);
+    expect(first.at(-1)?.title).toBe("Term starts");
+    const after = first.find((item) => item.nextFailures)?.nextFailures;
+    assert.isDefined(after);
+    const next = yield* ask(attention, "list", { after }).pipe(Effect.provide(view));
+    expect(next).toHaveLength(1);
+    expect(next[0]?.nextFailures).toBeUndefined();
+    expect(new Set([...first, ...next].map((item) => item.title)).size).toBe(102);
+    const batch = first[0]?.failedJobs;
+    assert.isDefined(batch);
+    yield* ask(recovery, "run_again", { ids: batch.ids }).pipe(Effect.provide(view));
+    const refreshed = yield* problems.pipe(Effect.provide(view));
+    expect(refreshed).toContainEqual(next[0]);
+    expect(refreshed.some((item) => item.nextFailures)).toBe(false);
+  }),
+);
+
+it(
+  "retries only the displayed batch and leaves later arrivals for a separate decision",
+  withQueue(function* () {
+    const jobs = yield* Jobs;
+    const fail = (student: string) => jobs.giveUp(confirm, { student }, failed(student));
+    for (let i = 0; i < 60; i++) {
+      yield* fail("Student " + i);
+      yield* TestClock.adjust(1);
+    }
+    const [group] = yield* problems;
+    assert.isDefined(group?.failedJobs);
+    expect(group.count).toBe(60);
+    expect(group.failedJobs.ids).toHaveLength(50);
+    expect(yield* listGivenUp).toMatchObject([{ count: 60, since: 0, at: 59 }]);
+    yield* fail("New arrival");
+    yield* ask(recovery, "run_again", { ids: group.failedJobs.ids });
+    const mail = inbox();
+    for (let i = 0; i < 5; i++) yield* mail.deliver;
+    expect(mail.received).toHaveLength(50);
+    expect(mail.received).toContain("Student 59");
+    expect(mail.received).not.toContain("Student 0");
+    expect(mail.received).not.toContain("New arrival");
+    expect(yield* listGivenUp).toMatchObject([{ count: 11, at: 60 }]);
+    const [rest] = yield* problems;
+    assert.isDefined(rest?.failedJobs);
+    yield* ask(recovery, "dismiss", { ids: rest.failedJobs.ids });
+    expect(yield* problems).toEqual([]);
+  }),
+);
+
+it(
+  "refuses a stale batch when a new failure replaces a confirmation under the same key",
+  withQueue(function* () {
+    const jobs = yield* Jobs;
+    yield* jobs.giveUp(confirm, { student: "Ana" }, failed("seat"));
+    yield* jobs.giveUp(confirm, { student: "Mira" }, failed("other"));
+    const [before] = yield* problems;
+    assert.isDefined(before?.failedJobs);
+    yield* jobs.giveUp(confirm, { student: "Ben" }, failed("seat"));
+    for (const action of ["run_again", "dismiss"] as const)
+      expect(
+        yield* Effect.result(ask(recovery, action, { ids: before.failedJobs.ids })),
+      ).toMatchObject({
+        failure: { code: "not_found" },
+      });
+    yield* retry;
+    const mail = inbox();
+    yield* mail.deliver;
+    expect(mail.received.toSorted()).toEqual(["Ben", "Mira"]);
   }),
 );
 
@@ -197,7 +338,7 @@ it(
     const mail = inbox();
     yield* mail.deliver;
     expect(mail.received).toEqual([]);
-    expect(yield* listGivenUp([])).toMatchObject([{ what: "classes.confirm" }]);
+    expect(yield* listGivenUp).toMatchObject([{ what: "classes.confirm" }]);
     yield* retry;
     yield* mail.deliver;
     expect(mail.received).toEqual(["Mira"]);
@@ -379,7 +520,7 @@ it(
     yield* runTaken(yield* takeOne, () => restart);
     assert.isDefined(retryClaim);
     yield* runTaken(retryClaim, () => full);
-    expect(yield* listGivenUp([])).toMatchObject([{ what: "classes.confirm" }]);
+    expect(yield* listGivenUp).toMatchObject([{ what: "classes.confirm" }]);
   }),
 );
 
