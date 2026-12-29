@@ -5,8 +5,8 @@ import { chromium, expect } from "@playwright/test";
 import { createStaffClient } from "@repo/staff-client";
 import { it, onTestFinished } from "vitest";
 
-import { buildSite, openBuiltSite } from "./built-site";
-import { copySite, startDev } from "./dev-server";
+import { buildSite, openBuiltSite } from "../../node/built-site";
+import { copySite, startDev } from "../../node/dev-server";
 
 const files = {
   "src/site.ts": `

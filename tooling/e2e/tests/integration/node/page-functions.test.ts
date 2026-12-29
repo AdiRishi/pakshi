@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { chromium, expect } from "@playwright/test";
 import { it, onTestFinished } from "vitest";
 
-import { buildSite, openBuiltSite } from "./built-site";
+import { buildSite, openBuiltSite } from "../../node/built-site";
 
 const route = (path: string, code: string) => `
 import { createFileRoute } from "@tanstack/react-router";

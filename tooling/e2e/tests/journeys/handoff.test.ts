@@ -5,8 +5,8 @@ import { expect } from "@playwright/test";
 import { it } from "vitest";
 
 import { installStarter } from "../../scripts/copy-site.ts";
-import { workspace } from "./dev-server";
-import { choose, createProject, openPage, projectFolder, signIn } from "./hosted";
+import { workspace } from "../node/dev-server";
+import { choose, createProject, openPage, projectFolder, signIn } from "../node/hosted";
 
 it("deploys the built site and hands its live release and source to the client team", async () => {
   const { browser, cloud, folder, page, write, pakshi } = await createProject("walks");

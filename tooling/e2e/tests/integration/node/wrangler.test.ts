@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { freePort } from "@repo/local";
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv, workerName, wranglerConfig } from "./dev-server";
+import { copySite, siteEnv, workerName, wranglerConfig } from "../../node/dev-server";
 
 const worker = `
 import { withPakshi } from "./pakshi.gen";

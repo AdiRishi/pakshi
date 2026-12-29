@@ -3,7 +3,7 @@ import type { CallMessage } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { it, onTestFinished } from "vitest";
 
-import { buildSite, openBuiltSite } from "./built-site";
+import { buildSite, openBuiltSite } from "../../node/built-site";
 
 const files = {
   "src/site.ts": `

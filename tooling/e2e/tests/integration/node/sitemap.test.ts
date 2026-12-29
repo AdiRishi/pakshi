@@ -1,7 +1,7 @@
 import { createStaffClient } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
-import { buildSite, openBuiltSite } from "./built-site";
+import { buildSite, openBuiltSite } from "../../node/built-site";
 
 it("lists the site's public pages and translations, including addresses only the site knows", async () => {
   const { address, runtime } = await openBuiltSite(

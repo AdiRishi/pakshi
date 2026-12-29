@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv, startDev, workspace } from "./dev-server";
+import { copySite, siteEnv, startDev, workspace } from "../../node/dev-server";
 
 const run = promisify(execFile);
 

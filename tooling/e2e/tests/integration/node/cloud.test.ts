@@ -10,9 +10,9 @@ import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { it } from "vitest";
 
-import { installStarter } from "../../scripts/copy-site.ts";
-import { siteEnv, workspace } from "./dev-server";
-import { createProject, makeSite, openPage } from "./hosted";
+import { installStarter } from "../../../scripts/copy-site.ts";
+import { siteEnv, workspace } from "../../node/dev-server";
+import { createProject, makeSite, openPage } from "../../node/hosted";
 
 const run = promisify(execFile);
 

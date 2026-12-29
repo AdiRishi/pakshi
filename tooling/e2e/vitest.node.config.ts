@@ -7,7 +7,11 @@ export default defineConfig({
   plugins: [tanstackStart(), react()],
   test: {
     name: "node",
-    include: ["tests/node/**/*.test.ts"],
+    include: [
+      "tests/node/**/*.test.{ts,tsx}",
+      "tests/integration/node/**/*.test.{ts,tsx}",
+      "tests/journeys/**/*.test.{ts,tsx}",
+    ],
     testTimeout: 30_000,
     hookTimeout: 30_000,
     // While other suites run, a server needs more than a second to load a changed site.
