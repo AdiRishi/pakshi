@@ -81,9 +81,15 @@ export default {
     if (pathname === "/emails") return Response.json(site.emails);
     if (pathname === "/refunds") return Response.json(site.refunds);
     if (pathname === "/jobs") return Response.json(site.jobs);
-    if (pathname === "/asked") return Response.json(site.asked);
+    if (pathname === "/asked") {
+      if (site.pending && !site.asked) {
+        site.pending.received = Promise.withResolvers();
+        await site.pending.received.promise;
+      }
+      return Response.json(site.asked);
+    }
     if (pathname === "/release-definition") {
-      site.pending.resolve();
+      site.pending.reply.resolve();
       site.pending = undefined;
       return new Response();
     }
@@ -95,14 +101,18 @@ export default {
       site.definitions = definitions;
       site.older = older;
       site.asked = 0;
-      if (hold) site.pending = Promise.withResolvers();
+      if (hold) site.pending = {};
       return new Response();
     }
     if (props.from !== "pakshi") return new Response("Not found", { status: 404 });
     if (pathname === "/pakshi/definition") {
       if (!site.definitions.length) return new Response("An empty page");
       const definition = site.definitions[site.asked++ % site.definitions.length];
-      if (site.pending) await site.pending.promise;
+      if (site.pending) {
+        site.pending.reply ??= Promise.withResolvers();
+        site.pending.received?.resolve();
+        await site.pending.reply.promise;
+      }
       return Response.json(definition);
     }
     const { handler, input, run } = await request.json();
