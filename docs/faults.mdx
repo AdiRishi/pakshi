@@ -1,17 +1,43 @@
 ---
-title: "Find a failed request"
-description: "Look up a visitor's error number and match it to the release that is live."
+title: "Diagnose a failure and roll back broken code"
+description: "Trace a request, check an unfinished job, or return to a compatible release while keeping new orders."
 ---
+
+For a refusal such as `full` or `duplicate`, [look up the code](./errors.mdx). If a visitor saw a request number, record it and the time. If the page succeeded but an email or refund didn't arrive, check the job in Studio below.
+
+## Trace a live request
+
+Check `pakshi.json` in the site folder. On Pakshi Cloud use a developer's [full account login](./teams.mdx) for logs. For standalone use the [owner's account](./deploy.mdx) with Workers Observability read access.
 
 ```sh
 npx pakshi status
 npx pakshi failures --limit 20
 ```
 
-Run these in the project folder. Check the address first. The list starts with the newest fault. Times are UTC. Run `npx pakshi failures REQUEST_ID` with the number the visitor saw to follow one request. Allow up to a minute for a new line to arrive. The log keeps seven days. A token used to read Cloudflare logs needs Workers Observability read permission.
+Match the live address and release. Check the deployment time. If the last deployment failed, visitors can still be on the previous release. The log shows the newest faults first in UTC. Allow up to a minute for a new line. Logs cover the last seven days.
 
-Read the operation and the first failure that explains the rest. For a normal refusal such as `full` or `duplicate`, check [the error list](./errors.mdx). For a job that failed after the page succeeded, check Studio's Home page. Confirm what already happened before repeating a charge, email or outside request.
+Run `npx pakshi failures REQUEST_ID` with the complete number. Read the request in time order. Find the first operation that failed. Check whether the change took effect before trying it again.
 
-Reproduce the problem with `npm run dev`. Use a local visitor and the same language, input and time zone. Inspect the terminal for the message. Turn the smallest reproduction into [a test](./testing.mdx) and run `npm run check`.
+Reproduce locally with `npm run dev`, synthetic data and the same language and time zone. Check the terminal. Add [a regression test](./testing.mdx) and run `npm run check` in the starter.
 
-If the owner approves reverting the release, `npx pakshi rollback` selects the previous one. Add a release number to choose another. A rollback leaves data as it is. For lost records, [check backups and rewind](./backups.mdx). Check that the earlier code can still read it. Verify the affected page and Studio, then tell the owner what happened and which actions still need attention.
+## Check an unfinished job
+
+Have authorized staff open **Home** in Studio. Under **Needs attention**, open **View details** and check for more failures. A deployment summary can omit the reason and private details.
+
+Check the recipient, bank or courier before repeating an outside action. If the outcome is uncertain, leave it for investigation. Once you know the action failed, correct the cause and choose **Try again** where available. **Dismiss** removes the item from the list and stops retries. Verify the result at the recipient.
+
+## Roll back compatible code
+
+If ten customers ordered after a broken release, a code rollback keeps those ten orders. [Rewinding the database](./backups.mdx) can discard them.
+
+1. Confirm the current release and intended earlier release with the owner. On Pakshi Cloud check **Releases** or `status`. Use a developer's full login or a project deploy key for rollback. A production project login can't roll back. For an existing app with its own deployment tool, use that tool's rollback process.
+2. Check that the earlier code can handle today's data, modules, secrets and unfinished work. Availability depends on retained builds. The 30-day cleanup window doesn't guarantee that a build is available.
+3. With approval, run `npx pakshi rollback 1` with the actual release number. Omitting the number selects the previous release. Check the result. Pakshi Cloud can assign a new release number to the old build. Standalone can use today's Runtime and modules if the original Runtime is gone.
+4. Run `npx pakshi status` again. Wait for the expected page to reach visitors. Verify that checkout works. Have staff open the ten orders. Compare totals, payments, refunds, stock and documents. Confirm that erased accounts stay inaccessible.
+5. Check the source before the next deployment. Your working folder still contains the newer code. On Pakshi Cloud, [pull the live source](./move.mdx) if available.
+
+If Pakshi refuses because of unfinished work, let the current release finish it or deploy a compatible handler. For incompatible data or a missing build, fix and review a new release. A rollback can't undo edits or external actions.
+
+## Resolve an interrupted deployment
+
+Stop competing deployments. Check `status` and the public page before retrying. For a standalone Runtime mismatch, deploy again from the intended source after other deployments finish. On Pakshi Cloud, check **Overview** for the refusal or waiting change. If the console and live site disagree, ask an administrator to [compare the installation with Cloudflare](./host.mdx).

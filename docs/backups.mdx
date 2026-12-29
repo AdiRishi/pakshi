@@ -1,37 +1,58 @@
 ---
-title: "Download a backup or rewind the site"
-description: "Keep a private copy of a deployed site's records and files before you change its data."
+title: "Back up, rewind or remove a site"
+description: "Save a private copy, return live records to an earlier time, or retire the site with the owner's approval."
 ---
 
-```sh
-npx pakshi status
-npx pakshi backup ../harbour-today
-```
+Choose the outcome before signing in or downloading records.
 
-Run these commands in the source project. Check the site name and account before you download anything. On Pakshi Cloud use a team lead's login. Choose a private folder outside the repository. The copy contains personal data and staff password hashes in unencrypted files. Keep access limited and store the copy encrypted.
+- Broken checkout after ten orders? [Roll back compatible code](./faults.mdx) and keep the ten orders.
+- New team on the same host? [Transfer the project](./move.mdx) without downloading personal data.
+- Separate copy or move? [Check the destination](./move.mdx) first. Restore launches an empty destination with the saved data.
+- Lost records on the live site? A rewind discards **all** later changes. Decide whether to recover just the missing records from a separate copy instead.
 
-The site stays online. Read the time and file count in the result. If the download stops, repeat the command with the same folder. Use a different folder for a copy you want to keep alongside the first.
+For these commands, use the site's folder. Confirm `pakshi.json` with the owner. On Pakshi Cloud, use a [team lead's full login](./teams.mdx) while the site is online. For standalone, use [the owner's Cloudflare account](./deploy.mdx). Run `npx pakshi status` and match the live address and release.
 
-## Take down a night
+## Download a backup
 
-```sh
-npx pakshi backup ../harbour-night --night 2026-12-26
-```
+Get permission to copy personal data. Choose restricted, encrypted storage outside the repository. The files themselves are unencrypted and contain personal details, messages and staff password hashes. Keep control of old copies after erasures.
 
-Choose a UTC date in the past week. Pakshi schedules a backup at 03:20 in the site's time zone. The UTC date can be the previous day. Studio's Home page warns staff after two days without a complete backup.
-
-The site's private bucket holds seven nights of records and lists of files. A download includes the available files themselves. Losing the bucket loses those nights. Check the receipt for files already missing and for files removed after an erasure. Keep the source, secret values and details of waiting workflows separately. The command lists secret names and waiting workflows. [Restore into a new site](./move.mdx) to use a downloaded copy.
-
-Pakshi can refuse a move if access has changed since the backup, for example when staff block an account or a student buys a course. Pause writes and take a fresh backup before moving the site. A newer backup can't recover records already removed from the original site.
-
-## Rewind the live records
-
-For broken code, [roll back the release](./faults.mdx). A rewind keeps the live code and discards later records, including bookings and payments. It can't undo a bank charge, unsend an email or recover deleted files. Pause new transactions and take a fresh backup. Get the owner's agreement on the loss and the exact time before proceeding.
+Use a new folder for each copy you want to keep. The site stays online. For a move, pause writes first and keep them paused through verification.
 
 ```sh
-npx pakshi rewind 2026-12-26T09:15:00Z
+npx pakshi backup ../tea-copy-data
 ```
 
-Choose a time within the last 30 days. Without a time zone the command uses your computer's time. The recovered state can be a few minutes earlier. Check the site and time in the confirmation. Save the undo command it prints, including the bookmark if present.
+If interrupted, repeat the command with the same folder. Check the completion message, snapshot time and file count. Keep the folder intact, including `backup.json`. Check missing files separately from files omitted after erasure.
 
-Everyone signs in again. Check erased accounts before reopening. A recent erasure can still be waiting for its separate copy in the bucket. Reconcile payments, orders and courier purchases against the outside services. If you must undo the rewind, keep writes paused and use the printed command.
+Keep source, secret values and details of unfinished workflows separately. The text output lists secret names and waiting workflows. Cloudflare doesn't copy waiting runs. Record what each outside service did before resuming work. [Verify a restore](./move.mdx) before relying on the copy.
+
+### Recover an earlier night
+
+Choose a UTC date in the past week. Pakshi schedules the backup at 03:20 in the site's time zone. Its UTC date can be the previous day.
+
+```sh
+npx pakshi backup ../tea-night --night 2026-12-26
+```
+
+The site's private bucket holds seven nights of records and file lists. A download collects the files still available. Losing the bucket loses the nights. Check **Home** in Studio for a warning after two days without a complete backup.
+
+## Rewind live records
+
+A rewind keeps the current code and removes later records, including orders and payments. It can't undo a charge, recall email or recover deleted files. The restored state can be a few minutes earlier than requested.
+
+1. Pause transactions and edits. Take a fresh backup. Get the owner's approval for the exact time and the loss of later changes.
+2. Choose a time in the past 30 days. Include the zone. Without one, the CLI uses your computer's time. Replace the example timestamp before running `npx pakshi rewind 2026-12-26T09:15:00Z`. Check the site and time before confirming.
+3. Save the printed undo command exactly. On standalone it includes a bookmark. On Pakshi Cloud it uses the exact time. The console shows the undo action for only a day. Undo also discards changes saved since the rewind.
+4. Everyone signs in again. Check staff and account access, erasures and private links. A recent erasure may still be waiting for its separate copy in the bucket. Compare payments, refunds, orders, invoices, stock and courier purchases against independent records before reopening.
+5. If you must undo the rewind, keep writes paused and use the saved command. Check the records again before resuming.
+
+## Remove a site
+
+Wait until any move and its source checks are complete. Get the owner's approval for permanent deletion and agree which records to keep. Verify any required copy first. For a temporary closure on Pakshi Cloud, a lead can choose **Take offline** under **Settings**. This ends previews but keeps the data.
+
+For an app deployed with your own tool, use that tool's removal process. For a site managed by Pakshi, run `npx pakshi status` again in the retiring site's folder. Confirm the account, project and consequences below before running `npx pakshi destroy`.
+
+- **Standalone** permanently deletes the listed resources, including the database and files. Review the list before confirming.
+- **Pakshi Cloud** takes the site offline immediately, ends its previews and schedules data deletion a week later. You can't reuse the project name. Check the deadline in `status`. Until then a lead can choose **Bring it back** on the site's page.
+
+Verify that the old site stops serving visitors. Check provider webhooks and remove any obsolete registrations. For hosted sites, check again after the deletion deadline. Handle saved copies and external reports separately.

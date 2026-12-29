@@ -1,92 +1,83 @@
 ---
 title: "Host Pakshi for an organization"
-description: "Install Pakshi Cloud in your organization's Cloudflare account so its teams can deploy sites without the account token."
+description: "Install Pakshi Cloud in the organization's Cloudflare account, roll out updates, recover access, or retire the installation."
 ---
 
-```sh
-node --version
-npx @pakshi/cli host --help
-```
+If the organization already has a console, [create a project there](./teams.mdx). To run one site without the console, [deploy standalone](./deploy.mdx).
 
-Use Node 26 and an empty folder. Until release, use a registry with the Pakshi packages. The command in an empty folder is `npx @pakshi/cli host`. The shorter `npx pakshi host` works in a project with `@pakshi/cli` installed.
+## Choose the account and domain
 
-## Prepare the account
+Use Node 26 and an empty folder. Until the packages are public, use a registry that supplies the release of `@pakshi/cli` you intend to install. Check charges and confirm the account ID with the owner before signing in.
 
-Choose a dedicated active zone in one account, such as `acme-sites.com`. Pakshi sets a wildcard for sites. Keep other services off this zone. Have a workers.dev subdomain and enable Workers Paid, Workers for Platforms, R2 and Email Service. Check charges with the account owner.
+1. Choose an active zone such as `acme-sites.com`. Dedicate it to Pakshi. The installer adds wildcard routing. Have a workers.dev subdomain and enable Workers Paid, Workers for Platforms, R2 and Email Service.
+2. Decide whether teams need their own customer domains. The default requires Cloudflare for SaaS on the dedicated zone. For addresses only under `acme-sites.com`, use `--without-customer-domains`. You can't change this choice on upgrade. A subdomain installation always excludes customer domains and needs wildcard certificate coverage below that subdomain.
+3. Choose an installation name. The default is `pakshi`. For another name, append `--name acme` to every host command. Use 1 to 17 lowercase letters or digits. Record the name, account ID, zone and installed package version.
+4. Choose the first administrator and allowed email domains. While there is only one team, new arrivals join it as developers and can deploy to its sites.
 
-By default, Pakshi also routes customer domains through its edge Worker. Enable Cloudflare for SaaS on the zone for this setup.
+## Install with browser approval
 
-If teams only need preview and production addresses under `acme-sites.com`, install with `npx @pakshi/cli host --without-customer-domains`. This skips Cloudflare for SaaS. The console stays at `pakshi.acme-sites.com`. You can't add customer domains to this installation later.
+Use an account with **API Token Provisioning** or Super Administrator access and the permissions you grant. The installer requests zone read access and edits to DNS, Workers Routes, SSL and Certificates, Workers KV Storage and Email Sending. It also requests the Engine permissions below.
 
-If you use a subdomain of another zone, arrange wildcard certificate coverage below it. Subdomain installations always exclude customer domains.
-
-Choose an installation name. The default is `pakshi`. For another name, append `--name acme` to every hosting command. Use 1 to 17 lowercase letters or digits. Keep the name and the account ID for upgrades.
-
-## Install
+Unset `CLOUDFLARE_API_TOKEN` for browser sign-in. Set `CLOUDFLARE_ACCOUNT_ID` to the confirmed account. For an installation without customer domains, run this command. Omit the flag for Cloudflare for SaaS.
 
 ```sh
-npx @pakshi/cli host
+npx @pakshi/cli host --without-customer-domains
 ```
 
-1. Enter the one-time code in your browser. If the browser does not open, visit the Cloudflare address in the terminal. Sign in and approve the requested permissions. To create the Engine's [account token](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/), you need the **API Token Provisioning** role or Super Administrator access. You also need the permissions you grant.
-2. Choose the account if Cloudflare lists more than one. You can set `CLOUDFLARE_ACCOUNT_ID` before you start.
-3. Enter the hosting domain without `https://`, the organization's name, the email domains allowed to sign in, and the first administrator's email. Separate email domains with commas.
-4. Check the installation name, account ID, zone, website address, and administrator. Type the installation name to confirm.
-5. Open the private file the command prints. Follow its single-use link and delete the file. Open **Installation** at `https://pakshi.acme-sites.com` with your own domain. It lists the next steps, such as a second administrator. [Create the teams and first site](./teams.mdx).
+1. Enter the one-time code in your browser. If the browser doesn't open, visit the printed Cloudflare address. Approve the requested permissions. Pakshi uses a temporary profile.
+2. Enter the hosting domain without `https://`, the organization name, comma-separated sign-in domains and the first administrator's email.
+3. Check the account ID, zone, console address and administrator. Type the installation name to confirm. Save the exact Engine token name printed during installation.
+4. Open the private file the installer names. Follow its single-use link and delete the file. At `https://pakshi.acme-sites.com` with your domain, open **Installation**. Check the first Pakshi version and sender domain. Add a second administrator through **People**.
+5. [Create a team and a site](./teams.mdx). Verify that a team member can sign in by email and [create a preview](./deploy.mdx). Use host-only cookies with the `__Host-` prefix in site code. Sites share a parent domain.
 
-Pakshi uses a temporary Cloudflare profile and leaves your usual login alone. The installer sets up storage, dispatch namespaces, Workers, DNS, routes, and email. Only the Engine receives the new token as a Worker secret. Keep the token name printed by the command for recovery.
+The Engine's account token can edit Workers Scripts, Workers R2 Storage, AI Search and Artifacts. It can read Workers Observability. Only installations with customer domains need the Engine to edit SSL and Certificates on the zone. Teams need no Cloudflare token.
 
-The Engine can edit Workers Scripts, Workers R2 Storage, AI Search, and Artifacts in that account. It can read Workers Observability. Only installations that support customer domains grant this token access to the zone to edit SSL and Certificates.
+### Install without a browser
 
-## Install without a browser
+Supply an account token as `CLOUDFLARE_API_TOKEN` through a secret manager. **On first install, Pakshi saves this token as the Engine secret.** Give it the Engine permissions and the installation permissions above, with SSL and Certificates only for customer domains. Token provisioning isn't required.
 
-Supply an account token through your secret manager as `CLOUDFLARE_API_TOKEN`. This setting takes precedence over browser sign-in. Set `CLOUDFLARE_ACCOUNT_ID` and supply the answers above on standard input, one per line.
+Set `CLOUDFLARE_ACCOUNT_ID`. For a new installation, supply the four answers in step 2 and the installation name on standard input, one per line. An update of a completed installation with a token can run without confirmation.
 
-On a new installation, the installer saves the supplied token as the Engine secret. Grant the Engine permissions above plus edits to Workers KV Storage and Email Sending. On the selected zone, grant Zone read access and edits to DNS and Workers Routes. No token provisioning permission is needed.
+## Approve Runtime modules
 
-## Review Runtime modules for previews
+Review `.cloudflare/output/v1/added-modules.js` from the exact build, including startup code, jobs and dependencies. Independently compute its SHA-256. Verify that no code contacts live services during a preview.
 
-The edge routes outbound requests from preview sites to a private Worker named `pakshi-outbound`. If you chose another installation name, replace `pakshi` with that name. This Worker has no bindings or public address and returns HTTP 404 for every request. Pakshi checks its code on upgrades and leaves it in place.
+The private `pakshi-outbound` Worker returns 404 for outbound preview site requests. Pakshi's HTTP client rejects requests from installed modules in previews. Trusted modules run inside a Durable Object, where the outbound Worker doesn't filter direct `fetch` or another client. If a module lacks preview support, update its `@pakshi/module` dependency, rebuild and review again.
 
-Before approval, review `.cloudflare/output/v1/added-modules.js` from the exact build. Check the module's startup code, jobs and dependencies for requests to live services.
+To approve a file, run `npx @pakshi/cli host --approved-runtime-additions HASHES` on the same installation. Replace `HASHES` with the complete comma-separated list of reviewed hashes for **all projects**, including earlier builds needed for recovery. Omitting the flag preserves approvals. Removing a hash can block a later deployment or rollback. Retry the preview with the reviewed build.
 
-In hosted previews, the HTTP client that Pakshi supplies to installed modules returns a transport error without sending the request. Modules run as trusted code inside a Durable Object. Cloudflare's [outbound Worker](https://developers.cloudflare.com/cloudflare-for-platforms/workers-for-platforms/configuration/outbound-workers/) does not filter requests from that object. A module can still use `fetch` directly or supply its own client.
+## Update the installation
 
-If Pakshi refuses a preview because a module lacks preview support, update the module's `@pakshi/module` dependency and rebuild the site. Review the rebuilt file and verify its SHA-256 before approving it.
+In the same account, run `npx @pakshi/cli@VERSION host` with the approved release number in place of `VERSION`. Keep the installation name. Pakshi remembers the domain mode, keeps the Engine secret and updates the Engine, edge and console. For [visit reports](./visits.mdx), set `--visits-worker` to the private reporting Worker. Omit it to keep the setting or pass `none` to disconnect.
 
-## Upgrade
+For older installations, check these two changes.
 
-```sh
-npx @pakshi/cli@latest host
-```
+- If the installer stops after preparing `pakshi-outbound`, recover the current edge build. In its Build Output file `workers/default/worker.config.json`, change only `env.PREVIEWS.outbound.worker` from `pakshi-engine` to `pakshi-outbound`. Substitute your installation name. Deploy that edge release with the new binding in one step. Keep outbound restrictions active throughout. Verify the binding and rerun the update.
+- If the Engine token predates AI Search, [replace it](#recover-access) immediately after updating. The Engine needs AI Search Write even to check and remove projects without search.
 
-Use the same account and installation name. Pakshi remembers whether you enabled customer domains. You can omit `--without-customer-domains` on upgrades. The flag cannot disable customer domains on an existing installation. Confirm the target in the terminal. With `CLOUDFLARE_API_TOKEN`, a completed installation can update without another prompt. An upgrade keeps the current Engine secret and updates the Engine, edge, and management website. Existing sites keep their Runtime until you roll out a version.
+## Roll out the Runtime
 
-Earlier installations used the Engine as the outbound Worker. Cloudflare can refuse to update the Engine while that binding is in use. If the installer stops after preparing `pakshi-outbound`, keep the current edge code.
+1. In **Installation**, choose **Try on one site** for the new version. This changes a live site. Check the site's version, public pages, sign-in and Studio.
+2. Choose **Roll out to all sites**. New deployments use this version. Pakshi updates up to four sites at a time. Check the waiting, skipped and failed sites. For an incompatible build, update `pakshi` and `@pakshi/cli` together and review a new deployment.
+3. If several updates fail, Pakshi stops the rollout. Check the affected sites and fix the cause before choosing **Continue rollout**. To change the default back for all sites, choose **Roll back to this version** on the earlier version. Verify individual sites again. To revert just one site's code, [roll back its release](./faults.mdx).
 
-1. In the current edge release's Build Output, open `workers/default/worker.config.json`. Change only `env.PREVIEWS.outbound.worker` from `pakshi-engine` to `pakshi-outbound`.
-2. Deploy that edge release with the new binding in one step. Never remove the outbound restriction, even temporarily. If you don't have the current release, recover it before proceeding.
-3. Verify the new target on the edge, then run the upgrade again.
+## Recover access
 
-If your Engine token predates the switch from Vectorize to AI Search, run `npx @pakshi/cli@latest host token` immediately after upgrading. Use the same installation name and grant AI Search Write. The Engine needs this permission to check and remove projects, even those without search. [Verify the replacement before revoking the old token](#recover-access-or-change-the-token).
+- To restore administrator access, run `npx @pakshi/cli host admin ada@acme.com` with the verified address. Confirm the installation. This grants administrator rights even outside the allowed domains. Other administrators keep access. Use and delete the private file as above.
+- To replace the Engine token, run `npx @pakshi/cli host token`. Confirm the target. For unattended rotation, supply the replacement account token through `CLOUDFLARE_API_TOKEN`. Deploy a site with a new search index to verify the replacement before revoking the old token in **Account API Tokens**.
 
-Omit `--approved-runtime-additions` to keep the installation's current approvals. Pakshi refuses an upgrade if a replacement list omits an `added-modules.js` hash needed for the current release, the new release or recovery.
+## Resume after interruption
 
-Under **Installation**, choose **Try on one site**. Verify that site's live version, pages and Studio before selecting **Roll out to all sites**. Pakshi updates up to four sites at a time. Check the counts and any refusals. A site that needs a newer SDK may need a new deployment. To return to an earlier version, use **Roll back to this version** on that version.
+If installation stopped before the Engine upload, revoke the unused token by its exact printed name. If the upload or rotation result is uncertain, check the Engine's `TOKEN` secret and deployment history. Keep both tokens until you verify a replacement. Use `host token` if you can't identify the active one.
 
-## Recover access or change the token
+Repeat the installation command with the same account, name and version. An existing Engine keeps its secret. Allow time for the certificate. You may need to confirm the administrator again.
 
-- For a lost administrator login, run `npx @pakshi/cli host admin ada@acme.com` with the verified address. Confirm the installation name. This grants administrator rights even outside the allowed domains. Other administrators keep access. Open and delete the private file as above.
-- To rotate the Engine token, run `npx @pakshi/cli host token`. Sign in through Cloudflare and confirm the target. For unattended rotation, supply the replacement account token through `CLOUDFLARE_API_TOKEN`. Deploy a site with a new search index before revoking the old token in **Account API Tokens**.
+After a console restore, review membership and deploy keys. Use **Notify leads and administrators**. In **Installation**, choose **Compare now** after deployments finish. Check each discrepancy against the live site. **Keep the live version** updates the site's record. **Apply the site record** can replace a newer release, take the site offline or schedule deletion. It can't recover lost data.
 
-## Resume an interrupted installation
+## Retire an installation
 
-If the command stopped before publishing the Engine, check **Account API Tokens** for the exact name it printed. Revoke that unused token if present. Never revoke a token based only on the installation name.
+There is no host uninstall command. Get approval for permanent loss. Inventory resources by account, zone, installation name and bindings. Finish [moves](./move.mdx) first. A team transfer leaves the site on this installation. [Delete retired projects](./backups.mdx) and let the installation finish their delayed cleanup.
 
-If Cloudflare did not confirm the Engine upload or a replacement, the token may already be in use. Keep both tokens until you verify the replacement. Run `npx @pakshi/cli host token` for an existing Engine if you cannot identify the active token. Verify the new token before revoking earlier ones.
+Remove only this installation's resources in Cloudflare. Disconnect customer hostnames, fallback origin, routes, DNS records and sending domain. Remove the edge before its outbound Worker. Verify the outbound tag `pakshi:outbound:<directory ID>` against the installation's KV directory. Leave unrelated Workers alone.
 
-Run the installation command again with the same account and name. Pakshi keeps the secret of an existing Engine. A certificate can take time. You may need to confirm the first administrator again.
-
-## Remove the preview outbound Worker
-
-When retiring an installation, remove the edge before deleting its outbound Worker. Check that the Worker has the tag `pakshi:outbound:<directory ID>` for this installation's KV directory. Leave Workers with a different tag alone. Keep the outbound Worker while the edge can serve previews.
+Remove the console, its Runtime and the Engine. Check Workflows, dispatch namespaces, KV, R2, AI Search and Artifacts for remaining resources and remove those that belong to the installation. Revoke the matching account tokens. Compare the final inventory with the one you took before removal. Check external payment webhooks and separately managed reporting resources.

@@ -3,17 +3,11 @@ title: "Look up an error"
 description: "Search for the code or a few words of the message to find the next step."
 ---
 
-```sh
-npm run check
-npx pakshi status
-npx pakshi failures
-```
-
-Use the last two commands only for a deployed site. For a request ID see [find a fault](./faults.mdx).
+For a refusal, look up the code below. For a request number or a job that failed after the page succeeded, [trace the failure](./faults.mdx). For errors during a local build, run `npm run check` in the starter.
 
 ## Refusals
 
-An action returns `ok: false`, a `code`, a visitor-facing `message` and `fields` by input name. Render those messages beside the form. A direct data call throws. Import `refused` from `pakshi`, check `refused(error, "duplicate", "full")` in a catch, and rethrow everything you don't handle. Read `error.fix` for the developer's next step. `collection` identifies a failing write in a batch. `rule` identifies a named capacity rule.
+In the browser a refused action returns `ok: false`, a `code`, a visitor-facing `message` and `fields` by input name. Render those messages beside the form. A refused data call throws. Import `refused` from `pakshi`, check `refused(error, "duplicate", "full")` in a `catch` block, and rethrow everything you don't handle. Read `error.fix` for the developer's next step. `collection` identifies a failing write in a batch. `rule` identifies a named capacity rule.
 
 | Code           | Action                                                                                                      |
 | -------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -25,10 +19,10 @@ An action returns `ok: false`, a `code`, a visitor-facing `message` and `fields`
 | `not_found`    | Check the ID, publication language, current account and visibility. Don't disclose another person's record. |
 | `in_use`       | Find the reference that prevents removal and decide whether to move it first.                               |
 | `too_many`     | Wait for the limit to reset. Check for a loop or repeated email.                                            |
-| `not_allowed`  | Check the staff role and the button's `needs`.                                                              |
-| `second_step`  | Complete the extra sign-in step. A refund button needs `payments.refund`.                                   |
+| `not_allowed`  | Check the staff role and the button's `needs`. Refunds require `payments.refund`.                           |
+| `second_step`  | Complete the extra sign-in step with a fresh code.                                                          |
 | `cannot_pay`   | Check provider settings and the [deployment plan](./deploy.mdx).                                            |
-| `sign_in`      | Use [sign-in](./accounts.mdx). Submit through an action form to preserve input.                             |
+| `sign_in`      | Use [sign-in](./accounts.mdx). Action forms can preserve eligible inputs.                                   |
 | `failed`       | Check the connection and request number. Verify whether the change took effect before retrying.             |
 
 For a custom permission check, declare your own code in `refusals`, such as `forbidden: "This page is for members."`, then `return refuse("forbidden")`. If revealing the record would disclose private information, use `not_found`.
@@ -45,8 +39,8 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | `needs a sentence for each form`                           | Include `other` in [the translation](./texts.mdx).                                                          |
 | `Run the tests with Vitest`                                | Keep `pakshi()` in the starter's Vite plugins.                                                              |
 | `A test file has one test site`                            | Move the second site to a separate test file.                                                               |
-| `studio.menu has "people"`                                 | Enable accounts or remove People from the menu and page names.                                              |
-| `The answer is a promise`                                  | Await nested reads before returning them from a query.                                                      |
+| `studio.menu has "people"`                                 | Enable accounts or a shop, or remove People from the menu and page names.                                   |
+| `is a promise. Await it`                                   | Await nested reads before returning them from a query.                                                      |
 | `the title that staff write for it in Studio does nothing` | Remove the route title from `head` on the page for that entry.                                              |
 | A new route fails type checking                            | Regenerate the route tree with `npm run dev`. For a detail page hidden by a list, see [pages](./pages.mdx). |
 | `This folder has no Pakshi site`                           | Run the command where the site's `package.json` lists `pakshi`.                                             |
@@ -54,19 +48,19 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 
 ## In a shop
 
-| Message                                 | Action                                                                          |
-| --------------------------------------- | ------------------------------------------------------------------------------- |
-| `This site has no shop`                 | Set `payments.currencies` and `shop.deliverTo` in [the definition](./shop.mdx). |
-| `Nobody can order yet`                  | Set up [delivery or collection](./checkout.mdx) in Studio.                      |
-| `No rate yet`                           | Check the destination's standard [tax rate](./checkout.mdx) with the owner.     |
-| `Nobody knows what these columns are`   | Correct the skipped headings in [products.csv](./products.mdx).                 |
-| Published but sold out                  | Check [counts, reservations and overdue deliveries](./products.mdx).            |
-| `No product has a variant with this ID` | Add by [variant ID](./shop.mdx). Change quantities by line ID.                  |
-| `full` or a smaller cart total          | Show [cart problems](./cart.mdx) and check stock holds.                         |
-| `This checkout isn't open any more`     | Restart [checkout](./checkout.mdx) from the cart. Preserve the query string.    |
-| `We can't find this order`              | Keep the emailed [order link](./checkout.mdx) intact, including `?order=`.      |
-| `condition` when placing an order       | Refresh the quote. Resubmit `seen` after the buyer agrees.                      |
-| `Shippo needs a live key`               | Check `SHIPPO_TOKEN` for [live postage](./orders.mdx).                          |
+| Message                                 | Action                                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------------- |
+| `This site has no shop`                 | Set `payments.currencies` and `shop.deliverTo` in [the definition](./shop.mdx).         |
+| `Nobody can order yet`                  | Set up [delivery or collection](./checkout.mdx) in Studio.                              |
+| `No rate yet`                           | Check the destination's standard [tax rate](./checkout.mdx) with the owner.             |
+| `Nobody knows what these columns are`   | Correct the skipped headings in [products.csv](./products.mdx).                         |
+| Published but sold out                  | Check [counts, reservations and overdue deliveries](./products.mdx).                    |
+| `No product has a variant with this ID` | Add by [variant ID](./shop.mdx). Change quantities by line ID.                          |
+| `full` or a smaller cart total          | Show [cart problems](./cart.mdx) and check stock holds.                                 |
+| `Checkout closed`                       | Check for an existing order before restarting [checkout](./checkout.mdx) from the cart. |
+| `We can't find this order`              | Keep the emailed [order link](./checkout.mdx) intact, including `?order=`.              |
+| `condition` when placing an order       | Refresh the quote. Resubmit `seen` after the buyer agrees.                              |
+| `Shippo needs a live key`               | Check `SHIPPO_TOKEN` for [live postage](./orders.mdx).                                  |
 
 ## In an existing app
 
@@ -79,23 +73,41 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | `Pass visitor to withPakshi`            | [Read the app's session](./app-users.mdx), or set `accounts.join` to use Pakshi accounts. |
 | `withPakshi could not read visitor`     | Check the session reader. Pakshi sees a guest.                                            |
 
+## Login and releases
+
+| Message                                   | Action                                                                                             |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `Keep project logins separate`            | Use [a separate workspace](./teams.mdx) with no other login or deploy key.                         |
+| `This project login has ended`            | Log out there. Request a fresh grant for the current team and site.                                |
+| `This login can only build and preview`   | Give the reviewer the build ID. A developer can [publish the selected preview](./deploy.mdx).      |
+| `isn't available with a project login`    | Ask a [team member](./teams.mdx) with the required role to run the command in their own workspace. |
+| `The organization has not approved`       | Have the operator [review the exact Runtime file](./host.mdx).                                     |
+| `The preview used Runtime`                | Ask the administrator to align preview and production versions. Make and review a new preview.     |
+| `differs from the reviewed files`         | Restore the standalone output and CLI version or [review the new files](./deploy.mdx).             |
+| `This release cannot run unfinished work` | Let the current release finish the work or [deploy compatible code](./faults.mdx).                 |
+| `Use --publish only with --local`         | [Import drafts](./import.mdx) on the live site. Have staff publish or approve them in Studio.      |
+
 ## Backups and moves
 
-| Message                                                                 | Action                                                                    |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `There is no complete backup`                                           | Choose a recent UTC date or [download a fresh copy](./backups.mdx).       |
-| `The backup isn't complete`                                             | Fix the problem and retry in the same folder.                             |
-| `This site already has a database` or `a restore never overwrites data` | Choose [a new destination](./move.mdx) or review [rewind](./backups.mdx). |
-| `The backup is from a newer version`                                    | Update `@pakshi/cli` or have the operator upgrade the hosted Runtime.     |
-| `Pakshi couldn't verify the original site`                              | Restore source access and [recheck erasures](./move.mdx).                 |
-| `isn't a time in the past`                                              | Specify a past time including its zone.                                   |
-| `There is no team called`                                               | Check the [receiving team](./move.mdx) and installation.                  |
+| Message                                                                 | Action                                                                      |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `There is no complete backup`                                           | Choose a recent UTC date or [download a fresh copy](./backups.mdx).         |
+| `The backup isn't complete`                                             | Fix the problem and retry in the same folder.                               |
+| `This site already has a database` or `a restore never overwrites data` | Choose [a new destination](./move.mdx) or review [rewind](./backups.mdx).   |
+| `does not match the backup`                                             | Recover the original file before retrying. Keep the manifest intact.        |
+| `The saved release uses`                                                | Restore the original modules in `src/site.ts` before retrying.              |
+| `The backup is from a newer version`                                    | Update `@pakshi/cli` or have the operator upgrade the hosted Runtime.       |
+| `couldn't check erasures and access` or `to the source of this backup`  | Restore source access and [recheck erasures](./move.mdx).                   |
+| `has changed since this backup`                                         | Pause writes. Take a fresh copy and [restore to an empty site](./move.mdx). |
+| `isn't a time in the past`                                              | Specify a past time including its zone.                                     |
+| `There is no team called`                                               | Check the [receiving team](./move.mdx) and installation.                    |
 
 ## Hosting an organization
 
-| Message                                | Action                                                              |
-| -------------------------------------- | ------------------------------------------------------------------- |
-| `The token has no active zone`         | Check the account ID, token scope and [dedicated zone](./host.mdx). |
-| `is already in use`                    | Check the installation name and domain for conflicts.               |
-| `Cloudflare is still connecting`       | Wait for the certificate and repeat [host](./host.mdx).             |
-| `You have no site on Pakshi Cloud yet` | Ask a lead for [project access](./teams.mdx).                       |
+| Message                                      | Action                                                                   |
+| -------------------------------------------- | ------------------------------------------------------------------------ |
+| `Your Cloudflare sign-in has no active zone` | Check account ID, zone read access and the [dedicated zone](./host.mdx). |
+| `is already in use`                          | Check the installation name and domain for conflicts.                    |
+| `Keep both tokens`                           | [Verify the replacement](./host.mdx) before revoking either token.       |
+| `Cloudflare is still connecting`             | Wait for the certificate and repeat [host](./host.mdx).                  |
+| `You have no site on Pakshi Cloud yet`       | Ask a lead for [project access](./teams.mdx).                            |
