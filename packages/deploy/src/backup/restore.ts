@@ -39,13 +39,14 @@ import {
 import { type AskDatabase, readAs, readProgress } from "./progress.ts";
 import { checkRestoreSource, type ReadRestoreSource } from "./restore-source.ts";
 import {
+  indexStatements,
   insertRows,
-  otherStatements,
   readSchema,
   readTables,
   type SchemaItem,
   type Table,
   tableStatements,
+  viewsAndTriggers,
 } from "./tables.ts";
 
 /** One request carries this much, and so does one value unless a single row is larger. */
@@ -109,7 +110,7 @@ function* stepsOf(statements: Iterable<DatabaseStatement>) {
 }
 
 const createTables = (schema: readonly SchemaItem[], id: string): readonly DatabaseStatement[] => [
-  ...[...tableStatements(schema), ...otherStatements(schema, "index")].map((sql) => ({ sql })),
+  ...[...tableStatements(schema), ...indexStatements(schema)].map((sql) => ({ sql })),
   { sql: `CREATE TABLE ${restoringTable} (id TEXT NOT NULL, step INTEGER NOT NULL)` },
   { sql: `INSERT INTO ${restoringTable} VALUES (?, 0)`, params: [id] },
 ];
@@ -140,8 +141,8 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
         ? [{ sql: `INSERT INTO ${quoted(name)}(${quoted(name)}) VALUES ('rebuild')` }]
         : [],
     ),
-    ...otherStatements(schema, "trigger").map((sql) => ({
-      sql: sql.replace(/^CREATE TRIGGER /u, "CREATE TRIGGER IF NOT EXISTS "),
+    ...viewsAndTriggers(schema).map((sql) => ({
+      sql: sql.replace(/^CREATE (?:VIEW|TRIGGER) /u, "$&IF NOT EXISTS "),
     })),
   ];
 });

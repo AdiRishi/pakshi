@@ -1,7 +1,7 @@
 import { join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { type SiteDefinition, siteFormat } from "@repo/definition";
+import { shopCollections, type SiteDefinition, siteFormat } from "@repo/definition";
 import { copyNight, workerCompatibility } from "@repo/definition/hosting";
 import type { Json } from "@repo/definition/wire";
 import {
@@ -580,4 +580,105 @@ it("stops launch if staff block a student during the move and preserves the bloc
 
   const copy = await moveClasses(onTestFinished, source);
   expect(await copy.staff.call("accounts.open", { id })).toMatchObject({ blockedAt });
+});
+
+it("restores a delivered cash order and stock without bringing back the erased guest", async ({
+  onTestFinished,
+}) => {
+  const shop = { deliverTo: ["GB"], fields: {} };
+  const definition = {
+    ...classes,
+    shop,
+    collections: { ...classes.collections, ...shopCollections(shop) },
+  };
+  const source = await registeredSchool(onTestFinished, definition);
+  const { staff } = source;
+  const price = { $money: [650, "GBP"] } as const;
+  const free = { $money: [0, "GBP"] } as const;
+  await staff.call("shop.import_products", {
+    publish: true,
+    products: [{ title: "Tea", slug: "tea", variants: [{ line: 2, stock: 3, price }] }],
+  });
+  const list = { cursor: null, search: null, show: "all" } as const;
+  const [tea] = (await staff.call("stock.list", list)).items;
+  if (!tea) throw new Error("Missing tea");
+  await staff.call("shop.save_delivery", {
+    id: "post",
+    revision: 0,
+    name: { en: "Post" },
+    help: {},
+    collects: false,
+    goesTo: ["GB"],
+    notTo: [],
+    notFor: [],
+    freeFrom: null,
+    price: { by: "order", price: free },
+  });
+  await staff.call("ways_to_pay.save_cash", {
+    isOn: true,
+    fee: free,
+    most: null,
+    onlyWhole: false,
+    deliveries: null,
+  });
+  const id = crypto.randomUUID();
+  const { revision } = await staff.call("orders.save_draft", {
+    id,
+    revision: 0,
+    accountId: null,
+    language: "en",
+    market: "default",
+    name: "Sophie Bell",
+    email: "sophie@home.example",
+    phone: null,
+    address: {
+      line1: "1 Mill Street",
+      line2: "",
+      city: "Leeds",
+      region: "",
+      postcode: "LS1 1AA",
+      country: "GB",
+    },
+    items: [{ variant: tea.variant, quantity: 1 }],
+    code: null,
+    delivery: "post",
+    payBy: "cash",
+    deposit: null,
+  });
+  const { confirmation } = await staff.call("orders.review_draft", { id, revision });
+  await staff.call("orders.submit_draft", { id, revision, confirmation });
+  await staff.call("orders.send", { id, tracking: "POST-1" });
+  await staff.call("orders.report", { id, parcel: null, state: "delivered" });
+  await source.runtime.settle();
+  const { number, personId, funding } = await staff.call("orders.get", { order: id });
+  const receipt = funding?.payments[0];
+  if (!personId || !receipt) throw new Error("Expected a guest order with a cash receipt");
+
+  const backup = await downloadNight(onTestFinished, source, await source.night());
+  const guest = await staff.call("accounts.open", { id: personId });
+  await staff.call("accounts.delete", { id: personId, version: guest.version });
+
+  const { erased, recheck } = await run(
+    checkRestoreSource(backup.about, () => source.deploy.restoreSource),
+  );
+  const copy = await openSchool(onTestFinished, definition);
+  await run(fillSite(copy.deploy, backup, erased));
+  await run(recheck);
+  await copy.activate();
+  expect(await copy.staff.call("orders.get", { order: id })).toMatchObject({
+    status: "delivered",
+    lines: [{ title: "Tea", quantity: 1 }],
+    personId: null,
+    buyer: { name: "", email: "" },
+    address: null,
+    parcels: [{ address: null, tracking: null }],
+    funding: {
+      paid: price,
+      payments: [{ id: receipt.id, state: "paid", way: "cash", amount: price }],
+    },
+  });
+  expect(await copy.staff.call("orders.list", list)).toMatchObject({ items: [{ id, number }] });
+  expect(await copy.staff.call("stock.list", list)).toMatchObject({
+    items: [{ variant: tea.variant, onShelf: 2, available: 2, promised: 0 }],
+  });
 });

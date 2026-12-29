@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { quoted, readSchemaSql } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
 
-/** An entry of `sqlite_schema`: a table, an index or a trigger, with the statement that makes it. */
+/** An entry of `sqlite_schema`: a table, an index, a view or a trigger, with the statement that makes it. */
 export interface SchemaItem {
   readonly type: string;
   readonly name: string;
@@ -35,8 +35,14 @@ export const tableStatements = (schema: readonly SchemaItem[]) => {
     .filter(({ name }) => !virtual.some((owner) => name.startsWith(`${owner.name}_`)))
     .map(({ sql }) => sql.replace(/^CREATE TABLE /u, "CREATE TABLE IF NOT EXISTS "));
 };
-export const otherStatements = (schema: readonly SchemaItem[], type: "index" | "trigger") =>
-  schema.flatMap((item) => (item.type === type ? [item.sql] : []));
+
+export const indexStatements = (schema: readonly SchemaItem[]) =>
+  schema.filter(({ type }) => type === "index").map(({ sql }) => sql);
+
+export const viewsAndTriggers = (schema: readonly SchemaItem[]) =>
+  ["view", "trigger"].flatMap((type) =>
+    schema.filter((item) => item.type === type).map(({ sql }) => sql),
+  );
 
 const Columns = Schema.Array(Schema.Struct({ name: Schema.String, pk: Schema.Int }));
 const Names = Schema.Array(Schema.Struct({ name: Schema.String }));
