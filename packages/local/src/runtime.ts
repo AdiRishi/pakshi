@@ -168,7 +168,10 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const { studioFiles, storage, address, sharedAs, site } = options;
   // Miniflare could choose one itself, but emails to staff have links to Studio in them.
   const port = await freePort(options.port);
-  const url = `http://127.0.0.1:${port}/`;
+  // Different ports alone let the editor's preview cookie reach the storefront.
+  const siteHost = new URL(address).hostname;
+  const studioHost = siteHost === "127.0.0.1" ? "localhost" : "127.0.0.1";
+  const url = `http://${studioHost}:${port}/`;
   // What the site asks. Only a binding in this process can open the Runtime's door for sites.
   const door = sharedAs ?? "pakshi-door";
   const name = `${door}-runtime`;
@@ -227,7 +230,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     enableDevRegistry: sharedAs !== undefined,
     ...(options.workersList !== undefined && { unsafeDevRegistryPath: options.workersList }),
     // Otherwise Miniflare refuses the forms of a site that isn't on localhost, as in tests.
-    unsafeCdnCgiAllowedHosts: [new URL(address).hostname],
+    unsafeCdnCgiAllowedHosts: [siteHost],
     ...(storage && { resourcePersistencePath: storage }),
     workers,
   });

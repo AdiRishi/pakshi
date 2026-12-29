@@ -81,7 +81,12 @@ it("keeps site links on Vite's host and fallback port and picks up edits", async
     String(port),
   );
   expect(address).not.toContain(String(port));
+  const developerLink = new URL(studio);
+  const siteHost = new URL(address).hostname;
+  expect(developerLink.hostname).not.toBe(siteHost);
   expect((await fetch(studio)).status).toBe(200);
+  developerLink.hostname = siteHost;
+  expect((await fetch(developerLink, { redirect: "manual" })).status).toBe(404);
   const open = async (path: string) => {
     const response = await fetch(address + path);
     return { status: response.status, text: await response.text() };
