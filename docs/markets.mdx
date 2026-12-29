@@ -1,0 +1,34 @@
+---
+title: "Set market prices and promotions"
+description: "Add a country, give wholesale buyers their own prices, or run a sale with a code."
+---
+
+For a regular price change, open **Products**, **All products** in Studio. Choose **Edit prices**, change the price for that size in the right market, and choose **Save prices**. Reload the product as a buyer. The price takes effect even if a description is still in draft. A recommended price comes from the manufacturer. It tells you nothing about previous sales.
+
+## Open another market
+
+The [tea shop](./shop.mdx) starts in the main market. Its first currency in `payments.currencies` is GBP and its `shop.deliverTo` covers the UK. Adding another market in Studio leaves that default in place.
+
+1. Open **Settings**, **Markets**, then **New market**. Choose a name buyers will recognise, the countries, and the currency. The currency stays fixed once saved. A country can belong to more than one market.
+2. Under **What buyers need**, choose **Set the missing prices**. Check the conversion rate and rounding. Studio uses that rate once. Prices do not follow later exchange rates. Review each size in the market currency. A size needs a regular price there before you can offer a special price. Without prices the shop appears empty.
+3. Check [delivery and tax](./delivery.mdx) by country. Under **Payment methods**, confirm how the shop takes that currency. A new online currency requires a payment route in site code and [provider setup](./payments.mdx).
+4. Test the country choice on the site. If the site has no selector yet, have the developer list `site.shop.markets()` in a query. Pass the chosen market ID to `site.shop.cart.selectMarket(id)` in an action. Reload the catalogue and cart. Switching markets changes prices and clears the discount code.
+5. Confirm the currency and total at checkout. To stop new orders there, choose **Close to buyers**. Open carts return to the main market. Existing orders retain their prices.
+
+## Set a wholesale or weekend price
+
+For wholesale prices, create a group in **People** and add the buyers. They need to [sign in](./accounts.mdx) to qualify.
+
+Under **Products**, open **Price lists** and choose **New price list**. Pick the market and the group, or everyone for a public sale. Set the start and end in the time zone shown. Blank dates mean the list starts on save and continues until you stop it.
+
+Add the product and enter prices by size. For example, offer the £7 Earl Grey for £6. Save and compare a member's price with a guest's. A higher list price cannot raise the regular price. **End it now** lets you change the end later. **Archive** is permanent.
+
+## Give buyers a code
+
+Open **Products**, **Promotions**, then **New promotion**. Choose one market. Try `TEA10` for 10% off. You can use a fixed amount instead. Set the dates, eligible group, minimum goods total, and total uses across all buyers as needed.
+
+A [cart](./cart.mdx) takes one code. Delivery gets no discount. Unless you select **Also with list prices**, one item at a list price prevents the code from applying to the whole cart.
+
+Test with £19 of eligible goods at regular prices. With `TEA10` the goods cost £17.10. With £4 post the buyer pays £21.10. Remove the code and check the goods return to £19.
+
+To change a code, choose **Use another code**. Review the remaining uses or set a new limit. Saving archives the old code. Orders already placed keep their discounts.

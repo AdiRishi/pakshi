@@ -1,0 +1,49 @@
+---
+title: "Check a payment provider before opening sales"
+description: "Connect the merchant account and verify what the buyer paid, what went back and what reached the bank."
+---
+
+Use the [local course checkout](./payments.mdx) first. Local development and hosted previews simulate payments without keys. Pakshi has used Stripe test mode. **Razorpay and mIPS still need merchant verification.** Their checks used simulations. Verify each method with the merchant before offering it.
+
+Keep sales closed until the results agree. Use an approved test environment first. Treat any account without a confirmed test mode as live. Get the owner's permission before moving real money.
+
+## Connect the right account
+
+1. Confirm the seller, site, environment, currency and payment methods with the owner. Check activation, limits, fees and payout currency with the provider. For [subscriptions](./subscriptions.mdx), confirm who schedules each charge and retry.
+2. In `src/site.ts`, map each currency to one provider in `payments.currencies`. Examples are `GBP: "stripe"`, `INR: "razorpay"` and `MUR: "mips"`. Keep the original account available for outstanding payments, refunds and renewals. Changing the mapping does not transfer agreements.
+3. Follow the [deployment guide](./deploy.mdx) for the target site. Check the missing settings in the plan. If the site already runs, open **Settings** in Studio as the owner. Choose **Connections**. Copy the address for notices if shown.
+4. Get approval before setting keys. The last missing value can resume a pending hosted deployment. Follow the provider steps below. Use `npx pakshi secret set NAME` for each setting. Enter the value at the private prompt. Keep credentials out of source, chat and logs.
+5. After deployment, open **Connections**. Check the account and mode at the provider too. **Only a trial** means simulation. **Test keys** means no real charge. In **Settings**, open **Payment methods** to check renewals and refunds for each currency.
+
+## Stripe
+
+Set `STRIPE_ACCOUNT` and `STRIPE_SECRET_KEY` for the same account. Allow Pakshi to manage its webhook. Confirm that the endpoint at `/pakshi/webhooks/stripe` receives events for this site. For eligible recurring cards, confirm that the key can create products and subscriptions and read invoices. Verify Stripe Billing fees, invoice settings, renewal time in UTC, authentication and cancellation. Compare the captured amount with the fee even when checkout completes.
+
+## Razorpay
+
+Set `RAZORPAY_ACCOUNT`, `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`. Register the site's `/pakshi/webhooks/razorpay` address with the same secret you set in `RAZORPAY_WEBHOOK_SECRET`. Enable the events that Pakshi reads.
+
+- `order.paid`, `payment.authorized`, `payment.captured`, `payment.failed`
+- `refund.processed`, `refund.failed`
+- `payment.dispute.created`, `payment.dispute.won`, `payment.dispute.lost`, `payment.dispute.closed`
+
+Confirm account activation, domestic and international methods, buyer contact requirements, amount units and capture deadlines. Verify signed delivery, retries after a missed notice and key rotation. For recurring payments, test card and UPI mandates separately. Check mobile approval, desktop QR, debit limits, advance notice and revocation. Verify that a late capture or a bank retry produces only one debit. Pakshi schedules these charges. It does not enroll the buyer in Razorpay Subscriptions.
+
+## mIPS
+
+Get the web payment contract and approved environment from the merchant. Pakshi calls `api.mips.mu` and expects one HTTPS payment frame on a subdomain of `mips.mu`. Confirm both with the merchant before entering keys. Configure the following settings for one entity.
+
+- Set `MIPS_MERCHANT_ID`, `MIPS_ENTITY_ID`, `MIPS_OPERATOR_ID` and `MIPS_OPERATOR_PASSWORD`.
+- Set `MIPS_USERNAME` and `MIPS_PASSWORD` for API access. List approved two-decimal currencies in `MIPS_CURRENCIES`, separated by commas.
+- Register `/pakshi/webhooks/mips` on the site origin for instant merchant notifications. Set `MIPS_SALT` and `MIPS_CIPHER_KEY`. Check decryption, acknowledgement and redelivery.
+
+Confirm the assumed Rs 1 minimum, enabled cards and wallets, mobile return and order references. Trace Rs 19.99 and Rs 1,999 through creation, lookup, notification and the merchant statement. Pakshi expects major units in the order API. Check missing orders, cancellation and late success with the merchant. Each renewal needs a new payment by the buyer.
+
+Pakshi cannot issue an mIPS refund or import transaction, dispute or payout history. In **Payments**, request a Rs 5 partial refund against Rs 19.99. Check for an earlier transfer before returning the money in the mIPS back office. In Studio, select **I've refunded it** only after confirming the transfer. Check the actual refund separately from any fiscal credit note.
+
+## Reconcile a trial
+
+1. Try a decline and a success. Close the browser after payment. Match the buyer, provider reference, amount and currency in **Payments** with the provider's captured payment. Check that the booking or order appears once.
+2. Check a repeated notification and a delayed answer. For renewals, verify the due date, retry owner, buyer authorization and confirmed cancellation. Check for a single charge per paid period.
+3. Verify a partial refund and the remaining balance. If the answer is missing, look up the original transfer before retrying. Resolve differences against the provider's records. Never infer a refund from a dispute of the same amount.
+4. With the merchant, match payments, refunds, disputes, fees and tax on fees to the payout reference and bank credit. A simulated payment cannot verify a deposit. Keep a redacted record of each check and list anything the merchant still needs to confirm.

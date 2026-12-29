@@ -3,8 +3,12 @@ title: "Sell a place on a course"
 description: "Charge the fee staff publish and hold the last place while a visitor pays."
 ---
 
+Sell a place with the Pakshi starter. You do not need a shop. The local simulator needs no payment keys. For goods with stock and delivery, use [shop checkout](./checkout.mdx). For a fee that repeats, use [subscriptions](./subscriptions.mdx).
+
+Replace `src/site.ts`. Keep the starter home page and its test. Add the other three files below.
+
 ```ts title="src/site.ts"
-import { defineSite, content, field, records } from "pakshi";
+import { defineSite, content, field, records, single } from "pakshi";
 
 export const site = defineSite({
   name: "Harbour School",
@@ -14,6 +18,7 @@ export const site = defineSite({
   accounts: { join: "anyone" },
   payments: { currencies: { GBP: "stripe" } },
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     courses: content({
       fields: {
         title: field.text(),
@@ -33,8 +38,22 @@ export const site = defineSite({
 ```
 
 ```ts title="src/sales.ts"
-import { action, field } from "pakshi";
+import { action, field, query } from "pakshi";
 import { site } from "./site";
+
+export const openCourses = query({
+  signedIn: true,
+  input: { payment: field.text({ optional: true }) },
+  run: async ({ input }) => {
+    const payment = input.payment ? await site.payments.get(input.payment) : null;
+    const bookings = await site.data.bookings.all();
+    return {
+      pending: payment?.status === "processing",
+      booked: bookings.map((booking) => booking.courseId),
+      courses: await site.data.courses.all(),
+    };
+  },
+});
 
 export const book = action({
   signedIn: true,
@@ -47,11 +66,57 @@ export const book = action({
       title: course.title,
       price: { courses: course.id },
       creates: { bookings: input },
-      returnTo: "/",
+      returnTo: "/courses",
     });
   },
 });
 ```
+
+The form sends only the course ID. Pakshi reads the published fee on the server and holds the place during checkout. Returning the result of `start` sends the student to Pakshi's payment page.
+
+```tsx title="src/routes/courses.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { book, openCourses } from "../sales";
+
+export const Route = createFileRoute("/courses")({
+  validateSearch: ({ payment }) => (typeof payment === "string" ? { payment } : {}),
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => openCourses(deps),
+  component: Courses,
+});
+
+function Courses() {
+  const { pending, booked, courses } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>Courses</h1>
+      {pending && <p>Waiting for your bank. Check back here before paying again.</p>}
+      {courses.map(({ id, title, fee }) => (
+        <section key={id}>
+          <h2>{title}</h2>
+          {booked.includes(id) ? (
+            <p>Booked</p>
+          ) : (
+            <ActionForm action={book} values={{ courseId: id }}>
+              {(form) => (
+                <>
+                  {form.refused && <p role="alert">{form.refused.message}</p>}
+                  <button disabled={form.pending || pending}>Book for {fee.text}</button>
+                </>
+              )}
+            </ActionForm>
+          )}
+        </section>
+      ))}
+    </main>
+  );
+}
+```
+
+Pakshi checks the payment with the provider even if the student closes the browser. Once the fee arrives, `creates` saves the booking. If the place has gone to someone else, Pakshi requests a refund instead. The return address can include `?payment=...` while the bank is still processing. Use the student's booking to show **Booked**. For extra work after payment, handle [`payment.paid`](./events-and-jobs.mdx) on the server and use `created.bookings`.
+
+## Let staff cancel and refund
 
 ```ts title="src/handlers/refunds.ts"
 import { site } from "../site";
@@ -66,15 +131,25 @@ site.action("bookings", "refund", {
 });
 ```
 
-For physical goods use [the shop](./shop.mdx). Its checkout reserves stock and adds delivery.
+Staff need [refund permission](./roles.mdx). Refunding the booking releases the place immediately. Check **Payments** for the transfer. A refund can still be pending or need staff action. Deleting a booking alone sends nothing back.
 
-Give `book` to `<ActionForm action={book} values={{ courseId }}>` with a submit button. Return the payment from the action so the browser goes to pay. The visitor supplies an ID. Pakshi reads the published price and keeps it through checkout. With several price fields add `field: "fee"` inside `price`. For a single use `price: { fees: true }`. Show `course.fee.text`. For a fixed amount import `money` and use `amount: money(96, "GBP")` for £96. Never trust an amount sent by the browser.
+## Try the last place
 
-- `creates` checks capacity and uniqueness together. It holds the place for about half an hour. The record appears when payment succeeds. Use `opens: { courses: course.id }` for [private material](./access.mdx). Both an owned record and access require sign-in.
-- For a bill on an existing booking use `for: { bookings: id }, once: "balance"` instead of `creates`. Reuse the same bill name on retries. `site.payments.bills({ bookings: id })` lists open bills. A bill is missing there while the buyer may have paid it and the provider has not answered. Only `site.payments.list({ bookings: id })` with the status `"paid"` proves a payment.
-- `returnTo` can receive `?payment=...` while the bank is still processing. Read `site.payments.get(id)` for status. Confirm the booking in `payment.paid` using `created.bookings`. A sale can be free. Renewals also send the event.
-- A refund by booking removes the booking. A deletion alone returns no money. A partial refund that keeps it needs `{ amount: money(10, "GBP"), keep: true, once: "late-start" }` as the second argument. Staff see a bank refusal in Studio. Use `site.system.payments.all({ from, until })` with `for await` for a report of site sales, including their dated `refunds`. Each extension lists its own sales separately.
+1. Run `npm run dev`. Open Studio at the address in the terminal. In **Courses**, publish Navigation with a £96 fee and one place.
+2. Open `/courses` as a student. Use the sign-in code printed in the terminal. Choose **Book for £96.00** and confirm the amount. Leave **Pretend to pay** open.
+3. In a private window, sign in as another student. Try to book Navigation. The course should be full. Staff should see no confirmed booking yet.
+4. As the first student, choose **Pay**. Close the tab. Reopen `/courses` as that student and check for **Booked**. In Studio, match the booking to the £96 payment under **Payments**.
+5. As the owner, open the student's record in **Bookings**. Choose **Cancel and refund** and confirm. Check the £96 refund in **Payments**. Reload as the second student and start a booking for the released place.
 
-## Connect the provider
+For a delayed answer, repeat the trial and choose **Pay, and the money takes 3 days** in the simulator. Check for the waiting message on return. Never ask for a second payment while the first is unresolved.
 
-Test [locally](./testing.mdx) first. For Stripe, set `STRIPE_ACCOUNT` and `STRIPE_SECRET_KEY` with [the secret command](./deploy.mdx). Pakshi can register its own webhook. For Razorpay use `RAZORPAY_ACCOUNT`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. For mIPS follow the list of settings in the deployment plan. Tell the owner about [provider testing limits](./limits.mdx). Confirm a payment and refund with the provider before opening sales.
+Run `npm run check`. Before accepting real fees, replace the example sender with a verified address and [check the merchant account](./payment-providers.mdx).
+
+## Collect the balance on an existing booking
+
+The £96 covers Navigation in full. For a separate £120 Glazing course, suppose the student paid a £30 deposit. In a signed-in action, load the student's booking and verify the agreed fee and deposit on the server. Import `money` from `pakshi`.
+
+1. Identify the existing booking with `const target = { bookings: booking.id }`. Return `site.payments.start({ title: "Glazing balance", for: target, once: "balance", amount: money(90, "GBP"), returnTo: "/courses" })`. Reuse the same record, amount and bill name on retries.
+2. Show the open bill's `url` from `await site.payments.bills(target)`. The bill can disappear while the bank checks the payment. If it reopens, use its link.
+3. Check `await site.payments.list(target)` for the £90 balance as well as the deposit. Wait while the balance is `"processing"`. Only count it as collected when its status is `"paid"`. A retry can lead to `returnTo` in either case.
+4. For a £10 refund that keeps the place, add a separate staff action with `payments.refund` permission. In its `run({ record })`, call `await site.system.payments.refund({ bookings: record.id }, { amount: money(10, "GBP"), keep: true, once: "late-start" })`. Reuse the refund name on retries. **Cancel and refund** would then release the place and return the remaining £110 across both payments.

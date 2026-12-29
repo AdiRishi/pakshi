@@ -1,22 +1,59 @@
 ---
 title: "Send orders and follow parcels"
-description: "Book postage in Studio and tell the packing team when an order needs cash collected at the door."
+description: "Send two parcels from Studio, check the buyer's tracking numbers, and hand over a pickup."
 ---
 
+For [the local tea shop](./shop.mdx) use manual tracking. You need no courier account or new code. In Studio open **Orders**. Check the order number, buyer, and goods. For online orders, wait for **Paid** and check that the order is clear to send. A deposit alone leaves a balance.
+
+## Send the teas separately
+
+1. Open the £23 order. Under **Pack 2 items**, choose **Send only a part**. Keep Breakfast 250 g at one. Reduce Earl Grey 100 g to zero. Check that Earl Grey stays behind.
+2. Enter `TEA001` under **Tracking number**. At handover, choose **Confirm handover**, then **Mark parcel 1 as sent**. This sends the buyer a dispatch email. The order stays open as **Part sent**.
+3. Under **To send**, check that only Earl Grey remains. Choose **Pack last parcel**. Enter `TEA002`, confirm handover, and mark parcel 2 as sent.
+4. Reload the buyer's order page or open the private link in the local email. Look for Breakfast with `TEA001` and Earl Grey with `TEA002`. Delivery should still cost £4 in total.
+
+For a real shipment enter the tracking number or full link from the carrier. Correct a mistyped number on that parcel. If a parcel comes back or goes missing, [review a replacement or refund](./returns.mdx).
+
+## Hand over a collection
+
+Wait for the whole order. Open it and choose **Ready to collect**. The buyer gets an email. Check the pickup instructions on the buyer's order. Reopen the order under **To collect** and match the buyer's order number. At handover choose **Collected** and confirm. Reload the buyer's page and check that it shows collection.
+
+## Buy a label through Shippo
+
+For prepaid parcels, add the `shippo` import and `couriers` inside `shop`. Keep all other settings. This example shows both additions in the tea shop.
+
 ```ts title="src/site.ts"
-import { defineSite } from "pakshi";
+import { defineSite, field, single } from "pakshi";
 import { shippo } from "pakshi/couriers";
 
 export const site = defineSite({
-  name: "Moor & Loom",
+  name: "Moor Tea",
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "orders@moor.example" },
   payments: { currencies: { GBP: "stripe" } },
-  shop: { deliverTo: ["GB"], couriers: [shippo()] },
-  data: {},
+  shop: {
+    couriers: [shippo()],
+    path: "/products/$slug",
+    deliverTo: ["GB"],
+    fields: { brewing: field.text({ label: "Brewing instructions", optional: true }) },
+  },
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+  },
 });
 ```
+
+1. Local development simulates the courier. For live postage, set `SHIPPO_TOKEN` with [the secret command](./deploy.mdx). A test key cannot buy real postage.
+2. In **Settings**, open **Delivery**, then **Parcels with a courier**. Save the sender and boxes. Give Shippo the address Studio shows for tracking notices.
+3. Open a paid order, select the pieces, weigh the box, and compare offers. Buying a label spends money. Check the address and service first. Use manual shipping for parcels that need customs paperwork.
+4. Print the label. The parcel stays at the shop until you confirm handover. If a purchase stays pending, check the courier before buying postage elsewhere.
+
+## Collect cash at the door
+
+[Enable cash](./delivery.mdx) only where the driver agrees to collect it. Arrange collection separately. Check each packing slip. The first parcel carries delivery and the cash fee. Reporting a parcel delivered records its cash. Correct errors on the parcel itself.
+
+To notify the packing team, create this handler with their address. `order.placed` includes cash orders before payment. `order.paid` fires when payments first cover the order. A split cash order can have several `payment.paid` events.
 
 ```ts title="src/handlers/packing.ts"
 import { site } from "../site";
@@ -35,6 +72,12 @@ site.on("order.placed", {
 });
 ```
 
+Place a local cash order. Check the dev terminal for the packer's email and compare the amount with the slips.
+
+## Connect a warehouse
+
+If a warehouse reports dispatches, add this function for a parcel containing one order line.
+
 ```ts title="src/dispatch.ts"
 import { site } from "./site";
 
@@ -52,21 +95,8 @@ export async function dispatched(
 }
 ```
 
-In [an existing shop](./shop.mdx), add only `couriers` to `shop`. The adapter books prepaid parcels. For cash orders, arrange collection with the courier separately. Staff can enter a tracking number or link in **Orders** without an adapter.
-
-## Buy a label
-
-1. For live postage, set `SHIPPO_TOKEN` with [the secret command](./deploy.mdx). A test key can't buy postage. Local development simulates the courier.
-2. In **Settings**, open **Delivery**, then **Parcels with a courier**. Save the sender and boxes. Give Shippo the address Studio shows for tracking notices.
-3. Open a paid order, select the pieces, weigh the box and compare offers. Buying a label spends money. Check the address and service first. Use manual shipping for parcels that need customs paperwork.
-4. Print the label and verify the parcel status. Closing the print dialog can mark it sent even if printing failed. Use **Print label again** or **Take back**. If a purchase stays pending, check the courier before buying postage elsewhere.
-
-## Connect a warehouse
-
 Call `dispatched` only from trusted code, such as [a verified webhook](./webhooks-in.mdx), when the warehouse has sent the parcel. Use the order ID, the warehouse's stable shipment ID and the order line ID. A variant ID won't identify the line. Repeating the shipment with different pieces fails. For an order the buyer collects, call `orders.ready({ id })` and then `orders.collected({ id })` on `site.system.shop`.
-
-`order.placed` includes cash orders before payment. `order.paid` fires when payments first cover the order. A split cash order can have several `payment.paid` events. The first parcel carries delivery and the cash fee. Reporting a parcel delivered records its cash. Correct errors on the parcel itself.
 
 Use `order.sent` and `order.reported` for parcel updates. Read `site.system.shop.orders.get({ id: orderId })` in the handler. To record a courier report use `orders.report({ id }, { parcel, state: "delivered", at })` with the parcel number and time the courier reported. Keep buyer details out of public queries. Pakshi sends the [buyer's order link](./checkout.mdx).
 
-For a till sale, call `site.system.shop.stock.takeOut({ once, reason: "sold", things: [{ variant, units }] })`. Use a unique receipt key across the shop. Till sales and receipts use the main location. Each `stock.changed` event identifies the stock item that moved. Call `site.system.shop.stock.item({ item })` with that ID to find every affected variant, including bundles. Listen for `product.published` or `product.unpublished` for catalogue changes.
+Test with two units on one line. Report the first shipment twice with the same ID. Check that one unit remains to send and the buyer sees only one parcel.

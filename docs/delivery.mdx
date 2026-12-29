@@ -1,0 +1,42 @@
+---
+title: "Set delivery prices, pickup, and tax"
+description: "Offer £4 post and free collection in the tea shop. Check what buyers can choose at their address."
+---
+
+Open the Studio link in the terminal that runs [the shop](./shop.mdx). The `deliverTo` setting gives the main market its countries. You still need to add services.
+
+## Offer both choices
+
+1. In **Settings**, open **Delivery**. Choose **New way of delivery** and **We send it**. Name it `Post`. If Studio asks where it goes, choose **United Kingdom**. Keep **One price for every order**. Enter `4` for **Price**. Leave **Free from** empty and save.
+2. Choose **New way of delivery** again. Select **They come for it**. Name it `Collection`. Keep **Somewhere else, described below**. Under **Where and when**, enter `1 Tea Lane, York, weekdays 9 to 5`. Set **Price** to `0` and save.
+3. In **Try an address**, enter postcode `YO1 7AA` and order total `19`. Choose **Show what they are offered**. Check that **Post** costs £4 and **Collection** is free.
+
+[Buy both teas](./shop.mdx) with the built-in checkout. This local exercise needs no courier account or tax registration.
+
+For a permanent pickup point, open **Settings**, **Locations**. Give the location an address and instructions. Switch on **Buyers can collect here**. Select it under **Where they collect it** on the collection service. Buyers pay online and wait for staff to [mark the order ready](./orders.mdx).
+
+## Change where a service goes
+
+Create a **New zone** under **Delivery**. Choose countries, regions, or postcodes. Use **Check a postcode** to try both sides of the boundary. Review the postcode list after changing countries.
+
+A countrywide service also reaches its zones. To charge a separate island rate, exclude the island zone under **But not to** on the mainland service. Add another service just for the zone. Buyers see every matching service. A region and a postcode in the same zone can each qualify an address. To limit delivery to specific postcodes, leave the wider region out.
+
+## Change the charge
+
+- To offer free post on orders of £40 or more, set **Free from** to `40`. Test £39.99 and £40 after discounts.
+- For weight or value bands, enter the upper limits in ascending order. Leave the last limit blank to cover larger orders. A final weight limit still applies above the free delivery threshold. Check weights on each variant and the setting for missing weights.
+- To exclude fragile goods, add a tag under **Products it can't take**. One item with that tag rules out the service for the whole order.
+- For courier quotes, [set up the sender and boxes](./orders.mdx). Choose a box and a service for a sample parcel. Choose your price or the courier's. Both require a quote for the buyer's address. Booking postage later costs the shop separately.
+- For drivers who collect payment, enable **Cash on delivery** under **Settings**, **Payment methods** for the relevant services. Check the fee, rounding, and order limit. Leave both amounts empty and rounding off for exact payment without a fee or limit.
+
+Run **Try an address** again. Business code can use `site.system.shop.delivery.tryAddress` for the same check. Check the cost to the shop and why excluded services are missing. Use the full address for a courier. Then try a real cart with the affected sizes and tags.
+
+## Check tax before selling
+
+Under **Settings**, open **Business and invoices**. Enter the seller and where the business collects tax. Without registrations the shop charges none. Shop prices include tax. Pakshi uses the destination, kind of goods, and date. The `payments.tax` setting covers direct payments outside the shop.
+
+1. Open **Tax**. Check the rates and dates with the owner. A missing standard rate can block checkout. Add an override with its start date if needed. Existing orders keep their original tax.
+2. For a different product rate, add **Another kind of goods**. Set the rate or exemption. Choose that kind on the product under **Tax and delivery** and publish it.
+3. Test each destination and pickup point. Check the tax inside the price, including postage, on an order and its [invoice](./returns.mdx).
+
+Pakshi's country and region rules cannot calculate every local rate by street address. A Seattle postcode test cannot establish the correct rate across Washington. Confirm coverage and filing arrangements with the business before opening a market.
