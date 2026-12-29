@@ -70,8 +70,7 @@ export const migrations: Migrations = [
 
     /* Has a row while everybody on the team has to use an authenticator app. */
     `CREATE TABLE staff_app_required (since INTEGER NOT NULL) STRICT`,
-  ],
-  [
+
     `CREATE TABLE staff_module_actions (
       digest TEXT PRIMARY KEY, expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
   ],

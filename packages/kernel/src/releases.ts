@@ -24,8 +24,7 @@ export const releaseMigrations: Migrations = [
     `CREATE TABLE pakshi_guard (rule TEXT NOT NULL) STRICT`,
     `CREATE TRIGGER pakshi_guard_stops BEFORE INSERT ON pakshi_guard
       BEGIN SELECT RAISE(ABORT, NEW.rule); END`,
-  ],
-  [
+
     /* One row for each time that this database went back to an older state. Whatever happened outside
        of it between taken_at and restored_at isn't known here, such as payments. */
     `CREATE TABLE pakshi_restores (
