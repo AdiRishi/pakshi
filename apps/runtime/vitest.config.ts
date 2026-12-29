@@ -57,6 +57,7 @@ function besideASite(
 export default defineConfig({
   define: { LOCAL_BUILD: "true" },
   test: {
+    maxWorkers: 3,
     projects: [
       { test: { name: "unit", include: ["tests/unit/**/*.test.ts"] } },
       // What sites and commands of other versions ask, compared with what is written down of it.

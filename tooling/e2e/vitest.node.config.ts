@@ -7,6 +7,7 @@ export default defineConfig({
   plugins: [tanstackStart(), react()],
   test: {
     name: "node",
+    maxWorkers: 3,
     include: ["tests/integration/node/**/*.test.{ts,tsx}", "tests/journeys/**/*.test.{ts,tsx}"],
     testTimeout: 30_000,
     hookTimeout: 30_000,

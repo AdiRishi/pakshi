@@ -48,7 +48,8 @@
     "test": {
       "dependsOn": ["compile"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tooling/testing/src/test-args.ts"],
-      "env": ["CI", "PAKSHI_TEST_ARGS", "VITEST_MAX_WORKERS"]
+      "env": ["CI", "PAKSHI_TEST_ARGS", "VITEST_MAX_WORKERS"],
+      "outputLogs": "new-only"
     },
     "dev": {
       "dependsOn": ["^compile"],
