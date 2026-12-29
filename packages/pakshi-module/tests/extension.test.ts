@@ -148,3 +148,33 @@ it("keeps an extension's data, sales and events under its own name", async () =>
     },
   });
 });
+
+it.each(["order.paid", "product.published", "stock.changed", "account.joined"] as const)(
+  "directs an extension listening for %s to the site's handler",
+  (event) => {
+    const dispatch = defineExtension({
+      id: "kiln-dispatch",
+      needs: ["shop", "payments", "accounts"],
+      data: { slips: records({ fields: { productId: field.reference({ to: "shop/products" }) } }) },
+      setup(own) {
+        // @ts-expect-error Only the site receives this event.
+        own.on(event, { name: "Prepare dispatch", run() {} });
+        return {};
+      },
+    });
+
+    expect(() =>
+      defineSite({
+        name: "Kiln",
+        timeZone: "Europe/London",
+        languages: ["en-GB"],
+        data: {},
+        email: { from: "hello@kiln.example" },
+        accounts: { join: "anyone" },
+        payments: { currencies: { GBP: "stripe" } },
+        shop: { deliverTo: ["GB"] },
+        extensions: { dispatch: dispatch({}) },
+      }),
+    ).toThrow(`site.on("${event}"`);
+  },
+);

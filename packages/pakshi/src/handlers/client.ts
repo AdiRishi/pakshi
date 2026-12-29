@@ -18,7 +18,7 @@ import { fieldDefinitions } from "../definition/collection-definitions.ts";
 import { isRefusal, RefusalError } from "../refusal.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
-import { eventForOwner, type EventValues } from "./events.ts";
+import { eventForOwner, type EventValues, scopedEvents, siteHandlerAdvice } from "./events.ts";
 import { type HandlerRegistry, type RunWorkflow } from "./registry.ts";
 import { needsIn, type StaffMember, staffMemberOf } from "./staff.ts";
 import { readFields, type WrittenWebhook } from "./webhooks.ts";
@@ -126,6 +126,8 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
 
   return {
     on(event: string, handler: WrittenHandler) {
+      if (extension !== null && !Object.hasOwn(scopedEvents, event))
+        throw new Error(siteHandlerAdvice(event));
       // Without types, somebody writes the function alone, as in other tools.
       if (typeof handler !== "object" || !handler.name?.trim())
         throw new Error(

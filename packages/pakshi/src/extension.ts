@@ -19,4 +19,4 @@ export {
   type PaymentProviderParts,
   partsOfProvider,
 } from "./definition/payment-provider.ts";
-export type { Site } from "./site.ts";
+export type { ExtensionHost as Site } from "./site.ts";
