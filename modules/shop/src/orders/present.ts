@@ -95,6 +95,13 @@ export const presentOrder = Effect.fnUntraced(function* (
       })),
       tracking: parcel.tracking,
       trackingUrl: parcel.tracking_url,
+      courier: parcel.courier,
+      history: parcel.observations
+        .filter((one) => one.applied)
+        .map(({ state, at }) => ({
+          state,
+          at: wireDate(new Date(at)),
+        })),
       sentAt: wireDate(new Date(parcel.sent_at ?? order.updated_at)),
       state: parcel.state === "packed" ? "sent" : parcel.state,
       reportedAt: parcel.reported_at === null ? null : wireDate(new Date(parcel.reported_at)),

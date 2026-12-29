@@ -128,6 +128,9 @@ interface Parcel {
   readonly tracking: string | null;
   /** Where the buyer can follow it, or `null`. */
   readonly trackingUrl: string | null;
+  readonly courier: string | null;
+  /** Accepted updates in the order they reached the shop. */
+  readonly history: readonly { readonly state: ParcelState; readonly at: Date }[];
   readonly sentAt: Date;
   readonly state: ParcelState;
   /** When somebody said that of it, such as the day on which it arrived. `null` for one that was only sent. */
@@ -207,6 +210,8 @@ export interface Order extends SharedOrderDetails {
   readonly parcels: readonly Parcel[];
 }
 interface OpenedParcel extends Parcel {
+  /** Outstanding cash for this parcel, or null if there is nothing to collect. */
+  readonly due: Money | null;
   /** Whether staff still have to decide what happens to a returned or lost parcel. */
   readonly isUndecided: boolean;
 }
@@ -456,13 +461,15 @@ export interface WithStatus {
   status?: Order["status"];
 }
 export type SendOptions = {
+  /** The order revision returned by packing when the parcel was reviewed. */
+  revision?: number;
   /** The number of the parcel, or the link to follow it. */
   tracking?: string;
 } & (
   | { items?: never; once?: string }
   | {
       /** `line` is the `id` of a line of the order, and not of a variant. */
-      items: readonly { readonly line: string; readonly quantity: number }[];
+      items: readonly { readonly line: string; readonly quantity: number; readonly of?: number }[];
       /**
        * Names this parcel in its order, as in `once: shipment.id`. A handler that runs again sends it a
        * single time. The same name with other `items` is refused as "condition".
@@ -477,6 +484,8 @@ export type SendOptions = {
 export type ParcelState = "sent" | "refused" | "delivered" | "back" | "lost";
 export interface ParcelReport {
   state: ParcelState;
+  /** Use the same courier account and event ID when a notification arrives again. */
+  source?: { readonly account: string; readonly event: string };
   /** Its `number` in the order. Without it, the order must have only one that has left. */
   parcel?: number;
   /**
@@ -537,6 +546,16 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     readonly reviewRevision: Method<"orders.review_revision">;
     /** Submit the same revision and review token. Confirm buyer approval for changed terms. */
     readonly applyRevision: Method<"orders.apply_revision">;
+    /** Outstanding quantities, shipping addresses, stock picks and courier observations. */
+    packing(input: { readonly id: string }): Promise<Calls["orders.get"]["output"]>;
+    readonly slips: Method<"orders.slips">;
+    readonly correctTracking: Method<"orders.correct_tracking">;
+    /** Undo a mistaken handover or pickup. */
+    readonly stepBack: Method<"orders.step_back">;
+    /** Confirm delivery of the reviewed sent parcels, including their cash. */
+    readonly markDelivered: Method<"orders.mark_delivered">;
+    /** Acknowledge a late delivery without changing the shipment or cash. */
+    readonly arrivalSeen: Method<"orders.arrival_seen">;
     /** Any order. */
     get(which: { readonly id: string }): Promise<Order | null>;
     /** One page of the orders, at most `limit`, the newest first. Some may still wait for their money. */
@@ -768,6 +787,15 @@ export function shopClient(scope: Scope) {
         ),
     },
     orders: {
+      packing: ({ id }: { readonly id: string }) => ask("orders.get", { order: id }),
+      slips: (input: Calls["orders.slips"]["input"]) => ask("orders.slips", input),
+      correctTracking: (input: Calls["orders.correct_tracking"]["input"]) =>
+        ask("orders.correct_tracking", input),
+      stepBack: (input: Calls["orders.step_back"]["input"]) => ask("orders.step_back", input),
+      markDelivered: (input: Calls["orders.mark_delivered"]["input"]) =>
+        ask("orders.mark_delivered", input),
+      arrivalSeen: (input: Calls["orders.arrival_seen"]["input"]) =>
+        ask("orders.arrival_seen", input),
       revisions: (input: Calls["orders.revisions"]["input"]) => ask("orders.revisions", input),
       reviewRevision: (input: Calls["orders.review_revision"]["input"]) =>
         ask("orders.review_revision", input),
@@ -790,21 +818,26 @@ export function shopClient(scope: Scope) {
         everything("orders", (listing) => readOrders(options, listing)),
       send: async (
         { id }: { readonly id: string },
-        { items, once, tracking }: SendOptions = {},
+        { items, once, tracking, revision }: SendOptions = {},
       ) => {
         await ask("orders.send", {
           id,
           ...(items && { items }),
+          ...(revision !== undefined && { revision }),
           ...(once !== undefined && { once }),
           tracking: tracking ?? null,
         });
       },
-      report: async ({ id }: { readonly id: string }, { state, parcel, at, unfit }: ParcelReport) =>
+      report: async (
+        { id }: { readonly id: string },
+        { state, parcel, at, unfit, source }: ParcelReport,
+      ) =>
         ask("orders.report", {
           id,
           parcel: parcel ?? null,
           state,
           ...(at && { at: at.getTime() }),
+          ...(source && { source }),
           ...(unfit && { unfit }),
         }),
       ready: async ({ id }: { readonly id: string }) => {

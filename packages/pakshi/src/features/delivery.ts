@@ -11,6 +11,16 @@ export interface Delivery {
   readonly services: Method<"couriers.services">;
   /** The buyer charge and original carrier quote are separate from purchased postage. */
   ofOrder(order: string): Promise<Calls["couriers.of_order"]["output"]>;
+  /** Quote postage for one order. Use a fresh id for each parcel. */
+  readonly offers: Method<"couriers.offers">;
+  /** Purchase the selected label. Reuse the offer request id on retry and on handover. */
+  readonly book: Method<"couriers.book">;
+  /** A printable PDF in Base64. Confirm handover separately with orders.send. */
+  readonly label: Method<"couriers.label">;
+  /** Ask for the unused label to be refunded. Check the outcome with ofOrder. */
+  readonly cancel: Method<"couriers.cancel">;
+  /** Confirm destruction of a label while its refund is uncertain. */
+  readonly discard: Method<"couriers.discard">;
   methods(options?: Calls["shop.deliveries"]["input"]): Promise<Calls["shop.deliveries"]["output"]>;
   /**
    * Add a method with revision 0, or replace the one that `methods` returned with its `revision`. It is
@@ -57,6 +67,11 @@ export const deliveryClient = ({ ask }: Scope): Delivery => ({
   saveSender: (settings) => ask("couriers.save", settings),
   services: (parcel) => ask("couriers.services", parcel),
   ofOrder: (order) => ask("couriers.of_order", { order }),
+  offers: (input) => ask("couriers.offers", input),
+  book: (input) => ask("couriers.book", input),
+  label: (input) => ask("couriers.label", input),
+  cancel: (input) => ask("couriers.cancel", input),
+  discard: (input) => ask("couriers.discard", input),
   methods: (options = {}) => ask("shop.deliveries", options),
   saveMethod: ({ price, freeFrom, ...method }) =>
     ask("shop.save_delivery", {

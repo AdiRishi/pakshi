@@ -1,7 +1,8 @@
 import { assert, expect, it } from "vitest";
 
-import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
 import { day, mira, openShop, pounds } from "../site.ts";
+import { splitOrder } from "../split-order.ts";
 
 it("starts with full payment and keeps a newer deposit rate when two staff edit it", async () => {
   const shop = await openShop();
@@ -12,35 +13,6 @@ it("starts with full payment and keeps a newer deposit rate when two staff edit 
   ).rejects.toMatchObject({ code: "condition" });
   expect((await shop.staff("ways_to_pay.get", {})).depositRate).toBe(3750);
 });
-
-async function splitOrder() {
-  const shop = await openShop();
-  await addDeliveries(shop);
-  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
-  const shirts = await addProduct(shop, {
-    title: "Oxford shirt",
-    sizes: { S: [3000, 3], M: [3000, 3] },
-  });
-  const coat = await addProduct(shop, { title: "Field coat", sizes: { M: [6000, 2] } });
-  const buyer = browserOf(shop, "sophie");
-  await buyer.add(shirts.ids["S"] ?? "");
-  await shop.advance(1);
-  await buyer.add(shirts.ids["M"] ?? "");
-  await shop.advance(1);
-  await buyer.add(coat.ids["M"] ?? "");
-  const id = await buyer.buy({ delivery: "post" });
-  const show = () => shop.staff("orders.get", { order: id });
-  const link = (await buyer.order(id))?.toPay;
-  assert.isOk(link);
-  return {
-    shop,
-    buyer,
-    id,
-    show,
-    link,
-    stock: async () => (await stockOf(shop, coat.id))(coat.ids["M"]),
-  };
-}
 
 it("commits stock at deposit and releases the order once after a lost balance reply", async () => {
   const { shop, buyer, id, show, link, stock } = await splitOrder();
@@ -449,4 +421,99 @@ it("does not turn an earlier full payment into an equal deposit on a larger cart
     toPay: null,
   });
   expect((await buyer.cart()).count).toBe(3);
+});
+
+it("keeps the shirts and coat on their own parcels without reallocating the two payments", async () => {
+  const { shop, buyer, id, show, link } = await splitOrder();
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(link.url);
+  const { lines, revision, funding, buyer: customer } = await show();
+  const [small, medium, coat] = lines;
+  assert.isDefined(small);
+  assert.isDefined(medium);
+  assert.isDefined(coat);
+  const shirts = [
+    { line: small.id, quantity: 1 },
+    { line: medium.id, quantity: 1 },
+  ];
+  const first = { id, revision, once: "shirts", tracking: "RM1", items: shirts };
+  const business = { actor: "business", staff: null } as const;
+  const { parcel } = await shop.staff("orders.send", first, business);
+  expect(await show()).toMatchObject({
+    status: "part_sent",
+    lines: [{ toSend: 0 }, { toSend: 0 }, { toSend: 1 }],
+  });
+  const correction = { id, parcel, tracking: "RM1B", tellBuyer: false };
+  await shop.staff("orders.correct_tracking", correction);
+  await shop.staff("orders.correct_tracking", correction);
+  const second = {
+    id,
+    revision: (await show()).revision,
+    once: "coat",
+    tracking: "RM2",
+    items: [{ line: coat.id, quantity: 1 }],
+  };
+  await shop.staff("orders.change_buyer", {
+    id,
+    ...customer,
+    phone: null,
+    address: {
+      line1: "2 Mill Street",
+      line2: "",
+      city: "Leeds",
+      region: "",
+      postcode: "LS1 1AA",
+      country: "GB",
+    },
+  });
+  await expect(shop.staff("orders.send", second, business)).rejects.toMatchObject({
+    code: "condition",
+  });
+  await shop.staff("orders.send", { ...second, revision: (await show()).revision }, business);
+  expect(await shop.staff("orders.send", first, business)).toEqual({ parcel });
+  await expect(
+    shop.staff("orders.send", { ...first, tracking: "RM3" }, business),
+  ).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("orders.report", { id, parcel: 1, state: "delivered" }, business);
+  await shop.settle();
+  expect(await show()).toMatchObject({
+    status: "sent",
+    paid: pounds(12000),
+    total: pounds(12000),
+    tax: pounds(2000),
+    funding,
+    parcels: [
+      {
+        number: 1,
+        address: { line1: "1 Mill Street" },
+        tracking: "RM1B",
+        trackingHistory: [{ tracking: "RM1" }],
+        things: shirts,
+      },
+      { number: 2, address: { line1: "2 Mill Street" }, tracking: "RM2", things: second.items },
+    ],
+  });
+  expect(await shop.staff("orders.slips", { orders: [id], only: { parcel } })).toMatchObject([
+    {
+      address: { line1: "1 Mill Street" },
+      things: [{ title: "Oxford shirt" }, { title: "Oxford shirt" }],
+    },
+  ]);
+  expect(await buyer.order(id)).toMatchObject({
+    collect: null,
+    paid: pounds(12000),
+    toCome: [],
+    parcels: [
+      { tracking: "RM1B", things: shirts, history: [{ state: "delivered" }] },
+      { tracking: "RM2", things: second.items, history: [] },
+    ],
+  });
+  const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
+  expect((await shop.staff("orders.get", { order: id }, packer)).parcels).toMatchObject([
+    { address: null, trackingHistory: [] },
+    { address: null, trackingHistory: [] },
+  ]);
+  expect(shop.heard.filter(({ name }) => name === "order.sent")).toHaveLength(2);
 });

@@ -155,7 +155,7 @@ const Funding = Schema.Struct({
 });
 
 const reading = { staff: { can: "orders.read" } } as const;
-const sending = { staff: { can: "orders.fulfil" } } as const;
+const sending = { business: true, staff: { can: "orders.fulfil" } } as const;
 const editing = { staff: { can: "orders.edit" } } as const;
 const refunding = { staff: { can: "payments.refund" } } as const;
 const ofOrder = { thing: "order" } as const;
@@ -278,10 +278,36 @@ export const orders = contract("orders", {
             isUnseen: Schema.Boolean,
             /** When it arrived although staff had decided about it, until they have read that. */
             arrivedAt: Schema.NullOr(Time),
+            /** Remains after staff read the alert, until a correction. */
+            lateDeliveryAt: Schema.NullOr(Time),
+            observations: Schema.Array(
+              Schema.Struct({
+                state: Schema.Literals(reports),
+                at: Time,
+                receivedAt: Time,
+                applied: Schema.Boolean,
+              }),
+            ),
             /** What staff decided about one that is back or lost, or `null` as long as it waits. */
             decided: Schema.NullOr(Schema.Literals(["again", "cancelled"])),
             tracking: Text,
             trackingUrl: Text,
+            courier: Text,
+            address: Order.fields.address,
+            picks: Schema.Array(
+              Schema.Struct({
+                item: Schema.String,
+                location: Schema.String,
+                units: Schema.Int,
+              }),
+            ),
+            trackingHistory: Schema.Array(
+              Schema.Struct({
+                tracking: Text,
+                trackingUrl: Text,
+                changedAt: Time,
+              }),
+            ),
             packedAt: Schema.NullOr(Time),
             /** Or when the buyer collected it. */
             sentAt: Schema.NullOr(Time),
@@ -324,7 +350,7 @@ export const orders = contract("orders", {
           }),
         ),
       }),
-      who: reading,
+      who: { ...reading, business: true },
       reads: true,
     }),
     funding: operation({
@@ -364,13 +390,15 @@ export const orders = contract("orders", {
           later: Schema.Array(Slipped),
         }),
       ),
-      who: reading,
+      who: sending,
       log: "never",
     }),
     send: operation({
       says: "Says that a parcel of an order was sent, with everything that is there or with some of it. The buyer gets an email about it.",
       input: {
         id: Schema.String,
+        /** The order revision reviewed before handover. A retry still returns its original parcel. */
+        revision: Schema.optionalKey(Schema.Int),
         /** What is in it. Without it, everything that still has to be sent and isn't missing. */
         items: Schema.optionalKey(ParcelItems),
         /**
@@ -384,7 +412,7 @@ export const orders = contract("orders", {
         canTakeBack: Schema.optionalKey(Schema.Boolean),
       },
       output: Schema.Struct({ parcel: Schema.String }),
-      who: { ...sending, business: true },
+      who: sending,
       ...ofOrder,
     }),
     correct_tracking: operation({
@@ -403,14 +431,14 @@ export const orders = contract("orders", {
       says: "Says that a buyer can come for an order. They get an email that says where and when.",
       input: { id: Schema.String, canTakeBack: Schema.optionalKey(Schema.Boolean) },
       output: Schema.Struct({ parcel: Schema.String }),
-      who: { ...sending, business: true },
+      who: sending,
       ...ofOrder,
     }),
     collected: operation({
       says: "Says that the buyer came for an order. It doesn't have to be ready first.",
       input: { id: Schema.String },
       output: Schema.Void,
-      who: { ...sending, business: true },
+      who: sending,
       ...ofOrder,
     }),
     step_back: operation({
@@ -439,6 +467,10 @@ export const orders = contract("orders", {
         /** Its `number`. `null` if the order has only one that has left and that nobody decided about. */
         parcel: Schema.NullOr(Schema.Int),
         state: Schema.Literals(reports),
+        /** Stable identity of a courier notification across retries. */
+        source: Schema.optionalKey(
+          Schema.Struct({ account: Schema.NonEmptyString, event: Schema.NonEmptyString }),
+        ),
         /** When it happened, if that wasn't now. A report that is older than the last one changes nothing. */
         at: Schema.optionalKey(Time),
         /**
@@ -448,7 +480,7 @@ export const orders = contract("orders", {
         unfit: Schema.optionalKey(Schema.Array(Piece)),
       },
       output: Schema.Void,
-      who: { ...sending, business: true },
+      who: sending,
       ...ofOrder,
     }),
     arrival_seen: operation({
@@ -462,7 +494,7 @@ export const orders = contract("orders", {
       says: "What was in a parcel that is back or lost waits to be sent again. What can't be sold any more is taken from the stock anew.",
       input: { id: Schema.String, parcel: Schema.Int },
       output: Schema.Void,
-      who: { ...sending, business: true },
+      who: sending,
       ...ofOrder,
     }),
     cancel_parcel: operation({

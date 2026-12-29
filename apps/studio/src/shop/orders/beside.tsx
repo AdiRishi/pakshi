@@ -19,28 +19,46 @@ export function useBuyerAccess({ buyer, status }: Order) {
   return { contacts, erased: contacts && !buyer.email && status !== "started" };
 }
 
-const Erased = () => {
-  const text = useWords(words);
-  return <Section title={text.buyer}>{text.erased}</Section>;
-};
+interface BesideProps {
+  order: Order;
+  payment: Payment | undefined;
+  contacts: boolean;
+  erased: boolean;
+}
 
-/** What people look up: where it goes, whose it is, and how it was paid. */
-export const Beside = ({ order, payment }: { order: Order; payment: Payment | undefined }) => {
-  const { contacts, erased } = useBuyerAccess(order);
+export function Beside({ order, payment, contacts, erased }: BesideProps) {
+  const text = useWords(words);
   return (
     <>
-      {contacts && !erased && <Destination order={order} />}
-      {erased ? <Erased /> : contacts && <Buyer order={order} />}
-      {order.payBy === "cash" && <AtDoor order={order} />}
+      {!erased && <Destination order={order} />}
+      {erased ? (
+        <Section title={text.buyer}>{text.erased}</Section>
+      ) : (
+        contacts && <Buyer order={order} />
+      )}
+      {order.payBy === "cash" && order.due?.$money && <AtDoor order={order} />}
       {payment && <Paid order={order} payment={payment} />}
       <Invoices order={order} payment={payment} />
     </>
   );
-};
+}
 
-function Destination({ order: { address, delivery, phone } }: { order: Order }) {
+function Destination({
+  order: { address, delivery, phone, status, deliveryLocation, deliveryHelp },
+}: {
+  order: Order;
+}) {
   const text = useWords(words);
-  if (!address) return <Section title={text.collects}>{delivery}</Section>;
+  if (status === "to_collect" || status === "ready" || status === "collected")
+    return (
+      <Section title={text.collects}>
+        <strong>{deliveryLocation?.name ?? delivery}</strong>
+        {(deliveryHelp || deliveryLocation?.instructions) && (
+          <p className="whitespace-pre-line">{deliveryHelp || deliveryLocation?.instructions}</p>
+        )}
+      </Section>
+    );
+  if (!address) return <Section title={text.delivery}>{delivery}</Section>;
   const lines = address.lines;
   return (
     <Section title={text.deliverTo}>
@@ -133,7 +151,7 @@ function Paid({ order, payment }: { order: Order; payment: Payment }) {
 }
 
 /** An order that is paid at the door has its invoice too. */
-function Invoices({ order: { id, at }, payment }: Parameters<typeof Beside>[0]) {
+function Invoices({ order: { id, at }, payment }: Pick<BesideProps, "order" | "payment">) {
   const text = useWords(words);
   const invoices = useInvoicesOf({
     source: "shop",

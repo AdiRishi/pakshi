@@ -585,7 +585,7 @@ it("says on the page of an order what matters now, to whoever has the link", asy
 
   await shop.staff("orders.send", { id, tracking: "https://post.example/AB1" });
   await shop.settle();
-  expect(await read(page)).toMatch(/We sent your order on 14 March 2027 See where it is.*Leeds/u);
+  expect(await read(page)).toMatch(/We sent your order on 14 March 2027 .*See where it is.*Leeds/u);
   expect(shop.emails.at(-1)?.text).toContain(page);
   // Somebody looks for the old email in summer.
   await shop.advance(31 * day);

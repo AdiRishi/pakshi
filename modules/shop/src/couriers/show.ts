@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 import { Connection, type couriers } from "../contract/couriers.ts";
 import { weightsOf } from "../delivery/rows.ts";
 import { costOf, linesOf, orderById, toSendOf } from "../orders/rows.ts";
+import { orderAccess } from "../staff/lines.ts";
 import { idIn } from "../staff/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { askCourier } from "./ask.ts";
@@ -98,6 +99,7 @@ export const presentBooking = Effect.fnUntraced(function* (row: BookingRow) {
   )
     return yield* Effect.die(new Error("An offer has no booking yet."));
   const { title, cancels } = yield* aboutCourier(row.courier);
+  const access = yield* orderAccess;
   const order = yield* orderById(row.order_id);
   return {
     id: row.id,
@@ -105,11 +107,11 @@ export const presentBooking = Effect.fnUntraced(function* (row: BookingRow) {
     service: row.service,
     items: row.items,
     said: row.said,
-    price: wireMoney(row.price, row.currency),
+    price: access.money(row.price, row.currency),
     state: row.state,
     tracking: row.tracking,
     trackingUrl: row.tracking_url,
-    because: row.because,
+    because: access.payments ? row.because : null,
     parcel: row.parcel,
     isForOldAddress: order !== null && row.address !== (yield* markOf(order)),
     canCancel: cancels && row.state === "booked" && (!row.said || row.said.state === "waiting"),
@@ -131,9 +133,11 @@ export const showBookings = Effect.fnUntraced(function* ({ order: id }: Input<"o
   const weightOf = yield* weightsOf(lines.flatMap(({ variant }) => variant ?? []));
   const [lastService] = yield* readBookedServices(sql`SELECT service FROM shop_bookings
     WHERE delivery_id = ${order?.delivery_id ?? null} AND state = 'booked' ORDER BY at DESC LIMIT 1`);
+  const { money } = yield* orderAccess;
+  const quote = order?.postage;
   return {
-    buyerCharge: order && all.length ? wireMoney(costOf(all).delivery.price, order.currency) : null,
-    quote: order?.postage ?? null,
+    buyerCharge: order && all.length ? money(costOf(all).delivery.price, order.currency) : null,
+    quote: quote ? { ...quote, price: money(...quote.price.$money) } : null,
     bookings: yield* Effect.forEach(rows, presentBooking),
     weights: Object.fromEntries(lines.map(({ id, variant }) => [id, weightOf(variant ?? "")])),
     usual: lastService?.service ?? null,

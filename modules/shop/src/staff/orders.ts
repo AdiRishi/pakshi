@@ -58,6 +58,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       WHERE order_id = ${id} ORDER BY at`,
   );
   const access = yield* orderAccess;
+  const { locale } = yield* staffReader;
   const money = (minorUnits: number) => access.money(minorUnits, order.currency);
   const { discount, delivery, fee, tax } = costOf(lines);
   const due = dueAtDoor(order, lines, parcels);
@@ -65,9 +66,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     ...orderLine(access, order, lines, refunded, missing, isNoted(id), labels.get(id) ?? null),
     language: order.language,
     phone: access.contacts ? order.phone : null,
-    address: access.contacts
-      ? presentAddress(order.address, order.name, (yield* staffReader).locale)
-      : null,
+    address: access.contacts ? presentAddress(order.address, order.name, locale) : null,
     accountId: access.contacts ? order.account_id : null,
     personId: access.contacts ? order.person_id : null,
     lines: itemsIn(lines).map((line) => ({
@@ -106,6 +105,10 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       things: parcel.things,
       tracking: parcel.tracking,
       trackingUrl: parcel.tracking_url,
+      courier: parcel.courier,
+      address: access.contacts ? presentAddress(parcel.address, parcel.recipient, locale) : null,
+      picks: parcel.picks,
+      trackingHistory: access.contacts ? parcel.tracking_history : [],
       packedAt: parcel.packed_at,
       sentAt: parcel.sent_at,
       toldAt: parcel.told_at,
@@ -113,6 +116,8 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       reportedAt: parcel.state === "sent" ? null : parcel.reported_at,
       isUnseen: parcel.state === "back" && parcel.looked_at === null,
       arrivedAt: parcel.arrived_at,
+      lateDeliveryAt: parcel.late_delivery_at,
+      observations: parcel.observations,
       decided: parcel.decided,
     })),
     cancelledAt: order.cancelled_at,
@@ -148,6 +153,7 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
   only,
 }: InputOf<typeof contract, "slips">) {
   const { sql } = yield* Database;
+  const { payments } = yield* orderAccess;
   const found = (yield* findOrders(isOneOf(sql, "id", orders))).filter(isReleased);
   const ids = found.map(({ id }) => id);
   const lines = yield* linesOf(ids);
@@ -168,24 +174,30 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
       things: readonly LineRow[],
       later: readonly LineRow[],
       collect: number | null,
+      destination: Pick<OrderRow, "address" | "name"> = order,
     ) => ({
       number: String(order.number),
-      name: order.name ?? "",
-      address: presentAddress(order.address, order.name, locale),
+      name: destination.name ?? "",
+      address: presentAddress(destination.address, destination.name, locale),
       delivery: costOf(all).delivery.title,
       language: order.language,
       paidAt: order.released_at,
-      collect: collect ? moneyText(collect, order.currency, locale) : null,
+      collect: payments && collect ? moneyText(collect, order.currency, locale) : null,
       things: things.map(slipped),
       later: later.map(slipped),
     });
+    const sentSlip = (parcel: (typeof own)[number]) =>
+      slip(linesIn(parcel, all), waits, parcel.collect, {
+        name: parcel.recipient,
+        address: parcel.address,
+      });
     if (only && "parcel" in only) {
       const parcel = own.find(({ id }) => id === only.parcel);
-      return parcel ? [slip(linesIn(parcel, all), waits, parcel.collect)] : [];
+      return parcel ? [sentSlip(parcel)] : [];
     }
     if (!waits.length) {
       const out = own.filter(bringsCash);
-      if (out.length) return out.map((parcel) => slip(linesIn(parcel, all), [], parcel.collect));
+      if (out.length) return out.map(sentSlip);
       return [slip(stillTheirs(order, all), [], null)];
     }
     const chosen = booked.get(order.id) ?? (only && "items" in only ? only.items : null);

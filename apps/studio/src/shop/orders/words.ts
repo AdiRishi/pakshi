@@ -43,15 +43,8 @@ export const words = inLanguages({
     onlyNumbers: "Copy only the column with the numbers, without its heading.",
     oneTooMany:
       "You scanned one more than there are orders. Check that each number is at the right order.",
-    goneTitle: "Somebody was faster with these",
     notNow: "Not now",
-    sendWithoutTitle: (count: number, shown: string) =>
-      count === 1
-        ? "Send one without a tracking number?"
-        : `Send ${shown} without a tracking number?`,
-    sendWithoutWhy: "Their buyers can't follow the parcel. You can add the number later.",
-    areSent: (count: number, shown: string) =>
-      count === 1 ? "1 order is sent" : `${shown} orders are sent`,
+    sendWithoutWhy: "Buyers can’t follow parcels without tracking. You can add a number later.",
     markDelivered: (count: string) => `Mark ${count} as delivered`,
     areOthers: (count: number, shown: string) =>
       count === 1
@@ -86,13 +79,8 @@ export const words = inLanguages({
     printSlip: "Print slip",
     refund: "Refund…",
 
-    send: "Send",
     sendTitle: (count: number, isRest: boolean) =>
-      isRest
-        ? "Pack the rest and send it"
-        : count === 1
-          ? "Pack it and send it"
-          : `Pack ${count} items and send them`,
+      isRest ? "Pack the last parcel" : count === 1 ? "Pack a parcel" : `Pack ${count} items`,
     sendPart: "Send only a part…",
     restWaits: (count: number) =>
       count === 1 ? "1 item stays here for later." : `${count} items stay here for later.`,
@@ -101,9 +89,6 @@ export const words = inLanguages({
     parcelActions: (number: number) => `What to do with parcel ${number}`,
     tracking: "Tracking number",
     trackingHint: "Scan it or type it. A whole link works too. Leave it empty if there is none.",
-    sendWhy: (name: string) => `${name} gets an email that it's on its way.`,
-    wasFaster: (order: string, tracking: string) =>
-      `Somebody has changed order ${order} in the meantime, so you didn't send it.${tracking && ` Your number ${tracking} isn't saved.`}`,
     missingWhy: (count: number) =>
       count === 1
         ? "One of these isn't there. Buyers have paid for more than there is."
@@ -117,8 +102,6 @@ export const words = inLanguages({
     collected: "Collected",
     alreadyCollected: "It's collected already",
 
-    held: "Payment in dispute",
-    heldWhy: "Do not collect the balance or release the goods until the bank resolves the dispute.",
     kept: "Retained",
     waitsForPayment: "Awaiting payment",
     waitsForPaymentWhy: "Wait for confirmation before packing.",
@@ -357,16 +340,9 @@ export const words = inLanguages({
     onlyNumbers: "Copiez seulement la colonne des numéros, sans son titre.",
     oneTooMany:
       "Vous avez scanné un numéro de plus qu'il n'y a de commandes. Vérifiez que chaque numéro est à la bonne commande.",
-    goneTitle: "Quelqu'un a été plus rapide pour celles-ci",
     notNow: "Pas maintenant",
-    sendWithoutTitle: (count: number, shown: string) =>
-      count === 1
-        ? "En envoyer une sans numéro de suivi ?"
-        : `En envoyer ${shown} sans numéro de suivi ?`,
     sendWithoutWhy:
-      "Leurs acheteurs ne peuvent pas suivre le colis. Vous pourrez ajouter le numéro plus tard.",
-    areSent: (count: number, shown: string) =>
-      count === 1 ? "1 commande est envoyée" : `${shown} commandes sont envoyées`,
+      "Sans numéro de suivi, l’acheteur ne peut pas suivre son colis. Vous pouvez l’ajouter plus tard.",
     markDelivered: (count: string) => `Marquer comme livrées : ${count}`,
     areOthers: (count: number, shown: string) =>
       count === 1
@@ -403,13 +379,12 @@ export const words = inLanguages({
     printSlip: "Imprimer le bon",
     refund: "Rembourser…",
 
-    send: "Envoyer",
     sendTitle: (count: number, isRest: boolean) =>
       isRest
-        ? "Le reste à emballer et à envoyer"
+        ? "Emballer le dernier colis"
         : count === 1
-          ? "À emballer et à envoyer"
-          : `${count} articles à emballer et à envoyer`,
+          ? "Emballer un colis"
+          : `${count} articles à emballer`,
     sendPart: "N'en envoyer qu'une partie…",
     restWaits: (count: number) =>
       count === 1
@@ -421,9 +396,6 @@ export const words = inLanguages({
     tracking: "Numéro de suivi",
     trackingHint:
       "Scannez-le ou tapez-le. Un lien entier convient aussi. Laissez vide s'il n'y en a pas.",
-    sendWhy: (name: string) => `${name} reçoit un e-mail : la commande est en route.`,
-    wasFaster: (order: string, tracking: string) =>
-      `Quelqu'un a modifié la commande ${order} entre-temps, vous ne l'avez donc pas envoyée.${tracking && ` Votre numéro ${tracking} n'est pas enregistré.`}`,
     missingWhy: (count: number) =>
       count === 1
         ? "Un de ces articles manque. Les acheteurs en ont payé plus qu'il n'y en a."
@@ -438,9 +410,6 @@ export const words = inLanguages({
     collected: "Retirée",
     alreadyCollected: "Elle est déjà retirée",
 
-    held: "Paiement contesté",
-    heldWhy:
-      "Attendez que la banque règle le litige avant de réclamer le solde ou de remettre les articles.",
     kept: "Conservé",
     waitsForPayment: "En attente du paiement",
     waitsForPaymentWhy: "Attendez la confirmation avant de préparer le colis.",

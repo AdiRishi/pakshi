@@ -19,6 +19,7 @@ import * as Effect from "effect/Effect";
 import { buyerStyles } from "../buyer-styles.ts";
 import type { OpenedOrder } from "../contract/index.ts";
 import { fundingOf } from "../orders/funding.ts";
+import { isStranded } from "../orders/parcels.ts";
 import { stockNotices } from "../orders/stock-notice.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { describeOrder, orderOfLink } from "./open.ts";
@@ -80,30 +81,35 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     moneyText(amount, currency, language.locale);
   const { number, status, lines, discount, delivery, fee, total, refunded, goingBack, due } = order;
   const { toPay, toCome, collect, address, parcels, leftOut } = order;
-  const isInParts = status === "part_sent" || parcels.length > 1;
+  const stamp = new Intl.DateTimeFormat(language.locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone,
+  });
+  const time = ({ $date }: WireDate) =>
+    html`<time datetime="${$date}">${stamp.format(new Date($date))}</time>`;
   const listed = (things: readonly Parameters<typeof describeThing>[0][]) =>
     html`<ul>
       ${things.map((thing) => html`<li>${describeThing(thing)}</li>`)}
     </ul>`;
   const dayOf = ({ $date }: WireDate) => ({ day: { day: Date.parse($date), timeZone } });
   const aboutParcel = (parcel: Parcel) => {
-    const { number: place, things, tracking, trackingUrl, state, reportedAt, isUndecided } = parcel;
+    const { number: place, things, tracking, trackingUrl, courier, state, history } = parcel;
     const isComing = state === "sent" || state === "refused";
-    const didntArrive = state === "refused" || state === "back" || state === "lost";
-    const isKnown = state === "refused" || isUndecided;
-    return html`${
-      isInParts &&
-      html`<h2>${say("page.parcel", { number: String(place) })}</h2>
-        ${listed(things)}`
-    }
-    ${state === "delivered" && reportedAt && html`<p>${say("page.arrivedOn", dayOf(reportedAt))}</p>`}
-    ${
-      isInParts &&
-      didntArrive &&
-      html`<p>${say("page.parcelNotArrived")} ${isKnown && say("page.notArrivedWhy")}</p>`
-    }
-    ${isComing && trackingUrl !== null && html`<p><a class="button" href="${trackingUrl}">${say("mail.track")}</a></p>`}
-    ${tracking !== null && html`<p>${say("mail.tracking")}: <bdi>${tracking}</bdi></p>`}`;
+    return html`<section class="shipment">
+      <h2>
+        ${say("page.parcel", { number: String(place) })}<span>${say(`delivery.${state}`)}</span>
+      </h2>
+      ${listed(things)}
+      ${(courier || tracking) && html`<p>${courier ?? say("mail.tracking")}${tracking && html`: <bdi>${tracking}</bdi>`}</p>`}
+      ${isComing && trackingUrl && html`<a class="button second" rel="noreferrer" href="${trackingUrl}">${say("mail.track")}</a>`}
+      ${parcel.due && html`<p>${say("mail.toPay")}: <strong>${money(parcel.due)}</strong></p>`}
+      ${order.news !== "not_arrived" && (state === "refused" || parcel.isUndecided) && html`<p>${say("page.notArrivedWhy")}</p>`}
+      <ol class="journey">
+        ${history.toReversed().map(({ state, at }) => html`<li>${say(`delivery.${state}`)} ${time(at)}</li>`)}
+        <li>${say("delivery.dispatched")} ${time(parcel.sentAt)}</li>
+      </ol>
+    </section>`;
   };
   const [title, why] = newsIn(order, say, dayOf);
   const row = (name: string, amount: string) =>
@@ -113,11 +119,20 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     </div>`;
   const named = (thing: string) =>
     discount ? say("withCode", { thing, code: discount.code }) : thing;
-  const place = collect?.place.split("\n") ?? address?.lines;
+  const place = (lines: readonly string[]) =>
+    html`<p class="place">${lines.map((line) => html`<bdi>${line}</bdi>`)}</p>`;
+  const pickedUp = collect && status === "collected" && parcels[0];
   const { paid, checking, credit, declined, deposit } = order;
   const checkingPayment = !order.held && (checking.$money[0] > 0 || order.news === "paying");
   const split = deposit && paid.$money[0] === deposit.$money[0] && due && due.$money[0] > 0;
   const cash = order.payBy === "cash";
+  const panel =
+    !cash &&
+    (toPay ||
+      checkingPayment ||
+      order.held ||
+      (order.news === "thanks" && !collect && total.$money[0] > 0) ||
+      credit.$money[0] > 0);
   const pay = declined
     ? say("page.retry")
     : split
@@ -125,19 +140,25 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
       : toPay && say("pay", { amount: money(toPay.amount) });
   return {
     title,
-    styles: buyerStyles,
+    styles:
+      buyerStyles +
+      `
+.place bdi{display:block}
+.shipment:first-child{margin-top:0;padding-top:0;border-top:0}
+.shipment h2{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem}
+.shipment h2 span{font:550 .8125rem/1.5 var(--font);padding:.25rem .625rem;background:var(--soft);color:var(--onSoft);border-radius:1rem}
+.shipment ul{padding-inline-start:1.25rem}
+.journey{padding:0;list-style:none;margin:.75rem 0 0;font-size:.8125rem}
+.journey li{display:flex;flex-wrap:wrap;gap:.25rem .75rem;justify-content:space-between;align-items:baseline;padding:.375rem 0}
+.journey time{color:var(--muted);font-variant-numeric:tabular-nums}
+`,
     ...(checkingPayment && { refreshAfter: 60 }),
     body: html`<div class="purchase">
         <div>
           ${why !== undefined && html`<p class="lead">${why}</p>`}
           ${lines.flatMap((line) => stockNotices(line, say).map((text) => notice(text)))}
           ${
-            !cash &&
-            (toPay ||
-              checkingPayment ||
-              order.held ||
-              order.news === "thanks" ||
-              credit.$money[0] > 0) &&
+            panel &&
             html` <h2>${say("payment")}</h2>
               ${
                 total.$money[0] > 0 &&
@@ -164,11 +185,36 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
               : toPay && html`<a class="button" href="${toPay.url}">${pay}</a>`
           }
           ${cash && due && due.$money[0] > 0 && html`<p>${say("mail.toPay")}: <strong>${money(due)}</strong></p>`}
-          ${parcels.map(aboutParcel)}
+          ${
+            collect &&
+            !order.held &&
+            status !== "cancelled" &&
+            html` <section class="shipment">
+              <h2>${say("delivery.pickup")}</h2>
+              ${
+                pickedUp
+                  ? html`<p>${say("delivery.collected")} ${time(pickedUp.sentAt)}</p>`
+                  : html`
+                      ${place(collect.place.split("\n"))}
+                      ${
+                        collect.isReady
+                          ? html`<div class="notice">
+                              ${say("delivery.reference")} <strong>${number}</strong>
+                            </div>`
+                          : html`<p class="help">${say("delivery.wait")}</p>`
+                      }
+                    `
+              }
+            </section>`
+          }
+          ${!collect && parcels.toSorted((a, b) => Number(isStranded(a)) - Number(isStranded(b)) || b.number - a.number).map(aboutParcel)}
           ${
             status === "part_sent" &&
-            html`<p>${say("mail.later")}</p>
-              ${listed(toCome)}`
+            toCome.length > 0 &&
+            html`<section class="shipment">
+              <h2>${say("mail.later")}</h2>
+              ${listed(toCome)}
+            </section>`
           }
         </div>
         <div class="summary">
@@ -194,12 +240,13 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
                   <dd>${money(line.total)}</dd>
                 </div>`,
             )}
-            ${row(say("forDelivery"), delivery.$money[0] === 0 ? say("free") : money(delivery))}
+            ${row(say(collect ? "delivery.pickup" : "forDelivery"), delivery.$money[0] === 0 ? say("free") : money(delivery))}
             ${fee && row(say("cash"), money(fee))}
             <div class="total">
               <dt>${say("total")}</dt>
               <dd>${money(total)}</dd>
             </div>
+            ${!panel && paid.$money[0] > 0 && row(say("page.paid"), money(paid))}
             ${refunded.$money[0] > 0 && row(say("page.refunded"), money(refunded))}
             ${goingBack.$money[0] > 0 && row(say("page.goingBack"), money(goingBack))}
           </dl>
@@ -212,11 +259,12 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
               </p>`,
           )}
           ${
-            place &&
-            !(collect && order.held) &&
+            address &&
             status !== "cancelled" &&
-            html`<h2>${say(collect ? "mail.at" : "mail.to")}</h2>
-              <p>${place.map((line, index) => html`${index > 0 && html`<br />`}${line}`)}</p>`
+            html`<section>
+              <h2>${say("mail.to")}</h2>
+              ${place(address.lines)}
+            </section>`
           }
           ${
             leftOut &&

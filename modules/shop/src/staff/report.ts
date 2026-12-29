@@ -1,6 +1,6 @@
 import type { Said } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
-import { Database, Events, staffRefusal, transaction } from "@repo/module/runtime";
+import { Database, Events, hash, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -72,12 +72,24 @@ const unfitIn = Effect.fnUntraced(function* (
   return counts;
 });
 
-/**
- * Couriers send their reports late and in any order. An old one changes nothing, except that a parcel
- * arrived which somebody thought was lost.
- */
-const isOld = ({ state, reported_at: last }: ParcelRow, said: Report["state"], at: number) =>
-  last !== null && at < last && !(state === "lost" && said === "delivered");
+/** An earlier delivery can explain a loss, but cannot reinstate a reversed cash receipt. */
+function applies(parcel: ParcelRow, { state, unfit, at: told }: Report, at: number) {
+  if (state === "back" && parcel.state === "back" && !unfit && parcel.late_delivery_at === null)
+    return false;
+  if (parcel.decided && !isStranded({ state }) && state !== "delivered") return false;
+  if (state === "delivered" && parcel.late_delivery_at !== null) return false;
+  if (parcel.reported_at === null || at > parcel.reported_at) return true;
+  if (at === parcel.reported_at && (told === undefined || state !== "delivered" || !parcel.collect))
+    return true;
+  if (state !== "delivered") return false;
+  return (
+    (parcel.state === "lost" || at === parcel.reported_at) &&
+    !parcel.observations.some(
+      (one) =>
+        one.applied && one.state === "delivered" && (parcel.collect !== null || one.at >= at),
+    )
+  );
+}
 
 /**
  * It arrived after staff had decided. If its things are only to be sent again, that is taken back. Either
@@ -88,6 +100,7 @@ const arriveLate = Effect.fnUntraced(function* (
   order: OrderRow,
   lines: readonly LineRow[],
   at: number,
+  event: string,
 ) {
   const { sql } = yield* Database;
   const { things, decided } = parcel;
@@ -100,7 +113,7 @@ const arriveLate = Effect.fnUntraced(function* (
   const undoes = decided === "again" && status === "placed" && isStillHere;
   yield* saveOnce([
     yield* ifStill(parcel),
-    sql`UPDATE shop_parcels SET arrived_at = ${at}, reported_at = ${at}
+    sql`UPDATE shop_parcels SET arrived_at = ${at}, late_delivery_at = ${at}, reported_at = ${at}
       WHERE id = ${parcel.id}`,
     ...(undoes
       ? [
@@ -118,15 +131,13 @@ const arriveLate = Effect.fnUntraced(function* (
         ]
       : []),
     ...countParcels(sql, id),
-    ...(parcel.arrived_at === null
-      ? yield* (yield* Events).save("order.reported", {
-          orderId: id,
-          parcel: parcel.number,
-          state: "delivered",
-        })
-      : []),
+    ...(yield* (yield* Events).save("order.reported", {
+      orderId: id,
+      parcel: parcel.number,
+      state: "delivered",
+    })),
   ]);
-  yield* takeCash(order, parcel, at);
+  yield* takeCash(order, parcel, at, event);
 });
 
 /** A cancelled order wants nothing more, so what comes back of it is decided at once. */
@@ -141,24 +152,44 @@ const endPieces = Effect.fnUntraced(function* ({ id }: ParcelRow) {
  * Each report corrects the one before. The stock follows what staff decided and not the report, because
  * the order took its pieces when it was placed.
  */
-export const reportParcel = Effect.fn("orders.report")(function* ({
-  id,
-  parcel: number,
-  at: told,
-  ...said
-}: Report) {
+export const reportParcel = Effect.fn("orders.report")(function* (said: Report) {
+  const { id, parcel: number, at: told, state, source, unfit: given } = said;
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
   const order = yield* placedOrder(id);
   if (order.collects) return yield* refused(forStaff.said("order.isCollected"));
+  const inspection = given ? JSON.stringify(given) : null;
+  const event = source
+    ? yield* hash("courier", source.account, source.event)
+    : told === undefined
+      ? crypto.randomUUID()
+      : yield* hash("scan", id, JSON.stringify([number, state, told, inspection]));
+  // Resolve a retry before looking for an undecided parcel. The replacement may now be the only one.
+  const [before] =
+    yield* sql`SELECT p.order_id = ${id} AND (${number} IS NULL OR p.number = ${number})
+      AND r.state = ${state} AND (${told ?? null} IS NULL OR r.at = ${told ?? null})
+      AND r.inspection IS ${inspection} AS same
+    FROM shop_parcel_reports r JOIN shop_parcels p ON p.id = r.parcel_id WHERE r.event = ${event}`;
+  if (before) {
+    if (before["same"]) return;
+    return yield* refused(forStaff.said("order.changed"));
+  }
   const parcel = yield* parcelToReport(id, number);
   const now = yield* Clock.currentTimeMillis;
   const at = Math.min(told ?? now, now);
-  const { state, unfit: given } = said;
-  if (isOld(parcel, state, at)) return;
-  // Somebody has said already what of it can be sold, and the courier can't know better.
-  if (state === "back" && parcel.state === "back" && !given) return;
-  const counts = yield* unfitIn(parcel, said);
+  const applied = applies(parcel, said, at);
+  yield* sql`INSERT INTO shop_parcel_reports ${sql.insert({
+    event,
+    parcel_id: parcel.id,
+    state,
+    at: told ?? now,
+    received_at: now,
+    inspection,
+    applied: Number(applied),
+  })}`;
+  if (!applied) return;
+  const keepInspection = state === "back" && parcel.state === "back" && !given;
+  const counts = keepInspection ? parcel.things : yield* unfitIn(parcel, said);
   // A repeat scan sets the cutoff for older reports without changing the delivery staff reviewed.
   if (
     state === parcel.state &&
@@ -173,8 +204,7 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const unfit = JSON.stringify(counts);
   // Its things are promised again by then, or their money went back.
-  if (isDecided && !strands)
-    return state === "delivered" ? yield* arriveLate(parcel, order, lines, at) : undefined;
+  if (isDecided && !strands) return yield* arriveLate(parcel, order, lines, at, event);
   const endsNow = order.status === "cancelled" && strands && !isDecided;
   const unfitOf = sql`coalesce((SELECT value ->> 'unfit' FROM json_each(${unfit})
     WHERE value ->> 'line' = x.line_id), 0)`;
@@ -210,13 +240,14 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
     sql`UPDATE shop_parcels SET ${sql.update({
       state,
       reported_at: at,
-      looked_at: state === "back" && given ? now : null,
+      looked_at: keepInspection ? parcel.looked_at : state === "back" && given ? now : null,
       arrived_at: null,
+      late_delivery_at: null,
       ...(endsNow && { decided: "cancelled" }),
     })} WHERE id = ${parcel.id}`,
     ...(endsNow ? [yield* endPieces(parcel)] : []),
     ...countParcels(sql, id),
-    ...(state === parcel.state
+    ...(state === parcel.state && parcel.late_delivery_at === null
       ? []
       : yield* (yield* Events).save("order.reported", {
           orderId: id,
@@ -225,7 +256,7 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
         })),
   ]);
   // The courier has the money of what is delivered, and of nothing else.
-  if (state === "delivered") yield* takeCash(order, parcel, at);
+  if (state === "delivered") yield* takeCash(order, parcel, at, event);
   else yield* cashNeverCame(parcel);
 }, transaction);
 
@@ -283,8 +314,7 @@ export const sendAgain = Effect.fn("orders.sendAgain")(function* ({
       })),
       { reason: "parcel", order: id },
     )),
-    // Whoever sends its things again may call the new parcel the same.
-    sql`UPDATE shop_parcels SET decided = 'again', once = NULL WHERE id = ${parcel.id}`,
+    sql`UPDATE shop_parcels SET decided = 'again' WHERE id = ${parcel.id}`,
     ...countParcels(sql, id),
   ]);
   yield* followMoney({ order: id });

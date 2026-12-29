@@ -22,11 +22,11 @@ export function Happened({ order }: { order: Order }) {
     payBy,
     parcels,
     cancelledAt,
-    address,
     returns,
     paid,
     buyer,
   } = order;
+  const pickup = status === "ready" || status === "collected";
   const event = (at: number | null, said: string) => (at === null ? [] : [{ at, words: said }]);
   const story = [
     // The money is on its way, or staff wrote it down and it never came.
@@ -36,20 +36,21 @@ export function Happened({ order }: { order: Order }) {
       text.ordered(buyer.name),
     ),
     ...event(paidAt, seesMoney ? text.paid(buyer.name, money(paid)) : text.ordered(buyer.name)),
-    ...parcels.flatMap(({ number: which, state, packedAt, sentAt, reportedAt }) => [
+    ...parcels.flatMap(({ number: which, state, packedAt, sentAt, observations }) => [
       // One that is sent is packed only if staff took it back, and then it is no news.
-      ...event(address === null ? packedAt : null, text.ready),
+      ...event(pickup ? packedAt : null, text.ready),
       ...event(
         sentAt,
-        state === "delivered" && address === null
+        state === "delivered" && pickup
           ? text.collected
           : parcels.length > 1 || status === "part_sent"
             ? text.parcelSent(which)
             : text.sent,
       ),
-      ...event(
-        reportedAt,
-        state === "packed" || state === "sent" ? "" : text.parcelReported[state](which),
+      ...observations.flatMap(({ applied, state, at }) =>
+        applied
+          ? event(at, state === "sent" ? text.parcelSent(which) : text.parcelReported[state](which))
+          : [],
       ),
     ]),
     ...returns.flatMap(({ at, by, things, amount, neverLeft, parcel }) => {

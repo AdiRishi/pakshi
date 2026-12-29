@@ -44,6 +44,12 @@ const chooseToSend = async (page: Page, name: RegExp, count: number) => {
   for (const box of await boxes.all()) await box.click();
   await page.getByRole("button", { name: `Send ${count}` }).click();
 };
+const confirmHandover = (page: Page, parcel = 1) =>
+  page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: `Mark parcel ${parcel} as sent` })
+    .click();
+
 const stockOf = async (product: string) =>
   Object.fromEntries(
     (await staff.call("stock.of", { products: [product] })).map(({ options, free }) => [
@@ -90,6 +96,19 @@ it("opens the orders to send for a packer, and goes back to the one that they lo
   await expect(row).toBeFocused();
   await openPage(page, "Home");
   await expect(page.getByRole("link", { name: /Orders to send/u })).toBeVisible();
+  const { items } = await staff.call("orders.list", {
+    show: "to_send",
+    search: null,
+    cursor: null,
+  });
+  const hoodie = items.find(({ things }) => things.some(({ title }) => title === "Team hoodie"));
+  if (!hoodie) throw new Error("The hoodie should be in the packing queue.");
+  await staff.call("orders.send", { id: hoodie.id, tracking: "HOOD7" });
+  await page.goto(new URL(`/studio/orders/${hoodie.number}`, page.url()).href);
+  await expect(page.getByText("HOOD7", { exact: true })).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText(
+    /£|Asha Verma|Deleted buyer|was deleted|collected/iu,
+  );
 });
 
 it("changes free delivery and the tax of a product in Settings, and the next buyer gets both", async () => {
@@ -173,48 +192,100 @@ it("sends two orders in a row on a phone with a scanner, and takes the second on
   // A scanner types fast and ends with Enter, which sends nothing yet.
   await page.keyboard.type("AB123456789GB");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Confirm handover", exact: true })).toBeFocused();
   await page.keyboard.press("Enter");
 
+  await confirmHandover(page);
   // The next one opens by itself, and says what was sent.
   await expect(page.getByText(`${first} is sent`)).toBeVisible();
   await expect(tracking).toBeFocused();
   const second = await numberOf(page);
   expect(second).not.toBe(first);
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm handover", exact: true }).click();
+  await confirmHandover(page);
   await expect(page.getByText(`${second} is sent`)).toBeVisible();
   await page.getByRole("button", { name: `Take back: ${second}` }).click();
   await expect(page.getByRole("heading", { level: 1, name: second })).toBeVisible();
   await expect(page.getByText("To send", { exact: true })).toBeVisible();
   // The buyers hear of it half a minute later, and only of the first one.
   await advanceTo(new Date(Date.now() + 60_000));
-  const sent = (await emails()).filter(({ subject }) => subject.endsWith("is on its way"));
+  const sent = (await emails()).filter(({ subject }) =>
+    [first, second].some((order) => subject === `Your ${order.toLowerCase()} is on its way`),
+  );
   expect(sent.map(({ text }) => text.includes("AB123456789GB"))).toEqual([true]);
 });
 
-it("sends one item now and the other one later", async () => {
-  const { small, medium } = await addJumper("Sun hat", 5);
-  await order([small, medium]);
-  const page = await openStudio();
-  await openPage(page, "Orders");
-  await page
-    .getByRole("link", { name: /Asha Verma/u })
-    .last()
-    .click();
+it("keeps the coat in view after sending both shirts and corrects just their tracking", async () => {
+  const shirt = await addJumper("Oxford shirt", 5);
+  const coat = await addJumper("Field coat", 5);
+  await order([shirt.small, shirt.medium, coat.medium]);
+  const { page, id } = await openOrder("Field coat");
+  await page.setViewportSize(phone);
   await page.getByRole("button", { name: "Send only a part…" }).click();
-  await page.getByRole("textbox", { name: "Sun hat, M" }).fill("0");
+  await page.getByRole("textbox", { name: "Field coat, M" }).fill("0");
   await expect(page.getByText("1 item stays here for later.")).toBeVisible();
-  const title = await numberOf(page);
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await expect(page.getByText(`${title} is sent`)).toBeVisible();
-
-  await page.goto(page.url().replace(/orders.*/u, `orders/${title.replace("Order ", "")}`));
+  const path = page.url();
+  const tracking = page.getByRole("textbox", { name: "Tracking number" });
+  const handover = page.getByRole("button", { name: "Confirm handover" });
+  await tracking.fill("SHIRT1");
+  await handover.click();
+  await confirmHandover(page);
   await expect(page.getByText("Part sent", { exact: true })).toBeVisible();
-  await expect(page.getByText("Parcel 1: Sun hat, S")).toBeVisible();
-  await page.getByRole("button", { name: "Send", exact: true }).click();
-  await page.goto(page.url().replace(/orders.*/u, `orders/${title.replace("Order ", "")}`));
-  await expect(page.getByText("Parcel 2: Sun hat, M")).toBeVisible();
-  await expect(page.getByText("Sent", { exact: true })).toBeVisible();
+  expect(page.url()).toBe(path);
+  const next = page.getByRole("group", { name: "To send", exact: true });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await expect(next).toContainText("Field coat, M");
+  await expect(next).not.toContainText("Oxford shirt");
+  await next.getByRole("button", { name: "Pack last parcel" }).press("Enter");
+  await expect(tracking).toHaveValue("");
+  await tracking.fill("COAT2");
+  await handover.click();
+  await confirmHandover(page, 2);
+  await expect(page.getByText("COAT2", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "What to do with parcel 1" }).click();
+  await page.getByRole("menuitem", { name: /Correct number/u }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("SHIRTS1");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("SHIRTS1", { exact: true })).toBeVisible();
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({
+    status: "sent",
+    parcels: [
+      { tracking: "SHIRTS1", things: [{ quantity: 1 }, { quantity: 1 }] },
+      { tracking: "COAT2", things: [{ quantity: 1 }] },
+    ],
+  });
+});
+
+it("lets staff reverse a late delivery after dismissing the alert for a replaced parcel", async () => {
+  const { small } = await addJumper("Hiking socks", 3);
+  await order([small]);
+  const { page, id } = await openOrder("Hiking socks");
+  await staff.call("orders.send", { id, tracking: "ORIGINAL" });
+  await staff.call("orders.report", { id, parcel: 1, state: "lost" });
+  await staff.call("orders.send_again", { id, parcel: 1 });
+  await staff.call("orders.send", { id, tracking: "REPLACEMENT" });
+  await staff.call("orders.report", { id, parcel: 1, state: "delivered" });
+  await page.reload();
+  await page.getByRole("button", { name: "I've seen it" }).click();
+  await expect(page.getByRole("button", { name: "I've seen it" })).toHaveCount(0);
+  await page.getByRole("button", { name: "What to do with parcel 1" }).click();
+  await page.getByRole("menuitem", { name: "Correct late delivery" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Correct late delivery" })
+    .click();
+  await expect(page.getByText(/Late delivery reported/u)).toHaveCount(0);
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({
+    parcels: [
+      {
+        state: "lost",
+        lateDeliveryAt: null,
+        observations: [{ state: "lost" }, { state: "delivered" }, { state: "lost", applied: true }],
+      },
+      { state: "sent", tracking: "REPLACEMENT" },
+    ],
+  });
 });
 
 it("chooses the next order on a phone while a message says that the last one is delivered", async () => {
@@ -259,6 +330,7 @@ it("sends an order with the last of two scans", async () => {
   await expect(page.getByLabel("Tracking number")).toHaveValue("RIGHT2");
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await page.keyboard.press("Enter");
+  await confirmHandover(page);
   await expect(page.getByText(`${name} is sent`)).toBeVisible();
 });
 
@@ -317,7 +389,8 @@ it("sells with cash on delivery, from the switch in Settings to what the courier
   const { page: packing, id, name } = await openOrder("Cash scarf");
   await expect(packing.getByText("The courier asks for £23.95 at the door.")).toBeVisible();
   await packing.getByRole("textbox", { name: "Tracking number" }).fill("CASH1");
-  await packing.getByRole("button", { name: "Send", exact: true }).click();
+  await packing.getByRole("button", { name: "Confirm handover", exact: true }).click();
+  await confirmHandover(packing);
   await expect(packing.getByText(`${name} is sent`)).toBeVisible();
   await staff.call("orders.report", { id, parcel: null, state: "delivered" });
   expect(await staff.call("orders.get", { order: id })).toMatchObject({
@@ -336,8 +409,9 @@ it("sends many orders with one scan after the other, and takes all of them back"
   await page.getByRole("button", { name: /^Send \d+$/u }).click();
   await expect(page.getByRole("heading", { level: 1, name: /^Send \d+ orders$/u })).toBeVisible();
   const fields = page.getByRole("textbox", { name: /^Tracking number of order/u });
+  await expect(fields.first()).toBeFocused();
   const count = await fields.count();
-  const send = page.getByRole("button", { name: `Send ${count}` });
+  const send = page.getByRole("button", { name: `Review ${count} selected` });
   for (let parcel = 1; parcel <= count; parcel += 1) {
     await page.keyboard.type("AB1");
     await page.keyboard.press("Enter");
@@ -348,12 +422,9 @@ it("sends many orders with one scan after the other, and takes all of them back"
   for (const field of await fields.all()) await field.fill("");
   await fields.last().fill("AB2");
   await send.click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: `Send ${count}` })
-    .click();
-  await expect(page.getByText(`${count} orders are sent`)).toBeVisible();
-  await expect(page.getByText("Everything is sent")).toBeVisible();
+  await expect(page.getByText(/Buyers can’t follow/u)).toBeVisible();
+  await page.getByRole("button", { name: "Confirm collection" }).click();
+  await expect(page.getByText("All selected parcels recorded.")).toBeVisible();
   await page.getByRole("button", { name: /^Take back/u }).click();
   await expect(page.getByRole("checkbox", { name: /Blue cap/u })).toHaveCount(2);
 });
@@ -376,6 +447,55 @@ it("fills in nothing from a column with more lines than there are orders", async
   await expect(fields.last()).toHaveValue("A2");
 });
 
+it("retries only the missing handover reply and keeps later orders out of the batch", async () => {
+  const { small } = await addJumper("Waxed hat", 5);
+  await order([small]);
+  await order([small]);
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await chooseToSend(page, /Waxed hat/u, 2);
+  const fields = page.getByRole("textbox", { name: /^Tracking number of order/u });
+  await paste(fields.first(), "HAT1\nHAT2");
+  await page.getByRole("button", { name: "Review 2 selected" }).click();
+  await expect(page.getByRole("heading", { name: "Confirm batch handover" })).toBeVisible();
+  await order([small]);
+  let dropped = false;
+  await page.route("**/staff/call", async (route) => {
+    const data = route.request().postData() ?? "";
+    if (!data.includes("orders.send")) return route.continue();
+    if (data.includes("HAT2") && !dropped) {
+      dropped = true;
+      await route.fetch();
+      return route.abort("connectionreset");
+    }
+    return route.continue();
+  });
+  await page.getByRole("button", { name: "Confirm collection" }).click();
+  await expect(page.getByText("Update failed")).toHaveCount(1);
+  await page.route("**/staff/call", (route) => {
+    const data = route.request().postData() ?? "";
+    return data.includes("orders.send") && !data.includes("HAT2")
+      ? route.abort()
+      : route.fallback();
+  });
+  await page.getByRole("button", { name: /Retry #/u }).click();
+  await expect(page.getByText("All selected parcels recorded.")).toBeVisible();
+  await page.getByRole("link", { name: "Back to orders" }).click();
+  await expect(page.getByRole("checkbox", { name: /Waxed hat/u })).toHaveCount(1);
+  const { items } = await staff.call("orders.list", {
+    show: "all",
+    search: null,
+    cursor: null,
+    limit: 100,
+  });
+  const hats = items.filter(({ things }) => things.some(({ title }) => title === "Waxed hat"));
+  const orders = await Promise.all(hats.map(({ id }) => staff.call("orders.get", { order: id })));
+  const tracking = orders.flatMap(({ parcels }) => parcels.map(({ tracking }) => tracking));
+  expect(tracking).toHaveLength(2);
+  expect(new Set(tracking)).toEqual(new Set(["HAT1", "HAT2"]));
+  expect(orders.filter(({ status }) => status === "to_send")).toHaveLength(1);
+});
+
 it("takes back what it can of many, and names the orders that a colleague has changed", async () => {
   const { small } = await addJumper("Red cap", 6);
   for (let one = 1; one <= 6; one += 1) await order([small]);
@@ -386,8 +506,9 @@ it("takes back what it can of many, and names the orders that a colleague has ch
     page.getByRole("textbox", { name: /^Tracking number of order/u }).first(),
     "R1\nR2\nR3\nR4\nR5\nR6",
   );
-  await page.getByRole("button", { name: "Send 6" }).click();
-  await expect(page.getByText("6 orders are sent")).toBeVisible();
+  await page.getByRole("button", { name: "Review 6 selected" }).click();
+  await page.getByRole("button", { name: "Confirm collection" }).click();
+  await expect(page.getByText("All selected parcels recorded.")).toBeVisible();
   const list = async (show: "sent" | "to_send") => {
     const asked = { show, search: null, cursor: null, limit: 100 } as const;
     const { items } = await staff.call("orders.list", asked);
@@ -398,7 +519,7 @@ it("takes back what it can of many, and names the orders that a colleague has ch
     await staff.call("orders.report", { id, parcel: null, state: "delivered" });
   await page.getByRole("button", { name: /^Take back/u }).click();
 
-  const answer = page.getByRole("group", { name: "Orders", exact: true }).getByRole("alert");
+  const answer = page.getByRole("main").getByRole("alert");
   await expect(answer).toContainText("5 orders weren't taken back");
   await expect(answer).toContainText("1 order waits again.");
   const named = await answer.getByRole("link").allTextContents();

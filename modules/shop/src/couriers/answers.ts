@@ -36,7 +36,7 @@ const OfBooking = Schema.Union([
     state: Schema.Literal("booked"),
     reference: Schema.NonEmptyString,
     tracking: mayLack(Schema.String),
-    trackingUrl: mayLack(Schema.String),
+    trackingUrl: mayLack(Https),
     label: Https,
   }),
   Schema.Struct({ state: Schema.Literal("failed"), because: mayLack(Schema.String) }),

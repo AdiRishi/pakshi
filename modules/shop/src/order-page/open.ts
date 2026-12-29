@@ -3,11 +3,13 @@ import { signInPage, wireMoney } from "@repo/definition/wire";
 import { invoices } from "@repo/invoices/contract";
 import { ask, Call, Database, Site } from "@repo/module/runtime";
 import { orderMoney } from "@repo/payments/contract";
+import { zipWith } from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { OpenedOrder, ShopInput } from "../contract/index.ts";
 import { allocationsOf, outstandingCredit } from "../orders/allocations.ts";
+import { bringsCash } from "../orders/cash.ts";
 import { placeOf } from "../orders/emails.ts";
 import { funding } from "../orders/funding.ts";
 import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
@@ -62,15 +64,15 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const all = (yield* parcelsOf([order.id])).get(order.id) ?? [];
   const presented = yield* presentOrder(order, lines, all);
   const { buyer, accountId: _, address, parcels, ...shown } = presented;
-  const undecided = all.filter(hasLeft).map((one) => isStranded(one) && one.decided === null);
   const isShort = (yield* isLongOver(order, all)) && !(yield* isOwner(order));
   const payments = yield* ask(orderMoney, "of", { order: order.id });
   const funds = funding(order, shown.total.$money[0], payments);
   const money = (amount: number) => wireMoney(amount, order.currency);
-  const seen = parcels.map((parcel, index) => ({
+  const seen = zipWith(parcels, all.filter(hasLeft), (parcel, row) => ({
     ...parcel,
     ...(isShort && { tracking: null, trackingUrl: null }),
-    isUndecided: undecided[index] ?? false,
+    due: shown.due && bringsCash(row) && row.collect ? money(row.collect) : null,
+    isUndecided: isStranded(row) && row.decided === null,
   }));
   const known = {
     ...shown,

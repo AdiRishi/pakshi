@@ -61,6 +61,8 @@ const Parcel = Schema.Struct({
   /** The number that the courier gave it, or `null`. */
   tracking: Text,
   trackingUrl: Text,
+  courier: Text,
+  history: Schema.Array(Schema.Struct({ state: Schema.Literals(reports), at: WireDate })),
   sentAt: WireDate,
   state: Schema.Literals(reports),
   /** When somebody said that of it. `null` for one that was only sent. */
@@ -175,6 +177,8 @@ const OpenedOrder = Schema.Struct({
   parcels: Schema.Array(
     Schema.Struct({
       ...Parcel.fields,
+      /** Still to collect at this handover. */
+      due: Schema.NullOr(WireMoney),
       /** Whether staff still have to decide what happens, for one that is back or lost. */
       isUndecided: Schema.Boolean,
     }),

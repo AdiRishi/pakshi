@@ -1,5 +1,5 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { NextStep, Notice, type Refused, StepForm, toast, useForm, useUi } from "@repo/ui";
+import { NextStep, Notice, type Refused, StepForm, useForm, useUi } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, type ReactNode } from "react";
 
@@ -7,16 +7,17 @@ import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useMoney } from "../../money/names.ts";
-import { chosenOf, type Items } from "../orders/counts.tsx";
+import { chosenOf } from "../orders/counts.tsx";
+import { packingWords } from "../orders/packing-words.ts";
 import { Pieces, piecesOf, usePackTitle } from "../orders/pieces.tsx";
 import { nameOf } from "../orders/use-queue.ts";
 import { useScanOnButton } from "../orders/use-scan-on-button.ts";
-import { type StepProps, useSend, withCounts } from "../orders/use-send.ts";
+import { type StepProps, withCounts } from "../orders/use-send.ts";
 import { words as ofOrders } from "../orders/words.ts";
 import { BoxFields, boxOf, firstBox, type Values } from "./box-fields.tsx";
 import type { Couriers, Packing } from "./data.ts";
 import { PriceField } from "./price-field.tsx";
-import { type Offer, usePrices } from "./prices.ts";
+import { usePrices } from "./prices.ts";
 import { printLabel } from "./print-label.ts";
 import { words } from "./words.ts";
 
@@ -26,7 +27,7 @@ interface BookProps extends StepProps {
   otherWay: ReactNode;
 }
 
-/** Weighs a parcel, books it for one of the prices, prints its label and says that it was sent. */
+/** Weighs a parcel, books it for one of the prices, prints its label. */
 export function Book({ couriers, packing, otherWay, ...props }: BookProps) {
   const { order, onChoose, onType } = props;
   const { boxes } = couriers;
@@ -34,8 +35,8 @@ export function Book({ couriers, packing, otherWay, ...props }: BookProps) {
   const ofOrder = useWords(ofOrders);
   const { texts } = useUi();
   const money = useMoney();
-  const { lines, counts: whole } = piecesOf(order);
-  const book = useBook(props);
+  const { lines } = piecesOf(order);
+  const client = useQueryClient();
 
   const weightOf = ({ counts, box }: Pick<Values, "counts" | "box">) => {
     const empty = boxes.find(({ id }) => id === box)?.grams ?? 0;
@@ -50,7 +51,7 @@ export function Book({ couriers, packing, otherWay, ...props }: BookProps) {
   const weigh = ({ grams, ...values }: Values) => (grams === undefined ? weightOf(values) : grams);
 
   const form = useForm<Values>({
-    saved: { counts: whole, grams: undefined, offer: null, ...firstBox(boxes, packing.box) },
+    saved: { counts: props.counts, grams: undefined, offer: null, ...firstBox(boxes, packing.box) },
     check: (values) => ({
       counts: chosenOf(lines, values.counts).length ? undefined : ofOrder.nothing,
       grams: weigh(values) ? undefined : texts.form.missing,
@@ -58,8 +59,15 @@ export function Book({ couriers, packing, otherWay, ...props }: BookProps) {
     save: async ({ counts }): Promise<Refused<Values> | undefined> => {
       if (!chosen) return { mistakes: { offer: text.noPrices } };
       try {
-        const outcome = await book(chosen, chosenOf(lines, counts));
-        if (outcome === "failed" || outcome === "cancelled") await prices.askAgain();
+        const { state, id } = await api
+          .call("couriers.book", {
+            id: chosen.booking,
+            offer: chosen.id,
+            items: withCounts(order, chosenOf(lines, counts)),
+          })
+          .finally(() => refreshShopAndMoney(client));
+        if (state === "booked") await printLabel(id, nameOf(order));
+        if (state === "failed" || state === "cancelled") await prices.askAgain();
         return undefined;
       } catch (error) {
         // Without an answer, the next press asks for the same booking, so nobody pays twice.
@@ -85,7 +93,7 @@ export function Book({ couriers, packing, otherWay, ...props }: BookProps) {
   }, [around]);
   const [last] = packing.bookings;
   const price = chosen ? money(chosen.price) : "";
-  const told = ofOrder.sendWhy(order.buyer.name);
+  const told = useWords(packingWords).print;
   return (
     <NextStep title={usePackTitle(order, values.counts)}>
       <div ref={around} className="text-foreground mt-3 grid gap-4">
@@ -131,7 +139,8 @@ export function Book({ couriers, packing, otherWay, ...props }: BookProps) {
             counts={values.counts}
             onChange={(changed) => {
               form.change("counts", changed);
-              onChoose(chosenOf(lines, changed));
+              onChoose(changed);
+              form.change("grams", undefined);
             }}
             error={form.field("counts").error}
             otherWay={otherWay}
@@ -141,32 +150,4 @@ export function Book({ couriers, packing, otherWay, ...props }: BookProps) {
       </div>
     </NextStep>
   );
-}
-
-/** Books an offer. If that worked, it prints the label, sends the parcel and goes on. */
-function useBook(props: StepProps) {
-  const { order } = props;
-  const { explain } = useUi();
-  const client = useQueryClient();
-  const send = useSend(props);
-  return async ({ booking: id, id: offer }: Offer, items: Items) => {
-    try {
-      const { state, tracking, trackingUrl } = await api.call("couriers.book", {
-        id,
-        offer,
-        items: withCounts(order, items),
-      });
-      if (state !== "booked") return state;
-      try {
-        if (await printLabel(id, nameOf(order)))
-          await send({ items, once: id, tracking: trackingUrl ?? tracking }, () => ({ label: id }));
-      } catch (error) {
-        // The label waits now, and the page shows that instead of this form.
-        if (error instanceof Error) toast.error(explain(error));
-      }
-      return state;
-    } finally {
-      await refreshShopAndMoney(client);
-    }
-  };
 }

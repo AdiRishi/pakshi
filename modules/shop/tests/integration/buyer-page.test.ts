@@ -179,6 +179,36 @@ it("withdraws the deposit receipt and the remaining price on a cancelled order",
   }
 });
 
+it("offers pickup only after staff mark the paid order ready and stops after collection", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  const coat = await addProduct(shop, { sizes: { M: [12000, 1] } });
+  const buyer = browserOf(shop, "buyer");
+  await buyer.add(coat.ids["M"] ?? "");
+  const id = await buyer.buy({ delivery: "collect" });
+  const order = await buyer.order(id);
+  if (!order?.toPay) throw new Error("No balance link");
+  const page = async () => (await buyer.get(order.url)).text;
+  const { bank } = await buyer.agree(order.toPay.url);
+  if (!bank) throw new Error("No bank page");
+  await shop.pay(bank);
+  await buyer.comeBack(order.toPay.url);
+  const paid = await page();
+  expect(paid).toContain("Paid £120.00");
+  expect(paid).not.toContain("Show your order number");
+  await shop.staff("orders.ready", { id });
+  await shop.settle();
+  expect(shop.emails.at(-1)?.text).toContain(order.url);
+  expect(await page()).toMatch(/Collect it in Hebden .*Show your order number .*1001/u);
+  await shop.staff("orders.collected", { id });
+  const collected = await page();
+  expect(collected).toContain("You have collected your order");
+  expect(collected).not.toMatch(
+    /Show your order number|Parcel 1|Tracking number|Collect it in Hebden/u,
+  );
+});
+
 it("asks consent to a larger deposit even when the order total is unchanged", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
@@ -230,11 +260,13 @@ it("waits for a hold to clear before inviting the buyer to collect a packed orde
   await shop.advance(60_000);
   const held = await buyer.order(id);
   assert.isOk(held);
-  expect(held).toMatchObject({ news: "held", collect: { isReady: false } });
-  expect((await buyer.get(held.url)).text).not.toMatch(
-    /Your order is ready|You can collect it here/u,
+  expect(held).toMatchObject({ news: "held", toPay: null, collect: { isReady: false } });
+  const page = await buyer.get(held.url);
+  expect(page.text).not.toMatch(
+    /Your order is ready|You can collect it here|Show your order number|Check status/u,
   );
-  const invitations = () => shop.emails.filter(({ text }) => text.includes("You can come for it"));
+  const invitations = () =>
+    shop.emails.filter(({ text }) => text.includes("Show your order number"));
   expect(invitations()).toHaveLength(0);
 
   const [dispute] = await shop.refunds();

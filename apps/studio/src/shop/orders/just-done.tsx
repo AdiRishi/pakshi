@@ -6,8 +6,10 @@ import { useEffect, useState } from "react";
 
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
+import { backToList } from "../../lists/way.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { usePrintLabel } from "../couriers/print-label.ts";
+import { batchWords } from "./batch-words.ts";
 import { inTurns } from "./turns.ts";
 import { words } from "./words.ts";
 
@@ -60,7 +62,14 @@ export function JustDoneNotice() {
   );
 }
 
-function Done({ done: { orders, step, at } }: { done: JustDone }) {
+export function Done({
+  done: { orders, step, at },
+  batch = false,
+}: {
+  done: JustDone;
+  batch?: boolean;
+}) {
+  const packing = useWords(batchWords);
   const text = useWords(words);
   const { number } = useFormat();
   const navigate = useNavigate();
@@ -109,7 +118,7 @@ function Done({ done: { orders, step, at } }: { done: JustDone }) {
       toast.success(isOne ? text.isTakenBack(name) : text.areTakenBack(orders.length, count));
       await (isOne
         ? navigate({ to: "/orders/$order", params: { order: name } })
-        : navigate({ to: "/orders", search: { list: "to_send" } }));
+        : navigate({ to: "/orders", ...backToList("orders.list") }));
     },
   });
   if (refused.length) {
@@ -143,11 +152,7 @@ function Done({ done: { orders, step, at } }: { done: JustDone }) {
         takeBack(orders),
       ]}
     >
-      {!isOne
-        ? text.areSent(orders.length, count)
-        : step === "sent"
-          ? text.isSent(name)
-          : text.isReady(name)}
+      {batch ? packing.allSent : step === "sent" ? text.isSent(name) : text.isReady(name)}
     </Notice>
   );
 }
