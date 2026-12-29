@@ -1,69 +1,53 @@
 # Pakshi
 
-Pakshi is a TypeScript framework for websites on Cloudflare Workers. You give a coding agent a brief, and it builds the site. The owner's staff then run it in Studio.
+Pakshi is a TypeScript framework for business websites on Cloudflare Workers. Your coding agent builds the site from your brief. Your team runs it in **Studio**, where they can publish pages, take bookings, and ship orders without editing code.
 
-A site is two Workers. The site's own has the pages and the owner's code. The Runtime has everything that Pakshi does, and the site's database is inside one Durable Object of it. `packages/pakshi` is what a site imports, `modules` has the parts of the Runtime, `apps/studio` is Studio, and `cloud` hosts the sites of one organization.
+Your agent can add fields and entire screens to Studio. At [Slake](examples/pottery/README.md), our example pottery shop, every piece has a flaw. The [product form](examples/pottery/src/site.ts) requires the potters to describe it and add a close-up. Buyers see the crack in the bowl before they add it to their basket.
 
-## Run it
+[Write a brief](#build-your-site) · [Try the shop locally](#try-the-shop-locally) · [Browse the examples](examples/README.md)
 
-Use the Node version in `.node-version` and the pnpm version in `package.json`.
+![Slake's weekend sale. A leaning jug, a cracked bowl and a cup with a gap in the glaze sit on a shelf above close-ups of their flaws.](.github/images/slake.webp)
+
+## Build your site
+
+Pakshi isn't on public npm yet. Your agent needs an installed Pakshi project or access to a registry with the packages. The [local demo](#try-the-shop-locally) works without either.
+
+Give your coding agent the [Pakshi instructions](https://adirishi.github.io/pakshi/agents.md) and a brief like this one. Say whether to start fresh or work in an existing app.
+
+```text
+Follow https://adirishi.github.io/pakshi/agents.md and start a new site.
+
+We sell pottery seconds in Whitby. Make the home page look like a shelf
+in our workshop. Start with a leaning jug and a cup with a gap in the
+glaze. There's only one of each.
+
+When we list a piece in Studio, ask for a close-up of the flaw and a
+short description. Show both on the shelf. Keep the description in
+the basket. Let us split an order into two parcels, each with its own
+tracking number.
+
+Show me a local demo. Check that two buyers can't both pay for the
+same jug. Wait for my approval before going live.
+```
+
+## Try the shop locally
+
+Use Node 26 and pnpm 12. The demo simulates payments and prints email in the terminal. You don't need a Cloudflare account or API keys.
 
 ```sh
+git clone --depth 1 https://github.com/AdiRishi/pakshi.git
+cd pakshi
 pnpm install
-pnpm example singing-school
+pnpm example pottery
 ```
 
-Open the visitor and Studio links in the terminal. Try marking a student present as a tutor, then check the family's account. Press Ctrl+C and run the command again to reset the school.
+Open the **Visitor** and **Studio** links in the terminal. Follow the printed steps to buy the jug and cup, then send them separately in Studio. Reload the buyer's order page to see which tracking number belongs to each piece.
 
-[Choose another example](examples/README.md) or find the code and tests for a particular task.
+Press Ctrl+C to stop. Run `pnpm example pottery` again to restock the shelf.
 
-## Check a change
+## Explore Pakshi
 
-```sh
-pnpm lint
-pnpm typecheck
-pnpm check:boundaries
-pnpm check:exports
-pnpm check:tests
-pnpm test
-```
+- [Take attendance at a singing school](examples/singing-school/README.md). Tutors mark students present in Studio. Families see their own children's attendance.
+- [Pack a food parcel](examples/food-bank/README.md). The public stock list updates when volunteers pack the last tins of tuna. The family's details stay private.
 
-`pnpm lint:fix` formats the code. `node tests/types/check.ts --write` in `packages/pakshi` or `packages/pakshi-module` writes `ERRORS.md` again, which has what the compiler says about each mistake.
-
-### Choose tests
-
-Run these commands at the repository root. To run one Vitest case in Node or a Worker, give its file and full name.
-
-```sh
-pnpm test:case modules/access/tests/integration/access.test.ts 'removes all course gifts without revoking a purchase'
-```
-
-Use the expanded name for a parameterized row. Include suite names as in `suite > test`. If the name doesn't match, the command prints the available names. It fails on a missing, skipped or ambiguous case. Duplicate matches can run before Vitest reports the error.
-
-Worker line numbers can refer to transformed code. In Node, you can also select a declaration by its source line.
-
-| Scope                                             | Command                                                              |
-| ------------------------------------------------- | -------------------------------------------------------------------- |
-| One Node declaration by source line               | `pnpm test --filter=@repo/payments -- tests/unit/periods.test.ts:27` |
-| All tests in the shop module                      | `pnpm test --filter=@repo/shop`                                      |
-| Order tests in payments, shop and the guide       | `pnpm test:files orders.test.ts`                                     |
-| Unit test folders                                 | `pnpm test:files tests/unit/`                                        |
-| Integration test folders                          | `pnpm test:files tests/integration/`                                 |
-| End-to-end journeys only                          | `pnpm test:files tests/journeys/`                                    |
-| Journeys and integration tests in tooling/e2e     | `pnpm test --filter=@repo/e2e`                                       |
-| Example sites                                     | `pnpm test --filter='./examples/*'`                                  |
-| Guide checks                                      | `pnpm test --filter=@repo/docs`                                      |
-| Tests affected since the branch split from main   | `TURBO_SCM_BASE=origin/main pnpm test --affected`                    |
-| All packages, including examples and guide checks | `pnpm test`                                                          |
-
-`test:files` matches paths inside each package. For example, `pnpm test:files shop` finds `shop.test.ts` and Studio's `tests/unit/shop/` and `tests/integration/shop/` folders. Use `--filter=@repo/shop` for the whole module. A file filter that matches nothing fails.
-
-The folder filters skip tests elsewhere, including most example site tests and the Runtime's deployment and preview tests. Use `pnpm test` for the whole suite.
-
-On a busy machine, `VITEST_MAX_WORKERS=1 pnpm test --concurrency=2` runs up to two Turbo tasks at once with one Vitest worker per package. The variable also works with `test:files` and `test:case`. Vitest gives it precedence over `--maxWorkers` and package settings.
-
-These commands include filters in the test cache key. Changing the filter reuses compiled packages. Pass test arguments through `pnpm test`. Passing them directly to `turbo run test --` also changes every compile key. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
-
-Under Turbo, the simulated Runtime tests use the local Worker bundle. The preview, deployed and following tests use the production bundle. For source locations in stack traces, run `pnpm compile --filter=@repo/runtime` and then run Vitest directly, for example `pnpm --filter=@repo/runtime exec vitest run tests/integration/database.test.ts`.
-
-Read [AGENTS.md](AGENTS.md) before you work on Pakshi. To build a site, give a coding agent [the start page](https://adirishi.github.io/pakshi/agents.md) and your brief. Find the [guides by job](docs/what-to-use.mdx) or run `pnpm docs:dev` to read them locally.
+[Guides by task](https://adirishi.github.io/pakshi/what-to-use/) · [Architecture and contributor guide](CONTRIBUTING.md)

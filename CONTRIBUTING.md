@@ -1,0 +1,62 @@
+# Contribute to Pakshi
+
+Read [AGENTS.md](AGENTS.md) before you start. Use the Node version in [.node-version](.node-version) and the pnpm version in [package.json](package.json). Run `pnpm install` at the repository root.
+
+## Find the code
+
+A site runs on two Cloudflare Workers. The site Worker serves the pages and runs the owner's code. It imports the SDK in [packages/pakshi](packages/pakshi) and calls the [Runtime Worker](apps/runtime). The Runtime keeps each site's database in a separate Durable Object.
+
+- Find Runtime features such as accounts and payments in [modules](modules).
+- Find the staff interface in [apps/studio](apps/studio).
+- See [cloud](cloud) for the code that hosts an organization's sites on Pakshi Cloud.
+
+[Choose an example](examples/README.md) to find the site code and tests for a particular task. Run `pnpm docs:dev` to read the [guides](docs/what-to-use.mdx) locally.
+
+## Check a change
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm check:boundaries
+pnpm check:exports
+pnpm check:tests
+pnpm test
+```
+
+Run `pnpm lint:fix` to apply lint fixes and format the code. To regenerate the compiler messages in `ERRORS.md`, run `node tests/types/check.ts --write` in `packages/pakshi` or `packages/pakshi-module`.
+
+### Choose tests
+
+Run these commands at the repository root. To run one Vitest case in Node or a Worker, give its file and full name.
+
+```sh
+pnpm test:case modules/access/tests/integration/access.test.ts 'removes all course gifts without revoking a purchase'
+```
+
+Use the expanded name for a parameterized row. Include suite names as in `suite > test`. If the name doesn't match, the command prints the available names. It fails on a missing, skipped or ambiguous case. Duplicate matches can run before Vitest reports the error.
+
+Worker line numbers can refer to transformed code. In Node, you can also select a declaration by its source line.
+
+| Scope                                             | Command                                                              |
+| ------------------------------------------------- | -------------------------------------------------------------------- |
+| One Node declaration by source line               | `pnpm test --filter=@repo/payments -- tests/unit/periods.test.ts:27` |
+| All tests in the shop module                      | `pnpm test --filter=@repo/shop`                                      |
+| Order tests in payments, shop and the guide       | `pnpm test:files orders.test.ts`                                     |
+| Unit test folders                                 | `pnpm test:files tests/unit/`                                        |
+| Integration test folders                          | `pnpm test:files tests/integration/`                                 |
+| End-to-end journeys only                          | `pnpm test:files tests/journeys/`                                    |
+| Journeys and integration tests in tooling/e2e     | `pnpm test --filter=@repo/e2e`                                       |
+| Example sites                                     | `pnpm test --filter='./examples/*'`                                  |
+| Guide checks                                      | `pnpm test --filter=@repo/docs`                                      |
+| Tests affected since the branch split from main   | `TURBO_SCM_BASE=origin/main pnpm test --affected`                    |
+| All packages, including examples and guide checks | `pnpm test`                                                          |
+
+`test:files` matches paths inside each package. For example, `pnpm test:files shop` finds `shop.test.ts` and Studio's `tests/unit/shop/` and `tests/integration/shop/` folders. Use `--filter=@repo/shop` for the whole module. A file filter that matches nothing fails.
+
+The folder filters skip tests elsewhere, including most example site tests and the Runtime's deployment and preview tests. Use `pnpm test` for the whole suite.
+
+On a busy machine, `VITEST_MAX_WORKERS=1 pnpm test --concurrency=2` runs up to two Turbo tasks at once with one Vitest worker per package. The variable also works with `test:files` and `test:case`. Vitest gives it precedence over `--maxWorkers` and package settings.
+
+These commands include filters in the test cache key. Changing the filter reuses compiled packages. Pass test arguments through `pnpm test`. Passing them directly to `turbo run test --` also changes every compile key. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
+
+Under Turbo, the simulated Runtime tests use the local Worker bundle. The preview, deployed and following tests use the production bundle. For source locations in stack traces, run `pnpm compile --filter=@repo/runtime` and then run Vitest directly, for example `pnpm --filter=@repo/runtime exec vitest run tests/integration/database.test.ts`.
