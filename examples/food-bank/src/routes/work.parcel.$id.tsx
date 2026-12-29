@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { showUseBy } from "../calendar";
 import { Problem } from "../components/fields";
+import { Household } from "../components/figures";
+import { No, Shelf } from "../components/pack";
 import { markOutcome, openPacking, pack, undoPacking } from "../functions/work";
 import { collects } from "../rules";
 
@@ -35,23 +37,30 @@ function Parcel() {
   ].filter((one) => one !== false);
   return (
     <>
-      <h1 className="text-5xl">{name}</h1>
-      <p className="mt-2 text-xl">
+      <h1 className="text-5xl sm:text-6xl">{name}</h1>
+      <p className="mt-3 mb-4 text-xl">
         {adults} {adults === 1 ? "adult" : "adults"}
         {ages.length > 0 &&
           `, ${ages.length === 1 ? "a child" : "children"} of ${list.format(ages.map(String))}`}
         . {by === collects ? "They collect it." : `Goes with ${by}.`}
       </p>
+      <Household adults={adults} ages={ages} />
       {care.length > 0 && (
-        <ul className="mt-4 flex flex-wrap gap-2">
+        <ul className="mt-5 flex flex-wrap gap-2">
           {care.map((one) => (
-            <li key={one} className="bg-berry rounded-md px-4 py-2 text-xl font-bold text-white">
+            <li
+              key={one}
+              className="bg-tomato flex items-center gap-2.5 rounded-lg px-4 py-2 text-xl font-extrabold text-white"
+            >
+              <No className="size-6" />
               {one}
             </li>
           ))}
         </ul>
       )}
-      {note && <p className="border-berry mt-4 border-l-4 pl-4 whitespace-pre-line">{note}</p>}
+      {note && (
+        <p className="bg-blush mt-3 rounded-lg px-4 py-3 text-xl whitespace-pre-line">{note}</p>
+      )}
       {parcel.status === "To pack" ? <PackingList {...parcel} /> : <Packed {...parcel} />}
     </>
   );
@@ -64,6 +73,7 @@ function PackingList({ id, foods }: Packing) {
   // Somebody else can take food while this list is open, so what is here now always wins.
   const amountOf = ({ id, suggested, here }: Food) => Math.min(changed[id] ?? suggested, here);
   const suitable = foods.filter(({ against }) => !against);
+  const extra = suitable.filter(({ suggested }) => suggested === 0);
   const unsuitable = foods.filter(({ against }) => against);
   const contents = suitable
     .map((food) => ({ foodId: food.id, quantity: amountOf(food) }))
@@ -81,13 +91,15 @@ function PackingList({ id, foods }: Packing) {
   return (
     <>
       <h2 className="mt-8 text-3xl">Usual for this household</h2>
-      <ul className="divide-mist mt-2 divide-y-2">
+      <ul className="divide-foil mt-2 divide-y-2">
         {suitable.filter(({ suggested }) => suggested > 0).map(showRow)}
       </ul>
-      <h2 className="mt-8 text-3xl">Also on the shelves</h2>
-      <ul className="divide-mist mt-2 divide-y-2">
-        {suitable.filter(({ suggested }) => suggested === 0).map(showRow)}
-      </ul>
+      {extra.length > 0 && (
+        <>
+          <h2 className="mt-8 text-3xl">Also on the shelves</h2>
+          <ul className="divide-foil mt-2 divide-y-2">{extra.map(showRow)}</ul>
+        </>
+      )}
       {unsuitable.length > 0 && (
         <details className="mt-8">
           <summary className="py-2 font-bold">Not for this household: {unsuitable.length}</summary>
@@ -100,12 +112,12 @@ function PackingList({ id, foods }: Packing) {
           </ul>
         </details>
       )}
-      <div className="border-tin fixed inset-x-0 bottom-0 border-t-2 bg-white">
+      <div className="bg-ink fixed inset-x-0 bottom-0">
         <div className="mx-auto grid max-w-3xl gap-2 px-4 py-3">
           <Problem>{refused?.message}</Problem>
           <button
             disabled={pending || things === 0}
-            className="action text-xl"
+            className="bg-custard text-ink min-h-14 rounded-lg px-5 text-xl font-black hover:bg-white disabled:opacity-60"
             onClick={() => run({ id, contents })}
           >
             {pending ? "Saving" : `Packed: ${things} ${things === 1 ? "thing" : "things"}`}
@@ -117,7 +129,7 @@ function PackingList({ id, foods }: Packing) {
 }
 
 function Row({
-  food: { name, shelf, here, oldest },
+  food: { name, shelf, container, picture, here, oldest },
   amount,
   onChange,
 }: {
@@ -126,13 +138,13 @@ function Row({
   onChange: (amount: number) => void;
 }) {
   const step =
-    "size-12 rounded-md border-2 border-tin text-2xl font-bold hover:border-ink disabled:opacity-40";
+    "size-12 shrink-0 rounded-lg border-2 border-ink text-2xl font-extrabold hover:bg-mist disabled:opacity-30";
   return (
     <li className="flex items-center gap-2 py-3 sm:gap-3">
-      <span className="tag w-12 shrink-0 rounded-sm py-1 text-center text-2xl">{shelf}</span>
+      <Shelf shelf={shelf} container={container} picture={picture} />
       <span className="flex-1 leading-tight">
-        <span className="font-bold">{name}</span>
-        <span className="text-river block text-base">
+        <span className="block font-extrabold text-balance">{name}</span>
+        <span className="text-plum block text-base">
           {here} here{oldest && `. Take ${showUseBy(oldest)} first`}
         </span>
       </span>
@@ -145,7 +157,10 @@ function Row({
       >
         −
       </button>
-      <output aria-label={name} className="w-7 text-center text-2xl font-bold">
+      <output
+        aria-label={name}
+        className={`w-7 text-center text-2xl ${amount ? "font-black" : "text-plum"}`}
+      >
         {amount}
       </output>
       <button
@@ -168,7 +183,7 @@ function Packed({ id, status, packed }: Packing) {
   return (
     <>
       <h2 className="mt-8 text-3xl">{status}</h2>
-      <ul className="mt-2">
+      <ul className="mt-3 text-xl">
         {packed.map(({ id, food, quantity }) => (
           <li key={id} className="py-1">
             {quantity} × {food}

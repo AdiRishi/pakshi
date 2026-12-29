@@ -6,7 +6,7 @@ import { vans } from "../rules";
 export const Route = createFileRoute("/work")({ component: Work });
 
 const tab =
-  "flex-1 rounded-t-md px-2 py-3 text-center font-bold aria-[current=page]:bg-white aria-[current=page]:text-ink";
+  "flex-1 rounded-t-lg px-2 py-3 text-center font-extrabold hover:bg-white/15 aria-[current=page]:bg-white aria-[current=page]:text-ink";
 
 function Work() {
   return (

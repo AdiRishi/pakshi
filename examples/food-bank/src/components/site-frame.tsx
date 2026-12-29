@@ -7,45 +7,68 @@ interface Contact {
   email: string;
 }
 
+export function Phone({
+  phone,
+  className = "link",
+  children = phone,
+}: {
+  phone: string;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <a href={`tel:${phone.replaceAll(" ", "")}`} className={className}>
+      {children}
+    </a>
+  );
+}
+
 /** The public pages. */
 export function SiteFrame({ info, children }: { info: Contact; children: ReactNode }) {
   return (
     <>
-      <header className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-8 gap-y-2 px-4 py-4">
-        <Link to="/" className="font-tag text-3xl leading-none font-extrabold">
-          Tamar Valley Food Bank
-        </Link>
-        <nav className="flex gap-6 font-bold">
-          <Link to="/help" className="py-2 underline-offset-4 hover:underline">
-            How to help
+      <header className="bg-custard">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-3 px-4 py-4 sm:px-8">
+          <Link
+            to="/"
+            className="font-tag rounded-xs bg-white px-3 pt-1.5 pb-2 text-3xl leading-none font-black"
+          >
+            Tamar Valley Food Bank
           </Link>
-          <Link to="/desk" className="py-2 underline-offset-4 hover:underline">
-            Sign in
-          </Link>
-        </nav>
+          <nav className="flex items-center gap-x-5 font-extrabold sm:gap-x-8">
+            <Link
+              to="/"
+              hash="get-food"
+              className="bg-pea hover:bg-ink rounded-lg px-3 py-2 text-white"
+            >
+              Need food?
+            </Link>
+            <Link to="/help" className="py-2 underline-offset-4 hover:underline">
+              How to help
+            </Link>
+            <Link to="/desk" className="py-2 underline-offset-4 hover:underline">
+              Sign in
+            </Link>
+          </nav>
+        </div>
       </header>
-      <main>{children}</main>
+      <main className="min-h-[60vh]">{children}</main>
       <footer className="bg-ink mt-20 text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-8 px-4 py-10">
+        <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-8 px-4 py-12 sm:px-8">
           <address className="whitespace-pre-line not-italic">{info.address}</address>
           <p>
-            <a
-              href={`tel:${info.phone.replaceAll(" ", "")}`}
-              className="block py-1 underline underline-offset-4"
-            >
-              {info.phone}
-            </a>
-            <a href={`mailto:${info.email}`} className="block py-1 underline underline-offset-4">
+            <Phone phone={info.phone} className="link block py-1" />
+            <a href={`mailto:${info.email}`} className="link block py-1">
               {info.email}
             </a>
           </p>
           <p className="max-w-sm">
             Partners and volunteers{" "}
-            <Link to="/desk" className="underline underline-offset-4">
+            <Link to="/desk" className="link">
               sign in here
             </Link>
             .{" "}
-            <Link to="/privacy" className="underline underline-offset-4">
+            <Link to="/privacy" className="link">
               What we keep about people
             </Link>
           </p>

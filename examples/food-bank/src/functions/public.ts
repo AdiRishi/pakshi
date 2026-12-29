@@ -14,11 +14,13 @@ export const openHome = query(async () => {
     info,
     today: site.today(),
     nextOpen: collections[0] ?? null,
-    needs: shortages.map(({ id, name, container, here, wanted }) => ({
+    needs: shortages.map(({ id, name, container, picture, here, wanted }) => ({
       id,
       name,
       container,
-      full: here / wanted,
+      picture,
+      here,
+      wanted,
     })),
   };
 });

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { SignIn } from "../blocks/sign-in";
 import { openSignIn } from "../blocks/sign-in-actions";
@@ -18,9 +18,25 @@ function SignInPage() {
   const { signIn, info } = Route.useLoaderData();
   return (
     <SiteFrame info={info}>
-      <div className="mx-auto grid max-w-md gap-6 px-4 pt-8 sm:pt-14">
-        <h1 className="text-5xl">Sign in</h1>
-        <SignIn signIn={signIn} />
+      <div className="bg-custard -mb-20 pt-8 pb-28 sm:pt-14">
+        <div className="mx-auto grid max-w-5xl gap-x-16 gap-y-8 px-4 sm:px-8 md:grid-cols-2">
+          <div>
+            <h1 className="text-6xl sm:text-7xl">Sign in</h1>
+            <p className="mt-5 text-xl">
+              For our volunteers, and for the schools, doctors and council teams who send families
+              to us.
+            </p>
+            <p className="mt-3 text-xl">
+              Do you need food? You don’t need an account.{" "}
+              <Link to="/" hash="get-food" className="link">
+                See how to get a parcel
+              </Link>
+            </p>
+          </div>
+          <div className="rounded-lg bg-white p-6 sm:p-8">
+            <SignIn signIn={signIn} />
+          </div>
+        </div>
       </div>
     </SiteFrame>
   );

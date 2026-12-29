@@ -22,7 +22,7 @@ function Today() {
 
   return (
     <>
-      <h1 className="text-5xl">{showDay(today)}</h1>
+      <h1 className="text-5xl sm:text-6xl">{showDay(today)}</h1>
       {isOld && (
         <output className="mt-4 block">
           This list is from before, because there is no connection. We try again by ourselves.
@@ -34,12 +34,16 @@ function Today() {
           <Link
             to="/work/parcel/$id"
             params={{ id }}
-            className="bg-mist hover:bg-tin flex min-h-16 items-center justify-between gap-4 rounded-md px-4 py-3"
+            className="border-ink hover:bg-mist flex min-h-20 items-stretch overflow-hidden rounded-lg border-2"
           >
-            <span className="text-xl font-bold">{name}</span>
-            <span className="shrink-0">
-              {people} {people === 1 ? "person" : "people"}
-              <span className="tag ml-3 px-2 py-1 text-xl">
+            <span className="bg-custard font-tag grid w-20 shrink-0 content-center text-center leading-none font-extrabold">
+              <span className="text-4xl">{people}</span> {people === 1 ? "person" : "people"}
+            </span>
+            <span className="flex flex-1 flex-wrap items-center justify-between gap-x-4 px-4 py-3">
+              <span className="text-2xl font-extrabold">{name}</span>
+              <span
+                className={`font-tag rounded-xs px-2.5 py-1 text-xl font-extrabold ${by === collects ? "bg-sky" : "bg-pea text-white"}`}
+              >
                 {by === collects ? "Collects" : by}
               </span>
             </span>
@@ -50,7 +54,7 @@ function Today() {
         {(parcel) => <Ready parcel={parcel} />}
       </Parcels>
       {(loaded.length > 0 || done > 0) && (
-        <p className="text-river mt-10">
+        <p className="text-plum mt-8">
           {loaded.length} packed for the vans, {done} finished.
         </p>
       )}
@@ -73,9 +77,9 @@ function Shift({ shift }: { shift: Awaited<ReturnType<typeof openToday>>["shifts
   const reserve = useAction(reserveShift);
   const release = useAction(giveUpShift);
   return (
-    <li className="border-tin rounded-md border-2 p-3">
+    <li className="border-ink rounded-lg border-2 p-3 pl-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xl font-bold">
+        <span className="text-xl font-extrabold">
           {time} {name}
         </span>
         {booking ? (
@@ -140,12 +144,12 @@ function Parcels({
 function Ready({ parcel: { id, name } }: { parcel: Parcel }) {
   const { run: mark, pending, refused } = useAction(markOutcome);
   return (
-    <div className="border-tin rounded-md border-2 p-3">
+    <div className="border-ink rounded-lg border-2 p-3 pl-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/work/parcel/$id"
           params={{ id }}
-          className="py-2 text-xl font-bold underline-offset-4 hover:underline"
+          className="py-2 text-2xl font-extrabold underline-offset-4 hover:underline"
         >
           {name}
         </Link>

@@ -20,7 +20,7 @@ function NewFamily() {
     <ActionForm action={send} noValidate className="grid gap-6">
       {(form) => (
         <>
-          <h1 className="text-5xl">Send a family</h1>
+          <h1 className="text-5xl sm:text-6xl">Send a family</h1>
           <div className="grid gap-6 sm:grid-cols-2">
             <Field label="Who collects or opens the door?" problem={form.errors.name}>
               <input {...form.field("name")} autoComplete="off" className="input" />

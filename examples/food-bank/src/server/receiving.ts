@@ -22,7 +22,7 @@ export async function listArrivals() {
       useBy,
       donor,
       food: food?.name,
-      shelf: food?.shelf,
+      place: food && { shelf: food.shelf, container: food.container, picture: food.picture },
       untouched: left === arrived,
     })),
   };
