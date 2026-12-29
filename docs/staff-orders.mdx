@@ -1,0 +1,33 @@
+---
+title: "Take a staff order and collect a deposit"
+description: "Reserve stock for a phone order, send a payment link, and change an outstanding item with the buyer's approval."
+---
+
+Use **Orders**, **Draft order** in Studio when the buyer orders by phone. First check that the [market has prices](./markets.mdx), [delivery](./delivery.mdx), and a payment method. Choose a fixed deposit for this order. For an ongoing percentage deposit on the storefront, see **Online checkout** under **Settings**, **Payment methods**. Leave it blank for full payment. If either part falls below the provider minimum, the buyer pays in full. Cash orders stay the same.
+
+## Quote the order
+
+1. In [the tea shop](./shop.mdx) add one Earl Grey 250 g by SKU `EG250`. Check the quantity, market, and any promotion code. Choose an existing customer or leave that field blank for a guest. Enter a test name and email.
+2. Choose **Post** and enter 1 Test Lane, York, YO1 7AA. For this trial, select **Deposit by link** and enter `5`. For payment in one go choose **Full payment by link**. For cash on delivery, review the fee and rounding before placing the order.
+3. Choose **Save and hold stock**. Check the expiry time. The buyer has heard nothing yet. Expect £14 plus £4 post, with £5 due today and £13 later. Compare the saved prices, stock dates, delivery, discount, and tax with the quote.
+4. Choose **Review payment link**. Confirm the recipient and the amounts due today and later. If anything changed, review the new terms with the buyer even when the total stayed the same. Choose **Send link for £5.00** for this example.
+
+Find the draft under **Orders**, **Drafts**. If the link expires, choose **Renew hold** and check the new quote before sending another link. **Cancel draft** releases the stock.
+
+## Check both payments
+
+In local development choose **View buyer checkout** or open the link in the email printed in the dev terminal. Choose **Pay £5.00 deposit**, then **Pay** in the simulator. Check the £5 payment and £13 due.
+
+Pakshi emails the buyer a link for the balance. On the buyer's order page choose **Review balance**. Choose **Pay £13.00**, then **Pay** in the simulator.
+
+Check the order shows both payments, £18 paid, and nothing due before [packing it](./orders.mdx). If a payment is still being checked, inspect the payment in Studio. Wait for confirmation before asking the buyer to pay again. Treat payment links as private.
+
+## Change an item after the order was placed
+
+For an outstanding item choose **Edit order**. Choose another variant of the same product, then **Review change**. Check what stock will be released and reserved, the price and tax changes, and how the buyer will hear about them. Get the buyer's approval before **Save revision**.
+
+For a higher online total, the buyer pays the difference by link. On a cash order check the new balance due at delivery. Changing Earl Grey to 100 g at £7 reduces the total to £11. Studio now shows £7 credit. Saving the revision leaves the money with the shop.
+
+To return it, choose **Return or refund**, then **Refund without a return**. Check **Refund existing credit** against the balance payment. [Review and confirm the refund](./returns.mdx). Check for £11 retained after confirmation.
+
+Check **Order changes** and the buyer's updated summary. Already shipped parcels keep their history. For goods the buyer sent back, [inspect the return](./returns.mdx).

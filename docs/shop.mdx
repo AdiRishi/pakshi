@@ -1,13 +1,24 @@
 ---
-title: "Sell products in a shop"
-description: "List the goods staff publish in Studio and let buyers choose a size at its own price."
+title: "Make a first sale in a UK tea shop"
+description: "Sell two teas by size, charge £4 for delivery or offer free collection, and track two parcels."
 ---
 
+Use Pakshi's built-in checkout and order pages. Guests can pay in the local simulator without keys or a card. Leave `pages` unset.
+
+1. Build the catalogue below and [add the cart](./cart.mdx).
+2. [Import four variants into the running shop](./products.mdx). Test data stays in the test site.
+3. [Set up post and pickup in Studio](./delivery.mdx).
+4. Buy both teas, [send them separately](./orders.mdx), and check the buyer's order. Try pickup too.
+
+## Build the catalogue
+
+In a fresh starter replace `src/site.ts`, `src/pages.ts`, and `src/routes/index.tsx`. Keep `tests/site.test.ts` for the editable heading. Create the other files below. On an existing site keep the other collections in `data`.
+
 ```ts title="src/site.ts"
-import { defineSite, field } from "pakshi";
+import { defineSite, field, single } from "pakshi";
 
 export const site = defineSite({
-  name: "Moor & Loom",
+  name: "Moor Tea",
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "orders@moor.example" },
@@ -15,24 +26,27 @@ export const site = defineSite({
   shop: {
     path: "/products/$slug",
     deliverTo: ["GB"],
-    fields: { care: field.text({ label: "Care instructions", optional: true }) },
+    fields: { brewing: field.text({ label: "Brewing instructions", optional: true }) },
   },
-  data: {},
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+  },
 });
 ```
 
-```ts title="src/catalogue.ts"
+```ts title="src/pages.ts"
 import { notFound } from "@tanstack/react-router";
 import { action, field, go, query } from "pakshi";
 import { site } from "./site";
 
-export const catalogue = query(async () =>
-  (await site.shop.products.all()).map(({ slug, title, from }) => ({
-    slug,
-    title,
-    price: from.text,
-  })),
-);
+export const catalogue = query(async () => {
+  const { headline } = await site.data.home.get();
+  const products = await site.shop.products.all();
+  return {
+    headline,
+    teas: products.map(({ slug, title, from }) => ({ slug, title, price: from.text })),
+  };
+});
 
 export const product = query({
   input: { slug: field.text() },
@@ -50,14 +64,21 @@ export const add = action({
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { catalogue } from "../catalogue";
+import { catalogue } from "../pages";
 
 export const Route = createFileRoute("/")({
   loader: () => catalogue(),
-  component: () => (
+  component: Home,
+});
+
+function Home() {
+  const { headline, teas } = Route.useLoaderData();
+  return (
     <main>
-      <h1>Moor &amp; Loom</h1>
-      {Route.useLoaderData().map(({ slug, title, price }) => (
+      <h1>{headline}</h1>
+      <h2>Moor Tea</h2>
+      <a href="/cart">View cart</a>
+      {teas.map(({ slug, title, price }) => (
         <p key={slug}>
           <Link to="/products/$slug" params={{ slug }}>
             {title}, from {price}
@@ -65,14 +86,14 @@ export const Route = createFileRoute("/")({
         </p>
       ))}
     </main>
-  ),
-});
+  );
+}
 ```
 
 ```tsx title="src/routes/products.$slug.tsx"
 import { createFileRoute } from "@tanstack/react-router";
 import { ActionForm, Image, RichText, Time } from "pakshi/react";
-import { add, product } from "../catalogue";
+import { add, product } from "../pages";
 
 export const Route = createFileRoute("/products/$slug")({
   loader: ({ params }) => product(params),
@@ -83,12 +104,13 @@ function Product() {
   const item = Route.useLoaderData();
   return (
     <main>
+      <a href="/">All teas</a>
       <h1>{item.title}</h1>
       {item.images.map((image) => (
         <Image key={image.url} image={image} />
       ))}
       <RichText value={item.description} />
-      {item.care && <p>{item.care}</p>}
+      {item.brewing && <p>{item.brewing}</p>}
       {item.variants.map((size) => (
         <ActionForm key={size.id} action={add} values={{ variantId: size.id }}>
           {(form) => (
@@ -113,10 +135,28 @@ function Product() {
 }
 ```
 
-In a new project replace the starter's homepage and test. Remove the unused `src/pages.ts` if you replace its `home` collection. Add [the cart at `/cart`](./cart.mdx) and set up [delivery and checkout](./checkout.mdx). Buyers can order as guests. For accounts add [sign-in](./accounts.mdx). Put the shop in `defineSite`. Keep the site's other collections in `data`.
+## Open the shop
 
-In Studio, open **Products**. Give the scarf a title and two sizes, each with a price and stock, or [import a spreadsheet](./products.mdx). On a live site, staff publish the product and its categories in Studio. A mug with no choices still has one variant. Pass its ID to the cart. Use the product ID for a reference such as `productId: field.reference({ to: "shop/products" })`.
+Add [the cart files and test](./cart.mdx). Run `npm run check`. Tests start their own sites. To give the owner a shop they can use, run `npm run dev` and do the following on that site.
 
-The first currency in `payments.currencies` sets the currency for the shop. Staff can change prices in **Products**, under **Edit prices**. Saved prices apply immediately, even with an unpublished description. `recommended` is the manufacturer's suggested price. It says nothing about a previous selling price.
+1. [Save and import the tea sheet](./products.mdx) in a second terminal. Reload the storefront. Both teas must have two buy buttons.
+2. Open the **Studio** link in the dev terminal. Under **Products**, choose **All products**, then **Edit prices**. Change Breakfast 100 g to `6.50`. Choose **Save prices**. Reload the storefront and check the starting price is £6.50.
+3. [Set up Post and Collection](./delivery.mdx) under **Settings**, **Delivery**. Try postcode `YO1 7AA` with a £19 order. Check that Post costs £4 and Collection is free.
 
-Use `await site.shop.categories()` for a menu. For a longer list use `site.shop.products.list({ category: "scarves", options: { Size: "Long" }, inStock: true, limit: 24 })`. A category slug includes its subcategories. Pass `nextCursor` as `cursor` for the next page. You can also filter by `tag` or `search`. An awaited `all()` takes up to 1,000 products.
+## Buy both teas
+
+1. Add one Breakfast 250 g at £12. Choose **Keep shopping** and add one Earl Grey 100 g at £7. Check the cart shows £19.
+2. Choose **Check out**. Use a test name, `tea@example.com`, and **Post**. For the address use 1 Test Lane, York, YO1 7AA.
+3. Choose **Pay £23.00**. Under **Pretend to pay**, choose **Pay**. Keep the order page open. Check the paid amount and match the order number with a **Paid** order in Studio.
+4. [Send Breakfast and Earl Grey separately](./orders.mdx) with tracking numbers `TEA001` and `TEA002`. Reload the buyer's page. Check each number against the tea in that parcel.
+5. Open Breakfast again. The only 250 g pack has sold. Buy one 100 g pack with **Collection**. Pay £6.50 in the simulator. [Mark it ready, then collected](./orders.mdx). Check both changes on the buyer's page.
+
+Before handing over this local example, put one more 250 g Breakfast pack on the shelf. Under **Inventory**, open `BF250`. Choose **Adjust stock**, enter `1` for **Counted**, and choose **Save count**. Reload Breakfast. Both sizes should be available again.
+
+Leave both delivery choices available. Give the owner the local site and Studio addresses, the restart command, and the steps to edit prices and [recount stock](./products.mdx).
+
+## When the shop needs more
+
+- To sell abroad or run an offer, [set market prices and promotions](./markets.mdx). Before taking real money, [connect payments](./payments.mdx) and [check delivery and tax](./delivery.mdx) on the destination site. Local stock and settings stay local.
+- For a phone sale or a deposit, [start a staff order](./staff-orders.mdx). For a mistake or a damaged pack, [choose a return, exchange, or refund](./returns.mdx).
+- For buyer accounts, [add sign-in](./accounts.mdx). For a different layout, [customise checkout and order pages](./checkout.mdx).

@@ -3,6 +3,8 @@ title: "Let buyers change their cart"
 description: "Let buyers change quantities, remove items and apply a discount code."
 ---
 
+Keep [the shop definition and product pages](./shop.mdx). Create the two source files below and the test at the end. Return `site.shop.checkout.start()` from the action so the browser follows the link for this cart. A plain link to `/checkout` loses the checkout identifier.
+
 ```ts title="src/cart.ts"
 import { action, field, query } from "pakshi";
 import { site } from "./site";
@@ -95,9 +97,9 @@ function Cart() {
 }
 ```
 
-Use the [shop definition and product page](./shop.mdx). The cart belongs to the visitor. Adding takes a variant ID. Changing a quantity takes the cart line ID. Two mugs with different inscriptions can have the same variant ID. For an inscription use `site.shop.cart.add(variantId, 1, { note })` and show `line.note`.
+The cart belongs to the visitor. Adding takes a variant ID. Changing a quantity takes the cart line ID. Two mugs with different inscriptions can have the same variant ID. For an inscription use `site.shop.cart.add(variantId, 1, { note })` and show `line.note`.
 
-Staff create codes in Studio. A code the shop can't accept puts a message in `problems`. Calling `applyCode("")` removes a code. A line total covers the quantity requested. The cart total covers only what the shop can sell and includes the discount. If three mugs are in the cart and only two remain, show the problem and wait for the buyer to correct the quantity before showing totals.
+Staff [create codes in Studio](./markets.mdx). A code the shop can't accept puts a message in `problems`. Calling `applyCode("")` removes a code. A line total covers the quantity requested. The cart total covers only what the shop can sell and includes the discount. If three mugs are in the cart and only two remain, show the problem and wait for the buyer to correct the quantity before showing totals.
 
 ## Test the amount the buyer pays
 
@@ -111,49 +113,49 @@ import { site } from "../src/site";
 const local = await startTestSite(site);
 afterAll(() => local.stop());
 
-it("discounts the mugs and charges delivery once", async () => {
+it("discounts both packs and charges delivery once", async () => {
   await local.shop.addDelivery({ name: "Post", price: money(4, "GBP") });
   await local.shop.addCode({ code: "SPRING", percent: 10 });
   const {
-    variantIds: [mug],
+    variantIds: [tea],
   } = await local.shop.addProduct({
-    title: "Blue mug",
-    variants: [{ price: money(15, "GBP"), stock: 2 }],
+    title: "Earl Grey",
+    variants: [{ price: money(7, "GBP"), stock: 2 }],
   });
-  if (!mug) throw new Error("Missing mug");
+  if (!tea) throw new Error("Missing tea");
   const buyer = await local.visitor();
   const result = await buyer.run(async () => {
-    await site.shop.cart.add(mug);
+    await site.shop.cart.add(tea);
     const [line] = (await cart()).lines;
     if (!line) throw new Error("Empty cart");
     await quantity({ lineId: line.id, quantity: 2 });
     await discount({ code: "SPRING" });
-    expect((await cart()).total.text).toBe("£27.00");
+    expect((await cart()).total.text).toBe("£12.60");
     return checkout();
   });
   if (!result.ok || !result.go) throw new Error("Checkout failed");
   await local.pay(result.go);
   const orders = await buyer.run(() => site.system.shop.orders.all());
-  expect(orders).toMatchObject([{ status: "paid", total: { text: "£31.00" } }]);
+  expect(orders).toMatchObject([{ status: "paid", total: { text: "£16.60" } }]);
 });
 
 it("lets the buyer continue after a rejected code", async () => {
   const {
-    variantIds: [scarf],
+    variantIds: [breakfast],
   } = await local.shop.addProduct({
-    title: "Moor scarf",
-    variants: [{ price: money(30, "GBP"), stock: 1 }],
+    title: "Breakfast",
+    variants: [{ price: money(12, "GBP"), stock: 1 }],
   });
-  if (!scarf) throw new Error("Missing scarf");
+  if (!breakfast) throw new Error("Missing Breakfast");
   const buyer = await local.visitor();
   await buyer.run(async () => {
-    await site.shop.cart.add(scarf);
+    await site.shop.cart.add(breakfast);
     await discount({ code: "UNKNOWN" });
     expect((await cart()).problems).toHaveLength(1);
     await discount({ code: "" });
-    expect(await cart()).toMatchObject({ problems: [], total: { text: "£30.00" } });
+    expect(await cart()).toMatchObject({ problems: [], total: { text: "£12.00" } });
   });
 });
 ```
 
-The test creates delivery and stock in an empty test site. On the real site, [set up checkout in Studio](./checkout.mdx) before taking orders. Starting checkout holds stock. Adding to a cart alone reserves nothing.
+Run `npm run check`. These tests create stock and a delivery service only in the test site. Continue with [the local import](./products.mdx) and [delivery setup](./delivery.mdx) on the running site. Starting checkout holds stock. Adding to a cart alone reserves nothing.
