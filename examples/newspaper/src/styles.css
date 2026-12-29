@@ -722,6 +722,10 @@ figcaption {
 
 /* On a phone, only the first bill below the lead has its picture at full width. */
 @media (max-width: 39.99rem) {
+  .detailed li:not(:has(img, .photo-link)) {
+    grid-template-columns: 1fr;
+  }
+
   .wall .bill:not(:first-child):has(img) {
     display: grid;
     grid-template-columns: 1fr 34%;
