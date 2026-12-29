@@ -38,7 +38,7 @@ export const openMembership = query(() => site.data.membership.get());
 
 async function findMembership() {
   const subscriptions = await site.payments.subscriptions();
-  return subscriptions.find(({ opens }) => opens?.courses === "all") ?? null;
+  return subscriptions.find(({ opens }) => opens?.courses?.includes("all")) ?? null;
 }
 
 export const openAccount = query({
