@@ -97,11 +97,12 @@ export const en = {
     "If you signed in on a phone or computer that you don't have any more, sign out everywhere.",
   everywhere: "Sign out everywhere",
   deleting: "Delete your account",
-  deletingWhy: "Deleting your account permanently removes your profile. Some records may remain.",
+  deletingWhy:
+    "Deleting your account permanently removes your profile. You may also lose some linked records for good. Others may remain.",
   delete: "Delete account",
   deleteTitle: "Delete your account?",
   deleteWhy:
-    "Once we delete the account for {email}, you can't recover it. Erasing information linked to your account can take time.",
+    "Once we delete the account for {email}, you can't recover it. Records linked to your account may also be permanently deleted. Erasing your personal information can take time.",
   deleteOrders: "An open order may prevent deletion.",
   deletePaid:
     "Any subscriptions you have will end. We may keep transaction records without your name or contact details.",

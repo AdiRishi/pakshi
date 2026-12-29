@@ -105,11 +105,11 @@ export const fr = translation<typeof en>()({
   everywhere: "Se déconnecter partout",
   deleting: "Supprimer votre compte",
   deletingWhy:
-    "Supprimer votre compte efface définitivement votre profil. Certaines données peuvent être conservées.",
+    "Supprimer votre compte efface définitivement votre profil. Certains dossiers liés au compte peuvent aussi être supprimés définitivement. D'autres peuvent être conservés.",
   delete: "Supprimer le compte",
   deleteTitle: "Supprimer votre compte ?",
   deleteWhy:
-    "Une fois le compte associé à {email} supprimé, vous ne pourrez plus le récupérer. L'effacement des données liées au compte peut prendre du temps.",
+    "Une fois le compte associé à {email} supprimé, vous ne pourrez plus le récupérer. Les dossiers liés au compte peuvent aussi être supprimés définitivement. L'effacement de vos données personnelles peut prendre du temps.",
   deleteOrders: "Une commande en cours peut empêcher la suppression du compte.",
   deletePaid:
     "Vos éventuels abonnements prendront fin. Nous pouvons conserver l'historique des transactions sans votre nom ni vos coordonnées.",

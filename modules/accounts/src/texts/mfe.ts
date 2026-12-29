@@ -101,11 +101,12 @@ export const mfe = translation<typeof en>()({
     "Si ou ti konekte lor enn telefonn ouswa ordinater ki ou nepli ena, dekonekte partou.",
   everywhere: "Dekonekte partou",
   deleting: "Efas ou kont",
-  deletingWhy: "Kan ou efas ou kont, ou profil efase pou touletan. Nou kapav gard sertin dokiman.",
+  deletingWhy:
+    "Kan ou efas ou kont, ou profil efase pou touletan. Sertin dosie ki lie ar ou kont kapav osi efase pou touletan. Nou kapav gard lezot dosie.",
   delete: "Efas kont",
   deleteTitle: "Efas ou kont?",
   deleteWhy:
-    "Enn fwa ki nou finn efas kont {email}, ou pa pou kapav regagn li. Efas bann linformasion ki lie ar ou kont kapav pran letan.",
+    "Enn fwa ki nou finn efas kont {email}, ou pa pou kapav regagn li. Bann dosie ki lie ar ou kont kapav osi efase pou touletan. Efas ou bann linformasion personel kapav pran letan.",
   deleteOrders: "Si ena enn komann ki pankor fini, kitfwa nou pa pou kapav efas ou kont.",
   deletePaid:
     "Si ou ena bann labonnman, zot pou arete. Nou kapav gard istorik bann tranzaksion san ou nom ek ou bann detay kontak.",

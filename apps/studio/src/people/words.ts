@@ -92,7 +92,8 @@ export const words = inLanguages({
     deleteManyTitle: (count: string) => `Delete ${count}?`,
     deleteManyWhy:
       "This permanently deletes the selected profiles. Those with accounts lose access and are signed out.",
-    eraseDelay: "Erasing linked information can take time.",
+    eraseDelay:
+      "Linked records may also be permanently deleted. Erasing personal information can take time.",
     membershipEnds: "Any subscription ends immediately without an automatic refund.",
     membershipsEnd: "Any subscriptions end immediately without an automatic refund.",
     openOrder: "An open order may prevent deletion.",
@@ -245,7 +246,8 @@ export const words = inLanguages({
       count === "1" ? "Supprimer 1 fiche ?" : `Supprimer ${count} fiches ?`,
     deleteManyWhy:
       "Les fiches sélectionnées seront définitivement supprimées. Les personnes ayant un compte seront déconnectées et perdront leurs accès.",
-    eraseDelay: "L'effacement des données associées peut prendre du temps.",
+    eraseDelay:
+      "Les dossiers liés à la fiche peuvent aussi être supprimés définitivement. L'effacement des données personnelles peut prendre du temps.",
     membershipEnds: "Tout abonnement prend fin immédiatement, sans remboursement automatique.",
     membershipsEnd: "Les abonnements prennent fin immédiatement, sans remboursement automatique.",
     openOrder: "Une commande en cours peut empêcher la suppression.",
