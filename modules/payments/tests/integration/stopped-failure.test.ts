@@ -1,12 +1,13 @@
 import { expect, it } from "vitest";
 
 import { day } from "../site.ts";
-import { bankFeels, buy, otherEnds, payLink, silver, wait, longStory } from "../stopping.ts";
+import { bankFeels, buy, replay, payLink, wait, longStory } from "../stopping.ts";
+import { silver } from "../subscriptions.ts";
 
 it(
-  "ends the same way wherever a Worker is stopped: a card that fails and a payment by link",
+  "renews Silver once by link after an interrupted card decline",
   async () => {
-    const ends = await otherEnds([
+    const outcome = await replay([
       buy(silver),
       bankFeels({ charges: "declined" }),
       wait(32 * day),
@@ -14,7 +15,12 @@ it(
       payLink,
       wait(day),
     ]);
-    expect(ends).toEqual([]);
+    expect(outcome).toMatchObject({
+      paid: [1200, 1200],
+      back: [],
+      plans: [["Silver", "automatic", "2027-05-10T08"]],
+      access: [true, false],
+    });
   },
   longStory,
 );

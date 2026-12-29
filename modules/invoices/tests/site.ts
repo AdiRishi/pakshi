@@ -13,6 +13,7 @@ import {
   Refusal,
   type Staff,
 } from "@repo/module/runtime";
+import { isolatedBucket } from "@repo/testing/bucket";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -175,42 +176,17 @@ function taxOffice(automatic: boolean) {
   return { module, office };
 }
 
-/** A restore scans the whole archive, so each site needs its own part of the test bucket. */
 function archive(real: R2Bucket) {
-  const prefix = `${crypto.randomUUID()}/`;
-  const keyOf = (key: string) => prefix + key;
   const state = { isDown: false, stopCopy: false };
-  const files = new Proxy(real, {
+  const files = new Proxy(isolatedBucket(real), {
     get(bucket, name: keyof R2Bucket) {
       if (state.isDown) throw new Error("The bucket is down.");
-      switch (name) {
-        case "list":
-          return async (options: R2ListOptions = {}) => {
-            const page = await bucket.list({ ...options, prefix: keyOf(options.prefix ?? "") });
-            return {
-              ...page,
-              objects: page.objects.map(({ key, size }) => ({
-                key: key.slice(prefix.length),
-                size,
-              })),
-            };
-          };
-        case "delete":
-          return (keys: string | string[]) =>
-            bucket.delete(Array.isArray(keys) ? keys.map(keyOf) : keyOf(keys));
-        case "put":
-          return (key: string, value: Parameters<R2Bucket["put"]>[1], options?: R2PutOptions) => {
-            if (state.stopCopy && key.endsWith(".json"))
-              throw new Error("The document archive stopped.");
-            return bucket.put(keyOf(key), value, options);
-          };
-        case "get":
-          return (key: string, options?: R2GetOptions) => bucket.get(keyOf(key), options);
-        case "head":
-          return (key: string) => bucket.head(keyOf(key));
-        default:
-          throw new Error(`Unexpected bucket operation: ${name}`);
-      }
+      if (name !== "put") return bucket[name];
+      return (key: string, value: Parameters<R2Bucket["put"]>[1], options?: R2PutOptions) => {
+        if (state.stopCopy && key.endsWith(".json"))
+          throw new Error("The document archive stopped.");
+        return bucket.put(key, value, options);
+      };
     },
   });
   return { files, state };

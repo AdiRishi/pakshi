@@ -1,4 +1,5 @@
-import { expect, it } from "vitest";
+import { Refusal } from "@repo/module/runtime";
+import { assert, expect, it } from "vitest";
 
 import type { Alerts } from "../../src/contract/staff.ts";
 import { browserOf, checkBooks, notify } from "../people.ts";
@@ -55,27 +56,30 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
       await site.staff("money.refund_was_marked", { about, match: same ? "same" : "separate" });
     };
     /** They give it back in the dashboard or by bank transfer, or let Pakshi try again. */
-    const settleRefund = async (refund: string) => {
+    const settleRefund = async (refund: string, payment: string | null) => {
+      assert.isNotNull(payment);
       if (given.has(refund)) return null;
       const way = answers
         ? pick(["again", "dashboard", "mark", "transfer", "transfer", "markFirst", "markFirst"])
         : "again";
-      const read = async () => {
-        const [row] = await site.rows(`SELECT r.source, r.state, r.amount, a.reference
-        FROM payments_refunds r JOIN payments_attempts a ON a.id = r.attempt_id
-        WHERE r.id = '${refund}'`);
-        return row ?? {};
-      };
-      // Whoever opens the payment in Studio sees what the provider gave back until now.
-      await site
-        .staff("money.prepare_refund", {
-          payment: String((await read())["source"]),
-          left: null,
-        })
-        .catch(() => null);
-      const owed = await read();
-      if (owed["state"] === "done") return null;
-      const [reference, minorUnits] = [String(owed["reference"]), Number(owed["amount"])];
+      try {
+        await site.staff("money.prepare_refund", { payment, left: null });
+      } catch (error) {
+        if (!(error instanceof Refusal && error.code === "condition")) throw error;
+      }
+      const detail = await site.staff("money.payment", { id: payment });
+      const owed = detail.refunds.find(({ id }) => id === refund);
+      // Preparing the refund can find the same transfer in the provider's dashboard.
+      if (!owed || owed.state === "done") {
+        assert.notInclude(
+          detail.alerts.map((alert) => alert.refund),
+          refund,
+        );
+        return null;
+      }
+      const { reference } = detail;
+      assert.isNotNull(reference);
+      const [minorUnits] = owed.amount.$money;
       if (way === "again") return site.staff("money.refund_again", { refund });
       if (way === "transfer" || way === "markFirst") {
         await site.staff("money.refund_is_done", { refund });
@@ -111,11 +115,16 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
         const keep = next() < 0.7;
         const once = `${next()}`;
         // It can be more than is left.
-        const isDecided = await site.call("payments.refund", { ...wanted, keep, once }).then(
-          () => true,
-          () => false,
-        );
-        if (isDecided) due += minorUnits;
+        try {
+          await site.call("payments.refund", { ...wanted, keep, once });
+          due += minorUnits;
+        } catch (error) {
+          if (!(
+            error instanceof Refusal &&
+            (error.code === "invalid" || error.code === "condition")
+          ))
+            throw error;
+        }
       },
       takenBack: async () => {
         const paid = pick(await site.bank.payments());
@@ -134,7 +143,7 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
       staff: async () => {
         const alert = pick(await site.staff("money.alerts", {}));
         if (alert?.refund) {
-          if (alert.canTryAgain) await settleRefund(alert.refund);
+          if (alert.canTryAgain) await settleRefund(alert.refund, alert.payment);
           else if (given.has(alert.refund))
             await site.staff("money.refund_is_done", { refund: alert.refund });
         } else if (alert?.asksWhichRefund) await answer(alert.about);
@@ -146,7 +155,7 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
         const refund = pick(ours);
         if (!refund) return;
         await site.bank.returnRefund(refund.id);
-        // Only a notice tells of this. No provider lists it.
+        // A separate recovery case covers a returned refund without a notice.
         await notify(site, { id: refund.id });
       },
       mood: () => site.bank.feel({ refunds: pick(["done", "refused", "bounce"]) ?? "done" }),
@@ -224,6 +233,11 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
     expect(sum(back) + sum(transfersOf(marks))).toBeLessThanOrEqual(due + disputed);
     // The payment reserves both completed refunds and unresolved transfers.
     const time = { from: null, until: null, accountId: null, cursor: null };
+    for (const { payment } of beyond) {
+      const detail = await site.staff("money.payment", { id: String(payment) });
+      expect(detail.left).toEqual(money(0));
+      expect(detail.alerts).not.toEqual([]);
+    }
     const isBeyond = new Set(beyond.map(({ payment }) => payment));
     const { items } = await site.call("payments.all", time);
     for (const { id, refunded, refunds } of items.filter(({ id }) => !isBeyond.has(id))) {

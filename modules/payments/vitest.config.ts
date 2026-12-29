@@ -1,11 +1,23 @@
-import { workerTests } from "@repo/testing/workers";
+import { moduleTests } from "@repo/testing/workers";
 import { defineConfig } from "vitest/config";
 
-const engine = workerTests({ miniflare: { r2Buckets: ["FILES"] } });
+const workers = () => moduleTests({ miniflare: { r2Buckets: ["FILES"] } });
+const engine = workers();
+const stories = workers();
+const node = "tests/integration/node/**/*.test.ts";
+const replay = "tests/integration/stopped-*.test.ts";
 
-/** The rules are plain functions, and the engine needs a Worker with a database and a bucket. */
 export default defineConfig({
   test: {
-    projects: [engine, { test: { name: "rules", include: ["tests/unit/**/*.test.ts"] } }],
+    projects: [
+      { ...engine, test: { ...engine.test, exclude: [node, replay], isolate: false } },
+      // The interruption stories reset all Worker storage between stop positions.
+      {
+        ...stories,
+        test: { ...stories.test, name: "replay", include: [replay] },
+      },
+      { test: { name: "rules", include: ["tests/unit/**/*.test.ts"], isolate: false } },
+      { test: { name: "provider", include: [node] } },
+    ],
   },
 });

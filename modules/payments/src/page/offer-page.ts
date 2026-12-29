@@ -268,9 +268,9 @@ const describeOffer = Effect.fnUntraced(function* (
           every: say(every),
           day: date(after.at),
         })}
-        ${payment.times !== null && say("inParts", { times: String(payment.times) })}
       </p>`
     }
+    ${every && !isForAnother && payment.times !== null && html`<p>${say("inParts", { times: String(payment.times) })}</p>`}
     ${
       offer.mandateMethods.length > 0 &&
       offer.mandateYears !== null &&

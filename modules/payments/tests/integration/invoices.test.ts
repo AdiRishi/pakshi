@@ -418,3 +418,29 @@ it("includes the credit in the replacement email when the credit is approved fir
   ]);
   expect(site.failures).toEqual([]);
 });
+
+it("recovers only the school's own invoice when two schools issue INV-0001", async () => {
+  const schools = await Promise.all(
+    ["asha", "ben"].map(async (buyer) => {
+      const site = await openSchool();
+      const restore = await site.backUp();
+      await browserOf(site, buyer).buy({ title: "A class", amount: 1200 });
+      return { site, restore, buyer };
+    }),
+  );
+
+  for (const { site, restore, buyer } of schools) {
+    await restore();
+    await site.job("invoices.catch_up", {});
+    const { items } = await site.during(
+      ask(invoices, "list", {
+        search: null,
+        kind: null,
+        issuer: null,
+        days: null,
+        cursor: null,
+      }),
+    );
+    expect(items).toMatchObject([{ number: "INV-0001", buyer: `${buyer}@home.example` }]);
+  }
+});

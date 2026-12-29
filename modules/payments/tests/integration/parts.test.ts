@@ -1,7 +1,8 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { browserOf, createRecord, listOf, sorted, startAs } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
+import { linkIn } from "../subscriptions.ts";
 
 const course = {
   title: "The course",
@@ -120,6 +121,13 @@ async function inCash(site: TestSite, payment: string) {
   await site.staff("money.record", { payment, way: "cash", day: today, buyer: null });
   await site.settleDown();
 }
+async function nextBill(site: TestSite) {
+  const { items } = await site.staff("money.payments", { search: "", show: "bills", cursor: null });
+  const next = items.find(({ isOpen }) => isOpen);
+  assert.isDefined(next);
+  return next;
+}
+
 /** Staff write down the first `count` parts as cash. */
 async function payInCash(site: TestSite, count: number) {
   const asha = browserOf(site, "asha");
@@ -127,8 +135,7 @@ async function payInCash(site: TestSite, count: number) {
   await inCash(site, first);
   for (let part = 1; part < count; part += 1) {
     await site.advance(29 * day);
-    const [next] = await site.rows("SELECT id FROM payments WHERE state = 'open'");
-    await inCash(site, String(next?.["id"]));
+    await inCash(site, (await nextBill(site)).id);
   }
   return { asha, first };
 }
@@ -157,8 +164,9 @@ it("owes an earlier part again if its money never came, and is theirs once all a
   expect(await partsOf(asha)).toEqual({ paid: 2, of: 3 });
 
   await site.advance(29 * day);
-  const [last] = await site.rows("SELECT secret FROM payments WHERE state = 'open'");
-  await asha.payAt(`https://school.example/pakshi/pay/${String(last?.["secret"])}`);
+  const last = await nextBill(site);
+  assert.isNotNull(last.link);
+  await asha.payAt(last.link);
   expect(await partsOf(asha)).toEqual({ paid: 3, of: 3 });
   await site.advance(400 * day);
   expect(await site.has("asha", "videos")).toBe(true);
@@ -346,4 +354,50 @@ it("shows nobody else the plan of somebody who pays in parts", async () => {
   const page = await meera.get(whole.url);
   expect(page.text).toContain("Nobody has to pay it here.");
   expect(page.html).not.toContain("/pakshi/subscriptions/");
+});
+
+it("shows a further payment only while a Mauritian course has another instalment", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy({ ...course, currency: "MUR" });
+  await site.advance(29 * day);
+  const second = linkIn(site);
+  expect((await asha.get(second)).text).toContain("10 May 2027");
+  await asha.payAt(second);
+  await site.advance(30 * day);
+  const last = linkIn(site);
+  const restore = await site.backUp();
+  await restore();
+  await site.hourly();
+  const page = await asha.get(last);
+  expect(page.text).toContain("MUR 50.00");
+  expect(page.text).toContain("3 payments in all");
+  expect(page.text).not.toContain("10 June 2027");
+  const beforeReminder = site.emails.length;
+  await site.advance(2 * day);
+  expect(site.emails.slice(beforeReminder)).toMatchObject([{ to: "asha@home.example" }]);
+  expect(linkIn(site)).toBe(last);
+  await asha.payAt(last);
+  const delivered = site.emails.length;
+  await site.advance(60 * day);
+  expect(site.emails.slice(delivered)).toEqual([]);
+  expect(await asha.plans()).toMatchObject([{ parts: { paid: 3, of: 3 }, renewal: "paid" }]);
+  expect(await site.bank.payments()).toHaveLength(3);
+});
+
+it("takes the last of two payments without asking to save another card after a decline", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy({ ...course, times: 2 });
+  await site.bank.feel({ charges: "declined" });
+  await site.advance(32 * day);
+  const link = linkIn(site);
+  const page = await asha.get(link);
+  expect(page.text).toContain("£50.00");
+  expect(page.text).not.toContain("10 May 2027");
+  await asha.payAt(link);
+  expect(await site.bank.checkouts()).toMatchObject([{ saves: true }, { saves: false }]);
+  await site.advance(60 * day);
+  expect(await asha.plans()).toMatchObject([{ parts: { paid: 2, of: 2 }, renewal: "paid" }]);
+  expect(await site.bank.payments()).toHaveLength(2);
 });

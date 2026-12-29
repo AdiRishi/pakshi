@@ -420,14 +420,16 @@ it("goes on waiting for one decision when a dispute about the same payment is wo
   expect(await site.bank.charges()).toEqual([]);
 });
 
-it("shows the other alerts when it can't read one of them", async () => {
-  const site = await openSite();
+it("keeps a current dispute actionable when staff dismiss an unreadable historical alert", async () => {
+  const { site, dispute } = await disputedMembership();
   await site.rows(
     `INSERT INTO payments_attention (about, alert, at) VALUES ('old', '{"_tag":"old"}', 1)`,
   );
-  expect(await site.staff("money.alerts", {})).toMatchObject([{ about: "old" }]);
+  expect(await site.staff("money.alerts", {})).toEqual(
+    expect.arrayContaining([dispute, expect.objectContaining({ about: "old", canSolve: true })]),
+  );
   await site.staff("money.solved", { about: "old" });
-  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await site.staff("money.alerts", {})).toEqual([dispute]);
 });
 const booking = { creates: { bookings: [{ day: "2027-04-01" }] } };
 const alertAbout = async (site: TestSite, payment: string) =>
@@ -1068,11 +1070,12 @@ it("tells staff if a refund went out while somebody gave a part of it back", asy
   await refund(site, id, { amount: 3000, keep: true, once: "sorry" });
   await site.bank.feel({ refunds: "done" });
   const [paid] = await site.bank.payments();
-  const [attempt] = await site.rows("SELECT id FROM payments_attempts");
+  const [attempt] = await site.bank.checkouts();
+  assert.isDefined(attempt);
   atThatMoment = async () => {
     atThatMoment = async () => {};
     await site.bank.takeBack(paid?.reference ?? "", "refund", 2000);
-    await site.job("payments.compare_taken_back", { id: String(attempt?.["id"]) });
+    await site.job("payments.compare_taken_back", { id: attempt.id });
   };
   await site.advance(day / 12);
   expect(await wentBack(site)).toEqual([2000, 3000]);
@@ -1390,8 +1393,9 @@ it("leaves a refused refund for its next try, however often the provider sends a
   const id = await browserOf(site, null, "guest-1").buy({ title: "A gift", email });
   await site.bank.feel({ refunds: "bounce" });
   await refund(site, id);
-  const [checkout] = await site.rows("SELECT id FROM payments_attempts");
-  for (let sent = 0; sent < 3; sent += 1) await notify(site, { id: String(checkout?.["id"]) });
+  const [checkout] = await site.bank.checkouts();
+  assert.isDefined(checkout);
+  for (let sent = 0; sent < 3; sent += 1) await notify(site, { id: checkout.id });
   await site.settleDown();
   expect(await site.bank.refunds()).toHaveLength(1);
   await site.advance(day / 12);
@@ -1421,8 +1425,9 @@ it("leaves a refund on another merchant account to staff", async () => {
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("give £10.00 back") },
   ]);
-  const [asked] = await site.rows("SELECT id FROM payments_refunds");
-  await site.staff("money.refund_is_done", { refund: String(asked?.["id"]) });
+  const [asked] = await site.staff("money.alerts", {});
+  assert(asked?.refund);
+  await site.staff("money.refund_is_done", { refund: asked.refund });
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 

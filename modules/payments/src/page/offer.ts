@@ -1,6 +1,7 @@
 import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 
+import { Books } from "../books/books.ts";
 import { boughtInParts, paidByName, partsWithin } from "../books/in-parts.ts";
 import type { Deal, Payer, Payment, Subscription } from "../books/rows.ts";
 import { newPlanOf, runningPlansOf } from "../books/running-plans.ts";
@@ -8,6 +9,7 @@ import type { MandateMethod } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { isTheirs, nothingToPay } from "../rules/purchase.ts";
+import { isLastPart } from "../rules/renewals.ts";
 import { decide, type RecordName } from "../rules/taking-over.ts";
 import { isForAnother, isSamePerson } from "../settling/whose.ts";
 import { siteTimeZone } from "../site.ts";
@@ -108,6 +110,14 @@ export const offerFor = Effect.fnUntraced(function* (
     if (!payment.deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
     // Whoever pays it here pays now, also if the plan starts later.
     const deal = { ...payment.deal, waits: false };
+    if (payment.times !== null) {
+      const plan = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
+      if (plan && isLastPart(plan))
+        return {
+          kind: "offer",
+          offer: { ...once, deal, isAutomatic: false, mandateMethods: [] },
+        } as const;
+    }
     const after = { at: deal.until, amount: payment.price };
     return { kind: "offer", offer: { ...once, deal, after } } as const;
   }
@@ -178,6 +188,7 @@ export const textOf = ({
   deal,
   beside,
   asksToStop,
+  after,
   goesOn,
   isForAnother,
   isAutomatic,
@@ -190,6 +201,7 @@ export const textOf = ({
     deal && [deal.starts, deal.until, deal.waits, deal.stops],
     beside.map(({ id }) => id),
     asksToStop,
+    after,
     goesOn.map(({ id }) => id),
     isForAnother,
     isAutomatic,

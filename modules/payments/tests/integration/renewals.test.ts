@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import {
   ProviderUnclear,
@@ -228,18 +228,22 @@ it("counts a declined renewal once when the bank sends its notice about it too",
 });
 
 it("counts a charge once that the bank tries again by itself", async () => {
-  let standing: ChargeStanding = { state: "failed", reason: { because: "declined", said: null } };
+  let standing: ChargeStanding | null = null;
   // Razorpay tries up to three more times under the same name.
-  const site = await openSite({ bankIs: { lookCharge: () => Effect.sync(() => standing) } });
+  const site = await openSite({
+    bankIs: (real) => ({
+      lookCharge: (charge) => (standing ? Effect.succeed(standing) : real.lookCharge(charge)),
+    }),
+  });
+  await site.bank.feel({ charges: "declined" });
   const asha = browserOf(site, "asha");
   await asha.buy(club);
   await site.advanceTo(at("2027-04-10T09:00"));
-  const [{ id } = { id: "" }] = await site.rows(
-    "SELECT id FROM payments_attempts WHERE kind = 'charge'",
-  );
+  const [charge] = await site.bank.charges();
+  assert.isDefined(charge);
   const hears = async (next: ChargeStanding) => {
     standing = next;
-    await notify(site, { id: String(id) });
+    expect(await notify(site, { id: charge.id })).toBe(200);
     await site.settleDown();
   };
   await hears({ state: "processing" });
@@ -250,7 +254,7 @@ it("counts a charge once that the bank tries again by itself", async () => {
   expect(failed).toHaveLength(1);
   // Pakshi's own next try is still a day after the first failure.
   await site.advanceTo(at("2027-04-11T07:00"));
-  expect(await site.rows("SELECT id FROM payments_attempts WHERE kind = 'charge'")).toHaveLength(1);
+  expect(await site.bank.charges()).toEqual([charge]);
 });
 
 it("leaves a charge alone when an old notice about the one before it arrives", async () => {

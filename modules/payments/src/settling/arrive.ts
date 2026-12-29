@@ -30,7 +30,7 @@ import { saveSubscription } from "../renewing/saving.ts";
 import { closeOwedParts } from "../renewing/stop.ts";
 import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
-import { isPaidUp } from "../rules/renewals.ts";
+import { isLastPart } from "../rules/renewals.ts";
 import { saleOf } from "../starting/sale.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
 import { askOrder } from "./order-changed.ts";
@@ -229,7 +229,7 @@ const renew = Effect.fnUntraced(function* (
     timesPaid: one.timesPaid + 1,
     owedSince: null,
   };
-  const isLast = isPaidUp({ ...one, ...paid });
+  const isLast = isLastPart(one);
   yield* saveSubscription(one.id, {
     ...paid,
     ...(isLast && { renews: false }),

@@ -21,6 +21,7 @@ import {
   Refusal,
   type Staff,
 } from "@repo/module/runtime";
+import { isolatedBucket } from "@repo/testing/bucket";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";
@@ -148,6 +149,7 @@ const find: FindProvider = (_site, title) => ({
 type BankChange = Partial<PaymentProvider>;
 interface Options {
   readonly definition?: SiteDefinition;
+  readonly names?: Readonly<Record<string, string>>;
   /** Where the bank differs from the pretend one, such as a charge that takes days. */
   readonly bankIs?: BankChange | ((real: PaymentProvider) => BankChange);
   /** Another module that sells something. */
@@ -170,7 +172,12 @@ const knownPeople = defineModule(
 );
 
 /** A site with real records, access and pages, a pretend bank, and a clock that the test moves. */
-export async function openSite({ definition: site = definition, bankIs, seller }: Options = {}) {
+export async function openSite({
+  definition: site = definition,
+  names = {},
+  bankIs,
+  seller,
+}: Options = {}) {
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   const life = new Life();
   let account = "first";
@@ -189,7 +196,7 @@ export async function openSite({ definition: site = definition, bankIs, seller }
               {
                 id: name,
                 email: emailOf(name),
-                name: null,
+                name: names[name] ?? null,
                 phone: null,
                 // Only Chloé has chosen one.
                 language: name === "chloe" ? "fr" : null,
@@ -294,7 +301,13 @@ export async function openSite({ definition: site = definition, bankIs, seller }
       Layer.provideMerge(providers),
       Layer.provideMerge(Books.layer),
       Layer.provideMerge(
-        Layer.mergeAll(noFiles, inbox, people, pretendPrinter, Layer.succeed(Bucket, env.FILES)),
+        Layer.mergeAll(
+          noFiles,
+          inbox,
+          people,
+          pretendPrinter,
+          Layer.succeed(Bucket, isolatedBucket(env.FILES)),
+        ),
       ),
     ),
     caller: { staff: mira },
@@ -332,6 +345,8 @@ export async function openSite({ definition: site = definition, bankIs, seller }
     [Symbol.asyncDispose]: opened[Symbol.asyncDispose],
     now: () => clock.now,
     events,
+    queue,
+    deliver: opened.deliver,
     emails,
     failures,
     release: opened.release,

@@ -143,7 +143,7 @@ const prepare = Effect.fnUntraced(function* (
   const amount = deal?.waits ? 0 : offer.due;
   if (amount > 0 && (yield* conflictsWithOrder(payment, provider.account, "starting")))
     return { next: "held" } as const;
-  const keepsCard = payment.every !== null && alone !== null && !offer.isForAnother;
+  const keepsCard = offer.after !== null && alone !== null && !offer.isForAnother;
 
   const before = yield* attempts.find(sql`payment_id = ${payment.id}`);
   const older = before.find(canBePaid);

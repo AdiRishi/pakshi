@@ -1,7 +1,7 @@
 import { accounts } from "@repo/accounts/contract";
 import { tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import type { SavedMethod } from "../../src/provider/index.ts";
 import { browserOf, business, createRecord, type SeenPage } from "../people.ts";
@@ -119,19 +119,31 @@ it("starts a free month only for the owner of the plan, who gives a card", async
   expect(await asha.plans()).toMatchObject([{ renewal: "automatic" }]);
 });
 
-it("refuses what is no address, and names on the page only whom the business wrote", async () => {
-  const { site, url } = await openBill({ every: "month", ...typed("member") });
+it("rejects an invalid email or a display name in the address field", async () => {
+  const site = await openSite();
   for (const email of ["not an address", "Ann <ann@home.example>"])
     await expect(business(site).start({ title: "A gift", email })).rejects.toMatchObject({
       code: "invalid",
       fields: ["email"],
     });
-  // As if she had bought it with the name in her account, and had another one since.
-  await site.rows("UPDATE payments SET account_id = 'member', buyer_name = 'Her former name'");
+});
+
+it("shows another payer only a recipient name supplied by the business", async () => {
+  const site = await openSite({ names: { member: "Private name" } });
+  const sale = { title: "Club", every: "month" } as const;
+  const privateBill = await browserOf(site, "member").start(sale);
   const father = browserOf(site, null, "guest-a");
-  expect((await father.get(url)).text).not.toContain("former");
-  await site.rows("UPDATE payments SET name_is_given = 1, buyer_name = 'Ann'");
-  expect((await father.get(url)).text).toContain("This pays one month for Ann.");
+  expect((await site.staff("money.payment", { id: privateBill.id })).buyer.name).toBe(
+    "Private name",
+  );
+  expect((await father.get(privateBill.url)).text).not.toContain("Private name");
+  const horse = await createRecord(site, "horses", { name: "Star", accountId: "member" });
+  const { url } = await business(site).start({
+    ...sale,
+    for: { horses: horse },
+    buyer: { name: "Ann", email: "member@home.example", place: null },
+  });
+  expect((await father.get(url)).text).toContain("Ann");
 });
 
 it("tells whoever tried to pay that their bank said no", async () => {
@@ -222,11 +234,18 @@ it("takes one month from somebody who pays for the plan of another person", asyn
   expect(page.text).toContain("This pays one month. Your card isn't kept");
   expect(page.text).not.toContain("until you stop it");
   await anna.payAt(link);
-  const [renewal] = await site.rows("SELECT id FROM payments WHERE renewal = 1 AND state = 'paid'");
-  const seen = await anna.payment(String(renewal?.["id"]));
+  const { items } = await site.call("payments.all", {
+    from: null,
+    until: null,
+    accountId: null,
+    cursor: null,
+  });
+  const renewal = items.find(({ renewal }) => renewal);
+  assert.isDefined(renewal);
+  const seen = await anna.payment(renewal.id);
   // As in a list of what somebody else paid, so nothing here lets her stop his plan.
   expect(seen).toEqual({
-    id: renewal?.["id"],
+    id: renewal.id,
     title: "The rest",
     amount: { $money: [1000, "GBP"] },
     status: "paid",

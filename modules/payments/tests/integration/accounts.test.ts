@@ -2,10 +2,10 @@ import { accounts } from "@repo/accounts/contract";
 import type { Json } from "@repo/definition/wire";
 import { Database, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { browserOf, business, createRecord, listOf, startAs } from "../people.ts";
-import { day, openSite } from "../site.ts";
+import { day, openSite, type TestSite } from "../site.ts";
 
 const move = (guest: string, account: string) =>
   tell(accounts, "moved", { guest, account, email: `${account}@home.example` });
@@ -35,13 +35,22 @@ it("sells a stranger nothing for a record of the business", async () => {
     });
 });
 
+// A record imported under a different owner cannot be reassigned by data.write.
+const transferHorse = (site: TestSite, id: string, accountId: string) =>
+  site.during(
+    Effect.flatMap(
+      Database,
+      ({ sql }) => sql`UPDATE records_horses SET account_id = ${accountId} WHERE id = ${id}`,
+    ),
+  );
+
 it("changes nothing about the buyer of a bill that somebody else starts again", async () => {
   const site = await openSite();
   const horse = await createRecord(site, "horses", { name: "Moor", accountId: "asha" });
   const shoes = { title: "Shoes", for: { horses: horse }, once: "shoes" } as const;
   const [asha, ben] = [browserOf(site, "asha"), browserOf(site, "ben")];
   const bill = await asha.start(shoes);
-  await site.rows("UPDATE records_horses SET account_id = 'ben'");
+  await transferHorse(site, horse, "ben");
   expect(await ben.start({ ...shoes, amount: 1500, email: "ben@home.example" })).toEqual(bill);
   expect(await ben.payment(bill.id)).toBeNull();
   expect(await asha.payment(bill.id)).toMatchObject({
@@ -62,10 +71,11 @@ it("gives nothing back for a record that belongs to somebody else by now", async
   const ann = browserOf(site, "ann");
   const id = await ann.buy({ title: "A horse", creates: { horses: [{ name: "Star" }] } });
   const [horse] = await listOf(site, "horses");
-  await site.rows("UPDATE records_horses SET account_id = 'ben'");
+  assert.isDefined(horse);
+  await transferHorse(site, horse.id, "ben");
   await expect(ann.refund(id)).rejects.toMatchObject({ code: "not_found" });
   expect(await listOf(site, "horses")).toMatchObject([{ id: horse?.id, accountId: "ben" }]);
-  await site.rows("UPDATE records_horses SET account_id = 'ann'");
+  await transferHorse(site, horse.id, "ann");
   await ann.refund(id);
   expect(await listOf(site, "horses")).toEqual([]);
 });
@@ -241,34 +251,51 @@ it("leaves to a stranger what they bought with an address that staff only correc
 
 const gift = { title: "A gift", email: "asha@home.example" } as const;
 const plan = { ...gift, title: "The club", every: "month" } as const;
-type Buyer = ReturnType<typeof browserOf>;
-it.each<[what: string, buy: (asha: Buyer, guest: Buyer) => Promise<string | object | null>]>([
-  ["nothing", async () => null],
-  ["a payment of the account", async (asha) => asha.buy(gift)],
-  ["a subscription of the account", async (asha) => asha.buy(plan)],
-  ["an open sale of the account", async (asha) => asha.start(gift)],
-  ["a payment of a guest", async (_, guest) => guest.buy(gift)],
-  ["a subscription of a guest", async (_, guest) => guest.buy(plan)],
-  ["an open sale of a guest", async (_, guest) => guest.start(gift)],
-])("counts for staff exactly what a new address takes along: %s", async (_, buy) => {
-  for (const proven of [gift.email, null]) {
-    const site = await openSite();
-    await buy(browserOf(site, "asha"), browserOf(site, null, "the-library"));
-    const opened = await site.during(tell(accounts, "opens", { account: "asha", proven }));
-    const now = "hal@home.example";
-    await site.during(
-      tell(accounts, "readdressed", { account: "asha", proven, before: gift.email, now }),
-    );
-    const moved = await site.during(
-      Effect.flatMap(
-        Database,
-        ({ sql }) => sql`SELECT buyer_email FROM payments WHERE buyer_email = ${now}
-          UNION SELECT buyer_email FROM payments_subscriptions WHERE buyer_email = ${now}`,
-      ),
-    );
-    expect(opened.flat().length > 0).toBe(moved.length > 0);
-  }
-});
+it.each([
+  { purchase: "no purchase", owner: "account", moves: "never" },
+  { purchase: "payment", owner: "account", moves: "always" },
+  { purchase: "subscription", owner: "account", moves: "always" },
+  { purchase: "open sale", owner: "account", moves: "always" },
+  { purchase: "payment", owner: "guest", moves: "verified" },
+  { purchase: "subscription", owner: "guest", moves: "verified" },
+  { purchase: "open sale", owner: "guest", moves: "never" },
+])(
+  "reports the effect of changing an address for $owner with $purchase",
+  async ({ purchase, owner, moves }) => {
+    for (const proven of [gift.email, null]) {
+      const site = await openSite();
+      const buyer =
+        owner === "account" ? browserOf(site, "asha") : browserOf(site, null, "the-library");
+      if (purchase === "open sale") await buyer.start(gift);
+      if (purchase === "payment") await buyer.buy(gift);
+      if (purchase === "subscription") await buyer.buy(plan);
+      const opened = await site.during(tell(accounts, "opens", { account: "asha", proven }));
+      const shouldMove = moves === "always" || (moves === "verified" && proven !== null);
+      expect(opened.flat().map(({ needs }) => needs)).toEqual(shouldMove ? ["payments.read"] : []);
+      const now = "hal@home.example";
+      await site.during(
+        tell(accounts, "readdressed", { account: "asha", proven, before: gift.email, now }),
+      );
+      const { items } = await site.staff("money.payments", {
+        search: "",
+        show: "all",
+        cursor: null,
+      });
+      const email = shouldMove ? now : gift.email;
+      expect(items.map(({ buyer }) => buyer.email)).toEqual(
+        purchase === "no purchase" ? [] : [email],
+      );
+      const plans = await site.staff("money.memberships", {
+        search: "",
+        show: "running",
+        cursor: null,
+      });
+      expect(plans.items.map(({ buyer }) => buyer.email)).toEqual(
+        purchase === "subscription" ? [email] : [],
+      );
+    }
+  },
+);
 
 it("keeps the payer's history without the name on somebody else's bill", async () => {
   const site = await openSite();

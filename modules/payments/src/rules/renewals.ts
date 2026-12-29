@@ -54,6 +54,9 @@ export interface RenewalStep {
 export const isPaidUp = ({ times, timesPaid }: Pick<RenewalState, "times" | "timesPaid">) =>
   times !== null && timesPaid >= times;
 
+export const isLastPart = ({ times, timesPaid }: Pick<RenewalState, "times" | "timesPaid">) =>
+  isPaidUp({ times, timesPaid: timesPaid + 1 });
+
 /**
  * What happens next to a plan if nobody does anything. A time in the past means now. `null` if it
  * waits for staff: then it goes on, unless the buyer has stopped it.

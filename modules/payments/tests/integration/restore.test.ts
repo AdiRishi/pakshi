@@ -1,11 +1,11 @@
 import { accounts } from "@repo/accounts/contract";
 import { tell } from "@repo/module/runtime";
 import * as Struct from "effect/Struct";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { browserOf, business, checkBooks, createRecord, listOf } from "../people.ts";
 import { openSchool } from "../school.ts";
-import { day, minute, money, openSite } from "../site.ts";
+import { day, definition, minute, money, openSite } from "../site.ts";
 
 const at = (text: string) => Date.parse(`${text}Z`);
 const club = { title: "The club", every: "month", opens: { videos: "all" }, amount: 1200 } as const;
@@ -161,12 +161,15 @@ it("leaves a plan to staff if its money was taken back since the backup", async 
   await restore();
   // The month is over before the hourly comparison, so the renewal is the first to look.
   site.sleepUntil(at("2027-04-10T09:00"));
-  const [plan] = await site.rows("SELECT id FROM payments_subscriptions");
-  await site.job("payments.renew", { id: String(plan?.["id"]) });
+  const [plan] = await asha.plans();
+  assert.isDefined(plan);
+  await site.job("payments.renew", { id: plan.id });
   await site.settleDown();
-  expect(await site.rows("SELECT paused, next_at FROM payments_subscriptions")).toEqual([
-    { paused: 1, next_at: null },
-  ]);
+  expect(await site.staff("money.membership", { id: plan.id })).toMatchObject({
+    state: "paused",
+    next: { what: "decide", by: "staff" },
+  });
+  expect(await site.bank.charges()).toEqual([]);
   expect(await site.bank.payments()).toHaveLength(1);
 });
 
@@ -403,7 +406,8 @@ it("ends a plan of which nobody knows the buyer, and tells staff where to look",
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { title: "Monthly", words: expect.stringContaining(paid[0]?.reference ?? "") },
   ]);
-  expect(await site.rows("SELECT state FROM payments_subscriptions")).toEqual([{ state: "ended" }]);
+  const ended = await site.staff("money.memberships", { search: "", show: "over", cursor: null });
+  expect(ended.items).toMatchObject([{ title: "Monthly", state: "over" }]);
 });
 
 it("preserves the unused monthly credit quoted for an annual upgrade after a restore", async () => {
@@ -455,4 +459,36 @@ it("leaves an upgrade unresolved when the original quote time was lost", async (
   expect(await site.staff("money.payment", { id: upgrade.id })).toMatchObject({ link: null });
   expect(asha.checkoutIn(await asha.agree(upgrade.url))).toBeNull();
   expect(await site.bank.refunds()).toEqual([]);
+});
+
+it("clears a recovered sale refunded behind ten older unresolved disputes", async () => {
+  const site = await openSite({
+    definition: { ...definition, payments: { currencies: { GBP: "pretend" } } },
+  });
+  const asha = browserOf(site, "asha");
+  const alerts = () => site.staff("money.alerts", {});
+  const restore = await site.backUp();
+  for (let n = 0; n < 10; n++) await asha.buy({ title: `Gift ${n}`, amount: 1200 });
+  await site.advance(minute);
+  await restore();
+  await site.hourly();
+  for (const { reference } of await site.bank.payments())
+    expect(await site.bank.takeBack(reference, "dispute", 1200)).toBe(true);
+  await site.hourly();
+  const disputes = (await alerts()).map(({ about }) => about).toSorted();
+  expect(disputes).toHaveLength(10);
+
+  await site.advance(minute);
+  const again = await site.backUp();
+  await asha.buy({ title: "Another gift", amount: 1400 });
+  const paid = (await site.bank.payments()).find(({ minorUnits }) => minorUnits === 1400);
+  assert.isDefined(paid);
+  await site.advance(minute);
+  await again();
+  await site.hourly();
+  expect(await alerts()).toHaveLength(11);
+  expect(await site.bank.takeBack(paid.reference, "refund", 1400)).toBe(true);
+  await site.advance(3 * day);
+  await site.hourly();
+  expect((await alerts()).map(({ about }) => about).toSorted()).toEqual(disputes);
 });

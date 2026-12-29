@@ -4,12 +4,18 @@ import { atTime } from "@repo/testing/clock";
 import * as Effect from "effect/Effect";
 import { describe } from "vitest";
 
-import { answer, inMemory, pretendBank, pretendProvider, secret } from "../../src/pretend/index.ts";
+import {
+  answer,
+  inMemory,
+  pretendBank,
+  pretendProvider,
+  secret,
+} from "../../../src/pretend/index.ts";
 import {
   now,
   providerCases,
   type PretendCompany,
-} from "../../src/provider-cases/provider-cases.ts";
+} from "../../../src/provider-cases/provider-cases.ts";
 
 function start() {
   const bank = pretendBank(inMemory());
@@ -20,6 +26,7 @@ function start() {
     answer: (request) => Effect.runPromise(run(answer(bank, request))),
     pay: (id) => Effect.runSync(run(bank.pay(id))),
     payLater: (id) => Effect.runSync(run(bank.pay(id, { days: 3 }))),
+    decline: (id) => Effect.runSync(run(bank.pay(id, { bounces: true }))),
     payments: (id) =>
       made(id).length +
       Effect.runSync(bank.chargesMade).filter((charge) => charge.id === id).length,
