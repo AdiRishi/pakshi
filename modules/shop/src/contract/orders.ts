@@ -386,7 +386,7 @@ export const orders = contract("orders", {
             packedAt: Schema.NullOr(Time),
             /** Or when the buyer collected it. */
             sentAt: Schema.NullOr(Time),
-            /** When the buyer got an email about it, or `null`. */
+            /** When Pakshi queued the email to the buyer, or `null`. */
             toldAt: Schema.NullOr(Time),
           }),
         ),
