@@ -3,6 +3,7 @@ import { inLanguages } from "../i18n/words.ts";
 export const words = inLanguages({
   en: {
     blocked: "Needs attention",
+    moreFailures: "Show more failures",
     moreFor: (title: string) => `More for “${title}”`,
 
     waiting: "Waiting for you",
@@ -13,6 +14,12 @@ export const words = inLanguages({
     see: "View details",
 
     tryAgain: "Try again",
+    retryBatch: (n: string) => `Retry latest ${n}`,
+    retryingBatch: (n: string) => `Queued ${n} for retry`,
+    dismissBatch: (n: string) => `Dismiss latest ${n}`,
+    dismissBatchWhy: (n: string) =>
+      `Pakshi will remove the latest ${n} from this list and never retry them.`,
+    dismissedBatch: (n: string) => `Dismissed ${n}`,
     triesAgain: "Pakshi tries it again now",
     number: (id: string) => `Its number for whoever looks after your site: ${id}`,
     dismiss: "Dismiss",
@@ -58,6 +65,7 @@ export const words = inLanguages({
   },
   fr: {
     blocked: "À vérifier",
+    moreFailures: "Afficher plus d’échecs",
     moreFor: (title) => `Plus pour « ${title} »`,
 
     waiting: "Ce qui vous attend",
@@ -68,6 +76,12 @@ export const words = inLanguages({
     see: "Voir les détails",
 
     tryAgain: "Réessayer",
+    retryBatch: (n) => `Relancer les ${n} derniers`,
+    retryingBatch: (n) => `${n} en attente d’un nouvel essai`,
+    dismissBatch: (n) => `Ignorer les ${n} derniers`,
+    dismissBatchWhy: (n) =>
+      `Pakshi retirera les ${n} derniers échecs de cette liste et ne les relancera jamais.`,
+    dismissedBatch: (n) => `${n} échecs ignorés`,
     triesAgain: "Pakshi réessaie maintenant",
     number: (id) => `Son numéro, pour la personne qui s'occupe de votre site : ${id}`,
     dismiss: "Ignorer",

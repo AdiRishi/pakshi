@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
 import {
@@ -40,8 +40,21 @@ it("lets staff try again what Pakshi has given up, or dismiss it", async () => {
   expect(await handlersSeen()).toEqual([...before, "job:broken"]);
 
   await advanceTo(start.getTime() + 14 * 3_600_000);
-  await owner.call("jobs.dismiss", { ids });
+  await expect(owner.call("jobs.dismiss", { ids })).rejects.toMatchObject({ code: "not_found" });
+  const again = (await problem())?.failedJobs;
+  assert.isDefined(again);
+  await owner.call("jobs.dismiss", { ids: again.ids });
   expect(await problem()).toBeUndefined();
+  const { items } = await owner.call("activity.list", {
+    search: null,
+    cursor: null,
+    kinds: ["job"],
+  });
+  expect(items).toMatchObject([
+    { operation: "jobs.dismiss", thing: { name: '"broken" failed' } },
+    { operation: "jobs.run_again", thing: { name: '"broken" failed' } },
+  ]);
+  expect(items[0]?.thing?.id).toBe(items[1]?.thing?.id);
 });
 
 const event = "form.submitted";

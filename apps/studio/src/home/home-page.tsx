@@ -1,6 +1,6 @@
 import { productsCollection } from "@repo/definition";
 import { Empty, LinkList, Loaded, Page, Section, useFormat, useUi } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
 
@@ -31,7 +31,12 @@ export function HomePage() {
 function Home() {
   const { language, timeZone } = useUi();
   const names = usePageNames();
-  const query = useQuery(attentionQuery);
+  const query = useInfiniteQuery(attentionQuery);
+  const more = query.hasNextPage
+    ? async () => {
+        await query.fetchNextPage({ throwOnError: true });
+      }
+    : undefined;
   const day = new Date(useNow()).toLocaleDateString(language, {
     weekday: "long",
     day: "numeric",
@@ -40,12 +45,18 @@ function Home() {
   });
   return (
     <Page title={names.home} facts={day.charAt(0).toLocaleUpperCase(language) + day.slice(1)}>
-      <Loaded from={query}>{(items) => <Overview items={items} />}</Loaded>
+      <Loaded from={query}>{(items) => <Overview items={items} more={more} />}</Loaded>
     </Page>
   );
 }
 
-function Overview({ items }: { items: readonly Item[] }) {
+function Overview({
+  items,
+  more,
+}: {
+  items: readonly Item[];
+  more: (() => Promise<void>) | undefined;
+}) {
   const { shop, tiles } = useSite();
   const mayOpen = useMayOpen();
   const hasProducts = useCollection(productsCollection)?.can.publish === true;
@@ -77,7 +88,7 @@ function Overview({ items }: { items: readonly Item[] }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:has-[>aside:not(:empty)]:grid-cols-[minmax(0,1fr)_21rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-        <Problems items={problems} />
+        <Problems items={problems} more={more} />
         {shop && canPrepare && (isNew || !hasOrders) && (
           <Suspense>
             <BeforeSelling isKnownNew={isNew} />

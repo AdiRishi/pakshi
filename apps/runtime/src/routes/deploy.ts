@@ -98,7 +98,7 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
       calling(
         { actor: "business" },
         Effect.gen(function* () {
-          const jobs = yield* listGivenUp(modules);
+          const jobs = yield* listGivenUp;
           const at = yield* overdue;
           return at === null
             ? jobs

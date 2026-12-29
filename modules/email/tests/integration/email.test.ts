@@ -297,6 +297,27 @@ it("keeps codes out of staff history and job recovery while the service is busy"
   expect(await site.problems()).toEqual([]);
 });
 
+it("dismisses private sign-in emails together when the service refused the whole account", async () => {
+  const site = await openSite({
+    binding: {
+      send: async () => {
+        throw Object.assign(new Error("Account suspended"), { code: "E_ACCOUNT_SUSPENDED" });
+      },
+    },
+  });
+  for (const to of ["asha@home.example", "ben@home.example"])
+    await site.send({ to, secret: true, subject: "Sign in with 742 915" });
+  await site.deliverAll();
+  const problems = await site.problems();
+  expect(problems).toMatchObject([{ count: 2, failedJobs: { canRunAgain: false } }]);
+  expect(JSON.stringify(problems)).not.toContain("742 915");
+  const group = problems[0]?.failedJobs;
+  assert.isDefined(group);
+  expect(await site.runAgain(group.ids)).toMatchObject({ refused: { code: "not_found" } });
+  await site.dismiss(group.ids);
+  expect(await site.problems()).toEqual([]);
+});
+
 it("lets staff dismiss a secret email that nobody took, and not send it again", async () => {
   const site = await openSite({
     binding: {
@@ -571,6 +592,24 @@ it("retries a custom provider only when it confirms it did not accept the messag
   expect(sent).toMatchObject([{ id: pending?.id, to: "asha@home.example" }]);
   expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
     { state: "accepted", attempts: 2, trouble: null },
+  ]);
+});
+
+it("lets staff resolve one uncertain delivery without dismissing the other recipient", async () => {
+  const site = await openSite({
+    answer: async () => {
+      throw new Error("Response lost");
+    },
+  });
+  await site.send({ to: "asha@home.example" });
+  await site.send({ to: "ben@home.example" });
+  await site.deliverAll();
+  const problems = await site.problems();
+  const asha = problems.find(({ title }) => title.includes("asha@home.example"));
+  assert.isDefined(asha?.failedJobs);
+  await site.dismiss(asha.failedJobs.ids);
+  expect(await site.problems()).toMatchObject([
+    { title: expect.stringContaining("ben@home.example"), failedJobs: { canRunAgain: false } },
   ]);
 });
 

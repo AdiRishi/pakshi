@@ -13,7 +13,7 @@ import {
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
-import { attention, jobs } from "./contract.ts";
+import { attention, type FailurePosition, jobs } from "./contract.ts";
 import { dismiss, failedJobs, jobThing, runAgain } from "./failed-jobs.ts";
 
 const said = (reader: Reader, title: Noticed["title"], detail: Noticed["detail"] = "") => ({
@@ -44,13 +44,13 @@ export const attentionModule = <Services>(
           : [],
     );
   });
-  const list = Effect.fnUntraced(function* () {
+  const list = Effect.fnUntraced(function* ({ after }: { readonly after?: FailurePosition }) {
     const { staff } = yield* Call;
     const reader = yield* staffReader;
     // One that never answers takes its five seconds beside the others, and not after them.
-    const [waiting, others] = yield* Effect.all([findWaiting, findOthers], {
-      concurrency: "unbounded",
-    });
+    const [waiting, others] = after
+      ? ([[], yield* failedJobs(modules, after)] as const)
+      : yield* Effect.all([findWaiting, findOthers], { concurrency: "unbounded" });
     const items = waiting.flatMap(({ oldest, newest, isNamed, ...item }): Noticed[] =>
       isNamed ? [] : [{ ...item, section: "waiting", at: newest ?? oldest, by: null }],
     );

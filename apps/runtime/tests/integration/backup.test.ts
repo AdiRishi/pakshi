@@ -87,11 +87,15 @@ it("holds a staff retry and an accepted shipment for separate decisions after re
   expect(await delivered()).toEqual([]);
   const notices = await unresolved();
   expect(notices).toHaveLength(2);
-  const rice = notices.find((notice) => !notice.failedJobs?.ids.includes(tea[0]));
-  assert.isDefined(rice?.failedJobs);
-  expect(notices[0]?.title).not.toBe(notices[1]?.title);
-  await owner.call("jobs.dismiss", { ids: tea });
-  await owner.call("jobs.run_again", { ids: rice.failedJobs.ids });
+  const [first, second] = notices;
+  assert.isDefined(first?.failedJobs);
+  assert.isDefined(second?.failedJobs);
+  expect(first.title).not.toBe(second.title);
+  await expect(owner.call("jobs.dismiss", { ids: tea })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  await owner.call("jobs.dismiss", { ids: first.failedJobs.ids });
+  await owner.call("jobs.run_again", { ids: second.failedJobs.ids });
   await receive("tea");
   await receive("rice");
   await settle();
