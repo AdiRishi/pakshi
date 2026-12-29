@@ -127,18 +127,14 @@ it("saves no change without its line", async () => {
 it("keeps one line for a text that Studio saves while somebody types", async () => {
   await openSite(site);
   const olga = await openAsOwner();
-  const story = { collection: "news", id: "storm", language: "en", seo: null };
-  const type = (title: string, revision: string | null) =>
-    olga.call("content.save_draft", { ...story, values: { title }, revision });
-  const first = await type("St", null);
-  const second = await type("Storm", first.revision);
-  const third = await type("Storm over Leeds", second.revision);
-  await olga.call("content.save_draft", {
-    ...story,
-    language: "fr",
-    values: { title: "Tempête" },
-    revision: third.revision,
-  });
+  const story = { collection: "news", id: "storm", seo: null };
+  const type = (language: string, title: string, revision: string | null) =>
+    olga.call("content.save_draft", { ...story, language, values: { title }, revision });
+  const first = await type("en", "St", null);
+  const second = await type("en", "Storm", first.revision);
+  const third = await type("en", "Storm over Leeds", second.revision);
+  const fourth = await type("fr", "Temp", third.revision);
+  await type("fr", "Tempête", fourth.revision);
   expect(await linesFor(olga, { kinds: ["entry"] })).toMatchObject([
     {
       operation: "content.save_draft",

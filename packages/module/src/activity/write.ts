@@ -85,8 +85,10 @@ const findRunning = Effect.fnUntraced(function* (id: string, thing: Thing) {
 /** Keeps what was there first, and drops what is as it was. */
 const joined = (first: readonly LoggedChange[], then: readonly LoggedChange[]) => {
   const all = new Map(first.map((change) => [change.name, change]));
-  for (const change of then)
-    all.set(change.name, { ...change, before: all.get(change.name)?.before ?? change.before });
+  for (const change of then) {
+    const original = all.get(change.name);
+    all.set(change.name, original ? { ...change, before: original.before } : change);
+  }
   return [...all.values()].filter(({ before, after }) => !isSame(before, after));
 };
 
