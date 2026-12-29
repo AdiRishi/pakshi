@@ -106,7 +106,11 @@ function resultField(checker: Checker, type: Type) {
     .getTypes()
     .map((part) => {
       const value = part.isTypeParameter() ? checker.getDefaultFromTypeParameter(part) : part;
-      return typeText(checker, value ?? part);
+      return checker.typeToString(
+        value ?? part,
+        undefined,
+        TypeFormatFlags.InTypeAlias | TypeFormatFlags.NoTruncation,
+      );
     })
     .join(" | ");
 }

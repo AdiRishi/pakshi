@@ -45,3 +45,10 @@ it("names the public staff imports and the inputs for a record action", () => {
 it("includes the arguments and flags for nested CLI commands", () => {
   expect(page("cli.md")).toMatch(/pakshi domain add .*<hostname>[^#]*--main\b/u);
 });
+
+it.each(["Payment", "Subscription"])("shows the list of IDs a %s opens", (name) => {
+  const section = page("values.md")
+    .split("## `" + name + "`")[1]
+    ?.split("\n## ")[0];
+  expect(section).toMatch(/opens: [^\n]*readonly string\[\]/u);
+});

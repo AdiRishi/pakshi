@@ -76,6 +76,7 @@ const withoutProject = new Set([
   "markets",
   "payment-providers",
   "products",
+  "reference",
   "returns",
   "staff-orders",
   "teams",
