@@ -12,9 +12,9 @@ In a plain Worker, use the same `site.data` calls in `fetch` and return `Respons
 
 ## Connect Wrangler
 
-Record the response from an existing route such as `/api/playing`. Reserve `/pakshi/*` for Pakshi. The default export must be an object with a `fetch` handler. A Worker class needs an object entry first.
+Record the response from an existing route such as `/api/playing`. Reserve `/pakshi/*` for Pakshi. The default export must be an object with a `fetch` handler. If you export a Worker class, move its handler into an object first. Pakshi cannot use Worker placement.
 
-Use Node 26. Run the commands beside `package.json` and the Wrangler file. Use a registry with both packages or substitute matching local archives. If the app already has Pakshi, keep its versions and run only the last command.
+Use Node 26. Run the commands beside `package.json` and the Wrangler file. Use a registry with both packages or substitute matching local archives. Skip packages you already have. If the Worker already uses `withPakshi`, keep that setup and skip `add` too.
 
 ```sh
 npm install pakshi
@@ -133,7 +133,7 @@ Replace the original default export with the wrapped handler. For a plain Worker
 
 Ignore `.pakshi/` in Git. Keep `ownTool: true` in `pakshi.json`. Commit that file and `src/pakshi.gen.ts`. In `src/handlers`, import `site` directly from `../site` in each file that registers [events or jobs](./events-and-jobs.mdx). Regenerate when the set of handlers changes.
 
-For Wrangler, run the following commands. If Vite runs the Worker, use `npx pakshi check` and start your usual dev server instead.
+If Vite runs the Worker, use `npx pakshi check` and start your usual dev server. For Wrangler, run the following commands.
 
 ```sh
 npx pakshi generate
@@ -141,7 +141,9 @@ npx pakshi check
 npx pakshi dev
 ```
 
-Run the app's own type check and build too. For Wrangler, use `pakshi dev` in place of `wrangler dev` to start the Worker, Runtime, and Studio together. For a different port, use `npx pakshi dev -- --port 8790`. Open both addresses printed in the terminal. Check that `/pakshi/release` on the app returns a release number.
+Use `pakshi dev` in place of `wrangler dev` to start the Worker, Runtime, and Studio together. For a different port, use `npx pakshi dev -- --port 8790`.
+
+Run the app's own type check and build too. The CLI checks the configuration and site definition. To verify the binding, open both addresses printed in the terminal. Check that `/pakshi/release` on the app returns a release number.
 
 1. In Studio, open **Journal** and save a draft called "First light" with a few lines of text.
 2. In a separate browser outside the preview, check that `/journal` omits the title and `/journal/first-light` returns 404.
