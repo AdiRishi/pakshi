@@ -1,5 +1,15 @@
 import { productsCollection } from "@repo/definition";
-import { Empty, LinkList, Loaded, Page, Section, useFormat, useUi } from "@repo/ui";
+import {
+  Empty,
+  LinkList,
+  Loaded,
+  Loading,
+  Notice,
+  Page,
+  Section,
+  useFormat,
+  useUi,
+} from "@repo/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
 import { lazy, Suspense } from "react";
@@ -57,30 +67,31 @@ function Overview({
   items: readonly Item[];
   more: (() => Promise<void>) | undefined;
 }) {
+  const text = useWords(words);
   const { shop, tiles } = useSite();
   const mayOpen = useMayOpen();
   const hasProducts = useCollection(productsCollection)?.can.publish === true;
   const hasOrders = mayOpen("/orders");
+  const canPrepare = hasProducts || mayOpen("/settings/delivery");
+  const canSeeSales = mayOpen("/shop/sales");
+  const checkOrders = hasOrders && (canPrepare || canSeeSales);
   const orders = useQuery({
     ...ask("orders.list", { show: "all", search: null, cursor: null, limit: 1 }),
-    enabled: hasOrders,
+    enabled: checkOrders,
     refetchInterval: 60_000,
   });
-  // Until it is known, the page doesn't show what it may have to take away again.
-  if (hasOrders && orders.isPending) return null;
   if (!shop && !items.length && !tiles.length) return <Beginning />;
-  const isNew = orders.data?.items.length === 0;
-  /** Whether there is a step for this person before the shop can sell. */
-  const canPrepare =
-    hasProducts || mayOpen("/settings/delivery") || mayOpen("/settings/connections");
-  const isOrders = ({ opens }: Item) => opens?.place === "orders";
+  const isNew = checkOrders && orders.data?.items.length === 0;
+  const unknown = checkOrders && !orders.data;
   // Before the first order, a delivery price is a setup step.
   const problems = items.filter(
     ({ section, opens }) => section === "problem" && !(isNew && opens?.place === "deliveries"),
   );
+  const oldestOrder = ({ at, opens }: Item) =>
+    opens?.place === "orders" ? (at ?? Infinity) : Infinity;
   const waiting = items
     .filter(({ section }) => section === "waiting")
-    .toSorted((one, other) => Number(isOrders(other)) - Number(isOrders(one)));
+    .toSorted((one, other) => oldestOrder(one) - oldestOrder(other));
   const lately = items
     .filter(({ section }) => section === "lately")
     .toSorted((one, other) => (other.at ?? 0) - (one.at ?? 0))
@@ -89,15 +100,31 @@ function Overview({
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:has-[>aside:not(:empty)]:grid-cols-[minmax(0,1fr)_21rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
         <Problems items={problems} more={more} />
-        {shop && canPrepare && (isNew || !hasOrders) && (
+        {(waiting.length > 0 || (!problems.length && !unknown && !(isNew && canPrepare))) && (
+          <Waiting items={waiting} />
+        )}
+        {checkOrders && orders.isPending && <Loading lines={1} />}
+        {checkOrders && orders.isError && (
+          <Notice
+            tone="bad"
+            actions={[
+              {
+                label: text.tryAgain,
+                onAction: async () => {
+                  await orders.refetch();
+                },
+              },
+            ]}
+          >
+            {text.ordersUnavailable}
+          </Notice>
+        )}
+        {shop && ((isNew && canPrepare) || (!hasOrders && hasProducts)) && (
           <Suspense>
             <BeforeSelling isKnownNew={isNew} />
           </Suspense>
         )}
-        {(waiting.length > 0 || (!problems.length && !(isNew && canPrepare))) && (
-          <Waiting items={waiting} />
-        )}
-        {shop && !isNew && mayOpen("/shop/sales") && (
+        {canSeeSales && !unknown && !isNew && (
           <Suspense>
             <Sales />
           </Suspense>

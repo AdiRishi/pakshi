@@ -47,6 +47,9 @@ export const words = inLanguages({
     thanWeekday: (weekday: string) => `than the ${weekday} before`,
     thanWeek: "than in the 7 days before",
 
+    ordersUnavailable: "We couldn't check for orders.",
+    checking: "Checking…",
+    unavailable: "Unavailable",
     untilOpen: "Until you can sell",
     untilOpenWhy: "Do these in any order.",
     done: "Done",
@@ -109,6 +112,9 @@ export const words = inLanguages({
     thanWeekday: (weekday) => `que le ${weekday} d'avant`,
     thanWeek: "que les 7 jours d'avant",
 
+    ordersUnavailable: "Impossible de vérifier les commandes.",
+    checking: "Vérification…",
+    unavailable: "Indisponible",
     untilOpen: "Avant de pouvoir vendre",
     untilOpenWhy: "Dans l'ordre que vous voulez.",
     done: "Fait",
