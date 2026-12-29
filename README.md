@@ -46,15 +46,19 @@ Worker line numbers can refer to transformed code. In Node, you can also select 
 | ------------------------------------------------- | -------------------------------------------------------------------- |
 | One Node declaration by source line               | `pnpm test --filter=@repo/payments -- tests/unit/periods.test.ts:27` |
 | All tests in the shop module                      | `pnpm test --filter=@repo/shop`                                      |
-| Order tests in payments and shop                  | `pnpm test:files orders.test.ts`                                     |
+| Order tests in payments, shop and the guide       | `pnpm test:files orders.test.ts`                                     |
 | Unit test folders                                 | `pnpm test:files tests/unit/`                                        |
 | Integration test folders                          | `pnpm test:files tests/integration/`                                 |
-| End-to-end package                                | `pnpm test --filter=@repo/e2e`                                       |
+| End-to-end journeys only                          | `pnpm test:files tests/journeys/`                                    |
+| Journeys and integration tests in tooling/e2e     | `pnpm test --filter=@repo/e2e`                                       |
+| Example sites                                     | `pnpm test --filter='./examples/*'`                                  |
 | Guide checks                                      | `pnpm test --filter=@repo/docs`                                      |
 | Tests affected since the branch split from main   | `TURBO_SCM_BASE=origin/main pnpm test --affected`                    |
 | All packages, including examples and guide checks | `pnpm test`                                                          |
 
-`test:files` matches paths inside each package. For example, `pnpm test:files shop` finds files named after the shop but skips the tests in `modules/shop`. Use `--filter=@repo/shop` for the whole module. A file filter that matches nothing fails. Some tests live outside the level folders, so use `pnpm test` for the whole suite.
+`test:files` matches paths inside each package. For example, `pnpm test:files shop` finds `shop.test.ts` and Studio's `tests/unit/shop/` and `tests/integration/shop/` folders. Use `--filter=@repo/shop` for the whole module. A file filter that matches nothing fails.
+
+The folder filters skip tests elsewhere, including most example site tests and the Runtime's deployment and preview tests. Use `pnpm test` for the whole suite.
 
 These commands include filters in the test cache key. Changing the filter reuses compiled packages. Pass test arguments through `pnpm test`. Passing them directly to `turbo run test --` also changes every compile key. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
 

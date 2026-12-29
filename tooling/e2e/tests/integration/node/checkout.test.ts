@@ -91,7 +91,7 @@ it("brings the fields of a country without sending the page, for the keyboard an
   await expect(page.getByLabel("City")).toHaveValue("New York");
 });
 
-it("shows the total and asks for it with each way of delivery", async () => {
+it("updates the order total and pay button when the buyer changes delivery", async () => {
   const page = await checkout();
   const total = page.getByRole("definition").last();
   await expect(page.getByRole("radio")).toHaveCount(2);
@@ -103,7 +103,7 @@ it("shows the total and asks for it with each way of delivery", async () => {
   await expect(pay(page)).toHaveText("Pay £30.00");
 });
 
-it("works without scripts, and begins with what is wrong", async () => {
+it("focuses the error summary and links to missing fields without JavaScript", async () => {
   const page = await checkout(false);
   await expect(page.getByRole("button")).toHaveText([
     "Show the fields for this country",
@@ -123,7 +123,7 @@ it("works without scripts, and begins with what is wrong", async () => {
   await expect(page.getByLabel("Emirate")).toBeFocused();
 });
 
-it("asks for the state again if somebody changes the country and goes on without a script", async () => {
+it("clears the US state and asks for an Indian PIN code without JavaScript", async () => {
   const page = await checkout(false);
   await country(page).selectOption({ label: "United States" });
   await page.getByRole("button", { name: "Show the fields for this country" }).click();

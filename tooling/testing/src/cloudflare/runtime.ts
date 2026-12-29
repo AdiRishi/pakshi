@@ -66,7 +66,7 @@ export const noteState = (database: FakeDatabase, at = Infinity) =>
     key: database.key,
   }) - 1;
 
-/** What a module would say about the tables in `packages/deploy/tests/shop-data.ts`. */
+/** Backup rules for the tables that `fillShop` creates in `shop-data.ts`. */
 const shopRules = {
   without: ["sessions"],
   files: ["SELECT key, bytes FROM photos"],
