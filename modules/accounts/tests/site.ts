@@ -82,13 +82,11 @@ const definitionWith = (
   ...site,
 });
 
-interface Options {
+interface Options extends Partial<
+  Pick<SiteDefinition, "timeZone" | "pages" | "languages" | "texts" | "payments" | "shop">
+> {
   readonly clock?: { now: number };
   readonly accounts?: Partial<Accounts>;
-  readonly timeZone?: string;
-  readonly pages?: SiteDefinition["pages"];
-  readonly languages?: SiteDefinition["languages"];
-  readonly texts?: NonNullable<SiteDefinition["texts"]>;
   /** Stands for a mail service that takes nothing. Its code is Cloudflare's own. */
   readonly refusesEmails?: string;
   /** What its host sends in a day. */
@@ -108,12 +106,9 @@ const secret = Redacted.make("secret");
 export async function openSite({
   clock,
   accounts: settings,
-  timeZone = "Asia/Kolkata",
-  pages: ownPages = {},
-  languages = ["en-GB", "fr"],
-  texts = {},
   refusesEmails,
   codesADay,
+  ...definition
 }: Options = {}) {
   const moves: Move[] = [];
   const school: Module = {
@@ -138,7 +133,7 @@ export async function openSite({
   };
   const site = await openModules({
     ...(clock && { clock }),
-    definition: definitionWith(settings, { timeZone, pages: ownPages, languages, texts }),
+    definition: definitionWith(settings, definition),
     address: "https://school.example",
     modules: [
       emailModule<never>(() => []),

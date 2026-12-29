@@ -1,13 +1,7 @@
 import { languageName } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import { Files } from "@repo/files";
-import {
-  Database,
-  emailPlaces,
-  type ReadThing,
-  rowsOf,
-  type ShownEmail,
-} from "@repo/module/runtime";
+import { Database, type ReadThing, type ShownEmail } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -15,17 +9,10 @@ import * as Schema from "effect/Schema";
 import { templatesFor } from "../named.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { readFile } from "./logo.ts";
+import { effectivePlaces, readTexts } from "./texts.ts";
 
 const readId = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }));
 const idIn = (input: Json) => Option.getOrElse(readId(input), () => ({ id: "" })).id;
-
-const readRows = rowsOf(
-  Schema.Struct({
-    language: Schema.String,
-    place: Schema.Literals(emailPlaces),
-    text: Schema.String,
-  }),
-);
 
 /** The words of the staff in one email, for the activity log. */
 export const emailThing =
@@ -36,7 +23,7 @@ export const emailThing =
       const kind = (yield* templatesFor(emails)).find((one) => one.id === id);
       if (!kind) return null;
       const { sql } = yield* Database;
-      const rows = yield* readRows(
+      const rows = yield* readTexts(
         sql`SELECT language, place, text FROM email_texts WHERE email = ${id}`,
       );
       return {
@@ -45,15 +32,17 @@ export const emailThing =
         name: kind.title,
         needs: "settings.edit",
         fields: Object.fromEntries(
-          rows.map(({ language, place, text }) => [
-            `${language}.${place}`,
-            {
-              label: forStaff.said(`place.${place}`),
-              // In itself, because readers of the log have different languages.
-              of: languageName(language, language),
-              value: text,
-            },
-          ]),
+          kind.languages.flatMap((language) =>
+            effectivePlaces(rows, language).map(({ place, text }) => [
+              `${language}.${place}`,
+              {
+                label: forStaff.said(`place.${place}`),
+                // In itself, because readers of the log have different languages.
+                of: languageName(language, language),
+                value: text || null,
+              },
+            ]),
+          ),
         ),
       };
     });

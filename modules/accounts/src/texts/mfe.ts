@@ -101,17 +101,21 @@ export const mfe = translation<typeof en>()({
     "Si ou ti konekte lor enn telefonn ouswa ordinater ki ou nepli ena, dekonekte partou.",
   everywhere: "Dekonekte partou",
   deleting: "Efas ou kont",
-  deletingWhy: "Sa tir ou bann detay ek tou seki pou ou kont.",
+  deletingWhy:
+    "Kan ou efas ou kont, ou profil efase pou touletan. Sertin dosie ki lie ar ou kont kapav osi efase pou touletan. Nou kapav gard lezot dosie.",
   delete: "Efas kont",
   deleteTitle: "Efas ou kont?",
   deleteWhy:
-    "Sa efas kont {email} ek tou seki pou li, aster ek pou touletan. Personn pa kapav fer li revini.",
-  deletePaid: "Ou bann labonnman arete osi.",
+    "Enn fwa ki nou finn efas kont {email}, ou pa pou kapav regagn li. Bann dosie ki lie ar ou kont kapav osi efase pou touletan. Efas ou bann linformasion personel kapav pran letan.",
+  deleteOrders: "Si ena enn komann ki pankor fini, kitfwa nou pa pou kapav efas ou kont.",
+  deletePaid:
+    "Si ou ena bann labonnman, zot pou arete. Nou kapav gard istorik bann tranzaksion san ou nom ek ou bann detay kontak.",
+  deleteInvoices: "Ou nom ek ou ladres kapav res lor bann faktir ki nou finn deza emet.",
   deleteYes: "Efas pou touletan",
   deleteNo: "Gard mo kont",
   deleteAgain: "Konekte ankor avan",
   deleteAgainWhy:
-    "Ou ti konekte ena inpe letan. Pou nou sir ki sa oumem, konekte enn fwa ankor, apre ou kapav efas ou kont.",
+    "Konekte ankor enn fwa pou nou sir ki se ou. Lerla ou kapav gete ki pou arive si ou efas ou kont.",
   goOn: "Kontigne",
   "mail.code": "{code} se ou kod pou {site}",
   "mail.codeHeading": "Ou kod",

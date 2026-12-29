@@ -104,17 +104,21 @@ export const fr = translation<typeof en>()({
     "Si vous avez ouvert votre compte sur un téléphone ou un ordinateur que vous n'avez plus, déconnectez-vous partout.",
   everywhere: "Se déconnecter partout",
   deleting: "Supprimer votre compte",
-  deletingWhy: "Cela efface vos coordonnées et tout ce qui appartient à votre compte.",
+  deletingWhy:
+    "Supprimer votre compte efface définitivement votre profil. Certains dossiers liés au compte peuvent aussi être supprimés définitivement. D'autres peuvent être conservés.",
   delete: "Supprimer le compte",
   deleteTitle: "Supprimer votre compte ?",
   deleteWhy:
-    "Cela supprime le compte de {email} et tout ce qui lui appartient, maintenant et pour toujours. Personne ne pourra le récupérer.",
-  deletePaid: "Vos abonnements s'arrêtent aussi.",
+    "Une fois le compte associé à {email} supprimé, vous ne pourrez plus le récupérer. Les dossiers liés au compte peuvent aussi être supprimés définitivement. L'effacement de vos données personnelles peut prendre du temps.",
+  deleteOrders: "Une commande en cours peut empêcher la suppression du compte.",
+  deletePaid:
+    "Vos éventuels abonnements prendront fin. Nous pouvons conserver l'historique des transactions sans votre nom ni vos coordonnées.",
+  deleteInvoices: "Votre nom et votre adresse peuvent encore figurer sur les factures déjà émises.",
   deleteYes: "Supprimer pour toujours",
   deleteNo: "Garder mon compte",
   deleteAgain: "Reconnectez-vous d'abord",
   deleteAgainWhy:
-    "Votre connexion date un peu. Pour vérifier que c'est bien vous, connectez-vous encore une fois, puis vous pourrez supprimer votre compte.",
+    "Reconnectez-vous pour confirmer votre identité. Vous pourrez ensuite vérifier les conséquences de la suppression de votre compte.",
   goOn: "Continuer",
   "mail.code": "{code} est votre code pour {site}",
   "mail.codeHeading": "Votre code",

@@ -1,6 +1,5 @@
 import { strayBraces } from "@repo/definition/check";
 import {
-  Call,
   Database,
   type EmailPlace,
   emailPlaces,
@@ -12,13 +11,26 @@ import * as Schema from "effect/Schema";
 
 import type { OwnTexts } from "../writing/write.ts";
 
-const readTexts = rowsOf(
-  Schema.Struct({ place: Schema.Literals(emailPlaces), text: Schema.String }),
+const Place = Schema.Struct({ language: Schema.String, place: Schema.Literals(emailPlaces) });
+export const readTexts = rowsOf(Schema.Struct({ ...Place.fields, text: Schema.String }));
+const readLanguages = rowsOf(
+  Schema.Struct({ ...Place.fields, email: Schema.String, changed: Schema.BooleanFromBit }),
 );
-const readLanguages = rowsOf(Schema.Struct({ email: Schema.String, language: Schema.String }));
 
-/** "en" of "en-GB". Whoever reads that one gets what is said in English. */
 const mainOf = (tag: string) => new Intl.Locale(tag).language;
+
+/** A regional choice takes precedence over the shared language, even for a reset. */
+export function effectivePlaces<Row extends typeof Place.Type>(
+  rows: readonly Row[],
+  language: string,
+) {
+  const main = mainOf(language);
+  const selected = new Map<EmailPlace, Row>();
+  for (const row of rows)
+    if (row.language === language || (row.language === main && !selected.has(row.place)))
+      selected.set(row.place, row);
+  return [...selected.values()];
+}
 
 /**
  * What staff say in one email in one language. A place whose words have a value that the email no
@@ -30,11 +42,12 @@ export const readOwnTexts = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const rows = yield* Effect.orDie(
-    readTexts(sql`SELECT place, text FROM email_texts WHERE email = ${id}
-      AND language IN (${language}, ${mainOf(language)}) ORDER BY language = ${language}`),
+    readTexts(sql`SELECT language, place, text FROM email_texts WHERE email = ${id}
+      AND language IN (${language}, ${mainOf(language)})`),
   );
   const texts: { [Place in EmailPlace]?: string } = {};
-  for (const { place, text } of rows) if (canChange.includes(place)) texts[place] = text;
+  for (const { place, text } of effectivePlaces(rows, language))
+    if (text && canChange.includes(place)) texts[place] = text;
   const outdated = emailPlaces.filter(
     (place) => strayBraces(texts[place] ?? "", labels) !== undefined,
   );
@@ -46,13 +59,14 @@ export const readOwnTexts = Effect.fnUntraced(function* (
 export const readChanged = Effect.gen(function* () {
   const { sql } = yield* Database;
   const rows = yield* Effect.orDie(
-    readLanguages(sql`SELECT DISTINCT email, language FROM email_texts`),
+    readLanguages(sql`SELECT email, language, place, text <> '' AS changed FROM email_texts`),
   );
   const byEmail = Map.groupBy(rows, ({ email }) => email);
-  return (email: string, languages: readonly string[]) =>
-    languages.filter((tag) =>
-      byEmail.get(email)?.some(({ language }) => language === tag || language === mainOf(tag)),
-    );
+  return (email: string, languages: readonly string[]) => {
+    const saved = byEmail.get(email);
+    if (!saved) return [];
+    return languages.filter((tag) => effectivePlaces(saved, tag).some(({ changed }) => changed));
+  };
 });
 
 /** Replaces what staff said in these places. `null` follows Pakshi. */
@@ -64,16 +78,16 @@ export const saveOwnTexts = Effect.fnUntraced(function* (
   }[],
 ) {
   const { sql } = yield* Database;
-  const { languages: ofSite } = (yield* Call).release.definition;
   for (const { language, places } of changes) {
-    const main = mainOf(language);
-    // What was said in "en" before the site was in "en-GB" would come back if it stayed.
-    const old = ofSite.includes(main) ? language : main;
+    const regional = language !== mainOf(language);
     for (const [place, text] of places) {
-      yield* sql`DELETE FROM email_texts WHERE email = ${email} AND place = ${place}
-        AND language IN (${language}, ${old})`;
-      if (text !== null)
-        yield* sql`INSERT INTO email_texts ${sql.insert({ email, language, place, text })}`;
+      if (text === null && !regional) {
+        yield* sql`DELETE FROM email_texts WHERE email = ${email}
+          AND language = ${language} AND place = ${place}`;
+      } else {
+        const row = { email, language, place, text: text ?? "" };
+        yield* sql`INSERT OR REPLACE INTO email_texts ${sql.insert(row)}`;
+      }
     }
   }
 }, Effect.orDie);

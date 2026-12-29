@@ -17,7 +17,7 @@ export const migrations: Migrations = [
       provider_id TEXT, missing_files INTEGER NOT NULL, trouble TEXT, says TEXT) STRICT`,
     `CREATE INDEX email_attempts_delivery ON email_attempts (delivery, number)`,
     `CREATE INDEX email_attempts_sender ON email_attempts (sender, updated_at)`,
-    /* What staff say in place of Pakshi's own sentences. Whatever isn't here follows Pakshi. */
+    /* A missing regional text inherits the base language. An empty one uses the template default. */
     `CREATE TABLE email_texts (
       email TEXT NOT NULL, language TEXT NOT NULL, place TEXT NOT NULL, text TEXT NOT NULL,
       PRIMARY KEY (email, language, place)) STRICT, WITHOUT ROWID`,

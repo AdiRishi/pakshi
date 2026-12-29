@@ -179,6 +179,8 @@ export async function openSite({ binding, answer, staff = [], clock }: Options =
 
   return {
     queue,
+    changeLanguages: (languages: SiteDefinition["languages"]) =>
+      release({ ...definition, languages }),
     changeSender: (from: string) => release({ ...definition, email: { from } }),
     publishMessages: (
       messages: Readonly<Record<string, SiteEmailMessage>>,
@@ -204,15 +206,21 @@ export async function openSite({ binding, answer, staff = [], clock }: Options =
     tell: ({
       to,
       number,
+      language = "en",
       attachments = [],
     }: {
       readonly to: string;
       readonly number: string;
+      readonly language?: string;
       readonly attachments?: readonly Attachment[];
     }) =>
       during(
         Effect.flatMap(Email, ({ tell }) =>
-          tell(parcel, { number }, { to, reader: readerOf("en", {}), secret: false, attachments }),
+          tell(
+            parcel,
+            { number },
+            { to, reader: readerOf(language, {}), secret: false, attachments },
+          ),
         ),
       ),
     /** What Studio asks for. */

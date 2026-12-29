@@ -214,14 +214,18 @@ export const accountRoutes = [
     deletePath,
     Effect.fnUntraced(function* (visit, account) {
       const say = forVisitors.in(visit.language);
-      const { payments } = (yield* Call).release.definition;
+      const { payments, shop } = (yield* Call).release.definition;
       const recent = yield* isRecent(account);
       const title = recent ? say("deleteTitle") : say("deleteAgain");
-      const body = html`<p class="lead">
-          ${recent ? say("deleteWhy", { email: account.email }) : say("deleteAgainWhy")}${
-            recent && payments && ` ${say("deletePaid")}`
-          }
-        </p>
+      const explanation = recent
+        ? [
+            say("deleteWhy", { email: account.email }),
+            ...(shop ? [say("deleteOrders")] : []),
+            ...(payments ? [say("deletePaid")] : []),
+            ...(shop || payments?.tax ? [say("deleteInvoices")] : []),
+          ].join(" ")
+        : say("deleteAgainWhy");
+      const body = html`<p class="lead">${explanation}</p>
         ${formTo({ to: deletePath }, button(recent ? say("deleteYes") : say("goOn"), recent ? "danger" : "main"))}
         <div class="others"><a href="${accountPath}">${say("deleteNo")}</a></div>`;
       return yield* show(visit, { title, body });

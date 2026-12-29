@@ -229,6 +229,39 @@ it("signs out both the current phone and the laptop from the account page", asyn
   expect(await site.currentId(here)).toBeNull();
 });
 
+const payments = { currencies: { GBP: "stripe" } };
+const tax = { name: "VAT", percent: 20 };
+const shop = { deliverTo: ["GB"], fields: {} };
+
+it.each([
+  { name: "a newsletter", settings: {}, warnings: [] },
+  { name: "a membership site", settings: { payments }, warnings: ["subscription", "transaction"] },
+  {
+    name: "a tutor who charges VAT",
+    settings: { payments: { ...payments, tax } },
+    warnings: ["subscription", "transaction", "invoice"],
+  },
+  {
+    name: "a shop",
+    settings: { payments, shop },
+    warnings: ["subscription", "transaction", "invoice", "order"],
+  },
+])(
+  "explains only the consequences of account deletion that apply to $name",
+  async ({ settings, warnings }) => {
+    const site = await openSite(settings);
+    const browser = site.browser();
+    await signIn(site, browser, asha);
+    const page = await browser.open(`${accountPage}/delete`);
+    expect(page.html).toContain(asha);
+    const topics = ["subscription", "transaction", "invoice", "order"];
+    const words = page.html.toLowerCase().split(/\W+/u);
+    expect(topics.filter((topic) => words.includes(topic) || words.includes(`${topic}s`))).toEqual(
+      warnings,
+    );
+  },
+);
+
 it("requires a fresh sign-in to erase the profile and leaves another customer's pending code usable", async () => {
   const clock = { now: Date.now() };
   const site = await openSite({ clock, accounts: { fields: { photo: { kind: "file" } } } });
