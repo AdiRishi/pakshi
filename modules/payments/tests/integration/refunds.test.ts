@@ -1488,6 +1488,30 @@ it("replaces a returned course refund once when the bank sends no notice", async
   expect(await reported(site)).toEqual({ file: ["15.00"], refunds: [money(1500)] });
 });
 
+it("still detects a bank return after the first check missed the original merchant", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const id = await buyer.buy({ amount: 1500 });
+  const restore = await site.backUp();
+  await restore();
+  await refund(site, id);
+  const [sent] = await site.bank.refunds();
+  assert(sent && !sent.fails);
+  site.retireProvider("pretend");
+  await site.advance(day);
+  site.reconnectProvider("pretend");
+  await site.bank.returnRefund(sent.id);
+  await site.advance(3 * day);
+  expect(await site.bank.refunds()).toMatchObject([
+    { id: sent.id, minorUnits: 1500, fails: true },
+    { minorUnits: 1500, fails: false },
+  ]);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    confirmed: money(1500),
+    alerts: [],
+  });
+});
+
 it("leaves a late bank return for staff if the provider refuses the replacement", async () => {
   let visible = false;
   const site = await openSite({

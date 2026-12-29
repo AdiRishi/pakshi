@@ -314,6 +314,7 @@ it("keeps a recovered retry pending while the original merchant is disconnected"
   await site.advance(day / 24);
   expect(await site.staff("money.payment", { id: request.payment })).toMatchObject({
     refunds: [{ state: "processing", amount: money(300) }],
+    alerts: [{ words: expect.stringMatching(/reconnect.*pretend.*£3\.00/i) }],
   });
   site.reconnectProvider("pretend");
   confirm();
@@ -321,6 +322,7 @@ it("keeps a recovered retry pending while the original merchant is disconnected"
   expect(await site.staff("money.payment", { id: request.payment })).toMatchObject({
     confirmed: money(300),
     goingBack: money(0),
+    alerts: [],
   });
   expect(await site.bank.refunds()).toMatchObject([{ id: pending.id, minorUnits: 300 }]);
 });

@@ -150,6 +150,8 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
         said(`alert.retry.${retry}`),
       ),
     refund_restored: ({ amount }) => said("alert.refund_restored", { amount }),
+    refund_disconnected: ({ amount, provider }) =>
+      said("alert.refund_disconnected", { amount, provider }),
     refund_unclear: ({ amount, said: words }) =>
       together(said("alert.refund_unclear", { amount }), inBrackets(words)),
     refund_short: ({ amount, gave, asked, provider }) =>

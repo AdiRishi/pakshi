@@ -61,8 +61,8 @@ const send = Effect.fnUntraced(function* (row: Refund, mode: "check" | "send") {
   }
   if ("manual" in route.success) {
     const { manual, account } = route.success;
-    if (row.state === "processing")
-      return yield* writeAnswer(row, later(row, { message: manual, keyRefused: true }));
+    if (row.state === "done" || row.state === "processing")
+      return yield* writeAnswer(row, later(row, { disconnected: manual }));
     return yield* writeAnswer(
       row,
       mayBeLost ? holdRestored(row, true) : byHand(row, manual, account),

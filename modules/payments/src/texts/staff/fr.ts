@@ -133,6 +133,8 @@ export const fr = translation<typeof en>()({
     "{provider} a remboursé {amount} sous la référence {taken}. Vérifiez le relevé bancaire. Est-ce le remboursement demandé le {moment} ou un remboursement distinct ?",
   "alert.refund_restored":
     "Pakshi ne peut pas confirmer si les {amount} ont été remboursés depuis la sauvegarde. Vérifiez les opérations chez le prestataire de paiement et sur le relevé bancaire avant tout remboursement. Ne marquez le remboursement comme effectué qu'après avoir vérifié le transfert.",
+  "alert.refund_disconnected":
+    "Reconnectez le compte {provider} d’origine pour vérifier le remboursement de {amount}. Attendez la confirmation avant de renvoyer de l’argent.",
   "alert.refund_unclear":
     "{amount} doivent être remboursés, et Pakshi ne sait pas si c'est fait. Il continue de vérifier.",
   "alert.refund_short":

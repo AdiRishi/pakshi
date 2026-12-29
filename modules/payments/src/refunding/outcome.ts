@@ -78,16 +78,21 @@ export const retryReturnCheck = (row: Refund) =>
 
 export const later = Effect.fnUntraced(function* (
   row: Refund,
-  { message: said, keyRefused }: Pick<ProviderUnclear, "message" | "keyRefused">,
+  reason: Pick<ProviderUnclear, "message" | "keyRefused"> | { readonly disconnected: string },
 ) {
   if (row.state === "done") return yield* retryReturnCheck(row);
   yield* retryLookup(row, lookAfter(row.tries));
-  if (keyRefused || row.tries >= 3)
-    yield* (yield* Books).alertStaff(
+  if ("disconnected" in reason || reason.keyRefused || row.tries >= 3) {
+    const { alertStaff } = yield* Books;
+    const details = { refund: row.id, amount: sumOf(row) };
+    yield* alertStaff(
       refundAlert(row.id),
       { payment: row.source },
-      { _tag: "refund_unclear", refund: row.id, amount: sumOf(row), said },
+      "disconnected" in reason
+        ? { _tag: "refund_disconnected", ...details, provider: reason.disconnected }
+        : { _tag: "refund_unclear", ...details, said: reason.message },
     );
+  }
 });
 
 const waitForStaff = Effect.fnUntraced(function* (

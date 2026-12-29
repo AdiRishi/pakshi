@@ -125,6 +125,8 @@ export const en = {
     "{provider} returned {amount} under reference {taken}. Check the bank records. Was this the refund requested on {moment} or a separate return?",
   "alert.refund_restored":
     "Pakshi can't confirm whether {amount} went back after the backup. Check the payment provider and bank records before issuing any refund. Mark it as refunded only after you verify the transfer.",
+  "alert.refund_disconnected":
+    "Reconnect the original {provider} account to check the {amount} refund. Wait for confirmation before sending any more money.",
   "alert.refund_unclear":
     "{amount} should go back, and Pakshi can't tell whether it did. It keeps looking.",
   "alert.refund_short":
