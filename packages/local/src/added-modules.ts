@@ -8,6 +8,7 @@ import type { SiteDefinition } from "@repo/definition";
 import { fromPakshi, studioPagesModule } from "@repo/definition/hosting";
 import { type Alias, build, type Plugin, runnerImport } from "vite";
 
+import { siteFile } from "./site-files.ts";
 import { pagesOfApp } from "./studio-menu.ts";
 import { studioPages } from "./studio-pages.ts";
 
@@ -136,7 +137,7 @@ const describe = "virtual:pakshi/describe";
 /** Asks the site for its definition, here and not in a Worker. */
 const describeCode = (studio: string) => `
 import { createSiteWorker } from "pakshi/worker";
-import { site } from "/src/site.ts";
+import { site } from "/${siteFile}";
 
 const studio = ${studio};
 const worker = createSiteWorker({ site, studio, handler: { fetch: () => new Response() } });

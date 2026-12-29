@@ -17,7 +17,7 @@ import { checkPagesWithoutScripts } from "./check-pages.ts";
 import { checkApp, describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
 import { handlersOfApp, sayLeftOut } from "./existing-app/find-files.ts";
-import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
+import { handlerFiles } from "./handler-files.ts";
 import { hasOwnCloudflare, hasTanStack, pluginsIn } from "./installed-plugins.ts";
 import { readLook } from "./look.ts";
 import { readOwnSite } from "./own-site.ts";
@@ -25,7 +25,8 @@ import { pageFunctions } from "./page-functions.ts";
 import { generatedFile, registerApp, registerSite } from "./register.ts";
 import { readSecrets } from "./secrets.ts";
 import { noServerFilesAsText, noServerFilesInWorkers } from "./server-files.ts";
-import { studioGlob, studioMenu } from "./studio-menu.ts";
+import { siteFile, siteImports } from "./site-files.ts";
+import { studioMenu } from "./studio-menu.ts";
 
 const entry = "virtual:pakshi/worker";
 const loadedSite = "virtual:pakshi/site";
@@ -74,12 +75,9 @@ export class Workflows extends WorkflowEntrypoint {
 const siteCode = `
 import { createSiteWorker } from "pakshi/worker";
 import handler from "virtual:tanstack-start-server-entry";
-import { site } from "/src/site.ts";
+import { site } from "/${siteFile}";
 import look from "${lookOfSite}";
-
-import.meta.glob("${handlerFilesGlob}", { eager: true });
-const studio = ${studioGlob};
-const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
+${siteImports}
 
 const serverFunctions = process.env.TSS_SERVER_FN_BASE;
 export const worker = createSiteWorker({ site, handler, studio, texts, look, serverFunctions });

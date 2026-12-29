@@ -13,6 +13,7 @@ import { findWrangler } from "./existing-app/read-app.ts";
 import { freePort } from "./free-port.ts";
 import { readLook } from "./look.ts";
 import { registerApp } from "./register.ts";
+import { hasSiteFile } from "./site-files.ts";
 
 /** As Wrangler numbers it, if it is free. */
 const usualPort = 8787;
@@ -70,7 +71,7 @@ export async function developWithWrangler(
   args: readonly string[],
   terminal: Terminal,
 ) {
-  if (!existsSync(join(root, "src/site.ts"))) throw new Error(noSite);
+  if (!hasSiteFile(root)) throw new Error(noSite);
   const wranglerOfApp = await findWrangler(root);
   if (!wranglerOfApp) throw new Error(noWrangler);
   const { readConfig, program } = wranglerOfApp;

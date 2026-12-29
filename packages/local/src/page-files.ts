@@ -20,6 +20,8 @@ interface PageFile {
 export const mayHaveSome = /\b(?:query|action)\b[\s\S]*["']pakshi["']/u;
 export const isCode = /\.[cm]?[jt]sx?(?:$|\?)/u;
 export const isInstalled = /\/node_modules\//u;
+export const isProjectCode = (root: string, path: string) =>
+  path.startsWith(`${root}/`) && isCode.test(path) && !isInstalled.test(path);
 
 /** In a `.ts` file, `<T>(x: T) => x` is a function. In a `.tsx` file it is a mistake. */
 const languageOf = (path: string) => {

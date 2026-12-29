@@ -3,11 +3,10 @@ import { join } from "node:path";
 import { type ESTree, type Plugin, Visitor } from "vite";
 
 import { isCode, isInstalled, parse, pathOf, shortName } from "./page-files.ts";
+import { siteFile } from "./site-files.ts";
 import { nameOf } from "./statements.ts";
 
-/** Pakshi loads every file of code in this folder, whatever the ending. */
-export const handlerFilesGlob = "/src/handlers/**/*.{js,jsx,mjs,mts,ts,tsx}";
-/** The same files, and tests, which can add handlers to a site that they define themselves. */
+/** Tests can add handlers to a site that they define themselves. */
 const canHaveHandlers = /\/src\/handlers\/.+\.m?[jt]sx?$|\.(?:test|spec)\.m?[jt]sx?$/u;
 
 const methods = ["on", "job", "action", "report", "webhook", "workflow"];
@@ -66,7 +65,7 @@ export function handlerFiles(): Plugin {
         }
         if (!mayAddSome.test(code)) return undefined;
         const program = parse(pathOf(id), code, file);
-        const path = join(root, "src/site.ts");
+        const path = join(root, siteFile);
         const site = await nameOfSite(
           program,
           async (from) => (await this.resolve(from, id))?.id === path,

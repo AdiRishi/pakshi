@@ -2,6 +2,8 @@ import { relative } from "node:path";
 
 import { Visitor, type ESTree, type Plugin } from "vite";
 
+import { isCode, pathOf } from "./page-files.ts";
+import { siteFile } from "./site-files.ts";
 import { type Code, declaredBy, nameOf } from "./statements.ts";
 
 /** Their code needs the server. A browser that gets it stops, and the page looks right but is dead. */
@@ -60,11 +62,11 @@ export function guardBrowser(): Plugin {
     transform: {
       // TanStack Start also reads files as they were before, to find the server functions in them.
       filter: {
-        id: { include: /\.[cm]?[jt]sx?(?:$|\?)/u, exclude: /server-fn-module-lookup/u },
+        id: { include: isCode, exclude: /server-fn-module-lookup/u },
         code: /["'/](?:pakshi|module|site(?:\.\w+)?)["']/u,
       },
       async handler(code, id) {
-        const site = `${root}/src/site.ts`;
+        const site = `${root}/${siteFile}`;
         const isServerOnly = async (from: string) =>
           serverPackages.has(from) || (await this.resolve(from, id))?.id === site;
 
@@ -89,7 +91,7 @@ export function guardBrowser(): Plugin {
               : "specifiers" in statement
                 ? statement.specifiers.map(({ exported }) => nameOf(exported))
                 : [];
-          this.error(adviceFor(names, relative(root, id.split("?")[0] ?? id), from));
+          this.error(adviceFor(names, relative(root, pathOf(id)), from));
         }
         return rest === code ? undefined : { code: rest, map: null };
       },

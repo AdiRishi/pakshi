@@ -8,5 +8,6 @@ export { simulatedRuntime, startLocalRuntime, type LocalRuntime } from "./runtim
 export type { Terminal } from "./beside.ts";
 export { buildAddedModules, definitionOf } from "./added-modules.ts";
 export { findProblems, type Problem } from "./existing-app/find-problems.ts";
-export { hasSiteFile, isJoined, joinFiles } from "./existing-app/join-app.ts";
+export { hasSiteFile } from "./site-files.ts";
+export { isJoined, joinFiles } from "./existing-app/join-app.ts";
 export { readApp } from "./existing-app/read-app.ts";
