@@ -188,7 +188,7 @@ img {
 .board {
   display: grid;
   align-items: center;
-  height: 3.25rem;
+  min-height: 3.25rem;
 }
 
 /* Every board is wider than the page, so the boards of neighbours join up. */
@@ -279,12 +279,16 @@ img {
 }
 
 .bay .tape {
-  grid-template: auto / auto auto;
+  grid-template: auto / minmax(0, 1fr) auto;
+  align-items: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
   column-gap: clamp(0.75rem, 2vw, 1.5rem);
 }
 
 .bay .tape span {
   grid-column: 2;
+  white-space: nowrap;
 }
 
 /* A click anywhere in the bay opens the piece. */

@@ -4,23 +4,28 @@ import { action, field, go, query } from "pakshi";
 import { site } from "./site";
 
 export const openHome = query(async () => {
-  const [home, products] = await Promise.all([site.data.home.get(), site.shop.products.all()]);
+  const [home, products, { lines }] = await Promise.all([
+    site.data.home.get(),
+    site.shop.products.all(),
+    site.shop.cart.get(),
+  ]);
   const dearestFirst = products.toSorted((a, b) => b.from.minorUnits - a.from.minorUnits);
-  const pieces = dearestFirst.map(({ slug, title, from, images, flaw, flawPicture, variants }) => ({
-    slug,
-    title,
-    price: from.text,
-    image: images[0],
-    flaw,
-    flawPicture,
-    available: variants.some((variant) => variant.inStock),
-  }));
+  const pieces = dearestFirst.map(({ slug, title, from, images, flaw, flawPicture, variants }) => {
+    const inBasket = variants.some(({ id }) => lines.some((line) => line.variantId === id));
+    return {
+      slug,
+      title,
+      price: from.text,
+      image: images[0],
+      flaw,
+      flawPicture,
+      inBasket,
+      taken: !inBasket && !variants.some((variant) => variant.inStock),
+    };
+  });
   return {
     home,
-    pieces: [
-      ...pieces.filter((piece) => piece.available),
-      ...pieces.filter((piece) => !piece.available),
-    ],
+    pieces: [...pieces.filter((piece) => !piece.taken), ...pieces.filter((piece) => piece.taken)],
   };
 });
 

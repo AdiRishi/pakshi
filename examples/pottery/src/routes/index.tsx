@@ -21,7 +21,7 @@ function Home() {
       <div className="shelf">
         <ul>
           {pieces.map((piece, index) => (
-            <li key={piece.slug} className="bay" data-taken={!piece.available || undefined}>
+            <li key={piece.slug} className="bay" data-taken={piece.taken || undefined}>
               <div className="standing">
                 {piece.image && (
                   <Image
@@ -37,7 +37,9 @@ function Home() {
                   <Link to="/pieces/$slug" params={{ slug: piece.slug }}>
                     {piece.title}
                   </Link>
-                  <span>{piece.available ? piece.price : "Taken"}</span>
+                  <span>
+                    {piece.inBasket ? "In your basket" : piece.taken ? "Taken" : piece.price}
+                  </span>
                 </h2>
               </div>
               <div className="under">

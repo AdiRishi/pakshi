@@ -72,13 +72,15 @@ it("keeps a piece for the buyer who is paying and tells everyone else that it is
 
   expect(await first.run(() => checkOut())).toMatchObject({ ok: true });
 
+  const shelf = await (await first.fetch("/")).text();
+  expect(shelf).toContain("In your basket");
   const { problems } = await second.run(() => openBasket());
   expect(problems).toHaveLength(1);
-  const { pieces } = await second.run(() => openHome());
-  expect(pieces.find(({ slug }) => slug === "smoke-fired-bowl")).toMatchObject({
-    available: false,
-  });
   const third = await local.visitor();
+  const { pieces } = await third.run(() => openHome());
+  expect(pieces.find(({ slug }) => slug === "smoke-fired-bowl")).toMatchObject({
+    taken: true,
+  });
   const page = await (await third.fetch("/pieces/smoke-fired-bowl")).text();
   expect(page).toContain("Taken.");
   expect(page).not.toContain("Add to basket");

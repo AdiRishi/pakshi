@@ -66,8 +66,9 @@ function Piece() {
                     </button>
                   ) : (
                     <p>
-                      <strong>Taken.</strong> Someone has bought it or is paying for it now. If they
-                      don’t finish, it goes back on the shelf.
+                      <strong>Taken.</strong> This piece has sold or is on hold for checkout. If you
+                      started checking out, we may still be holding it for you. Unpaid pieces return
+                      to the shelf when the hold ends.
                     </p>
                   )}
                   {form.refused && <p role="alert">{form.refused.message}</p>}
