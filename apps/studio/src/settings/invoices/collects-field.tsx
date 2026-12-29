@@ -118,13 +118,16 @@ function OnePlace({ place, home, currency, onChange, onRemove }: OnePlaceProps) 
             none={text.wholeCountry}
             choices={regions.map(({ code, name }) => ({ value: code, label: name }))}
             value={region || null}
-            onChange={(next) =>
+            onChange={(next) => {
+              const inside = next ?? "";
+              if (inside === region) return;
               onChange({
-                ...place,
-                place: next ? `${country}-${next}` : country,
-                ratesOf: rateCountry === country ? { country, region: next ?? "" } : place.ratesOf,
-              })
-            }
+                place: inside ? `${country}-${inside}` : country,
+                ratesOf: rateCountry === country ? { country, region: inside } : place.ratesOf,
+                goodsUpTo: null,
+                taxNumber: null,
+              });
+            }}
           />
         )}
       </FieldRow>

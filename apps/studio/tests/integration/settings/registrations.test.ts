@@ -152,6 +152,22 @@ it("starts with a fresh registration when the country changes", async () => {
   ]);
 });
 
+it("leaves Washington's registration number and limit off a California registration", async () => {
+  const washington = {
+    place: "US-WA",
+    ratesOf: { country: "US", region: "WA" },
+    goodsUpTo: 21700,
+    taxNumber: "WA-54321",
+  };
+  const { save } = await edit([france, washington]);
+  fireEvent.click(await screen.findByRole("combobox", { name: "State or region" }));
+  fireEvent.click(await screen.findByRole("option", { name: "California" }));
+  expect(await save()).toEqual([
+    france,
+    { place: "US-CA", ratesOf: { country: "US", region: "CA" }, goodsUpTo: null, taxNumber: null },
+  ]);
+});
+
 it("keeps existing registrations when moving the business and clears the former tax number", async () => {
   await edit([france, germany]);
   const [address] = screen.getAllByRole("combobox", { name: "Country" });
