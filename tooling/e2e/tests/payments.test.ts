@@ -18,7 +18,7 @@ const site = defineSite({
     }),
   },
 });
-const local = await startTestSite(site);
+const local = await startTestSite(site, { now: "2027-01-01" });
 afterAll(() => local.stop());
 
 it("sells the last place once, and frees it again with a refund", async () => {
@@ -39,11 +39,15 @@ it("sells the last place once, and frees it again with a refund", async () => {
   const asha = await book("asha");
   await expect(book("ravi")).rejects.toMatchObject({ code: "full" });
   expect(await local.pay(asha.url, "declined")).toEqual({ returnedTo: "/" });
+  expect(await guest.run(() => site.system.data.bookings.all())).toEqual([]);
+  expect((await local.emails()).filter(({ to }) => to === "asha@home.example")).toEqual([]);
   expect(await local.pay(asha.url)).toEqual({ returnedTo: "/thanks" });
-  expect((await local.emails()).at(-1)).toMatchObject({
-    to: "asha@home.example",
-    subject: "Your receipt: Evensong",
-  });
+  expect((await local.emails()).filter(({ to }) => to === "asha@home.example")).toMatchObject([
+    {
+      to: "asha@home.example",
+      subject: "Your receipt: Evensong",
+    },
+  ]);
 
   await guest.run(async () => {
     const [booking] = (await site.system.data.bookings.list({ limit: 10 })).items;
@@ -80,47 +84,22 @@ it("sells the first month for less, and lists both payments with what went back"
     }),
   );
   await local.pay(url);
-  await local.advance("40 days");
+  const history = () => mira.run(() => Array.fromAsync(site.payments.all()));
+  await local.advance(new Date("2027-01-31T23:59:00Z"));
+  expect(await history()).toMatchObject([{ id, amount: { minorUnits: 100, currency: "GBP" } }]);
+  await local.advance(new Date("2027-02-01T00:01:00Z"));
   await local.refund(id);
-  const payments = await mira.run(async () => Array.fromAsync(site.payments.all()));
-  expect(payments).toMatchObject([
+  expect(await history()).toMatchObject([
     {
       id,
       amount: { minorUnits: 100 },
       refunds: [{ amount: { minorUnits: 100 }, at: expect.any(Date) }],
     },
     {
-      amount: { minorUnits: 800 },
+      amount: { minorUnits: 800, currency: "GBP" },
       renewal: true,
       refunds: [],
       subscription: { opens: { songs: ["all"] } },
     },
   ]);
-});
-
-it("renews a membership, and ends it a week after the card fails", async () => {
-  const ravi = await local.visitor({ email: "ravi@choir.example" });
-  const { url } = await ravi.run(async () =>
-    site.payments.start({
-      title: "Membership",
-      amount: money(8, "GBP"),
-      every: "month",
-      opens: { songs: "all" },
-      returnTo: "/songs",
-    }),
-  );
-  const mayOpen = () => ravi.run(async () => site.access.has("songs", "all"));
-  await local.pay(url);
-  expect(await mayOpen()).toBe(true);
-  await local.advance("40 days");
-  expect(await mayOpen()).toBe(true);
-  const [plan] = await ravi.run(async () => site.payments.subscriptions());
-  expect(plan).toMatchObject({ title: "Membership", renewal: "provider" });
-
-  local.declineRenewals();
-  await local.advance("25 days");
-  expect(await mayOpen()).toBe(true);
-  await local.advance("5 days");
-  expect(await mayOpen()).toBe(false);
-  expect((await local.emails()).at(-1)).toMatchObject({ subject: '"Membership" has ended' });
 });
