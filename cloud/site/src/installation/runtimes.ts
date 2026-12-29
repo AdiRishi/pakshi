@@ -38,6 +38,9 @@ export async function listReleased() {
   });
 }
 
+/** The first Runtime becomes the default automatically, without an administrator's deed. */
+export const rolloutOf = ({ id, releaseDeedId }: Runtime) => releaseDeedId ?? id;
+
 /** Why a project can't get a version with the release that is live, or `null`. */
 export const refuseVersion = (
   format: number | null | undefined,
@@ -52,13 +55,13 @@ export async function runtimeFor({
   liveBuild,
   liveRuntime,
   triedRuntime,
+  trialFor,
   refusedRuntime,
   skippedRuntime,
 }: Pick<
   RecordOf<typeof site.system.data.projects>,
-  "liveRuntime" | "triedRuntime" | "refusedRuntime" | "skippedRuntime"
+  "liveRuntime" | "triedRuntime" | "trialFor" | "refusedRuntime" | "skippedRuntime"
 > & { readonly liveBuild: { readonly format: number | null } | null }) {
-  if (triedRuntime !== null) return triedRuntime;
   let released = await listReleased();
   if (!released.length) {
     await findNewRuntimes();
@@ -66,6 +69,7 @@ export async function runtimeFor({
   }
   const [newest] = released;
   if (!newest) throw new Error("Publish a version of the Runtime first.");
+  if (triedRuntime !== null && trialFor === rolloutOf(newest)) return triedRuntime;
   const fits = (runtime: Runtime) =>
     !runtime.stopped &&
     runtime.name !== refusedRuntime &&

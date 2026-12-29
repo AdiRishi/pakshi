@@ -15,7 +15,7 @@ import { tellLimits } from "./limits";
 import { writeDown } from "./write-down";
 
 /** What Cloudflare and the records don't agree about. It changes nothing. */
-async function compare() {
+async function compare(source: "automatic" | "manual") {
   const projects = [];
   const records = new Map<string, RecordOf<typeof site.system.data.projects>>();
   for await (const project of site.system.data.projects.all({
@@ -24,7 +24,7 @@ async function compare() {
     projects.push({ id: project.id, name: project.name, wanted: wantedOf(project) });
     records.set(project.id, project);
   }
-  await limitTo(20, "compare", "all projects");
+  await limitTo(20, "compare", source);
   const rows = await site.system.data.previews.all();
   const { previews, ...found } = foundIn(await openPlatform().reconcile(projects));
   const hosted = new Map(previews.map(({ preview, address }) => [preview, address]));
@@ -81,7 +81,7 @@ function describeUnknown(unknown: Reconciled["unknown"]): readonly Difference[] 
 
 export async function findDifferences(): Promise<readonly Difference[]> {
   const { problems, unknown, missing, mismatched, behind, otherPreviews, records } =
-    await compare();
+    await compare("manual");
   return [
     ...problems.map((why): Difference => ({ kind: "problem", why })),
     ...describeUnknown(unknown),
@@ -107,7 +107,7 @@ export async function findDifferences(): Promise<readonly Difference[]> {
 
 export async function markDifferences() {
   const [{ missing, mismatched, behind, otherPreviews, records }] = await Promise.all([
-    compare(),
+    compare("automatic"),
     tellLimits(),
   ]);
   const troubles = new Map([
@@ -133,7 +133,7 @@ export async function markDifferences() {
 /** Writes down what visitors get, for every project whose record says something else. */
 export async function writeDownAll({ actor }: By) {
   await site.system.batch((data) => noteIn(data, actor, { what: "records.repaired" }));
-  const { behind } = await compare();
+  const { behind } = await compare("manual");
   const problems: { readonly name: string; readonly why: string }[] = [];
   for (const { id, name, seen } of behind)
     try {

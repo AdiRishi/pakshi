@@ -7,6 +7,7 @@ import { site } from "../site";
 import { markDifferences } from "./reconcile";
 
 const only = "only";
+const fiveMinutes = 5 * 60 * 1000;
 
 /**
  * Finds out that this site was brought back from a backup. Its records and the bucket of the platform
@@ -22,22 +23,42 @@ export async function lookForRestore() {
   const wasRestored = last !== null && (record === null || record.time < last);
   await site.system.batch((data) => {
     if (wasRestored) data.restores.create({ from: record?.time ?? null, until: last });
-    if (record) data.lastTime.update(only, { time });
+    if (record) data.lastTime.update(only, { time }, { if: { version: record.version } });
     else data.lastTime.create({ time }, { id: only });
   });
   await platform.noteTime(time);
-  if (!wasRestored) return;
-  await endOffers();
+
+  const { restores } = site.system.data;
+  const pending = await restores.all({
+    where: { comparedAt: null },
+    orderBy: { createdAt: "asc" },
+  });
+  const latest = pending.at(-1);
+  if (!latest || (latest.retryAt && time < latest.retryAt)) return;
+
+  await endOffers(latest.createdAt);
+  // A failed job retries independently of the next minute's clock check.
+  await restores.update(
+    latest.id,
+    { retryAt: new Date(time.getTime() + fiveMinutes) },
+    { if: { version: latest.version } },
+  );
   await markDifferences();
+  const comparedAt = site.now();
+  for (const { id } of pending) await restores.update(id, { comparedAt, retryAt: null });
 }
 
-/** Somebody can have taken one back since, or have taken the project over. */
-async function endOffers() {
-  const offered = { offeredToId: { not: null } };
-  for await (const { id, offerId } of site.system.data.projects.all({ where: offered }))
+/** A lead can replace an offer while recovery is interrupted or while we read it. */
+async function endOffers(before: Date) {
+  for await (const { id, offer } of site.system.data.projects.all({
+    where: { offeredToId: { not: null } },
+    include: { offer: true },
+  })) {
+    if (!offer || offer.createdAt >= before) continue;
     await site.system.data.projects
-      .update(id, noOffer, { if: { offerId } })
+      .update(id, noOffer, { if: { offerId: offer.id } })
       .catch(ignore("condition"));
+  }
 }
 
 /** Tells every lead what they have to look at again. It is safe to repeat. */

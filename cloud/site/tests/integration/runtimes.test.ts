@@ -1,6 +1,6 @@
 import { siteFormat } from "@repo/definition";
 import { env } from "cloudflare:workers";
-import { beforeEach, expect, it, onTestFinished } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { giveRuntime, tryRuntime } from "../../src/installation/upgrades";
 import { openInstallation as overview } from "../../src/pages/installation";
@@ -81,6 +81,72 @@ const findRuntime = async ({ visitor, projectId: id, params }: Invited) => {
   const found = await visitor.run(() => openPlatform().findLive({ id, name: params.project }));
   return found.status === "done" ? found.live?.runtime : null;
 };
+
+async function interruptRelease(id: string) {
+  const batch = site.system.batch.bind(site.system);
+  const lost = new Error("Lost the reply after releasing the Runtime");
+  using reply = vi.spyOn(site.system, "batch");
+  reply.mockImplementationOnce(async (write) => {
+    await batch(write);
+    throw lost;
+  });
+  await expect(give(id)).rejects.toThrow(lost);
+}
+
+it("retires old trials after an interrupted release and keeps trials started afterwards", async () => {
+  const [shop, radio, school] = [
+    await invite("shop"),
+    await invite("radio"),
+    await invite("school"),
+  ];
+  for (const person of [shop, radio, school]) await person.deploy("one");
+  await publish(shop, "7.0.0-trial");
+  await publish(shop, "8.0.0-default");
+  await local.advance("1 minute");
+  const trial = await openRuntime(shop, "7.0.0-trial");
+  const next = await openRuntime(shop, "8.0.0-default");
+  await tryOn(trial.id, shop);
+  await tryOn(trial.id, radio);
+  await local.advance("1 minute");
+  expect(await findRuntime(radio)).toBe("7.0.0-trial");
+
+  await interruptRelease(next.id);
+  expect(await release(next.name)).toMatchObject({ isForAll: true });
+  await shop.deploy("two");
+  expect(await findRuntime(shop)).toBe("8.0.0-default");
+  await tryOn(trial.id, school);
+  await local.advance("2 minutes");
+  expect(await findRuntime(radio)).toBe("8.0.0-default");
+  await school.deploy("two");
+  expect(await findRuntime(school)).toBe("7.0.0-trial");
+
+  await interruptRelease(next.id);
+  await local.advance("2 minutes");
+  expect(await findRuntime(school)).toBe("8.0.0-default");
+}, 60_000);
+
+it("keeps a failed trial site on its working Runtime when publication is interrupted", async () => {
+  const press = await invite("press");
+  await press.deploy("one");
+  const working = await findRuntime(press);
+  await publish(press, "9.0.0-refused");
+  await local.advance("1 minute");
+  const trial = await openRuntime(press, "9.0.0-refused");
+  const resume = intercept(({ url, headers }) =>
+    url.endsWith("/deploy/prepare") && headers.get("Pakshi-Version") === trial.name
+      ? Response.json({ refused: "This version is broken." }, { status: 422 })
+      : undefined,
+  );
+  await tryOn(trial.id, press);
+  await local.advance("2 minutes");
+  expect((await view(press)).upgrade).toMatchObject({ version: trial.name, isTried: true });
+  resume();
+  await interruptRelease(trial.id);
+  await local.advance("2 minutes");
+  expect(await findRuntime(press)).toBe(working);
+  expect((await view(press)).upgrade).toMatchObject({ version: trial.name, isTried: false });
+  expect(await release(trial.name)).toMatchObject({ skipped: 1, problem: null });
+});
 
 it("resumes a Runtime upgrade if the engine stops before answering", async () => {
   const livia = await invite("livia");

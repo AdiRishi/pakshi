@@ -36,6 +36,7 @@ const gone = {
   liveRuntime: null,
 } as const;
 
+const noTrial = { triedRuntime: null, trialFor: null } as const;
 const noRun = { run: null, step: null, trouble: null } as const;
 
 /** A release that visitors get has to be in the record first. See `known` in cloud/projects. */
@@ -180,8 +181,8 @@ async function goBack(run: Run, project: RunningProject, { reason, isTried }: Re
     ...(!isOfRuntime
       ? { refusedBuildId: project.refusedBuildId ?? wantedBuild.id }
       : isTried
-        ? { triedRuntime: null, refusedRuntime: wantedRuntime, refusedRuntimeWhy: reason }
-        : { triedRuntime: null, skippedRuntime: wantedRuntime, skippedRuntimeWhy: reason }),
+        ? { ...noTrial, refusedRuntime: wantedRuntime, refusedRuntimeWhy: reason }
+        : { ...noTrial, skippedRuntime: wantedRuntime, skippedRuntimeWhy: reason }),
   };
   if (live.liveBuildId === null || wasLive) {
     await saveFor(run, {
