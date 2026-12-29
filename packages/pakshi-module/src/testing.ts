@@ -1,12 +1,29 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { type PretendCompany, providerCases } from "@repo/payments/provider-cases";
 import { siteProvider } from "@repo/payments/site-provider";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import { decode, type PaymentProvider, partsOfProvider } from "pakshi/extension";
-import { afterEach, describe, vi } from "vitest";
+import { beforeAll, describe } from "vitest";
 
 export type { PretendCompany };
+
+// A provider can await a signature before it calls fetch, while other tests use different companies.
+const connections = new AsyncLocalStorage<typeof fetch>();
+let suites = 0;
+let original: typeof fetch;
+
+function routeRequests() {
+  if (suites++ === 0) {
+    original = globalThis.fetch;
+    globalThis.fetch = (input, init) => (connections.getStore() ?? original)(input, init);
+  }
+  return () => {
+    if (--suites === 0) globalThis.fetch = original;
+  };
+}
 
 export interface ProviderTest {
   /** A new one for each test. */
@@ -47,8 +64,11 @@ export function testPaymentProvider(
         Effect.flatMap(FetchHttpClient.Fetch, (fetch) =>
           Effect.tryPromise({
             try: async () => {
-              vi.stubGlobal("fetch", fetch);
-              const answered = await call(decode({ question, secrets: keys }));
+              const answered = await connections.run(
+                fetch,
+                call,
+                decode({ question, secrets: keys }),
+              );
               // On the way from the site to the Runtime, only JSON is left of it.
               return JSON.parse(JSON.stringify(answered ?? null));
             },
@@ -58,7 +78,7 @@ export function testPaymentProvider(
     });
 
   describe(`The payment provider ${about.title}`, () => {
-    afterEach(() => void vi.unstubAllGlobals());
+    beforeAll(routeRequests);
     providerCases(
       () => ({
         provider: withKeys((name) => {
