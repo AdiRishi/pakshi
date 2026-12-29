@@ -64,8 +64,20 @@ it("changes only the outstanding coat, keeps the accepted sale and sends the new
   });
   expect(terms.stock).toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ item: medium, location: "main", name: "North", units: 1 }),
-      expect.objectContaining({ item: large, location: "main", name: "North", units: -1 }),
+      expect.objectContaining({
+        item: medium,
+        itemName: "Field coat, M",
+        location: "main",
+        name: "North",
+        units: 1,
+      }),
+      expect.objectContaining({
+        item: large,
+        itemName: "Field coat, L",
+        location: "main",
+        name: "North",
+        units: -1,
+      }),
     ]),
   );
   const input = { ...change, reviewed: terms.reviewed, buyerApproved: false };

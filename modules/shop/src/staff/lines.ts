@@ -1,71 +1,38 @@
 import { wireMoney } from "@repo/definition/wire";
-import {
-  Call,
-  mayDo,
-  seesAmounts,
-  Database,
-  findNoted,
-  isOneOf,
-  rowsOf,
-} from "@repo/module/runtime";
-import { orderPayments } from "@repo/payments";
+import { Call, mayDo, seesAmounts, Database, findNoted, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { SqlClient } from "effect/sql/SqlClient";
-import type { Statement } from "effect/sql/Statement";
 
 import type { ListedOrder } from "../contract/orders.ts";
+import { parcelsThatWait } from "../orders/parcels.ts";
 import {
   costOf,
   type LineRow,
   namedItems,
-  OrderRow,
+  type OrderRow,
   statusOf,
   stillTheirs,
   toSendOf,
 } from "../orders/rows.ts";
 import type { Shortage } from "../stock/allocation.ts";
 
-/**
- * Count each receipt. After dispatch, keep counting a replacement bill while it is open.
- * Cash orders count only payments the couriers brought, excluding corrected reports.
- * Keep refunds separate so the original payment and what went back can both be shown.
- */
-export const receipts = (sql: SqlClient, where: Statement<object>) =>
-  sql`
-    SELECT o.id, o.paid_at, p.id AS payment, p.amount, p.refunded, p.lost
-    FROM (SELECT id, payment_id, pay_by, paid_at FROM shop_orders WHERE ${where}) o
-    JOIN (${sql.literal(orderPayments)}) p ON p.goods = o.id
-      AND (p.arrived OR (o.pay_by = 'online' AND o.paid_at IS NOT NULL AND p.id = o.payment_id))`;
-
-const readReceipts = rowsOf(
+const readReviews = rowsOf(
   Schema.Struct({
-    id: OrderRow.fields.id,
-    payment: Schema.String,
-    amount: Schema.Int,
-    refunded: Schema.Int,
+    id: Schema.String,
+    review: Schema.Literals(["parcel", "return"]),
   }),
 );
 
-export const receiptsOf = Effect.fnUntraced(function* (ids: readonly string[]) {
-  const { sql } = yield* Database;
-  const rows = yield* readReceipts(receipts(sql, isOneOf(sql, "id", ids)));
-  const grouped = Map.groupBy(rows, (receipt) => receipt.id);
-  return (id: string) => {
-    const payments = grouped.get(id) ?? [];
-    return {
-      payments,
-      paid: payments.reduce((sum, one) => sum + one.amount, 0),
-      refunded: payments.reduce((sum, one) => sum + one.refunded, 0),
-    };
-  };
-});
-
-/** Says which of these orders staff have written a note about. */
-export const notedAmong = Effect.fnUntraced(function* (orders: readonly string[]) {
+export const orderFlags = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
   const ids = sql<object>`SELECT value FROM json_each(${JSON.stringify(orders)})`;
-  return yield* findNoted({ kind: "order", ids });
+  const isNoted = yield* findNoted({ kind: "order", ids });
+  const rows = yield* readReviews(sql`SELECT order_id AS id, 'return' AS review
+    FROM shop_returns WHERE order_id IN (${ids}) AND revision IS NOT NULL AND resolution IS NULL
+    UNION ALL SELECT order_id, 'parcel' FROM shop_parcels
+    WHERE order_id IN (${ids}) AND ${sql.literal(parcelsThatWait)}`);
+  const reviews = new Map(rows.map(({ id, review }) => [id, review]));
+  return (id: string) => ({ hasNotes: isNoted(id), review: reviews.get(id) ?? null });
 });
 
 export const orderAccess = Effect.map(Call, (call) => {
@@ -88,18 +55,21 @@ export const orderLine = (
   access: Effect.Success<typeof orderAccess>,
   order: OrderRow,
   lines: readonly LineRow[],
-  refunded: number,
+  funding: ListedOrder["funding"],
   missingOf: (line: LineRow) => Shortage,
-  hasNotes: boolean,
+  flags: Pick<ListedOrder, "hasNotes" | "review">,
   label: ListedOrder["label"],
 ): ListedOrder => {
   const { total, delivery } = costOf(lines);
   const waiting = toSendOf(order, lines);
+  const refunded = funding ? funding.refunded.$money[0] + funding.goingBack.$money[0] : 0;
   return {
     id: order.id,
     revision: order.revision,
     number: order.number === null ? null : String(order.number),
     status: statusOf(order),
+    fulfilment: order.fulfilment_state,
+    funding,
     missing: lines.reduce((sum, line) => sum + missingOf(line).missing, 0),
     waiting: lines.reduce((sum, line) => sum + missingOf(line).waiting, 0),
     comesOn:
@@ -107,7 +77,7 @@ export const orderLine = (
         .flatMap((line) => missingOf(line).comesOn ?? [])
         .sort()
         .at(-1) ?? null,
-    hasNotes,
+    ...flags,
     label,
     buyer: access.contacts
       ? { name: order.name ?? "", email: order.email ?? "" }

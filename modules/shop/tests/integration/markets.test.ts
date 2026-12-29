@@ -125,6 +125,10 @@ it("checks the market destination and keeps euro sales out of sterling reports",
     total: pounds(0),
     things: [],
   });
+  expect((await shop.staff("shop.export_orders", range)).csv).not.toContain("28.00");
+  expect((await shop.staff("shop.export_orders", { ...range, currency: "EUR" })).csv).toContain(
+    "28.00",
+  );
   expect(await shop.staff("shop.sales", { ...range, currency: "EUR" })).toMatchObject({
     orders: 1,
     total: euro(2800),

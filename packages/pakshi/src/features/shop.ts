@@ -16,6 +16,7 @@ import type {
 import type { CallResult } from "../calling/calls.ts";
 import { type Context, currentContext, noteHeadOf } from "../calling/context.ts";
 import { leadOn } from "../calling/redirect.ts";
+import { encodeFilter } from "../data/encode.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
 import type { Everything, InLanguage, Page, Paged } from "../data/reads.ts";
 import type { SiteDefinition, Language } from "../definition/site-definition.ts";
@@ -543,6 +544,21 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
   readonly taxes: Taxes;
   readonly stock: Stock;
   readonly drafts: Drafts;
+  readonly sales: {
+    /**
+     * Count each order with receipts once. Times are milliseconds, from inclusive and until
+     * exclusive. The default is the shop currency. Filter by customer ID or order ID.
+     * Retained is receipts less confirmed refunds and disputes. Outstanding refunds stay separate.
+     * Tax follows issued invoices less credits. Recent payouts use the bank currency and payout date.
+     */
+    readonly summary: Method<"shop.sales">;
+    /** Ascending interval starts in milliseconds. An order can have receipts in several intervals. */
+    readonly overTime: Method<"shop.sales_over_time">;
+    /** The current order details and the activity in this period, up to 10,000 orders. */
+    readonly exportOrders: Method<"shop.export_orders">;
+    /** One CSV row per interval, without personal details. */
+    readonly exportSales: Method<"shop.export_sales">;
+  };
   readonly orders: {
     /** Online deposit in basis points. Null means the whole price is due at checkout. */
     depositRate(): Promise<number | null>;
@@ -577,6 +593,10 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** Retry only a refused part. */
     readonly retryRefund: Method<"orders.retry_refund">;
 
+    /** Staff orders with payment and parcel progress. Use show: "to_send" for outstanding dispatches. */
+    readonly queue: Method<"orders.list">;
+    /** The ten most recent orders of a person and lifetime totals by currency, excluding test money. */
+    readonly history: Method<"orders.history">;
     /** Payments, their line allocations and the current balance or credit. */
     readonly funding: Method<"orders.funding">;
     /** Outstanding quantities, shipping addresses, stock picks and courier observations. */
@@ -750,6 +770,14 @@ export function shopClient(scope: Scope) {
     markets: () => ask("pricing.markets", {}),
     stock: stockClient(scope),
     drafts: draftsClient(scope),
+    sales: {
+      summary: (input: Calls["shop.sales"]["input"]) => ask("shop.sales", input),
+      overTime: (input: Calls["shop.sales_over_time"]["input"]) =>
+        ask("shop.sales_over_time", input),
+      exportOrders: (input: Calls["shop.export_orders"]["input"]) =>
+        ask("shop.export_orders", input),
+      exportSales: (input: Calls["shop.export_sales"]["input"]) => ask("shop.export_sales", input),
+    },
     products: {
       get: async (
         which: { readonly slug: string } | { readonly id: string },
@@ -825,6 +853,9 @@ export function shopClient(scope: Scope) {
         ),
     },
     orders: {
+      history: (input: Calls["orders.history"]["input"]) => ask("orders.history", input),
+      queue: ({ where, ...input }: Calls["orders.list"]["input"]) =>
+        ask("orders.list", { ...input, where: encodeFilter("orders", where ?? {}) }),
       funding: (input: Calls["orders.funding"]["input"]) => ask("orders.funding", input),
       packing: ({ id }: { readonly id: string }) => ask("orders.get", { order: id }),
       slips: (input: Calls["orders.slips"]["input"]) => ask("orders.slips", input),

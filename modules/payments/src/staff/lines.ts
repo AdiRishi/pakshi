@@ -1,7 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { write } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
-import { Call, isOneOf, rowsOf, staffReader } from "@repo/module/runtime";
+import { Call, isOneOf, mayDo, rightsBehind, rowsOf, staffReader } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -59,11 +59,6 @@ const readStandings = rowsOf(
 );
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
-
-/** A closed bill is a loss for the full amount, even though no refund was sent. */
-export const orderPayments = `SELECT id, goods, amount, refunded,
-    state = 'paid' AND mistaken = 0 AS arrived, iif(state = 'closed', amount, refunded) AS lost
-  FROM payments WHERE goods IS NOT NULL`;
 
 /** Those of these payments of which some money is still on its way back. */
 export const stillGoingBack = Effect.fnUntraced(function* (payments: readonly string[]) {
@@ -210,6 +205,7 @@ export const accountOfBuyer = Effect.fnUntraced(function* ({
   accountId,
   buyerEmail,
 }: Pick<Payment, "accountId" | "buyerEmail">) {
+  if (!mayDo(yield* rightsBehind, "people.read")) return null;
   if (accountId !== null || buyerEmail === null) return accountId;
   return yield* (yield* Accounts).findByEmail(buyerEmail);
 });

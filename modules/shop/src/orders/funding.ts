@@ -172,7 +172,7 @@ export const reviseFunding = Effect.fnUntraced(function* (id: string) {
   yield* payOrder({ order: current, lines, parcels }, current.updated_at);
 });
 
-function summarizeFunding(
+export function summarizeFunding(
   order: OrderRow,
   lines: readonly LineRow[],
   cashDue: number | null,

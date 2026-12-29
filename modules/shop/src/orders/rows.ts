@@ -122,6 +122,8 @@ export const LineRow = Schema.Struct({
   amount: Schema.Int,
   discount: Schema.Int,
   value: Schema.Int,
+  /** Full merchandise value for an exchange. Only the additional charge is in value. */
+  exchange_value: Schema.NullOr(Schema.Int),
   taxes: Taxes,
   /** Why it has no tax. `null` if it has one, and in orders from before anybody said why. */
   no_tax: Schema.NullOr(WhyNoTax),

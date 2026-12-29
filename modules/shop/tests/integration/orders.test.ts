@@ -1,8 +1,9 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { tidy } from "../../src/tidy.ts";
 import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
 import { day, mira, openShop, pounds, type Shop } from "../site.ts";
+import { splitOrder } from "../split-order.ts";
 
 const post = { delivery: "post" };
 
@@ -211,6 +212,12 @@ it("keeps an order whose money the buyer's bank took back, until staff cancel it
   const shop = await openShop();
   const { asha, jumper, id } = await sellOne(shop);
   await shop.takeBack(5445);
+  expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
+    total: pounds(5445),
+    disputed: pounds(5445),
+    refunded: pounds(0),
+    retained: pounds(0),
+  });
   expect(await asha.order(id)).toMatchObject({ status: "paid" });
   await shop.staff("orders.cancel", { id });
   await shop.settle();
@@ -321,9 +328,9 @@ it("exports paid orders and refunds under the right English and French headings"
   const { name, csv } = await shop.staff("shop.export_orders", range);
   expect(name).toBe("orders-2027-03-10-to-2027-03-10.csv");
   expect(csv.split("\r\n")).toEqual([
-    "\uFEFFNumber,Paid on,Status,Name,Email,Phone,Address,Delivery,Things,Code,Price of the things,Discount,Price of the delivery,Total,Tax in the total,Refunded,Currency",
-    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Shirt, S × 2; Coat, M",,120.00,0.00,0.00,120.00,20.00,60.00,GBP',
-    '1002,2027-03-10,To send,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Shirt, S",TEN,30.00,3.00,3.95,30.95,5.16,0.00,GBP',
+    "\uFEFFNumber,Paid on,Status,Name,Email,Phone,Address,Delivery,Things,Code,Price of the things,Discount,Price of the delivery,Order total,Payments received,Refunded,Refunds outstanding,Disputed,Net change,Invoiced,Credited,Tax after credits,Goodwill approved,Credit notes,Currency",
+    '1001,2027-03-10,Sent,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Shirt, S × 2; Coat, M",,120.00,0.00,0.00,120.00,120.00,60.00,0.00,0.00,60.00,120.00,60.00,10.00,0.00,CN-0001,GBP',
+    '1002,2027-03-10,To send,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, United Kingdom",Royal Mail,"Shirt, S",TEN,30.00,3.00,3.95,30.95,30.95,0.00,0.00,0.00,30.95,30.95,0.00,5.16,0.00,,GBP',
     "",
   ]);
 
@@ -331,9 +338,9 @@ it("exports paid orders and refunds under the right English and French headings"
     staff: { ...mira, language: "fr" },
   });
   expect(french.csv.split("\r\n")).toEqual([
-    "\uFEFFNuméro,Payée le,État,Nom,E-mail,Téléphone,Adresse,Livraison,Articles,Code,Prix des articles,Réduction,Prix de la livraison,Total,Taxe dans le total,Remboursé,Devise",
-    '1001,2027-03-10,Envoyée,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, Royaume-Uni",Royal Mail,"Shirt, S × 2; Coat, M",,120.00,0.00,0.00,120.00,20.00,60.00,GBP',
-    '1002,2027-03-10,À envoyer,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, Royaume-Uni",Royal Mail,"Shirt, S",TEN,30.00,3.00,3.95,30.95,5.16,0.00,GBP',
+    "\uFEFFNuméro,Payée le,État,Nom,E-mail,Téléphone,Adresse,Livraison,Articles,Code,Prix des articles,Réduction,Prix de la livraison,Total de la commande,Paiements reçus,Remboursé,Remboursements en attente,Contesté,Variation nette,Facturé,Crédité,Taxe après avoirs,Geste commercial approuvé,Avoirs,Devise",
+    '1001,2027-03-10,Envoyée,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, Royaume-Uni",Royal Mail,"Shirt, S × 2; Coat, M",,120.00,0.00,0.00,120.00,120.00,60.00,0.00,0.00,60.00,120.00,60.00,10.00,0.00,CN-0001,GBP',
+    '1002,2027-03-10,À envoyer,Asha Verma,asha@home.example,,"1 Mill Street, Leeds, LS1 1AA, Royaume-Uni",Royal Mail,"Shirt, S",TEN,30.00,3.00,3.95,30.95,30.95,0.00,0.00,0.00,30.95,30.95,0.00,5.16,0.00,,GBP',
     "",
   ]);
 });
@@ -683,5 +690,94 @@ it("tells the site when staff prepare a collection, undo it and hand the order o
     { name: "order.ready", event: { orderId: id } },
     { name: "order.reverted", event: { orderId: id, from: "ready" } },
     { name: "order.collected", event: { orderId: id } },
+  ]);
+});
+
+it("keeps sales, orders and buyer contacts behind their respective permissions", async () => {
+  const shop = await openShop();
+  await sellOne(shop);
+  const range = { from: 0, until: shop.now() + 1 };
+  const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
+  const accounts = { staff: { ...mira, permissions: ["payments.read"] as const } };
+  const sales = { staff: { ...mira, permissions: ["payments.read", "orders.read"] as const } };
+  await expect(shop.staff("shop.sales", range, packer)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(shop.staff("shop.export_orders", range, accounts)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  expect(await shop.staff("shop.sales", range, accounts)).toMatchObject({ orders: 1, recent: [] });
+  const { csv } = await shop.staff("shop.export_orders", range, sales);
+  expect(csv).toContain("1001,2027-03-10,To send,,,,,Royal Mail");
+  expect(await shop.staff("shop.sales", range, sales)).toMatchObject({
+    recent: [{ name: null, customer: null }],
+  });
+  await expect(
+    shop.staff("shop.sales", { ...range, customer: "asha" }, sales),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  expect(await shop.staff("shop.sales", { ...range, customer: "asha" })).toMatchObject({
+    orders: 1,
+  });
+  expect(await shop.staff("shop.sales", { ...range, customer: "someone-else" })).toMatchObject({
+    orders: 0,
+    recent: [],
+  });
+});
+
+it("keeps a provider payout and fees on their own day, separate from order receipts", async () => {
+  const shop = await openShop();
+  const { id } = await sellOne(shop);
+  const midnight = Date.parse("2027-03-11T00:00:00Z");
+  const yesterday = { from: midnight - day, until: midnight, order: id };
+  await shop.advance(day);
+  await shop.compareWithBank();
+  expect(await shop.staff("shop.sales", yesterday)).toMatchObject({
+    retained: pounds(5445),
+    payouts: [],
+  });
+  expect(
+    await shop.staff("shop.sales", { from: midnight, until: midnight + day, order: id }),
+  ).toMatchObject({
+    orders: 0,
+    total: pounds(0),
+    retained: pounds(0),
+    payouts: [
+      {
+        state: "reported",
+        reference: "PAYOUT 2027-03-11",
+        fees: pounds(54),
+        received: pounds(5391),
+      },
+    ],
+  });
+});
+
+it("reports each receipt on its own day and counts the order once across both days", async () => {
+  const { shop, buyer, link } = await splitOrder();
+  const from = shop.now() - 1000;
+  await shop.advance(day);
+  const next = shop.now();
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await shop.bankAnswers(false);
+  await buyer.comeBack(link.url);
+  const until = next + day;
+  expect(await shop.staff("shop.sales", { from, until })).toMatchObject({
+    orders: 1,
+    total: pounds(3000),
+  });
+  await shop.bankAnswers(true);
+  await buyer.comeBack(link.url);
+  expect(await shop.staff("shop.sales", { from, until })).toMatchObject({
+    orders: 1,
+    total: pounds(12000),
+  });
+  expect(await shop.staff("shop.sales_over_time", { steps: [from, next], until })).toMatchObject([
+    { orders: 1, total: pounds(3000) },
+    { orders: 1, total: pounds(9000) },
+  ]);
+  expect(await shop.staff("shop.sales_over_time", { steps: [from], until })).toMatchObject([
+    { orders: 1, total: pounds(12000) },
   ]);
 });

@@ -73,7 +73,10 @@ type Record = Effect.Success<ReturnType<typeof readItems>>[number];
 type Shelf = Omit<Effect.Success<ReturnType<typeof readLevels>>[number], "item">;
 
 /** Orders and then checkouts draw from the shelves in their order, so no piece is taken twice. */
-function allot({ free, promised, held }: Record, shelves: readonly Shelf[]) {
+function allot(
+  { free, promised, held }: Pick<Record, "free" | "promised" | "held">,
+  shelves: readonly Shelf[],
+) {
   let toCommit = promised;
   let toHold = held;
   return shelves.map((shelf) => {
@@ -125,8 +128,13 @@ const readStock = Effect.fnUntraced(function* (ids: readonly string[]) {
 });
 
 export const commitmentChanges = Effect.fnUntraced(function* (net: ReadonlyMap<string, number>) {
-  const items = yield* readStock([...net.keys()]);
-  const changes: { item: string; location: string | null; units: number }[] = [];
+  const items = yield* presentItems([...net.keys()]);
+  const changes: {
+    item: string;
+    itemName: string | null;
+    location: string | null;
+    units: number;
+  }[] = [];
   for (const item of items) {
     const units = net.get(item.id) ?? 0;
     if (!units) continue;
@@ -136,13 +144,14 @@ export const commitmentChanges = Effect.fnUntraced(function* (net: ReadonlyMap<s
       { ...item, promised: item.promised - units },
       item.levels.map((level) => ({ ...level, onShelf: level.onShelf ?? 0 })),
     );
+    const part = { item: item.id, itemName: item.name };
     let shortage = units;
     after.forEach(({ location, committed }, index) => {
       const delta = (item.levels[index]?.committed ?? 0) - committed;
-      if (delta) changes.push({ item: item.id, location, units: delta });
+      if (delta) changes.push({ ...part, location, units: delta });
       shortage -= delta;
     });
-    if (shortage) changes.push({ item: item.id, location: null, units: shortage });
+    if (shortage) changes.push({ ...part, location: null, units: shortage });
   }
   return changes;
 });

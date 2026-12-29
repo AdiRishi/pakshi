@@ -9,9 +9,10 @@ import { creditOf, definition, openSite, orderOf } from "../site.ts";
 
 type Question = InputOf<typeof invoices, "download">;
 
-const all = { search: null, cursor: null, kind: null, issuer: null, days: null };
+const everything = { search: null, kind: null, issuer: null, days: null };
+const all = { ...everything, cursor: null };
 
-it("shows a document to whoever has its address, also while nobody can make a PDF", async () => {
+it("keeps the invoice page private and serves the archived PDF after printer recovery", async () => {
   const site = await openSite();
   await site.saveIssuer();
   site.browser.isDown = true;
@@ -19,15 +20,20 @@ it("shows a document to whoever has its address, also while nobody can make a PD
   await site.settle();
   expect(await site.attach("one")).toMatchObject({ number: "RJ/26-27/I00001", file: null });
 
-  const url = invoice?.url ?? "";
-  const page = await (await site.open(url)).text();
-  expect(page).toContain("Tax invoice");
+  assert.isNotNull(invoice);
+  const { url } = invoice;
+  const response = await site.open(url);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+  const page = await response.text();
+  expect(page).toContain("Meera Sharma");
   expect(page).toContain("RJ/26-27/I00001");
   const instead = await site.open(`${url}/pdf`);
   expect(instead.status).toBe(303);
   const note = await (await site.open(instead.headers.get("Location") ?? "")).text();
-  expect(note).toContain("The PDF can&#39;t be made right now.");
-  expect((await site.open(url.replace(/.$/u, "x"))).status).toBe(404);
+  expect(note).toContain(invoice.number);
+  const wrong = url.slice(0, -1) + (url.endsWith("0") ? "1" : "0");
+  expect((await site.open(wrong)).status).toBe(404);
 
   // The clock finds it by itself.
   site.browser.isDown = false;
@@ -37,10 +43,13 @@ it("shows a document to whoever has its address, also while nobody can make a PD
   expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
   expect(await site.attach("one")).toMatchObject({ file: { name: "RJ-26-27-I00001.pdf" } });
   site.browser.isDown = true;
-  expect(await (await site.open(`${url}/pdf`)).bytes()).toEqual(await pdf.bytes());
+  const printed = await pdf.bytes();
+  expect(new TextDecoder().decode(printed)).toContain(invoice.number);
+  expect(await (await site.open(`${url}/pdf`)).bytes()).toEqual(printed);
+  expect((await site.open(`${wrong}/pdf`)).status).toBe(404);
 });
 
-it("packs what somebody chose into one file, for an hour", async () => {
+it("exports only the selected invoices and expires the link after one hour", async () => {
   const site = await openSite();
   await site.saveIssuer();
   await site.issue(orderOf("one"));
@@ -56,29 +65,35 @@ it("packs what somebody chose into one file, for an hour", async () => {
   ]);
   expect(total).toBe(1);
 
-  const { cursor: _, ...everything } = all;
-  const namesIn = async (chosen: Question["chosen"]) => {
-    const { url } = await site.ask("invoices.download", { chosen }, site.asStaff);
-    const names = await Stream.succeed(await (await site.open(url)).bytes()).pipe(
+  const download = (chosen: Question["chosen"]) =>
+    site.ask("invoices.download", { chosen }, site.asStaff);
+  const namesIn = async ({ url }: { url: string }) =>
+    Stream.succeed(await (await site.open(url)).bytes()).pipe(
       Stream.pipeThroughChannel(Zip.decode()),
       Stream.map(({ header }) => header.path),
       Stream.runCollect,
       Effect.runPromise,
     );
-    return { url, names };
-  };
-  const { url, names } = await namesIn({ ...everything, except: [] });
-  expect(names).toEqual(["RJ-26-27-I00001.pdf", "RJ-26-27-I00002.pdf", "invoices.csv"]);
+  const { url } = await download({ ...everything, except: [] });
   const [two] = items;
-  expect((await namesIn({ ...everything, except: [two?.id ?? ""] })).names).toEqual([
+  assert.isDefined(two);
+  expect(await namesIn(await download({ ...everything, except: [two.id] }))).toEqual([
     "RJ-26-27-I00001.pdf",
     "invoices.csv",
   ]);
-  expect((await namesIn({ ids: [two?.id ?? ""] })).names).toEqual([
+  expect(await namesIn(await download({ ids: [two.id] }))).toEqual([
     "RJ-26-27-I00002.pdf",
     "invoices.csv",
   ]);
-  site.clock.now += 3_600_000;
+  await site.issue(orderOf("three"));
+  await site.settle();
+  site.clock.now += 3_599_000;
+  expect(await namesIn({ url })).toEqual([
+    "RJ-26-27-I00001.pdf",
+    "RJ-26-27-I00002.pdf",
+    "invoices.csv",
+  ]);
+  site.clock.now += 1000;
   expect((await site.open(url)).status).toBe(404);
 });
 
@@ -117,39 +132,62 @@ it("goes on with the numbers after the database went back to before there was an
   expect((await site.open(invoice?.url ?? "")).status).toBe(200);
 });
 
-it("asks which number comes next after a backup was put into a new site", async () => {
+it("requires both current and retired issuers to confirm their series after a move", async () => {
   const site = await openSite();
   const { id } = await site.saveIssuer();
+  const { id: retired } = await site.saveIssuer({
+    isMain: false,
+    legalName: "Rangrez Wholesale",
+    taxNumber: "08AABCR1234M2Z5",
+    invoiceFormat: "WHOLE/I",
+    creditFormat: "WHOLE/C",
+  });
   await site.issue(orderOf("one"));
+  await site.issue(orderOf("wholesale", { issuer: retired }));
+  await site.ask("invoices.remove_issuer", { id: retired }, site.asStaff);
   await site.settle();
   const files = await site.files();
   const goBack = await site.backUp();
   site.clock.now += 86_400_000;
   // Buyers have these, and the new site can't know it.
   for (const order of ["two", "three"]) await site.issue(orderOf(order));
+  expect(await site.issue(creditOf("wholesale"))).toMatchObject({ number: "WHOLE/C00001" });
   await site.settle();
   await goBack();
   await site.moveBucket(files);
 
   expect(await site.issue(orderOf("four"))).toBeNull();
   await site.settle();
-  expect(await site.attention()).toMatchObject([{ title: "Which invoice number comes next?" }]);
+  expect(await site.attention()).toMatchObject([{ opens: { place: "issuers" } }]);
   const { toConfirm } = await site.ask("invoices.issuers", {}, site.asStaff);
-  expect(toConfirm).toMatchObject([{ id, next: { invoice: { count: 2 } } }]);
+  expect(toConfirm).toMatchObject([
+    { id, next: { invoice: { count: 2 } } },
+    { id: retired, next: { invoice: { count: 2 }, credit_note: { count: 1 } } },
+  ]);
 
   const confirm = (invoice: number) =>
     site.ask(
       "invoices.confirm_numbers",
-      { issuers: [{ id, invoice, credit_note: 1 }] },
+      {
+        issuers: [
+          { id, invoice, credit_note: 1 },
+          { id: retired, invoice: 2, credit_note: 2 },
+        ],
+      },
       site.asStaff,
     );
   await expect(
-    site.ask("invoices.confirm_numbers", { issuers: [] }, site.asStaff),
+    site.ask(
+      "invoices.confirm_numbers",
+      { issuers: [{ id, invoice: 4, credit_note: 1 }] },
+      site.asStaff,
+    ),
   ).rejects.toMatchObject({ code: "condition" });
-  await expect(confirm(1)).rejects.toThrow(/only go higher/u);
+  await expect(confirm(1)).rejects.toMatchObject({ code: "condition" });
   await confirm(4);
   await site.settle();
   expect(await site.issue(orderOf("four"))).toMatchObject({ number: "RJ/26-27/I00004" });
+  expect(await site.issue(creditOf("wholesale"))).toMatchObject({ number: "WHOLE/C00002" });
   expect(await site.attention()).toEqual([]);
 });
 
@@ -165,7 +203,7 @@ it("asks for the next number also if the backup is from before the first sale", 
 
   expect(await site.issue(orderOf("three"))).toBeNull();
   await site.settle();
-  expect(await site.attention()).toMatchObject([{ title: "Which invoice number comes next?" }]);
+  expect(await site.attention()).toMatchObject([{ opens: { place: "issuers" } }]);
   await site.ask(
     "invoices.confirm_numbers",
     { issuers: [{ id, invoice: 3, credit_note: 1 }] },
@@ -185,8 +223,12 @@ it("requires confirmation when the restored archive is empty", async () => {
   const { id } = await site.saveIssuer();
   const goBack = await site.backUp();
   await goBack();
-  await site.issue(orderOf("one"));
+  expect(await site.issue(orderOf("one"))).toBeNull();
   await site.settle();
+  expect(await site.available("one")).toEqual([]);
+  expect(await site.ask("invoices.issuers", {}, site.asStaff)).toMatchObject({
+    toConfirm: [{ id, next: { invoice: { count: 1 } } }],
+  });
   await site.ask(
     "invoices.confirm_numbers",
     { issuers: [{ id, invoice: 1, credit_note: 1 }] },
@@ -220,9 +262,9 @@ it("doesn't hold up an email while the bucket is down, and gives no number twice
   expect(await site.issue(orderOf("two"))).toMatchObject({ number: "RJ/26-27/I00002" });
 });
 
-it("says the same on an issued document, whatever the site says later", async () => {
+it("keeps the legal heading and registration labels on buyer copies across a release", async () => {
   const site = await openSite();
-  await site.saveIssuer();
+  await site.saveIssuer({ otherNumbers: [{ name: "CIN", number: "CIN123456" }] });
   const invoice = await site.issue(orderOf("one"));
   await site.release({
     ...definition,
@@ -233,6 +275,9 @@ it("says the same on an issued document, whatever the site says later", async ()
   for (const url of [invoice?.url, second?.url]) {
     const page = await (await site.open(url ?? "")).text();
     expect(page).toContain("Tax invoice");
+    expect(page).toContain("GSTIN 08AABCR1234M1Z5");
+    expect(page).toContain("CIN123456");
+    expect(page).not.toContain("CIN CIN123456");
     expect(page).not.toContain("Proof of purchase");
   }
 });
@@ -242,12 +287,16 @@ it("waits for a tax office before the buyer has the document", async () => {
   await site.saveIssuer();
   const invoice = await site.issue(orderOf("one"));
   await site.settle();
-  const url = invoice?.url ?? "";
-  expect(await (await site.open(url)).text()).toContain("The tax office is registering it.");
+  assert.isNotNull(invoice);
+  const { url } = invoice;
+  const waiting = await site.open(url);
+  expect(waiting.status).toBe(200);
+  expect(await waiting.text()).not.toContain(invoice.number);
+  expect(await site.copies("one")).toEqual([]);
+  expect(await site.available("one")).toEqual([]);
   expect(await site.attach("one")).toBeNull();
   expect((await site.open(`${url}/pdf`)).headers.get("Content-Type")).not.toBe("application/pdf");
 
-  assert.isNotNull(invoice);
   await expect(
     site.ask("invoices.download", { chosen: { ids: [invoice.id] } }, site.asStaff),
   ).rejects.toMatchObject({ code: "condition" });
@@ -260,12 +309,16 @@ it("waits for a tax office before the buyer has the document", async () => {
   });
   await site.register(invoice.id);
   await site.register(invoice.id);
+  expect(await site.available("one")).toEqual([]);
   await site.settle();
+  expect(await site.available("one")).toEqual([invoice]);
+  expect(await site.copies("one")).toMatchObject([{ number: invoice.number, gross: 134_910 }]);
   expect(await (await site.open(url)).text()).toContain("IRN-7781");
   await restore();
   await site.attach("one");
   expect(await (await site.open(url)).text()).toContain("IRN-7781");
   expect(await site.begin(invoice.id)).toMatchObject({ action: "done" });
+  expect(await site.available("one")).toEqual([invoice]);
   expect(await site.attach("one")).toMatchObject({ file: { name: "RJ-26-27-I00001.pdf" } });
 });
 
@@ -281,6 +334,9 @@ it("forgets a document once the law allows it", async () => {
   site.clock.now = Date.parse("2034-12-26T09:00:00Z");
   await site.tick();
   expect((await site.open(invoice?.url ?? "")).status).toBe(404);
+  expect(await site.files()).toHaveLength(2);
+  site.clock.now = Date.parse("2035-01-02T09:00:00Z");
+  await site.tick();
   expect(await site.files()).toHaveLength(2);
   site.clock.now = Date.parse("2035-01-03T09:00:00Z");
   await site.tick();
@@ -348,13 +404,13 @@ it("lists what is on hold, and tells staff of a refusal until another invoice ta
   expect(await numbers(false)).toEqual([refused.number]);
   expect(await site.attention()).toMatchObject([
     {
-      title: "A tax office refused 1 document",
+      section: "problem",
       opens: { place: "invoices", show: "held" },
     },
   ]);
 
   const correction = await site.correct("refused", refused.number);
-  expect(await site.attention()).toMatchObject([{ title: "A tax office refused 1 document" }]);
+  expect(await site.attention()).toMatchObject([{ opens: { place: "invoices", show: "held" } }]);
   await site.begin(correction.invoice.id);
   await site.register(correction.invoice.id);
   await site.settle();
@@ -362,7 +418,7 @@ it("lists what is on hold, and tells staff of a refusal until another invoice ta
   await site.begin(correction.credit_note.id);
   await site.reject(correction.credit_note.id);
   await site.settle();
-  expect(await site.attention()).toMatchObject([{ title: "A tax office refused 1 document" }]);
+  expect(await site.attention()).toMatchObject([{ opens: { place: "invoices", show: "held" } }]);
   expect(
     await site.ask("invoices.about", { source: "shop", sourceId: "refused" }, site.asStaff),
   ).toMatchObject([
@@ -385,7 +441,9 @@ it("keeps refusals visible through successive corrections until a replacement is
   const second = await site.correct("twice", first.invoice.number);
   await site.begin(second.invoice.id);
   await site.register(second.invoice.id);
-  expect(await site.attention()).toMatchObject([{ title: "A tax office refused 2 documents" }]);
+  expect(await site.attention()).toMatchObject([
+    { title: expect.stringMatching(/\b2\b/u), opens: { place: "invoices", show: "held" } },
+  ]);
   await site.settle();
   expect(await site.attention()).toEqual([]);
 });
@@ -511,6 +569,10 @@ it("retries a registration after the archive becomes available again", async () 
   expect(await deliver()).toBe(true);
   await site.settle();
   expect(await site.attach("held")).toMatchObject({ number: invoice.number });
+  expect(await deliver()).toBe(true);
+  await site.settle();
+  expect(await site.available("held")).toEqual([invoice]);
+  expect(await (await site.open(invoice.url)).text()).toContain(`IRN-${invoice.id}`);
 });
 
 it("can credit a recovered invoice whose issuer did not exist at backup time", async () => {

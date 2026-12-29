@@ -1,6 +1,6 @@
 import { newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import { shares } from "@repo/invoices/rules";
+import { partOf, shares } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
 import { Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
 import { checkOrderAmount, holdFor } from "@repo/payments";
@@ -87,6 +87,7 @@ const quote = Effect.fnUntraced(function* (input: Selection) {
   const things = [];
   let returned = 0;
   const changes = [];
+  const merchandise = [];
   for (const { line, quantity, value } of items) {
     const offer = offers.get(variants.get(line.id) ?? "");
     if (!offer || offer.product !== line.product || offer.variant === line.variant)
@@ -102,7 +103,11 @@ const quote = Effect.fnUntraced(function* (input: Selection) {
     });
     returned += value;
     // The discount on the original pieces still applies to a change of size.
-    changes.push(Math.max(-value, (offer.price - line.price) * quantity));
+    const change = Math.max(-value, (offer.price - line.price) * quantity);
+    changes.push(change);
+    const previous =
+      line.exchange_value === null ? value : partOf(line.exchange_value, quantity, line.quantity);
+    merchandise.push(previous + change);
   }
   const difference = changes.reduce((sum, change) => sum + change, 0);
   // Offset increases against decreases before charging or refunding the affected lines.
@@ -136,6 +141,7 @@ const quote = Effect.fnUntraced(function* (input: Selection) {
       input.inspection,
       input.items,
       things,
+      merchandise,
       lines,
       returned,
       replacement,
@@ -148,6 +154,7 @@ const quote = Effect.fnUntraced(function* (input: Selection) {
     order,
     delivery,
     things,
+    merchandise,
     lines,
     facts,
     issuer: tax.issuer,
@@ -187,6 +194,7 @@ export const reviewExchange = Effect.fn("orders.reviewExchange")(function* (inpu
 
 const createOrder = Effect.fnUntraced(function* (
   selection: Effect.Success<ReturnType<typeof quote>>,
+  claim: Effect.Success<ReturnType<typeof claimFields>> & { inspection: string },
 ) {
   const { order, delivery, issuer, taxed, difference } = selection;
   const { sql } = yield* Database;
@@ -206,9 +214,17 @@ const createOrder = Effect.fnUntraced(function* (
     delivery: { name: delivery, price: 0, taxes: taxed.taxes, cash: null },
   });
   yield* carryOut([
-    ...rows.map((row) => sql`INSERT INTO shop_order_lines ${sql.insert(row)}`),
+    ...rows.map(
+      (row) =>
+        sql`INSERT INTO shop_order_lines ${sql.insert({
+          ...row,
+          exchange_value: selection.merchandise[row.position] ?? null,
+        })}`,
+    ),
     ...(yield* holdOrder(id, now + holdFor)),
   ]);
+  // Opening a zero balance issues the replacement invoice inside this transaction.
+  yield* sql`INSERT INTO shop_claims ${sql.insert({ ...claim, replacement: id, difference })}`;
   const found = yield* describe(id);
   if (!found) return yield* changed;
   if (difference > 0) {
@@ -237,9 +253,10 @@ export const exchange = Effect.fn("orders.exchange")(function* (
       yield* claimReturn(id, inspection, "exchange");
       if (checked.refund)
         yield* reserveExchangeRefund(id, inspection, -current.difference, once, checked.refund);
-      const replacement = yield* createOrder(current);
-      const { sql } = yield* Database;
-      yield* sql`INSERT INTO shop_claims ${sql.insert({ ...(yield* claimFields(id, once, request)), inspection, replacement, difference: current.difference })}`;
+      const replacement = yield* createOrder(current, {
+        ...(yield* claimFields(id, once, request)),
+        inspection,
+      });
       return { id: replacement };
     }),
   );

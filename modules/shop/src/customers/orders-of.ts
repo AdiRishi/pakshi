@@ -1,13 +1,14 @@
 import type { Subject } from "@repo/accounts/contract";
 import { inEnglish } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
-import { Database, keepThingsOf, Refusal, rowsOf } from "@repo/module/runtime";
+import { checkPerson, Database, keepThingsOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlClient } from "effect/sql/SqlClient";
 
 import { type orders, OrdersOfPerson } from "../contract/orders.ts";
 import { newLink } from "../order-page/url.ts";
 import { forgetBegun, readBegun } from "../orders/forget-begun.ts";
+import { countsAsPurchase, testPurchase } from "../orders/sales.ts";
 import { needsBuyer } from "../staff/list.ts";
 import { forVisitors } from "../texts/index.ts";
 
@@ -17,13 +18,16 @@ const readCounts = rowsOf(OrdersOfPerson);
 export const countForPeople = Effect.fnUntraced(function* ({
   people,
 }: InputOf<typeof orders, "of_people">) {
+  yield* checkPerson("people.read");
   const { sql } = yield* Database;
   // The plus sign keeps SQLite from going through all orders that were ever placed.
-  return yield* readCounts(sql`SELECT o.person_id AS person, count(*) AS orders,
-      max(o.placed_at) AS last
+  return yield* readCounts(sql`SELECT person_id AS person, count(*) AS orders,
+      max(placed_at) AS last
     FROM json_each(${JSON.stringify(people)}) wanted
-      JOIN shop_orders o ON o.person_id = wanted.value
-    WHERE +o.status = 'placed' GROUP BY o.person_id`);
+      JOIN shop_orders ON person_id = wanted.value
+    WHERE +status = 'placed' AND NOT ${sql.literal(testPurchase)}
+      AND (${sql.literal(countsAsPurchase)})
+    GROUP BY person_id`);
 });
 
 /** By which staff narrow the list of people. */
@@ -31,7 +35,7 @@ export const buyers = Effect.succeed([
   {
     name: "buyers",
     needs: "orders.read" as const,
-    isIn: "EXISTS (SELECT 1 FROM shop_orders WHERE person_id = accounts.id AND +status = 'placed')",
+    isIn: `EXISTS (SELECT 1 FROM shop_orders WHERE person_id = accounts.id AND +status = 'placed' AND NOT ${testPurchase} AND (${countsAsPurchase}))`,
   },
 ]);
 

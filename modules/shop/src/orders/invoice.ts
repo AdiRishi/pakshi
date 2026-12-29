@@ -8,7 +8,6 @@ import {
   taxTotal,
 } from "@repo/invoices/rules";
 import { ask, Database, staffRefusal } from "@repo/module/runtime";
-import { testOrderReceipts } from "@repo/payments";
 import type { OrderPayment } from "@repo/payments/contract";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -20,6 +19,7 @@ import { allocationsFor } from "./allocations.ts";
 import { parcelPieces, type ParcelRow } from "./parcels.ts";
 import { saleFields } from "./revisions.ts";
 import type { LineRow, OrderRow } from "./rows.ts";
+import { testPurchase } from "./sales.ts";
 
 export function sold(line: LineRow): DocumentLine {
   const { price, quantity, value, taxes, discount } = line;
@@ -82,7 +82,7 @@ export const saleOf = Effect.fnUntraced(function* (order: OrderRow, suppliedAt: 
   if (order.pay_by === "online") {
     const { sql } = yield* Database;
     const [test] =
-      yield* sql`SELECT 1 FROM (${sql.literal(testOrderReceipts)}) WHERE goods = ${order.id} LIMIT 1`;
+      yield* sql`SELECT 1 FROM shop_orders WHERE id = ${order.id} AND ${sql.literal(testPurchase)}`;
     if (test) return null;
   }
   return {

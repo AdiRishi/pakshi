@@ -5,22 +5,21 @@ import * as Stream from "effect/Stream";
 import { assert, expect, it } from "vitest";
 
 import { documentLine } from "../../src/rules/index.ts";
-import { creditOf, definition, openSite, orderOf, rangrez } from "../site.ts";
+import { creditOf, definition, kurta, openSite, orderOf, rangrez, seller } from "../site.ts";
 
 const full = new Refusal({ code: "full", message: "There is nothing left to send." });
 
-it("gives consecutive numbers, and leaves none out when an order fails", async () => {
+it("rolls back a failed sale and gives simultaneous sales distinct consecutive numbers", async () => {
   const site = await openSite();
   await site.saveIssuer();
-  await expect(site.issue(orderOf("lost"), Effect.fail(full))).rejects.toThrow(full.message);
+  await expect(site.issue(orderOf("lost"), Effect.fail(full))).rejects.toMatchObject({
+    code: "full",
+  });
   const both = await Promise.all([site.issue(orderOf("one")), site.issue(orderOf("two"))]);
-  // The same parcel again, because its job ran twice.
-  const again = await site.issue(orderOf("one"));
-  expect([...both, again].map((one) => one?.number)).toEqual([
-    "RJ/26-27/I00001",
-    "RJ/26-27/I00002",
-    "RJ/26-27/I00001",
-  ]);
+  expect(new Set(both.map((invoice) => invoice?.number))).toEqual(
+    new Set(["RJ/26-27/I00001", "RJ/26-27/I00002"]),
+  );
+  expect(await site.issue(orderOf("one"))).toEqual(both[0]);
   site.clock.now = Date.parse("2027-04-01T09:00:00Z");
   expect(await site.issue(orderOf("three"))).toMatchObject({ number: "RJ/27-28/I00001" });
 });
@@ -56,9 +55,9 @@ it("credits what an invoice says, and never more", async () => {
     net: 128_486,
     gross: 134_910,
   });
-  await expect(site.issue({ ...creditOf("one"), once: "shop:one:second" })).rejects.toThrow(
-    /takes back more of "Indigo kurta"/u,
-  );
+  await expect(site.issue({ ...creditOf("one"), once: "shop:one:second" })).rejects.toMatchObject({
+    code: "condition",
+  });
 });
 
 /** ₹1,180.00 with 18% in it, from a seller that only knows the whole rate, as payments does. */
@@ -108,7 +107,7 @@ it("splits India's tax by region, and gives all of it back in parts", async () =
     ["CGST", 90_000, 5186],
     ["SGST", 90_000, 5186],
   ]);
-  await expect(back("third", 1)).rejects.toThrow(/more than its invoices have/u);
+  await expect(back("third", 1)).rejects.toMatchObject({ code: "condition" });
 });
 
 async function exportedRows(site: Awaited<ReturnType<typeof openSite>>) {
@@ -295,59 +294,44 @@ it("keeps a document as it was when the business changes its name", async () => 
   expect(await site.issue(creditOf("one"))).toMatchObject({ number: "RJ/26-27/C00001" });
 });
 
-it("issues what was sold before anybody said who issues, in its order", async () => {
+it("links a waiting credit to the sale once staff add the first issuer", async () => {
   const site = await openSite();
   expect(await site.issue(orderOf("one"))).toBeNull();
   expect(await site.issue(creditOf("one"))).toBeNull();
   await site.settle();
-  expect(await site.attention()).toMatchObject([
-    { title: "2 invoices wait for the name of your business" },
-  ]);
+  expect(await site.attention()).toMatchObject([{ opens: { place: "issuers" } }]);
+  expect(await site.ask("invoices.issuers", {}, site.asStaff)).toMatchObject({ waiting: 2 });
   await site.saveIssuer();
   await site.settle();
-  const { items } = await site.ask(
-    "invoices.list",
-    { search: null, cursor: null, kind: null, issuer: null, days: null },
-    site.asStaff,
-  );
-  expect(items.map(({ number }) => number).toSorted()).toEqual([
-    "RJ/26-27/C00001",
-    "RJ/26-27/I00001",
+  expect(await site.copies("one")).toMatchObject([
+    { number: "RJ/26-27/I00001", gross: 134_910 },
+    { number: "RJ/26-27/C00001", gross: 134_910, corrects: [{ number: "RJ/26-27/I00001" }] },
   ]);
   expect(await site.attention()).toEqual([]);
 });
 
-it("refuses numbers that the law or another issuer doesn't allow", async () => {
+it("reserves an advanced series for the same business after removal and reinstatement", async () => {
   const site = await openSite();
   const { id } = await site.saveIssuer();
-  const other = { isMain: false, creditFormat: "MH/{year}/C" };
-  await expect(site.saveIssuer({ ...other, invoiceFormat: "MAHARASHTRA/{year}/" })).rejects.toThrow(
-    /16 characters/u,
-  );
-  await expect(site.saveIssuer({ ...other, invoiceFormat: rangrez.invoiceFormat })).rejects.toThrow(
-    /used already/u,
-  );
-
-  await expect(site.saveIssuer({ ...other, taxNumber: "08AABCR1234" })).rejects.toThrow(
-    "A GSTIN looks like 08AAPFR1234C1Z5.",
-  );
-
   await site.saveIssuer({}, { id, next: 412 });
   expect(await site.issue(orderOf("one"))).toMatchObject({ number: "RJ/26-27/I00412" });
   // The form sends the number that it shows, and that one is right.
   await site.saveIssuer({}, { id, next: 413 });
-  await expect(site.saveIssuer({}, { id, next: 411 })).rejects.toThrow(/only go higher/u);
+  await expect(site.saveIssuer({}, { id, next: 411 })).rejects.toMatchObject({ code: "condition" });
   await site.saveIssuer({}, { id, next: 500 });
 
   // Buyers have documents with these numbers, also when nobody issues them any more.
   await site.ask("invoices.remove_issuer", { id }, site.asStaff);
-  await expect(site.saveIssuer({ legalName: "Somebody else" })).rejects.toThrow(/used already/u);
+  await expect(site.saveIssuer({ legalName: "Somebody else" })).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["invoiceFormat"],
+  });
   // The same business goes on where it was.
   await site.saveIssuer();
   expect(await site.issue(orderOf("two"))).toMatchObject({ number: "RJ/26-27/I00500" });
 });
 
-it("corrects an invoice in the name in which it was issued", async () => {
+it("credits under the original registration after the issuer moves and closes", async () => {
   const site = await openSite();
   await site.saveIssuer();
   const pune = {
@@ -388,6 +372,7 @@ it("counts both invoices of a line that was sent in two parcels", async () => {
   await site.issue(orderOf("two", { once: "shop:two:parcel-2" }));
   const back = (amount: number, once: string) =>
     site.issue(orderOf("two", { once, kind: "credit_note", lines: { back: amount } }));
+  await expect(site.issue(creditOf("two"))).rejects.toMatchObject({ code: "condition" });
   // Each says ₹1,349.10.
   const credit = await back(200_000, "shop:two:back");
   const { document } = await site.ask("invoices.get", { id: credit?.id ?? "" }, site.asStaff);
@@ -395,47 +380,56 @@ it("counts both invoices of a line that was sent in two parcels", async () => {
     gross: 200_000,
     corrects: [{ number: "RJ/26-27/I00001" }, { number: "RJ/26-27/I00002" }],
   });
-  await expect(back(69_821, "shop:two:more")).rejects.toThrow(/more than its invoices have/u);
-  expect(await back(69_820, "shop:two:rest")).toMatchObject({ kind: "credit_note" });
+  await expect(back(69_821, "shop:two:more")).rejects.toMatchObject({ code: "condition" });
+  const second = { ...creditOf("two"), lines: { back: 34_910, invoice: "RJ/26-27/I00002" } };
+  expect(await site.issue(second)).toMatchObject({ number: "RJ/26-27/C00002" });
+  expect(await site.remaining("two")).toMatchObject([
+    { invoice: "RJ/26-27/I00001", gross: 34_910 },
+  ]);
+  expect(await back(34_910, "shop:two:rest")).toMatchObject({ number: "RJ/26-27/C00003" });
+  expect(await site.remaining("two")).toEqual([]);
 });
 
-it("takes back nothing for something that never had an invoice", async () => {
+it("leaves no credit or pending work for a sale without an invoice", async () => {
   const site = await openSite();
   await site.saveIssuer();
   expect(await site.issue({ ...creditOf("old"), lines: { back: 500 } })).toBeNull();
   await site.settle();
+  expect(await site.copies("old")).toEqual([]);
+  expect(await site.ask("invoices.issuers", {}, site.asStaff)).toMatchObject({ waiting: 0 });
   expect(await site.attention()).toEqual([]);
 });
 
-it("refuses who can't issue invoices with this tax in India", async () => {
+it("identifies invalid Indian tax registrations and incomplete addresses", async () => {
   const tax = { name: "GST", percent: 18 };
   const site = await openSite({
     definition: { ...definition, payments: { currencies: { INR: "razorpay" }, tax } },
   });
-  await expect(site.saveIssuer({ taxNumber: "" })).rejects.toThrow("Write the GSTIN.");
-  await expect(site.saveIssuer({ taxNumber: "27AABCR1234M1Z5" })).rejects.toThrow(
-    "This GSTIN belongs to Maharashtra, and the address is in Rajasthan.",
-  );
+  for (const taxNumber of ["", "08AABCR1234", "27AABCR1234M1Z5"]) {
+    await expect(site.saveIssuer({ taxNumber })).rejects.toMatchObject({
+      code: "invalid",
+      fields: ["taxNumber"],
+    });
+  }
   const nowhere = { ...rangrez.place, region: "", postcode: "" };
-  await expect(site.saveIssuer({ place: nowhere })).rejects.toThrow("Write the whole address.");
+  await expect(site.saveIssuer({ place: nowhere })).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["place"],
+  });
+  expect((await site.ask("invoices.issuers", {}, site.asStaff)).issuers).toEqual([]);
 });
 
-it("refuses formats that can make the same number, or grow too long", async () => {
+it("rejects invoice formats that overlap another series or leave too few digits", async () => {
   const site = await openSite();
   await site.saveIssuer({ invoiceFormat: "INV-{year}-", creditFormat: "CN-{year}-" });
   const second = { isMain: false, legalName: "Second", creditFormat: "C2-{year}-" };
-  // It meets the other one in the next tax year.
-  await expect(site.saveIssuer({ ...second, invoiceFormat: "INV-27-28-" })).rejects.toThrow(
-    /used already/u,
-  );
-  // The 11th of one would be the first of the other.
-  await expect(site.saveIssuer({ ...second, invoiceFormat: "INV-{year}-1" })).rejects.toThrow(
-    /used already/u,
-  );
-  // The first hundred would fit.
-  await expect(
-    site.saveIssuer({ ...second, invoiceFormat: "JAIPUR/{year}/I", width: 2 }),
-  ).rejects.toThrow("JAIPUR/26-27/I999999 is longer.");
+  for (const invoiceFormat of ["INV-{year}-", "INV-27-28-", "INV-{year}-1", "JAIPUR/{year}/I"]) {
+    await expect(site.saveIssuer({ ...second, invoiceFormat, width: 2 })).rejects.toMatchObject({
+      code: "invalid",
+      fields: ["invoiceFormat"],
+    });
+  }
+  await site.saveIssuer({ ...second, invoiceFormat: "I2-{year}-", width: 2 });
 });
 
 it("begins a day and a tax year where the business is", async () => {
@@ -501,9 +495,12 @@ it("corrects just the selected parcel without changing its seller or rounding", 
   const first = await site.issue(orderOf("two", { once: "parcel-1" }));
   await site.issue(orderOf("two", { once: "parcel-2" }));
   await site.saveIssuer({ legalName: "New owner", taxNumber: "08AABCR1234M2Z5" }, { id });
-  const { invoice, credit_note } = await site.correct("two", first?.number ?? "");
+  assert.isNotNull(first);
+  const { invoice, credit_note } = await site.correct("two", first.number);
+  expect(await site.correct("two", first.number)).toEqual({ invoice, credit_note });
   const replacement = await site.ask("invoices.get", { id: invoice.id }, site.asStaff);
   expect(replacement.document).toMatchObject({
+    buyer: { name: "Meera Kapoor" },
     seller: { legalName: rangrez.legalName, taxNumber: rangrez.taxNumber },
     lines: [
       { quantity: 1, net: 128486, discount: 14276, taxes: [{ amount: 3212 }, { amount: 3212 }] },
@@ -512,6 +509,8 @@ it("corrects just the selected parcel without changing its seller or rounding", 
   });
   const credit = await site.ask("invoices.get", { id: credit_note.id }, site.asStaff);
   expect(credit.document).toMatchObject({
+    buyer: { name: "Meera Sharma" },
+    replacedBy: "RJ/26-27/I00003",
     corrects: [{ number: "RJ/26-27/I00001" }],
     lines: [{ invoice: "RJ/26-27/I00001", source: "kurta", gross: 134910 }],
   });
@@ -522,12 +521,10 @@ it("refuses a credit that substitutes a different tax with the same amount", asy
   await site.saveIssuer();
   await site.issue(orderOf("one"));
   const credit = creditOf("one");
-  if ("back" in credit.lines) throw new Error("Expected an item credit");
-  const [line] = credit.lines;
   await expect(
     site.issue({
       ...credit,
-      lines: [{ ...line, taxes: [{ name: "IGST", rate: 50000, taxable: 128486, amount: 6424 }] }],
+      lines: [{ ...kurta, taxes: [{ name: "IGST", rate: 50000, taxable: 128486, amount: 6424 }] }],
     }),
   ).rejects.toMatchObject({ code: "condition" });
   expect(await site.issue(credit)).toMatchObject({ number: "RJ/26-27/C00001" });
@@ -553,4 +550,94 @@ it("reserves a credit before the invoice has a number and carries the same remai
   expect(await site.remaining("one")).toMatchObject([{ ...left, invoice: "RJ/26-27/I00001" }]);
   await site.issue({ ...creditOf("one"), once: "final", lines: { back: 67455 } });
   expect(await site.remaining("one")).toEqual([]);
+});
+
+it("groups queued and issued credits by the original buyer and seller registration", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const order = orderOf("shared");
+  const receipt = (source: string, buyer: string, taxNumber = seller.taxNumber) =>
+    site.request({
+      ...order,
+      once: `receipt:${source}`,
+      kind: "invoice",
+      issuer: id,
+      place: { country: "IN", region: "RJ" },
+      buyer: { ...order.buyer, name: buyer },
+      sale: {
+        seller: { ...seller, taxNumber },
+        registration: null,
+        payment: source,
+        taxOn: "2026-12-26",
+      },
+      lines: [{ ...kurta, source }],
+    });
+  await receipt("first", "Meera Sharma");
+  await site.settle();
+  await receipt("second", "Arjun Rao");
+  await receipt("third", "Meera Sharma");
+  await receipt("fourth", "Meera Sharma", "08AABCR1234M2Z5");
+  const groups = async () => site.creditGroups("shared", await site.remaining("shared"));
+  const expected = [
+    [{ source: "first" }, { source: "third" }],
+    [{ source: "second" }],
+    [{ source: "fourth" }],
+  ];
+  expect(await groups()).toMatchObject(expected);
+  await site.settle();
+  expect(await groups()).toMatchObject(expected);
+  await expect(
+    site.issue({ ...creditOf("shared"), lines: { back: 539_640 } }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await site.remaining("shared")).toMatchObject([
+    { source: "first", invoice: "RJ/26-27/I00001" },
+    { source: "second", invoice: "RJ/26-27/I00002" },
+    { source: "third", invoice: "RJ/26-27/I00003" },
+    { source: "fourth", invoice: "RJ/26-27/I00004" },
+  ]);
+});
+
+it("replays a queued refund once against the correct buyer after issuance and restore", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  await site.issue(orderOf("pair"));
+  const late = {
+    ...orderOf("pair"),
+    once: "second",
+    kind: "invoice" as const,
+    issuer: id,
+    place: { country: "IN", region: "RJ" },
+    buyer: { name: "Arjun Rao", taxNumber: null, place: null },
+    sale: { seller, registration: null, payment: "cash-2", taxOn: "2026-12-26" },
+    lines: [{ ...kurta, source: "late" }] as const,
+  };
+  await site.request(late);
+  const credit = { ...creditOf("pair"), lines: late.lines, reason: "Return" };
+  expect(await site.issue(credit)).toBeNull();
+  expect(await site.issue(credit)).toBeNull();
+  expect(await site.remaining("pair")).toMatchObject([{ source: "kurta", gross: 134_910 }]);
+  const restore = await site.backUp();
+  await site.settle();
+  const note = await site.issue(credit);
+  assert.isNotNull(note);
+  await restore();
+  expect(await site.attach("pair")).toMatchObject({ number: "RJ/26-27/I00001" });
+  expect(await site.issue(credit)).toEqual(note);
+  expect(await site.ask("invoices.issuers", {}, site.asStaff)).toMatchObject({ waiting: 0 });
+  const copies = await site.copies("pair");
+  expect(copies.toSorted((a, b) => a.number.localeCompare(b.number))).toMatchObject([
+    {
+      number: "RJ/26-27/C00001",
+      buyer: { name: "Arjun Rao" },
+      payment: "cash-2",
+      reason: "Return",
+      corrects: [{ number: "RJ/26-27/I00002" }],
+      lines: [{ source: "late", invoice: "RJ/26-27/I00002", gross: 134_910 }],
+    },
+    { number: "RJ/26-27/I00001", buyer: { name: "Meera Sharma" } },
+    { number: "RJ/26-27/I00002", buyer: { name: "Arjun Rao" } },
+  ]);
+  expect(await site.remaining("pair")).toMatchObject([
+    { source: "kurta", invoice: "RJ/26-27/I00001", gross: 134_910 },
+  ]);
 });

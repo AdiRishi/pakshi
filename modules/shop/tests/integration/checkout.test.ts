@@ -360,6 +360,11 @@ it("sends an order for nothing without a payment", async () => {
   expect(await asha.order(id)).toMatchObject({ status: "paid", total: pounds(0) });
   expect(await shop.paymentsAtBank()).toEqual([]);
   expect(shop.events).toMatchObject([{ name: "order.paid" }, { name: "payment.paid" }]);
+  expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
+    orders: 1,
+    total: pounds(0),
+    things: [{ quantity: 1, total: pounds(0) }],
+  });
 
   const ben = browserOf(shop, "guest-2");
   await ben.add(jumper.ids["S"] ?? "");

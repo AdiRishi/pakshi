@@ -1,16 +1,17 @@
 import { assert, expect, it } from "vitest";
 
-import { browserOf, stockOf } from "../buyer.ts";
+import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
 import { shippedBeforeIncrease } from "../revised-order.ts";
-import { day, mira, pounds } from "../site.ts";
+import { day, mira, openShop, pounds } from "../site.ts";
 import { twoParcels } from "../split-order.ts";
 
 const business = { actor: "business", staff: null } as const;
 const manager = { staff: { ...mira, passedSecondStep: true } };
 
-async function inspectedShirts() {
+async function inspectedShirts(count = 2) {
   const original = await twoParcels();
-  const { shop, id, show, things, shirts } = original;
+  const { shop, id, show, shirts } = original;
+  const things = original.things.slice(0, count);
   const { id: inspection } = await shop.staff("orders.inspect_return", {
     id,
     revision: (await show()).revision,
@@ -62,6 +63,24 @@ it("exchanges both inspected shirts once without billing the buyer again", async
     ],
     funding: { paid: pounds(0), due: pounds(0) },
   });
+  const report = await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 });
+  expect(report).toMatchObject({
+    orders: 1,
+    retained: pounds(12000),
+    things: [
+      { variant, quantity: 2, total: pounds(6000) },
+      { title: "Field coat", quantity: 1, total: pounds(6000) },
+    ],
+  });
+  const person = (await show()).personId;
+  assert.isNotNull(person);
+  expect(await shop.staff("orders.history", { person })).toMatchObject({
+    totals: [{ orders: 1, paid: pounds(12000) }],
+  });
+  expect(await shop.staff("orders.of_people", { people: [person] })).toMatchObject([{ orders: 1 }]);
+  expect(
+    await shop.staff("shop.sales_over_time", { steps: [0], until: shop.now() + 1 }),
+  ).toMatchObject([{ orders: 1, total: pounds(12000) }]);
   const exchanged = await buyer.order(replacement);
   assert.isNotNull(exchanged);
   expect(exchanged).toMatchObject({
@@ -155,6 +174,11 @@ it("reserves the larger shirts but releases them only when the buyer pays the £
     tax: pounds(200),
     paid: pounds(1200),
   });
+  expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
+    orders: 2,
+    retained: pounds(13200),
+    things: [{ variant, quantity: 2, total: pounds(7200) }, { total: pounds(6000) }],
+  });
   expect(await buyer.order(id)).toMatchObject({
     total: pounds(12000),
     due: pounds(0),
@@ -191,11 +215,129 @@ it("returns only the £12 difference on a cheaper exchange and protects approval
     { inspection: select.inspection, amount: pounds(1200), tax: pounds(200) },
   ]);
   expect((await shop.refunds()).map((row) => row.minorUnits)).toEqual([600, 600]);
+  expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
+    orders: 1,
+    retained: pounds(10800),
+    things: [{ quantity: 2, total: pounds(4800) }, { total: pounds(6000) }],
+  });
   expect(await shop.staff("orders.get", { order: result.id })).toMatchObject({
     status: "to_send",
     total: pounds(0),
   });
 });
+
+it("preserves discounted values when an upgrade offsets a downgrade and one replacement comes back", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const shirts = await addProduct(shop, {
+    title: "Shirt",
+    sizes: { S: [3000, 3], M: [3000, 1], L: [3600, 2], XL: [1800, 1] },
+  });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(shirts.ids["S"] ?? "", 3);
+  await shop.advance(1);
+  await buyer.add(shirts.ids["M"] ?? "");
+  await addCode(shop, { code: "TEN", takes: { percent: 10 } });
+  await buyer.useCode("TEN");
+  const id = await buyer.buy({ delivery: "post" });
+  await shop.staff("orders.send", { id, tracking: "out" });
+  const { lines, revision } = await shop.staff("orders.get", { order: id });
+  const [small, medium] = lines;
+  assert.isDefined(small);
+  assert.isDefined(medium);
+  const { id: inspection } = await shop.staff("orders.inspect_return", {
+    id,
+    revision,
+    once: "return",
+    from: "buyer",
+    parcel: 1,
+    things: [
+      { line: small.id, quantity: 2, restock: true },
+      { line: medium.id, quantity: 1, restock: true },
+    ],
+  });
+  const selection = {
+    id,
+    inspection,
+    items: [
+      { line: small.id, variant: shirts.ids["L"] ?? "" },
+      { line: medium.id, variant: shirts.ids["XL"] ?? "" },
+    ],
+  };
+  const { seen } = await shop.staff("orders.review_exchange", selection);
+  const replacement = await shop.staff("orders.exchange", { ...selection, seen, once: "sizes" });
+  await shop.staff("orders.send", { ...replacement, tracking: "larger" });
+  const sales = () => shop.staff("shop.sales", { from: 0, until: shop.now() + 1 });
+  expect(await sales()).toMatchObject({
+    orders: 1,
+    retained: pounds(10800),
+    things: [
+      { variant: shirts.ids["L"], quantity: 2, total: pounds(6600) },
+      { variant: shirts.ids["S"], quantity: 1, total: pounds(2700) },
+      { variant: shirts.ids["XL"], quantity: 1, total: pounds(1500) },
+    ],
+  });
+  const next = await shop.staff("orders.get", { order: replacement.id });
+  const [large] = next.lines;
+  assert.isDefined(large);
+  await shop.staff("orders.inspect_return", {
+    ...replacement,
+    revision: next.revision,
+    once: "damaged",
+    from: "buyer",
+    parcel: 1,
+    things: [{ line: large.id, quantity: 1, restock: false }],
+  });
+  expect(await sales()).toMatchObject({
+    orders: 1,
+    retained: pounds(10800),
+    things: [
+      { variant: shirts.ids["L"], quantity: 1, total: pounds(3300) },
+      { variant: shirts.ids["S"], quantity: 1, total: pounds(2700) },
+      { variant: shirts.ids["XL"], quantity: 1, total: pounds(1500) },
+    ],
+  });
+});
+
+it.each([
+  { exchange: 3000, revised: 3600, orders: 2, paid: 12600 },
+  { exchange: 3600, revised: 3000, orders: 1, paid: 12000 },
+])(
+  "counts the replacement only if the buyer paid after a revision from $exchange to $revised pence",
+  async ({ exchange, revised, orders, paid }) => {
+    const { shop, shirts, confirm, buyer } = await inspectedShirts(1);
+    await shirts.changePrices({ L: exchange, M: revised });
+    const { id } = await shop.staff("orders.exchange", await confirm());
+    const {
+      revision,
+      lines: [shirt],
+      personId,
+    } = await shop.staff("orders.get", { order: id });
+    assert.isDefined(shirt);
+    assert.isNotNull(personId);
+    const edit = { id, revision, line: shirt.id, variant: shirts.ids["M"] ?? "" };
+    const { reviewed } = await shop.staff("orders.review_revision", edit);
+    await shop.staff("orders.apply_revision", { ...edit, reviewed, buyerApproved: true });
+    const link = (await buyer.order(id))?.toPay;
+    expect(link?.amount ?? null).toEqual(revised === 3600 ? pounds(600) : null);
+    if (link) {
+      const { bank } = await buyer.agree(link.url);
+      assert.isNotNull(bank);
+      await shop.pay(bank);
+      await buyer.comeBack(link.url);
+    }
+    expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
+      orders,
+      total: pounds(paid),
+    });
+    expect(await shop.staff("orders.history", { person: personId })).toMatchObject({
+      totals: [{ orders, paid: pounds(paid) }],
+    });
+    expect(await shop.staff("orders.of_people", { people: [personId] })).toMatchObject([
+      { orders },
+    ]);
+  },
+);
 
 it("keeps the inspection open when fewer shirts are available than the buyer needs", async () => {
   const { shop, id, select, show, variant, confirm } = await inspectedShirts();

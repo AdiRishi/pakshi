@@ -174,7 +174,12 @@ async function inspectedShirts() {
 it("reserves the missing £30 until the bank confirms it, even with two callbacks", async () => {
   const { shop, show, shirts, id, buyer, stock, deposit, balance, review, approval, refunds } =
     await inspectedShirts();
+  const paid = shop.now() - day;
   await shop.advance(day);
+  const returned = shop.now();
+  const range = { from: paid, until: returned + day };
+  const sentOrders = () => shop.staff("orders.list", { show: "sent", cursor: null, search: null });
+  expect((await sentOrders()).items).toMatchObject([{ id, review: "return" }]);
   const [a, b] = await shop.paymentsAtBank();
   assert.isDefined(a);
   assert.isDefined(b);
@@ -218,6 +223,15 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
       { payment: balance, state: "pending", amount: pounds(3000), nextCheckAt: expect.any(Number) },
     ],
   });
+  expect(await shop.staff("shop.sales", range)).toMatchObject({
+    orders: 1,
+    total: pounds(12000),
+    refunded: pounds(3000),
+    pending: pounds(3000),
+    retained: pounds(9000),
+    tax: pounds(1000),
+    credited: pounds(6000),
+  });
   expect(await buyer.order(id)).toMatchObject({
     paid: pounds(12000),
     tax: pounds(2000),
@@ -230,11 +244,45 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
     ],
     due: pounds(0),
   });
+  const sent = await sentOrders();
+  expect(sent.items).toMatchObject([
+    {
+      id,
+      review: null,
+      funding: { refunded: pounds(3000), goingBack: pounds(3000), retained: pounds(9000) },
+    },
+  ]);
   expect((await show()).funding).toMatchObject({
     retained: pounds(9000),
     payments: [
       { id: deposit, confirmed: pounds(3000), retained: pounds(0) },
       { id: balance, confirmed: pounds(0), retained: pounds(9000) },
+    ],
+  });
+  const person = (await show()).personId;
+  assert.isNotNull(person);
+  const history = () => shop.staff("orders.history", { person });
+  expect(await history()).toMatchObject({
+    totals: [
+      {
+        orders: 1,
+        paid: pounds(12000),
+        refunded: pounds(3000),
+        goingBack: pounds(3000),
+        retained: pounds(9000),
+      },
+    ],
+    orders: [
+      {
+        id,
+        payments: [
+          { id: deposit, purpose: "deposit" },
+          { id: balance, purpose: "balance" },
+        ],
+        parcels: [{ number: 1 }, { number: 2 }],
+        returns: [{ id: "shirts", parcel: 1 }],
+        refunds: [{ inspection: "shirts", credits: [{ number: "CN-0001" }] }],
+      },
     ],
   });
   expect(await shop.staff("money.payment", { id: balance })).toMatchObject({
@@ -291,6 +339,15 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
       ],
     },
   ]);
+  expect((await history()).totals).toMatchObject([
+    {
+      orders: 1,
+      paid: pounds(12000),
+      refunded: pounds(6000),
+      goingBack: pounds(0),
+      retained: pounds(6000),
+    },
+  ]);
   const transfers = await shop.refunds();
   expect(transfers).toHaveLength(2);
   expect(transfers).toEqual(
@@ -321,6 +378,25 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
     returns: [{ resolution: "refund", amount: pounds(6000) }],
     funding: { retained: pounds(6000) },
   });
+  expect(await shop.staff("shop.sales", range)).toMatchObject({
+    orders: 1,
+    total: pounds(12000),
+    refunded: pounds(6000),
+    pending: pounds(0),
+    retained: pounds(6000),
+    tax: pounds(1000),
+    credited: pounds(6000),
+    things: [{ title: "Field coat", quantity: 1, total: pounds(6000) }],
+  });
+  expect(
+    await shop.staff("shop.sales_over_time", { steps: [paid, returned], until: range.until }),
+  ).toMatchObject([
+    { orders: 1, total: pounds(12000), refunded: pounds(0), retained: pounds(12000) },
+    { orders: 0, total: pounds(0), refunded: pounds(6000), retained: pounds(-6000) },
+  ]);
+  const { csv } = await shop.staff("shop.export_orders", { from: returned, until: range.until });
+  expect(csv.split("\r\n")).toHaveLength(3);
+  expect(csv).toContain("CN-0001");
   const levels = await stockOf(shop, shirts.id);
   expect(levels(shirts.ids["S"])).toMatchObject({ stock: 3 });
   expect(levels(shirts.ids["M"])).toMatchObject({ stock: 2 });
@@ -404,6 +480,12 @@ it("checks goodwill consent against the original payment and leaves all items wi
   ).rejects.toMatchObject({ code: "condition" });
   await shop.settle();
   expect(await shop.refunds()).toMatchObject([{ minorUnits: 1000 }]);
+  expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
+    refunded: pounds(1000),
+    goodwill: pounds(1000),
+    retained: pounds(11000),
+    tax: pounds(1833),
+  });
   expect(await show()).toMatchObject({
     returns: [],
     lines: [{ withBuyer: 1 }, { withBuyer: 1 }, { withBuyer: 1 }],
