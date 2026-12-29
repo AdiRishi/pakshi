@@ -1,3 +1,4 @@
+import { isModulePermission } from "@repo/definition";
 import { addedProtocol } from "@repo/definition/hosting";
 import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
@@ -247,13 +248,19 @@ const adoptOne = (module: AddedModule): Module<Services> => {
     id,
     migrations,
     tablePrefix: `${id.replaceAll("-", "_")}_`,
-    operations: operations.map(({ name, ...about }) => {
+    operations: operations.map(({ name, checkInput, ...about }) => {
       const run = (input: Json) =>
         asking(module, name, (started, call) => started.answer(name, input, call));
-      // The log has a line for the button of the site whose code asks. Studio asks for none of these.
+      // Studio records the label that the person confirmed. Site buttons have their own line.
       return {
         name,
         about: { ...about, logging: { log: "never" } },
+        ...(checkInput && {
+          review: Effect.fnUntraced(function* (input: Json) {
+            const refusal = yield* Effect.promise(() => checkInput(input));
+            if (refusal) return yield* decodeRefusal(refusal);
+          }),
+        }),
         schemas: anything,
         run,
         runValues: (input) => input.viaJson(run),
@@ -300,6 +307,17 @@ function faultIn({ protocol, modules }: Added, own: readonly string[]) {
   if (protocol !== addedProtocol)
     return "The modules of this site were built with a version of @pakshi/module that this Runtime doesn't work with. Update @pakshi/module, pakshi and @pakshi/cli to the same version, and deploy again.";
   for (const { id, operations, jobs } of modules) {
+    for (const { name, who, reads, many, checkInput } of operations) {
+      if (!who.staff) continue;
+      const { can } = who.staff;
+      if (typeof can === "string" && can.includes("-") && !isModulePermission(id, can))
+        return `The operation ${name} cannot use another module's permission "${can}".`;
+      if (reads) continue;
+      if (typeof can !== "string" || !isModulePermission(id, can))
+        return `The staff action ${name} needs a permission declared by ${id}.`;
+      if (who.business || who.visitor || who.public || who.modules || many || !checkInput)
+        return `Only staff can confirm ${name}, one action at a time. Rebuild the module with @pakshi/module.`;
+    }
     const names = operations.map(({ name }) => name);
     const fault =
       faultInNames(id, "operation", names) ??

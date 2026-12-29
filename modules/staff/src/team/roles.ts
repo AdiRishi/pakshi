@@ -151,12 +151,16 @@ const verbs = ["read", "edit", "publish"] as const;
 
 /** The sentence that an owner reads when they compose a role. */
 export function describePermission(
-  { collections, permissions = {} }: SiteDefinition,
+  { collections, permissions = {}, modules = {} }: SiteDefinition,
   name: Permission,
 ): Said {
   const known = ours.find((one) => one === name);
   if (known) return forStaff.said(`can.${known}`);
   if (permissions[name] !== undefined) return permissions[name];
+  for (const module of Object.values(modules)) {
+    const label = module.permissions?.[name];
+    if (label !== undefined) return label;
+  }
   const [collection = "", last] = name.split(".");
   const verb = verbs.find((one) => one === last);
   const label = labelOf(collection, collections[collection] ?? {});

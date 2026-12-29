@@ -1,4 +1,6 @@
 export const en = {
+  "action.changed":
+    "This confirmation is no longer valid. Open the action again and check the details.",
   "authenticator.there": "An authenticator app is already connected. Disconnect it first.",
   "can.activity.read": "See who did what",
   "can.edit": "Change {label}",

@@ -1,3 +1,4 @@
+import type { Needs } from "@repo/definition";
 import { placesIn, textNamed } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
@@ -65,8 +66,28 @@ export function activityAt<Services>(door: "staff" | "site", modules: readonly M
       operation: string,
       input: Json,
       work: Effect.Effect<Answer, never, R>,
-      besides?: Besides,
+      besides?: Besides | { readonly action: string; readonly needs: Needs },
     ) => {
+      if (besides && "action" in besides) {
+        const action = {
+          kind: "module",
+          id: null,
+          name: besides.action,
+          needs: besides.needs,
+          fields: {},
+        };
+        return withLine(
+          {
+            operation,
+            input,
+            log: "change",
+            did: "module.staff.did.action",
+            thing: "action",
+            things: { action: () => Effect.succeed(action) },
+          },
+          work,
+        );
+      }
       const logged = logs.get(operation);
       return logged ? withLine({ operation, input, things, ...besides, ...logged }, work) : work;
     },

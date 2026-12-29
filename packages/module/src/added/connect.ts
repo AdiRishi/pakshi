@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import type { Statement } from "effect/sql/Statement";
 
+import { decodeInput } from "../calls/input.ts";
 import { Database, InTransaction } from "../database/database.ts";
 import { ModuleInput } from "../operations/run.ts";
 import { Refusal } from "../refusal.ts";
@@ -220,7 +221,18 @@ const describe = (module: InstallableModule<GivenServices>): AddedModule => {
   return {
     id,
     migrations,
-    operations: operations.map(({ name, about }) => ({ ...about, name })),
+    operations: operations.map(({ name, about, schemas }) => {
+      if (!about.who.staff || about.reads) return { ...about, name };
+      const decode = decodeInput(Schema.toCodecJson(schemas.input));
+      return {
+        ...about,
+        name,
+        checkInput: (input: Json) =>
+          Effect.runPromise(
+            Effect.match(decode(input), { onFailure: encodeRefusal, onSuccess: () => null }),
+          ),
+      };
+    }),
     jobs: work.map(({ name, payloadVersion }) => ({ name, payloadVersion })),
     hooks: answers.map(({ hook, after }) => ({ hook, after })),
     backup: module.backup ?? null,
