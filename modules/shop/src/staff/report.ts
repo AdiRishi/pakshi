@@ -20,6 +20,7 @@ import { followMoney } from "../orders/paying.ts";
 import {
   coversOriginal,
   deliveredInstead,
+  fillReservations,
   ifStill,
   promoteOriginal,
   replacementStock,
@@ -267,6 +268,8 @@ export const reportParcel = Effect.fn("orders.report")(function* (said: Report) 
           state,
         })),
   ]);
+  if ((partial || undo) && !endsNow)
+    yield* fillReservations((yield* parcelsOf([id])).get(id) ?? [], parcel);
   // The courier has the money of what is delivered, and of nothing else.
   if (state === "delivered") yield* takeCash(order, parcel, at, event, mixed ? "mixed" : null);
   else yield* cashNeverCame(order, parcel, at);

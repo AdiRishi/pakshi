@@ -80,10 +80,11 @@ export const promoteOriginal = Effect.fnUntraced(function* (
   ];
 });
 
+/** Parcel numbers can be reused. Only the receipt order and the order line identify a match. */
 const awaiting = (parcels: readonly ParcelRow[], replacement: ParcelRow) =>
   paidOriginals(parcels).filter(
     (p) =>
-      p.number < replacement.number &&
+      p.id !== replacement.id &&
       p.decided === "again" &&
       !p.late_cash &&
       p.things.some((item) => replacement.things.some((thing) => thing.line === item.line)),
@@ -120,7 +121,7 @@ const assignOriginals = Effect.fnUntraced(function* (
   }
 });
 
-/** A dispatch taken back leaves the goods reserved, including any paid for on an earlier parcel. */
+/** Undoing dispatch or correcting a delivery leaves the goods reserved. */
 export const fillReservations = Effect.fnUntraced(function* (
   parcels: readonly ParcelRow[],
   replacement: ParcelRow,
