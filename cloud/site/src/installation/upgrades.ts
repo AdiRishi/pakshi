@@ -1,6 +1,7 @@
 import { Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
+import { ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
 import { listLeads } from "../people/members";
 import type { By } from "../people/save";
@@ -86,7 +87,8 @@ export async function giveRuntime({ actor }: By, id: string) {
       resetPending: true,
     });
   });
-  await currentRelease();
+  // The release is already public. The scheduled rollout resumes a reset that raced another update.
+  await currentRelease().catch(ignore("condition"));
 }
 
 /** Finish an interrupted reset before counting failures or starting new trials. */
