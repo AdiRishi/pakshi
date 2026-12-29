@@ -1,32 +1,41 @@
 ---
-title: "Run jobs and handle events"
-description: "Send a reminder a day after a request and count outstanding requests every morning."
+title: "Remind staff about unanswered enquiries"
+description: "Count open requests at 9 am and remind reception when a request has waited a day. Skip requests that staff have answered."
 ---
 
+Replace `src/site.ts` in the starter. On an existing site, keep your sender and other collections. Add `requests` under `data`. Include `events` if you take phone enquiries. The [form](./forms.mdx) accepts only the message. Staff control `answered`.
+
 ```ts title="src/site.ts"
-import { defineSite, field, form } from "pakshi";
+import { defineSite, field, form, single } from "pakshi";
 
 export const site = defineSite({
   name: "Harbour Clinic",
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "desk@harbour.example" },
+  events: { "request.phoned": { requestId: field.text() } },
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     requests: form({
       fields: {
         message: field.text(),
         answered: field.boolean({ default: false, visitor: "hidden" }),
       },
+      todo: { answered: false },
     }),
   },
 });
 ```
 
+## Check the request when the reminder falls due
+
+Create `src/handlers/reminders.ts`. Pakshi loads handlers in this directory. They run without a visitor, so use `site.system`. Reception needs `requests.read` and email notifications enabled.
+
 ```ts title="src/handlers/reminders.ts"
 import { field } from "pakshi";
 import { site } from "../site";
 
-const remind = site.workflow("remind", {
+export const remind = site.workflow("remind", {
   input: { requestId: field.text() },
   async run({ input, step }) {
     await step.sleep("Allow a day", "1 day");
@@ -36,7 +45,7 @@ const remind = site.workflow("remind", {
       await site.system.email.send({
         to: { staff: "requests.read" },
         subject: "A request has waited a day",
-        text: "Check the unanswered messages in Studio.",
+        text: "Open request " + request.id + " in Studio.",
         once: "remind:" + request.id,
       });
     });
@@ -54,21 +63,66 @@ site.job("morning", {
   cron: "0 9 * * *",
   async run() {
     const count = await site.system.data.requests.count({ where: { answered: false } });
-    if (count)
-      await site.system.email.send({
-        to: { staff: "requests.read" },
-        subject: "Unanswered requests",
-        text: "Still waiting: " + count,
-        once: "morning:" + site.today(),
-      });
+    if (!count) return;
+    await site.system.email.send({
+      to: { staff: "requests.read" },
+      subject: "Unanswered requests",
+      text: "Still waiting: " + count,
+      once: "morning:" + site.today(),
+    });
   },
 });
 ```
 
-Register handlers at the top of files in `src/handlers`. They have no visitor. Use `site.system`. The cron schedule uses the site's time zone. While `npm run dev` runs, try `npx pakshi run-job morning`. Use `local.advance("1 day")` in tests.
+The job runs at 9 am in the site's time zone. Each submission starts its own workflow. Keep the handler name stable. Use the event ID as the workflow ID so retries refer to the same run. A workflow can restart and reuse completed steps by name. Keep step names and results compatible while requests wait. Use `once` to protect a send if a step has to repeat.
 
-Pakshi retries failed handlers separately. Keep the handler name stable and pass `eventId` to another service so a retry has the same identity. A workflow can restart from the top. It reuses completed steps by name. Keep step names and return types stable while runs are waiting. Make unfinished steps safe to repeat.
+## Check an early answer
 
-Use `content.published` for publication, `account.created` for a new account, `account.joined` for first sign-in, and `account.deleted` for removal. `access.started` and `access.ended` tell you when access changes. For payments see [sales](./payments.mdx) and [renewals](./subscriptions.mdx).
+Create `tests/reminders.test.ts`. Run `npm test`. The clock starts at midnight. Mark the request answered before 9 am and advance past both deadlines.
 
-Ordinary record changes don't send events. Declare one with `events: { "lesson.booked": { bookingId: field.text() } }`. Call `await site.emit("lesson.booked", { bookingId })`. To save a write and its event together use the second argument of the batch callback, `(data, { emit })`.
+```ts title="tests/reminders.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { site } from "../src/site";
+
+const local = await startTestSite(site, { now: "2027-04-20" });
+afterAll(() => local.stop());
+
+it("skips the morning email and reminder after an answer", async () => {
+  await local.submit("requests", { message: "Opening hours?" });
+  const desk = await local.visitor();
+  await desk.run(async () => {
+    const [request] = await site.system.data.requests.all();
+    expect.assert(request);
+    await site.system.data.requests.update(request.id, { answered: true });
+  });
+  await local.advance("25 hours");
+  expect(await local.emails()).toEqual([]);
+});
+```
+
+For the opposite case, omit the update and inspect `await local.emails()` instead of expecting an empty inbox. Expect **Unanswered requests** with a count of one, then **A request has waited a day** with the request ID.
+
+## Include phone enquiries
+
+An ordinary record write does not trigger `form.submitted`. For phone enquiries, create `src/handlers/calls.ts`. Call `takeCall` from an authorized [staff action](./studio.mdx). The batch saves the request and its event together. If the write fails, no reminder starts.
+
+```ts title="src/handlers/calls.ts"
+import { site } from "../site";
+import { remind } from "./reminders";
+
+export function takeCall(message: string) {
+  return site.system.batch((data, { emit }) => {
+    const requestId = data.requests.create({ message });
+    emit("request.phoned", { requestId });
+    return requestId;
+  });
+}
+
+site.on("request.phoned", {
+  name: "Schedule a phone reminder",
+  async run({ requestId, eventId }) {
+    await remind.start({ requestId }, { id: eventId });
+  },
+});
+```
