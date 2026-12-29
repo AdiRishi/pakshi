@@ -1,7 +1,7 @@
 // Every mistake here must fail to compile. The numbers go on from the ones in `packages/pakshi`,
 // which has all the mistakes that need no extension.
 import { defineExtension, definePaymentProvider } from "@pakshi/module";
-import { defineSite, field, records } from "pakshi";
+import { defineSite, field, money, records } from "pakshi";
 
 import { seats as seatPackage } from "./seats-package/index";
 import { site as seats } from "./seats-site/src/site";
@@ -13,9 +13,16 @@ const basics = {
   email: { from: "x@example.com" },
 } as const;
 
-// 23. A wrong argument of an outside feature
-// @ts-expect-error
-await seats.extensions.seats.buy({ event: "show", row: "12" });
+const seat = {
+  event: "show",
+  place: 3,
+  title: "Matinee",
+  amount: money(300, "MUR"),
+  returnTo: "/thanks",
+} as const;
+await seats.extensions.seats.buy({ ...seat, row: 12 });
+// @ts-expect-error A row must be a number.
+await seats.extensions.seats.buy({ ...seat, row: "12" });
 // 59. An extension without the features that it needs
 defineSite({
   ...basics,
@@ -31,8 +38,7 @@ defineExtension({
     // @ts-expect-error
     notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: field.text() } }),
   },
-  // @ts-expect-error
-  setup: (_own, _options: {}) => ({}),
+  setup: () => ({}),
 });
 const ping = defineExtension({
   id: "ping",
@@ -43,12 +49,11 @@ const pinged = defineSite({ ...basics, data: {}, extensions: { ping: ping({}) } 
 // 84. An event that an extension doesn't have
 // @ts-expect-error
 pinged.on("ping.anything", { name: "x", run: () => {} });
-// 98. An extension that adds accounts
 defineExtension({
   id: "x",
   needs: ["accounts"],
   data: {},
-  // @ts-expect-error
+  // @ts-expect-error Only the site knows all required account fields.
   setup: (own, _options: {}) => ({ invite: (email: string) => own.system.accounts.add({ email }) }),
 });
 // 128. An extension that sends emails without asking for it
@@ -60,30 +65,28 @@ defineExtension({
     hello: () => own.system.email.send({ to: { staff: "people.read" }, subject: "x", text: "x" }),
   }),
 });
-const kitepay = definePaymentProvider({
+const provider = {
   id: "kitepay",
   title: "Kitepay",
   currencies: ["MUR"],
   secrets: { KITEPAY_KEY: "Under Keys." },
   account: "KITEPAY_KEY",
   check: async () => {},
-  open: async ({ id }) => ({ url: `https://pay.kitepay.example/${id}` }),
-  look: async () => ({ state: "open" }),
-});
+  open: async () => ({ url: "https://pay.kitepay.example" }),
+  look: async () => ({ state: "open" as const }),
+} as const;
+const kitepay = definePaymentProvider(provider);
 defineSite({ ...basics, data: {}, payments: { currencies: { MUR: kitepay, GBP: "stripe" } } });
 // 170. A currency that the provider doesn't collect
 // @ts-expect-error
 defineSite({ ...basics, data: {}, payments: { currencies: { GBP: kitepay } } });
-// 171. An answer without the amount that the company has
 definePaymentProvider({
-  id: "kitepay",
-  title: "Kitepay",
-  currencies: ["MUR"],
-  secrets: { KITEPAY_KEY: "Under Keys." },
-  // @ts-expect-error
+  ...provider,
+  // @ts-expect-error The merchant key must appear in secrets.
   account: "KITEPAY_MERCHANT",
-  check: async () => {},
-  open: async () => ({ url: "https://pay.kitepay.example" }),
-  // @ts-expect-error
+});
+definePaymentProvider({
+  ...provider,
+  // @ts-expect-error A paid answer must state the amount the company received.
   look: async () => ({ state: "paid", at: new Date(), reference: "1" }),
 });
