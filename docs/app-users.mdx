@@ -1,7 +1,13 @@
 ---
 title: "Keep the app's own login"
-description: "Let signed-in visitors read their own notes with the session the app already checks."
+description: "Use the app's verified session to show each reader their own notes, even when two readers share an email address."
 ---
+
+Start with [an existing Worker](./existing-app.mdx). Use this setup when your app already signs visitors in. For Pakshi sign-in, follow [the accounts guide](./accounts.mdx). Public interviews and a contact form work without visitor accounts. Staff sign in to Studio separately.
+
+## Connect the sign-in page
+
+Keep the app's existing sign-in route. This example uses `/enter`. Add `accounts` and `pages.signIn` to your site and merge `notes` into `data`. Omit `join`, `signInWith`, and `required`. Give any required custom account fields defaults.
 
 ```ts title="src/site.ts"
 import { defineSite, field, records } from "pakshi";
@@ -21,6 +27,12 @@ export const site = defineSite({
   },
 });
 ```
+
+## Read the session in the Worker
+
+Add `visitor` as an option to the existing `withPakshi` call. This TanStack Start app uses a session service bound as `SESSIONS`. Replace the service and its type with your session reader. Keep your existing handlers, bindings, and named exports.
+
+For Hono, register `/api/notes` on your router and keep `fetch: app.fetch`. Use the same `visitor` option. If you use Better Auth, import the app's configured `auth`. In an async `visitor`, return `(await auth.api.getSession({ headers: request.headers }))?.user ?? null`.
 
 ```ts title="src/worker.ts"
 import handler from "@tanstack/react-start/server-entry";
@@ -58,21 +70,31 @@ export default withPakshi(
 );
 ```
 
-Use the [existing app setup](./existing-app.mdx). This app has a sign-in page at `/enter` and a session service bound as `SESSIONS`. Replace that call and its type with the app's own session reader. If the app uses Better Auth, import its configured `auth` and return `(await auth.api.getSession({ headers: request.headers }))?.user ?? null` in an async `visitor`.
+Return the stable `id` from the authenticated session. Never take it from a form or URL. Set `emailVerified` only after verification. Return `null` for guests and blocked users. If the reader throws, Pakshi logs the failure and treats the visitor as a guest.
 
-Return a stable user ID from the authenticated session, never one supplied by an input. Set `emailVerified` only after verification. A guest returns `null`. If the session reader throws, the Worker logs the failure and Pakshi treats the request as a guest. Staff still sign in to Studio separately.
+## Choose the right ID
 
-## Keep the accounts together
+| Where you use the ID                                            | Which value to pass                                        |
+| --------------------------------------------------------------- | ---------------------------------------------------------- |
+| `visitor` and `site.system.accounts.sync(user)`                 | Put the app's stable ID in `user.id`.                      |
+| `site.system.accounts.get({ userId })` and `delete({ userId })` | Use that same app ID as `userId`.                          |
+| `site.system.data.notes.create({ accountId, text })`            | Use the Pakshi account's `id` returned by `sync` or `get`. |
 
-Omit `join`, `signInWith` and `required`. The app manages sign-in, contact details and blocking. Give required custom account fields defaults. A visitor can have no email, but payment requires one. Claiming earlier guest purchases needs a verified address that identifies one user.
+For a visitor request, `site.data.notes` uses the signed-in account automatically. Keep `site.system.data.notes` for business operations. Staff can manage these notes in Studio.
 
-Pakshi gives the person a separate account ID. Use that ID in owned records. To find the person in business code, call `await site.system.accounts.get({ userId })` with the app's ID. A visit updates the profile. To update it sooner use `await site.system.accounts.sync(user)`.
+The app controls sign-in, contact details, and blocking. Pakshi updates the profile when it reads the session. Call `sync` to update it sooner. A user can sign in without an email address. Payment needs one. Claiming guest purchases requires a verified address that identifies one user.
 
-When deleting a user, stop new sessions and call `await site.system.accounts.delete({ userId })` before reusing their ID. Resolve refusals such as an order still awaiting delivery. Deleting only in Studio lets the next visit create another account.
+Before deleting a user, revoke their sessions and prevent new sign-ins. Call `await site.system.accounts.delete({ userId })`. Resolve refusals such as an order awaiting delivery before you reuse the ID. Deleting only in Studio lets the next visit create another account.
 
-Try two real app sessions and a signed-out browser. Only the author should see a private note. A signed-out request here should return 401.
+## Check who can read a note
 
-## Check users who share an address
+1. In separate local app sessions, sign in as Asha and Ravi. Open `/api/notes` in each session so both people appear in Studio.
+2. In Studio, open **Notes** and choose **New entry**. Choose Asha under **Belongs to**. Enter "Ask about the ferry" and save.
+3. Reload `/api/notes` as Asha and as Ravi. Only Asha should see the note. A signed-out request should return 401.
+
+## Check deletion with a shared address
+
+If your project runs [Pakshi tests](./testing.mdx) with Vitest and the Pakshi Vite plugin, add this file and run `npx vitest run tests/users.test.ts`. It checks that deleting Asha keeps Ravi's account.
 
 ```ts title="tests/users.test.ts"
 import { startTestSite } from "pakshi/testing";
