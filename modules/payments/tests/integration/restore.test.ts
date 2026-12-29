@@ -7,7 +7,7 @@ import { assert, expect, it } from "vitest";
 import type { PaymentProvider } from "../../src/provider/index.ts";
 import { browserOf, business, checkBooks, createRecord, listOf } from "../people.ts";
 import { openSchool } from "../school.ts";
-import { day, definition, minute, money, openSite } from "../site.ts";
+import { day, definition, minute, money, openSite, type TestSite } from "../site.ts";
 
 const at = (text: string) => Date.parse(`${text}Z`);
 const club = { title: "The club", every: "month", opens: { videos: "all" }, amount: 1200 } as const;
@@ -192,11 +192,12 @@ it("leaves staff a manual resolution after the last recoverable retry", async ()
   expect(await site.bank.refunds()).toEqual([]);
 });
 
-async function processingRefund(snapshot: "unpaid" | "paid") {
+async function pendingBank({ history = true, providerSchedules = false } = {}) {
   let confirmed = false;
   const site = await openSite({
+    providerSchedules,
     bankIs: (bank) => ({
-      ...(snapshot === "paid" && { history: null }),
+      ...(!history && { history: null }),
       refund: (asked) => Effect.as(bank.refund(asked), { state: "processing" } as const),
       lookRefund: (asked) =>
         Effect.map(bank.lookRefund(asked), (found) =>
@@ -205,11 +206,15 @@ async function processingRefund(snapshot: "unpaid" | "paid") {
       takenBack: (payment) => (confirmed ? bank.takenBack(payment) : Effect.succeed([])),
     }),
   });
-  const buyer = browserOf(site, "asha");
-  const { id: payment, url } = await buyer.start(club);
-  if (snapshot === "paid") await buyer.payAt(url);
-  const restore = await site.backUp();
-  if (snapshot === "unpaid") await buyer.payAt(url);
+  return {
+    site,
+    confirm: () => {
+      confirmed = true;
+    },
+  };
+}
+
+async function pendingRetry(site: TestSite, payment: string) {
   const request = { payment, record: null, amount: money(300), keep: true, once: "late" };
   await site.bank.feel({ refunds: "refused" });
   await site.call("payments.refund", request);
@@ -218,55 +223,91 @@ async function processingRefund(snapshot: "unpaid" | "paid") {
   await site.advance(day / 24);
   const [pending] = await site.bank.refunds();
   assert(pending);
-  await restore();
-  site.sleepUntil(site.now() + minute);
-  await site.job("payments.compare", {});
-  await site.settleDown();
-  expect(await buyer.payment(payment)).toMatchObject({ status: "paid", amount: money(1200) });
-  return {
-    site,
-    buyer,
-    request,
-    pending,
-    confirm: () => {
-      confirmed = true;
-    },
-  };
+  return { request, pending };
 }
 
-it("keeps membership when the bank is still processing a recovered sale's refund", async () => {
-  const { site, buyer, request } = await processingRefund("unpaid");
-  await expect(site.call("payments.refund", { ...request, keep: false })).rejects.toMatchObject({
-    code: "condition",
-  });
-  expect(await buyer.plans()).toMatchObject([{ title: "The club" }]);
-});
+async function recoveredCheckout(source: "history" | "backup" | "link") {
+  const { site, confirm } = await pendingBank({ history: source === "history" });
+  const buyer = browserOf(site, "asha");
+  const { id: payment, url } = await buyer.start(club);
+  if (source === "backup") await buyer.payAt(url);
+  const restore = await site.backUp();
+  if (source !== "backup") await buyer.payAt(url);
+  const { request, pending } = await pendingRetry(site, payment);
+  await restore();
+  site.sleepUntil(site.now() + minute);
+  if (source === "link") await buyer.payAt(url);
+  else await site.job("payments.compare", {});
+  await site.settleDown();
+  expect(await buyer.payment(payment)).toMatchObject({ status: "paid", amount: money(1200) });
+  return { site, buyer, request, pending, confirm };
+}
 
-it.each(["unpaid", "paid"] as const)(
-  "tracks a processing retry when the backup shows the checkout as %s",
-  async (snapshot) => {
-    const { site, request, pending, confirm } = await processingRefund(snapshot);
-    const { payment } = request;
-    await site.call("payments.refund", request);
-    await site.settleDown();
-    expect(await site.bank.refunds()).toMatchObject([{ id: pending.id, minorUnits: 300 }]);
-    expect(await site.staff("money.payment", { id: payment })).toMatchObject({
-      confirmed: money(0),
-      goingBack: money(300),
+async function recoveredRenewal(collector: "provider" | "automatic") {
+  const { site, confirm } = await pendingBank({ providerSchedules: collector === "provider" });
+  const buyer = browserOf(site, "asha");
+  const first = await buyer.buy(club);
+  const [plan] = await buyer.plans();
+  assert(plan);
+  expect(plan.renewal).toBe(collector);
+  await site.advanceTo(at("2027-04-09T08:00"));
+  const restore = await site.backUp();
+  await site.advanceTo(at("2027-04-10T09:00"));
+  const membership = await site.staff("money.membership", { id: plan.id });
+  const renewal = membership.payments.find(({ id }) => id !== first);
+  assert(renewal);
+  const { request, pending } = await pendingRetry(site, renewal.id);
+  await restore();
+  site.sleepUntil(site.now() + minute);
+  if (collector === "provider") await site.job("payments.schedule", { id: plan.id });
+  else await site.job("payments.compare", {});
+  await site.settleDown();
+  expect(await buyer.payment(renewal.id)).toMatchObject({ status: "paid", amount: money(1200) });
+  expect(await site.bank.charges()).toHaveLength(1);
+  return { site, buyer, request, pending, confirm };
+}
+
+const recoveredSales = [
+  { sale: "checkout in the backup", recover: () => recoveredCheckout("backup") },
+  { sale: "checkout found in provider history", recover: () => recoveredCheckout("history") },
+  { sale: "reopened checkout without provider history", recover: () => recoveredCheckout("link") },
+  { sale: "provider-billed renewal", recover: () => recoveredRenewal("provider") },
+  { sale: "Pakshi-billed renewal", recover: () => recoveredRenewal("automatic") },
+];
+
+it.each(recoveredSales)(
+  "keeps the membership while the refund is pending on a $sale",
+  async ({ recover }) => {
+    const { site, buyer, request } = await recover();
+    await expect(site.call("payments.refund", { ...request, keep: false })).rejects.toMatchObject({
+      code: "condition",
     });
-    confirm();
-    await site.advance(day);
-    expect(await site.staff("money.payment", { id: payment })).toMatchObject({
-      confirmed: money(300),
-      goingBack: money(0),
-      left: money(900),
-    });
-    expect(await site.bank.refunds()).toMatchObject([{ id: pending.id, minorUnits: 300 }]);
+    expect(await buyer.plans()).toMatchObject([{ title: "The club" }]);
   },
 );
 
+it.each(recoveredSales)("confirms one £3 refund after restoring a $sale", async ({ recover }) => {
+  const { site, request, pending, confirm } = await recover();
+  const { payment } = request;
+  await site.call("payments.refund", request);
+  await site.settleDown();
+  expect(await site.bank.refunds()).toMatchObject([{ id: pending.id, minorUnits: 300 }]);
+  expect(await site.staff("money.payment", { id: payment })).toMatchObject({
+    confirmed: money(0),
+    goingBack: money(300),
+  });
+  confirm();
+  await site.advance(day);
+  expect(await site.staff("money.payment", { id: payment })).toMatchObject({
+    confirmed: money(300),
+    goingBack: money(0),
+    left: money(900),
+  });
+  expect(await site.bank.refunds()).toMatchObject([{ id: pending.id, minorUnits: 300 }]);
+});
+
 it("keeps a recovered retry pending while the original merchant is disconnected", async () => {
-  const { site, request, pending, confirm } = await processingRefund("unpaid");
+  const { site, request, pending, confirm } = await recoveredCheckout("history");
   await site.call("payments.refund", request);
   await site.settleDown();
   site.retireProvider("pretend");

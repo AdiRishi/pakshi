@@ -82,7 +82,6 @@ export const migrations: Migrations = [
       provider TEXT NOT NULL, account TEXT NOT NULL,
       amount INTEGER NOT NULL CHECK (amount >= 0), currency TEXT NOT NULL, asked TEXT NOT NULL, deal TEXT,
       terms TEXT,
-      recovered INTEGER NOT NULL CHECK (recovered IN (0, 1)),
       agreement_after INTEGER CHECK (agreement_after IS NULL OR (agreement_after >= 0 AND kind IN ('checkout', 'card'))),
       state TEXT NOT NULL
         CHECK (state IN ('asked', 'open', 'processing', 'paid', 'failed', 'late')),

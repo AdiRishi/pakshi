@@ -22,11 +22,11 @@ const sourcesOf = Effect.fnUntraced(function* ({ payments: all }: ReadFacts) {
   return yield* payments.find(isOneOf(sql, "id", ids));
 });
 
-export const predatesRestore = Effect.fnUntraced(function* (attempt: Attempt) {
-  if (attempt.recovered) return true;
+// Rebuilding a checkout or renewal changes its local creation time but preserves the bank's payment time.
+export const predatesRestore = Effect.fnUntraced(function* ({ paidAt }: Attempt) {
   const { sql } = yield* Books;
   const [restore] = yield* sql`SELECT 1 FROM pakshi_restores
-    WHERE restored_at > 0 AND restored_at >= ${attempt.createdAt} LIMIT 1`;
+    WHERE restored_at > 0 AND restored_at >= ${paidAt} LIMIT 1`;
   return !!restore;
 });
 
