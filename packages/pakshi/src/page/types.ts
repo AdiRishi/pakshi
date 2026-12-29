@@ -1,4 +1,4 @@
-import type { Problem, Unavailable } from "@repo/module/site";
+import type { Problem, RejectOptions, Unavailable } from "@repo/module/site";
 import type { NotFoundError } from "@tanstack/react-router";
 
 import type { SiteDefinition } from "../definition/site-definition.ts";
@@ -115,12 +115,6 @@ type Signed<G> = {
       : Unavailable<"Say signedIn: true on this query or action. Pakshi then asks before run, and run gets the account.">;
 };
 
-interface OtherNames {
-  /** @deprecated */ handler?: Problem<"The function is called run: { run: async ({ input }) => ... }.">;
-  /** @deprecated */ args?: Problem<"What the page passes is called input: { input: { slug: field.text() }, run: ... }.">;
-  /** @deprecated */ validator?: Problem<"Describe the input with field, as in { input: { slug: field.text() }, run: ... }. Pakshi checks it.">;
-}
-
 type Later = PromiseLike<unknown> | AsyncIterable<unknown> | ReadableStream<unknown>;
 type IsAny<T> = 0 extends 1 & T ? true : false;
 /** The names under which an answer has something that isn't there yet, a few steps deep. */
@@ -146,17 +140,24 @@ export type Answered<R> = [LaterIn<R>] extends [never]
   ? R
   : Problem<`${LaterIn<R> & string} in this answer is a promise or a stream. Await it, or make it a query of its own.`>;
 
-export interface QueryOptions<I, R, G> extends OtherNames {
+type PageAdvice<Keys extends string> = RejectOptions<Keys, "handler", "Use run."> &
+  RejectOptions<
+    Keys,
+    "args" | "validator",
+    "Describe the input with field, as in input: { slug: field.text() }."
+  >;
+
+export type QueryOptions<I, R, G, Keys extends string = never> = {
   /** What the page passes, described with `field`. */
   input?: InputProblems<I>;
   /** Only for somebody who is signed in. Pakshi asks before `run`, and sends anybody else to sign in and back. */
   signedIn?: G;
   /** Gets the `input`, and the `account` with `signedIn: true`. What it returns goes to the page. */
   run: (call: { readonly input: InputOf<FieldsOf<I>> } & Signed<G>) => Awaitable<R | NotFoundError>;
-  /** @deprecated */ cache?: Problem<"Remove cache. Pakshi keeps what staff published by itself, for each language and currency, and clears it when they publish.">;
-}
+} & PageAdvice<Keys> &
+  RejectOptions<Keys, "cache", "Remove cache. Pakshi clears cached content when staff publish.">;
 
-export interface ActionOptions<I, R, X, G> extends OtherNames {
+export type ActionOptions<I, R, X, G, Keys extends string = never> = {
   /** What the page passes, described with `field`. Pakshi checks it, and `<ActionForm>` shows what is wrong beside each input. */
   input?: InputProblems<I>;
   /**
@@ -182,4 +183,4 @@ export interface ActionOptions<I, R, X, G> extends OtherNames {
   run: (
     call: { readonly input: InputOf<FieldsOf<I>>; readonly refuse: Refuse<X> } & Signed<G>,
   ) => Awaitable<R | NotFoundError>;
-}
+} & PageAdvice<Keys>;

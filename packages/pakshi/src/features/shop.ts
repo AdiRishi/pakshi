@@ -453,11 +453,9 @@ interface Goods<S extends SiteDefinition> {
       options?: InLanguage<Language<S>>,
     ): Promise<ProductOf<S> | null>;
     /** One page of them, at most `limit`, the newest first. */
-    list<T extends boolean = false, Many extends number = never>(
-      options: Paged<T, Many> & Among & InLanguage<Language<S>>,
+    list<T extends boolean = false, Many extends number = number, Keys extends string = string>(
+      options: Paged<T, Many, Keys> & Among & InLanguage<Language<S>>,
     ): Promise<Page<ProductOf<S>, T>>;
-    /** @deprecated */
-    list(): Unavailable<Say<"noLimit">>;
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: InLanguage<Language<S>> & Among): Everything<ProductOf<S>>;
   };
@@ -615,11 +613,9 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** Any order. */
     get(which: { readonly id: string }): Promise<Order | null>;
     /** One page of the orders, at most `limit`, the newest first. Some may still wait for their money. */
-    list<T extends boolean = false, Many extends number = never>(
-      options: Paged<T, Many> & WithStatus,
+    list<T extends boolean = false, Many extends number = number, Keys extends string = string>(
+      options: Paged<T, Many, Keys> & WithStatus,
     ): Promise<Page<Order, T>>;
-    /** @deprecated */
-    list(): Unavailable<Say<"noLimit">>;
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: WithStatus): Everything<Order>;
     /**

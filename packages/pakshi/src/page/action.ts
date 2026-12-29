@@ -130,10 +130,11 @@ export function action<
   R = void,
   const X extends WrittenRefusals = {},
   const G extends boolean = false,
+  Keys extends string = string,
 >(
   options:
     | ((call: { readonly refuse: Refuse<{}> }) => Awaitable<R | NotFoundError>)
-    | ActionOptions<I, R, X, G>,
+    | ActionOptions<I, R, X, G, Keys>,
 ): Action<Passed<FieldsOf<I>>, Answered<Awaited<R>>, keyof X & string>;
 export function action<I extends WrittenInput, R extends Returned>(
   written: Written<I, R> | Written<I, R>["run"],

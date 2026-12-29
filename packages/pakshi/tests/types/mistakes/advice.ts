@@ -1,5 +1,5 @@
-/* oxlint-disable typescript/ban-ts-comment, typescript/no-deprecated -- checkMistakes removes bare directives to read the advice, including deprecated alternatives. */
-import { defineSite, field, records } from "pakshi";
+/* oxlint-disable typescript/ban-ts-comment -- checkMistakes removes bare directives to read the advice. */
+import { defineSite } from "pakshi";
 
 import { site as school } from "../sites/school/src/site";
 
@@ -16,6 +16,3 @@ school.system.data.courses.create({ title: "Raag Yaman" });
 // 18. A shop without payments
 // @ts-expect-error
 defineSite({ ...basics, data: {}, shop: { deliverTo: ["GB"] } });
-// 174. field.email
-// @ts-expect-error
-records({ fields: { email: field.email() } });

@@ -4,6 +4,11 @@
  */
 export type Problem<Message extends string> = { readonly [K in Message]: never };
 
+// Infer only keys the caller supplied. This catches mistakes in saved options without suggesting them.
+export type RejectOptions<Keys extends string, Names extends string, Message extends string> = {
+  [K in Keys & Names]?: Problem<Message>;
+};
+
 /** Calling this is a mistake. The text says what to do. */
 export interface Unavailable<_Message extends string> {
   readonly unavailable: never;
@@ -49,8 +54,6 @@ export const advice = {
     'Add capacity to this collection in src/site.ts, as in capacity: { max: { classId: "places" } }.',
   mixedCounts:
     'The rules of this capacity count different fields, so there isn\'t one number. Give each rule a name, as in { name: "bus", max: 48 }, and ask about one with left("bus").',
-  alreadyMine:
-    "In a page, site.data has only the visitor's own records already. Remove .mine. For everybody's, use site.system.data.",
   formsAreRead:
     "The answers of a form belong to the business. Visitors send them with <Form>. Read them with site.system.data.",
   noLimit: "A list says how many: list({ limit: 20 }). For all of them use all().",

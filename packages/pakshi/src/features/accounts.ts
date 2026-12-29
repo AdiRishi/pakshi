@@ -8,7 +8,6 @@ import {
   type Read,
   type Say,
   type Simplify,
-  type Unavailable,
   type Where,
   type Field,
   type Fields,
@@ -170,14 +169,17 @@ interface Directory<S extends SiteDefinition> {
    * One page of accounts with all required details, the newest first. For who may open something, use
    * `site.system.access.holders`.
    */
-  list<const W extends AccountWhere<S>, T extends boolean = false, Many extends number = never>(
-    options: Paged<T, Many> & {
+  list<
+    const W extends AccountWhere<S>,
+    T extends boolean = false,
+    Many extends number = number,
+    Keys extends string = string,
+  >(
+    options: Paged<T, Many, Keys> & {
       /** As in `{ city: "Leeds", name: { contains: "ann" }, wantsLetters: true }`. Every line must match. */
       where?: W & Checked<W, AccountWhere<S>>;
     },
   ): Promise<Page<AccountOf<S>, T>>;
-  /** @deprecated */
-  list(): Unavailable<Say<"noLimit">>;
   /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
   all<const W extends AccountWhere<S>>(options?: {
     where?: W & Checked<W, AccountWhere<S>>;

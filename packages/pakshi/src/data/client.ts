@@ -36,25 +36,25 @@ export interface TallyOptions extends Pick<
 
 /** What reading is called elsewhere. */
 export const otherReads = {
-  /** @deprecated */ find: "Use get({ slug }) for one, and list({ where, limit }) for several.",
-  /** @deprecated */ findMany: "Use list({ where, limit }), or all({ where }) for every match.",
-  /** @deprecated */ findOne: "Use get({ id }) or get({ slug }).",
-  /** @deprecated */ findUnique: "Use get({ id }) or get({ slug }).",
-  /** @deprecated */ findFirst: "Use list({ where, limit: 1 }), and take items[0].",
-  /** @deprecated */ query: "Use list({ where, limit }).",
-  /** @deprecated */ collect: "Use await all({ where }).",
-  /** @deprecated */ paginate: "Use list({ limit, page, total: true }).",
-  /** @deprecated */ groupBy: 'Use count({ by: ["status"] }), or sum("total", { by: ["status"] }).',
-  /** @deprecated */ aggregate: 'Use sum("total"), or count({ where }).',
+  find: "Use get({ slug }) for one, and list({ where, limit }) for several.",
+  findMany: "Use list({ where, limit }), or all({ where }) for every match.",
+  findOne: "Use get({ id }) or get({ slug }).",
+  findUnique: "Use get({ id }) or get({ slug }).",
+  findFirst: "Use list({ where, limit: 1 }), and take items[0].",
+  query: "Use list({ where, limit }).",
+  collect: "Use await all({ where }).",
+  paginate: "Use list({ limit, page, total: true }).",
+  groupBy: 'Use count({ by: ["status"] }), or sum("total", { by: ["status"] }).',
+  aggregate: 'Use sum("total"), or count({ where }).',
 } as const;
 /** What writing is called elsewhere. */
 export const otherWrites = {
-  /** @deprecated */ insert: "Use create({ ... }).",
-  /** @deprecated */ add: "Use create({ ... }).",
-  /** @deprecated */ save: "Use create({ ... }) for a new one, and update(id, { ... }) for a change.",
-  /** @deprecated */ patch: "Use update(id, { ... }).",
-  /** @deprecated */ set: "Use update(id, { ... }).",
-  /** @deprecated */ remove: "Use delete(id).",
+  insert: "Use create({ ... }).",
+  add: "Use create({ ... }).",
+  save: "Use create({ ... }) for a new one, and update(id, { ... }) for a change.",
+  patch: "Use update(id, { ... }).",
+  set: "Use update(id, { ... }).",
+  remove: "Use delete(id).",
 } as const;
 
 /** `site.data.<name>`, with the methods that this kind of collection has. */
