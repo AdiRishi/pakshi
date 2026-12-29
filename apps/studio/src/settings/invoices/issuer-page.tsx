@@ -177,19 +177,24 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   });
   const isUnknown = shop !== null && tax.data?.isKnown === false;
 
-  const move = useRef<{ country: string; register: boolean } | null>(null);
+  const move = useRef<{
+    country: string;
+    register: boolean;
+    status: "loading" | "unknownRates";
+  } | null>(null);
+  const registeredAtHome = values.collects.places.some(
+    (row) => row.place === country || row.place === `${country}-${values.place.region}`,
+  );
   const pending = !law ? rules : shop && !tax.data ? tax : undefined;
   const waitingForCountry = country !== "" && country !== issuer?.place.country && !!pending;
 
   function changeAddress(place: Values["place"]) {
     if (place.country !== country) {
       const { places, oneStopShop } = values.collects;
-      const registered = places.some(
-        (row) => row.place === country || row.place === `${country}-${values.place.region}`,
-      );
       move.current = {
         country: place.country,
-        register: country === "" || registered || move.current?.register === true,
+        register: country === "" || registeredAtHome || move.current?.register === true,
+        status: "loading",
       };
       form.change("taxNumber", "");
       form.change("otherNumbers", {});
@@ -211,9 +216,16 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
       move.current = null;
       return;
     }
+    if (move.current.status === "unknownRates") {
+      if (registeredAtHome) move.current = null;
+      return;
+    }
     if (!law || pending) return;
     const { register } = move.current;
-    move.current = null;
+    move.current =
+      register && isUnknown && !registeredAtHome
+        ? { country, register, status: "unknownRates" }
+        : null;
     form.change("taxNumberName", law.taxNumber.name);
     form.change("otherNumbers", Object.fromEntries(law.otherNumbers.map(({ name }) => [name, ""])));
     form.change("yearStarts", law.yearStarts);

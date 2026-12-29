@@ -3,6 +3,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import type { Answer, Question } from "../../../src/api.ts";
+import { words } from "../../../src/settings/invoices/words.ts";
 import { member, renderStudio, site } from "../studio.tsx";
 
 const france = {
@@ -20,7 +21,7 @@ const germany = {
 type Issuer = Answer<"invoices.issuers">["issuers"][number];
 
 async function edit(
-  collects: Issuer["collects"],
+  collects: Issuer["collects"] | "new",
   taxCountry = (country: string) => Response.json({ ok: { isKnown: country !== "US" } }),
 ) {
   const issuer = {
@@ -45,7 +46,7 @@ async function edit(
     invoiceFormat: "TV-",
     creditFormat: "TVC-",
     width: 4,
-    collects,
+    collects: collects === "new" ? [] : collects,
     isMain: true,
     revision: "original",
     since: 1,
@@ -56,7 +57,8 @@ async function edit(
     },
   } satisfies Issuer;
   let saved: Question<"invoices.save_issuer"> | undefined;
-  renderStudio("settings/invoices/tea/edit", ({ call, input }) => {
+  const route = collects === "new" ? "settings/invoices/new" : "settings/invoices/tea/edit";
+  renderStudio(route, ({ call, input }) => {
     switch (call) {
       case "staff.me":
         return Response.json({ ok: { ...member, permissions: ["settings.edit"] } });
@@ -106,18 +108,21 @@ async function edit(
         return Response.json({ ok: [] });
     }
   });
-  const eu = await screen.findByRole("checkbox", { name: /one-stop shop/u }, { timeout: 4000 });
+  await screen.findAllByRole("combobox", { name: "Country" }, { timeout: 4000 });
   async function save() {
+    if (collects === "new") await screen.findByText(/TV-0001.*TVC-0001/u);
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    if (collects === "new")
+      fireEvent.click(await screen.findByRole("button", { name: words.en.firstConfirm }));
     await waitFor(() => expect(saved).toBeDefined());
     return saved?.issuer.collects;
   }
-  return { eu, save };
+  return { save };
 }
 
 it("adds EU rates only for countries without a registration", async () => {
-  const { eu, save } = await edit([france, germany]);
-  fireEvent.click(eu);
+  const { save } = await edit([france, germany]);
+  fireEvent.click(await screen.findByRole("checkbox", { name: /one-stop shop/u }));
   expect(screen.queryByDisplayValue("DE123456789")).toBeTruthy();
   const covered = await save();
   expect(covered).toHaveLength(27);
@@ -139,7 +144,8 @@ it("keeps custom registrations when leaving the EU scheme after reopening", asyn
       ratesOf: { region: "", country },
       place: country,
     }));
-  const { eu, save } = await edit([france, germany, ...defaults]);
+  const { save } = await edit([france, germany, ...defaults]);
+  const eu = await screen.findByRole("checkbox", { name: /one-stop shop/u });
   expect(eu.getAttribute("aria-checked")).toBe("true");
   fireEvent.click(eu);
   expect(await save()).toEqual([france, germany]);
@@ -147,7 +153,7 @@ it("keeps custom registrations when leaving the EU scheme after reopening", asyn
 
 it("starts with a fresh registration when the country changes", async () => {
   const { save } = await edit([france, germany]);
-  fireEvent.click(screen.getByText("Germany"));
+  fireEvent.click(await screen.findByText("Germany"));
   fireEvent.click(await screen.findByRole("option", { name: "Spain" }));
   expect(await save()).toEqual([
     france,
@@ -188,6 +194,56 @@ async function moveTo(country: string, street: string, city: string, postcode: s
 }
 
 const madrid = () => moveTo("Spain", "Calle Mayor 1", "Madrid", "28001");
+
+async function throughUnitedStates() {
+  await moveBusiness("United States");
+  await screen.findByText(/doesn't know the tax rates/u);
+}
+
+it("keeps home registration when a merchant corrects a country without known rates", async () => {
+  const { save } = await edit([france, germany]);
+  await throughUnitedStates();
+  await madrid();
+  expect(await save()).toEqual([
+    france,
+    germany,
+    { place: "ES", ratesOf: { country: "ES", region: "" }, goodsUpTo: null, taxNumber: null },
+  ]);
+});
+
+it("registers a new business in its final country after an initial choice without rates", async () => {
+  const { save } = await edit("new");
+  await throughUnitedStates();
+  await madrid();
+  fireEvent.input(screen.getByRole("textbox", { name: "Legal name" }), {
+    target: { value: "Teatro" },
+  });
+  expect(await save()).toEqual([
+    { place: "ES", ratesOf: { country: "ES", region: "" }, goodsUpTo: null, taxNumber: null },
+  ]);
+});
+
+it("respects removal of a home registration even after correcting a country without rates", async () => {
+  const { save } = await edit([france, germany]);
+  fireEvent.click(await screen.findByRole("button", { name: "Remove: France" }));
+  await throughUnitedStates();
+  await madrid();
+  expect(await save()).toEqual([germany]);
+});
+
+it("respects removing a manual registration while the home country has no known rates", async () => {
+  const us = {
+    place: "US",
+    ratesOf: { country: "US", region: "" },
+    goodsUpTo: null,
+    taxNumber: "US123",
+  };
+  const { save } = await edit([france, us]);
+  await throughUnitedStates();
+  fireEvent.click(screen.getByRole("button", { name: "Remove: United States" }));
+  await madrid();
+  expect(await save()).toEqual([france]);
+});
 
 it("adds the new home registration on a saved move without overwriting other registrations", async () => {
   const { save } = await edit([france, germany]);
