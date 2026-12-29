@@ -6,7 +6,7 @@ import { Books } from "../books/books.ts";
 import { names, type Names } from "../books/names.ts";
 import { recordOf, recurringTerms, type Payment, type Subscription } from "../books/rows.ts";
 import { comingPeriod, hasBegun } from "../rules/renewals.ts";
-import { siteTimeZone } from "../site.ts";
+import { siteTax, siteTimeZone } from "../site.ts";
 
 /** When a plan ends if it doesn't renew. Money on its way pays for a period that has begun. */
 export const endOfPlan = Effect.fnUntraced(function* (one: Subscription) {
@@ -48,6 +48,7 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
     extension: one.extension,
     secret: newSecret(20),
     ...recurringTerms(one),
+    tax: yield* siteTax,
     firstPrice: null,
     amount: one.price,
     credit: 0,

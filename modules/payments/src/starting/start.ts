@@ -22,7 +22,7 @@ import {
   type Sale,
 } from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
-import { siteTimeZone } from "../site.ts";
+import { siteTax, siteTimeZone } from "../site.ts";
 import { manageUrl, payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
 import { closePages, prepareHold, releaseOthers } from "./hold.ts";
@@ -53,11 +53,18 @@ export interface Bill {
   readonly language: string | null;
 }
 
-export const startBill = ({ bill, title, amount, buyer, language }: Bill) =>
-  startSale(
+export const startBill = Effect.fnUntraced(function* ({
+  bill,
+  title,
+  amount,
+  buyer,
+  language,
+}: Bill) {
+  return yield* startSale(
     { buyer: { ...buyer, place: null }, language, returnTo: "/", cameFrom: "/", metadata: {} },
     {
       title,
+      tax: yield* siteTax,
       taxCode: null,
       amount,
       first: null,
@@ -72,6 +79,7 @@ export const startBill = ({ bill, title, amount, buyer, language }: Bill) =>
       once: null,
     },
   );
+});
 
 /** `language` is what code or staff said. */
 type Started = Asked & Pick<InputOf<typeof payments, "start">, "language">;

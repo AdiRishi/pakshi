@@ -2,7 +2,7 @@ import { Email } from "@repo/email";
 import { invoices } from "@repo/invoices/contract";
 import { documentLine, type TaxEntry } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
-import { ask, Call, Database, readerFor, rowsOf } from "@repo/module/runtime";
+import { ask, Database, readerFor, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -21,11 +21,7 @@ const source = "payments";
 
 type Ready = NonNullable<(typeof invoices)["hooks"]>["ready"]["input"]["Type"];
 
-/** What the site says about its tax. Every price includes it. */
-interface Tax {
-  readonly name: string;
-  readonly percent: number;
-}
+type Tax = NonNullable<Payment["tax"]>;
 
 function taxIn({ name, percent }: Tax, amount: number): TaxEntry {
   const ppm = Math.round(percent * 10_000);
@@ -100,18 +96,17 @@ export const correctionName = (once: string) => `${source}:correction:${once}`;
 const creditNoteName = (news: string) => `${source}:${news}`;
 
 /**
- * The invoice of a payment that arrived. `null` for a site without a tax, for an order of the shop, and
+ * The invoice of a payment that arrived. `null` for a payment without a tax, for an order of the shop, and
  * while it waits for its number. It can run any number of times.
  */
 export const invoiceFor = Effect.fnUntraced(function* (payment: Payment) {
-  const { payments } = (yield* Call).release.definition;
-  const { id, goods, amount, paidAt } = payment;
-  if (!payments?.tax || goods !== null || amount === 0 || (yield* isTest(payment))) return null;
+  const { id, tax, amount, paidAt } = payment;
+  if (!tax || amount === 0 || (yield* isTest(payment))) return null;
   return yield* issue(payment, {
     once: invoiceName(id),
     kind: "invoice",
     suppliedAt: paidAt ?? (yield* Clock.currentTimeMillis),
-    lines: [lineOf(payment, payments.tax)],
+    lines: [lineOf(payment, tax)],
   });
 });
 

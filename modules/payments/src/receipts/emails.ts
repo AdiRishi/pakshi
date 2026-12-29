@@ -5,6 +5,7 @@ import { Call, defineEmail, Site } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import type { Payment } from "../books/rows.ts";
 import type { Amount } from "../provider/index.ts";
 import type { Every } from "../rules/periods.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -116,10 +117,7 @@ export const paidEmail = defineEmail({
       readonly on: Day;
       /** What the time was worth that the buyer hadn't used. */
       readonly credit: Amount | null;
-      readonly tax: {
-        readonly name: string;
-        readonly percent: number;
-      } | null;
+      readonly tax: Payment["tax"];
       readonly document: Issued | null;
       readonly renewal: Renewal | null;
       readonly manage: string | null;

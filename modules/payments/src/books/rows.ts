@@ -1,5 +1,6 @@
 import { OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
+import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
@@ -121,8 +122,11 @@ const recurringFields = {
 export const recurringTerms = (row: Payment | Subscription) =>
   Struct.pick(row, Struct.keys(recurringFields));
 
+const Tax = SiteDefinitionSchema.fields.payments.schema.fields.tax.schema;
 export const PaymentTerms = Schema.Struct({
   ...recurringFields,
+  /** Each new billing period has its own inclusive tax. Shop orders handle tax separately. */
+  tax: Schema.NullOr(json(Tax)),
   every: Schema.NullOr(Every),
   /** What a plan costs the first time, if that is another amount. */
   firstPrice: Maybe,

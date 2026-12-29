@@ -6,7 +6,8 @@ import { assert, expect, it } from "vitest";
 
 import { browserOf, createRecord } from "../people.ts";
 import { documentsOf, jaipur, openSchool, saveIssuer, school, vat, withTax } from "../school.ts";
-import { definition, mira, money, openSite } from "../site.ts";
+import { day, definition, mira, money, openSite, type TestSite } from "../site.ts";
+import { club } from "../subscriptions.ts";
 
 it("sends an invoice with the receipt, and a credit note for what goes back", async () => {
   const site = await openSchool();
@@ -34,6 +35,64 @@ it("sends an invoice with the receipt, and a credit note for what goes back", as
   });
 });
 
+async function payBeforeReceipt(site: TestSite) {
+  const asha = browserOf(site, "asha");
+  const { id, url } = await asha.start({ title: "A course", amount: 12_000 });
+  const checkout = asha.checkoutIn(await asha.agree(url));
+  assert.isNotNull(checkout);
+  await site.bank.pay(checkout);
+  await asha.get(`${new URL(url).pathname}/back`);
+  expect(await asha.payment(id)).toMatchObject({ status: "paid" });
+  expect(await documentsOf(site, id)).toEqual([]);
+  return id;
+}
+
+it("keeps the sale's VAT on a delayed invoice and receipt and on a later partial credit", async () => {
+  const site = await openSchool();
+  const payment = await payBeforeReceipt(site);
+  await site.release(withTax({ name: "GST", percent: 10 }));
+  await site.settleDown();
+  await site.call("payments.refund", {
+    payment,
+    record: null,
+    amount: money(6000),
+    keep: true,
+    once: "half",
+  });
+  await site.settleDown();
+
+  expect(await documentsOf(site, payment)).toMatchObject([
+    { gross: 12_000, net: 10_000, taxes: [{ name: "VAT", rate: 200_000, amount: 2000 }] },
+    { gross: 6000, net: 5000, taxes: [{ name: "VAT", rate: 200_000, amount: 1000 }] },
+  ]);
+  expect(site.emails[0]?.text).toContain("20% VAT");
+});
+
+it("uses the tax of the new billing period while the renewal waits for the bank", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy({ ...club, amount: 12_000 });
+  await site.release(vat);
+  await saveIssuer(site);
+  await site.bank.feel({ chargeDays: 2 });
+  await site.advance(31 * day);
+  expect(await site.bank.charges()).toHaveLength(1);
+  await site.release(definition);
+  await site.advance(3 * day);
+
+  const { items } = await site.call("payments.all", {
+    from: null,
+    until: null,
+    accountId: null,
+    cursor: null,
+  });
+  const renewal = items.find(({ renewal }) => renewal);
+  assert.isDefined(renewal);
+  expect(await documentsOf(site, renewal.id)).toMatchObject([
+    { gross: 12_000, net: 10_000, taxes: [{ name: "VAT", amount: 2000 }] },
+  ]);
+});
+
 it("leaves the invoice as it is when a bank takes the money of a dispute", async () => {
   const site = await openSchool();
   const payment = await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
@@ -46,10 +105,12 @@ it("leaves the invoice as it is when a bank takes the money of a dispute", async
 
 it("tells of money that goes back for something that never had an invoice", async () => {
   const site = await openSite();
-  const payment = await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
-  // The business registers for the tax afterwards.
+  const payment = await payBeforeReceipt(site);
   await site.release(vat);
   await saveIssuer(site);
+  await site.settleDown();
+  expect(await documentsOf(site, payment)).toEqual([]);
+  expect(site.emails[0]?.text).not.toContain("VAT");
   await site.call("payments.refund", {
     payment,
     record: null,
@@ -59,7 +120,7 @@ it("tells of money that goes back for something that never had an invoice", asyn
   });
   await site.settleDown();
   expect(site.emails.at(-1)).toMatchObject({
-    subject: "Your money goes back: A class",
+    subject: "Your money goes back: A course",
     attached: [],
   });
   expect(site.events.map(({ name }) => name)).toEqual(["payment.paid", "payment.refunded"]);
@@ -68,8 +129,12 @@ it("tells of money that goes back for something that never had an invoice", asyn
 
 it("gives a credit note also after the tax was taken out of the site's code", async () => {
   const site = await openSchool();
-  const payment = await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
+  const payment = await payBeforeReceipt(site);
   await site.release(definition);
+  await site.settleDown();
+  expect(await documentsOf(site, payment)).toMatchObject([
+    { gross: 12_000, net: 10_000, taxes: [{ name: "VAT", amount: 2000 }] },
+  ]);
   await site.call("payments.refund", {
     payment,
     record: null,
@@ -109,6 +174,7 @@ it("sends the receipt and the event also if nobody can issue the invoice", async
   expect(site.emails).toMatchObject([{ subject: "Your receipt: A class", attached: [] }]);
   expect(site.events.map(({ name }) => name)).toEqual(["payment.paid"]);
 
+  await site.release(definition);
   await site.rows("ALTER TABLE broken RENAME TO invoices_series");
   await site.settleDown();
   expect(site.emails.at(-1)).toMatchObject({ attached: ["INV-0001.pdf"] });
@@ -120,6 +186,7 @@ it("asks a buyer in India for their state, because the tax depends on it", async
   const asha = browserOf(site, "asha");
   const sale = { title: "A course", taxCode: "999293", amount: 50_000, currency: "INR" };
   const { id, url } = await asha.start(sale);
+  await site.release(definition);
   const page = await asha.get(url);
   expect(page.text).toContain("State (India)");
   const refused = await asha.press(url, page, { country: "IN" });
@@ -134,6 +201,7 @@ it("asks a buyer in India for their state, because the tax depends on it", async
   ]);
 
   // The site can say it too, and then nobody is asked.
+  await site.release(withTax({ name: "GST", percent: 18 }));
   const place = { ...jaipur.place, line1: "", city: "", postcode: "" };
   const known = await asha.start({
     ...sale,

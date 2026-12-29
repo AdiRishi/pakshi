@@ -17,6 +17,7 @@ export type Spoken = Pick<Payment, "language" | "followsBrowser">;
 
 const termsOf = (sale: Sale): PaymentTerms => ({
   title: sale.title,
+  tax: sale.tax,
   taxCode: sale.taxCode,
   price: sale.amount.minorUnits,
   firstPrice: sale.first,
