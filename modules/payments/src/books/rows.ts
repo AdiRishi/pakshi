@@ -296,6 +296,8 @@ export const Attempt = Schema.Struct({
   currency: Schema.String,
   /** Absent for money taken by hand and after erasure of a completed purchase. */
   asked: json(Schema.NullOr(Asked)),
+  /** Rebuilt from provider history, so its local creation time can follow a lost refund. */
+  recovered: Bit,
   /** Completed restores when the buyer was asked to approve recurring charges. */
   agreementAfter: Maybe,
   terms: Text,
@@ -370,6 +372,7 @@ type Given<Row, Defaults extends keyof Row> = Omit<Row, Defaults> & Partial<Pick
 export const newAttempt = (
   attempt: Given<
     Attempt,
+    | "recovered"
     | "agreementAfter"
     | "payer"
     | "state"
@@ -384,6 +387,7 @@ export const newAttempt = (
     | "failedAt"
   >,
 ): Attempt => ({
+  recovered: false,
   agreementAfter: null,
   payer: null,
   state: "asked",

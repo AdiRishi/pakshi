@@ -23,6 +23,7 @@ const sourcesOf = Effect.fnUntraced(function* ({ payments: all }: ReadFacts) {
 });
 
 export const predatesRestore = Effect.fnUntraced(function* (attempt: Attempt) {
+  if (attempt.recovered) return true;
   const { sql } = yield* Books;
   const [restore] = yield* sql`SELECT 1 FROM pakshi_restores
     WHERE restored_at > 0 AND restored_at >= ${attempt.createdAt} LIMIT 1`;

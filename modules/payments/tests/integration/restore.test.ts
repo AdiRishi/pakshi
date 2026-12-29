@@ -192,11 +192,11 @@ it("leaves staff a manual resolution after the last recoverable retry", async ()
   expect(await site.bank.refunds()).toEqual([]);
 });
 
-it("tracks a processing bank retry across a restore until the bank confirms it", async () => {
+async function processingRefund(snapshot: "unpaid" | "paid") {
   let confirmed = false;
   const site = await openSite({
     bankIs: (bank) => ({
-      history: null,
+      ...(snapshot === "paid" && { history: null }),
       refund: (asked) => Effect.as(bank.refund(asked), { state: "processing" } as const),
       lookRefund: (asked) =>
         Effect.map(bank.lookRefund(asked), (found) =>
@@ -206,9 +206,11 @@ it("tracks a processing bank retry across a restore until the bank confirms it",
     }),
   });
   const buyer = browserOf(site, "asha");
-  const payment = await buyer.buy(club);
-  const request = { payment, record: null, amount: money(300), keep: true, once: "late" };
+  const { id: payment, url } = await buyer.start(club);
+  if (snapshot === "paid") await buyer.payAt(url);
   const restore = await site.backUp();
+  if (snapshot === "unpaid") await buyer.payAt(url);
+  const request = { payment, record: null, amount: money(300), keep: true, once: "late" };
   await site.bank.feel({ refunds: "refused" });
   await site.call("payments.refund", request);
   await site.settleDown();
@@ -217,23 +219,67 @@ it("tracks a processing bank retry across a restore until the bank confirms it",
   const [pending] = await site.bank.refunds();
   assert(pending);
   await restore();
+  site.sleepUntil(site.now() + minute);
+  await site.job("payments.compare", {});
+  await site.settleDown();
+  expect(await buyer.payment(payment)).toMatchObject({ status: "paid", amount: money(1200) });
+  return {
+    site,
+    buyer,
+    request,
+    pending,
+    confirm: () => {
+      confirmed = true;
+    },
+  };
+}
+
+it("keeps membership when the bank is still processing a recovered sale's refund", async () => {
+  const { site, buyer, request } = await processingRefund("unpaid");
   await expect(site.call("payments.refund", { ...request, keep: false })).rejects.toMatchObject({
     code: "condition",
   });
   expect(await buyer.plans()).toMatchObject([{ title: "The club" }]);
+});
+
+it.each(["unpaid", "paid"] as const)(
+  "tracks a processing retry when the backup shows the checkout as %s",
+  async (snapshot) => {
+    const { site, request, pending, confirm } = await processingRefund(snapshot);
+    const { payment } = request;
+    await site.call("payments.refund", request);
+    await site.settleDown();
+    expect(await site.bank.refunds()).toMatchObject([{ id: pending.id, minorUnits: 300 }]);
+    expect(await site.staff("money.payment", { id: payment })).toMatchObject({
+      confirmed: money(0),
+      goingBack: money(300),
+    });
+    confirm();
+    await site.advance(day);
+    expect(await site.staff("money.payment", { id: payment })).toMatchObject({
+      confirmed: money(300),
+      goingBack: money(0),
+      left: money(900),
+    });
+    expect(await site.bank.refunds()).toMatchObject([{ id: pending.id, minorUnits: 300 }]);
+  },
+);
+
+it("keeps a recovered retry pending while the original merchant is disconnected", async () => {
+  const { site, request, pending, confirm } = await processingRefund("unpaid");
   await site.call("payments.refund", request);
   await site.settleDown();
-  expect(await site.bank.refunds()).toMatchObject([{ id: pending.id, minorUnits: 300 }]);
-  expect(await site.staff("money.payment", { id: payment })).toMatchObject({
-    confirmed: money(0),
-    goingBack: money(300),
+  site.retireProvider("pretend");
+  await site.advance(day / 24);
+  expect(await site.staff("money.payment", { id: request.payment })).toMatchObject({
+    refunds: [{ state: "processing", amount: money(300) }],
   });
-  confirmed = true;
+  site.reconnectProvider("pretend");
+  confirm();
   await site.advance(day);
-  expect(await site.staff("money.payment", { id: payment })).toMatchObject({
+  expect(await site.staff("money.payment", { id: request.payment })).toMatchObject({
     confirmed: money(300),
     goingBack: money(0),
-    left: money(900),
   });
   expect(await site.bank.refunds()).toMatchObject([{ id: pending.id, minorUnits: 300 }]);
 });

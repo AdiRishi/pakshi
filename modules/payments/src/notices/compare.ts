@@ -428,6 +428,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
       // Not "asked", so that nobody asks for this charge a second time.
       state: "processing",
       theirs: reference,
+      recovered: true,
       lookAt: now,
       createdAt: now,
     }),
