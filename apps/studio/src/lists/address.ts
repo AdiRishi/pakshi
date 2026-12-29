@@ -157,9 +157,14 @@ function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json
   };
 }
 
+export const contentDates = [
+  { name: "publishedAt", label: "onlineSince" },
+  { name: "updatedAt", label: "lastChange" },
+] as const;
+
 const system = new Map<string, FieldDefinition>([
   ["createdAt", { kind: "datetime" }],
-  ["updatedAt", { kind: "datetime" }],
+  ...contentDates.map(({ name }) => [name, { kind: "datetime" }] as const),
   ["accountId", { kind: "reference", to: "accounts" }],
 ]);
 
