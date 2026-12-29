@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { expect, it } from "vitest";
 
-import { readGuide } from "./guide.ts";
+import { readGuide } from "../../scripts/guide.ts";
 
 async function guide(...lines: string[]) {
   await using folder = await mkdtempDisposable(join(tmpdir(), "pakshi-guide-"));
@@ -28,6 +28,8 @@ it("includes the TypeScript file a reader copies from a typescript fence", async
 it.each([
   ['```typscript title="src/site.ts"', "unknown language"],
   ["```ts", "missing file name"],
+  ['```ts title="../src/site.ts"', "path outside the sample project"],
+  ['```ts title="src/pakshi.gen.ts"', "overwritten generated registration"],
   ['```ts title="src/site.js"', "wrong extension"],
   ['```text title="src/site.ts"', "source marked as text"],
 ])("points to the broken sample for %s (%s)", async (opening) => {
@@ -48,4 +50,17 @@ it("points to the unclosed sample when the next file starts", async () => {
 
 it("identifies the page and line linking to a missing guide", async () => {
   await expect(guide("See [the board](./board.md).")).rejects.toThrow(/repairs\.md:3.*board\.md/u);
+});
+
+it("identifies the second file when two examples would overwrite the same route", async () => {
+  await expect(
+    guide(
+      '```tsx title="src/routes/index.tsx"',
+      "export const Home = () => <h1>Repairs</h1>;",
+      "```",
+      '```tsx title="src/routes/index.tsx"',
+      "export const Contact = () => <h1>Contact us</h1>;",
+      "```",
+    ),
+  ).rejects.toThrow(/repairs\.md:6.*src\/routes\/index\.tsx/u);
 });
