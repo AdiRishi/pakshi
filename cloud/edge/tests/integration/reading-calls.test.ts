@@ -90,6 +90,7 @@ const inputs = (booking: string, account: string) => ({
   "orders.draft_choices": { market: "default", language: "en", search: null, cursor: null },
   "orders.revisions": { id: "order" },
   "orders.review_revision": { id: "order", revision: 0, line: "maps", variant: "laminated" },
+  "orders.get": { order: "1001" },
   "orders.one": { id: "order" },
   "orders.price_of": {
     from: "shelf",
