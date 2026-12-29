@@ -21,13 +21,17 @@ import {
 } from "./counting.ts";
 
 /** Numbers that somebody types one after the other and then saves together. */
-export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
+export function useCounting(
+  active: ReadonlySet<string>,
+  withPrices?: (batch: Batch) => Promise<void>,
+) {
   const labels = useWords(words);
   const client = useQueryClient();
-  const [counts, setCounts] = useState<Counts>(new Map());
+  const [typed, setTyped] = useState<Counts>(new Map());
   /** These need a fresh count. */
   const [again, setAgain] = useState<ReadonlySet<string>>(new Set());
   const inDoubt = useRef<Batch>(undefined);
+  const counts = new Map([...typed].filter(([variant]) => active.has(variant)));
   const changes = changesIn(counts);
 
   /** The rows of these show the number of now. */
@@ -36,7 +40,7 @@ export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
     const now = await client.query({ ...ask("stock.of", { products }), staleTime: 0 });
     const gone = soldMeanwhile(batch, now);
     setAgain(gone);
-    setCounts((old) => new Map([...old].filter(([variant]) => !gone.has(variant))));
+    setTyped((old) => new Map([...old].filter(([variant]) => !gone.has(variant))));
   }
 
   const save = useMutation({
@@ -54,7 +58,7 @@ export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
           throw error;
         }
         inDoubt.current = undefined;
-        setCounts((old) => startFrom(old, batch));
+        setTyped((old) => startFrom(old, batch));
       }
       return changes.length;
     },
@@ -64,7 +68,7 @@ export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
     },
     onSettled: async () => {
       await refreshShopAndMoney(client);
-      setCounts(unfinished);
+      setTyped(unfinished);
     },
   });
 
@@ -76,7 +80,7 @@ export function useCounting(withPrices?: (batch: Batch) => Promise<void>) {
       ({ text }) => text !== null && text.trim() !== "" && readCount(text) === undefined,
     ),
     save,
-    type: (stock: Stock, text: string | null) => setCounts((old) => typeCount(old, stock, text)),
+    type: (stock: Stock, text: string | null) => setTyped((old) => typeCount(old, stock, text)),
   };
 }
 export type Counting = ReturnType<typeof useCounting>;

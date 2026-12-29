@@ -168,14 +168,30 @@ export function moveValue(
   return arrange(variants, choices);
 }
 
-/** Brings back what somebody removed, and leaves what they changed since. */
-export const restore = (now: readonly Item[], before: readonly Item[]): readonly Item[] => [
-  ...before.map((old) => {
-    const latest = now.find(({ id }) => id === old.id);
-    return latest ? { ...latest, options: old["options"] ?? null } : old;
-  }),
-  ...now.filter(({ id }) => before.every((old) => old.id !== id)),
-];
+export const sameOptions = (one: readonly Item[], other: readonly Item[]) =>
+  one.length === other.length &&
+  one.every((variant, index) => {
+    const next = other[index];
+    return (
+      next?.id === variant.id &&
+      (variant.options === next.options ||
+        JSON.stringify(optionsOf(variant)) === JSON.stringify(optionsOf(next)))
+    );
+  });
+
+/** Undo a removal only while the same choices remain. Keep later edits to the surviving rows. */
+export function restore(
+  now: readonly Item[],
+  before: readonly Item[],
+  after: readonly Item[],
+): readonly Item[] {
+  if (!sameOptions(now, after)) return now;
+  const current = new Map(now.map((variant) => [variant.id, variant]));
+  return before.map((old) => {
+    const latest = current.get(old.id);
+    return latest ? { ...latest, options: old.options ?? null } : old;
+  });
+}
 
 export const setPicture = (
   variants: readonly Item[],

@@ -85,7 +85,7 @@ export function useProductNumbers(product: string, isInShop: boolean, values: Va
   const written = readItems(values.variants);
   const active = new Set(written.map(({ id }) => id));
   const pricing = usePricing(prices.data ?? [], { active, market });
-  const counting = useCounting(pricing.count ? pricing.save.mutateAsync : undefined);
+  const counting = useCounting(active, pricing.count ? pricing.save.mutateAsync : undefined);
   const { stocks, isPending, failed } = useStock([product]);
   const known = new Map(stocks.map((stock) => [stock.variant, stock]));
   const count = counting.changes.length + pricing.count;

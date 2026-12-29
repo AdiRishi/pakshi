@@ -58,10 +58,13 @@ export function startFrom(counts: Counts, { changes }: Batch): Counts {
  * saved it. So it goes first and under its own name, and whatever somebody typed since comes on top.
  */
 export function batchesOf(counts: Counts, inDoubt?: Batch, limit = mostAtOnce): readonly Batch[] {
-  const changes = changesIn(inDoubt ? startFrom(counts, inDoubt) : counts);
+  // A retry cannot include a removed variant. The original revisions prevent a second count
+  // if the shop already accepted the larger batch.
+  const retry = inDoubt?.changes.every(({ variant }) => counts.has(variant)) ? inDoubt : undefined;
+  const changes = changesIn(retry ? startFrom(counts, retry) : counts);
   const batches = Map.groupBy(changes, (_, index) => Math.floor(index / limit));
   return [
-    ...(inDoubt ? [inDoubt] : []),
+    ...(retry ? [retry] : []),
     ...[...batches.values()].map((some) => ({ once: crypto.randomUUID(), changes: some })),
   ];
 }
