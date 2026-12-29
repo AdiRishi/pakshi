@@ -30,7 +30,6 @@ export const opened = (state: EntryState | null, en: Values, fr: Values): Opened
   ],
   addresses: [],
   tree: null,
-  actions: [],
   described: {},
   titles: [],
 });

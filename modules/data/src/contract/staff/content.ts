@@ -276,8 +276,6 @@ export const content = contract("content", {
         tree: Schema.NullOr(
           Schema.Struct({ above: Schema.NullOr(Schema.String), below: Schema.Int }),
         ),
-        /** Actions for the first language if published, otherwise a published translation. See `online` for each language. */
-        actions: Schema.Array(Schema.String),
       }),
       who: { staff: reading },
       reads: true,

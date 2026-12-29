@@ -34,7 +34,7 @@ const forVisitors = { withPrivate: false, whole: false };
 
 /** An entry as it is on somebody's desk, in all languages. */
 export const openEntry = Effect.fn("content.open")(function* ({ collection: name, id }: EntryName) {
-  const { seen: collection, whole } = yield* findForContent(name);
+  const { seen: collection } = yield* findForContent(name);
   const { definition } = collection;
   const state = (yield* readState(collection, id)) ?? null;
   // Nobody has to make the only entry of a single first.
@@ -46,7 +46,6 @@ export const openEntry = Effect.fn("content.open")(function* ({ collection: name
     ...(yield* describeDraft(collection, draft)),
     addresses: yield* listAddresses(collection, id),
     tree: yield* readTree(collection, id),
-    actions: (yield* fittingActions(whole, id))[0]?.fitting ?? [],
   };
 });
 
@@ -165,11 +164,10 @@ const readFitting = rowsOf(
 const fittingActions = Effect.fnUntraced(function* (collection: Collection, id: string) {
   const { sql } = yield* Database;
   const { staff, release } = yield* Call;
-  const { handlers, languages } = release.definition;
+  const { handlers } = release.definition;
   const actions = actionsOn(collection, handlers).filter(({ needs }) => mayDo(staff, needs));
   if (!actions.length) return [];
   return yield* readFitting(sql`
     SELECT e.language, ${sql.literal(fittingColumn(collection, { ...handlers, actions }, "e"))} AS fitting
-    FROM ${sql(collection.table)} e WHERE e.id = ${id}
-    ORDER BY e.language = ${languages[0]} DESC`);
+    FROM ${sql(collection.table)} e WHERE e.id = ${id}`);
 });
