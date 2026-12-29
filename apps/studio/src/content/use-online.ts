@@ -27,7 +27,10 @@ export function useOnline(entry: EntryName, fields: Fields, state: EntryState | 
   const { data, isPlaceholderData } = useQuery({
     queryKey: ["content.online", entry, state?.revision],
     queryFn: isOnline
-      ? () => api.call("content.online", { ...entry, revision: state.revision })
+      ? async () => ({
+          ...(await api.call("content.online", { ...entry, revision: state.revision })),
+          revision: state.revision,
+        })
       : skipToken,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
@@ -36,7 +39,8 @@ export function useOnline(entry: EntryName, fields: Fields, state: EntryState | 
   return {
     values: flatten(fields, data),
     titles: data.titles,
-    live: isPlaceholderData ? undefined : { ...data, revision: state.revision },
+    live: data,
+    isRefreshing: isPlaceholderData,
   };
 }
 

@@ -20,26 +20,36 @@ interface ActionsProps {
   id: string;
   language: string;
   live: (Answer<"content.online"> & { revision: string }) | undefined;
+  baseRevision: string | null;
   isEdited: boolean;
   onDone: () => Promise<void>;
 }
 
-interface Decision {
+interface Submission {
   action: Action;
   revision: string;
+  input: Values;
 }
 
 /** An action uses the published translation, even when the editor shows a newer draft. */
-export function Actions({ collection, id, language, live, isEdited, onDone }: ActionsProps) {
+export function Actions({
+  collection,
+  id,
+  language,
+  live,
+  baseRevision,
+  isEdited,
+  onDone,
+}: ActionsProps) {
   const text = useWords(words);
   const languageName = useSiteLanguageName();
   const hasSecondStep = useHasSecondStep();
   const explain = useExplain();
-  const [open, setOpen] = useState<Decision>();
+  const [open, setOpen] = useState<{ action: Action; baseRevision: string | null }>();
   const row = live?.languages.find((one) => one.language === language);
   const actions = collection.actions.filter(({ name }) => row?.actions.includes(name));
   const run = useMutation({
-    mutationFn: ({ action, revision, input }: Decision & { input: Values }) =>
+    mutationFn: ({ action, revision, input }: Submission) =>
       api.call("content.run_action", {
         collection: collection.name,
         id,
@@ -60,7 +70,7 @@ export function Actions({ collection, id, language, live, isEdited, onDone }: Ac
   };
   if (
     open &&
-    (open.revision !== live?.revision || !actions.some(({ name }) => name === open.action.name))
+    (open.baseRevision !== baseRevision || !actions.some(({ name }) => name === open.action.name))
   ) {
     return (
       <div className="grid gap-2">
@@ -80,7 +90,7 @@ export function Actions({ collection, id, language, live, isEdited, onDone }: Ac
       (action.needsCode && !hasSecondStep)
     ) {
       run.reset();
-      setOpen({ action, revision });
+      setOpen({ action, baseRevision });
     } else run.mutate({ action, revision, input: {} });
   }
   const form = open && (
@@ -92,7 +102,7 @@ export function Actions({ collection, id, language, live, isEdited, onDone }: Ac
       titles={titles}
       isEdited={isEdited}
       send={async (input) => {
-        await run.mutateAsync({ ...open, input });
+        await run.mutateAsync({ action: open.action, revision, input });
       }}
       onClose={close}
     />

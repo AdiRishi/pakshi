@@ -509,7 +509,14 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
             id={id}
             language={language}
             live={online?.live}
-            isEdited={draft.isUnsaved || isSaving || isSending || hasNumbers}
+            baseRevision={open.baseRevision}
+            isEdited={
+              draft.isUnsaved ||
+              isSaving ||
+              isSending ||
+              hasNumbers ||
+              Boolean(online?.isRefreshing)
+            }
             onDone={() => client.invalidateQueries({ queryKey: entryQuery(name, id).queryKey })}
           />
         )}

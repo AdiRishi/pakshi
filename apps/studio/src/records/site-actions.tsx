@@ -29,7 +29,7 @@ interface SiteActions {
 export const actionFits = (record: SavedRecord, action: SiteAction) =>
   record.deletedAt === null && record.actions.includes(action.name);
 
-function useRun({ collection, record }: Options) {
+function useRun({ collection, record }: Options, onSuccess?: () => void) {
   const { actionDone } = useWords(words);
   const [language] = useSite().languages;
   const client = useQueryClient();
@@ -43,6 +43,7 @@ function useRun({ collection, record }: Options) {
         language,
         input,
       });
+      onSuccess?.();
       toast.success(message ?? actionDone(action.label));
     } finally {
       // The record may have changed, and then another button fits it.
@@ -108,14 +109,11 @@ export function ActionDialog({ action, initial, isStale, onClose, ...options }: 
   const { label, input } = action;
   const target = `${collection.label} · ${record.title || record.id}`;
   const consequence = action.confirm ?? (initial && target);
-  const run = useRun(options);
+  const run = useRun(options, onClose);
   const form = useRecordForm({
     fields: input,
     saved: { ...startsOf(input), ...initial },
-    send: async (values) => {
-      await run(action, values);
-      onClose();
-    },
+    send: (values) => run(action, values),
   });
   const dialog = (
     <FormDialog
