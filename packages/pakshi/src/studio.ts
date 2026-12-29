@@ -4,7 +4,7 @@ import type * as ui from "@repo/ui/studio";
 import type { ComponentType } from "react";
 
 import type { StudioFiles } from "./define-site.ts";
-import type { AnyContract } from "./definition/added-module.ts";
+import type { AnyContract, ModulePermissionOf } from "./definition/added-module.ts";
 import type { PermissionOf, StudioCollection } from "./definition/permissions.ts";
 import type { RegisteredDefinition } from "./register.ts";
 
@@ -57,10 +57,14 @@ interface List<N extends Collection> {
   readonly total: number | null;
 }
 
-type StaffReads<C extends AnyContract> = {
-  [K in keyof C["operations"]]: C["operations"][K] extends { who: { staff: object } } ? K : never;
+type StaffOperations<C extends AnyContract, Reads extends boolean> = {
+  [K in keyof C["operations"]]: C["operations"][K] extends { who: { staff: object }; reads: Reads }
+    ? K
+    : never;
 }[keyof C["operations"]] &
   string;
+
+type ModuleInput<Operation> = Operation extends { input: { Encoded: infer I } } ? I : never;
 
 /** The same components, clock and language as in Studio. Only the frame sees this code. */
 export interface StudioProps {
@@ -129,15 +133,18 @@ export interface StudioPage {
 export interface ModulePage<C extends AnyContract> {
   readonly component: ComponentType<
     StudioProps & {
-      useQuery<K extends StaffReads<C>>(
+      readonly staff: { can(permission: ModulePermissionOf<C>): boolean };
+      useQuery<K extends StaffOperations<C, true>>(
         this: void,
         operation: K,
-        input: C["operations"][K] extends {
-          input: { Encoded: infer I };
-        }
-          ? I
-          : never,
+        input: ModuleInput<C["operations"][K]>,
       ): Query<C["operations"][K] extends { output: { Encoded: infer O } } ? O : never>;
+      /** Ask Studio to confirm the action and its input before submitting it as the current staff member. */
+      openModuleAction<K extends StaffOperations<C, false>>(
+        this: void,
+        operation: K,
+        input: ModuleInput<C["operations"][K]>,
+      ): void;
     }
   >;
 }

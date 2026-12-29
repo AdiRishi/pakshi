@@ -61,7 +61,9 @@ export interface Operation<
   Input extends Schema.Struct.Fields,
   Output extends Schema.Top,
   Allowed extends Who,
+  Reads extends boolean = boolean,
 > extends AboutOperation {
+  readonly reads: Reads;
   readonly input: Schema.Struct<Input>;
   readonly output: Output;
   readonly who: Allowed;
@@ -86,18 +88,22 @@ interface Parts<Input extends Schema.Struct.Fields, Output extends Schema.Top> {
   readonly many?: Many;
 }
 
-export function operation<const Input extends Schema.Struct.Fields, Output extends Schema.Top>(
-  parts: Parts<Input, Output> & { readonly who: OnlyModules },
-): Operation<Input, Output, OnlyModules>;
 export function operation<
   const Input extends Schema.Struct.Fields,
   Output extends Schema.Top,
-  const Allowed extends AtTheDoors,
->(parts: Parts<Input, Output> & { readonly who: Allowed }): Operation<Input, Output, Allowed>;
+  const Allowed extends Who,
+  Reads extends boolean = false,
+>(
+  parts: Parts<Input, Output> & { readonly who: Allowed; readonly reads?: Reads },
+): Operation<Input, Output, Allowed, NoInfer<Reads>>;
 /** Only the business may ask. */
-export function operation<const Input extends Schema.Struct.Fields, Output extends Schema.Top>(
-  parts: Parts<Input, Output> & { readonly who?: never },
-): Operation<Input, Output, {}>;
+export function operation<
+  const Input extends Schema.Struct.Fields,
+  Output extends Schema.Top,
+  Reads extends boolean = false,
+>(
+  parts: Parts<Input, Output> & { readonly who?: never; readonly reads?: Reads },
+): Operation<Input, Output, {}, NoInfer<Reads>>;
 export function operation<Input extends Schema.Struct.Fields, Output extends Schema.Top>({
   says,
   input,

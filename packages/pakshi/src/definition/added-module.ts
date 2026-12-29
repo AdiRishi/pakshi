@@ -14,6 +14,14 @@ export interface AnyContract {
   readonly operations: object;
 }
 
+type StaffGrant<Operation> = Operation extends { who: { staff: { can: infer P } } } ? P : never;
+
+/** The module's own grants, independent of the name chosen by the site. */
+export type ModulePermissionOf<C extends AnyContract> = Extract<
+  StaffGrant<C["operations"][keyof C["operations"]]>,
+  `${C["id"]}.${string}`
+>;
+
 /** A module by another author, for `modules` in `defineSite`. */
 export interface AddedModule<One extends AnyContract = AnyContract> {
   /** The ID of its contract. */

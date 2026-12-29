@@ -1,6 +1,7 @@
 import type { PartPermission } from "@repo/definition";
 import type { Problem } from "@repo/module/site";
 
+import type { AddedModule, ModulePermissionOf } from "./added-module.ts";
 import type { SiteDefinition } from "./site-definition.ts";
 
 type NamesOf<D, Shape> = {
@@ -10,6 +11,8 @@ type NamesOf<D, Shape> = {
 
 type ContentIn<D> = NamesOf<D, { made: "content" | "single" }>;
 export type StudioCollection<D> = Exclude<keyof D & string, NamesOf<D, { staff: "hidden" }>>;
+
+type InstalledPermission<M> = M extends AddedModule<infer C> ? ModulePermissionOf<C> : never;
 
 type PermissionsFor<Part extends string> = Extract<PartPermission, `${Part}.${string}`>;
 
@@ -27,6 +30,7 @@ export type PermissionOf<S extends SiteDefinition> =
   | PermissionsFor<"people" | "activity" | "settings" | "staff">
   | (S["payments"] extends object ? PermissionsFor<"payments"> : never)
   | (S["shop"] extends object ? PermissionsFor<"orders" | "products" | "prices" | "stock"> : never)
+  | InstalledPermission<NonNullable<S["modules"]>[keyof S["modules"]]>
   | (keyof S["permissions"] & string);
 
 /** What to write for a name that isn't a permission. Studio's own words for one are a likely guess. */

@@ -8,6 +8,7 @@ export {
   type AddedModule,
   type AddedModuleParts,
   type AnyContract,
+  type ModulePermissionOf,
   addedModuleFrom,
 } from "./definition/added-module.ts";
 export { extensionFrom, type ExtensionParts } from "./definition/extension-parts.ts";
