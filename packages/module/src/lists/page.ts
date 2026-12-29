@@ -98,6 +98,8 @@ export interface PageAsked extends HowMuch {
   readonly where: Condition;
   /** The last one tells any two rows apart, and is never empty. */
   readonly order: readonly Order[];
+  /** Use one cursor condition when no index supports this order. */
+  readonly scanOnce?: boolean;
   /** What makes this list another one than the next, so that a cursor can't change it. */
   readonly list: readonly Json[];
 }
@@ -126,6 +128,7 @@ export const readPage = ({
   from,
   where,
   order,
+  scanOnce = false,
   limit,
   cursor,
   skip = 0,
@@ -147,7 +150,9 @@ export const readPage = ({
               () => Effect.undefined,
             ),
           );
-    const parts = after ? partsAfter(order, after) : [whole];
+    const parts = after
+      ? partsAfter(order, after, { scanOnce, filterBindings: where.values.length })
+      : [whole];
     const keys = order.map(({ value }, index) => `${value} AS key${index}`).join(", ");
     const reading = parts.map((part) => {
       const wanted = `${where.text} AND ${part.text}`;
