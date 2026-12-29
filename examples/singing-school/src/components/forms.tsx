@@ -16,7 +16,10 @@ export const ComeIn = ({
 /** What stopped it, in one sentence. */
 export const Problem = ({ children }: { children: ReactNode }) =>
   children ? (
-    <p role="alert" className="border-floor bg-sun/50 mt-3 border-l-4 px-3 py-2 font-medium">
+    <p
+      role="alert"
+      className="border-lac bg-mango/25 text-ink mt-3 border-l-8 px-4 py-2 font-medium"
+    >
       {children}
     </p>
   ) : null;

@@ -89,6 +89,8 @@ export async function openParcel(id: string) {
           id: food.id,
           name: food.name,
           shelf: food.shelf,
+          container: food.container,
+          picture: food.picture,
           here: food.here,
           oldest: food.lots[0]?.useBy ?? null,
           against,

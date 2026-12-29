@@ -15,8 +15,10 @@ function Topics() {
   const topics = Route.useLoaderData();
   return (
     <div className="list-page">
-      <h1>{words[language].topics}</h1>
-      <p className="intro">{words[language].topicsIntro}</p>
+      <header>
+        <h1>{words[language].topics}</h1>
+        <p>{words[language].topicsIntro}</p>
+      </header>
       <dl className="index">
         {topics.map(({ id, name, url, text }) => (
           <div key={id}>

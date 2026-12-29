@@ -14,8 +14,10 @@ function Tip() {
   const text = words[language];
   return (
     <div className="form-page">
-      <h1>{text.tip}</h1>
-      <p className="intro">{text.tipIntro}</p>
+      <header>
+        <h1>{text.tip}</h1>
+        <p>{text.tipIntro}</p>
+      </header>
       <p>{text.tipAnonymous}</p>
       <Form
         to="tips"

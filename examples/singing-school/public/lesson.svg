@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 530">
+  <!-- Asha on her mat -->
+  <path fill="#d9a441" d="M118 478h412l10 34H96z"/>
+  <path stroke="#8e1f3a" stroke-width="5" d="M112 487h422M100 505h436"/>
+  <!-- hair behind, bun and jasmine -->
+  <circle cx="374" cy="136" r="27" fill="#1c1626"/>
+  <path fill="none" stroke="#fdfdf5" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 10.500" d="M357 160c14 12 36 6 42-10 5-14-1-30-14-37"/>
+  <ellipse cx="322" cy="116" rx="50" ry="51" fill="#1c1626"/>
+  <!-- end of the sari over the far shoulder -->
+  <path fill="#8e1f3a" d="M362 204c40 4 62 44 68 98 4 44 18 88 42 126l-96 8z"/>
+  <path fill="none" stroke="#f9b41d" stroke-width="4" d="M402 250c12 52 14 110 42 172M412 262c8 50 14 104 38 154"/>
+  <!-- blouse, neck -->
+  <path fill="#12694f" d="M278 216c22-16 66-16 90 0 14 8 20 22 20 44l-10 84H262l4-82c0-24 2-38 12-46z"/>
+  <path fill="#8a4a2c" d="M304 160h36v36c4 8 12 12 18 14-14 24-60 26-74 0 8-2 16-6 20-14z"/>
+  <path fill="#6d3620" d="M304 172c8 12 26 14 36 4v14c-12 8-28 6-36-6z"/>
+  <path fill="none" stroke="#f9b41d" stroke-width="3" d="M288 212c12 26 56 26 68 0"/>
+  <circle cx="322" cy="233" r="5" fill="#f9b41d"/>
+  <!-- lap -->
+  <path fill="#f9b41d" d="M262 334c-58 18-108 60-124 112-8 30 14 46 50 46h282c40 0 62-14 54-46-16-54-78-96-142-112z"/>
+  <path fill="#e89a0c" d="M318 404c70-14 150 4 196 26 8 14 14 28 10 40-6 16-28 22-54 22H262c-12-34 12-76 56-88z"/>
+  <path fill="none" stroke="#8e1f3a" stroke-width="13" d="M144 476c60-6 90-8 122-34 22-22 60-34 98-34 58 0 110 11 148 30"/>
+  <path fill="none" stroke="#ffe08a" stroke-width="2.500" d="M143 465c56-6 86-8 116-32 24-22 64-36 104-36 54 0 102 10 140 27"/>
+  <path fill="none" stroke="#c97a06" stroke-width="3" stroke-linecap="round" d="M330 346c-14 16-30 30-46 40M350 350c-8 18-20 30-34 42M372 352c0 14-6 28-14 40M206 384c-18 14-34 32-40 52M320 448c40-12 100-10 140 2M318 466c50-10 110-8 154 2"/>
+  <!-- foot -->
+  <path fill="#8a4a2c" d="M214 482c10-12 36-16 58-12 8 2 10 18 2 22h-52c-10 0-14-4-8-10z"/>
+  <path fill="none" stroke="#6d3620" stroke-width="2" d="M222 484v6M230 482v8"/>
+  <!-- sari across the front -->
+  <path fill="#f9b41d" d="M340 202l32 12c14 8 16 24 16 46l-8 88-122 2c4-26 32-54 54-88 14-22 24-42 28-60z"/>
+  <path fill="none" stroke="#8e1f3a" stroke-width="12" d="M344 204c-8 28-20 48-34 68-18 26-40 46-48 74"/>
+  <path fill="none" stroke="#ffe08a" stroke-width="2.500" d="M354 207c-8 28-20 50-34 70-18 26-40 46-48 72"/>
+  <path fill="none" stroke="#c97a06" stroke-width="3" stroke-linecap="round" d="M372 228c-10 34-34 72-72 108M380 262c-10 28-26 54-48 76"/>
+  <!-- the hand that counts -->
+  <path fill="none" stroke="#8a4a2c" stroke-width="25" stroke-linecap="round" stroke-linejoin="round" d="M386 282l34 58 4 62"/>
+  <path fill="#12694f" d="M368 212c20 8 32 30 44 74l-34 16c-8-20-14-42-16-62z"/>
+  <path stroke="#f9b41d" stroke-width="5" d="M377 300l37-17"/>
+  <path fill="#8a4a2c" d="M410 398c10-6 24-4 28 2 14 2 30 6 40 14 4 4 0 10-6 8l-18-4 14 8c4 4 0 8-6 6-20-4-46-8-54-16-4-6-4-14 2-18z"/>
+  <path stroke="#f9b41d" stroke-width="4" d="M410 380l27-2M410 387l28-2"/>
+  <!-- face -->
+  <path fill="#9a5735" d="M286 116c0-26 16-40 36-40s36 14 36 40c0 34-16 58-36 58s-36-24-36-58z"/>
+  <path fill="#1c1626" d="M322 82c-20 2-32 16-34 46-10-14-10-60 34-62 44 2 44 48 34 62-2-30-14-44-34-46z"/>
+  <path fill="none" stroke="#e8e6ea" stroke-width="3" stroke-linecap="round" d="M322 70c-14 2-25 10-31 24"/>
+  <circle cx="322" cy="101" r="4" fill="#c3173c"/>
+  <g fill="none" stroke="#1c1626" stroke-linecap="round">
+    <path stroke-width="3" d="M297 122c4 5 12 5 16 0M331 122c4 5 12 5 16 0"/>
+    <path stroke-width="2.500" d="M296 109c5-4 11-4 16-1M332 108c5-3 11-3 16 1"/>
+  </g>
+  <path fill="none" stroke="#6d3620" stroke-width="2.500" stroke-linecap="round" d="M322 122c-1 6-5 12-3 14 2 2 5 1 7 0"/>
+  <circle cx="329" cy="134" r="1.800" fill="#ffe08a"/>
+  <path fill="#7a1228" d="M308 147c8-3 20-3 28 0-1 11-7 16-14 16s-13-5-14-16z"/>
+  <path fill="#fdfdf5" d="M311 147.500c7-2 15-2 22 0l-2 4c-6 1-12 1-18 0z"/>
+  <path fill="#f9b41d" d="M285 130l6 13h-11zM359 130l5 13h-11z"/>
+  <!-- tambura -->
+  <path fill="#5b2a14" d="M206 24c0-10 26-10 26 0l6 324c40 14 58 46 54 80-4 40-38 66-74 66s-70-26-72-66c-2-36 18-68 56-80z"/>
+  <path fill="#a75a24" d="M210 28c0-6 18-6 18 0l5 326c34 12 50 42 47 72-3 34-32 56-62 56s-59-22-61-56c-2-32 16-60 49-72z"/>
+  <path fill="#c47a35" d="M210 28c0-6 8-6 8 0v454c-30 0-59-22-61-56-2-32 16-60 49-72z"/>
+  <path fill="none" stroke="#fff3cf" stroke-width="3.500" stroke-dasharray="0 8" stroke-linecap="round" d="M205 362c-28 12-40 38-38 64 3 28 26 46 51 46s50-18 53-46c2-26-12-52-38-64"/>
+  <path stroke="#fff3cf" stroke-width="3" d="M207 58h23M206 66h25M204 344h31"/>
+  <path fill="#fff3cf" d="M200 420h38v8h-38z"/>
+  <path stroke="#ffe9ad" stroke-width="1.300" d="M213 52l-5 394M216.500 52l-1 394M220.500 52l3 394M224 52l6 394"/>
+  <g fill="#fff3cf"><path d="M186 30l22 5v7l-22 3zM252 34l-22 5v7l22 3zM211 6h6v18h-6zM221 6h6v18h-6z"/></g>
+  <!-- the hand on the strings -->
+  <path fill="none" stroke="#8a4a2c" stroke-width="25" stroke-linecap="round" stroke-linejoin="round" d="M280 262l-10 62-30-46"/>
+  <path fill="#12694f" d="M280 214c-16 8-22 30-26 72l38 8c4-20 6-40 6-60z"/>
+  <path stroke="#f9b41d" stroke-width="5" d="M254 284l39 9"/>
+  <path stroke="#f9b41d" stroke-width="4" d="M243 304l22-15M239 298l22-15"/>
+  <path fill="#8a4a2c" d="M252 278c-2-14-10-24-22-26l-22-2c-6 0-6 7 0 8l14 3-16 1c-6 1-5 8 1 8l15 1-10 3c-5 2-3 8 2 7l22-1z"/>
+
+  <!-- Her student -->
+  <path fill="#d42e7a" d="M62 440c-36 12-58 38-56 62 40 16 168 16 206 0 2-26-24-50-60-62z"/>
+  <path fill="#ab1c60" d="M106 440h46c36 12 62 36 60 62-30 12-70 14-104 13 14-22 12-52-2-75z"/>
+  <path fill="none" stroke="#f9b41d" stroke-width="9" d="M7 494c44 16 160 16 204 0"/>
+  <path fill="none" stroke="#8a1450" stroke-width="3" stroke-linecap="round" d="M74 450c-14 10-28 22-36 36M92 454c-6 12-10 22-12 38M140 454c8 10 14 22 18 36"/>
+  <path fill="none" stroke="#7c4127" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" d="M146 388l28 34 18-34"/>
+  <path fill="#7c4127" d="M182 392c-2-14 2-26 8-34 3-4 7-1 6 3l-3 12 10-12c3-3 7 0 5 4l-6 12 8-5c4-2 6 2 3 5-6 8-10 18-18 22z"/>
+  <path fill="none" stroke="#7c4127" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" d="M70 388l-22 42 20 24"/>
+  <path fill="#7c4127" d="M94 330h28v26l-14 10-14-10z"/>
+  <path fill="#1f8f63" d="M84 350c14 10 34 10 48 0 18 4 28 18 34 44l-22 12 6 44H66l5-44-22-10c4-28 16-42 35-46z"/>
+  <path fill="none" stroke="#f9b41d" stroke-width="4" d="M144 404l21-11M50 394l22 11M84 351c14 11 34 11 48 0"/>
+  <path stroke="#14704c" stroke-width="3" d="M108 362v88"/>
+  <path fill="#1c1626" d="M66 298c0-28 18-46 42-46s42 18 42 46c0 26-18 44-42 44s-42-18-42-44z"/>
+  <path stroke="#9a5735" stroke-width="3" stroke-linecap="round" d="M108 254v70"/>
+  <g fill="none" stroke="#1c1626" stroke-width="15" stroke-linecap="round"><path d="M76 322c-14 20-20 54-10 66 10 8 18-20 12-60M140 322c14 20 20 54 10 66-10 8-18-20-12-60"/></g>
+  <g fill="none" stroke="#3b3148" stroke-width="2.500" stroke-linecap="round"><path d="M58 350l12 5M56 362l12 4M57 374l12 1M158 350l-12 5M160 362l-12 4M159 374l-12 1"/></g>
+  <g fill="#ffd23f"><path d="M74 326c-10-14-26-16-30-8-3 8 8 16 26 14-12 4-18 14-12 19 7 5 16-6 20-19zM142 326c10-14 26-16 30-8 3 8-8 16-26 14 12 4 18 14 12 19-7 5-16-6-20-19z"/></g>
+  <g fill="#e09c00"><circle cx="75" cy="329" r="5"/><circle cx="141" cy="329" r="5"/></g>
+</svg>

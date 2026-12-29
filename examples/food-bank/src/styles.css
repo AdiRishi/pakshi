@@ -6,28 +6,39 @@
 @theme {
   --color-*: initial;
   --color-white: #ffffff;
-  --color-ink: #10313a;
-  --color-river: #2b6472;
-  --color-tin: #c2d0d1;
-  --color-mist: #edf3f2;
-  --color-daffodil: #ffd233;
-  --color-berry: #bd1f3c;
-  --color-leaf: #24713f;
+  --color-ink: #2a1138;
+  --color-plum: #5f4a6d;
+  --color-foil: #cdc4d6;
+  --color-mist: #f4f0f7;
+  --color-custard: #ffcb3d;
+  --color-tomato: #d3311f;
+  --color-squash: #f58220;
+  --color-crust: #8a4522;
+  --color-pea: #1c7a4b;
+  --color-cobalt: #2450b5;
+  --color-sky: #a9dcf5;
+  --color-blush: #ffc2cd;
+  --color-mint: #b5e3c1;
 
   --font-sans: "Sofia Sans Variable", sans-serif;
   --font-tag: "Sofia Sans Extra Condensed Variable", sans-serif;
 
-  --animate-stock: stock 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  --animate-stock: stock 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 
   @keyframes stock {
     from {
-      transform: translateY(-1.5rem);
+      transform: translateY(-40%);
       opacity: 0;
     }
   }
 }
 
 @layer base {
+  /* A short public page ends in the colour of its footer. */
+  html:has(footer) {
+    @apply bg-ink;
+  }
+
   body {
     @apply text-ink bg-white font-sans text-lg;
   }
@@ -35,11 +46,15 @@
   h1,
   h2,
   h3 {
-    @apply font-tag leading-none font-extrabold text-balance;
+    @apply leading-[0.98] font-black tracking-tight text-balance;
   }
 
   :focus-visible {
-    @apply outline-river outline-3 outline-offset-2;
+    @apply outline-cobalt outline-3 outline-offset-2;
+  }
+
+  :is(.bg-ink, .bg-pea) :focus-visible {
+    @apply outline-custard;
   }
 
   button:not(:disabled),
@@ -49,19 +64,23 @@
   }
 }
 
-/* What a shelf-edge label looks like: names and places of food, here and in the warehouse. */
+/* What a shelf-edge label looks like: places in the warehouse, vans and states. */
 @utility tag {
-  @apply bg-daffodil font-tag text-ink leading-tight font-bold;
+  @apply bg-custard font-tag text-ink rounded-xs leading-tight font-extrabold;
+}
+
+@utility link {
+  @apply font-bold underline decoration-2 underline-offset-4 hover:decoration-4;
 }
 
 @utility action {
-  @apply bg-ink hover:bg-river inline-flex min-h-12 items-center justify-center rounded-md px-5 py-2 text-center font-bold text-white disabled:opacity-60;
+  @apply bg-ink hover:bg-cobalt inline-flex min-h-12 items-center justify-center rounded-lg px-5 py-2 text-center font-extrabold text-white disabled:opacity-60;
 }
 
 @utility quiet {
-  @apply border-tin text-ink hover:border-ink inline-flex min-h-12 items-center justify-center rounded-md border-2 bg-white px-4 py-2 text-center font-bold disabled:opacity-60;
+  @apply border-ink text-ink hover:bg-mist inline-flex min-h-12 items-center justify-center rounded-lg border-2 bg-white px-4 py-2 text-center font-extrabold disabled:opacity-60;
 }
 
 @utility input {
-  @apply border-tin text-ink hover:border-river block min-h-12 w-full rounded-md border-2 bg-white px-3 py-2 text-lg;
+  @apply border-plum text-ink hover:border-ink block min-h-12 w-full rounded-lg border-2 bg-white px-3 py-2 text-lg;
 }

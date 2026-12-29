@@ -43,7 +43,7 @@ export function Lesson({
       <div>
         {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- Shown when Asha has added subtitles. */}
         <video
-          className="bg-ink aspect-video w-full rounded-lg"
+          className="bg-ink aspect-video w-full"
           src={source}
           controls
           playsInline
@@ -86,19 +86,19 @@ export function Lesson({
       <div className="grid content-start gap-8">
         {words.length > 0 && (
           <section>
-            <h2 className="mb-3 text-2xl!">The words</h2>
-            <dl className="divide-ink/20 border-ink/20 divide-y border-y">
+            <h2 className="mb-3 text-3xl!">The words</h2>
+            <dl className="divide-slate/30 border-lac divide-y border-t-2">
               {words.map(({ id, tamil, english, meaning }) => (
                 <div key={id} className="grid grid-cols-[11fr_9fr] gap-4 py-3">
                   <dt
-                    className="font-song text-floor min-w-0 text-xl font-semibold wrap-anywhere"
+                    className="font-song text-lac min-w-0 text-2xl leading-snug font-bold wrap-anywhere"
                     lang="ta"
                   >
                     {tamil}
                   </dt>
                   <dd className="min-w-0 wrap-anywhere">
                     {english}
-                    {meaning && <span className="text-leaf block">{meaning}</span>}
+                    {meaning && <span className="text-slate block">{meaning}</span>}
                   </dd>
                 </div>
               ))}
@@ -107,16 +107,9 @@ export function Lesson({
         )}
         {track && (
           <section>
-            <h2 className="mb-3 text-2xl!">Practise with me</h2>
+            <h2 className="mb-3 text-3xl!">Practise with me</h2>
             {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- The words stand beside it. */}
-            <audio
-              ref={player}
-              className="w-full"
-              src={track.url}
-              controls
-              loop
-              onPlay={() => note.run(lesson)}
-            />
+            <audio ref={player} src={track.url} controls loop onPlay={() => note.run(lesson)} />
             <div className="mt-3 flex gap-2">
               {speeds.map(({ label, rate }) => (
                 <button

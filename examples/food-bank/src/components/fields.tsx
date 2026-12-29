@@ -14,10 +14,10 @@ export function Field({
   return (
     <label className="block">
       <span className="font-bold">{label}</span>
-      {help && <span className="text-river block text-base">{help}</span>}
+      {help && <span className="text-plum block text-base">{help}</span>}
       <span className="mt-1.5 block">{children}</span>
       {problem && (
-        <span role="alert" className="text-berry mt-1 block text-base font-bold">
+        <span role="alert" className="text-tomato mt-1 block text-base font-bold">
           {problem}
         </span>
       )}
@@ -40,7 +40,7 @@ export function Choices({
       <legend className="mb-1.5 font-bold">{legend}</legend>
       <div className="flex flex-wrap gap-2">{children}</div>
       {problem && (
-        <p role="alert" className="text-berry mt-1 text-base font-bold">
+        <p role="alert" className="text-tomato mt-1 text-base font-bold">
           {problem}
         </p>
       )}
@@ -49,7 +49,7 @@ export function Choices({
 }
 
 const choice =
-  "inline-flex min-h-12 items-center rounded-md border-2 border-tin px-4 py-2 select-none hover:border-river has-checked:border-ink has-checked:bg-ink has-checked:text-white has-disabled:opacity-50 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-river";
+  "inline-flex min-h-12 items-center rounded-lg border-2 border-plum px-4 py-2 select-none hover:border-ink has-checked:border-ink has-checked:bg-ink has-checked:text-white has-disabled:opacity-50 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-cobalt";
 
 type Choice = Omit<ComponentProps<"input">, "className"> & { label: string };
 
@@ -65,7 +65,7 @@ export const Radio = (choice: Choice) => <Checkbox {...choice} type="radio" />;
 export function Problem({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="bg-berry rounded-md px-4 py-3 font-bold text-white">
+    <p role="alert" className="bg-tomato rounded-lg px-4 py-3 font-bold text-white">
       {children}
     </p>
   );

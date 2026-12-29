@@ -63,9 +63,9 @@ export const site = defineSite({
     account: "/you/details",
     payment: "/pay",
     look: {
-      accent: "#8b2e22",
-      background: "#eef5ec",
-      text: "#17322e",
+      accent: "#8e1f3a",
+      background: "#e9f0f6",
+      text: "#0b2545",
       font: "/fonts/anek-tamil.woff2",
       headingFont: "/fonts/arima.woff2",
     },

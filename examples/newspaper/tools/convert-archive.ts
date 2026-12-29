@@ -148,7 +148,7 @@ for (const post of posts) {
 
   await write(`stories/${day}-${name}.json`, {
     fields: {
-      title: post.title,
+      title: post.title.replace(/ (?=[:;!?])/g, "\u00a0"),
       slug,
       standfirst: post["excerpt:encoded"] || null,
       section,

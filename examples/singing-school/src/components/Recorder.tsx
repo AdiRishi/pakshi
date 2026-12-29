@@ -56,7 +56,7 @@ export function Recorder(field: ComponentProps<"input">) {
       {preview ? (
         <div className="grid gap-3">
           {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- It was sung a moment ago. */}
-          <audio src={preview} controls className="w-full" />
+          <audio src={preview} controls />
           <button type="button" className="button-quiet" onClick={() => keep(null)}>
             Sing it again
           </button>
@@ -80,7 +80,7 @@ export function Recorder(field: ComponentProps<"input">) {
       <label className={preview ? "hidden" : "block"}>
         <span className="font-semibold">Or choose a recording that you have</span>
         <input {...field} ref={input} className="file:button-quiet mt-1 block w-full file:mr-3" />
-        <span className="text-leaf">Up to 20 MB, about ten minutes of sound.</span>
+        <span className="text-slate">Up to 20 MB, about ten minutes of sound.</span>
       </label>
     </div>
   );

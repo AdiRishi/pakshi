@@ -20,36 +20,44 @@ function Concert() {
   const seats = names.map((name) => ({ name }));
   return (
     <main>
-      <div className="bg-sun">
-        <div className="page py-12">
-          <h1>{title}</h1>
-          <p className="font-song text-floor mt-2 text-4xl font-bold sm:text-5xl" lang="ta">
-            {tamil}
-          </p>
-          <p className="mt-6 text-xl font-semibold">{when}</p>
-          <p className="whitespace-pre-line">
-            {hall}
-            {"\n"}
-            {address}
-          </p>
+      <div className="bg-night text-jasmine hem">
+        <div className="page grid items-center gap-x-16 pt-8 pb-14 lg:grid-cols-[3fr_2fr]">
+          <div>
+            <p
+              className="font-song text-mango text-5xl leading-tight font-bold sm:text-7xl"
+              lang="ta"
+            >
+              {tamil}
+            </p>
+            <h1 className="mt-3 text-4xl! sm:text-5xl!">{title}</h1>
+            <p className="mt-8 text-2xl font-semibold">{when}</p>
+            <p className="text-xl whitespace-pre-line">
+              {hall}
+              {"\n"}
+              {address}
+            </p>
+          </div>
+          <img src="/kolam.svg" alt="" className="w-full max-w-md max-lg:mx-auto max-lg:mt-10" />
         </div>
       </div>
       <div className="page mt-12 grid gap-12 lg:grid-cols-[3fr_2fr]">
         <p className="text-xl whitespace-pre-line">{about}</p>
         {over || !left ? (
-          <p className="bg-wall self-start rounded-lg p-6 font-semibold">
+          <p className="panel self-start font-semibold">
             {over ? "It was wonderful. See you next year." : "Every seat is taken."}
           </p>
         ) : (
           <ActionForm
             action={buySeats}
             values={{ slug, seats }}
-            className="bg-wall grid gap-4 self-start rounded-lg p-5"
+            className="panel grid gap-4 self-start"
           >
             {(form) => (
               <>
                 <p>
-                  <span className="font-song block text-3xl font-bold">{price} a seat</span>
+                  <span className="font-song text-lac block text-4xl leading-tight font-bold">
+                    {price} a seat
+                  </span>
                   {left} seats left
                 </p>
                 {names.map((name, index) => (

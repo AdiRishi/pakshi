@@ -1,24 +1,21 @@
 import { Link } from "@tanstack/react-router";
 
 import { type Language, type TextLanguage, words } from "../languages";
-import { type SectionName, sections } from "../sections";
+import { type SectionName, sectionOf } from "../sections";
 import type { Teaser } from "../stories";
-import { Flag } from "./flag";
+import { Headline } from "./headline";
 import { Photo } from "./photo";
 
-const sectionOf = (name: SectionName) =>
-  sections.find(({ names }) => names.fr === name) ?? sections[0];
-
 export function SectionLink({ name, edition }: { name: SectionName; edition: Language }) {
-  const section = sectionOf(name);
+  const { slug, names, paper } = sectionOf(name);
   return (
     <Link
       className="section-link"
+      data-paper={paper}
       to="/$language/$section"
-      params={{ language: edition, section: section.slug }}
+      params={{ language: edition, section: slug }}
     >
-      <Flag name={section.flag} />
-      {section.names[edition]}
+      {names[edition]}
     </Link>
   );
 }
@@ -28,7 +25,8 @@ export function LanguageNote({ language, edition }: { language: TextLanguage; ed
   return note && <span className="language-note">{note}</span>;
 }
 
-export function StoryTeaser({
+/** A story on the coloured paper of its section. */
+export function Bill({
   story,
   edition,
   lead = false,
@@ -37,30 +35,41 @@ export function StoryTeaser({
   edition: Language;
   lead?: boolean;
 }) {
-  const Title = lead ? "h1" : "h3";
-  const sizes = lead
-    ? "(min-width: 60rem) min(53rem, 100vw - 29rem), 100vw"
-    : "(min-width: 40rem) 25rem, 7rem";
+  const sizes = lead ? "(min-width: 60rem) 60vw, 100vw" : "(min-width: 40rem) 28rem, 100vw";
   return (
-    <article className={lead ? "teaser lead" : "teaser"}>
-      <p className="teaser-top">
-        <SectionLink name={story.section} edition={edition} />
-        <LanguageNote language={story.language} edition={edition} />
-      </p>
-      <Title lang={story.language}>
-        <a href={story.url}>{story.title}</a>
-      </Title>
+    <article className={lead ? "bill lead" : "bill"} data-paper={sectionOf(story.section).paper}>
+      <div className="bill-text">
+        <p className="about">
+          <SectionLink name={story.section} edition={edition} />
+          <LanguageNote language={story.language} edition={edition} />
+        </p>
+        {lead ? (
+          <Headline title={story.title} lang={story.language} href={story.url} />
+        ) : (
+          <h3 lang={story.language}>
+            <a href={story.url}>{story.title}</a>
+          </h3>
+        )}
+        {story.standfirst && <p lang={story.language}>{story.standfirst}</p>}
+      </div>
       {story.photo && <Photo image={story.photo} sizes={sizes} priority={lead} />}
-      {story.standfirst && <p lang={story.language}>{story.standfirst}</p>}
     </article>
   );
 }
 
 /** The lookout's register: every arrival with its hour, under its day. */
-export function Register({ stories, edition }: { stories: readonly Teaser[]; edition: Language }) {
+export function Register({
+  stories,
+  edition,
+  detailed = false,
+}: {
+  stories: readonly Teaser[];
+  edition: Language;
+  detailed?: boolean;
+}) {
   const days = [...Map.groupBy(stories, ({ day }) => day)];
   return days.map(([day, arrivals]) => (
-    <section className="register" key={day}>
+    <section className={detailed ? "register detailed" : "register"} key={day}>
       <h3>{day}</h3>
       <ol>
         {arrivals.map((story) => (
@@ -70,11 +79,15 @@ export function Register({ stories, edition }: { stories: readonly Teaser[]; edi
               <a className="register-title" lang={story.language} href={story.url}>
                 {story.title}
               </a>
-              <p className="teaser-top">
+              {detailed && story.standfirst && <p lang={story.language}>{story.standfirst}</p>}
+              <p className="about">
                 <SectionLink name={story.section} edition={edition} />
                 <LanguageNote language={story.language} edition={edition} />
               </p>
             </div>
+            {detailed && story.photo && (
+              <Photo image={story.photo} sizes="(min-width: 40rem) 13rem, 6rem" />
+            )}
           </li>
         ))}
       </ol>

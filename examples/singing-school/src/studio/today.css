@@ -1,9 +1,9 @@
 .today {
-  --wall: light-dark(#cfe2d3, #24413a);
-  --teak: light-dark(#5a3520, #7a4a2e);
-  --floor: #8b2e22;
-  --sun: #ffdf7e;
-  --shutter: light-dark(#3d5f55, #142a26);
+  --wall: light-dark(#d2e0ed, #12315a);
+  --frame: light-dark(#12694f, #1f8f63);
+  --floor: #8e1f3a;
+  --sun: #f9b41d;
+  --shutter: light-dark(#124a86, #0a1c36);
   display: grid;
   gap: 1.25rem;
   min-width: 0;
@@ -71,7 +71,7 @@
     background: linear-gradient(
       to top,
       var(--floor) 0 var(--floor-height),
-      var(--teak) 0 calc(var(--floor-height) + 0.25rem),
+      var(--frame) 0 calc(var(--floor-height) + 0.25rem),
       var(--wall) 0
     );
   }
@@ -154,7 +154,7 @@
   margin-bottom: calc(var(--floor-height) + 0.75rem);
   padding: 0.3125rem;
   border-radius: 1px;
-  background: var(--teak);
+  background: var(--frame);
 
   span {
     position: relative;

@@ -14,7 +14,7 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "stylesheet", href: css },
-      { rel: "icon", href: "/marigold.svg", type: "image/svg+xml" },
+      { rel: "icon", href: "/birds.svg", type: "image/svg+xml" },
     ],
   }),
   notFoundComponent: Lost,

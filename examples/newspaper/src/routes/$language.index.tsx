@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { Register, StoryTeaser } from "../components/stories";
+import { Bill, Register } from "../components/stories";
 import { words } from "../languages";
 import { openFront } from "../pages";
 
@@ -19,13 +19,11 @@ function Front() {
   if (!lead) return <p className="notice">{words[language].noStories}</p>;
   return (
     <div className="front">
-      <div className="front-main">
-        <StoryTeaser story={lead} edition={language} lead />
-        <div className="seconds">
-          {seconds.map((story) => (
-            <StoryTeaser key={story.id} story={story} edition={language} />
-          ))}
-        </div>
+      <Bill story={lead} edition={language} lead />
+      <div className="wall">
+        {seconds.map((story) => (
+          <Bill key={story.id} story={story} edition={language} />
+        ))}
       </div>
       <section className="newest">
         <h2>{words[language].newest}</h2>

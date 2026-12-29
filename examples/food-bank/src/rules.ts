@@ -12,6 +12,28 @@ export const allergens = [
 ] as const;
 export const equipment = ["Cooker", "Fridge"] as const;
 export const containers = ["Tin", "Jar", "Packet", "Bottle", "Box"] as const;
+export const pictures = [
+  "Tomatoes",
+  "Beans",
+  "Fish",
+  "Meat",
+  "Vegetables",
+  "Peaches",
+  "Pasta",
+  "Rice",
+  "Lentils",
+  "Oats",
+  "Cereal",
+  "Nuts",
+  "Strawberries",
+  "Sauce",
+  "Milk",
+  "Oranges",
+  "Tea",
+  "Cheese",
+  "Nappies",
+  "Toothbrush",
+] as const;
 
 export const vans = ["Van 1", "Van 2"] as const;
 export type Van = (typeof vans)[number];

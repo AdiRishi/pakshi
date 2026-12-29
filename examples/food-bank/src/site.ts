@@ -6,6 +6,7 @@ import {
   collects,
   equipment,
   parcelsPerVan,
+  pictures,
   containers,
   statuses,
   vans,
@@ -55,7 +56,7 @@ export const site = defineSite({
   pages: {
     signIn: "/sign-in",
     afterSignIn: "/desk",
-    look: { accent: "#10313a", background: "#ffffff", text: "#10313a" },
+    look: { accent: "#2a1138", background: "#ffffff", text: "#2a1138" },
   },
   data: {
     info: single({
@@ -127,9 +128,15 @@ export const site = defineSite({
         }),
         container: field.select({
           label: "Looks like",
-          help: "For the drawing on the website",
+          help: "For the drawing on the website and the packing list",
           options: containers,
           default: "Packet",
+        }),
+        picture: field.select({
+          label: "Picture on it",
+          help: "Leave it empty for a plain label.",
+          options: pictures,
+          optional: true,
         }),
       },
       unique: ["name"],

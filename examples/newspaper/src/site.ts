@@ -32,9 +32,9 @@ export const site = defineSite({
   // The page that says what is wrong with a tip.
   pages: {
     look: {
-      accent: "#c9261a",
-      background: "#f5f7f9",
-      text: "#13275c",
+      accent: "#d61f36",
+      background: "#ffffff",
+      text: "#06231d",
       font: 'Charter, "Bitstream Charter", "Noto Serif", Cambria, Georgia, serif',
       headingFont: 'Rockwell, "Noto Serif", Georgia, serif',
     },

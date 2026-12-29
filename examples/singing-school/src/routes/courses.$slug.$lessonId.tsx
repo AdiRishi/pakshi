@@ -21,11 +21,11 @@ function LessonPage() {
           Back to {lesson.course}
         </Link>
       </p>
-      <h1 className="mt-3 mb-8 text-4xl! sm:text-5xl!">{lesson.title}</h1>
+      <h1 className="mt-2 mb-8 text-4xl! sm:text-6xl!">{lesson.title}</h1>
       {lesson.open ? (
         <Lesson key={lessonId} slug={slug} lessonId={lessonId} lesson={lesson} />
       ) : (
-        <div className="bg-wall max-w-prose rounded-lg p-6">
+        <div className="panel max-w-prose">
           <p>
             This lesson is part of the course. You can buy the course for {lesson.price}, or become
             a member and open them all.
