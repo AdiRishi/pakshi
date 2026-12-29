@@ -101,8 +101,11 @@ export const en = {
   delete: "Delete account",
   deleteTitle: "Delete your account?",
   deleteWhy:
-    "An open order may prevent deletion. Once we delete the account for {email}, you can't recover it. Erasing information linked to your account can take time. We may keep sales records without your name or contact details. Issued invoices may still show your name and address.",
-  deletePaid: "Your subscriptions stop too.",
+    "Once we delete the account for {email}, you can't recover it. Erasing information linked to your account can take time.",
+  deleteOrders: "An open order may prevent deletion.",
+  deletePaid:
+    "Any subscriptions you have will end. We may keep transaction records without your name or contact details.",
+  deleteInvoices: "Issued invoices may still show your name and address.",
   deleteYes: "Delete it for good",
   deleteNo: "Keep my account",
   deleteAgain: "Sign in again first",

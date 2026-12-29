@@ -109,8 +109,11 @@ export const fr = translation<typeof en>()({
   delete: "Supprimer le compte",
   deleteTitle: "Supprimer votre compte ?",
   deleteWhy:
-    "Une commande en cours peut empêcher la suppression du compte. Une fois le compte associé à {email} supprimé, vous ne pourrez plus le récupérer. L'effacement des données liées au compte peut prendre du temps. Nous pouvons conserver l'historique des ventes sans votre nom ni vos coordonnées. Votre nom et votre adresse peuvent encore figurer sur les factures déjà émises.",
-  deletePaid: "Vos abonnements s'arrêtent aussi.",
+    "Une fois le compte associé à {email} supprimé, vous ne pourrez plus le récupérer. L'effacement des données liées au compte peut prendre du temps.",
+  deleteOrders: "Une commande en cours peut empêcher la suppression du compte.",
+  deletePaid:
+    "Vos éventuels abonnements prendront fin. Nous pouvons conserver l'historique des transactions sans votre nom ni vos coordonnées.",
+  deleteInvoices: "Votre nom et votre adresse peuvent encore figurer sur les factures déjà émises.",
   deleteYes: "Supprimer pour toujours",
   deleteNo: "Garder mon compte",
   deleteAgain: "Reconnectez-vous d'abord",

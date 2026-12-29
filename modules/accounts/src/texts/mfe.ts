@@ -105,8 +105,11 @@ export const mfe = translation<typeof en>()({
   delete: "Efas kont",
   deleteTitle: "Efas ou kont?",
   deleteWhy:
-    "Si ena enn komann ki pankor fini, kitfwa nou pa pou kapav efas ou kont. Enn fwa ki nou finn efas kont {email}, ou pa pou kapav regagn li. Efas bann linformasion ki lie ar ou kont kapav pran letan. Nou kapav gard istorik bann lavant san ou nom ek ou bann detay kontak. Ou nom ek ou ladres kapav res lor bann faktir ki nou finn deza emet.",
-  deletePaid: "Ou bann labonnman arete osi.",
+    "Enn fwa ki nou finn efas kont {email}, ou pa pou kapav regagn li. Efas bann linformasion ki lie ar ou kont kapav pran letan.",
+  deleteOrders: "Si ena enn komann ki pankor fini, kitfwa nou pa pou kapav efas ou kont.",
+  deletePaid:
+    "Si ou ena bann labonnman, zot pou arete. Nou kapav gard istorik bann tranzaksion san ou nom ek ou bann detay kontak.",
+  deleteInvoices: "Ou nom ek ou ladres kapav res lor bann faktir ki nou finn deza emet.",
   deleteYes: "Efas pou touletan",
   deleteNo: "Gard mo kont",
   deleteAgain: "Konekte ankor avan",
