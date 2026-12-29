@@ -117,9 +117,16 @@ export const words = inLanguages({
     collected: "Collected",
     alreadyCollected: "It's collected already",
 
-    waitsForBank: "Wait for the bank before you pack it",
-    waitsForBankWhy: (name: string) =>
-      `${name} has paid, and the bank takes its time. That can be some days.`,
+    held: "Payment in dispute",
+    heldWhy: "Do not collect the balance or release the goods until the bank resolves the dispute.",
+    kept: "Retained",
+    waitsForPayment: "Awaiting payment",
+    waitsForPaymentWhy: "Wait for confirmation before packing.",
+    balanceDue: (amount: string) => `${amount} still to pay`,
+    balanceSent:
+      "The buyer can pay the balance through the link in their email. Wait for confirmation before packing.",
+    balanceDeclined:
+      "The bank declined the balance payment. The buyer can try again with the same link.",
     payBy: (day: string) => `To pay by ${day}`,
     payByWhy: "Its things are kept until then. After that Pakshi cancels it.",
     payByPacked: "The last day to pay is over",
@@ -431,9 +438,17 @@ export const words = inLanguages({
     collected: "Retirée",
     alreadyCollected: "Elle est déjà retirée",
 
-    waitsForBank: "Attendez la banque avant d'emballer",
-    waitsForBankWhy: (name: string) =>
-      `${name} a payé, et la banque prend son temps. Cela peut durer quelques jours.`,
+    held: "Paiement contesté",
+    heldWhy:
+      "Attendez que la banque règle le litige avant de réclamer le solde ou de remettre les articles.",
+    kept: "Conservé",
+    waitsForPayment: "En attente du paiement",
+    waitsForPaymentWhy: "Attendez la confirmation avant de préparer le colis.",
+    balanceDue: (amount) => `Reste à payer : ${amount}`,
+    balanceSent:
+      "L’acheteur peut régler le solde avec le lien reçu par e-mail. Attendez la confirmation avant de préparer le colis.",
+    balanceDeclined:
+      "La banque a refusé le paiement du solde. L’acheteur peut réessayer avec le même lien.",
     payBy: (day: string) => `À payer au plus tard le ${day}`,
     payByWhy: "Les articles sont gardés jusque-là. Ensuite, Pakshi annule la commande.",
     payByPacked: "Le dernier jour pour payer est passé",

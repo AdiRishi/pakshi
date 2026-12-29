@@ -8,6 +8,7 @@ import {
   MapPin,
   PackageMinus,
   PackageOpen,
+  Pencil,
   Printer,
   RotateCcw,
   Undo2,
@@ -28,7 +29,7 @@ import { Page } from "../../shell/page.tsx";
 import { SpareLabel } from "../couriers/label-waits.tsx";
 import type { Order } from "../data.ts";
 import { useOrdersBack } from "./back.tsx";
-import { Beside, isErased } from "./beside.tsx";
+import { Beside, useBuyerAccess } from "./beside.tsx";
 import { Cancel } from "./cancel.tsx";
 import { ChangeBuyer } from "./change-buyer.tsx";
 import type { Items as Chosen } from "./counts.tsx";
@@ -40,6 +41,8 @@ import { First } from "./next-step.tsx";
 import { OrderMark } from "./order-mark.tsx";
 import { ParcelList } from "./parcel-list.tsx";
 import { Return } from "./return.tsx";
+import { RevisionHistory } from "./revision-history.tsx";
+import { revisionWords } from "./revision-words.ts";
 import { useSlips } from "./slips.tsx";
 import { Stranded } from "./stranded.tsx";
 import { isOurs, useOrderCall } from "./use-order-call.ts";
@@ -62,7 +65,7 @@ export function OrderPage() {
     ...ask("orders.get", { order: name }),
     // Whoever packs it has it open for minutes, while a colleague may change the address or cancel it.
     refetchInterval: ({ state: { data } }) =>
-      data && (isStillHere(data) || isBeingTold(data)) ? 10_000 : false,
+      data && (isStillHere(data) || data.status === "unpaid" || isBeingTold(data)) ? 10_000 : false,
   });
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") {
     if (canOpenDraft && z.uuid().safeParse(name).success)
@@ -86,9 +89,8 @@ type Dialog = "refund" | "leave out" | "return" | "cancel" | "buyer" | "new link
 
 function OneOrder({ order: saved }: { order: Order }) {
   const text = useWords(words);
-  const order = isErased(saved)
-    ? { ...saved, buyer: { ...saved.buyer, name: text.erasedBuyer } }
-    : saved;
+  const { erased, contacts } = useBuyerAccess(saved);
+  const order = erased ? { ...saved, buyer: { ...saved.buyer, name: text.erasedBuyer } } : saved;
   const { moment } = useFormat();
   const can = useCan();
   const back = useOrdersBack();
@@ -122,6 +124,9 @@ function OneOrder({ order: saved }: { order: Order }) {
   }, [here, id, name, text]);
   const isWithBuyer = order.lines.some(({ withBuyer }) => withBuyer > 0);
   const isPlaced = status !== "started" && status !== "cancelled";
+  const change = useWords(revisionWords);
+  const mayRevise = useMayOpen()("/orders/$order/edit") && isPlaced;
+  const revisions = useQuery({ ...ask("orders.revisions", { id }), enabled: mayRevise });
   const canRefund = can("payments.refund") && payment !== undefined;
   const beside = (name: string | undefined, label: string): LinkAction | undefined =>
     name === undefined
@@ -136,12 +141,23 @@ function OneOrder({ order: saved }: { order: Order }) {
       title={number === null ? text.withoutNumber : text.order(number)}
       back={back}
       state={<OrderMark order={order} />}
-      facts={text.placed(moment(at), buyer.name || buyer.email)}
+      facts={contacts ? text.placed(moment(at), buyer.name || buyer.email) : moment(at)}
       beside={{
         previous: beside(queue.previous, text.before),
         next: beside(queue.next, text.after),
       }}
       actions={[
+        ...when(
+          mayRevise &&
+            !order.funding?.held &&
+            !order.funding?.checking.$money[0] &&
+            !!revisions.data?.editable.length,
+          {
+            label: change.edit,
+            icon: <Pencil aria-hidden />,
+            link: <Link to="/orders/$order/edit" params={{ order: name }} />,
+          },
+        ),
         ...when(isReleased && can("orders.fulfil"), {
           label: text.printSlip,
           icon: <Printer aria-hidden />,
@@ -226,6 +242,7 @@ function OneOrder({ order: saved }: { order: Order }) {
       <div className={clsx("empty:hidden", here && "max-md:order-3")}>
         <Happened order={order} />
       </div>
+      {mayRevise && revisions.data && <RevisionHistory history={revisions.data.history} />}
       {slips.printout}
       <ChangeBuyer
         order={order}
