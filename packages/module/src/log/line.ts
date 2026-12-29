@@ -101,8 +101,8 @@ export function keepSummary(
 type Level = "info" | "warn" | "error";
 
 /**
- * Writes one line. It is an object and no text, so that Cloudflare makes it searchable by each name. Only the site's own Worker
- * gives a `message`, for what the site's own code threw or what is wrong with its definition.
+ * Cloudflare can search each field of this object. Only the site's Worker gives a `message`,
+ * for Pakshi's own guidance or a problem with the site definition.
  */
 export function writeLine(
   level: Level,

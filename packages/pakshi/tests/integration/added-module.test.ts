@@ -4,7 +4,7 @@ import { defineSite, refused } from "pakshi";
 import { addedModuleFrom } from "pakshi/extension";
 import { expect, expectTypeOf, it } from "vitest";
 
-import { openSite } from "./support/site-worker.ts";
+import { openSite } from "../support/site-worker.ts";
 
 const bookings = contract("school-bookings", {
   operations: {

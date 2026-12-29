@@ -3,9 +3,10 @@ import { partialDeepStrictEqual } from "node:assert/strict";
 import type { CourierQuestion } from "@repo/definition/wire";
 import { defineSite } from "pakshi";
 import { shippo } from "pakshi/couriers";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
-import { openSite } from "./support/site-worker.ts";
+import { withService } from "../support/service.ts";
+import { openSite } from "../support/site-worker.ts";
 
 const from = {
   name: "Mill Street",
@@ -50,9 +51,10 @@ function openPost() {
     label_url: label,
     tracking_url_provider: "https://post.example/track/AB1",
   };
-  const account = { refund: "SUCCESS", status: "TRANSIT" };
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-    const request = new Request(url, init);
+  const account = { refund: "SUCCESS", status: "TRANSIT", loseReply: false };
+  const accepted: (typeof transaction)[] = [];
+  const receive = async (request: Request) => {
+    const { url } = request;
     const { origin, pathname, search } = new URL(url);
     expect(origin).toBe("https://api.goshippo.com");
     expect(request.headers.get("Shippo-API-Version")).toBe("2018-02-08");
@@ -113,9 +115,11 @@ function openPost() {
           label_file_type: "PDF_4x6",
           async: false,
         });
+        accepted.push({ ...transaction, status: account.loseReply ? "QUEUED" : "SUCCESS" });
+        if (account.loseReply) throw new TypeError("Reply lost after booking");
         return Response.json(transaction, { status: 201 });
       case "GET /transactions/?rate=rate-1":
-        return Response.json({ results: [transaction], previous: null, next: null });
+        return Response.json({ results: accepted, previous: null, next: null });
       case "GET /transactions/tx-1":
         return Response.json({ ...transaction, label_url: label + "?renewed" });
       case "POST /refunds/":
@@ -139,15 +143,15 @@ function openPost() {
       default:
         throw new Error(`Unexpected request: ${url}`);
     }
-  });
+  };
   return {
     account,
     ask: (question: CourierQuestion, key = token) =>
-      handle("provider:courier.shippo", { question, secrets: { SHIPPO_TOKEN: key } }),
+      withService(receive, () =>
+        handle("provider:courier.shippo", { question, secrets: { SHIPPO_TOKEN: key } }),
+      ),
   };
 }
-
-afterEach(() => vi.unstubAllGlobals());
 
 it("refuses a test key before requesting prices or buying a label", async () => {
   const { ask } = openPost();
@@ -160,7 +164,7 @@ it("refuses a test key before requesting prices or buying a label", async () => 
     expect(answer).toMatchObject({ ok: { refused: expect.stringContaining("live key") } });
 });
 
-it("quotes a packed box, buys a 4 by 6 PDF and finds the transaction even without its reference", async () => {
+it("offers only live rates and buys a 4 by 6 label for the quoted parcel", async () => {
   const { ask } = openPost();
   expect(await ask({ ask: "check", about: null })).toEqual({ ok: "ready" });
   expect(await ask({ ask: "check", about: null }, "wrong")).toEqual({ ok: "refused" });
@@ -177,9 +181,17 @@ it("quotes a packed box, buys a 4 by 6 PDF and finds the transaction even withou
     },
   };
   expect(await ask({ ask: "book", about: booking })).toEqual(answer);
-  expect(await ask({ ask: "look", about: booking })).toEqual(answer);
+});
+
+it("recovers a lost booking reply by offer and waits until the label is ready", async () => {
+  const { ask, account } = openPost();
+  account.loseReply = true;
+  expect(await ask({ ask: "book", about: booking })).toHaveProperty("failed");
+  expect(await ask({ ask: "look", about: booking })).toEqual({
+    ok: { state: "processing", reference: "tx-1" },
+  });
   expect(await ask({ ask: "look", about: bought })).toMatchObject({
-    ok: { label: label + "?renewed" },
+    ok: { state: "booked", tracking: "AB1", label: label + "?renewed" },
   });
 });
 

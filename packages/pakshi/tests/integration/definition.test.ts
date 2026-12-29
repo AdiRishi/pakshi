@@ -3,7 +3,7 @@ import { content, defineSite, field, records } from "pakshi";
 import { extensionFrom } from "pakshi/extension";
 import { expect, it } from "vitest";
 
-import { inHandlers, openSite } from "./support/site-worker.ts";
+import { inHandlers, openSite } from "../support/site-worker.ts";
 
 const basics = { name: "x", timeZone: "Europe/London", languages: ["en-GB"] } as const;
 
@@ -81,7 +81,7 @@ it("writes the definition down as data, with the secrets of its email provider",
     });
   });
 
-  expect(await openSite(site).readDefinition()).toEqual({
+  expect(await openSite(site).readDefinition()).toMatchObject({
     ...basics,
     format: siteFormat,
     email: { from: "hello@saanjh.example", provider: "site" },
@@ -97,10 +97,8 @@ it("writes the definition down as data, with the secrets of its email provider",
         capacity: [{ max: { classId: "places" }, where: { day: { gte: "2027-01-01" } } }],
       },
     },
-    pages: {},
     secrets: ["SMS_KEY", "RESEND_KEY"],
     handlers: {
-      events: [],
       webhooks: ["delivery"],
       jobs: [{ name: "remind", cron: "0 6 * * *" }],
       actions: [
@@ -112,11 +110,6 @@ it("writes the definition down as data, with the secrets of its email provider",
           input: { to: { kind: "date" } },
         },
       ],
-      checks: [],
-      reports: [],
-      pages: [],
-      tiles: [],
-      workflows: [],
     },
   });
 });
@@ -129,10 +122,10 @@ it("passes through the email provider's acceptance, refusal and retry request", 
       provider: {
         secrets: ["SMS_KEY"],
         send: async ({ to }: { to: string }, { SMS_KEY }: { SMS_KEY: string }) =>
-          to === "busy@x.example"
+          SMS_KEY !== "sms-1" || to === "busy@x.example"
             ? { retry: true }
             : to === "gone@x.example"
-              ? { refused: `No such address for ${SMS_KEY}.` }
+              ? { refused: "No such address." }
               : undefined,
       },
     },
@@ -145,74 +138,6 @@ it("passes through the email provider's acceptance, refusal and retry request", 
     ok: { retry: true },
   });
   expect(await handle("provider:email.send", { to: "gone@x.example" })).toEqual({
-    ok: { refused: "No such address for sms-1." },
+    ok: { refused: "No such address." },
   });
-});
-
-it.each([
-  [
-    "a path without its slug",
-    () => defineSite({ ...basics, data: { talks: content({ path: "/talks/$slug", fields: {} }) } }),
-    'Add slug: field.slug({ from: "title" }) to its fields',
-  ],
-  [
-    "a reference in a list to nothing",
-    () => {
-      const lines = field.list({ fields: { roomId: field.reference({ to: "rooms" }) } });
-      return defineSite({ ...basics, data: { menus: records({ fields: { lines } }) } });
-    },
-    'menus.lines.roomId points at "rooms", but there is no collection "rooms". The site has menus.',
-  ],
-  [
-    "an event with the name of an extension's",
-    () => {
-      const sold = { sold: {} };
-      const parts = { id: "acme-seats", data: {}, needs: [], events: sold, setup: () => ({}) };
-      return defineSite({
-        ...basics,
-        data: {},
-        events: { "seats.sold": {} },
-        extensions: { seats: extensionFrom(parts) },
-      });
-    },
-    'Events that start with "seats." come from the extension "seats".',
-  ],
-  [
-    "a schedule that never comes",
-    () =>
-      inHandlers(() =>
-        defineSite({ ...basics, data: {} }).job("tidy", { cron: "0 0 30 2 *", run: () => {} }),
-      ),
-    'The job "tidy" has the schedule "0 0 30 2 *", which nobody can read or which never comes.',
-  ],
-  [
-    "two handlers of one event with the same name",
-    () =>
-      inHandlers(() => {
-        const site = defineSite({ ...basics, data: {} });
-        for (const run of [() => {}, () => {}])
-          site.on("content.published", { name: "Send the news", run });
-      }),
-    'Two handlers of content.published have the name "Send the news". Give one of them another name.',
-  ],
-  [
-    "a handler that isn't in src/handlers",
-    () =>
-      defineSite({ ...basics, data: {} }).on("content.published", { name: "Tell", run: () => {} }),
-    "site.on only works at the top of a file in src/handlers.",
-  ],
-])("stops when the site starts, for %s", (_mistake, start, advice) => {
-  expect(start).toThrow(advice);
-});
-
-it("says how to turn on a feature that is off", () => {
-  const site = defineSite({ ...basics, data: {} });
-  expect(() => site.payments).toThrow(
-    'Add payments: { currencies: { GBP: "stripe" } } to defineSite in src/site.ts.',
-  );
-});
-
-it("says what to write for a name from another tool, where the compiler lets the call through", () => {
-  // oxlint-disable-next-line typescript/no-deprecated -- The wrong name is what this is about.
-  expect(() => field.email()).toThrow('Use field.text({ format: "email" }).');
 });

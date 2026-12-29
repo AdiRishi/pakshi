@@ -38,6 +38,7 @@ export const site = defineSite({
       todo: { packed: false },
     }),
   },
+  events: { "parcel.collected": { referralId: field.text() } },
   accounts: {
     join: "invited",
     fields: {

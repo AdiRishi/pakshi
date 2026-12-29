@@ -2,6 +2,7 @@ import type { SiteCaller } from "@repo/definition/hosting";
 import { isEmailAddress } from "@repo/definition/values";
 import type { AppUser } from "@repo/definition/wire";
 import { requestIdOf } from "@repo/module/log";
+import { authorError } from "@repo/module/site";
 import { isRedirect } from "@tanstack/react-router";
 // For `src/pakshi.gen.ts`, which Pakshi writes in an app that has a Worker of its own.
 import { WorkflowEntrypoint } from "cloudflare:workers";
@@ -105,7 +106,7 @@ async function readSession(read: () => VisitorResult, work: Work) {
       (name != null && typeof name !== "string") ||
       (phone != null && typeof phone !== "string")
     )
-      throw new Error("visitor must return { id, email, emailVerified, name?, phone? } or null.");
+      throw authorError("visitor must return { id, email, emailVerified, name?, phone? } or null.");
     return encodeURIComponent(JSON.stringify(profile));
   } catch (error) {
     tellFailure("withPakshi could not read visitor. Nobody is signed in", work, {}, error, "warn");
@@ -146,7 +147,7 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
   async function orElse<Result>(work: Work, question: () => Promise<Result>, other: Result) {
     let clock: ReturnType<typeof setTimeout> | undefined;
     const tooLong = new Promise<never>((_, reject) => {
-      const late = () => reject(new Error(`Pakshi gave no answer within ${patience} ms.`));
+      const late = () => reject(authorError(`Pakshi gave no answer within ${patience} ms.`));
       clock = setTimeout(late, patience);
     });
     try {

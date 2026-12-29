@@ -1,5 +1,5 @@
 import { handlerName, type Json } from "@repo/definition/wire";
-import type { Fields, ValueObject } from "@repo/module/site";
+import { authorError, type Fields, type ValueObject } from "@repo/module/site";
 
 import { readSecret } from "../calling/secrets.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
@@ -109,7 +109,7 @@ export async function receive(
   if (request.method !== "POST") return answer(405, "Send it with POST.");
   const handler = handlerName("webhook", name);
   const refuse = (status: number, what: string, why: string) => {
-    tellFailure(what, work, { handler }, new Error(why), "warn");
+    tellFailure(what, work, { handler }, authorError(why), "warn");
     return answer(status, why);
   };
   const bytes = await readBytes(request);

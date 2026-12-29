@@ -1,0 +1,190 @@
+import { formInputs } from "@repo/definition/wire";
+import { action, defineSite, field, query } from "pakshi";
+import { serve } from "pakshi/worker";
+import { assert, expect, it } from "vitest";
+
+import { localSite } from "../support/local.ts";
+
+const site = defineSite({
+  name: "School",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  email: { from: "desk@school.example" },
+  accounts: { join: "anyone" },
+  data: {},
+});
+
+it("keeps each visitor's account and page number during overlapping queries", async (context) => {
+  const { visit, runtime } = await localSite(context, site);
+  const session = async (email: string) => {
+    const { result } = await visit(() => site.system.accounts.add({ email }));
+    return `__Host-pakshi-session=${await runtime.signIn(result.id)}`;
+  };
+  const asha = await session("asha@school.example");
+  const ravi = await session("ravi@school.example");
+  const notes = (signedIn: boolean) =>
+    query({
+      signedIn,
+      input: { page: field.number({ default: 1 }) },
+      run: ({ account, input }) => ({ owner: account?.email, page: input.page }),
+    });
+  const mine = notes(true);
+  const shared = notes(false);
+  const { result } = await visit(async () => {
+    const first = await mine();
+    const other = await visit(async () => [await mine(), await shared()], ravi);
+    return { first, other: other.result, next: await mine({ page: 2 }) };
+  }, asha);
+  expect(result).toStrictEqual({
+    first: { owner: "asha@school.example", page: 1 },
+    other: [
+      { owner: "ravi@school.example", page: 1 },
+      { owner: undefined, page: 1 },
+    ],
+    next: { owner: "asha@school.example", page: 2 },
+  });
+});
+
+it("signs in with the emailed code and invalidates the browser session on sign-out", async (context) => {
+  const { visit, runtime } = await localSite(context, site);
+  const email = "asha@school.example";
+  const send = action(() => site.accounts.signIn.send(email));
+  const verify = action({
+    input: { code: field.text() },
+    run: ({ input }) => site.accounts.signIn.check({ code: input.code, returnTo: "/notes?new" }),
+  });
+  const sent = await visit(() => send());
+  expect(sent.result).toMatchObject({ ok: true });
+  const signingIn = sent.response.headers
+    .getSetCookie()
+    .find((line) => line.startsWith("__Host-pakshi-signing-in="));
+  assert.isDefined(signingIn);
+  await runtime.settle();
+  const message = (await runtime.emails()).find(({ to }) => to === email);
+  const code = /^\d{4}\s\d{4}/u.exec(message?.subject ?? "")?.[0];
+  assert.isDefined(code);
+  const signedIn = await visit(() => verify({ code }), signingIn.split(";")[0]);
+  expect(signedIn.result).toMatchObject({ ok: true, go: "/notes?new" });
+  expect(signedIn.response.headers.get("Cache-Control")).toBe("no-store");
+  const session = signedIn.response.headers
+    .getSetCookie()
+    .find((line) => line.startsWith("__Host-pakshi-session="));
+  assert.isDefined(session);
+  expect(session).toContain("HttpOnly");
+  expect(session).toContain("Secure");
+  const [cookie] = session.split(";");
+  const current = () => visit(() => site.accounts.current(), cookie);
+  expect((await current()).result).toMatchObject({ email });
+  const signOut = action(() => site.accounts.signOut());
+  const signedOut = await visit(() => signOut(), cookie);
+  expect(signedOut.response.headers.getSetCookie()).toContainEqual(
+    expect.stringMatching(/^__Host-pakshi-session=;.*Max-Age=0/u),
+  );
+  expect((await current()).result).toBeNull();
+});
+
+it("prevents a link or a nested action from sending a sign-in code or signing a visitor out", async (context) => {
+  const { visit, runtime } = await localSite(context, site);
+  const email = "asha@school.example";
+  const { result: account } = await visit(() => site.system.accounts.add({ email }));
+  const cookie = `__Host-pakshi-session=${await runtime.signIn(account.id)}`;
+  const send = () => site.accounts.signIn.send("other@school.example");
+  const nested = action(send);
+  for (const run of [
+    query(send),
+    query(() => nested()),
+    query(() => site.accounts.signOut()),
+    send,
+  ]) {
+    await expect(visit(async () => run(), cookie)).rejects.toThrow(/action/u);
+  }
+  expect((await visit(() => site.accounts.current(), cookie)).result).toMatchObject({ email });
+  await runtime.settle();
+  expect(await runtime.emails()).toEqual([]);
+});
+
+it("syncs an app user with extra session fields and finds the account by app ID", async (context) => {
+  const app = defineSite({
+    name: "Harbour",
+    timeZone: "Europe/London",
+    languages: ["en"],
+    data: {},
+    accounts: {},
+    pages: { signIn: "/enter" },
+  });
+  const { visit } = await localSite(context, app);
+  const user = {
+    id: "user_asha",
+    email: "asha@school.example",
+    emailVerified: true,
+    name: "Asha",
+    image: null,
+    createdAt: new Date(),
+  };
+  await visit(() => app.system.accounts.sync(user));
+  const { result } = await visit(() => app.system.accounts.get({ userId: user.id }));
+  expect(result).toMatchObject({ userId: "user_asha", email: "asha@school.example", name: "Asha" });
+});
+
+it("lets nothing private wait in the browser while somebody signs in", async (context) => {
+  const code = field.text({ private: true, optional: true });
+  const open = action({
+    signedIn: true,
+    input: { name: field.text(), door: field.group({ optional: true, fields: { code } }) },
+    run: () => null,
+  });
+  const { visit } = await localSite(context, site);
+  const waits = async (input: Parameters<typeof serve>[1]) => {
+    // SAFETY: It is an action of this site.
+    const { result } = await visit(() => serve(open as never, input));
+    return result;
+  };
+  const at = "/pakshi/sign-in";
+  expect(await waits({ name: "Ana" })).toMatchObject({ signIn: { at, waits: true } });
+  expect(await waits({ name: "Ana", door: { code: null } })).toMatchObject({
+    signIn: { waits: true },
+  });
+  expect(await waits({ name: "Ana", door: { code: "1234" } })).toMatchObject({
+    signIn: { waits: false },
+  });
+});
+
+it("accepts typed and fixed fields, browser line endings and a complete UK address", async (context) => {
+  const order = action({
+    input: {
+      name: field.text(),
+      note: field.text({ maxLength: 5 }),
+      home: field.address(),
+      kiln: field.text(),
+    },
+    run: ({ input }) => input,
+  });
+  const { visit } = await localSite(context, site);
+  const form = new FormData();
+  form.set(formInputs.trap, "");
+  form.set(formInputs.waited, "60000");
+  const written = {
+    name: "Bea",
+    // A browser counts the line break once, and sends two characters.
+    note: "ab\r\ncd",
+    "home.line1": "1 High Street",
+    "home.city": "Leeds",
+    "home.postcode": "LS1 1AA",
+    "home.country": "UK",
+    "pakshi.values": JSON.stringify({ kiln: "Kiln 2", name: "Ana" }),
+  };
+  for (const [name, value] of Object.entries(written)) form.set(name, value);
+  // SAFETY: It is an action of this site.
+  const { result } = await visit(() => serve(order as never, form));
+  expect(result).toMatchObject({
+    answer: {
+      ok: true,
+      value: {
+        name: "Bea",
+        note: "ab\ncd",
+        kiln: "Kiln 2",
+        home: { country: "GB", city: "Leeds", postcode: "LS1 1AA" },
+      },
+    },
+  });
+});

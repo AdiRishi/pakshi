@@ -1,7 +1,7 @@
 import type { Fields } from "@repo/definition";
 import { chooseLanguage, offline } from "@repo/definition/texts";
 import { isOnlyKept, isSentAfterwards, markOf } from "@repo/definition/wire";
-import type { Value, ValueObject } from "@repo/module/site";
+import { authorError, type Value, type ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, type NotFoundError } from "@tanstack/react-router";
 
 import { currentContext, type Context, originOf, runAs } from "../calling/context.ts";
@@ -189,7 +189,8 @@ export function action<I extends WrittenInput, R extends Returned>(
       }
       if (limit) {
         const { file, name } = known;
-        if (name === undefined) throw new Error("limit needs pakshi() among the plugins of Vite.");
+        if (name === undefined)
+          throw authorError("limit needs pakshi() among the plugins of Vite.");
         await context.site.ask("limits.take", { name: `${file} ${name}`, for: null, ...limit });
       }
       keepsPage = !refresh;
@@ -208,7 +209,7 @@ export function action<I extends WrittenInput, R extends Returned>(
       if (isRefusal(error))
         return notDone(refusedByPakshi(context, error, refusals, Object.keys(fields)));
       if (isRedirect(error) && !isPakshisRedirect(error))
-        throw new Error('In an action, write return go("/thanks") in place of redirect().');
+        throw authorError('In an action, write return go("/thanks") in place of redirect().');
       throw error;
     }
   }

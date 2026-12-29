@@ -8,6 +8,7 @@ import {
 import { sha256 } from "@repo/definition/values";
 import { appUserHeader, type CallAnswer } from "@repo/definition/wire";
 import { writeLine } from "@repo/module/log";
+import { authorError } from "@repo/module/site";
 
 import type { SiteBindings } from "./join-site.ts";
 import type { Work } from "./log.ts";
@@ -35,7 +36,7 @@ async function whyNot(told: Response, work: Work, isOwn: boolean, message: strin
 
 /** An app that exists already gets its bindings from its owner, who can have forgotten this one. */
 export function runtimeIn({ PAKSHI }: Partial<SiteBindings>) {
-  if (!PAKSHI) throw new Error(noBinding);
+  if (!PAKSHI) throw authorError(noBinding);
   return PAKSHI;
 }
 const noBinding =

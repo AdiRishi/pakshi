@@ -1,4 +1,4 @@
-import type { Wrong } from "./advice.ts";
+import { authorError, type Wrong } from "./advice.ts";
 
 /** Names that other tools have and Pakshi doesn't, each with what to write in its place. */
 type Sentences = { readonly [name: string]: string };
@@ -14,7 +14,7 @@ export type OtherNames<Names extends Sentences> = {
 export function otherNames<const Names extends Sentences>(names: Names): OtherNames<Names>;
 export function otherNames(names: Sentences) {
   const refuse = (message: string) => () => {
-    throw new Error(message);
+    throw authorError(message);
   };
   return Object.fromEntries(
     Object.entries(names).map(([name, text]) => [name, refuse(text)] as const),

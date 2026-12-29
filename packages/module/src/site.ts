@@ -1,5 +1,7 @@
 export {
   advice,
+  authorError,
+  adviceFor,
   refuseToRun,
   type Problem,
   type Unavailable,

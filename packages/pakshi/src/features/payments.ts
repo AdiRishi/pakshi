@@ -1,14 +1,15 @@
 import { type SubscriptionRenewal, wireDate, wireMoney } from "@repo/definition/wire";
-import type {
-  Actor,
-  Problem,
-  TurnedOff,
-  Say,
-  Currency,
-  Collections,
-  IsUnion,
-  Money,
-  ValueObject,
+import {
+  authorError,
+  type Actor,
+  type Problem,
+  type TurnedOff,
+  type Say,
+  type Currency,
+  type Collections,
+  type IsUnion,
+  type Money,
+  type ValueObject,
 } from "@repo/module/site";
 
 import { currentContext } from "../calling/context.ts";
@@ -371,8 +372,9 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
       (SellsNew<S> | Renews<S> | ForRecord<S, A>),
   ): Promise<Started>;
   /**
-   * `site` finds what the visitor bought, and `site.system` any. What they paid for somebody else is
-   * there without its `buyer`, for a page that thanks them.
+   * `site` finds what the visitor bought. For a payment they made for someone else, the result
+   * omits `buyer`. `site.system` can look up payments for any buyer. Only the extension that
+   * started an extension payment can look it up here.
    */
   get(
     id: string,
@@ -388,10 +390,10 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
     readonly (A extends "visitor" ? PaidFor<S> : PaymentOf<S> & { readonly status: Arrived })[]
   >;
   /**
-   * Every payment that arrived from `from` until before `until`, oldest first, for a report or a
-   * bookkeeper. Leave both out for all. `refunds` says what went back and when, so that a month can
-   * count the refunds of that month, also of older payments. `site` finds only what the visitor paid,
-   * and `site.system` everybody's, or those of one account. Of a free sale the amount is zero.
+   * Payments received from `from` up to but excluding `until`, oldest first. Omit both for all dates.
+   * The site and each extension list only their own sales. A visitor sees only what they paid.
+   * The business can include every buyer or filter by account. Free sales have a zero amount.
+   * Each refund has its own date, so a monthly report can include refunds of older payments.
    */
   all(
     options?: { from?: Date; until?: Date } & (A extends "visitor"
@@ -590,7 +592,7 @@ export function paymentsClient(scope: Scope) {
       }),
     async subscriptions(options?: { readonly accountId: string }) {
       if (scope.actor === "business" && !options)
-        throw new Error("site.system has no visitor. Pass { accountId }.");
+        throw authorError("site.system has no visitor. Pass { accountId }.");
       const subscriptions = await ask("payments.subscriptions", {
         accountId: options?.accountId ?? null,
       });

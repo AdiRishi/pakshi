@@ -1,9 +1,11 @@
+import { authorError } from "@repo/module/site";
+
 import { currentContext } from "./context.ts";
 
 export function readSecret(name: string) {
   const value = currentContext().findSecret(name);
   if (!value)
-    throw new Error(
+    throw authorError(
       `The secret ${name} has no value. Write ${name}=... into .dev.vars for development, or run \`npx pakshi secret set ${name}\` for the live site.`,
     );
   return value;
