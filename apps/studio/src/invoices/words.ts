@@ -140,7 +140,7 @@ export const words = inLanguages({
     correct: "Correct it",
     correctTitle: (number: string) => `What is right on ${number}?`,
     correctWhy:
-      "A credit note takes this invoice back, and a new one takes its place, with the tax for the right place. The rate stays as it was. No money moves. The buyer gets both by email.",
+      "A credit note takes this invoice back, and a new one takes its place, with the tax for the right place. The rate stays as it was. No money moves. Pakshi emails the documents when ready. For subscriptions, future invoices also use the corrected buyer details.",
     correctConfirm: "Issue the new invoice",
     corrected: (number: string) => `${number} is issued`,
     wasCorrected: (name: string) => `${name} has corrected this already`,
@@ -294,7 +294,7 @@ export const words = inLanguages({
     correct: "La corriger",
     correctTitle: (number: string) => `Qu'est-ce qui est juste sur ${number} ?`,
     correctWhy:
-      "Un avoir annule cette facture, et une nouvelle la remplace, avec la taxe du bon endroit. Le taux ne change pas. Aucun argent ne bouge. L'acheteur reçoit les deux par e-mail.",
+      "Un avoir annule cette facture, et une nouvelle la remplace, avec la taxe du bon endroit. Le taux ne change pas. Aucun argent ne bouge. Pakshi envoie les documents par e-mail dès qu'ils sont prêts. Pour un abonnement, les prochaines factures reprennent aussi les coordonnées corrigées de l'acheteur.",
     correctConfirm: "Émettre la nouvelle facture",
     corrected: (number: string) => `${number} est émise`,
     wasCorrected: (name: string) => `${name} a déjà corrigé cette facture`,
