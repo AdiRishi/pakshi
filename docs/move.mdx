@@ -1,52 +1,57 @@
 ---
-title: "Restore a site or hand it to another team"
-description: "Move a starter site between the owner's Cloudflare account and Pakshi Cloud, or restore a copy under a new name."
+title: "Hand over a site or restore a copy"
+description: "Transfer a project between teams without exporting data, or restore records and files to an empty destination."
 ---
 
-```sh
-npx pakshi status
-npx pakshi backup ../harbour-copy
-```
+If the owner wants another team on **the same Pakshi Cloud installation** to take over, transfer the project in place. No backup or customer download is needed. For broken code, [roll back the release](./faults.mdx). For a separate copy or a different account, check the restore requirements below before downloading anything.
 
-Run these in the source project with permission to download personal data. Keep the [backup folder](./backups.mdx) private. For a move, agree on a time to pause orders, edits and other writes before taking the final copy. Changes on the source after that point won't follow.
+## Transfer a hosted project
 
-## Choose a new destination
+1. Confirm the receiving team and the owner's approval. Check **Releases** for the live release, build and saved source. If source is unavailable, arrange access to the exact build inputs separately.
+2. As a lead of the current team, use your [full login](./teams.mdx) in the source folder. Run `npx pakshi status`. Match the project and live address before continuing.
+3. Run `npx pakshi transfer "Client sites"` with the actual team name. Check both teams before typing the project name to confirm.
+4. If you lead both teams, the transfer is immediate. Otherwise the receiving lead opens the offer in the console and chooses **Accept** or **Decline**. Until acceptance, the sender can withdraw the offer with `npx pakshi transfer --cancel`.
 
-Use a second folder with the same site code and dependencies. Keep it beside the backup folder. A backup contains no source code. If Pakshi Cloud saved the release, `npx pakshi pull harbour harbour-new` downloads its source to a new folder. Install its dependencies there.
+Once the project moves, check the team on the project's page. The live site keeps its address, data, files, secrets, release history and saved source. The old team loses access through that membership. Project logins, previews and deploy keys end. Replace deployment keys and authorize new project sessions. Review Studio staff separately. The transfer leaves them in place.
 
-Change only the destination's `pakshi.json`. Choose one of these targets.
+### Resume work on the live release
 
-- For **Pakshi Cloud**, have a lead create an empty project. In the destination folder sign in as a lead using `PAKSHI_CLOUD=https://pakshi.example.org npx pakshi login` with the organization's actual address. Use `{ "cloud": "harbour-new" }` with the new project name. Replace direct Worker service bindings with calls to services the hosted site can reach.
-- For **the owner's account**, use `npx cf auth login` and the [account, name and visitors](./deploy.mdx) format. Confirm a new site name and where most visitors live.
-
-Keep access to the original site so Pakshi can check erasures, staff access, and account access. **Restore before the first deployment.** Even an empty deployment can create a database the restore won't overwrite.
-
-## Put the copy online
-
-Run the following in the destination folder after the owner approves launch.
+As a developer on the receiving team, use a full account login and Git. Outside an existing project, use Node 26 and a registry with the matching CLI. Substitute your console and project. Skip login if you're already connected to that console.
 
 ```sh
-npx pakshi restore ../harbour-copy
-npx pakshi status
+PAKSHI_CLOUD=https://pakshi.acme-sites.com npx @pakshi/cli login
+npx @pakshi/cli pull tea-shop tea-copy
 ```
 
-The restore builds the site and puts it online. If interrupted, repeat it with the same backup and destination. Set required secrets when asked. Check the result for missing files, missing secrets and workflows that need attention. Everybody signs in again. Staff keep their passwords and set up their authenticator apps again.
+Choose a new folder. The default is the live release. Add `--release 3` to request a specific saved release. Compare the reported release and `git -C tea-copy rev-parse HEAD` with **Releases**. Review any links outside the folder before installing dependencies. Pull retrieves source. Production records and secret settings stay on the site.
 
-Keep writes paused through launch. For a backup with people or files, including missing files, Pakshi checks the original site's erasure list before copying data and again before launch. If the source is unavailable or doesn't match the backup, Pakshi stops. Restore access to the original site and repeat the restore. If an erased upload already reached the destination, keep it private and restore into a new, empty site.
+Install with the project's lockfile in `tea-copy`. Check `pakshi.json` and run `npx pakshi status`. Verify the same storefront and domain. Have authorized staff open recent orders and check their totals in Studio. For new work, [preview the next build](./deploy.mdx).
 
-Pakshi also checks access at both points. It stops if staff assignments, invitations, or permissions saved in Studio for an assigned role have changed. It also stops if account blocks, direct grants, shared grants, or memberships that carry access have changed. If the original Runtime can't report account blocks, update it before moving people.
+## Choose a destination for a restore
 
-If access changed, keep the destination private. With writes still paused, take a new backup and restore it into an empty site. Check the staff roles and account reference fields in the build you plan to launch.
+**Restore launches the copy online.** Arrange access restrictions in advance if the copy must stay private. A backup omits code and secret values. Obtain the corresponding source, lockfile, modules and secret settings separately. Use a second project folder. Change only its destination settings in `pakshi.json`.
 
-Check Studio, sample records, private files, mail, payment callbacks and open orders. Verify courier purchases before sending anything again. When the new site works, disconnect the domain with `npx pakshi domain remove www.harbour.example` in the source folder. Use the real domain. [Connect it](./deploy.mdx) in the destination and allow for a gap while the address changes. Check which site receives traffic and webhooks before allowing new orders.
+- **Pakshi Cloud** requires a new, empty project and a lead's full login. For example, use `{ "cloud": "tea-new" }`. Replace direct Worker bindings with services the site can reach. Get [Runtime module approval](./host.mdx) if needed.
+- **Standalone** requires the owner's Cloudflare deployment access, a new site name and the [account and visitor region](./deploy.mdx).
 
-## Give the same project to another team
+Keep access to the source in the same workspace. For a hosted source, use a lead's full login. For a standalone source, keep access to the original Cloudflare account. The CLI can use one hosted login at a time. It can't restore directly across two hosted installations when it must recheck the source.
 
-For a handover inside one Pakshi Cloud installation, skip the backup and restore. As a lead of the current team, check the project and confirm the receiving team.
+Once you've confirmed access to both sites, [sign in to the console](./teams.mdx) for the hosted side and use `npx cf auth login` for standalone.
 
-```sh
-npx pakshi status
-npx pakshi transfer "Client sites"
-```
+**Restore before the first deployment.** Even a site with no orders can already have a database. Pakshi refuses to overwrite one.
 
-If you lead both teams the change is immediate. Otherwise a receiving lead accepts the emailed offer. Until then `npx pakshi transfer --cancel` withdraws it. The site keeps its data, source, secrets, domains and Studio. The preview and deploy keys end. Replace keys used by deployment jobs and review Studio staff separately.
+## Restore and check the copy
+
+1. Agree on a time to pause orders, edits and other writes. Keep the original reachable. For a move, take a [fresh backup](./backups.mdx) in the source folder after pausing writes. Later changes won't follow. For recovery from an older copy, agree which later changes you'll need to reconcile.
+2. In the destination folder, recheck the target and get approval to launch. Run `npx pakshi restore ../tea-copy-data` with the private backup path. If a required secret blocks launch, [set it privately](./deploy.mdx) and retry. After an interruption, repeat the restore with the same CLI version, build inputs, backup and destination.
+3. Run `npx pakshi status`. Check the release and address. Read the restore time, missing files, erased files, missing secrets and waiting workflows. Replace any missing keys. Everyone signs in again. Staff keep their passwords and reconnect their authenticator apps.
+4. Verify the public page, Studio access, private files and erased accounts. Check that old private links for erased guests no longer work. Open actual orders and compare stock, payment totals, refunds, invoices and credits with independent records. A zero missing-file count cannot prove that orders open.
+5. Check mail, provider callbacks and courier purchases before repeating any action. For a move, disconnect the domain in the source folder with `npx pakshi domain remove www.tea.example` using the real hostname. [Connect it at the destination](./deploy.mdx). Allow for a gap. Verify which site receives traffic and webhooks before reopening orders. Retire the source only after verification and separate approval.
+
+### If the restore stops
+
+Pakshi checks the source before copying and again before launch if the backup includes people, file references or access history. References to missing files count too. If the source doesn't match or can't answer, restore access to the original and retry. Update its Runtime if it can't report account blocks.
+
+If staff assignments, invitations, role permissions, account blocks, grants or memberships changed, keep the destination private. Pause writes and take a new backup. Restore into another empty site. Check the intended build's roles and account references.
+
+If erasures changed during the restore, keep writes paused and retry. If the destination already contains an erased upload, keep that copy private and start again on an empty site.
