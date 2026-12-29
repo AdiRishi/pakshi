@@ -29,7 +29,7 @@ import type { Menus } from "./features/menus.ts";
 import type { Payments } from "./features/payments.ts";
 import type { Search } from "./features/search.ts";
 import type { ProductOf, Shop, ShopSystem } from "./features/shop.ts";
-import type { EventsOf, HandlerWithoutName, NeedsFeature, NoSuchEvent } from "./handlers/events.ts";
+import type { EventHandlers, EventsOf, ExtensionHandlers } from "./handlers/events.ts";
 import type { SignedAs } from "./handlers/signatures.ts";
 import type { StaffMember } from "./handlers/staff.ts";
 import type { MessageName, NamesItself } from "./handlers/webhooks.ts";
@@ -125,7 +125,10 @@ type PathsIn<F> = {
     | (F[K] extends { readonly kind: "list" | "blocks" | "group" } ? `${K}.${string}` : never);
 }[keyof F & string];
 
-export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
+export type ExtensionHost<S extends SiteDefinition> = Omit<Site<S>, "on"> & ExtensionHandlers<S>;
+
+export interface Site<S extends SiteDefinition>
+  extends Parts<S, "visitor">, EventHandlers<EventsOf<S>> {
   /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
   readonly [definition]?: S;
   readonly accounts: S["accounts"] extends object ? Accounts<S> : TurnedOff<Say<"accounts">>;
@@ -171,29 +174,6 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
     options: { times: number; per: "minute" | "hour" | "day"; for?: string },
   ): Promise<void>;
 
-  /**
-   * Runs after something happened. Call it at the top of a file in `src/handlers`. Several can hear
-   * one event, each under a `name` of its own, which staff read when it fails. One that throws runs
-   * again alone, so make it safe to repeat. `eventId` belongs to this handler and this event and stays
-   * the same: pass it as `once`, or to other services that must not do something twice.
-   */
-  on<E extends (keyof EventsOf<S> & string) | keyof NeedsFeature | (string & {})>(
-    event: E &
-      (E extends keyof EventsOf<S>
-        ? unknown
-        : E extends keyof NeedsFeature
-          ? Problem<`Turn on ${NeedsFeature[E]} in defineSite to get ${E}.`>
-          : NoSuchEvent<E>),
-    handler:
-      | {
-          /** What it does, such as "Send the ticket". */
-          readonly name: string;
-          readonly run: (
-            event: EventsOf<S>[E & keyof EventsOf<S>] & { readonly eventId: string },
-          ) => Awaitable<void>;
-        }
-      | ((event: never) => HandlerWithoutName),
-  ): void;
   /**
    * Sends an event of your own, from `events` in the definition. It is saved before this returns, and
    * its handlers run after the answer. So a page gives work to the background with it. Of all with the

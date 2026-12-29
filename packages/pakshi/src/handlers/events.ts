@@ -168,25 +168,93 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
 type OwnEvents<E> = E extends object
   ? { [K in keyof E]: E[K] extends Fields ? Read<E[K], true> : never }
   : {};
-export type NoSuchEvent<E extends string> = E extends `payment.${string}`
+type NoSuchEvent<E extends string> = E extends `payment.${string}`
   ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.`>
   : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.renewed, subscription.payment_failed, subscription.cancelled, subscription.ended, product.published, product.unpublished, stock.changed, order.placed, order.paid, order.ready, order.sent, order.collected, order.reverted, order.reported, order.returned and order.cancelled. Name one of your own in events of defineSite.`>;
-export type HandlerWithoutName =
+type HandlerWithoutName =
   Problem<'Give the handler a name, and put the function in run: site.on("payment.paid", { name: "Send the ticket", run: async (event) => { ... } }).'>;
-/** The events that a feature brings, for the message when it is off. */
-export type NeedsFeature = Record<keyof ShopEvents<SiteDefinition>, "shop"> & {
-  "account.created": "accounts";
-  "account.joined": "accounts";
-  "account.deleted": "accounts";
-  "access.started": "accounts";
-  "access.ended": "accounts";
-  "payment.paid": "payments";
-  "payment.refunded": "payments";
-  "subscription.renewed": "payments";
-  "subscription.payment_failed": "payments";
-  "subscription.cancelled": "payments";
-  "subscription.ended": "payments";
-};
+/** The Runtime addresses these events to the extension that owns the data or sale. */
+export const scopedEvents = {
+  "content.published": "data",
+  "form.submitted": "data",
+  "access.started": "accounts",
+  "access.ended": "accounts",
+  "payment.paid": "payments",
+  "payment.refunded": "payments",
+  "subscription.renewed": "payments",
+  "subscription.payment_failed": "payments",
+  "subscription.cancelled": "payments",
+  "subscription.ended": "payments",
+} as const;
+const siteEvents = {
+  "account.created": "accounts",
+  "account.joined": "accounts",
+  "account.deleted": "accounts",
+  "product.published": "shop",
+  "product.unpublished": "shop",
+  "stock.changed": "shop",
+  "order.placed": "shop",
+  "order.paid": "shop",
+  "order.sent": "shop",
+  "order.ready": "shop",
+  "order.collected": "shop",
+  "order.reverted": "shop",
+  "order.reported": "shop",
+  "order.returned": "shop",
+  "order.cancelled": "shop",
+} as const satisfies Record<keyof ShopEvents<SiteDefinition>, "shop"> &
+  Record<`account.${string}`, "accounts">;
+type NeedsFeature = typeof scopedEvents & typeof siteEvents;
+
+const siteHandlerAdvice = <E extends string>(event: E) =>
+  `own.on cannot receive "${event}". For site events, use site.on("${event}", ...) in src/handlers and call the extension there.` as const;
+
+export function extensionEventAdvice({ definition, extension }: Scope, event: string) {
+  const declared = definition.events ?? {};
+  const emitted = Object.entries(declared).find(
+    ([name, details]) => details.extension === extension && name.endsWith(`.${event}`),
+  );
+  if (emitted)
+    return `The extension sends "${event}" to the site. Use site.on("${emitted[0]}", ...) in src/handlers.`;
+  const feature = Object.entries(siteEvents).find(([name]) => name === event)?.[1];
+  if ((feature && definition[feature]) || Object.hasOwn(declared, event))
+    return siteHandlerAdvice(event);
+  return `own.on cannot receive "${event}". Check the event name and the features enabled in defineSite.`;
+}
+
+export interface EventHandlers<Events, Names extends keyof NeedsFeature = keyof NeedsFeature> {
+  /**
+   * Call `site.on` at the top of a file in `src/handlers`. In an extension, call `own.on` in `setup`
+   * for events about its own data and sales. Several handlers can hear one event. Give each a
+   * `name` that staff will recognize if it fails. A failed handler runs again on its own with the
+   * same `eventId`. Pass it as `once` to avoid doing the same work twice.
+   */
+  on<E extends (keyof Events & string) | Names | (string & {})>(
+    event: E &
+      (E extends keyof Events
+        ? E
+        : E extends Names
+          ? Problem<`Turn on ${NeedsFeature[E]} in defineSite to get ${E}.`>
+          : E extends keyof NeedsFeature
+            ? Problem<ReturnType<typeof siteHandlerAdvice<E>>>
+            : NoSuchEvent<E>),
+    handler:
+      | {
+          /** What it does, such as "Send the ticket". */
+          readonly name: string;
+          readonly run: (
+            event: Events[E & keyof Events] & { readonly eventId: string },
+          ) => void | Promise<void>;
+        }
+      | ((event: never) => HandlerWithoutName),
+  ): void;
+}
+type ScopedEvent = keyof typeof scopedEvents;
+export type ExtensionHandlers<S extends SiteDefinition> = EventHandlers<
+  Pick<EventsOf<S>, keyof EventsOf<S> & ScopedEvent>,
+  ScopedEvent
+>;
+
 type ExtensionEvents<X> = Flatten<{
   [K in keyof X & string]: X[K] extends Extension<unknown, infer E>
     ? { [Name in keyof E & string as `${K}.${Name}`]: E[Name] }

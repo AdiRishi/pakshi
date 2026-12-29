@@ -1,7 +1,9 @@
 import { connect } from "@pakshi/module/added";
 import { contract, job, operation } from "@pakshi/module/contract";
+import { accounts } from "@pakshi/module/contracts";
 import { html, pageRoutes, show } from "@pakshi/module/pages";
 import {
+  answerTo,
   Call,
   Database,
   defineModule,
@@ -11,9 +13,12 @@ import {
   rowsOf,
   Site,
 } from "@pakshi/module/runtime";
+import { accountsModule } from "@repo/accounts/runtime";
 import { siteFormat } from "@repo/definition";
+import { filesModule } from "@repo/files/runtime";
 import { AddedModules, adopt } from "@repo/kernel";
 import type { OperationsOf } from "@repo/module/contract";
+import type { Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -21,6 +26,8 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { assert, expect, it } from "vitest";
+
+import { people } from "../support/people.ts";
 
 const seat = { seat: Schema.Int };
 const bookings = contract("school-bookings", {
@@ -37,6 +44,12 @@ const bookings = contract("school-bookings", {
       output: Schema.String,
       waits: true,
     }),
+    reserved: operation({
+      says: "List all reserved seats, including those waiting for confirmation.",
+      input: {},
+      output: Schema.Array(Schema.Int),
+      reads: true,
+    }),
     confirmed: operation({
       says: "List confirmed seats.",
       input: {},
@@ -49,14 +62,21 @@ const confirm = job("school-bookings.confirm", seat);
 const readSeats = rowsOf(Schema.Struct(seat));
 const confirmed = Effect.fnUntraced(function* () {
   const { sql } = yield* Database;
-  return (yield* readSeats(sql`SELECT seat FROM school_bookings_confirmed`)).map(
+  return (yield* readSeats(sql`SELECT seat FROM school_bookings_confirmed ORDER BY seat`)).map(
     ({ seat }) => seat,
   );
 });
 const bookingModule = defineModule(bookings, {
-  migrations: [["CREATE TABLE school_bookings_confirmed (seat INTEGER PRIMARY KEY) STRICT"]],
+  migrations: [
+    [
+      "CREATE TABLE school_bookings_reserved (seat INTEGER PRIMARY KEY) STRICT",
+      "CREATE TABLE school_bookings_confirmed (seat INTEGER PRIMARY KEY) STRICT",
+    ],
+  ],
   handlers: {
     book: Effect.fnUntraced(function* ({ seat }) {
+      const { sql } = yield* Database;
+      yield* sql`INSERT INTO school_bookings_reserved VALUES (${seat})`;
       yield* (yield* Jobs).send(confirm, { seat });
       if ((yield* Call).actor !== "visitor")
         return yield* new Refusal({ code: "condition", message: "Book as a visitor." });
@@ -69,6 +89,12 @@ const bookingModule = defineModule(bookings, {
           onSuccess: (response) => String(response.status),
         }),
       ),
+    reserved: Effect.fnUntraced(function* () {
+      const { sql } = yield* Database;
+      return (yield* readSeats(sql`SELECT seat FROM school_bookings_reserved ORDER BY seat`)).map(
+        ({ seat }) => seat,
+      );
+    }),
     confirmed,
   },
   pages: pageRoutes([
@@ -96,24 +122,25 @@ const bookingModule = defineModule(bookings, {
 
 const added = connect([bookingModule]);
 const { modules } = adopt(added, []);
+const school = {
+  format: siteFormat,
+  name: "Ceramics school",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  collections: {},
+  pages: {},
+  secrets: [],
+  handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
+} as const;
 const openSchool = ({ preview = false } = {}) =>
   openModules({
     modules,
     layer: (storage) =>
       AddedModules.layer(added, { storage, address: "https://school.example", preview }),
-    definition: {
-      format: siteFormat,
-      name: "Ceramics school",
-      timeZone: "Europe/London",
-      languages: ["en"],
-      collections: {},
-      pages: {},
-      secrets: [],
-      handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
-    },
+    definition: school,
   });
 
-it("confirms only bookings the installed module accepted for a visitor", async () => {
+it("keeps only accepted reservations and confirms them after a site release", async () => {
   const site = await openSchool();
   const call = site.asking<OperationsOf<typeof bookings>>();
   await expect(call("school-bookings.book", { seat: 4 })).rejects.toMatchObject({
@@ -122,7 +149,9 @@ it("confirms only bookings the installed module accepted for a visitor", async (
   expect(await call("school-bookings.book", { seat: 5 }, { actor: "visitor" })).toBe(
     "https://school.example/seats/5",
   );
+  expect(await call("school-bookings.reserved", {})).toEqual([5]);
   expect(await call("school-bookings.confirmed", {})).toEqual([]);
+  await site.release({ ...school, name: "Evening ceramics" });
   await site.settle();
   expect(await call("school-bookings.confirmed", {})).toEqual([5]);
 });
@@ -160,4 +189,70 @@ it("lets an installed module send tickets to a printer only outside a hosted pre
   };
   expect(await print(live)).toBe("202");
   expect(await print(preview)).toBe("TransportError");
+});
+
+it("requires both installed modules' permissions before changing a student's sign-in address", async () => {
+  const seats = answerTo(accounts, "opens", () =>
+    Effect.succeed([{ label: "Booked seats", needs: "orders.read" as const }]),
+  );
+  const fees = answerTo(accounts, "opens", () =>
+    Effect.succeed([{ label: "Fees", needs: "payments.read" as const }]),
+  );
+  const schoolAddress = answerTo(accounts, "readdressed", ({ now }) =>
+    now?.endsWith("@school.example")
+      ? Effect.void
+      : Effect.fail(new Refusal({ code: "condition", message: "Use a school address." })),
+  );
+  const parts = { migrations: [], handlers: {} };
+  const register = contract("school-register", { operations: {} });
+  const billing = contract("school-billing", { operations: {} });
+  const installed = connect([
+    defineModule(register, { ...parts, answers: [seats, schoolAddress] }),
+    defineModule(billing, { ...parts, answers: [fees] }),
+  ]);
+  const adopted = adopt(installed, ["accounts", "files"]);
+  const site = await openModules({
+    modules: [accountsModule, filesModule, ...adopted.modules],
+    layer: (storage) =>
+      Layer.merge(
+        people(storage, {}),
+        AddedModules.layer(installed, { storage, address: "https://school.example" }),
+      ),
+    definition: {
+      ...school,
+      accounts: { join: "anyone", signInWith: ["email"], fields: {} },
+      email: { from: "hello@school.example" },
+    },
+  });
+  const call = site.asking<OperationsOf<typeof accounts>>();
+  const { id } = await call("accounts.add", {
+    person: { email: "asha@school.example" },
+    invite: null,
+  });
+  const { version } = await call("accounts.open", { id });
+  const change = (permissions: Staff["permissions"], email = "asha.rao@school.example") =>
+    call(
+      "accounts.change_address",
+      { id, version, email },
+      {
+        staff: {
+          id: "mira",
+          name: "Mira",
+          email: "mira@school.example",
+          language: "en",
+          permissions: ["people.edit", "people.read", ...permissions],
+          hasAuthenticator: true,
+          passedSecondStep: true,
+        },
+      },
+    );
+  await expect(change(["orders.read"])).rejects.toMatchObject({ code: "not_allowed" });
+  await expect(change(["payments.read"])).rejects.toMatchObject({ code: "not_allowed" });
+  await expect(change(["orders.read", "payments.read"], "asha@home.example")).rejects.toMatchObject(
+    { code: "condition" },
+  );
+  expect(await call("accounts.open", { id })).toMatchObject({ email: "asha@school.example" });
+  expect(await change(["orders.read", "payments.read"])).toMatchObject({
+    email: "asha.rao@school.example",
+  });
 });

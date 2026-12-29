@@ -1,12 +1,32 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import { type PretendCompany, providerCases } from "@repo/payments/provider-cases";
 import { siteProvider } from "@repo/payments/site-provider";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import { decode, type PaymentProvider, partsOfProvider } from "pakshi/extension";
-import { afterEach, describe, vi } from "vitest";
+import { afterEach, beforeEach, describe } from "vitest";
 
 export type { PretendCompany };
+
+// A provider can await a signature before it calls fetch, while other tests use different companies.
+const connections = new AsyncLocalStorage<typeof fetch>();
+const originals = new WeakMap<typeof fetch, typeof fetch>();
+let activeTests = 0;
+
+function routeRequests() {
+  const original = globalThis.fetch;
+  if (originals.has(original)) return;
+  const route: typeof fetch = (input, init) => (connections.getStore() ?? original)(input, init);
+  originals.set(route, original);
+  globalThis.fetch = route;
+}
+
+function restoreFetch() {
+  const original = originals.get(globalThis.fetch);
+  if (original) globalThis.fetch = original;
+}
 
 export interface ProviderTest {
   /** A new one for each test. */
@@ -47,8 +67,11 @@ export function testPaymentProvider(
         Effect.flatMap(FetchHttpClient.Fetch, (fetch) =>
           Effect.tryPromise({
             try: async () => {
-              vi.stubGlobal("fetch", fetch);
-              const answered = await call(decode({ question, secrets: keys }));
+              const answered = await connections.run(
+                fetch,
+                call,
+                decode({ question, secrets: keys }),
+              );
               // On the way from the site to the Runtime, only JSON is left of it.
               return JSON.parse(JSON.stringify(answered ?? null));
             },
@@ -58,7 +81,18 @@ export function testPaymentProvider(
     });
 
   describe(`The payment provider ${about.title}`, () => {
-    afterEach(() => void vi.unstubAllGlobals());
+    beforeEach(({ onTestFinished }) => {
+      activeTests++;
+      routeRequests();
+      // A parent afterEach can remove our route while another provider is still waiting.
+      onTestFinished(() => {
+        if (--activeTests > 0) routeRequests();
+        else restoreFetch();
+      });
+    });
+    afterEach(() => {
+      if (activeTests === 1) restoreFetch();
+    });
     providerCases(
       () => ({
         provider: withKeys((name) => {

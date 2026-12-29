@@ -2,6 +2,7 @@ import { connect } from "@pakshi/module/added";
 import { contract } from "@pakshi/module/contract";
 import { accounts } from "@pakshi/module/contracts";
 import { answerTo, defineModule } from "@pakshi/module/runtime";
+import { adopt } from "@repo/kernel";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
@@ -20,10 +21,9 @@ it("names the module and hook when a module answers the same hook twice", () => 
   );
 });
 
-it("lets two modules answer the same hook and one module answer different hooks", () => {
-  const admissions = contract("school-admissions", { operations: {} });
-  const claimed = answerTo(accounts, "claimed", () => Effect.void);
-  const bookingModule = defineModule(bookings, { ...parts, answers: [seats, claimed] });
-  const admissionsModule = defineModule(admissions, { ...parts, answers: [waitlist] });
-  expect(() => connect([bookingModule, admissionsModule])).not.toThrow();
+it("installs no modules if the build uses an incompatible protocol", () => {
+  const added = connect([defineModule(bookings, parts)]);
+  const { modules, fault } = adopt({ ...added, protocol: added.protocol + 1 }, []);
+  expect(modules).toEqual([]);
+  expect(fault).toContain("@pakshi/module");
 });
