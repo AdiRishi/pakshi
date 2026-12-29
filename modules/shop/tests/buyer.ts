@@ -113,11 +113,15 @@ export function browserOf(
     return back;
   };
 
-  /** The ID of the order whose page a buyer comes to. */
+  const openOrder = (url: string) => {
+    const link = new URL(url, "https://loom.example").pathname.split("/pakshi/order/")[1] ?? "";
+    return shop.call("shop.orders.get", { link }, { visitor });
+  };
+
   const orderAt = async ({ location }: SeenPage) => {
-    const link = location?.split("/pakshi/order/")[1] ?? "";
-    const [row] = await shop.rows("SELECT id FROM shop_orders WHERE link = ?", link);
-    return String(row?.["id"]);
+    const order = location && (await openOrder(location));
+    if (!order) throw new Error(`The redirect did not open an order: ${location}`);
+    return order.id;
   };
 
   return {
@@ -137,8 +141,8 @@ export function browserOf(
     useCode: (code: string) => shop.call("shop.cart.applyCode", { language, code }, { visitor }),
     /** Opens the link that the emails have. */
     order: async (id: string) => {
-      const [row] = await shop.rows("SELECT link FROM shop_orders WHERE id = ?", id);
-      return shop.call("shop.orders.get", { link: String(row?.["link"]) }, { visitor });
+      const order = await shop.staff("orders.one", { id });
+      return order && openOrder(order.url);
     },
     orders: () => shop.call("shop.orders.mine", {}, { visitor }),
     /** From the cart to the page of the bank. `url` is where they come back from it. */
@@ -166,6 +170,16 @@ export function browserOf(
       return orderAt(back);
     },
   };
+}
+
+/** The only checkout in the unpaid queue that has reached the bank but has no order number. */
+export async function startedOrder(shop: Shop) {
+  const { items } = await shop.staff("orders.list", { show: "unpaid", search: null, cursor: null });
+  const [started, other] = items.filter(({ status }) => status === "started");
+  if (!started || other) throw new Error("Expected one started checkout.");
+  const { id, payment } = await shop.staff("orders.get", { order: started.id });
+  if (!payment) throw new Error("The checkout has no payment.");
+  return { id, payment };
 }
 
 type NewCode = InputOf<typeof pricing, "save_promotion">;

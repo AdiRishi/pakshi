@@ -170,18 +170,26 @@ it("lets staff correct the stock while somebody pays, and serves whoever came fi
   });
 });
 
-it("says that something is sold out if staff counted it away while the buyer had the page open", async () => {
+it("blocks a stale checkout when staff count the last unit off the shelf", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
   const variant = jumper.ids["S"] ?? "";
   const asha = browserOf(shop, "asha");
   await asha.add(variant);
-  await asha.checkout();
+  const checkout = await asha.checkout();
+  const quote = await asha.get(checkout);
+  expect(quote.text).toContain("£21.95");
   const changes = [{ product: jumper.id, variant, revision: 1, from: 1, to: 0 }];
   await shop.staff("stock.count", { once: "count", changes });
-  const page = await asha.get(await asha.checkout());
-  expect(page.text).toContain("Nothing is left to order");
+  const refused = await asha.fill(checkout, quote, post);
+  expect(refused.location).toBeNull();
+  expect(refused.text).toContain("Nothing is left to order");
+  expect((await asha.get(await asha.checkout())).text).toContain("Nothing is left to order");
+  expect(await asha.cart()).toMatchObject({ count: 1, total: pounds(0) });
+  expect(
+    (await shop.staff("money.payments", { show: "all", search: "", cursor: null })).items,
+  ).toEqual([]);
 });
 
 it("lets the latest order wait if something breaks that is sold already", async () => {

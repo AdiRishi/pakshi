@@ -1,4 +1,5 @@
 import { placeIn } from "@repo/addresses";
+import { openDraft } from "@repo/data";
 import { type Permission, productsCollection } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
 import { expect, it } from "vitest";
@@ -69,10 +70,10 @@ it("copies a product as a draft whose variants have a stock of their own", async
   const jumper = await addProduct(shop, { sizes: { S: [1800, 5] }, more: { maker: "Olga" } });
   const copy = crypto.randomUUID();
   await shop.staff("shop.copy_product", { product: jumper.id, copy });
-  const [draft] = await shop.rows(
-    `SELECT revision FROM pakshi_entries WHERE collection = '${productsCollection}' AND id = '${copy}'`,
+  const { revision } = await shop.during(
+    openDraft({ collection: productsCollection, id: copy }, "en-GB"),
   );
-  await shop.publishProduct({ id: copy, revision: String(draft?.["revision"]) }, {});
+  await shop.publishProduct({ id: copy, revision }, {});
   const visitor = browserOf(shop, "asha").visitor;
   const [first, second] = (
     await shop.call(
@@ -235,9 +236,7 @@ it("cancels an order whose money is still on its way, and gives it back when it 
   await asha.add(jumper.ids["S"] ?? "");
   const { url, bank } = await asha.goToPay(post);
   await shop.pay(bank ?? "", { days: 3 });
-  await asha.comeBack(url);
-  const [row] = await shop.rows("SELECT id FROM shop_orders");
-  const id = String(row?.["id"]);
+  const id = await asha.orderAt(await asha.comeBack(url));
   await expect(
     shop.staff("orders.price_of", {
       id,
