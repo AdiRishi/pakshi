@@ -50,6 +50,8 @@ const ParcelRow = Schema.Struct({
   packed_at: Time,
   /** When it left, or when the buyer came for it. */
   sent_at: Time,
+  /** The order revision at handover. Taking a parcel back frees its name and keeps its ID. */
+  sent_revision: Schema.NullOr(Schema.Int),
   /** What the call that sent it is named, if it has a name. */
   once: Text,
   /** What the courier asks for at the door. `null` if the buyer has paid before. */

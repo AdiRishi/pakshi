@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, Events, hash, staffRefusal, transaction } from "@repo/module/runtime";
+import { Call, Database, Events, hash, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -74,6 +74,7 @@ interface Change {
   readonly courier?: string | null;
   readonly packed_at?: number;
   readonly sent_at?: number;
+  readonly sent_revision?: number;
   readonly tracking?: string | null;
   readonly tracking_url?: string | null;
   readonly once?: string | null;
@@ -210,6 +211,7 @@ export const markSent = Effect.fn("orders.send")(function* ({
   const change = {
     state: "sent",
     sent_at: at,
+    sent_revision: order.revision,
     once: once ?? null,
     collect,
     recipient: order.name,
@@ -258,8 +260,21 @@ export const correctSent = Effect.fn("orders.correctTracking")(function* ({
   }
   if (tellBuyer) {
     const version = found.tracking_history.length + Number(changed);
-    const mail = yield* hash("tracking", parcel, String(version), once ?? "");
-    yield* yield* emailBuyer(id, { about: "sent", parcel }, { mail });
+    const retry = once ?? (yield* Call).run;
+    const options =
+      retry === null
+        ? {}
+        : {
+            mail: yield* hash(
+              "tracking",
+              parcel,
+              String(found.sent_revision),
+              String(version),
+              once === undefined ? "run" : "once",
+              retry,
+            ),
+          };
+    yield* yield* emailBuyer(id, { about: "sent", parcel }, options);
   }
 }, transaction);
 
@@ -306,7 +321,7 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
     sql`DELETE FROM shop_parcel_lines WHERE parcel_id = ${parcel}`,
     staysPacked
       ? // Its name goes too, because whoever sends it again means it.
-        sql`UPDATE shop_parcels SET state = 'packed', sent_at = NULL, once = NULL,
+        sql`UPDATE shop_parcels SET state = 'packed', sent_at = NULL, sent_revision = NULL, once = NULL,
           collect = NULL, recipient = NULL, address = NULL, courier = NULL, tracking_history = '[]',
           tracking = ${booking ? null : found.tracking}, tracking_url = ${booking ? null : found.tracking_url}
           WHERE id = ${parcel}`

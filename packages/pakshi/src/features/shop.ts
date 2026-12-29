@@ -604,6 +604,7 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** Outstanding quantities, shipping addresses, stock picks and courier observations. */
     packing(input: { readonly id: string }): Promise<Calls["orders.get"]["output"]>;
     readonly slips: Method<"orders.slips">;
+    /** Reuse `once` to retry an email. Without it, each direct request or handler run is a new send. */
     readonly correctTracking: Method<"orders.correct_tracking">;
     /** Undo a mistaken handover or pickup. */
     readonly stepBack: Method<"orders.step_back">;
