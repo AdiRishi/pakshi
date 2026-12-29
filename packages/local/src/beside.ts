@@ -294,14 +294,15 @@ export async function runBeside(options: Options) {
 
     /**
      * Asks the site what it is now, and makes that live. `sources` are the files of the modules that
-     * the site added. `null` if the site can't answer, because of a mistake in it or because it starts. After
-     * `hasNewRuntime`, whoever still holds on to the one before has to find the new one.
+     * the site added. `null` if the site can't answer. On `"reconnect"` the site needs to find the Runtime again.
      */
-    async readDefinition() {
+    async readDefinition({ reconnectIfUnavailable = false } = {}) {
       const response = await development.runtime.askSite("/pakshi/definition");
       if (!response) return null;
       const text = await response.text();
-      if (response.headers.get(localProofHeader) === "false") throw new AnotherCopy();
+      const proof = response.headers.get(localProofHeader);
+      if (proof === "false") throw new AnotherCopy();
+      if (proof === "unavailable" && reconnectIfUnavailable) return "reconnect";
       if (response.status === 404 && options.notJoined !== null) throw new Error(options.notJoined);
       if (!response.ok) return null;
       const definition = parseSiteDefinition(text);
@@ -317,7 +318,7 @@ export async function runBeside(options: Options) {
           ...(options.hasRoutes ? await findShortRoutes(options.root, definition) : []),
         ].join("\n"),
       );
-      return { sources, hasNewRuntime };
+      return hasNewRuntime ? "reconnect" : { sources };
     },
 
     /** Does each second what is due. It gives back what ends that. */

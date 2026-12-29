@@ -75,7 +75,7 @@ export async function develop(server: ViteDevServer, { isApp, ...options }: Opti
     changedModules.clear();
     // Every file of the site runs again, because a handler registers with the site when it runs.
     for (const reload of reloads) reload();
-    await useDefinition();
+    await useDefinition("change");
   }
   const siteChanged = (modules: readonly EnvironmentModuleNode[]) => {
     for (const module of modules) changedModules.add(module);
@@ -125,13 +125,15 @@ export async function develop(server: ViteDevServer, { isApp, ...options }: Opti
     if (await pakshi.moveTo(`http://localhost:${port}`)) {
       await reconnectSite(server, isRestart);
     } else {
-      loaded = useDefinition(isRestart);
+      loaded = useDefinition(isRestart ? "restart" : "start");
       await waitForChanges();
-      if (isApp) {
-        await pakshi.checkVisits();
-        pakshi.sayWhereStudioIs();
+      if (httpServer.listening) {
+        if (isApp) {
+          await pakshi.checkVisits();
+          pakshi.sayWhereStudioIs();
+        }
+        httpServer.once("close", pakshi.keepClock());
       }
-      httpServer.once("close", pakshi.keepClock());
     }
     if (!isRestart && server.config.server.open) server.openBrowser();
     return server;
@@ -173,14 +175,15 @@ function watchDefinition(
     if (sourcesOfModules.has(file)) changed();
   });
 
-  return async function useDefinition(isRestart = false) {
+  return async function useDefinition(when: "start" | "restart" | "change") {
     const reason = await pakshi.attempt(async () => {
-      const read = await pakshi.readDefinition();
+      // Cloudflare can load the app before it sees the Runtime in its registry. A restart reads it afresh.
+      const read = await pakshi.readDefinition({ reconnectIfUnavailable: when === "start" });
       // Vite shows the error itself while the site can't start.
       if (!read) return;
+      if (read === "reconnect") return reconnectSite(server, when === "restart");
       server.watcher.add([...read.sources]);
       sourcesOfModules = new Set(read.sources);
-      if (read.hasNewRuntime) return reconnectSite(server, isRestart);
       if (refusal !== undefined) client.hot.send({ type: "full-reload" });
       refusal = undefined;
     });
