@@ -252,10 +252,18 @@ export async function readSecrets(address: string) {
   return z.object({ secrets: z.record(z.string(), z.string()) }).parse(await answer.json()).secrets;
 }
 
-export function loseStart() {
+export function loseStart(afterAcceptance?: () => Promise<void>) {
   const { WORKFLOWS }: typeof env & Pick<SiteBindings, "WORKFLOWS"> = env;
   assert.isDefined(WORKFLOWS);
-  const start = vi.spyOn(WORKFLOWS, "createBatch").mockRejectedValueOnce(new Error("No reply"));
+  const accept = WORKFLOWS.createBatch.bind(WORKFLOWS);
+  const start = vi.spyOn(WORKFLOWS, "createBatch").mockImplementationOnce(async (options) => {
+    if (afterAcceptance) {
+      const result = await accept(options);
+      if (result.errors.length) return result;
+      await afterAcceptance();
+    }
+    throw new Error("No reply");
+  });
   onTestFinished(() => start.mockRestore());
 }
 

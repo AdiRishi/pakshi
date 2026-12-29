@@ -193,3 +193,26 @@ it("keeps the selected preview on the right project when the engine calls back o
   expect(await tea.status()).toMatchObject({ previews: [{ id, build, address }], live: null });
   expect((await fetch(address)).ok).toBe(true);
 });
+
+it("keeps deployment progress and records one release when the workflow start reply is lost", async () => {
+  const tea = await invite("lost-reply");
+  const build = await tea.upload("one");
+  const recover = intercept(({ url }) =>
+    new URL(url).hostname === "api.cloudflare.com"
+      ? Response.json(
+          { success: false, errors: [{ code: 10000, message: "Unavailable" }] },
+          { status: 503, headers: { "Retry-After": "120" } },
+        )
+      : undefined,
+  );
+  loseStart(() => local.advance("0 minutes"));
+  await tea.want(build);
+  expect((await tea.status()).working).toContain("Cloudflare");
+  recover();
+  await local.advance("1 minute");
+  await expect.poll(tea.status).toMatchObject({ live: { build, release: 1 }, working: null });
+  await local.advance("7 minutes");
+  expect(await tea.page()).toBe("one");
+  const { items } = await tea.visitor.run(() => readReleases({ name: tea.params.project }));
+  expect(items).toMatchObject([{ number: 1, build }]);
+});
