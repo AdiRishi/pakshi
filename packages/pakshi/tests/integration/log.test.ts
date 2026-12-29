@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { inspect } from "node:util";
 
-import { defineSite, field, records } from "pakshi";
+import { redirect } from "@tanstack/react-router";
+import { action, defineSite, field, records } from "pakshi";
 import { paymentProviderFrom } from "pakshi/extension";
+import { serve } from "pakshi/worker";
 import { aroundEach, beforeAll, expect, it } from "vitest";
 
 import { openSite } from "../support/site-worker.ts";
@@ -214,4 +216,64 @@ it("keeps a deployed console error traceable without its label or message", asyn
     expect.objectContaining({ level: "warn", request: "cafe", error: "Error" }),
   );
   expect(printed()).not.toMatch(/asha@home|sample-key/u);
+});
+
+it.each(["local", "deployed"])(
+  "gives the %s operator the missing secret instructions and the visitor only a reference",
+  async (where) => {
+    const school = defineSite({
+      name: "School",
+      timeZone: "Europe/London",
+      languages: ["en"],
+      secrets: ["POSTAGE_KEY"],
+      data: {},
+    });
+    const book = action(() => Boolean(school.secrets.POSTAGE_KEY));
+    const { visit } = openSite(school, {
+      isOnline: where === "deployed",
+      answer: ({ input }) => ({
+        message:
+          input instanceof Object && "id" in input && typeof input.id === "string"
+            ? `Error ${input.id}`
+            : "",
+        fields: {},
+      }),
+    });
+    // SAFETY: The site's action carries the server metadata that serve reads.
+    const { result } = await visit(() => serve(book as never, undefined), "", "/book", {
+      "Cf-Ray": "4ace-LHR",
+    });
+    expect(result).toMatchObject({ answer: { ok: false, code: "failed", message: "Error 4ace" } });
+    expect(JSON.stringify(result)).not.toContain("POSTAGE_KEY");
+    expect(lines()).toContainEqual(
+      expect.objectContaining({
+        request: "4ace",
+        message: expect.stringMatching(/POSTAGE_KEY.*\.dev\.vars.*secret set/u),
+      }),
+    );
+  },
+);
+
+it("explains how to redirect an action without printing the destination", async () => {
+  const book = action(() => {
+    throw redirect({ href: `/bookings?email=${asha}` });
+  });
+  const { visit } = openSite(site, { isOnline: true });
+  const { result } = await visit(() => book());
+  expect(result).toMatchObject({ ok: false, code: "failed" });
+  expect(lines()).toContainEqual(
+    expect.objectContaining({ message: expect.stringContaining("return go(") }),
+  );
+  expect(printed()).not.toContain(asha);
+});
+
+it("identifies an unawaited nested read without printing the buyer's field name", async () => {
+  const report = action(() => ({ [asha]: Promise.resolve("confirmed") }));
+  const { visit } = openSite(site, { isOnline: true });
+  const { result } = await visit(() => report());
+  expect(result).toMatchObject({ ok: false, code: "failed" });
+  expect(lines()).toContainEqual(
+    expect.objectContaining({ message: expect.stringMatching(/promise.*await/iu) }),
+  );
+  expect(printed()).not.toContain(asha);
 });

@@ -8,7 +8,7 @@ import { currentContext, type Context, originOf, runAs } from "../calling/contex
 import { isPakshisRedirect, previewRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
-import { tellFailure } from "../worker/log.ts";
+import { authorError, tellFailure } from "../worker/log.ts";
 import {
   about,
   type ActionDescription,
@@ -189,7 +189,8 @@ export function action<I extends WrittenInput, R extends Returned>(
       }
       if (limit) {
         const { file, name } = known;
-        if (name === undefined) throw new Error("limit needs pakshi() among the plugins of Vite.");
+        if (name === undefined)
+          throw authorError("limit needs pakshi() among the plugins of Vite.");
         await context.site.ask("limits.take", { name: `${file} ${name}`, for: null, ...limit });
       }
       keepsPage = !refresh;
@@ -208,7 +209,7 @@ export function action<I extends WrittenInput, R extends Returned>(
       if (isRefusal(error))
         return notDone(refusedByPakshi(context, error, refusals, Object.keys(fields)));
       if (isRedirect(error) && !isPakshisRedirect(error))
-        throw new Error('In an action, write return go("/thanks") in place of redirect().');
+        throw authorError('In an action, write return go("/thanks") in place of redirect().');
       throw error;
     }
   }

@@ -25,6 +25,16 @@ export const beginWork = (request: string, isOnline: boolean): Work => ({
   waiting: null,
 });
 
+// A site can change an error's message before rethrowing it. Only the original advice is for the log.
+const advice = new WeakMap<Error, string>();
+
+/** Keep submitted values and paths in the exception only. The advice must be safe for operators. */
+export function authorError(guidance: string, detail = guidance) {
+  const error = new Error(detail);
+  advice.set(error, guidance);
+  return error;
+}
+
 /** Writes what went wrong in the site's own code. It says each error once for a request. */
 export function tellFailure<Thrown>(
   what: string,
@@ -40,7 +50,11 @@ export function tellFailure<Thrown>(
     work.told.add(thrown);
   }
   const code = isRefusal(thrown) ? { code: thrown.code } : {};
-  writeLine(level, { what, request: work.request, ...facts, ...code, ...problemOf(thrown) });
+  writeLine(
+    level,
+    { what, request: work.request, ...facts, ...code, ...problemOf(thrown) },
+    thrown instanceof Error ? advice.get(thrown) : undefined,
+  );
 }
 
 let isCatching = false;

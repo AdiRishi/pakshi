@@ -13,7 +13,7 @@ import { appUserFields } from "./features/accounts.ts";
 import { endHandlers, startHandlers } from "./handlers/loading.ts";
 import { withoutScripts } from "./worker/html.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
-import { beginWork, tellFailure, tellRequest, type Work } from "./worker/log.ts";
+import { authorError, beginWork, tellFailure, tellRequest, type Work } from "./worker/log.ts";
 import { protectPage } from "./worker/page.ts";
 import { answerPostedForm, postedAction } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
@@ -105,7 +105,7 @@ async function readSession(read: () => VisitorResult, work: Work) {
       (name != null && typeof name !== "string") ||
       (phone != null && typeof phone !== "string")
     )
-      throw new Error("visitor must return { id, email, emailVerified, name?, phone? } or null.");
+      throw authorError("visitor must return { id, email, emailVerified, name?, phone? } or null.");
     return encodeURIComponent(JSON.stringify(profile));
   } catch (error) {
     tellFailure("withPakshi could not read visitor. Nobody is signed in", work, {}, error, "warn");
