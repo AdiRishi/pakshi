@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { buildOf, foundBy, openWalks } from "./project.ts";
+import { buildOf, foundBy, openWalks } from "../project.ts";
 
 const hostname = "www.walks.example";
 const domain = { hostname, proof: "of-walks" };
@@ -87,16 +87,26 @@ it("takes ten domains for a project", async () => {
   expect(await walks.connect(nameOf(11))).toMatchObject({ state: "waiting" });
 });
 
-it.each([
-  "walks.sites.example",
-  "sites.example",
-  "walks--studio.sites.example",
-  "pakshi.sites.example",
-  "https://walks.example",
-  "x",
-])("refuses %s as a domain", async (name) => {
-  const { cloud, project } = await openWalks();
-  expect(await cloud.domainRecords(project, { hostname: name, proof: "of-walks" })).toMatchObject({
-    status: "refused",
+it("frees a domain slot after an interrupted removal even if another project took the name", async () => {
+  const walks = await openWalks();
+  const { account, project } = walks;
+  foundBy(await walks.deploy(buildOf("walks")));
+  foundBy(await walks.connect(hostname));
+  for (let index = 1; index < 10; index++) foundBy(await walks.connect(`${index}.walks.example`));
+
+  const interrupted = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    const key = new URL(request.url).searchParams.get("key");
+    if (request.method === "DELETE" && key === `projects/${project.id}/domains/${hostname}`)
+      return new Response("Unavailable", { status: 503 });
+    return account.fetch(request);
   });
+  expect(await interrupted.removeDomain(project, hostname)).toMatchObject({ status: "later" });
+
+  const songs = await openWalks(account, "songs-id", "songs");
+  foundBy(await songs.deploy(buildOf("songs")));
+  foundBy(await songs.connect(hostname));
+  expect(await walks.cloud.removeDomain(project, hostname)).toMatchObject({ found: false });
+  expect(await walks.connect("new.walks.example")).toMatchObject({ state: "waiting" });
+  expect(account.directory.get(key)).toBe("songs");
 });

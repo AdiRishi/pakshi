@@ -2,5 +2,5 @@
   "extends": "@repo/typescript-config/tests.json",
   "compilerOptions": { "lib": ["ESNext", "DOM", "DOM.Iterable"] },
   "include": ["**/*.ts", "../*.config.ts"],
-  "exclude": ["integration"]
+  "exclude": ["integration/worker"]
 }

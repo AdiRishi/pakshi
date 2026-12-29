@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { installation } from "./installation.ts";
-import { buildOf, foundBy, openWalks } from "./project.ts";
+import { installation } from "../installation.ts";
+import { buildOf, foundBy, openWalks } from "../project.ts";
 
 const failed = { level: "error", what: "A handler failed", request: "77aa", error: "TypeError" };
 

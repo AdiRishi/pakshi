@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { noAddedModules } from "@repo/definition/hosting";
 import { packBuild, runtimeBuildOf, type SiteBuild } from "@repo/deploy";
-import { accountId, dyingConnection, liveModulesOf, runtimeCode } from "@repo/testing/cloudflare";
+import { accountId, liveModulesOf, runtimeCode } from "@repo/testing/cloudflare";
 import * as Schema from "effect/Schema";
 
 import { openEngine, type Outcome, type Wish } from "../src/index.ts";
@@ -96,6 +96,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
   await cloudWith(account.fetch, "second").listRuntimes();
   let wanted: Wish | null = null;
   let known = 0;
+  const database = () => account.databases.get(scriptOf.runtime(name));
   /** What the Cloud site has written down for the project. */
   const record = {
     wanted: async () => wanted && { ...wanted, known },
@@ -127,6 +128,10 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     project,
     get cloud() {
       return cloud;
+    },
+    useEdge(edge: string) {
+      settings = { ...settings, edge };
+      cloud = cloudWith(account.fetch);
     },
     useVisits(worker: string | null) {
       settings = { ...settings, visitsWorker: worker };
@@ -175,16 +180,6 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       await wantBuild(build, runtime);
       return converge();
     },
-    /** Runs `converge`, or other work, until its process dies at one request. `false` if it was done before. */
-    async dieAt(
-      at: number,
-      applied: boolean,
-      work = (dying: Engine, _fetch: typeof globalThis.fetch): Promise<object> =>
-        dying.converge(project, record),
-    ) {
-      const { fetch, died } = dyingConnection(account.fetch, at, applied);
-      return Promise.race([died.then(() => true), work(cloudWith(fetch), fetch).then(() => false)]);
-    },
     /** By then, nobody waits any more for a run that died. */
     forgetTheDead: () => account.wait("61 seconds"),
     /** The home page, or `null` if there is none. */
@@ -200,13 +195,13 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     /** The file with the modules of the project's site, beside the version that visitors get. */
     addedModules() {
       const script = account.scripts.get(scriptOf.runtime(project.name));
-      const [database] = account.databases.values();
-      return script && database && liveModulesOf(script, database);
+      const data = database();
+      return script && data && liveModulesOf(script, data);
     },
     /** The version of the Runtime that connected the payment companies last. */
-    connectedBy: () => [...account.databases.values()][0]?.activatedBy,
+    connectedBy: () => database()?.activatedBy,
     /** The release that Studio and jobs follow. */
-    activated: () => [...account.databases.values()][0]?.live,
+    activated: () => database()?.live,
   };
 }
 

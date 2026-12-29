@@ -123,8 +123,7 @@ export function fakeCloud() {
   /** Cloudflare keeps the files of each script apart. */
   const uploaded = new Set<string>();
   const sessions = new Map<string, { script: string; files: ReadonlyMap<string, string> }>();
-  let requestsLeft = 1200;
-  let apiRequests = 0;
+  let requestsLeft: number | undefined;
   let deletesAtOnce = true;
   let areRuntimesSilent = false;
   let mayUseArtifacts = true;
@@ -328,7 +327,7 @@ export function fakeCloud() {
   }
 
   async function api(request: Request, url: URL) {
-    if (requestsLeft < 1) return refuse(429, 971, "Please wait and consider throttling.");
+    if (requestsLeft === 0) return refuse(429, 971, "Please wait and consider throttling.");
     const path = url.pathname.replace(`/client/v4/accounts/${accountId}/`, "");
     const namespaced = /^workers\/dispatch\/namespaces\/([^/]+)\/scripts\/?(.*)$/u.exec(path);
     if (namespaced) {
@@ -473,9 +472,9 @@ export function fakeCloud() {
         ...(text && { Answer: [{ type: 16, data: `"${text}"` }] }),
       });
     }
-    apiRequests += 1;
     const response = await api(request, url);
-    response.headers.set("Ratelimit", `"default";r=${requestsLeft};t=300`);
+    if (requestsLeft) requestsLeft -= 1;
+    response.headers.set("Ratelimit", `"default";r=${requestsLeft ?? 1200};t=300`);
     return response;
   };
 
@@ -511,8 +510,7 @@ export function fakeCloud() {
     allowRequests(left: number) {
       requestsLeft = left;
     },
-    /** How often Cloudflare's API was asked. The bindings don't count. */
-    countRequests: () => apiRequests,
+    remainingRequests: () => requestsLeft,
     /** The token has no permission for Artifacts any more. */
     forbidArtifacts: () => void (mayUseArtifacts = false),
     /** No Runtime answers any more. */
