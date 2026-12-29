@@ -261,6 +261,7 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
               help={discount ? words.discount(discount.code) : ""}
               amount={total.text}
             />
+            {!showPayment && paid.minorUnits > 0 && <Row name={words.paid} amount={paid.text} />}
             {refunded.minorUnits > 0 && <Row name={words.refunded} amount={refunded.text} />}
             {goingBack.minorUnits > 0 && <Row name={words.goingBack} amount={goingBack.text} />}
           </dl>
