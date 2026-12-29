@@ -8,15 +8,17 @@ For [the local tea shop](./shop.mdx) use manual tracking. You need no courier ac
 ## Send the teas separately
 
 1. Open the £23 order. Under **Pack 2 items**, choose **Send only a part**. Keep Breakfast 250 g at one. Reduce Earl Grey 100 g to zero. Check that Earl Grey stays behind.
-2. Enter `TEA001` under **Tracking number**. At handover, choose **Confirm handover**, then **Mark parcel 1 as sent**. This sends the buyer a dispatch email. The order stays open as **Part sent**.
+2. Enter `TEA001` under **Tracking number**. At handover, choose **Confirm handover**, then **Mark parcel 1 as sent**. Studio queues a dispatch email for the buyer. The order stays open as **Part sent**.
 3. Under **To send**, check that only Earl Grey remains. Choose **Pack last parcel**. Enter `TEA002`, confirm handover, and mark parcel 2 as sent.
 4. Reload the buyer's order page or open the private link in the local email. Look for Breakfast with `TEA001` and Earl Grey with `TEA002`. Delivery should still cost £4 in total.
+
+Studio allows 30 seconds to undo a handover before the email can go out. To test dispatch emails, wait for each message in the local terminal before marking the parcel delivered. If the parcel is already delivered when the job runs, Pakshi skips the dispatch email.
 
 For a real shipment enter the tracking number or full link from the carrier. Correct a mistyped number on that parcel. If a parcel comes back or goes missing, [review a replacement or refund](./returns.mdx).
 
 ## Hand over a collection
 
-Wait for the whole order. Open it and choose **Ready to collect**. The buyer gets an email. Check the pickup instructions on the buyer's order. Reopen the order under **To collect** and match the buyer's order number. At handover choose **Collected** and confirm. Reload the buyer's page and check that it shows collection.
+Wait for the whole order. Open it and choose **Ready to collect**. To check the pickup email, wait for it before you mark the order collected. Pakshi skips the reminder if the buyer has already collected the order. Check the pickup instructions on the buyer's order. Reopen the order under **To collect** and match the buyer's order number. At handover choose **Collected** and confirm. Reload the buyer's page and check that it shows collection.
 
 ## Buy a label through Shippo
 
