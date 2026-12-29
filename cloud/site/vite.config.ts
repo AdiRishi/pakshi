@@ -6,5 +6,5 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [pakshi(), tanstackStart(), react(), tailwindcss()],
-  test: { globalSetup: "tests/fake-cloud.ts" },
+  test: { globalSetup: "tests/fake-cloud.ts", maxWorkers: 2 },
 });

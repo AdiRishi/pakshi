@@ -9,6 +9,7 @@ const replay = "tests/integration/stopped-*.test.ts";
 
 export default defineConfig({
   test: {
+    maxWorkers: 3,
     projects: [
       { ...engine, test: { ...engine.test, exclude: [node, replay], isolate: false } },
       // The interruption stories reset all Worker storage between stop positions.

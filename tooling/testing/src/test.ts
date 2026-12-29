@@ -5,8 +5,10 @@ export function runTests(options: string[], selection: string[]) {
   const result = spawnSync("turbo", ["run", "test", ...options], {
     stdio: "inherit",
     env: {
+      // Each Vitest process can start several Workers, servers or browsers of its own.
+      TURBO_CONCURRENCY: "2",
       ...process.env,
-      PAKSHI_TEST_ARGS: selection.length ? JSON.stringify(selection) : undefined,
+      PAKSHI_TEST_ARGS: JSON.stringify(selection.length ? selection : ["--silent=passed-only"]),
     },
   });
   if (result.error) throw result.error;

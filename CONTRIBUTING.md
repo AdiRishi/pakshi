@@ -55,7 +55,11 @@ Worker line numbers can refer to transformed code. In Node, you can also select 
 
 The folder filters skip tests elsewhere, including most example site tests and the Runtime's deployment and preview tests. Use `pnpm test` for the whole suite.
 
-On a busy machine, `VITEST_MAX_WORKERS=1 pnpm test --concurrency=2` runs up to two Turbo tasks at once with one Vitest worker per package. The variable also works with `test:files` and `test:case`. Vitest gives it precedence over `--maxWorkers` and package settings.
+The root test commands run up to two Turbo tasks at once. Each package can start several Vitest workers, servers or browsers. Override the limit with `pnpm test --concurrency=4` or set `TURBO_CONCURRENCY` for all three commands.
+
+On a busy machine, `VITEST_MAX_WORKERS=1 pnpm test` limits each package to one Vitest worker. The variable also works with `test:files` and `test:case`. Vitest gives it precedence over `--maxWorkers` and package settings.
+
+By default, `pnpm test` prints console logs only for failing tests and skips cached logs. Use `pnpm test --output-logs=full -- --silent=false` to see all logs.
 
 These commands include filters in the test cache key. Changing the filter reuses compiled packages. Pass test arguments through `pnpm test`. Passing them directly to `turbo run test --` also changes every compile key. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
 

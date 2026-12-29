@@ -101,7 +101,7 @@ it("lets no visitor wait until the site has said which release is live", async (
   await deployWith({ definitions: [one], hold: true });
   try {
     const answers = Array.from({ length: 50 }, () => askAs(two, "halls"));
-    await vi.waitFor(async () => expect(await asked()).toBeGreaterThan(0));
+    expect(await asked()).toBeGreaterThan(0);
     for (const answer of await Promise.all(answers)) expect(answer).toEqual({ ok: 0 });
   } finally {
     await env.SITE.fetch("https://site/release-definition");

@@ -4,5 +4,5 @@ const config = moduleTests({ miniflare: { r2Buckets: ["FILES"] } });
 
 export default {
   ...config,
-  test: { ...config.test, isolate: false },
+  test: { ...config.test, isolate: false, maxWorkers: 3 },
 };

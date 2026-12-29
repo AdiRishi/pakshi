@@ -4,13 +4,16 @@ import { cp, glob, mkdir, mkdtempDisposable, readdir, rm, writeFile } from "node
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
+import { installPacked } from "@repo/packaging/packed-copy";
 import { Generator, getConfig } from "@tanstack/router-generator";
 import { parseCLI } from "vitest/node";
 
 import { readGuide, type Sample } from "./guide.ts";
 
 const starter = "node_modules/@example/starter";
-const installed = "node_modules/pakshi/dist";
+// Turbo can restore dist over an older build that still has retired guides.
+await using sdk = await installPacked(resolve("node_modules/pakshi"), []);
+const { installed } = sdk;
 const docs = join(installed, "docs");
 const guides = new Set((await readdir(docs)).filter((file) => file.endsWith(".md")));
 for (const file of await readdir("../../docs"))

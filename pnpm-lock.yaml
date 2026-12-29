@@ -558,6 +558,9 @@ importers:
       '@pakshi/module':
         specifier: workspace:*
         version: link:../../packages/pakshi-module
+      '@repo/packaging':
+        specifier: workspace:*
+        version: link:../../tooling/packaging
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config

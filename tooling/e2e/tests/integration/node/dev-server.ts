@@ -71,7 +71,12 @@ export async function startDevWithCleanup(
     try {
       process.kill(-pid, "SIGKILL");
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ESRCH")) throw error;
+      if (error instanceof Error && "code" in error) {
+        if (error.code === "ESRCH") return;
+        // macOS reports EPERM when only zombies remain in our process group.
+        if (process.platform === "darwin" && error.code === "EPERM") return;
+      }
+      throw error;
     }
   }
   // If Vite crashes, its Workers can outlive it and keep its pipes open.
