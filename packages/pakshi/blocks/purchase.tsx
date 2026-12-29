@@ -11,7 +11,7 @@ export const Row = ({
   amount,
 }: {
   readonly name: ReactNode;
-  readonly help?: string | undefined;
+  readonly help?: ReactNode;
   readonly amount: ReactNode;
 }) => (
   <div className="flex items-center justify-between gap-4 py-2">

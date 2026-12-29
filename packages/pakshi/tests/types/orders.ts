@@ -30,3 +30,14 @@ await drafts.submit({ id, revision, confirmation: review.confirmation });
 await site.shop.drafts.get({ id });
 // @ts-expect-error The exact reviewed quote must be confirmed.
 await drafts.submit({ id, revision });
+
+const orders = site.system.shop.orders;
+const inspection = { id, inspection: "returned-shirts" };
+const selection = { ...inspection, items: [{ line: "shirt", variant: "large" }] };
+const exchange = await orders.reviewExchange(selection);
+expectTypeOf(exchange.difference.minorUnits).toEqualTypeOf<number>();
+await orders.exchange({ ...selection, seen: exchange.seen, once: crypto.randomUUID() });
+// @ts-expect-error A different replacement must be reviewed before accepting its price.
+await orders.exchange({ ...selection, once: crypto.randomUUID() });
+// @ts-expect-error Claim history belongs to the business, even for a signed-in buyer.
+await site.shop.orders.claims({ id });

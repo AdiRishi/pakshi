@@ -236,6 +236,16 @@ export interface OpenedOrder extends SharedOrderDetails {
   readonly credit: Money;
   /** The provider declined the latest attempt and the buyer can retry. */
   readonly declined: boolean;
+  /** Tax included in the order total, before credits. */
+  readonly tax: Money | null;
+  /** Money held back by the bank. */
+  readonly disputed: Money;
+  /** Paid less confirmed refunds and disputes. A pending refund still counts here. */
+  readonly retained: Money;
+  /** Confirmed payments only. Each cash receipt identifies its parcel. */
+  readonly receipts: NonNullable<Calls["shop.orders.get"]["output"]>["receipts"];
+  /** A positive difference costs extra. Only the buyer gets a link to the other order. */
+  readonly exchanges: NonNullable<Calls["shop.orders.get"]["output"]>["exchanges"];
   /** Archived invoices and credits. Empty when the link no longer shows buyer details. */
   readonly documents: NonNullable<Calls["shop.orders.get"]["output"]>["documents"];
   /**
@@ -538,14 +548,37 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     depositRate(): Promise<number | null>;
     /** Pass the rate you reviewed in from. Existing orders keep their agreed terms. */
     readonly setDepositRate: Method<"ways_to_pay.save_deposit">;
-    /** Payments, their line allocations and the current balance or credit. */
-    readonly funding: Method<"orders.funding">;
+    /** Find the original parcel or follow an exchange in either direction. */
+    readonly claims: Method<"orders.claims">;
+    /** Confirm the street and queue a lost or returned parcel for a new handover. */
+    readonly replace: Method<"orders.replace">;
+    /** Available sizes and other variants for each line of an inspection. */
+    readonly exchangeChoices: Method<"orders.exchange_choices">;
+    /** Check the price difference and any refunds before confirming. */
+    readonly reviewExchange: Method<"orders.review_exchange">;
+    /** Create a linked order. Repeat with the same once and review after a lost reply. */
+    readonly exchange: Method<"orders.exchange">;
     /** The current revision, editable lines and saved changes. Amounts are in minor units. */
     readonly revisions: Method<"orders.revisions">;
     /** Review another variant before changing an outstanding line. Positive units release stock. */
     readonly reviewRevision: Method<"orders.review_revision">;
     /** Submit the same revision and review token. Confirm buyer approval for changed terms. */
     readonly applyRevision: Method<"orders.apply_revision">;
+    /** Receive the returned units and record which can go back on sale. */
+    readonly inspectReturn: Method<"orders.inspect_return">;
+    /** Review the credit and the amount returning to each original payment. */
+    readonly reviewRefund: Method<"orders.review_refund">;
+    /** Reserve all reviewed parts once. Reuse once and seen after a lost reply. */
+    readonly approveRefund: Method<"orders.approve_refund">;
+    /** Read the credit and the status of each part of the refund. */
+    readonly refunds: Method<"orders.refunds">;
+    /** Look up a pending part without asking the provider to send it again. */
+    readonly checkRefund: Method<"orders.check_refund">;
+    /** Retry only a refused part. */
+    readonly retryRefund: Method<"orders.retry_refund">;
+
+    /** Payments, their line allocations and the current balance or credit. */
+    readonly funding: Method<"orders.funding">;
     /** Outstanding quantities, shipping addresses, stock picks and courier observations. */
     packing(input: { readonly id: string }): Promise<Calls["orders.get"]["output"]>;
     readonly slips: Method<"orders.slips">;
@@ -671,6 +704,11 @@ export interface ProductQuery extends Among {
   readonly language?: string;
 }
 
+const refundFor = (target: Calls["orders.review_refund"]["input"]["for"]) =>
+  target.kind === "return"
+    ? target
+    : { ...target, amount: wireMoney(target.amount.minorUnits, target.amount.currency) };
+
 /** The checkout that the address of the page names. */
 const checkoutOf = ({ page }: Context) =>
   new URLSearchParams(page.split("?")[1]).get("checkout") ?? "";
@@ -787,6 +825,7 @@ export function shopClient(scope: Scope) {
         ),
     },
     orders: {
+      funding: (input: Calls["orders.funding"]["input"]) => ask("orders.funding", input),
       packing: ({ id }: { readonly id: string }) => ask("orders.get", { order: id }),
       slips: (input: Calls["orders.slips"]["input"]) => ask("orders.slips", input),
       correctTracking: (input: Calls["orders.correct_tracking"]["input"]) =>
@@ -796,15 +835,32 @@ export function shopClient(scope: Scope) {
         ask("orders.mark_delivered", input),
       arrivalSeen: (input: Calls["orders.arrival_seen"]["input"]) =>
         ask("orders.arrival_seen", input),
+      inspectReturn: (input: Calls["orders.inspect_return"]["input"]) =>
+        ask("orders.inspect_return", input),
+      reviewRefund: (input: Calls["orders.review_refund"]["input"]) =>
+        ask("orders.review_refund", { ...input, for: refundFor(input.for) }),
+      approveRefund: (input: Calls["orders.approve_refund"]["input"]) =>
+        ask("orders.approve_refund", { ...input, for: refundFor(input.for) }),
+      refunds: (input: Calls["orders.refunds"]["input"]) => ask("orders.refunds", input),
+      checkRefund: (input: Calls["orders.check_refund"]["input"]) =>
+        ask("orders.check_refund", input),
+      retryRefund: (input: Calls["orders.retry_refund"]["input"]) =>
+        ask("orders.retry_refund", input),
+      depositRate: async () => (await ask("ways_to_pay.get", {})).depositRate,
+      setDepositRate: (input: Calls["ways_to_pay.save_deposit"]["input"]) =>
+        ask("ways_to_pay.save_deposit", input),
+      claims: (input: Calls["orders.claims"]["input"]) => ask("orders.claims", input),
+      replace: (input: Calls["orders.replace"]["input"]) => ask("orders.replace", input),
+      exchangeChoices: (input: Calls["orders.exchange_choices"]["input"]) =>
+        ask("orders.exchange_choices", input),
+      reviewExchange: (input: Calls["orders.review_exchange"]["input"]) =>
+        ask("orders.review_exchange", input),
+      exchange: (input: Calls["orders.exchange"]["input"]) => ask("orders.exchange", input),
       revisions: (input: Calls["orders.revisions"]["input"]) => ask("orders.revisions", input),
       reviewRevision: (input: Calls["orders.review_revision"]["input"]) =>
         ask("orders.review_revision", input),
       applyRevision: (input: Calls["orders.apply_revision"]["input"]) =>
         ask("orders.apply_revision", input),
-      funding: (input: Calls["orders.funding"]["input"]) => ask("orders.funding", input),
-      depositRate: async () => (await ask("ways_to_pay.get", {})).depositRate,
-      setDepositRate: (input: Calls["ways_to_pay.save_deposit"]["input"]) =>
-        ask("ways_to_pay.save_deposit", input),
       get: async (which: { readonly link: string } | { readonly id: string }) => {
         if ("id" in which) return ask("orders.one", { id: which.id });
         const { link } = which;
