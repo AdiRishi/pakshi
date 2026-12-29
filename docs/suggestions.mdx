@@ -1,10 +1,16 @@
 ---
-title: "Approve suggestions"
+title: "Approve events for a public calendar"
 description: "Let a member propose an event and keep the last approved version visible while staff review an edit."
 ---
 
+In a fresh starter, replace `src/site.ts`. Create `src/ideas.ts`, both routes below, and `tests/ideas.test.ts`. Keep the starter home page and test.
+
+Use `content` for events staff write. Give member proposals their own `records` collection with `owned` and `moderated`. A member can change their proposal. Staff decide which version everyone reads. Here, deleting the member's account also deletes their proposals.
+
 ```ts title="src/site.ts"
-import { content, defineSite, field, records } from "pakshi";
+import { content, defineSite, field, records, single } from "pakshi";
+
+export const eventFields = { title: field.text({ maxLength: 100 }), day: field.date() };
 
 export const site = defineSite({
   name: "Parents Club",
@@ -13,16 +19,14 @@ export const site = defineSite({
   email: { from: "office@club.example" },
   accounts: { join: "invited" },
   data: {
-    events: content({
-      label: "Club events",
-      fields: { title: field.text(), day: field.date() },
-    }),
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+    events: content({ label: "Club events", fields: eventFields }),
     ideas: records({
       label: "Event proposals",
       owned: true,
       whenAccountDeleted: "delete",
       moderated: true,
-      fields: { title: field.text({ maxLength: 100 }), day: field.date() },
+      fields: eventFields,
     }),
   },
 });
@@ -30,13 +34,21 @@ export const site = defineSite({
 
 ```ts title="src/ideas.ts"
 import { action, field, query } from "pakshi";
-import { site } from "./site";
+import { eventFields, site } from "./site";
 
 export const suggest = action({
   signedIn: true,
-  input: { title: field.text({ maxLength: 100 }), day: field.date() },
+  input: eventFields,
   run: async ({ input }) => {
     await site.data.ideas.create(input);
+  },
+});
+
+export const correctTitle = action({
+  signedIn: true,
+  input: { id: field.text(), title: eventFields.title },
+  run: async ({ input }) => {
+    await site.data.ideas.update(input.id, { title: input.title });
   },
 });
 
@@ -58,18 +70,108 @@ export const mySubmissions = query({
 });
 ```
 
-Use `calendar` in the public loader. It combines the events staff publish with approved proposals, in date order. Both reads use the same filter and return the same public fields. Keep each event in one collection so it appears once.
+## Separate the public calendar from the member's copy
 
-Give reviewers `ideas.read` and `ideas.publish` in [Studio](./roles.mdx). Staff approve a proposal or send it back with a note. The author's page can show `moderation.state`, `moderation.note` and `moderation.isOnline`. The states are `"waiting"`, `"approved"` and `"sent_back"`.
+Ordinary reads return approved versions. Keep each event in one collection so the calendar shows it once.
 
-Use `site.data.ideas.update(id, changes)` in a signed-in action for a correction. Only the owner can change their submission. Read `.latest` for the author's version. Ordinary reads return approved versions for everyone. Keep personal details out of the public query.
+```tsx title="src/routes/calendar.tsx"
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { calendar } from "../ideas";
 
-Test with two visitors. The reader sees only the staff event until someone approves the proposal. After an edit, the public calendar keeps the approved title.
+export const Route = createFileRoute("/calendar")({
+  loader: () => calendar(),
+  component: Calendar,
+});
+
+function Calendar() {
+  return (
+    <main>
+      <h1>Club calendar</h1>
+      <Link to="/proposals">Suggest an event</Link>
+      {Route.useLoaderData().map((event) => (
+        <p key={event.id}>
+          {event.day}: {event.title}
+        </p>
+      ))}
+    </main>
+  );
+}
+```
+
+The signed-in query reads `.latest`. It returns the member's own proposals, including unapproved edits and the reviewer's note.
+
+```tsx title="src/routes/proposals.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { correctTitle, mySubmissions, suggest } from "../ideas";
+
+export const Route = createFileRoute("/proposals")({
+  loader: () => mySubmissions(),
+  component: Proposals,
+});
+
+const status = { waiting: "In review", approved: "Approved", sent_back: "Changes requested" };
+
+function Proposals() {
+  return (
+    <main>
+      <h1>My proposals</h1>
+      <ActionForm action={suggest}>
+        {(form) => (
+          <>
+            <label>
+              Title <input {...form.field("title")} />
+            </label>
+            <label>
+              Day <input {...form.field("day")} />
+            </label>
+            <button disabled={form.pending}>Suggest</button>
+          </>
+        )}
+      </ActionForm>
+      {Route.useLoaderData().map(({ id, title, day, moderation }) => (
+        <section key={id}>
+          <h2>{title}</h2>
+          <p>
+            {day}: {status[moderation.state]}
+          </p>
+          {moderation.isOnline && moderation.state !== "approved" && (
+            <p>Readers still see the last approved title.</p>
+          )}
+          {moderation.note && <p>{moderation.note}</p>}
+          <ActionForm action={correctTitle} values={{ id }}>
+            {(form) => (
+              <>
+                <label>
+                  New title <input {...form.field("title")} />
+                </label>
+                <button disabled={form.pending}>Send correction</button>
+              </>
+            )}
+          </ActionForm>
+        </section>
+      ))}
+    </main>
+  );
+}
+```
+
+## Review a correction
+
+Run `npm run check`, then `npm run dev`. In Studio, [invite a member](./accounts.mdx). Give the reviewer [permission](./roles.mdx) to read and publish proposals with `ideas.read` and `ideas.publish`.
+
+1. As the member, open `/proposals`. Suggest **Concert** for a future date. The member sees **In review**. A guest at `/calendar` sees no concert yet.
+2. In Studio, open **Event proposals** and choose **For review**. Open **Concert**, choose **Approve**, and confirm. Reload the public calendar and check the date and title.
+3. As the member, submit **Spring concert** as the new title. Reload both pages. The member sees the correction in review. Everyone still sees **Concert** on the calendar.
+4. As the reviewer, open the proposal. Compare the titles under **What would change**. If it needs another edit, choose **Send back** and write a note. The member can read the note at `/proposals`.
+5. Approve the correction. Reload `/calendar` and check that **Spring concert** replaced **Concert**.
+
+## Test both views
 
 ```ts title="tests/ideas.test.ts"
 import { startTestSite } from "pakshi/testing";
 import { afterAll, expect, it } from "vitest";
-import { calendar, mySubmissions, suggest } from "../src/ideas";
+import { calendar, correctTitle, mySubmissions, suggest } from "../src/ideas";
 import { site } from "../src/site";
 
 const local = await startTestSite(site, { now: "2027-04-01" });
@@ -81,13 +183,23 @@ it("keeps a correction out of the public list until staff approve it", async () 
   await local.publish("events", { title: "Picnic", day: "2027-06-01" });
   await author.run(() => suggest({ title: "Concert", day: "2027-05-01" }));
   const [idea] = await author.run(() => mySubmissions());
-  if (!idea) throw new Error("Missing proposal.");
+  expect.assert(idea);
   expect(await reader.run(() => calendar())).toMatchObject([{ title: "Picnic" }]);
   await local.approve("ideas", idea.id);
-  await author.run(() => site.data.ideas.update(idea.id, { title: "Spring concert" }));
+  await author.run(() => correctTitle({ id: idea.id, title: "Spring concert" }));
+  const own = await author.fetch("/proposals");
+  expect(own.status).toBe(200);
+  expect(await own.text()).toContain("Spring concert");
+  const other = await local.visitor({ email: "ada@example.com" });
+  expect(await other.run(() => mySubmissions())).toEqual([]);
   expect(await reader.run(() => calendar())).toMatchObject([
     { title: "Concert" },
     { title: "Picnic" },
   ]);
+
+  await local.approve("ideas", idea.id);
+  const page = await reader.fetch("/calendar");
+  expect(page.status).toBe(200);
+  expect(await page.text()).toContain("Spring concert");
 });
 ```
