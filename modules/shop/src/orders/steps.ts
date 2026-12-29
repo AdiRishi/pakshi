@@ -14,9 +14,18 @@ import { carryOut } from "./carry-out.ts";
 import { closeUnpaidAt } from "./close-unpaid.ts";
 import { endHolds } from "./holds.ts";
 import { creditOrderBalance, invoiceOrder } from "./invoice.ts";
-import { countParcels, isStranded, type ParcelRow } from "./parcels.ts";
+import { countParcels, isStranded, parcelsOf, type ParcelRow } from "./parcels.ts";
 import { presentOrder } from "./present.ts";
-import { hereOf, itemsIn, type LineRow, type OrderRow, poolHere, writeHere } from "./rows.ts";
+import { deliveredInstead, replacementStock } from "./replacements.ts";
+import {
+  linesOf,
+  hereOf,
+  itemsIn,
+  type LineRow,
+  type OrderRow,
+  poolHere,
+  writeHere,
+} from "./rows.ts";
 import { emailBuyer } from "./tell-buyer.ts";
 import { writeOrderTerms } from "./terms.ts";
 
@@ -182,6 +191,17 @@ export const cancelOrder = Effect.fnUntraced(function* (
   const { id } = order;
   const now = yield* Clock.currentTimeMillis;
   const cancelled = { ...order, status: "cancelled" } as const;
+  const duplicates = [];
+  if (order.pay_by === "cash") {
+    for (const parcel of parcels) {
+      if (!isStranded(parcel) || parcel.decided !== null) continue;
+      const remaining = yield* deliveredInstead(order, parcels, parcel, "cancelled");
+      if (!remaining) continue;
+      duplicates.push(...replacementStock(parcel, lines, remaining));
+      lines = (yield* linesOf([id])).get(id) ?? [];
+      parcels = (yield* parcelsOf([id])).get(id) ?? [];
+    }
+  }
   // Carrier intake closes the shipment. A separate refund approval credits paid goods.
   if (payments !== "carrier")
     yield* creditOrderBalance(order, now, { kind: "cancelled", payments });
@@ -190,7 +210,7 @@ export const cancelOrder = Effect.fnUntraced(function* (
     cancelled: line.cancelled + hereOf(line) + line.stranded,
   }));
   yield* carryOut([
-    ...(yield* giveBack([...piecesHere(lines), ...fitIn(parcels, lines)], {
+    ...(yield* giveBack([...duplicates, ...piecesHere(lines), ...fitIn(parcels, lines)], {
       reason: "cancelled",
       order: id,
     })),

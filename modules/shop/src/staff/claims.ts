@@ -115,8 +115,8 @@ export const sendAgain = Effect.fn("orders.sendAgain")(function* ({
   id,
   parcel,
 }: InputOf<typeof orders, "send_again">) {
-  yield* claimableOrder(id);
-  yield* reserveReplacement(yield* parcelToReport(id, parcel));
+  const order = yield* claimableOrder(id);
+  yield* reserveReplacement(order, yield* parcelToReport(id, parcel));
 }, transaction);
 
 export const replace = Effect.fn("orders.replace")(function* ({
@@ -138,7 +138,7 @@ export const replace = Effect.fn("orders.replace")(function* ({
     return yield* staffRefusal("condition", forStaff.said("courier.waits"));
   const address = yield* placeOf({ ...order.address, line1: street }, order.phone);
   const { sql } = yield* Database;
-  yield* reserveReplacement(original);
+  yield* reserveReplacement(order, original);
   yield* sql`UPDATE shop_orders SET address=${writeAddress(address)} WHERE id=${id}`;
   yield* sql`INSERT INTO shop_claims ${sql.insert({ ...(yield* claimFields(id, once, request)), parcel_id: original.id, reason })}`;
   return { id: once };

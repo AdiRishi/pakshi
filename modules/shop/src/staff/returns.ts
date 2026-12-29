@@ -16,13 +16,12 @@ import type { Statement } from "effect/sql/Statement";
 
 import { type orders, type OrderShown, ReturnedThings } from "../contract/orders.ts";
 import { refuseWhileOut } from "../orders/cash.ts";
-import { invoiceLateCash, issueOrderCredit, soldPart } from "../orders/invoice.ts";
-import { countLines, countParcels, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
+import { issueOrderCredit, soldPart } from "../orders/invoice.ts";
+import { countParcels, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { describe, followMoney } from "../orders/paying.ts";
 import { samePieces, unitsOf } from "../orders/pieces.ts";
+import { deliveredInstead, ifStill } from "../orders/replacements.ts";
 import {
-  lateUnits,
-  paidOriginals,
   readReturns,
   recoveredParcels,
   returnedPieces,
@@ -48,13 +47,7 @@ import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { prepareCombined, reserveCombined } from "./refunds.ts";
 import { placedOrder, refuseWith, saveOnce } from "./refuse.ts";
-import {
-  promoteOriginal,
-  checkUndecided,
-  reportParcel,
-  ifStill,
-  parcelToReport,
-} from "./report.ts";
+import { checkUndecided, reportParcel, parcelToReport } from "./report.ts";
 
 type Things = InputOf<typeof orders, "take_back">["things"];
 /** What comes back or is left out, and where it was. */
@@ -140,57 +133,6 @@ const isTakenIn = Effect.fnUntraced(function* (
   return yield* staffRefusal("condition", forStaff.said("return.doneBefore"));
 });
 
-/** An original that was paid for while its replacement was out fulfils the sale. */
-const deliveredInstead = Effect.fnUntraced(function* (
-  order: OrderRow,
-  parcels: readonly ParcelRow[],
-  replacement: ParcelRow,
-) {
-  const remaining = new Map(replacement.things.map(({ line, quantity }) => [line, quantity]));
-  const originals = paidOriginals(parcels).filter(
-    (p) =>
-      p.number < replacement.number &&
-      p.decided === "again" &&
-      !p.late_cash &&
-      p.things.some((item) => remaining.has(item.line)),
-  );
-  if (!originals.length) return;
-  const { sql } = yield* Database;
-  // Release the replacement's units into the order pool before assigning them to receipts.
-  yield* saveOnce([
-    yield* ifStill(replacement),
-    sql`UPDATE shop_parcels SET decided = 'cancelled' WHERE id = ${replacement.id}`,
-    countLines(sql, order.id),
-  ]);
-  for (const original of originals) {
-    const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
-    const units = lateUnits(lines, parcels, original, remaining);
-    if (
-      !units.some((item) => item.replacement) ||
-      units.some((item) => item.ordinary + item.replacement + item.recovered !== item.quantity)
-    )
-      continue;
-    for (const item of units)
-      if (item.replacement)
-        remaining.set(item.line, (remaining.get(item.line) ?? 0) - item.replacement);
-    yield* saveOnce([
-      ...(yield* promoteOriginal(original, lines, units)),
-      countLines(sql, order.id),
-    ]);
-    if (units.some((item) => item.recovered)) {
-      yield* sql`UPDATE shop_parcels SET late_cash = 1 WHERE id = ${original.id}`;
-      yield* invoiceLateCash(
-        order,
-        lines,
-        original,
-        original.cash_payment,
-        original.late_delivery_at,
-      );
-    }
-  }
-  return remaining;
-});
-
 /** Everything that changes in the shop when things come back or are left out, for one batch. */
 const takeIn = Effect.fnUntraced(function* (
   order: OrderRow,
@@ -212,7 +154,9 @@ const takeIn = Effect.fnUntraced(function* (
   const parcels = pays === "cash" ? ((yield* parcelsOf([id])).get(id) ?? []) : [];
   if (isReturned(taken)) yield* refuseWhileOut(parcels);
   const remaining =
-    parcel && pays === "cash" ? yield* deliveredInstead(order, parcels, parcel) : undefined;
+    parcel && pays === "cash"
+      ? yield* deliveredInstead(order, parcels, parcel, "cancelled")
+      : undefined;
   const all = (yield* linesOf([id])).get(id) ?? [];
   const late =
     isReturned(taken) && recoveredParcels(all, parcels).some((p) => p.number === taken.parcel);

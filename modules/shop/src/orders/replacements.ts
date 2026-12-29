@@ -1,0 +1,115 @@
+import { Database } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+
+import { add, drop } from "../rules/books.ts";
+import { onlyIf } from "../staff/refuse.ts";
+import { giveBack } from "../stock/change.ts";
+import { carryOut } from "./carry-out.ts";
+import { invoiceLateCash } from "./invoice.ts";
+import { countLines, moves, moveValues, type ParcelRow } from "./parcels.ts";
+import { lateUnits, paidOriginals } from "./returned.ts";
+import { type LineRow, linesOf, type OrderRow } from "./rows.ts";
+
+/** Stops a batch if a colleague or the courier has said something else about a parcel in the meantime. */
+export const ifStill = Effect.fnUntraced(function* ({ id, order_id, state, decided }: ParcelRow) {
+  const { sql } = yield* Database;
+  return yield* onlyIf(
+    order_id,
+    sql`EXISTS (SELECT 1 FROM shop_parcels WHERE id = ${id} AND state = ${state}
+      AND decided IS ${decided})`,
+  );
+});
+
+/** The original fulfils these units. Only those credited earlier re-enter the order. */
+export const promoteOriginal = Effect.fnUntraced(function* (
+  parcel: ParcelRow,
+  lines: readonly LineRow[],
+  units: ReturnType<typeof lateUnits>,
+) {
+  const { sql } = yield* Database;
+  const recovered = new Map(units.map((item) => [item.line, item.recovered]));
+  return [
+    yield* ifStill(parcel),
+    ...(yield* giveBack(
+      units.map((item) => ({
+        variant: lines.find((line) => line.id === item.line)?.variant ?? null,
+        units: item.unfit - item.replacement - item.recovered,
+      })),
+      { reason: "parcel", order: parcel.order_id },
+    )),
+    sql`UPDATE shop_parcel_lines AS x SET unfit = 0, recovered = coalesce(
+      (SELECT value->>'recovered' FROM json_each(${JSON.stringify(units)}) WHERE value->>'line' = x.line_id), 0)
+      WHERE parcel_id = ${parcel.id}`,
+    sql`UPDATE shop_order_lines SET cancelled = cancelled - x.recovered FROM shop_parcel_lines x
+      WHERE x.parcel_id = ${parcel.id} AND x.line_id = shop_order_lines.id AND x.recovered > 0`,
+    sql`UPDATE shop_parcels SET state = 'delivered', decided = NULL WHERE id = ${parcel.id}`,
+    ...(yield* moveValues(parcel, lines, (line, piece) => {
+      const { gone, left } = drop(piece, recovered.get(line.id) ?? 0);
+      const moved = moves.outAgain(line, left);
+      return { here: moved.here, out: add(moved.out, gone) };
+    })),
+  ];
+});
+
+/** An original that was paid for while its replacement was out fulfils the sale. */
+export const deliveredInstead = Effect.fnUntraced(function* (
+  order: OrderRow,
+  parcels: readonly ParcelRow[],
+  replacement: ParcelRow,
+  decision: "again" | "cancelled",
+) {
+  const remaining = new Map(replacement.things.map(({ line, quantity }) => [line, quantity]));
+  const originals = paidOriginals(parcels).filter(
+    (p) =>
+      p.number < replacement.number &&
+      p.decided === "again" &&
+      !p.late_cash &&
+      p.things.some((item) => remaining.has(item.line)),
+  );
+  if (!originals.length) return;
+  const { sql } = yield* Database;
+  // Release the replacement's units into the order pool before assigning them to receipts.
+  yield* carryOut([
+    yield* ifStill(replacement),
+    sql`UPDATE shop_parcels SET decided = ${decision} WHERE id = ${replacement.id}`,
+    countLines(sql, order.id),
+  ]);
+  for (const original of originals) {
+    const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
+    const units = lateUnits(lines, parcels, original, remaining);
+    if (
+      !units.some((item) => item.replacement) ||
+      units.some((item) => item.ordinary + item.replacement + item.recovered !== item.quantity)
+    )
+      continue;
+    for (const item of units)
+      if (item.replacement)
+        remaining.set(item.line, (remaining.get(item.line) ?? 0) - item.replacement);
+    yield* carryOut([
+      ...(yield* promoteOriginal(original, lines, units)),
+      countLines(sql, order.id),
+    ]);
+    if (units.some((item) => item.recovered)) {
+      yield* sql`UPDATE shop_parcels SET late_cash = 1 WHERE id = ${original.id}`;
+      yield* invoiceLateCash(
+        order,
+        lines,
+        original,
+        original.cash_payment,
+        original.late_delivery_at,
+      );
+    }
+  }
+  return remaining;
+});
+
+/** Release fit duplicates. Only the unfilled part still needs stock. */
+export const replacementStock = (
+  parcel: ParcelRow,
+  lines: readonly LineRow[],
+  remaining?: ReadonlyMap<string, number>,
+) =>
+  parcel.things.map(({ line, quantity, unfit }) => ({
+    variant: lines.find((one) => one.id === line)?.variant ?? null,
+    units: quantity - unfit - (remaining?.get(line) ?? quantity),
+  }));

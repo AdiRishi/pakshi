@@ -17,12 +17,18 @@ import {
   parcelsOf,
 } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
+import {
+  deliveredInstead,
+  ifStill,
+  promoteOriginal,
+  replacementStock,
+} from "../orders/replacements.ts";
 import { cameBack, lateUnits } from "../orders/returned.ts";
 import { itemsIn, type LineRow, linesOf, type OrderRow, statusOf } from "../orders/rows.ts";
 import { add, drop } from "../rules/books.ts";
-import { giveBack, takeStock } from "../stock/change.ts";
+import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { onlyIf, placedOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { placedOrder, refuseWith, saveOnce } from "./refuse.ts";
 
 const refused = (why: Said) => staffRefusal("condition", why);
 
@@ -36,16 +42,6 @@ export const parcelToReport = Effect.fnUntraced(function* (order: string, number
   if (other)
     return yield* staffRefusal("invalid", forStaff.said("parcel.which"), { fields: ["parcel"] });
   return parcel;
-});
-
-/** Stops a batch if a colleague or the courier has said something else about a parcel in the meantime. */
-export const ifStill = Effect.fnUntraced(function* ({ id, order_id, state, decided }: ParcelRow) {
-  const { sql } = yield* Database;
-  return yield* onlyIf(
-    order_id,
-    sql`EXISTS (SELECT 1 FROM shop_parcels WHERE id = ${id} AND state = ${state}
-      AND decided IS ${decided})`,
-  );
 });
 
 type Report = InputOf<typeof orders, "report">;
@@ -92,37 +88,6 @@ function applies(parcel: ParcelRow, { state, unfit, at: told }: Report, at: numb
     )
   );
 }
-
-/** The original fulfils these units. Only those credited earlier re-enter the order. */
-export const promoteOriginal = Effect.fnUntraced(function* (
-  parcel: ParcelRow,
-  lines: readonly LineRow[],
-  units: ReturnType<typeof lateUnits>,
-) {
-  const { sql } = yield* Database;
-  const recovered = new Map(units.map((item) => [item.line, item.recovered]));
-  return [
-    yield* ifStill(parcel),
-    ...(yield* giveBack(
-      units.map((item) => ({
-        variant: lines.find((line) => line.id === item.line)?.variant ?? null,
-        units: item.unfit - item.replacement - item.recovered,
-      })),
-      { reason: "parcel", order: parcel.order_id },
-    )),
-    sql`UPDATE shop_parcel_lines AS x SET unfit = 0, recovered = coalesce(
-      (SELECT value->>'recovered' FROM json_each(${JSON.stringify(units)}) WHERE value->>'line' = x.line_id), 0)
-      WHERE parcel_id = ${parcel.id}`,
-    sql`UPDATE shop_order_lines SET cancelled = cancelled - x.recovered FROM shop_parcel_lines x
-      WHERE x.parcel_id = ${parcel.id} AND x.line_id = shop_order_lines.id AND x.recovered > 0`,
-    sql`UPDATE shop_parcels SET state = 'delivered', decided = NULL WHERE id = ${parcel.id}`,
-    ...(yield* moveValues(parcel, lines, (line, piece) => {
-      const { gone, left } = drop(piece, recovered.get(line.id) ?? 0);
-      const moved = moves.outAgain(line, left);
-      return { here: moved.here, out: add(moved.out, gone) };
-    })),
-  ];
-});
 
 /**
  * It arrived after staff had decided. If its things are only to be sent again, that is taken back. Either
@@ -335,21 +300,26 @@ export const checkUndecided = Effect.fnUntraced(function* (parcel: ParcelRow) {
     return yield* refused(forStaff.said("parcel.look"));
 });
 
-export const reserveReplacement = Effect.fnUntraced(function* (parcel: ParcelRow) {
+export const reserveReplacement = Effect.fnUntraced(function* (order: OrderRow, parcel: ParcelRow) {
   const { sql } = yield* Database;
-  const { order_id: id } = parcel;
+  const { id } = order;
   yield* checkUndecided(parcel);
+  const remaining =
+    order.pay_by === "cash"
+      ? yield* deliveredInstead(order, (yield* parcelsOf([id])).get(id) ?? [], parcel, "again")
+      : undefined;
   const lines = itemsIn((yield* linesOf([id])).get(id) ?? []);
   yield* saveOnce([
-    yield* ifStill(parcel),
-    ...(yield* takeStock(
-      parcel.things.map(({ line, unfit }) => ({
-        variant: lines.find((one) => one.id === line)?.variant ?? null,
-        units: unfit,
-      })),
-      { reason: "parcel", order: id },
-    )),
-    sql`UPDATE shop_parcels SET decided = 'again' WHERE id = ${parcel.id}`,
+    ...(remaining
+      ? []
+      : [
+          yield* ifStill(parcel),
+          sql`UPDATE shop_parcels SET decided = 'again' WHERE id = ${parcel.id}`,
+        ]),
+    ...(yield* giveBack(replacementStock(parcel, lines, remaining), {
+      reason: "parcel",
+      order: id,
+    })),
     ...countParcels(sql, id),
   ]);
   yield* followMoney({ order: id });
