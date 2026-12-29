@@ -1,9 +1,11 @@
 # pakshi
 
-A TypeScript framework for websites on Cloudflare Workers, for coding agents and the businesses that they build for. A site describes itself in `src/site.ts`, and gets content that staff edit, records with limits, forms, files, email, accounts, payments, a shop, search, and Studio, where the owner's staff run it.
+Build TypeScript sites on Cloudflare Workers. Define the site in `src/site.ts`. Staff use Studio to publish content, respond to enquiries and run the business.
+
+For a new site, use Node 26 and a registry with `create-pakshi`, `pakshi` and `@pakshi/cli`. The packages aren't on public npm yet.
 
 ```sh
 npm create pakshi my-site
 ```
 
-The `AGENTS.md` of a new site shows a whole site on one page. Find the next job in [the guides for this version](./docs/what-to-use.md).
+Read the new project's `AGENTS.md`. For an existing project, [find a guide by job](./docs/what-to-use.md) or [add Pakshi to a Worker](./docs/worker.md).

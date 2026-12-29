@@ -43,12 +43,13 @@ const copiedBlocks = new Map([
   ["checkout", ["checkout", "order"]],
 ]);
 const starterEdits = new Map([
-  ["AGENTS", ["src/site.ts", "src/routes/index.tsx", "tests/site.test.ts"]],
+  ["sailing-club", ["src/site.ts", "src/pages.ts", "src/routes/index.tsx", "tests/site.test.ts"]],
   ["forms", ["src/site.ts", "src/routes/contact.tsx", "tests/enquiries.test.ts"]],
   ["testing", ["src/site.ts", "tests/notes.test.ts"]],
   ["blocks", ["src/routes/__root.tsx", "src/styles.css"]],
 ]);
 const withoutProject = new Set([
+  "AGENTS",
   "agents",
   "backups",
   "deploy",

@@ -4,7 +4,7 @@
   "description": "The website with the guides from `docs`.",
   "type": "module",
   "scripts": {
-    "build": "blume build",
+    "build": "blume build && node scripts/markdown-links.ts",
     "dev": "blume dev",
     "test": "blume validate --strict && node ../../tooling/testing/src/test-args.ts node scripts/check-samples.ts",
     "typecheck": "tsc --noEmit"

@@ -1,11 +1,13 @@
 import { defineConfig } from "blume";
 
+import { deployment } from "./scripts/deployment.ts";
+
 export default defineConfig({
   title: "Pakshi",
   content: { root: "../../docs" },
   description:
     "An open-source framework for business websites on Cloudflare, built by your coding agent.",
-  deployment: { site: "https://adirishi.github.io", base: "/pakshi" },
+  deployment,
   github: { owner: "AdiRishi", repo: "pakshi" },
   navigation: {
     sidebar: [
@@ -13,6 +15,7 @@ export default defineConfig({
       "/agents",
       "/what-to-use",
       "/limits",
+      "/sailing-club",
       {
         label: "Pages and data",
         items: [

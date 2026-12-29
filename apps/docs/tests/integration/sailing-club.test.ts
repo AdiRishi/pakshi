@@ -1,8 +1,8 @@
 import { money } from "pakshi";
 import { expect, it } from "vitest";
 
+import { book, openTrip } from "../../src/pages";
 import { site } from "../../src/site";
-import { book, openTrip } from "../../src/trips";
 import { local } from "../local";
 
 it("shows the paid booking on the buyer's trip page alone", async () => {
