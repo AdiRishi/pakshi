@@ -98,7 +98,7 @@ export const hi = translation<typeof en>()({
   "mail.placedHeading": "हमें आपका ऑर्डर मिल गया है",
   "mail.placedText": "नमस्ते {name}, आपके ऑर्डर {number} के लिए धन्यवाद। सामान भेजते ही हम आपको फिर लिखेंगे।",
   "mail.toPay": "डिलीवरी पर देने हैं",
-  "mail.sent": "आपका ऑर्डर {number} डिस्पैच हो गया है",
+  "mail.sent": "आपके ऑर्डर {number} का एक पार्सल रास्ते में है",
   "mail.sentText": "नमस्ते {name}, हमने आपके ऑर्डर {number} का एक पार्सल भेज दिया है।",
   "mail.ready": "आपका ऑर्डर {number} तैयार है",
   "mail.readyText": "नमस्ते {name}, आपका ऑर्डर {number} तैयार है। आप इसे लेने आ सकते हैं।",

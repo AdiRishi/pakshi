@@ -111,7 +111,7 @@ export const fr = translation<typeof en>()({
   "mail.placedText":
     "Bonjour {name}, merci pour votre commande {number}. Nous vous écrirons quand elle sera en route.",
   "mail.toPay": "À payer à la livraison",
-  "mail.sent": "Votre commande {number} est en route",
+  "mail.sent": "Un colis de votre commande {number} est en route",
   "mail.sentText": "Bonjour {name}, nous avons envoyé un colis pour votre commande {number}.",
   "mail.ready": "Votre commande {number} est prête",
   "mail.readyText":

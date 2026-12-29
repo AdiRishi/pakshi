@@ -149,6 +149,7 @@ it("sends two orders in a row on a phone with a scanner, and takes the second on
   const { small, medium } = await addJumper("Winter jumper", 5);
   await order([small, medium]);
   await order([medium]);
+  const before = (await emails()).length;
   const page = await openStudio(phone);
   await page
     .getByRole("main")
@@ -182,10 +183,12 @@ it("sends two orders in a row on a phone with a scanner, and takes the second on
   await expect(page.getByText("To send", { exact: true })).toBeVisible();
   // The buyers hear of it half a minute later, and only of the first one.
   await advanceTo(new Date(Date.now() + 60_000));
-  const sent = (await emails()).filter(({ subject }) =>
-    [first, second].some((order) => subject === `Your ${order.toLowerCase()} is on its way`),
-  );
-  expect(sent.map(({ text }) => text.includes("AB123456789GB"))).toEqual([true]);
+  expect((await emails()).slice(before)).toMatchObject([
+    {
+      subject: expect.stringContaining(first.toLowerCase()),
+      text: expect.stringContaining("AB123456789GB"),
+    },
+  ]);
 });
 
 it("keeps the coat in view after sending both shirts and corrects just their tracking", async () => {

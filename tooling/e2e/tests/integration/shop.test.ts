@@ -176,10 +176,12 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   );
   expect(emails.map(({ subject }) => subject)).toEqual([
     `Your receipt: Order ${order?.number}`,
-    `Your order ${order?.number} is on its way`,
-    `Your order ${order?.number} is on its way`,
+    expect.stringMatching(/parcel/iu),
+    expect.stringMatching(/parcel/iu),
     `Your money goes back: Order ${order?.number}`,
   ]);
+  expect(emails[1]?.text).toContain("https://post.example/AB1");
+  expect(emails[2]?.text).toContain("Parcel 2");
   // Half of £36.00, less 10%.
   expect(emails[3]?.text).toContain("£16.20");
   await guest.run(async () => expect((await site.shop.cart.get()).count).toBe(0));

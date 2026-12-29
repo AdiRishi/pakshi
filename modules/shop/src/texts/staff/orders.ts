@@ -132,7 +132,7 @@ const en = {
   "state.cancelled": "Cancelled",
   "email.placed": "Cash on delivery confirmation",
   "email.placedWhen": "When somebody orders and chooses cash on delivery.",
-  "email.sent": "The order is on its way",
+  "email.sent": "A parcel is on its way",
   "email.sentWhen": "When staff mark a parcel as sent or resend its tracking details.",
   "email.link": "The order has a new link",
   "email.linkWhen":
@@ -299,7 +299,7 @@ const fr = translation<typeof en>()({
   "state.cancelled": "Annulée",
   "email.placed": "Confirmation d'un paiement à la livraison",
   "email.placedWhen": "Quand quelqu'un commande et choisit le paiement à la livraison.",
-  "email.sent": "La commande est en route",
+  "email.sent": "Un colis est en route",
   "email.sentWhen":
     "Quand l'équipe marque un colis comme envoyé ou renvoie ses informations de suivi.",
   "email.link": "La commande a un nouveau lien",

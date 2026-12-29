@@ -100,7 +100,7 @@ export const mfe = translation<typeof en>()({
   "mail.placedText":
     "Bonzour {name}, mersi pou ou komann {number}. Nou pou ekrir ou ankor kan li lor sime.",
   "mail.toPay": "Pou peye kan livre",
-  "mail.sent": "Ou komann {number} lor sime",
+  "mail.sent": "Enn parsel pou ou komann {number} lor sime",
   "mail.sentText": "Bonzour {name}, nou finn avoy enn parsel pou ou komann {number}.",
   "mail.ready": "Ou komann {number} finn pare",
   "mail.readyText": "Bonzour {name}, ou komann {number} finn pare. Ou kapav vinn pran li.",
