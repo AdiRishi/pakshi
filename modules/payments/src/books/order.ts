@@ -40,11 +40,11 @@ export const orderCharges = `SELECT p.goods, p.id, a.account LIKE '${testAccount
   WHERE p.state = 'paid' AND p.mistaken = 0 AND p.goods IS NOT NULL AND p.amount > 0`;
 
 /**
- * Reserve the mode while a buyer can still pay. If a bank reverses a refusal, the first
- * receipt wins and any contradictory money waits for staff to send it back.
+ * Other payments reserve the mode while the buyer can still pay. The current payment
+ * checks its own attempts before a retry and returns duplicate receipts.
  */
 export const conflictsWithOrder = Effect.fnUntraced(function* (
-  { goods }: Pick<Payment, "goods">,
+  { id, goods }: Pick<Payment, "id" | "goods">,
   account: string,
   when: "starting" | "settling",
 ) {
@@ -56,7 +56,7 @@ export const conflictsWithOrder = Effect.fnUntraced(function* (
     SELECT p.goods,p.id,a.account LIKE ${testAccounts} AS is_test
       FROM payments p JOIN (SELECT payment_id, terms, account FROM payments_attempts
         WHERE amount > 0 AND ${watched}) a ON a.payment_id=p.id AND a.terms=p.terms
-      WHERE p.state IN ('open','processing') AND p.goods IS NOT NULL`;
+      WHERE p.id <> ${id} AND p.state IN ('open','processing') AND p.goods IS NOT NULL`;
   const [conflict] = yield* sql`SELECT 1 FROM (
     ${sql.literal(orderCharges)}
     ${when === "starting" ? pending : sql``}
