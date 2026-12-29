@@ -2,15 +2,18 @@ import {
   AddressField,
   CheckField,
   CountryField,
+  Dialog,
   FormDialog,
+  Loaded,
   LongTextField,
   SelectField,
   TextField,
+  TextLink,
   toast,
   useForm,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { api, ask, type Answer, type Question } from "../api.ts";
@@ -18,45 +21,79 @@ import { useWords } from "../i18n/words.ts";
 import { refreshShopAndMoney } from "../money/data.ts";
 import { SecondStep } from "../money/second-step.tsx";
 import { atFields } from "../saving/refused.ts";
+import { invoiceQuery, type Invoice } from "./data.ts";
 import { words } from "./words.ts";
 
 interface CorrectProps {
-  payment: string;
+  invoice: Invoice;
   onClose: () => void;
 }
 
 /** Staff say who the buyer is and where, and a new invoice takes the place of the wrong one. */
 export function CorrectInvoice(props: CorrectProps) {
-  const { data } = useQuery({
-    ...ask("money.prepare_correction", { payment: props.payment }),
+  const { invoice, onClose } = props;
+  const text = useWords(words);
+  const query = useQuery({
+    ...ask("money.prepare_correction", { payment: invoice.sourceId }),
     gcTime: 0,
+    // Only the invoice page should refresh. The draft and its retries belong to this document.
+    staleTime: "static",
+  });
+  if (!query.data)
+    return (
+      <Dialog isOpen onOpenChange={onClose} title={text.correctTitle(invoice.number)}>
+        <Loaded from={query}>{() => null}</Loaded>
+      </Dialog>
+    );
+  if (query.data.number !== invoice.number) return <Replacement {...props} />;
+  return (
+    <SecondStep onClose={onClose}>
+      <Correction {...props} prepared={query.data} />
+    </SecondStep>
+  );
+}
+
+function Replacement({ invoice, onClose }: CorrectProps) {
+  const text = useWords(words);
+  const replacement = useQuery({
+    ...invoiceQuery(invoice.id),
+    enabled: !invoice.isReplaced,
+    staleTime: 0,
+    select: ({ isReplaced, related }) =>
+      isReplaced ? related.findLast(({ kind }) => kind === "invoice") : undefined,
   });
   return (
-    data && (
-      <SecondStep onClose={props.onClose}>
-        <Correction {...props} prepared={data} />
-      </SecondStep>
-    )
+    <Dialog isOpen onOpenChange={onClose} title={text.alreadyCorrected(invoice.number)}>
+      <Loaded from={replacement}>
+        {({ id, number }) => (
+          <TextLink link={<Link to="/payments/invoices/$id" params={{ id }} />}>
+            {text.openReplacement(number)}
+          </TextLink>
+        )}
+      </Loaded>
+    </Dialog>
   );
 }
 
 const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "" };
 
 function Correction({
-  payment,
-  prepared: { number, name, place, country, regions },
+  invoice,
+  prepared: { name, place, country, regions },
   onClose,
 }: CorrectProps & { prepared: Answer<"money.prepare_correction"> }) {
   const text = useWords(words);
   const client = useQueryClient();
   const navigate = useNavigate();
-  // It names this correction, so that a second try after a lost answer finds the same one.
-  const [once] = useState(() => crypto.randomUUID());
+  const { sourceId: payment, number } = invoice;
+  const [submittedId, setSubmittedId] = useState<string>();
   const form = useForm<Omit<Question<"money.correct_invoice">, "payment" | "number" | "once">>({
     saved: { name, place, withheld: !place.line1, reason: "" },
     required: ["name", "reason"],
     save: (values) =>
       atFields(async () => {
+        const once = submittedId ?? crypto.randomUUID();
+        setSubmittedId(once);
         const { id, ...issued } = await api.call("money.correct_invoice", {
           ...values,
           payment,
@@ -70,6 +107,9 @@ function Correction({
         await navigate({ to: "/payments/invoices/$id", params: { id } });
       }),
   });
+  // After a lost reply the replacement may be ours. Retry with the same request ID to find out.
+  if (invoice.isReplaced && !submittedId)
+    return <Replacement invoice={invoice} onClose={onClose} />;
   const { place: chosen, withheld } = form.values;
   return (
     <FormDialog
