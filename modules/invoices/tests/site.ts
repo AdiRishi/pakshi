@@ -53,7 +53,7 @@ const bookkeeper: Staff = {
   language: "en",
 };
 
-export const rangrez: IssuerForm = {
+export const seller = {
   legalName: "Rangrez Textiles Private Limited",
   legalForm: "",
   place: {
@@ -68,6 +68,10 @@ export const rangrez: IssuerForm = {
   taxNumber: "08AABCR1234M1Z5",
   otherNumbers: [],
   footer: "",
+};
+
+export const rangrez: IssuerForm = {
+  ...seller,
   timeZone: "Asia/Kolkata",
   yearStarts: 4,
   invoiceFormat: "RJ/{year}/I",
@@ -88,7 +92,7 @@ export const rangrez: IssuerForm = {
 type Asked = InputOf<typeof invoices, "issue">;
 
 /** One kurta of ₹1,349.10 with 5% in the price, as in the worked example of the store. */
-const kurta = {
+export const kurta = {
   source: "kurta",
   title: "Indigo kurta",
   detail: "Size M",
@@ -226,11 +230,11 @@ export async function openSite({ registers = false, definition: site = definitio
   const { module, office } = taxOffice(registers === "queued");
   const all = [invoicesModule, ...(registers ? [module] : [])];
   const printer = Layer.succeed(Printer, {
-    print: () =>
+    print: (page) =>
       Effect.suspend(() => {
         if (browser.isDown)
           return Effect.fail(new PrintFailed({ message: "The browser is down." }));
-        return Effect.succeed(new TextEncoder().encode("%PDF"));
+        return Effect.succeed(new TextEncoder().encode(`%PDF\n${page}`));
       }),
   });
   const opened = await openModules({
@@ -291,6 +295,14 @@ export async function openSite({ registers = false, definition: site = definitio
           transaction(Effect.tap(ask(invoices, "issue", asked), () => then)),
         ),
       ),
+    request: (input: InputOf<typeof invoices, "request">) =>
+      during(ask(invoices, "request", input)),
+    creditGroups: (sourceId: string, lines: InputOf<typeof invoices, "credit_groups">["lines"]) =>
+      during(ask(invoices, "credit_groups", { source: "shop", sourceId, lines })),
+    available: (sourceId: string) =>
+      during(ask(invoices, "available", { source: "shop", sourceId })),
+    copies: (sourceId: string) =>
+      during(ask(invoices, "copies", { source: "shop", ids: [sourceId] })),
     remaining: (sourceId: string) =>
       during(ask(invoices, "remaining", { source: "shop", sourceId })),
     correct: (sourceId: string, number: string) =>

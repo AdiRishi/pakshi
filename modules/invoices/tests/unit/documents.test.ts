@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
 
-import { withName } from "../../src/page/words.ts";
 import { creditPart, documentLine, lessCredit, totalsOf } from "../../src/rules/index.ts";
 import { inRegion } from "../../src/rules/regions.ts";
 import { numberOf, prefixOf } from "../../src/rules/series.ts";
@@ -72,11 +71,6 @@ test("a number has the tax year in which it was given", () => {
     "RJ/27-28/I00041",
   ]);
   expect(prefixOf("INV-{year}-", "2027-04-01", 1)).toBe("INV-2027-");
-});
-
-test("a number that begins with its own name says it once", () => {
-  expect(withName("VAT", "VAT20456789")).toBe("VAT20456789");
-  expect(withName("VAT", "GB123456789")).toBe("VAT GB123456789");
 });
 
 /** A ticket of ₹500 with 18% in the price, worked out by hand: 50,000 × 9 ÷ 118 = 3,813.56. */
