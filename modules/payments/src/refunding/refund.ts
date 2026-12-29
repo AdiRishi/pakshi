@@ -100,7 +100,12 @@ export const refund = Effect.fn("payments.refund")(function* (
 export const startRefund = Effect.fnUntraced(function* (request: RefundRequest) {
   const subject = yield* subjectOf(request);
   if (!subject) return;
-  if (isArrived(subject)) yield* askFirst(yield* readFacts(subject));
+  if (isArrived(subject)) {
+    const { once, keep, amount } = request;
+    const review =
+      once !== null && (!keep || !amount) ? { target: nameOfTarget(request), once } : undefined;
+    yield* askFirst(yield* readFacts(subject), review);
+  }
   yield* transaction(
     Effect.gen(function* () {
       if (!request.keep && "payment" in subject) yield* requireSinglePayment(subject.payment);
@@ -219,14 +224,17 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     return yield* staffRefusal("condition", forStaff.said("refund.changed"));
   const transfers = once === null ? [] : yield* recoveredTransfers(facts, name, once);
   if (transfers.length) {
+    const confirmed = totalOf(transfers);
+    if (
+      amount &&
+      (confirmed > amount.minorUnits || transfers.some((one) => one.currency !== amount.currency))
+    )
+      return yield* differentRefund;
+    if (amount && confirmed < amount.minorUnits)
+      return yield* staffRefusal("condition", forStaff.said("refund.partialEvidence"));
     // The bank can confirm money, but it cannot confirm a cancellation or the original balance.
     if (!keep || !amount)
       return yield* staffRefusal("condition", forStaff.said("refund.missingTerms"));
-    if (
-      totalOf(transfers) !== amount.minorUnits ||
-      transfers.some((one) => one.currency !== amount.currency)
-    )
-      return yield* differentRefund;
     return;
   }
   const plan = yield* planOrRefuse(

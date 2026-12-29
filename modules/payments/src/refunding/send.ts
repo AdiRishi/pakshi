@@ -6,6 +6,7 @@ import { manualRefundName } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
 import { Providers, traceProvider } from "../providers.ts";
 import { wayOf } from "../rules/by-hand.ts";
+import { findLostRefund, predatesRestore } from "./ask-first.ts";
 import {
   byHand,
   fail,
@@ -58,6 +59,32 @@ const send = Effect.fnUntraced(function* (row: Refund, mode: "check" | "send") {
     return yield* writeAnswer(row, byHand(row, provider.name));
   const restored = row.state !== "done" && (yield* refunds.restored(row));
   const canSend = mode === "send" && !restored && (row.state === "asked" || row.state === "failed");
+  if (
+    !restored &&
+    row.state === "asked" &&
+    row.failures === 0 &&
+    row.generation > 0 &&
+    (yield* predatesRestore(attempt))
+  ) {
+    const prior = yield* findLostRefund(provider, row, attempt.reference, sumOf(row)).pipe(
+      Effect.result,
+    );
+    if (prior._tag === "Failure") {
+      if (prior.failure._tag !== "ProviderUnclear") return yield* prior.failure;
+      return yield* writeAnswer(row, later(row, prior.failure));
+    }
+    if (prior.success) {
+      const { name, failures, standing } = prior.success;
+      return yield* writeAnswer(
+        row,
+        Effect.gen(function* () {
+          yield* refunds.update(row.id, { name, failures });
+          if (standing.state === "failed") return yield* holdRestored(row, true);
+          yield* record({ ...row, name, failures }, standing, provider.name);
+        }),
+      );
+    }
+  }
   if (canSend) {
     // Somebody can have given it back in the provider's dashboard since the last try.
     const unclear = yield* compareTakenBack(attempt).pipe(

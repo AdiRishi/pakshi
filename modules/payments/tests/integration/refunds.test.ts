@@ -125,8 +125,63 @@ it("gives back a part once, from the newest payment first", async () => {
   await booksAgree(site);
 });
 
-it("matches both bank transfers to one booking refund after a restore", async () => {
+it("holds a restored payment when retry lookup fails and refunds a new sale normally", async () => {
+  let available = false;
+  const site = await openSite({
+    bankIs: (bank) => ({
+      lookRefund: (asked) =>
+        available
+          ? bank.lookRefund(asked)
+          : Effect.fail(new ProviderUnclear({ message: "No response", keyRefused: false })),
+    }),
+  });
+  const buyer = browserOf(site, "asha");
+  const earlier = await buyer.buy({ amount: 1200 });
+  const restore = await site.backUp();
+  await restore();
+  await refund(site, earlier, { amount: 300, once: "late" });
+  expect(await wentBack(site)).toEqual([]);
+  await site.advance(day / 24);
+  const newer = await buyer.buy({ amount: 900 });
+  await refund(site, newer, { amount: 200, once: "late" });
+  expect(await wentBack(site)).toEqual([200]);
+  available = true;
+  await site.advance(day);
+  expect(await wentBack(site)).toEqual([200, 300]);
+});
+
+it("requires verification when the backup lost a returned bank refund", async () => {
   const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const id = await buyer.buy({ amount: 1200 });
+  const restore = await site.backUp();
+  const request = { amount: 300, once: "late" };
+  await site.bank.feel({ refunds: "bounce" });
+  await refund(site, id, request);
+  await restore();
+  await site.bank.feel({ refunds: "done" });
+  await refund(site, id, request);
+  const [held] = await site.staff("money.alerts", {});
+  assert(held?.refund);
+  expect(held).toMatchObject({ canTryAgain: false, canSolve: false });
+  await expect(site.staff("money.refund_again", { refund: held.refund })).rejects.toMatchObject({
+    code: "condition",
+  });
+  await site.advance(day);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 300, fails: true }]);
+});
+
+it("waits for both bank transfers to confirm one booking refund after a restore", async () => {
+  let allVisible = false;
+  const site = await openSite({
+    bankIs: (bank) => ({
+      history: null,
+      takenBack: (payment) =>
+        Effect.map(bank.takenBack(payment), (entries) =>
+          entries.filter((entry) => allVisible || entry.amount.minorUnits === 15_000),
+        ),
+    }),
+  });
   const { guest, stay, deposit, rest } = await bookStay(site);
   const record = { stays: stay };
   const [first, second] = await site.bank.payments();
@@ -135,6 +190,9 @@ it("matches both bank transfers to one booking refund after a restore", async ()
   const restore = await site.backUp();
   await refund(site, record, request);
   await restore();
+  await expect(refund(site, record, request)).rejects.toMatchObject({ code: "condition" });
+  expect(await wentBack(site)).toEqual([15_000, 1500]);
+  allVisible = true;
   await refund(site, record, request);
   await expect(refund(site, record, { ...request, amount: 15_000 })).rejects.toMatchObject({
     code: "invalid",

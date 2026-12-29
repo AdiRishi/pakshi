@@ -17,7 +17,7 @@ import { askFirst } from "../refunding/ask-first.ts";
 import { pausePlans, takenAlert } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
-import { holdRestored, refundOutcome, sumOf } from "../refunding/outcome.ts";
+import { holdRestored, lastRefundRetry, refundOutcome, sumOf } from "../refunding/outcome.ts";
 import { checkLeft, leftOf, savedRefund, startRefund, stateOf } from "../refunding/refund.ts";
 import { checkRefund } from "../refunding/send.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
@@ -194,8 +194,21 @@ const markDone = Effect.fnUntraced(function* (id: string) {
   yield* note({ payment: refund.source }, { _tag: "given_by_hand", staff: yield* staffName });
 });
 
-const sendAgain = Effect.fnUntraced(function* ({ id, state }: Refund) {
-  const { refunds } = yield* Books;
+const sendAgain = Effect.fnUntraced(function* (refund: Refund) {
+  const { id, state, failures } = refund;
+  if (failures > lastRefundRetry)
+    return yield* staffRefusal("condition", forStaff.said("alert.retry.by_hand"));
+  const { refunds, sql } = yield* Books;
+  const [held] =
+    state === "by_hand"
+      ? yield* sql`SELECT 1 FROM payments_attention
+          WHERE about = ${refundAlert(id)} AND solved_at IS NULL AND alert ->> 'lostRequest' = 1`
+      : [];
+  if (held || (yield* refunds.restored(refund)))
+    return yield* staffRefusal(
+      "condition",
+      forStaff.said("alert.refund_restored", { amount: sumOf(refund) }),
+    );
   yield* refunds.update(id, {
     state: state === "processing" ? state : "asked",
     lookAt: yield* Clock.currentTimeMillis,
@@ -206,13 +219,7 @@ const sendAgain = Effect.fnUntraced(function* ({ id, state }: Refund) {
 export const refundAgain = Effect.fnUntraced(function* (
   input: InputOf<typeof money, "refund_again">,
 ) {
-  const { refunds } = yield* Books;
   const refund = yield* openRefund(input.refund);
-  if (yield* refunds.restored(refund))
-    return yield* staffRefusal(
-      "condition",
-      forStaff.said("alert.refund_restored", { amount: sumOf(refund) }),
-    );
   yield* sendAgain(refund);
 });
 

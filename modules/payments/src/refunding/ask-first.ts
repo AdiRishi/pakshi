@@ -1,16 +1,18 @@
-import { isOneOf, Refusal, log, rowsOf } from "@repo/module/runtime";
+import { isOneOf, Refusal, log, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
 import { Books } from "../books/books.ts";
 import { nameOfOnce } from "../books/names.ts";
-import { Refund } from "../books/rows.ts";
+import { type Attempt, Refund } from "../books/rows.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
-import { Providers, providerTitle } from "../providers.ts";
+import type { Amount, PaymentProvider } from "../provider/index.ts";
+import { lookRefund, Providers, providerTitle } from "../providers.ts";
+import { wayOf } from "../rules/by-hand.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { ReadFacts } from "./facts.ts";
-import { laterRetry } from "./outcome.ts";
+import { lastRefundRetry, laterRetry, retryName } from "./outcome.ts";
 import { compareTakenBack } from "./taken-back.ts";
 
 /** The payments that brought the money of these, with credit from older ones. */
@@ -20,11 +22,67 @@ const sourcesOf = Effect.fnUntraced(function* ({ payments: all }: ReadFacts) {
   return yield* payments.find(isOneOf(sql, "id", ids));
 });
 
+export const predatesRestore = Effect.fnUntraced(function* (attempt: Attempt) {
+  const { sql } = yield* Books;
+  const [restore] = yield* sql`SELECT 1 FROM pakshi_restores
+    WHERE restored_at > 0 AND restored_at >= ${attempt.createdAt} LIMIT 1`;
+  return !!restore;
+});
+
+// Processing refunds can be absent from the list of completed transfers. A refusal may precede a later success.
+export const findLostRefund = Effect.fnUntraced(function* (
+  provider: PaymentProvider,
+  row: Pick<Refund, "attemptId" | "id">,
+  payment: string,
+  amount: Amount,
+) {
+  for (let failures = lastRefundRetry; failures >= 0; failures--) {
+    const name = failures === 0 ? row.id : yield* retryName(row, failures);
+    const standing = yield* lookRefund(provider, { id: name, payment, amount });
+    if (standing) return { name, failures, standing };
+  }
+  return null;
+});
+
+interface RefundKey {
+  readonly target: string;
+  readonly once: string;
+}
+
+// A transfer can be tracked by its provider reference. Losing the decision to cancel requires review first.
+const checkDecision = Effect.fnUntraced(function* (
+  facts: ReadFacts,
+  attempt: Attempt,
+  { target, once }: RefundKey,
+) {
+  if (wayOf(attempt) || !(yield* predatesRestore(attempt))) return;
+  const hold = staffRefusal("condition", forStaff.said("refund.checkTransfer"));
+  const { get } = yield* Providers;
+  const provider = yield* get(attempt.provider).pipe(Effect.mapError(() => hold));
+  if (provider.account !== attempt.account || !attempt.reference) return yield* hold;
+  if (!provider.refunds) return;
+  for (const payment of facts.payments) {
+    const part = payment.holdings.find(({ source }) => source === attempt.paymentId);
+    if (!part) continue;
+    const id = yield* nameOfOnce(attempt.id, payment.id, target, once);
+    const found = yield* findLostRefund(
+      provider,
+      { id, attemptId: attempt.id },
+      attempt.reference,
+      {
+        currency: attempt.currency,
+        minorUnits: part.amount,
+      },
+    ).pipe(Effect.catchTag("ProviderUnclear", () => Effect.fail(hold)));
+    if (found) return yield* hold;
+  }
+});
+
 /**
  * Brings the books up to date before a refund is worked out from them. A notice can be late, and a
  * database that was put back doesn't know what went back since.
  */
-export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts) {
+export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts, review?: RefundKey) {
   const { sql, attempts } = yield* Books;
   const paidBy = (yield* sourcesOf(facts)).flatMap((source) => source.paidBy ?? []);
   const paid = yield* attempts.find(isOneOf(sql, "id", paidBy));
@@ -54,6 +112,10 @@ export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts) {
         log.warning("Pakshi doesn't know what went back before a refund", error),
       ),
     );
+  if (review && (yield* attempts.generation) > 0) {
+    if ((yield* recoveredTransfers(facts, review.target, review.once)).length) return;
+    for (const attempt of paid) yield* checkDecision(facts, attempt, review);
+  }
 });
 
 const readTransfers = rowsOf(
