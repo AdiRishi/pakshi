@@ -194,7 +194,9 @@ it("offers pickup only after staff mark the paid order ready and stops after col
   if (!bank) throw new Error("No bank page");
   await shop.pay(bank);
   await buyer.comeBack(order.toPay.url);
-  expect(await page()).not.toContain("Show your order number");
+  const paid = await page();
+  expect(paid).toContain("Paid £120.00");
+  expect(paid).not.toContain("Show your order number");
   await shop.staff("orders.ready", { id });
   await shop.settle();
   expect(shop.emails.at(-1)?.text).toContain(order.url);

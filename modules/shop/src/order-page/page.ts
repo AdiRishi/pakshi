@@ -126,6 +126,13 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
   const checkingPayment = !order.held && (checking.$money[0] > 0 || order.news === "paying");
   const split = deposit && paid.$money[0] === deposit.$money[0] && due && due.$money[0] > 0;
   const cash = order.payBy === "cash";
+  const panel =
+    !cash &&
+    (toPay ||
+      checkingPayment ||
+      order.held ||
+      (order.news === "thanks" && !collect && total.$money[0] > 0) ||
+      credit.$money[0] > 0);
   const pay = declined
     ? say("page.retry")
     : split
@@ -151,12 +158,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
           ${why !== undefined && html`<p class="lead">${why}</p>`}
           ${lines.flatMap((line) => stockNotices(line, say).map((text) => notice(text)))}
           ${
-            !cash &&
-            (toPay ||
-              checkingPayment ||
-              order.held ||
-              (order.news === "thanks" && !collect && total.$money[0] > 0) ||
-              credit.$money[0] > 0) &&
+            panel &&
             html` <h2>${say("payment")}</h2>
               ${
                 total.$money[0] > 0 &&
@@ -244,6 +246,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
               <dt>${say("total")}</dt>
               <dd>${money(total)}</dd>
             </div>
+            ${!panel && paid.$money[0] > 0 && row(say("page.paid"), money(paid))}
             ${refunded.$money[0] > 0 && row(say("page.refunded"), money(refunded))}
             ${goingBack.$money[0] > 0 && row(say("page.goingBack"), money(goingBack))}
           </dl>

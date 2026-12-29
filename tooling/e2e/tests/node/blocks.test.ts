@@ -431,7 +431,8 @@ it("accepts a larger deposit on the quantity left in the bag and pays the balanc
   await page.getByRole("link", { name: "Review balance" }).click();
   await button("Pay £13.50").click();
   await button("Pay").click();
-  await expect(page.locator("dl").filter({ hasText: "Paid" })).toContainText("£18.00");
+  const receipt = page.locator("dl > div").filter({ has: page.getByText("Paid", { exact: true }) });
+  await expect(receipt.getByRole("definition")).toHaveText("£18.00");
   await expect(page.getByRole("link", { name: "Review balance" })).toBeHidden();
 }, 60_000);
 
