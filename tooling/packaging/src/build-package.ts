@@ -2,9 +2,10 @@
 // Builds a package for npm: `dist` is what gets published, with nothing from this workspace in it.
 // `build-package marked` gives the npm package marked a file of its own, so that a site which doesn't
 // use it leaves it out.
+import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { copyFile, readFile, writeFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
+import { basename, join, relative, sep } from "node:path";
 
 import { build } from "tsdown";
 
@@ -13,6 +14,7 @@ interface Files {
   readonly [name: string]: string;
 }
 interface Manifest {
+  readonly scripts: { readonly "compile:assets"?: string };
   /** The programs of the package. */
   readonly bin?: Files;
   /** Internal modules that differ between the browser and the server. */
@@ -65,6 +67,11 @@ await build({
   },
 });
 
+const assets = manifest.scripts["compile:assets"];
+if (assets) execSync(assets, { stdio: "inherit" });
+await copyFile(new URL("../../../LICENSE", import.meta.url), "dist/LICENSE");
+if (existsSync("README.md")) await copyFile("README.md", "dist/README.md");
+
 /** The package is published from `dist`, so its files are beside the manifest. */
 const published = (files: Files) =>
   Object.fromEntries(Object.entries(files).map(([name, file]) => [name, `./${basename(file)}`]));
@@ -86,5 +93,16 @@ const forNpm = {
   ),
 };
 await writeFile("dist/package.json", `${JSON.stringify(forNpm, null, 2)}\n`);
-await copyFile(new URL("../../../LICENSE", import.meta.url), "dist/LICENSE");
-if (existsSync("README.md")) await copyFile("README.md", "dist/README.md");
+
+// Turbo restores over earlier builds. Include only this build's files. npm expands "files"
+// globs twice, so only .npmignore can match literal route names like robots[.]txt.ts.
+const output = await readdir("dist", { recursive: true, withFileTypes: true });
+const rules = output
+  .filter((file) => file.isFile())
+  .map((file) => {
+    const path = relative("dist", join(file.parentPath, file.name)).replaceAll(sep, "/");
+    return `!/${path.replaceAll(/[\\*?[\]{}()]/gu, "\\$&")}`;
+  })
+  .sort();
+if (existsSync(".npmignore")) rules.push(await readFile(".npmignore", "utf8"));
+await writeFile("dist/.npmignore", `*\n${rules.join("\n")}\n`);

@@ -3,10 +3,6 @@
   "version": "0.0.0",
   "description": "What the authors of modules, extensions, email providers and payment providers for Pakshi import.",
   "license": "MIT",
-  "files": [
-    "*",
-    "!testing.js.map"
-  ],
   "type": "module",
   "sideEffects": false,
   "exports": {

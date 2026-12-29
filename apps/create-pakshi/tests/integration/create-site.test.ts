@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempDisposableSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdtempDisposableSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -44,6 +51,38 @@ it("ships a private site pinned to the packages the starter runs with", async ()
   expect(readFileSync(join(site, ".gitignore"), "utf8")).toContain(".pakshi/");
   expect(readFileSync(join(site, "AGENTS.md"), "utf8")).toContain("node_modules/pakshi/docs/");
 });
+
+it.each(["npm", "pnpm"])(
+  "%s packs robots[.]txt.ts without the obsolete robots.txt.ts",
+  (packer) => {
+    using build = mkdtempDisposableSync(join(tmpdir(), "create-pakshi-"));
+    const cwd = build.path;
+    for (const file of ["src", "package.json"]) cpSync(file, join(cwd, file), { recursive: true });
+    const source = resolve("node_modules/@example/starter");
+    const template = join(cwd, "node_modules/@example/starter");
+    for (const file of [
+      "src",
+      "tests",
+      "AGENTS.md",
+      ".gitignore",
+      "package.json",
+      "tsconfig.json",
+      "vite.config.ts",
+    ])
+      cpSync(join(source, file), join(template, file), { recursive: true });
+    symlinkSync(join(source, "node_modules"), join(template, "node_modules"), "junction");
+    writeFileSync(join(template, "src/routes/robots[.]txt.ts"), "export const current = true;");
+    execFileSync(resolve("node_modules/.bin/build-package"), { cwd });
+    writeFileSync(join(cwd, "dist/template/src/routes/robots.txt.ts"), "export const old = true;");
+
+    const sourceDir = packer === "npm" ? join(cwd, "dist") : cwd;
+    execFileSync(packer, ["pack", "--json", "--pack-destination", cwd], { cwd: sourceDir });
+    const [archive = ""] = readdirSync(cwd).filter((file) => file.endsWith(".tgz"));
+    const files = execFileSync("tar", ["-tf", archive], { cwd, encoding: "utf8" }).split("\n");
+    expect(files).toContain("package/template/src/routes/robots[.]txt.ts");
+    expect(files).not.toContain("package/template/src/routes/robots.txt.ts");
+  },
+);
 
 it("refuses to change an existing project in the current folder", () => {
   using site = mkdtempDisposableSync(join(tmpdir(), "create-pakshi-"));
