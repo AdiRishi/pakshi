@@ -13,10 +13,16 @@ const run = promisify(execFile);
 
 type Dependencies = Record<string, string>;
 
-export async function openExample(folder: string, name: string, packed: Dependencies) {
+export async function openExample(
+  folder: string,
+  name: string,
+  packed: Dependencies,
+  files: Readonly<Record<string, string>> = {},
+) {
   const source = join(workspace, "examples", name);
   const cwd = join(folder, name);
   await copySource(source, cwd);
+  for (const [file, code] of Object.entries(files)) await writeFile(join(cwd, file), code);
   const path = join(cwd, "package.json");
   const manifest: { dependencies: Dependencies; devDependencies: Dependencies } = JSON.parse(
     await readFile(path, "utf8"),

@@ -13,10 +13,11 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 import { expect } from "@playwright/test";
-import { workerCompatibility } from "@repo/definition/hosting";
+import { staffCallPath, workerCompatibility } from "@repo/definition/hosting";
 import { builtWorker } from "@repo/local";
+import type { Output, StaffCall } from "@repo/staff-client";
 import { Miniflare } from "miniflare";
-import { aroundAll, it } from "vitest";
+import { aroundAll, assert, it } from "vitest";
 import zod from "zod/package.json" with { type: "json" };
 
 import { openBuiltSite } from "./built-site";
@@ -64,7 +65,10 @@ site.workflow("remind", { input: {}, run: async () => void z.string() });
 `;
 
 let starter: string;
-let example: (name: string) => ReturnType<typeof openExample>;
+let example: (
+  name: string,
+  files?: Readonly<Record<string, string>>,
+) => ReturnType<typeof openExample>;
 
 /** Makes a site as `npm create pakshi` does, with the packages as npm would get them. */
 aroundAll(async (runSuite) => {
@@ -92,8 +96,8 @@ aroundAll(async (runSuite) => {
     pack("packages/pakshi-module"),
     pack("examples/booking"),
   ]);
-  example = (name) =>
-    openExample(folder.path, name, { pakshi, "@pakshi/cli": cli, "@example/booking": booking });
+  const packed = { pakshi, "@pakshi/cli": cli, "@example/booking": booking };
+  example = (name, files) => openExample(folder.path, name, packed, files);
   await run("tar", ["-xf", create], { cwd: folder.path });
   starter = join(folder.path, "My Club");
   await run(process.execPath, ["package/index.js", starter, "--no-install"], {
@@ -415,35 +419,94 @@ it("shows the last tins as gone after a volunteer packs and delivers a parcel", 
   await expect(page.locator("body")).toContainText("Tinned tuna, 145 g, none left");
 }, 120_000);
 
-it("shares attendance with families and lets observers read it without payment or edit controls", async () => {
-  const { page, signIn, invitation, browser } = await example("singing-school");
-  async function join(role: "tutor" | "observer", name: string) {
+// Sales close an hour before class. Buy a sibling's place in today's class even on an evening run.
+const sibling = `
+import { today } from "@example/booking";
+import { createFileRoute } from "@tanstack/react-router";
+import { site } from "../site";
+
+export const Route = createFileRoute("/sibling")({
+  server: { handlers: {
+    async POST() {
+      const places = await site.data.bookings.all({ where: { starts: today(site) } });
+      const tara = places.find(({ who }) => who === "Tara");
+      if (!tara) throw new Error("Tara needs a place in today's class.");
+      const { classId, starts, timeZone } = tara;
+      const { url } = await site.payments.start({
+        title: "Small voices for Leela",
+        price: { classes: classId },
+        currency: "GBP",
+        creates: { bookings: { classId, starts, timeZone, who: "Leela" } },
+        returnTo: "/you",
+      });
+      return new Response(url);
+    },
+  } },
+});
+`;
+
+it("shares attendance with families and observers but sends payment details only to the tutor", async () => {
+  const { page, signIn, invitation, browser } = await example("singing-school", {
+    "src/routes/sibling.ts": sibling,
+  });
+  async function acceptInvitation(role: "tutor" | "observer", name: string) {
     const staff = await browser.newPage();
     await staff.goto(invitation("/studio/invitation", role));
     await staff.getByLabel("Your name").fill(name);
     await staff.getByLabel("Choose a password").fill("lesson with Tara");
-    await staff.getByRole("button", { name: "Get started" }).click();
+    const [report] = await Promise.all([
+      staff.waitForResponse((response) => {
+        if (new URL(response.url()).pathname !== staffCallPath) return false;
+        const { call, input } = response.request().postDataJSON();
+        return call === "reports.run" && input.name === "today";
+      }),
+      staff.getByRole("button", { name: "Get started" }).click(),
+    ]);
+    const { ok }: { ok: Output<StaffCall, "reports.run"> } = await report.json();
     const register = staff.frameLocator("iframe");
     await register.locator("label").filter({ hasText: "Small voices" }).click();
-    const tara = register.getByRole("listitem").filter({ hasText: "Tara" });
-    return { staff, tara };
+    const students = register.getByRole("listitem");
+    const leela = students.filter({ hasText: "Leela" });
+    const tara = students.filter({ hasText: "Tara" });
+    const place = ok.rows.find((row) => row.student === "Leela");
+    assert.isDefined(place, role + " should see Leela in today's register");
+    return { staff, tara, leela, place, rows: ok.rows };
   }
 
   await signIn("/come-in", "meena@example.com");
-  await page.goto("/you");
-  const mark = page.getByText("Tara was marked present");
+  const sale = await page.request.post("/sibling");
+  await expect(sale).toBeOK();
+  await page.goto(await sale.text());
+  await page.frameLocator("iframe").getByRole("button", { name: /^Pay /u }).click();
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await page.waitForURL((url) => url.pathname === "/you");
+  const mark = page.getByText("Leela was marked present");
   await expect(mark).toHaveCount(0);
-  const tutor = await join("tutor", "Asha");
-  const payment = "No payment linked";
-  await expect(tutor.tara).toContainText(payment);
-  await tutor.tara.getByRole("button", { name: /Mark present: Tara/u }).click();
+  const tutor = await acceptInvitation("tutor", "Asha");
+  expect(tutor.place).toMatchObject({
+    booking: expect.any(String),
+    payment: "Paid",
+    paidMinorUnits: 800,
+    currency: "GBP",
+    present: false,
+  });
+  await expect(tutor.tara).toContainText("No payment linked");
+  await expect(tutor.leela).toContainText("£8.00 paid");
+  await tutor.leela.getByRole("button", { name: /Mark present: Leela/u }).click();
   await tutor.staff.getByRole("button", { name: "Save attendance" }).click();
-  await expect(tutor.tara.getByRole("button", { name: /Undo: Tara/u })).toBeVisible();
+  await expect(tutor.leela.getByRole("button", { name: /Undo: Leela/u })).toBeVisible();
   await page.reload();
   await expect(mark).toBeVisible();
 
-  const observer = await join("observer", "Raj");
-  await expect(observer.tara.getByText("Present", { exact: true })).toBeVisible();
-  await expect(observer.tara).not.toContainText(payment);
-  await expect(observer.tara.getByRole("button")).toHaveCount(0);
+  const observer = await acceptInvitation("observer", "Raj");
+  expect(observer.place).toMatchObject({ booking: tutor.place.booking, present: true });
+  const disclosed = observer.rows.filter(
+    ({ payment, paidMinorUnits, currency }) =>
+      payment != null || paidMinorUnits != null || currency != null,
+  );
+  expect(disclosed).toEqual([]);
+  await expect(observer.leela.getByText("Present", { exact: true })).toBeVisible();
+  await expect(observer.leela).not.toContainText("£8.00 paid");
+  await expect(observer.tara).not.toContainText("No payment linked");
+  await expect(observer.leela.getByRole("button")).toHaveCount(0);
 }, 120_000);
