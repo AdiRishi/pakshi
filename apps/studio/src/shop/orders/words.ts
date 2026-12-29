@@ -260,8 +260,10 @@ export const words = inLanguages({
     priceFailed:
       "The price of these items didn't load. Try again or choose No refund to keep the payment.",
     amount: "Amount",
-    amountHint: (most: string) =>
-      `What the buyer paid for them, without the delivery. At most ${most}.`,
+    amountHint: (balance: string) =>
+      `The suggested amount excludes delivery. ${balance} remains across the order’s payments.`,
+    checkRefunds: (history: string, byHand: string) =>
+      `After saving, check ${history} on this order. Send money yourself only for amounts marked “${byHand}”.`,
     rather: "Nothing would be left to send, so cancel the order instead.",
     confirmReturn: "Save",
     confirmRefund: (amount: string) => `Refund ${amount}`,
@@ -568,8 +570,10 @@ export const words = inLanguages({
     priceFailed:
       "Impossible de charger le prix de ces articles. Réessayez ou choisissez « Ne pas rembourser » pour conserver le paiement.",
     amount: "Montant",
-    amountHint: (most: string) =>
-      `Ce que l'acheteur a payé pour ces articles, sans la livraison. Au plus ${most}.`,
+    amountHint: (balance) =>
+      `Le montant proposé exclut la livraison. Il reste ${balance} sur l'ensemble des paiements de la commande.`,
+    checkRefunds: (history, byHand) =>
+      `Après confirmation, consultez la rubrique « ${history} » de cette commande. Ne versez vous-même que les montants indiqués « ${byHand} ».`,
     rather: "Il ne resterait rien à envoyer : annulez plutôt la commande.",
     confirmReturn: "Enregistrer",
     confirmRefund: (amount: string) => `Rembourser ${amount}`,

@@ -15,7 +15,7 @@ import { useState } from "react";
 import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useMoney } from "../../money/names.ts";
-import { useRefundWords, useWhoGivesBack } from "../../money/refund-amount.tsx";
+import { useRefundWords } from "../../money/refund-amount.tsx";
 import { SecondStep } from "../../money/second-step.tsx";
 import { words as ofMoney } from "../../money/words.ts";
 import { useCan, useHasSecondStep } from "../../shell/me.ts";
@@ -23,6 +23,7 @@ import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
 import { type Chosen, chosenOf, Counts } from "./counts.tsx";
 import type { Parcel } from "./parcel-list.tsx";
+import { words as returnWords } from "./returns/words.ts";
 import { useOrderCall } from "./use-order-call.ts";
 import { words } from "./words.ts";
 
@@ -51,7 +52,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const ofPayments = useWords(ofMoney);
   const money = useMoney();
   const sayRefund = useRefundWords();
-  const whoGivesBack = useWhoGivesBack();
+  const returns = useWords(returnWords);
   const hasSecondStep = useHasSecondStep();
   const call = useOrderCall();
   const describe = useThings();
@@ -148,7 +149,11 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const isAsking = choice !== "keep" && (!quote || (needsPrice && !priced));
   const isAll = lines.every((line) => values.counts[line.id] === mostOf(line));
   const happens = amount &&
-    quote && [sayRefund(amount, quote.left, buyer.name), whoGivesBack(quote)];
+    quote && [
+      sayRefund(amount, quote.left, buyer.name),
+      (quote.wasByHand || quote.byHandAt !== null) &&
+        text.checkRefunds(returns.history, returns.byHand),
+    ];
 
   const submit = amount
     ? text.confirmRefund(money(amount))
