@@ -24,7 +24,13 @@
         "app/src/{handlers,routes}/*"
       ]
     },
-    "packages/pakshi": { "entry": ["blocks/*.{ts,tsx,css}", "tests/types/**/*.{ts,tsx}"] },
+    "packages/pakshi": {
+      "entry": [
+        "blocks/*.{ts,tsx,css}",
+        "scripts/reference-contracts.ts",
+        "tests/types/**/*.{ts,tsx}"
+      ]
+    },
     "packages/ui": { "entry": ["showcase/main.tsx", "showcase/vite.config.ts"] },
     "packages/*": { "entry": ["tests/types/**/*.{ts,tsx}"] }
   },
