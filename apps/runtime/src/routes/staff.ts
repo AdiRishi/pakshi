@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { Versions } from "../bindings.ts";
+import { Bindings, Versions } from "../bindings.ts";
 import { calling } from "../calling.ts";
 import { forInstalled } from "../modules.ts";
 
@@ -18,7 +18,10 @@ const noRelease = ({ message }: Refusal) =>
 const stranger = { actor: "visitor" } as const;
 
 const signIn = calling(stranger, answerSignIn).pipe(Effect.catchTag("Refusal", noRelease));
-const runtimeVersion = Effect.map(Versions, ({ own }) => own);
+const runtimeVersion = Effect.gen(function* () {
+  const { own } = yield* Versions;
+  return LOCAL_BUILD ? ((yield* Bindings).PAKSHI_VERSION ?? own) : own;
+});
 const call = calling(
   stranger,
   Effect.flatten(forInstalled((modules) => answerStaff(modules, runtimeVersion))),

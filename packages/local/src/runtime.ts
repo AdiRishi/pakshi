@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { ReadableStream, type ReadableStreamDefaultController } from "node:stream/web";
 
 import {
@@ -115,7 +116,8 @@ export function simulatedRuntime(
     durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
     images: { binding: "IMAGES" },
     bindings: {
-      PAKSHI_VERSION: "local",
+      // The local shell always calls itself "local", even when module code changes.
+      PAKSHI_VERSION: createHash("sha256").update(worker).update("\0").update(added).digest("hex"),
       SIMULATED: "true",
       SITE_ADDRESS: address,
       STUDIO_ADDRESS: studioAddress,
