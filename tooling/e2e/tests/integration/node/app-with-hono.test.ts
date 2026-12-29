@@ -3,6 +3,8 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import { connectToRuntime } from "@repo/local/runtime-client";
+import { createStaffClient } from "@repo/staff-client";
 import { expect, it, onTestFinished } from "vitest";
 
 import { copySite, siteEnv, startDev, workerName, wranglerConfig } from "./dev-server";
@@ -145,9 +147,15 @@ async function startInVain(app: string, env: NodeJS.ProcessEnv, code?: string) {
   return printed;
 }
 
-it("leaves the paths and files of a Hono app alone, and says what it can't work with", async () => {
+it("connects Studio before the first registry poll and warns when the Hono app hides Pakshi pages", async () => {
   const app = await makeApp();
-  const { address, printed } = await startDev(app);
+  await writeFile(
+    join(app, "vite.config.ts"),
+    `${files["vite.config.ts"]}
+process.env.CHOKIDAR_USEPOLLING = "true";
+process.env.CHOKIDAR_INTERVAL = "60000";`,
+  );
+  const { address, studio, printed } = await startDev(app);
   const ask = async (path: string, method = "POST") =>
     (await fetch(address + path, { method, body: method === "POST" ? "a=1" : null })).text();
   expect(await ask("/api/echo?pakshi-action=/admin/delete")).toBe("echo");
@@ -157,6 +165,13 @@ it("leaves the paths and files of a Hono app alone, and says what it can't work 
     'import "./handlers/picked";',
     'import { site } from "./site";',
   ]);
+  const runtime = connectToRuntime({
+    address: new URL(studio).origin,
+    send: fetch,
+    leave: async () => null,
+  });
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  expect(await staff.call("studio.open", {})).toMatchObject({ name: "Orchard" });
   expect(printed()).toContain('"run_worker_first": ["/pakshi/*", "/api/*"]');
 
   // A worktree of the same app, which would work with the records of this one.
@@ -164,6 +179,16 @@ it("leaves the paths and files of a Hono app alone, and says what it can't work 
   const staging = { ...siteEnv, NODE_ENV: "staging" };
   expect(await startInVain(await makeApp(), staging)).toContain('NODE_ENV is "staging" here');
 }, 90_000);
+
+it("keeps Hono running and names the required binding when a renamed site still points to the old Runtime", async () => {
+  const app = await makeApp();
+  const name = workerName(app, "renamed");
+  await writeFile(join(app, "pakshi.json"), JSON.stringify({ name, ownTool: true }));
+  const { address, printed } = await startDev(app);
+  expect(await (await fetch(address + "/api/greeting")).text()).toBe("Hello from Hono");
+  expect(printed()).toContain("PAKSHI");
+  expect(printed()).toContain(`${name}-runtime`);
+});
 
 it("starts nothing for a server that never listens, as a framework opens one while it builds", async () => {
   const code = `

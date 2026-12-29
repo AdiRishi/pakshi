@@ -175,12 +175,11 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
           receive(registry.webhooks, webhook, request, { scope: business, work }),
         );
       if (!isForRuntime(pathname)) return release.ask(env, new Request(request), work, readUser);
-      const isTrue = await isFromRuntime(request, env, work, caller);
-      if (!isTrue)
+      const proof = await checkRuntime(request, env, work, caller);
+      if (proof !== true)
         return new Response("Not found", {
           status: 404,
-          // For the server on a developer's computer, which then knows that another one is at the binding.
-          ...(isTrue === false && { headers: { [localProofHeader]: "false" } }),
+          ...(proof !== null && { headers: { [localProofHeader]: String(proof) } }),
         });
       return pathname === "/pakshi/definition"
         ? new Response(release.text, { headers: { "Content-Type": "application/json" } })
@@ -225,9 +224,9 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
 /**
  * Cloudflare says it with the `props` of the binding. A server on a developer's computer loses them, so
  * there the site asks its Runtime whether this is a request of its own. One online never says yes.
- * `null` if nobody said either.
+ * Miniflare answers with 503 while the local binding has no Worker. Only the Runtime can reject a proof.
  */
-async function isFromRuntime(
+async function checkRuntime(
   { headers }: Request,
   env: SiteBindings,
   { isOnline }: Work,
@@ -240,6 +239,7 @@ async function isFromRuntime(
     new Request(new URL(isTruePath, "https://runtime"), { headers: { [localProofHeader]: proof } }),
   );
   await answer.body?.cancel();
+  if (answer.status === 503) return "unavailable";
   const said = answer.headers.get(localProofHeader);
   return said === null ? null : said === "true";
 }
