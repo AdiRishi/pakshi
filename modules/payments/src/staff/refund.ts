@@ -5,20 +5,19 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { keptOnce, manualRefundName } from "../books/names.ts";
+import { manualRefundName } from "../books/names.ts";
 import { sharesOrder } from "../books/order.ts";
 import type { Attempt, Refund } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
 import type { money } from "../contract/staff.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
-import { Providers } from "../providers.ts";
 import { announceRefund } from "../receipts/announce.ts";
-import { askFirst } from "../refunding/ask-first.ts";
+import { askFirst, refundRoute } from "../refunding/ask-first.ts";
 import { pausePlans, takenAlert } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
-import { holdRestored, refundOutcome, sumOf } from "../refunding/outcome.ts";
-import { checkLeft, leftOf, startRefund, stateOf } from "../refunding/refund.ts";
+import { holdRestored, lastRefundRetry, refundOutcome, sumOf } from "../refunding/outcome.ts";
+import { checkLeft, leftOf, savedRefund, startRefund, stateOf } from "../refunding/refund.ts";
 import { checkRefund } from "../refunding/send.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { wayOf } from "../rules/by-hand.ts";
@@ -39,15 +38,12 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   once,
   left,
 }: InputOf<typeof money, "prepare_refund">) {
-  const { payments, refunds, sql } = yield* Books;
+  const { payments } = yield* Books;
   const payment = yield* payments.one(id);
   if (!payment) return yield* missing();
   yield* askFirst(yield* readFacts({ payment }));
   const facts = yield* readFacts({ payment });
-  const [given] =
-    once === undefined
-      ? []
-      : yield* refunds.find(sql`target = ${id} AND once = ${yield* keptOnce(nameOnce(once))}`);
+  const given = once === undefined ? null : yield* savedRefund(id, nameOnce(once));
   // Whoever hears of their own refund doesn't have to know what is left.
   if (!given) yield* checkLeft(leftOf(facts, id), left ?? undefined, payment.currency);
   const { currency, opens, subscriptionId, accountId } = payment;
@@ -69,7 +65,7 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   const others = Map.groupBy(all.parts, (part) => part.payment);
   others.delete(id);
   return {
-    given: given ? money(given.asked ?? 0) : null,
+    given: given?.amount ? wireMoney(given.amount.minorUnits, given.amount.currency) : null,
     left: money(leftOf(facts, id)),
     cancels: canCancel
       ? {
@@ -94,12 +90,10 @@ export const prepareRefund = Effect.fnUntraced(function* ({
 /** The provider that Pakshi can't give this back with. Keys that don't work now may do so soon. */
 const byHandAt = Effect.fnUntraced(function* (attempt: Attempt | null) {
   if (!attempt || wayOf(attempt)) return null;
-  const { about, get } = yield* Providers;
-  if (!(yield* about(attempt.provider))) return attempt.provider;
-  const provider = yield* Effect.option(get(attempt.provider));
-  if (provider._tag === "None") return null;
-  const { name, refunds, account } = provider.value;
-  return refunds && account === attempt.account ? null : name;
+  const route = yield* refundRoute(attempt).pipe(
+    Effect.catchTag("ProviderUnclear", () => Effect.succeed(null)),
+  );
+  return route && "manual" in route ? route.manual : null;
 });
 
 export const refundByStaff = Effect.fnUntraced(function* ({
@@ -197,8 +191,21 @@ const markDone = Effect.fnUntraced(function* (id: string) {
   yield* note({ payment: refund.source }, { _tag: "given_by_hand", staff: yield* staffName });
 });
 
-const sendAgain = Effect.fnUntraced(function* ({ id, state }: Refund) {
-  const { refunds } = yield* Books;
+const sendAgain = Effect.fnUntraced(function* (refund: Refund) {
+  const { id, state, failures } = refund;
+  if (failures > lastRefundRetry)
+    return yield* staffRefusal("condition", forStaff.said("alert.retry.by_hand"));
+  const { refunds, sql } = yield* Books;
+  const [held] =
+    state === "by_hand"
+      ? yield* sql`SELECT 1 FROM payments_attention
+          WHERE about = ${refundAlert(id)} AND solved_at IS NULL AND alert ->> 'lostRequest' = 1`
+      : [];
+  if (held || (yield* refunds.restored(refund)))
+    return yield* staffRefusal(
+      "condition",
+      forStaff.said("alert.refund_restored", { amount: sumOf(refund) }),
+    );
   yield* refunds.update(id, {
     state: state === "processing" ? state : "asked",
     lookAt: yield* Clock.currentTimeMillis,
@@ -209,13 +216,7 @@ const sendAgain = Effect.fnUntraced(function* ({ id, state }: Refund) {
 export const refundAgain = Effect.fnUntraced(function* (
   input: InputOf<typeof money, "refund_again">,
 ) {
-  const { refunds } = yield* Books;
   const refund = yield* openRefund(input.refund);
-  if (yield* refunds.restored(refund))
-    return yield* staffRefusal(
-      "condition",
-      forStaff.said("alert.refund_restored", { amount: sumOf(refund) }),
-    );
   yield* sendAgain(refund);
 });
 

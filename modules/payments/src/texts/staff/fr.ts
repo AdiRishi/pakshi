@@ -122,8 +122,10 @@ export const fr = translation<typeof en>()({
     "Cherchez {reference} chez {provider}. Remboursez-y ensuite le reste, ou donnez ce qui a été payé.",
   somebody: "Quelqu'un",
   "alert.refund_failed": "Le remboursement de {amount} a échoué.",
-  "alert.triesAgain": "Pakshi réessaie.",
-  "alert.anotherWay":
+  "alert.retry.automatic": "Pakshi réessaie.",
+  "alert.retry.staff":
+    "Vérifiez le motif du refus avant de réessayer. Si vous avez remboursé autrement, indiquez-le sur la page du paiement.",
+  "alert.retry.by_hand":
     "Remboursez autrement, par exemple par virement, puis indiquez-le sur la page du paiement.",
   "alert.refund_unseen":
     "De l'argent doit revenir à l'acheteur, et quelqu'un doit s'en occuper. Ceux qui voient l'argent le trouvent sous Paiements.",
@@ -131,6 +133,8 @@ export const fr = translation<typeof en>()({
     "{provider} a remboursé {amount} sous la référence {taken}. Vérifiez le relevé bancaire. Est-ce le remboursement demandé le {moment} ou un remboursement distinct ?",
   "alert.refund_restored":
     "Pakshi ne peut pas confirmer si les {amount} ont été remboursés depuis la sauvegarde. Vérifiez les opérations chez le prestataire de paiement et sur le relevé bancaire avant tout remboursement. Ne marquez le remboursement comme effectué qu'après avoir vérifié le transfert.",
+  "alert.refund_disconnected":
+    "Reconnectez le compte {provider} d’origine pour vérifier le remboursement de {amount}. Attendez la confirmation avant de renvoyer de l’argent.",
   "alert.refund_unclear":
     "{amount} doivent être remboursés, et Pakshi ne sait pas si c'est fait. Il continue de vérifier.",
   "alert.refund_short":
@@ -180,7 +184,13 @@ export const fr = translation<typeof en>()({
   "refund.askingFirst":
     "Une sauvegarde a été remise en place, et Pakshi demande encore à {provider} ce qui a été remboursé depuis. Réessayez dans quelques minutes.",
   "refund.doneBefore":
-    "Votre premier essai a réussi, avec un autre montant. Fermez cette fenêtre pour voir ce qui a été remboursé.",
+    "Les instructions du premier remboursement étaient différentes. Fermez cette fenêtre pour vérifier le paiement.",
+  "refund.checkTransfer":
+    "Vérifiez le remboursement initial auprès du prestataire avant de modifier l’achat. Le transfert est peut-être en cours.",
+  "refund.partialEvidence":
+    "Le prestataire a confirmé une partie du remboursement. Vérifiez les autres transferts avant de réessayer.",
+  "refund.missingTerms":
+    "Le prestataire a confirmé un transfert, mais les instructions de remboursement sont introuvables. Vérifiez le paiement avant de prendre une autre décision.",
   "refund.wentBack": "{amount} a déjà été remboursé. Regardez ce qui reste avant de continuer.",
   "record.test":
     "Vous ne pouvez pas enregistrer un paiement réel pour une commande avec un paiement de test. Vérifiez la commande et ses échanges.",

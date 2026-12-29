@@ -178,7 +178,7 @@ const Alerts = Schema.Array(
     isLostPayout: Schema.Boolean,
     /** `money.solved` takes it off the list. If not, it stays until what it is about is settled. */
     canSolve: Schema.Boolean,
-    /** A restored refund or a payment taken by hand needs staff verification instead of a retry. */
+    /** Staff verify a restored refund, a cash payment or an exhausted retry before marking it complete. */
     canTryAgain: Schema.Boolean,
     /** It arrived and couldn't be counted, so it can go back with `money.give_back`. */
     isUncounted: Schema.Boolean,

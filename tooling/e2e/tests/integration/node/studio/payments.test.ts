@@ -178,7 +178,10 @@ it("gives money back by hand and ticks it off, on a phone", async () => {
   await openPage(page, "Payments");
   await page.getByRole("link", { name: "Anaïs Leclezio" }).click();
   await page.getByRole("button", { name: "Refund…" }).click();
-  await expect(refundOf(page)).toContainText("Pakshi can't refund with mIPS.");
+  await expect(refundOf(page)).toContainText("Pakshi can't send this refund.");
+  await expect(refundOf(page)).toContainText(
+    "Check mIPS and your bank records before refunding manually.",
+  );
   await giveBack(page, /^Refund/u);
   await settle();
   await page.goto(page.url().replace(/\/payments.*/u, "/"));

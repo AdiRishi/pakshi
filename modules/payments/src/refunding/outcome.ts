@@ -78,16 +78,21 @@ export const retryReturnCheck = (row: Refund) =>
 
 export const later = Effect.fnUntraced(function* (
   row: Refund,
-  { message: said, keyRefused }: Pick<ProviderUnclear, "message" | "keyRefused">,
+  reason: Pick<ProviderUnclear, "message" | "keyRefused"> | { readonly disconnected: string },
 ) {
   if (row.state === "done") return yield* retryReturnCheck(row);
   yield* retryLookup(row, lookAfter(row.tries));
-  if (keyRefused || row.tries >= 3)
-    yield* (yield* Books).alertStaff(
+  if ("disconnected" in reason || reason.keyRefused || row.tries >= 3) {
+    const { alertStaff } = yield* Books;
+    const details = { refund: row.id, amount: sumOf(row) };
+    yield* alertStaff(
       refundAlert(row.id),
       { payment: row.source },
-      { _tag: "refund_unclear", refund: row.id, amount: sumOf(row), said },
+      "disconnected" in reason
+        ? { _tag: "refund_disconnected", ...details, provider: reason.disconnected }
+        : { _tag: "refund_unclear", ...details, said: reason.message },
     );
+  }
 });
 
 const waitForStaff = Effect.fnUntraced(function* (
@@ -99,8 +104,8 @@ const waitForStaff = Effect.fnUntraced(function* (
   yield* alertStaff(refundAlert(row.id), { payment: row.source }, alert);
 });
 
-export const holdRestored = (row: Refund) =>
-  waitForStaff(row, { _tag: "refund_restored", refund: row.id, amount: sumOf(row) });
+export const holdRestored = (row: Refund, lostRequest = false) =>
+  waitForStaff(row, { _tag: "refund_restored", refund: row.id, amount: sumOf(row), lostRequest });
 
 /** `account` is the one that has the money, if the keys are for another one. */
 export const byHand = Effect.fnUntraced(function* (
@@ -196,12 +201,19 @@ const correct = Effect.fnUntraced(function* (row: Refund, gave: Amount, provider
   });
 });
 
-const retryName = (row: Refund, failures: number) =>
+// Leave room for a staff retry after correcting the problem and one further attempt if that fails.
+// Recovery must be able to check every possible provider reference before sending money again.
+export const lastRefundRetry = againAfter.length + 2;
+
+export const retryName = (row: Pick<Refund, "attemptId" | "id">, failures: number) =>
   nameFor("refund", row.attemptId, row.id, failures);
 
-/** A backup can predate both a refusal and its successful automatic retry. */
-export const laterRetry = Effect.fnUntraced(function* (row: Refund, id: string) {
-  for (let failures = row.failures + 1; failures <= againAfter.length; failures++)
+/** A backup can predate both a refusal and its successful retry. */
+export const laterRetry = Effect.fnUntraced(function* (
+  row: Pick<Refund, "attemptId" | "id" | "failures">,
+  id: string,
+) {
+  for (let failures = row.failures + 1; failures <= lastRefundRetry; failures++)
     if ((yield* retryName(row, failures)) === id) return failures;
   return null;
 });
@@ -210,16 +222,17 @@ export const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
   const { refunds, alertStaff, solved } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const failures = row.failures + 1;
+  const exhausted = failures > lastRefundRetry;
   const wait = againAfter[failures - 1];
   const lookAt = wait === undefined ? null : now + wait;
   yield* refunds.update(row.id, {
-    state: "failed",
+    state: exhausted ? "by_hand" : "failed",
     tries: 0,
     failures,
     lookAt,
     countsAt: null,
     // The provider answers the same question the same way for good, so the next try is a new one.
-    name: yield* retryName(row, failures),
+    name: exhausted ? row.name : yield* retryName(row, failures),
   });
   yield* solved(slowAlert(row.id));
   if (lookAt !== null) yield* doAt(sendRefundJob, row.id, lookAt);
@@ -231,7 +244,7 @@ export const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
       refund: row.id,
       amount: sumOf(row),
       reason,
-      triesAgain: lookAt !== null,
+      retry: exhausted ? "by_hand" : lookAt === null ? "staff" : "automatic",
     },
   );
 });

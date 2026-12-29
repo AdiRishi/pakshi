@@ -114,8 +114,10 @@ export const en = {
     "Look for {reference} at {provider}. Then give the rest back there, or give them what they paid for.",
   somebody: "Somebody",
   "alert.refund_failed": "{amount} couldn't go back.",
-  "alert.triesAgain": "Pakshi tries again.",
-  "alert.anotherWay":
+  "alert.retry.automatic": "Pakshi tries again.",
+  "alert.retry.staff":
+    "Check why the provider refused the refund before trying again. If you refunded another way, mark it as refunded.",
+  "alert.retry.by_hand":
     "Give it back another way, for example by bank transfer, and then say at the payment that it's done.",
   "alert.refund_unseen":
     "Money has to go back to the buyer, and that needs somebody. Whoever sees money finds it under Payments.",
@@ -123,6 +125,8 @@ export const en = {
     "{provider} returned {amount} under reference {taken}. Check the bank records. Was this the refund requested on {moment} or a separate return?",
   "alert.refund_restored":
     "Pakshi can't confirm whether {amount} went back after the backup. Check the payment provider and bank records before issuing any refund. Mark it as refunded only after you verify the transfer.",
+  "alert.refund_disconnected":
+    "Reconnect the original {provider} account to check the {amount} refund. Wait for confirmation before sending any more money.",
   "alert.refund_unclear":
     "{amount} should go back, and Pakshi can't tell whether it did. It keeps looking.",
   "alert.refund_short":
@@ -167,7 +171,13 @@ export const en = {
   "refund.askingFirst":
     "A backup was put back, and Pakshi is still asking {provider} what went back since. Try again in a few minutes.",
   "refund.doneBefore":
-    "Your first try worked, with another amount. Close this to see what went back.",
+    "The original refund had different instructions. Close this to review the payment.",
+  "refund.checkTransfer":
+    "Check the original refund with the provider before changing the purchase. The transfer may still be processing.",
+  "refund.partialEvidence":
+    "The provider has confirmed only part of this refund. Check the remaining transfers before trying again.",
+  "refund.missingTerms":
+    "The provider confirmed a transfer, but the original refund instructions are missing. Review the payment before making another decision.",
   "refund.wentBack": "{amount} went back already. Look at how much is left before you go on.",
   "record.test":
     "You cannot record real money for an order with a test payment. Check the order and any exchanges.",

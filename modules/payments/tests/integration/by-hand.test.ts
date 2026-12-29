@@ -165,26 +165,37 @@ it("renews a membership that somebody pays in cash, and asks for the next one by
   );
 });
 
-it("lets staff give cash back themselves", async () => {
+it("records one cash refund when staff retry after marking it paid", async () => {
   const site = await openSite();
   const { id } = await askAsha(site);
   await pay(site, id);
   const prepared = await site.staff("money.prepare_refund", { payment: id, left: null });
   expect(prepared).toMatchObject({ wasByHand: true, byHandAt: null, left: money(3000) });
-  await site.staff("money.refund", {
+  const refund = {
     payment: id,
     amount: money(1000),
     keep: true,
     left: prepared.left,
     seen: prepared.seen,
     once: "click",
-  });
+  };
+  await site.staff("money.refund", refund);
   await site.settleDown();
   const [alert] = await site.staff("money.alerts", {});
   expect(alert?.words).toContain("give £10.00 back yourself");
   await site.staff("money.refund_is_done", { refund: alert?.refund ?? "" });
+  await site.staff("money.refund", refund);
+  await expect(site.staff("money.refund", { ...refund, keep: false })).rejects.toMatchObject({
+    code: "invalid",
+  });
+  await site.settleDown();
   expect(await site.staff("money.alerts", {})).toEqual([]);
-  expect(await lookAt(site, id)).toMatchObject({ refunds: [{ state: "done" }], isBack: true });
+  expect(await lookAt(site, id)).toMatchObject({
+    left: money(2000),
+    refunds: [{ state: "done", amount: money(1000) }],
+    isBack: true,
+  });
+  expect(await site.bank.refunds()).toEqual([]);
 });
 
 it("asks again for money that never came, with the same bill under a new link", async () => {

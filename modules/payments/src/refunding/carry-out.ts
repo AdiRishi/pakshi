@@ -5,7 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { keptOnce, nameFor, nameOfOnce } from "../books/names.ts";
+import { nameFor, nameOfOnce } from "../books/names.ts";
 import { newRefund, type Cause, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
@@ -63,7 +63,6 @@ export interface Asked {
   readonly cause: Cause;
   readonly target: string;
   readonly once: string | null;
-  readonly asked: number | null;
 }
 
 export const planOrRefuse = (request: ReturnRequest, facts: ReadFacts) => {
@@ -154,7 +153,7 @@ const amountOf = (parts: readonly ReturnPart[], source: string) =>
 
 const writeRefunds = Effect.fnUntraced(function* (
   parts: readonly ReturnPart[],
-  { request, cause, target, once, asked }: Asked,
+  { request, cause, target, once }: Asked,
 ) {
   const { sql, payments, refunds, holdings } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
@@ -194,9 +193,6 @@ const writeRefunds = Effect.fnUntraced(function* (
         currency: source.currency,
         kind: "asked",
         cause,
-        target,
-        once: once === null ? null : yield* keptOnce(once),
-        asked,
         createdAt: now,
         ...(isDone ? { state: "done", doneAt: now, lookAt: null } : { lookAt: now }),
       }),

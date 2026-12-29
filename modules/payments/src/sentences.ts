@@ -143,13 +143,15 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
           ? said("alert.currencyMismatch", { reference, provider })
           : said(back ? "alert.settleRest" : "alert.settleUnknown", { reference, provider }),
       ),
-    refund_failed: ({ amount, reason, triesAgain }) =>
+    refund_failed: ({ amount, reason, retry }) =>
       together(
         said("alert.refund_failed", { amount }),
         reasonFor(reason),
-        said(triesAgain ? "alert.triesAgain" : "alert.anotherWay"),
+        said(`alert.retry.${retry}`),
       ),
     refund_restored: ({ amount }) => said("alert.refund_restored", { amount }),
+    refund_disconnected: ({ amount, provider }) =>
+      said("alert.refund_disconnected", { amount, provider }),
     refund_unclear: ({ amount, said: words }) =>
       together(said("alert.refund_unclear", { amount }), inBrackets(words)),
     refund_short: ({ amount, gave, asked, provider }) =>

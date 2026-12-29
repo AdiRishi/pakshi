@@ -1,8 +1,18 @@
 import { records } from "@repo/data/contract";
 import type { WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { ask, Call, hash, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
+import {
+  ask,
+  Call,
+  hash,
+  isOneOf,
+  Refusal,
+  rowsOf,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { keptOnce } from "../books/names.ts";
@@ -10,6 +20,7 @@ import { requireSinglePayment } from "../books/order.ts";
 import type { Cause, Payment } from "../books/rows.ts";
 import type { payments } from "../contract/index.ts";
 import { doAt, settleJob } from "../jobs.ts";
+import { Amount } from "../provider/values.ts";
 import { mayCancel, mayGiveBack } from "../reading/theirs.ts";
 import { endNow } from "../renewing/over.ts";
 import { closeNextPayment, stopRenewing } from "../renewing/stop.ts";
@@ -21,22 +32,27 @@ import { settle } from "../settling/settle.ts";
 import { closePages } from "../starting/hold.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { askFirst, wentBackBefore } from "./ask-first.ts";
+import { askFirst, recoveredTransfers } from "./ask-first.ts";
 import { carryOut, planOrRefuse } from "./carry-out.ts";
 import { takenIsDecided } from "./decide.ts";
 import { readFacts } from "./facts.ts";
+import { holdRestored } from "./outcome.ts";
 
-export interface RefundRequest {
+const RefundTerms = Schema.Struct({ amount: Schema.NullOr(Amount), keep: Schema.Boolean });
+const sameTerms = Schema.toEquivalence(RefundTerms);
+const storedTerms = Schema.fromJsonString(RefundTerms);
+const writeTerms = Schema.encodeSync(storedTerms);
+const readRequests = rowsOf(Schema.Struct({ terms: storedTerms }));
+
+export type RefundRequest = typeof RefundTerms.Type & {
   readonly target: { readonly payment: string } | { readonly record: RecordName };
-  readonly amount: { readonly minorUnits: number; readonly currency: string } | null;
-  readonly keep: boolean;
   readonly once: string | null;
   readonly cause: Cause;
   /** The hash from `stateOf` binds approval to the facts staff reviewed. */
   readonly seen?: string;
   /** The balance at review lets staff see how much has since been refunded. */
   readonly left?: WireMoney;
-}
+};
 
 export const stateOf = ({ goes, payments, subscriptions }: ReturnFacts) =>
   hash(JSON.stringify([goes, payments, subscriptions]));
@@ -94,11 +110,23 @@ export const refund = Effect.fn("payments.refund")(function* (
 export const startRefund = Effect.fnUntraced(function* (request: RefundRequest) {
   const subject = yield* subjectOf(request);
   if (!subject) return;
-  if (isArrived(subject)) yield* askFirst(yield* readFacts(subject));
+  const { once, keep, amount } = request;
+  const review =
+    once === null
+      ? undefined
+      : { target: nameOfTarget(request), once, checkDecision: !keep || !amount };
+  const manual = isArrived(subject) ? yield* askFirst(yield* readFacts(subject), review) : [];
   yield* transaction(
     Effect.gen(function* () {
       if (!request.keep && "payment" in subject) yield* requireSinglePayment(subject.payment);
-      yield* refundOnce(request);
+      const id = yield* refundOnce(request);
+      if (!id || !manual.length) return;
+      // Restoring a merchant connection before the job runs must not release a manual transfer.
+      const { sql, refunds } = yield* Books;
+      const held = yield* refunds.find(
+        sql`request = ${id} AND ${isOneOf(sql, "attempt_id", manual)}`,
+      );
+      for (const row of held) yield* holdRestored(row, true);
     }),
   );
 });
@@ -142,21 +170,35 @@ const nameOfTarget = ({ target }: RefundRequest) =>
 type Subject = { readonly payment: Payment } | { readonly record: RecordName };
 const isArrived = (subject: Subject) => "record" in subject || subject.payment.state === "paid";
 
+export const savedRefund = Effect.fnUntraced(function* (target: string, once: string) {
+  const { sql } = yield* Books;
+  const [saved] = yield* readRequests(sql`SELECT terms FROM payments_refund_requests
+    WHERE target = ${target} AND once = ${yield* keptOnce(once)}`);
+  return saved?.terms ?? null;
+});
+
+// A cancellation can have no transfers, and a single decision can span several cards.
+const saveRequest = Effect.fnUntraced(function* (request: RefundRequest) {
+  const { once, amount, keep } = request;
+  if (once === null) return;
+  const { sql } = yield* Books;
+  yield* sql`INSERT INTO payments_refund_requests (target, once, terms)
+    VALUES (${nameOfTarget(request)}, ${yield* keptOnce(once)}, ${writeTerms({ amount, keep })})`;
+});
+
+const differentRefund = new Refusal({
+  code: "invalid",
+  message: "This refund name was used with different instructions.",
+  fix: "Use the original amount, currency and keep choice. Choose another name only for a separate refund.",
+  says: forStaff.said("refund.doneBefore"),
+});
+
 const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
   const { target, amount, once } = request;
-  const { sql, payments, refunds } = yield* Books;
   if (once !== null) {
-    const [before] = yield* refunds.find(
-      sql`target = ${nameOfTarget(request)} AND once = ${yield* keptOnce(once)}`,
-    );
-    if (before && before.asked === (amount?.minorUnits ?? null)) return null;
-    if (before)
-      return yield* new Refusal({
-        code: "invalid",
-        message: `"${once}" went back already, with another amount.`,
-        fix: "Choose another name in once if this is a second refund.",
-        says: forStaff.said("refund.doneBefore"),
-      });
+    const before = yield* savedRefund(nameOfTarget(request), once);
+    if (before && !sameTerms(before, request)) return yield* differentRefund;
+    if (before) return null;
   }
 
   if ("record" in target) {
@@ -165,6 +207,7 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
     // A deleted record counts as cancelled, so a retry must not refund it again.
     return found.isDeleted ? null : (target satisfies Subject);
   }
+  const { payments } = yield* Books;
   const payment = yield* payments.one(target.payment);
   const { extension } = yield* Call;
   if (!payment || payment.extension !== extension) return yield* noPayment;
@@ -183,6 +226,7 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   if ("payment" in subject && !isArrived(subject)) {
     if (subject.payment.state === "closed") return;
     if (amount !== null) return yield* invalid("The money for this payment hasn't arrived yet.");
+    yield* saveRequest(request);
     return yield* stopPayment(subject.payment);
   }
 
@@ -192,26 +236,34 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     yield* checkLeft(leftOf(facts, subject.payment.id), left, subject.payment.currency);
   if (seen !== undefined && seen !== (yield* stateOf(facts)))
     return yield* staffRefusal("condition", forStaff.said("refund.changed"));
-  const isRepeated = once !== null && (yield* wentBackBefore(facts, name, once));
-  if (isRepeated && keep) return;
+  const transfers = once === null ? [] : yield* recoveredTransfers(facts, name, once);
+  if (transfers.length) {
+    const confirmed = totalOf(transfers);
+    if (
+      amount &&
+      (confirmed > amount.minorUnits || transfers.some((one) => one.currency !== amount.currency))
+    )
+      return yield* differentRefund;
+    if (amount && confirmed < amount.minorUnits)
+      return yield* staffRefusal("condition", forStaff.said("refund.partialEvidence"));
+    // The bank can confirm money, but it cannot confirm a cancellation or the original balance.
+    if (!keep || !amount)
+      return yield* staffRefusal("condition", forStaff.said("refund.missingTerms"));
+    return;
+  }
   const plan = yield* planOrRefuse(
     {
       target,
-      amount: isRepeated && amount ? 0 : (amount?.minorUnits ?? null),
+      amount: amount?.minorUnits ?? null,
       currency: amount?.currency ?? null,
       keep,
       anyway: false,
     },
     facts,
   );
+  yield* saveRequest(request);
   const requestId = crypto.randomUUID();
-  yield* carryOut(facts, plan, {
-    request: requestId,
-    cause,
-    target: name,
-    once,
-    asked: amount?.minorUnits ?? null,
-  });
+  yield* carryOut(facts, plan, { request: requestId, cause, target: name, once });
   const refundsRest = left && left.$money[0] > 0 && amount?.minorUnits === left.$money[0];
   if (keep && refundsRest && "payment" in target) yield* takenIsDecided(target.payment);
   return requestId;

@@ -30,9 +30,9 @@ export const owedAgain = Effect.fnUntraced(function* (
   count: number,
 ) {
   const now = yield* Clock.currentTimeMillis;
-  const { request, paymentId, source, attemptId, currency, kind, cause, target } = before;
+  const { request, paymentId, source, attemptId, currency, kind, cause } = before;
   const id = yield* nameFor("refund", attemptId, count);
-  const what = { request, paymentId, source, attemptId, currency, kind, cause, target };
+  const what = { request, paymentId, source, attemptId, currency, kind, cause };
   return newRefund({ ...what, id, amount, lookAt: now, createdAt: now });
 });
 

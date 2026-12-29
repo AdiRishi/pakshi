@@ -158,11 +158,15 @@ export const migrations: Migrations = [
       method TEXT NOT NULL, provider TEXT NOT NULL, account TEXT NOT NULL,
       PRIMARY KEY (method, provider, account)) STRICT, WITHOUT ROWID`,
 
+    `CREATE TABLE payments_refund_requests (
+      target TEXT NOT NULL, once TEXT NOT NULL, terms TEXT NOT NULL,
+      PRIMARY KEY (target, once)) STRICT, WITHOUT ROWID`,
+
     `CREATE TABLE payments_refunds (
       id TEXT PRIMARY KEY, request TEXT NOT NULL, payment_id TEXT NOT NULL, source TEXT NOT NULL,
       attempt_id TEXT NOT NULL, amount INTEGER NOT NULL, currency TEXT NOT NULL,
       kind TEXT NOT NULL CHECK (kind IN ('asked', 'undelivered', 'dispute', 'dashboard')),
-      cause TEXT NOT NULL, target TEXT, once TEXT, asked INTEGER,
+      cause TEXT NOT NULL,
       state TEXT NOT NULL CHECK (state IN ('asked', 'processing', 'done', 'failed', 'by_hand')),
       generation INTEGER NOT NULL CHECK (generation >= 0),
       name TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0,
@@ -173,7 +177,6 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_refunds_source ON payments_refunds (source)`,
     `CREATE INDEX payments_refunds_disputes ON payments_refunds (source) WHERE kind = 'dispute'`,
     `CREATE INDEX payments_refunds_attempt ON payments_refunds (attempt_id)`,
-    `CREATE INDEX payments_refunds_once ON payments_refunds (target, once) WHERE once IS NOT NULL`,
     `CREATE INDEX payments_refunds_due ON payments_refunds (look_at) WHERE look_at IS NOT NULL`,
     `CREATE INDEX payments_refunds_counted ON payments_refunds (counts_at)
       WHERE counts_at IS NOT NULL`,

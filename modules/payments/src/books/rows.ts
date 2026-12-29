@@ -335,9 +335,6 @@ export const Refund = Schema.Struct({
   currency: Schema.String,
   kind: Schema.Literals(refundKinds),
   cause: json(Cause),
-  target: Text,
-  once: Text,
-  asked: Maybe,
   state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand"]),
   /** Our name for it at the provider. A new try after a bank refused has a new one. */
   name: Schema.String,
@@ -406,13 +403,10 @@ export const newAttempt = (
 export const newRefund = (
   refund: Given<
     Omit<Refund, "name" | "countsAt" | "generation">,
-    "target" | "once" | "asked" | "state" | "tries" | "failures" | "doneAt" | "took"
+    "state" | "tries" | "failures" | "doneAt" | "took"
   >,
 ): Omit<Refund, "generation"> => ({
   name: refund.id,
-  target: null,
-  once: null,
-  asked: null,
   state: "asked",
   tries: 0,
   failures: 0,

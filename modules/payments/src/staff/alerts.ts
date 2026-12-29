@@ -91,7 +91,12 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
       if (row.restored && alert && "refund" in alert)
         return {
           ...row,
-          alert: { _tag: "refund_restored", refund: alert.refund, amount: alert.amount } as const,
+          alert: {
+            _tag: "refund_restored",
+            refund: alert.refund,
+            amount: alert.amount,
+            lostRequest: false,
+          } as const,
         };
       return { ...row, alert };
     });
@@ -117,6 +122,8 @@ const wantsDecision = (alert: Alert | null) =>
 /** Why staff can't take it off the list, or `null` if they can. */
 function whyItStays(alert: Alert | null) {
   switch (alert?._tag) {
+    case "refund_failed":
+      return alert.retry === "by_hand" ? forStaff.said("alert.retry.by_hand") : null;
     case "refund_match":
       return forStaff.said("refund.changed");
     case "refund_restored":
@@ -143,6 +150,8 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     canTryAgain:
       !restored &&
       alert?._tag !== "refund_match" &&
+      (alert?._tag !== "refund_restored" || !alert.lostRequest) &&
+      (alert?._tag !== "refund_failed" || alert.retry !== "by_hand") &&
       (alert?._tag !== "refund_by_hand" || alert.provider !== takenByHand),
     isUncounted: alert?._tag === "uncounted",
     wantsDecision: wantsDecision(alert),

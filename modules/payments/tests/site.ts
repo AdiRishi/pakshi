@@ -150,6 +150,7 @@ type BankChange = Partial<PaymentProvider>;
 interface Options {
   readonly definition?: SiteDefinition;
   readonly names?: Readonly<Record<string, string>>;
+  readonly providerSchedules?: boolean;
   /** Where the bank differs from the pretend one, such as a charge that takes days. */
   readonly bankIs?: BankChange | ((real: PaymentProvider) => BankChange);
   /** Another module that sells something. */
@@ -175,6 +176,7 @@ const knownPeople = defineModule(
 export async function openSite({
   definition: site = definition,
   names = {},
+  providerSchedules = false,
   bankIs,
   seller,
 }: Options = {}) {
@@ -248,6 +250,8 @@ export async function openSite({
       const provider = (byLink: boolean) =>
         pretendProvider({
           byLink,
+          ...(providerSchedules &&
+            !byLink && { schedules: { timeZone: site.timeZone, allows: () => true } }),
           bank: {
             ...bank,
             // Every question begins with this, and a real bank never answers at once.
