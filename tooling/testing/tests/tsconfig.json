@@ -4,5 +4,5 @@
     "types": ["node", "@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
   },
   "exclude": ["unit", "integration/node"],
-  "include": ["**/*.ts", "../src/modules.ts", "../src/reset-storage.ts"]
+  "include": ["**/*.ts", "../src/modules.ts", "../src/reset-storage.ts", "../src/track-test.ts"]
 }

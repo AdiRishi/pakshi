@@ -33,7 +33,7 @@ const tests = ({ miniflare, main = siteObject.main, ...options }: Options, setup
       // Otherwise a file that starts late gets all modules so far in one message, which can be larger
       // than the 32 MB that workerd takes.
       fsModuleCache: false,
-      setupFiles,
+      setupFiles: [fileURLToPath(import.meta.resolve("./track-test.ts")), ...setupFiles],
     },
   });
 

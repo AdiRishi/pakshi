@@ -1,5 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
-
 import type { SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import {
@@ -39,10 +37,10 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Struct from "effect/Struct";
-import { aroundEach, type TestContext } from "vitest";
 
 import { backUpSite } from "./back-up.ts";
 import { atTime } from "./clock.ts";
+import { currentTest } from "./current-test.ts";
 import { openObject } from "./site-object.ts";
 
 type Kernel = Database | Events | Jobs | Limits | Modules | Site | Studio;
@@ -100,10 +98,6 @@ const readSaved = Schema.decodeUnknownSync(
     secret: Schema.NullOr(Schema.String),
   }),
 );
-
-// The global onTestFinished can refer to a different test when cases run concurrently.
-const currentTest = new AsyncLocalStorage<TestContext>();
-aroundEach((run, test) => currentTest.run(test, run));
 
 /**
  * Starts some modules in a site's object with its real database, as the Runtime does, and a queue

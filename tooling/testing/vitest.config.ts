@@ -6,7 +6,12 @@ export default defineConfig({
   test: {
     projects: [
       mergeConfig(moduleTests(), {
-        test: { name: "worker", exclude: ["tests/integration/node/**"] },
+        test: {
+          name: "worker",
+          isolate: false,
+          fileParallelism: false,
+          exclude: ["tests/integration/node/**"],
+        },
       }),
       {
         test: {
