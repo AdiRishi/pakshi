@@ -11,6 +11,7 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { copySite, siteEnv } from "./dev-server";
 
+const asha = "asha@home.example";
 const route = (path: string, options: string, more = "") => `
 import { createFileRoute } from "@tanstack/react-router";
 ${more}
@@ -25,7 +26,7 @@ import { z } from "zod";
 import { site } from "./site";
 
 export const findSeats = createServerFn().handler((): string => {
-  throw new Error("The list of seats is empty.");
+  throw new Error("No seats for ${asha}.");
 });
 export const findMine = createServerFn().handler(async () => {
   const [one, other] = [site.data.home.get(), site.data.home.get()];
@@ -36,7 +37,7 @@ export const findMine = createServerFn().handler(async () => {
 export const book = createServerFn({ method: "POST" })
   .validator((form: FormData) => z.object({ day: z.enum(["sat", "sun"]) }).parse(Object.fromEntries(form)))
   .handler(() => {
-    throw new TypeError("No day has this name.");
+    throw new TypeError("No booking on this day for ${asha}.");
   });
 `,
   "src/routes/function.tsx": route(
@@ -46,7 +47,7 @@ export const book = createServerFn({ method: "POST" })
   ),
   "src/routes/course.tsx": route(
     "/course",
-    `loader: (): string => { throw new Error("The loader has no course."); }, component: () => null`,
+    `loader: (): string => { throw new Error("No course for ${asha}."); }, component: () => null`,
   ),
   "src/routes/mine.tsx": route(
     "/mine",
@@ -60,11 +61,11 @@ export const book = createServerFn({ method: "POST" })
   ),
   "src/routes/api.tsx": route(
     "/api",
-    `server: { handlers: { GET: () => { throw new Error("The route is broken."); }, PUT: async ({ request }) => { throw await request.text(); } } }`,
+    `server: { handlers: { GET: () => { throw new Error("Cannot load bookings for ${asha}."); }, PUT: async ({ request }) => { throw await request.text(); } } }`,
   ),
   "src/routes/forgotten.tsx": route(
     "/forgotten",
-    `loader: () => { void Promise.reject(new Error("Nobody waits for this.")); return 1; }, component: () => null`,
+    `loader: () => { void Promise.reject(new Error("Receipt for ${asha} failed.")); return 1; }, component: () => null`,
   ),
   "src/routes/book.tsx": route(
     "/book",
@@ -74,7 +75,7 @@ export const book = createServerFn({ method: "POST" })
   "src/handlers/work.ts": `
 import { site } from "../site";
 
-site.job("tidy", { cron: "0 9 * * *", run: () => { throw new Error("The room is locked."); } });
+site.job("tidy", { cron: "0 9 * * *", run: () => { throw new Error("Cannot clear the booking for ${asha}."); } });
 `,
 };
 
@@ -180,6 +181,7 @@ async function openBuiltSite() {
       ...logs.flatMap(({ message }) => message),
       ...exceptions,
     ]);
+    expect(JSON.stringify(lines)).not.toContain("asha");
     return { text, lines, status: response.status };
   };
 }
@@ -190,32 +192,36 @@ const level = "error";
 it("writes one line for each error of a site's own code, and nothing that a visitor wrote", async () => {
   const open = await openBuiltSite();
   const done = { what: "Request", request };
+  const failure = {
+    level,
+    request,
+    error: "Error",
+    at: expect.arrayContaining([expect.stringMatching(/:\d+:\d+/u)]),
+  };
   const failuresOf = async (...asked: Parameters<typeof open>) => (await open(...asked)).lines;
 
   expect(await failuresOf("/function")).toMatchObject([
-    { level, request, handler: "function:findSeats", message: "The list of seats is empty." },
+    { ...failure, handler: "function:findSeats" },
     { ...done, status: 500 },
   ]);
   expect(await failuresOf("/course")).toMatchObject([
-    { level, request, route: "/course", message: "The loader has no course." },
+    { ...failure, route: "/course" },
     { ...done, status: 500 },
   ]);
   expect(await failuresOf("/api")).toMatchObject([
-    { level, request, error: "Error", message: "The route is broken." },
+    { ...failure, what: "A page failed" },
     { ...done, status: 500 },
   ]);
 
   // The same function fails again for the next visitor, and a promise without `await` counts too.
   expect(await failuresOf("/function")).toMatchObject([
-    { level, handler: "function:findSeats" },
+    { ...failure, handler: "function:findSeats" },
     done,
   ]);
   const forgotten = await failuresOf("/forgotten");
-  expect(forgotten.find((line) => "error" in line)).toMatchObject({
-    level,
-    request,
-    message: "Nobody waits for this.",
-  });
+  expect(forgotten.filter((line) => "error" in line)).toMatchObject([
+    { ...failure, what: "Something failed that nobody waited for" },
+  ]);
 
   // Both calls lead to the sign-in, and nobody waits for the second one.
   const mine = await open("/mine");
@@ -223,8 +229,6 @@ it("writes one line for each error of a site's own code, and nothing that a visi
   for (const line of mine.lines)
     expect(line).toMatchObject({ ...done, level: "info", status: 303 });
 
-  // What sees something that a visitor wrote has no message.
-  const asha = "asha@home.example";
   const text = await failuresOf("/api", { method: "PUT", body: asha });
   expect(text).toMatchObject([{ level, request, error: "A text was thrown" }, done]);
   const unknown = await failuresOf(`/_serverFn/${asha}`, {
@@ -248,9 +252,8 @@ it("writes one line for each error of a site's own code, and nothing that a visi
     });
   const wrong = await send(asha);
   expect(wrong).toMatchObject([{ level, handler: "function:book", error: "ZodError" }, done]);
-  expect(JSON.stringify([text, unknown, render, wrong])).not.toContain("asha");
   expect(await send("sat")).toMatchObject([
-    { level, handler: "function:book", message: "No day has this name." },
+    { ...failure, handler: "function:book", error: "TypeError" },
     done,
   ]);
 
@@ -260,8 +263,5 @@ it("writes one line for each error of a site's own code, and nothing that a visi
     { method: "POST", body: JSON.stringify(job) },
     "runtime",
   );
-  expect(handled).toMatchObject([
-    { level, request, handler: "job:tidy", message: "The room is locked." },
-    done,
-  ]);
+  expect(handled).toMatchObject([{ ...failure, handler: "job:tidy" }, done]);
 }, 90_000);

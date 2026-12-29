@@ -119,7 +119,8 @@ async function startApp(files: { readonly [path: string]: string }, copyOf?: str
   onTestFinished(() => stop());
   for (const output of [pakshi.stdout, pakshi.stderr])
     output.on("data", (text) => (terminal += text));
-  const see = (text: string) => expect.poll(() => terminal, { timeout: 30_000 }).toContain(text);
+  const printed = () => terminal;
+  const see = (text: string) => expect.poll(printed, { timeout: 30_000 }).toContain(text);
   const address = `http://localhost:${port}`;
   /** Wrangler answers nobody while it loads the app again. */
   const read = (path: string) =>
@@ -133,7 +134,7 @@ async function startApp(files: { readonly [path: string]: string }, copyOf?: str
       headers: { Accept: "application/json" },
       body: new URLSearchParams({ text, "pakshi.waited": "9000" }),
     });
-  return { app, save, see, read, send, stop, address };
+  return { app, save, see, printed, read, send, stop, address };
 }
 
 it("runs Pakshi beside an app that has only Wrangler", async () => {
@@ -179,7 +180,7 @@ it("says what an app has to add before it starts anything", async () => {
 });
 
 it("uses only the app session for a visitor and their private files, even when the session store fails", async () => {
-  const { see, address } = await startApp({
+  const { see, printed, address } = await startApp({
     "src/site.ts": `
 import { defineSite, field, records } from "pakshi";
 export const site = defineSite({
@@ -205,7 +206,7 @@ export default withPakshi({
   visitor(request) {
     if (request.headers.get("Cookie") === "app=asha")
       return { id: "user_asha", name: "आशा", email: null, emailVerified: false };
-    if (request.headers.get("Cookie") === "app=expired") throw new Error("Session store is unavailable");
+    if (request.headers.get("Cookie") === "app=expired") throw new Error("Session store is unavailable for asha@home.example");
     return null;
   },
 });
@@ -228,6 +229,12 @@ export default withPakshi({
   };
   expect(await (await fetch(address, { headers: forged })).json()).toBeNull();
   expect((await fetch(url, { headers: forged })).status).toBe(403);
-  expect(await (await fetch(address, { headers: { Cookie: "app=expired" } })).json()).toBeNull();
-  await see("Session store is unavailable");
+  const expired = { Cookie: "app=expired" };
+  const guest = await fetch(address, { headers: expired });
+  expect(guest.status).toBe(200);
+  expect(await guest.json()).toBeNull();
+  expect((await fetch(url, { headers: expired })).status).toBe(403);
+  await see("withPakshi could not read visitor. Nobody is signed in");
+  expect(printed()).toContain("level: 'warn'");
+  expect(printed()).not.toMatch(/Session store is unavailable|asha@home\.example/u);
 }, 90_000);
