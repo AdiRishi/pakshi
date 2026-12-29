@@ -98,7 +98,7 @@ export const oneWorkflow: Partial<SiteDefinition> = {
 /** A build whose home page says `page`, with one script that has the page's name in its own. */
 export function buildOf(page: string, change: Partial<SiteDefinition> = {}): SiteBuild {
   const definition = definitionOf(change);
-  const files = [`/assets/${page}.js`, "/robots.txt"].map((path) => {
+  const files = [`/assets/hashed/${page}.js`, "/robots.txt"].map((path) => {
     const bytes = Buffer.from(`${path} of ${page}`);
     return { path, bytes, size: bytes.byteLength, hash: fingerprint([bytes, path]) };
   });
@@ -282,6 +282,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
     activatedBy: () => siteDatabase()?.activatedBy,
     preparedBy: () => siteDatabase()?.preparedBy,
     settingOfRuntime: (key: string) =>
-      account.liveVersion(`${name}-runtime`)?.bindings.find((binding) => binding.name === key)?.text,
+      account.liveVersion(`${name}-runtime`)?.bindings.find((binding) => binding.name === key)
+        ?.text,
   };
 }
