@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-import type { Answer } from "../../src/api.ts";
+import type { Answer, Question } from "../../src/api.ts";
 import { member, renderStudio, site } from "./studio.tsx";
 
 const school = {
@@ -30,17 +30,19 @@ const student = {
   groups: [],
 } satisfies Answer<"accounts.list">["items"][number];
 
-it("reviews and gifts access only to the matching accounts minus the exception", async () => {
+function schoolResponse(call: string) {
+  if (call === "staff.me")
+    return Response.json({ ok: { ...member, permissions: ["people.read", "people.edit"] } });
+  return Response.json({ ok: call === "studio.open" ? school : [] });
+}
+
+it("shows and grants access only to the selected accounts, excluding unchecked people", async () => {
   const filters = JSON.stringify({ hasAccount: { choices: ["true"] } });
   let sent: unknown;
-  renderStudio<"staff.me" | "studio.open" | "accounts.list" | "access.give" | "entries.find">(
+  renderStudio<"accounts.list" | "access.give" | "entries.find" | "staff.me" | "studio.open">(
     `people?filters=${encodeURIComponent(filters)}`,
     (request) => {
       switch (request.call) {
-        case "staff.me":
-          return Response.json({ ok: { ...member, permissions: ["people.read", "people.edit"] } });
-        case "studio.open":
-          return Response.json({ ok: school });
         case "accounts.list": {
           const accounts = request.input.where?.hasAccount === true;
           const items = accounts
@@ -61,7 +63,7 @@ it("reviews and gifts access only to the matching accounts minus the exception",
           sent = request;
           return Response.json({ ok: { done: 124, left: 0, added: 0, refused: [] } });
         default:
-          return Response.json({ ok: [] });
+          return schoolResponse(request.call);
       }
     },
   );
@@ -90,4 +92,65 @@ it("reviews and gifts access only to the matching accounts minus the exception",
       },
     }),
   );
+});
+
+it("keeps the reviewed group swap on retry even after the person refreshes", async () => {
+  const wholesale = { id: "wholesale", name: "Wholesale" };
+  const retail = { id: "retail", name: "Retail" };
+  const choir = { id: "choir", name: "Choir" };
+  const alumni = { id: "alumni", name: "Alumni" };
+  let first: Question<"groups.change"> | undefined;
+  let retry: Question<"groups.change"> | undefined;
+  renderStudio<"accounts.open" | "groups.list" | "groups.change" | "staff.me" | "studio.open">(
+    "people/ines",
+    ({ call, input }) => {
+      switch (call) {
+        case "accounts.open":
+          return Response.json({
+            ok: {
+              ...student,
+              version: "1",
+              sameMailbox: [],
+              joinedAt: null,
+              invitedAt: null,
+              hasSignedIn: false,
+              groups: first ? [retail, choir, alumni] : [wholesale],
+            } satisfies Answer<"accounts.open">,
+          });
+        case "groups.list":
+          return Response.json({
+            ok: (first ? [retail, wholesale, choir, alumni] : [retail, wholesale, choir]).map(
+              (group) => ({ ...group, people: 1 }),
+            ),
+          });
+        case "groups.change":
+          if (!first) {
+            first = input;
+            throw new TypeError("Lost reply");
+          }
+          retry = input;
+          return Response.json({ ok: null });
+        default:
+          return schoolResponse(call);
+      }
+    },
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Change…" }, { timeout: 4000 }));
+  const dialog = within(await screen.findByRole("dialog"));
+  fireEvent.click(await dialog.findByRole("checkbox", { name: wholesale.name }));
+  fireEvent.click(dialog.getByRole("checkbox", { name: retail.name }));
+  fireEvent.input(dialog.getByRole("textbox"), { target: { value: alumni.name } });
+  const save = dialog.getByRole("button", { name: "Save" });
+  fireEvent.click(save);
+  await dialog.findByRole("alert");
+  expect(dialog.queryByRole("checkbox", { name: alumni.name })).toBeNull();
+  fireEvent.click(save);
+  await screen.findByRole("link", { name: choir.name });
+  expect(first).toMatchObject({
+    id: "ines",
+    join: ["retail"],
+    leave: ["wholesale"],
+    create: { name: "Alumni", once: expect.any(String) },
+  });
+  expect(retry).toEqual(first);
 });

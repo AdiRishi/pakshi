@@ -354,6 +354,54 @@ const clerk = {
   language: "en",
 } as const;
 
+it("refuses the entire group change if a group disappeared while staff were editing", async () => {
+  const site = await openSite();
+  const id = await site.findOrAdd({ email: ines, name: "Ines", phone: null, language: null });
+  const wholesale = await site.call("groups.create", { name: "Wholesale" });
+  const retail = await site.call("groups.create", { name: "Retail" });
+  const alumni = await site.call("groups.create", { name: "Alumni" });
+  await site.call("groups.join", { id, group: wholesale.id });
+  await site.call("groups.delete", alumni);
+
+  expect(
+    await site.ask("groups.change", {
+      id,
+      join: [retail.id, alumni.id],
+      leave: [wholesale.id],
+      create: { once: crypto.randomUUID(), name: "Choir" },
+    }),
+  ).toMatchObject({ refused: { code: "not_found" } });
+  expect(await site.call("groups.list", {})).toEqual([
+    { ...retail, name: "Retail", people: 0 },
+    { ...wholesale, name: "Wholesale", people: 1 },
+  ]);
+});
+
+it("retries a group swap with a new group without replacing unrelated memberships", async () => {
+  const site = await openSite();
+  const id = await site.findOrAdd({ email: ines, name: "Ines", phone: null, language: null });
+  const wholesale = await site.call("groups.create", { name: "Wholesale" });
+  const retail = await site.call("groups.create", { name: "Retail" });
+  await site.call("groups.join", { id, group: wholesale.id });
+  const swap = {
+    id,
+    join: [retail.id],
+    leave: [wholesale.id],
+    create: { once: crypto.randomUUID(), name: " Alumni " },
+  };
+  const choir = await site.call("groups.create", { name: "Choir" });
+  await site.call("groups.join", { id, group: choir.id });
+  await site.call("groups.change", swap);
+  await site.call("groups.change", swap);
+  const memberships = async () =>
+    (await site.call("accounts.open", { id })).groups.map((group) => group.name);
+  expect(await memberships()).toEqual(["Alumni", "Choir", "Retail"]);
+
+  await site.call("groups.leave", { id, group: retail.id });
+  expect(await site.ask("groups.change", swap)).toMatchObject({ refused: { code: "condition" } });
+  expect(await memberships()).toEqual(["Alumni", "Choir"]);
+});
+
 it("removes only the selected membership and preserves people when their group is deleted", async () => {
   const site = await openSite();
   const add = (name: string) =>

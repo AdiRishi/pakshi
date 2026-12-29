@@ -90,17 +90,26 @@ function ChangeGroups({ person, onClose }: { person: Person; onClose: () => void
   const { id } = person;
   const text = useWords(words);
   const client = useQueryClient();
-  const all = useGroups();
-  const before: readonly string[] = person.groups.map((group) => group.id);
+  const available = useGroups();
+  const [reviewed, setReviewed] = useState<readonly Group[]>();
+  const all = reviewed ?? available;
+  const [before] = useState(() => person.groups.map((group) => group.id));
+  const [once] = useState(() => crypto.randomUUID());
   const form = useForm<{ chosen: readonly string[]; added: string }>({
     saved: { chosen: before, added: "" },
     save: async ({ chosen, added }) => {
+      setReviewed(all);
       try {
-        const made = added.trim() ? [(await api.call("groups.create", { name: added })).id] : [];
-        for (const group of [...chosen.filter((one) => !before.includes(one)), ...made])
-          await api.call("groups.join", { id, group });
-        for (const group of before.filter((one) => !chosen.includes(one)))
-          await api.call("groups.leave", { id, group });
+        const join = chosen.filter((group) => !before.includes(group));
+        const leave = before.filter((group) => !chosen.includes(group));
+        const name = added.trim();
+        if (join.length || leave.length || name)
+          await api.call("groups.change", {
+            id,
+            join,
+            leave,
+            ...(name && { create: { once, name } }),
+          });
       } finally {
         await refreshPeople(client);
       }
@@ -159,6 +168,7 @@ export function ChooseGroup({ does, count, send, onClose }: ChooseGroupProps) {
       if (group === null) return;
       if (group === newGroup) {
         const { id } = await api.call("groups.create", { name });
+        form.change("group", id);
         await refreshPeople(client);
         await send(id);
       } else await send(group);

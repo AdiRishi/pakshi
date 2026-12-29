@@ -541,6 +541,24 @@ export const groups = contract("groups", {
       who: changing,
       thing: "group",
     }),
+    change: operation({
+      says: "Changes one person's groups together. Send only the memberships that changed.",
+      input: {
+        ...id,
+        join: Schema.Array(Schema.String),
+        leave: Schema.Array(Schema.String),
+        /** Make and join a group in the same save. Keep this UUID when retrying. */
+        create: Schema.optionalKey(
+          Schema.Struct({
+            once: Schema.String.check(Schema.isUUID()),
+            name: Schema.String,
+          }),
+        ),
+      },
+      output: Schema.Void,
+      who: changing,
+      thing: "memberships",
+    }),
     join: operation({
       says: "Puts a person into a group.",
       input: { ...id, group: Schema.String },

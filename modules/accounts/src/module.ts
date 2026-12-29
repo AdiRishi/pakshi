@@ -40,6 +40,7 @@ import { deleteAccount, rememberErasure, rememberJob } from "./people/delete.ts"
 import { findOrAdd } from "./people/find-or-add.ts";
 import { findPeople } from "./people/finds.ts";
 import {
+  changeGroups,
   createGroup,
   deleteGroup,
   groupsOfPeople,
@@ -48,6 +49,7 @@ import {
   leaveGroup,
   listGroups,
   memberThing,
+  membershipsThing,
   renameGroup,
 } from "./people/groups.ts";
 import { chooseAccounts, listAccounts, openPerson, pageOfAccounts } from "./people/list.ts";
@@ -204,10 +206,11 @@ export const groupsModule = defineModule(groups, {
     create: createGroup,
     rename: renameGroup,
     delete: deleteGroup,
+    change: changeGroups,
     join: joinGroup,
     leave: leaveGroup,
   },
-  things: { group: groupThing, group_member: memberThing },
+  things: { group: groupThing, group_member: memberThing, memberships: membershipsThing },
 });
 
 /** `CurrentAccount` and `Accounts`, for the modules that this one needs something from as well. */
