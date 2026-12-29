@@ -7,7 +7,7 @@ import { installPacked, namedPackages } from "@repo/packaging/packed-copy";
 import { expect, it } from "vitest";
 
 const run = promisify(execFile);
-const here = resolve(import.meta.dirname, "..");
+const here = resolve(import.meta.dirname, "../..");
 
 const site = `
 import { defineSite, field, records } from "pakshi";

@@ -2,7 +2,7 @@ import { action, content, defineSite, field, form, go, query, records } from "pa
 import { type SiteBindings } from "pakshi/worker";
 import { assert, expect, it } from "vitest";
 
-import { inHandlers, openSite, type WorkflowEvent } from "./support/site-worker.ts";
+import { inHandlers, openSite, type WorkflowEvent } from "../support/site-worker.ts";
 
 const makeSite = () =>
   defineSite({

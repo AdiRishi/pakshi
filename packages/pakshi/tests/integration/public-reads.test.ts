@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { content, defineSite, field, query } from "pakshi";
 import { aroundEach, beforeAll, expect, it, vi } from "vitest";
 
-import { openSite } from "./support/site-worker.ts";
+import { openSite } from "../support/site-worker.ts";
 
 const site = defineSite({
   name: "Asha",

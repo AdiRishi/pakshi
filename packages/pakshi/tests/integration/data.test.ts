@@ -1,7 +1,7 @@
 import { content, defineSite, field } from "pakshi";
 import { expect, it } from "vitest";
 
-import { openSite } from "./support/site-worker.ts";
+import { openSite } from "../support/site-worker.ts";
 
 const makeSite = () =>
   defineSite({

@@ -7,7 +7,7 @@ import { parse } from "postcss";
 import { build } from "vite";
 import { expect, it, onTestFinished } from "vitest";
 
-const shipped = resolve(import.meta.dirname, "../dist/blocks");
+const shipped = resolve(import.meta.dirname, "../../dist/blocks");
 const blocks: Readonly<Record<string, { readonly files: readonly string[] }>> = JSON.parse(
   await readFile(join(shipped, "blocks.json"), "utf8"),
 );

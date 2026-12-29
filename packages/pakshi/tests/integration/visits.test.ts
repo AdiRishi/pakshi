@@ -8,7 +8,7 @@ import { defineSite } from "pakshi";
 import { prepareRouter } from "pakshi/worker";
 import { expect, it } from "vitest";
 
-import { openSite } from "./support/site-worker.ts";
+import { openSite } from "../support/site-worker.ts";
 
 const school = defineSite({
   name: "A school",

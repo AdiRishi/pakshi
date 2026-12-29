@@ -5,7 +5,7 @@ import { defineSite, field, records } from "pakshi";
 import { paymentProviderFrom } from "pakshi/extension";
 import { aroundEach, beforeAll, expect, it } from "vitest";
 
-import { openSite } from "./support/site-worker.ts";
+import { openSite } from "../support/site-worker.ts";
 
 const output = new AsyncLocalStorage<unknown[][]>();
 aroundEach((run) => output.run([], run));

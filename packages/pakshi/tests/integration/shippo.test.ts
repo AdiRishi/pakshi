@@ -5,8 +5,8 @@ import { defineSite } from "pakshi";
 import { shippo } from "pakshi/couriers";
 import { expect, it } from "vitest";
 
-import { withService } from "./support/service.ts";
-import { openSite } from "./support/site-worker.ts";
+import { withService } from "../support/service.ts";
+import { openSite } from "../support/site-worker.ts";
 
 const from = {
   name: "Mill Street",

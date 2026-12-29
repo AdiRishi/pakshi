@@ -3,8 +3,8 @@ import { createHmac } from "node:crypto";
 import { defineSite, field } from "pakshi";
 import { assert, expect, it } from "vitest";
 
-import { withService } from "./support/service.ts";
-import { openSite } from "./support/site-worker.ts";
+import { withService } from "../support/service.ts";
+import { openSite } from "../support/site-worker.ts";
 
 const site = defineSite({
   name: "A school",

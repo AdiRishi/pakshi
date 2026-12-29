@@ -14,7 +14,7 @@ import { prepareRouter } from "pakshi/worker";
 import type { ReactNode } from "react";
 import { expect, it } from "vitest";
 
-import { openSite } from "./support/site-worker.ts";
+import { openSite } from "../support/site-worker.ts";
 
 const site = defineSite({
   name: "Lagazet",

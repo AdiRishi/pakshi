@@ -8,6 +8,7 @@ type Site = Parameters<typeof createSiteWorker>[0]["site"];
 type Problem = Exclude<CallAnswer, { ok: Json }>;
 
 interface Surroundings {
+  readonly secrets?: Readonly<Record<string, string>>;
   readonly runtime?: SiteBindings["PAKSHI"]["fetch"];
   readonly workflows?: SiteBindings["WORKFLOWS"];
   /** Stands in for the modules of the Runtime. */
@@ -28,6 +29,7 @@ export function openSite(
   site: Site,
   {
     runtime,
+    secrets,
     answer = () => null,
     remembersGuest = false,
     isOnline = false,
@@ -61,6 +63,7 @@ export function openSite(
   const env = {
     PAKSHI: { fetch: runtime ?? askRuntime },
     SMS_KEY: "sms-1",
+    ...secrets,
     ...(workflows && { WORKFLOWS: workflows }),
     ...(isOnline && { VERSION: { id: "v1" } }),
   };
