@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { workerTests } from "@repo/testing/workers";
 import { defineConfig, mergeConfig } from "vitest/config";
@@ -5,6 +7,12 @@ import { defineConfig, mergeConfig } from "vitest/config";
 // Turbo builds this Worker before running tests. Direct Vitest runs need the current source.
 const builtWorker = (name: string) =>
   process.env.TURBO_HASH ? `./dist/${name}.js` : "./src/worker.ts";
+
+// The restart fixture subclasses the Worker. Use the bundle or preload its source so
+// resetting a timed-out request can't leave later requests waiting on the same import.
+const restartWorker = process.env.TURBO_HASH
+  ? { alias: { "../src/worker.ts": fileURLToPath(import.meta.resolve("./dist/worker.js")) } }
+  : { setupFiles: ["./src/runtime.ts"] };
 
 /** The Runtime Worker beside a site, with bindings of its own. */
 function besideASite(
@@ -56,7 +64,9 @@ export default defineConfig({
       besideASite("simulated", "integration", { SIMULATED: "true" }, builtWorker("local-worker")),
       besideASite("preview", "preview", { SIMULATED: "preview" }),
       besideASite("two versions", "versions", {}, "./tests/two-versions.ts"),
-      besideASite("cut off", "cut-off", {}, "./tests/cut-off.ts"),
+      mergeConfig(besideASite("cut off", "cut-off", {}, "./tests/cut-off.ts"), {
+        test: restartWorker,
+      }),
       besideASite("following", "following", { FOLLOWS_SITE: "true" }),
       besideASite("deployed", "deployed", { STRIPE_ACCOUNT: "acct_1", BIRDPAY_KEY: "right" }),
     ],
