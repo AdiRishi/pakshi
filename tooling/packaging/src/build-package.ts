@@ -15,8 +15,6 @@ interface Files {
 }
 interface Manifest {
   readonly scripts: { readonly "compile:assets"?: string };
-  /** Files added at prepack time and exclusions from the build. */
-  readonly files?: readonly string[];
   /** The programs of the package. */
   readonly bin?: Files;
   /** Internal modules that differ between the browser and the server. */
@@ -74,21 +72,12 @@ if (assets) execSync(assets, { stdio: "inherit" });
 await copyFile(new URL("../../../LICENSE", import.meta.url), "dist/LICENSE");
 if (existsSync("README.md")) await copyFile("README.md", "dist/README.md");
 
-// Turbo restores over earlier builds. List individual files before caching so neither packer
-// includes obsolete chunks or guides left in the same directories.
-const output = await readdir("dist", { recursive: true, withFileTypes: true });
-const builtFiles = output
-  .filter((file) => file.isFile())
-  .map((file) => relative("dist", join(file.parentPath, file.name)).replaceAll(sep, "/"))
-  .sort();
-
 /** The package is published from `dist`, so its files are beside the manifest. */
 const published = (files: Files) =>
   Object.fromEntries(Object.entries(files).map(([name, file]) => [name, `./${basename(file)}`]));
 
 const forNpm = {
   ...manifest,
-  files: [...builtFiles, ...(manifest.files ?? [])],
   scripts: undefined,
   devDependencies: undefined,
   publishConfig: undefined,
@@ -104,3 +93,16 @@ const forNpm = {
   ),
 };
 await writeFile("dist/package.json", `${JSON.stringify(forNpm, null, 2)}\n`);
+
+// Turbo restores over earlier builds. Include only this build's files. npm expands "files"
+// globs twice, so only .npmignore can match literal route names like robots[.]txt.ts.
+const output = await readdir("dist", { recursive: true, withFileTypes: true });
+const rules = output
+  .filter((file) => file.isFile())
+  .map((file) => {
+    const path = relative("dist", join(file.parentPath, file.name)).replaceAll(sep, "/");
+    return `!/${path.replaceAll(/[\\*?[\]{}()]/gu, "\\$&")}`;
+  })
+  .sort();
+if (existsSync(".npmignore")) rules.push(await readFile(".npmignore", "utf8"));
+await writeFile("dist/.npmignore", `*\n${rules.join("\n")}\n`);

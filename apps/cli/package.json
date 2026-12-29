@@ -6,9 +6,6 @@
   "bin": {
     "pakshi": "./dist/index.js"
   },
-  "files": [
-    "hosted"
-  ],
   "type": "module",
   "imports": {
     "#hosted": {
