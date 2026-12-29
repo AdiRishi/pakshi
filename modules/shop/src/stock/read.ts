@@ -167,6 +167,7 @@ export const listItems = Effect.fn("stock.items")(function* ({
     total: asked.total,
     columns: "i.id",
     from: "shop_items i LEFT JOIN shop_variants v ON v.id=i.id",
+    scanOnce: true,
     where: { text, values },
     order:
       show === "low" || show === "out"

@@ -57,11 +57,15 @@ export interface Part {
 }
 
 /**
- * What comes after the last row of a page, nearest first. SQLite would read every earlier row again
- * to answer this as one condition, but it can start each of these parts in the right place. Empty
- * values come first in ascending order and last in descending order.
+ * What comes after the last row of a page, nearest first. An index lets SQLite start each part
+ * in the right place. Without one, combine the parts to avoid scanning the table for each key.
+ * Empty values come first in ascending order and last in descending order.
  */
-export function partsAfter(order: readonly Order[], keys: readonly Key[]): readonly Part[] {
+export function partsAfter(
+  order: readonly Order[],
+  keys: readonly Key[],
+  scanOnce: boolean,
+): readonly Part[] {
   const parts: Part[] = [];
   for (const [index, { value, direction }] of [...order.entries()].reverse()) {
     const key = keys[index] ?? null;
@@ -85,5 +89,12 @@ export function partsAfter(order: readonly Order[], keys: readonly Key[]): reado
       if (index < order.length - 1) add(`${value} IS NULL`, [], index + 1);
     }
   }
-  return parts;
+  if (!scanOnce || parts.length <= 1) return parts;
+  return [
+    {
+      text: `(${parts.map(({ text }) => `(${text})`).join(" OR ")})`,
+      values: parts.flatMap((part) => part.values),
+      order,
+    },
+  ];
 }

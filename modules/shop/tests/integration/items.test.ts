@@ -33,6 +33,27 @@ async function clothingShop() {
   return { shop, small };
 }
 
+it("pages through matching stock with the same name regardless of case", async () => {
+  const { shop } = await clothingShop();
+  const part = await shop.staff("stock.create_item", { once: "part", name: "moor jumper" });
+  const page = (cursor: string | null) =>
+    shop.staff("stock.items", {
+      show: "all",
+      search: "moor",
+      limit: 1,
+      cursor,
+      total: cursor === null,
+    });
+
+  const first = await page(null);
+  expect(first).toMatchObject({ total: 3, items: [{ id: part.id }] });
+  expect(first.seen).not.toBeNull();
+  const second = await page(first.nextCursor);
+  expect(second.items).toMatchObject([{ name: "Moor jumper, S" }]);
+  const third = await page(second.nextCursor);
+  expect(third).toMatchObject({ items: [{ name: "Moor jumper, M" }], nextCursor: null });
+});
+
 it("tells an item that nobody counted from an empty shelf and from one held for a checkout", async () => {
   const { shop, small } = await clothingShop();
   expect(await listed(shop, "uncounted")).toEqual(["Uncounted scarf"]);
