@@ -102,7 +102,10 @@ export const startRefund = Effect.fnUntraced(function* (request: RefundRequest) 
   );
 });
 
-/** An expired page can still accept payment. Wait for confirmation if this returns false. */
+/**
+ * Call before closing or replacing an open payment. This asks providers to close checkout
+ * pages and accounts for late payments. If it returns `false`, wait for provider confirmation.
+ */
 export const isSettled = Effect.fnUntraced(function* (id: string) {
   const { sql, payments, attempts } = yield* Books;
   const payment = yield* payments.one(id);
@@ -157,6 +160,7 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
   if ("record" in target) {
     const found = yield* ask(records, "find", target.record);
     if (!found) return yield* noRecord(target.record);
+    // A deleted record counts as cancelled, so a retry must not refund it again.
     return found.isDeleted ? null : (target satisfies Subject);
   }
   const payment = yield* payments.one(target.payment);

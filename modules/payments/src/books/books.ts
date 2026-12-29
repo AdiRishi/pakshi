@@ -197,7 +197,10 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       },
       payable: sql.in("state", payableStates),
       watched: sql.in("state", watchedStates),
-      /** Staff decide whether a reversal outside Pakshi also cancels the purchase. */
+      /**
+       * After a reversal, staff can cancel the purchase, refund the rest or leave it unchanged.
+       * If a dispute restores funds after cancellation, staff decide whether to keep or refund them.
+       */
       wantsDecision: sql`alert ->> '_tag' IN ('taken_back', 'won_back')`,
 
       // A payment can use credit from earlier payments. Refunds draw on the newest source first.

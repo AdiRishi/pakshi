@@ -120,6 +120,7 @@ export const zipOf = Effect.fnUntraced(function* (secret: string) {
     all.map(({ content }) => content.document),
     yield* readerFor(language),
   );
+  // Stream the ZIP so the Worker need not hold every PDF in memory at once.
   return yield* Stream.fromIterable(all).pipe(
     Stream.mapEffect(fileFor, { concurrency: 6 }),
     Stream.concat(Stream.succeed(Zip.file("invoices.csv", table))),
