@@ -57,13 +57,13 @@ it.each(["npm", "pnpm"])(
   (packer) => {
     using build = mkdtempDisposableSync(join(tmpdir(), "create-pakshi-"));
     const cwd = build.path;
-    for (const file of ["src", "package.json"]) cpSync(file, join(cwd, file), { recursive: true });
+    for (const file of ["src", "template", "package.json"])
+      cpSync(file, join(cwd, file), { recursive: true });
     const source = resolve("node_modules/@example/starter");
     const template = join(cwd, "node_modules/@example/starter");
     for (const file of [
       "src",
       "tests",
-      "AGENTS.md",
       ".gitignore",
       "package.json",
       "tsconfig.json",

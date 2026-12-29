@@ -16,7 +16,7 @@ const guides = new Set((await readdir(docs)).filter((file) => file.endsWith(".md
 for (const file of await readdir("../../docs"))
   if (file.endsWith(".mdx")) guides.add(parse(file).name + ".md");
 const pages = [...guides].map((file) => join(docs, file));
-pages.push(join(starter, "AGENTS.md"), join(installed, "llms.txt"));
+pages.push("../create-pakshi/template/AGENTS.md", join(installed, "llms.txt"));
 
 const checks = new Map<string, string>();
 const names = new Set(pages.map((page) => parse(page).name));
