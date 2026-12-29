@@ -1,13 +1,19 @@
 ---
-title: "Let visitors write to staff"
-description: "Keep enquiries in Studio and let staff mark the ones they have answered."
+title: "Add a contact inbox"
+description: "Let listeners send a message and let the producer track unanswered enquiries in Studio."
 ---
+
+In a fresh starter, replace `src/site.ts`. Create `src/routes/contact.tsx` and `tests/enquiries.test.ts`. Keep the home page and its test.
+
+If you already have [a journal](./content.mdx), keep `articles` and the rest of the site. Import `form`, add `enquiries` under `data`, and set `email.from` if the site has no sender. Use the example address only for local tests. See [email setup](./email.mdx) before launch.
+
+If the [existing app](./existing-app.mdx) already has a contact form, update `enquiries` in place and keep the route. Add `email.from` for notifications. For [plain HTML](./worker.mdx), omit `staffQuestions`. Only the React form below displays questions that staff add.
 
 ```ts title="src/site.ts"
 import { defineSite, field, form, single } from "pakshi";
 
 export const site = defineSite({
-  name: "Harbour Clinic",
+  name: "Harbour Radio",
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "desk@harbour.example" },
@@ -54,13 +60,9 @@ function Contact() {
 }
 ```
 
-A form keeps no state between visits. Each submission creates a separate answer. `<Form>` works without JavaScript, checks for spam, and preserves input on errors. The success text replaces the form. Staff can change that text, set an automatic reply, and add questions above the button when `staffQuestions` is on.
+Visitors can submit any visitor field, even if you omit it from the page. Set `visitor: "hidden"` on staff fields such as `answered`. Give each a default or set `optional: true`. Keep `site.system.data.enquiries` in trusted server code.
 
-Visitors can send every visitor field, even one missing from the page. Set `visitor: "hidden"` on staff notes and give each a default or `optional: true`. The `todo` filter puts unanswered enquiries on Home. Try sending one and marking it answered in Studio.
-
-Use `site.system.data.enquiries` for staff work. To run code on each answer, handle `form.submitted` and check `collection` first. For a visitor who returns to edit something, use [records](./records.mdx) and [an action](./actions.mdx).
-
-## Check what staff receive
+## Check the inbox
 
 ```ts title="tests/enquiries.test.ts"
 import { startTestSite } from "pakshi/testing";
@@ -70,19 +72,42 @@ import { site } from "../src/site";
 const local = await startTestSite(site);
 afterAll(() => local.stop());
 
-it("puts a new message on the unanswered list", async () => {
+it("keeps an enquiry on the to-do list until staff answer it", async () => {
+  const visitor = await local.visitor();
+  const page = await visitor.fetch("/contact");
+  expect(page.status).toBe(200);
+  const html = await page.text();
+  expect(html).toContain('name="message"');
+  expect(html).not.toContain('name="answered"');
+
   await local.submit("enquiries", {
     email: "ada@example.com",
-    message: "Are you open on Saturday?",
+    message: "Can you replay the interview?",
   });
-  const visitor = await local.visitor();
-  const waiting = await visitor.run(() =>
-    site.system.data.enquiries.all({ where: { answered: false } }),
-  );
-  expect(waiting).toMatchObject([
-    { email: "ada@example.com", message: "Are you open on Saturday?" },
-  ]);
+  const inbox = site.system.data.enquiries;
+  const waiting = () => visitor.run(() => inbox.all({ where: { answered: false } }));
+  const [message] = await waiting();
+  expect.assert(message);
+  expect(message).toMatchObject({
+    email: "ada@example.com",
+    message: "Can you replay the interview?",
+  });
+
+  await visitor.run(() => inbox.update(message.id, { answered: true }));
+  expect(await waiting()).toEqual([]);
+  expect(await visitor.run(() => inbox.get({ id: message.id }))).toMatchObject({ answered: true });
 });
 ```
 
-`local.submit` resolves without a return value. Invalid input throws a refusal with `fields` by input name. Try an empty message and check that no answer appears in Studio.
+Run `npm run check`, then `npm run dev`. The test uses its own database. Send a new message to check the running site.
+
+1. Open `/contact`. Enter an email address and leave the message empty. Choose **Send**. Check for an error and the address you entered.
+2. Enter `Can you replay the interview?` and send it. The receipt replaces the form.
+3. In Studio, open **Enquiries** and select **To do**. Check the email and message. **Answer by email** opens your mail app.
+4. After you reply, choose **Change**, select **Answered**, and save. The message leaves **To do**. You can still find it in the full list.
+
+Each submission creates a separate answer. With `notify: "staff"`, staff with read access and notifications enabled get an email. It includes the message. In development, check the terminal for the local email.
+
+With `staffQuestions` on, staff can add questions under **Settings**. Staff with settings access can change the receipt and set an automatic reply. Choose **Publish** to apply the changes.
+
+To run code for each answer, handle `form.submitted` and check `collection` first. For a visitor who returns to edit a submission, use [records](./records.mdx) and [an action](./actions.mdx).

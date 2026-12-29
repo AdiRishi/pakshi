@@ -1,10 +1,12 @@
 ---
-title: "Send a webhook"
-description: "Send the booking desk a reference when a request arrives, without forwarding the customer's message."
+title: "Send a request ID to the booking desk"
+description: "Send a signed webhook for each form submission. Keep the visitor's message in Studio."
 ---
 
+Replace `src/site.ts` in the starter. On an existing site, add `DESK_KEY` to `secrets`, `desk` to `webhooks`, and `requests` to `data`. The test submits the form directly with a local receiver and a test key. For a public page, adapt the [contact form](./forms.mdx) to submit only `message` to `requests`.
+
 ```ts title="src/site.ts"
-import { defineSite, field, form } from "pakshi";
+import { defineSite, field, form, single } from "pakshi";
 
 export const site = defineSite({
   name: "Harbour Clinic",
@@ -12,9 +14,14 @@ export const site = defineSite({
   languages: ["en-GB"],
   secrets: ["DESK_KEY"],
   webhooks: { desk: { secret: "DESK_KEY" } },
-  data: { requests: form({ fields: { message: field.text() } }) },
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+    requests: form({ fields: { message: field.text() } }),
+  },
 });
 ```
+
+Create `src/handlers/desk.ts`. Select the ID explicitly. Subscribing the destination to the whole `form.submitted` event would also forward the answers.
 
 ```ts title="src/handlers/desk.ts"
 import { site } from "../site";
@@ -28,10 +35,35 @@ site.on("form.submitted", {
 });
 ```
 
-Set `DESK_KEY` with `npx pakshi secret set DESK_KEY`. Use a Standard Webhooks secret with `whsec_` followed by 24 to 64 random bytes encoded in Base64. Give the same secret to the receiver through a secure channel. The owner sets the destination in Studio.
+In production, `send` queues the JSON body only while the receiver has an address and accepts deliveries. Use the same `once` key if the handler retries. A new submission has its own event ID.
 
-`send` queues a JSON POST. The receiver should verify the raw body with the Standard Webhooks library, remember the message ID, and return success promptly. Pakshi waits up to 20 seconds and doesn't follow redirects. Failed delivery can retry for three days. Reuse `once` for one logical message.
+## Check exactly what leaves the site
 
-To forward a whole event, add `events: ["content.published"]` to the destination and define a content collection. That sends `type`, `timestamp` and `data`. Review the data before forwarding it. For a smaller payload, use the handler above.
+Create `tests/desk.test.ts` and run `npm test`. The local receiver captures the body without making an external request. Comparing the entire body catches an extra field such as the visitor's message.
 
-In a [test](./testing.mdx), submit a request and read `local.sentTo("desk")`. Development and tests keep messages local. To rotate a secret, list both names while the receiver switches.
+```ts title="tests/desk.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { site } from "../src/site";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("sends only the new request's ID", async () => {
+  await local.submit("requests", { message: "Please call my doctor" });
+  const desk = await local.visitor();
+  const [request] = await desk.run(() => site.system.data.requests.all());
+  expect.assert(request);
+  expect(local.sentTo("desk")).toEqual([{ requestId: request.id }]);
+});
+```
+
+## Connect the desk
+
+1. [Prepare the deployment](./deploy.mdx) and run `npm run build` with the new definition.
+2. Run `npx pakshi secret set DESK_KEY`. Enter the shared Standard Webhooks secret at the prompt. Use the same key on both sides, with the `whsec_` prefix and Base64 data.
+3. Have the receiver verify the signature over the raw POST body. Store the message ID with the work so a retry cannot create another task. Return a 2xx response promptly.
+4. Once deployed, have the owner open **Settings**, **Connected apps**, then **desk** in Studio. Save the receiver's final HTTPS address. Pakshi does not follow redirects.
+5. Submit a request on the site. Check **Delivery history** and match the ID at the desk to the request in Studio.
+
+Pakshi retries failed deliveries. If a message still fails, check the receiver's records before choosing **Retry**. Pakshi sends the same message ID again. To accept delivery notices in your site, see [receive a webhook](./webhooks-in.mdx).

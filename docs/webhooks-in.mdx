@@ -1,10 +1,14 @@
 ---
-title: "Receive a webhook"
-description: "Accept signed delivery notices and keep one record for each parcel."
+title: "Record a courier delivery"
+description: "Receive a signed webhook and keep one parcel when the courier repeats a delivery notice."
 ---
 
+This courier uses Standard Webhooks. Each notice has a message ID and a JSON body with a `tracking` string. Retries reuse the message ID. Each parcel has a unique tracking number.
+
+Replace `src/site.ts` in the starter. On an existing site, add `COURIER_KEY` to `secrets` and `parcels` to `data`.
+
 ```ts title="src/site.ts"
-import { defineSite, field, records } from "pakshi";
+import { defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
   name: "Harbour Books",
@@ -12,6 +16,7 @@ export const site = defineSite({
   languages: ["en-GB"],
   secrets: ["COURIER_KEY"],
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     parcels: records({
       fields: { tracking: field.text(), delivered: field.boolean() },
       unique: ["tracking"],
@@ -19,6 +24,8 @@ export const site = defineSite({
   },
 });
 ```
+
+Create `src/handlers/courier.ts`. The upsert marks an existing parcel delivered or creates it if the notice arrives first.
 
 ```ts title="src/handlers/courier.ts"
 import { field } from "pakshi";
@@ -33,10 +40,46 @@ site.webhook("delivered", {
 });
 ```
 
-Give the sender `https://your-site.example/pakshi/hooks/delivered` on your domain. Store its signing secret with `npx pakshi secret set COURIER_KEY`. For a change of keys, name both secrets in `secrets` and use a list in `signedWith.secret` until the sender switches.
+## Match the sender's signature
 
-`"standard"` expects Standard Webhooks. There are also `"stripe"` and `"github"`. Choose JSON delivery on GitHub. For a custom signature use `as: { header: "X-Signature", hmac: "sha256" }` and add `once: { header: "X-Delivery-Id" }` next to `signedWith`. A message ID must identify a delivery, not a parcel that can have several updates.
+Set `signedWith.as` to `"standard"` for Standard Webhooks, `"stripe"` for Stripe, or `"github"` for GitHub. In GitHub, choose `application/json` for the webhook content type.
 
-Pakshi verifies the signature and checks `input` before accepting the request. The limit is 1 MB. `run` gets the named fields, the original `body`, `headers` and a stable `eventId`. Acceptance doesn't mean the job finished. Failures can retry.
+For a custom HMAC over the raw body, match the sender's header and algorithm. For example, use `as: { header: "X-Signature", hmac: "sha256" }`.
 
-Call `await local.webhook("delivered", { tracking: "A12" }, { id: "notice1" })` twice in a test. Check for one delivery. For the other direction see [send a webhook](./webhooks-out.mdx).
+For a custom signature, add `once` alongside `signedWith`. Point it to the message ID in a header or JSON field, for example `once: { header: "X-Delivery-Id" }` or `once: { field: "event.id" }`. Each new update to a parcel needs its own message ID.
+
+## Repeat a notice locally
+
+Create `tests/courier.test.ts` and run `npm test`. Each call to `local.webhook` signs a request with a test secret and waits for the work to finish. It uses your configured signature format, so a passing test cannot confirm which format the courier uses.
+
+```ts title="tests/courier.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { site } from "../src/site";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("keeps one delivered parcel after a repeated notice", async () => {
+  const notice = () => local.webhook("delivered", { tracking: "A12" }, { id: "notice1" });
+  await notice();
+  await notice();
+  const desk = await local.visitor();
+  expect(await desk.run(() => site.system.data.parcels.all())).toMatchObject([
+    { tracking: "A12", delivered: true },
+  ]);
+});
+```
+
+This checks the stored result. An upsert can produce the same result after several attempts. For a separate [email](./email.mdx) or [outgoing webhook](./webhooks-out.mdx), use the handler's `eventId` as a retry key.
+
+## Connect the courier
+
+1. [Prepare the deployment](./deploy.mdx) and build the site with `npm run build` so the CLI knows about `COURIER_KEY`.
+2. Run `npx pakshi secret set COURIER_KEY`. Enter the courier's signing secret at the prompt.
+3. Once the handler is live, give the courier your site's URL with the path `/pakshi/hooks/delivered`.
+4. Ask for a signed test POST. Find the tracking number under **Parcels** in Studio and check **Delivered**.
+
+Pakshi checks the signature, message ID, and input before returning HTTP 204. That response acknowledges receipt. The handler runs separately and can retry. A body larger than 1 MiB gets HTTP 413.
+
+When the courier rotates keys, declare both names in `secrets`. Set `signedWith.secret` to the list of names until the sender switches.

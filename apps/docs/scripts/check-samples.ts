@@ -25,14 +25,6 @@ for await (const file of glob("tests/integration/*.test.ts")) {
   if (!names.has(name)) throw new Error(`No guide for ${file}.`);
   checks.set(name, file);
 }
-const definitions = new Set(["import", "visits"]);
-const starts = `
-import { startTestSite } from "pakshi/testing";
-import { it } from "vitest";
-import { site } from "../src/site";
-it("initialises the site with the published definition", async () => (await startTestSite(site)).stop());
-`;
-
 const continues = new Map([
   ["pages", "content"],
   ["cart", "shop"],
@@ -43,18 +35,22 @@ const copiedBlocks = new Map([
   ["checkout", ["checkout", "order"]],
 ]);
 const home = ["src/site.ts", "src/pages.ts", "src/routes/index.tsx", "tests/site.test.ts"];
-const starterEdits = new Map([
+const existingApps = new Set([
+  "existing-app",
+  "worker",
+  "app-users",
+  "payments",
+  "subscriptions",
+  "shop",
+  "cart",
+  "orders",
+  "checkout",
+]);
+const requiredFiles = new Map([
   ["sailing-club", home],
   ["records", home],
   ["actions", home],
-  ["accounts", ["src/site.ts"]],
-  ["access", ["src/site.ts"]],
-  ["families", ["src/site.ts"]],
-  ["phone-bookings", ["src/site.ts"]],
-  ["studio", ["src/site.ts", "src/handlers/attendance.ts", "src/studio/roster.tsx", "src/desk.ts"]],
-  ["roles", ["src/site.ts", "src/coaching.ts", "src/routes/register.tsx"]],
-  ["views", ["src/site.ts", "src/handlers/repairs.ts"]],
-  ["staff-language", ["src/site.ts", "src/kitchen.ts", "src/routes/it.cucina.tsx"]],
+  ["studio", ["src/site.ts", "src/studio/roster.tsx", "src/desk.ts"]],
   ["forms", ["src/site.ts", "src/routes/contact.tsx", "tests/enquiries.test.ts"]],
   ["testing", ["src/site.ts", "tests/notes.test.ts"]],
   ["blocks", ["src/routes/__root.tsx", "src/styles.css"]],
@@ -102,7 +98,7 @@ async function samples(page: string, name: string) {
       throw new Error(`${page} must use ${articles} from content.md.`);
     files.set(articles, queries);
   }
-  for (const file of starterEdits.get(name) ?? ["src/site.ts"])
+  for (const file of requiredFiles.get(name) ?? ["src/site.ts"])
     if (!files.has(file)) throw new Error(`${page} is missing ${file}.`);
   return files;
 }
@@ -120,7 +116,7 @@ async function writeSamples(folder: string, files: Map<string, Sample>) {
 
 async function prepare(name: string, folder: string, files: Map<string, Sample>) {
   const hasWorker = files.has("src/worker.ts");
-  const editsStarter = starterEdits.has(name);
+  const editsStarter = !existingApps.has(name);
   const paths = editsStarter
     ? ["tsconfig.json", "vite.config.ts", "src", "tests"]
     : ["tsconfig.json", "vite.config.ts", "src/router.tsx", "src/routes/__root.tsx"];
@@ -132,10 +128,8 @@ async function prepare(name: string, folder: string, files: Map<string, Sample>)
   if (check) {
     await cp("tests/local.ts", join(tests, "local.ts"));
     await cp(check, join(folder, check));
-  } else if (!editsStarter && ![...files.keys()].some((file) => /\.test\.tsx?$/u.test(file))) {
-    if (!definitions.has(name)) throw new Error(`Missing guide test for ${name}.`);
-    await mkdir(tests);
-    await writeFile(join(tests, "starts.test.ts"), starts);
+  } else if (![...files.keys()].some((file) => /\.test\.tsx?$/u.test(file))) {
+    throw new Error(`Missing guide test for ${name}.`);
   }
   const typed = await writeSamples(folder, files);
   const blocks = copiedBlocks.get(name);
