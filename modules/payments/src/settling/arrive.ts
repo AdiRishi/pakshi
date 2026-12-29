@@ -28,7 +28,7 @@ import { periodOf } from "../renewing/calendar.ts";
 import { countPart } from "../renewing/parts.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { closeOwedParts } from "../renewing/stop.ts";
-import { isExpected } from "../rules/attempts.ts";
+import { isExpected, rejectionReason } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
 import { isLastPart } from "../rules/renewals.ts";
 import { saleOf } from "../starting/sale.ts";
@@ -87,10 +87,8 @@ export const deliver = Effect.fnUntraced(function* (
   deal: Deal | null,
 ) {
   const { sql, payments, holdings, note } = yield* Books;
-  if (found.state === "paid") return yield* new NotAsAgreed({ because: "paid_already" });
-  if (found.state === "closed") return yield* new NotAsAgreed({ because: "cancelled" });
-  if (arrived && arrived.attempt.terms !== found.terms)
-    return yield* new NotAsAgreed({ because: "terms_changed" });
+  const because = rejectionReason(found, arrived?.attempt);
+  if (because !== null) return yield* new NotAsAgreed({ because });
   const payer = arrived?.attempt.payer ?? null;
   if (!arrived) yield* payments.pinTerms(found.id);
   const bought = asPaidBy(yield* payments.offered(found), payer);
