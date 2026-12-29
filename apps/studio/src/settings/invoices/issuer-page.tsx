@@ -4,6 +4,7 @@ import {
   askAndRun,
   CheckField,
   Dialog,
+  Failed,
   FieldRow,
   Fields,
   Form,
@@ -166,28 +167,38 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   };
   const { values } = form;
   const { country } = values.place;
-  const { data: law } = useQuery({ ...countryQuery(country), enabled: country !== "" });
+  const rules = useQuery({ ...countryQuery(country), enabled: country !== "" });
+  const law = rules.data;
   const { shop } = useSite();
   // A shop sells nothing where it collects a tax that nobody knows the rate of.
-  const { data: tax } = useQuery({
+  const tax = useQuery({
     ...taxCountryQuery(country),
     enabled: country !== "" && shop !== null,
   });
-  const isUnknown = shop !== null && tax?.isKnown === false;
+  const isUnknown = shop !== null && tax.data?.isKnown === false;
 
-  const chosenCountry = useRef<string | null>(null);
+  const move = useRef<{ country: string; register: boolean } | null>(null);
+  const pending = !law ? rules : shop && !tax.data ? tax : undefined;
+  const waitingForCountry = country !== "" && country !== issuer?.place.country && !!pending;
+
   function changeAddress(place: Values["place"]) {
     if (place.country !== country) {
-      chosenCountry.current = place.country;
+      const { places, oneStopShop } = values.collects;
+      const registered = places.some(
+        (row) => row.place === country || row.place === `${country}-${values.place.region}`,
+      );
+      move.current = {
+        country: place.country,
+        register: country === "" || registered || move.current?.register === true,
+      };
       form.change("taxNumber", "");
       form.change("otherNumbers", {});
-      const { places, oneStopShop } = values.collects;
       if (oneStopShop) {
         form.change(
           "collects",
           editRegistrations(place.country, expandRegistrations(country, values.collects)),
         );
-      } else if (!issuer) {
+      } else if (!issuer?.collects.some((row) => row.place === country)) {
         const kept = places.filter((row) => row.place !== country || !isDefaultRegistration(row));
         form.change("collects", { places: kept, oneStopShop: false });
       }
@@ -196,14 +207,20 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   }
 
   useLayoutEffect(() => {
-    if (chosenCountry.current !== country || !law || (shop && !tax)) return;
-    chosenCountry.current = null;
+    if (move.current?.country !== country) {
+      move.current = null;
+      return;
+    }
+    if (!law || pending) return;
+    const { register } = move.current;
+    move.current = null;
     form.change("taxNumberName", law.taxNumber.name);
     form.change("otherNumbers", Object.fromEntries(law.otherNumbers.map(({ name }) => [name, ""])));
     form.change("yearStarts", law.yearStarts);
     form.change("keepsFor", law.keepsFor);
-    if (!issuer && !isUnknown && !values.collects.places.length && !values.collects.oneStopShop)
-      form.change("collects", { places: [everywhereIn(country)], oneStopShop: false });
+    const { places } = values.collects;
+    if (register && !isUnknown && !places.some((row) => row.place.slice(0, 2) === country))
+      form.change("collects", { ...values.collects, places: [...places, everywhereIn(country)] });
     if (!values.invoiceFormat) form.change("invoiceFormat", law.invoiceFormat);
     if (!values.creditFormat) form.change("creditFormat", law.creditFormat);
   });
@@ -260,7 +277,7 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
           {text.waitingWhy}
         </Notice>
       )}
-      <Form form={form}>
+      <Form form={{ ...form, isReceiving: waitingForCountry }}>
         <Fields title={text.who}>
           <AddressField
             label={text.address}
@@ -269,6 +286,14 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
             onChange={changeAddress}
             isRequired
           />
+          {waitingForCountry && pending?.error && (
+            <Failed
+              error={pending.error}
+              onRetry={async () => {
+                await pending.refetch();
+              }}
+            />
+          )}
           {law && <Names form={form} law={law} />}
           {law?.asksBuyersFor && (
             <p className="text-muted-foreground">{text.asksBuyers[law.asksBuyersFor]}</p>

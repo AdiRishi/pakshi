@@ -19,7 +19,10 @@ const germany = {
 };
 type Issuer = Answer<"invoices.issuers">["issuers"][number];
 
-async function edit(collects: Issuer["collects"]) {
+async function edit(
+  collects: Issuer["collects"],
+  taxCountry = (country: string) => Response.json({ ok: { isKnown: country !== "US" } }),
+) {
   const issuer = {
     id: "tea",
     legalName: "Thé Vert",
@@ -93,7 +96,7 @@ async function edit(collects: Issuer["collects"]) {
           } satisfies Answer<"invoices.country">,
         });
       case "taxes.country":
-        return Response.json({ ok: { isKnown: true } });
+        return taxCountry(input.country);
       case "invoices.preview":
         return Response.json({ ok: { html: "", invoice: "TV-0001", credit_note: "TVC-0001" } });
       case "invoices.save_issuer":
@@ -168,12 +171,76 @@ it("leaves Washington's registration number and limit off a California registrat
   ]);
 });
 
-it("keeps existing registrations when moving the business and clears the former tax number", async () => {
-  await edit([france, germany]);
+async function moveBusiness(country: string) {
   const [address] = screen.getAllByRole("combobox", { name: "Country" });
   if (!address) throw new Error("Missing address country");
   fireEvent.click(address);
-  fireEvent.click(await screen.findByRole("option", { name: "Spain" }));
+  fireEvent.click(await screen.findByRole("option", { name: country }));
+}
+
+async function moveTo(country: string, street: string, city: string, postcode: string) {
+  await moveBusiness(country);
+  const fill = async (name: string | RegExp, value: string) =>
+    fireEvent.input(await screen.findByRole("textbox", { name }), { target: { value } });
+  await fill("Street and number", street);
+  await fill(/^(Postcode|ZIP code)$/u, postcode);
+  await fill(/^(Town or city|City)$/u, city);
+}
+
+const madrid = () => moveTo("Spain", "Calle Mayor 1", "Madrid", "28001");
+
+it("adds the new home registration on a saved move without overwriting other registrations", async () => {
+  const { save } = await edit([france, germany]);
+  await madrid();
+  expect(await save()).toEqual([
+    france,
+    germany,
+    { place: "ES", ratesOf: { country: "ES", region: "" }, goodsUpTo: null, taxNumber: null },
+  ]);
+});
+
+it("keeps a business that collects only abroad opted out at home after a move", async () => {
+  const { save } = await edit([germany]);
+  await madrid();
+  expect(await save()).toEqual([germany]);
+});
+
+it("keeps a registration the business already has in its new home country", async () => {
+  const { save } = await edit([france, germany]);
+  await moveTo("Germany", "Friedrichstraße 1", "Berlin", "10115");
+  expect(await save()).toEqual([france, germany]);
+});
+
+it("leaves registration to the merchant in a country without known rates", async () => {
+  const { save } = await edit([france, germany]);
+  await moveTo("United States", "1 Main St", "Seattle", "98101");
+  expect(await save()).toEqual([france, germany]);
+});
+
+it("waits for the new country's rates before saving a move after a failed lookup", async () => {
+  let offline = true;
+  const { save } = await edit([france], (country) =>
+    country === "ES" && offline
+      ? Response.json({ refused: { code: "condition", message: "Rates unavailable" } })
+      : Response.json({ ok: { isKnown: true } }),
+  );
+  await madrid();
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  expect(screen.getByRole("button", { name: "Save" }).getAttribute("aria-disabled")).toBe("true");
+  offline = false;
+  fireEvent.click(retry);
+  await screen.findByRole("button", { name: "Remove: Spain" });
+  expect(await save()).toContainEqual({
+    place: "ES",
+    ratesOf: { country: "ES", region: "" },
+    goodsUpTo: null,
+    taxNumber: null,
+  });
+});
+
+it("restores the business identifiers when discarding a move", async () => {
+  await edit([france, germany]);
+  await moveBusiness("Spain");
   const number = await screen.findByRole("textbox", { name: "Tax number" });
   expect(number).toHaveProperty("value", "");
   expect(screen.queryByDisplayValue("123456824")).toBeNull();
