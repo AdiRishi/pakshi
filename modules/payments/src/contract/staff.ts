@@ -684,7 +684,7 @@ export const money = contract("money", {
         /** Nobody knows their address, only the country and the region. */
         withheld: Schema.Boolean,
         reason: Schema.NonEmptyString,
-        /** Studio makes it when the dialog opens, so that two clicks correct it once. */
+        /** Studio creates this ID on first submission and reuses it if the reply is lost. */
         once: Schema.NonEmptyString,
       },
       /** The invoice that counts now. If a colleague was faster, it is theirs, and nothing was done. */
