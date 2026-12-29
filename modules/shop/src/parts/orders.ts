@@ -5,14 +5,24 @@ import { countForPeople } from "../customers/orders-of.ts";
 import { orderFunding } from "../orders/funding.ts";
 import { oneOrder } from "../orders/present.ts";
 import { cancelOrder, changeBuyer, prepareCancel, replaceLink } from "../staff/change.ts";
+import { claims, replace, sendAgain } from "../staff/claims.ts";
 import { draftChoices, getDraft, saveDraft, reviewDraft, cancelDraft } from "../staff/drafts.ts";
+import { exchange, exchangeChoices, reviewExchange } from "../staff/exchanges.ts";
 import { allOrders, chooseOrders, countWaiting, listDrafts, listOrders } from "../staff/list.ts";
 import { orderThing } from "../staff/order-thing.ts";
 import { showOrder, showSlips } from "../staff/orders.ts";
-import { markArrivalSeen, markDelivered, reportParcel, sendAgain } from "../staff/report.ts";
+import {
+  approveRefund,
+  reviewRefund,
+  checkPart,
+  retryPart,
+  orderRefunds,
+} from "../staff/refunds.ts";
+import { markArrivalSeen, markDelivered, reportParcel } from "../staff/report.ts";
 import {
   cancelParcel,
   cancelParcelAndRefund,
+  inspectReturn,
   priceThings,
   takeBack,
   takeBackAndRefund,
@@ -26,6 +36,11 @@ const { operations, chooses } = defineModule(contract, {
   migrations: [],
   chooses: { "orders.list": choosing(OrdersAsked, chooseOrders) },
   handlers: {
+    claims,
+    replace,
+    exchange_choices: exchangeChoices,
+    review_exchange: reviewExchange,
+    exchange,
     drafts: listDrafts,
     draft_choices: draftChoices,
     draft: getDraft,
@@ -49,6 +64,12 @@ const { operations, chooses } = defineModule(contract, {
     apply_revision: applyRevision,
     change_buyer: changeBuyer,
     new_link: replaceLink,
+    inspect_return: inspectReturn,
+    review_refund: reviewRefund,
+    approve_refund: approveRefund,
+    refunds: orderRefunds,
+    check_refund: checkPart,
+    retry_refund: retryPart,
     price_of: priceThings,
     mark_delivered: markDelivered,
     report: reportParcel,

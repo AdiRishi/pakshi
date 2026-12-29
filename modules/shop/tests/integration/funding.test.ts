@@ -2,7 +2,7 @@ import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
 import { day, mira, openShop, pounds } from "../site.ts";
-import { splitOrder } from "../split-order.ts";
+import { splitOrder, twoParcels } from "../split-order.ts";
 
 it("starts with full payment and keeps a newer deposit rate when two staff edit it", async () => {
   const shop = await openShop();
@@ -18,6 +18,8 @@ it("commits stock at deposit and releases the order once after a lost balance re
   const { shop, buyer, id, show, link, stock } = await splitOrder();
   expect(link.amount).toEqual(pounds(9000));
   expect(shop.emails.some((email) => email.text?.includes(link.url))).toBe(true);
+  const receipt = shop.emails.find((email) => email.text?.includes("/pakshi/order/"));
+  expect(receipt?.text).toMatch(/Total: £120.00[^]*Paid: £30.00[^]*Balance: £90.00/u);
   expect(await show()).toMatchObject({
     total: pounds(12000),
     tax: pounds(2000),
@@ -37,6 +39,7 @@ it("commits stock at deposit and releases the order once after a lost balance re
     status: "unpaid",
     paid: pounds(3000),
     checking: pounds(9000),
+    receipts: [{ purpose: "deposit", amount: pounds(3000) }],
     declined: false,
     toPay: null,
   });
@@ -164,6 +167,80 @@ it("lets packers read the items without funding, prices or customer contact deta
   expect(list.items).toMatchObject([{ id, buyer: { email: "" }, total: { $money: null } }]);
 });
 
+it("keeps the retained £10 and its VAT invoiced after a £50 cancellation", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const coat = await addProduct(shop, { sizes: { M: [6000, 2] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(coat.ids["M"] ?? "");
+  const id = await buyer.buy({ delivery: "collect" });
+  const { payment } = await shop.staff("orders.get", { order: id });
+  assert.isNotNull(payment);
+  const { left, seen } = await shop.staff("money.prepare_refund", { payment, left: null });
+  const cancel = { payment, amount: pounds(5000), left, seen, keep: false, once: "cancel" };
+  await shop.staff("money.refund", cancel);
+  await shop.staff("money.refund", cancel);
+  await shop.settle();
+  const bills = () => shop.staff("invoices.about", { source: "shop", sourceId: id });
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({ status: "cancelled" });
+  expect(await bills()).toMatchObject([
+    { kind: "invoice", gross: pounds(6000), net: pounds(5000) },
+    { kind: "credit_note", gross: pounds(5000), net: pounds(4167) },
+  ]);
+  expect((await shop.staff("orders.funding", { id })).retained).toEqual(pounds(1000));
+  const rest = await shop.staff("money.prepare_refund", { payment, left: null });
+  await shop.staff("money.refund", {
+    payment,
+    amount: pounds(1000),
+    left: rest.left,
+    seen: rest.seen,
+    keep: true,
+    once: "rest",
+  });
+  await shop.settle();
+  expect((await bills()).at(-1)).toMatchObject({
+    kind: "credit_note",
+    gross: pounds(1000),
+    net: pounds(833),
+  });
+});
+
+it("credits a paid invoice once when the order is cancelled", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const coat = await addProduct(shop, { sizes: { M: [6000, 2] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(coat.ids["M"] ?? "");
+  const id = await buyer.buy({ delivery: "collect" });
+  await shop.staff("orders.cancel", { id });
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
+    { kind: "invoice", gross: pounds(6000), net: pounds(5000) },
+    { kind: "credit_note", corrects: ["INV-0001"], gross: pounds(6000), net: pounds(5000) },
+  ]);
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 6000 }]);
+});
+
+it("credits only the coat when cancelling after both shirts were refunded", async () => {
+  const { shop, id, things } = await twoParcels();
+  await shop.staff("orders.take_back_and_refund", {
+    id,
+    once: "shirts",
+    from: "buyer",
+    things,
+    amount: pounds(6000),
+  });
+  await shop.settle();
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
+    { kind: "invoice", gross: pounds(12000) },
+    { kind: "credit_note", gross: pounds(6000), net: pounds(5000) },
+    { kind: "credit_note", gross: pounds(6000), net: pounds(5000) },
+  ]);
+});
+
 it("cancels a deposit order without leaving a live balance link or stranding the deposit", async () => {
   const { shop, id, buyer, show, link, stock } = await splitOrder();
   expect(await shop.staff("orders.prepare_cancel", { id })).toMatchObject({ left: pounds(3000) });
@@ -242,14 +319,13 @@ it("keeps a corrected balance payable after the usual two-week bill deadline", a
   const payment = (await show()).payment;
   assert.isNotNull(payment);
   await shop.staff("money.record", { payment, way: "transfer", day: "2027-03-10", buyer: null });
-  const { left } = await shop.staff("money.payment", { id: payment });
-  await shop.staff("money.was_a_mistake", {
-    payment,
-    left,
-    outcome: "owed",
-    reason: "Transfer for another order",
-    due: null,
-  });
+  const { left, sharesOrder } = await shop.staff("money.payment", { id: payment });
+  expect(sharesOrder).toBe(true);
+  const correction = { payment, left, reason: "Transfer for another order", due: null };
+  await expect(
+    shop.staff("money.was_a_mistake", { ...correction, outcome: "cancel" }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("money.was_a_mistake", { ...correction, outcome: "owed" });
   await shop.advance(16 * day);
   const current = await buyer.order(id);
   assert.isOk(current?.toPay);
@@ -293,12 +369,16 @@ it("holds a disputed deposit without reopening debt and restores the balance on 
   expect((await browserOf(shop, "another").agree(link.url)).bank).toBeNull();
   expect(await buyer.order(id)).toMatchObject({
     held: true,
+    disputed: pounds(500),
+    retained: pounds(2500),
+    receipts: [{ purpose: "deposit", disputed: pounds(500), refunded: pounds(0) }],
     toPay: null,
     due: pounds(9000),
     refunded: pounds(0),
   });
   expect(await show()).toMatchObject({
     isReleased: false,
+    refunded: null,
     funding: { disputed: pounds(500), retained: pounds(2500), held: true },
   });
   expect(await stock()).toEqual({ stock: 1, held: 0, toSend: 1 });
@@ -516,4 +596,22 @@ it("keeps the shirts and coat on their own parcels without reallocating the two 
     { address: null, trackingHistory: [] },
   ]);
   expect(shop.heard.filter(({ name }) => name === "order.sent")).toHaveLength(2);
+});
+
+it("sends a balance back when the bank accepts it after the order was cancelled", async () => {
+  const { shop, id, buyer, link, show } = await splitOrder();
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.bankCloses(false);
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  await shop.pay(bank);
+  await buyer.comeBack(link.url);
+  await shop.compareWithBank();
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 3000 }, { minorUnits: 9000 }]);
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 3000 }, { minorUnits: 9000 }]);
+  expect(await show()).toMatchObject({
+    status: "cancelled",
+    funding: { due: pounds(0), retained: pounds(0) },
+  });
 });

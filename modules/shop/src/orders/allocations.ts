@@ -1,4 +1,4 @@
-import { Database, rowsOf } from "@repo/module/runtime";
+import { Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import type { OrderPayment } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -10,26 +10,41 @@ const readAllocations = rowsOf(
     payment: Schema.String,
     line: Schema.NullOr(Schema.String),
     amount: Schema.Int,
+    remaining: Schema.Int,
   }),
 );
 
 /** A revision can move an allocation or leave a credit. Earlier distributions stay in the history. */
-export const allocationsOf = Effect.fnUntraced(function* (id: string) {
+export const allocationsFor = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
-  const rows =
-    yield* readAllocations(sql`SELECT a.payment, a.line, a.amount FROM shop_order_allocations a
-    JOIN (SELECT payment, max(revision) AS revision FROM shop_order_allocations
-      WHERE order_id=${id} GROUP BY payment) latest USING(payment,revision)
-    WHERE a.order_id=${id} ORDER BY a.rowid`);
+  const selected = isOneOf(sql, "order_id", orders);
+  const rows = yield* readAllocations(sql`WITH latest AS (
+    SELECT order_id, payment, max(revision) AS revision FROM shop_order_allocations
+      WHERE ${selected} GROUP BY order_id,payment
+  ), approved AS (
+    SELECT r.order_id, p.value->>'payment' AS payment, x.value->>'line' AS line,
+      sum(x.value->>'amount') AS amount
+    FROM shop_refunds r, json_each(r.parts) p, json_each(p.value->'allocations') x
+    WHERE ${selected} GROUP BY r.order_id,payment,line
+  )
+  SELECT a.payment, a.line, a.amount, a.amount-coalesce(b.amount,0) AS remaining
+  FROM latest JOIN shop_order_allocations a USING(order_id,payment,revision)
+    LEFT JOIN approved b ON b.order_id=a.order_id AND b.payment=a.payment AND b.line IS a.line
+  ORDER BY a.rowid`);
   return Map.groupBy(rows, (row) => row.payment);
 });
 
-type Allocations = Effect.Success<ReturnType<typeof allocationsOf>>;
+export type Allocations = Effect.Success<ReturnType<typeof allocationsFor>>;
 
 export function creditOn(payment: OrderPayment, allocations: Allocations) {
   if (payment.state !== "paid" || payment.isMistaken || payment.isCancelled) return 0;
-  const unused = allocations.get(payment.id)?.find((part) => part.line === null)?.amount ?? 0;
-  return Math.max(0, unused - payment.refunded);
+  const parts = allocations.get(payment.id) ?? [];
+  const unused = parts.find((part) => part.line === null)?.remaining ?? 0;
+  if (!unused) return 0;
+  // Refunds outside Shop use this receipt's unapplied credit first.
+  const allocated = parts.reduce((sum, part) => sum + (part.amount - part.remaining), 0);
+  const outside = Math.max(0, payment.refunded - allocated);
+  return Math.max(0, Math.min(unused - outside, payment.amount - payment.refunded));
 }
 
 export const outstandingCredit = (payments: readonly OrderPayment[], allocations: Allocations) =>
@@ -47,7 +62,7 @@ export const allocatePayments = Effect.fnUntraced(function* (
   const receipts = payments.filter((p) => p.state === "paid" && !p.isMistaken && p.amount > 0);
   if (!receipts.length) return;
   const { sql } = yield* Database;
-  const known = yield* allocationsOf(order.id);
+  const known = yield* allocationsFor([order.id]);
   const unfilled = new Map(lines.map((line) => [line.id, line.value]));
   const tenders = receipts.map(({ id, amount }) => {
     const parts = new Map<string, number>();

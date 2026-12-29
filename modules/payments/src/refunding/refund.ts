@@ -3,13 +3,11 @@ import type { WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { ask, Call, hash, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
 import { keptOnce } from "../books/names.ts";
 import { requireSinglePayment } from "../books/order.ts";
 import type { Cause, Payment } from "../books/rows.ts";
-import { runTheirs } from "../books/theirs.ts";
 import type { payments } from "../contract/index.ts";
 import { doAt, settleJob } from "../jobs.ts";
 import { mayCancel, mayGiveBack } from "../reading/theirs.ts";
@@ -39,8 +37,6 @@ export interface RefundRequest {
   readonly seen?: string;
   /** What was left of the payment then. Less of it now stops the refund too, and says how much went. */
   readonly left?: WireMoney;
-  /** What the shop saves with it, such as the things that came back. */
-  readonly also?: readonly Statement<object>[];
 }
 
 /** Names everything that a refund is worked out from, so that staff agree to what they saw. */
@@ -188,7 +184,7 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
 
 /** A refund inside the transaction of whoever asks, who has asked the bank first if it has to. */
 export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
-  const { target, amount, keep, once, cause, seen, left, also = [] } = request;
+  const { target, amount, keep, once, cause, seen, left } = request;
   const subject = yield* subjectOf(request);
   if (!subject) return;
   if ("payment" in subject && !isArrived(subject)) {
@@ -215,10 +211,9 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     },
     facts,
   );
-  // The order must already reflect the returned goods when it hears about the refund.
-  yield* runTheirs(Effect.succeed(also));
+  const requestId = crypto.randomUUID();
   yield* carryOut(facts, plan, {
-    request: crypto.randomUUID(),
+    request: requestId,
     cause,
     target: name,
     once,
@@ -226,6 +221,7 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   });
   const refundsRest = left && left.$money[0] > 0 && amount?.minorUnits === left.$money[0];
   if (keep && refundsRest && "payment" in target) yield* takenIsDecided(target.payment);
+  return requestId;
 });
 
 /** Nothing arrived yet, so nothing can go back. What still arrives goes back by itself. */

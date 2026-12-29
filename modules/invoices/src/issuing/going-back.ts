@@ -1,38 +1,15 @@
-import { Database, Refusal } from "@repo/module/runtime";
+import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
+import * as Schema from "effect/Schema";
 
-import type { DocumentLine } from "../contract/index.ts";
+import type { Document, DocumentLine } from "../contract/index.ts";
 import { findStored, type Stored } from "../keeping/keep.ts";
-import { partOf, shares } from "../rules/shares.ts";
+import { component, creditPart, lessCredit } from "../rules/documents.ts";
+import { shares } from "../rules/shares.ts";
 import type { Asked } from "./issue.ts";
 import type { Kept } from "./kept.ts";
-
-type Component = DocumentLine["taxes"][number];
-const component =
-  ({ name, rate }: Component) =>
-  (tax: Component) =>
-    tax.name === name && tax.rate === rate;
-
-function less(line: DocumentLine, taken: DocumentLine): DocumentLine {
-  const quantity = line.quantity - taken.quantity;
-  const net = line.net - taken.net;
-  return {
-    ...line,
-    quantity,
-    net,
-    discount: quantity > 0 ? Math.max(0, quantity * line.unitNet - net) : 0,
-    gross: line.gross - taken.gross,
-    taxes: line.taxes.map((tax) => {
-      const used = taken.taxes.find(component(tax));
-      return {
-        ...tax,
-        taxable: tax.taxable - (used?.taxable ?? 0),
-        amount: tax.amount - (used?.amount ?? 0),
-      };
-    }),
-  };
-}
+import { AskedText } from "./owed.ts";
 
 /** Two parcels can invoice the same order line under different registrations. */
 export function linesLeft(invoice: Kept, documents: readonly Stored[]) {
@@ -44,29 +21,10 @@ export function linesLeft(invoice: Kept, documents: readonly Stored[]) {
     for (const taken of document.lines) {
       const line = left.get(taken.source);
       if (line && taken.invoice === invoice.document.number)
-        left.set(taken.source, less(line, taken));
+        left.set(taken.source, lessCredit(line, taken));
     }
   }
   return [...left.values()].filter(({ gross }) => gross > 0);
-}
-
-function some(line: DocumentLine, gross: number): DocumentLine {
-  if (gross === line.gross) return line;
-  const part = (whole: number) => partOf(whole, gross, line.gross);
-  const amounts = line.taxes.map(({ amount }) => part(amount));
-  let net = gross - amounts.reduce((sum, amount) => sum + amount, 0);
-  // Rounding each tax separately can leave a cent more than the remaining net.
-  if (net > line.net || net < 0) {
-    const divided = shares(gross, [line.net, ...line.taxes.map(({ amount }) => amount)]);
-    net = divided[0] ?? 0;
-    amounts.splice(0, amounts.length, ...divided.slice(1));
-  }
-  const taxes = line.taxes.map((tax, index) => ({
-    ...tax,
-    taxable: tax.taxable === line.net ? net : part(tax.taxable),
-    amount: amounts[index] ?? 0,
-  }));
-  return { ...line, quantity: 0, discount: 0, net, gross, taxes };
 }
 
 const refused = (message: string) => new Refusal({ code: "condition", message });
@@ -88,38 +46,62 @@ const fits = (taken: DocumentLine, left: DocumentLine) =>
     );
   });
 
-export const creditFor = Effect.fnUntraced(function* ({
-  source,
-  sourceId,
-  lines,
-  currency,
-}: Asked) {
+type Source = Pick<Asked, "source" | "sourceId">;
+
+type Parties = Pick<Document, "seller" | "buyer" | "currency" | "place"> & { issuer: string };
+const originalParties = ({
+  issuer,
+  document: { seller, buyer, currency, place },
+}: Kept): Parties => ({ issuer: issuer.id, seller, buyer, currency, place });
+
+export const sellerOf = ({ seller, registration }: NonNullable<Asked["sale"]>) => ({
+  ...seller,
+  taxNumber: registration?.taxNumber ?? seller.taxNumber,
+});
+
+const issued = Effect.fnUntraced(function* ({ source, sourceId }: Source) {
   const { sql } = yield* Database;
   const documents = yield* findStored(sql`source = ${source} AND source_id = ${sourceId}`);
-  const available = documents.flatMap(({ content: invoice }) =>
+  return documents.flatMap(({ content: invoice }) =>
     invoice.document.kind === "invoice"
-      ? linesLeft(invoice, documents).map((line) => ({ invoice, line }))
+      ? linesLeft(invoice, documents).map((line) => ({
+          invoice,
+          line,
+          parties: originalParties(invoice),
+        }))
       : [],
   );
-  const parts: { invoice: Kept; line: DocumentLine }[] = [];
+});
+
+interface Balance {
+  parties: Parties | string;
+  invoice: Kept | undefined;
+  line: DocumentLine;
+}
+
+const creditParts = Effect.fnUntraced(function* <A extends Balance>(
+  available: readonly A[],
+  lines: Asked["lines"] | readonly DocumentLine[],
+) {
+  const parts: { match: A; line: DocumentLine }[] = [];
   if ("back" in lines) {
     const eligible = available.filter(
-      ({ invoice }) => !lines.invoice || invoice.document.number === lines.invoice,
+      ({ invoice }) => !lines.invoice || invoice?.document.number === lines.invoice,
     );
     const weights = eligible.map(({ line }) => line.gross);
     if (lines.back <= 0 || lines.back > weights.reduce((sum, gross) => sum + gross, 0))
       return yield* refused("The credit note takes back more than its invoices have.");
     const amounts = shares(lines.back, weights);
-    eligible.forEach(({ invoice, line }, index) => {
+    eligible.forEach((match, index) => {
       const gross = amounts[index] ?? 0;
-      if (gross > 0) parts.push({ invoice, line: some(line, gross) });
+      if (gross > 0) parts.push({ match, line: creditPart(match.line, gross) });
     });
   } else {
     for (const taken of lines) {
       const [match, another] = available.filter(
         ({ invoice, line }) =>
           line.source === taken.source &&
-          (!taken.invoice || taken.invoice === invoice.document.number),
+          (!taken.invoice || taken.invoice === invoice?.document.number),
       );
       if (another) return yield* refused("Name the invoice of each credited line.");
       if (!match || !fits(taken, match.line))
@@ -127,11 +109,12 @@ export const creditFor = Effect.fnUntraced(function* ({
           `The credit note takes back more of "${taken.title}" than its invoices have, or uses different taxes.`,
         );
       parts.push({
-        invoice: match.invoice,
+        match,
         line: {
           ...match.line,
           quantity: taken.quantity,
           discount: taken.discount,
+          ...(taken.grossDiscount !== undefined && { grossDiscount: taken.grossDiscount }),
           net: taken.net,
           gross: taken.gross,
           taxes: taken.taxes,
@@ -139,23 +122,79 @@ export const creditFor = Effect.fnUntraced(function* ({
       });
     }
   }
-  const originals = [...new Set(parts.map(({ invoice }) => invoice))];
+  return parts;
+});
+
+const pending = rowsOf(Schema.Struct({ asked: AskedText }));
+
+const balances = Effect.fnUntraced(function* ({ source, sourceId }: Source) {
+  const { sql } = yield* Database;
+  let available: Balance[] = yield* issued({ source, sourceId });
+  // Issuance can wait for a number. Apply the same credits in queue order in the meantime.
+  const owed = yield* pending(sql`SELECT asked FROM invoices_owed o
+    WHERE asked->>'source' = ${source} AND asked->>'sourceId' = ${sourceId}
+      AND NOT EXISTS (SELECT 1 FROM invoices_documents d WHERE d.once = o.once)
+    ORDER BY number`);
+  for (const { asked } of owed) {
+    const { lines } = asked;
+    if (asked.kind === "invoice") {
+      if ("back" in lines) continue;
+      const { issuer, currency, place, buyer, sale } = asked;
+      const parties =
+        sale && issuer && place
+          ? { issuer, currency, place, buyer, seller: sellerOf(sale) }
+          : asked.once;
+      for (const line of lines)
+        if (line.gross > 0) available.push({ invoice: undefined, line, parties });
+    } else {
+      for (const { match, line } of yield* creditParts(available, lines))
+        match.line = lessCredit(match.line, line);
+      available = available.filter(({ line }) => line.gross > 0);
+    }
+  }
+  return available;
+});
+
+export const creditGroups = Effect.fn("invoices.creditGroups")(function* ({
+  source,
+  sourceId,
+  lines,
+}: Source & { readonly lines: readonly DocumentLine[] }) {
+  const parts = yield* creditParts(yield* balances({ source, sourceId }), lines);
+  const groups: { parties: Balance["parties"]; lines: DocumentLine[] }[] = [];
+  for (const { match, line } of parts) {
+    const found = groups.find((group) => Equal.equals(group.parties, match.parties));
+    if (found) found.lines.push(line);
+    else groups.push({ parties: match.parties, lines: [line] });
+  }
+  return groups.map(({ lines }) => lines);
+});
+
+export const remaining = Effect.fn("invoices.remaining")(function* (source: Source) {
+  const available = yield* balances(source);
+  return available.map(({ invoice, line }) =>
+    invoice ? { ...line, invoice: invoice.document.number } : line,
+  );
+});
+
+export const creditFor = Effect.fnUntraced(function* ({
+  source,
+  sourceId,
+  lines,
+  currency,
+}: Asked) {
+  const parts = yield* creditParts(yield* issued({ source, sourceId }), lines);
+  const originals = [...new Set(parts.map(({ match }) => match.invoice))];
   const [first] = originals;
   if (
     !first ||
-    originals.some(
-      ({ issuer, document }) =>
-        issuer.id !== first.issuer.id ||
-        document.currency !== currency ||
-        !Equal.equals(document.seller, first.document.seller) ||
-        !Equal.equals(document.place, first.document.place) ||
-        !Equal.equals(document.buyer, first.document.buyer),
-    )
+    first.document.currency !== currency ||
+    originals.some((invoice) => !Equal.equals(originalParties(first), originalParties(invoice)))
   )
     return yield* refused("Credit each buyer, seller, place and currency separately.");
   return {
     original: first,
     corrects: originals.map(({ document: { number, issuedOn } }) => ({ number, issuedOn })),
-    lines: parts.map(({ invoice, line }) => ({ ...line, invoice: invoice.document.number })),
+    lines: parts.map(({ match, line }) => ({ ...line, invoice: match.invoice.document.number })),
   };
 });

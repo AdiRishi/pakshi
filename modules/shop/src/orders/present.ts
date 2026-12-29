@@ -10,6 +10,7 @@ import { shopOfSite } from "../site.ts";
 import { missingOf, onShelf } from "../stock/allocation.ts";
 import { dueAtDoor } from "./cash.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
+import { afterLateDelivery, recoveredParcels } from "./returned.ts";
 import {
   findOrders,
   costOf,
@@ -41,7 +42,7 @@ export const presentOrder = Effect.fnUntraced(function* (
     number: String(order.number),
     url: (yield* orderUrl(order)).href,
     status: siteStatusOf(order),
-    lines: itemsIn(lines).map(
+    lines: itemsIn(yield* afterLateDelivery(lines, recoveredParcels(lines, parcels))).map(
       ({
         id,
         product,

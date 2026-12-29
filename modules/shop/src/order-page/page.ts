@@ -48,7 +48,14 @@ function newsIn(
     case "thanks":
       return [
         say("page.thanks", { name: buyerName ?? "" }),
-        say(collect ? "page.thanksCollect" : "page.thanksWhy", { number }),
+        say(
+          order.total.$money[0] === 0
+            ? "receipt.free"
+            : collect
+              ? "page.thanksCollect"
+              : "page.thanksWhy",
+          { number },
+        ),
       ];
     case "placed":
       return [say("page.thanks", { name: buyerName ?? "" }), say("page.placedWhy", { number })];
@@ -124,15 +131,21 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
   const pickedUp = collect && status === "collected" && parcels[0];
   const { paid, checking, credit, declined, deposit } = order;
   const checkingPayment = !order.held && (checking.$money[0] > 0 || order.news === "paying");
-  const split = deposit && paid.$money[0] === deposit.$money[0] && due && due.$money[0] > 0;
-  const cash = order.payBy === "cash";
   const panel =
-    !cash &&
+    order.payBy !== "cash" &&
     (toPay ||
       checkingPayment ||
       order.held ||
       (order.news === "thanks" && !collect && total.$money[0] > 0) ||
       credit.$money[0] > 0);
+  const { receipts, tax, disputed, retained } = order;
+  const adjustments = (payment: Pick<OpenedOrder, "refunded" | "goingBack" | "disputed">) => html`
+    ${payment.refunded.$money[0] > 0 && row(say("page.refunded"), money(payment.refunded))}
+    ${payment.goingBack.$money[0] > 0 && row(say("page.goingBack"), money(payment.goingBack))}
+    ${payment.disputed.$money[0] > 0 && row(say("receipt.disputed"), money(payment.disputed))}
+  `;
+  const split = deposit && paid.$money[0] === deposit.$money[0] && due && due.$money[0] > 0;
+  const cash = order.payBy === "cash";
   const pay = declined
     ? say("page.retry")
     : split
@@ -143,7 +156,12 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
     styles:
       buyerStyles +
       `
-.place bdi{display:block}
+.place bdi,.receipt .help,.summary .item dt{display:block}
+.summary .item br{display:none}
+.receipt .help{font-weight:400}
+.receipt+.receipt{border-top:1px solid var(--rule)}
+.receipt>div:first-child{font-weight:600}
+.summary .sums+p{margin-top:1rem}
 .shipment:first-child{margin-top:0;padding-top:0;border-top:0}
 .shipment h2{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem}
 .shipment h2 span{font:550 .8125rem/1.5 var(--font);padding:.25rem .625rem;background:var(--soft);color:var(--onSoft);border-radius:1rem}
@@ -164,6 +182,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
                 total.$money[0] > 0 &&
                 !refunded.$money[0] &&
                 !goingBack.$money[0] &&
+                !disputed.$money[0] &&
                 html` <progress
                   aria-label="${say("page.paid")}"
                   max="${total.$money[0]}"
@@ -184,7 +203,7 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
               ? form({ to: order.checkUrl }, button(say("page.check"), "second"))
               : toPay && html`<a class="button" href="${toPay.url}">${pay}</a>`
           }
-          ${cash && due && due.$money[0] > 0 && html`<p>${say("mail.toPay")}: <strong>${money(due)}</strong></p>`}
+          ${cash && !parcels.length && due && due.$money[0] > 0 && html`<p>${say("mail.toPay")}: <strong>${money(due)}</strong></p>`}
           ${
             collect &&
             !order.held &&
@@ -216,6 +235,34 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
               ${listed(toCome)}
             </section>`
           }
+          ${
+            (receipts.length > 1 || (cash && receipts.length > 0 && parcels.length > 1)) &&
+            html`<section class="shipment">
+              <h2>${say("receipt.history")}</h2>
+              ${receipts.map(
+                (receipt) => html`
+                  <dl class="sums receipt">
+                    <div>
+                      <dt>
+                        ${say(`receipt.${receipt.purpose}`)}
+                        ${receipt.parcel && say("page.parcel", { number: String(receipt.parcel) })}
+                        ${receipt.paidAt && html`<span class="help">${time(receipt.paidAt)}</span>`}
+                      </dt>
+                      <dd>${money(receipt.amount)}</dd>
+                    </div>
+                    ${adjustments(receipt)}
+                  </dl>
+                `,
+              )}
+            </section>`
+          }
+          ${order.exchanges.map(({ kind, number, difference, url }) => {
+            const label = say(`receipt.${kind}`, { number });
+            return html`<section class="shipment">
+              <h2>${url ? html`<a href="${url}">${label}</a>` : label}</h2>
+              <dl class="sums">${row(say("receipt.difference"), money(difference))}</dl>
+            </section>`;
+          })}
         </div>
         <div class="summary">
           <h2>${order.news === "nothing" ? say("yourOrder") : say("order", { number })}</h2>
@@ -246,16 +293,19 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
               <dt>${say("total")}</dt>
               <dd>${money(total)}</dd>
             </div>
+            ${tax && row(say("includedTax"), money(tax))}
             ${!panel && paid.$money[0] > 0 && row(say("page.paid"), money(paid))}
-            ${refunded.$money[0] > 0 && row(say("page.refunded"), money(refunded))}
-            ${goingBack.$money[0] > 0 && row(say("page.goingBack"), money(goingBack))}
+            ${cash && parcels.length > 0 && due && due.$money[0] > 0 && row(say("mail.toPay"), money(due))}
+            ${adjustments(order)}
+            ${(refunded.$money[0] > 0 || disputed.$money[0] > 0) && row(say("receipt.retained"), money(retained))}
           </dl>
           ${order.documents.map(
-            ({ kind, number, url }) =>
+            ({ kind, number, url, credit }) =>
               html`<p>
                 <a href="${url}"
                   >${say(kind === "invoice" ? "page.invoice" : "page.credit", { number })}</a
                 >
+                ${credit && html` · ${money(credit.amount)}<br />${say("includedTax")} ${money(credit.tax)}`}
               </p>`,
           )}
           ${

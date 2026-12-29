@@ -1,0 +1,294 @@
+import { assert, expect, it } from "vitest";
+
+import { browserOf, stockOf } from "../buyer.ts";
+import { shippedBeforeIncrease } from "../revised-order.ts";
+import { day, mira, pounds } from "../site.ts";
+import { twoParcels } from "../split-order.ts";
+
+const business = { actor: "business", staff: null } as const;
+const manager = { staff: { ...mira, passedSecondStep: true } };
+
+async function inspectedShirts() {
+  const original = await twoParcels();
+  const { shop, id, show, things, shirts } = original;
+  const { id: inspection } = await shop.staff("orders.inspect_return", {
+    id,
+    revision: (await show()).revision,
+    once: crypto.randomUUID(),
+    from: "buyer",
+    parcel: 1,
+    things,
+  });
+  const variant = shirts.ids["L"] ?? "";
+  const select = { id, inspection, items: things.map(({ line }) => ({ line, variant })) };
+  const confirm = async () => {
+    const review = await shop.staff("orders.review_exchange", select, manager);
+    return { ...select, once: crypto.randomUUID(), seen: review.seen };
+  };
+  return { ...original, select, confirm, variant };
+}
+
+it("exchanges both inspected shirts once without billing the buyer again", async () => {
+  const { shop, id, buyer, show, select, shirts, variant, deposit, balance } =
+    await inspectedShirts();
+  const choices = await shop.staff(
+    "orders.exchange_choices",
+    { id, inspection: select.inspection },
+    business,
+  );
+  expect(
+    choices.map((item) => item.variants.find((size) => size.variant === variant)?.price),
+  ).toEqual([pounds(3000), pounds(3000)]);
+  const refund = { id, for: { kind: "return", inspection: select.inspection } } as const;
+  const { seen } = await shop.staff("orders.review_refund", refund, manager);
+  const review = await shop.staff("orders.review_exchange", select, business);
+  expect(review).toMatchObject({
+    returned: pounds(6000),
+    replacement: pounds(6000),
+    difference: pounds(0),
+    parts: [],
+  });
+  const input = { ...select, once: crypto.randomUUID(), seen: review.seen };
+  const result = await shop.staff("orders.exchange", input, business);
+  await shop.settle();
+  const replacement = result.id;
+  expect(await shop.staff("orders.get", { order: replacement })).toMatchObject({
+    status: "to_send",
+    number: "1002",
+    buyer: { email: "asha@home.example" },
+    lines: [
+      { variant, toSend: 1 },
+      { variant, toSend: 1 },
+    ],
+    funding: { paid: pounds(0), due: pounds(0) },
+  });
+  const exchanged = await buyer.order(replacement);
+  assert.isNotNull(exchanged);
+  expect(exchanged).toMatchObject({
+    receipts: [],
+    total: pounds(0),
+    due: pounds(0),
+    toPay: null,
+  });
+  const page = await buyer.get(exchanged.url);
+  expect(page.text).toContain("No payment is needed");
+  expect(page.text).not.toContain("and your payment");
+  const stock = await stockOf(shop, shirts.id);
+  expect(stock(shirts.ids["S"])).toMatchObject({ stock: 3 });
+  expect(stock(shirts.ids["M"])).toMatchObject({ stock: 2 });
+  expect(stock(variant)).toEqual({ stock: 0, toSend: 2, held: 0 });
+  await shop.staff("orders.send", { id: replacement, tracking: "larger" });
+  expect(await shop.staff("orders.exchange", input, business)).toEqual(result);
+  await expect(
+    shop.staff("orders.exchange", { ...input, items: input.items.slice(1) }, business),
+  ).rejects.toMatchObject({ code: "condition" });
+  await expect(
+    shop.staff("orders.exchange", { ...input, once: crypto.randomUUID() }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await expect(
+    shop.staff("orders.approve_refund", { ...refund, seen, once: crypto.randomUUID() }, manager),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await show()).toMatchObject({
+    number: "1001",
+    total: pounds(12000),
+    paid: pounds(12000),
+    tax: pounds(2000),
+    funding: {
+      payments: [
+        { id: deposit, amount: pounds(3000) },
+        { id: balance, amount: pounds(9000) },
+      ],
+    },
+    returns: [{ id: select.inspection, resolution: "exchange" }],
+  });
+  for (const order of [id, replacement])
+    expect(await shop.staff("orders.claims", { id: order })).toMatchObject([
+      {
+        id: input.once,
+        kind: "exchange",
+        order: id,
+        inspection: select.inspection,
+        replacement,
+        difference: pounds(0),
+      },
+    ]);
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toHaveLength(1);
+  expect(await shop.refunds()).toEqual([]);
+});
+
+it("reserves the larger shirts but releases them only when the buyer pays the £12 difference", async () => {
+  const { shop, id, buyer, shirts, confirm, variant } = await inspectedShirts();
+  const stale = await confirm();
+  await shirts.changePrices({ L: 3600 });
+  await expect(shop.staff("orders.exchange", stale)).rejects.toMatchObject({ code: "condition" });
+  const request = await confirm();
+  const { id: replacement } = await shop.staff("orders.exchange", request);
+  await shop.settle();
+  expect((await stockOf(shop, shirts.id))(variant)).toMatchObject({ stock: 0, toSend: 2 });
+  await expect(
+    shop.staff("orders.send", { id: replacement, tracking: null }),
+  ).rejects.toMatchObject({ code: "condition" });
+  const next = await buyer.order(replacement);
+  const original = await buyer.order(id);
+  assert.isNotNull(next);
+  assert.isNotNull(original);
+  expect(original.exchanges).toEqual([
+    { kind: "replacement", number: "1002", difference: pounds(1200), url: next.url },
+  ]);
+  expect(next.exchanges).toEqual([
+    { kind: "original", number: "1001", difference: pounds(1200), url: original.url },
+  ]);
+  const other = browserOf(shop, "another");
+  expect((await buyer.get(original.url)).html).toContain(next.url);
+  expect((await other.get(original.url)).html).not.toContain(next.url);
+  expect((await other.order(replacement))?.exchanges).toMatchObject([{ url: null }]);
+  const link = next.toPay;
+  assert.isOk(link);
+  expect(link.amount).toEqual(pounds(1200));
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(link.url);
+  expect(await shop.staff("orders.get", { order: replacement })).toMatchObject({
+    status: "to_send",
+    total: pounds(1200),
+    tax: pounds(200),
+    paid: pounds(1200),
+  });
+  expect(await buyer.order(id)).toMatchObject({
+    total: pounds(12000),
+    due: pounds(0),
+    refunded: pounds(0),
+  });
+  expect(
+    await shop.staff("orders.claims", { id }, { staff: { ...mira, permissions: ["orders.read"] } }),
+  ).toMatchObject([{ difference: null }]);
+});
+
+it("returns only the £12 difference on a cheaper exchange and protects approval on replay", async () => {
+  const { shop, id, shirts, select, deposit, balance } = await inspectedShirts();
+  await shirts.changePrices({ L: 2400 });
+  const review = await shop.staff("orders.review_exchange", select, manager);
+  const request = { ...select, once: crypto.randomUUID(), seen: review.seen };
+  expect(review).toMatchObject({
+    difference: pounds(-1200),
+    parts: [
+      { payment: deposit, amount: pounds(600) },
+      { payment: balance, amount: pounds(600) },
+    ],
+  });
+  const editor = { staff: { ...mira, permissions: ["orders.edit", "payments.read"] as const } };
+  await expect(shop.staff("orders.exchange", request, editor)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  const result = await shop.staff("orders.exchange", request, manager);
+  await shop.settle();
+  await expect(shop.staff("orders.exchange", request, editor)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  expect(await shop.staff("orders.exchange", request, manager)).toEqual(result);
+  expect(await shop.staff("orders.refunds", { id }, manager)).toMatchObject([
+    { inspection: select.inspection, amount: pounds(1200), tax: pounds(200) },
+  ]);
+  expect((await shop.refunds()).map((row) => row.minorUnits)).toEqual([600, 600]);
+  expect(await shop.staff("orders.get", { order: result.id })).toMatchObject({
+    status: "to_send",
+    total: pounds(0),
+  });
+});
+
+it("keeps the inspection open when fewer shirts are available than the buyer needs", async () => {
+  const { shop, id, select, show, variant, confirm } = await inspectedShirts();
+  const request = await confirm();
+  const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
+  await expect(shop.staff("orders.review_exchange", select, packer)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(shop.staff("orders.exchange", request, packer)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(
+    shop.staff("orders.review_exchange", { ...select, items: select.items.slice(1) }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("stock.take_out", {
+    once: "torn",
+    reason: "damaged",
+    things: [{ variant, units: 1 }],
+  });
+  await expect(shop.staff("orders.exchange", request)).rejects.toMatchObject({ code: "full" });
+  expect((await show()).returns).toMatchObject([{ resolution: null }]);
+  expect(await shop.staff("orders.claims", { id })).toEqual([]);
+});
+
+it("preserves the exchange decision when an unpaid upgrade is cancelled and old drafts expire", async () => {
+  const { shop, id, shirts, confirm, variant } = await inspectedShirts();
+  await shirts.changePrices({ L: 3600 });
+  const request = await confirm();
+  const next = await shop.staff("orders.exchange", request);
+  await shop.staff("orders.cancel", next, manager);
+  await shop.advance(31 * day);
+  await shop.runJob("shop.tidy", {});
+  expect(await shop.staff("orders.exchange", request)).toEqual(next);
+  expect(await shop.staff("orders.get", { order: next.id })).toMatchObject({ status: "cancelled" });
+  expect(await shop.staff("orders.claims", { id })).toMatchObject([{ replacement: next.id }]);
+  expect((await stockOf(shop, shirts.id))(variant)).toMatchObject({ stock: 2, toSend: 0 });
+});
+
+it("exchanges a paid shirt while the revised coat still needs payment", async () => {
+  const { shop, id, get, shirts, sent } = await shippedBeforeIncrease();
+  const { id: inspection } = await shop.staff("orders.inspect_return", {
+    id,
+    parcel: 1,
+    from: "buyer",
+    revision: (await get()).revision,
+    once: crypto.randomUUID(),
+    things: [{ line: sent.id, quantity: 1, restock: true }],
+  });
+  const variant = shirts.ids["L"];
+  assert.isDefined(variant);
+  const selection = { id, inspection, items: [{ line: sent.id, variant }] };
+  const { seen, difference } = await shop.staff("orders.review_exchange", selection);
+  expect(difference).toEqual(pounds(0));
+  const linked = await shop.staff("orders.exchange", {
+    ...selection,
+    seen,
+    once: crypto.randomUUID(),
+  });
+  await shop.staff("orders.send", { id: linked.id, tracking: "LARGE" });
+  await expect(shop.staff("orders.send", { id, tracking: "COAT" })).rejects.toMatchObject({
+    code: "condition",
+  });
+  expect(await get()).toMatchObject({
+    isReleased: false,
+    funding: { paid: pounds(12000), due: pounds(1800) },
+    returns: [{ resolution: "exchange" }],
+  });
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 12000 }]);
+});
+
+it("prevents a dispute on a shipped order from being bypassed with a separate exchange", async () => {
+  const { shop, id, confirm, show } = await inspectedShirts();
+  const input = await confirm();
+  const [deposit] = await shop.paymentsAtBank();
+  assert.isDefined(deposit);
+  await shop.dispute(deposit.reference, 500);
+  await shop.compareWithBank();
+  expect((await show()).funding).toMatchObject({ disputed: pounds(500) });
+  await expect(shop.staff("orders.exchange", input)).rejects.toMatchObject({ code: "condition" });
+  expect(await shop.staff("orders.claims", { id })).toEqual([]);
+  expect((await show()).returns).toMatchObject([{ resolution: null }]);
+});
+
+it("recovers a confirmed exchange after a later dispute without reserving twice", async () => {
+  const { shop, id, confirm } = await inspectedShirts();
+  const input = await confirm();
+  const replacement = await shop.staff("orders.exchange", input);
+  const [payment] = await shop.paymentsAtBank();
+  assert.isDefined(payment);
+  await shop.dispute(payment.reference, 500);
+  await shop.compareWithBank();
+  expect(await shop.staff("orders.exchange", input)).toEqual(replacement);
+  expect(await shop.staff("orders.claims", { id })).toMatchObject([
+    { replacement: replacement.id },
+  ]);
+});

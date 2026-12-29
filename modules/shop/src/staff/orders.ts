@@ -1,8 +1,9 @@
 import { readerOf } from "@repo/definition/texts";
 import { moneyText } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Database, isOneOf, staffReader } from "@repo/module/runtime";
+import { ask, Database, isOneOf, staffReader } from "@repo/module/runtime";
 import { refundsOf } from "@repo/payments";
+import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 
 import { offeredBy } from "../catalogue/product.ts";
@@ -12,6 +13,7 @@ import { bringsCash, cashFor, dueAtDoor, ridesAlong } from "../orders/cash.ts";
 import { showFunding } from "../orders/funding.ts";
 import { linesIn, parcelsOf } from "../orders/parcels.ts";
 import { unitsOf } from "../orders/pieces.ts";
+import { afterLateDelivery, readReturns, recoveredParcels } from "../orders/returned.ts";
 import {
   costOf,
   findOrders,
@@ -28,9 +30,9 @@ import {
   withBuyer,
 } from "../orders/rows.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
-import { notedAmong, orderAccess, orderLine, receiptsOf } from "./lines.ts";
+import { notedAmong, orderAccess, orderLine } from "./lines.ts";
 import { orderNamed } from "./refuse.ts";
-import { canLeaveOut, canRefundUnsent, readReturns } from "./returns.ts";
+import { canLeaveOut, canRefundUnsent } from "./returns.ts";
 
 /** The pictures of some things as they are online now, by the ID of the variant. */
 const picturesOf = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
@@ -46,22 +48,35 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const order = yield* orderNamed(name);
   const { id } = order;
   const lines = (yield* linesOf([id])).get(id) ?? [];
-  const { paid, refunded, payments } = (yield* receiptsOf([id]))(id);
+  const payments = yield* ask(orderMoney, "of", { order: id });
   const missing = yield* missingOf([id]);
   const labels = yield* waitingLabels([id]);
   const isNoted = yield* notedAmong([id]);
   const pictureOf = yield* picturesOf(order, itemsIn(lines));
-  const { isBack, problems } = yield* refundsOf(payments.map(({ payment }) => payment));
+  const { isBack, problems } = yield* refundsOf(
+    payments.filter((p) => p.state === "paid" && !p.isMistaken).map((p) => p.id),
+  );
   const parcels = (yield* parcelsOf([id])).get(id) ?? [];
   const returns = yield* readReturns(
     sql`SELECT * FROM shop_returns
       WHERE order_id = ${id} ORDER BY at`,
   );
+  const received = returns.filter((row) => row.origin === "buyer").flatMap((row) => row.pieces);
+  const back = Map.groupBy(received, (piece) => piece.parcel);
+  const returned = (parcel: number, line: string) =>
+    (back.get(parcel) ?? []).reduce(
+      (sum, piece) => sum + (piece.line === line ? piece.units : 0),
+      0,
+    );
+  const late = recoveredParcels(lines, parcels);
+  const current = yield* afterLateDelivery(lines, late, received);
   const access = yield* orderAccess;
   const { locale } = yield* staffReader;
   const money = (minorUnits: number) => access.money(minorUnits, order.currency);
-  const { discount, delivery, fee, tax } = costOf(lines);
+  const { subtotal, discount, delivery, fee, tax } = costOf(lines);
   const due = dueAtDoor(order, lines, parcels);
+  const funding = access.payments ? yield* showFunding(order, lines, due, payments) : null;
+  const refunded = funding ? funding.refunded.$money[0] + funding.goingBack.$money[0] : 0;
   return {
     ...orderLine(access, order, lines, refunded, missing, isNoted(id), labels.get(id) ?? null),
     language: order.language,
@@ -69,7 +84,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     address: access.contacts ? presentAddress(order.address, order.name, locale) : null,
     accountId: access.contacts ? order.account_id : null,
     personId: access.contacts ? order.person_id : null,
-    lines: itemsIn(lines).map((line) => ({
+    lines: itemsIn(current).map((line) => ({
       id: line.id,
       product: line.product ?? "",
       variant: line.variant ?? "",
@@ -88,21 +103,25 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       price: money(line.price),
       total: money(line.value),
     })),
+    subtotal: money(subtotal),
     discount: order.code === null ? null : { code: order.code, amount: money(discount) },
     deliveryPrice: money(delivery.price),
     deliveryLocation: order.delivery_location,
     deliveryHelp: order.delivery_help,
     tax: tax === null ? null : money(tax),
     paidAt: order.paid_at,
-    paid: money(paid),
-    funding: access.payments ? yield* showFunding(order, lines, due) : null,
+    paid: funding?.paid ?? { $money: null },
+    funding,
     isReleased: isReleased(order),
     payUntil: order.status === "placed" ? order.pay_until : null,
     parcels: parcels.map((parcel) => ({
       id: parcel.id,
       number: parcel.number,
       state: parcel.state,
-      things: parcel.things,
+      things: parcel.things.map((thing) => ({
+        ...thing,
+        returned: returned(parcel.number, thing.line),
+      })),
       tracking: parcel.tracking,
       trackingUrl: parcel.tracking_url,
       courier: parcel.courier,
@@ -117,6 +136,10 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       isUnseen: parcel.state === "back" && parcel.looked_at === null,
       arrivedAt: parcel.arrived_at,
       lateDeliveryAt: parcel.late_delivery_at,
+      latePaymentId: access.payments && parcel.late_cash ? parcel.cash_payment : null,
+      canReturnLate:
+        late.includes(parcel) &&
+        parcel.things.some((thing) => returned(parcel.number, thing.line) < thing.quantity),
       observations: parcel.observations,
       decided: parcel.decided,
     })),
@@ -129,14 +152,20 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     refundProblems: problems,
     canLeaveOut: canLeaveOut(order, lines),
     canRefundUnsent: canRefundUnsent(order),
-    returns: returns.map(({ things, amount, at, by, never_left: neverLeft, parcel }) => ({
-      at,
-      by,
-      neverLeft,
-      parcel,
-      things,
-      amount: amount === null ? null : money(amount),
-    })),
+    returns: returns.map(
+      ({ id, origin: from, resolution, revision, things, amount, at, by, parcel }) => ({
+        id,
+        from,
+        resolution,
+        inspected: revision !== null,
+        at,
+        by,
+        neverLeft: from === "shelf",
+        parcel,
+        things,
+        amount: amount === null ? null : money(amount),
+      }),
+    ),
   } satisfies OrderShown;
 });
 

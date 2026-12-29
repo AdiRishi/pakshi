@@ -15,7 +15,15 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
 import type { ListedOrder } from "../contract/orders.ts";
-import { costOf, type LineRow, OrderRow, statusOf, stillTheirs, toSendOf } from "../orders/rows.ts";
+import {
+  costOf,
+  type LineRow,
+  namedItems,
+  OrderRow,
+  statusOf,
+  stillTheirs,
+  toSendOf,
+} from "../orders/rows.ts";
 import type { Shortage } from "../stock/allocation.ts";
 
 /**
@@ -104,13 +112,7 @@ export const orderLine = (
     buyer: access.contacts
       ? { name: order.name ?? "", email: order.email ?? "" }
       : { name: "", email: "" },
-    things: (waiting.length ? waiting : stillTheirs(order, lines)).map(
-      ({ title, options, quantity }) => ({
-        title,
-        options,
-        quantity,
-      }),
-    ),
+    things: namedItems(waiting.length ? waiting : stillTheirs(order, lines)),
     town: access.contacts ? (order.address?.city ?? null) : null,
     delivery: delivery.title,
     total: access.money(total, order.currency),

@@ -15,7 +15,7 @@ import { findNamed, urlOf } from "../reading/named.ts";
 import { rulesOf } from "../rules/countries.ts";
 import { addsUp, totalsOf } from "../rules/documents.ts";
 import { inRegion } from "../rules/regions.ts";
-import { creditFor } from "./going-back.ts";
+import { creditFor, sellerOf } from "./going-back.ts";
 import { type Kept, saveKept } from "./kept.ts";
 import { putOff, waitsForItsNumber } from "./owed.ts";
 
@@ -43,10 +43,7 @@ const usualPlace = ({ buyer }: Asked, issuer: Issuer) => {
 /** Who sells and where the tax is due. A credit note says it as the invoice that it corrects. */
 const partiesOf = (asked: Asked, issuer: Issuer) => {
   const place = asked.place ?? usualPlace(asked, issuer);
-  if (asked.sale) {
-    const { seller, registration } = asked.sale;
-    return { seller: { ...seller, taxNumber: registration?.taxNumber ?? seller.taxNumber }, place };
-  }
+  if (asked.sale) return { seller: sellerOf(asked.sale), place };
   const { legalName, legalForm, taxNumberName, otherNumbers, footer } = issuer;
   const taxNumber = taxNumberAt(issuer, place);
   const seller = {

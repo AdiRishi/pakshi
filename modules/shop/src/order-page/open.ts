@@ -1,22 +1,28 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import { signInPage, wireMoney } from "@repo/definition/wire";
+import { signInPage, wireDate, wireMoney } from "@repo/definition/wire";
 import { invoices } from "@repo/invoices/contract";
-import { ask, Call, Database, Site } from "@repo/module/runtime";
+import { ask, Call, Database, rowsOf, Site } from "@repo/module/runtime";
+import { confirmedRefund } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import { zipWith } from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
+import { isTheirs } from "../cart/owner.ts";
 import type { OpenedOrder, ShopInput } from "../contract/index.ts";
-import { allocationsOf, outstandingCredit } from "../orders/allocations.ts";
+import { allocationsFor, outstandingCredit } from "../orders/allocations.ts";
 import { bringsCash } from "../orders/cash.ts";
 import { placeOf } from "../orders/emails.ts";
 import { funding } from "../orders/funding.ts";
 import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { presentOrder } from "../orders/present.ts";
+import { creditsFor } from "../orders/refunds.ts";
 import { costOf, findOrders, linesOf, type OrderRow } from "../orders/rows.ts";
+import { paymentPurpose } from "../rules/settlement.ts";
 import { shopOfSite } from "../site.ts";
 import { newsOf, toComeOf } from "./news.ts";
+import { orderUrl } from "./url.ts";
 
 /** How long a link shows who the buyer is, once the last of the order was sent or arrived, or it was cancelled. */
 const showsAllFor = 30 * 86_400_000;
@@ -58,6 +64,56 @@ const signInFor = Effect.fnUntraced(function* (order: string) {
   return url.href;
 });
 
+const readExchanges = rowsOf(
+  Schema.Struct({
+    original: Schema.BooleanFromBit,
+    number: Schema.Int,
+    difference: Schema.Int,
+    link: Schema.String,
+    language: Schema.String,
+  }),
+);
+
+const exchangesOf = Effect.fnUntraced(function* (order: OrderRow) {
+  const { sql } = yield* Database;
+  const { id } = order;
+  const rows = yield* readExchanges(sql`SELECT o.id = c.order_id AS original,
+    o.number, c.difference, o.link, o.language
+    FROM shop_claims c JOIN shop_orders o ON o.id = CASE
+      WHEN c.order_id = ${id} THEN c.replacement ELSE c.order_id END
+    WHERE (c.order_id = ${id} OR c.replacement = ${id})
+      AND o.placed_at IS NOT NULL AND o.person_id = ${order.person_id}
+      AND o.account_id IS ${order.account_id} AND o.guest IS ${order.guest}
+    ORDER BY c.at, c.id`);
+  if (!rows.length) return [];
+  const owner =
+    (yield* Call).visitor !== null && ((yield* isTheirs)(order) || (yield* isOwner(order)));
+  return yield* Effect.forEach(rows, (row) =>
+    Effect.gen(function* () {
+      return {
+        kind: row.original ? "original" : "replacement",
+        number: String(row.number),
+        difference: wireMoney(row.difference, order.currency),
+        url: owner ? (yield* orderUrl(row)).href : null,
+      } satisfies OpenedOrder["exchanges"][number];
+    }),
+  );
+});
+
+const documentsOf = Effect.fnUntraced(function* ({ id, currency }: OrderRow) {
+  const documents = yield* ask(invoices, "available", { source: "shop", sourceId: id });
+  const notes = documents.some(({ kind }) => kind === "credit_note")
+    ? (yield* creditsFor([id])).notes
+    : [];
+  return documents.map((document) => {
+    const note = notes.find((item) => item.document === document.id);
+    const credit = note
+      ? { amount: wireMoney(note.amount, currency), tax: wireMoney(note.tax, currency) }
+      : null;
+    return { ...document, credit };
+  });
+});
+
 /** Everything that the page of an order says to whoever is there. */
 export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
   const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
@@ -74,12 +130,27 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
     due: shown.due && bringsCash(row) && row.collect ? money(row.collect) : null,
     isUndecided: isStranded(row) && row.decided === null,
   }));
+  const { tax, delivery } = costOf(lines);
+  const receipts = funds.receipts.filter((p) => p.amount > 0);
+  const privateDetails = !isShort && order.person_id !== null;
   const known = {
     ...shown,
-    documents:
-      isShort || order.person_id === null
-        ? []
-        : yield* ask(invoices, "available", { source: "shop", sourceId: order.id }),
+    tax: tax === null ? null : money(tax),
+    retained: money(funds.retained),
+    disputed: money(funds.disputed),
+    receipts: privateDetails
+      ? receipts.map<OpenedOrder["receipts"][number]>((payment) => ({
+          purpose: paymentPurpose(order, payment),
+          parcel: all.find((row) => row.cash_payment === payment.id)?.number ?? null,
+          paidAt: payment.paidAt === null ? null : wireDate(new Date(payment.paidAt)),
+          amount: money(payment.amount),
+          refunded: money(confirmedRefund(payment)),
+          goingBack: money(payment.goingBack),
+          disputed: money(payment.disputed),
+        }))
+      : [],
+    documents: privateDetails ? yield* documentsOf(order) : [],
+    exchanges: privateDetails ? yield* exchangesOf(order) : [],
     buyerName: isShort ? null : buyer.name,
     address: isShort ? null : address,
     parcels: [
@@ -89,7 +160,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
     leftOut: isShort ? { signInUrl: yield* signInFor(shown.url) } : null,
     paid: money(funds.paid),
     deposit: order.deposit === null ? null : money(order.deposit),
-    credit: money(outstandingCredit(payments, yield* allocationsOf(order.id))),
+    credit: money(outstandingCredit(payments, yield* allocationsFor([order.id]))),
     due: order.pay_by === "cash" || order.status === "cancelled" ? shown.due : money(funds.due),
     checking: money(funds.checking),
     checkUrl: funds.toCheck.length
@@ -102,7 +173,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
     goingBack: money(funds.goingBack),
     collect: order.collects
       ? {
-          place: placeOf(order, costOf(lines).delivery.title),
+          place: placeOf(order, delivery.title),
           isReady: !funds.held && shown.status === "paid" && order.fulfilment_state === "packed",
         }
       : null,

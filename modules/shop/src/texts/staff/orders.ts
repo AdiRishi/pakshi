@@ -1,6 +1,12 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "did.orders.inspect_return": "Inspected a return for order {thing}",
+  "did.orders.approve_refund": "Approved a refund for order {thing}",
+  "did.orders.check_refund": "Checked a refund for order {thing}",
+  "did.orders.retry_refund": "Retried a refused refund for order {thing}",
+  "did.orders.replace": "Reserved a replacement parcel for order {thing}",
+  "did.orders.exchange": "Exchanged returned items from order {thing}",
   "did.orders.apply_revision": "Revised order {thing}",
   "order.outstanding": "Choose an outstanding item that has never shipped and has no label.",
   "order.replacement": "Choose another available variant of the same product.",
@@ -8,7 +14,9 @@ const en = {
   "order.taxChanged":
     "This change would affect tax on other items. Check the order before continuing.",
   "order.priceAfterReturn":
-    "This order has a return, cancellation or refund. Choose a replacement at the same price.",
+    "This order has a return, cancellation or refund. Choose a replacement at the same price or undo an unpaid upgrade.",
+  "order.claimOnHold": "This order is on hold. Check with a manager before sending a replacement.",
+  "order.claimDisputed": "Resolve the payment dispute before arranging an exchange or replacement.",
   "order.checking": "Wait for the payment result before changing this order.",
   "email.revised": "Updated order summary",
   "email.revisedWhen": "When the shop changes an outstanding item.",
@@ -104,6 +112,8 @@ const en = {
   "return.all":
     "Nothing would be left of this order. Cancel it instead, so that the buyer gets everything back.",
   "return.unpaid": "The buyer never paid for these items. Cancel them without a refund.",
+  "return.useCredit": "Refund the remaining credit on its original payment first.",
+  "return.unavailable": "The original payments have too little left for this refund.",
   "return.amount": "Write an amount above zero in {currency}.",
   "return.doneBefore": "Your first try worked. Close this to see what came back.",
   "return.stockBack":
@@ -151,6 +161,12 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "did.orders.inspect_return": "A inspecté un retour de la commande {thing}",
+  "did.orders.approve_refund": "A approuvé un remboursement de la commande {thing}",
+  "did.orders.check_refund": "A vérifié un remboursement de la commande {thing}",
+  "did.orders.retry_refund": "A relancé un remboursement refusé de la commande {thing}",
+  "did.orders.replace": "A réservé un colis de remplacement pour la commande {thing}",
+  "did.orders.exchange": "A échangé des articles retournés de la commande {thing}",
   "did.orders.apply_revision": "Commande {thing} modifiée",
   "order.outstanding": "Choisissez un article sans étiquette qui n'a jamais été expédié.",
   "order.replacement": "Choisissez une autre variante disponible du même produit.",
@@ -158,7 +174,11 @@ const fr = translation<typeof en>()({
   "order.taxChanged":
     "Cette modification changerait les taxes des autres articles. Vérifiez la commande.",
   "order.priceAfterReturn":
-    "Cette commande a un retour, une annulation ou un remboursement. Choisissez un article au même prix.",
+    "Cette commande a un retour, une annulation ou un remboursement. Choisissez un article au même prix ou annulez le changement impayé.",
+  "order.claimOnHold":
+    "Cette commande est en attente. Consultez un responsable avant tout envoi de remplacement.",
+  "order.claimDisputed":
+    "Réglez le litige de paiement avant de prévoir un échange ou un remplacement.",
   "order.checking": "Attendez le résultat du paiement avant de modifier cette commande.",
   "email.revised": "Récapitulatif mis à jour",
   "email.revisedWhen": "Quand la boutique modifie un article à expédier.",
@@ -258,6 +278,8 @@ const fr = translation<typeof en>()({
   "return.all":
     "Il ne resterait rien de cette commande. Annulez-la, pour que l'acheteur récupère tout.",
   "return.unpaid": "L'acheteur n'a pas payé ces articles. Annulez-les sans remboursement.",
+  "return.useCredit": "Remboursez d’abord le crédit restant sur le paiement d’origine.",
+  "return.unavailable": "Le solde des paiements d’origine ne suffit pas pour ce remboursement.",
   "return.amount": "Indiquez un montant positif en {currency}.",
   "return.doneBefore":
     "Votre premier essai a réussi. Fermez cette fenêtre pour voir ce qui est revenu.",

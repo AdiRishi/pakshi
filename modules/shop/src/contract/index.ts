@@ -12,6 +12,7 @@ import { reports } from "../rules/order.ts";
 export { pricing } from "./pricing.ts";
 
 const Text = Schema.NullOr(Schema.String);
+export const PaymentPurpose = Schema.Literals(["deposit", "balance", "full", "cash"]);
 /** Such as `{ Size: "S" }`. */
 export const Options = Schema.Record(Schema.String, Schema.String);
 
@@ -145,7 +146,34 @@ const OpenedOrder = Schema.Struct({
   checkUrl: Text,
   credit: WireMoney,
   declined: Schema.Boolean,
-  documents: Schema.Array(Named),
+  tax: Schema.NullOr(WireMoney),
+  disputed: WireMoney,
+  retained: WireMoney,
+  receipts: Schema.Array(
+    Schema.Struct({
+      purpose: PaymentPurpose,
+      parcel: Schema.NullOr(Schema.Int),
+      paidAt: Schema.NullOr(WireDate),
+      amount: WireMoney,
+      refunded: WireMoney,
+      goingBack: WireMoney,
+      disputed: WireMoney,
+    }),
+  ),
+  documents: Schema.Array(
+    Schema.Struct({
+      ...Named.fields,
+      credit: Schema.NullOr(Schema.Struct({ amount: WireMoney, tax: WireMoney })),
+    }),
+  ),
+  exchanges: Schema.Array(
+    Schema.Struct({
+      kind: Schema.Literals(["original", "replacement"]),
+      number: Schema.String,
+      difference: WireMoney,
+      url: Text,
+    }),
+  ),
   ...ofOrder,
   /**
    * What matters now, for the heading of the page. `placed`: the buyer pays at the door, and nothing has

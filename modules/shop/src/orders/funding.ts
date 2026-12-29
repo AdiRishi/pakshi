@@ -1,14 +1,26 @@
 import { wireMoney } from "@repo/definition/wire";
 import { ask, checkPerson, Database, readerFor, Refusal } from "@repo/module/runtime";
-import { checkOrderAmount, closeUnpaid, isSettled } from "@repo/payments";
+import {
+  checkOrderAmount,
+  closeUnpaid,
+  confirmedRefund,
+  isSettled,
+  retainedAmount,
+} from "@repo/payments";
 import { orderMoney, type OrderPayment } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 
 import type { OrderShown } from "../contract/orders.ts";
-import { confirmedRefund, holdsOrder, paymentPurpose } from "../rules/settlement.ts";
+import { holdsOrder, paymentPurpose } from "../rules/settlement.ts";
 import { placedOrder } from "../staff/refuse.ts";
 import { forVisitors } from "../texts/index.ts";
-import { allocationsOf, allocatePayments, creditOn, outstandingCredit } from "./allocations.ts";
+import {
+  allocationsFor,
+  allocatePayments,
+  creditOn,
+  outstandingCredit,
+  type Allocations,
+} from "./allocations.ts";
 import { dueAtDoor } from "./cash.ts";
 import { parcelsOf } from "./parcels.ts";
 import { type LineRow, costOf, linesOf, type OrderRow } from "./rows.ts";
@@ -83,18 +95,18 @@ export function funding(order: OrderRow, total: number, payments: readonly Order
   const pending = real.filter((payment) => paymentState(payment) === "checking");
   const checking = pending.reduce((sum, p) => sum + p.amount, 0);
   const open = real.find((p) => p.state === "open");
-  const net = paid - refunded;
   // A correction after dispatch keeps the original payment date but can leave a new bill.
   const settled = order.paid_at !== null && !open && !checking;
   const due = order.status === "cancelled" || settled ? 0 : Math.max(0, total - paid);
   const url = held || checking || !due ? null : (open?.url ?? null);
   return {
+    receipts,
     toCheck: !held && order.status === "placed" && order.pay_by === "online" ? pending : [],
     paid,
     refunded,
     returned,
     goingBack,
-    retained: net + goingBack,
+    retained: retainedAmount(paid, refunded, goingBack),
     disputed,
     held,
     checking,
@@ -111,7 +123,7 @@ export const fundingOf = Effect.fnUntraced(function* (id: string) {
   const payments = yield* ask(orderMoney, "of", { order: id });
   return {
     ...funding(order, total, payments),
-    credit: outstandingCredit(payments, yield* allocationsOf(id)),
+    credit: outstandingCredit(payments, yield* allocationsFor([id])),
   };
 });
 
@@ -160,34 +172,55 @@ export const reviseFunding = Effect.fnUntraced(function* (id: string) {
   yield* payOrder({ order: current, lines, parcels }, current.updated_at);
 });
 
-export const showFunding = Effect.fnUntraced(function* (
+function summarizeFunding(
   order: OrderRow,
   lines: readonly LineRow[],
   cashDue: number | null,
+  payments: readonly OrderPayment[],
+  allocations: Allocations,
 ) {
-  const payments = yield* ask(orderMoney, "of", { order: order.id });
   const result = funding(order, costOf(lines).total, payments);
-  const allocations = yield* allocationsOf(order.id);
   const money = (amount: number) => wireMoney(amount, order.currency);
   return {
     deposit: order.deposit === null ? null : money(order.deposit),
     paid: money(result.paid),
     held: result.held,
+    isTest: payments.some((p) => p.isTest && !p.isMistaken),
     disputed: money(result.disputed),
     retained: money(result.retained),
     due: money(cashDue ?? result.due),
     credit: money(outstandingCredit(payments, allocations)),
     checking: money(result.checking),
     declined: result.declined,
+    refunded: money(result.returned),
+    goingBack: money(result.goingBack),
+  };
+}
+
+export const showFunding = Effect.fnUntraced(function* (
+  order: OrderRow,
+  lines: readonly LineRow[],
+  cashDue: number | null,
+  payments: readonly OrderPayment[],
+) {
+  const allocations = yield* allocationsFor([order.id]);
+  const money = (amount: number) => wireMoney(amount, order.currency);
+  return {
+    ...summarizeFunding(order, lines, cashDue, payments, allocations),
     payments: payments.map((p) => ({
+      credit: money(creditOn(p, allocations)),
+      confirmed: money(p.state === "paid" && !p.isMistaken ? confirmedRefund(p) : 0),
+      retained: money(
+        p.state === "paid" && !p.isMistaken ? retainedAmount(p.amount, p.refunded, p.goingBack) : 0,
+      ),
       id: p.id,
       attempt: p.attempt,
-      credit: money(creditOn(p, allocations)),
       purpose: paymentPurpose(order, p),
       disputed: money(p.disputed),
       state: paymentState(p),
       way: p.way,
       paidAt: p.paidAt,
+      isTest: p.isTest,
       amount: money(p.amount),
       refunded: money(p.refunded),
       goingBack: money(p.goingBack),
@@ -208,5 +241,6 @@ export const orderFunding = Effect.fn("orders.funding")(function* ({
   const order = yield* placedOrder(id);
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const parcels = (yield* parcelsOf([id])).get(id) ?? [];
-  return yield* showFunding(order, lines, dueAtDoor(order, lines, parcels));
+  const payments = yield* ask(orderMoney, "of", { order: id });
+  return yield* showFunding(order, lines, dueAtDoor(order, lines, parcels), payments);
 });

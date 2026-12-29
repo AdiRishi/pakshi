@@ -1,6 +1,6 @@
 import type { AnyOperations, Contract } from "@repo/module/contract";
 import { type AnyCalls, isForSite, isReading, staffNeedsOf } from "@repo/module/host";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { issuer, openWalks } from "../walks.ts";
 
@@ -91,6 +91,9 @@ const inputs = (booking: string, account: string) => ({
   "orders.revisions": { id: "order" },
   "orders.review_revision": { id: "order", revision: 0, line: "maps", variant: "laminated" },
   "orders.get": { order: "1001" },
+  "orders.refunds": { id: "cash" },
+  "orders.claims": { id: "cash" },
+  "orders.exchange_choices": { id: "cash", inspection: "inspection" },
   "orders.one": { id: "order" },
   "orders.price_of": {
     from: "shelf",
@@ -141,6 +144,25 @@ const inputs = (booking: string, account: string) => ({
   "taxes.places": {},
 });
 
+async function inspectReturnedMap(walks: Awaited<ReturnType<typeof openWalks>>) {
+  const id = "cash";
+  expect(await walks.call("orders.send", { id, tracking: null })).toHaveProperty("ok");
+  expect(await walks.call("orders.report", { id, parcel: 1, state: "delivered" })).toHaveProperty(
+    "ok",
+  );
+  const delivered = await walks.call("orders.get", { order: "1002" });
+  assert("ok" in delivered && delivered.ok instanceof Object && "revision" in delivered.ok);
+  const inspected = await walks.call("orders.inspect_return", {
+    id,
+    once: "inspection",
+    revision: delivered.ok.revision,
+    from: "buyer",
+    parcel: 1,
+    things: [{ line: "returned-map", quantity: 1, restock: true }],
+  });
+  expect(inspected).toMatchObject({ ok: { id: "inspection" } });
+}
+
 it("keeps site calls marked as reads free of SQLite writes", async () => {
   const walks = await openWalks();
   const body = new FormData();
@@ -160,8 +182,10 @@ it("keeps site calls marked as reads free of SQLite writes", async () => {
     ],
   });
   expect(stock).toHaveProperty("ok");
+  expect(await walks.writes()).toBeGreaterThan(previous);
+
+  await inspectReturnedMap(walks);
   const before = await walks.writes();
-  expect(before).toBeGreaterThan(previous);
   const asked = inputs(booking, account);
   expect(new Set(Object.keys(asked))).toEqual(new Set(readingCalls));
   // A refusal would mean that a handler stopped before it did what it does.

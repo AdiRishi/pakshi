@@ -247,13 +247,14 @@ export const startsLaterEmail = defineEmail({
 });
 
 interface GoneBack extends Sale {
+  readonly about?: readonly EmailPart[];
   readonly document: Issued | null;
 }
 /** The emails about money that isn't ours any more. The amount stands below in any case. */
 const moneyBack = (label: "mail.goesBack" | "mail.takenBack") =>
   ({
     labels: { ...labels, ...amountLabel },
-    write: ({ title, amount, document }: GoneBack, reader: Reader) => ({
+    write: ({ title, amount, document, about = [] }: GoneBack, reader: Reader) => ({
       values: { title, amount },
       parts: [
         {
@@ -261,6 +262,7 @@ const moneyBack = (label: "mail.goesBack" | "mail.takenBack") =>
           total: [forVisitors.in(reader)(label), reading(reader).money(amount)] as const,
         },
         ...documentLink(document, reader),
+        ...about,
       ],
     }),
     example: Effect.map(example, ({ title, amount }): GoneBack => ({

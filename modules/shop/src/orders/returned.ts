@@ -1,0 +1,159 @@
+import { Database, rowsOf, staffRefusal } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
+
+import { ReturnedThings } from "../contract/orders.ts";
+import { Origin, Resolution } from "../contract/returns.ts";
+import { Components } from "../contract/taxes.ts";
+import { drop, take, type Pool } from "../rules/books.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import type { ParcelRow } from "./parcels.ts";
+import { hereOf, type LineRow, Taxes } from "./rows.ts";
+
+const Piece = Schema.Struct({
+  line: Schema.String,
+  parcel: Schema.NullOr(Schema.Int),
+  units: Schema.Int,
+  value: Schema.Int,
+  taxes: Components,
+});
+export type ReturnedPiece = typeof Piece.Type;
+
+export const readReturns = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    order_id: Schema.String,
+    things: ReturnedThings,
+    pieces: Schema.fromJsonString(Schema.Array(Piece)),
+    amount: Schema.NullOr(Schema.Int),
+    at: Schema.Int,
+    by: Schema.NullOr(Schema.String),
+    origin: Origin,
+    revision: Schema.NullOr(Schema.Int),
+    resolution: Resolution,
+    parcel: Schema.NullOr(Schema.Int),
+  }),
+);
+
+export const cameBack = (sql: SqlClient, order: string, parcel: number) =>
+  sql`SELECT 1 FROM shop_returns r,json_each(r.pieces) p WHERE r.order_id=${order}
+    AND r.origin='buyer' AND p.value->>'parcel'=${parcel}`;
+
+/** A returned parcel can already be on the shelf. Only lost originals are still outstanding. */
+export function paidOriginals(parcels: readonly ParcelRow[]) {
+  return parcels
+    .filter(
+      (p): p is ParcelRow & { cash_payment: string; late_delivery_at: number } =>
+        p.state === "lost" &&
+        p.decided !== null &&
+        p.late_delivery_at !== null &&
+        p.cash_payment !== null,
+    )
+    .sort((a, b) => a.late_report - b.late_report);
+}
+
+export function recoveredParcels(
+  lines: readonly LineRow[],
+  parcels: readonly ParcelRow[],
+): ParcelRow[] {
+  const late = paidOriginals(parcels).filter((parcel) => parcel.late_cash);
+  if (!late.length) return late;
+  const spare = new Map(lines.map((line) => [line.id, line.cancelled]));
+  return late.filter((parcel) => {
+    if (parcel.things.some(({ line, quantity }) => (spare.get(line) ?? 0) < quantity)) return false;
+    for (const { line, quantity } of parcel.things)
+      spare.set(line, (spare.get(line) ?? 0) - quantity);
+    return true;
+  });
+}
+
+/** A late original can fill a failed replacement, a reserved resend, or units credited earlier. */
+export function lateUnits(
+  lines: readonly LineRow[],
+  parcels: readonly ParcelRow[],
+  original: ParcelRow,
+  replacing?: ReadonlyMap<string, number>,
+) {
+  const claimed = recoveredParcels(lines, parcels).flatMap((parcel) => parcel.things);
+  return original.things.map((thing) => {
+    const { line, quantity } = thing;
+    const found = lines.find((item) => item.id === line);
+    const used = claimed.reduce((sum, item) => (item.line === line ? sum + item.quantity : sum), 0);
+    const reserved = Math.min(quantity, found ? hereOf(found) : 0);
+    const replacement = Math.min(reserved, replacing?.get(line) ?? 0);
+    const ordinary = reserved - replacement;
+    const recovered = Math.min(quantity - reserved, (found?.cancelled ?? 0) - used);
+    return { ...thing, ordinary, recovered, replacement };
+  });
+}
+
+export const afterLateDelivery = Effect.fnUntraced(function* (
+  lines: readonly LineRow[],
+  late: readonly ParcelRow[],
+  returns?: readonly ReturnedPiece[],
+) {
+  const [first] = late;
+  if (!first) return lines;
+  const { sql } = yield* Database;
+  const used =
+    returns ??
+    (yield* readReturns(sql`SELECT * FROM shop_returns WHERE order_id=${first.order_id}
+    AND origin='buyer'`)).flatMap((row) => row.pieces);
+  return lines.map((line) => {
+    const sent = late.reduce(
+      (sum, parcel) => sum + (parcel.things.find((thing) => thing.line === line.id)?.quantity ?? 0),
+      0,
+    );
+    if (!sent) return line;
+    const returned = used.reduce(
+      (sum, piece) =>
+        piece.line === line.id && late.some((parcel) => parcel.number === piece.parcel)
+          ? sum + piece.units
+          : sum,
+      0,
+    );
+    return {
+      ...line,
+      sent: line.sent + sent,
+      cancelled: line.cancelled - sent,
+      returned: line.returned + returned,
+    };
+  });
+});
+
+const shipped = rowsOf(Schema.Struct({ ...Piece.fields, taxes: Taxes }));
+
+/** Without an explicit parcel, take the oldest outstanding units of each line first. */
+export const returnedPieces = Effect.fnUntraced(function* (
+  order: string,
+  parcel: number | null,
+  stranded: boolean,
+) {
+  const { sql } = yield* Database;
+  const sent =
+    yield* shipped(sql`SELECT p.number AS parcel,x.line_id AS line,x.units,x.value,x.taxes
+    FROM shop_parcels p JOIN shop_parcel_lines x ON x.parcel_id=p.id
+    WHERE p.order_id=${order} AND p.state <> 'packed' AND (p.state IN ('back','lost'))=${Number(stranded)}
+      AND (${parcel} IS NULL OR p.number=${parcel}) ORDER BY p.number`);
+  const previous = yield* readReturns(sql`SELECT * FROM shop_returns WHERE order_id=${order}
+    AND origin='buyer' ORDER BY at`);
+  const used = previous.flatMap((row) => row.pieces);
+  return Effect.fnUntraced(function* (line: string, units: number) {
+    const pieces: ReturnedPiece[] = [];
+    for (const item of sent) {
+      if (item.line !== line) continue;
+      const left = used.reduce<Pool>(
+        (pool, one) =>
+          one.line === line && one.parcel === item.parcel ? take(pool, one).left : pool,
+        item,
+      );
+      if (!left.units) continue;
+      const { gone } = drop(left, Math.min(left.units, units));
+      pieces.push({ line, parcel: item.parcel, ...gone });
+      units -= gone.units;
+      if (!units) return pieces;
+    }
+    return yield* staffRefusal("condition", forStaff.said("return.tooMany"));
+  });
+});

@@ -62,7 +62,13 @@ export const DocumentLine = Schema.Struct({
   discount: Schema.Int,
   /** What is left, without tax. */
   net: Schema.Int,
-  taxes: Schema.Array(Tax),
+  taxes: Schema.Array(
+    Schema.Struct({
+      ...Tax.fields,
+      /** Whole rate in parts per million when the seller supplied the tax breakdown. */
+      of: Schema.optionalKey(Schema.Int),
+    }),
+  ),
   gross: Schema.Int,
   noTax: Schema.NullOr(WhyNoTax),
 });

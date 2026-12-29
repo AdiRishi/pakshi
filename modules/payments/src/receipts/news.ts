@@ -262,6 +262,21 @@ const sendEmail = Effect.fnUntraced(
     const manage = one ? yield* manageUrl(one) : null;
     const { amount: back = 0, disputed = false, mistaken = false } = news.details;
 
+    const aboutOrder = (kind: "payment" | "refund") =>
+      !payment?.goods
+        ? Effect.succeed([])
+        : tellShop(orderMoney, "receipt", {
+            order: payment.goods,
+            language: reader.tag,
+            recipient: to,
+            kind,
+          }).pipe(
+            Effect.map((parts) => parts.flat()),
+            // The buyer still has to hear that their money is there.
+            Effect.catchTag("Refusal", (refusal) =>
+              Effect.as(log.warning("A receipt lacks what the shop says of it", refusal), []),
+            ),
+          );
     const collection = one && (yield* shownRenewal(one)).kind;
     if (collection === "held" && renewalNotices.has(news.what)) return;
     switch (news.what) {
@@ -280,18 +295,6 @@ const sendEmail = Effect.fnUntraced(
           if (one) yield* tell(freeEmail, { title, renewal, manage }, sending);
           return;
         }
-        const about =
-          payment.goods === null
-            ? []
-            : yield* tellShop(orderMoney, "receipt", {
-                order: payment.goods,
-                language: reader.tag,
-              }).pipe(
-                // The buyer still has to hear that their money is there.
-                Effect.catchTag("Refusal", (refusal) =>
-                  Effect.as(log.warning("A receipt lacks what the shop says of it", refusal), []),
-                ),
-              );
         const receipt = {
           title,
           amount: money(amount),
@@ -302,7 +305,7 @@ const sendEmail = Effect.fnUntraced(
           document,
           renewal,
           manage,
-          about: about.flat(),
+          about: yield* aboutOrder("payment"),
         };
         return yield* tell(paidEmail, receipt, sending);
       }
@@ -336,7 +339,7 @@ const sendEmail = Effect.fnUntraced(
         if (back === 0) return;
         return yield* tell(
           disputed ? disputedEmail : (yield* wasTakenByHand(payment)) ? backByHandEmail : backEmail,
-          { title, amount: money(back), document },
+          { title, amount: money(back), document, about: yield* aboutOrder("refund") },
           sending,
         );
       case "came_too_late":

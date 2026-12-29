@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 
 import { withName } from "../../src/page/words.ts";
-import { documentLine, totalsOf } from "../../src/rules/documents.ts";
+import { creditPart, documentLine, lessCredit, totalsOf } from "../../src/rules/index.ts";
 import { inRegion } from "../../src/rules/regions.ts";
 import { numberOf, prefixOf } from "../../src/rules/series.ts";
 
@@ -97,8 +97,8 @@ test("in India, each half of the tax comes from the price, and one piece costs w
     net: 42_372,
     gross: 50_000,
     taxes: [
-      { name: "CGST", rate: 90_000, taxable: 42_372, amount: 3814 },
-      { name: "SGST", rate: 90_000, taxable: 42_372, amount: 3814 },
+      { name: "CGST", rate: 90_000, of: 180_000, taxable: 42_372, amount: 3814 },
+      { name: "SGST", rate: 90_000, of: 180_000, taxable: 42_372, amount: 3814 },
     ],
   });
   expect(inRegion(ticket, from, { country: "IN", region: "MH" })).toMatchObject({
@@ -115,5 +115,27 @@ test("the tax of a Union territory without an assembly has its own name", () => 
   expect([namesIn("CH"), namesIn("DL")]).toEqual([
     ["CGST", "UTGST"],
     ["CGST", "SGST"],
+  ]);
+});
+
+test("credits the same federal tax separately at each combined rate", () => {
+  const delivery = documentLine(
+    { ...said, source: "delivery", title: "Delivery", unitNet: 3000, isDiscounted: false },
+    {
+      units: 1,
+      value: 3290,
+      taxes: [
+        { name: "GST", ppm: 50_000, of: 50_000, base: 1050, amount: 50 },
+        { name: "GST", ppm: 50_000, of: 120_000, base: 2240, amount: 100 },
+        { name: "PST", ppm: 70_000, of: 120_000, base: 2240, amount: 140 },
+      ],
+    },
+    true,
+  );
+  const left = lessCredit(delivery, creditPart(delivery, 1645));
+  expect(left.taxes).toEqual([
+    { name: "GST", rate: 50_000, of: 50_000, taxable: 500, amount: 25 },
+    { name: "GST", rate: 50_000, of: 120_000, taxable: 1000, amount: 50 },
+    { name: "PST", rate: 70_000, of: 120_000, taxable: 1000, amount: 70 },
   ]);
 });

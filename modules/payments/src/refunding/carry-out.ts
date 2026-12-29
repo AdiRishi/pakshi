@@ -114,7 +114,19 @@ export const carryOut = Effect.fnUntraced(function* (
     for (const payment of plan.closes) yield* note({ payment }, { _tag: "cancelled", cause });
   const changed = [...plan.cancels, ...plan.parts.map(({ payment }) => payment)];
   const orders = new Set(changed.map((id) => rows.payments.get(id)?.goods ?? null));
-  for (const order of orders) yield* tellOrder(order);
+  for (const order of orders) {
+    if (order === null) continue;
+    const part = plan.parts.find(({ payment }) => rows.payments.get(payment)?.goods === order);
+    const refund =
+      part && cause._tag !== "mistake"
+        ? {
+            request: asked.request,
+            payment: part.source,
+            amount: amountOf(plan.parts, part.source),
+          }
+        : undefined;
+    yield* tellOrder(order, refund);
+  }
 });
 
 /** Ends the access that was bought once. */

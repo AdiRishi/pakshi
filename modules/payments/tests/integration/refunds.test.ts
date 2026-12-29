@@ -1207,7 +1207,7 @@ it.each(["interrupted", "lost"] as const)(
     await refund(site, id, { amount: 1200, once: "late" });
     expect(await wentBack(site)).toEqual([1200]);
     expect(await site.staff("money.payment", { id })).toMatchObject({
-      refunds: [{ state: "asked" }],
+      refunds: [{ state: response === "lost" ? "processing" : "asked" }],
       alerts: [],
     });
     await site.advance(day);

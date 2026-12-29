@@ -1,7 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
 import { ask, Call, Database, Events, readerFor, rowsOf } from "@repo/module/runtime";
-import { orderMoney } from "@repo/payments/contract";
+import { type OrderPayment, orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -13,7 +13,7 @@ import { forVisitors } from "../texts/index.ts";
 import { carryOut } from "./carry-out.ts";
 import { closeUnpaidAt } from "./close-unpaid.ts";
 import { endHolds } from "./holds.ts";
-import { invoiceOrder } from "./invoice.ts";
+import { creditOrderBalance, invoiceOrder } from "./invoice.ts";
 import { countParcels, isStranded, type ParcelRow } from "./parcels.ts";
 import { presentOrder } from "./present.ts";
 import { hereOf, itemsIn, type LineRow, type OrderRow, poolHere, writeHere } from "./rows.ts";
@@ -175,12 +175,16 @@ const fitIn = (parcels: readonly ParcelRow[], lines: readonly LineRow[]) =>
 export const cancelOrder = Effect.fnUntraced(function* (
   { order, lines, parcels }: Described,
   wasPaid: boolean,
+  payments: readonly OrderPayment[] | "carrier" = [],
 ) {
   const { sql } = yield* Database;
   const { save } = yield* Events;
   const { id } = order;
   const now = yield* Clock.currentTimeMillis;
   const cancelled = { ...order, status: "cancelled" } as const;
+  // Carrier intake closes the shipment. A separate refund approval credits paid goods.
+  if (payments !== "carrier")
+    yield* creditOrderBalance(order, now, { kind: "cancelled", payments });
   const ended = lines.map((line) => ({
     ...line,
     cancelled: line.cancelled + hereOf(line) + line.stranded,

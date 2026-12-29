@@ -2,6 +2,7 @@ import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
 import { openShop, pounds } from "../site.ts";
+import { twoParcels } from "../split-order.ts";
 
 async function depositOrder() {
   const shop = await openShop();
@@ -44,4 +45,102 @@ it("replaces only an unpaid balance", async () => {
   await shop.pay(bank);
   await buyer.comeBack(next.url);
   expect(await buyer.order(id)).toMatchObject({ status: "paid", paid: pounds(13500), toPay: null });
+});
+
+async function unpaidExchange(price: number) {
+  const { shop, shirts, id: original, buyer, things, show } = await twoParcels();
+  const [shirt] = things;
+  assert.isDefined(shirt);
+  const { id: inspection } = await shop.staff("orders.inspect_return", {
+    id: original,
+    revision: (await show()).revision,
+    once: crypto.randomUUID(),
+    from: "buyer",
+    parcel: 1,
+    things: [shirt],
+  });
+  await shirts.changePrices({ L: 4200, M: price });
+  const exchange = {
+    id: original,
+    inspection,
+    items: [{ line: shirt.line, variant: shirts.ids["L"] ?? "" }],
+  };
+  const { seen } = await shop.staff("orders.review_exchange", exchange);
+  const { id } = await shop.staff("orders.exchange", {
+    ...exchange,
+    seen,
+    once: crypto.randomUUID(),
+  });
+  await shop.settle();
+  const link = (await buyer.order(id))?.toPay;
+  assert.isOk(link);
+  expect(link.amount).toEqual(pounds(1200));
+  const { lines, revision } = await shop.staff("orders.get", { order: id });
+  const change = { id, revision, line: lines[0]?.id ?? "", variant: shirts.ids["M"] ?? "" };
+  const { reviewed } = await shop.staff("orders.review_revision", change);
+  const apply = () =>
+    shop.staff("orders.apply_revision", { ...change, reviewed, buyerApproved: true });
+  return { shop, buyer, id, link, apply };
+}
+
+it.each([
+  { price: 5400, due: 2400 },
+  { price: 3600, due: 600 },
+])("keeps the exchange when the £12 difference changes to $due pence", async ({ price, due }) => {
+  const { shop, buyer, id, link, apply } = await unpaidExchange(price);
+  await apply();
+  await shop.settle();
+  await expect(apply()).rejects.toMatchObject({ code: "condition" });
+  expect((await buyer.agree(link.url)).bank).toBeNull();
+  const order = await buyer.order(id);
+  expect(order).toMatchObject({ total: pounds(due), due: pounds(due) });
+  await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toMatchObject({
+    code: "condition",
+  });
+  const next = order?.toPay;
+  assert.isOk(next);
+  expect(next.amount).toEqual(pounds(due));
+  const { bank } = await buyer.agree(next.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(next.url);
+  expect(await buyer.order(id)).toMatchObject({ status: "paid", paid: pounds(due), toPay: null });
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toHaveLength(1);
+  await shop.staff("orders.send", { id, tracking: "EXCHANGE" });
+  expect(await shop.refunds()).toEqual([]);
+});
+
+it("releases the exchange once when its £12 difference falls to zero", async () => {
+  const { shop, buyer, id, link, apply } = await unpaidExchange(3000);
+  await apply();
+  await shop.settle();
+  expect((await buyer.agree(link.url)).bank).toBeNull();
+  expect(await buyer.order(id)).toMatchObject({
+    status: "paid",
+    total: pounds(0),
+    paid: pounds(0),
+    due: pounds(0),
+    toPay: null,
+  });
+  await shop.staff("orders.send", { id, tracking: "EXCHANGE" });
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toHaveLength(1);
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 3000 }, { minorUnits: 9000 }]);
+});
+
+it("keeps the original exchange price when a payment is awaiting confirmation", async () => {
+  const { shop, buyer, id, link, apply } = await unpaidExchange(5400);
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await shop.bankAnswers(false);
+  await expect(apply()).rejects.toMatchObject({ code: "condition" });
+  expect(await buyer.order(id)).toMatchObject({
+    total: pounds(1200),
+    checking: pounds(1200),
+    toPay: null,
+  });
+  await shop.bankAnswers(true);
+  await buyer.comeBack(link.url);
+  expect(await buyer.order(id)).toMatchObject({ status: "paid", paid: pounds(1200), toPay: null });
+  expect((await shop.staff("orders.revisions", { id })).history).toEqual([]);
 });

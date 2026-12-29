@@ -11,8 +11,10 @@ import {
 import * as Schema from "effect/Schema";
 
 import { parcelStates, reports } from "../rules/order.ts";
+import { claimOperations } from "./claims.ts";
 import { draftOperations, DraftState } from "./drafts.ts";
-import { Options, Order } from "./index.ts";
+import { Options, Order, PaymentPurpose } from "./index.ts";
+import { Origin, Resolution, returnOperations, Things } from "./returns.ts";
 import { revisionOperations } from "./revisions.ts";
 import { Location } from "./stock.ts";
 
@@ -44,6 +46,24 @@ export const orderStatuses = [
   "collected",
   "cancelled",
 ] as const;
+
+const Settlement = Schema.Struct({
+  /** A dispute blocks collection and handover. */
+  held: Schema.Boolean,
+  isTest: Schema.Boolean,
+  disputed: WireMoney,
+  /** Gross receipts less confirmed refunds and disputed amounts. */
+  retained: WireMoney,
+  deposit: Schema.NullOr(WireMoney),
+  paid: WireMoney,
+  due: WireMoney,
+  checking: WireMoney,
+  credit: WireMoney,
+  /** Confirmed refunds, excluding disputes and money still on its way. */
+  refunded: WireMoney,
+  goingBack: WireMoney,
+  declined: Schema.Boolean,
+});
 
 /** Some things in a sentence, such as "Moor jumper, S × 2". */
 const Named = Schema.Struct({ title: Schema.String, options: Options, quantity: Schema.Int });
@@ -88,16 +108,6 @@ export const OrdersOfPerson = Schema.Struct({
 });
 
 /** Some of the things of one line of an order. */
-const Things = Schema.Array(
-  Schema.Struct({
-    /** The `id` of the line. */
-    line: Schema.String,
-    quantity: Count,
-    /** They can be sold again, so they go back into the stock. */
-    restock: Schema.Boolean,
-  }),
-).check(Schema.isMinLength(1));
-
 export const ReturnedThings = Schema.fromJsonString(Things);
 
 /** Some pieces of a line, for a parcel. */
@@ -122,28 +132,21 @@ export const OrdersAsked = Schema.Struct({
 });
 
 const Funding = Schema.Struct({
-  /** A dispute blocks collection and handover. */
-  held: Schema.Boolean,
-  disputed: WireMoney,
-  /** Gross receipts less confirmed refunds and disputed amounts. */
-  retained: WireMoney,
-  deposit: Schema.NullOr(WireMoney),
-  paid: WireMoney,
-  due: WireMoney,
-  checking: WireMoney,
-  credit: WireMoney,
-  declined: Schema.Boolean,
+  ...Settlement.fields,
   payments: Schema.Array(
     Schema.Struct({
       id: Schema.String,
       attempt: Text,
-      purpose: Schema.Literals(["deposit", "balance", "full", "cash"]),
+      purpose: PaymentPurpose,
       state: Schema.Literals(["open", "checking", "paid", "closed", "mistaken"]),
       way: Schema.NullOr(Schema.Literals(["cash", "transfer", "other"])),
       paidAt: Schema.NullOr(Time),
+      isTest: Schema.Boolean,
       amount: WireMoney,
       /** Includes disputed amounts and pending refunds. */
       refunded: WireMoney,
+      confirmed: WireMoney,
+      retained: WireMoney,
       disputed: WireMoney,
       goingBack: WireMoney,
       /** Unapplied amount still available to return on this payment. */
@@ -166,7 +169,9 @@ const ofOrder = { thing: "order" } as const;
  */
 export const orders = contract("orders", {
   operations: {
+    ...claimOperations,
     ...draftOperations,
+    ...returnOperations,
     list: operation({
       says: "Orders for Studio, with what staff have to know to work through them.",
       input: {
@@ -237,6 +242,7 @@ export const orders = contract("orders", {
             total: StaffMoney,
           }),
         ),
+        subtotal: StaffMoney,
         discount: Schema.NullOr(Schema.Struct({ code: Schema.String, amount: StaffMoney })),
         deliveryPrice: StaffMoney,
         deliveryLocation: Schema.NullOr(Location),
@@ -269,6 +275,7 @@ export const orders = contract("orders", {
                 quantity: Schema.Int,
                 /** Of one that is back or lost, how many nobody can sell any more. */
                 unfit: Schema.Int,
+                returned: Schema.Int,
               }),
             ),
             /** What the courier asks for at the door, or `null` if the buyer has paid before. */
@@ -280,6 +287,10 @@ export const orders = contract("orders", {
             arrivedAt: Schema.NullOr(Time),
             /** Remains after staff read the alert, until a correction. */
             lateDeliveryAt: Schema.NullOr(Time),
+            /** A lost parcel reached the buyer after cancellation and still has units to inspect. */
+            canReturnLate: Schema.Boolean,
+            /** The current collection after cancellation. Requires payments.read. */
+            latePaymentId: Text,
             observations: Schema.Array(
               Schema.Struct({
                 state: Schema.Literals(reports),
@@ -338,11 +349,15 @@ export const orders = contract("orders", {
         /** What came back or was left out, the oldest first. */
         returns: Schema.Array(
           Schema.Struct({
+            id: Schema.String,
+            from: Origin,
+            resolution: Resolution,
+            inspected: Schema.Boolean,
             at: Time,
             by: Text,
             /** Staff left it out before it was sent. */
             neverLeft: Schema.Boolean,
-            /** The number of the parcel that didn't arrive, if it was about one. */
+            /** The original parcel number, if the return names one. */
             parcel: Schema.NullOr(Schema.Int),
             things: Things,
             /** What went back for it, or `null`. */

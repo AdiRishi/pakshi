@@ -32,3 +32,34 @@ export async function splitOrder() {
     stock: async () => (await stockOf(shop, coat.id))(coat.ids["M"]),
   };
 }
+
+export async function twoParcels() {
+  const order = await splitOrder();
+  const { shop, buyer, id, show, link } = order;
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await shop.bankAnswers(false);
+  await buyer.comeBack(link.url);
+  await shop.bankAnswers(true);
+  await buyer.comeBack(link.url);
+  const { lines, funding } = await show();
+  const [first, second] = lines;
+  assert.isDefined(first);
+  assert.isDefined(second);
+  assert.isNotNull(funding);
+  const [deposit, balance] = funding.payments;
+  assert.isDefined(deposit);
+  assert.isDefined(balance);
+  const things = [
+    { line: first.id, quantity: 1, restock: true },
+    { line: second.id, quantity: 1, restock: false },
+  ];
+  await shop.staff("orders.send", {
+    id,
+    tracking: "shirts",
+    items: things.map(({ line, quantity }) => ({ line, quantity })),
+  });
+  await shop.staff("orders.send", { id, tracking: "coat" });
+  return { ...order, things, deposit: deposit.id, balance: balance.id };
+}

@@ -2,8 +2,9 @@ import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Zip from "effect/encoding/Zip";
 import * as Stream from "effect/Stream";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
+import { documentLine } from "../../src/rules/index.ts";
 import { creditOf, definition, openSite, orderOf, rangrez } from "../site.ts";
 
 const full = new Refusal({ code: "full", message: "There is nothing left to send." });
@@ -110,6 +111,24 @@ it("splits India's tax by region, and gives all of it back in parts", async () =
   await expect(back("third", 1)).rejects.toThrow(/more than its invoices have/u);
 });
 
+async function exportedRows(site: Awaited<ReturnType<typeof openSite>>) {
+  const { url } = await site.ask(
+    "invoices.download",
+    { chosen: { search: null, kind: null, issuer: null, days: null, except: [] } },
+    site.asStaff,
+  );
+  const zip = await (await site.open(url)).bytes();
+  const csv = await Stream.succeed(zip).pipe(
+    Stream.pipeThroughChannel(Zip.decode()),
+    Stream.filter(({ header }) => header.path === "invoices.csv"),
+    Stream.flatMap(({ body }) => body),
+    Stream.decodeText(),
+    Stream.mkString,
+    Effect.runPromise,
+  );
+  return csv.split("\r\n");
+}
+
 it("exports each tax under its own heading on invoices and credit notes", async () => {
   const site = await openSite();
   await site.saveIssuer();
@@ -131,25 +150,134 @@ it("exports each tax under its own heading on invoices and credit notes", async 
   await site.issue({ ...creditOf("jaipur"), lines: { back: 59_000 } });
   await site.settle();
 
-  const { url } = await site.ask(
-    "invoices.download",
-    { chosen: { search: null, kind: null, issuer: null, days: null, except: [] } },
-    site.asStaff,
-  );
-  const zip = await (await site.open(url)).bytes();
-  const csv = await Stream.succeed(zip).pipe(
-    Stream.pipeThroughChannel(Zip.decode()),
-    Stream.filter(({ header }) => header.path === "invoices.csv"),
-    Stream.flatMap(({ body }) => body),
-    Stream.decodeText(),
-    Stream.mkString,
-    Effect.runPromise,
-  );
-  expect(csv.split("\r\n")).toEqual([
+  expect(await exportedRows(site)).toEqual([
     "Number,Document,Date,Issued by,Tax number of the issuer,Buyer,Tax number of the buyer,Place of supply,Currency,Rate,Before tax,CGST,SGST,UTGST,Total,Corrects",
     'CH/26-27/I00001,Invoice,2026-12-26,Rangrez Textiles Private Limited,04AABCR1234M1Z5,Taal Music School,04AAPFR1234C1Z5,"Chandigarh, India",INR,18%,1000.00,90.00,0.00,90.00,1180.00,',
     'RJ/26-27/I00001,Invoice,2026-12-26,Rangrez Textiles Private Limited,08AABCR1234M1Z5,Meera Sharma,,"Rajasthan, India",INR,18%,1000.00,90.00,90.00,0.00,1180.00,',
     'RJ/26-27/C00001,Credit note,2026-12-26,Rangrez Textiles Private Limited,08AABCR1234M1Z5,Meera Sharma,,"Rajasthan, India",INR,18%,-500.00,-45.00,-45.00,0.00,-590.00,RJ/26-27/I00001',
+    "",
+  ]);
+});
+
+async function kendal() {
+  const site = await openSite();
+  await site.saveIssuer({
+    legalName: "Fells",
+    place: {
+      line1: "1 High Street",
+      line2: "",
+      city: "Kendal",
+      region: "",
+      postcode: "LA9 4AB",
+      country: "GB",
+    },
+    timeZone: "Europe/London",
+    taxNumberName: "VAT",
+    taxNumber: "GB123456789",
+    invoiceFormat: "INV-",
+    creditFormat: "CN-",
+    collects: [],
+  });
+  return site;
+}
+
+const deliveryLine = {
+  source: "delivery",
+  title: "Delivery",
+  detail: "",
+  code: null,
+  unit: null,
+  noTax: null,
+  isDiscounted: false,
+};
+
+it("separates the standard and zero-rated shares of delivery on the invoice and its credits", async () => {
+  const site = await kendal();
+  const delivery = orderOf("delivery", {
+    currency: "GBP",
+    language: "en-GB",
+    lines: [
+      documentLine(
+        { ...deliveryLine, unitNet: 349 },
+        {
+          units: 1,
+          value: 395,
+          taxes: [
+            { name: "VAT", ppm: 200_000, of: 200_000, base: 277, amount: 46 },
+            { name: "VAT", ppm: 0, of: 0, base: 118, amount: 0 },
+          ],
+        },
+        true,
+      ),
+    ],
+  });
+  await site.issue(delivery);
+  const refund = (once: string, back: number) =>
+    site.issue({ ...delivery, kind: "credit_note", once, lines: { back } });
+  const first = await refund("part", 99);
+  await refund("rest", 296);
+  await site.settle();
+
+  assert.isNotNull(first);
+  const { document } = await site.ask("invoices.get", { id: first.id }, site.asStaff);
+  expect(document).toMatchObject({
+    net: 87,
+    taxes: [
+      { rate: 200_000, taxable: 58, amount: 12 },
+      { rate: 0, taxable: 29, amount: 0 },
+    ],
+  });
+  expect(await exportedRows(site)).toEqual([
+    "Number,Document,Date,Issued by,Tax number of the issuer,Buyer,Tax number of the buyer,Place of supply,Currency,Rate,Before tax,VAT,Total,Corrects",
+    "INV-00001,Invoice,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,20%,2.31,0.46,2.77,",
+    "INV-00001,Invoice,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,0%,1.18,0.00,1.18,",
+    "CN-00001,Credit note,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,20%,-0.58,-0.12,-0.70,INV-00001",
+    "CN-00001,Credit note,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,0%,-0.29,0.00,-0.29,INV-00001",
+    "CN-00002,Credit note,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,20%,-1.73,-0.34,-2.07,INV-00001",
+    "CN-00002,Credit note,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,0%,-0.89,0.00,-0.89,INV-00001",
+    "",
+  ]);
+});
+
+it("distinguishes equal taxable amounts from two components on one base and an exempt share", async () => {
+  const site = await kendal();
+  const first = { name: "A", ppm: 50_000, amount: 5 };
+  const second = { name: "B", ppm: 100_000, amount: 10 };
+  const item = { ...deliveryLine, unitNet: 200 };
+  const separate = documentLine(
+    item,
+    {
+      units: 1,
+      value: 215,
+      taxes: [
+        { ...first, of: 50_000, base: 105 },
+        { ...second, of: 100_000, base: 110 },
+      ],
+    },
+    true,
+  );
+  const together = documentLine(
+    item,
+    {
+      units: 1,
+      value: 215,
+      taxes: [
+        { ...first, of: 150_000, base: 115 },
+        { ...second, of: 150_000, base: 115 },
+      ],
+    },
+    true,
+  );
+  await site.issue(orderOf("separate", { currency: "GBP", lines: [separate] }));
+  await site.issue(orderOf("together", { currency: "GBP", lines: [together] }));
+  await site.settle();
+
+  expect(await exportedRows(site)).toEqual([
+    "Number,Document,Date,Issued by,Tax number of the issuer,Buyer,Tax number of the buyer,Place of supply,Currency,Rate,Before tax,A,B,Total,Corrects",
+    "INV-00001,Invoice,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,5%,1.00,0.05,0.00,1.05,",
+    "INV-00001,Invoice,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,10%,1.00,0.00,0.10,1.10,",
+    "INV-00002,Invoice,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,15%,1.00,0.05,0.10,1.15,",
+    "INV-00002,Invoice,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,0%,1.00,0.00,0.00,1.00,",
     "",
   ]);
 });
@@ -412,4 +540,17 @@ it("stops a series before the next serial exceeds its configured country limit",
   await expect(site.issue(orderOf("another"))).rejects.toMatchObject({ code: "invalid" });
   await site.saveIssuer({ invoiceFormat: "RJ2/I" }, { id });
   expect(await site.issue(orderOf("another"))).toMatchObject({ number: "RJ2/I00001" });
+});
+
+it("reserves a credit before the invoice has a number and carries the same remainder into issuance", async () => {
+  const site = await openSite();
+  await site.issue(orderOf("one"));
+  await site.issue({ ...creditOf("one"), lines: { back: 67455 } });
+  const left = { source: "kurta", gross: 67455, net: 64243 };
+  expect(await site.remaining("one")).toMatchObject([left]);
+  await site.saveIssuer();
+  await site.settle();
+  expect(await site.remaining("one")).toMatchObject([{ ...left, invoice: "RJ/26-27/I00001" }]);
+  await site.issue({ ...creditOf("one"), once: "final", lines: { back: 67455 } });
+  expect(await site.remaining("one")).toEqual([]);
 });

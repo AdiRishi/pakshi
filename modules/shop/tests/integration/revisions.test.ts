@@ -1,58 +1,8 @@
 import { assert, expect, it } from "vitest";
 
-import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
-import { day, mira, openShop, pounds, type Shop } from "../site.ts";
-
-async function clothingShop() {
-  const shop = await openShop();
-  await addDeliveries(shop);
-  const shirts = await addProduct(shop, {
-    title: "Oxford shirt",
-    sizes: { M: [3000, 4], L: [3000, 2] },
-  });
-  const coats = await addProduct(shop, {
-    title: "Field coat",
-    sizes: { M: [6000, 2], L: [6000, 1], XL: [7200, 1] },
-  });
-  const shirt = shirts.ids["M"];
-  const medium = coats.ids["M"];
-  const large = coats.ids["L"];
-  const xl = coats.ids["XL"];
-  assert.isDefined(shirt);
-  assert.isDefined(medium);
-  assert.isDefined(large);
-  assert.isDefined(xl);
-
-  const place = async (guest: string) => {
-    const buyer = browserOf(shop, guest);
-    await buyer.add(shirt, 2);
-    await buyer.add(medium);
-    const id = await buyer.buy({ delivery: "post" });
-    const balance = (await buyer.order(id))?.toPay;
-    if (balance) {
-      const { bank } = await buyer.agree(balance.url);
-      assert.isNotNull(bank);
-      await shop.pay(bank);
-      await buyer.comeBack(balance.url);
-    }
-    const get = () => shop.staff("orders.get", { order: id });
-    const { lines, payment } = await get();
-    const sent = lines.find((line) => line.variant === shirt);
-    const coat = lines.find((line) => line.variant === medium);
-    assert.isDefined(sent);
-    assert.isDefined(coat);
-    await shop.staff("orders.send", {
-      id,
-      items: [{ line: sent.id, quantity: 2 }],
-      tracking: "SHIRTS",
-    });
-    await shop.settle();
-    const { revision } = await get();
-    const change = { id, revision, line: coat.id, variant: large };
-    return { id, buyer, payment, get, change, sent };
-  };
-  return { shop, shirts, coats, medium, large, xl, place };
-}
+import { browserOf, stockOf } from "../buyer.ts";
+import { clothingShop, shippedBeforeIncrease } from "../revised-order.ts";
+import { day, mira, pounds, type Shop } from "../site.ts";
 
 async function review(
   shop: Shop,
@@ -364,6 +314,12 @@ it("clears abandoned carts but retains the refunded sale and its cancelled £18 
   expect((await buyer.order(id))?.toPay?.amount).toEqual(pounds(1800));
   await shop.staff("orders.cancel", { id });
   await shop.settle();
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
+    { kind: "invoice", gross: pounds(6000) },
+    { kind: "credit_note", corrects: ["INV-0001"], gross: pounds(6000) },
+    { kind: "invoice", gross: pounds(7800) },
+    { kind: "credit_note", corrects: ["INV-0002"], gross: pounds(7800) },
+  ]);
 
   const other = browserOf(shop, "other");
   await other.add(medium);
@@ -386,6 +342,183 @@ it("clears abandoned carts but retains the refunded sale and its cancelled £18 
   expect((await shop.staff("orders.revisions", { id })).history).toMatchObject([
     { difference: 1800 },
   ]);
+});
+
+async function declinedUpgrade() {
+  const order = await shippedBeforeIncrease();
+  const { shop, id, sent, get, buyer, coats, change } = order;
+  const verified = { staff: { ...mira, passedSecondStep: true } };
+  await shop.staff(
+    "orders.take_back_and_refund",
+    {
+      id,
+      once: "shirt",
+      from: "buyer",
+      things: [{ line: sent.id, quantity: 1, restock: true }],
+      amount: pounds(3000),
+    },
+    verified,
+  );
+  await shop.settle();
+  const link = (await buyer.order(id))?.toPay;
+  assert.isOk(link);
+  expect(link.amount).toEqual(pounds(1800));
+  const revert = async () => ({
+    id,
+    revision: (await get()).revision,
+    line: change.line,
+    variant: coats.ids["M"] ?? "",
+  });
+  return { ...order, verified, link, revert };
+}
+
+it("reverses only the unpaid coat upgrade after a shirt refund", async () => {
+  const { shop, id, sent, get, buyer, coats, link, revert } = await declinedUpgrade();
+  const { parcels, returns } = await get();
+  await coats.changePrices({ M: 6600, XL: 7800 });
+  const input = await revert();
+  const { editable } = await shop.staff("orders.revisions", { id });
+  expect(editable[0]?.variants.find((one) => one.variant === input.variant)?.price).toBe(6000);
+  await expect(
+    shop.staff("orders.review_revision", { ...input, variant: coats.ids["L"] ?? "" }),
+  ).rejects.toMatchObject({ code: "condition" });
+  const review = await shop.staff("orders.review_revision", input);
+  expect(review).toMatchObject({
+    before: { value: 7800, total: 13800, tax: 2300 },
+    after: { value: 6000, total: 12000, tax: 2000 },
+    difference: -1800,
+    taxDifference: -300,
+    due: 0,
+    credit: 0,
+    requiresApproval: true,
+  });
+  const apply = (buyerApproved: boolean) =>
+    shop.staff("orders.apply_revision", { ...input, reviewed: review.reviewed, buyerApproved });
+  await expect(apply(false)).rejects.toMatchObject({ code: "condition" });
+  await apply(true);
+  await expect(apply(true)).rejects.toMatchObject({ code: "condition" });
+  await shop.settle();
+  expect((await buyer.agree(link.url)).bank).toBeNull();
+  expect(await get()).toMatchObject({
+    parcels,
+    returns,
+    isReleased: true,
+    total: pounds(12000),
+    tax: pounds(2000),
+    lines: [
+      { id: sent.id, withBuyer: 1, returned: 1 },
+      { id: input.line, variant: input.variant, toSend: 1 },
+    ],
+    funding: { due: pounds(0), credit: pounds(0), retained: pounds(9000) },
+  });
+  const stock = await stockOf(shop, coats.id);
+  expect(stock(input.variant)).toMatchObject({ stock: 1, toSend: 1 });
+  expect(stock(coats.ids["XL"])).toMatchObject({ stock: 1, toSend: 0 });
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
+    { kind: "invoice", gross: pounds(12000), net: pounds(10000) },
+    { kind: "credit_note", gross: pounds(6000), net: pounds(5000) },
+    { kind: "invoice", gross: pounds(7800), net: pounds(6500) },
+    { kind: "credit_note", gross: pounds(3000), net: pounds(2500) },
+    { kind: "credit_note", gross: pounds(7800), net: pounds(6500) },
+    { kind: "invoice", gross: pounds(6000), net: pounds(5000) },
+  ]);
+  await shop.staff("orders.send", { id, tracking: "COAT" });
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 12000 }]);
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 3000 }]);
+});
+
+it("preserves the goodwill already credited on the coat when the upgrade is reversed", async () => {
+  const { shop, id, get, payment, verified, revert } = await declinedUpgrade();
+  assert.isNotNull(payment);
+  const gift = { id, for: { kind: "goodwill", payment, amount: pounds(600) } } as const;
+  const { seen } = await shop.staff("orders.review_refund", gift, verified);
+  await shop.staff("orders.approve_refund", { ...gift, seen, once: "goodwill" }, verified);
+  await shop.settle();
+  const previous = await shop.staff("orders.refunds", { id });
+  const edit = await review(shop, await revert());
+  await shop.staff("orders.apply_revision", { ...edit, buyerApproved: true });
+  await shop.settle();
+  expect(await shop.staff("orders.refunds", { id })).toEqual(previous);
+  expect((await get()).funding).toMatchObject({
+    due: pounds(0),
+    credit: pounds(0),
+    retained: pounds(8400),
+  });
+  expect(
+    (await shop.staff("invoices.about", { source: "shop", sourceId: id })).slice(-3),
+  ).toMatchObject([
+    { kind: "credit_note", gross: pounds(600), net: pounds(500) },
+    { kind: "credit_note", gross: pounds(7200), net: pounds(6000) },
+    { kind: "invoice", gross: pounds(5400), net: pounds(4500) },
+  ]);
+  await shop.staff("orders.send", { id, tracking: "COAT" });
+  await shop.staff(
+    "orders.take_back_and_refund",
+    {
+      id,
+      once: "coat",
+      from: "buyer",
+      things: [{ line: edit.line, quantity: 1, restock: true }],
+      amount: pounds(5400),
+    },
+    verified,
+  );
+  await shop.settle();
+  expect(await shop.refunds()).toMatchObject([
+    { minorUnits: 3000 },
+    { minorUnits: 600 },
+    { minorUnits: 5400 },
+  ]);
+});
+
+it("keeps the upgraded coat when its balance payment is uncertain or already confirmed", async () => {
+  const { shop, id, get, buyer, link, revert } = await declinedUpgrade();
+  const edit = await review(shop, await revert());
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await shop.bankAnswers(false);
+  await expect(
+    shop.staff("orders.apply_revision", { ...edit, buyerApproved: true }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect((await get()).funding).toMatchObject({ checking: pounds(1800) });
+  expect((await shop.staff("orders.revisions", { id })).history).toHaveLength(1);
+  await shop.bankAnswers(true);
+  await buyer.comeBack(link.url);
+  await expect(shop.staff("orders.review_revision", await revert())).rejects.toMatchObject({
+    code: "condition",
+  });
+  expect(await get()).toMatchObject({
+    total: pounds(13800),
+    isReleased: true,
+    funding: { due: pounds(0), retained: pounds(10800) },
+  });
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 3000 }]);
+});
+
+it("blocks a same-price coat change while the payment is disputed", async () => {
+  const { shop, place } = await clothingShop();
+  const { change, get } = await place("sophie");
+  const approved = await review(shop, change);
+  const [payment] = await shop.paymentsAtBank();
+  assert.isDefined(payment);
+  await shop.dispute(payment.reference, 500);
+  await shop.compareWithBank();
+  const { revision, funding } = await get();
+  expect(funding?.held).toBe(true);
+  await expect(review(shop, { ...change, revision })).rejects.toMatchObject({ code: "condition" });
+  await expect(shop.staff("orders.apply_revision", approved)).rejects.toMatchObject({
+    code: "condition",
+  });
+  const [dispute] = await shop.refunds();
+  assert.isDefined(dispute);
+  await shop.decide(dispute.id, "won");
+  await shop.compareWithBank();
+  const current = await review(shop, { ...change, revision: (await get()).revision });
+  await shop.staff("orders.apply_revision", current);
+  expect((await get()).lines).toContainEqual(
+    expect.objectContaining({ id: change.line, variant: change.variant }),
+  );
 });
 
 it("keeps the coat credit on its balance receipt and reserves it once during a refund", async () => {

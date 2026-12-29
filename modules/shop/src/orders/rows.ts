@@ -162,6 +162,9 @@ export const writeOut = ({ value, taxes }: Pool) => ({
 
 export const itemsIn = (lines: readonly LineRow[]) => lines.filter(({ kind }) => kind === "item");
 
+export const namedItems = (lines: readonly LineRow[]): ListedOrder["things"] =>
+  lines.map(({ title, options, quantity }) => ({ title, options, quantity }));
+
 /** What an order cost when it was placed. What came back since is in it too. */
 export function costOf(lines: readonly LineRow[]) {
   const sum = (of: (line: LineRow) => number, some: readonly LineRow[] = lines) =>

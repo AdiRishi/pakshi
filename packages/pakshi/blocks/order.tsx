@@ -14,6 +14,7 @@ const words = {
   goneWhy:
     "The address isn't complete, or the order was deleted. Look for the link in the newest email about your order.",
   toPay: "We're waiting for your payment",
+  held: "Your order is on hold. Please wait before paying.",
   paying: "We're checking your payment",
   received: "Deposit received",
   balance: "Balance",
@@ -24,14 +25,15 @@ const words = {
   checking: "Awaiting confirmation",
   check: "Check status",
   credit: "Credit",
-  held: "Your order is on hold. Please wait before paying.",
   payingWhy: "You don't have to pay again. We'll email you when the money is here.",
   thanks: (name: string) => `Thank you, ${name}`,
+  free: "No payment is needed for this order.",
   thanksWhy: "We have your order and your payment. We'll write to you when it is on its way.",
   thanksCollect:
     "We have your order and your payment. We'll write to you when you can come for it.",
   placedWhy:
     "We have your order. You pay when it arrives, and we'll write to you when it is on its way.",
+  cashDue: "To pay at the door",
   dueAtDoor: (amount: string) => `To pay at the door: ${amount}`,
   ready: "Your order is ready",
   sent: "We sent your order on",
@@ -70,8 +72,16 @@ const words = {
   total: "Total",
   invoice: "Invoice",
   credit_note: "Credit note",
-  refunded: "Gone back to you",
-  goingBack: "On its way back to you",
+  history: "Payment history",
+  refunded: "Refunded",
+  goingBack: "Refund pending",
+  disputed: "Disputed",
+  retained: "Net paid",
+  tax: "Included tax",
+  purpose: { deposit: "Deposit", balance: "Balance payment", full: "Payment", cash: "Cash" },
+  original: (number: string) => `Original order ${number}`,
+  replacement: (number: string) => `Exchange order ${number}`,
+  difference: "Price difference",
   leftOut: "The name, the address and the tracking are only here for 30 days.",
   signIn: "Sign in to see everything",
   goesTo: "It goes to",
@@ -92,7 +102,10 @@ function newsIn(order: OpenedOrder): readonly [ReactNode, string?] {
     case "paying":
       return [words.paying, words.payingWhy];
     case "thanks":
-      return [words.thanks(buyerName ?? ""), collect ? words.thanksCollect : words.thanksWhy];
+      return [
+        words.thanks(buyerName ?? ""),
+        order.total.minorUnits === 0 ? words.free : collect ? words.thanksCollect : words.thanksWhy,
+      ];
     case "placed":
       return [words.thanks(buyerName ?? ""), words.placedWhy];
     case "ready":
@@ -140,9 +153,10 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
   const [title, why] = newsIn(order);
   const { paid, checking, credit, declined, deposit } = order;
   const waiting = !order.held && (checking.minorUnits > 0 || order.news === "paying");
+  const { receipts, tax, disputed, retained } = order;
   const split = deposit && paid.minorUnits === deposit.minorUnits && due && due.minorUnits > 0;
   const cash = order.payBy === "cash";
-  const showPayment =
+  const panel =
     !cash &&
     (toPay ||
       waiting ||
@@ -158,16 +172,19 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
         {lines.map((line) => (
           <StockNotice key={line.id} line={line} />
         ))}
-        {showPayment && (
+        {panel && (
           <>
-            {total.minorUnits > 0 && !refunded.minorUnits && !goingBack.minorUnits && (
-              <progress
-                aria-label={words.paid}
-                className="accent-primary h-3 w-full"
-                value={paid.minorUnits}
-                max={total.minorUnits}
-              />
-            )}
+            {total.minorUnits > 0 &&
+              !refunded.minorUnits &&
+              !goingBack.minorUnits &&
+              !disputed.minorUnits && (
+                <progress
+                  aria-label={words.paid}
+                  className="accent-primary h-3 w-full"
+                  value={paid.minorUnits}
+                  max={total.minorUnits}
+                />
+              )}
             <dl className="m-0">
               {(toPay || waiting) && <Row name={words.total} amount={total.text} />}
               {paid.minorUnits > 0 && (
@@ -194,7 +211,9 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
             </a>
           )
         )}
-        {cash && due && due.minorUnits > 0 && <p className="m-0">{words.dueAtDoor(due.text)}</p>}
+        {cash && !parcels.length && due && due.minorUnits > 0 && (
+          <p className="m-0">{words.dueAtDoor(due.text)}</p>
+        )}
         {collect && !order.held && status !== "cancelled" && (
           <section className="grid gap-3">
             <h2 className={heading}>{words.pickup}</h2>
@@ -232,6 +251,42 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
             <Things things={toCome} />
           </section>
         )}
+        {(receipts.length > 1 || (cash && receipts.length > 0 && parcels.length > 1)) && (
+          <section className="border-border grid gap-3 border-t pt-4">
+            <h2 className={heading}>{words.history}</h2>
+            {receipts.map((receipt, index) => (
+              <dl key={index} className="m-0">
+                <Row
+                  name={words.purpose[receipt.purpose]}
+                  help={
+                    <>
+                      {receipt.parcel && words.parcel(receipt.parcel)}{" "}
+                      {receipt.paidAt && <Time value={receipt.paidAt} />}
+                    </>
+                  }
+                  amount={receipt.amount.text}
+                />
+                <Adjustments payment={receipt} />
+              </dl>
+            ))}
+          </section>
+        )}
+        {order.exchanges.map(({ kind, number, url, difference }) => (
+          <section key={number} className="border-border border-t pt-4">
+            <h2 className={heading}>
+              {url ? (
+                <a className={link} href={url}>
+                  {words[kind](number)}
+                </a>
+              ) : (
+                words[kind](number)
+              )}
+            </h2>
+            <dl className="m-0">
+              <Row name={words.difference} amount={difference.text} />
+            </dl>
+          </section>
+        ))}
         <a href="/" className={link}>
           {words.shop}
         </a>
@@ -261,14 +316,30 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
               help={discount ? words.discount(discount.code) : ""}
               amount={total.text}
             />
-            {!showPayment && paid.minorUnits > 0 && <Row name={words.paid} amount={paid.text} />}
-            {refunded.minorUnits > 0 && <Row name={words.refunded} amount={refunded.text} />}
-            {goingBack.minorUnits > 0 && <Row name={words.goingBack} amount={goingBack.text} />}
+            {tax && <Row name={words.tax} amount={tax.text} />}
+            {!panel && paid.minorUnits > 0 && <Row name={words.paid} amount={paid.text} />}
+            {cash && parcels.length > 0 && due && due.minorUnits > 0 && (
+              <Row name={words.cashDue} amount={due.text} />
+            )}
+            <Adjustments payment={order} />
+            {(refunded.minorUnits > 0 || disputed.minorUnits > 0) && (
+              <Row name={words.retained} amount={retained.text} />
+            )}
           </dl>
-          {order.documents.map(({ id, kind, number, url }) => (
-            <a key={id} href={url} className={link}>
-              {words[kind]} {number}
-            </a>
+          {order.documents.map(({ id, kind, number, url, credit }) => (
+            <div key={id}>
+              <a href={url} className={link}>
+                {words[kind]} {number}
+              </a>
+              {credit && (
+                <>
+                  {" "}
+                  · {credit.amount.text}
+                  <br />
+                  {words.tax} {credit.tax.text}
+                </>
+              )}
+            </div>
           ))}
         </section>
         {address && status !== "cancelled" && (
@@ -295,6 +366,21 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
         )}
       </div>
     </div>
+  );
+}
+
+function Adjustments({
+  payment,
+}: {
+  readonly payment: Pick<OpenedOrder, "refunded" | "goingBack" | "disputed">;
+}) {
+  const { refunded, goingBack, disputed } = payment;
+  return (
+    <>
+      {refunded.minorUnits > 0 && <Row name={words.refunded} amount={refunded.text} />}
+      {goingBack.minorUnits > 0 && <Row name={words.goingBack} amount={goingBack.text} />}
+      {disputed.minorUnits > 0 && <Row name={words.disputed} amount={disputed.text} />}
+    </>
   );
 }
 

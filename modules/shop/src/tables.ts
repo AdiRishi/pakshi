@@ -212,7 +212,8 @@ export const migrations: Migrations = [
       number INTEGER NOT NULL DEFAULT 1, told_at INTEGER, once TEXT,
       recipient TEXT, address TEXT, courier TEXT, tracking_history TEXT NOT NULL DEFAULT '[]',
       decided TEXT, reported_at INTEGER, looked_at INTEGER, arrived_at INTEGER, late_delivery_at INTEGER,
-      collect INTEGER, cash_payment TEXT, UNIQUE(order_id, number), UNIQUE(order_id, once)) STRICT, WITHOUT ROWID`,
+      collect INTEGER, cash_payment TEXT, late_cash INTEGER NOT NULL DEFAULT 0,
+      UNIQUE(order_id, number), UNIQUE(order_id, once)) STRICT, WITHOUT ROWID`,
     // Tracking corrections and cash receipts can change a parcel without a recount.
     `CREATE TRIGGER shop_parcels_revision AFTER UPDATE OF tracking, tracking_url, cash_payment, arrived_at
       ON shop_parcels BEGIN UPDATE shop_orders SET revision = revision + 1 WHERE id = NEW.order_id; END`,
@@ -226,14 +227,36 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_parcel_reports_parcel ON shop_parcel_reports (parcel_id)`,
     `CREATE TABLE shop_parcel_lines (
       parcel_id TEXT NOT NULL, line_id TEXT NOT NULL, units INTEGER NOT NULL CHECK (units > 0),
-      unfit INTEGER NOT NULL DEFAULT 0,
+      unfit INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0 CHECK (recovered BETWEEN 0 AND units),
       value INTEGER NOT NULL DEFAULT 0, taxes TEXT NOT NULL DEFAULT '[]',
       PRIMARY KEY (parcel_id, line_id)) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_returns (
-      id TEXT PRIMARY KEY, order_id TEXT NOT NULL, things TEXT NOT NULL, amount INTEGER,
-      at INTEGER NOT NULL, by TEXT,
-      never_left INTEGER NOT NULL DEFAULT 0, parcel INTEGER) STRICT, WITHOUT ROWID`,
+      id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES shop_orders(id) ON DELETE CASCADE,
+      things TEXT NOT NULL, pieces TEXT NOT NULL, amount INTEGER, at INTEGER NOT NULL, by TEXT,
+      origin TEXT NOT NULL CHECK (origin IN ('buyer','carrier','shelf')), parcel INTEGER,
+      revision INTEGER, resolution TEXT CHECK (resolution IN ('exchange','refund','cancelled'))) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_returns_order ON shop_returns (order_id, at)`,
+    `CREATE TABLE shop_claims (
+      id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES shop_orders(id),
+      request TEXT NOT NULL, at INTEGER NOT NULL, by TEXT,
+      parcel_id TEXT REFERENCES shop_parcels(id), reason TEXT,
+      inspection TEXT UNIQUE REFERENCES shop_returns(id), replacement TEXT UNIQUE REFERENCES shop_orders(id),
+      difference INTEGER,
+      CHECK ((parcel_id IS NOT NULL AND reason IS NOT NULL AND inspection IS NULL
+          AND replacement IS NULL AND difference IS NULL)
+        OR (parcel_id IS NULL AND reason IS NULL AND inspection IS NOT NULL
+          AND replacement IS NOT NULL AND difference IS NOT NULL))) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_claims_order ON shop_claims (order_id, at)`,
+
+    `CREATE TABLE shop_refunds (
+      id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES shop_orders(id),
+      inspection TEXT UNIQUE REFERENCES shop_returns(id), intent TEXT NOT NULL,
+      at INTEGER NOT NULL, by TEXT, parts TEXT NOT NULL, lines TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE shop_refund_credits (
+      refund TEXT NOT NULL REFERENCES shop_refunds(id), position INTEGER NOT NULL,
+      once TEXT UNIQUE NOT NULL, amount INTEGER NOT NULL, tax INTEGER NOT NULL,
+      document TEXT UNIQUE, number TEXT, PRIMARY KEY (refund, position)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_refunds_order ON shop_refunds (order_id, at)`,
 
     `CREATE TABLE shop_sender (
       id INTEGER PRIMARY KEY CHECK (id = 1),

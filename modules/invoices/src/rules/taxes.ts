@@ -1,3 +1,5 @@
+import type { Document, DocumentLine } from "../contract/document.ts";
+
 /** Tax on a part of a line, as the seller's books have it. */
 export interface TaxEntry {
   readonly name: string;
@@ -9,15 +11,7 @@ export interface TaxEntry {
   readonly amount: number;
 }
 
-/** The same on a document, for the tax return. */
-export interface DocumentTax {
-  readonly name: string;
-  /** In parts per million, so 10.55% is 105,500. */
-  readonly rate: number;
-  /** What it was worked out from, always without tax. */
-  readonly taxable: number;
-  readonly amount: number;
-}
+export type DocumentTax = Document["taxes"][number];
 
 export const taxTotal = (taxes: readonly { readonly amount: number }[]) =>
   taxes.reduce((total, tax) => total + tax.amount, 0);
@@ -26,10 +20,11 @@ export const taxTotal = (taxes: readonly { readonly amount: number }[]) =>
 export const documentTaxes = (
   taxes: readonly TaxEntry[],
   includesTax: boolean,
-): readonly DocumentTax[] =>
+): DocumentLine["taxes"] =>
   taxes.map(({ name, ppm, of, base, amount }) => ({
     name,
     rate: ppm,
+    of,
     taxable: includesTax ? base - taxTotal(taxes.filter((other) => other.of === of)) : base,
     amount,
   }));
@@ -40,7 +35,28 @@ export function byRate(taxes: readonly DocumentTax[]): readonly DocumentTax[] {
   for (const tax of taxes) {
     const key = `${tax.name}@${tax.rate}`;
     const { taxable = 0, amount = 0 } = all.get(key) ?? {};
-    all.set(key, { ...tax, taxable: taxable + tax.taxable, amount: amount + tax.amount });
+    all.set(key, {
+      name: tax.name,
+      rate: tax.rate,
+      taxable: taxable + tax.taxable,
+      amount: amount + tax.amount,
+    });
   }
   return [...all.values()];
+}
+
+/** A delivery can share several rates. The components of each rate share one taxable base. */
+export function taxBases({ net, taxes }: DocumentLine) {
+  const bases: { rate: number; net: number; taxes: DocumentLine["taxes"] }[] = [];
+  let exempt = net;
+  for (const [rate, parts] of Map.groupBy(taxes, (tax) => tax.of)) {
+    // A stored line without the whole rate cannot distinguish separate rates from components.
+    if (rate === undefined)
+      return [{ rate: taxes.reduce((sum, tax) => sum + tax.rate, 0), net, taxes }];
+    const taxable = parts[0]!.taxable;
+    bases.push({ rate, net: taxable, taxes: parts });
+    exempt -= taxable;
+  }
+  if (exempt > 0 || !bases.length) bases.push({ rate: 0, net: exempt, taxes: [] });
+  return bases;
 }
