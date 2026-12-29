@@ -1,11 +1,11 @@
 import { reset } from "cloudflare:test";
-import { expect, vi } from "vitest";
+import { assert, expect } from "vitest";
 
 import { browserOf, checkBooks, listOf, sorted } from "./people.ts";
 import { day, minute, openSite, type TestSite } from "./site.ts";
 
 type Browser = ReturnType<typeof browserOf>;
-export type Step = (site: TestSite, asha: Browser) => Promise<void>;
+type Step = (site: TestSite, asha: Browser) => Promise<void>;
 
 /** Goes to the page and pays. Whoever sees an error there opens the same page again. */
 export const buy = (sale: Parameters<Browser["start"]>[0]) => (): Step => {
@@ -24,26 +24,17 @@ export const wait = (time: number) => (): Step => {
   };
 };
 
-export const silver = {
-  title: "Silver",
-  every: "month",
-  opens: { videos: "all" },
-  amount: 1200,
-} as const;
-export const gold = {
-  ...silver,
-  title: "Gold",
-  opens: { videos: "all", workshops: "all" },
-  amount: 3000,
-};
-
 export const refundLast = (): Step => async (site) => {
-  const last = await site.rows(
-    "SELECT id FROM payments WHERE state = 'paid' ORDER BY paid_at DESC, rowid DESC LIMIT 1",
-  );
-  const id = String(last[0]?.["id"]);
+  const { items } = await site.call("payments.all", {
+    from: null,
+    until: null,
+    accountId: null,
+    cursor: null,
+  });
+  const last = items.at(-1);
+  assert.isDefined(last);
   await site.call("payments.refund", {
-    payment: id,
+    payment: last.id,
     record: null,
     amount: null,
     keep: null,
@@ -51,11 +42,11 @@ export const refundLast = (): Step => async (site) => {
   });
 };
 export const cancelBooking = (): Step => async (site) => {
-  const [booking] = await site.rows("SELECT collection, record_id FROM payments_created");
+  const [booking] = await listOf(site, "bookings");
   if (!booking) return;
   await site.call("payments.refund", {
     payment: null,
-    record: { [String(booking["collection"])]: String(booking["record_id"]) },
+    record: { bookings: booking.id },
     amount: null,
     keep: null,
     once: null,
@@ -84,23 +75,24 @@ async function live(steps: readonly (() => Step)[], stopsAfter: number) {
   const asha = browserOf(site, "asha");
   site.life.steps = 0;
   site.life.stopsAfter = stopsAfter;
-  for (const step of steps.map((make) => make()))
-    for (let tries = 0; ; tries += 1) {
-      let isDone = true;
-      await step(site, asha).catch((error: Error) => {
-        if (tries > 5) throw error;
-        isDone = false;
-      });
-      if (isDone && !site.life.isOver) break;
-      // Somebody opens the page again, or the clock starts another Worker.
+  for (const step of steps.map((make) => make())) {
+    try {
+      await step(site, asha);
+    } catch (error) {
+      if (!site.life.isOver) throw error;
+    }
+    if (site.life.isOver) {
       site.life.start();
       await site.advance(2 * minute);
+      await step(site, asha);
     }
+  }
   const count = site.life.steps;
   site.life.start();
   await site.advance(3 * day);
   const { bank, ours } = await checkBooks(site);
   expect(ours).toEqual(bank);
+  expect(site.failures).toEqual([]);
   return {
     count,
     seen: {
@@ -122,36 +114,15 @@ async function live(steps: readonly (() => Step)[], stopsAfter: number) {
   };
 }
 
-/** A story is lived through dozens of times. That takes 15 seconds here, and almost a minute in CI. */
 export const longStory = 180_000;
 
-/**
- * Lives through a story once for every single write and every question to the bank, stops the Worker
- * right after it, and goes on. It returns the ends that differ from the one without a stop.
- */
-export async function otherEnds(steps: readonly (() => Step)[]) {
-  // Each stop logs an error, as it should.
-  vi.spyOn(console, "log").mockImplementation(() => undefined);
+/** Stop after each durable write or provider operation, then resume the same purchase. */
+export async function replay(steps: readonly (() => Step)[]) {
   const { count, seen } = await live(steps, Infinity);
   expect(count).toBeGreaterThan(10);
-  const others = [];
   for (let stop = 1; stop <= count; stop += 1) {
-    const got = (await live(steps, stop)).seen;
-    const wanted = nearly(seen, got);
-    if (JSON.stringify(got) !== JSON.stringify(wanted)) others.push({ stop, wanted, got });
+    const got = await live(steps, stop);
+    expect(got.seen, `After interruption ${stop} of ${count}`).toEqual(seen);
   }
-  return others;
+  return seen;
 }
-
-type Seen = Awaited<ReturnType<typeof live>>["seen"];
-/** The price of an upgrade depends on the minute, and a stop costs some. */
-const nearly = (wanted: Seen, got: Seen): Seen => {
-  const close = (one: readonly number[], other: readonly number[]) =>
-    one.length === other.length &&
-    one.every((sum, index) => Math.abs(sum - (other[index] ?? 0)) < 3);
-  return {
-    ...wanted,
-    paid: close(wanted.paid, got.paid) ? got.paid : wanted.paid,
-    back: close(wanted.back, got.back) ? got.back : wanted.back,
-  };
-};

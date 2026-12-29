@@ -4,12 +4,18 @@ import { atTime } from "@repo/testing/clock";
 import * as Effect from "effect/Effect";
 import { describe } from "vitest";
 
-import { answer, inMemory, pretendBank, pretendProvider, secret } from "../../src/pretend/index.ts";
+import {
+  answer,
+  inMemory,
+  pretendBank,
+  pretendProvider,
+  secret,
+} from "../../../src/pretend/index.ts";
 import {
   now,
   providerCases,
   type PretendCompany,
-} from "../../src/provider-cases/provider-cases.ts";
+} from "../../../src/provider-cases/provider-cases.ts";
 
 function start() {
   const bank = pretendBank(inMemory());
