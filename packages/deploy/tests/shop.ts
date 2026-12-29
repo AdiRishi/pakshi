@@ -98,9 +98,13 @@ export const oneWorkflow: Partial<SiteDefinition> = {
 };
 
 /** A build whose home page says `page`, with one script that has the page's name in its own. */
-export function buildOf(page: string, change: Partial<SiteDefinition> = {}): SiteBuild {
+export function buildOf(
+  page: string,
+  change: Partial<SiteDefinition> = {},
+  publicFiles: readonly string[] = [],
+): SiteBuild {
   const definition = definitionOf(change);
-  const files = [`/assets/hashed/${page}.js`, "/robots.txt"].map((path) => {
+  const files = [`/assets/hashed/${page}.js`, ...publicFiles].map((path) => {
     const bytes = Buffer.from(`${path} of ${page}`);
     return { path, bytes, size: bytes.byteLength, hash: fingerprint([bytes, path]) };
   });

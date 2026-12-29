@@ -85,7 +85,7 @@ export const uploadFiles = Effect.fnUntraced(function* (
   { assets }: BuildManifest,
   before: BuildManifest | null,
 ) {
-  const kept = before ? filesToKeep(before.assets, assets) : [];
+  const kept = before ? filesToKeep("site", before.assets, assets) : [];
   const { proof } = yield* uploadAssets(
     { name: script.name, path: pathOf(script) },
     [...assets, ...kept].map(({ path, hash, size }) => ({

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 
 import { cloudflare } from "@cloudflare/vite-plugin";
-import { namesBeside, workerCompatibility } from "@repo/definition/hosting";
+import { hashedAssets, namesBeside, workerCompatibility } from "@repo/definition/hosting";
 import {
   type EnvironmentModuleNode,
   normalizePath,
@@ -14,7 +14,7 @@ import {
 
 import { guardBrowser } from "./browser-guard.ts";
 import { checkPagesWithoutScripts } from "./check-pages.ts";
-import { checkApp, describeBuild, hashedAssets } from "./describe.ts";
+import { checkApp, describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
 import { handlersOfApp, sayLeftOut } from "./existing-app/find-files.ts";
 import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";

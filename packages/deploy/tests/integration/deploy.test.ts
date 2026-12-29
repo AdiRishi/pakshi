@@ -60,18 +60,22 @@ it("says before a deployment which saved values it leaves behind", async () => {
 it("keeps only the previous release's hashed scripts for open pages", async () => {
   const shop = openShop();
   const status = async (path: string) => (await shop.account.visit(address + path)).status;
-  await shop.deploy(buildOf("one"));
-  const second = buildOf("two");
-  await shop.deploy({
-    ...second,
-    assets: second.assets.filter(({ path }) => path !== "/robots.txt"),
-  });
+  const removed = ["/robots.txt", "/assets/sale.js", "/studio/assets/sale.js"];
+  await shop.deploy(buildOf("one", {}, removed));
+  for (const path of removed) expect(await status(path)).toBe(200);
+
+  await shop.deploy(buildOf("two"));
+  expect(await status("/assets/sale.js")).toBe(404);
+  expect(await status("/studio/assets/sale.js")).toBe(404);
   expect(await status("/robots.txt")).toBe(404);
   expect(await status("/assets/hashed/one.js")).toBe(200);
   await shop.deploy(buildOf("three"));
   expect(await status("/assets/hashed/three.js")).toBe(200);
   expect(await status("/assets/hashed/two.js")).toBe(200);
   expect(await status("/assets/hashed/one.js")).toBe(404);
+
+  await shop.rollBack(1);
+  for (const path of removed) expect(await status(path)).toBe(200);
 });
 
 it("needs the permission for AI Search only for a site with a search", async () => {

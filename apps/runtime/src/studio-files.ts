@@ -1,4 +1,5 @@
 import type { Fetcher } from "@cloudflare/workers-types";
+import { studioAssets } from "@repo/definition/hosting";
 
 /** For every file of Studio. `site` is the origin of the site. */
 const protectionFor = (site: string) => ({
@@ -21,9 +22,6 @@ const protectionFor = (site: string) => ({
   "Referrer-Policy": "no-referrer",
   "X-Content-Type-Options": "nosniff",
 });
-
-/** Vite puts a hash of the content into the names under it, so a browser can keep those files. */
-export const studioAssets = "/studio/assets/";
 
 interface Asked {
   readonly request: Request;

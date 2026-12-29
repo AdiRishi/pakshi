@@ -1,3 +1,4 @@
+import { hashedAssets, studioAssets } from "@repo/definition/hosting";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -36,9 +37,6 @@ export const readAssetsRecord = ({ modules }: Version) => {
   );
 };
 
-/** Vite puts a hash of the content in these names, so an old one can't show anything wrong. */
-const isImmutable = ({ path }: Pick<Asset, "path">) => /^\/(?:studio\/)?assets\//u.test(path);
-
 /**
  * The files of a version of the Runtime that stays in the script: its page, and what that page asks
  * for. The record of a Runtime Worker has the newest version's files as `own`, and those of the
@@ -54,11 +52,13 @@ export const filesOfRuntime = (
   return files.filter(({ path }) => !replaced.has(path));
 };
 
-/** The files that a page from before can still ask for later. */
+/** Pages still open in a browser can request the last release's hashed files. */
 export const filesToKeep = <File extends Pick<Asset, "path">>(
+  origin: "site" | "studio",
   before: readonly File[],
   next: readonly Pick<Asset, "path">[],
 ) => {
   const replaced = new Set(next.map(({ path }) => path));
-  return before.filter((file) => isImmutable(file) && !replaced.has(file.path));
+  const directory = origin === "site" ? `/${hashedAssets}/` : studioAssets;
+  return before.filter(({ path }) => path.startsWith(directory) && !replaced.has(path));
 };

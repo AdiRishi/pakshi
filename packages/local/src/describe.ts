@@ -3,7 +3,12 @@ import { basename, join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
-import { addedModulesFile, fromPakshi, workerCompatibility } from "@repo/definition/hosting";
+import {
+  addedModulesFile,
+  fromPakshi,
+  hashedAssets,
+  workerCompatibility,
+} from "@repo/definition/hosting";
 import { parseSiteDefinition } from "@repo/definition/schema";
 import { checkTexts, untranslatedTexts } from "@repo/definition/texts";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
@@ -53,9 +58,6 @@ export async function checkApp(
   const definition = { ...(await definitionOf(root, alias)), texts: await readTexts(root) };
   await checkSite({ root, definition, ...how });
 }
-
-/** Vite names these files by content. A file copied from public/assets can keep the same name. */
-export const hashedAssets = "assets/hashed";
 
 /**
  * Starts a site that was just built, asks it for its definition, and writes that beside the build, with

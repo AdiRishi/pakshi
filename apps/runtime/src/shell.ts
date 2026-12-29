@@ -14,6 +14,7 @@ import {
   siteObjectName,
   staffCallPath,
   staffSignInPath,
+  studioAssets,
   studioOriginPath,
   versionHeaderName,
 } from "@repo/definition/hosting";
@@ -32,7 +33,7 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 
 import { sendBackup } from "./backup/workflow.ts";
 import { againHeader, doorHeader, type Door } from "./door.ts";
-import { studioAssets, studioFile } from "./studio-files.ts";
+import { studioFile } from "./studio-files.ts";
 
 /*
  * The part of the Runtime Worker that stays when Pakshi's version changes. The Worker itself only

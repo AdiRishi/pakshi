@@ -58,10 +58,12 @@ export {
 export { ownBindings } from "./hosting/own-bindings.ts";
 export {
   embedding,
+  hashedAssets,
   jobRetries,
   namesBeside,
   observability,
   requestHeaderName,
+  studioAssets,
   workflowClass,
   workerCompatibility,
 } from "./hosting/workers.ts";

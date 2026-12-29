@@ -26,6 +26,12 @@ export const namesBeside = (name: string) => ({
   /** Only a site that has workflows gets it. */
   workflows: `${name}-workflows`,
 });
+
+/** Vite puts the site's hashed files here. Files copied from public/assets can keep stable names. */
+export const hashedAssets = "assets/hashed";
+/** On the Runtime origin, Vite names every file under this path by content. */
+export const studioAssets = "/studio/assets/";
+
 /** The class that Vite adds to the site's Worker for all of its workflows. */
 export const workflowClass = "Workflows";
 
