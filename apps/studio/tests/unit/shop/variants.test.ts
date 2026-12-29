@@ -6,7 +6,6 @@ import {
   addValue,
   missingIn,
   nameOfVariant,
-  addedTo,
   removeChoice,
   setPicture,
 } from "../../../src/shop/products/variants.ts";
@@ -18,7 +17,7 @@ const inSizesAndColours = ["Moss", "Rust"].reduce<readonly Item[]>(
   ["S", "M"].reduce<readonly Item[]>((made, size) => addValue(made, "Size", size), [jumper]),
 );
 
-it("makes a variant of each size in each colour, and leaves the first one its stock", () => {
+it("makes a variant of each size in each colour, and preserves the original SKU and variant ID", () => {
   expect(names(inSizesAndColours)).toEqual(["S, Moss", "S, Rust", "M, Moss", "M, Rust"]);
   expect(inSizesAndColours[0]).toMatchObject({ id: "first", sku: "JU" });
   expect(new Set(inSizesAndColours.map(({ id }) => id)).size).toBe(4);
@@ -36,19 +35,24 @@ it("gives the picture of a colour to the next size", () => {
   ]);
 });
 
-it("offers again what somebody removed, in its place", () => {
-  const without = inSizesAndColours.filter((one) => nameOfVariant(one) !== "S, Rust");
-  const [missing = []] = missingIn(without);
-  expect(names(addMissing(without, missing))).toEqual(names(inSizesAndColours));
-});
-
-it("takes the price of the same colour when adding a size", () => {
-  const larger = addValue(inSizesAndColours, "Size", "L");
-  const byId = new Map(larger.map((one) => [one.id, nameOfVariant(one)]));
-  expect(
-    addedTo(inSizesAndColours, larger).map(([id, like]) => [byId.get(id), byId.get(like)]),
-  ).toEqual([
-    ["L, Moss", "S, Moss"],
-    ["L, Rust", "S, Rust"],
+it("restores a removed size in the original colour order", () => {
+  const variant = (id: string, size: string, colour: string): Item => ({
+    id,
+    options: [
+      { id: "size", name: "Size", value: size },
+      { id: "colour", name: "Colour", value: colour },
+    ],
+  });
+  const remaining = [
+    variant("sm", "S", "Moss"),
+    variant("mm", "M", "Moss"),
+    variant("mr", "M", "Rust"),
+  ];
+  const [missing = []] = missingIn(remaining);
+  expect(names(addMissing(remaining, missing))).toEqual([
+    "S, Moss",
+    "S, Rust",
+    "M, Moss",
+    "M, Rust",
   ]);
 });

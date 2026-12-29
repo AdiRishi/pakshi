@@ -1,9 +1,9 @@
 import type { Fields } from "@repo/definition";
-import { StaffRefusal } from "@repo/staff-client";
-import { expect, it } from "vitest";
-import * as z from "zod/mini";
+import { StaffCallFailed } from "@repo/staff-client";
+import { expect, it, onTestFinished } from "vitest";
 
-import { Draft, type Opened } from "../../../src/content/draft.ts";
+import { Draft } from "../../../src/content/draft.ts";
+import { opened, stateAt, type Submission } from "./entry.ts";
 
 const fields: Fields = {
   sections: {
@@ -11,204 +11,164 @@ const fields: Fields = {
     fields: { heading: { kind: "text", translated: true }, year: { kind: "number" } },
   },
 };
-const Section = z.object({
-  id: z.string(),
-  year: z.number(),
-  heading: z.optional(z.nullable(z.string())),
-});
-type Section = z.infer<typeof Section>;
-type Language = "en" | "fr";
-
-const [old, hall] = [
-  { id: "old", year: 1904 },
-  { id: "hall", year: 2027 },
+const old = { id: "old", year: 1904 };
+const hall = { id: "hall", year: 2027 };
+const english = [
+  { ...old, heading: "Then" },
+  { ...hall, heading: "Our hall" },
 ];
-const seo = { title: null, description: null, image: null };
+const french = [
+  { ...old, heading: "Avant" },
+  { ...hall, heading: "Notre salle" },
+];
 
-/** A page in the Runtime, which keeps the words of each language apart from the sections. */
-function openPage() {
-  let sections: readonly Section[] = [old, hall];
-  const words = {
-    en: new Map([
-      ["old", "Then"],
-      ["hall", "Our hall"],
-    ]),
-    fr: new Map([
-      ["old", "Avant"],
-      ["hall", "Notre salle"],
-    ]),
-  };
-  let number = 1;
-  const inLanguage = (language: Language) =>
-    sections.map((one) => ({ ...one, heading: words[language].get(one.id) ?? null }));
-  const save = (language: Language, sent: readonly Section[]) => {
-    number += 1;
-    sections = sent.map(({ id, year }) => ({ id, year }));
-    for (const { id, heading } of sent) {
-      if (heading === null) words[language].delete(id);
-      else if (heading !== undefined) words[language].set(id, heading);
-    }
-  };
-  const state = () => ({
-    revision: String(number),
-    draftRevision: String(number),
-    published: [],
-    changed: [],
-    rewritten: [],
-    lacking: [],
-    scheduled: null,
-    offline: null,
-    publishedAt: null,
-    review: null,
-    problem: null,
-    lastStep: null,
-    updatedAt: number,
-    updatedBy: "Olga",
-  });
-  const read = (): Opened => ({
-    state: state(),
-    languages: (["en", "fr"] as const).map((language) => ({
-      language,
-      values: { sections: inLanguage(language) },
-      seo,
-      seoFromEntry: seo,
-    })),
-    addresses: [],
-    tree: null,
-    actions: [],
-    described: {},
-    titles: [],
-  });
-  let isCut = false;
+function edit() {
+  const first = opened(stateAt(1), { sections: english }, { sections: french });
+  const submitted: Submission[] = [];
+  let lost = false;
+  let latest = first;
   const draft = new Draft(
     {
-      open: async () => read(),
+      open: async () => latest,
       save: async (input) => {
-        if (input.revision !== String(number))
-          throw new StaffRefusal({
-            _tag: "Refusal",
-            code: "condition",
-            message: "It has changed.",
-          });
-        save(
-          z.enum(["en", "fr"]).parse(input.language),
-          z.array(Section).parse(input.values["sections"]),
-        );
-        if (isCut) {
-          isCut = false;
-          throw new Error("The answer got lost.");
+        submitted.push(input);
+        const state = stateAt(Number(input.revision) + 1);
+        latest = opened(state, { sections: english }, input.values);
+        if (lost) {
+          lost = false;
+          throw new StaffCallFailed("Offline");
         }
-        return state();
+        return state;
       },
       fields,
       start: {},
       firstLanguage: "en",
       onSaved: () => {},
     },
-    read(),
+    first,
   );
-  const loseNextAnswer = () => {
-    isCut = true;
+  onTestFinished(draft.stop);
+  return {
+    draft,
+    submitted,
+    loseReply: () => {
+      lost = true;
+    },
   };
-  return { draft, inLanguage, colleagueSaves: save, loseNextAnswer };
 }
 
-it("saves the words of one language, and a new section for all of them", async () => {
-  const { draft, inLanguage } = openPage();
-  const visit = { id: "visit", year: 2028, heading: "Venir" };
+it("adds a shared section with French captions without overwriting English", async () => {
+  const { draft, submitted } = edit();
   draft.write("sections", "fr", [
-    visit,
+    { id: "visit", year: 2028, heading: "Venir" },
     { ...old, heading: "Jadis" },
     { ...hall, heading: "Salle" },
   ]);
   expect(await draft.save()).toBe(true);
-  expect(inLanguage("fr").map(({ heading }) => heading)).toEqual(["Venir", "Jadis", "Salle"]);
-  expect(inLanguage("en")).toEqual([
-    { ...visit, heading: null },
-    { ...old, heading: "Then" },
-    { ...hall, heading: "Our hall" },
+  expect(submitted).toMatchObject([
+    {
+      revision: "1",
+      language: "fr",
+      values: {
+        sections: [
+          { id: "visit", year: 2028, heading: "Venir" },
+          { id: "old", year: 1904, heading: "Jadis" },
+          { id: "hall", year: 2027, heading: "Salle" },
+        ],
+      },
+    },
   ]);
-  expect(draft.isUnsaved).toBe(false);
 });
 
-it("joins what two people did to the sections in two languages", async () => {
-  const { draft, inLanguage, colleagueSaves } = openPage();
-  colleagueSaves("en", [
-    { ...hall, year: 2028, heading: "Our new hall" },
-    { ...old, heading: "Then" },
-    { id: "visit", year: 2028, heading: "Visit us" },
-  ]);
+it("applies French edits to the reordered sections and keeps the new English section", async () => {
+  const { draft, submitted } = edit();
   draft.write("sections", "fr", [
     { ...old, year: 1905, heading: "Jadis" },
     { ...hall, heading: "Notre salle" },
   ]);
+  const visit = { id: "visit", year: 2028 };
+  draft.receive(
+    opened(
+      stateAt(2),
+      {
+        sections: [
+          { ...hall, year: 2028, heading: "Our new hall" },
+          { ...old, heading: "Then" },
+          { ...visit, heading: "Visit us" },
+        ],
+      },
+      {
+        sections: [
+          { ...hall, year: 2028, heading: "Notre salle" },
+          { ...old, heading: "Avant" },
+          { ...visit, heading: null },
+        ],
+      },
+    ),
+  );
   expect(await draft.save()).toBe(true);
-  expect(draft.read().clash).toBeNull();
-  expect(inLanguage("fr")).toEqual([
-    { ...hall, year: 2028, heading: "Notre salle" },
-    { ...old, year: 1905, heading: "Jadis" },
-    { id: "visit", year: 2028, heading: null },
-  ]);
-  expect(inLanguage("en").map(({ heading }) => heading)).toEqual([
-    "Our new hall",
-    "Then",
-    "Visit us",
+  expect(submitted).toMatchObject([
+    {
+      revision: "2",
+      language: "fr",
+      values: {
+        sections: [
+          { id: "hall", year: 2028, heading: "Notre salle" },
+          { id: "old", year: 1905, heading: "Jadis" },
+          { id: "visit", year: 2028, heading: null },
+        ],
+      },
+    },
   ]);
 });
 
-it("asks before the words that somebody wrote go with a section", async () => {
-  const { draft, inLanguage, colleagueSaves } = openPage();
-  colleagueSaves("en", [{ ...old, heading: "Then" }]);
+it("asks before dropping a French edit when a colleague removes its section", async () => {
+  const { draft, submitted } = edit();
   draft.write("sections", "fr", [
     { ...old, heading: "Avant" },
     { ...hall, heading: "La nouvelle salle" },
   ]);
+  draft.receive(
+    opened(stateAt(2), { sections: english.slice(0, 1) }, { sections: french.slice(0, 1) }),
+  );
   expect(await draft.save()).toBe(false);
   expect(draft.read().clash).toEqual({ by: "Olga", keys: ["shared/sections"] });
+  expect(submitted).toEqual([]);
   draft.choose("shared/sections", "mine");
   expect(await draft.save()).toBe(true);
-  expect(inLanguage("fr").map(({ heading }) => heading)).toEqual(["Avant", "La nouvelle salle"]);
-  expect(inLanguage("en").map(({ heading }) => heading)).toEqual(["Then", "Our hall"]);
-});
-
-it("puts a section back with the words of every language", async () => {
-  const { draft, inLanguage } = openPage();
-  const before = draft.read().saved;
-  draft.write("sections", "en", [{ ...old, heading: "Then" }]);
-  await draft.save();
-  draft.putBack("shared/sections", before);
-  expect(await draft.save()).toBe(true);
-  expect(inLanguage("en")).toEqual([
-    { ...old, heading: "Then" },
-    { ...hall, heading: "Our hall" },
+  expect(submitted).toMatchObject([
+    {
+      revision: "2",
+      language: "fr",
+      values: {
+        sections: [
+          { id: "old", heading: "Avant" },
+          { id: "hall", heading: "La nouvelle salle" },
+        ],
+      },
+    },
   ]);
-  expect(inLanguage("fr")[1]).toEqual({ ...hall, heading: "Notre salle" });
 });
 
-it("takes back what the Runtime saved without an answer", async () => {
-  const { draft, inLanguage, colleagueSaves, loseNextAnswer } = openPage();
-  const said = (first: string) => [
-    { ...old, heading: first },
-    { ...hall, heading: "Notre salle" },
-  ];
-  const headings = () => inLanguage("fr").map(({ heading }) => heading);
-  draft.write("sections", "fr", said("Jadis"));
-  loseNextAnswer();
-  expect(await draft.save()).toBe(false);
-  expect(headings()).toEqual(["Jadis", "Notre salle"]);
-  // Nothing looks changed any more, and the page still has to ask what the Runtime has.
-  draft.write("sections", "fr", said("Avant"));
-  expect(await draft.save()).toBe(true);
-  expect(headings()).toEqual(["Avant", "Notre salle"]);
-
-  draft.write("sections", "fr", said("Jadis"));
-  loseNextAnswer();
-  await draft.save();
-  colleagueSaves("fr", [
+it("submits an undo even when the lost reply leaves the original caption looking unchanged", async () => {
+  const { draft, submitted, loseReply } = edit();
+  draft.write("sections", "fr", [
     { ...old, heading: "Jadis" },
-    { ...hall, heading: "La salle d'Olga" },
+    { ...hall, heading: "Notre salle" },
   ]);
-  draft.write("sections", "fr", said("Avant"));
+  loseReply();
+  expect(await draft.save()).toBe(false);
+  draft.write("sections", "fr", french);
+  expect(draft.isUnsaved).toBe(true);
   expect(await draft.save()).toBe(true);
-  expect(headings()).toEqual(["Avant", "La salle d'Olga"]);
+  expect(submitted.at(-1)).toMatchObject({
+    revision: "2",
+    language: "fr",
+    values: {
+      sections: [
+        { id: "old", heading: "Avant" },
+        { id: "hall", heading: "Notre salle" },
+      ],
+    },
+  });
 });

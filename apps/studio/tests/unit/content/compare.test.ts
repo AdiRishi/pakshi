@@ -19,19 +19,46 @@ const written = (...content: Json[]) =>
   richLines({ $text: { document: { type: "doc", content }, plain: "" } });
 const leadingTo = (href: string) => ({ type: "link", attrs: { href } });
 
-it("finds what looks different in a text whose words are the same", () => {
-  const start = paragraph(word("Bring boots."));
-  const link = (href: string) => paragraph(word("Pay "), word("on this page", leadingTo(href)));
-  const pairs = [
-    [link("https://school.example"), link("https://thief.example")],
-    [heading(2, word("When")), heading(3, word("When"))],
-    [paragraph(word("Not today")), paragraph(word("Not", { type: "bold" }), word(" today"))],
-    [picture("A frog"), picture("A toad")],
-  ] as const;
-  for (const [before, now] of pairs) {
-    const changes = changesIn(written(start, before, start), written(start, now, start));
-    expect(changes).toEqual([{ before: written(before), now: written(now) }]);
-  }
+const link = (href: string) => paragraph(word("Pay "), word("on this page", leadingTo(href)));
+
+it.each([
+  {
+    detail: "link destination",
+    before: link("https://school.example"),
+    after: link("https://thief.example"),
+    was: { runs: [{ text: "Pay " }, { text: "on this page", href: "https://school.example" }] },
+    now: { runs: [{ text: "Pay " }, { text: "on this page", href: "https://thief.example" }] },
+  },
+  {
+    detail: "heading level",
+    before: heading(2, word("When")),
+    after: heading(3, word("When")),
+    was: { as: "heading" },
+    now: { as: "smallHeading" },
+  },
+  {
+    detail: "emphasis",
+    before: paragraph(word("Not today")),
+    after: paragraph(word("Not", { type: "bold" }), word(" today")),
+    was: { runs: [{ text: "Not today", isBold: false }] },
+    now: {
+      runs: [
+        { text: "Not", isBold: true },
+        { text: " today", isBold: false },
+      ],
+    },
+  },
+  {
+    detail: "image description",
+    before: picture("A frog"),
+    after: picture("A toad"),
+    was: { image: { id: "a", alt: "A frog" } },
+    now: { image: { id: "a", alt: "A toad" } },
+  },
+])("shows the changed $detail even when the words stay the same", ({ before, after, was, now }) => {
+  const line = paragraph(word("Bring boots."));
+  const changes = changesIn(written(line, before, line), written(line, after, line));
+  expect(changes).toMatchObject([{ before: [was], now: [now] }]);
 });
 
 it("says that nothing looks different when only a space or the editor's own order changed", () => {

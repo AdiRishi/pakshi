@@ -1,16 +1,11 @@
-import {
-  divideWords,
-  type FieldDefinition,
-  type Fields,
-  valueIn,
-  wordsKeyOf,
-} from "@repo/definition";
+import type { Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
-import { Draft, type Opened, readIn } from "../../../src/content/draft.ts";
+import { Draft, readIn } from "../../../src/content/draft.ts";
 import { type Item, readItems } from "../../../src/fields/values.ts";
+import { opened, stateAt } from "./entry.ts";
 
 /*
  * Two people write in the same page, each in both languages. After every save, a list of cells says
@@ -18,76 +13,47 @@ import { type Item, readItems } from "../../../src/fields/values.ts";
  * came or went, an order. What contradicts itself has to be a question.
  */
 
-const sections: FieldDefinition = {
-  kind: "list",
-  fields: {
-    name: { kind: "text", translated: true },
-    seats: { kind: "number" },
-    questions: {
-      kind: "list",
-      fields: { name: { kind: "text", translated: true }, seats: { kind: "number" } },
+const fields: Fields = {
+  sections: {
+    kind: "list",
+    fields: {
+      name: { kind: "text", translated: true },
+      seats: { kind: "number" },
+      questions: {
+        kind: "list",
+        fields: { name: { kind: "text", translated: true }, seats: { kind: "number" } },
+      },
     },
   },
 };
-const fields: Fields = { sections };
-const byName = (name: string) => name;
 const languages = ["en", "fr"] as const;
 type Language = (typeof languages)[number];
-const seo = { title: null, description: null, image: null };
 
 const inside = (item: Item) => readItems(item["questions"]);
 const allIn = (items: readonly Item[]) => items.flatMap((item) => [item, ...inside(item)]);
 
 /** Keeps a page as the Runtime does, with the words of each language apart. */
 function openPage(start: readonly Item[]) {
-  let shared: Json = divideWords(sections, start, byName).shared;
-  const own: Record<Language, Json> = { en: divideWords(sections, start, byName).own, fr: [] };
+  let shared = start;
+  const words = { en: new Map<string, Json>(), fr: new Map<string, Json>() };
+  function write(language: Language, items: readonly Item[]) {
+    shared = items;
+    for (const item of allIn(items))
+      if (item["name"] !== undefined) words[language].set(item.id, item["name"]);
+  }
+  write("en", start);
   let number = 1;
   const read = (language: Language): readonly Item[] => {
-    const kept = {
-      shared: { sections: shared },
-      own: { [wordsKeyOf("sections")]: own[language] },
-    };
-    const complete = ({ id, ...item }: Item): Item => ({
-      name: null,
+    const translated = (item: Item): Item => ({
       ...item,
-      id,
-      ...("questions" in item && {
-        questions: readItems(item["questions"]).map((one) => ({ name: null, ...one })),
-      }),
+      name: words[language].get(item.id) ?? null,
     });
-    return readItems(valueIn(sections, "sections", kept, byName)).map(complete);
+    return shared.map((section) => ({
+      ...translated(section),
+      questions: inside(section).map(translated),
+    }));
   };
-  const state = () => ({
-    revision: String(number),
-    draftRevision: String(number),
-    published: [],
-    changed: [],
-    rewritten: [],
-    lacking: [],
-    scheduled: null,
-    offline: null,
-    publishedAt: null,
-    review: null,
-    problem: null,
-    lastStep: null,
-    updatedAt: number,
-    updatedBy: "Olga",
-  });
-  const open = (): Opened => ({
-    state: state(),
-    languages: languages.map((language) => ({
-      language,
-      values: { sections: read(language) },
-      seo,
-      seoFromEntry: seo,
-    })),
-    addresses: [],
-    tree: null,
-    actions: [],
-    described: {},
-    titles: [],
-  });
+  const open = () => opened(stateAt(number), { sections: read("en") }, { sections: read("fr") });
   const visit = (isCut: () => "before" | "after" | false) => {
     const deliver = async <T>(answer: () => T) => {
       const cut = isCut();
@@ -109,10 +75,8 @@ function openPage(start: readonly Item[]) {
               });
             if (language !== "en" && language !== "fr") throw new Error("Unknown language");
             number += 1;
-            const parts = divideWords(sections, values["sections"] ?? [], byName, own[language]);
-            shared = parts.shared;
-            own[language] = parts.own;
-            return state();
+            write(language, readItems(values["sections"]));
+            return stateAt(number);
           }),
         fields,
         start: {},
@@ -280,12 +244,12 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
     return `${what} ${item?.id ?? place} in ${language}`;
   };
 
-  const save = async (person: Person) => {
+  const save = async (person: Person, finish = false) => {
     const { draft, wrote, withdrawn, undone, sent, seen } = person;
     const before = cellsOf(page.read);
     const mine = new Set<string>();
     let isAsked = false;
-    isOnline = below(5) > 0;
+    isOnline = finish || below(5) > 0;
     if (!isOnline && !draft.read().clash) {
       for (const [cell, value] of [...wrote, ...undone])
         sent.set(cell, [...(sent.get(cell) ?? []), value]);
@@ -317,7 +281,19 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
     const isThere = (id: string) => after.get(`there/${id}`) === true;
     if (!isAsked) {
       for (const [cell, value] of wrote) {
-        if (cell.startsWith("order/")) continue;
+        if (cell.startsWith("order/")) {
+          const remain = readIds(value).filter(isThere);
+          const original = readIds(seen.get(cell)).filter((id) => remain.includes(id));
+          const moved = remain.filter((id) => original.includes(id));
+          if (!isSameJson(moved, original)) {
+            compare(
+              cell,
+              readIds(after.get(cell)).filter((id) => moved.includes(id)),
+              moved,
+            );
+          }
+          continue;
+        }
         // If it had arrived before, a colleague may have seen and changed it since.
         const isSeen = sent.get(cell)?.some((one) => isSameJson(one, value));
         if (!isSeen || !isSameJson(after.get(cell), before.get(cell)))
@@ -376,6 +352,12 @@ async function walk(seed: number, length: number): Promise<readonly Difference[]
       const done = edit(person, pick(languages));
       if (done) trail.push(`${person.name}: ${done}`);
     }
+  }
+  for (const person of people) {
+    if (differences.length) break;
+    trail.push(`${person.name} reconnects`);
+    await save(person, true);
+    if (person.draft.isUnsaved) throw new Error(`Unsaved edits: ${trail.join(", ")}`);
   }
   return differences;
 }

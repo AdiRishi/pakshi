@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 
-import { forBuyers, type Availability, type Market } from "../../../src/shop/products/availability.ts";
+import {
+  forBuyers,
+  type Availability,
+  type Market,
+} from "../../../src/shop/products/availability.ts";
 
 const britain: Market = { id: "default", name: "GBP", currency: "GBP", countries: ["GB"] };
 const ireland: Market = { id: "ie", name: "Ireland", currency: "EUR", countries: ["IE"] };

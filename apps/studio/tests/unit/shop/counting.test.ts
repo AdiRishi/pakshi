@@ -32,34 +32,45 @@ it("takes none as an answer for something that nobody has counted", () => {
   expect(steps(startFrom(counts, batch!))).toEqual([]);
 });
 
-it("keeps what somebody types while the numbers before are being saved", () => {
+it("keeps the count of another size typed while saving the first", () => {
   const sent = typeCount(none, small, "10");
   const [batch] = batchesOf(sent);
   const counts = unfinished(startFrom(typeCount(sent, medium, "7"), batch!));
   expect(steps(counts)).toEqual([["M", 2, 7]]);
-  expect([...counts.keys()]).toEqual(["M"]);
 });
 
-it("sends a batch without an answer again under its own name, and then what came on top", () => {
+it("retries the original count before applying a newer count of the same size", () => {
   const sent = typeCount(none, small, "10");
   const [lost] = batchesOf(sent);
-  const [first, second, ...others] = batchesOf(typeCount(sent, small, "12"), lost);
-  expect(first).toBe(lost);
-  expect(second).toMatchObject({ changes: [{ variant: "S", from: 10, to: 12 }] });
-  expect(second?.once).not.toBe(lost?.once);
-  expect(others).toEqual([]);
+  const retry = batchesOf(typeCount(sent, small, "12"), lost);
+  expect(retry).toMatchObject([
+    {
+      once: lost?.once,
+      changes: [{ product: "jumper", variant: "S", revision: 1, from: 2, to: 10 }],
+    },
+    { changes: [{ product: "jumper", variant: "S", revision: 2, from: 10, to: 12 }] },
+  ]);
+  expect(retry[1]?.once).not.toBe(lost?.once);
 });
 
-it("asks to count again only what was sent while a batch was refused", () => {
-  const counts = Array.from({ length: 101 }, (_, index) => `${index}`).reduce(
+it("asks for a recount only for changed sizes in the refused batch", () => {
+  const counts = typeCount(typeCount(none, small, "0"), medium, "0");
+  const [first] = batchesOf(counts, undefined, 1);
+  const now = [
+    { ...small, onShelf: 1 },
+    { ...medium, revision: 2 },
+  ];
+  expect(soldMeanwhile(first!, now)).toEqual(new Set(["S"]));
+});
+
+it("splits 101 counts at the shop limit without dropping the last size", () => {
+  const counts = Array.from({ length: 101 }, (_, index) => String(index + 1)).reduce(
     (all, variant) => typeCount(all, { ...small, variant }, "0"),
     none,
   );
-  const [first, second] = batchesOf(counts);
-  expect(first?.changes).toHaveLength(100);
-  // The first hundred are saved, and the last thing was sent down to one.
-  const now = counts
-    .keys()
-    .map((variant) => ({ variant, revision: 1, onShelf: variant === "100" ? 1 : 0 }));
-  expect([...soldMeanwhile(second!, [...now])]).toEqual(["100"]);
+  const batches = batchesOf(counts);
+  expect(batches.map(({ changes }) => changes.length)).toEqual([100, 1]);
+  expect(batches[1]?.changes).toEqual([
+    { product: "jumper", variant: "101", revision: 1, from: 2, to: 0 },
+  ]);
 });

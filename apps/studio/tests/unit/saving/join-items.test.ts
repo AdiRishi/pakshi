@@ -10,7 +10,7 @@ const [a, b, c] = [
 const before = [a, b, c];
 const changed = { ...b, text: "Today" };
 
-it("keeps what two people did to the same list", () => {
+it("keeps an edited section and its new neighbour through a reorder and a deletion", () => {
   const added = { id: "d", text: "Mine" };
   const other = { id: "e", text: "Theirs" };
   // One changes a text and adds a section behind it. The other moves the last one to the top, adds
@@ -21,7 +21,9 @@ it("keeps what two people did to the same list", () => {
     changed,
     added,
   ]);
-  // Different values of one item don't contradict each other, and neither do lists inside it.
+});
+
+it("keeps a year change and a nested card edit when a colleague deletes another card", () => {
   const deep = { id: "f", year: 1904, cards: [a, b] };
   expect(
     joinItems({

@@ -30,11 +30,15 @@ it("shows only the choices of a shared address that the server is asked for", ()
   expect(whereOf(stories, filters, clock)).toEqual({ topics: { has: "News" }, section: "Sport" });
 });
 
-it("asks for what is still to come, also when somebody opens the same address a day later", () => {
+it("updates a shared upcoming-events filter at London midnight, before UTC midnight", ({
+  onTestFinished,
+}) => {
   const { filters = {} } = stillThere({ filters: { day: { period: "fromToday" } } }, events, []);
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T09:00:00Z") });
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T22:59:00Z") });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
   expect(whereOf(events, filters, clock)).toEqual({ day: { gte: "2027-05-01" } });
-  vi.setSystemTime(new Date("2027-05-02T09:00:00Z"));
+  vi.setSystemTime(new Date("2027-05-01T23:00:00Z"));
   expect(whereOf(events, filters, clock)).toEqual({ day: { gte: "2027-05-02" } });
-  vi.useRealTimers();
 });
