@@ -3,7 +3,17 @@ title: "Edit the homepage"
 description: "Let staff edit the clinic hours and reorder notices in a preview of the home page."
 ---
 
-In the starter, replace `src/site.ts`, `src/pages.ts`, and `src/routes/index.tsx`. Keep `tests/site.test.ts`. It checks that publication replaces the default heading.
+## Let staff change one detail
+
+1. In `src/site.ts`, add a field such as `hours: field.text({ default: "Weekdays 9 to 5" })` to the starter's `home.fields`. The existing query already returns the whole page.
+2. In `src/routes/index.tsx`, read `hours` alongside `headline` from `Route.useLoaderData()`. Render it inside `<main>`. The root route supplies `<html>`, `<head>` and `<body>`.
+3. In Studio, under **Website**, open **Home** and publish a change to just the hours. Check that the new hours replace the old ones in a fresh tab. Repeat that check in `tests/site.test.ts`.
+
+Keep fixed text in the component and editable values in `home`. If the page shows a list that staff edit, load its initial entries into the running site. A required list starts empty and blocks publication until someone adds an entry. Data created by tests stays in the test site.
+
+## Add a weekly schedule and notices
+
+For opening hours and a list of notices, replace `src/site.ts`, `src/pages.ts`, and `src/routes/index.tsx`. Keep `tests/site.test.ts`. It checks that publication replaces the default heading.
 
 On a site with other collections, update only `data.home`, the `main` menu, and the home query and component. Keep the other routes and imports.
 

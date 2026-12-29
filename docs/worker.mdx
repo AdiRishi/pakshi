@@ -141,7 +141,7 @@ npx pakshi check
 npx pakshi dev
 ```
 
-Use `pakshi dev` in place of `wrangler dev` to start the Worker, Runtime, and Studio together. For a different port, use `npx pakshi dev -- --port 8790`.
+Use `pakshi dev` in place of `wrangler dev` to start the Worker, Runtime, and Studio together. For a different port, use `npx pakshi dev -- --port 8790`. If another copy of the same Worker is running, stop your other copy or ask its owner to stop it. Cloudflare finds the Worker by name. Renaming it changes where you deploy.
 
 Run the app's own type check and build too. The CLI checks the configuration and site definition. To verify the binding, open both addresses printed in the terminal. Check that `/pakshi/release` on the app returns a release number.
 

@@ -5,6 +5,8 @@ description: "Publish separate English and French headlines, share one phone num
 
 Keep the starter home at `/`, its query, and its test. Add a welcome page at `/en` and `/fr`. Staff edit its content in Studio. You control the wording on Pakshi's sign-in page in a dictionary file.
 
+Use the exact language codes in the `languages` setting of `defineSite` for these routes. For example, if the site lists `en-GB`, open `/en-GB`. The shorter `/en` is a different address.
+
 ## Add the welcome page
 
 Replace the starter's `src/site.ts`. On an existing site, keep your settings and collections. Add the languages and `welcome` to your definition. This example allows anyone to join by email.
@@ -78,6 +80,7 @@ function Document() {
   return (
     <html lang={language}>
       <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
         <HeadContent />
       </head>
       <body>

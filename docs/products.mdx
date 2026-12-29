@@ -30,6 +30,32 @@ Keep the owner's sheet and convert a copy. For example, map `Retail GBP` to `Pri
 
 Read the dry run's line numbers and list of ignored columns. For a local dry run, include `--publish` to check publication too. For a deployed site omit both `--local` and `--publish`. Dry run first. Staff must review and publish the imported products and categories in Studio. **Prices and stock take effect on import**, even when the text stays in draft.
 
+## Import a custom product field
+
+`products.csv` reads the standard columns. It ignores extra columns such as the tea shop's `brewing` field. For a product with custom fields, put one JSON file per product in a separate folder. If the folder contains `products.csv`, Pakshi uses the spreadsheet instead.
+
+For the [tea shop](./shop.mdx), save this file as `teas/assam.json`. Use the field keys from `shop.fields`.
+
+```json title="teas/assam.json"
+{
+  "fields": {
+    "title": "Assam",
+    "slug": "assam",
+    "brewing": "Steep for four minutes.",
+    "variants": [{ "sku": "AS100", "price": 7 }]
+  }
+}
+```
+
+For a picture, put the file beside the JSON and add `"images": [{ "image": { "file": "assam.jpg", "alt": "Loose Assam leaves" } }]` inside `fields`.
+
+```sh
+npx pakshi import shop/products teas --local --dry-run --publish
+npx pakshi import shop/products teas --local --publish
+```
+
+Open **Products** in Studio and check the brewing instructions. Set the count in **Inventory** or import a separate `products.csv` with `Product`, `SKU` and `Stock`. Use the same SKU so the count goes to the right variant.
+
 ## Update a price without replacing stock
 
 Send only `Product`, `SKU` and `Price`. The importer looks for the SKU, then the address, or the product name when there is no address. Missing columns and omitted sizes stay as they are. A blank price is an error. A blank `Recommended price` clears it.
