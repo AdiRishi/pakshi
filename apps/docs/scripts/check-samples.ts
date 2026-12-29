@@ -162,13 +162,18 @@ async function compile(projects: string[], typed: Map<string, Sample>) {
 
 const args = process.argv.slice(2);
 const selected = new Set<string>();
-while (args[0] && names.has(args[0])) {
+while (args[0] && names.has(args[0]) && !withoutProject.has(args[0])) {
   selected.add(args[0]);
   args.shift();
 }
 const [first] = args;
-const filter = first && !first.startsWith("-") ? first.toLowerCase() : undefined;
+const filter =
+  first && !first.startsWith("-") ? first.toLowerCase().replace(/:\d+$/u, "") : undefined;
 if (selected.size && filter) throw new Error(`Unknown guide: ${first}`);
+const matches = (file: string | undefined) => !filter || file?.toLowerCase().includes(filter);
+const units = selected.size
+  ? []
+  : (await Array.fromAsync(glob("tests/unit/**/*.test.ts"))).filter(matches);
 
 await mkdir(".samples", { recursive: true });
 await using samplesDir = await mkdtempDisposable(".samples/run-");
@@ -178,7 +183,7 @@ const typed = new Map<string, Sample>();
 for (const page of pages) {
   const name = parse(page).name;
   if (selected.size && !selected.has(name)) continue;
-  if (filter && !checks.get(name)?.toLowerCase().includes(filter)) continue;
+  if (!matches(checks.get(name))) continue;
   const files = await samples(page, name);
   if (!files) continue;
   const folder = resolve(output, name);
@@ -189,14 +194,13 @@ for (const page of pages) {
 }
 if (projects.length) await compile(projects, typed);
 const suites = [
-  ...(selected.size ? [] : [{ test: { include: ["tests/unit/**/*.test.ts"] } }]),
+  ...(units.length ? [{ test: { include: units } }] : []),
   ...(projects.length ? [join(output, "*/vite.config.ts")] : []),
 ];
-if (suites.length) {
-  const config = join(output, "vitest.config.ts");
-  await writeFile(
-    config,
-    `export default ${JSON.stringify({ test: { projects: suites, maxWorkers: 3 } })};\n`,
-  );
-  execFileSync("vitest", ["run", "--config", config, ...args], { stdio: "inherit" });
-}
+if (!suites.length) throw new Error(`No test files match "${first}".`);
+const config = join(output, "vitest.config.ts");
+await writeFile(
+  config,
+  `export default ${JSON.stringify({ test: { projects: suites, maxWorkers: 3 } })};\n`,
+);
+execFileSync("vitest", ["run", "--config", config, ...args], { stdio: "inherit" });
