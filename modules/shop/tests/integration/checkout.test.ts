@@ -90,7 +90,10 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
     status: "sent",
     parcels: [{ trackingUrl: "https://post.example/AB1" }],
   });
-  expect(shop.emails[1]).toMatchObject({ subject: "Your order 1001 is on its way" });
+  expect(shop.emails[1]).toMatchObject({
+    to: "asha@home.example",
+    text: expect.stringContaining("https://post.example/AB1"),
+  });
   await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toMatchObject({
     code: "condition",
   });
@@ -98,12 +101,18 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
 
 const inFrench = {
   pages: ["Finaliser la commande", "Votre commande"],
-  subjects: ["Votre reçu : Commande 1001", "Votre commande 1001 est en route"],
+  subjects: [
+    expect.stringMatching(/reçu.*commande 1001/iu),
+    expect.stringMatching(/colis.*commande 1001/iu),
+  ],
   address: "Adresse de livraison\nAsha Verma\n1 Mill Street\nLeeds\nLS1 1AA\nRoyaume-Uni",
 };
 const inEnglish = {
   pages: ["Checkout", "Your order"],
-  subjects: ["Your receipt: Order 1001", "Your order 1001 is on its way"],
+  subjects: [
+    expect.stringMatching(/receipt.*order 1001/iu),
+    expect.stringMatching(/parcel.*order 1001/iu),
+  ],
   address: "It goes to\nAsha Verma\n1 Mill Street\nLeeds\nLS1 1AA\nUnited Kingdom",
 };
 

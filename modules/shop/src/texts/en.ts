@@ -99,8 +99,8 @@ export const en = {
   "mail.placedText":
     "Hello {name}, thank you for your order {number}. We write to you again when it is on its way.",
   "mail.toPay": "To pay at the door",
-  "mail.sent": "Your order {number} is on its way",
-  "mail.sentText": "Hello {name}, we have sent your order {number}.",
+  "mail.sent": "A parcel for order {number} is on its way",
+  "mail.sentText": "Hello {name}, we have sent a parcel for your order {number}.",
   "mail.ready": "Your order {number} is ready",
   "mail.readyText": "Hello {name}, your order {number} is ready. You can come for it.",
   "mail.revised": "Updated order {number}",

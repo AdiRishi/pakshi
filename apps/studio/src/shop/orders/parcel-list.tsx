@@ -44,7 +44,7 @@ import { words } from "./words.ts";
 
 export type Parcel = Order["parcels"][number];
 
-/** When the buyer got the email about the last step. One about a step before doesn't count. */
+/** An email queued for an earlier step does not count. */
 export const whenTold = ({ toldAt }: Parcel, stepAt: number | null) =>
   toldAt !== null && stepAt !== null && toldAt >= stepAt ? toldAt : null;
 

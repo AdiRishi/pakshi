@@ -71,14 +71,14 @@ const Slipped = Schema.Struct({ ...Named.fields, sku: Text, note: Text });
 const Listed = Schema.Struct({
   revision: Schema.Int,
   id: Schema.String,
-  /** `null` until money is there or on its way. */
+  /** `null` until the order is placed. */
   number: Schema.NullOr(Schema.String),
   status: Schema.Literals(orderStatuses),
   draftState: Schema.optionalKey(DraftState),
   /** Parcel progress, even while a hold prevents further dispatch. */
   fulfilment: Schema.Literals(fulfilmentStates),
   funding: Schema.NullOr(Settlement),
-  /** How many pieces buyers have paid for that aren't there. The latest orders have to wait for them. */
+  /** Units that stock and expected deliveries cannot cover. Earlier orders take priority. */
   missing: Schema.Int,
   waiting: Schema.Int,
   comesOn: Text,
@@ -386,7 +386,7 @@ export const orders = contract("orders", {
             packedAt: Schema.NullOr(Time),
             /** Or when the buyer collected it. */
             sentAt: Schema.NullOr(Time),
-            /** When the buyer got an email about it, or `null`. */
+            /** When Pakshi queued the email to the buyer, or `null`. */
             toldAt: Schema.NullOr(Time),
           }),
         ),

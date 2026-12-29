@@ -58,7 +58,7 @@ const ParcelRow = Schema.Struct({
   late_cash: Schema.BooleanFromBit,
   /** What everything in it was worth when it left, with the delivery if it carries it. */
   value: Schema.Int,
-  /** When the buyer got an email about it. */
+  /** When Pakshi queued the email to the buyer. */
   told_at: Time,
   reported_at: Time,
   /** When somebody in the shop said what of it can be sold. Only for one that is back. */

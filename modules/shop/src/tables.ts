@@ -4,7 +4,7 @@ import { stockTables } from "./stock/tables.ts";
 
 export const migrations: Migrations = [
   [
-    // Stock can go negative when buyers have paid for more units than the shop has.
+    // Stock can go negative when orders exceed the units on hand.
     `CREATE TABLE shop_variants (
       id TEXT PRIMARY KEY, product TEXT NOT NULL, on_sale INTEGER NOT NULL DEFAULT 0,
       stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0,

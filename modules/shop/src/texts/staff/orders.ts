@@ -86,7 +86,7 @@ const en = {
   "order.route":
     "The accepted delivery or tax terms do not cover that address. Keep the original address or agree a new order with the buyer.",
   "order.country":
-    "The buyer paid for the delivery to one country. For another one, cancel the order and ask them to order again.",
+    "You can't change the delivery country on this order. For delivery to another country, agree a new order with the buyer.",
   "order.email": "Write an email address, such as asha@example.com.",
   "order.phone": "Write a phone number. Couriers there call the buyer before they come.",
   "order.isCancelled": "This order is cancelled, so nobody has to pay for it.",
@@ -101,7 +101,7 @@ const en = {
     "Nothing of this order is there. Choose what you have, or wait until it comes.",
   "order.noParcel": "The order doesn't have this parcel.",
   "order.cameBack": "Some of this parcel came back already, so it was sent.",
-  "order.unpaid": "Nobody has paid this order yet.",
+  "order.unpaid": "You can't do this while payment is incomplete or disputed.",
   "order.none": "There is no such order.",
   "order.tracking":
     "Scan or type the number of the parcel, or paste the whole link, such as https://www.royalmail.com/track/AB123.",
@@ -132,8 +132,8 @@ const en = {
   "state.cancelled": "Cancelled",
   "email.placed": "Cash on delivery confirmation",
   "email.placedWhen": "When somebody orders and chooses cash on delivery.",
-  "email.sent": "The order is on its way",
-  "email.sentWhen": "When somebody on the team marks an order as sent.",
+  "email.sent": "A parcel is on its way",
+  "email.sentWhen": "When staff mark a parcel as sent or resend its tracking details.",
   "email.link": "The order has a new link",
   "email.linkWhen":
     "When somebody on the team sends the buyer a new link, or corrects their email address.",
@@ -250,7 +250,7 @@ const fr = translation<typeof en>()({
   "order.route":
     "Les conditions de livraison ou de taxe acceptées ne couvrent pas cette adresse. Gardez l’adresse initiale ou convenez d’une nouvelle commande avec le client.",
   "order.country":
-    "L'acheteur a payé la livraison dans un pays. Pour un autre, annulez la commande et demandez-lui de la passer à nouveau.",
+    "Vous ne pouvez pas changer le pays de livraison de cette commande. Pour livrer dans un autre pays, convenez d'une nouvelle commande avec l'acheteur.",
   "order.email": "Indiquez une adresse e-mail, comme asha@example.com.",
   "order.phone":
     "Écrivez un numéro de téléphone. Les livreurs y appellent l'acheteur avant de venir.",
@@ -266,7 +266,7 @@ const fr = translation<typeof en>()({
     "Rien de cette commande n'est là. Choisissez ce que vous avez, ou attendez l'arrivée du reste.",
   "order.noParcel": "Cette commande n'a pas ce colis.",
   "order.cameBack": "Une partie de ce colis est déjà revenue : il a donc été envoyé.",
-  "order.unpaid": "Cette commande n'est pas encore payée.",
+  "order.unpaid": "Cette action est impossible tant que le paiement est incomplet ou contesté.",
   "order.none": "Cette commande n'existe pas.",
   "order.tracking":
     "Scannez ou tapez le numéro du colis, ou collez le lien entier, comme https://www.laposte.fr/suivi/AB123.",
@@ -299,8 +299,9 @@ const fr = translation<typeof en>()({
   "state.cancelled": "Annulée",
   "email.placed": "Confirmation d'un paiement à la livraison",
   "email.placedWhen": "Quand quelqu'un commande et choisit le paiement à la livraison.",
-  "email.sent": "La commande est en route",
-  "email.sentWhen": "Quand quelqu'un de l'équipe marque une commande comme envoyée.",
+  "email.sent": "Un colis est en route",
+  "email.sentWhen":
+    "Quand l'équipe marque un colis comme envoyé ou renvoie ses informations de suivi.",
   "email.link": "La commande a un nouveau lien",
   "email.linkWhen":
     "Quand quelqu'un de l'équipe envoie un nouveau lien à l'acheteur, ou corrige son adresse e-mail.",

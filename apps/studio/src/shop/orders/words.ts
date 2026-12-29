@@ -90,15 +90,13 @@ export const words = inLanguages({
     tracking: "Tracking number",
     trackingHint: "Scan it or type it. A whole link works too. Leave it empty if there is none.",
     missingWhy: (count: number) =>
-      count === 1
-        ? "One of these isn't there. Buyers have paid for more than there is."
-        : `${count} of these aren't there. Buyers have paid for more than there is.`,
+      count === 1 ? "1 item is missing from stock." : `${count} items are missing from stock.`,
     getReady: "Get it ready",
     ready: "Ready to collect",
     readyWhy: (name: string) => `${name} gets an email that says where and when to come for it.`,
     waitsForBuyer: (name: string) => `Hand it over when ${name} comes`,
-    toldReady: (when: string) => `They got the email: ${when}`,
-    notTold: "They haven't got an email about it.",
+    toldReady: (when: string) => `Pickup email queued ${when}`,
+    notTold: "No pickup email queued yet.",
     collected: "Collected",
     alreadyCollected: "It's collected already",
 
@@ -161,9 +159,9 @@ export const words = inLanguages({
     whereIsIt: "Where is it?",
     sentAt: (when: string) => `Sent: ${when}`,
     collectedAt: (when: string) => `Collected: ${when}`,
-    told: "The buyer got the email.",
-    isTold: "The buyer gets an email in a moment.",
-    wasNotTold: "The buyer got no email about it.",
+    told: "Dispatch email queued.",
+    isTold: "Dispatch email pending.",
+    wasNotTold: "No dispatch email queued.",
     follow: "Follow the parcel",
     copyTracking: "Copy the tracking number",
     noTracking: "It has no tracking number.",
@@ -196,7 +194,7 @@ export const words = inLanguages({
     code: (code: string) => `Discount ${code}`,
     delivery: "Delivery",
     free: "Free",
-    nothingToPrint: "Nobody has paid these orders, so they have no slip.",
+    nothingToPrint: "No packing slips are available for this selection.",
     total: "Total",
     tax: "Tax in the total",
     refunded: "Refunded",
@@ -223,8 +221,7 @@ export const words = inLanguages({
     changeTitle: "Change address",
     changeBuyerTitle: "Change name or email",
     changeHelp: "Emails about this order go to the email address here.",
-    countryStays: (country: string) =>
-      `It goes to ${country}. The buyer paid the delivery to there.`,
+    countryStays: (country: string) => `Keep the delivery country set to ${country}.`,
     save: "Save",
     saved: "Saved",
     fields: { name: "Name", email: "Email", phone: "Phone", address: "Address" },
@@ -392,16 +389,14 @@ export const words = inLanguages({
     trackingHint:
       "Scannez-le ou tapez-le. Un lien entier convient aussi. Laissez vide s'il n'y en a pas.",
     missingWhy: (count: number) =>
-      count === 1
-        ? "Un de ces articles manque. Les acheteurs en ont payé plus qu'il n'y en a."
-        : `${count} de ces articles manquent. Les acheteurs en ont payé plus qu'il n'y en a.`,
+      count === 1 ? "Il manque 1 article en stock." : `Il manque ${count} articles en stock.`,
     getReady: "À préparer",
     ready: "Prête à retirer",
     readyWhy: (name: string) =>
       `${name} reçoit un e-mail qui dit où et quand venir chercher la commande.`,
     waitsForBuyer: (name: string) => `À remettre quand ${name} viendra`,
-    toldReady: (when: string) => `L'e-mail est parti : ${when}`,
-    notTold: "L'acheteur n'a pas reçu d'e-mail à ce sujet.",
+    toldReady: (when: string) => `E-mail de retrait mis en file d'attente ${when}`,
+    notTold: "Aucun e-mail de retrait en file d'attente pour le moment.",
     collected: "Retirée",
     alreadyCollected: "Elle est déjà retirée",
 
@@ -466,9 +461,9 @@ export const words = inLanguages({
     whereIsIt: "Où est-elle ?",
     sentAt: (when: string) => `Envoyé : ${when}`,
     collectedAt: (when: string) => `Retirée : ${when}`,
-    told: "L'acheteur a reçu l'e-mail.",
-    isTold: "L'acheteur reçoit un e-mail dans un instant.",
-    wasNotTold: "L'acheteur n'a pas reçu d'e-mail à ce sujet.",
+    told: "E-mail d'expédition mis en file d'attente.",
+    isTold: "E-mail d'expédition en préparation.",
+    wasNotTold: "Aucun e-mail d'expédition en file d'attente.",
     follow: "Suivre le colis",
     copyTracking: "Copier le numéro de suivi",
     noTracking: "Elle n'a pas de numéro de suivi.",
@@ -502,7 +497,7 @@ export const words = inLanguages({
     code: (code: string) => `Réduction ${code}`,
     delivery: "Livraison",
     free: "Gratuit",
-    nothingToPrint: "Personne n'a payé ces commandes : elles n'ont pas de bon.",
+    nothingToPrint: "Aucun bon de préparation n'est disponible pour cette sélection.",
     total: "Total",
     tax: "Taxe dans le total",
     refunded: "Remboursé",
@@ -529,8 +524,7 @@ export const words = inLanguages({
     changeTitle: "Modifier l'adresse",
     changeBuyerTitle: "Modifier le nom ou l'e-mail",
     changeHelp: "Les e-mails sur cette commande partent à l'adresse e-mail indiquée ici.",
-    countryStays: (country: string) =>
-      `Destination : ${country}. L'acheteur a payé la livraison pour ce pays.`,
+    countryStays: (country: string) => `Le pays de livraison doit rester le même : ${country}.`,
     save: "Enregistrer",
     saved: "Enregistré",
     fields: { name: "Nom", email: "E-mail", phone: "Téléphone", address: "Adresse" },

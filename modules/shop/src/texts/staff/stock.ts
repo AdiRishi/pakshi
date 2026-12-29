@@ -76,7 +76,7 @@ const en = {
   "stock.noVariant": "No product in the shop has a variant {id}.",
   "home.short": "Things that are missing",
   "home.shortWhy":
-    "Buyers have paid for more of these than there is. Get more, or cancel one of the orders.",
+    "Stock and expected deliveries won't cover all orders. Get more stock or cancel an order.",
 } as const;
 
 const fr = translation<typeof en>()({
@@ -159,7 +159,7 @@ const fr = translation<typeof en>()({
   "stock.noVariant": "Aucun article de la boutique n'a de variante {id}.",
   "home.short": "Articles qui manquent",
   "home.shortWhy":
-    "Des acheteurs en ont payé plus qu'il n'y en a. Commandez-en, ou annulez une des commandes.",
+    "Le stock et les livraisons prévues ne suffisent pas à couvrir toutes les commandes. Réapprovisionnez le stock ou annulez une commande.",
 });
 
 export const stock = { en, fr };

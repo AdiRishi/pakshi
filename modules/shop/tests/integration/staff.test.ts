@@ -2,7 +2,7 @@ import { placeIn } from "@repo/addresses";
 import { openDraft } from "@repo/data";
 import { type Permission, productsCollection } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { orderSent } from "../../src/orders/emails.ts";
 import { addCode, addDeliveries, addProduct, aWhile, browserOf, stockOf } from "../buyer.ts";
@@ -102,17 +102,18 @@ it("lets staff correct what they sent, and send it again", async () => {
   const toSend = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"])?.toSend;
   const sent = await shop.staff("orders.send", { id, tracking: "https://post.example/WRONG" });
   const { parcel } = sent;
+  await shop.settle();
   await shop.staff("orders.correct_tracking", {
     id,
     parcel,
     tracking: "https://post.example/AB1",
     tellBuyer: true,
   });
-  expect((await subjects()).slice(1)).toEqual([
-    "asha@home.example: Your order 1001 is on its way",
-    "asha@home.example: Your order 1001 is on its way",
+  await shop.settle();
+  expect(shop.emails.slice(1)).toMatchObject([
+    { to: "asha@home.example", text: expect.stringContaining("https://post.example/WRONG") },
+    { to: "asha@home.example", text: expect.stringContaining("https://post.example/AB1") },
   ]);
-  expect(shop.emails.at(-1)?.text).toContain("https://post.example/AB1");
 
   expect(await toSend()).toBe(0);
   await shop.staff("orders.step_back", { id, parcel, from: "sent" });
@@ -149,7 +150,7 @@ it("emails a saved tracking correction without adding another change to its hist
 });
 
 it("writes to the new address of a buyer who changed theirs, and staff find the order by it", async () => {
-  const { shop, id, subjects } = await sellOne();
+  const { shop, id } = await sellOne();
   // A guest placed it, with the address that this account has.
   expect(await shop.opens("asha", null)).toEqual([]);
   const needed = (await shop.opens("asha", "asha@home.example")).map(({ needs }) => needs);
@@ -158,8 +159,12 @@ it("writes to the new address of a buyer who changed theirs, and staff find the 
   const search = "asha@work.example";
   const { items } = await shop.staff("orders.list", { show: "all", search, cursor: null });
   expect(items).toMatchObject([{ id, buyer: { email: "asha@work.example" } }]);
-  await shop.staff("orders.send", { id, tracking: null });
-  expect((await subjects()).at(-1)).toBe("asha@work.example: Your order 1001 is on its way");
+  await shop.staff("orders.send", { id, tracking: "AB1" });
+  await shop.settle();
+  expect(shop.emails.at(-1)).toMatchObject({
+    to: "asha@work.example",
+    text: expect.stringContaining("AB1"),
+  });
 });
 
 it("corrects the buyer and the address until an order is sent", async () => {
@@ -175,8 +180,11 @@ it("corrects the buyer and the address until an order is sent", async () => {
     address: { ...address, line1: "2 Mill Street" },
   };
   await expect(
-    shop.staff("orders.change_buyer", { ...right, address: { ...address, country: "IE" } }),
-  ).rejects.toThrow("The buyer paid for the delivery to one country");
+    shop.staff("orders.change_buyer", {
+      ...right,
+      address: { ...address, country: "IE", city: "Dublin", postcode: "D02 X285" },
+    }),
+  ).rejects.toMatchObject({ code: "invalid" });
   await expect(
     shop.staff("orders.change_buyer", { ...right, address: { ...address, postcode: "" } }),
   ).rejects.toMatchObject({
@@ -237,13 +245,15 @@ it("cancels an order whose money is still on its way, and gives it back when it 
   const { url, bank } = await asha.goToPay(post);
   await shop.pay(bank ?? "", { days: 3 });
   const id = await asha.orderAt(await asha.comeBack(url));
+  const [jumperLine] = (await shop.staff("orders.get", { order: id })).lines;
+  assert.isDefined(jumperLine);
   await expect(
     shop.staff("orders.price_of", {
       id,
       from: "shelf",
-      things: [{ line: "any", quantity: 1, restock: true }],
+      things: [{ line: jumperLine.id, quantity: 1, restock: true }],
     }),
-  ).rejects.toThrow("Nobody has paid");
+  ).rejects.toMatchObject({ code: "condition" });
   await shop.staff("orders.cancel", { id });
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
   expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toMatchObject({ stock: 5, toSend: 0 });
@@ -356,10 +366,10 @@ it("writes to the buyer half a minute after a step that somebody can still take 
     parcels: [{ toldAt: null }],
   });
 
-  await shop.staff("orders.send", { id, tracking: null, canTakeBack: true });
+  await shop.staff("orders.send", { id, tracking: "AB2", canTakeBack: true });
   await shop.advance(60_000);
-  expect((await subjects()).slice(before)).toEqual([
-    "asha@home.example: Your order 1001 is on its way",
+  expect(shop.emails.slice(before)).toMatchObject([
+    { to: "asha@home.example", text: expect.stringContaining("AB2") },
   ]);
 });
 

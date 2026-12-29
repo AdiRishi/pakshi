@@ -16,15 +16,15 @@ import { submitCheckout } from "./submit.ts";
 const message = Effect.fnUntraced(function* (
   visit: Visit,
   [title, why]: readonly [string, string],
-  back: string,
-  status = 200,
+  back: string | null,
 ) {
   const say = forVisitors.in(visit.language);
+  const label = say(back === null ? "page.shop" : "back");
   return yield* show(visit, {
     title,
-    status,
+    status: back === null ? 404 : 200,
     body: html`<p class="lead">${why}</p>
-      <p><a class="button second" href="${back}" target="_top">${say("back")}</a></p>`,
+      <p><a class="button second" href="${back ?? "/"}" target="_top">${label}</a></p>`,
   });
 });
 
@@ -42,7 +42,7 @@ const open = Effect.fnUntraced(function* (asked: Visit) {
     const say = forVisitors.in(language);
     const response = order
       ? yield* message(visit, [say("closed"), say("closedWhy")], order.came_from)
-      : yield* message(visit, [say("lost"), say("lostWhy")], "/", 404);
+      : yield* message(visit, [say("lost"), say("lostWhy")], null);
     return { response };
   }
   return { visit, draft: { ...draft, order: { ...draft.order, language: language.tag } } };

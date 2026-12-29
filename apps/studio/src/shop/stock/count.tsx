@@ -26,7 +26,6 @@ export function useCount({ stock, counting }: CountProps) {
   const { variant, onShelf, promised, free, held, isCounted } = stock;
   const typed = counting.counts.get(variant);
   const from = typed ? typed.from : onShelf;
-  /** Buyers have paid for so many more than there are. */
   const missing = missingOf(stock);
   const isKnown = isCounted && (onShelf ?? 0) >= 0;
   const text = typed ? typed.text : onShelf === null ? null : isKnown ? String(from) : "";
