@@ -31,13 +31,16 @@ import {
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Struct from "effect/Struct";
 
 import { backUpSite } from "./back-up.ts";
 import { atTime } from "./clock.ts";
+import { currentTest } from "./current-test.ts";
 import { openObject } from "./site-object.ts";
 
 type Kernel = Database | Events | Jobs | Limits | Modules | Site | Studio;
@@ -98,24 +101,59 @@ const readSaved = Schema.decodeUnknownSync(
 
 /**
  * Starts some modules in a site's object with its real database, as the Runtime does, and a queue
- * that a test empties.
+ * that a test empties. The site owns its services until the test finishes or setup fails.
+ * Use `await using` to close it before resetting storage during a test.
  */
-export async function openModules<Services, E>({
-  modules,
-  layer,
-  definition,
-  address = "https://site.example",
-  site,
-  caller,
-  clock,
-  storage = (real) => real,
-  beforeSending,
-  twice = false,
-  onFailedJob = ({ name }) => {
-    throw new Error(`The job ${name} failed.`);
-  },
-}: Options<Services, E>) {
+export async function openModules<Services, E>(options: Options<Services, E>) {
+  const test = currentTest.getStore();
+  if (!test) throw new Error("Open a site inside a test.");
   const inObject = openObject();
+  const scope = Scope.makeUnsafe();
+  let closing: Promise<void> | undefined;
+  const close = (exit: Exit.Exit<void, unknown>) =>
+    (closing ??= inObject(() => Effect.runPromise(Scope.close(scope, exit))));
+
+  const controller = new AbortController();
+  const setup = Promise.withResolvers<void>();
+  test.onTestFinished(async ({ signal, task }) => {
+    if (closing) return closing;
+    const failed = task.result?.state === "fail";
+    // A blocked acquisition must be interrupted in its own object's I/O context.
+    if (signal.aborted || failed) await inObject(() => controller.abort());
+    await setup.promise;
+    await close(failed ? Exit.fail(task.result?.errors) : Exit.void);
+  });
+  try {
+    const site = await startModules(options, inObject, scope, controller.signal);
+    return { ...site, [Symbol.asyncDispose]: () => close(Exit.void) };
+  } catch (error) {
+    await close(Exit.fail(error));
+    throw error;
+  } finally {
+    setup.resolve();
+  }
+}
+
+async function startModules<Services, E>(
+  {
+    modules,
+    layer,
+    definition,
+    address = "https://site.example",
+    site,
+    caller,
+    clock,
+    storage = (real) => real,
+    beforeSending,
+    twice = false,
+    onFailedJob = ({ name }) => {
+      throw new Error(`The job ${name} failed.`);
+    },
+  }: Options<Services, E>,
+  inObject: ReturnType<typeof openObject>,
+  scope: Scope.Scope,
+  signal: AbortSignal,
+) {
   const now = () => clock?.now ?? Date.now();
   const queue: JobMessage[] = [];
   const events: { readonly name: string; readonly event: (typeof SiteJob.Type)["input"] }[] = [];
@@ -139,20 +177,20 @@ export async function openModules<Services, E>({
   const context: Context.Context<Services | Kernel> = await inObject((real) => {
     const used = storage(real);
     return Effect.runPromise(
-      Effect.scoped(
-        Layer.build(
-          ("pipe" in layer ? layer : layer(used)).pipe(
-            Layer.provideMerge(kernel),
-            Layer.provideMerge(Database.layer(used)),
-          ),
+      Layer.buildWithScope(
+        ("pipe" in layer ? layer : layer(used)).pipe(
+          Layer.provideMerge(kernel),
+          Layer.provideMerge(Database.layer(used)),
         ),
+        scope,
       ),
+      { signal },
     );
   });
   /** Runs something that belongs to no call. */
   const run = <A, E2>(work: Effect.Effect<A, E2, Services | Kernel>) => {
     const ready = Effect.provideContext(work, context);
-    return inObject(() => Effect.runPromise(clock ? atTime(now, ready) : ready));
+    return inObject(() => Effect.runPromise(clock ? atTime(now, ready) : ready, { signal }));
   };
 
   // Module tests choose their own dependencies, including ones absent from the site definition.

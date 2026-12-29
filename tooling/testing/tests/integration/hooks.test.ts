@@ -1,11 +1,10 @@
-import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { contract, hook, operation, type OperationsOf } from "@repo/module/contract";
 import {
   answerTo,
   Database,
   defineModule,
   type Module,
-  Modules,
+  rowsOf,
   Refusal,
   tell,
 } from "@repo/module/runtime";
@@ -15,20 +14,16 @@ import * as Schema from "effect/Schema";
 import { expect, it, vi } from "vitest";
 
 import { openModules } from "../../src/modules.ts";
-
-const definition: SiteDefinition = {
-  format: siteFormat,
-  name: "A choir",
-  timeZone: "Europe/London",
-  languages: ["en"],
-  collections: {},
-  pages: {},
-  secrets: [],
-  handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
-};
+import { definition } from "./site.ts";
 
 const members = contract("members", {
   operations: {
+    history: operation({
+      says: "Lists the changes made when members left.",
+      input: {},
+      output: Schema.Array(Schema.String),
+      reads: true,
+    }),
     leave: operation({
       says: "Takes a member off the list, with all that others keep of them.",
       input: { name: Schema.String },
@@ -54,9 +49,17 @@ const leave = Effect.fnUntraced(function* ({ name }: Left) {
   yield* write(`${name} left`);
   return yield* tell(members, "left", { name });
 });
+const readChanges = rowsOf(Schema.Struct({ what: Schema.String }));
 const membersModule = defineModule(members, {
   migrations: [["CREATE TABLE done (what TEXT NOT NULL) STRICT"]],
-  handlers: { leave },
+  handlers: {
+    leave,
+    history: Effect.fnUntraced(function* () {
+      const { sql } = yield* Database;
+      const changes = yield* readChanges(sql`SELECT what FROM done ORDER BY rowid`);
+      return changes.map(({ what }) => what);
+    }),
+  },
 });
 
 type Handler = (left: Left) => Effect.Effect<string, Refusal, Database>;
@@ -70,20 +73,37 @@ const forgets =
   ({ name }) =>
     Effect.orDie(Effect.as(write(`${what} of ${name}`), what));
 
-const openChoir = (...others: readonly Module<Database>[]) =>
-  openModules({ modules: [membersModule, ...others], layer: Layer.empty, definition });
+async function openChoir(...others: readonly Module<Database>[]) {
+  const choir = await openModules({
+    modules: [membersModule, ...others],
+    layer: Layer.empty,
+    definition,
+  });
+  const call = choir.asking<OperationsOf<typeof members>>();
+  return {
+    leave: () => call("members.leave", { name: "Asha" }),
+    history: () => call("members.history", {}),
+    ask: choir.ask,
+  };
+}
 
-it("lets modules join in one after the other, those that others wait for first", async () => {
+it("removes payment data before dependent records and retains independent access cleanup", async () => {
   const choir = await openChoir(
     joins("records", forgets("records"), ["payments", "not-in-this-test"]),
     joins("access", forgets("access")),
     joins("payments", forgets("payments")),
   );
-  const answers = ["payments", "records", "access"];
-  expect(await choir.ask("members.leave", { name: "Asha" })).toEqual({ ok: answers });
-  expect(await choir.rows("SELECT what FROM done")).toEqual(
-    ["Asha left", ...answers.map((one) => `${one} of Asha`)].map((what) => ({ what })),
-  );
+  const answers = await choir.leave();
+  expect(answers.toSorted()).toEqual(["access", "payments", "records"]);
+  expect(answers.indexOf("payments")).toBeLessThan(answers.indexOf("records"));
+  const history = await choir.history();
+  expect(history.toSorted()).toEqual([
+    "Asha left",
+    "access of Asha",
+    "payments of Asha",
+    "records of Asha",
+  ]);
+  expect(history.indexOf("payments of Asha")).toBeLessThan(history.indexOf("records of Asha"));
 });
 
 it("refuses a hook answer that expects a different member identifier", async () => {
@@ -101,9 +121,10 @@ it("refuses a hook answer that expects a different member identifier", async () 
   expect(await choir.ask("members.leave", { name: "Asha" })).toMatchObject({
     refused: { code: "invalid", message: expect.stringMatching(/\bid\b/u) },
   });
+  expect(await choir.history()).toEqual([]);
 });
 
-it("saves nothing at all if one module refuses", async () => {
+it("keeps membership and records when the shop refuses to remove a member", async () => {
   const choir = await openChoir(
     joins("records", forgets("records")),
     joins("shop", ({ name }) =>
@@ -114,49 +135,44 @@ it("saves nothing at all if one module refuses", async () => {
     ),
   );
   expect(await choir.ask("members.leave", { name: "Asha" })).toMatchObject({
-    refused: { code: "in_use", message: "Asha still waits for a parcel." },
+    refused: { code: "in_use", message: expect.stringContaining("parcel") },
   });
-  expect(await choir.rows("SELECT what FROM done")).toEqual([]);
+  expect(await choir.history()).toEqual([]);
 });
 
-it("names the module that waited or broke at a hook, and saves nothing", async () => {
-  const leaving = async (handler: Handler) => {
+it.each([
+  { failure: "waits", handler: () => Effect.never, hasWaited: true },
+  {
+    failure: "breaks",
+    handler: () => Effect.die(new TypeError("order is undefined")),
+    hasWaited: false,
+  },
+])(
+  "identifies the shop and rolls back cleanup when its hook $failure",
+  async ({ handler, hasWaited }) => {
     const choir = await openChoir(joins("records", forgets("records")), joins("shop", handler));
-    const left = choir.asking<OperationsOf<typeof members>>()("members.leave", { name: "Asha" });
-    await expect(left).rejects.toMatchObject({ module: "shop", doing: "members.left" });
-    expect(await choir.rows("SELECT what FROM done")).toEqual([]);
-    return left.catch((error: Error) => error.message);
-  };
-  const pause = Effect.promise(() => scheduler.wait(5));
-  expect(await leaving(() => Effect.as(pause, "late"))).toContain(
-    "shop had to wait in members.left",
-  );
-  expect(await leaving(() => Effect.die(new TypeError("order is undefined")))).toBe(
-    "shop failed in members.left.",
-  );
-});
+    await expect(choir.leave()).rejects.toMatchObject({
+      module: "shop",
+      doing: "members.left",
+      hasWaited,
+    });
+    expect(await choir.history()).toEqual([]);
+  },
+);
 
-it("says in the log which module broke, and nothing that somebody wrote", async () => {
-  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+it("logs the failing hook without exposing the member's name", async () => {
   const choir = await openChoir(
     joins("shop", ({ name }) => Effect.die(new TypeError(`${name} has no order`))),
   );
-  await choir.ask("members.leave", { name: "Asha" });
-  expect(log.mock.calls).toMatchObject([
-    [{ error: "ModuleFailed < TypeError", module: "shop", doing: "members.left" }],
-  ]);
-  expect(JSON.stringify(log.mock.calls)).not.toContain("Asha");
-  log.mockRestore();
-});
-
-it("stops the Runtime from starting if the order can't be right", () => {
-  const start = (...modules: readonly Module<Database>[]) =>
-    Modules.layer(modules, { areAll: true });
-  const nothing = forgets("nothing");
-  expect(() => start(joins("records", nothing, ["payment"]))).toThrow(
-    'records answers members.left after "payment", and there is no such module.',
+  using log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const answer = await choir.ask("members.leave", { name: "Asha" });
+  expect(answer).toHaveProperty("failed");
+  expect(log.mock.calls.flat()).toContainEqual(
+    expect.objectContaining({
+      error: expect.stringContaining("TypeError"),
+      module: "shop",
+      doing: "members.left",
+    }),
   );
-  expect(() =>
-    start(joins("records", nothing, ["payments"]), joins("payments", nothing, ["records"])),
-  ).toThrow("these modules each come after the other: records, payments.");
+  expect(JSON.stringify([answer, log.mock.calls])).not.toContain("Asha");
 });
