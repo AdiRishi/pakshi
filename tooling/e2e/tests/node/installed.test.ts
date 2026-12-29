@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import {
   cp,
   mkdir,
@@ -175,6 +175,36 @@ it("shows emails and missing secrets during development, and takes an import", a
   expect(old.status).toBe(301);
   expect(old.headers.get("Location")).toBe(`${address}/news/storm`);
 }, 60_000);
+
+it("type-checks a shop's packing list with strict declaration checks", async ({
+  onTestFinished,
+}) => {
+  const cwd = await newSite(onTestFinished);
+  await writeFile(
+    join(cwd, "packing.ts"),
+    `
+import { defineSite } from "pakshi";
+
+const site = defineSite({
+  name: "My shop", languages: ["en"], timeZone: "Europe/London", data: {},
+  email: { from: "orders@shop.example" },
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"] },
+});
+const order = await site.system.shop.orders.packing({ id: "123" });
+export const outstanding: number[] = order.lines.map(line => line.toSend);
+// @ts-expect-error The quantity to send is a number.
+order.lines.map(line => line.toSend.trim());
+`,
+  );
+  const flags = ["--ignoreConfig", "--strict", "--noEmit", "--module", "preserve"];
+  const result = spawnSync("pnpm", ["exec", "tsc", ...flags, "packing.ts"], {
+    cwd,
+    env,
+    encoding: "utf8",
+  });
+  expect(result.status, result.stdout + result.stderr).toBe(0);
+});
 
 it.for([
   {
