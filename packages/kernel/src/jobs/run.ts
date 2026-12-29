@@ -1,5 +1,6 @@
 import { jobRetries } from "@repo/definition/hosting";
 import type { Json } from "@repo/definition/wire";
+import { runHandler } from "@repo/module/host";
 import {
   type Call,
   Database,
@@ -44,11 +45,6 @@ const renewal = "20 seconds";
 /** The attempts that a job gets, with the first one. */
 const mostAttempts = jobRetries + 1;
 
-/** The site's own code, which can wait for anybody. */
-const ofSite = "site.run";
-/** In this form the query can use the index of these jobs. */
-const toService = "name = 'webhooks.send'";
-
 interface Room {
   /** How many may run at once. */
   readonly places: number;
@@ -89,9 +85,8 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
       due_at = CASE WHEN failures >= ${jobRetries} THEN ${now}
         ELSE ${now} + ${firstRetry} * (1 << failures) END
     WHERE state = 'running' AND lease_until <= ${now}`;
-  const isSite = sql`secret IS NULL AND name = ${ofSite}`;
-  const isToService = sql.literal(toService);
-  const isPakshi = sql`secret IS NULL AND name <> ${ofSite} AND NOT ${isToService}`;
+  const isSite = sql`secret IS NULL AND name = 'site.run'`;
+  const isPakshi = sql`secret IS NULL AND name <> 'site.run' AND name <> 'webhooks.send'`;
   const [running = none] = yield* readRunning(sql`SELECT count(secret) AS secret,
         count(*) FILTER (WHERE ${isSite}) AS site, count(*) FILTER (WHERE ${isPakshi}) AS pakshi,
         count(*) FILTER (WHERE ${isPakshi} AND was_cut_off = 1) AS cut
@@ -112,7 +107,7 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
     const room = Math.min(freeIn(rooms.pakshi, running.pakshi), free);
     const isCut = sql`${isPakshi} AND was_cut_off = 1`;
     const waits = yield* sql`SELECT 1 FROM pakshi_jobs WHERE ${isDue} AND ${isCut} LIMIT 1`;
-    if (!waits.length) return yield* take(isPakshi, room);
+    if (!waits.length) return yield* take(sql`${isPakshi} AND was_cut_off = 0`, room);
     return yield* take(isCut, running.pakshi > 0 ? 0 : Math.min(room, 1));
   });
   const secret = yield* take(sql`secret IS NOT NULL`, freeIn(rooms.secret, running.secret));
@@ -126,12 +121,13 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
       ORDER BY due_at LIMIT 1))`,
     Math.min(freeIn(rooms.site, running.site), free),
   );
-  // Those that run already come first, and take the places of their service.
+  // Only running jobs have a null due_at here, so they take their receiver's places first.
+  // The outer query rejects future jobs after the index has found each receiver's first few.
   const messages = yield* take(
     sql`id IN (SELECT id FROM pakshi_receivers r JOIN pakshi_jobs ON id IN (
-      SELECT id FROM pakshi_jobs WHERE ${isToService} AND payload ->> 'webhook' = r.name
-        AND (state = 'running' OR due_at <= ${now})
-      ORDER BY (state = 'running') DESC, due_at LIMIT ${rooms.services.places}))`,
+      SELECT id FROM pakshi_jobs WHERE name = 'webhooks.send' AND state <> 'blocked_release'
+        AND CAST(payload ->> 'webhook' AS TEXT) = r.name
+      ORDER BY due_at LIMIT ${rooms.services.places}))`,
     Math.min(rooms.services.left, mostMessages),
   );
   return [...secret, ...pakshi, ...site, ...messages];
@@ -193,7 +189,7 @@ export const runTaken = Effect.fn("runTaken")(function* <Services>(
   const { sql } = yield* Database;
   const { id, name, payload, secret, attempts, failures, release, saved_at: savedAt } = job;
   const current = currentAttempt(sql, job);
-  const check = name === ofSite ? yield* webhookCheck(id, payload) : undefined;
+  const check = name === runHandler._tag ? yield* webhookCheck(id, payload) : undefined;
   if (!(yield* sql`SELECT 1 FROM pakshi_jobs WHERE ${current}`).length) return false;
   const opened = secret === null ? payload : (yield* Jobs).openSecret(secret);
   const isLocked = secret !== null && opened === null;

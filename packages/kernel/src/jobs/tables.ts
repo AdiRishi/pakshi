@@ -18,8 +18,15 @@ export const jobMigrations: Migrations = [
       CHECK (state <> 'blocked_release' OR release IS NOT NULL)) STRICT`,
     `CREATE INDEX pakshi_jobs_due ON pakshi_jobs (due_at) WHERE due_at IS NOT NULL`,
     `CREATE INDEX pakshi_jobs_running ON pakshi_jobs (lease_until) WHERE state = 'running'`,
+    `CREATE INDEX pakshi_jobs_secret ON pakshi_jobs (due_at)
+      WHERE state = 'waiting' AND secret IS NOT NULL`,
+    `CREATE INDEX pakshi_jobs_site ON pakshi_jobs (due_at)
+      WHERE state = 'waiting' AND secret IS NULL AND name = 'site.run'`,
+    `CREATE INDEX pakshi_jobs_internal ON pakshi_jobs (was_cut_off, due_at)
+      WHERE state = 'waiting' AND secret IS NULL AND name <> 'site.run' AND name <> 'webhooks.send'`,
     `CREATE INDEX pakshi_jobs_to_services
-      ON pakshi_jobs (payload ->> 'webhook', (state = 'running') DESC, due_at) WHERE name = 'webhooks.send'`,
+      ON pakshi_jobs (CAST(payload ->> 'webhook' AS TEXT), due_at)
+      WHERE name = 'webhooks.send' AND state <> 'blocked_release'`,
     `CREATE TABLE pakshi_jobs_failed (
       id TEXT PRIMARY KEY, revision TEXT NOT NULL, name TEXT NOT NULL,
       payload TEXT NOT NULL CHECK (json_valid(payload)),
