@@ -94,7 +94,7 @@ it("shows and grants access only to the selected accounts, excluding unchecked p
   );
 });
 
-it("keeps the reviewed group swap on retry even after the person refreshes", async () => {
+it("only allows the original group change to be retried after a lost reply", async () => {
   const wholesale = { id: "wholesale", name: "Wholesale" };
   const retail = { id: "retail", name: "Retail" };
   const choir = { id: "choir", name: "Choir" };
@@ -137,13 +137,17 @@ it("keeps the reviewed group swap on retry even after the person refreshes", asy
   );
   fireEvent.click(await screen.findByRole("button", { name: "Change…" }, { timeout: 4000 }));
   const dialog = within(await screen.findByRole("dialog"));
-  fireEvent.click(await dialog.findByRole("checkbox", { name: wholesale.name }));
+  const oldGroup = await dialog.findByRole("checkbox", { name: wholesale.name });
+  fireEvent.click(oldGroup);
   fireEvent.click(dialog.getByRole("checkbox", { name: retail.name }));
   fireEvent.input(dialog.getByRole("textbox"), { target: { value: alumni.name } });
   const save = dialog.getByRole("button", { name: "Save" });
   fireEvent.click(save);
   await dialog.findByRole("alert");
   expect(dialog.queryByRole("checkbox", { name: alumni.name })).toBeNull();
+  fireEvent.click(oldGroup);
+  expect(oldGroup.getAttribute("aria-checked")).toBe("false");
+  expect(dialog.getByRole("textbox").matches(":disabled")).toBe(true);
   fireEvent.click(save);
   await screen.findByRole("link", { name: choir.name });
   expect(first).toMatchObject({

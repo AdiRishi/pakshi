@@ -25,6 +25,8 @@ export const words = inLanguages({
     changeTitle: (person: string) => `Groups of ${person}`,
     alsoNew: "And into a new group",
     changed: "The groups are changed",
+    retryHint:
+      "Save again to retry the same changes. To make different changes, close and reopen this form.",
 
     join: "Put into a group…",
     joinTitle: (count: string) => `Put ${count} into a group`,
@@ -60,6 +62,8 @@ export const words = inLanguages({
     changeTitle: (person) => `Groupes : ${person}`,
     alsoNew: "Et dans un nouveau groupe",
     changed: "Les groupes sont modifiés",
+    retryHint:
+      "Enregistrez à nouveau pour réessayer les mêmes modifications. Pour en faire d'autres, fermez puis rouvrez ce formulaire.",
 
     join: "Mettre dans un groupe…",
     joinTitle: (count) => `Mettre ${count} dans un groupe`,

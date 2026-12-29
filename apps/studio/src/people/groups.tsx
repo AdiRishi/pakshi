@@ -1,3 +1,4 @@
+import { StaffRefusal } from "@repo/staff-client";
 import {
   ChecksField,
   FormDialog,
@@ -11,7 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { api, ask, type Answer } from "../api.ts";
+import { api, ask, type Answer, type Question } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { useCan } from "../shell/me.ts";
 import { nameOfPerson, refreshPeople, type Person } from "./data.ts";
@@ -94,22 +95,24 @@ function ChangeGroups({ person, onClose }: { person: Person; onClose: () => void
   const [reviewed, setReviewed] = useState<readonly Group[]>();
   const all = reviewed ?? available;
   const [before] = useState(() => person.groups.map((group) => group.id));
-  const [once] = useState(() => crypto.randomUUID());
+  const [retry, setRetry] = useState<Question<"groups.change">>();
   const form = useForm<{ chosen: readonly string[]; added: string }>({
     saved: { chosen: before, added: "" },
     save: async ({ chosen, added }) => {
+      const name = added.trim();
+      const change = retry ?? {
+        id,
+        join: chosen.filter((group) => !before.includes(group)),
+        leave: before.filter((group) => !chosen.includes(group)),
+        ...(name && { create: { once: crypto.randomUUID(), name } }),
+      };
+      if (!change.join.length && !change.leave.length && !change.create) return;
       setReviewed(all);
       try {
-        const join = chosen.filter((group) => !before.includes(group));
-        const leave = before.filter((group) => !chosen.includes(group));
-        const name = added.trim();
-        if (join.length || leave.length || name)
-          await api.call("groups.change", {
-            id,
-            join,
-            leave,
-            ...(name && { create: { once, name } }),
-          });
+        await api.call("groups.change", change);
+      } catch (error) {
+        if (!(error instanceof StaffRefusal)) setRetry(change);
+        throw error;
       } finally {
         await refreshPeople(client);
       }
@@ -129,13 +132,15 @@ function ChangeGroups({ person, onClose }: { person: Person; onClose: () => void
       {all.length > 0 && (
         <ChecksField
           label={text.groups}
+          isDisabled={!!retry}
           choices={all.map(({ id: value, name: label }) => ({ value, label }))}
           {...form.field("chosen")}
         />
       )}
       <TextField
         label={all.length > 0 ? text.alsoNew : text.add}
-        hint={text.nameHint}
+        isDisabled={!!retry}
+        hint={retry ? text.retryHint : text.nameHint}
         {...form.field("added")}
       />
     </FormDialog>
