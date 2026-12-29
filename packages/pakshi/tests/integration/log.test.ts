@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHmac } from "node:crypto";
 import { inspect } from "node:util";
 
 import { redirect } from "@tanstack/react-router";
@@ -411,4 +412,49 @@ it("explains how to use uploads in workflows without logging the file or workflo
     /review-portfolio|asha@home|private artwork/u,
   );
   await expect(openSite(school).visit(() => submit())).rejects.toThrow(/review-portfolio/u);
+});
+
+it.each([
+  { problem: "a misplaced message ID", age: 0, advice: /ID.*once/u },
+  { problem: "a stale signature", age: 360, advice: /signature.*five minutes/u },
+])("explains $problem without logging the webhook contents", async ({ age, advice }) => {
+  const school = defineSite({
+    name: "School",
+    timeZone: "Europe/London",
+    languages: ["en"],
+    secrets: ["PAYMENTS_KEY"],
+    data: {},
+  });
+  inHandlers(() => {
+    school.webhook("payments", {
+      signedWith: { as: "stripe", secret: "PAYMENTS_KEY" },
+      once: { field: "event.id" },
+      run: () => {},
+    });
+  });
+  const key = "whsec_sample";
+  const { open } = openSite(school, { isOnline: true, secrets: { PAYMENTS_KEY: key } });
+  const body = JSON.stringify({
+    id: "evt_private",
+    type: "customer.created",
+    data: { object: { email: asha } },
+  });
+  const at = Math.floor(Date.now() / 1000) - age;
+  const signature = createHmac("sha256", key).update(`${at}.${body}`).digest("hex");
+  const response = await open("/pakshi/hooks/payments", {
+    method: "POST",
+    headers: { "Stripe-Signature": `t=${at},v1=${signature}`, "Content-Type": "application/json" },
+    body,
+  });
+  expect(response.status).toBe(400);
+  expect(lines()).toContainEqual(
+    expect.objectContaining({
+      level: "warn",
+      handler: "webhook:payments",
+      message: expect.stringMatching(advice),
+    }),
+  );
+  const reported = printed() + (await response.text());
+  expect(reported).not.toMatch(/evt_private|asha@home|whsec_sample/u);
+  expect(reported).not.toContain(signature);
 });
