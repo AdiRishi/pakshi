@@ -1,13 +1,22 @@
 import { accessServiceLayer, accessModule } from "@repo/access/runtime";
-import { accountsModule, Auth, signedInLayer } from "@repo/accounts/runtime";
+import type { accounts } from "@repo/accounts/contract";
+import {
+  accountsModule,
+  Auth,
+  signedInLayer,
+  simulatedSession,
+  tokenIn,
+} from "@repo/accounts/runtime";
 import { Collections } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import { fromPakshi } from "@repo/definition/hosting";
+import { visitorCookieName, type CallMessage } from "@repo/definition/wire";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
+import { siteModule } from "@repo/kernel";
 import type { InputOf, OperationsOf } from "@repo/module/contract";
-import { Bucket, CodesADay, Settings, type Site } from "@repo/module/runtime";
+import { Bucket, CodesADay, Settings, type Site, type Visitor } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
 import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
@@ -43,15 +52,17 @@ declare global {
 const address = "https://theatre.example";
 export const day = 86_400_000;
 
-const theatre = (provider: ReturnType<typeof kitepay>) =>
-  defineSite({
+const theatre = (provider: ReturnType<typeof kitepay>) => ({
+  site: defineSite({
     name: "Port Louis Theatre",
     timeZone: "Indian/Mauritius",
     languages: ["en"],
     email: { from: "tickets@theatre.example" },
     payments: { currencies: { MUR: provider } },
     data: {},
-  });
+  }),
+  handler: { fetch: () => new Response("A page") },
+});
 
 const providers = Layer.effect(
   Providers,
@@ -73,7 +84,10 @@ type Sale = Partial<InputOf<typeof payments, "start">>;
  * The payment engine beside a real site Worker with the provider for Kitepay, which asks a pretend
  * Kitepay. The test moves the clock of all of them.
  */
-export async function openTheatre({ onTestFinished }: TestContext) {
+export async function openTheatre(
+  { onTestFinished }: TestContext,
+  build: (provider: ReturnType<typeof kitepay>) => Parameters<typeof createSiteWorker>[0] = theatre,
+) {
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   const company = new PretendKitepay(() => clock.now);
   const settings = {
@@ -82,16 +96,21 @@ export async function openTheatre({ onTestFinished }: TestContext) {
     KITEPAY_NOTICES: "right-notices",
   };
   const provider = kitepay((request) => company.answer(request));
-  const worker = createSiteWorker({
-    site: theatre(provider),
-    handler: { fetch: () => new Response("A page") },
-  });
-  const send = (request: Request) =>
-    worker.fetch(
-      request,
-      { PAKSHI: { fetch: () => Promise.reject(new Error("The provider needs no Runtime.")) } },
-      fromPakshi,
-    );
+  const worker = createSiteWorker(build(provider));
+  const runtime = {
+    async fetch(request: Request): Promise<Response> {
+      const { call, input, visitor, ...caller } = await request.json<CallMessage>();
+      const session = visitor?.session ? tokenIn(visitor.session, secret) : null;
+      return Response.json(
+        await opened.ask(call, input, {
+          ...caller,
+          visitor: visitor && { ...visitor, session },
+        }),
+      );
+    },
+  };
+  const send = (request: Request): Promise<Response> =>
+    worker.fetch(request, { PAKSHI: runtime }, fromPakshi);
   const asked = await send(new Request(`${address}/pakshi/definition`));
 
   const opened = await openModules({
@@ -100,6 +119,7 @@ export async function openTheatre({ onTestFinished }: TestContext) {
     site: { send },
     clock,
     modules: [
+      siteModule,
       accountsModule,
       filesModule,
       dataModule,
@@ -144,7 +164,8 @@ export async function openTheatre({ onTestFinished }: TestContext) {
   );
   onTestFinished(pages.dispose);
   const serve = opened.serve(pages.handler);
-  const visitor = { session: null, guest: "a browser", preview: null, address: "192.0.2.1" };
+  let cookie = "";
+  let visitor: Visitor = { session: null, guest: "a browser", preview: null, address: "192.0.2.1" };
   const visit = (path: string, init?: RequestInit) =>
     serve(new Request(new URL(path, address), init), { visitor });
 
@@ -182,6 +203,19 @@ export async function openTheatre({ onTestFinished }: TestContext) {
   return {
     company,
     settings,
+    during: opened.during,
+    signIn: async (email: string) => {
+      const account = opened.asking<OperationsOf<typeof accounts>>();
+      const { id } = await account("accounts.add", { person: { email }, invite: null });
+      const session = await opened.during(simulatedSession(id));
+      cookie = `${visitorCookieName("session", new URL(address))}=${session}`;
+      visitor = { ...visitor, session: tokenIn(session, secret) };
+    },
+    page: async (path: string) =>
+      worker.fetch(new Request(new URL(path, address), { headers: { cookie } }), {
+        PAKSHI: runtime,
+      }),
+
     backUp: () => opened.backUp([]),
     staff,
     advance: (time: number) => opened.advanceTo(clock.now + time),
@@ -217,7 +251,10 @@ export async function openTheatre({ onTestFinished }: TestContext) {
     /** The buyer comes back from Kitepay's page. */
     comeBack: async (url: string) => {
       await visit(`${new URL(url).pathname}/back`);
-      await opened.settle();
+      // Deliver site handlers too. The default queue records their events without running them.
+      for (let job = opened.queue.shift(); job; job = opened.queue.shift()) {
+        if (!(await opened.deliver(job))) throw new Error(`Failed to deliver ${job.name}`);
+      }
     },
     /** Something arrives at the address for Kitepay's notices. */
     notify: async (message: { readonly headers: Headers; readonly body: string }) => {
