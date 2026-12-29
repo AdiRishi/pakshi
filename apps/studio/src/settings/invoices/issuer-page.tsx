@@ -1,12 +1,13 @@
 import { StaffRefusal } from "@repo/staff-client";
 import {
   AddressField,
+  askAndRun,
   CheckField,
   Dialog,
   FieldRow,
   Fields,
   Form,
-  Loading,
+  Loaded,
   LongTextField,
   Notice,
   NumberField,
@@ -17,10 +18,10 @@ import {
   useUi,
   type Page as PageOfUi,
 } from "@repo/ui";
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
-import { useDeferredValue, useRef, useState, type ComponentProps } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 
 import { api, ask } from "../../api.ts";
 import { useSettled } from "../../components/use-settled.ts";
@@ -75,7 +76,7 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   const [isLooking, setIsLooking] = useState(false);
   /** Whose page opens after saving. A new one gets its ID then. */
   const saved = useRef(issuer?.id);
-  const { texts } = useUi();
+  const { texts, explain } = useUi();
   const { timeZone } = useSite();
   const factsOf = useIssuerFacts();
   const allFactsOf = (one: Issuer): readonly IssuerFact[] => {
@@ -92,9 +93,24 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   // What somebody has before them stays what they compare with, also when the page reads it again.
   const [seen, setSeen] = useState(issuer);
   const [isRefused, setIsRefused] = useState(false);
+  const { data: all } = useQuery(issuersQuery);
+  const startsSeries = (values: Values) =>
+    !issuer ||
+    issuer.invoiceFormat !== values.invoiceFormat ||
+    issuer.creditFormat !== values.creditFormat ||
+    issuer.yearStarts !== values.yearStarts;
   const form = useForm<Values>({
     saved: valuesOf(issuer, timeZone),
-    required: ["legalName", "invoiceFormat", "creditFormat", "width", "keepsFor", "timeZone"],
+    required: (values) => [
+      "legalName",
+      "invoiceFormat",
+      "creditFormat",
+      "width",
+      "keepsFor",
+      "timeZone",
+      // A blank counter previews as one, but saving it continues the stored series.
+      ...(startsSeries(values) ? (["nextInvoice", "nextCredit"] as const) : []),
+    ],
     check: ({ place, taxNumber, otherNumbers, collects }) => {
       const asks = client.getQueryData(countryQuery(place.country).queryKey);
       const places = collects.map((one) => one.place);
@@ -107,13 +123,34 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
         collects: new Set(places).size < places.length ? text.placeTwice : undefined,
       };
     },
-    save: (values) =>
-      atFields(async () => {
+    save: async (values) => {
+      const input = inputOf(values);
+      if (startsSeries(values)) {
+        const numbers = await client
+          .query({ ...ask("invoices.preview", input), staleTime: 0, retry: false })
+          .catch((error: Error) => ({ problem: explain(error) }));
+        if (!isCurrent()) return {};
+        if ("problem" in numbers) return numbers;
+        let confirmed = false;
+        await askAndRun(
+          {
+            kind: "publish",
+            question: text.willBe(numbers.invoice, numbers.credit_note),
+            consequence: text.firstWhy(waiting, all?.mayHaveForgotten === true),
+            confirm: text.firstConfirm,
+          },
+          () => {
+            confirmed = true;
+          },
+        );
+        if (!confirmed) return {};
+      }
+      return atFields(async () => {
         try {
           const { id } = await api.call("invoices.save_issuer", {
             id: seen?.id ?? null,
             ...(seen && { expected: { revision: seen.revision, next: seen.next } }),
-            ...inputOf(values),
+            ...input,
           });
           saved.current = id;
         } catch (error) {
@@ -124,7 +161,8 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
           throw error;
         }
         await refreshIssuers(client);
-      }),
+      });
+    },
   });
   if (seen !== issuer && !form.hasChanges && !form.isSaving) setSeen(issuer);
   const missed =
@@ -157,19 +195,25 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
     if (!values.creditFormat) form.change("creditFormat", law.creditFormat);
   }
 
-  const { data: all } = useQuery(issuersQuery);
-  /** Whether saving starts a new series. Buyers may have numbers like these from before a restore. */
-  const begins = (format: "invoiceFormat" | "creditFormat") =>
-    issuer?.[format] !== values[format] || issuer.yearStarts !== values.yearStarts;
-
-  const example = usePreview(values, law !== undefined);
-  const paper = example ? (
-    <Paper html={example.html} title={text.preview} />
-  ) : country ? (
-    <Loading lines={8} />
-  ) : (
-    <p className="text-muted-foreground">{text.chooseCountry}</p>
-  );
+  const missingCounter = values.nextInvoice === null || values.nextCredit === null;
+  const { preview, isCurrent } = usePreview(values, law !== undefined && !missingCounter);
+  const paper =
+    !country || missingCounter ? (
+      <p className="text-muted-foreground">{country ? text.enterNumbers : text.chooseCountry}</p>
+    ) : (
+      <Loaded from={preview}>
+        {(example) => (
+          <div className="relative">
+            <Paper html={example.html} title={text.preview} />
+            {preview.isPlaceholderData && (
+              <output className="bg-background rounded-ui shadow-ui absolute inset-x-0 top-0 mx-auto w-fit -translate-y-1/2 px-2 py-1 text-xs">
+                {text.updating}
+              </output>
+            )}
+          </div>
+        )}
+      </Loaded>
+    );
 
   return (
     <Page
@@ -183,17 +227,6 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
       }
       saving={{
         done: text.saved,
-        ...(example &&
-          (begins("invoiceFormat") || begins("creditFormat")) && {
-            asks: {
-              kind: "publish",
-              question: begins("invoiceFormat")
-                ? text.firstTitle(example.invoice)
-                : text.firstCredit(example.credit_note),
-              consequence: text.firstWhy(waiting, all?.mayHaveForgotten === true),
-              confirm: text.firstConfirm,
-            },
-          }),
         ...(issuer &&
           waiting > 0 && {
             needsPerson: { kind: "publish", consequence: text.issuesNow(waiting) },
@@ -232,7 +265,7 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
         </Fields>
         {law && (
           <>
-            <Numbers form={form} law={law} issuer={issuer} example={example} />
+            <Numbers form={form} law={law} issuer={issuer} example={preview.data} />
             <Keeping form={form} law={law} hasOthers={others > 0} />
             <Collecting form={form} home={country} isUnknown={isUnknown} />
           </>
@@ -246,18 +279,43 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   );
 }
 
-/** Asks for the example again once somebody stops typing. */
+function numbering({ issuer, next }: ReturnType<typeof inputOf>) {
+  return hashKey([
+    issuer.invoiceFormat,
+    issuer.creditFormat,
+    issuer.yearStarts,
+    issuer.timeZone,
+    issuer.width,
+    next,
+  ]);
+}
+
 function usePreview(values: Values, enabled: boolean) {
-  const settled = useSettled(JSON.stringify(inputOf(useDeferredValue(values))));
-  const { data } = useQuery({
-    ...ask("invoices.preview", JSON.parse(settled)),
-    enabled,
-    placeholderData: keepPreviousData,
+  const input = inputOf(values);
+  const query = ask("invoices.preview", input);
+  const key = hashKey(query.queryKey);
+  const settled = useSettled(key);
+  const preview = useQuery({
+    ...query,
+    enabled: enabled && settled === key,
+    placeholderData: (previous, last) => {
+      const before = last?.queryKey[1];
+      return before && typeof before !== "string" && numbering(before) === numbering(input)
+        ? previous
+        : undefined;
+    },
+    retry: false,
     staleTime: Infinity,
-    // It is one for every pause in typing.
     gcTime: 0,
   });
-  return data;
+  const current = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    current.current = key;
+    return () => {
+      current.current = null;
+    };
+  }, [key]);
+  return { preview, isCurrent: () => current.current === key };
 }
 
 type IssuerFormOf = ReturnType<typeof useForm<Values>>;
