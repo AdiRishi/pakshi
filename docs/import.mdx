@@ -1,18 +1,29 @@
 ---
-title: "Import texts and records"
-description: "Import two pages of text and a list of rooms into a running local site."
+title: "Import clinic services and room capacities"
+description: "Load English and French text and a spreadsheet locally. Check what visitors see before staff approve a change."
 ---
 
+Use `--local` for every command in this example. Without it, the command targets the deployed site. A dry run writes nothing. **Ordinary records, prices, and stock take effect on import**, even while staff review the text.
+
+## Prepare the clinic site
+
+In a fresh starter, replace `src/site.ts`, `src/pages.ts`, and `src/routes/index.tsx`. Keep the home page test. The clinic publishes room names and capacities, so the query selects those fields from the staff records. Pakshi includes each room ID.
+
 ```ts title="src/site.ts"
-import { defineSite, content, field, records, single } from "pakshi";
+import { content, defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
   name: "Harbour Clinic",
   timeZone: "Europe/London",
-  languages: ["en-GB"],
+  languages: ["en-GB", "fr"],
   data: {
-    home: single({ path: "/", fields: { heading: field.text() } }),
-    services: content({ fields: { title: field.text(), body: field.richText() } }),
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+    services: content({
+      fields: {
+        title: field.text({ translated: true }),
+        body: field.richText({ translated: true }),
+      },
+    }),
     rooms: records({
       fields: { name: field.text(), places: field.number({ min: 1 }) },
       unique: ["name"],
@@ -21,13 +32,65 @@ export const site = defineSite({
 });
 ```
 
+```ts title="src/pages.ts"
+import { query } from "pakshi";
+import { site } from "./site";
+
+export const openHome = query(async () => ({
+  home: await site.data.home.get(),
+  services: await site.data.services.all(),
+  rooms: await site.system.data.rooms.all({ select: { name: true, places: true } }),
+}));
+```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { RichText } from "pakshi/react";
+import { openHome } from "../pages";
+
+export const Route = createFileRoute("/")({ loader: () => openHome(), component: Clinic });
+
+function Clinic() {
+  const { home, services, rooms } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>{home.headline}</h1>
+      {services.map((service) => (
+        <section key={service.id}>
+          <h2>{service.title}</h2>
+          <RichText value={service.body} />
+        </section>
+      ))}
+      {rooms.map((room) => (
+        <p key={room.id}>
+          {room.name}: {room.places}
+        </p>
+      ))}
+    </main>
+  );
+}
+```
+
+## Create three input files
+
+Use one JSON file per entry. A single needs its own folder with just one file. Put shared fields and the first language in `fields`. Use HTML for rich text.
+
 ```json title="texts/home/home.json"
-{ "fields": { "heading": "Harbour Clinic" } }
+{ "fields": { "headline": "Harbour Clinic" } }
 ```
 
 ```json title="texts/services/shoulder.json"
-{ "fields": { "title": "Shoulder care", "body": "<p>Ask about shoulder exercises.</p>" } }
+{
+  "fields": { "title": "Shoulder care", "body": "<p>Ask about shoulder exercises.</p>" },
+  "translations": {
+    "fr": {
+      "fields": { "title": "Soins de l'épaule", "body": "<p>Demandez des exercices.</p>" }
+    }
+  }
+}
 ```
+
+Name the spreadsheet after the collection. Use field names as headers. Here `name` identifies a room on each import.
 
 ```text title="sheets/rooms.csv"
 name,places
@@ -35,21 +98,43 @@ West,4
 East,6
 ```
 
-Keep `npm run dev` running. In another terminal run these commands in the project folder.
+## Check the local result
+
+Run `npm run check`, then `npm run dev`. In a second terminal, run the commands in the project folder. Pass the folder that contains each file.
 
 ```sh
 npx pakshi import home texts/home --local --publish
-npx pakshi import services texts/services --local --publish
+npx pakshi import services texts/services --local
 npx pakshi import rooms sheets --local --dry-run
+```
+
+Open `/`. You should see **Harbour Clinic** without a service or rooms. Check **Services** under **Drafts** in Studio. The rooms report should list two new records on a fresh site.
+
+```sh
 npx pakshi import rooms sheets --local
 ```
 
-Open Studio and check the two rooms. Each content entry has a JSON file. A single has one file in its folder. Keep the names stable for later imports. Import referenced entries first. Use their filenames without `.json` as reference values. For an existing Studio entry use its ID.
+Reload `/`. Check **West** for four places and **East** for six. The service should still be absent. For local test data, publish both translations with the same file.
 
-If another spreadsheet will reference a row identified by several columns, add an `id` column before the first import. Give each row a stable value such as `room-west` and use it in references. If you already imported the row without an `id`, use its saved record ID. Joining column values with spaces can point to the wrong row.
+```sh
+npx pakshi import services texts/services --local --publish
+```
 
-Write formatted text as HTML. For an image use `{ "file": "pier.jpg", "alt": "Boats at the pier" }` beside the image file. Use local dates such as `2027-05-01T10:00`. A money field takes major units, such as `19.50` for £19.50.
+At `/?language=en-GB`, look for the sentence about shoulder exercises. At `/?language=fr`, check for **Demandez des exercices.**
 
-For a catalogue use [the product spreadsheet](./products.mdx). Give the records command a folder containing `rooms.csv`. Use the field names as headers. Ordinary records take effect immediately. Content and translations stay in draft, and moderated records wait for approval. Use `--publish` only with `--local` to publish drafts and approve records on your computer. Check the command's report for edits it skipped.
+To try a correction, edit only the English body in Studio. Reload both pages before publication. Both still show their published text. [Publish the change](./content.mdx) in English only. Check that the English sentence changed and the French sentence stayed the same.
 
-Without `--local` the command targets the live site. After [deployment](./deploy.mdx), run with `--dry-run` first. Leave out `--publish`. Staff review and publish drafts or approve records in Studio.
+## Import into a deployed site
+
+1. Verify the destination and the [deployed definition](./deploy.mdx). Run the import with `--dry-run` and omit both `--local` and `--publish`. Check the proposed changes, especially room capacities and [shop prices and stock](./products.mdx).
+2. Once the owner agrees, repeat without `--dry-run`. Read the report for skipped edits. Deployment access lets you import drafts. Only a local import accepts `--publish`.
+3. In Studio, ask a publisher to check **Drafts** for new entries and **Changed** for edits. Review each language and choose **Publish**. Product and category text also needs review. For [moderated records](./suggestions.mdx), use **For review** and **Approve**.
+4. Open the public site and verify the approved text in each language. A code deployment does not copy the local data.
+
+## Keep references stable
+
+Keep filenames and row keys stable. Import referenced entries first. Refer to each by its filename without `.json`, or use its saved ID for an existing Studio entry.
+
+If another spreadsheet references a row that needs several columns to identify it, add an `id` column before the first import. Give it a stable value such as `room-west`. For a row already imported without an `id`, use its saved record ID. Joining the values with spaces can point to a different row.
+
+For an image, put the file beside the JSON and use a value such as `{ "file": "pier.jpg", "alt": "Boats at the pier" }`. Write local dates as `2027-05-01T10:00`. A money field takes major units, such as `19.50` for £19.50.
