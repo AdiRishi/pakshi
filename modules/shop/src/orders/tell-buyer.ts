@@ -14,6 +14,8 @@ import {
   orderNews,
   orderPlaced,
   orderReady,
+  orderRevised,
+  revisedNews,
   orderSent,
   orderUnpaid,
   placedNews,
@@ -29,7 +31,7 @@ const About = Schema.Union([
   Schema.Struct({ about: Schema.Literal("expected"), parcel: Schema.Null, variant: Schema.String }),
   Schema.Struct({ about: Schema.Literals(["sent", "ready"]), parcel: Schema.String }),
   Schema.Struct({
-    about: Schema.Literals(["placed", "unpaid", "link"]),
+    about: Schema.Literals(["placed", "unpaid", "link", "revised"]),
     parcel: Schema.Null,
   }),
 ]);
@@ -87,6 +89,8 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     secret: false,
   } as const;
   const send = Effect.gen(function* () {
+    if (what.about === "revised")
+      return yield* tell(orderRevised, yield* revisedNews(order), sending);
     if (what.about === "draft") {
       if (what.payment !== order.payment_id) return;
       const payment = yield* draftStatus(order);

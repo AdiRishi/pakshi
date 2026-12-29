@@ -7,6 +7,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { OpenedOrder, ShopInput } from "../contract/index.ts";
+import { allocationsOf, outstandingCredit } from "../orders/allocations.ts";
 import { placeOf } from "../orders/emails.ts";
 import { funding } from "../orders/funding.ts";
 import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
@@ -86,7 +87,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
     leftOut: isShort ? { signInUrl: yield* signInFor(shown.url) } : null,
     paid: money(funds.paid),
     deposit: order.deposit === null ? null : money(order.deposit),
-    credit: money(funds.credit),
+    credit: money(outstandingCredit(payments, yield* allocationsOf(order.id))),
     due: order.pay_by === "cash" || order.status === "cancelled" ? shown.due : money(funds.due),
     checking: money(funds.checking),
     checkUrl: funds.toCheck.length

@@ -1,6 +1,17 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "did.orders.apply_revision": "Revised order {thing}",
+  "order.outstanding": "Choose an outstanding item that has never shipped and has no label.",
+  "order.replacement": "Choose another available variant of the same product.",
+  "order.approval": "Confirm that the buyer approved this change first.",
+  "order.taxChanged":
+    "This change would affect tax on other items. Check the order before continuing.",
+  "order.priceAfterReturn":
+    "This order has a return, cancellation or refund. Choose a replacement at the same price.",
+  "order.checking": "Wait for the payment result before changing this order.",
+  "email.revised": "Updated order summary",
+  "email.revisedWhen": "When the shop changes an outstanding item.",
   "did.orders.save_draft": "Saved draft order {thing}",
   "did.orders.submit_draft": "Confirmed draft order {thing}",
   "did.orders.cancel_draft": "Cancelled draft order {thing}",
@@ -140,6 +151,17 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "did.orders.apply_revision": "Commande {thing} modifiée",
+  "order.outstanding": "Choisissez un article sans étiquette qui n'a jamais été expédié.",
+  "order.replacement": "Choisissez une autre variante disponible du même produit.",
+  "order.approval": "Confirmez d'abord que le client a approuvé cette modification.",
+  "order.taxChanged":
+    "Cette modification changerait les taxes des autres articles. Vérifiez la commande.",
+  "order.priceAfterReturn":
+    "Cette commande a un retour, une annulation ou un remboursement. Choisissez un article au même prix.",
+  "order.checking": "Attendez le résultat du paiement avant de modifier cette commande.",
+  "email.revised": "Récapitulatif mis à jour",
+  "email.revisedWhen": "Quand la boutique modifie un article à expédier.",
   "did.orders.save_draft": "A enregistré le brouillon de commande {thing}",
   "did.orders.submit_draft": "A confirmé le brouillon de commande {thing}",
   "did.orders.cancel_draft": "A annulé le brouillon de commande {thing}",

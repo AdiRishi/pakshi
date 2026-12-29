@@ -5,7 +5,7 @@ import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
 import { readTimeAddress } from "../reports/times.ts";
-import type { MenuItem } from "../shell/menu.tsx";
+import type { MenuItem, PageContext } from "../shell/menu.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 
@@ -103,10 +103,14 @@ const send = createRoute({
   staticData: { isHere: ({ can }) => can("orders.fulfil") },
 });
 
+const pricedOrder = {
+  isHere: ({ can }: PageContext) => can("orders.edit") && can("payments.read"),
+};
+
 const drafts = createRoute({
   getParentRoute: () => ordersRoot,
   path: "drafts",
-  staticData: { isHere: ({ can }) => can("orders.edit") && can("payments.read") },
+  staticData: pricedOrder,
 });
 
 const newDraft = createRoute({
@@ -137,6 +141,21 @@ const order = createRoute({
   getParentRoute: () => ordersRoot,
   path: "$order",
   component: lazyPage(() => import("./orders/order-page.tsx"), "OrderPage"),
+});
+
+const revision = createRoute({
+  getParentRoute: () => ordersRoot,
+  path: "$order/edit",
+  staticData: pricedOrder,
+  component: lazyPage(() => import("./orders/revision-page.tsx"), "RevisionPage"),
+});
+
+const reviewRevision = createRoute({
+  getParentRoute: () => ordersRoot,
+  path: "$order/edit/review",
+  staticData: pricedOrder,
+  validateSearch: z.object({ line: z.string(), variant: z.string() }),
+  component: lazyPage(() => import("./orders/revision-page.tsx"), "RevisionReview"),
 });
 
 const sales = createRoute({
@@ -281,6 +300,8 @@ export const ordersRoute = ordersRoot.addChildren([
   send,
   drafts.addChildren([newDraft, savedDraft, editDraft, reviewDraft]),
   order,
+  revision,
+  reviewRevision,
 ]);
 export const stockRoute = stockRoot.addChildren([
   stock,

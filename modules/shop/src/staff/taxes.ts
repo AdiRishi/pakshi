@@ -16,7 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { ShownRate, taxes } from "../contract/taxes.ts";
-import { linesOf } from "../orders/rows.ts";
+import { originalLines } from "../orders/revisions.ts";
 import { markets } from "../prices/markets.ts";
 import { placeKey, placeOfKey, taxPlaceOf } from "../rules/tax-area.ts";
 import { deliveryKind, type Rate, rowFor, type TaxPart } from "../rules/tax.ts";
@@ -43,7 +43,7 @@ export const orderTax = Effect.fn("taxes.ofOrder")(function* ({ order }: Input<"
   yield* checkPerson("payments.read");
   const { id, issuer_id: issuer, tax_terms: terms, currency } = yield* orderNamed(order);
   if (!terms) return yield* staffRefusal("not_found", forStaff.said("order.none"));
-  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const lines = yield* originalLines(id);
   return {
     issuer,
     ...terms,

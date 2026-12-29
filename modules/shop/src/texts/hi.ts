@@ -102,6 +102,9 @@ export const hi = translation<typeof en>()({
   "mail.sentText": "नमस्ते {name}, हमने आपका ऑर्डर {number} भेज दिया है।",
   "mail.ready": "आपका ऑर्डर {number} तैयार है",
   "mail.readyText": "नमस्ते {name}, आपका ऑर्डर {number} तैयार है। आप इसे लेने आ सकते हैं।",
+  "mail.revised": "ऑर्डर {number} में बदलाव",
+  "mail.revisedHeading": "आपका बदला हुआ ऑर्डर",
+  "mail.revisedText": "नमस्ते {name}, हमने आपका ऑर्डर बदल दिया है। नीचे नई जानकारी देखें।",
   "mail.link": "आपके ऑर्डर {number} का नया लिंक",
   "mail.linkHeading": "आपके ऑर्डर का नया लिंक",
   "mail.linkText":

@@ -314,6 +314,45 @@ export const orderUnpaid = defineEmail({
   real: lastOrder((sql) => sql`paid_at IS NULL`, orderNews),
 });
 
+export const revisedNews = Effect.fnUntraced(function* (order: OrderRow) {
+  const lines = yield* linesOfOrder(order);
+  return {
+    ...(yield* newsOf(order, lines)),
+    total: amountOf(costOf(lines).total, order),
+  };
+});
+
+export const orderRevised = defineEmail({
+  id: "shop.revised",
+  title: forStaff.said("email.revised"),
+  when: forStaff.said("email.revisedWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.revised",
+    heading: "mail.revisedHeading",
+    opening: "mail.revisedText",
+    button: "page.see",
+  },
+  labels,
+  write: (order: Effect.Success<ReturnType<typeof revisedNews>>, reader) => ({
+    values: { number: order.number, name: order.name },
+    url: order.url,
+    parts: [
+      thingsOf(order),
+      {
+        facts: [
+          [
+            forVisitors.in(reader)("total"),
+            moneyText(order.total.minorUnits, order.total.currency, reader.locale),
+          ],
+        ],
+      },
+    ],
+  }),
+  example: Effect.succeed({ ...asha, total: { minorUnits: 187_600, currency: "INR" } }),
+  real: lastOrder((sql) => sql`status = 'placed'`, revisedNews),
+});
+
 /** Somebody else can have the link in the emails so far. */
 export const orderLink = defineEmail({
   id: "shop.link",

@@ -46,6 +46,7 @@ import {
   orderExpected,
   orderPlaced,
   orderReady,
+  orderRevised,
   orderSent,
   orderUnpaid,
 } from "./orders/emails.ts";
@@ -154,6 +155,7 @@ export const shopModule: Module<
     orderPlaced,
     orderSent,
     orderReady,
+    orderRevised,
     orderUnpaid,
     draftLink,
     orderLink,

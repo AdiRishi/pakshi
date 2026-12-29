@@ -103,6 +103,9 @@ export const en = {
   "mail.sentText": "Hello {name}, we have sent your order {number}.",
   "mail.ready": "Your order {number} is ready",
   "mail.readyText": "Hello {name}, your order {number} is ready. You can come for it.",
+  "mail.revised": "Updated order {number}",
+  "mail.revisedHeading": "Your updated order",
+  "mail.revisedText": "Hello {name}, we changed your order. Here is the updated summary.",
   "mail.link": "The new link to your order {number}",
   "mail.linkHeading": "The new link to your order",
   "mail.linkText":

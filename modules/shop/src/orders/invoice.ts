@@ -3,6 +3,8 @@ import { documentLine, partOf, taxTotal } from "@repo/invoices/rules";
 import { ask } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import type { Revision } from "../contract/revisions.ts";
+import { saleFields } from "./revisions.ts";
 import type { LineRow, OrderRow } from "./rows.ts";
 
 function sold(line: LineRow): DocumentLine {
@@ -39,15 +41,24 @@ export const invoiceOrder = Effect.fn("shop.invoiceOrder")(function* (
   lines: readonly LineRow[],
   suppliedAt: number,
 ) {
-  const terms = order.tax_terms;
-  if (!terms?.seller || !terms.on || !order.issuer_id) return;
+  const sale = saleOf(order, suppliedAt);
+  if (!sale) return;
   const [first, ...rest] = lines.map(sold);
   if (!first) return;
   yield* ask(invoices, "request", {
     once: `shop:${order.id}:invoice`,
+    ...sale,
+    lines: [first, ...rest],
+  });
+});
+
+function saleOf(order: OrderRow, suppliedAt: number) {
+  const terms = order.tax_terms;
+  if (!terms?.seller || !terms.on || !order.issuer_id) return null;
+  return {
     source: "shop",
     sourceId: order.id,
-    kind: "invoice",
+    kind: "invoice" as const,
     issuer: order.issuer_id,
     sale: {
       seller: terms.seller,
@@ -60,6 +71,33 @@ export const invoiceOrder = Effect.fn("shop.invoiceOrder")(function* (
     buyer: { name: order.name ?? "", place: order.address, taxNumber: null },
     place: terms.destination,
     suppliedAt,
-    lines: [first, ...rest],
-  });
+  };
+}
+
+export const adjustInvoice = Effect.fn("shop.adjustInvoice")(function* (
+  order: OrderRow,
+  original: LineRow,
+  revision: Revision,
+) {
+  if (!order.paid_once && order.pay_by !== "cash") return;
+  const sale = saleOf(order, revision.at);
+  if (!sale) return;
+  const { before, after, number } = revision;
+  const once = `shop:${order.id}:revision:${number}`;
+  if (before.value > 0) {
+    yield* ask(invoices, "issue", {
+      ...sale,
+      once: `${once}:credit`,
+      kind: "credit_note",
+      lines: [sold(original)],
+    });
+  }
+  if (after.value > 0) {
+    yield* ask(invoices, "request", {
+      ...sale,
+      once: `${once}:invoice`,
+      sale: { ...sale.sale, payment: null },
+      lines: [sold({ ...original, ...saleFields(after) })],
+    });
+  }
 });

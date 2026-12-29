@@ -1,0 +1,196 @@
+import type { InputOf } from "@repo/module/contract";
+import {
+  checkPerson,
+  Database,
+  hash,
+  rightsBehind,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { writeOptions } from "../catalogue/options.ts";
+import { offeredBy } from "../catalogue/product.ts";
+import type { orders } from "../contract/orders.ts";
+import type { Revision } from "../contract/revisions.ts";
+import { waitingLabels } from "../couriers/rows.ts";
+import { fundingOf, prepareRevisionFunding, reviseFunding } from "../orders/funding.ts";
+import { adjustInvoice } from "../orders/invoice.ts";
+import { parcelsOf } from "../orders/parcels.ts";
+import { reprice } from "../orders/reprice.ts";
+import { changesOf, saleFields, writeRevision } from "../orders/revisions.ts";
+import {
+  costOf,
+  hereOf,
+  itemsIn,
+  linesOf,
+  type LineRow,
+  type OrderRow,
+  writeRateSource,
+  writeTaxes,
+} from "../orders/rows.ts";
+import { emailBuyer } from "../orders/tell-buyer.ts";
+import { marketById } from "../prices/markets.ts";
+import { reviewStock, swapStock } from "../stock/revision.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { placedOrder } from "./refuse.ts";
+
+type Change = InputOf<typeof orders, "review_revision">;
+const canRevise = checkPerson(["orders.edit", "payments.read"]);
+const changed = staffRefusal("condition", forStaff.said("order.changed"));
+const unavailable = staffRefusal("condition", forStaff.said("order.replacement"));
+
+const outstanding = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
+  const { id } = order;
+  if (order.status !== "placed" || (yield* waitingLabels([id])).has(id)) return [];
+  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
+  if (parcels.some(({ state }) => state === "packed")) return [];
+  const shipped = new Set(parcels.flatMap((parcel) => parcel.things.map(({ line }) => line)));
+  return itemsIn(lines).filter((line) => hereOf(line) === line.quantity && !shipped.has(line.id));
+});
+
+const alternatives = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
+  const market = yield* marketById(order.market);
+  if (market.currency !== order.currency) return yield* changed;
+  return yield* offeredBy(
+    lines.flatMap(({ product }) => product ?? []),
+    order.language,
+    market,
+    order.account_id,
+  );
+});
+
+export const revisions = Effect.fn("orders.revisions")(function* ({
+  id,
+}: InputOf<typeof orders, "revisions">) {
+  yield* canRevise;
+  const order = yield* placedOrder(id);
+  const history = yield* changesOf(id);
+  const lines = yield* outstanding(order, (yield* linesOf([id])).get(id) ?? []);
+  const offers = yield* alternatives(order, lines);
+  const editable = lines.flatMap((line) => {
+    const variants = [...offers.values()].flatMap(({ product, variant, options, sku, price }) =>
+      product === line.product && variant !== line.variant
+        ? [{ variant, options, sku, price }]
+        : [],
+    );
+    return variants.length ? [{ line: line.id, variants }] : [];
+  });
+  return { revision: order.revision, history, editable };
+});
+
+const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Change) {
+  yield* canRevise;
+  const order = yield* placedOrder(id);
+  if (order.revision !== revision) return yield* changed;
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const replace = (yield* outstanding(order, lines)).find((item) => item.id === line);
+  if (!replace?.variant)
+    return yield* staffRefusal("condition", forStaff.said("order.outstanding"));
+  const offer = (yield* alternatives(order, [replace])).get(variant);
+  if (!offer || offer.variant === replace.variant) return yield* unavailable;
+
+  const { total, tax } = costOf(lines);
+  const funding = yield* fundingOf(id);
+  if (funding.held || funding.checking)
+    return yield* staffRefusal("condition", forStaff.said("order.checking"));
+  const { stock, reserve } = yield* reviewStock(id, replace.variant, variant, replace.quantity);
+  const before = {
+    variant: replace.variant,
+    title: replace.title,
+    options: replace.options,
+    sku: replace.sku,
+    list: replace.list_id,
+    quantity: replace.quantity,
+    price: replace.price,
+    value: replace.value,
+    discount: replace.discount,
+    taxClass: replace.tax_class,
+    code: replace.hs_code,
+    source: replace.tax_rate,
+    taxes: replace.taxes,
+    noTax: replace.no_tax,
+    total,
+    tax: tax ?? 0,
+  };
+  const after = yield* reprice(order, lines, line, before, offer);
+  const difference = after.total - total;
+  const taxDifference = after.tax - before.tax;
+  if (difference && (funding.refunded || lines.some((item) => item.returned || item.cancelled)))
+    return yield* staffRefusal("condition", forStaff.said("order.priceAfterReturn"));
+  const balance = funding.due - funding.credit + difference;
+  const requiresApproval =
+    before.price !== after.price || before.taxClass !== after.taxClass || difference !== 0;
+  const detail = {
+    id,
+    revision,
+    line,
+    variant,
+    number: (yield* changesOf(id)).length + 2,
+    currency: order.currency,
+    before,
+    after,
+    stock,
+    difference,
+    taxDifference,
+    due: Math.max(0, balance),
+    credit: Math.max(0, -balance),
+    requiresApproval,
+    notifyBuyer: order.email !== null,
+  };
+  const reviewed = yield* hash(JSON.stringify([detail, reserve, funding.paid, funding.refunded]));
+  return { order, replace, detail: { ...detail, reviewed } };
+});
+
+export const reviewRevision = Effect.fn("orders.reviewRevision")(function* (input: Change) {
+  return (yield* quote(input)).detail;
+});
+
+type Apply = InputOf<typeof orders, "apply_revision">;
+
+const approved = Effect.fnUntraced(function* (input: Apply) {
+  const proposed = yield* quote(input);
+  if (proposed.detail.reviewed !== input.reviewed) return yield* changed;
+  if (proposed.detail.requiresApproval && !input.buyerApproved)
+    return yield* staffRefusal("condition", forStaff.said("order.approval"));
+  return proposed;
+});
+
+const save = Effect.fnUntraced(function* (input: Apply) {
+  const { sql } = yield* Database;
+  const { order, replace, detail: current } = yield* approved(input);
+  const { id, line, after, number } = current;
+  const at = yield* Clock.currentTimeMillis;
+  const saved: Revision = {
+    ...current,
+    at,
+    by: (yield* rightsBehind)?.name ?? null,
+    buyerApproved: input.buyerApproved,
+  };
+  yield* sql`INSERT INTO shop_order_revisions(order_id, number, change)
+    VALUES (${id},${number},${writeRevision(saved)})`;
+  yield* sql`UPDATE shop_order_lines SET ${sql.update({
+    ...saleFields(after),
+    options: writeOptions(after.options),
+    tax_rate: after.source && writeRateSource(after.source),
+    taxes: writeTaxes(after.taxes),
+    unbilled_value: after.value,
+    unbilled_taxes: writeTaxes(after.taxes),
+    sent_taxes: writeTaxes(after.taxes.map((tax) => ({ ...tax, amount: 0, base: 0 }))),
+  })}, on_slip = iif(on_slip IS NULL, NULL, -1) WHERE id=${line}`;
+  yield* swapStock(saved);
+  yield* sql`UPDATE shop_orders SET revision=revision+1, updated_at=${at} WHERE id=${id}`;
+  if (current.requiresApproval) yield* adjustInvoice(order, replace, saved);
+  if (current.difference) yield* reviseFunding(id);
+  if (current.notifyBuyer) yield* yield* emailBuyer(id, { about: "revised", parcel: null });
+  return saved;
+});
+
+export const applyRevision = Effect.fn("orders.applyRevision")(function* (input: Apply) {
+  if (input.buyerApproved) {
+    const { order, detail } = yield* approved(input);
+    if (detail.difference && order.pay_by === "online") yield* prepareRevisionFunding(input.id);
+  }
+  return yield* transaction(save(input));
+});

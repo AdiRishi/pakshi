@@ -6,6 +6,7 @@ import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import type { Payment } from "../../money/data.ts";
 import { MayBePaid } from "../../money/may-be-paid.tsx";
+import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
 import { SendStep } from "../couriers/send-step.tsx";
 import type { Order } from "../data.ts";
@@ -107,13 +108,28 @@ function Unpaid({ order, payment }: Pick<FirstProps, "order" | "payment">) {
   const { texts, timeZone } = useUi();
   const { day } = useFormat();
   const now = useNow();
-  const { buyer, status, payUntil } = order;
+  const money = useMoney();
+  const { buyer, status, payUntil, funding } = order;
   const name = buyer.name || buyer.email;
   const link = payment?.link;
+  if (funding?.held) return <NextStep title={text.held}>{text.heldWhy}</NextStep>;
+  const checking = funding?.payments.find((one) => one.state === "checking");
+  if (checking) return <MayBePaid payment={checking.id} />;
   if (payment?.mayBePaid) return <MayBePaid payment={payment.id} />;
   if (status === "started") return <NextStep title={text.left(name)}>{text.leftWhy}</NextStep>;
+  if (
+    funding &&
+    funding.due.$money[0] > 0 &&
+    funding.payments.some((one) => one.purpose === "balance" && one.state === "open")
+  ) {
+    return (
+      <NextStep title={text.balanceDue(money(funding.due))}>
+        {funding.declined ? text.balanceDeclined : text.balanceSent}
+      </NextStep>
+    );
+  }
   if (payUntil === null)
-    return <NextStep title={text.waitsForBank}>{text.waitsForBankWhy(name)}</NextStep>;
+    return <NextStep title={text.waitsForPayment}>{text.waitsForPaymentWhy}</NextStep>;
   const isOver = payUntil <= now;
   return (
     <NextStep

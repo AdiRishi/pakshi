@@ -5,7 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { pricing } from "../contract/pricing.ts";
-import { costOf, itemsIn, linesOf } from "../orders/rows.ts";
+import { originalLines } from "../orders/revisions.ts";
+import { costOf, itemsIn } from "../orders/rows.ts";
 
 const readQuote = rowsOf(
   Schema.Struct({
@@ -28,7 +29,7 @@ export const acceptedQuote = Effect.fnUntraced(function* ({
     FROM shop_orders WHERE id = ${order} AND placed_at IS NOT NULL`);
   if (!quote) return null;
   const money = (amount: number) => wireMoney(amount, quote.currency);
-  const lines = (yield* linesOf([order])).get(order) ?? [];
+  const lines = yield* originalLines(order);
   const { delivery, fee, total } = costOf(lines);
   return {
     id: quote.quote_id,

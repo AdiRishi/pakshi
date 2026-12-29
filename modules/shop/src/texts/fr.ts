@@ -116,6 +116,10 @@ export const fr = translation<typeof en>()({
   "mail.ready": "Votre commande {number} est prête",
   "mail.readyText":
     "Bonjour {name}, votre commande {number} est prête. Vous pouvez venir la chercher.",
+  "mail.revised": "Commande {number} modifiée",
+  "mail.revisedHeading": "Votre commande mise à jour",
+  "mail.revisedText":
+    "Bonjour {name}, nous avons modifié votre commande. Voici le nouveau récapitulatif.",
   "mail.link": "Le nouveau lien vers votre commande {number}",
   "mail.linkHeading": "Le nouveau lien vers votre commande",
   "mail.linkText":

@@ -531,6 +531,12 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     readonly setDepositRate: Method<"ways_to_pay.save_deposit">;
     /** Payments, their line allocations and the current balance or credit. */
     readonly funding: Method<"orders.funding">;
+    /** The current revision, editable lines and saved changes. Amounts are in minor units. */
+    readonly revisions: Method<"orders.revisions">;
+    /** Review another variant before changing an outstanding line. Positive units release stock. */
+    readonly reviewRevision: Method<"orders.review_revision">;
+    /** Submit the same revision and review token. Confirm buyer approval for changed terms. */
+    readonly applyRevision: Method<"orders.apply_revision">;
     /** Any order. */
     get(which: { readonly id: string }): Promise<Order | null>;
     /** One page of the orders, at most `limit`, the newest first. Some may still wait for their money. */
@@ -762,6 +768,11 @@ export function shopClient(scope: Scope) {
         ),
     },
     orders: {
+      revisions: (input: Calls["orders.revisions"]["input"]) => ask("orders.revisions", input),
+      reviewRevision: (input: Calls["orders.review_revision"]["input"]) =>
+        ask("orders.review_revision", input),
+      applyRevision: (input: Calls["orders.apply_revision"]["input"]) =>
+        ask("orders.apply_revision", input),
       funding: (input: Calls["orders.funding"]["input"]) => ask("orders.funding", input),
       depositRate: async () => (await ask("ways_to_pay.get", {})).depositRate,
       setDepositRate: (input: Calls["ways_to_pay.save_deposit"]["input"]) =>

@@ -17,6 +17,7 @@ import {
   takeBack,
   takeBackAndRefund,
 } from "../staff/returns.ts";
+import { applyRevision, reviewRevision, revisions } from "../staff/revisions.ts";
 import { correctSent, markCollected, markReady, markSent, stepBack } from "../staff/send.ts";
 import { submitDraft } from "../staff/submit-draft.ts";
 import type { Services } from "./services.ts";
@@ -43,6 +44,9 @@ const { operations, chooses } = defineModule(contract, {
     ready: markReady,
     collected: markCollected,
     step_back: stepBack,
+    revisions,
+    review_revision: reviewRevision,
+    apply_revision: applyRevision,
     change_buyer: changeBuyer,
     new_link: replaceLink,
     price_of: priceThings,

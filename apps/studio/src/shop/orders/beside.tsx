@@ -10,10 +10,14 @@ import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
 import { linkToOrdersOf } from "./of-person.tsx";
+import { revisionWords } from "./revision-words.ts";
 import { words } from "./words.ts";
 
-/** Nobody can place an order without an address for emails, so its buyer was deleted since. */
-export const isErased = ({ buyer, status }: Order) => !buyer.email && status !== "started";
+export function useBuyerAccess({ buyer, status }: Order) {
+  const can = useCan();
+  const contacts = can("orders.edit") || can("people.read");
+  return { contacts, erased: contacts && !buyer.email && status !== "started" };
+}
 
 const Erased = () => {
   const text = useWords(words);
@@ -21,15 +25,18 @@ const Erased = () => {
 };
 
 /** What people look up: where it goes, whose it is, and how it was paid. */
-export const Beside = ({ order, payment }: { order: Order; payment: Payment | undefined }) => (
-  <>
-    {!isErased(order) && <Destination order={order} />}
-    {isErased(order) ? <Erased /> : <Buyer order={order} />}
-    {order.payBy === "cash" && <AtDoor order={order} />}
-    {payment && <Paid order={order} payment={payment} />}
-    <Invoices order={order} payment={payment} />
-  </>
-);
+export const Beside = ({ order, payment }: { order: Order; payment: Payment | undefined }) => {
+  const { contacts, erased } = useBuyerAccess(order);
+  return (
+    <>
+      {contacts && !erased && <Destination order={order} />}
+      {erased ? <Erased /> : contacts && <Buyer order={order} />}
+      {order.payBy === "cash" && <AtDoor order={order} />}
+      {payment && <Paid order={order} payment={payment} />}
+      <Invoices order={order} payment={payment} />
+    </>
+  );
+};
 
 function Destination({ order: { address, delivery, phone } }: { order: Order }) {
   const text = useWords(words);
@@ -52,7 +59,7 @@ function Destination({ order: { address, delivery, phone } }: { order: Order }) 
   );
 }
 
-function Buyer({ order: { buyer, phone, personId } }: { order: Order }) {
+export function Buyer({ order: { buyer, phone, personId } }: { order: Order }) {
   const text = useWords(words);
   const seesPeople = useCan()("people.read");
   const { name, email } = buyer;
@@ -105,11 +112,14 @@ function AtDoor({ order: { due } }: { order: Order }) {
 function Paid({ order, payment }: { order: Order; payment: Payment }) {
   const text = useWords(words);
   const money = useMoney();
+  const change = useWords(revisionWords);
+  const credit = order.funding?.credit;
   return (
     <Section title={text.payment}>
       <Facts
         items={[
           [text.state, <PaymentMark key="state" payment={payment} />],
+          [change.credit, credit && credit.$money[0] > 0 && money(credit)],
           [order.isBack ? text.refunded : text.goesBack, order.refunded && money(order.refunded)],
         ]}
       />
