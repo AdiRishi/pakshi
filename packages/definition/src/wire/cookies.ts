@@ -14,7 +14,6 @@ export type VisitorCookie =
   | "signing-in"
   | "language";
 
-/** In local development the site uses localhost and Studio uses 127.0.0.1. */
 export const isPlainLocalhost = ({ protocol, hostname }: URL) =>
   protocol === "http:" && (hostname === "localhost" || hostname === "127.0.0.1");
 

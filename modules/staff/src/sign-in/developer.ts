@@ -1,4 +1,5 @@
-import { Database } from "@repo/module/runtime";
+import { isPlainLocalhost } from "@repo/definition/wire";
+import { Database, Studio } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -16,7 +17,10 @@ import { Browsers } from "../browser/browser.ts";
 export const signInDeveloper = Effect.gen(function* () {
   const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest);
   const { origin, hostname } = new URL(request.url);
-  if (hostname !== "127.0.0.1") return HttpServerResponse.text("Not found", { status: 404 });
+  const studio = new URL((yield* Studio).linkTo("/"));
+  // In tests Studio has a fictional domain and the test client signs in on 127.0.0.1.
+  const allowed = isPlainLocalhost(studio) ? origin === studio.origin : hostname === "127.0.0.1";
+  if (!allowed) return HttpServerResponse.text("Not found", { status: 404 });
   const { sql } = yield* Database;
   const now = new Date(yield* Clock.currentTimeMillis).toISOString();
   yield* sql`INSERT INTO staff_users
