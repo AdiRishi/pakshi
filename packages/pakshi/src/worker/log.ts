@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { type Facts, keepSummary, kindsOf, problemOf, writeLine } from "@repo/module/log";
+import { type Facts, keepSummary, problemOf, writeLine } from "@repo/module/log";
 
 import { currentWork } from "../calling/context.ts";
 import { isRefusal } from "../refusal.ts";
@@ -9,7 +9,6 @@ import { offlineFor } from "./page.ts";
 /** One request, one run of a handler or one workflow. */
 export interface Work {
   readonly request: string;
-  /** A developer sees the whole error on their own computer. Online, there is a line for it. */
   readonly isOnline: boolean;
   /** Some line says already why it failed. */
   hasFailed: boolean;
@@ -26,38 +25,6 @@ export const beginWork = (request: string, isOnline: boolean): Work => ({
   waiting: null,
 });
 
-/**
- * Errors that say what somebody typed or saved: Pakshi's own, those of the usual schemas, and two of
- * JavaScript. `JSON.parse` throws a `SyntaxError` with a piece of the text, and `Intl` a `RangeError`
- * with the currency or the time zone that it got.
- */
-const saysValues = new Set([
-  "Refusal",
-  "RuntimeFailed",
-  "AmountError",
-  "UnknownName",
-  "RangeError",
-  "SyntaxError",
-  "SchemaError",
-  "ZodError",
-  "$ZodError",
-  "ValiError",
-]);
-const ofDatabase = /\b(?:D1|SQLITE)_[A-Z]/u;
-/** TanStack throws what a schema found as an error of its own, with the values in it. */
-const isJson = /^\s*[[{]/u;
-const longest = 1000;
-
-/** The message of an error that the site's own code threw. Its author has to find the mistake. */
-function ownMessage(error: Error) {
-  const { message } = error;
-  // Whoever wraps an error often repeats what it says.
-  const isOwn = !kindsOf(error).some((kind) => saysValues.has(kind));
-  return isOwn && !ofDatabase.test(message) && !isJson.test(message)
-    ? message.slice(0, longest)
-    : undefined;
-}
-
 /** Writes what went wrong in the site's own code. It says each error once for a request. */
 export function tellFailure<Thrown>(
   what: string,
@@ -66,7 +33,6 @@ export function tellFailure<Thrown>(
   thrown: Thrown,
   level: "warn" | "error" = "error",
 ) {
-  if (!work.isOnline) return console[level](`${what}: ${Object.values(facts).join(", ")}`, thrown);
   if (work.told.has(thrown)) return;
   // A loader can fail later because of what was only worth a warning.
   if (level === "error") {
@@ -74,12 +40,7 @@ export function tellFailure<Thrown>(
     work.told.add(thrown);
   }
   const code = isRefusal(thrown) ? { code: thrown.code } : {};
-  const message = thrown instanceof Error ? ownMessage(thrown) : undefined;
-  writeLine(
-    level,
-    { what, request: work.request, ...facts, ...code, ...problemOf(thrown) },
-    message,
-  );
+  writeLine(level, { what, request: work.request, ...facts, ...code, ...problemOf(thrown) });
 }
 
 let isCatching = false;
@@ -88,9 +49,8 @@ const ofTanStack =
   /^(?:Error (?:in|processing|disposing)|Render to string error|Serialization error|SSR|Hydration)\b.*:$/u;
 
 /**
- * What renders a page catches each error, and writes all of it to the console with what the visitor
- * typed. Online, this makes a line of it. What the site writes itself stays as it is, unless there is
- * an error in it.
+ * A renderer can print an error with everything the visitor typed. Keep the location and error
+ * types. Leave the site's other console output alone.
  */
 export function catchPageErrors() {
   if (isCatching) return;
@@ -101,7 +61,7 @@ export function catchPageErrors() {
       const isTheirs = all.length > 1 && ofTanStack.test(String(all[0]));
       const thrown = isTheirs ? all[1] : all.find((one) => one instanceof Error);
       const work = currentWork();
-      if (work?.isOnline && (isTheirs || thrown !== undefined))
+      if (work && (isTheirs || thrown !== undefined))
         tellFailure("A page failed", work, {}, thrown, level);
       else write(...all);
     };

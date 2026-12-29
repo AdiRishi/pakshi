@@ -1,15 +1,23 @@
-import type { Json } from "@repo/definition/wire";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { inspect } from "node:util";
+
 import { defineSite, field, records } from "pakshi";
-import { beforeEach, expect, it } from "vitest";
+import { paymentProviderFrom } from "pakshi/extension";
+import { aroundEach, beforeAll, expect, it } from "vitest";
 
 import { openSite } from "./support/site-worker.ts";
 
-// TanStack writes to the same console, and the site's Worker stands between.
-const written: string[] = [];
-const keep = (...all: readonly unknown[]) => void written.push(JSON.stringify(all[0]));
-Object.assign(console, { error: keep, warn: keep, info: keep });
-beforeEach(() => void written.splice(0));
-const lines = () => written.map((line): { [name: string]: Json } => JSON.parse(line));
+const output = new AsyncLocalStorage<unknown[][]>();
+aroundEach((run) => output.run([], run));
+beforeAll(() => {
+  const original = { error: console.error, warn: console.warn, info: console.info };
+  const keep = (...args: unknown[]) => void output.getStore()?.push(args);
+  Object.assign(console, { error: keep, warn: keep, info: keep });
+  return () => void Object.assign(console, original);
+});
+
+const lines = () => output.getStore()!.flat();
+const printed = () => inspect(output.getStore(), { depth: null, maxArrayLength: null });
 
 const site = defineSite({
   name: "Saanjh",
@@ -33,20 +41,21 @@ it("samples successful requests and always keeps failures", async () => {
     await open("/lost", { headers });
   }
   const kept = (status: number) =>
-    lines()
-      .filter((line) => line["status"] === status)
-      .map((line) => line["request"]);
+    lines().flatMap((line) =>
+      line instanceof Object && "status" in line && line.status === status && "request" in line
+        ? [line.request]
+        : [],
+    );
   expect(kept(404)).toEqual(ids);
   expect(kept(200).length).toBeGreaterThan(0);
   expect(kept(200).length).toBeLessThan(ids.length);
 });
 
-it("says once why the site's own code failed, and answers instead of throwing it on", async () => {
+it("gives the visitor one reference for a render failure without logging their private link", async () => {
   const { open } = openSite(site, {
     isOnline: true,
-    pages: async () => {
-      const error = new Error("No such course.");
-      // As TanStack does with what breaks while a page renders.
+    pages: async ({ url }) => {
+      const error = new Error(`No booking for ${url}`);
       console.error("Error in renderToReadableStream:", error, { componentStack: "at Page" });
       throw error;
     },
@@ -55,64 +64,124 @@ it("says once why the site's own code failed, and answers instead of throwing it
     headers: { "Cf-Ray": "8f2c41-LHR" },
   });
   expect(answered.status).toBe(500);
-  expect(await answered.text()).toContain("8f2c41");
-  expect(lines()).toMatchObject([
-    { what: "A page failed", request: "8f2c41", error: "Error", message: "No such course." },
-    { what: "Request", level: "info", door: "visitor", request: "8f2c41", status: 500 },
+  const page = await answered.text();
+  expect(page).toContain("8f2c41");
+  expect(page + printed()).not.toMatch(/private-key|asha/u);
+  expect(lines().filter((line) => line instanceof Object && "error" in line)).toMatchObject([
+    { request: "8f2c41", error: "Error", level: "error" },
   ]);
-  expect(written.join("\n")).not.toMatch(/private-key|asha/u);
+  expect(lines()).toContainEqual(
+    expect.objectContaining({ level: "info", door: "visitor", request: "8f2c41", status: 500 }),
+  );
 });
 
-it("counts an answer as a failure that nobody explained, and not that the site is closed", async () => {
+it.each(["local", "deployed"])(
+  "identifies a failed payment provider without printing its key or buyer on a %s Worker",
+  async (where) => {
+    const company = paymentProviderFrom<"GBP">({
+      id: "kitepay",
+      about: {
+        title: "Kitepay",
+        account: "KITEPAY_MERCHANT",
+        secrets: { KITEPAY_MERCHANT: "Merchant number", KITEPAY_KEY: "API key" },
+        refunds: false,
+        history: false,
+      },
+      async answer({ secrets }: { secrets: { KITEPAY_KEY: string } }) {
+        const cause = new TypeError("Connection lost for asha@school.example");
+        throw new Error(`No reply using ${secrets.KITEPAY_KEY}`, { cause });
+      },
+    });
+    const school = defineSite({
+      name: "School",
+      timeZone: "Europe/London",
+      languages: ["en"],
+      data: {},
+      email: { from: "desk@school.example" },
+      payments: { currencies: { GBP: company } },
+    });
+    const { handle } = openSite(school, { isOnline: where === "deployed" });
+    const handler = "provider:payments.kitepay";
+    const result = await handle(handler, {
+      question: { ask: "check", about: null },
+      secrets: { KITEPAY_MERCHANT: "school", KITEPAY_KEY: "sample-kite-key" },
+    });
+    expect(result).toHaveProperty("failed");
+    expect(printed()).not.toMatch(/sample-kite-key|asha@school/u);
+    expect(lines()).toContainEqual(
+      expect.objectContaining({
+        level: "error",
+        request: expect.any(String),
+        handler,
+        error: "Error < TypeError",
+        at: expect.arrayContaining([expect.any(String)]),
+      }),
+    );
+  },
+);
+
+it("distinguishes an unexplained outage from a planned closure", async () => {
   const headers = { "Retry-After": "60" };
   const { open } = openSite(site, {
     isOnline: true,
     pages: async (request) =>
       new Response("Not now", { status: 503, ...(request.url.endsWith("/closed") && { headers }) }),
   });
-  await open("/");
-  await open("/closed");
-  expect(lines()).toMatchObject([
-    { what: "Request", level: "error", status: 503 },
-    { what: "Request", level: "info", status: 503 },
-  ]);
+  await open("/", { headers: { "Cf-Ray": "1122-LHR" } });
+  await open("/closed", { headers: { "Cf-Ray": "3344-LHR" } });
+  expect(lines()).toContainEqual(
+    expect.objectContaining({ request: "1122", level: "error", status: 503 }),
+  );
+  expect(lines()).toContainEqual(
+    expect.objectContaining({ request: "3344", level: "info", status: 503 }),
+  );
 });
 
 const asha = "asha@home.example";
 const refusal = { _tag: "Refusal", code: "invalid", message: `notes.text is "${asha}".` };
+const read = () => site.system.data.notes.list({ limit: 1 });
 
-it("keeps back a message that can say what somebody wrote", async () => {
-  const breaks: readonly (() => object | Promise<object>)[] = [
-    () => JSON.parse(asha),
-    () => new Intl.NumberFormat("en", { style: "currency", currency: asha }),
-    // As TanStack does with what a schema found.
-    () => {
+it.each([
+  { error: "SyntaxError", run: () => JSON.parse(asha) },
+  {
+    error: "RangeError",
+    run: () => new Intl.NumberFormat("en", { style: "currency", currency: asha }),
+  },
+  {
+    error: "Error",
+    run: () => {
       throw new Error(JSON.stringify([{ input: asha }]));
     },
-    // A form that the site passes on as it came.
-    () => site.system.data.notes.create({ text: "Hello", ...Object.fromEntries([[asha, "1"]]) }),
-    () => site.system.data.notes.list({ limit: 1 }),
-    () =>
-      site.system.data.notes.list({ limit: 1 }).catch((cause: Error) => {
+  },
+  {
+    error: "UnknownName",
+    run: () =>
+      site.system.data.notes.create({ text: "Hello", ...Object.fromEntries([[asha, "1"]]) }),
+  },
+  { error: "Refusal", run: read },
+  {
+    error: "Error < Refusal",
+    run: () =>
+      read().catch((cause: Error) => {
         throw new Error(`It wasn't saved: ${cause.message}`, { cause });
       }),
-  ];
+  },
+])("reports $error without printing the submitted address", async ({ error, run }) => {
   const { open } = openSite(site, {
     isOnline: true,
     answer: () => ({ refused: refusal }),
-    pages: async (request) => {
-      await breaks[Number(new URL(request.url).pathname.slice(1))]?.();
+    pages: async () => {
+      await run();
       return new Response();
     },
   });
-  for (const index of breaks.keys()) await open(`/${index}`);
-  expect(lines().filter(({ level }) => level === "error")).toMatchObject([
-    { error: "SyntaxError" },
-    { error: "RangeError" },
-    { error: "Error" },
-    { error: "UnknownName" },
-    { error: "Refusal", code: "invalid" },
-    { error: "Error < Refusal" },
-  ]);
-  expect(written.join("\n")).not.toContain("asha");
+  expect((await open("/")).status).toBe(500);
+  expect(lines()).toContainEqual(
+    expect.objectContaining({
+      level: "error",
+      error,
+      ...(error === "Refusal" && { code: "invalid" }),
+    }),
+  );
+  expect(printed()).not.toContain(asha);
 });
