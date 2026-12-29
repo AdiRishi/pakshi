@@ -44,11 +44,11 @@ Review `.cloudflare/output/v1/added-modules.js` from the exact build, including 
 
 The private `pakshi-outbound` Worker returns 404 for outbound preview site requests. Pakshi's HTTP client rejects requests from installed modules in previews. Trusted modules run inside a Durable Object, where the outbound Worker doesn't filter direct `fetch` or another client. If a module lacks preview support, update its `@pakshi/module` dependency, rebuild and review again.
 
-To approve a file, run the host update with `--approved-runtime-additions HASHES`. Replace `HASHES` with the complete comma-separated list of reviewed hashes for **all projects**, including earlier builds needed for recovery. Omitting the flag preserves approvals. Removing a hash can block a later deployment or rollback. Retry the preview with the reviewed build.
+To approve a file, run `npx @pakshi/cli host --approved-runtime-additions HASHES` on the same installation. Replace `HASHES` with the complete comma-separated list of reviewed hashes for **all projects**, including earlier builds needed for recovery. Omitting the flag preserves approvals. Removing a hash can block a later deployment or rollback. Retry the preview with the reviewed build.
 
 ## Update the installation
 
-Use the approved CLI release in the same account with the same installation name. Run `npx @pakshi/cli host` with that version available. Pakshi remembers the domain mode, keeps the Engine secret and updates the Engine, edge and console. For [visit reports](./visits.mdx), set `--visits-worker` to the private reporting Worker. Omit it to keep the setting or pass `none` to disconnect.
+In the same account, run `npx @pakshi/cli@VERSION host` with the approved release number in place of `VERSION`. Keep the installation name. Pakshi remembers the domain mode, keeps the Engine secret and updates the Engine, edge and console. For [visit reports](./visits.mdx), set `--visits-worker` to the private reporting Worker. Omit it to keep the setting or pass `none` to disconnect.
 
 For older installations, check these two changes.
 
@@ -76,8 +76,8 @@ After a console restore, review membership and deploy keys. Use **Notify leads a
 
 ## Retire an installation
 
-There is no host uninstall command. Get approval for permanent loss. Inventory resources by account, zone, installation name and bindings. Finish [transfers or moves](./move.mdx) before removing anything. [Delete retired projects](./backups.mdx) and let the installation finish their delayed cleanup.
+There is no host uninstall command. Get approval for permanent loss. Inventory resources by account, zone, installation name and bindings. Finish [moves](./move.mdx) first. A team transfer leaves the site on this installation. [Delete retired projects](./backups.mdx) and let the installation finish their delayed cleanup.
 
 Remove only this installation's resources in Cloudflare. Disconnect customer hostnames, fallback origin, routes, DNS records and sending domain. Remove the edge before its outbound Worker. Verify the outbound tag `pakshi:outbound:<directory ID>` against the installation's KV directory. Leave unrelated Workers alone.
 
-Remove the console and its Runtime, Engine, Workflows, dispatch namespaces, storage, search indexes and source repositories. Revoke the matching account tokens. Compare the final inventory with the one you took before removal. Check external payment webhooks and separately managed reporting resources.
+Remove the console, its Runtime and the Engine. Check Workflows, dispatch namespaces, KV, R2, AI Search and Artifacts for remaining resources and remove those that belong to the installation. Revoke the matching account tokens. Compare the final inventory with the one you took before removal. Check external payment webhooks and separately managed reporting resources.

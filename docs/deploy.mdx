@@ -21,7 +21,7 @@ npx pakshi preview
 npx pakshi preview --list
 ```
 
-Each preview has its own build, data, Studio and test inbox, even before the first launch. A later upload leaves earlier reviews in place. Save the preview ID, build ID and expiry. Resolve any source warning before relying on a future pull. If creation times out, check the list before creating another.
+Each preview has its own build, data, Studio and test inbox, even before the first launch. A later upload leaves earlier reviews in place. A site can have up to ten active previews. They expire after a week. Save the preview ID, build ID and expiry. Resolve any source warning before relying on a future pull. If creation times out, check the list before creating another.
 
 **Anyone with the site link can open it.** Share it privately and use test data only. The preview runs without production secrets. Pakshi simulates payments and captures email. Check custom integrations separately.
 
@@ -32,9 +32,9 @@ Each preview has its own build, data, Studio and test inbox, even before the fir
 
 ## Publish that preview
 
-With the owner's approval, open **Previews** and choose **Publish this build** on the matching build. Check the production address and current release. [Review production settings](#check-production-settings-before-launch) before confirming. If someone else released a change, review what this build would replace. If the Runtime changed and Pakshi refuses, make and review a fresh preview.
+With the owner's approval, open **Previews** and choose **Publish this build** on the matching build. Check the production address and current release. [Review production settings](#check-production-settings-before-launch) before confirming. If someone else released a change, review what this build would replace. If Pakshi refuses because the Runtime versions differ, ask the administrator to align them. Then run `npx pakshi preview --prebuilt` with the same output and review the new link.
 
-The console promotes the reviewed files. Orders, staff, products and emails stay in the preview. A first release starts empty. Later releases use the live data.
+The console promotes the reviewed files. Orders, staff, products and emails stay in the preview. A first release starts empty. Later releases use the live data. [Verify the release](#verify-the-release-and-give-staff-access) before opening sales.
 
 For a separate direct deployment with production access, `npx pakshi deploy --dry-run` checks a local build. After review, `npx pakshi deploy --prebuilt` uses local output. This path doesn't select a hosted preview. Use the console for that.
 
@@ -52,7 +52,7 @@ For a new site, replace the sample values before saving this file.
 }
 ```
 
-Use `cf` to sign in. In automation, supply `CLOUDFLARE_API_TOKEN` through the job's secret store instead. It takes precedence over browser sign-in.
+In automation, supply `CLOUDFLARE_API_TOKEN` through the job's secret store and skip the first command. The token takes precedence over browser sign-in.
 
 ```sh
 npx cf auth login
@@ -64,15 +64,15 @@ Review the target, resources and [production settings](#check-production-setting
 ## Check production settings before launch
 
 - Read the plan or publication dialog before confirming a release. Check domains, bindings and keys even if the build is unchanged. On Pakshi Cloud, saving the last required secret can launch a waiting build. Verify that build first.
-- Use `npx pakshi secret list` to check names and `npx pakshi secret set NAME` to enter a value privately. On Pakshi Cloud, use a developer's account or the console. Set the declared secrets and both Google keys if required. Missing payment keys can leave a site online without online payments. [Check the provider](./payments.mdx) before opening sales.
+- Use `npx pakshi secret list` to check names and `npx pakshi secret set NAME` to enter a value privately. On Pakshi Cloud, use a developer's account or the console. Set the declared secrets and both [Google keys](./accounts.mdx) if required. Without payment keys, the site can go live but that provider can't take payments. A shop with [cash on delivery](./checkout.mdx) can still accept cash orders. [Check the provider](./payments.mdx) before opening sales.
 - If saved values would disappear, check with the owner. A rename can look like a removal. Keep the original field until you move the data. After the 30-day rollback window, nightly cleanup permanently deletes obsolete values once no supported release needs them. Edits to lists or rich text can overwrite nested values sooner.
 
 ## Verify the release and give staff access
 
-1. Run `npx pakshi status` with production access. Check the live release, site and Studio addresses. On Pakshi Cloud match the build under **Releases**. A switch can take time to reach visitors. Verify a visible change in a fresh browser.
+1. Run `npx pakshi status` with production access. Check the live release, site and Studio addresses. On Pakshi Cloud, match the reviewed build ID under **Releases** or against `live.build` in `npx pakshi status --json`. Check `live.hasSource` before relying on a pull. A switch can take time to reach visitors. Check a visible change in a fresh browser.
 2. For a new Studio, verify the owner's email. On Pakshi Cloud use a lead's full login. Run `npx pakshi owner owner@example.org` with the real address. Give the single-use link privately to that person. Anyone holding it can enter Studio.
 3. Confirm that the owner can sign in and that no test orders appear. [Import live content](./import.mdx) with developer access or standalone credentials. Start with `--dry-run`. Omit `--local` and `--publish`. Staff publish drafts and approve moderated records in Studio. Ordinary records, prices and stock can change immediately.
-4. Check a published item as a visitor. Confirm delivery settings, real sign-in mail and payment callbacks. [Investigate failures](./faults.mdx) before accepting orders. End a finished review with `npx pakshi preview --end ID` using its preview ID. It expires after a week. A site can have up to ten active previews. Cleanup can take time.
+4. Check a published item as a visitor. Confirm delivery settings, real sign-in mail and payment callbacks. [Investigate failures](./faults.mdx) before accepting orders. End a finished review with `npx pakshi preview --end ID` using its preview ID. Cleanup can take time.
 
 ## Connect the domain
 
