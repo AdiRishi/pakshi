@@ -109,7 +109,7 @@ export const ar = translation<typeof en>()({
     "مرحبًا {name}، شكرًا على طلبك {number}. سنكتب إليك مرة أخرى عندما يكون في الطريق.",
   "mail.toPay": "المبلغ عند الاستلام",
   "mail.sent": "طلبك {number} في الطريق",
-  "mail.sentText": "مرحبًا {name}، لقد أرسلنا طلبك {number}.",
+  "mail.sentText": "مرحبًا {name}، لقد أرسلنا طردًا من طلبك {number}.",
   "mail.ready": "طلبك {number} جاهز",
   "mail.readyText": "مرحبًا {name}، طلبك {number} جاهز. يمكنك الحضور لاستلامه.",
   "mail.revised": "تحديث الطلب {number}",

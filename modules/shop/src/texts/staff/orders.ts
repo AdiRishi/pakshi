@@ -133,7 +133,7 @@ const en = {
   "email.placed": "Cash on delivery confirmation",
   "email.placedWhen": "When somebody orders and chooses cash on delivery.",
   "email.sent": "The order is on its way",
-  "email.sentWhen": "When somebody on the team marks an order as sent.",
+  "email.sentWhen": "When staff mark a parcel as sent or resend its tracking details.",
   "email.link": "The order has a new link",
   "email.linkWhen":
     "When somebody on the team sends the buyer a new link, or corrects their email address.",
@@ -300,7 +300,8 @@ const fr = translation<typeof en>()({
   "email.placed": "Confirmation d'un paiement à la livraison",
   "email.placedWhen": "Quand quelqu'un commande et choisit le paiement à la livraison.",
   "email.sent": "La commande est en route",
-  "email.sentWhen": "Quand quelqu'un de l'équipe marque une commande comme envoyée.",
+  "email.sentWhen":
+    "Quand l'équipe marque un colis comme envoyé ou renvoie ses informations de suivi.",
   "email.link": "La commande a un nouveau lien",
   "email.linkWhen":
     "Quand quelqu'un de l'équipe envoie un nouveau lien à l'acheteur, ou corrige son adresse e-mail.",
