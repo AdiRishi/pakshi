@@ -25,6 +25,7 @@ type CommerceCall = Extract<
       | "catalogue.availability"
       | "shop.open_checkout"
       | "shop.orders.get"
+      | "orders.get"
       | "orders.revisions"
       | "orders.review_revision"
       | "orders.apply_revision"

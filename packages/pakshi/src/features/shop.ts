@@ -547,7 +547,7 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** Submit the same revision and review token. Confirm buyer approval for changed terms. */
     readonly applyRevision: Method<"orders.apply_revision">;
     /** Outstanding quantities, shipping addresses, stock picks and courier observations. */
-    packing(input: { readonly id: string }): Promise<CallResult<"orders.get">>;
+    packing(input: { readonly id: string }): Promise<Calls["orders.get"]["output"]>;
     readonly slips: Method<"orders.slips">;
     readonly correctTracking: Method<"orders.correct_tracking">;
     /** Undo a mistaken handover or pickup. */
