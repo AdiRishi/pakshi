@@ -46,9 +46,18 @@ it("includes the arguments and flags for nested CLI commands", () => {
   expect(page("cli.md")).toMatch(/pakshi domain add .*<hostname>[^#]*--main\b/u);
 });
 
-it.each(["Payment", "Subscription"])("shows the list of IDs a %s opens", (name) => {
-  const section = page("values.md")
+function result(name: string) {
+  return page("values.md")
     .split("## `" + name + "`")[1]
     ?.split("\n## ")[0];
+}
+
+it("shows which ID identifies a line within an order", () => {
+  expect(result("Order")).toMatch(/lines: [^\n]*\bid: string\b/u);
+});
+
+it.each(["Payment", "Subscription"])("shows the amount and access IDs returned by a %s", (name) => {
+  const section = result(name);
+  expect(section).toMatch(/amount: Money\b/u);
   expect(section).toMatch(/opens: [^\n]*readonly string\[\]/u);
 });

@@ -100,8 +100,11 @@ function methods(checker: Checker, type: Type, path: string): string[] {
 }
 
 function resultField(checker: Checker, type: Type) {
+  if (type.getCallSignatures().length || namedChoices(type)) return detail(checker, type);
+  if (type.isTypeParameter())
+    return typeText(checker, checker.getDefaultFromTypeParameter(type) ?? type);
   if (!type.isUnionType() || !type.getTypes().some((part) => part.isTypeParameter()))
-    return detail(checker, type);
+    return typeText(checker, type);
   return type
     .getTypes()
     .map((part) => {
