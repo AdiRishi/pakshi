@@ -372,6 +372,29 @@ it.for([
   },
 );
 
+it("returns a bunk to the public chart when a volunteer cancels", async () => {
+  const { browser, page, signIn } = await example("field-station");
+  await signIn("/pakshi/sign-in", "isla@example.com");
+  await page.goto("/", { waitUntil: "networkidle" });
+  const opening = page.getByRole("button", { name: /^Night of .+\. 2 bunks free$/u }).first();
+  const label = await opening.getAttribute("aria-label");
+  assert(label);
+  await opening.click();
+  await page.getByRole("button", { name: "Reserve bunks" }).click();
+  await expect(page.getByText("Reserved. Your bunks are on the chart.")).toBeVisible();
+  const visitor = await browser.newPage();
+  await visitor.goto(page.url());
+  const night = visitor.getByRole("button", { name: label.slice(0, label.indexOf(".")) });
+  await expect(night).toHaveAccessibleName(/\. 1 bunk free$/u);
+  await page.reload({ waitUntil: "networkidle" });
+  const stay = page.getByRole("listitem").filter({ hasText: "1 bunk for 1 night" });
+  await stay.getByText("Cancel this stay").click();
+  await stay.getByRole("button", { name: "Give up 1 bunk" }).click();
+  await expect(stay).toHaveCount(0);
+  await visitor.reload();
+  await expect(night).toHaveAccessibleName(label);
+}, 120_000);
+
 it("keeps the other guest's dinner when a family changes an RSVP", async () => {
   const { page, invitation } = await example("wedding");
   await page.goto(invitation("/invitation/"), { waitUntil: "networkidle" });

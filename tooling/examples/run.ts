@@ -7,7 +7,14 @@ import { text } from "node:stream/consumers";
 
 import { copyExample } from "./copy.ts";
 
-const examples = ["food-bank", "newspaper", "singing-school", "starter", "wedding"];
+const examples = [
+  "field-station",
+  "food-bank",
+  "newspaper",
+  "singing-school",
+  "starter",
+  "wedding",
+];
 
 async function run(name: string) {
   let child: ChildProcess | undefined;
