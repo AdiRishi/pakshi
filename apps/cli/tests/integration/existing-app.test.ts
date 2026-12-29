@@ -188,6 +188,25 @@ it("distinguishes aliases for the Pakshi site from aliases for the app's site co
   expect(generated).not.toContain("handlers/menu");
 });
 
+it("loads nested handlers without registering their tests or the app's browser code", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read } = await openApp(onTestFinished, {
+    ...app,
+    "src/handlers/news/mail.mts": `
+import { site } from "../../site";
+site.job("mail", { cron: "0 8 * * *", run: async () => {} });
+`,
+    "src/handlers/news/mail.test.ts": 'import { site } from "../../site";',
+    "src/handlers/news/title.ts": 'document.title = "Orchard";',
+  });
+  expect((await pakshi("add")).code).toBe(0);
+  const wrapper = await read("src/pakshi.gen.ts");
+  expect(wrapper).toContain('"./handlers/news/mail.mjs"');
+  expect(wrapper).not.toContain("mail.test");
+  expect(wrapper).not.toContain("news/title");
+});
+
 it("refuses an app that isn't on Cloudflare, and writes nothing", async ({ onTestFinished }) => {
   const { pakshi, read } = await openApp(onTestFinished, { "package.json": app["package.json"] });
   const { code, stderr } = await pakshi("add");
