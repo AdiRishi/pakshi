@@ -87,18 +87,18 @@ export const words = inLanguages({
     fileUnavailable: "A file is unavailable. Try downloading the copy again.",
     delete: "Delete",
     deleteTitle: (name: string) => `Delete ${name}?`,
-    deleteWhy:
-      "They're signed out, and lose what they could open. What belongs to them is deleted too. Nobody can bring it back. To keep somebody out, block them.",
-    deleteWhyNoAccount: "What belongs to them is deleted too. Nobody can bring it back.",
+    deleteWhy: "This permanently deletes their profile, signs them out and ends their access.",
+    deleteWhyNoAccount: "Deleted profiles can't be restored.",
     deleteManyTitle: (count: string) => `Delete ${count}?`,
     deleteManyWhy:
-      "Whoever is signed in is signed out. What belongs to each of them, and what they could open, goes with them. Nobody can bring it back.",
-    membershipEnds: "A subscription ends at once, and no money goes back.",
-    membershipsEnd: "Their subscriptions end at once, and no money goes back.",
-    ordersStay:
-      "Orders stay for your books, without the name, the address, the email and the phone.",
-    paymentsStay:
-      "Payments stay without the buyer’s details. Issued invoices and credit notes stay as written.",
+      "This permanently deletes the selected profiles. Those with accounts lose access and are signed out.",
+    eraseDelay: "Erasing linked information can take time.",
+    membershipEnds: "Any subscription ends immediately without an automatic refund.",
+    membershipsEnd: "Any subscriptions end immediately without an automatic refund.",
+    openOrder: "An open order may prevent deletion.",
+    transactionsStay:
+      "Transaction records stay on file without the buyer's name or contact details.",
+    invoicesStay: "Issued invoices and credit notes can still show the buyer's name and address.",
     messagesStay:
       "This also deletes form answers sent from this account and guest answers with this person’s reply address.",
     deleteConfirm: (count: string) => `Delete ${count}`,
@@ -239,18 +239,20 @@ export const words = inLanguages({
     delete: "Supprimer",
     deleteTitle: (name) => `Supprimer la fiche ${de(name)} ?`,
     deleteWhy:
-      "Cette personne est déconnectée et perd ses accès. Ce qui lui appartient est supprimé aussi. Personne ne peut le rétablir.",
-    deleteWhyNoAccount: "Ce qui lui appartient est supprimé aussi. Personne ne peut le rétablir.",
+      "La fiche sera définitivement supprimée. Cette personne sera déconnectée et perdra ses accès.",
+    deleteWhyNoAccount: "La suppression d'une fiche est définitive.",
     deleteManyTitle: (count) =>
       count === "1" ? "Supprimer 1 fiche ?" : `Supprimer ${count} fiches ?`,
     deleteManyWhy:
-      "Les personnes connectées sont déconnectées. Ce qui appartient à chacune, et ce qu'elle pouvait ouvrir, disparaît avec sa fiche. Personne ne peut le rétablir.",
-    membershipEnds: "Un abonnement s'arrête aussitôt, sans remboursement.",
-    membershipsEnd: "Leurs abonnements s'arrêtent aussitôt, sans remboursement.",
-    ordersStay:
-      "Les commandes restent pour votre comptabilité, sans le nom, l'adresse, l'e-mail ni le téléphone.",
-    paymentsStay:
-      "Les paiements restent sans les coordonnées de la personne. Les factures et les avoirs émis restent inchangés.",
+      "Les fiches sélectionnées seront définitivement supprimées. Les personnes ayant un compte seront déconnectées et perdront leurs accès.",
+    eraseDelay: "L'effacement des données associées peut prendre du temps.",
+    membershipEnds: "Tout abonnement prend fin immédiatement, sans remboursement automatique.",
+    membershipsEnd: "Les abonnements prennent fin immédiatement, sans remboursement automatique.",
+    openOrder: "Une commande en cours peut empêcher la suppression.",
+    transactionsStay:
+      "Les transactions sont conservées sans le nom ni les coordonnées de l'acheteur.",
+    invoicesStay:
+      "Le nom et l'adresse de l'acheteur peuvent encore figurer sur les factures et les avoirs déjà émis.",
     messagesStay:
       "Les réponses envoyées depuis ce compte et celles des visiteurs qui indiquent son e-mail comme adresse de réponse seront aussi supprimées.",
     deleteConfirm: (count) => `En supprimer ${count}`,
