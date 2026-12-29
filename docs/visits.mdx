@@ -1,27 +1,72 @@
 ---
-title: "Check visits and page views"
-description: "Connect a private Basin reporting Worker and check how readers reach your site."
+title: "Check visits and page views in Studio"
+description: "Follow a link to the clinic's opening hours. Check that Studio shows two page views in one visit."
 ---
 
-**Production tracking is off by default.** Local development and hosted previews keep separate samples in memory. They never send traffic to production. You can try the report there before connecting Basin.
+Production sites count visits only after an operator connects the reporting Worker. Local development and hosted previews keep separate samples in memory. You can check the report without a Basin account. All staff can read the report.
 
-## Show the report in Studio
+## Give the reader a second page
 
-Add `"visits"` to your Studio menu. All staff can open the report.
+In the starter, replace `src/site.ts` and `src/routes/index.tsx`. Keep `src/pages.ts` and `tests/site.test.ts`. On an existing site, add `"visits"` to your Studio menu and use two pages you already link together.
 
 ```ts title="src/site.ts"
 import { defineSite, field, single } from "pakshi";
 
 export const site = defineSite({
-  name: "Harbour News",
+  name: "Harbour Clinic",
   timeZone: "Europe/London",
   languages: ["en-GB"],
   data: {
-    home: single({ path: "/", fields: { headline: field.text({ default: "Harbour News" }) } }),
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
   },
   studio: { menu: [{ collection: "home" }, "visits"] },
 });
 ```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { openHome } from "../pages";
+
+export const Route = createFileRoute("/")({
+  loader: () => openHome(),
+  component: Home,
+});
+
+function Home() {
+  const { headline } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>{headline}</h1>
+      <a href="/hours">Opening hours</a>
+    </main>
+  );
+}
+```
+
+Create `src/routes/hours.tsx`.
+
+```tsx title="src/routes/hours.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/hours")({
+  component: () => (
+    <main>
+      <h1>Opening hours</h1>
+      <p>Monday to Friday, 9 am to 5 pm.</p>
+    </main>
+  ),
+});
+```
+
+## Check one visit
+
+1. Run `npm run dev`. Open the Studio address from the terminal. In **Visits**, choose **Today** and note the totals.
+2. In a new tab, paste the public home address from the terminal. Follow **Opening hours**. Check that the clinic opens at 9 am.
+3. Refresh **Visits** in Studio. Expect one more visit and two more page views. Under **Views by page**, look for one new view each of `/` and `/hours`.
+
+A visit counts an arrival. The same person can start another visit. Changing only a query parameter during client navigation adds no view. For a route such as `/invitation/$token` without a published entry, the report groups views under `/invitation/…`.
+
+The report uses the site's time zone. Choose the last 7 days, 30 days, or 12 months to compare complete periods. A zero means no recorded visits on a covered day. A gap means some data is missing. Check **Latest data** and **Refreshed** before drawing conclusions.
 
 ## Connect production reporting
 
@@ -29,10 +74,10 @@ If you use Pakshi Cloud, ask the installation operator to connect the reporting 
 
 ### Prepare the private Worker
 
-Install `@pakshi/cli` in the project. Its `node_modules/@pakshi/cli/visits/` folder contains both files you need.
+The starter includes `@pakshi/cli`. Its `node_modules/@pakshi/cli/visits/` folder contains both files you need.
 
 1. Create a Basin stream using `stream.json`. Keep HTTP ingestion disabled. Note the stream ID.
-2. Connect a Basin Catalog sink named `pakshi_visits_out` to the Iceberg table `default.visits` in a dedicated R2 bucket with a catalog. Use Parquet, Zstandard compression and a 60 second roll interval. Give the sink its own write authorization.
+2. Connect a Basin Catalog sink named `pakshi_visits_out` to the Iceberg table `default.visits` in a dedicated R2 bucket with a catalog. For example, use Parquet, Zstandard compression, and a roll interval of 60 seconds. Give the sink its own write authorization.
 3. Use the pipeline statement `INSERT INTO pakshi_visits_out SELECT * FROM pakshi_visits_in`. If you renamed the stream or sink, update the statement.
 4. Use the bundled `visits-worker.js` as the entry point of a private Worker named `harbour-reports`. Use compatibility date `2026-12-01` or later and enable `nodejs_compat`. Disable public routes, workers.dev and preview URLs.
 5. Bind `VISITS_STREAM` to the stream ID. Set the Worker's text variables `BASIN_ACCOUNT` and `BASIN_BUCKET` to the account ID and bucket name.
@@ -46,7 +91,7 @@ For a standalone site, add `visitsWorker` to the existing `pakshi.json`. Keep th
 ```json title="pakshi.json"
 {
   "account": "00000000000000000000000000000000",
-  "name": "harbour-news",
+  "name": "harbour-clinic",
   "visitsWorker": "harbour-reports"
 }
 ```
@@ -55,22 +100,8 @@ For a standalone site, add `visitsWorker` to the existing `pakshi.json`. Keep th
 
 For Pakshi Cloud, the operator passes `--visits-worker harbour-reports` to `npx pakshi host` for the installation. Omit the flag to keep the setting or pass `--visits-worker none` to disconnect. Deploy existing projects again to apply the change.
 
-## Verify the counts
+## Check production reporting
 
-Open the homepage in a fresh browser tab. Follow one internal link. In Studio, open **Visits** and choose **Today**. Expect one arrival and two page views. A production batch can take several minutes to appear. Refresh the report after that delay.
+Repeat the two-page check on a quiet site. Allow time for the pipeline and report cache. Refresh the report and check the latest data time. If data stays missing, check the stream, sink, and reporting Worker. Pakshi logs unconfirmed page views without retrying them.
 
-A visit counts an arrival. A returning reader can start another visit. Changing only a search parameter does not count another view. For an invitation such as `/invitation/$token`, staff see a group for invitations without the token or query string.
-
-## Read the report
-
-Check the pages people read, the sites that referred them and the countries they visited from. Choose today, the last 7 or 30 complete days or the last 12 complete months. The report uses the site's time zone. Studio leaves out the comparison when either period is incomplete, including today.
-
-Check when the latest data arrived and when Studio last refreshed the report. A gap in the chart means data is missing. A zero means the collector recorded no visits on a covered day. Missing data can mean collection started late, delivery failed or a batch is still pending.
-
-## Plan for limits and retention
-
-Local and preview samples hold up to 10,000 events and disappear when the Runtime stops. In production, Pakshi logs unconfirmed views without retrying them. A Runtime can forget a delivery gap when Cloudflare evicts it. Monitor stream and sink errors separately.
-
-Pakshi does not cap views per network. Automated requests can inflate counts and ingestion costs. Apply traffic controls at the edge if needed. A report can issue up to four SQL queries and repeat them once if the totals disagree. Cached reports refresh on the next request after three minutes for incomplete data or fifteen minutes for complete periods.
-
-Arrange Iceberg retention separately. Keep the current month and 25 complete months so the yearly comparison includes its boundary check. Remove a retired site's history before reusing its Worker name with an external upload tool.
+Local and preview samples hold up to 10,000 events and disappear when the Runtime stops. In production, arrange Iceberg retention separately. Keep the current month and 25 complete months so Pakshi can check coverage before both years. Remove a retired site's history before reusing its Worker name.
