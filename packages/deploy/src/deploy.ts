@@ -74,6 +74,7 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
 ) {
   const earlier = label
     ? filesToKeep(
+        "site",
         readAssetsRecord(yield* readVersion(name, live.id, { withCode: true })).own,
         files,
       )

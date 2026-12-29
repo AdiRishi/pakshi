@@ -369,6 +369,7 @@ export function fakeCloud() {
     const runtime = scripts.get(scriptOf.runtime(pakshi.project));
     if (!runtime) return new Response("no Runtime", { status: 502 });
     if (path === "/pakshi/release") return Response.json({ release: pakshi.release });
+    if (path !== "/") return new Response("Not found", { status: 404 });
     const headers = { "Pakshi-Version": bindingOf(script, "VERSION")?.json?.id ?? "" };
     if (script.code === "broken page")
       return new Response("Something went wrong", { status: 500, headers });

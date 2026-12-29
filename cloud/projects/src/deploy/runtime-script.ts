@@ -102,7 +102,7 @@ export const readyToUpload = Effect.fnUntraced(function* (
     ? [
         ...new Map(kept.flatMap(({ studio }) => studio).map((file) => [file.path, file])).values(),
       ].filter(({ path }) => !replaced.has(path))
-    : filesToKeep(before?.studio ?? [], runtime.studio);
+    : filesToKeep("studio", before?.studio ?? [], runtime.studio);
   const script = runtimeScript(keptModules.flat(), runtime.version, files.modules);
   const keeps = kept.map(({ version }) => version).join("|");
   const { proof } = yield* uploadAssets(

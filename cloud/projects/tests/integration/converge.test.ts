@@ -26,13 +26,37 @@ it("deploys a project, changes it and goes back", async () => {
 
   expect(await walks.deploy(buildOf("two"), "second")).toEqual(done(2));
   expect(await walks.page()).toEqual(online("two", 2));
-  // A page of the first release can still be open in a browser.
-  expect(walks.account.visit("walks", "/assets/one.js").status).toBe(200);
 
   expect(await walks.deploy(buildOf("one"), "second")).toEqual(done(3));
   expect(await walks.page()).toEqual(online("one", 3));
   expect(walks.activated()).toBe(3);
   expect(await walks.converge()).toEqual(done(3));
+});
+
+it("withdraws a sale script but keeps its hashed URL for open pages until the next release", async () => {
+  const walks = await openWalks();
+  const status = (path: string) => walks.account.visit("walks", path).status;
+  const { manifest, files } = buildOf("sale");
+  const hashed = { ...manifest.assets[0]!, path: "/assets/hashed/sale.js" };
+  const original = await walks.wantBuild({
+    manifest: { ...manifest, assets: [...manifest.assets, hashed] },
+    files,
+  });
+  expect(await walks.converge()).toEqual(done(1));
+  expect(status("/assets/sale.js")).toBe(200);
+
+  expect(await walks.deploy(buildOf("two"))).toEqual(done(2));
+  expect(status("/assets/sale.js")).toBe(404);
+  expect(status("/assets/hashed/sale.js")).toBe(200);
+  expect(status("/assets/two.js")).toBe(200);
+
+  expect(await walks.deploy(buildOf("three"))).toEqual(done(3));
+  expect(status("/assets/hashed/sale.js")).toBe(404);
+  expect(status("/assets/two.js")).toBe(404);
+
+  walks.wantAgain(original.build);
+  expect(await walks.converge()).toEqual(done(4));
+  expect(status("/assets/sale.js")).toBe(200);
 });
 
 it("waits a minute for a run that died, and then goes on without it", async () => {
