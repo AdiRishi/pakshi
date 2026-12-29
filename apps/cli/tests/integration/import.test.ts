@@ -15,7 +15,7 @@ import { expect, it } from "vitest";
 import { importEntries } from "../../src/commands/import.ts";
 import { AsJson } from "../../src/output.ts";
 import { localSite } from "../local-site.ts";
-import type { OnFinish } from "../run-command.ts";
+import { openFolder, type OnFinish } from "../run-command.ts";
 
 const shop = { path: "/$language/things/$slug", deliverTo: ["MU"], fields: {} };
 const definition: SiteDefinition = {
@@ -260,6 +260,16 @@ const article = (title: string, more: { readonly [name: string]: Json } = {}) =>
   authorId: "maria",
   body: "<p>Rain.</p>",
   ...more,
+});
+
+it("refuses live --publish before opening the project and directs staff to Studio", async ({
+  onTestFinished,
+}) => {
+  const folder = await openFolder(onTestFinished);
+  const { code, stderr } = await folder.pakshi("import", "news", "news", "--publish");
+  expect(code).toBe(1);
+  expect(stderr).toContain("--local");
+  expect(stderr).toContain("Studio");
 });
 
 it("reconnects to the new development server after the old one stops", async ({
