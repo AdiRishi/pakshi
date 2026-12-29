@@ -10,6 +10,7 @@ export default defineConfig({
           name: "worker",
           isolate: false,
           fileParallelism: false,
+          sequence: { groupOrder: 1 },
           exclude: ["tests/integration/node/**"],
         },
       }),
