@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 347 90" role="img" aria-label="Pakshi">
+  <style>
+    .name { fill: #033839; }
+    @media (prefers-color-scheme: dark) {
+      .name { fill: #eefaf4; }
+    }
+  </style>
+  <rect width="90" height="90" rx="22" fill="#003a3b"/>
+  <path fill="#fff1d5" d="M15 38Q46 8 63 24L64 31Q53 39 60 49C72 71 41 87 21 67L30 40Z"/>
+  <path fill="#00e5b2" d="M15 38C23 30 24 19 43 17Q55 15 63 24L59 28C45 24 42 31 15 38ZM11 76Q14 41 34 39Q47 38 54 34Q50 39 43 41C66 52 38 75 11 76Z"/>
+  <circle cx="51.7" cy="28.7" r="2.8" fill="#0b2029"/>
+  <path fill="#ff7816" d="M63 23.4L82 21.6L64 31L54 34Z"/>
+  <g class="name" fill-rule="evenodd">
+    <path d="M111 73V17H135C163 17 163 55 135 55H123V73ZM123 28V44H134C146 44 146 28 134 28Z"/>
+    <path d="M188 31H199V73H188V68C178 81 155 73 155 52C155 31 178 23 188 36ZM167 52C167 68 188 68 188 52C188 36 167 36 167 52Z"/>
+    <path d="M206 73V15H218V48L233 31H247L230 50L248 73H233L222 58L218 62V73Z"/>
+    <path d="M282 42L271 44C270 38 259 37 259 42C259 48 283 43 283 60C283 78 249 79 246 62L257 60C258 67 271 67 271 62C271 56 248 60 248 44C248 26 279 25 282 42Z"/>
+    <path d="M288 73V15H300V36C308 25 328 28 328 47V73H316V49C316 37 300 37 300 50V73Z" transform="translate(-1)"/>
+    <path d="M334 31H346V73H334Z"/>
+    <circle cx="340" cy="19" r="6.8"/>
+  </g>
+</svg>
