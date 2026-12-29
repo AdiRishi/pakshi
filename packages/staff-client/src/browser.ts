@@ -1,5 +1,6 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
+import type { JsonObject } from "@repo/module/site";
 
 import type { BrowserCall, SignInCall } from "./contracts.ts";
 
@@ -41,7 +42,30 @@ export interface CallOptions {
   readonly signal?: AbortSignal;
 }
 
-export interface BrowserClient {
+/** Show the label and input to the staff member before confirming the action. */
+export interface ModuleActionReview {
+  readonly page: string;
+  readonly call: string;
+  readonly input: JsonObject;
+  readonly label: string;
+  /** Keep this single-use confirmation in the staff app, out of the module page. */
+  readonly confirmation: string;
+}
+
+export interface ModulePageClient {
+  /** Runs a read like `kiln-equipment.pickups` on the `kiln-equipment/pickups` page. */
+  readonly pageQuery: (page: string, call: string, input: Json) => Promise<Json>;
+  /** Checks a proposal like `kiln-equipment.collect` without running the action. */
+  readonly reviewModuleAction: (
+    page: string,
+    call: string,
+    input: JsonObject,
+  ) => Promise<ModuleActionReview>;
+  /** After staff confirm, pass the unchanged review back to run the action once. */
+  readonly confirmModuleAction: (review: ModuleActionReview) => Promise<Json>;
+}
+
+export interface BrowserClient extends ModulePageClient {
   /** Asks the Runtime as the signed-in member of staff, with their current permissions. */
   readonly call: <Name extends keyof Calls>(
     call: Name,

@@ -1,9 +1,13 @@
 import { staffCallPath, staffSignInPath, staffUploadPath } from "@repo/definition/hosting";
 import { callBody, type Json, type WireRefusal } from "@repo/definition/wire";
 import type { Input, ManyAsked, ManyDone, Output, Selection, Tag } from "@repo/module/contract";
-import type { JsonObject } from "@repo/module/site";
 
-import type { BrowserClient, CallOptions } from "./browser.ts";
+import type {
+  BrowserClient,
+  CallOptions,
+  ModuleActionReview,
+  ModulePageClient,
+} from "./browser.ts";
 import type { SignInCall, StaffCall } from "./contracts.ts";
 import { StaffCallFailed, StaffRefusal } from "./errors.ts";
 import { uploadFile, type UploadOptions } from "./upload.ts";
@@ -43,34 +47,14 @@ interface ManyOptions {
 }
 export type ManyResult = Omit<ManyDone, "left">;
 
-/** What Studio shows before a staff member confirms an installed module's action. */
-export interface ModuleActionReview {
-  readonly page: string;
-  readonly call: string;
-  readonly input: JsonObject;
-  readonly label: string;
-  /** A single-use confirmation for this review. Studio keeps it out of the page. */
-  readonly confirmation: string;
-}
-
 /** Studio's way to the Runtime that serves it. Its methods throw `StaffRefusal` when refused. */
-export interface StaffClient {
+export interface StaffClient extends ModulePageClient {
   /** Asks as whoever is signed in. */
   readonly call: <const Name extends Tag<StaffCall>>(
     call: Name,
     input: Input<StaffCall, Name>,
     options?: CallOptions,
   ) => Promise<Output<StaffCall, Name>>;
-  /** A sandboxed Studio page can ask only for the reads that the Runtime allows it. */
-  readonly pageQuery: (page: string, call: string, input: Json) => Promise<Json>;
-  /** Checks the installed page, action and input without running the action. */
-  readonly reviewModuleAction: (
-    page: string,
-    call: string,
-    input: JsonObject,
-  ) => Promise<ModuleActionReview>;
-  /** Runs the action after the member of staff has confirmed it in Studio. */
-  readonly confirmModuleAction: (review: ModuleActionReview) => Promise<Json>;
   /**
    * Does an operation to each of what somebody chose, a few at a time. One that is refused doesn't
    * stop the others, and neither does one that a colleague has changed since. Nothing is done before
@@ -196,19 +180,24 @@ function connect(
     askWithCode<Value>({ call, input }, options);
   const signIn = <Value>(call: Tag<SignInCall>, input: Json) =>
     post<Value>(staffSignInPath, JSON.stringify({ call, input }));
-  return { ask, post, askWithCode, call, signIn };
+  const modulePage: ModulePageClient = {
+    pageQuery: (page, call, input) => post(staffCallPath, JSON.stringify({ page, call, input })),
+    reviewModuleAction: (page, call, input) =>
+      post(staffCallPath, JSON.stringify({ page, call, input, action: "review" })),
+    confirmModuleAction: ({ page, call, input, label, confirmation }) =>
+      askWithCode({ page, call, input, action: { label, confirmation } }),
+  };
+  return { ask, post, askWithCode, client: { call, signIn, ...modulePage } };
 }
 
 /** Creates a client on the staff origin. The browser handles the same sign-in cookie as Studio. */
 export function createBrowserClient(options: BrowserOptions = {}): BrowserClient {
-  const { call, signIn } = connect(options);
-  return { call, signIn };
+  return connect(options).client;
 }
 
 export function createStaffClient(options: BrowserOptions & TransportOptions = {}): StaffClient {
-  const connection = connect(options, options);
-  const { ask, post, askWithCode } = connection;
-  const { call, signIn }: Pick<StaffClient, "call" | "signIn"> = connection;
+  const { ask, post, askWithCode, client } = connect(options, options);
+  const { call }: Pick<StaffClient, "call"> = client;
 
   /** The selection only counts in the first request, and so does the input. */
   async function doMany(
@@ -231,12 +220,7 @@ export function createStaffClient(options: BrowserOptions & TransportOptions = {
   }
 
   return {
-    call,
-    pageQuery: (page, call, input) => post(staffCallPath, JSON.stringify({ page, call, input })),
-    reviewModuleAction: (page, call, input) =>
-      post(staffCallPath, JSON.stringify({ page, call, input, action: "review" })),
-    confirmModuleAction: ({ page, call, input, label, confirmation }) =>
-      askWithCode({ page, call, input, action: { label, confirmation } }),
+    ...client,
     callMany: (call, input, selection, options) => doMany({ call, input }, selection, options),
     goOnWithMany: (call, options) => doMany({ call, input: {} }, null, options),
     upload: (file, options) =>
@@ -257,6 +241,5 @@ export function createStaffClient(options: BrowserOptions & TransportOptions = {
           }),
         finish: (id) => call("files.finish_upload", { id }),
       }),
-    signIn,
   };
 }
