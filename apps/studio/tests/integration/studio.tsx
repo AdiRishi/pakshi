@@ -1,3 +1,4 @@
+import "@repo/ui/test-setup";
 import { locks } from "node:worker_threads";
 
 import { render } from "@testing-library/react";
