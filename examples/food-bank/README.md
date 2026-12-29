@@ -4,6 +4,8 @@ Hill School has asked for a parcel for Sam Pascoe's family of six. They have no 
 
 Run `pnpm example food-bank` at the repository root. Open both addresses it prints. Studio opens as the owner. The visitor site sends sign-in codes to the terminal. Press Ctrl+C and run the command again for a fresh day in the warehouse.
 
+The public shelf shows how many items are left and how many more the food bank needs. Family names and delivery details stay in the warehouse and partner pages.
+
 ## Start the packing shift
 
 1. In Studio, open **Reports**, then **What is on the shelves**. Look for six tins of tuna on A3.
@@ -16,7 +18,7 @@ If a volunteer calls in sick before staff mark them present, a coordinator can c
 ## Pack and deliver Sam's parcel
 
 1. Open **Sam Pascoe**. Expand **Not for this household** to see why the list skips peanut butter and rice. Leave the suggested quantities in place and choose **Packed**.
-2. Open **Van 1** and choose **Delivered**. The van has no stops left. Reopen **What is on the shelves** in Studio. A3 now has zero tins. On the public home page the tuna shelf shows only dashed outlines.
+2. Open **Van 1** and choose **Delivered**. The van has no stops left. Reopen **What is on the shelves** in Studio. A3 now has zero tins. On the public page, the tuna shelf shows five gaps, **None left** and **80 more needed**.
 3. Sign out of the warehouse. Sign in as `asha@example.com` to see Hill School's referrals. Sam's row should say **Delivered**.
 
 ## Plan a collection
