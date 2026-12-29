@@ -30,6 +30,7 @@ async function walk(seed: number) {
   const currency = pick(["GBP", "MUR"]) ?? "GBP";
   const story: string[] = [currency];
   const ofBank: string[] = [];
+  // These historical seeds select by insertion order, including payments made at the same instant.
   const idsOf = async (where: string) =>
     (await site.rows(`SELECT id FROM payments WHERE ${where} ORDER BY rowid`)).map(({ id }) =>
       String(id),
@@ -117,27 +118,33 @@ async function walk(seed: number) {
     try {
       await work();
     } catch (error) {
-      if (!(error instanceof Refusal)) throw error;
+      if (!(error instanceof Refusal && error.code === "condition")) throw error;
     }
     await site.settleDown();
-    const [now] = await site.rows(`SELECT
-      (SELECT count(*) FROM payments_subscriptions s WHERE times_paid >= times OR (state = 'active'
-        AND (renews = 1 OR times <= times_paid + (SELECT count(*) FROM payments p WHERE p.bill <> ''
-          AND p.subscription_id = s.id AND p.state IN ('open', 'processing'))))) AS plans,
-      (SELECT count(*) FROM payments WHERE every IS NULL AND bill IS NULL
-        AND state = 'paid' AND refunded < amount) AS bought,
-      (SELECT count(*) FROM payments p JOIN payments_subscriptions s ON s.id = p.subscription_id
-        WHERE p.state = 'open' AND s.times_paid >= s.times) AS askedForNothing,
-      (SELECT count(*) FROM payments_attention WHERE solved_at IS NULL) AS alerts`);
-    const bought = Number(now?.["plans"]) + Number(now?.["bought"]);
-    expect({ story, failures: site.failures, ...now, isTwice: bought > 1 }).toEqual({
-      story,
-      failures: [],
-      ...now,
-      askedForNothing: 0,
-      alerts: 0,
-      isTwice: false,
+    const plans = await asha.plans();
+    const { items, nextCursor } = await site.staff("money.payments", {
+      show: "all",
+      search: "",
+      cursor: null,
+      limit: 100,
     });
+    expect(nextCursor).toBeNull();
+    const bought = items.filter(
+      ({ standing, amount }) => standing === "paid" && amount.$money[0] === whole.amount,
+    );
+    const active = plans.filter(({ renewal }) => renewal !== "off");
+    expect(bought.length + active.length, story.join(", ")).toBeLessThanOrEqual(1);
+    for (const plan of plans) {
+      if (plan.parts?.paid === parts.times) {
+        expect(plan.renewal).toBe("paid");
+        expect(
+          items.filter(({ subscription, isOpen }) => subscription === plan.id && isOpen),
+        ).toEqual([]);
+        expect(await site.has("asha", "videos")).toBe(true);
+      }
+    }
+    expect(await site.staff("money.alerts", {})).toEqual([]);
+    expect(site.failures).toEqual([]);
   }
 }
 

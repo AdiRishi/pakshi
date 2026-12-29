@@ -420,14 +420,16 @@ it("goes on waiting for one decision when a dispute about the same payment is wo
   expect(await site.bank.charges()).toEqual([]);
 });
 
-it("shows the other alerts when it can't read one of them", async () => {
-  const site = await openSite();
+it("keeps a current dispute actionable when staff dismiss an unreadable historical alert", async () => {
+  const { site, dispute } = await disputedMembership();
   await site.rows(
     `INSERT INTO payments_attention (about, alert, at) VALUES ('old', '{"_tag":"old"}', 1)`,
   );
-  expect(await site.staff("money.alerts", {})).toMatchObject([{ about: "old" }]);
+  expect(await site.staff("money.alerts", {})).toEqual(
+    expect.arrayContaining([dispute, expect.objectContaining({ about: "old", canSolve: true })]),
+  );
   await site.staff("money.solved", { about: "old" });
-  expect(await site.staff("money.alerts", {})).toEqual([]);
+  expect(await site.staff("money.alerts", {})).toEqual([dispute]);
 });
 const booking = { creates: { bookings: [{ day: "2027-04-01" }] } };
 const alertAbout = async (site: TestSite, payment: string) =>
