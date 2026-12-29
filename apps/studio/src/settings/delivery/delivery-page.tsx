@@ -192,10 +192,11 @@ function DeliveryForm({
   const { couriers } = shipping;
   const isSetUp = Boolean(couriers?.sender && couriers.boxes.length);
   const stored = valuesOf(delivery, begin);
+  const savedDestinations = stored.how === "collect" ? countries : stored.goesTo.filter(isThere);
   const form = useForm<Values>({
     saved: {
       ...stored,
-      goesTo: stored.how === "collect" ? countries : stored.goesTo.filter(isThere),
+      goesTo: savedDestinations,
       notTo: stored.notTo.filter(isThere),
     },
     required: ({ how, carrier, price }) =>
@@ -360,7 +361,7 @@ function DeliveryForm({
             }
             field={form.field("help")}
           />
-          {!collects && places.length > 1 && (
+          {!collects && (places.length > 1 || !savedDestinations.length) && (
             <Fields title={text.places}>
               <PlacesField
                 label={text.goes}

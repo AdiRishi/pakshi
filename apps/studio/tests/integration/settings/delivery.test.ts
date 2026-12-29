@@ -29,16 +29,18 @@ const settings = {
   shop: { currency: "MUR", deliverTo: ["MU"], hasCouriers: false },
 } satisfies Answer<"studio.open">;
 
-function known(call: string) {
+function known(call: string, countries = ["MU"]) {
   switch (call) {
     case "staff.me":
       return Response.json({ ok: owner });
     case "studio.open":
-      return Response.json({ ok: settings });
+      return Response.json({
+        ok: { ...settings, shop: { ...settings.shop, deliverTo: countries } },
+      });
     case "pricing.markets":
       return Response.json({
         ok: [
-          { id: "default", name: "MUR", currency: "MUR", countries: ["MU"], revision: 0 },
+          { id: "default", name: "MUR", currency: "MUR", countries, revision: 0 },
         ] satisfies Answer<"pricing.markets">,
       });
     default:
@@ -163,4 +165,73 @@ it("keeps a new delivery name and a colleague's revised free shipping threshold"
     freeFrom: rupees(100_000),
     name: { "en-GB": "Our vans" },
   });
+});
+
+function editZone(countries: string[]) {
+  let zone: Answer<"shop.save_zone"> = {
+    id: "central",
+    revision: 1,
+    name: "Central",
+    countries: ["FR"],
+    regions: [],
+    postcodes: ["75", "92"],
+  };
+  renderStudio("settings/delivery/zones/central", ({ call, input }) => {
+    if (call === "shop.zones") return Response.json({ ok: [zone] });
+    if (call !== "shop.save_zone") return known(call, countries);
+    zone = { ...input, revision: input.revision + 1 };
+    return Response.json({ ok: zone });
+  });
+  return () => zone;
+}
+
+it("leaves French postcode prefixes out of a zone moved to Germany", async () => {
+  const zone = editZone(["FR", "DE"]);
+  await screen.findByDisplayValue(/75/u, {}, { timeout: 4000 });
+  fireEvent.click(screen.getByRole("checkbox", { name: "Germany" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "France" }));
+  await press("Save");
+  await vi.waitFor(() => expect(zone().revision).toBe(2));
+  expect(zone()).toMatchObject({ countries: ["DE"], regions: [], postcodes: [] });
+});
+
+it("requires a new country for a zone whose only destination was removed", async () => {
+  const zone = editZone(["DE"]);
+  await type("Name", "New area");
+  await press("Save");
+  const remaining = await screen.findByRole("checkbox", { name: "Germany", checked: false });
+  expect(zone().revision).toBe(1);
+  fireEvent.click(remaining);
+  await press("Save");
+  await vi.waitFor(() =>
+    expect(zone()).toMatchObject({
+      name: "New area",
+      countries: ["DE"],
+      postcodes: [],
+    }),
+  );
+});
+
+it("lets staff choose the only remaining delivery destination without changing its prices", async () => {
+  let stored: Delivery = { ...post, goesTo: ["FR"] };
+  renderStudio("settings/delivery/drivers", ({ call, input }) => {
+    if (call === "shop.deliveries") return Response.json({ ok: [stored] });
+    if (call !== "shop.save_delivery") return known(call);
+    stored = { ...input, revision: 2 };
+    return Response.json({ ok: stored });
+  });
+  const remaining = await screen.findByRole(
+    "checkbox",
+    { name: "Mauritius", checked: false },
+    { timeout: 4000 },
+  );
+  fireEvent.click(remaining);
+  await press("Save");
+  await vi.waitFor(() =>
+    expect(stored).toMatchObject({
+      goesTo: ["MU"],
+      price: { by: "order", price: rupees(15_000) },
+      freeFrom: rupees(200_000),
+    }),
+  );
 });

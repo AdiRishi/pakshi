@@ -113,7 +113,7 @@ export const words = inLanguages({
     addPlace: "Add a place",
     oneStopShop: "We use the one-stop shop of the EU",
     oneStopShopHint:
-      "Then buyers in the rest of the EU pay the rate of their own country. Without it they pay yours, which is right while you sell for less than €10,000 a year to them.",
+      "Use local rates in the other EU countries. The registrations listed above take priority.",
     onlyFederal:
       "This is only the tax of all of Canada: GST or HST. If you are also registered in British Columbia, Manitoba, Quebec or Saskatchewan, add that province as another place.",
     unknownRates: (country: string) =>
@@ -290,7 +290,7 @@ export const words = inLanguages({
     addPlace: "Ajouter un lieu",
     oneStopShop: "Nous utilisons le guichet unique de l'UE",
     oneStopShopHint:
-      "Les acheteurs du reste de l'UE paient alors le taux de leur pays. Sans lui, ils paient le vôtre, ce qui est correct tant que vous leur vendez pour moins de 10 000 € par an.",
+      "Appliquer les taux locaux dans les autres pays de l'UE. Les enregistrements ci-dessus restent prioritaires.",
     onlyFederal:
       "Ce n'est que la taxe de tout le Canada : TPS ou TVH. Si vous êtes aussi enregistré en Colombie-Britannique, au Manitoba, au Québec ou en Saskatchewan, ajoutez cette province comme autre lieu.",
     unknownRates: (country) =>

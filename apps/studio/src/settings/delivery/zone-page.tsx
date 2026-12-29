@@ -117,12 +117,14 @@ function ZoneForm({ markets, zones, zone: opened, isGone = false }: ZoneFormProp
   const zone = opened ?? zones.find((one) => one.id === id);
   const goBack = () => navigate({ to: "/settings/delivery", ignoreBlocker: true });
 
+  const savedCountries =
+    zone?.countries.filter((one) => deliverTo.includes(one)) ?? deliverTo.slice(0, 1);
   const form = useForm<Values>({
     saved: {
       name: zone?.name ?? "",
-      countries: zone?.countries.filter((one) => deliverTo.includes(one)) ?? deliverTo.slice(0, 1),
-      regions: zone?.regions ?? [],
-      postcodes: zone?.postcodes.join("\n") ?? "",
+      countries: savedCountries,
+      regions: savedCountries.length ? (zone?.regions ?? []) : [],
+      postcodes: savedCountries.length ? (zone?.postcodes.join("\n") ?? "") : "",
     },
     required: ["name"],
     check: ({ countries }) => ({
@@ -205,15 +207,15 @@ function ZoneForm({ markets, zones, zone: opened, isGone = false }: ZoneFormProp
         )}
         <Form form={form}>
           <TextField label={text.name} hint={text.zoneNameHint} {...form.field("name")} />
-          {deliverTo.length > 1 && (
+          {(deliverTo.length > 1 || !savedCountries.length) && (
             <PlacesField
               label={text.countries}
               choices={deliverTo.map((one) => ({ value: one, label: countryName(one) }))}
               {...form.field("countries")}
-              // The states and postcodes of one country mean something else in another.
               onChange={(chosen) => {
                 form.change("countries", chosen);
                 form.change("regions", []);
+                form.change("postcodes", "");
               }}
             />
           )}
