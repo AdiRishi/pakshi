@@ -49,8 +49,9 @@ export default defineConfig({
       { label: "Studio", items: ["/studio", "/roles", "/views", "/staff-language"] },
       {
         label: "Services",
-        items: ["/email", "/events-and-jobs", "/webhooks-in", "/webhooks-out", "/modules"],
+        items: ["/email", "/events-and-jobs", "/webhooks-in", "/webhooks-out"],
       },
+      { label: "Modules", items: ["/modules", "/module-actions", "/install-module"] },
       { label: "Organization hosting", items: ["/host", "/teams"] },
       {
         label: "Launch and support",
