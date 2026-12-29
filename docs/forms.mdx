@@ -7,7 +7,7 @@ In a fresh starter, replace `src/site.ts`. Create `src/routes/contact.tsx` and `
 
 If you already have [a journal](./content.mdx), keep `articles` and the rest of the site. Import `form`, add `enquiries` under `data`, and set `email.from` if the site has no sender. Use the example address only for local tests. See [email setup](./email.mdx) before launch.
 
-If the [existing app](./existing-app.mdx) already has a contact form, update its `enquiries` definition in place. Keep the app's own route.
+If the [existing app](./existing-app.mdx) already has a contact form, update `enquiries` in place and keep the route. Add `email.from` for notifications. For [plain HTML](./worker.mdx), omit `staffQuestions`. Only the React form below displays questions that staff add.
 
 ```ts title="src/site.ts"
 import { defineSite, field, form, single } from "pakshi";
@@ -106,6 +106,8 @@ Run `npm run check`, then `npm run dev`. The test uses its own database. Send a 
 3. In Studio, open **Enquiries** and select **To do**. Check the email and message. **Answer by email** opens your mail app.
 4. After you reply, choose **Change**, select **Answered**, and save. The message leaves **To do**. You can still find it in the full list.
 
-Each submission creates a separate answer. With `staffQuestions` on, staff can add questions under **Settings**. They can also change the receipt and set an automatic reply.
+Each submission creates a separate answer. With `notify: "staff"`, staff with read access and notifications enabled get an email. It includes the message. In development, check the terminal for the local email.
+
+With `staffQuestions` on, staff can add questions under **Settings**. Staff with settings access can change the receipt and set an automatic reply. Choose **Publish** to apply the changes.
 
 To run code for each answer, handle `form.submitted` and check `collection` first. For a visitor who returns to edit a submission, use [records](./records.mdx) and [an action](./actions.mdx).

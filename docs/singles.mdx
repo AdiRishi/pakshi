@@ -76,12 +76,12 @@ function Home() {
       </nav>
       <h1 {...previewField(home, "headline")}>{home.headline}</h1>
       {home.story && <RichText value={home.story} />}
-      {home.hours?.map((row) => (
+      {home.hours.map((row) => (
         <p key={row.id}>
           {row.day}: {row.opens} to {row.closes}
         </p>
       ))}
-      {home.notices?.map((notice) => (
+      {home.notices.map((notice) => (
         <section key={notice.id}>
           {notice.type === "announcement" && (
             <h2 {...previewField(home, "notices", notice, "heading")}>{notice.heading}</h2>
@@ -98,7 +98,7 @@ function Home() {
 
 Run `npm run check`, then `npm run dev`. Open Studio and the site in separate tabs.
 
-1. Open `/`. A `single` has one entry, so `get()` needs no ID. Before publication, visitors see **Welcome** and no hours. A field without a default can be `null` even if staff must fill it in before publication.
+1. Open `/`. A `single` has one entry, so `get()` needs no ID. Before publication, visitors see **Welcome** and no hours. Lists and blocks start empty. A text field without a default can be `null` even if staff must fill it in before publication.
 2. In Studio, open **Home page**. Change the headline to `Harbour Clinic`. Enter Friday hours first, then Monday hours. Add two notices with the same caption and different headings.
 3. Move the second notice above the first. Select its caption in the preview. The corresponding field opens because `previewField` uses the item's ID. Change only that caption and wait for **Saved**.
 4. Check the order in the preview. On a narrow screen, switch between **Preview** and **Write**. Reload `/` outside Studio. Visitors should still see **Welcome**.

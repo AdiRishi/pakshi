@@ -3,7 +3,7 @@ title: "List and open articles"
 description: "Show the published interviews at /journal and open each story by its slug."
 ---
 
-First add `articles` to `src/site.ts` and create `src/articles.ts` as in [Publish an interview](./content.mdx). If you followed [the existing app guide](./existing-app.mdx), keep its site definition.
+First add `articles` to `src/site.ts` and create `src/articles.ts` as in [Publish an interview](./content.mdx). If you followed [the existing app guide](./existing-app.mdx), keep its site definition. These routes use TanStack Start. For Hono, follow [the Worker guide](./worker.mdx).
 
 Create both route files below. Keep the literal `$slug` in the filename. Leave the home route and `src/routes/__root.tsx` in place.
 
@@ -54,7 +54,7 @@ function Article() {
 }
 ```
 
-Run `npm run check` to generate the route tree and check the project. Start `npm run dev` and [publish the interview](./content.mdx). Open `/journal`, follow the link, and reload. Check that `/journal/missing` returns a 404.
+In the starter, run `npm run check` to generate the route tree and check the project. Start `npm run dev`. In an existing app, use its own checks and development server. [Publish the interview](./content.mdx). Open `/journal`, follow the link, and reload. Check that `/journal/missing` returns a 404.
 
 ## Keep the article visible
 

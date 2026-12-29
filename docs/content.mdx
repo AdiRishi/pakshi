@@ -3,9 +3,10 @@ title: "Publish an interview"
 description: "Let a producer preview an interview, send it for review, and correct the published story."
 ---
 
-Start with the Pakshi starter. Replace `src/site.ts` below and create `src/articles.ts`. Keep the home query, route, and test.
+In a fresh starter, replace `src/site.ts` and create `src/articles.ts`. Keep the home query, route, and test.
 
-For an [existing app](./existing-app.mdx), keep its site definition and use only the queries below. To add a journal to another Pakshi site, add `content` to the imports and `articles` to `data`.
+- For an [existing TanStack Start app](./existing-app.mdx), keep its site definition and copy only `src/articles.ts`. For Hono, use [the Worker routes](./worker.mdx).
+- To add a journal to another Pakshi site, import `content` and add `articles` to `data`. Keep the other collections. For listener messages, [add an inbox](./forms.mdx).
 
 ```ts title="src/site.ts"
 import { content, defineSite, field, single } from "pakshi";
@@ -55,7 +56,7 @@ Add [the two journal routes](./pages.mdx) before you preview the interview. The 
 Run `npm run dev`. Open the Studio address in the terminal. Keep the public site open in a separate tab.
 
 1. In **Journal**, choose **New entry**. Enter `Night radio` as the title and `The show starts at eight.` as the story. Check that the slug is `night-radio`.
-2. Wait for **Saved**. Open **Preview** and select the heading to find its field. Edit the field in Studio. Visitors still see an empty list at `/journal` and a missing page at `/journal/night-radio`.
+2. Wait for **Saved**. Open **Preview** and select the heading to find its field. Keep the original title. Outside Studio, check that `/journal` omits the draft and `/journal/night-radio` shows a missing page.
 3. If your [role](./roles.mdx) allows edits but not publication, choose **Ask for a review** and confirm. A publisher can open the request on **Home** and use **Send back** to ask for changes. If you can publish, review the draft directly.
 4. As the publisher, choose **Publish**. If Studio reports a newer draft, review the changes first. Confirm publication. Follow **Night radio** from `/journal` and reload the page. The story should say eight.
 
@@ -86,6 +87,6 @@ site.job("bulletin", {
 });
 ```
 
-The job runs at 08:00 on Mondays. Check **Journal** under **Drafts**. Staff still decide when to publish.
+The job runs at 08:00 on Mondays. In **Journal**, open **Drafts**. Staff still decide when to publish.
 
 Use the same key to retry the same article. After staff intervene, a repeat can fail with `condition`. Read `drafts.get({ key })` before you decide whether to update by ID. Keep draft reads in trusted server code. For articles you already have on disk, [import the files](./import.mdx).

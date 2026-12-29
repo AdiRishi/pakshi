@@ -5,9 +5,8 @@ import { local } from "../local";
 
 it("shows the published hours and both versions of a notice in staff order", async () => {
   const reader = await local.visitor();
-  expect(await reader.run(() => openHome())).toMatchObject({
-    links: [],
-  });
+  const home = () => reader.run(() => openHome());
+  expect((await home()).links).toEqual([]);
   await local.publish("home", {
     headline: "Summer hours",
     hours: [
@@ -19,6 +18,7 @@ it("shows the published hours and both versions of a notice in staff order", asy
       { type: "banner", caption: "Bring your referral." },
     ],
   });
+  expect((await home()).links).toMatchObject([{ url: expect.stringMatching(/\/$/u) }]);
   const page = await reader.fetch("/");
   expect(page.status).toBe(200);
   const html = await page.text();
