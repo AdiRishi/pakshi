@@ -16,7 +16,14 @@ import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Plus, Trash2, Undo2 } from "lucide-react";
 
 import { api, type Answer, type Question } from "../api.ts";
-import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
+import {
+  contentDates,
+  stillThere,
+  toAddress,
+  toView,
+  whereOf,
+  withKnownColumns,
+} from "../lists/address.ts";
 import { recordingIn, useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { LostFilters } from "../lists/lost-filters.tsx";
@@ -262,8 +269,12 @@ function Entries({ collection, add, team }: EntriesProps) {
         filters={[
           ...filters,
           ...own.filters,
-          { name: "publishedAt", label: text.onlineSince, kind: "days", presets: past },
-          { name: "updatedAt", label: text.lastChange, kind: "days", presets: past },
+          ...contentDates.map(({ name, label }) => ({
+            name,
+            label: text[label],
+            kind: "days" as const,
+            presets: past,
+          })),
         ]}
         search={text.search}
         chosenIn={chosenIn}

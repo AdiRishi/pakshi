@@ -42,3 +42,24 @@ it("updates a shared upcoming-events filter at London midnight, before UTC midni
   vi.setSystemTime(new Date("2027-05-01T23:00:00Z"));
   expect(whereOf(events, filters, clock)).toEqual({ day: { gte: "2027-05-02" } });
 });
+
+it("limits Online since to the selected days, including the last evening in London", () => {
+  const articles = { ...stories, filters: ["publishedAt", "section"] };
+  const { filters = {} } = stillThere(
+    {
+      filters: {
+        publishedAt: { days: ["2027-07-01", "2027-07-25"] },
+        section: { choices: ["Sport"] },
+      },
+    },
+    articles,
+    [],
+  );
+  expect(whereOf(articles, filters, clock)).toEqual({
+    publishedAt: {
+      gte: { $date: "2027-06-30T23:00:00.000Z" },
+      lt: { $date: "2027-07-25T23:00:00.000Z" },
+    },
+    section: "Sport",
+  });
+});

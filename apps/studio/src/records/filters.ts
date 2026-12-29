@@ -1,5 +1,6 @@
 import type { Filter, SavedView } from "@repo/ui";
 
+import type { Question } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { searchPeople, useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { mainFilter } from "../lists/main-filter.ts";
@@ -32,6 +33,7 @@ export function useFilters(collection: Collection): readonly Filter[] {
 export const reviewList = "for_review";
 
 export interface List extends SavedView {
+  readonly show: Question<"records.list">["show"];
   /** What the server narrows it by, beside what somebody filters. */
   readonly where: NonNullable<Collection["todo"]>;
 }
@@ -50,12 +52,13 @@ export function useLists(
   const [name, field] = mainFilter(collection) ?? [];
   const waits = todo && name !== undefined ? todo[name] : undefined;
   const states = field?.options.filter((option) => option !== waits) ?? [];
-  const everything: List = { id: "all", name: text.all, view: {}, where: {} };
+  const everything: List = { id: "all", name: text.all, show: "all", view: {}, where: {} };
   const lists: readonly List[] = [
     ...(collection.moderated
       ? [
           {
             id: reviewList,
+            show: "for_review" as const,
             name: text.review,
             count: waiting?.review || undefined,
             empty: { title: text.reviewDone, text: text.reviewDoneWhy },
@@ -68,6 +71,7 @@ export function useLists(
       ? [
           {
             id: "waiting",
+            show: "all" as const,
             name: field?.options.find((option) => option === waits) ?? text.waiting,
             count: waiting?.todo || undefined,
             empty: { title: text.waitingDone },
@@ -80,6 +84,7 @@ export function useLists(
       ? []
       : states.map((option) => ({
           id: `is ${option}`,
+          show: "all" as const,
           name: option,
           view: {},
           where: { [name]: option },
@@ -89,6 +94,7 @@ export function useLists(
       ? [
           {
             id: "deleted",
+            show: "deleted" as const,
             name: text.deleted,
             view: {},
             empty: { title: text.deletedNone, text: text.deletedWhy },
