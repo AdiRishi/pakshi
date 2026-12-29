@@ -27,6 +27,8 @@ async function sizeOf(files: readonly string[]) {
       write: false,
       lib: { entry: join(folder, entry), formats: ["es"] },
       rolldownOptions: {
+        // Rolldown includes paths relative to cwd in bundle comments.
+        cwd: folder,
         external: /^(?:(?:react|react-dom|@tanstack\/.+|pakshi)(?:\/|$)|\.\.\/site$)/u,
       },
     },
