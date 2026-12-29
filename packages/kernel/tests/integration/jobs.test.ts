@@ -21,6 +21,7 @@ import {
   type Taken,
   activateRelease,
   addRelease,
+  leaveToRelease,
   listGivenUp,
   pretendReceivers,
   runTaken,
@@ -267,6 +268,26 @@ it(
   }),
 );
 
+const queueParcel = Effect.fnUntraced(function* (webhook: string, id: string) {
+  yield* Effect.all(yield* saveOutgoing({ webhook, id, event: null, data: { parcel: id } }));
+});
+
+it(
+  "gives the free receiver slot to the oldest message even when another awaits a release",
+  withQueue(function* () {
+    yield* pretendReceivers({ ...school, webhooks: { "warehouse-1": { events: [] } } });
+    yield* queueParcel("warehouse-1", "paused");
+    yield* leaveToRelease(yield* takeOne);
+    yield* queueParcel("warehouse-1", "running");
+    yield* takeOne;
+    yield* queueParcel("warehouse-1", "first");
+    yield* TestClock.adjust("1 second");
+    yield* queueParcel("warehouse-1", "later");
+    expect((yield* takeOne).payload).toMatchObject({ id: "first" });
+    expect(yield* take).toEqual([]);
+  }),
+);
+
 it(
   "delivers to another receiver while one warehouse has filled its own slots",
   withQueue(function* () {
@@ -274,16 +295,13 @@ it(
       ...school,
       webhooks: { slow: { events: [] }, quick: { events: [] } },
     });
-    const queue = Effect.fnUntraced(function* (webhook: string, id: string) {
-      yield* Effect.all(yield* saveOutgoing({ webhook, id, event: null, data: { parcel: id } }));
-    });
-    for (const id of ["a", "b", "c"]) yield* queue("slow", id);
+    for (const id of ["a", "b", "c"]) yield* queueParcel("slow", id);
     expect(yield* take).toHaveLength(2);
     yield* notify("Mira");
     const mail = inbox();
     yield* mail.deliver;
     expect(mail.received).toEqual(["Mira"]);
-    yield* queue("quick", "tea");
+    yield* queueParcel("quick", "tea");
     const next = yield* takeOne;
     const arrivals: Schema.Json[] = [];
     const send = dispatcherOf([], webhooksModule.work);
