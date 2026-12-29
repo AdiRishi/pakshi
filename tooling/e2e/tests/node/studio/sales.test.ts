@@ -14,14 +14,26 @@ it("shows the sale in today's report and exports the orders", async () => {
   await page.getByRole("link", { name: "Sales" }).click();
   const best = page.getByRole("table", { name: "What sold best" });
   await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
-  await expect(page.getByRole("img", { name: "Paid by buyers" })).toBeVisible();
+  await expect(page.getByRole("img", { name: "Sales after refunds" })).toBeVisible();
 
+  const days = page.getByRole("table", { name: "Daily activity" });
+  const receipt = days.getByRole("link", { name: /15 Mar/u });
+  await receipt.press("Enter");
+  await expect(page.getByRole("link", { name: "View this period" })).toBeVisible();
+  await page.getByRole("link", { name: "Filter by customer" }).click();
+  await expect(page.getByRole("link", { name: "All customers" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Currency" }).click();
+  await page.getByRole("option", { name: "MUR" }).click();
+  await expect(page.getByText("No sales activity in this period")).toBeVisible();
+  await page.getByRole("combobox", { name: "Currency" }).click();
+  await page.getByRole("option", { name: "GBP" }).click();
+  await expect(best).toBeVisible();
   const choose = async (time: string) => {
     await page.getByRole("combobox", { name: "When" }).click();
     await page.getByRole("option", { name: time }).click();
   };
   await choose("Last month");
-  await expect(page.getByText("Nobody ordered anything in this time")).toBeVisible();
+  await expect(page.getByText("No sales activity in this period")).toBeVisible();
   await choose("Today");
   await expect(best.getByRole("row", { name: /^Mitten, S/u })).toBeVisible();
   const downloading = page.waitForEvent("download");

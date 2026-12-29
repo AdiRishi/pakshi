@@ -1,12 +1,12 @@
 import { useFormat } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
-import type { Order } from "../data.ts";
+import type { ListedOrder } from "../data.ts";
 import { progressWords } from "./progress-words.ts";
 import { words } from "./words.ts";
 
 type Breakdown = Pick<
-  NonNullable<Order["funding"]>,
+  NonNullable<ListedOrder["funding"]>,
   "retained" | "due" | "checking" | "refunded" | "goingBack" | "disputed"
 >;
 

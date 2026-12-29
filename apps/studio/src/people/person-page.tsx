@@ -33,6 +33,7 @@ import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
+import { CustomerHistory } from "../shop/orders/customer-history.tsx";
 import { OrdersOf } from "../shop/orders/of-person.tsx";
 import { Access } from "./access.tsx";
 import { ChangeAddress } from "./change-address.tsx";
@@ -82,11 +83,12 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
   const text = useWords(words);
   const { momentInside } = useFormat();
   const client = useQueryClient();
-  const { collections } = useSite();
+  const { collections, shop } = useSite();
   const languageName = useSiteLanguageName();
   const hasLanguages = useHasLanguages();
   const can = useCan();
   const canEdit = can("people.edit");
+  const showHistory = !!shop && can("people.read") && can("payments.read") && can("orders.read");
   const name = nameOfPerson(person);
   const back = useBack();
   const saved = valuesOf(person);
@@ -197,6 +199,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
         next: beside(text.next, ids[at + 1]),
       }}
     >
+      {showHistory && <CustomerHistory person={{ id, name }} />}
       <div className="grid max-w-2xl gap-4">
         {held && (
           <Notice
@@ -225,8 +228,11 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
             {null}
           </Notice>
         )}
-        <OrdersOf person={{ id, name }} />
-        <MoneyAbout about={{ accountId: id }} person={{ name: person.name, email }} />
+        {!showHistory && <OrdersOf person={{ id, name }} />}
+        <MoneyAbout
+          about={{ accountId: id, withoutOrders: showHistory }}
+          person={{ name: person.name, email }}
+        />
         {join !== "app" && email && <MessagesFrom email={email} />}
         {collections
           .filter(({ owned, made }) => owned || (join === "app" && made === "form"))

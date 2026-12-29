@@ -130,7 +130,7 @@ async function lateDelivery(kind: "split" | "cancelled" | "restocked" | "renamed
   const page = await openStudio(split ? { width: 390, height: 844 } : undefined);
   const url = new URL(`/studio/orders/${number}`, page.url()).href;
   await page.goto(url);
-  return { page, id, url, get, stock };
+  return { page, id, number, url, get, stock };
 }
 
 it("credits goodwill and the rest of a late cash return to the second parcel on the same line", async () => {
@@ -266,7 +266,7 @@ it("shows a packer the late delivery without payment details or buyer return con
 });
 
 it("shows both credit notes for a rounded cash refund after the buyer changes", async () => {
-  const { page, id } = await lateDelivery("renamed");
+  const { page, id, number } = await lateDelivery("renamed");
   await page.getByRole("link", { name: "Return or refund" }).press("Enter");
   await page.getByRole("link", { name: "Refund without a return" }).click();
   await page.getByRole("radio", { name: /Cash · Parcel 2/u }).click();
@@ -296,4 +296,8 @@ it("shows both credit notes for a rounded cash refund after the buyer changes", 
     `Credit note ${rounding?.number} · £0.50 including £0.08 tax`,
   ];
   for (const note of notes) await expect(refunds.getByText(note)).toBeVisible();
+  await page.getByRole("link", { name: "Cara Ray", exact: true }).press("Enter");
+  const history = page.getByRole("list", { name: `Order ${number}`, exact: true });
+  await expect(history.getByRole("link", { name: "Items cancelled" })).toBeVisible();
+  for (const note of notes) await expect(history.getByText(note)).toBeVisible();
 });

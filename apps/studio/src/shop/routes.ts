@@ -1,6 +1,15 @@
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import { createRoute } from "@tanstack/react-router";
-import { BadgePercent, Boxes, PackageCheck, Plus, Tags, Shirt, TicketPercent } from "lucide-react";
+import {
+  BadgePercent,
+  Boxes,
+  ChartNoAxesColumn,
+  PackageCheck,
+  Plus,
+  Tags,
+  Shirt,
+  TicketPercent,
+} from "lucide-react";
 import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
@@ -8,6 +17,14 @@ import { readTimeAddress } from "../reports/times.ts";
 import type { MenuItem, PageContext } from "../shell/menu.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
+import { words as salesWords } from "./sales/words.ts";
+
+const salesFilters = z.object({
+  currency: z.catch(z.optional(z.string().check(z.regex(/^[A-Z]{3}$/u))), undefined),
+  customer: z.catch(z.optional(z.string()), undefined),
+  order: z.catch(z.optional(z.string()), undefined),
+  period: z.catch(z.optional(z.iso.date()), undefined),
+});
 
 const root = createRoute({
   getParentRoute: () => shellRoute,
@@ -174,9 +191,27 @@ const returns = createRoute({
 const sales = createRoute({
   getParentRoute: () => root,
   path: "sales",
-  validateSearch: readTimeAddress,
+  validateSearch: (
+    search: Parameters<typeof readTimeAddress>[0] & z.input<typeof salesFilters>,
+  ) => ({
+    ...readTimeAddress(search),
+    ...salesFilters.parse(search),
+  }),
   component: lazyPage(() => import("./sales/sales-page.tsx"), "SalesPage"),
-  staticData: { isHere: ({ can }) => can("payments.read") },
+  staticData: {
+    isHere: ({ can }) => can("payments.read"),
+    menu: ({ opens, language }) =>
+      opens("orders")
+        ? []
+        : [
+            {
+              part: "reports",
+              label: salesWords[language].title,
+              icon: ChartNoAxesColumn,
+              link: { to: "/shop/sales" },
+            },
+          ],
+  },
 });
 
 const stockRoot = createRoute({

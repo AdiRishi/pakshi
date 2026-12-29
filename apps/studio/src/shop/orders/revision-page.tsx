@@ -22,6 +22,7 @@ import { useWords } from "../../i18n/words.ts";
 import { useMoney } from "../../money/names.ts";
 import { Page } from "../../shell/page.tsx";
 import type { Order } from "../data.ts";
+import { words as stockWords } from "../stock/words.ts";
 import { Buyer, useBuyerAccess } from "./beside.tsx";
 import { progressWords } from "./progress-words.ts";
 import { revisionWords } from "./revision-words.ts";
@@ -212,19 +213,20 @@ function Preview({ order, line, variant }: { order: Order } & Choice) {
 }
 
 function Stock({ review }: { review: Review }) {
-  const { stock, before, after } = review;
+  const { stock } = review;
+  const { unnamed } = useWords(stockWords);
   const text = useWords(revisionWords);
   const { number } = useFormat();
   return (
     <div className="grid gap-1">
       <strong>{text.commitments}</strong>
       {!stock.length && <p>{text.unchanged}</p>}
-      {stock.map(({ location, item, units, name }) => (
+      {stock.map(({ location, item, itemName, units, name }) => (
         <p className="flex flex-wrap justify-between gap-2" key={JSON.stringify([item, location])}>
           <span>
             {units > 0
-              ? text.release(nameOfThing(before), number(units))
-              : text.reserve(nameOfThing(after), number(-units))}
+              ? text.release(itemName ?? unnamed, number(units))
+              : text.reserve(itemName ?? unnamed, number(-units))}
           </span>
           <span>{name ?? text.unassigned}</span>
         </p>

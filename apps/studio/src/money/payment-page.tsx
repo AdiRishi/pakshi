@@ -31,10 +31,11 @@ import { InvoiceLinks, useInvoicesOf } from "../invoices/of-payment.tsx";
 import { words as ofInvoices } from "../invoices/words.ts";
 import { backToList } from "../lists/way.ts";
 import { useCan } from "../shell/me.ts";
-import { usePageNames } from "../shell/menu.tsx";
+import { useMayOpen, usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useClock, useSite } from "../shell/site.ts";
+import { historyWords } from "../shop/orders/history-words.ts";
 import { progressWords } from "../shop/orders/progress-words.ts";
 import { OwnAlerts } from "./alerts.tsx";
 import { Buyer } from "./buyer.tsx";
@@ -44,6 +45,7 @@ import { refreshShopAndMoney, type Payment } from "./data.ts";
 import { Agreement, Attempts, Refunds, Settled } from "./evidence.tsx";
 import { PaymentMark } from "./marks.tsx";
 import { useBuyerName, useMoney, useNames } from "./names.ts";
+import { OrderPayments } from "./order-payments.tsx";
 import { words as ofPayment } from "./payment-words.ts";
 import { Refund } from "./refund.tsx";
 import { Story } from "./story.tsx";
@@ -101,6 +103,17 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
   const [closedAt, setClosedAt] = useState(0);
   const can = useCan();
   const canGoBack = !payment.sharesOrder && can("payments.refund") && left.$money[0] > 0;
+  const historyText = useWords(historyWords);
+  const mayOpen = useMayOpen();
+  const seesOrder = payment.order !== null && can("orders.read") && mayOpen("/orders/$order");
+  const order = useQuery({
+    ...ask("orders.get", { order: payment.order ?? "" }),
+    enabled: seesOrder,
+    refetchInterval: ({ state }) =>
+      state.data?.funding?.goingBack.$money[0] || state.data?.funding?.checking.$money[0]
+        ? 10000
+        : false,
+  });
   const isOld = readAt < closedAt;
   const byHand = useByHand(payment, () => setClosedAt(Date.now()));
   const history = useHistoryOf({ kind: "payment", collection: null, id, name: title });
@@ -127,10 +140,22 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
       aside={
         <>
           <Section title={text.details}>
-            <Details payment={payment} />
+            <Details
+              payment={payment}
+              person={seesOrder ? (order.data?.personId ?? null) : payment.accountId}
+            />
           </Section>
           <Agreement payment={payment} />
           <Invoices payment={payment} />
+          {payment.paidAt !== null &&
+            payment.provider &&
+            !payment.isTest &&
+            payment.standing !== "mistaken" &&
+            !payment.settled.length && (
+              <Section title={historyText.bank}>
+                <p>{historyText.unreported}</p>
+              </Section>
+            )}
         </>
       }
     >
@@ -141,7 +166,15 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
       ) : (
         link && <SendBill payment={payment} link={link} />
       )}
-      <Sums payment={payment} />
+      {seesOrder ? (
+        <Loaded from={order}>
+          {(one) =>
+            one.funding && <OrderPayments order={one} funding={one.funding} selected={id} />
+          }
+        </Loaded>
+      ) : (
+        <Sums payment={payment} />
+      )}
       <Refunds refunds={payment.refunds} />
       <Settled settled={payment.settled} />
       <Attempts attempts={payment.attempts} />
@@ -271,7 +304,7 @@ function SendBill({ payment, link }: { payment: Payment; link: string }) {
   );
 }
 
-function Details({ payment }: { payment: Payment }) {
+function Details({ payment, person }: { payment: Payment; person: string | null }) {
   const text = useWords(words);
   const ofByHand = useWords(byHandWords);
   const { language } = useUi();
@@ -279,7 +312,7 @@ function Details({ payment }: { payment: Payment }) {
   const ofPeriod = useWords(ofPayment);
   const { locale, timeZone } = useClock();
   const dayOfTime = (time: number) => dayText(dayOf(time, timeZone), locale);
-  const { creates, order, subscription, credit, period } = payment;
+  const { creates, subscription, credit, period } = payment;
   const { titles, opened } = useNames(
     [...(payment.for ? [payment.for] : []), ...creates],
     payment.opens,
@@ -287,17 +320,9 @@ function Details({ payment }: { payment: Payment }) {
   return (
     <Facts
       items={[
-        [text.who, <Buyer key="buyer" {...payment} />],
+        [text.who, <Buyer key="buyer" buyer={payment.buyer} accountId={person} />],
         [ofByHand.due, payment.dueOn && dayText(payment.dueOn, locale)],
         [text.what, payment.for && <Records records={[payment.for]} titles={titles} />],
-        [
-          text.order,
-          order !== null && (
-            <TextLink link={<Link to="/orders/$order" params={{ order }} />}>
-              {text.seeOrder}
-            </TextLink>
-          ),
-        ],
         [text.created, creates.length > 0 && <Records records={creates} titles={titles} />],
         [text.opens, opened.length > 0 && new Intl.ListFormat(language).format(opened)],
         [

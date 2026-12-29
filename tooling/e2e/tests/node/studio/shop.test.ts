@@ -603,8 +603,10 @@ it("leaves one of two items out with its money, and cancels the rest", async () 
 });
 
 it("finds a guest who has bought, and what else they are to the shop", async () => {
-  const { small } = await addJumper("Beret", 3);
-  await order([small]);
+  const beret = await addJumper("Beret", 3);
+  const gloves = await addJumper("Wool gloves", 3);
+  await order([beret.small, beret.small]);
+  await order([gloves.medium]);
   await sendEnquiry({ name: "Asha", email: "Buyer@Home.example", message: "Do you sell gloves?" });
   const page = await openStudio();
   await openPage(page, "People");
@@ -623,9 +625,12 @@ it("finds a guest who has bought, and what else they are to the shop", async () 
   const main = page.getByRole("main");
   await expect(main.getByRole("list", { name: "Enquiries" })).toContainText("Asha");
   await expect(main.getByRole("link", { name: "Wholesale" })).toBeVisible();
-  const orders = main.getByRole("list", { name: "Orders" });
-  await orders.getByRole("listitem").filter({ hasText: "Beret" }).getByRole("link").click();
+  const history = main.getByRole("group", { name: "Customer history" });
+  const orders = history.getByRole("list", { name: /^Order \d/u });
+  await expect(orders.getByRole("link", { name: /Wool gloves, M/u })).toBeVisible();
+  await orders.getByRole("link", { name: /Beret, S × 2/u }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: /^Order \d/u })).toBeVisible();
+  await expect(main.getByRole("list", { name: "Items" })).toContainText("Beret, S");
   await expect(main.getByRole("link", { name: "Asha Verma", exact: true })).toHaveAttribute(
     "href",
     /\/people\//u,

@@ -6,15 +6,14 @@ import { useWords } from "../../i18n/words.ts";
 import { InvoiceLinks, useInvoicesOf } from "../../invoices/of-payment.tsx";
 import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
-import type { Order } from "../data.ts";
+import { type Order, useBuyerContacts } from "../data.ts";
 import { Sums } from "./items.tsx";
 import { linkToOrdersOf } from "./of-person.tsx";
 import { progressWords } from "./progress-words.ts";
 import { words } from "./words.ts";
 
 export function useBuyerAccess({ buyer, status }: Order) {
-  const can = useCan();
-  const contacts = can("orders.edit") || can("people.read");
+  const contacts = useBuyerContacts();
   return { contacts, erased: contacts && !buyer.email && status !== "started" };
 }
 

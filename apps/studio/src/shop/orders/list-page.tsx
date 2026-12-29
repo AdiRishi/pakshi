@@ -28,12 +28,13 @@ import { useMayOpen, usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { LabelMark } from "../couriers/label-mark.tsx";
-import type { ListedOrder } from "../data.ts";
+import { type ListedOrder, useBuyerContacts } from "../data.ts";
 import { words as draftWords } from "../drafts/words.ts";
 import { useThings } from "../things.ts";
 import { JustDoneNotice } from "./just-done.tsx";
-import { OrderMark } from "./order-mark.tsx";
+import { OrderMark, OrderPaymentMark, QueueStep } from "./order-mark.tsx";
 import { toParcel } from "./parcels.ts";
+import { progressWords } from "./progress-words.ts";
 import { useSlips } from "./slips.tsx";
 import { OrderTabs } from "./tabs.tsx";
 import { inTurns } from "./turns.ts";
@@ -175,13 +176,32 @@ function Orders(props: OrdersProps) {
   const slips = useSlips();
   const client = useQueryClient();
   const { explain } = useUi();
+  const contacts = useBuyerContacts();
   const draft = useWords(draftWords);
+  const progress = useWords(progressWords);
   const titleOf = ({ number, buyer }: ListedOrder) =>
-    [number, buyer.name || buyer.email].filter(Boolean).join(" ");
+    [number, buyer.name || buyer.email].filter(Boolean).join(" ") || text.withoutNumber;
   const columns: readonly Column<ListedOrder>[] = [
     {
+      name: "at",
+      label: text.when,
+      isSortable: true,
+      onPhone: "hidden",
+      cell: ({ at }) => moment(at),
+    },
+    ...(can("payments.read")
+      ? [
+          {
+            name: "payment",
+            label: text.payment,
+            onPhone: "below",
+            cell: (order: ListedOrder) => show !== "drafts" && <OrderPaymentMark order={order} />,
+          } as const,
+        ]
+      : []),
+    {
       name: "status",
-      label: text.state,
+      label: progress.delivery,
       onPhone: "below",
       cell: (order) => (
         <span className="inline-flex flex-wrap gap-x-3">
@@ -196,25 +216,25 @@ function Orders(props: OrdersProps) {
       ),
     },
     {
+      name: "next",
+      label: progress.step,
+      onPhone: "below",
+      cell: (order) => <QueueStep order={order} draft={show === "drafts"} />,
+    },
+    {
       name: "things",
       label: text.items,
       isText: true,
       onPhone: "below",
       cell: ({ things }) => describe(things),
     },
-    { name: "town", label: text.town, onPhone: "below", cell: ({ town }) => town },
+    { name: "town", label: text.town, isExtra: true, onPhone: "hidden", cell: ({ town }) => town },
     {
       name: "delivery",
+      isExtra: true,
       label: text.delivery,
       onPhone: "below",
       cell: ({ delivery }) => delivery,
-    },
-    {
-      name: "at",
-      label: text.when,
-      isSortable: true,
-      onPhone: "hidden",
-      cell: ({ at }) => moment(at),
     },
     ...(can("payments.read")
       ? [
@@ -307,7 +327,7 @@ function Orders(props: OrdersProps) {
               <Link to="/orders/$order" params={{ order: nameOf(order) }} />
             ),
         }}
-        search={text.search}
+        search={contacts ? text.search : text.searchNumber}
         {...table}
         revisionOf={(order) => order.revision}
         {...(can("orders.fulfil") &&
