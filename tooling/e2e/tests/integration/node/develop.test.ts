@@ -49,7 +49,7 @@ export const Route = createFileRoute("/stream")({
 });
 `;
 
-it("serves a site with a Studio page on a fallback port and picks up edits", async () => {
+it("keeps site links on Vite's host and fallback port and picks up edits", async () => {
   const busy = createServer().listen(0);
   onTestFinished(() => void busy.close());
   // SAFETY: It listens on a port, and only a socket file gives a string here.
@@ -75,6 +75,8 @@ it("serves a site with a Studio page on a fallback port and picks up edits", asy
     site,
     "--config",
     "shop.config.ts",
+    "--host",
+    "127.0.0.1",
     "--port",
     String(port),
   );
@@ -85,6 +87,7 @@ it("serves a site with a Studio page on a fallback port and picks up edits", asy
     return { status: response.status, text: await response.text() };
   };
   expect((await open("/")).text).toContain("Welcome");
+  expect((await open("/robots.txt")).text).toContain(`${address}/sitemap.xml`);
   expect(await open("/word")).toEqual({ status: 200, text: "one" });
 
   // A page can keep a request open for as long as somebody looks at it.

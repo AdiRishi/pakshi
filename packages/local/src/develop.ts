@@ -39,9 +39,12 @@ export async function develop(server: ViteDevServer, { isApp, ...options }: Opti
   const workers = Object.values(server.environments).filter(
     ({ config }) => config.consumer === "server",
   );
+  const { host } = server.config.server;
+  const siteAddress = (port: number) =>
+    `http://${host === "127.0.0.1" ? host : "localhost"}:${port}`;
   const pakshi = await runBeside({
     ...options,
-    address: `http://localhost:${server.config.server.port}`,
+    address: siteAddress(server.config.server.port),
     notJoined: isApp ? notJoined(options.name) : null,
     terminal: server.config.logger,
     async site(request, proof) {
@@ -122,7 +125,7 @@ export async function develop(server: ViteDevServer, { isApp, ...options }: Opti
     if (!httpServer) return server;
     // SAFETY: Vite listens on a port, and only a socket file gives a string here.
     const { port } = httpServer.address() as AddressInfo;
-    if (await pakshi.moveTo(`http://localhost:${port}`)) {
+    if (await pakshi.moveTo(siteAddress(port))) {
       await reconnectSite(server, isRestart);
     } else {
       loaded = useDefinition(isRestart ? "restart" : "start");
