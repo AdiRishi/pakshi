@@ -1,7 +1,16 @@
 import { records } from "@repo/data/contract";
 import type { WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { ask, Call, hash, Refusal, rowsOf, staffRefusal, transaction } from "@repo/module/runtime";
+import {
+  ask,
+  Call,
+  hash,
+  isOneOf,
+  Refusal,
+  rowsOf,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -27,6 +36,7 @@ import { askFirst, recoveredTransfers } from "./ask-first.ts";
 import { carryOut, planOrRefuse } from "./carry-out.ts";
 import { takenIsDecided } from "./decide.ts";
 import { readFacts } from "./facts.ts";
+import { holdRestored } from "./outcome.ts";
 
 const RefundTerms = Schema.Struct({ amount: Schema.NullOr(Amount), keep: Schema.Boolean });
 const sameTerms = Schema.toEquivalence(RefundTerms);
@@ -100,16 +110,23 @@ export const refund = Effect.fn("payments.refund")(function* (
 export const startRefund = Effect.fnUntraced(function* (request: RefundRequest) {
   const subject = yield* subjectOf(request);
   if (!subject) return;
-  if (isArrived(subject)) {
-    const { once, keep, amount } = request;
-    const review =
-      once !== null && (!keep || !amount) ? { target: nameOfTarget(request), once } : undefined;
-    yield* askFirst(yield* readFacts(subject), review);
-  }
+  const { once, keep, amount } = request;
+  const review =
+    once === null
+      ? undefined
+      : { target: nameOfTarget(request), once, checkDecision: !keep || !amount };
+  const manual = isArrived(subject) ? yield* askFirst(yield* readFacts(subject), review) : [];
   yield* transaction(
     Effect.gen(function* () {
       if (!request.keep && "payment" in subject) yield* requireSinglePayment(subject.payment);
-      yield* refundOnce(request);
+      const id = yield* refundOnce(request);
+      if (!id || !manual.length) return;
+      // Restoring a merchant connection before the job runs must not release a manual transfer.
+      const { sql, refunds } = yield* Books;
+      const held = yield* refunds.find(
+        sql`request = ${id} AND ${isOneOf(sql, "attempt_id", manual)}`,
+      );
+      for (const row of held) yield* holdRestored(row, true);
     }),
   );
 });

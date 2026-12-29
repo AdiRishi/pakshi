@@ -1587,6 +1587,84 @@ it("asks staff for nothing when the owner's account changes after a refund", asy
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 
+it.each(["other account", "missing keys", "manual provider"] as const)(
+  "lets staff cancel and verify a restored sale by hand with %s",
+  async (reason) => {
+    const site = await openSite({
+      bankIs: {
+        refunds: reason !== "manual provider",
+        ...(reason === "other account" && {
+          history: () =>
+            Effect.fail(
+              new ProviderUnclear({ message: "Other merchant unavailable", keyRefused: false }),
+            ),
+        }),
+      },
+    });
+    const buyer = browserOf(site, "asha");
+    const id = await buyer.buy({ amount: 1200, opens: { courses: "ragas" } });
+    const restore = await site.backUp();
+    await restore();
+    if (reason === "missing keys") site.retireProvider("pretend");
+    else site.useAccount("second");
+    const { seen, left, byHandAt } = await site.staff("money.prepare_refund", {
+      payment: id,
+      left: null,
+    });
+    const request = { payment: id, amount: money(300), keep: false, once: "cancel", seen, left };
+    await site.staff("money.refund", request);
+    // Reconnecting the original merchant cannot turn a manual decision into a queued payment.
+    site.reconnectProvider("pretend");
+    site.useAccount("first");
+    await site.settleDown();
+    expect(await site.bank.refunds()).toEqual([]);
+    expect(byHandAt).not.toBeNull();
+    expect(await site.has("asha", "courses", "ragas")).toBe(false);
+    const detail = await site.staff("money.payment", { id });
+    expect(detail.refunds).toMatchObject([{ state: "by_hand", amount: money(300) }]);
+    const [held] = detail.alerts;
+    assert(held?.refund);
+    expect(held.canTryAgain).toBe(false);
+    await site.advance(day);
+    expect(await site.bank.refunds()).toEqual([]);
+    await site.staff("money.refund_is_done", { refund: held.refund });
+    await site.staff("money.refund", request);
+    await site.advance(day);
+    expect(await site.staff("money.payment", { id })).toMatchObject({
+      confirmed: money(300),
+      left: money(900),
+      alerts: [],
+    });
+    expect(await site.bank.refunds()).toEqual([]);
+  },
+);
+
+it("keeps a restored purchase active while its refund status is unavailable", async () => {
+  const site = await openSite({
+    bankIs: {
+      lookRefund: () => Effect.fail(new ProviderUnclear({ message: "Timeout", keyRefused: false })),
+    },
+  });
+  const id = await browserOf(site, "asha").buy({ amount: 1200, opens: { courses: "ragas" } });
+  const restore = await site.backUp();
+  await restore();
+  await expect(decide(site, id, 300, false)).rejects.toMatchObject({ code: "condition" });
+  expect(await site.has("asha", "courses", "ragas")).toBe(true);
+  expect(await site.bank.refunds()).toEqual([]);
+});
+
+it("lets staff cancel a restored purchase without a transfer after switching accounts", async () => {
+  const site = await openSite();
+  const id = await browserOf(site, "asha").buy({ amount: 1200, opens: { courses: "ragas" } });
+  const restore = await site.backUp();
+  await restore();
+  site.useAccount("second");
+  await decide(site, id, 0, false);
+  expect(await site.has("asha", "courses", "ragas")).toBe(false);
+  expect(await site.staff("money.payment", { id })).toMatchObject({ refunds: [], alerts: [] });
+  expect(await site.bank.refunds()).toEqual([]);
+});
+
 it("leaves a refund on another merchant account to staff", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");

@@ -4,9 +4,9 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { manualRefundName } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
-import { Providers, traceProvider } from "../providers.ts";
+import { traceProvider } from "../providers.ts";
 import { wayOf } from "../rules/by-hand.ts";
-import { findLostRefund, predatesRestore } from "./ask-first.ts";
+import { findLostRefund, predatesRestore, refundRoute } from "./ask-first.ts";
 import {
   byHand,
   fail,
@@ -47,28 +47,31 @@ const send = Effect.fnUntraced(function* (row: Refund, mode: "check" | "send") {
   )
     return yield* writeAnswer(row, byHand(row, attempt.provider));
   yield* traceProvider(attempt.provider, attempt.account);
-  const { about, get } = yield* Providers;
-  if (!(yield* about(attempt.provider)))
-    return yield* writeAnswer(row, byHand(row, attempt.provider));
-  const found = yield* get(attempt.provider).pipe(Effect.result);
-  if (found._tag === "Failure") return yield* writeAnswer(row, later(row, found.failure));
-  const provider = found.success;
-  if (provider.account !== attempt.account)
-    return yield* writeAnswer(row, byHand(row, provider.name, attempt.account));
-  if (!provider.refunds || attempt.reference === null)
-    return yield* writeAnswer(row, byHand(row, provider.name));
   const restored = row.state !== "done" && (yield* refunds.restored(row));
-  const canSend = mode === "send" && !restored && (row.state === "asked" || row.state === "failed");
-  if (
+  const mayBeLost =
     !restored &&
     row.state === "asked" &&
     row.failures === 0 &&
     row.generation > 0 &&
-    (yield* predatesRestore(attempt))
-  ) {
-    const prior = yield* findLostRefund(provider, row, attempt.reference, sumOf(row)).pipe(
-      Effect.result,
+    (yield* predatesRestore(attempt));
+  const route = yield* refundRoute(attempt).pipe(Effect.result);
+  if (route._tag === "Failure") {
+    if (route.failure._tag !== "ProviderUnclear") return yield* route.failure;
+    return yield* writeAnswer(row, later(row, route.failure));
+  }
+  if ("manual" in route.success) {
+    const { manual, account } = route.success;
+    if (row.state === "processing")
+      return yield* writeAnswer(row, later(row, { message: manual, keyRefused: true }));
+    return yield* writeAnswer(
+      row,
+      mayBeLost ? holdRestored(row, true) : byHand(row, manual, account),
     );
+  }
+  const { provider, reference } = route.success;
+  const canSend = mode === "send" && !restored && (row.state === "asked" || row.state === "failed");
+  if (mayBeLost) {
+    const prior = yield* findLostRefund(provider, row, reference, sumOf(row)).pipe(Effect.result);
     if (prior._tag === "Failure") {
       if (prior.failure._tag !== "ProviderUnclear") return yield* prior.failure;
       return yield* writeAnswer(row, later(row, prior.failure));
@@ -94,7 +97,7 @@ const send = Effect.fnUntraced(function* (row: Refund, mode: "check" | "send") {
     if (unclear) return yield* writeAnswer(row, later(row, unclear));
     if (!(yield* refunds.isStill(row))) return false;
   }
-  const asked = { id: row.name, payment: attempt.reference, amount: sumOf(row) };
+  const asked = { id: row.name, payment: reference, amount: sumOf(row) };
   const result = yield* (canSend ? provider.refund(asked) : provider.lookRefund(asked)).pipe(
     Effect.result,
   );

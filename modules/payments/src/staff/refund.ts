@@ -11,9 +11,8 @@ import type { Attempt, Refund } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
 import type { money } from "../contract/staff.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
-import { Providers } from "../providers.ts";
 import { announceRefund } from "../receipts/announce.ts";
-import { askFirst } from "../refunding/ask-first.ts";
+import { askFirst, refundRoute } from "../refunding/ask-first.ts";
 import { pausePlans, takenAlert } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
@@ -91,12 +90,10 @@ export const prepareRefund = Effect.fnUntraced(function* ({
 /** The provider that Pakshi can't give this back with. Keys that don't work now may do so soon. */
 const byHandAt = Effect.fnUntraced(function* (attempt: Attempt | null) {
   if (!attempt || wayOf(attempt)) return null;
-  const { about, get } = yield* Providers;
-  if (!(yield* about(attempt.provider))) return attempt.provider;
-  const provider = yield* Effect.option(get(attempt.provider));
-  if (provider._tag === "None") return null;
-  const { name, refunds, account } = provider.value;
-  return refunds && account === attempt.account ? null : name;
+  const route = yield* refundRoute(attempt).pipe(
+    Effect.catchTag("ProviderUnclear", () => Effect.succeed(null)),
+  );
+  return route && "manual" in route ? route.manual : null;
 });
 
 export const refundByStaff = Effect.fnUntraced(function* ({

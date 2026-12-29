@@ -45,52 +45,77 @@ export const findLostRefund = Effect.fnUntraced(function* (
   return null;
 });
 
-interface RefundKey {
+export const refundRoute = Effect.fnUntraced(function* (attempt: Attempt) {
+  const { about, get } = yield* Providers;
+  const settings = yield* about(attempt.provider);
+  if (!settings?.refunds) return { manual: settings?.title ?? attempt.provider, account: null };
+  const found = yield* get(attempt.provider).pipe(Effect.result);
+  if (found._tag === "Failure") {
+    if (found.failure.keyRefused && (yield* predatesRestore(attempt)))
+      return { manual: settings.title, account: null };
+    return yield* found.failure;
+  }
+  const provider = found.success;
+  if (provider.account !== attempt.account)
+    return { manual: provider.name, account: attempt.account };
+  if (!provider.refunds || attempt.reference === null)
+    return { manual: provider.name, account: null };
+  return { provider, reference: attempt.reference };
+});
+
+interface RefundReview {
   readonly target: string;
   readonly once: string;
+  readonly checkDecision: boolean;
 }
 
-// A transfer can be tracked by its provider reference. Losing the decision to cancel requires review first.
-const checkDecision = Effect.fnUntraced(function* (
+const needsVerification = Effect.fnUntraced(function* (
   facts: ReadFacts,
   attempt: Attempt,
-  { target, once }: RefundKey,
+  { target, once, checkDecision }: RefundReview,
 ) {
-  if (wayOf(attempt) || !(yield* predatesRestore(attempt))) return;
+  if (wayOf(attempt) || !(yield* predatesRestore(attempt))) return false;
   const hold = staffRefusal("condition", forStaff.said("refund.checkTransfer"));
-  const { get } = yield* Providers;
-  const provider = yield* get(attempt.provider).pipe(Effect.mapError(() => hold));
-  if (provider.account !== attempt.account || !attempt.reference) return yield* hold;
-  if (!provider.refunds) return;
+  const route = yield* refundRoute(attempt).pipe(
+    Effect.catchTag("ProviderUnclear", () => Effect.fail(hold)),
+  );
+  if ("manual" in route) return true;
+  // A transfer can follow its provider reference. Ending access needs the original decision.
+  if (!checkDecision) return false;
   for (const payment of facts.payments) {
     const part = payment.holdings.find(({ source }) => source === attempt.paymentId);
     if (!part) continue;
     const id = yield* nameOfOnce(attempt.id, payment.id, target, once);
-    const found = yield* findLostRefund(
-      provider,
+    const previous = yield* findLostRefund(
+      route.provider,
       { id, attemptId: attempt.id },
-      attempt.reference,
+      route.reference,
       {
         currency: attempt.currency,
         minorUnits: part.amount,
       },
     ).pipe(Effect.catchTag("ProviderUnclear", () => Effect.fail(hold)));
-    if (found) return yield* hold;
+    if (previous) return yield* hold;
   }
+  return false;
 });
 
 /**
  * Brings the books up to date before a refund is worked out from them. A notice can be late, and a
  * database that was put back doesn't know what went back since.
  */
-export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts, review?: RefundKey) {
+export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts, review?: RefundReview) {
   const { sql, attempts } = yield* Books;
   const paidBy = (yield* sourcesOf(facts)).flatMap((source) => source.paidBy ?? []);
   const paid = yield* attempts.find(isOneOf(sql, "id", paidBy));
   const { get } = yield* Providers;
-  for (const name of new Set(paid.map(({ provider }) => provider))) {
-    // Without its keys nothing goes back now, and the job asks again.
-    if ((yield* Effect.option(get(name)))._tag === "None") continue;
+  for (const [name, charges] of Map.groupBy(paid, ({ provider }) => provider)) {
+    const current = yield* Effect.option(get(name));
+    if (
+      current._tag === "None" ||
+      !charges.some(({ account }) => account === current.value.account)
+    )
+      continue;
     yield* compareAfterRestore(name).pipe(
       Effect.catchTag("ProviderUnclear", ({ message }) =>
         Effect.flatMap(providerTitle(name), (title) =>
@@ -113,10 +138,12 @@ export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts, review?: 
         log.warning("Pakshi doesn't know what went back before a refund", error),
       ),
     );
-  if (review && (yield* attempts.generation) > 0) {
-    if ((yield* recoveredTransfers(facts, review.target, review.once)).length) return;
-    for (const attempt of paid) yield* checkDecision(facts, attempt, review);
-  }
+  if (!review || (yield* attempts.generation) === 0) return [];
+  if ((yield* recoveredTransfers(facts, review.target, review.once)).length) return [];
+  const manual = [];
+  for (const attempt of paid)
+    if (yield* needsVerification(facts, attempt, review)) manual.push(attempt.id);
+  return manual;
 });
 
 const readTransfers = rowsOf(

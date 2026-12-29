@@ -138,7 +138,7 @@ export const words = inLanguages({
     membershipEnds: (title: string) => `the membership “${title}”`,
     accessEnds: (what: string) => `access to ${what}`,
     byHand: (provider: string) =>
-      `Pakshi can't refund with ${provider}. You do that there, and Studio reminds you until it's done.`,
+      `Pakshi can't send this refund. Check ${provider} and your bank records before refunding manually. Mark it as refunded once you verify the transfer.`,
     yourself:
       "This wasn't paid online, so you give the money back yourself. Studio reminds you until it's done.",
     nowYourself: (amount: string, name: string) => `Now give ${amount} back to ${name}`,
@@ -153,7 +153,8 @@ export const words = inLanguages({
     cancelled: "It's cancelled",
     refundRest: "Refund the rest",
     leave: "Leave it as it is",
-    nowByHand: (amount: string, provider: string) => `Now refund ${amount} at ${provider}`,
+    nowByHand: (amount: string, provider: string) =>
+      `Check ${provider} and your bank records before refunding ${amount}`,
 
     settle: {
       isDone: {
@@ -396,7 +397,7 @@ export const words = inLanguages({
     membershipEnds: (title) => `l'abonnement « ${title} »`,
     accessEnds: (what) => `l'accès à ${what}`,
     byHand: (provider) =>
-      `Pakshi ne peut pas rembourser avec ${provider}. Vous le faites là-bas, et Studio vous le rappelle jusqu'à ce que ce soit fait.`,
+      `Pakshi ne peut pas effectuer ce remboursement. Vérifiez les opérations chez ${provider} et sur votre relevé bancaire avant de rembourser manuellement. Confirmez le remboursement une fois le transfert vérifié.`,
     yourself:
       "Cela n'a pas été payé en ligne, vous rendez donc l'argent vous-même. Studio vous le rappelle jusqu'à ce que ce soit fait.",
     nowYourself: (amount, name) => `Rendez maintenant ${amount} à ${name}`,
@@ -411,7 +412,8 @@ export const words = inLanguages({
     cancelled: "L'achat est annulé",
     refundRest: "Rembourser le reste",
     leave: "Ne rien changer",
-    nowByHand: (amount, provider) => `Remboursez maintenant ${amount} chez ${provider}`,
+    nowByHand: (amount, provider) =>
+      `Vérifiez ${provider} et votre relevé bancaire avant de rembourser ${amount}`,
 
     settle: {
       isDone: {
