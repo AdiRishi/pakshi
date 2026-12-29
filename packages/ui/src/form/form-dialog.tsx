@@ -11,8 +11,8 @@ import type { FormHandle } from "./use-form.ts";
 
 interface FormDialogProps extends Omit<OverlayProps, "hasChanges" | "isBusy" | "onClosed"> {
   form: FormHandle;
-  /** What the button does, such as "Add product". */
-  submit: string;
+  /** What the button does, such as "Add product". Without it, the dialog can only be closed. */
+  submit: string | undefined;
   /**
    * Says that it is done, such as "Product added", and closes. A step with another one after it has
    * none, and stays until `save` has made the app show that one.
@@ -43,7 +43,7 @@ export function FormDialog({
   const sending = useRef(false);
 
   async function save(complete: FormHandle) {
-    if (sending.current || isBusy || !complete.check()) return;
+    if (submit === undefined || sending.current || isBusy || !complete.check()) return;
     sending.current = true;
     try {
       button.current?.focus();
@@ -73,13 +73,15 @@ export function FormDialog({
         {needsPerson && <p>{needsPerson.consequence}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button
-            label={texts.cancel}
+            label={submit === undefined ? texts.close : texts.cancel}
             isDisabled={isBusy}
             onAction={() =>
               closeOverlay({ onOpenChange: overlay.onOpenChange, hasChanges, isBusy })
             }
           />
-          <SubmitButton ref={button} label={submit} isBusy={isBusy} needsPerson={needsPerson} />
+          {submit !== undefined && (
+            <SubmitButton ref={button} label={submit} isBusy={isBusy} needsPerson={needsPerson} />
+          )}
         </div>
       </FormElement>
     </Overlay>
