@@ -1,7 +1,7 @@
 import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
-import { openShop } from "../site.ts";
+import { openShop, pounds } from "../site.ts";
 
 it("bills the accepted seller and tax even when the registration changes before payment", async () => {
   const shop = await openShop();
@@ -76,4 +76,58 @@ it("issues a cash order before collection with the rounded goods, delivery and f
     lines: [{ quantity: 3, gross: 3005, grossDiscount: 94 }, { gross: 395 }, { gross: 200 }],
   });
   expect((await asha.get(page?.url ?? "")).html).toContain(invoice.url);
+});
+
+it("keeps both VAT rates on delivery when only the jumper comes back from two parcels", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [4200, 1] } });
+  const book = await shop.publishProduct(
+    {},
+    { title: "Moor tales", variants: [{ id: "paper", price: pounds(1800), taxClass: "books" }] },
+  );
+  await shop.staff("stock.count", {
+    once: "book",
+    changes: [{ product: book.id, variant: "paper", revision: 0, from: 0, to: 1 }],
+  });
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(jumper.ids["S"] ?? "");
+  await buyer.add("paper");
+  const id = await buyer.buy({ delivery: "post" });
+  const { lines } = await shop.staff("orders.get", { order: id });
+  const sent = lines.find((line) => line.product === jumper.id);
+  assert.isDefined(sent);
+  const item = { line: sent.id, quantity: 1 };
+  await shop.staff("orders.send", { id, tracking: "jumper", items: [item] });
+  await shop.staff("orders.send", { id, tracking: "book" });
+  await shop.staff("orders.take_back_and_refund", {
+    id,
+    once: "jumper",
+    from: "buyer",
+    things: [{ ...item, restock: true }],
+    amount: pounds(4200),
+  });
+  await shop.settle();
+
+  const documents = await shop.staff("invoices.about", { source: "shop", sourceId: id });
+  expect(documents).toHaveLength(2);
+  const [invoice, credit] = await Promise.all(
+    documents.map(async ({ id }) => (await shop.staff("invoices.get", { id })).document),
+  );
+  expect(invoice).toMatchObject({ gross: 6395, net: 5649 });
+  expect(invoice?.lines.at(-1)).toMatchObject({
+    gross: 395,
+    taxes: [
+      { rate: 200000, taxable: 231, amount: 46 },
+      { rate: 0, taxable: 118, amount: 0 },
+    ],
+  });
+  expect(credit).toMatchObject({
+    kind: "credit_note",
+    corrects: [{ number: invoice?.number }],
+    gross: 4200,
+    net: 3500,
+    taxes: [{ amount: 700 }],
+  });
+  expect(await buyer.order(id)).toMatchObject({ refunded: pounds(4200), retained: pounds(2195) });
 });
