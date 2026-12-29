@@ -33,12 +33,12 @@ Keep the starter small enough to read in one sitting. Give each other site a dis
 
 Use public Pakshi packages in the site. Keep setup in `demo/seed.mjs` and use local imports and staff actions. Add the site to the [example command](../tooling/examples/run.ts). Run it twice to check that a fresh start restores the original data.
 
-CI builds and typechecks the sites and runs their business tests. Add one [browser journey](../tooling/e2e/tests/node/installed.test.ts) that installs the packaged SDK outside the workspace and checks the outcome. Keep detailed failure and recovery cases in the relevant site or module tests.
+CI builds and typechecks the sites and runs their business tests. Add one [browser journey](../tooling/e2e/tests/integration/node/installed.test.ts) that installs the packaged SDK outside the workspace and checks the outcome. Keep detailed failure and recovery cases in the relevant site or module tests.
 
 Run the installed package checks from the repository root.
 
 ```sh
-pnpm test --filter=@repo/e2e -- tests/node/installed.test.ts
+pnpm test --filter=@repo/e2e -- tests/integration/node/installed.test.ts
 ```
 
 These checks use local Workers. They do not exercise live payment providers or a Cloudflare deployment.

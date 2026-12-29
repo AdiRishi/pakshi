@@ -36,13 +36,11 @@ const site = defineSite({
   },
 });
 
-const asked: string[][] = [];
 let isAway = false;
 site.check("articles", async ({ entry, before, language, refuse }) => {
-  asked.push([entry.title, language, before?.title ?? "new", entry.url]);
   if (isAway) throw new Error("The archive is away.");
   // Without a return, as somebody writes it who knows a throw from elsewhere.
-  if (entry.title === "Silence") refuse("The editor doesn't want silence.");
+  if (entry.title === "Silence") refuse(`Keep the published title: ${before?.title}`);
   if (entry.photo && !entry.credit) return refuse({ credit: "Who took the photo?" });
   if (entry.featured && !before?.featured) {
     const others = await site.system.data.articles.count({ where: { featured: true }, language });
@@ -102,6 +100,9 @@ it("asks the site before an entry goes online, once for each language, and befor
   let revision = await save("storm", "en", { title: "Storm", photo: true, credit: "Mira" }, null);
   revision = await save("storm", "fr", { title: "Tempête" }, revision);
   const both = { ...entry, languages: ["en", "fr"] };
+  const visitor = await local.visitor();
+  const read = (language: "en" | "fr") =>
+    visitor.run(() => site.data.articles.get({ id: entry.id }, { language }));
   const refused = {
     code: "invalid",
     problems: [
@@ -109,22 +110,23 @@ it("asks the site before an entry goes online, once for each language, and befor
     ],
   };
   await expect(staff.call("content.publish", { ...both, revision })).rejects.toMatchObject(refused);
-  expect(asked.splice(0)).toEqual([
-    ["Storm", "en", "new", expect.stringContaining("/en/news/storm")],
-    ["Tempête", "fr", "new", expect.stringContaining("/fr/news/tempete")],
-  ]);
+  expect(await read("en")).toBeNull();
+  expect(await read("fr")).toBeNull();
   const at = Date.now() + 3_600_000;
   await expect(staff.call("content.schedule", { ...both, revision, at })).rejects.toMatchObject(
     refused,
   );
   ({ revision } = await staff.call("content.publish", { ...entry, languages: ["en"], revision }));
-  asked.splice(0);
+  expect(await read("fr")).toBeNull();
 
   revision = await save("storm", "en", { title: "Silence" }, revision);
   await expect(
     staff.call("content.publish", { ...entry, languages: ["en"], revision }),
-  ).rejects.toThrow("The editor doesn't want silence.");
-  expect(asked).toEqual([["Silence", "en", "Storm", expect.any(String)]]);
+  ).rejects.toThrow("Keep the published title: Storm");
+  expect(await read("en")).toMatchObject({
+    title: "Storm",
+    url: "https://site.test/en/news/storm",
+  });
 });
 
 it("asks about each language that gets something new, also if it doesn't go out itself", async () => {
@@ -137,16 +139,16 @@ it("asks about each language that gets something new, also if it doesn't go out 
     revision,
   }));
   revision = await save("fair", "en", { photo: true, credit: "Mira" }, revision);
-  asked.splice(0);
   await expect(
     staff.call("content.publish", { ...entry, languages: ["en"], revision }),
   ).rejects.toMatchObject({
     problems: [{ field: "credit", language: "fr", message: "Who took the photo?" }],
   });
-  expect(asked.map(([title, language, before]) => [title, language, before])).toEqual([
-    ["Fair", "en", "Fair"],
-    ["Foire", "fr", "Foire"],
-  ]);
+  const visitor = await local.visitor();
+  for (const language of ["en", "fr"] as const) {
+    const article = await visitor.run(() => site.data.articles.get({ id: entry.id }, { language }));
+    expect(article).toMatchObject({ photo: false, credit: null });
+  }
 });
 
 it("tries a plan again if the rule didn't answer", async () => {

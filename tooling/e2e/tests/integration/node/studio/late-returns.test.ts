@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { beforeAll, it } from "vitest";
+import { beforeEach, it } from "vitest";
 
 import {
   addJumper,
@@ -11,7 +11,7 @@ import {
   staff,
 } from "./school";
 
-beforeAll(async () => {
+beforeEach(async () => {
   await staff.call("invoices.save_issuer", {
     id: null,
     issuer: millStreet,

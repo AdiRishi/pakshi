@@ -8,40 +8,12 @@ import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv, startDev, workerName } from "./dev-server";
+import { copySite, siteEnv } from "./dev-server";
+import { openTidewater } from "./tidewater";
 
-it("adds Pakshi to an app that has a counter, a queue and a nightly job of its own", async () => {
-  const app = await copySite("tooling/e2e/app", "tooling/e2e");
-  const name = workerName(app, "tidewater");
-  for (const file of ["pakshi.json", "wrangler.jsonc"]) {
-    const path = join(app, file);
-    const config = await readFile(path, "utf8");
-    await writeFile(path, config.replaceAll('"tidewater', `"${name}`));
-  }
-  const { address, see } = await startDev(app);
-  const read = async (path: string) => (await fetch(address + path)).text();
+it("accepts signed deliveries and uses the repaired handler after a reload", async () => {
+  const { app, address, see, read, send } = await openTidewater();
   const save = (path: string, code: string) => writeFile(join(app, path), code);
-  const send = (text: string) =>
-    fetch(`${address}/pakshi/forms/enquiries`, {
-      method: "POST",
-      headers: { Accept: "application/json" },
-      // Pakshi takes a form that is sent at once for a program.
-      body: new URLSearchParams({ text, "pakshi.waited": "9000" }),
-    });
-
-  expect(await read("/visits")).toBe("1");
-  expect(await read("/robots.txt")).toBe("User-agent: *");
-  expect(await read("/about")).toContain("<h1>Our studio</h1>");
-  await fetch(`${address}/letters`, { method: "POST", body: "Dear studio" });
-  await expect.poll(() => read("/")).toContain("<li>Dear studio</li>");
-  await read("/cdn-cgi/handler/scheduled");
-  expect(await read("/last-night")).toBe("1 letters");
-  expect((await fetch(`${address}/pakshi/definition`)).status).toBe(404);
-
-  // The Runtime asks for the handler, and has to get through the server for development.
-  await send("From the form");
-  await expect.poll(() => read("/")).toContain("<li>From the form</li>");
-
   const text = JSON.stringify({ text: "From the pier" });
   const signed = createHmac("sha256", "a secret of the test").update(text).digest("hex");
   const deliver = async (signature: string) => {

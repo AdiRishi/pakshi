@@ -1,9 +1,9 @@
-import { expect } from "@playwright/test";
-import { beforeAll, it } from "vitest";
+import { expect, type Route } from "@playwright/test";
+import { beforeEach, it } from "vitest";
 
 import { addJumper, millStreet, openStudio, order, pay, settle, staff } from "./school";
 
-beforeAll(async () => {
+beforeEach(async () => {
   await staff.call("invoices.save_issuer", {
     id: null,
     issuer: millStreet,
@@ -327,17 +327,18 @@ async function loseCarrierReply(beforeRefresh?: (id: string) => Promise<void>) {
   await page.getByRole("combobox", { name: /Condition .* Oxford shirt, M/u }).click();
   await page.getByRole("option", { name: "Damaged, set aside" }).click();
   await page.getByRole("radio", { name: "Review refund" }).click();
-  let dropped = false;
-  await page.route("**/staff/call", async (route) => {
-    if (dropped || !route.request().postData()?.includes('"orders.report"'))
-      return route.continue();
-    dropped = true;
-    await route.fetch();
-    await beforeRefresh?.(id);
-    return route.abort("connectionreset");
+  const report = Promise.withResolvers<Route>();
+  await page.route("**/staff/call", (route) => {
+    if (!route.request().postData()?.includes('"orders.report"')) return route.continue();
+    report.resolve(route);
   });
   const save = page.getByRole("button", { name: "Save inspection" });
   await save.press("Enter");
+  const request = await report.promise;
+  await request.fetch();
+  await beforeRefresh?.(id);
+  await request.abort("connectionreset");
+  await page.unroute("**/staff/call");
   await expect(page.getByText(/Check your connection/u)).toBeVisible();
   return { page, id, save };
 }

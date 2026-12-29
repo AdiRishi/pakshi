@@ -1,21 +1,23 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { once } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
-import type { AddressInfo } from "node:net";
 import { buffer } from "node:stream/consumers";
 
-import { chromium, type Page } from "@playwright/test";
+import { type Browser, chromium, type Page } from "@playwright/test";
 import { fromPakshi } from "@repo/definition/hosting";
 import { runtimeWorker, startLocalRuntime, studioFiles } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
 import handler from "@tanstack/react-start/server-entry";
 import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
-import { afterAll } from "vitest";
+import { aroundAll, aroundEach } from "vitest";
 import { z } from "zod";
 
-import { site } from "../../../src/site";
+import { site } from "../../../../src/site";
 
 // These tests run in Node, without Pakshi's Vite plugin, which does this for a site.
 startHandlers("src/handlers");
-for (const load of Object.values(import.meta.glob("../../../src/handlers/**/*.ts"))) await load();
+for (const load of Object.values(import.meta.glob("../../../../src/handlers/**/*.ts")))
+  await load();
 endHandlers("src/handlers");
 
 type Json = z.core.util.JSONType;
@@ -23,7 +25,7 @@ type Json = z.core.util.JSONType;
 const worker = createSiteWorker({ site, handler });
 
 /** Browsers reach the site over HTTP, because Studio shows its pages. */
-async function serveSite() {
+async function serveSite(cleanup: AsyncDisposableStack) {
   const server = createServer((incoming, outgoing) => {
     answer(incoming).then(
       async (response) => {
@@ -43,42 +45,66 @@ async function serveSite() {
     });
     return worker.fetch(request, bindings);
   };
-  await new Promise<void>((resolve) => {
-    server.listen(0, "localhost", resolve);
+  server.listen(0, "localhost");
+  cleanup.use(server);
+  await once(server, "listening");
+  const socket = server.address();
+  if (!socket || typeof socket === "string") throw new Error("The school needs a TCP address.");
+  const address = `http://localhost:${socket.port}`;
+  const runtime = await startLocalRuntime({
+    worker: await runtimeWorker(),
+    studioFiles: studioFiles(),
+    address,
+    site: (request) => worker.fetch(request, bindings, fromPakshi),
   });
-  // SAFETY: It listens on a port, and only a socket file gives a string here.
-  const address = `http://localhost:${(server.address() as AddressInfo).port}`;
-  return { address, stop: () => server.close() };
+  cleanup.defer(() => runtime.stop());
+  const bindings = { PAKSHI: { fetch: runtime.ask } };
+  const definition = await worker.fetch(
+    new Request(`${address}/pakshi/definition`),
+    bindings,
+    fromPakshi,
+  );
+  await runtime.use(await definition.json());
+  return { address, runtime, cleanup };
 }
 
-const pages = await serveSite();
-const runtime = await startLocalRuntime({
-  worker: await runtimeWorker(),
-  studioFiles: studioFiles(),
-  address: pages.address,
-  site: (request) => worker.fetch(request, bindings, fromPakshi),
-});
-const bindings = { PAKSHI: { fetch: runtime.ask } };
-const definition = await worker.fetch(
-  new Request(`${pages.address}/pakshi/definition`),
-  bindings,
-  fromPakshi,
-);
-await runtime.use(await definition.json());
-
-const browser = await chromium.launch();
-afterAll(async () => {
-  await browser.close();
-  await runtime.stop();
-  pages.stop();
+let browser: Browser;
+aroundAll(async (runSuite) => {
+  browser = await chromium.launch();
+  try {
+    await runSuite();
+  } finally {
+    await browser.close();
+  }
 });
 
-export const staff = createStaffClient({ send: runtime.askAsStaff });
-export const { emails, settle, advanceTo, stepTo, pay } = runtime;
+const schools = new AsyncLocalStorage<Awaited<ReturnType<typeof serveSite>>>();
+aroundEach(async (runTest) => {
+  await using cleanup = new AsyncDisposableStack();
+  await schools.run(await serveSite(cleanup), runTest);
+});
+
+function school() {
+  const current = schools.getStore();
+  if (!current) throw new Error("Open the school inside a test.");
+  return current;
+}
+
+export const staff = createStaffClient({
+  send: (path, init) => school().runtime.askAsStaff(path, init),
+});
+export const emails = () => school().runtime.emails();
+export const settle = () => school().runtime.settle();
+export const advanceTo = (time: Date) => school().runtime.advanceTo(time);
+export const stepTo = (time: Date) => school().runtime.stepTo(time);
+export const pay: ReturnType<typeof school>["runtime"]["pay"] = (...args) =>
+  school().runtime.pay(...args);
+
+export const siteUrl = (path: string) => new URL(path, school().address).href;
 
 /** What a visitor reads on a page of the site. */
 export const visit = async (path: string) =>
-  (await (await fetch(new URL(path, pages.address))).text()).replaceAll(/<[^>]+>/gu, " ");
+  (await (await fetch(siteUrl(path))).text()).replaceAll(/<[^>]+>/gu, " ");
 
 /** Somebody's browser, on a computer or a phone. */
 export async function openBrowser(
@@ -91,6 +117,7 @@ export async function openBrowser(
     locale: "en-GB",
     timezoneId: "Europe/London",
   });
+  school().cleanup.defer(() => context.close());
   context.setDefaultTimeout(10_000);
   return context.newPage();
 }
@@ -98,7 +125,7 @@ export async function openBrowser(
 /** Studio, as an owner who has signed in. */
 export async function openStudio(size?: { width: number; height: number }) {
   const page = await openBrowser(size);
-  await page.goto(runtime.studio);
+  await page.goto(school().runtime.studio);
   return page;
 }
 
@@ -129,7 +156,7 @@ export async function sendEnquiry(values: { name: string; email: string; message
   for (const [name, value] of Object.entries(values)) form.set(name, value);
   // Pakshi takes a form that is sent at once for a program.
   form.set("pakshi.waited", "9000");
-  const response = await fetch(new URL("/pakshi/forms/enquiries", pages.address), {
+  const response = await fetch(new URL("/pakshi/forms/enquiries", school().address), {
     method: "POST",
     body: form,
     headers: { Accept: "application/json" },
@@ -153,7 +180,7 @@ async function call(
     pressedBy: null,
     actor: Object.keys(who).length ? "visitor" : "business",
   };
-  const response = await runtime.ask(
+  const response = await school().runtime.ask(
     new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }),
   );
   const answer = await response.json();
@@ -336,7 +363,7 @@ export async function openCheckout(
 ) {
   const { url, guest } = await startCheckout(variants);
   const page = await openBrowser(undefined, options);
-  await page.context().addCookies([{ name: "pakshi-guest", value: guest, url: pages.address }]);
+  await page.context().addCookies([{ name: "pakshi-guest", value: guest, url: school().address }]);
   await page.goto(url);
   return page;
 }
@@ -344,8 +371,8 @@ export async function openCheckout(
 /** Somebody orders one of each of these by post and pays. The simulated buyer is always the same. */
 export async function order(variants: readonly string[]) {
   const { url } = await startCheckout(variants);
-  await runtime.pay(url, "paid");
-  await runtime.settle();
+  await pay(url, "paid");
+  await settle();
 }
 
 interface Sale {
@@ -384,7 +411,7 @@ export async function startSale({ amount, currency = "GBP", buyer, account, ...s
       buyer: { ...buyer, place: null },
       ...sale,
     },
-    account === undefined ? {} : { session: await runtime.signIn(account) },
+    account === undefined ? {} : { session: await school().runtime.signIn(account) },
   );
   return readStarted(answer);
 }
@@ -392,7 +419,7 @@ export async function startSale({ amount, currency = "GBP", buyer, account, ...s
 /** Somebody buys something on the website and pays it. */
 export async function sell(sale: Sale) {
   const { id, url } = await startSale(sale);
-  await runtime.pay(url, "paid");
-  await runtime.settle();
+  await pay(url, "paid");
+  await settle();
   return id;
 }

@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,8 +46,12 @@ async function openShop() {
       env: { HOME: folder, CLOUDFLARE_API_TOKEN: account.token },
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const [answer, problem] = await Promise.all([text(child.stdout), text(child.stderr)]);
-    return { answer, problem };
+    const [answer, problem, [code]] = await Promise.all([
+      text(child.stdout),
+      text(child.stderr),
+      once(child, "close"),
+    ]);
+    return { answer, problem, code };
   };
   return { sql: database.sql, database, pakshi };
 }
@@ -67,9 +72,13 @@ it("brings back everything with the command that a rewind printed", async () => 
   const today = contentOf(sql);
 
   const rewound = await pakshi("rewind", yesterday.toISOString(), "--confirm", "shop");
+  expect(rewound.code).toBe(0);
   expect(contentOf(sql)).toBe(then);
   const asked = await pakshi(...printed(rewound.answer));
   expect(asked.problem).toContain("Nothing was changed");
-  await pakshi(...printed(asked.problem));
+  expect(asked.code).toBe(1);
+  expect(contentOf(sql)).toBe(then);
+  const restored = await pakshi(...printed(asked.problem));
+  expect(restored.code).toBe(0);
   expect(contentOf(sql)).toBe(today);
 });

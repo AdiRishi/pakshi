@@ -1,12 +1,12 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { it } from "vitest";
 
+import { confirmHandover, numberOf, openOrder, openPacker } from "./packing";
 import {
   addJumper,
   advanceTo,
   emails,
   messagesOn,
-  openBrowser,
   openCheckout,
   openPage,
   openStudio,
@@ -17,8 +17,6 @@ import {
 } from "./school";
 
 const phone = { width: 390, height: 844 };
-const numberOf = async (page: Page) =>
-  (await page.getByRole("heading", { level: 1, name: /^Order \d/u }).textContent()) ?? "";
 /** What the clipboard has after somebody copied cells of a table. */
 const paste = async (field: Locator, text: string) =>
   field.evaluate((input, copied) => {
@@ -28,28 +26,12 @@ const paste = async (field: Locator, text: string) =>
       new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
     );
   }, text);
-/** The page of the only order that has this product and is still to be sent. */
-async function openOrder(title: string) {
-  const asked = { show: "to_send", search: null, cursor: null, limit: 100 } as const;
-  const { items } = await staff.call("orders.list", asked);
-  const { id = "", number } =
-    items.find(({ things }) => things.some((thing) => thing.title === title)) ?? {};
-  const page = await openStudio();
-  await page.goto(new URL(`/studio/orders/${number}`, page.url()).href);
-  return { page, id, name: await numberOf(page) };
-}
 const chooseToSend = async (page: Page, name: RegExp, count: number) => {
   const boxes = page.getByRole("checkbox", { name });
   await expect(boxes).toHaveCount(count);
   for (const box of await boxes.all()) await box.click();
   await page.getByRole("button", { name: `Send ${count}` }).click();
 };
-const confirmHandover = (page: Page, parcel = 1) =>
-  page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: `Mark parcel ${parcel} as sent` })
-    .click();
-
 const stockOf = async (product: string) =>
   Object.fromEntries(
     (await staff.call("stock.of", { products: [product] })).map(({ options, free }) => [
@@ -70,20 +52,6 @@ it("says what is left until the shop can sell, and sets a price for the delivery
   const step = page.getByRole("listitem").filter({ hasText: "Say how orders reach your buyers" });
   await expect(step).toContainText("Done");
 });
-
-async function openPacker(email: string) {
-  const { url } = await staff.call("staff.invite", {
-    email,
-    role: "packer",
-  });
-  const page = await openBrowser();
-  await page.goto(url);
-  await page.getByLabel("Your name").fill("Tom");
-  await page.getByLabel("Choose a password").fill("frogs in the pond");
-  await page.getByRole("button", { name: "Get started" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
-  return page;
-}
 
 it("opens the orders to send for a packer, and goes back to the one that they looked at", async () => {
   const { small } = await addJumper("Team hoodie", 2);
@@ -394,56 +362,6 @@ it("decides about a parcel that came back with a torn piece", async () => {
   await expect(page.getByRole("textbox", { name: "Tracking number" })).toBeVisible();
   // Another one goes to the buyer for the torn one.
   expect(await stockOf(product)).toEqual({ S: 2, M: 3 });
-});
-
-it("sells with cash on delivery, from the switch in Settings to what the courier asks for", async () => {
-  const { small } = await addJumper("Cash scarf", 4);
-  const page = await openStudio();
-  await openPage(page, "Settings");
-  await page
-    .getByRole("main")
-    .getByRole("link", { name: /^Payment methods/u })
-    .click();
-  await page.getByRole("link", { name: "Set up: Cash on delivery" }).click();
-  await page.getByRole("switch", { name: "Offer cash on delivery" }).click();
-  await page.getByLabel("Fee").fill("2");
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(messagesOn(page).getByText("Saved")).toBeVisible();
-
-  const buyer = await openCheckout([small]);
-  await buyer.getByLabel("Email address").fill("cara@home.example");
-  await buyer.getByLabel("Name", { exact: true }).fill("Cara Rao");
-  await buyer.getByLabel("Street and number").fill("1 Mill Street");
-  await buyer.getByLabel("Town").fill("Leeds");
-  await buyer.getByLabel("Postcode").fill("LS1 1AA");
-  await expect(buyer.getByRole("button", { name: "Pay £21.95" })).toBeVisible();
-  await buyer.getByRole("radio", { name: /Cash on delivery/u }).check();
-  await buyer.getByRole("button", { name: "Order for £23.95" }).click();
-  await expect(buyer.getByRole("heading", { level: 1 })).toHaveText("Thank you, Cara Rao");
-  await expect(buyer.getByText("To pay at the door: £23.95")).toBeVisible();
-
-  const { page: packing, id, name } = await openOrder("Cash scarf");
-  await expect(packing.getByText("The courier asks for £23.95 at the door.")).toBeVisible();
-  const packer = await openPacker("packing@millstreet.example");
-  await packer.getByRole("row").filter({ hasText: "Cash scarf" }).getByRole("link").click();
-  await packer.evaluate(() => {
-    window.print = () => {
-      document.body.dataset["slip"] = document.querySelector(".ui-printout")?.textContent ?? "";
-    };
-  });
-  await packer.getByRole("button", { name: "Print slip", exact: true }).click();
-  const slip = packer.locator("body");
-  await expect(slip).toHaveAttribute("data-slip", /Cash on delivery.*confirm the amount/iu);
-  await expect(slip).not.toHaveAttribute("data-slip", /£|23\.95/u);
-  await packing.getByRole("textbox", { name: "Tracking number" }).fill("CASH1");
-  await packing.getByRole("button", { name: "Confirm handover", exact: true }).click();
-  await confirmHandover(packing);
-  await expect(packing.getByText(`${name} is sent`)).toBeVisible();
-  await staff.call("orders.report", { id, parcel: null, state: "delivered" });
-  expect(await staff.call("orders.get", { order: id })).toMatchObject({
-    status: "delivered",
-    due: { $money: [0, "GBP"] },
-  });
 });
 
 it("sends many orders with one scan after the other, and takes all of them back", async () => {

@@ -6,5 +6,12 @@ import { configDefaults, defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [pakshi(), tanstackStart(), react()],
   // `.site-` begins the folder of a site that one of the tests in Node makes, with tests of its own.
-  test: { exclude: [...configDefaults.exclude, "tests/node/**", ".site-*/**"] },
+  test: {
+    exclude: [
+      ...configDefaults.exclude,
+      "tests/integration/node/**",
+      "tests/journeys/**",
+      ".site-*/**",
+    ],
+  },
 });

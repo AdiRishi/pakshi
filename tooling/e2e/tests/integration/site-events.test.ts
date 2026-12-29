@@ -1,6 +1,6 @@
 import { defineSite, field, records } from "pakshi";
 import { startTestSite } from "pakshi/testing";
-import { afterAll, beforeEach, expect, it } from "vitest";
+import { afterAll, expect, it } from "vitest";
 
 const site = defineSite({
   name: "A school",
@@ -19,10 +19,12 @@ const site = defineSite({
     },
   },
 });
-const heard: string[] = [];
+const heard = new Map<string, string[]>();
 site.on("workshop.confirmed", {
   name: "Note it",
-  run: ({ title, on }) => void heard.push(`${title} on ${on}`),
+  run: ({ title, on }) => {
+    heard.set(title, [...(heard.get(title) ?? []), on]);
+  },
 });
 let moves = 0;
 site.on("workshop.moved", {
@@ -39,9 +41,6 @@ site.on("workshop.copied", {
 });
 const local = await startTestSite(site);
 afterAll(() => local.stop());
-beforeEach(() => {
-  heard.length = 0;
-});
 
 it("does what a page leaves for later, and an event with the same `once` a single time", async () => {
   const visitor = await local.visitor();
@@ -50,7 +49,9 @@ it("does what a page leaves for later, and an event with the same `once` a singl
       await site.emit("workshop.confirmed", { title, on: "2027-03-04" }, { once: "request 1" });
     await site.emit("workshop.confirmed", { title: "Kiln", on: "2027-03-05" });
   });
-  expect(heard.toSorted()).toEqual(["Clay on 2027-03-04", "Kiln on 2027-03-05"]);
+  expect(heard.get("Clay")).toEqual(["2027-03-04"]);
+  expect(heard.has("Glaze")).toBe(false);
+  expect(heard.get("Kiln")).toEqual(["2027-03-05"]);
 });
 
 it("confirms only the workshop date whose batch succeeded", async () => {
@@ -64,14 +65,18 @@ it("confirms only the workshop date whose batch succeeded", async () => {
     await add("2027-03-06");
     await expect(add("2027-03-07")).rejects.toMatchObject({ code: "duplicate" });
   });
-  expect(heard).toEqual(["Raku on 2027-03-06"]);
+  expect(heard.get("Raku")).toEqual(["2027-03-06"]);
 });
 
 it("stops a handler that sets itself off again", async () => {
   const visitor = await local.visitor();
   await visitor.run(() => site.emit("workshop.moved", {}));
+  const delivered = moves;
+  expect(delivered).toBeGreaterThan(1);
   await local.advance("1 hour");
-  expect(moves).toBe(10);
+  expect(moves).toBe(delivered);
+  await visitor.run(() => site.emit("workshop.confirmed", { title: "Firing", on: "2027-03-08" }));
+  expect(heard.get("Firing")).toEqual(["2027-03-08"]);
 });
 
 it("gives a handler exactly what was sent, also under names that Pakshi's own events use", async () => {

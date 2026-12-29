@@ -3,8 +3,8 @@ import { commandVersion, fromPakshi } from "@repo/definition/hosting";
 import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { expect, it, onTestFinished } from "vitest";
 
-import type { openCommand } from "../../earlier/command";
-import type earlierSite from "../../earlier/site";
+import type { openCommand } from "../../../earlier/command";
+import type earlierSite from "../../../earlier/site";
 
 const address = "https://raga.example";
 const { oldest, newest } = acceptedFormats;
@@ -13,9 +13,10 @@ const formats = Array.from({ length: newest - oldest + 1 }, (_, index) => oldest
 
 /** Today's Runtime with a site and a command that were built when these numbers were new. */
 async function openEarlier(format: number) {
-  const site: typeof earlierSite = (await import(`../../earlier/built/site-${format}.js`)).default;
+  const site: typeof earlierSite = (await import(`../../../earlier/built/site-${format}.js`))
+    .default;
   const command: { openCommand: typeof openCommand } = await import(
-    `../../earlier/built/command-${commandVersion}.js`
+    `../../../earlier/built/command-${commandVersion}.js`
   );
   const runtime = await startLocalRuntime({
     worker: await runtimeWorker(),

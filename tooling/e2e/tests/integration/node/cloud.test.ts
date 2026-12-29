@@ -1,55 +1,20 @@
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, truncate, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFile, rm, stat, symlink, truncate } from "node:fs/promises";
+import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { type Browser, type BrowserContext, chromium, expect, type Page } from "@playwright/test";
-import { serveFakeCloud } from "@repo/cloud-projects/testing";
-import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
+import { expect, type Page } from "@playwright/test";
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
 import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
-import { it, onTestFinished } from "vitest";
+import { it } from "vitest";
 
-import { installStarter } from "../../scripts/copy-site.ts";
-import { copySite, siteEnv, startDev, workspace } from "./dev-server";
+import { installStarter } from "../../../scripts/copy-site.ts";
+import { siteEnv, workspace } from "./dev-server";
+import { createProject, makeSite, openPage } from "./hosted";
 
 const run = promisify(execFile);
-
-/** The Cloud site on this computer, with an account of Cloudflare that isn't real. */
-async function startCloudSite() {
-  const cloud = await serveFakeCloud();
-  onTestFinished(cloud.stop);
-  const redirect = passOnCode({ to: cloud.address, domains: cloud.domains });
-  const site = await copySite("cloud/site", "cloud/site");
-  const secrets = Object.entries(cloud.secrets).map(([name, value]) => `${name}='${value}'\n`);
-  await writeFile(join(site, ".dev.vars"), secrets.join(""));
-  // On disk, because Vite looks there for the packages of a site before it starts.
-  const platform = join(site, "src/platform.ts");
-  const engine = `
-import { standIn } from "@repo/cloud-engine/testing";
-import { env as bindings } from "cloudflare:workers";
-Object.assign(bindings, { ENGINE: standIn(${JSON.stringify(cloud.engine)}) });
-`;
-  await writeFile(platform, engine + (await readFile(platform, "utf8")));
-  const config = `
-import config from "./vite.config.ts";
-
-const redirect = {
-  name: "pass-on",
-  transform: {
-    filter: { id: /\\/src\\/site\\.ts$/ },
-    handler: (code) => ({ code: ${JSON.stringify(redirect)} + code, map: null }),
-  },
-};
-export default { ...config, plugins: [...config.plugins, redirect] };
-`;
-  await writeFile(join(site, "redirected.config.ts"), config);
-  const dev = await startDev(site, "--config", "redirected.config.ts");
-  return { ...dev, account: cloud.account, redirect };
-}
 
 const definition: SiteDefinition = {
   format: siteFormat,
@@ -62,64 +27,28 @@ const definition: SiteDefinition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
-/** The folder of somebody's website, whose build is there already, and the command in it. */
-async function openFolder(cloud: string, redirect: string) {
-  const computer = await mkdtemp(join(tmpdir(), "pakshi-e2e-"));
-  onTestFinished(() => rm(computer, { recursive: true }));
-  const folder = join(computer, "site");
-  const write = async (path: string, text: string) => {
-    await mkdir(dirname(join(folder, path)), { recursive: true });
-    await writeFile(join(folder, path), text);
-  };
-  await write("../redirect.mjs", redirect);
+const build = ".cloudflare/output/v1";
+async function prebuiltProject() {
+  const site = await createProject("walks");
+  const { write } = site;
   await write(
     "package.json",
     JSON.stringify({ scripts: { build: "true" }, dependencies: { pakshi: "1.0.0" } }),
   );
-  const build = ".cloudflare/output/v1";
   await write(`${build}/definition.json`, JSON.stringify(definition));
   await write(`${build}/${addedModulesFile}`, noAddedModules);
   const worker = { compatibilityDate: "2026-12-01", manifest: { mainModule: "index.js" } };
   await write(`${build}/workers/default/worker.config.json`, JSON.stringify(worker));
   await write(`${build}/workers/default/assets/walks.txt`, "Up the hill");
-  const runPakshi = async (
-    args: readonly string[],
-    env: { readonly PAKSHI_DEPLOY_KEY?: string },
-  ) => {
-    const { stdout, stderr } = await run(
-      process.execPath,
-      [
-        "--import",
-        join(computer, "redirect.mjs"),
-        join(workspace, "apps/cli/dist/index.js"),
-        ...args,
-      ],
-      {
-        cwd: folder,
-        env: { ...siteEnv, ...env, PAKSHI_CLOUD: cloud, XDG_CONFIG_HOME: computer },
-      },
-    );
-    return { answer: stdout, steps: stderr };
-  };
-  const pakshi = (...args: readonly string[]) => runPakshi(args, {});
+  const writePage = (page: string) => write(`${build}/workers/default/bundle/index.js`, page);
+  await writePage("Up the hill");
   return {
-    folder,
-    computer,
-    write,
+    ...site,
+    writePage,
     writeDefinition: (site: SiteDefinition) =>
       write(`${build}/definition.json`, JSON.stringify(site)),
-    /** Changes what the home page says. */
-    writePage: (page: string) => write(`${build}/workers/default/bundle/index.js`, page),
-    pakshi,
-    /** The same command as a CI runs it. */
-    withKey:
-      (key: string) =>
-      (...args: readonly string[]) =>
-        runPakshi(args, { PAKSHI_DEPLOY_KEY: key }),
   };
 }
-
-type CloudSite = Awaited<ReturnType<typeof startCloudSite>>;
 
 async function pressAndConfirm(page: Page, name: string, role: "button" | "menuitem" = "button") {
   await page.getByRole(role, { name }).first().click();
@@ -131,66 +60,17 @@ const productionOn = (page: Page) => page.getByRole("group", { name: "Production
 const releaseOn = (page: Page, number: number) =>
   page.getByRole("listitem").filter({ hasText: `Release ${number}` });
 
-const openPage = (page: Page, name: string) =>
-  page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name, exact: true }).click();
-
-async function choose(page: Page, label: string, option: string) {
-  await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
-
-/** Signs somebody in with the code that the printed email has. */
-async function signIn(page: Page, { see, printed }: CloudSite, email: string) {
-  await page.getByLabel("Email address").fill(email);
-  await page.getByRole("button", { name: "Email me a code" }).click();
-  await see(new RegExp(`Email to ${RegExp.escape(email)}[\\s\\S]+\\d{4} \\d{4} is your code`, "u"));
-  const sent = [...printed().matchAll(/(\d{4} \d{4}) is your code/gu)].at(-1);
-  await page.getByLabel("Code").fill(sent?.[1] ?? "");
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
-
-async function makeSite(page: Page, address: string, name: string, visitors: string) {
-  await page.goto(`${address}/sites/new`);
-  await page.getByLabel("Name").fill(name);
-  await choose(page, "Where are most of its visitors?", visitors);
-  await page.getByRole("button", { name: "Make the site" }).click();
-  await expect(page.getByText("Not online yet")).toBeVisible();
-}
-
-/** Opens a new installation as its first administrator, who makes a site. */
-async function begin(browser: Browser, cloud: CloudSite, name: string) {
-  const person = await browser.newContext();
-  const page = await person.newPage();
-  await page.goto(`${cloud.address}/sites`);
-  await signIn(page, cloud, "ada@acme.example");
-  await expect(page.getByText("No site here yet")).toBeVisible();
-  await makeSite(page, cloud.address, name, "Africa");
-  return { person, page };
-}
-
-/** Lets the command on a computer act for somebody, as they do on the page. */
-async function connect(person: BrowserContext, { pakshi }: Awaited<ReturnType<typeof openFolder>>) {
-  const { answer } = await pakshi("login", "--json");
-  const page = await person.newPage();
-  await page.goto(JSON.parse(answer).url);
-  await page.getByRole("button", { name: "Allow access and show the code" }).click();
-  await pakshi("login", (await page.locator("p output").textContent()) ?? "");
-  return page;
-}
-
-it("takes somebody from an invitation to a site online, lets them look after it, and moves its data", async () => {
-  const cloud = await startCloudSite();
-  const { address, see, account, redirect } = cloud;
-  const browser = await chromium.launch();
-  onTestFinished(() => browser.close());
-  const { person, page } = await begin(browser, cloud, "walks");
-  const site = await openFolder(address, redirect);
-  const { computer, folder, write, writeDefinition, writePage, pakshi } = site;
-  await connect(person, site);
+it("promotes the reviewed preview and rolls back to the previous live page", async () => {
+  const {
+    page,
+    computer,
+    writeDefinition,
+    writePage,
+    pakshi,
+    cloud: { account },
+  } = await prebuiltProject();
   expect((await stat(join(computer, "pakshi/login.json"))).mode & 0o777).toBe(0o600);
 
-  await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
-  await writePage("Up the hill");
   await writeDefinition({ ...definition, collections: { notes: { made: "records", fields: {} } } });
   const first = await pakshi("deploy", "--prebuilt");
   expect(first.answer).toContain("Release 1 is live at https://walks.sites.example");
@@ -243,7 +123,21 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect(releaseOn(page, 2)).toContainText("ada@acme.example");
   await expect(releaseOn(page, 3)).toContainText("Online now");
   await expect(page.getByText("Online now")).toHaveCount(1);
+}, 120_000);
 
+it("recovers an offline site and restores its earlier records in another project", async () => {
+  const {
+    page,
+    computer,
+    folder,
+    write,
+    pakshi,
+    cloud: { address, account },
+  } = await prebuiltProject();
+  await pakshi("deploy", "--prebuilt");
+  const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await comeBack();
+  await expect(productionOn(page)).toContainText(/Release\s*1/u);
   await openPage(page, "Secrets");
   // The page refreshes itself, and a lost request takes nothing away from somebody who types.
   await page.getByRole("button", { name: "Save a secret" }).click();
@@ -277,7 +171,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   expect(account.visit("walks").ok).toBe(false);
   await openPage(page, "Overview");
   await pressAndConfirm(page, "Bring it back");
-  await expect(productionOn(page)).toContainText(/Release\s*3/u);
+  await expect(productionOn(page)).toContainText(/Release\s*1/u);
   const databaseOf = (id: number) => {
     const found = [...account.databases.values()][id];
     if (!found) throw new Error(`There is no database ${id}.`);
@@ -322,49 +216,13 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect(productionOn(page)).toContainText(/Release\s*1/u);
   await expect(page.getByText("npx @pakshi/cli pull hills")).toBeVisible();
 
-  await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
   await page.goto(`${address}/sites/nothing-here`);
   await expect(page.getByRole("heading", { name: "This page isn't here" })).toBeVisible();
-  await openPage(page, "Teams");
-  await page.getByRole("button", { name: "New team" }).click();
-  await page.getByRole("dialog").getByLabel("Name").fill("Clients");
-  await page.getByRole("button", { name: "Create team" }).click();
-  await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
-  await page.goto(`${address}/people`);
-  await page.getByRole("button", { name: "Invite somebody" }).click();
-  await page.getByLabel("Email address").fill("ravi@elsewhere.example");
-  await choose(page, "Team", "Clients");
-  await page.getByRole("dialog").getByRole("button", { name: "Invite" }).click();
-  await see(/Email to ravi@elsewhere\.example[\s\S]+added you to the team Clients/u);
-
-  const { answer: moved } = await pakshi("transfer", "Clients", "--confirm", "walks");
-  expect(moved).toContain("walks is in the team Clients now");
-  const ravi = await (await browser.newContext()).newPage();
-  await ravi.goto(`${address}/sites/walks`);
-  await signIn(ravi, cloud, "ravi@elsewhere.example");
-  await expect(ravi.getByRole("heading", { name: "walks", level: 1 })).toBeVisible();
-
-  await page.goto(`${address}/people`);
-  await page.getByRole("link", { name: "ravi@elsewhere.example" }).click();
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Remove from Example Organization" }).click();
-  await page.getByRole("button", { name: "Remove from Example Organization" }).click();
-  await expect(page.getByText("By ada@acme.example")).toBeVisible();
-  await ravi.reload();
-  await expect(
-    ravi.getByRole("heading", { name: "The sites of Example Organization" }),
-  ).toBeVisible();
 }, 180_000);
 
 it("saves the source of each release without secrets, and gets an earlier one back", async () => {
-  const cloud = await startCloudSite();
-  const browser = await chromium.launch();
-  onTestFinished(() => browser.close());
-  const { person, page } = await begin(browser, cloud, "hills");
-  const site = await openFolder(cloud.address, cloud.redirect);
-  const { computer, folder, write, pakshi, withKey } = site;
+  const { page, cloud, computer, folder, write, pakshi, withKey } = await createProject("hills");
   await installStarter(workspace, folder);
-  await connect(person, site);
   await openPage(page, "Deploy keys");
   await page.getByRole("button", { name: "Make a key" }).click();
   await page.getByLabel("What it is for").fill("CI");

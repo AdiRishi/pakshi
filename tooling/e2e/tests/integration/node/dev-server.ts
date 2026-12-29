@@ -6,12 +6,12 @@ import { join, resolve } from "node:path";
 
 import { onTestFinished } from "vitest";
 
-import { copySiteInto } from "../../scripts/copy-site.ts";
+import { copySiteInto } from "../../../scripts/copy-site.ts";
 
 /** Without this, Vite would take the site for one that is being tested, and its build for no real one. */
 export const siteEnv = { ...process.env, NODE_ENV: undefined, VITEST: "", NO_COLOR: "1" };
 
-export const workspace = resolve(import.meta.dirname, "../../../..");
+export const workspace = resolve(import.meta.dirname, "../../../../..");
 
 /** Cloudflare registers Workers by name across all checkouts on this computer. */
 export function workerName(app: string, name: string) {

@@ -65,10 +65,11 @@ site.on("order.returned", {
   name: "Log a return",
   run: ({ orderId, from }) => void returns.push(orderId + " " + from),
 });
-const paid: string[] = [];
+const paid: { id: string; number: string; amount: string }[] = [];
 site.on("order.paid", {
   name: "Note the order",
-  run: ({ order }) => void paid.push(`${order.number} ${order.total.text}`),
+  run: ({ order }) =>
+    void paid.push({ id: order.id, number: order.number, amount: order.total.text }),
 });
 let failures = 0;
 site.on("order.paid", {
@@ -140,7 +141,9 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   const id = order?.id ?? "";
   expect(order?.url).toMatch(new RegExp(`/order\\?order=${link}$`, "u"));
   expect(order).toMatchObject({ status: "paid", total: { text: "£54.80" } });
-  expect(paid).toEqual([`${order?.number} £54.80`]);
+  expect(paid.filter((event) => event.id === id)).toEqual([
+    { id, number: order?.number, amount: "£54.80" },
+  ]);
 
   await local.shop.send(id, { tracking: "https://post.example/AB1", items: { [small]: 2 } });
   await guest.run(async () => {
@@ -168,7 +171,9 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
     expect((await sales.exportOrders(range)).csv).toContain("54.80,16.20,0.00,0.00,38.60");
     expect((await sales.exportSales(interval)).csv).toContain("1,54.80,16.20,0.00,0.00,38.60");
   });
-  const emails = (await local.emails()).slice(-4);
+  const emails = (await local.emails()).filter(({ subject }) =>
+    subject.toLowerCase().includes(`order ${order?.number}`),
+  );
   expect(emails.map(({ subject }) => subject)).toEqual([
     `Your receipt: Order ${order?.number}`,
     `Your order ${order?.number} is on its way`,

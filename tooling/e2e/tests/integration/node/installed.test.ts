@@ -134,14 +134,25 @@ const command = (site: string, ...args: readonly string[]) =>
     env,
   });
 
-it("checks and builds a new site, and has the command", async ({ onTestFinished }) => {
+it("checks, builds and serves the homepage of a freshly installed site", async ({
+  onTestFinished,
+}) => {
   const site = await newSite(onTestFinished);
   const { stdout } = await command(site, "--help");
-  expect(stdout).toContain("Build the site and put it online");
+  expect(stdout).toContain("deploy");
   await run("pnpm", ["run", "check"], { cwd: site, env });
   await run("pnpm", ["run", "build"], { cwd: site, env });
-  const output = join(site, ".cloudflare/output/v1/definition.json");
-  expect(JSON.parse(await readFile(output, "utf8"))).toMatchObject({ name: "My site" });
+  const output = join(site, ".cloudflare/output/v1");
+  const { address, definition } = await openBuiltSite({
+    output,
+    onCleanup: onTestFinished,
+    assets: join(output, "workers/default/assets"),
+    worker: await readFile(join(site, "node_modules/@pakshi/cli/local-worker.js"), "utf8"),
+  });
+  expect(definition).toMatchObject({ name: "My site" });
+  const page = await fetch(address);
+  expect(page.status).toBe(200);
+  expect(await page.text()).toContain("<h1>Welcome</h1>");
 }, 60_000);
 
 it("shows emails and missing secrets during development, and takes an import", async ({

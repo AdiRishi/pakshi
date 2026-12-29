@@ -167,8 +167,10 @@ async function sellBooking() {
   );
   await local.pay(url);
   const status = () => visitor.run(async () => (await site.payments.get(id))?.status);
-  const [booking] = (await visitor.run(() => site.system.data.bookings.list({ limit: 1 }))).items;
-  return { bookingId: booking?.id ?? "", status };
+  const bookings = await visitor.run(() => site.system.data.bookings.all());
+  const booking = bookings.find((item) => item.paymentId === id);
+  if (!booking) throw new Error("The payment did not create a booking.");
+  return { bookingId: booking.id, status };
 }
 
 it("keeps a rehearsal booking until staff confirm the right singer", async () => {
@@ -302,7 +304,7 @@ it("writes down what the code of a button changes, also in a workflow that it st
     { by, says: 'Pressed "Confirm" on Asha, seen' },
   ]);
   // Among everything else, all that one press changed is one line.
-  expect((await linesAbout("entry")).slice(0, 2)).toMatchObject([
+  expect((await linesAbout("entry")).filter((event) => event.thing?.id === id)).toMatchObject([
     { together: { count: 2 } },
     { says: 'Pressed "Confirm" on Asha, seen', together: null },
   ]);

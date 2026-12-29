@@ -168,7 +168,7 @@ it("shows visitors nothing of a draft, and leaves what is online to staff", () =
       { language: "en" },
     );
     const online = async () =>
-      (await site.system.data.articles.get({ id }, { language: "en" }))?.title ?? null;
+      (await site.data.articles.get({ id }, { language: "en" }))?.title ?? null;
     expect(await online()).toBeNull();
     await staff.call("content.publish", {
       collection: "articles",

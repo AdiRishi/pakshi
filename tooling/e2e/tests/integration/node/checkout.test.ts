@@ -1,11 +1,10 @@
 import { expect, type Page } from "@playwright/test";
-import { beforeAll, it } from "vitest";
+import { it } from "vitest";
 
 import { addJumper, openCheckout, staff } from "./studio/school";
 
-let jumper = "";
-beforeAll(async () => {
-  ({ small: jumper } = await addJumper("Checkout jumper", 20));
+async function checkout(hasScripts = true) {
+  const { small } = await addJumper("Checkout jumper", 20);
   const save = (id: string, name: string, goesTo: string[], price: number) =>
     staff.call("shop.save_delivery", {
       id,
@@ -21,7 +20,8 @@ beforeAll(async () => {
     });
   await save("abroad", "By air", ["US", "IN", "AE"], 900);
   await save("tomorrow", "By tomorrow", ["GB"], 1200);
-});
+  return openCheckout([small], { hasScripts });
+}
 
 const country = (page: Page) => page.getByLabel("Country");
 const pay = (page: Page) => page.getByRole("button", { name: /^Pay £/u });
@@ -32,7 +32,7 @@ async function fill(page: Page, values: Readonly<Record<string, string>>) {
 }
 
 it("never takes the state of one country for another, and keeps what else somebody typed", async () => {
-  const page = await openCheckout([jumper]);
+  const page = await checkout();
   await fill(page, { "Email address": "emily@home.example", Name: "Emily Carter" });
   await country(page).selectOption({ label: "United States" });
   await page.getByLabel("State").selectOption({ label: "Georgia" });
@@ -59,7 +59,7 @@ it("never takes the state of one country for another, and keeps what else somebo
 });
 
 it("brings the fields of a country without sending the page, for the keyboard and for a saved address", async () => {
-  const page = await openCheckout([jumper]);
+  const page = await checkout();
   const address = page.url();
   await fill(page, { "Email address": "emily@home.example" });
   await country(page).focus();
@@ -92,22 +92,19 @@ it("brings the fields of a country without sending the page, for the keyboard an
 });
 
 it("shows the total and asks for it with each way of delivery", async () => {
-  const page = await openCheckout([jumper]);
+  const page = await checkout();
   const total = page.getByRole("definition").last();
-  const ways = page.getByRole("radio");
-  await expect(ways).toHaveCount(2);
-  const seen = [];
-  for (const way of await ways.all()) {
-    await way.check();
-    const says = await total.textContent();
-    await expect(pay(page)).toHaveText(`Pay ${says}`);
-    seen.push(says);
-  }
-  expect(new Set(seen).size).toBe(2);
+  await expect(page.getByRole("radio")).toHaveCount(2);
+  await page.getByRole("radio", { name: /Royal Mail/u }).check();
+  await expect(total).toHaveText("£21.95");
+  await expect(pay(page)).toHaveText("Pay £21.95");
+  await page.getByRole("radio", { name: /By tomorrow/u }).check();
+  await expect(total).toHaveText("£30.00");
+  await expect(pay(page)).toHaveText("Pay £30.00");
 });
 
 it("works without scripts, and begins with what is wrong", async () => {
-  const page = await openCheckout([jumper], { hasScripts: false });
+  const page = await checkout(false);
   await expect(page.getByRole("button")).toHaveText([
     "Show the fields for this country",
     /^Pay £/u,
@@ -127,7 +124,7 @@ it("works without scripts, and begins with what is wrong", async () => {
 });
 
 it("asks for the state again if somebody changes the country and goes on without a script", async () => {
-  const page = await openCheckout([jumper], { hasScripts: false });
+  const page = await checkout(false);
   await country(page).selectOption({ label: "United States" });
   await page.getByRole("button", { name: "Show the fields for this country" }).click();
   await page.getByLabel("State").selectOption({ label: "Georgia" });

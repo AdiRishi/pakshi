@@ -20,7 +20,7 @@ const site = defineSite({
 });
 
 let isJammed = true;
-const printed: unknown[] = [];
+const printed: { body: unknown; header: string | null; eventId: string }[] = [];
 startHandlers("doors.ts");
 site.webhook("door", {
   signedWith: { secret: ["DOOR_KEY_NEW", "DOOR_KEY"], as: "standard" },
@@ -47,7 +47,7 @@ site.webhook("printer", {
   signedWith: { secret: "PRINTER_KEY", as: { header: "X-Printer-Signature", hmac: "sha1" } },
   once: { field: "job.number" },
   run({ body, headers, eventId }) {
-    printed.push([body, headers.get("X-Printer-Event"), eventId]);
+    printed.push({ body, header: headers.get("X-Printer-Event"), eventId });
     if (isJammed) throw new Error("The paper is stuck.");
   },
 });
@@ -129,12 +129,12 @@ it("runs the handler again if it fails, with exactly what was sent", async () =>
   await local.advance("1 hour");
   await local.webhook("printer", body);
   expect(printed).toEqual([
-    [body, "done", expect.any(String)],
-    [body, "done", expect.any(String)],
+    { body, header: "done", eventId: expect.any(String) },
+    { body, header: "done", eventId: printed[0]?.eventId },
   ]);
 });
 
-it("reads the messages of GitHub and Shopify as their documentation shows them", async () => {
+it("decodes an issue opened on GitHub", async () => {
   // Cut from https://docs.github.com/en/webhooks/webhook-events-and-payloads#issues
   await local.webhook("github", {
     action: "opened",
@@ -149,7 +149,9 @@ it("reads the messages of GitHub and Shopify as their documentation shows them",
       repository: { full_name: "octocat/Hello-World" },
     },
   ]);
+});
 
+it("keeps Shopify order and line IDs precise across payment updates", async () => {
   // Cut from https://shopify.dev/docs/api/webhooks, topic orders/updated. Node would round the ID.
   const sign = (body: string) =>
     createHmac("sha256", "test-SHOPIFY_KEY").update(body).digest("base64");

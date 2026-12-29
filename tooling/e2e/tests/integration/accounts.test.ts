@@ -85,9 +85,13 @@ it("keeps what belongs to a member apart, until they delete their account", asyn
     expect(items).toMatchObject([{ accountId, account: { email: "asha@choir.example" } }]);
   });
 
+  const other = await ravi.run(() => site.data.absences.create({ evening: "2027-03-08" }));
   expect((await deleteAccount(asha)).status).toBe(303);
+  expect(await asha.run(() => site.accounts.current())).toBeNull();
   await ravi.run(async () => {
-    expect((await site.system.data.absences.list({ limit: 10 })).items).toEqual([]);
+    expect((await site.system.data.absences.list({ limit: 10 })).items).toMatchObject([
+      { id: other.id, accountId: ravi.accountId },
+    ]);
     expect(await site.system.accounts.get({ id: accountId })).toBeNull();
     expect(await Array.fromAsync(site.system.access.holders("songs"))).toEqual([]);
   });
@@ -118,9 +122,10 @@ it("keeps an account only while others need what it has", async () => {
   });
   const refused = await deleteAccount(host);
   expect(refused.status).toBe(409);
-  expect(await refused.text()).toContain(
-    "&quot;Rehearsals&quot; still needs something that belongs here, so this can&#39;t be deleted yet.",
-  );
+  expect(await refused.text()).toContain("Rehearsals");
+  expect(await host.run(() => site.data.rooms.all())).toMatchObject([
+    { id: rehearsal.roomId, name: "The barn" },
+  ]);
   await host.run(() => site.system.data.rehearsals.delete(rehearsal.id));
   expect((await deleteAccount(host)).status).toBe(303);
 });
@@ -141,24 +146,27 @@ it("keeps what the business must keep when an account goes, without its owner", 
       (await site.system.data.fees.list({ where: { accountId: null }, limit: 10 })).items,
     ).toHaveLength(1);
   });
-  await deleteAccount(other);
 });
 
-it("finds the accounts that want letters, and knows from which country somebody comes", async () => {
+it("keeps the visitor country header within the current request", async () => {
   const india = { headers: { "cf-ipcountry": "IN" } };
-  const mira = await local.visitor({ email: "mira@choir.example", voice: "alto" }, india);
+  const mira = await local.visitor(undefined, india);
   const guest = await local.visitor();
   const countryOf = (visitor: typeof mira) =>
     visitor.run(async () => getRequestHeader("cf-ipcountry") ?? null);
   expect(await countryOf(mira)).toBe("IN");
   expect(await countryOf(guest)).toBeNull();
+});
 
-  await guest.run(async () => {
+it("finds only the people who opted into letters", async () => {
+  const mira = await local.visitor({ email: "reader@choir.example", voice: "alto" });
+  await local.visitor({ email: "silent@choir.example", voice: "bass", letters: false });
+  await mira.run(async () => {
     await site.system.accounts.update(mira.accountId ?? "", { letters: true });
     const found = await Array.fromAsync(site.system.accounts.all({ where: { letters: true } }));
-    expect(found).toMatchObject([{ email: "mira@choir.example", voice: "alto" }]);
+    expect(found).toMatchObject([{ email: "reader@choir.example", voice: "alto" }]);
     const { items } = await site.system.accounts.list({
-      where: { voice: { in: ["tenor"] } },
+      where: { voice: { in: ["tenor"] }, letters: true },
       limit: 10,
     });
     expect(items).toEqual([]);

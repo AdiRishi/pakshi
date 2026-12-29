@@ -10,8 +10,11 @@ const site = defineSite({
   email: { from: "desk@school.example" },
   data: { visits: records({ fields: { person: field.text() }, unique: ["person"] }) },
   events: { "visit.asked": { person: field.text(), at: field.datetime() } },
-  secrets: ["CRM_KEY"],
-  webhooks: { crm: { secret: "CRM_KEY", events: ["visit.asked", "account.created"] } },
+  secrets: ["CRM_KEY", "PRINTER_KEY"],
+  webhooks: {
+    printer: { secret: "PRINTER_KEY", events: [] },
+    crm: { secret: "CRM_KEY", events: ["visit.asked", "account.created"] },
+  },
 });
 const local = await startTestSite(site, { now: "2027-03-04" });
 afterAll(() => local.stop());
@@ -46,9 +49,7 @@ it("sends what the site's code wrote, exactly and a single time", async () => {
   const body = { hello: { $date: "never" }, count: 2 };
   await visitor.run(async () => {
     for (let time = 0; time < 2; time += 1)
-      await site.system.webhooks.crm.send(body, { once: "greeting" });
+      await site.system.webhooks.printer.send(body, { once: "greeting" });
   });
-  expect(local.sentTo("crm").filter((one) => JSON.stringify(one).includes("never"))).toEqual([
-    body,
-  ]);
+  expect(local.sentTo("printer")).toEqual([body]);
 });
