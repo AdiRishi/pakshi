@@ -49,7 +49,7 @@ it.each(["shared", "different"])(
     const { earlier, readiness } = pauseReadiness(shop.account, runtime === "shared");
     const attempt = earlier.deploy(buildOf("earlier"), "shared");
     const result = readiness.during(attempt, () => shop.deploy(buildOf("newer"), runtime));
-    await expect.soft(result).rejects.toMatchObject({ _tag: "SiteChanged" });
+    await expect(result).rejects.toMatchObject({ _tag: "SiteChanged" });
     expect(await shop.page()).toMatchObject({ page: "newer", release: 2 });
     expect(await shop.status()).toMatchObject({
       release: 2,
@@ -67,7 +67,7 @@ it("restores the working Runtime without undoing a site secret change", async ()
   const { earlier, readiness } = pauseReadiness(shop.account);
   const attempt = earlier.deploy(build("new"), "broken shell");
   const result = readiness.during(attempt, () => shop.setSecret("CRM_KEY", "rotated", ["CRM_KEY"]));
-  await expect.soft(result).rejects.toMatchObject({ _tag: "NoAnswer" });
+  await expect(result).rejects.toMatchObject({ _tag: "NoAnswer" });
   expect(await shop.page()).toMatchObject({
     page: "original",
     release: 1,
@@ -88,7 +88,7 @@ it("keeps a Runtime secret changed while an upgrade waits for readiness", async 
   const { earlier, readiness } = pauseReadiness(shop.account);
   const attempt = earlier.deploy(buildOf("earlier"), "upgrade");
   const result = readiness.during(attempt, () => shop.setSecret("STRIPE_SECRET_KEY", "rotated"));
-  await expect.soft(result).rejects.toMatchObject({ _tag: "SiteChanged" });
+  await expect(result).rejects.toMatchObject({ _tag: "SiteChanged" });
   expect((await shop.plan(selling)).secrets.payments).toEqual([]);
   expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
 });
@@ -127,7 +127,7 @@ it("keeps the next release when the reply to a Runtime rollback is lost", async 
   const { earlier, rollback } = pauseRollback(shop.account, "after");
   const attempt = earlier.deploy(buildOf("earlier"), "upgrade");
   const result = rollback.during(attempt, () => shop.deploy(buildOf("newer"), "new"));
-  await expect.soft(result).rejects.toMatchObject({ _tag: "CloudflareError", status: 0 });
+  await expect(result).rejects.toMatchObject({ _tag: "CloudflareError", status: 0 });
   expect(await shop.status()).toMatchObject({
     release: 2,
     runtime: shop.runtimeVersion("new"),
@@ -141,11 +141,11 @@ it("reports a late Runtime rollback until the owner redeploys the intended build
   const { earlier, rollback } = pauseRollback(shop.account, "before");
   const publish = () => shop.deploy(buildOf("newer"), "new");
   const attempt = earlier.deploy(buildOf("earlier"), "upgrade");
-  await expect.soft(rollback.during(attempt, publish)).rejects.toMatchObject({
+  await expect(rollback.during(attempt, publish)).rejects.toMatchObject({
     _tag: "RuntimeRecoveryConflict",
   });
   expect(await shop.page()).toMatchObject({ page: "newer", release: 2 });
-  expect.soft(await shop.status()).toMatchObject({ release: 2, unfinished: true });
+  expect(await shop.status()).toMatchObject({ release: 2, unfinished: true });
 
   const { release } = await publish();
   expect(await shop.page()).toMatchObject({ page: "newer", release });
@@ -179,7 +179,7 @@ it("keeps the newer site's Runtime when the previous upgrade loses its switch re
   const earlier = loseRuntimeSwitch(shop.account, async () => {
     await shop.deploy(buildOf("winner"), "latest");
   });
-  await expect.soft(earlier.deploy(buildOf("earlier"), "upgrade")).rejects.toMatchObject({
+  await expect(earlier.deploy(buildOf("earlier"), "upgrade")).rejects.toMatchObject({
     _tag: "CloudflareError",
     status: 0,
   });
@@ -196,7 +196,7 @@ it("finishes the intended upgrade on a fresh deploy after losing the Runtime swi
   await shop.deploy(buildOf("original"));
   const upgrade = buildOf("upgrade");
   const interrupted = loseRuntimeSwitch(shop.account);
-  await expect.soft(interrupted.deploy(upgrade, "next")).rejects.toMatchObject({
+  await expect(interrupted.deploy(upgrade, "next")).rejects.toMatchObject({
     _tag: "CloudflareError",
     status: 0,
   });

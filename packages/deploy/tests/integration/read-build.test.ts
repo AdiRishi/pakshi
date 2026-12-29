@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -7,9 +6,10 @@ import { siteFormat } from "@repo/definition";
 import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 
 import { readBuild } from "../../src/index.ts";
+import { temporaryDirectory } from "../resources.ts";
 
 const read = (directory: string) =>
   Effect.runPromise(readBuild(directory).pipe(Effect.provide(NodeServices.layer)));
@@ -25,14 +25,8 @@ const definition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
-async function temporaryDirectory() {
-  const directory = await mkdtemp(join(tmpdir(), "pakshi-build-"));
-  onTestFinished(() => rm(directory, { recursive: true }));
-  return directory;
-}
-
 async function viteBuild(home: string, changed: { readonly [property: string]: Json } = {}) {
-  const directory = await temporaryDirectory();
+  const directory = await temporaryDirectory("pakshi-build-");
   const files = {
     "config.json": "{}",
     "definition.json": JSON.stringify({ ...definition, ...changed }),
@@ -87,7 +81,7 @@ it("names a property that it doesn't know, and doesn't deploy the site without i
 });
 
 it("says what to do without a build", async () => {
-  const directory = join(await temporaryDirectory(), "missing");
+  const directory = join(await temporaryDirectory("pakshi-build-"), "missing");
   await expect(read(directory)).rejects.toMatchObject({
     _tag: "BuildUnreadable",
     directory,
