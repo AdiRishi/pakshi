@@ -144,3 +144,12 @@ Staff need [refund permission](./roles.mdx). Refunding the booking releases the 
 For a delayed answer, repeat the trial and choose **Pay, and the money takes 3 days** in the simulator. Check for the waiting message on return. Never ask for a second payment while the first is unresolved.
 
 Run `npm run check`. Before accepting real fees, replace the example sender with a verified address and [check the merchant account](./payment-providers.mdx).
+
+## Collect the balance on an existing booking
+
+The £96 covers Navigation in full. For a separate £120 Glazing course, suppose the student paid a £30 deposit. In a signed-in action, load the student's booking and verify the agreed fee and deposit on the server. Import `money` from `pakshi`.
+
+1. Identify the existing booking with `const target = { bookings: booking.id }`. Return `site.payments.start({ title: "Glazing balance", for: target, once: "balance", amount: money(90, "GBP"), returnTo: "/courses" })`. Reuse the same record, amount and bill name on retries.
+2. Show the open bill's `url` from `await site.payments.bills(target)`. The bill can disappear while the bank checks the payment. If it reopens, use its link.
+3. Check `await site.payments.list(target)` for the £90 balance as well as the deposit. Wait while the balance is `"processing"`. Only count it as collected when its status is `"paid"`. A retry can lead to `returnTo` in either case.
+4. For a £10 refund that keeps the place, add a separate staff action with `payments.refund` permission. In its `run({ record })`, call `await site.system.payments.refund({ bookings: record.id }, { amount: money(10, "GBP"), keep: true, once: "late-start" })`. Reuse the refund name on retries. **Cancel and refund** would then release the place and return the remaining £110 across both payments.
