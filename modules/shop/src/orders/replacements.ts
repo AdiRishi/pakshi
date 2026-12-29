@@ -2,11 +2,11 @@ import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { add, drop } from "../rules/books.ts";
-import { onlyIf } from "../staff/refuse.ts";
+import { onlyIf, placedOrder } from "../staff/refuse.ts";
 import { giveBack } from "../stock/change.ts";
 import { carryOut } from "./carry-out.ts";
 import { invoiceLateCash } from "./invoice.ts";
-import { countLines, moves, moveValues, type ParcelRow } from "./parcels.ts";
+import { countLines, countParcels, moves, moveValues, type ParcelRow } from "./parcels.ts";
 import { lateUnits, paidOriginals } from "./returned.ts";
 import { hereOf, type LineRow, linesOf, type OrderRow } from "./rows.ts";
 
@@ -80,35 +80,28 @@ export const promoteOriginal = Effect.fnUntraced(function* (
   ];
 });
 
-/** An original that was paid for while its replacement was out fulfils the sale. */
-export const deliveredInstead = Effect.fnUntraced(function* (
-  order: OrderRow,
-  parcels: readonly ParcelRow[],
-  replacement: ParcelRow,
-  decision: "again" | "cancelled",
-) {
-  const remaining = new Map(replacement.things.map(({ line, quantity }) => [line, quantity]));
-  const originals = paidOriginals(parcels).filter(
+const awaiting = (parcels: readonly ParcelRow[], replacement: ParcelRow) =>
+  paidOriginals(parcels).filter(
     (p) =>
       p.number < replacement.number &&
       p.decided === "again" &&
       !p.late_cash &&
-      p.things.some((item) => remaining.has(item.line)),
+      p.things.some((item) => replacement.things.some((thing) => thing.line === item.line)),
   );
-  if (!originals.length) return;
+
+const assignOriginals = Effect.fnUntraced(function* (
+  order: OrderRow,
+  parcels: readonly ParcelRow[],
+  originals: ReturnType<typeof awaiting>,
+  remaining?: Map<string, number>,
+) {
   const { sql } = yield* Database;
-  // Release the replacement's units into the order pool before assigning them to receipts.
-  yield* carryOut([
-    yield* ifStill(replacement),
-    sql`UPDATE shop_parcels SET decided = ${decision} WHERE id = ${replacement.id}`,
-    countLines(sql, order.id),
-  ]);
   for (const original of originals) {
     const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
     const units = lateUnits(lines, parcels, original, remaining);
-    if (!units.some((item) => item.replacement)) continue;
+    if (!units.some((item) => (remaining ? item.replacement : item.ordinary))) continue;
     for (const item of units)
-      if (item.replacement)
+      if (remaining && item.replacement)
         remaining.set(item.line, (remaining.get(item.line) ?? 0) - item.replacement);
     yield* carryOut([
       ...(yield* promoteOriginal(original, lines, units)),
@@ -125,6 +118,38 @@ export const deliveredInstead = Effect.fnUntraced(function* (
       );
     }
   }
+});
+
+/** A dispatch taken back leaves the goods reserved, including any paid for on an earlier parcel. */
+export const fillReservations = Effect.fnUntraced(function* (
+  parcels: readonly ParcelRow[],
+  replacement: ParcelRow,
+) {
+  const originals = awaiting(parcels, replacement);
+  if (!originals.length) return;
+  const order = yield* placedOrder(replacement.order_id);
+  yield* assignOriginals(order, parcels, originals);
+  yield* carryOut(countParcels((yield* Database).sql, order.id));
+});
+
+/** An original that was paid for while its replacement was out fulfils the sale. */
+export const deliveredInstead = Effect.fnUntraced(function* (
+  order: OrderRow,
+  parcels: readonly ParcelRow[],
+  replacement: ParcelRow,
+  decision: "again" | "cancelled",
+) {
+  const remaining = new Map(replacement.things.map(({ line, quantity }) => [line, quantity]));
+  const originals = awaiting(parcels, replacement);
+  if (!originals.length) return;
+  const { sql } = yield* Database;
+  // Release the replacement's units into the order pool before assigning them to receipts.
+  yield* carryOut([
+    yield* ifStill(replacement),
+    sql`UPDATE shop_parcels SET decided = ${decision} WHERE id = ${replacement.id}`,
+    countLines(sql, order.id),
+  ]);
+  yield* assignOriginals(order, parcels, originals, remaining);
   return remaining;
 });
 

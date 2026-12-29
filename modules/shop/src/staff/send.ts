@@ -17,6 +17,7 @@ import {
 } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
 import { checkChosen, packableFor, samePieces, unitsOf } from "../orders/pieces.ts";
+import { fillReservations } from "../orders/replacements.ts";
 import { cameBack } from "../orders/returned.ts";
 import {
   hereOf,
@@ -275,7 +276,8 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
 }: InputOf<typeof orders, "step_back">) {
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
-  const found = yield* parcelById(id, parcel);
+  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
+  const found = parcels.find((one) => one.id === parcel);
   if (!found) return yield* noParcel;
   const booking = found.once && (yield* bookingById(found.once));
   if (booking) {
@@ -290,7 +292,7 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
   const staysPacked =
     from !== "ready" &&
     (from === "sent" || found.packed_at !== null) &&
-    !(yield* parcelsOf([id])).get(id)?.some(({ state }) => state === "packed");
+    !parcels.some(({ state }) => state === "packed");
   yield* saveOnce([
     yield* onlyIf(
       id,
@@ -312,6 +314,7 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
     ...countParcels(sql, id),
     ...(yield* (yield* Events).save("order.reverted", { orderId: id, parcel: found.number, from })),
   ]);
+  if (from === "sent" && found.collect !== null) yield* fillReservations(parcels, found);
   yield* followMoney({ order: id });
 }, transaction);
 
