@@ -395,6 +395,33 @@ it("returns a bunk to the public chart when a volunteer cancels", async () => {
   await expect(night).toHaveAccessibleName(label);
 }, 120_000);
 
+it("shares the festival selection and the cancelled screening without scripts", async () => {
+  const { browser, page } = await example("film-festival");
+  await page.goto("/");
+  const filters = page.getByRole("navigation", { name: "Filter screenings" });
+  await filters.getByRole("link", { name: /^Saturday/u }).click();
+  await filters.getByRole("link", { name: "Old Mill" }).click();
+  await filters.getByRole("link", { name: "Open captions only" }).click();
+  const friend = await browser.newPage({ javaScriptEnabled: false });
+  await friend.goto(page.url());
+  await expect(friend.getByText("3 screenings", { exact: true })).toBeVisible();
+  await friend.getByRole("link", { name: "The Wind Holds" }).click();
+  await expect(friend.getByText("The screening copy failed its final check.")).toBeVisible();
+}, 120_000);
+
+it("keeps the flaw visible until the buyer puts the jug back", async () => {
+  const { page } = await example("pottery");
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: "Celadon jug" }).click();
+  const flaw = page.getByText(/It leans to the left/u);
+  await expect(flaw).toBeVisible();
+  await page.getByRole("button", { name: "Add to basket, £32.00" }).click();
+  await expect(page.getByRole("heading", { name: "Your basket" })).toBeVisible();
+  await expect(flaw).toBeVisible();
+  await page.getByRole("button", { name: "Put the celadon jug back" }).click();
+  await expect(page.getByRole("heading", { name: "Your basket is empty" })).toBeVisible();
+}, 120_000);
+
 it("keeps the other guest's dinner when a family changes an RSVP", async () => {
   const { page, invitation } = await example("wedding");
   await page.goto(invitation("/invitation/"), { waitUntil: "networkidle" });
