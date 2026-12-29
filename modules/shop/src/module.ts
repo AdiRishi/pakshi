@@ -60,6 +60,7 @@ import {
   reservation,
 } from "./orders/paying.ts";
 import { listMine } from "./orders/present.ts";
+import { linkedOrders } from "./orders/sales.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { catalogue } from "./parts/catalogue.ts";
 import { couriers } from "./parts/couriers.ts";
@@ -154,6 +155,7 @@ export const shopModule: Module<
         return { authority: null };
       }),
     ),
+    answerTo(orderMoney, "linked", linkedOrders),
     answerTo(orderMoney, "changed", followMoney),
     answerTo(orderMoney, "ends", endsUnpaid),
     answerTo(orderMoney, "instalments", instalments),

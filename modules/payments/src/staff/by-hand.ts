@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
-import { orderOnHold, requireSinglePayment } from "../books/order.ts";
+import { conflictsWithOrder, orderOnHold, requireSinglePayment } from "../books/order.ts";
 import { newAttempt, type Payment, recordFor } from "../books/rows.ts";
 import { uncountedOf } from "../books/uncounted.ts";
 import type { money } from "../contract/staff.ts";
@@ -188,6 +188,8 @@ export const recordPayment = Effect.fnUntraced(function* ({
     if (attempt && wayOf(attempt) === way && !payment.mistaken) return true;
     yield* checkOpen(payment);
     if (yield* orderOnHold(payment)) return yield* refuse(said("record.held"));
+    if (payment.amount > 0 && (yield* conflictsWithOrder(payment, way, "starting")))
+      return yield* refuse(said("record.test"));
     yield* checkNotArrived(id);
     return false;
   });

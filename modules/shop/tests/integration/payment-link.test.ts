@@ -142,6 +142,7 @@ it.each([
   "returns a declined staff payment to the same $price offer for a safe retry",
   async ({ deposit, price }) => {
     const { shop, visitor, url } = await staffLink(deposit);
+    shop.useAccount("test:pretend");
     const { bank } = await visitor.agree(url);
     assert.isOk(bank);
     await shop.pay(bank, { bounces: true });
@@ -151,6 +152,7 @@ it.each([
     expect(offer.text).toContain("declined");
     expect(offer.text).toContain("Pay " + price);
     expect(offer.html).not.toMatch(/Sophie|sophie@home|Mill Street|pakshi\/order\//u);
+    shop.useAccount("pretend");
     const retry = await visitor.agree(url);
     assert.isOk(retry.bank);
     await shop.pay(retry.bank);

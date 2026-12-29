@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { conflictsWithOrder } from "../books/order.ts";
 import { dealOf, type Attempt, type Payment } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
 import { doAt, settleJob } from "../jobs.ts";
@@ -216,9 +217,9 @@ const writeDown = (attempt: Attempt, heard: Heard, scheduled: boolean) => {
   );
 };
 
-const notCounted = Effect.fnUntraced(function* (attempt: Attempt, cause: Cause.Cause<unknown>) {
+const notCounted = Effect.fnUntraced(function* (attempt: Attempt, cause?: Cause.Cause<unknown>) {
   const { attempts, alertStaff, solved } = yield* Books;
-  yield* log.error("Money arrived and couldn't be counted", Cause.squash(cause));
+  if (cause) yield* log.error("Money arrived and couldn't be counted", Cause.squash(cause));
   if (!(yield* attempts.isStill(attempt))) return null;
   yield* lookLater(attempt, { silentSince: null });
   yield* solved(unclearAlert(attempt));
@@ -271,6 +272,13 @@ const follow = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, sche
   }
   const payment = yield* payments.one(attempt.paymentId);
   if (heard.state === "paid") {
+    if (
+      payment &&
+      attempt.amount > 0 &&
+      isExpected(payment, attempt) &&
+      (yield* conflictsWithOrder(payment, attempt.account, "settling"))
+    )
+      return yield* notCounted(attempt);
     const { reference, method } = heard;
     const arrived = { attempt, at: heard.at.getTime(), reference, method };
     yield* rememberCard(arrived);

@@ -6,7 +6,7 @@ import * as Equal from "effect/Equal";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
-import { orderOnHold } from "../books/order.ts";
+import { conflictsWithOrder, orderOnHold } from "../books/order.ts";
 import { newAttempt, type Attempt, type Deal, type Payer, type Payment } from "../books/rows.ts";
 import { uncountedOf } from "../books/uncounted.ts";
 import { doAt, settleJob } from "../jobs.ts";
@@ -53,6 +53,7 @@ export type Confirmed =
   | { readonly next: "missing"; readonly what: "beside" }
   /** The place is taken, or the site no longer sells it. */
   | { readonly next: "gone" }
+  | { readonly next: "held" }
   | { readonly next: "try_later" }
   /** They went to the provider so often that nobody could find another try again. */
   | { readonly next: "too_often" };
@@ -72,9 +73,9 @@ export const confirm = Effect.fnUntraced(function* (
       if (!("attempt" in next)) return next;
       const { attempt, isOver } = next;
       const provider = yield* (yield* Providers).get(name);
-      if (!isOver) return yield* enter(provider, attempt);
       // Nobody can start a second payment while the first one could still be paid.
       const isThere = attempt.provider === name && attempt.account === provider.account;
+      if (!isOver && isThere) return yield* enter(provider, attempt);
       const outcome =
         attempt.kind === "charge" || !isThere || attempt.state === "processing"
           ? yield* settle(attempt.id)
@@ -101,7 +102,7 @@ const agree = Effect.fnUntraced(function* (
   if (!found || found.state === "closed") return { next: "gone" } as const;
   if (found.state !== "open" || (yield* uncountedOf([id])).has(id))
     return { next: "wait" } as const;
-  if (yield* orderOnHold(found)) return { next: "gone" } as const;
+  if (yield* orderOnHold(found)) return { next: "held" } as const;
   const payment = asPaidBy(found, payer);
   if (at > now || at < now - offerHolds || isNoLongerKept(found, now))
     return { next: "look_again" } as const;
@@ -140,6 +141,8 @@ const prepare = Effect.fnUntraced(function* (
   const provider = yield* (yield* Providers).get(name);
   const alone = chargesAlone(provider, { minorUnits: payment.price, currency: payment.currency });
   const amount = deal?.waits ? 0 : offer.due;
+  if (amount > 0 && (yield* conflictsWithOrder(payment, provider.account, "starting")))
+    return { next: "held" } as const;
   const keepsCard = payment.every !== null && alone !== null && !offer.isForAnother;
 
   const before = yield* attempts.find(sql`payment_id = ${payment.id}`);

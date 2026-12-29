@@ -1,6 +1,6 @@
 export { Books } from "./books/books.ts";
 export { forgetUnpaid } from "./books/forget.ts";
-export { orderOnHold } from "./books/order.ts";
+export { orderCharges, orderOnHold } from "./books/order.ts";
 export type { PaymentsServices } from "./module.ts";
 export { checkingPayment, look as checkPayment, payAtOnce } from "./page/pay.ts";
 export { checkKeys, Providers } from "./providers.ts";
@@ -12,5 +12,5 @@ export { checkRefund } from "./refunding/send.ts";
 export { prepareRefund, refundAgain } from "./staff/refund.ts";
 export { checkOrderAmount } from "./starting/for-order.ts";
 export { holdFor } from "./starting/hold.ts";
-export { orderCharges, orderMovements, orderSettlements } from "./staff/order-sales.ts";
+export { orderMovements, orderSettlements } from "./staff/order-sales.ts";
 export { payoutState } from "./staff/payouts.ts";

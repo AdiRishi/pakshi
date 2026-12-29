@@ -181,6 +181,8 @@ export const fr = translation<typeof en>()({
   "refund.doneBefore":
     "Votre premier essai a réussi, avec un autre montant. Fermez cette fenêtre pour voir ce qui a été remboursé.",
   "refund.wentBack": "{amount} a déjà été remboursé. Regardez ce qui reste avant de continuer.",
+  "record.test":
+    "Vous ne pouvez pas enregistrer un paiement réel pour une commande avec un paiement de test. Vérifiez la commande et ses échanges.",
   "record.held": "Réglez le litige sur cette commande avant de recevoir un autre paiement.",
   "refund.splitOrder":
     "Ce paiement fait partie d’une commande. Annulez la commande entière dans Commandes.",
