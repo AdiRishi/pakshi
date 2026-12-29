@@ -202,6 +202,8 @@ export const site = defineSite({
         liveRuntime: field.text({ optional: true }),
         /** It keeps this one until an administrator gives another version to all projects. */
         triedRuntime: field.text({ optional: true }),
+        /** A trial lasts only for the rollout in which it began. */
+        trialFor: field.text({ optional: true }),
         /** Version that didn't work for it. */
         refusedRuntime: field.text({ optional: true }),
         /** Why it didn't work. */
@@ -358,6 +360,9 @@ export const site = defineSite({
         storedAt: field.datetime(),
         /** For all projects since. */
         releasedAt: field.datetime({ optional: true }),
+        /** Giving the same version again starts another rollout. */
+        releaseDeedId: field.reference({ to: "deeds", optional: true }),
+        resetPending: field.boolean(),
         /** Stopped. It didn't work for several projects, so the others keep what they have. */
         stopped: field.boolean(),
         /** What went wrong last. */

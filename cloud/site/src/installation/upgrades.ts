@@ -1,5 +1,5 @@
 import { Refused } from "@repo/cloud-contract";
-import { type BatchOf, type RecordOf, refused } from "pakshi";
+import { type RecordOf, refused } from "pakshi";
 
 import { noteIn } from "../deeds/note";
 import { listLeads } from "../people/members";
@@ -8,7 +8,7 @@ import type { Project } from "../projects/projects";
 import { atRest } from "../projects/record";
 import { start } from "../projects/wanted";
 import { site } from "../site";
-import { followUp, listReleased, refuseVersion } from "./runtimes";
+import { followUp, listReleased, refuseVersion, rolloutOf } from "./runtimes";
 
 /** So many projects get a new version at the same time. Each needs about 30 requests of Cloudflare's 1,200. */
 const atOnce = 4;
@@ -17,27 +17,32 @@ const lookAt = 50;
 
 type Runtime = RecordOf<typeof site.system.data.runtimes>;
 
-type Starting = NonNullable<Parameters<typeof start>[2]>;
-
 /** Gives a version to one project. `false` if something else happens to the project now. */
 async function upgrade(
   project: RecordOf<typeof site.system.data.projects>,
   version: string,
-  { isTrial, alsoSave }: { readonly isTrial: boolean } & Pick<Starting, "alsoSave">,
+  trial?: { readonly actor: By["actor"]; readonly rolloutId: string },
 ) {
+  const condition = { ...atRest, trialFor: project.trialFor };
   try {
     await start(
       project.id,
       {
         wantedRuntime: version,
-        triedRuntime: isTrial ? version : null,
+        triedRuntime: trial ? version : null,
+        trialFor: trial?.rolloutId ?? null,
         refusedRuntime: null,
         refusedRuntimeWhy: null,
         skippedRuntime: null,
         skippedRuntimeWhy: null,
         trouble: null,
       },
-      { if: atRest, ...(alsoSave && { alsoSave }) },
+      {
+        if: condition,
+        alsoSave(data) {
+          if (trial) noteIn(data, trial.actor, { what: "pakshi.tried", project, about: version });
+        },
+      },
     );
     return true;
   } catch (error) {
@@ -55,15 +60,15 @@ async function findRuntime(id: string) {
 /** Gives a version to one project, which keeps the version before if this one doesn't work. */
 export async function tryRuntime({ actor }: By, id: string, name: string) {
   const runtime = await findRuntime(id);
+  const current = await currentRelease();
+  if (!current) throw new Refused({ reason: "Publish a version of the Runtime first." });
   const project = await site.system.data.projects.get({ name }, { include: { liveBuild: true } });
   if (!project) throw new Refused({ reason: `There is no site called "${name}".` });
   if (project.liveRuntime === runtime.name)
     throw new Refused({ reason: `${name} has this version already.` });
   const reason = refuseVersion(project.liveBuild?.format, runtime);
   if (reason !== null) throw new Refused({ reason: `${name} can't get it. ${reason}` });
-  const alsoSave = (data: BatchOf<typeof site.system>) =>
-    noteIn(data, actor, { what: "pakshi.tried", project, about: runtime.name });
-  if (!(await upgrade(project, runtime.name, { isTrial: true, alsoSave })))
+  if (!(await upgrade(project, runtime.name, { actor, rolloutId: rolloutOf(current) })))
     throw new Refused({
       reason: `${name} isn't online, or something else happens to it now. Choose another one, or try again in a minute.`,
     });
@@ -71,42 +76,56 @@ export async function tryRuntime({ actor }: By, id: string, name: string) {
 
 /** The same for all projects, also with an earlier version, to go back to it. */
 export async function giveRuntime({ actor }: By, id: string) {
-  const runtime = await findRuntime(id);
-  await releaseRuntime(runtime, (data) =>
-    noteIn(data, actor, { what: "pakshi.given", about: runtime.name }),
-  );
+  const { name } = await findRuntime(id);
+  await site.system.batch((data) => {
+    const releaseDeedId = noteIn(data, actor, { what: "pakshi.given", about: name });
+    data.runtimes.update(id, {
+      releasedAt: site.now(),
+      releaseDeedId,
+      stopped: false,
+      resetPending: true,
+    });
+  });
+  await currentRelease();
 }
 
-/** Gives a version to all projects from now on, some of them each minute. */
-async function releaseRuntime({ id, name, storedAt }: Runtime, alsoSave?: Starting["alsoSave"]) {
-  await site.system.batch((data) => {
-    alsoSave?.(data);
-    data.runtimes.update(id, { releasedAt: site.now(), stopped: false });
-  });
-  // What went wrong before is over. A project that failed with this version keeps what it has, until
-  // somebody deploys it again.
-  for await (const project of site.system.data.projects.all({
-    where: { triedRuntime: { not: null } },
-  }))
-    await site.system.data.projects.update(project.id, { triedRuntime: null });
+/** Finish an interrupted reset before counting failures or starting new trials. */
+async function currentRelease() {
+  const [newest] = await listReleased();
+  if (!newest?.resetPending) return newest;
+  const { id, name, storedAt, releaseDeedId } = newest;
+  // A project that failed with this version keeps what it has until somebody deploys it again.
   for await (const project of site.system.data.projects.all({
     where: { refusedRuntime: { not: null } },
   }))
-    await site.system.data.projects.update(project.id, {
-      refusedRuntime: null,
-      refusedRuntimeWhy: null,
-      ...(project.refusedRuntime === name && {
-        skippedRuntime: name,
-        skippedRuntimeWhy: project.refusedRuntimeWhy,
-      }),
-    });
-  for await (const other of site.system.data.runtimes.all())
-    await site.system.data.runtimes.update(other.id, {
-      problem: null,
-      refusedBy: null,
-      projectsWaiting: null,
-      isOlder: other.storedAt < storedAt,
-    });
+    await site.system.data.projects.update(
+      project.id,
+      {
+        refusedRuntime: null,
+        refusedRuntimeWhy: null,
+        ...(project.refusedRuntime === name && {
+          skippedRuntime: name,
+          skippedRuntimeWhy: project.refusedRuntimeWhy,
+        }),
+      },
+      { if: { version: project.version } },
+    );
+  for await (const other of site.system.data.runtimes.all()) {
+    const isOlder = other.storedAt < storedAt;
+    if (
+      other.problem === null &&
+      other.refusedBy === null &&
+      other.projectsWaiting === null &&
+      other.isOlder === isOlder
+    )
+      continue;
+    await site.system.data.runtimes.update(
+      other.id,
+      { problem: null, refusedBy: null, projectsWaiting: null, isOlder },
+      { if: { version: other.version } },
+    );
+  }
+  return site.system.data.runtimes.update(id, { resetPending: false }, { if: { releaseDeedId } });
 }
 
 /** Its leads hear of it once, and not again with each version. */
@@ -132,7 +151,7 @@ async function skip(
 
 /** Counts how far the version is that all projects get, and the last ones that some of them try. */
 async function followVersions() {
-  const [newest] = await listReleased();
+  const newest = await currentRelease();
   const { items: trials } = await site.system.data.runtimes.list({
     where: { releasedAt: null },
     orderBy: { storedAt: "desc" },
@@ -157,7 +176,7 @@ export async function rollOut() {
     where: {
       ...atRest,
       wantedRuntime: { not: version },
-      triedRuntime: null,
+      trialFor: { not: rolloutOf(newest) },
       refusedRuntime: { not: version },
       skippedRuntime: { not: version },
     },
@@ -168,6 +187,6 @@ export async function rollOut() {
     const format = project.liveBuild?.format;
     const reason = refuseVersion(format, newest);
     if (reason !== null) await skip(project, newest, { reason, format });
-    else if (free > 0 && (await upgrade(project, version, { isTrial: false }))) free -= 1;
+    else if (free > 0 && (await upgrade(project, version))) free -= 1;
   }
 }
