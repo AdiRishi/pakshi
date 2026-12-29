@@ -15,7 +15,7 @@ interface Named {
 /** Sends what a command sends, with a key whose file this test put into the bucket. */
 export async function openDeployer(origin = "https://runtime") {
   const { key, file } = await newDeployerKey(Date.now());
-  await env.FILES.put(file, "");
+  await (env.DEPLOYERS ?? env.FILES).put(file, "");
   return withKey(key, origin);
 }
 

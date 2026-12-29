@@ -52,7 +52,6 @@ it("tries a service that is down for three days, tells staff, and sends again wh
   const olga = await openSchool();
   const read = async () => (await olga.call("receivers.list", {}))[0];
   await olga.call("receivers.set_address", { name, address: at(500) });
-  const before = (await deliveries()).length;
   const start = Date.now();
   await send({ hello: "Asha" });
   await send({ hello: "Ravi" });
@@ -60,7 +59,7 @@ it("tries a service that is down for three days, tells staff, and sends again wh
   expect(await read()).toMatchObject({ waiting: 2, failed: 0 });
   await advanceTo(start + 4 * day);
   expect(await read()).toMatchObject({ waiting: 0, failed: 2 });
-  expect((await deliveries()).length - before).toBe(20);
+  expect(await deliveries()).toHaveLength(20);
 
   const problem = { section: "problem", opens: { place: "receiver", id: name } };
   expect(await olga.call("attention.list", {})).toContainEqual(expect.objectContaining(problem));
@@ -105,7 +104,6 @@ it("only lets the right staff retry the selected app's event with its original i
   const desk = await openAsColleague(owner, "Edda", "desk");
   for (const app of [name, "archive"])
     await owner.call("receivers.set_address", { name: app, address: at(410) });
-  const start = (await deliveries()).length;
   await owner.call("accounts.create", { person: { email: "asha@school.example" }, invite: false });
   await settle();
   for (const app of [name, "archive"])
@@ -128,7 +126,7 @@ it("only lets the right staff retry the selected app's event with its original i
   });
   const event = { id: failed.id, event: "account.created", at: items[0]?.madeAt };
   const received = await deliveries();
-  expect(received.slice(start, before)).toContainEqual(event);
+  expect(received.slice(0, before)).toContainEqual(event);
   expect(received.slice(before)).toEqual([event]);
 });
 
@@ -165,10 +163,11 @@ it("keeps a lost message on Home until somebody says that it's fine, and then fo
   await send({ hello: "Asha" });
   await settle();
   await olga.call("receivers.set_address", { name, address: at(200) });
-  // Nobody stays signed in for a hundred days, so the message is that old instead.
-  const old = 100 * day;
-  await rows(`UPDATE pakshi_outgoing SET made_at = made_at - ${old}, tried_at = tried_at - ${old}`);
-  await advanceTo(Date.now() + 2 * day);
+  await advanceTo(Date.now() + 100 * day);
+  await olga.signIn("sign_in.start", {
+    email: "olga@site.example",
+    password: "correct horse battery",
+  });
   expect(await problems()).toHaveLength(1);
   const [expired] = await failures(olga);
   assert.isDefined(expired);
@@ -191,7 +190,14 @@ it("keeps the receiver until retries finish and expires the message after remova
   await advanceTo(start + 40 * day);
   expect(JSON.stringify(await rows("SELECT * FROM pakshi_outgoing"))).not.toContain("5555");
   await advanceTo(start + 100 * day);
-  expect(await rows("SELECT * FROM pakshi_outgoing")).toEqual([]);
+  await openSite(siteOf({ ...school, webhooks: { [name]: { events: ["account.created"] } } }));
+  await olga.signIn("sign_in.start", {
+    email: "olga@site.example",
+    password: "correct horse battery",
+  });
+  expect(await olga.call("receivers.messages", { name, cursor: null })).toMatchObject({
+    items: [],
+  });
 });
 
 it("counts `once` only for a message that it has somewhere to send", async () => {
@@ -199,7 +205,8 @@ it("counts `once` only for a message that it has somewhere to send", async () =>
   await send({ order: "1" }, "order 1");
   await olga.call("receivers.set_address", { name, address: at(200) });
   for (let time = 0; time < 2; time += 1) await send({ order: "1" }, "order 1");
-  expect(await rows("SELECT id FROM pakshi_outgoing")).toHaveLength(1);
+  await settle();
+  expect(await deliveries()).toHaveLength(1);
 });
 
 it("keeps sending to a new address when the previous service replies 410 late", async () => {

@@ -3,32 +3,45 @@ import { appUserHeader, type AppUser, type Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { codeFrom } from "@repo/testing/authenticator";
 import { env, exports } from "cloudflare:workers";
+import { onTestFinished } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
 
 export const studioAddress = "https://studio.example";
 const siteAddress = "https://site.example";
 
-const asDeployer = async () => openDeployer(studioAddress);
-async function deploy<Answer>(path: string, body: SiteDefinition | Json) {
+let deployer: ReturnType<typeof openDeployer> | undefined;
+function asDeployer() {
+  if (!deployer) {
+    onTestFinished(() => {
+      deployer = undefined;
+    });
+    deployer = openDeployer(studioAddress);
+  }
+  return deployer;
+}
+async function post(path: string, body: SiteDefinition | Json) {
   const response = await (await asDeployer()).post(path, JSON.stringify(body));
   if (!response.ok)
     throw new Error(`${path} failed (${response.status}): ${await response.text()}`);
-  return response.json<Answer>();
+  return response;
 }
 
 /** Runs the jobs and emails that wait. */
 export const settle = async () => {
-  await (await asDeployer()).post("/simulation/settle", "{}");
+  await post("/simulation/settle", {});
 };
 export const advanceTo = async (time: number) => {
-  await (await asDeployer()).post("/simulation/advance", JSON.stringify({ to: time }));
+  await post("/simulation/advance", { to: time });
 };
 /** The handlers that the Runtime started in the site, the oldest first. */
 export const handlersSeen = async () =>
   (await env.SITE.fetch("https://site/seen")).json<string[]>();
+export const jobAttempts = async () =>
+  (await env.SITE.fetch("https://site/jobs")).json<{ handler: string; run: string }[]>();
 export async function readEmails() {
   const response = await (await asDeployer()).get("/simulation/emails?skip=0");
+  if (!response.ok) throw new Error(await response.text());
   return response.json<{ to: string; replyTo: string | null; subject: string; text: string }[]>();
 }
 
@@ -46,12 +59,12 @@ export const siteOf = (options: Partial<SiteDefinition>): SiteDefinition => ({
 });
 
 export async function openSite(definition: SiteDefinition) {
-  const { release } = await deploy<{ release: number }>("/deploy/prepare", definition);
+  const { release } = await (await post("/deploy/prepare", definition)).json<{ release: number }>();
   await activateRelease(release);
   return release;
 }
 
-export const activateRelease = (release: number) => deploy("/deploy/activate", { release });
+export const activateRelease = (release: number) => post("/deploy/activate", { release });
 
 /** What a browser asks on the site's own domain. The site passes it on. */
 export const onSite = (path: string, init?: RequestInit, release?: number) =>
@@ -107,7 +120,7 @@ async function join(url: string, name: string) {
 /** Opens Studio as the first owner. */
 export async function openAsOwner(name = "Olga") {
   const email = `${name.toLowerCase()}@site.example`;
-  const { url } = await deploy<{ url: string }>("/deploy/owner", { email });
+  const { url } = await (await post("/deploy/owner", { email })).json<{ url: string }>();
   return join(url, name);
 }
 

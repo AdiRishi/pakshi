@@ -2,7 +2,6 @@ import type { Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
-import { rows } from "../support/database.ts";
 import { openSite, siteOf } from "../support/studio.ts";
 
 /** What the site's code asks for a browser that has no cookie yet. The site offers it an ID. */
@@ -26,7 +25,7 @@ async function ask(call: string, input: Json, file?: File) {
     .default({ props: { door: "site" } })
     .fetch(new Request("https://runtime/call", { method: "POST", body }));
   return {
-    answer: await answer.json<{ ok: Json }>(),
+    answer: await answer.json(),
     isRemembered: answer.headers.has("Pakshi-Remember-Guest"),
   };
 }
@@ -54,7 +53,7 @@ it("leaves a cookie only in a browser that got something of its own", async () =
   expect(await left()).toEqual({ answer: { ok: 0 }, isRemembered: false });
 });
 
-it("does nothing a second time that changes something", async () => {
+it("allows a repeated read without rebooking or using the daily quota", async () => {
   const bookings = { made: "records", fields: { name: { kind: "text" } } } as const;
   const accounts = { join: "anyone", signInWith: ["email"], fields: {} } as const;
   await openSite(siteOf({ collections: { bookings }, accounts }));
@@ -81,5 +80,9 @@ it("does nothing a second time that changes something", async () => {
   expect((await askAgain("limits.take", count)).status).toBe(503);
   const nobody = await askAgain("accounts.current", {});
   expect(await nobody.json()).toHaveProperty("ok", null);
-  expect(await rows("SELECT * FROM records_bookings")).toEqual([]);
+  expect(
+    (await ask("data.count", { collection: "bookings", where: {}, language: null })).answer,
+  ).toEqual({ ok: 0 });
+  expect((await ask("limits.take", count)).answer).toEqual({ ok: null });
+  expect((await ask("limits.take", count)).answer).toMatchObject({ refused: { code: "too_many" } });
 });

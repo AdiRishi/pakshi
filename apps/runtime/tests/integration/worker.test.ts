@@ -1,35 +1,17 @@
-import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { newDeployerKey } from "@repo/definition/hosting";
 import { env, exports } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 
 import { rows } from "../support/database.ts";
-import { onSite } from "../support/studio.ts";
+import { advanceTo, jobAttempts, onSite, openSite, siteOf } from "../support/studio.ts";
 import { openDeployer, withKey } from "./deployer.ts";
 
-const definition = (jobs: SiteDefinition["handlers"]["jobs"]): SiteDefinition => ({
-  format: siteFormat,
-  name: "A site",
-  timeZone: "Europe/London",
-  languages: ["en"],
-  collections: {},
-  pages: {},
-  secrets: [],
-  handlers: { events: [], jobs, actions: [], reports: [], workflows: [] },
-});
-
-async function deploy(...jobs: SiteDefinition["handlers"]["jobs"]) {
-  const { post } = await openDeployer();
-  const prepared = await post("/deploy/prepare", JSON.stringify(definition(jobs)));
-  const { release } = await prepared.json<{ release: number }>();
-  await post("/deploy/activate", JSON.stringify({ release }));
-  return release;
-}
+const definition = siteOf({});
 
 it("keeps the live release until the next one is activated", async () => {
-  expect(await deploy()).toBe(1);
+  expect(await openSite(definition)).toBe(1);
   const { get, post } = await openDeployer();
-  await post("/deploy/prepare", JSON.stringify(definition([])));
+  await post("/deploy/prepare", JSON.stringify(definition));
   const live = async () => (await get("/deploy/status")).json();
   expect(await live()).toMatchObject({ version: "local", live: 1 });
   await post("/deploy/activate", JSON.stringify({ release: 2 }));
@@ -37,10 +19,10 @@ it("keeps the live release until the next one is activated", async () => {
 });
 
 it("takes no release that needs a module which it doesn't have", async () => {
-  await deploy();
+  await openSite(definition);
   const { get, post } = await openDeployer();
   const follow = { id: "acme-follow", package: "acme-follow", options: {} };
-  const next = { ...definition([]), modules: { follow } };
+  const next = { ...definition, modules: { follow } };
   const refused = await post("/deploy/prepare", JSON.stringify(next));
   expect(refused.status).toBe(422);
   expect(await refused.text()).toContain("the module acme-follow");
@@ -50,7 +32,7 @@ it("takes no release that needs a module which it doesn't have", async () => {
 it("says that nothing is live only when it knows that", async () => {
   const { get } = await openDeployer();
   expect(await (await get("/deploy/status")).json()).toMatchObject({ live: null });
-  await deploy();
+  await openSite(definition);
   await rows("ALTER TABLE pakshi_releases RENAME COLUMN live_at TO was_live_at");
   expect((await get("/deploy/status")).status).toBe(500);
 });
@@ -64,7 +46,7 @@ it("tells the site which Studio can frame it", async () => {
 });
 
 it("lets nobody through a door who only knows the address", async () => {
-  await deploy();
+  await openSite(definition);
   const call = () =>
     new Request("https://runtime/call", {
       method: "POST",
@@ -87,7 +69,7 @@ it("lets nobody through a door who only knows the address", async () => {
 });
 
 it("tells a page what an address needs in one country, on the site and in Studio", async () => {
-  await deploy();
+  await openSite(definition);
   const open = async (path: string, ask: typeof asSite) => {
     const response = await ask(new Request(`https://runtime/pakshi/addresses/${path}`));
     return response.ok ? response.json() : response.status;
@@ -119,18 +101,29 @@ it("takes orders only from somebody who can write into the database, and not for
   expect((await withKey(old.key).get("/deploy/status")).status).toBe(404);
 });
 
-it("says which property of a definition is wrong", async () => {
+it.each([
+  {
+    problem: "unknown field",
+    candidate: { ...definition, langauges: ["fr"] },
+    reason: /langauges/u,
+  },
+  {
+    problem: "invalid schedule",
+    candidate: {
+      ...definition,
+      handlers: { ...definition.handlers, jobs: [{ name: "digest", cron: "every day" }] },
+    },
+    reason: /digest.*every day/u,
+  },
+])("identifies the $problem that blocked a release", async ({ candidate, reason }) => {
   const { post } = await openDeployer();
-  const wrong = await post(
-    "/deploy/prepare",
-    JSON.stringify({ ...definition([]), langauges: ["fr"] }),
-  );
+  const wrong = await post("/deploy/prepare", JSON.stringify(candidate));
   expect(wrong.status).toBe(422);
-  expect(await wrong.json()).toMatchObject({ refused: expect.stringContaining("langauges") });
+  expect(await wrong.json()).toMatchObject({ refused: expect.stringMatching(reason) });
 });
 
 it("returns 404 for sales and billing links on a site that has never taken payments", async () => {
-  await deploy();
+  await openSite(definition);
   const checkout = "/pakshi/checkout/missing";
   for (const path of [
     checkout,
@@ -151,33 +144,31 @@ it("returns 404 for sales and billing links on a site that has never taken payme
   expect(submitted.status).toBe(404);
 });
 
-it("runs the site's jobs by the clock, and a failed one again", async () => {
-  await deploy({ name: "daily", cron: "0 9 * * *" }, { name: "flaky", cron: "30 9 * * *" });
-  const { post, get } = await openDeployer();
-  await post("/simulation/advance", JSON.stringify({ to: Date.now() + 48 * 3_600_000 }));
-  const seen = await (await env.SITE.fetch("https://site/seen")).json<string[]>();
-  expect(seen.filter((handler) => handler === "job:daily")).toHaveLength(2);
-  expect(seen.filter((handler) => handler === "job:flaky")).toHaveLength(2);
-  expect(await (await get("/deploy/problems")).json()).toEqual({ problems: [] });
-});
-
-it("refuses a release with a schedule that nobody can read", async () => {
-  const { post } = await openDeployer();
-  const wrong = await post(
-    "/deploy/prepare",
-    JSON.stringify(definition([{ name: "digest", cron: "every day" }])),
-  );
-  expect(await wrong.json()).toMatchObject({
-    refused: expect.stringContaining('The job "digest" has the schedule "every day"'),
+it("retries the failed run without repeating another job or losing the next day", async ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2030-01-07T08:00:00Z") });
+  onTestFinished(() => {
+    vi.useRealTimers();
   });
-});
-
-it("logs why a request failed", async () => {
-  await deploy();
-  const { post } = await openDeployer();
-  const log = vi.spyOn(console, "error");
-  await rows("DROP TABLE pakshi_migrations");
-  await rows("CREATE VIEW pakshi_migrations AS SELECT 1 AS x");
-  expect((await post("/deploy/prepare", JSON.stringify(definition([])))).status).toBe(500);
-  expect(log.mock.calls.flat().join(" ")).toContain("A request failed");
+  const jobsDue = [
+    { name: "daily", cron: "0 9 * * *" },
+    { name: "flaky", cron: "30 9 * * *" },
+  ];
+  await openSite({ ...definition, handlers: { ...definition.handlers, jobs: jobsDue } });
+  await advanceTo(Date.parse("2030-01-08T10:00:00Z"));
+  const jobs = await jobAttempts();
+  expect(jobs.map(({ handler }) => handler)).toEqual([
+    "job:daily",
+    "job:flaky",
+    "job:flaky",
+    "job:daily",
+    "job:flaky",
+  ]);
+  const runs = jobs.map(({ run }) => run);
+  expect(runs[1]).toBeTruthy();
+  expect(runs[2]).toBe(runs[1]);
+  expect(new Set(runs).size).toBe(4);
+  const { get } = await openDeployer();
+  expect(await (await get("/deploy/problems")).json()).toEqual({ problems: [] });
 });

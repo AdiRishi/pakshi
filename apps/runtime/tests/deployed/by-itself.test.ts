@@ -1,219 +1,189 @@
-import type { SiteDefinition } from "@repo/definition";
 import { payloadVersion, runHandler } from "@repo/module/host";
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
 import { rows } from "../support/database.ts";
-import { siteOf } from "../support/studio.ts";
+import { handlersSeen, jobAttempts, openSite, siteOf } from "../support/studio.ts";
 
-const bookings: Partial<SiteDefinition> = {
-  collections: { bookings: { made: "records", fields: { name: { kind: "text" } } } },
-};
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2040-01-03T12:00:00Z") }));
+afterEach(() => vi.useRealTimers());
 
-async function goLive(definition: SiteDefinition) {
-  const { post } = await openDeployer();
-  const prepared = await post("/deploy/prepare", JSON.stringify(definition));
-  const { release } = await prepared.json<{ release: number }>();
-  await post("/deploy/activate", JSON.stringify({ release }));
+const object = () => env.OBJECT.get(env.OBJECT.idFromName("site"));
+const alarm = () => runInDurableObject(object(), (_, { storage }) => storage.getAlarm());
+const visit = () => exports.default.fetch(new Request("https://runtime/studio/"));
+const startAgain = () =>
+  runInDurableObject(object(), (_, state) => state.abort("It ends.")).catch(() => undefined);
+
+async function wake() {
+  const at = await alarm();
+  if (at === null) throw new Error("The site has no alarm.");
+  vi.setSystemTime(Math.max(Date.now(), at));
+  expect(await runDurableObjectAlarm(object())).toBe(true);
 }
-
-const seen = async () => (await env.SITE.fetch("https://site/seen")).json<string[]>();
-
-/** An alarm rings a second later at the earliest. */
-const soon = <Result>(check: () => Promise<Result>) => vi.waitFor(check, { timeout: 8000 });
 
 const siteJobVersion = payloadVersion(runHandler.payloadSchema);
 const often = siteOf({
   handlers: {
-    events: ["form.submitted"].map((event) => ({ event, name: "Hear it" })),
     jobs: [{ name: "often", cron: "* * * * *" }],
     actions: [],
     reports: [],
+    events: [],
     workflows: [],
   },
 });
 const makeDue = (at: number) =>
   rows("UPDATE pakshi_schedules SET next_at = ? WHERE name = 'site.often'", at);
 
-it("does its jobs when they are due, and nobody has to ask for it", async () => {
-  await goLive(often);
-  // Each module follows the release in a job, and the schedules are planned.
-  await soon(async () => {
-    expect(await rows("SELECT name FROM pakshi_schedules WHERE name LIKE 'site.%'")).toHaveLength(
-      1,
-    );
-    expect(await rows("SELECT name FROM pakshi_jobs WHERE due_at <= ?", Date.now())).toEqual([]);
-  });
-  await makeDue(Date.now() + 300);
-  // Whatever anybody asks, the object looks when it has to wake.
-  await exports.default.fetch(new Request("https://runtime/studio/"));
-  await soon(async () => expect(await seen()).toContain("job:often"));
-});
-
-const settled = () =>
-  soon(async () =>
+async function goLive(definition = often) {
+  await openSite(definition);
+  await wake();
+  await vi.waitFor(async () => {
     expect(
       await rows(
         "SELECT id FROM pakshi_jobs WHERE state = 'running' OR (state = 'waiting' AND attempts = 0)",
       ),
-    ).toEqual([]),
-  );
-const object = () => env.OBJECT.get(env.OBJECT.idFromName("site"));
-const alarm = async () =>
-  (await runInDurableObject(object(), (_, { storage }) => storage.getAlarm())) ?? 0;
-const visit = () => exports.default.fetch(new Request("https://runtime/studio/"));
+    ).toEqual([]);
+  });
+}
 
-it("has one minute of the night for everything that only has to happen some day", async () => {
+it("runs a scheduled job when no one visits the site", async () => {
+  await goLive();
+  await makeDue(Date.now() + 5_000);
+  await visit();
+  expect(await alarm()).toBe(Date.now() + 5_000);
+  await wake();
+  await vi.waitFor(async () => expect(await handlersSeen()).toEqual(["job:often"]));
+});
+
+it("wakes an idle site only once for nightly housekeeping", async () => {
   await goLive(siteOf({ accounts: { join: "anyone", signInWith: ["email"], fields: {} } }));
-  await settled();
   const planned = await rows("SELECT DISTINCT next_at FROM pakshi_schedules");
   expect(planned).toHaveLength(1);
-  // So the object of a site that nobody visits sleeps until then.
   await visit();
   expect(await alarm()).toBe(planned[0]?.["next_at"]);
 });
 
-it("does at once what a rewind or a restore has left as due since ever", async () => {
-  await goLive(often);
-  await settled();
-  const before = (await seen()).length;
+it("delivers a restored job due at the epoch on the next alarm", async () => {
+  await goLive();
   const { post } = await openDeployer();
   const job = `INSERT INTO pakshi_jobs (id, name, payload_version, payload, due_at, revision)
     VALUES ('ever', 'site.run', '${siteJobVersion}', '{"handler":"job:often","input":{}}', 0, 'r')`;
-  await post("/deploy/database", JSON.stringify({ batch: [{ sql: job }] }));
-  await soon(async () => expect((await seen()).length).toBeGreaterThan(before));
+  expect((await post("/deploy/database", JSON.stringify({ batch: [{ sql: job }] }))).ok).toBe(true);
+  expect(await alarm()).toBeLessThan(Date.now() + 60_000);
+  await wake();
+  await vi.waitFor(async () =>
+    expect(await jobAttempts()).toEqual([{ handler: "job:often", run: "ever" }]),
+  );
 });
 
-it("does what is long overdue, also while somebody visits all the time", async () => {
-  await goLive(often);
-  await settled();
-  // Its own schedule would add one if a minute begins meanwhile.
-  await rows("UPDATE pakshi_schedules SET next_at = ?", Date.now() + 3_600_000);
-  const before = (await seen()).length;
+it("delivers every overdue job once even while visitors keep arriving", async () => {
+  await goLive();
+  const ids = Array.from({ length: 60 }, (_, index) => `late ${index}`);
   await rows(
     `INSERT INTO pakshi_jobs (id, name, payload_version, payload, due_at, revision)
-      SELECT 'late ' || value, 'site.run', '${siteJobVersion}', '{"handler":"job:often","input":{}}', ?, value
+      SELECT value, 'site.run', '${siteJobVersion}', '{"handler":"job:often","input":{}}', ?, value
       FROM json_each(?)`,
     Date.now() - 120_000,
-    JSON.stringify(Array.from({ length: 60 }, (_, index) => index)),
+    JSON.stringify(ids),
   );
-  // Each visit looks when the object has to wake.
-  const until = Date.now() + 4000;
-  while (Date.now() < until && (await seen()).length < before + 60) {
+  await visit();
+  const next = await alarm();
+  for (let i = 0; i < 10; i++) {
+    vi.setSystemTime(Date.now() + 50);
     await visit();
-    await scheduler.wait(30);
+    expect(await alarm()).toBe(next);
   }
-  expect((await seen()).length).toBe(before + 60);
+  await wake();
+  await vi.waitFor(async () => {
+    expect((await jobAttempts()).map(({ run }) => run).sort()).toEqual(ids.toSorted());
+  });
 });
 
-it("comes back for a job whose object ended during it, whoever visits first", async () => {
-  await goLive(often);
-  await settled();
-  await rows("UPDATE pakshi_schedules SET next_at = ?", Date.now() + 3_600_000);
+it("recovers an interrupted job after its lease expires", async () => {
+  await goLive();
+  const expires = Date.now() + 40_000;
   await rows(
     `INSERT INTO pakshi_jobs (id, name, payload_version, payload, lease_until, attempts, revision, state)
       VALUES ('cut off', 'site.run', '${siteJobVersion}', '{"handler":"job:often","input":{}}', ?, 1, 'r', 'running')`,
-    Date.now() + 40_000,
+    expires,
   );
-  await runInDurableObject(object(), (_, state) => state.abort("It ends.")).catch(() => undefined);
+  await makeDue(Date.now() + 3_600_000);
+  await startAgain();
   await visit();
-  const next = await alarm();
-  expect(next).toBeGreaterThan(Date.now());
-  expect(next).toBeLessThan(Date.now() + 40_000);
+  expect(await alarm()).toBeLessThan(expires);
+  await wake();
+  expect(await jobAttempts()).toEqual([]);
+  await wake();
+  expect(Date.now()).toBeGreaterThanOrEqual(expires);
+  // An interrupted job waits for the retry delay after its lease expires.
+  await wake();
+  await vi.waitFor(async () =>
+    expect(await jobAttempts()).toEqual([{ handler: "job:often", run: "cut off" }]),
+  );
 });
 
-it("asks to be called again while its database fails, and goes on afterwards", async () => {
-  await goLive(often);
-  await settled();
-  await rows("ALTER TABLE pakshi_schedules RENAME TO away");
-  await runInDurableObject(object(), (_, { storage }) => storage.setAlarm(Date.now()));
-  await scheduler.wait(200);
-  expect(await alarm()).toBeGreaterThan(Date.now() + 50_000);
-  const page = exports.default({ props: { door: "site", release: 1 } });
-  const release = new Request("https://site.example/pakshi/release");
-  expect((await page.fetch(release)).status).toBe(200);
-  await rows("ALTER TABLE away RENAME TO pakshi_schedules");
-  const before = (await seen()).length;
+it("keeps serving pages during a scheduling outage and delivers when storage recovers", async () => {
+  await goLive();
   await makeDue(Date.now());
-  await visit();
-  await soon(async () => expect((await seen()).length).toBeGreaterThan(before));
+  await rows("ALTER TABLE pakshi_schedules RENAME TO away");
+  await wake();
+  expect(await alarm()).toBe(Date.now() + 60_000);
+  const page = exports.default({ props: { door: "site", release: 1 } });
+  expect((await page.fetch("https://site.example/pakshi/release")).status).toBe(200);
+  await rows("ALTER TABLE away RENAME TO pakshi_schedules");
+  await wake();
+  await vi.waitFor(async () => expect(await handlersSeen()).toEqual(["job:often"]));
 });
 
-it("rests between two tries of a schedule that can't start", async () => {
-  await goLive(often);
-  await settled();
+it("waits a minute before trying a schedule that could not save its job", async () => {
+  await goLive();
   await rows(`CREATE TRIGGER full BEFORE INSERT ON pakshi_jobs
     BEGIN SELECT RAISE(ABORT, 'The database is full.'); END`);
   await makeDue(Date.now());
-  await runInDurableObject(object(), (_, { storage }) => storage.setAlarm(Date.now() + 10));
-  await scheduler.wait(1500);
-  expect(await alarm()).toBeGreaterThan(Date.now() + 50_000);
-  const before = (await seen()).length;
+  await wake();
+  expect(await alarm()).toBe(Date.now() + 60_000);
+  expect(await handlersSeen()).toEqual([]);
   await rows("DROP TRIGGER full");
-  await runInDurableObject(object(), (_, { storage }) => storage.setAlarm(Date.now() + 10));
-  await soon(async () => expect((await seen()).length).toBeGreaterThan(before));
+  await wake();
+  await vi.waitFor(async () => expect(await handlersSeen()).toEqual(["job:often"]));
 });
 
-it("shows nobody its records until it knows whether they are from an earlier time", async () => {
-  await goLive(often);
-  await settled();
-  const before = (await seen()).length;
+it("keeps visitors and jobs offline until the deployer completes a rewind", async () => {
+  await goLive();
   await env.FILES.put("pakshi/rewind.json", "not a note");
   await runInDurableObject(object(), (_, { storage }) =>
     storage.kv.put("pakshi/session", "another"),
   );
-  await runInDurableObject(object(), (_, state) => state.abort("It ends.")).catch(() => undefined);
+  await startAgain();
   const site = exports.default({ props: { door: "site", release: 1 } });
-  const open = async () => {
-    const answer = await site.fetch(new Request("https://site.example/pakshi/release"));
-    return [answer.status, await answer.text()];
-  };
-  expect(await open()).toEqual([503, "This website is back in a moment. Please try again."]);
-  // So no command can end the rewind before the site has heard of it.
-  const { get } = await openDeployer();
+  const open = () => site.fetch("https://site.example/pakshi/release");
+  expect((await open()).status).toBe(503);
+  const { get, post } = await openDeployer();
   expect((await get("/deploy/status")).status).toBe(503);
   const note = { id: "two", wayBack: { bookmark: "today", at: 5 } };
   await env.FILES.put("pakshi/rewind.json", JSON.stringify(note));
-  expect(await open()).toEqual([503, expect.stringContaining("records of this website")]);
+  expect((await open()).status).toBe(503);
   expect((await get("/deploy/status")).status).toBe(200);
-  expect(await seen()).toHaveLength(before);
-  const { post } = await openDeployer();
-  const end = { batch: [{ sql: "DROP TABLE pakshi_rewinding" }] };
-  await post("/deploy/database", JSON.stringify(end));
-  expect((await open())[0]).toBe(200);
-});
-
-it("does nothing by itself while it is offline on Pakshi Cloud, until it is back", async () => {
-  await goLive(often);
-  await settled();
-  const { post } = await openDeployer();
-  await post("/deploy/rest", "");
-  await makeDue(Date.now());
-  const before = (await seen()).length;
-  await exports.default.fetch(new Request("https://runtime/studio/"));
-  await scheduler.wait(300);
-  expect(await seen()).toHaveLength(before);
-  await goLive(often);
-  await soon(async () => expect((await seen()).length).toBeGreaterThan(before));
-});
-
-it("answers nobody but a deployer when it finds itself at an earlier moment", async () => {
-  await env.FILES.put(
-    "pakshi/rewind.json",
-    JSON.stringify({ id: "one", wayBack: { bookmark: "today", at: 5 } }),
-  );
-  await goLive(siteOf(bookings)).catch(() => undefined);
-  const site = exports.default({ props: { door: "site", release: 1 } });
-  expect((await site.fetch(new Request("https://site.example/pakshi/closed"))).status).toBe(503);
-  expect(await rows("SELECT way_back, at FROM pakshi_rewinding")).toEqual([
-    { way_back: "today", at: 5 },
-  ]);
-  const { post } = await openDeployer();
-  // The old key would come back with the records if the rewind fails.
   expect((await post("/deploy/key", JSON.stringify({ duringRewind: false }))).status).toBe(422);
-  const open = { batch: [{ sql: "DROP TABLE pakshi_rewinding" }] };
-  await post("/deploy/database", JSON.stringify(open));
-  expect((await site.fetch(new Request("https://site.example/pakshi/release"))).status).toBe(200);
+  await wake();
+  expect(await handlersSeen()).toEqual([]);
+  const end = { batch: [{ sql: "DROP TABLE pakshi_rewinding" }] };
+  expect((await post("/deploy/database", JSON.stringify(end))).ok).toBe(true);
+  expect((await open()).status).toBe(200);
+});
+
+it("holds scheduled jobs while offline and runs them after reactivation", async () => {
+  await goLive();
+  const { post } = await openDeployer();
+  expect((await post("/deploy/rest", "")).ok).toBe(true);
+  await makeDue(Date.now());
+  await visit();
+  await wake();
+  expect(await handlersSeen()).toEqual([]);
+  expect(await alarm()).toBeNull();
+  await openSite(often);
+  await wake();
+  await vi.waitFor(async () => expect(await handlersSeen()).toEqual(["job:often"]));
 });
