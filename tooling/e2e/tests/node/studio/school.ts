@@ -74,7 +74,7 @@ afterAll(async () => {
 });
 
 export const staff = createStaffClient({ send: runtime.askAsStaff });
-export const { emails, settle, advanceTo, stepTo } = runtime;
+export const { emails, settle, advanceTo, stepTo, pay } = runtime;
 
 /** What a visitor reads on a page of the site. */
 export const visit = async (path: string) =>
@@ -236,15 +236,46 @@ export async function addFair() {
   );
 }
 
+export const millStreet = {
+  legalName: "Mill Street Ltd",
+  legalForm: "",
+  place: {
+    line1: "1 Mill Street",
+    line2: "",
+    city: "Leeds",
+    region: "",
+    postcode: "LS1 1AA",
+    country: "GB",
+  },
+  taxNumberName: "VAT number",
+  taxNumber: "GB123456789",
+  otherNumbers: [],
+  footer: "",
+  timeZone: "Europe/London",
+  yearStarts: 4,
+  invoiceFormat: "MS-",
+  creditFormat: "MSC-",
+  width: 4,
+  keepsFor: 6,
+  isMain: true,
+  collects: [
+    { place: "GB", ratesOf: { country: "GB", region: "" }, goodsUpTo: null, taxNumber: null },
+  ],
+};
+
 /** Staff sell a jumper of the school in two sizes, by post. It gives the IDs of the sizes. */
-export async function addJumper(title: string, stock: number) {
+export async function addJumper(
+  title: string,
+  stock: number,
+  { price = 1800, postage = 395 } = {},
+) {
   const [small, medium] = [crypto.randomUUID(), crypto.randomUUID()];
   const product = crypto.randomUUID();
   await staff.call("shop.set_prices", {
     changes: [small, medium].map((variant) => ({
       product,
       variant,
-      price: { from: null, to: { $money: [1800, "GBP"] } },
+      price: { from: null, to: { $money: [price, "GBP"] } },
     })),
   });
   await publish(
@@ -279,7 +310,7 @@ export async function addJumper(title: string, stock: number) {
     goesTo: ["GB"],
     notTo: [],
     collects: false,
-    price: { by: "order", price: { $money: [395, "GBP"] } },
+    price: { by: "order", price: { $money: [postage, "GBP"] } },
     freeFrom: null,
     notFor: [],
   });

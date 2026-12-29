@@ -1,16 +1,15 @@
-import { CopyButton, Facts, Section, TextLink } from "@repo/ui";
+import { CopyButton, Section, TextLink } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 
 import { Anchor } from "../../components/anchor.tsx";
 import { useWords } from "../../i18n/words.ts";
 import { InvoiceLinks, useInvoicesOf } from "../../invoices/of-payment.tsx";
-import type { Payment } from "../../money/data.ts";
-import { PaymentMark } from "../../money/marks.tsx";
 import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
+import { Sums } from "./items.tsx";
 import { linkToOrdersOf } from "./of-person.tsx";
-import { revisionWords } from "./revision-words.ts";
+import { progressWords } from "./progress-words.ts";
 import { words } from "./words.ts";
 
 export function useBuyerAccess({ buyer, status }: Order) {
@@ -21,24 +20,29 @@ export function useBuyerAccess({ buyer, status }: Order) {
 
 interface BesideProps {
   order: Order;
-  payment: Payment | undefined;
+  latest: number;
   contacts: boolean;
   erased: boolean;
 }
 
-export function Beside({ order, payment, contacts, erased }: BesideProps) {
+export function Beside({ order, latest, contacts, erased }: BesideProps) {
+  const progress = useWords(progressWords);
   const text = useWords(words);
   return (
     <>
-      {!erased && <Destination order={order} />}
       {erased ? (
         <Section title={text.buyer}>{text.erased}</Section>
       ) : (
         contacts && <Buyer order={order} />
       )}
+      {!erased && <Destination order={order} />}
+      {order.funding && (
+        <Section title={progress.summary}>
+          <Sums order={order} />
+        </Section>
+      )}
       {order.payBy === "cash" && order.due?.$money && <AtDoor order={order} />}
-      {payment && <Paid order={order} payment={payment} />}
-      <Invoices order={order} payment={payment} />
+      {order.funding && <Invoices order={order} latest={latest} />}
     </>
   );
 }
@@ -127,36 +131,13 @@ function AtDoor({ order: { due } }: { order: Order }) {
   );
 }
 
-function Paid({ order, payment }: { order: Order; payment: Payment }) {
-  const text = useWords(words);
-  const money = useMoney();
-  const change = useWords(revisionWords);
-  const credit = order.funding?.credit;
-  return (
-    <Section title={text.payment}>
-      <Facts
-        items={[
-          [text.state, <PaymentMark key="state" payment={payment} />],
-          [change.credit, credit && credit.$money[0] > 0 && money(credit)],
-          [order.isBack ? text.refunded : text.goesBack, order.refunded && money(order.refunded)],
-        ]}
-      />
-      <p>
-        <TextLink link={<Link to="/payments/$id" params={{ id: payment.id }} />}>
-          {text.seePayment}
-        </TextLink>
-      </p>
-    </Section>
-  );
-}
-
 /** An order that is paid at the door has its invoice too. */
-function Invoices({ order: { id, at }, payment }: Pick<BesideProps, "order" | "payment">) {
+function Invoices({ order: { id }, latest }: Pick<BesideProps, "order" | "latest">) {
   const text = useWords(words);
   const invoices = useInvoicesOf({
     source: "shop",
     sourceId: id,
-    at: Math.max(at, ...(payment?.story ?? []).map((one) => one.at)),
+    at: latest,
   });
   if (!invoices.length) return null;
   return (

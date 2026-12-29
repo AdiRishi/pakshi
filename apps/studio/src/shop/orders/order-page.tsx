@@ -6,7 +6,6 @@ import {
   Link2,
   MapPin,
   PackageMinus,
-  PackageOpen,
   Pencil,
   Printer,
   RotateCcw,
@@ -19,7 +18,6 @@ import * as z from "zod/mini";
 import { useHistoryOf } from "../../activity/use-history.tsx";
 import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { Refund } from "../../money/refund.tsx";
 import { NewestNote } from "../../notes/notes.tsx";
 import { useCan } from "../../shell/me.ts";
 import { useMayOpen, usePageNames } from "../../shell/menu.tsx";
@@ -40,8 +38,12 @@ import { First } from "./next-step.tsx";
 import { OrderMark } from "./order-mark.tsx";
 import { packingWords } from "./packing-words.ts";
 import { ParcelList } from "./parcel-list.tsx";
+import { Payments } from "./payments.tsx";
 import { piecesOf } from "./pieces.tsx";
 import { Return } from "./return.tsx";
+import { Returns, Refunds, Claims } from "./returns/history.tsx";
+import { awaitingCreditNumber, useOptions } from "./returns/options.ts";
+import { words as returnWords } from "./returns/words.ts";
 import { RevisionHistory } from "./revision-history.tsx";
 import { revisionWords } from "./revision-words.ts";
 import { useSlips } from "./slips.tsx";
@@ -66,7 +68,13 @@ export function OrderPage() {
     ...ask("orders.get", { order: name }),
     // Whoever packs it has it open for minutes, while a colleague may change the address or cancel it.
     refetchInterval: ({ state: { data } }) =>
-      data && (isStillHere(data) || data.status === "unpaid" || isBeingTold(data)) ? 10_000 : false,
+      data &&
+      (isStillHere(data) ||
+        data.status === "unpaid" ||
+        isBeingTold(data) ||
+        (data.refunded && !data.isBack))
+        ? 10_000
+        : false,
   });
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") {
     if (canOpenDraft && z.uuid().safeParse(name).success)
@@ -86,7 +94,7 @@ export function OrderPage() {
   return <OneOrder key={order.id} order={order} />;
 }
 
-type Dialog = "refund" | "leave out" | "return" | "cancel" | "buyer" | "new link";
+type Dialog = "leave out" | "cancel" | "buyer" | "new link";
 
 function OneOrder({ order: saved }: { order: Order }) {
   const text = useWords(words);
@@ -111,8 +119,23 @@ function OneOrder({ order: saved }: { order: Order }) {
   const { id, number, status, buyer, address, at, isReleased, canLeaveOut, parcels } = order;
   const payment = useQuery({
     ...ask("money.payment", { id: order.payment ?? "" }),
-    enabled: order.payment !== null && can("payments.read"),
+    enabled:
+      order.payment !== null &&
+      can("payments.read") &&
+      (status === "started" || status === "unpaid"),
   }).data;
+  const hasRefunds = order.refunded !== null && can("payments.read");
+  const refunds = useQuery({
+    ...ask("orders.refunds", { id }),
+    enabled: hasRefunds,
+    refetchInterval: ({ state }) =>
+      state.data?.some(
+        (one) => awaitingCreditNumber(one) || one.parts.some((part) => part.state === "pending"),
+      )
+        ? 10000
+        : false,
+  });
+  const claims = useQuery({ ...ask("orders.claims", { id }), enabled: status !== "started" });
   const history = useHistoryOf({
     kind: "order",
     collection: null,
@@ -130,17 +153,29 @@ function OneOrder({ order: saved }: { order: Order }) {
       toast.warning(text.isGoneMeanwhile(name));
     wasHere.current = here;
   }, [here, id, name, text]);
-  const isWithBuyer = order.lines.some(({ withBuyer }) => withBuyer > 0);
+  const returns = useOptions(order);
+  const afterSale = useWords(returnWords);
   const isPlaced = status !== "started" && status !== "cancelled";
+  const blocked = order.funding?.held || Boolean(order.funding?.checking.$money[0]);
   const change = useWords(revisionWords);
-  const mayRevise = useMayOpen()("/orders/$order/edit") && isPlaced;
-  const revisions = useQuery({ ...ask("orders.revisions", { id }), enabled: mayRevise });
-  const canRefund = can("payments.refund") && payment !== undefined;
+  const mayRevise = useMayOpen()("/orders/$order/edit");
+  const revisions = useQuery({
+    ...ask("orders.revisions", { id }),
+    enabled: mayRevise && status !== "started",
+  });
+  const changes = mayRevise ? (revisions.data?.history ?? []) : [];
+  const latest = Math.max(
+    at,
+    ...(order.funding?.payments ?? []).map((one) => one.paidAt ?? 0),
+    ...(refunds.data ?? []).map((one) => one.at),
+    ...changes.map((one) => one.at),
+    ...order.returns.map((one) => one.at),
+    order.cancelledAt ?? 0,
+  );
   const beside = (name: string | undefined, label: string): LinkAction | undefined =>
     name === undefined
       ? undefined
       : { label, link: <Link to="/orders/$order" params={{ order: name }} /> };
-  // Each parcel that was sent has its own way back beside it.
   const collected = status === "ready" || status === "collected" ? { from: status } : undefined;
   const when = (isThere: boolean, action: Action) => (isThere ? [action] : []);
 
@@ -155,17 +190,11 @@ function OneOrder({ order: saved }: { order: Order }) {
         next: beside(queue.next, text.after),
       }}
       actions={[
-        ...when(
-          mayRevise &&
-            !order.funding?.held &&
-            !order.funding?.checking.$money[0] &&
-            !!revisions.data?.editable.length,
-          {
-            label: change.edit,
-            icon: <Pencil aria-hidden />,
-            link: <Link to="/orders/$order/edit" params={{ order: name }} />,
-          },
-        ),
+        ...when(mayRevise && isPlaced && !blocked && !!revisions.data?.editable.length, {
+          label: change.edit,
+          icon: <Pencil aria-hidden />,
+          link: <Link to="/orders/$order/edit" params={{ order: name }} />,
+        }),
         ...when(
           isReleased &&
             can("orders.fulfil") &&
@@ -176,10 +205,10 @@ function OneOrder({ order: saved }: { order: Order }) {
             onAction: () => slips.print([id], here && items.length ? { items } : undefined),
           },
         ),
-        ...when(canRefund && isReleased && payment.left.$money[0] > 0, {
-          label: text.refund,
+        ...when(returns.available, {
+          label: returns.refund ? afterSale.start : afterSale.goods,
           icon: <Undo2 aria-hidden />,
-          onAction: () => setOpen("refund"),
+          link: <Link to="/orders/$order/returns" params={{ order: name }} />,
         }),
       ]}
       more={[
@@ -199,11 +228,6 @@ function OneOrder({ order: saved }: { order: Order }) {
             icon: <PackageMinus aria-hidden />,
             onAction: () => setOpen("leave out"),
           }),
-          ...when(isReleased && isWithBuyer && can("orders.edit"), {
-            label: text.return,
-            icon: <PackageOpen aria-hidden />,
-            onAction: () => setOpen("return"),
-          }),
           ...when(collected !== undefined && can("orders.fulfil"), {
             label: collected ? text.not[collected.from] : "",
             icon: <RotateCcw aria-hidden />,
@@ -214,14 +238,14 @@ function OneOrder({ order: saved }: { order: Order }) {
             },
           }),
         ],
-        when(isPlaced && can("payments.refund"), {
+        when(isPlaced && can("payments.read") && can("payments.refund") && !blocked, {
           label: text.cancel,
           icon: <XCircle aria-hidden />,
           onAction: () => setOpen("cancel"),
         }),
         history,
       ]}
-      aside={<Beside order={order} payment={payment} contacts={contacts} erased={erased} />}
+      aside={<Beside order={order} latest={latest} contacts={contacts} erased={erased} />}
     >
       <div className="empty:hidden">
         <First
@@ -236,6 +260,9 @@ function OneOrder({ order: saved }: { order: Order }) {
           payment={payment}
         />
       </div>
+      {hasRefunds && order.funding && (
+        <Refunds order={order} funding={order.funding} query={refunds} />
+      )}
       {can("payments.read") &&
         order.refundProblems.map((problem) => (
           <Notice key={problem} tone="bad">
@@ -246,11 +273,14 @@ function OneOrder({ order: saved }: { order: Order }) {
         <NewestNote about={{ kind: "order", collection: null, id }} />
       </div>
       <Stranded order={order} />
+      <Returns order={order} />
+      {status !== "started" && <Claims order={order} query={claims} />}
       <SpareLabel order={order} />
       <JustDoneNotice />
-      {mayRevise && revisions.data && <RevisionHistory history={revisions.data.history} />}
+      <RevisionHistory history={changes} />
       <ParcelList order={order} onPrint={(parcel) => slips.print([id], { parcel })} />
       <Items order={order} />
+      {order.funding && <Payments order={order} funding={order.funding} />}
       <Happened order={order} />
       {slips.printout}
       <ChangeBuyer
@@ -260,9 +290,7 @@ function OneOrder({ order: saved }: { order: Order }) {
       />
       {open === "new link" && <NewLink order={order} onClose={close} />}
       {open === "leave out" && <Return order={order} from="shelf" onClose={close} />}
-      {open === "return" && <Return order={order} from="buyer" onClose={close} />}
       {open === "cancel" && <Cancel order={order} onClose={close} />}
-      {open === "refund" && payment && <Refund payment={payment} begins="keep" onClose={close} />}
     </Page>
   );
 }

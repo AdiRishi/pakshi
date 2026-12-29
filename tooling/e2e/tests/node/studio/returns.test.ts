@@ -1,0 +1,357 @@
+import { expect } from "@playwright/test";
+import { beforeAll, it } from "vitest";
+
+import { addJumper, millStreet, openStudio, order, pay, settle, staff } from "./school";
+
+beforeAll(async () => {
+  await staff.call("invoices.save_issuer", {
+    id: null,
+    issuer: millStreet,
+    next: { invoice: null, credit_note: null },
+  });
+  await staff.call("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+});
+
+async function paidOrder() {
+  const shirt = await addJumper("Oxford shirt", 4, { price: 3000, postage: 0 });
+  const coat = await addJumper("Field coat", 4, { price: 6000, postage: 0 });
+  await order([shirt.small, shirt.medium, coat.medium]);
+  const {
+    items: [placed],
+  } = await staff.call("orders.list", { show: "all", search: null, cursor: null, limit: 1 });
+  if (!placed) throw new Error("Missing order");
+  const { id, number } = placed;
+  const { funding, lines } = await staff.call("orders.get", { order: id });
+  const balance = funding?.payments.find((payment) => payment.state === "open");
+  if (!funding || !balance) throw new Error("Missing balance");
+  const { link } = await staff.call("money.payment", { id: balance.id });
+  if (!link) throw new Error("Missing payment link");
+  await pay(link, "paid");
+  await settle();
+  const shipShirts = () =>
+    staff.call("orders.send", {
+      id,
+      tracking: "Shirts",
+      items: lines
+        .filter((line) => line.product === shirt.product)
+        .map((line) => ({ line: line.id, quantity: 1 })),
+    });
+  return { id, number, shirt, coat, funding, balance, shipShirts };
+}
+
+async function reviseCoat(price: number, delivery: "split" | "together" = "split") {
+  const { id, number, coat, balance, shipShirts } = await paidOrder();
+  if (delivery === "split") await shipShirts();
+  await staff.call("shop.set_prices", {
+    changes: [
+      {
+        product: coat.product,
+        variant: coat.small,
+        price: { from: { $money: [6000, "GBP"] }, to: { $money: [price, "GBP"] } },
+      },
+    ],
+  });
+  const { revision, lines } = await staff.call("orders.get", { order: id });
+  const current = lines.find((line) => line.variant === coat.medium);
+  if (!current) throw new Error("Missing coat");
+  const request = { id, revision, line: current.id, variant: coat.small };
+  const { reviewed } = await staff.call("orders.review_revision", request);
+  await staff.call("orders.apply_revision", { ...request, reviewed, buyerApproved: true });
+  await settle();
+  if (delivery === "together") await staff.call("orders.send", { id, tracking: "All items" });
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/orders/${number}`, page.url()).href);
+  return { page, id, balance: balance.id };
+}
+
+it("records both shirts before staff approve a refund against the deposit and balance", async () => {
+  const { id, number, shirt, funding, balance, shipShirts } = await paidOrder();
+  await shipShirts();
+  await staff.call("orders.send", { id, tracking: "Coat" });
+
+  const page = await openStudio({ width: 390, height: 844 });
+  await page.goto(new URL(`/studio/orders/${number}`, page.url()).href);
+  await expect(page.getByRole("link", { name: "Balance", exact: true })).toHaveAttribute(
+    "href",
+    `/studio/payments/${balance.id}`,
+  );
+  await page.getByRole("link", { name: "Return or refund" }).press("Enter");
+  await page.getByRole("link", { name: "The customer sent items back" }).press("Enter");
+  await page.getByRole("link", { name: "Parcel 1" }).press("Enter");
+  await page.getByRole("combobox", { name: /Condition .* Oxford shirt, S/u }).click();
+  await page.getByRole("option", { name: "Good, return to stock" }).click();
+  await page.getByRole("combobox", { name: /Condition .* Oxford shirt, M/u }).click();
+  await page.getByRole("option", { name: "Damaged, set aside" }).click();
+  await page.getByRole("radio", { name: "Review refund" }).click();
+  await page.getByRole("button", { name: "Save inspection" }).press("Enter");
+  await expect(page.getByText("£30.00 of £30.00")).toBeVisible();
+  await expect(page.getByText("£30.00 of £90.00")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Review refund" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Refund £60.00" })).toBeFocused();
+  expect(await staff.call("orders.refunds", { id })).toEqual([]);
+  const stock = await staff.call("stock.of", { products: [shirt.product] });
+  expect(Object.fromEntries(stock.map(({ options, free }) => [options["Size"], free]))).toEqual({
+    S: 4,
+    M: 3,
+  });
+
+  await page.reload();
+  await page.route("**/staff/call", async (route) => {
+    if (!route.request().postData()?.includes('"orders.approve_refund"')) return route.continue();
+    await route.fetch();
+    return route.abort("connectionreset");
+  });
+  await page.getByRole("button", { name: "Refund £60.00" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check status: Balance" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(Retry|Refund) £/u })).toHaveCount(0);
+  await settle();
+  await page.reload();
+  await expect(page.getByText("£30.00 refunded")).toHaveCount(2);
+  const refunds = page.getByRole("group", { name: "Refunds", exact: true });
+  await expect(refunds).toContainText(/Retained after refunds\s*£60\.00\s*Tax retained\s*£10\.00/u);
+  const [deposit] = funding.payments;
+  expect(await staff.call("orders.refunds", { id })).toMatchObject([
+    {
+      amount: { $money: [6000, "GBP"] },
+      credits: [{ amount: { $money: [6000, "GBP"] }, tax: { $money: [1000, "GBP"] } }],
+      parts: [
+        { payment: deposit?.id, amount: { $money: [3000, "GBP"] }, state: "confirmed" },
+        { payment: balance.id, amount: { $money: [3000, "GBP"] }, state: "confirmed" },
+      ],
+    },
+  ]);
+  await refunds.getByRole("link", { name: "Balance" }).press("Enter");
+  await expect(page).toHaveURL(new RegExp(balance.id, "u"));
+  await expect(page.getByText("Paid, £30.00 refunded", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refund…" })).toHaveCount(0);
+});
+
+it("exchanges a shipped shirt while a higher coat price keeps dispatch on hold", async () => {
+  const { page, id } = await reviseCoat(7800);
+  await expect(page.getByText("£18.00 still to pay")).toBeVisible();
+  await page.getByRole("link", { name: "Return or refund" }).click();
+  await page.getByRole("link", { name: "The customer sent items back" }).click();
+  await page.getByRole("combobox", { name: /Condition .* Oxford shirt, S/u }).click();
+  await page.getByRole("option", { name: "Good, return to stock" }).click();
+  await page.getByRole("radio", { name: "Exchange items" }).click();
+  await page.getByRole("button", { name: "Save inspection" }).click();
+  await page.getByRole("combobox", { name: "1 × Oxford shirt, S" }).click();
+  await page.getByRole("option", { name: /Oxford shirt, M/u }).click();
+  await page.getByRole("button", { name: "Review exchange" }).click();
+  await expect(page.getByText(/No charge or refund is needed/u)).toBeVisible();
+  await page.getByRole("button", { name: "Confirm exchange" }).click();
+  await expect(page.getByText("Difference · £0.00")).toBeVisible();
+  await page.getByRole("link", { name: "Original order" }).click();
+  await expect(page.getByText("£18.00 still to pay")).toBeVisible();
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({
+    isReleased: false,
+    returns: [{ resolution: "exchange" }],
+    funding: { due: { $money: [1800, "GBP"] } },
+  });
+});
+
+it("keeps a carrier replacement on hold until the revised balance is paid", async () => {
+  const { page, id } = await reviseCoat(7800);
+  await page.getByRole("link", { name: "Return or refund" }).click();
+  await page.getByRole("link", { name: "The carrier returned a parcel" }).click();
+  await page.getByRole("radio", { name: "Review replacement" }).click();
+  await page.getByRole("button", { name: "Review replacement" }).click();
+  await page.getByRole("combobox", { name: "Reported reason" }).click();
+  await page.getByRole("option", { name: "Delivery refused" }).click();
+  await expect(page.getByText(/No new charge/u)).toBeVisible();
+  await page.getByRole("button", { name: "Create replacement" }).click();
+  await expect(page.getByText("Replacement for parcel 1 · Delivery refused")).toBeVisible();
+  await expect(page.getByText("£18.00 still to pay")).toBeVisible();
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({
+    isReleased: false,
+    parcels: [{ decided: "again" }],
+    funding: { due: { $money: [1800, "GBP"] } },
+  });
+});
+
+it("keeps a coat credit on the balance payment after a shirt refund", async () => {
+  const { page, id, balance } = await reviseCoat(4800);
+  await page.getByRole("link", { name: "Return or refund" }).click();
+  await page.getByRole("link", { name: "The customer sent items back" }).click();
+  await page.getByRole("combobox", { name: /Condition .* Oxford shirt, M/u }).click();
+  await page.getByRole("option", { name: "Good, return to stock" }).click();
+  await page.getByRole("radio", { name: "Review refund" }).click();
+  await page.getByRole("button", { name: "Save inspection" }).click();
+  await page.getByRole("button", { name: "Refund £30.00" }).click();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  await settle();
+  await page.reload();
+  const credit = page.getByText("£12.00 credit to refund", { exact: true });
+  await expect(credit).toBeVisible();
+  const documents = () => staff.call("invoices.about", { source: "shop", sourceId: id });
+  const before = await documents();
+  await page.getByRole("link", { name: "Return or refund" }).click();
+  await page.getByRole("link", { name: "Refund without a return" }).click();
+  await expect(page.getByRole("radio", { name: /Balance/u })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Deposit/u })).toHaveCount(0);
+  await page.getByRole("button", { name: "Review refund" }).click();
+  await page.getByRole("button", { name: "Refund £12.00" }).click();
+  await expect(page.getByRole("group", { name: "Refunds", exact: true })).toContainText(
+    "From existing credit",
+  );
+  await settle();
+  await page.reload();
+  await expect(page.getByText("£12.00 refunded")).toBeVisible();
+  await expect(credit).toHaveCount(0);
+  expect((await documents()).map((one) => one.number)).toEqual(before.map((one) => one.number));
+  expect(await staff.call("orders.refunds", { id })).toMatchObject([
+    { creditAmount: { $money: [3000, "GBP"] } },
+    {
+      credits: [],
+      creditAmount: { $money: [0, "GBP"] },
+      parts: [{ payment: balance, amount: { $money: [1200, "GBP"] } }],
+    },
+  ]);
+});
+
+it("includes a price reduction in a failed delivery refund without crediting it twice", async () => {
+  const { page, id } = await reviseCoat(4800, "together");
+  await page.getByRole("link", { name: "Return or refund" }).click();
+  await page.getByRole("link", { name: "The carrier returned a parcel" }).click();
+  await page.getByRole("radio", { name: "Review refund" }).click();
+  await page.getByRole("button", { name: "Save inspection" }).click();
+  await expect(page.getByText("£30.00 of £30.00")).toBeVisible();
+  await expect(page.getByText("£90.00 of £90.00")).toBeVisible();
+  await expect(
+    page.getByText("One credit note for £108.00 against the original invoice."),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Refund £120.00" }).click();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  await settle();
+  expect(await staff.call("orders.refunds", { id })).toMatchObject([
+    {
+      amount: { $money: [12000, "GBP"] },
+      creditAmount: { $money: [10800, "GBP"] },
+      parts: [{ state: "confirmed" }, { state: "confirmed" }],
+    },
+  ]);
+});
+
+it.each([
+  {
+    refund: "12",
+    notice: "The existing credit covers this refund. No new credit note is needed.",
+    extra: 0,
+  },
+  { refund: "15", notice: "One credit note for £3.00 against the original invoice.", extra: 300 },
+])(
+  "shows the new credit needed to refund £$refund after a £12 price reduction",
+  async ({ refund, notice, extra }) => {
+    const { page, id } = await reviseCoat(4800);
+    await page.getByRole("link", { name: "Return or refund" }).click();
+    await page.getByRole("link", { name: "Refund without a return" }).click();
+    await expect(page.getByRole("radio", { name: /Balance/u })).toBeChecked();
+    await expect(page.getByRole("radio", { name: /Deposit/u })).toHaveCount(0);
+    if (extra) await page.getByRole("textbox", { name: "Refund amount" }).fill(refund);
+    await page.getByRole("button", { name: "Review refund" }).click();
+    await expect(page.getByText(notice)).toBeVisible();
+    if (extra) await expect(page.getByText("Additional goodwill")).toBeVisible();
+    await expect(page.getByText("From existing credit")).toBeVisible();
+    await page.getByRole("button", { name: `Refund £${refund}.00` }).click();
+    await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+    await settle();
+    expect(await staff.call("orders.refunds", { id })).toMatchObject([
+      { creditAmount: { $money: [extra, "GBP"] } },
+    ]);
+  },
+);
+
+it("restores the previous coat size without refunding the unpaid upgrade after a shirt return", async () => {
+  const { page, id } = await reviseCoat(7800);
+  await page.getByRole("link", { name: "Return or refund" }).click();
+  await page.getByRole("link", { name: "The customer sent items back" }).click();
+  await page.getByRole("combobox", { name: /Condition .* Oxford shirt, S/u }).click();
+  await page.getByRole("option", { name: "Good, return to stock" }).click();
+  await page.getByRole("radio", { name: "Review refund" }).click();
+  await page.getByRole("button", { name: "Save inspection" }).click();
+  await page.getByRole("button", { name: "Refund £30.00" }).click();
+  await expect(page.getByRole("heading", { name: "Refunds", exact: true })).toBeVisible();
+  await settle();
+  await page.reload();
+  await expect(page.getByText("£18.00 still to pay")).toBeVisible();
+  await page.getByRole("link", { name: "Edit order" }).press("Enter");
+  await page.getByRole("combobox", { name: "Replacement" }).click();
+  await page.getByRole("option", { name: "Field coat, M" }).click();
+  await page.getByRole("link", { name: "Review change" }).press("Enter");
+  const review = page.getByRole("group", { name: "Revision 3" });
+  await expect(review).toContainText(/Price difference\s*-£18\.00/u);
+  await expect(review).toContainText(/Previous total\s*£138\.00\s*Total\s*£120\.00/u);
+  await expect(review).toContainText(/Balance due\s*£0\.00/u);
+  await expect(review).toContainText(/Credit\s*£0\.00/u);
+  await expect(page.getByRole("group", { name: "Before this change" })).toContainText(
+    /Retained\s*£90\.00/u,
+  );
+  await page.getByRole("checkbox", { name: /buyer approved/u }).check();
+  await page.getByRole("button", { name: "Save revision" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Pack last parcel" })).toBeVisible();
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({
+    total: { $money: [12000, "GBP"] },
+    things: [{ title: "Field coat", options: { Size: "M" } }],
+    funding: { retained: { $money: [9000, "GBP"] }, refunded: { $money: [3000, "GBP"] } },
+  });
+});
+
+async function loseCarrierReply(beforeRefresh?: (id: string) => Promise<void>) {
+  const { id, number, shipShirts } = await paidOrder();
+  await shipShirts();
+  const page = await openStudio({ width: 390, height: 844 });
+  await page.goto(new URL(`/studio/orders/${number}`, page.url()).href);
+  await page.getByRole("link", { name: "Return or refund" }).click();
+  await page.getByRole("link", { name: "The carrier returned a parcel" }).click();
+  await page.getByRole("combobox", { name: /Condition .* Oxford shirt, M/u }).click();
+  await page.getByRole("option", { name: "Damaged, set aside" }).click();
+  await page.getByRole("radio", { name: "Review refund" }).click();
+  let dropped = false;
+  await page.route("**/staff/call", async (route) => {
+    if (dropped || !route.request().postData()?.includes('"orders.report"'))
+      return route.continue();
+    dropped = true;
+    await route.fetch();
+    await beforeRefresh?.(id);
+    return route.abort("connectionreset");
+  });
+  const save = page.getByRole("button", { name: "Save inspection" });
+  await save.press("Enter");
+  await expect(page.getByText(/Check your connection/u)).toBeVisible();
+  return { page, id, save };
+}
+
+it("retries an inspection in place when the carrier report saved but its reply was lost", async () => {
+  const { page, id, save } = await loseCarrierReply();
+  await save.press("Enter");
+  await expect(page.getByRole("button", { name: "Refund £60.00" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Oxford shirt, M" })).toContainText(
+    "Set aside · 1",
+  );
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({
+    parcels: [{ observations: [{ state: "back", applied: true }] }],
+    returns: [
+      {
+        from: "carrier",
+        parcel: 1,
+        resolution: null,
+        things: [{ restock: true }, { restock: false }],
+      },
+    ],
+  });
+  expect(await staff.call("orders.refunds", { id })).toEqual([]);
+});
+
+it("keeps a colleague's corrected condition when retrying a lost carrier report", async () => {
+  const { page, id, save } = await loseCarrierReply((order) =>
+    staff.call("orders.report", { id: order, parcel: 1, state: "back", unfit: [] }),
+  );
+  await save.press("Enter");
+  await expect(page.getByText(/order changed/u)).toBeVisible();
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({
+    parcels: [{ state: "back", decided: null, things: [{ unfit: 0 }, { unfit: 0 }] }],
+    returns: [],
+  });
+});

@@ -77,7 +77,6 @@ export const words = inLanguages({
     before: "The order before",
     after: "The next order",
     printSlip: "Print slip",
-    refund: "Refund…",
 
     sendTitle: (count: number, isRest: boolean) =>
       isRest ? "Pack the last parcel" : count === 1 ? "Pack a parcel" : `Pack ${count} items`,
@@ -102,7 +101,6 @@ export const words = inLanguages({
     collected: "Collected",
     alreadyCollected: "It's collected already",
 
-    kept: "Retained",
     waitsForPayment: "Awaiting payment",
     waitsForPaymentWhy: "Wait for confirmation before packing.",
     balanceDue: (amount: string) => `${amount} still to pay`,
@@ -124,7 +122,8 @@ export const words = inLanguages({
     parcelArrived: (number: number) => `Parcel ${number} arrived after all`,
     arrivedAgain: "Its things were to be sent again. That is taken back, so don't pack them.",
     arrivedTwice: "Its things have left once more, so the buyer gets them twice.",
-    arrivedCancelled: "Its things were cancelled, so the buyer may have them for nothing.",
+    arrivedCancelled: "The carrier reported delivery after these items were cancelled.",
+    arrivedPaid: "The courier collected payment after these items were cancelled.",
     seen: "I've seen it",
     lookWhy: "Look into it and say what of it can be sold. Until then nobody can buy any of it.",
     sayUnfit: "Say what can be sold…",
@@ -200,7 +199,6 @@ export const words = inLanguages({
     total: "Total",
     tax: "Tax in the total",
     refunded: "Refunded",
-    goesBack: "Refund on its way",
 
     cash: "Cash on delivery",
     cashIsDue: (amount: string) => `${amount} still to pay at the door`,
@@ -216,7 +214,6 @@ export const words = inLanguages({
     erased: "This person was deleted, so their name and address are gone.",
     allOf: (name: string) => `All orders of ${name}`,
     payment: "Payment",
-    seePayment: "See the payment",
     state: "Status",
     invoices: "Invoices",
 
@@ -250,11 +247,8 @@ export const words = inLanguages({
     cancelUnpaid: "Nobody can pay it any more. Money that still arrives goes back by itself.",
     isCancelled: (number: string) => `Order ${number} is cancelled`,
 
-    return: "Return…",
     leaveOut: "Leave something out…",
-    returnTitle: "Return",
     leaveOutTitle: "Leave something out",
-    returnHelp: "For what came back, or got lost on the way.",
     leaveOutHelp: "For what you can't send after all. The rest of the order still waits.",
     howMany: (most: number) => `of ${most}`,
     nothing: "Choose at least one item.",
@@ -377,7 +371,6 @@ export const words = inLanguages({
     before: "La commande précédente",
     after: "La commande suivante",
     printSlip: "Imprimer le bon",
-    refund: "Rembourser…",
 
     sendTitle: (count: number, isRest: boolean) =>
       isRest
@@ -410,7 +403,6 @@ export const words = inLanguages({
     collected: "Retirée",
     alreadyCollected: "Elle est déjà retirée",
 
-    kept: "Conservé",
     waitsForPayment: "En attente du paiement",
     waitsForPaymentWhy: "Attendez la confirmation avant de préparer le colis.",
     balanceDue: (amount) => `Reste à payer : ${amount}`,
@@ -432,8 +424,8 @@ export const words = inLanguages({
     parcelArrived: (number: number) => `Le colis ${number} est finalement arrivé`,
     arrivedAgain: "Ses articles étaient à renvoyer. C'est annulé : ne les emballez pas.",
     arrivedTwice: "Ses articles sont repartis entre-temps : l'acheteur les reçoit deux fois.",
-    arrivedCancelled:
-      "Ses articles étaient annulés : l'acheteur les a peut-être sans les avoir payés.",
+    arrivedCancelled: "Le transporteur a signalé la livraison après l'annulation de ces articles.",
+    arrivedPaid: "Le transporteur a encaissé le paiement après l'annulation de ces articles.",
     seen: "J'ai vu",
     lookWhy:
       "Regardez dedans et indiquez ce qui peut être vendu. D'ici là, personne ne peut l'acheter.",
@@ -512,7 +504,6 @@ export const words = inLanguages({
     total: "Total",
     tax: "Taxe dans le total",
     refunded: "Remboursé",
-    goesBack: "Remboursement en cours",
 
     cash: "Paiement à la livraison",
     cashIsDue: (amount: string) => `Encore ${amount} à payer à la livraison`,
@@ -528,7 +519,6 @@ export const words = inLanguages({
     erased: "Cette personne a été supprimée, avec son nom et son adresse.",
     allOf: (name: string) => `Toutes les commandes ${de(name)}`,
     payment: "Paiement",
-    seePayment: "Voir le paiement",
     state: "État",
     invoices: "Factures",
 
@@ -563,11 +553,8 @@ export const words = inLanguages({
       "Personne ne peut plus la payer. L'argent qui arrive encore repart automatiquement.",
     isCancelled: (number: string) => `La commande ${number} est annulée`,
 
-    return: "Retour…",
     leaveOut: "Retirer un article…",
-    returnTitle: "Retour",
     leaveOutTitle: "Retirer un article",
-    returnHelp: "Pour ce qui est revenu, ou s'est perdu en route.",
     leaveOutHelp:
       "Pour ce que vous ne pouvez finalement pas envoyer. Le reste de la commande attend toujours.",
     howMany: (most: number) => `sur ${most}`,

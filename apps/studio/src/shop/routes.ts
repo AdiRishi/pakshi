@@ -158,6 +158,19 @@ const reviewRevision = createRoute({
   component: lazyPage(() => import("./orders/revision-page.tsx"), "RevisionReview"),
 });
 
+const returns = createRoute({
+  getParentRoute: () => ordersRoot,
+  path: "$order/returns",
+  validateSearch: z.object({
+    step: z.optional(
+      z.enum(["buyer", "carrier", "lost", "replace", "refund", "exchange", "goodwill"]),
+    ),
+    parcel: z.optional(z.number()),
+    inspection: z.optional(z.string()),
+  }),
+  component: lazyPage(() => import("./orders/returns/page.tsx"), "ReturnsPage"),
+});
+
 const sales = createRoute({
   getParentRoute: () => root,
   path: "sales",
@@ -302,6 +315,7 @@ export const ordersRoute = ordersRoot.addChildren([
   order,
   revision,
   reviewRevision,
+  returns,
 ]);
 export const stockRoute = stockRoot.addChildren([
   stock,

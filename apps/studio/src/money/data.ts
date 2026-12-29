@@ -53,6 +53,8 @@ const changes = [
   "access.list",
   "orders.list",
   "orders.get",
+  "orders.refunds",
+  "orders.claims",
   "orders.draft",
   "orders.revisions",
   "orders.waiting",

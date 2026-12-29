@@ -8,7 +8,6 @@ import type { ReactNode } from "react";
 
 import { useWords } from "../../i18n/words.ts";
 import { useMoney } from "../../money/names.ts";
-import { useCan } from "../../shell/me.ts";
 import { useCollection } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
 import { isStillHere } from "./use-queue.ts";
@@ -46,7 +45,6 @@ export function Items({ order }: { order: Order }) {
           />
         ))}
       </ul>
-      {useCan()("payments.read") && <Sums order={order} />}
     </Section>
   );
 }
@@ -130,12 +128,13 @@ function Item({ line, isHere, showDay, hasPicture, hasWish, isCancelled }: ItemP
   );
 }
 
-function Sums({ order }: { order: Order }) {
+export function Sums({ order }: { order: Order }) {
   const text = useWords(words);
   const money = useMoney();
-  const { discount, delivery, deliveryPrice, fee, total, tax, refunded, isBack } = order;
+  const { discount, delivery, deliveryPrice, fee, total, tax, subtotal } = order;
   return (
     <dl className="grid gap-1">
+      <Sum name={text.items}>{money(subtotal)}</Sum>
       {discount && <Sum name={text.code(discount.code)}>−{money(discount.amount)}</Sum>}
       <Sum name={delivery || text.delivery}>
         {deliveryPrice.$money?.[0] === 0 ? text.free : money(deliveryPrice)}
@@ -145,7 +144,6 @@ function Sums({ order }: { order: Order }) {
         <strong>{money(total)}</strong>
       </Sum>
       {tax && <Sum name={text.tax}>{money(tax)}</Sum>}
-      {refunded && <Sum name={isBack ? text.refunded : text.goesBack}>−{money(refunded)}</Sum>}
     </dl>
   );
 }
