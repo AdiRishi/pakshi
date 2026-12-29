@@ -17,6 +17,7 @@ import {
 } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
 import { checkChosen, packableFor, samePieces, unitsOf } from "../orders/pieces.ts";
+import { cameBack } from "../orders/returned.ts";
 import {
   hereOf,
   itemsIn,
@@ -294,11 +295,7 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
       sql`status = 'placed' AND EXISTS (SELECT 1 FROM shop_parcels
         WHERE id = ${parcel} AND state = ${stateBefore[from]})`,
     ),
-    refuse(
-      forStaff.said("order.cameBack"),
-      sql`SELECT 1 FROM shop_order_lines l JOIN shop_parcel_lines x ON x.line_id = l.id
-        WHERE x.parcel_id = ${parcel} AND l.returned > l.sent - x.units`,
-    ),
+    refuse(forStaff.said("order.cameBack"), cameBack(sql, id, found.number)),
     ...(yield* moveValues(found, yield* linesOfOrder(id), moves.back)),
     ...(booking ? [sql`UPDATE shop_bookings SET parcel = NULL WHERE id = ${booking.id}`] : []),
     ...revertPick(sql, parcel),

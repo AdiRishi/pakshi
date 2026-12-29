@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { tidy } from "../../src/tidy.ts";
 import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
@@ -54,6 +54,10 @@ it("doesn't pack an order that comes back from the post before anybody has paid 
   const { parcel } = await shop.staff("orders.send", { id, tracking: null });
   await neverCame(shop, payment, "2027-03-13");
   expect(await buyer.order(id)).toMatchObject({ status: "sent" });
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({
+    paid: pounds(0),
+    refunded: null,
+  });
   await shop.staff("orders.step_back", { id, parcel, from: "sent" });
   expect(await buyer.order(id)).toMatchObject({ status: "unpaid" });
   expect(await left()).toEqual({ stock: 7, held: 0, toSend: 2 });
@@ -204,20 +208,47 @@ it("counts a sent order as sold until nobody can pay it any more", async () => {
   expect(await sales()).toMatchObject({ refunded: pounds(3395) });
 });
 
-it("tells the site when the bill of an order that was sent is paid", async () => {
+it("shows the replacement bill after dispatch and settles it against the same invoice", async () => {
   const { shop, variant } = await openWith(9);
   const { buyer, payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
   await shop.staff("orders.send", { id, tracking: null });
+  await shop.settle();
+  const bills = () => shop.staff("invoices.about", { source: "shop", sourceId: id });
+  const original = await bills();
+  expect(original).toHaveLength(1);
   const replacement = await neverCame(shop, payment);
-  await payInCash(shop, replacement);
+  const { link } = await shop.staff("money.payment", { id: replacement });
+  assert.isNotNull(link);
+  const due = pounds(3395);
+  expect(await shop.staff("orders.funding", { id })).toMatchObject({ paid: pounds(0), due });
+  expect((await shop.staff("orders.get", { order: id })).funding).toMatchObject({ due });
+  expect(await buyer.order(id)).toMatchObject({
+    status: "sent",
+    due,
+    toPay: { amount: due, url: link },
+  });
+  expect(await bills()).toEqual(original);
+  const { bank } = await buyer.agree(link);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await shop.bankAnswers(false);
+  await buyer.comeBack(link);
+  const pending = await buyer.order(id);
+  expect(pending).toMatchObject({ due, checking: due, toPay: null });
+  const check = pending?.checkUrl;
+  assert.isOk(check);
+  await shop.bankAnswers(true);
+  await buyer.send(check, {});
   await shop.settle();
   expect(shop.events).toMatchObject([
     { name: "order.paid" },
     { name: "payment.paid", event: { payment: { id: payment, source: "shop" } } },
     { name: "payment.paid", event: { payment: { id: replacement, source: "shop" } } },
   ]);
-  expect(await buyer.order(id)).toMatchObject({ status: "sent" });
+  expect(await buyer.order(id)).toMatchObject({ status: "sent", due: pounds(0), toPay: null });
+  expect(await shop.staff("orders.funding", { id })).toMatchObject({ paid: due, due: pounds(0) });
+  expect(await bills()).toEqual(original);
 });
 
 it("asks nobody to pay for an order that is cancelled", async () => {

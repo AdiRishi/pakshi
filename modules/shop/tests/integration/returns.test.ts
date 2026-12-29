@@ -1,0 +1,503 @@
+import { createHmac } from "node:crypto";
+
+import { ask, CurrentWork } from "@repo/module/runtime";
+import { secret } from "@repo/payments/pretend";
+import { ProviderRefused, ProviderUnclear } from "@repo/payments/provider";
+import * as Effect from "effect/Effect";
+import { assert, expect, it } from "vitest";
+
+import { orders } from "../../src/contract/orders.ts";
+import { addProduct, addDeliveries, browserOf, stockOf } from "../buyer.ts";
+import { day, mira, openShop, pounds } from "../site.ts";
+import { twoParcels } from "../split-order.ts";
+
+it("refunds both shirts against the payments that paid for them", async () => {
+  const { shop, id, things } = await twoParcels();
+  await shop.staff("orders.take_back_and_refund", {
+    id,
+    once: "both",
+    from: "buyer",
+    things,
+    amount: pounds(6000),
+  });
+  await shop.settle();
+  expect((await shop.refunds()).map((refund) => refund.minorUnits)).toEqual([3000, 3000]);
+});
+
+it("inspects each unit once even when another parcel holds the same variant", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const shirt = await addProduct(shop, { sizes: { S: [3000, 6] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(shirt.ids["S"] ?? "", 4);
+  const id = await buyer.buy({ delivery: "post" });
+  const show = () => shop.staff("orders.get", { order: id });
+  const [item] = (await show()).lines;
+  assert.isDefined(item);
+  const line = item.id;
+  await shop.staff("orders.send", { id, tracking: "first", items: [{ line, quantity: 2 }] });
+  await shop.staff("orders.send", { id, tracking: "second" });
+  const { revision, parcels } = await show();
+  const [first] = parcels;
+  assert.isDefined(first);
+  const things = [
+    { line, quantity: 1, restock: true },
+    { line, quantity: 1, restock: false },
+  ];
+  const request = { id, parcel: 1, from: "buyer", revision, once: "inspect", things } as const;
+  await expect(
+    shop.staff("orders.inspect_return", request, {
+      staff: { ...mira, permissions: ["orders.fulfil"] },
+    }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  await shop.staff("orders.inspect_return", request);
+  await shop.staff("orders.inspect_return", request);
+  await expect(
+    shop.staff("orders.inspect_return", { ...request, parcel: 2 }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await expect(
+    shop.staff("orders.inspect_return", {
+      ...request,
+      once: "again",
+      revision: (await show()).revision,
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await expect(
+    shop.staff("orders.step_back", { id, parcel: first.id, from: "sent" }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await expect(shop.staff("orders.report", { id, parcel: 1, state: "lost" })).rejects.toMatchObject(
+    { code: "condition" },
+  );
+  expect(await show()).toMatchObject({
+    lines: [{ withBuyer: 2, returned: 2 }],
+    returns: [{ id: "inspect", parcel: 1, from: "buyer", resolution: null, things, amount: null }],
+  });
+  expect((await stockOf(shop, shirt.id))(shirt.ids["S"])).toMatchObject({ stock: 3 });
+  expect(await shop.refunds()).toEqual([]);
+});
+
+it("closes a failed delivery only after inspecting the whole parcel", async () => {
+  const { shop, id, show, things, shirts } = await twoParcels();
+  await shop.staff("orders.report", { id, parcel: 1, state: "back" });
+  const { revision } = await show();
+  const request = { id, parcel: 1, from: "carrier", revision, once: "carrier", things } as const;
+  await expect(
+    shop.staff("orders.inspect_return", { ...request, things: things.slice(0, 1) }),
+  ).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("orders.inspect_return", request);
+  await shop.staff("orders.inspect_return", request);
+  await expect(
+    shop.staff("orders.report", { id, parcel: 1, state: "back", unfit: [] }),
+  ).rejects.toMatchObject({ code: "condition" });
+  const stock = await stockOf(shop, shirts.id);
+  expect(stock(shirts.ids["S"])).toMatchObject({ stock: 3 });
+  expect(stock(shirts.ids["M"])).toMatchObject({ stock: 2 });
+  expect((await show()).returns).toMatchObject([
+    { parcel: 1, from: "carrier", things, amount: null },
+  ]);
+  expect(await shop.refunds()).toEqual([]);
+});
+
+it.each([false, true])(
+  "refunds postage on an undelivered order without reporting a failed payment, deposit %s",
+  async (deposit) => {
+    const shop = await openShop();
+    await addDeliveries(shop);
+    const shirt = await addProduct(shop, { sizes: { S: [6000, 2] } });
+    if (deposit) await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+    const buyer = browserOf(shop, "sophie");
+    await buyer.add(shirt.ids["S"] ?? "");
+    const id = await buyer.buy({ delivery: "post" });
+    const balance = (await buyer.order(id))?.toPay;
+    if (balance) {
+      const { bank } = await buyer.agree(balance.url);
+      await shop.pay(bank ?? "");
+      await buyer.comeBack(balance.url);
+    }
+    await shop.staff("orders.send", { id, tracking: "only" });
+    await shop.staff("orders.report", { id, parcel: 1, state: "back" });
+    const { revision, lines } = await shop.staff("orders.get", { order: id });
+    await shop.staff("orders.inspect_return", {
+      id,
+      revision,
+      from: "carrier",
+      parcel: 1,
+      once: "only",
+      things: lines.map(({ id: line, quantity }) => ({ line, quantity, restock: true })),
+    });
+    await shop.settle();
+    expect(await shop.staff("orders.get", { order: id })).toMatchObject({
+      status: "cancelled",
+      returns: [{ inspected: true, resolution: null }],
+    });
+    expect((await stockOf(shop, shirt.id))(shirt.ids["S"])).toMatchObject({ stock: 2 });
+    expect(await shop.refunds()).toEqual([]);
+    const input = { id, for: { kind: "return", inspection: "only" } } as const;
+    const { seen, amount } = await shop.staff("orders.review_refund", input, verified);
+    expect(amount).toEqual(pounds(6395));
+    const work = { request: crypto.randomUUID(), facts: {}, hasFailed: false };
+    await shop.during(
+      ask(orders, "approve_refund", { ...input, once: "carrier-credit", seen }).pipe(
+        Effect.provideService(CurrentWork, work),
+      ),
+      verified,
+    );
+    await shop.settle();
+    expect(work.hasFailed).toBe(false);
+    expect((await shop.refunds()).map((row) => row.minorUnits).toSorted((a, b) => a - b)).toEqual(
+      deposit ? [1599, 4796] : [6395],
+    );
+  },
+);
+
+const verified = { staff: { ...mira, passedSecondStep: true } };
+
+async function inspectedShirts() {
+  const sale = await twoParcels();
+  const { shop, id, show, things } = sale;
+  const { revision } = await show();
+  const inspection = await shop.staff("orders.inspect_return", {
+    id,
+    once: "shirts",
+    revision,
+    from: "buyer",
+    parcel: 1,
+    things,
+  });
+  const request = { id, for: { kind: "return", inspection: inspection.id } } as const;
+  const review = await shop.staff("orders.review_refund", request, verified);
+  const approval = { ...request, once: "credit", seen: review.seen };
+  const refunds = () => shop.staff("orders.refunds", { id });
+  return { ...sale, review, approval, refunds };
+}
+
+it("reserves the missing £30 until the bank confirms it, even with two callbacks", async () => {
+  const { shop, show, shirts, id, buyer, stock, deposit, balance, review, approval, refunds } =
+    await inspectedShirts();
+  await shop.advance(day);
+  const [a, b] = await shop.paymentsAtBank();
+  assert.isDefined(a);
+  assert.isDefined(b);
+  const documents = () => shop.staff("invoices.about", { source: "shop", sourceId: id });
+  const [bill] = await documents();
+  assert.isDefined(bill);
+  const invoice = async () => (await shop.staff("invoices.get", { id: bill.id })).document;
+  const original = await invoice();
+  expect(original).toMatchObject({ gross: 12000, net: 10000, taxes: [{ amount: 2000 }] });
+  expect(review).toMatchObject({
+    amount: pounds(6000),
+    tax: pounds(1000),
+    parts: [
+      { payment: deposit, amount: pounds(3000) },
+      { payment: balance, amount: pounds(3000) },
+    ],
+  });
+  expect(await shop.refunds()).toEqual([]);
+  shop.setRefundResponse(
+    (provider) => (asked) =>
+      asked.payment === b.reference
+        ? provider
+            .refund(asked)
+            .pipe(
+              Effect.andThen(
+                new ProviderUnclear({ message: "Reply timed out", keyRefused: false }),
+              ),
+            )
+        : provider.refund(asked),
+  );
+  await shop.staff("orders.approve_refund", approval, verified);
+  await shop.settle();
+  const [pending] = await refunds();
+  expect(pending).toMatchObject({
+    amount: pounds(6000),
+    tax: pounds(1000),
+    credits: [{ number: "CN-0001" }],
+    inspection: "shirts",
+    parts: [
+      { payment: deposit, state: "confirmed", amount: pounds(3000) },
+      { payment: balance, state: "pending", amount: pounds(3000), nextCheckAt: expect.any(Number) },
+    ],
+  });
+  expect(await buyer.order(id)).toMatchObject({
+    paid: pounds(12000),
+    tax: pounds(2000),
+    refunded: pounds(3000),
+    goingBack: pounds(3000),
+    retained: pounds(9000),
+    receipts: [
+      { purpose: "deposit", amount: pounds(3000), refunded: pounds(3000), goingBack: pounds(0) },
+      { purpose: "balance", amount: pounds(9000), refunded: pounds(0), goingBack: pounds(3000) },
+    ],
+    due: pounds(0),
+  });
+  expect((await show()).funding).toMatchObject({
+    retained: pounds(9000),
+    payments: [
+      { id: deposit, confirmed: pounds(3000), retained: pounds(0) },
+      { id: balance, confirmed: pounds(0), retained: pounds(9000) },
+    ],
+  });
+  expect(await shop.staff("money.payment", { id: balance })).toMatchObject({
+    sharesOrder: true,
+    retained: pounds(9000),
+    confirmed: pounds(0),
+    goingBack: pounds(3000),
+  });
+  const part = pending?.parts[1];
+  assert.isDefined(part);
+  const check = { id, refund: part.refund };
+  await expect(shop.staff("orders.retry_refund", check, verified)).rejects.toMatchObject({
+    code: "condition",
+  });
+  await shop.staff("orders.approve_refund", approval, verified);
+  await expect(
+    shop.staff("orders.approve_refund", { ...approval, once: "second" }, verified),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await refunds()).toEqual([pending]);
+  await expect(
+    shop.staff(
+      "orders.review_refund",
+      {
+        id,
+        for: { kind: "goodwill", payment: balance, amount: pounds(6001) },
+      },
+      verified,
+    ),
+  ).rejects.toMatchObject({ code: "invalid" });
+  await shop.bankAnswers(false);
+  await shop.staff("orders.check_refund", check, verified);
+  expect(await refunds()).toMatchObject([
+    { parts: [{ state: "confirmed" }, { state: "pending" }] },
+  ]);
+  await shop.bankAnswers(true);
+  const body = JSON.stringify({ id: part.refund });
+  for (let i = 0; i < 2; i++) {
+    const request = new Request("https://loom.example/pakshi/webhooks/pretend", {
+      method: "POST",
+      body,
+      headers: { "pretend-signature": createHmac("sha256", secret).update(body).digest("hex") },
+    });
+    const response = await shop.fetchPage(request, {
+      visitor: { guest: null, session: null, address: "203.0.113.7", preview: null },
+    });
+    expect(response.status).toBe(200);
+    await shop.settle();
+  }
+  expect(await refunds()).toMatchObject([
+    {
+      parts: [
+        { payment: deposit, state: "confirmed" },
+        { payment: balance, state: "confirmed" },
+      ],
+    },
+  ]);
+  const transfers = await shop.refunds();
+  expect(transfers).toHaveLength(2);
+  expect(transfers).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ payment: a.reference, minorUnits: 3000 }),
+      expect.objectContaining({ payment: b.reference, minorUnits: 3000 }),
+    ]),
+  );
+  expect(await buyer.order(id)).toMatchObject({
+    paid: pounds(12000),
+    refunded: pounds(6000),
+    goingBack: pounds(0),
+    due: pounds(0),
+    retained: pounds(6000),
+    receipts: [
+      { purpose: "deposit", refunded: pounds(3000), goingBack: pounds(0) },
+      { purpose: "balance", refunded: pounds(3000), goingBack: pounds(0) },
+    ],
+    documents: [
+      { number: "INV-0001" },
+      { number: "CN-0001", credit: { amount: pounds(6000), tax: pounds(1000) } },
+    ],
+  });
+  expect(await show()).toMatchObject({
+    total: pounds(12000),
+    tax: pounds(2000),
+    lines: [{ returned: 1 }, { returned: 1 }, { returned: 0 }],
+    returns: [{ resolution: "refund", amount: pounds(6000) }],
+    funding: { retained: pounds(6000) },
+  });
+  const levels = await stockOf(shop, shirts.id);
+  expect(levels(shirts.ids["S"])).toMatchObject({ stock: 3 });
+  expect(levels(shirts.ids["M"])).toMatchObject({ stock: 2 });
+  expect(await stock()).toMatchObject({ stock: 1 });
+  expect(await invoice()).toEqual(original);
+  const bills = await documents();
+  expect(bills).toHaveLength(2);
+  const credit = bills[1];
+  assert.isDefined(credit);
+  const { document } = await shop.staff("invoices.get", { id: credit.id });
+  expect(document).toMatchObject({
+    kind: "credit_note",
+    gross: 6000,
+    net: 5000,
+    taxes: [{ amount: 1000 }],
+    corrects: [{ number: original.number }],
+    lines: [
+      { detail: "S", quantity: 1, gross: 3000 },
+      { detail: "M", quantity: 1, gross: 3000 },
+    ],
+  });
+});
+
+it("retries only the refused balance refund without another credit", async () => {
+  const { shop, id, approval, refunds, deposit, balance } = await inspectedShirts();
+  const [, second] = await shop.paymentsAtBank();
+  assert.isDefined(second);
+  shop.setRefundResponse(
+    (provider) => (asked) =>
+      asked.payment === second.reference
+        ? Effect.fail(new ProviderRefused({ message: "Refused" }))
+        : provider.refund(asked),
+  );
+  await shop.staff("orders.approve_refund", approval, verified);
+  await shop.settle();
+  const [refund] = await refunds();
+  expect(refund?.parts).toMatchObject([
+    { payment: deposit, state: "confirmed" },
+    { payment: balance, state: "refused" },
+  ]);
+  const part = refund?.parts[1];
+  assert.isDefined(part);
+  shop.setRefundResponse((provider) => provider.refund);
+  const retry = { id, refund: part.refund };
+  await shop.staff("orders.retry_refund", retry, verified);
+  await shop.settle();
+  await expect(shop.staff("orders.retry_refund", retry, verified)).rejects.toMatchObject({
+    code: "condition",
+  });
+  expect(await refunds()).toMatchObject([
+    { credits: [{ number: "CN-0001" }], parts: [{ state: "confirmed" }, { state: "confirmed" }] },
+  ]);
+  expect((await shop.refunds()).map((row) => row.minorUnits)).toEqual([3000, 3000]);
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toHaveLength(2);
+});
+
+it("checks goodwill consent against the original payment and leaves all items with the buyer", async () => {
+  const { shop, id, show, balance, deposit } = await twoParcels();
+  const input = { id, for: { kind: "goodwill", payment: balance, amount: pounds(1000) } } as const;
+  const clerk = { staff: { ...mira, permissions: ["orders.read", "orders.edit"] as const } };
+  await expect(shop.staff("orders.review_refund", input, clerk)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  const { seen, parts } = await shop.staff("orders.review_refund", input, verified);
+  expect(parts).toMatchObject([{ payment: balance, amount: pounds(1000) }]);
+  const approval = { ...input, seen, once: "late-delivery" };
+  await expect(shop.staff("orders.approve_refund", approval, clerk)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(
+    shop.staff(
+      "orders.approve_refund",
+      { ...approval, for: { ...input.for, payment: deposit } },
+      verified,
+    ),
+  ).rejects.toMatchObject({ code: "condition" });
+  await shop.staff("orders.approve_refund", approval, verified);
+  await shop.staff("orders.approve_refund", approval, verified);
+  await expect(
+    shop.staff("orders.approve_refund", { ...approval, once: "stale" }, verified),
+  ).rejects.toMatchObject({ code: "condition" });
+  await shop.settle();
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 1000 }]);
+  expect(await show()).toMatchObject({
+    returns: [],
+    lines: [{ withBuyer: 1 }, { withBuyer: 1 }, { withBuyer: 1 }],
+  });
+  await expect(shop.staff("orders.refunds", { id }, clerk)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  expect(await shop.staff("orders.refunds", { id })).toMatchObject([
+    {
+      amount: pounds(1000),
+      tax: pounds(167),
+      inspection: null,
+      credits: [{ number: "CN-0001" }],
+      parts: [{ payment: balance, state: "confirmed" }],
+    },
+  ]);
+});
+
+it("credits only the unrefunded price after goodwill on a returned shirt", async () => {
+  const { shop, id, deposit, balance, approval, refunds } = await inspectedShirts();
+  const input = { id, for: { kind: "goodwill", payment: deposit, amount: pounds(1000) } } as const;
+  const { seen } = await shop.staff("orders.review_refund", input, verified);
+  shop.duringNextBankRequest(async () => {
+    await shop.staff("orders.approve_refund", { ...input, seen, once: "adjustment" }, verified);
+  });
+  await expect(shop.staff("orders.approve_refund", approval, verified)).rejects.toMatchObject({
+    code: "condition",
+  });
+  await shop.settle();
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 1000 }]);
+  const review = await shop.staff("orders.review_refund", { id, for: approval.for }, verified);
+  expect(review).toMatchObject({
+    amount: pounds(5000),
+    tax: pounds(833),
+    parts: [
+      { payment: deposit, amount: pounds(2000) },
+      { payment: balance, amount: pounds(3000) },
+    ],
+  });
+  await shop.staff("orders.approve_refund", { ...approval, seen: review.seen }, verified);
+  await shop.settle();
+  expect(await refunds()).toMatchObject([
+    { credits: [{ number: "CN-0001" }], amount: pounds(1000) },
+    { credits: [{ number: "CN-0002" }], amount: pounds(5000) },
+  ]);
+  const documents = await shop.staff("invoices.about", { source: "shop", sourceId: id });
+  expect(documents).toMatchObject([
+    { kind: "invoice" },
+    { gross: pounds(1000) },
+    { gross: pounds(5000) },
+  ]);
+});
+
+it("credits the tax that shipped with each parcel when the last penny went in the first", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const shirt = await addProduct(shop, { sizes: { S: [6003, 2] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(shirt.ids["S"] ?? "", 2);
+  const id = await buyer.buy({ delivery: "post" });
+  const show = () => shop.staff("orders.get", { order: id });
+  const [item] = (await show()).lines;
+  assert.isDefined(item);
+  const pieces = { line: item.id, quantity: 1 };
+  await shop.staff("orders.send", { id, tracking: "first", items: [pieces] });
+  await shop.staff("orders.send", { id, tracking: "second" });
+  expect((await show()).tax).toEqual(pounds(2001));
+  for (const [parcel, vat] of [
+    [2, 1000],
+    [1, 1001],
+  ] as const) {
+    const { revision } = await show();
+    const inspection = await shop.staff("orders.inspect_return", {
+      id,
+      revision,
+      once: "shirt-" + parcel,
+      parcel,
+      from: "buyer",
+      things: [{ ...pieces, restock: true }],
+    });
+    const input = { id, for: { kind: "return", inspection: inspection.id } } as const;
+    const review = await shop.staff("orders.review_refund", input, verified);
+    expect(review.tax).toEqual(pounds(vat));
+    await shop.staff(
+      "orders.approve_refund",
+      { ...input, seen: review.seen, once: "refund-" + parcel },
+      verified,
+    );
+    await shop.settle();
+  }
+  const docs = await shop.staff("invoices.about", { source: "shop", sourceId: id });
+  expect(docs).toMatchObject([
+    { net: pounds(10005) },
+    { net: pounds(5003) },
+    { net: pounds(5002) },
+  ]);
+});

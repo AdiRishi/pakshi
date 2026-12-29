@@ -22,6 +22,7 @@ import {
   itemsIn,
   type LineRow,
   linesOf,
+  namedItems,
   type OrderRow,
   stillTheirs,
 } from "./rows.ts";
@@ -33,11 +34,7 @@ interface OrderNews {
   readonly name: string;
   /** The page of the order. */
   readonly url: string;
-  readonly things: readonly {
-    readonly title: string;
-    readonly options: { readonly [name: string]: string };
-    readonly quantity: number;
-  }[];
+  readonly things: ReturnType<typeof namedItems>;
 }
 
 interface ParcelNews extends OrderNews {
@@ -64,15 +61,12 @@ interface PickUpNews extends OrderNews {
   readonly place: string;
 }
 
-const named = (lines: readonly LineRow[]): OrderNews["things"] =>
-  lines.map(({ title, options, quantity }) => ({ title, options, quantity }));
-
 const newsOf = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
   return {
     number: String(order.number),
     name: order.name ?? "",
     url: (yield* orderUrl(order)).href,
-    things: named(stillTheirs(order, lines)),
+    things: namedItems(stillTheirs(order, lines)),
   } satisfies OrderNews;
 });
 
@@ -90,8 +84,8 @@ export const sentNews = Effect.fnUntraced(function* (order: OrderRow, parcel: Pa
     ...(yield* newsOf(order, lines)),
     parcel: parcel.number,
     courier: parcel.courier,
-    things: named(linesIn(parcel, lines)),
-    later: named(
+    things: namedItems(linesIn(parcel, lines)),
+    later: namedItems(
       itemsIn(lines)
         .map((line) => ({ ...line, quantity: hereOf(line) }))
         .filter(({ quantity }) => quantity > 0),

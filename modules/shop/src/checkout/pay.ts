@@ -44,10 +44,16 @@ export interface Answers {
 }
 
 /** The lines of an order, with the delivery and a fee as the last ones. Each has its tax by itself. */
-const linesFor = Effect.fnUntraced(function* (
+export const linesFor = Effect.fnUntraced(function* (
   { id: order, language }: Pick<OrderRow, "id" | "language">,
-  { things, lines, facts }: Quote,
-  { delivery, payBy }: Pick<Answers, "delivery" | "payBy">,
+  { things, lines, facts }: Pick<Quote, "things" | "lines" | "facts">,
+  {
+    delivery,
+    payBy,
+  }: {
+    readonly delivery: Pick<Answers["delivery"], "name" | "price" | "taxes" | "cash">;
+    readonly payBy: Answers["payBy"];
+  },
 ) {
   const cash = payBy === "cash" ? delivery.cash : null;
   const say = forVisitors.in(yield* readerFor(language));

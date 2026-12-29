@@ -149,10 +149,37 @@ it("keeps the private order link off a balance bill shared with another payer", 
   const own = await buyer.get(order.toPay.url);
   expect(own.html).toContain(order.url);
 
-  const shared = await browserOf(shop, "friend").get(order.toPay.url);
+  const friend = browserOf(shop, "friend", "friend");
+  const shared = await friend.get(order.toPay.url);
   expect(shared.text).toContain("Pay £90.00");
   expect(shared.html).not.toContain(new URL(order.url).pathname);
   expect(shared.text).not.toContain("Mill Street");
+
+  const before = shop.emails.length;
+  const { bank } = await friend.agree(order.toPay.url);
+  if (!bank) throw new Error("No bank page");
+  await shop.pay(bank);
+  const back = await friend.comeBack(order.toPay.url);
+  expect(back.location ?? back.html).not.toContain(new URL(order.url).pathname);
+  expect((await friend.get(order.toPay.url)).html).not.toContain(new URL(order.url).pathname);
+  expect(shop.emails.slice(before)).toContainEqual(
+    expect.objectContaining({
+      to: "asha@home.example",
+      text: expect.stringContaining(order.url),
+    }),
+  );
+  const beforeRefund = shop.emails.length;
+  await shop.staff("orders.cancel", { id: order.id });
+  await shop.settle();
+  const refunds = shop.emails.slice(beforeRefund);
+  expect(refunds).toHaveLength(2);
+  for (const refund of refunds) {
+    expect(refund.to).toBe("asha@home.example");
+    expect(refund.text).toContain(order.url);
+    expect(refund.text).not.toContain("Mill Street");
+  }
+  const otherMail = shop.emails.slice(before).filter(({ to }) => to !== "asha@home.example");
+  for (const { text } of otherMail) expect(text).not.toMatch(/\/pakshi\/order\/|Mill Street/u);
 });
 
 it("withdraws the deposit receipt and the remaining price on a cancelled order", async () => {
@@ -262,6 +289,7 @@ it("waits for a hold to clear before inviting the buyer to collect a packed orde
   assert.isOk(held);
   expect(held).toMatchObject({ news: "held", toPay: null, collect: { isReady: false } });
   const page = await buyer.get(held.url);
+  expect(page.text).toContain("Disputed £5.00");
   expect(page.text).not.toMatch(
     /Your order is ready|You can collect it here|Show your order number|Check status/u,
   );

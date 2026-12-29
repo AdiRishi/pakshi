@@ -13,3 +13,4 @@ export { prepareRefund, refundAgain } from "./staff/refund.ts";
 export { checkOrderAmount } from "./starting/for-order.ts";
 export { holdFor } from "./starting/hold.ts";
 export { orderPayments } from "./staff/lines.ts";
+export { testOrderReceipts } from "./staff/order-sales.ts";

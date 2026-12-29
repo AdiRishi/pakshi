@@ -50,6 +50,7 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
     const old = yield* readBegun(sql`SELECT id, payment_id FROM shop_orders
       WHERE paid_at IS NULL AND released_at IS NULL AND status <> 'placed'
         AND updated_at < ${before}
+        AND NOT EXISTS (SELECT 1 FROM shop_claims WHERE replacement = shop_orders.id)
         AND NOT EXISTS (SELECT 1 FROM shop_order_allocations a JOIN payments p ON p.id=a.payment
           WHERE a.order_id=shop_orders.id AND p.mistaken=0)
         AND NOT EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = shop_orders.id AND state <> 'packed')

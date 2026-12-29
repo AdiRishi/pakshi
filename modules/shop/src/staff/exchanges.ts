@@ -1,0 +1,246 @@
+import { newSecret } from "@repo/definition/values";
+import { wireMoney } from "@repo/definition/wire";
+import { shares } from "@repo/invoices/rules";
+import type { InputOf } from "@repo/module/contract";
+import { Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
+import { checkOrderAmount, holdFor } from "@repo/payments";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { linesFor } from "../checkout/pay.ts";
+import type { orders } from "../contract/orders.ts";
+import { orderUrl } from "../order-page/url.ts";
+import { carryOut } from "../orders/carry-out.ts";
+import { openBalance, openFunding } from "../orders/funding.ts";
+import { holdOrder } from "../orders/holds.ts";
+import { describe } from "../orders/paying.ts";
+import { costOf, linesOf, writeTaxTerms } from "../orders/rows.ts";
+import { placeOrder } from "../orders/steps.ts";
+import { soldOut } from "../refusals.ts";
+import { freeStock } from "../stock/free.ts";
+import { taxFactsOf, taxNow } from "../tax/at-checkout.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { claimableOrder, claimFields, previousClaim } from "./claims.ts";
+import {
+  claimReturn,
+  inspectionOf,
+  reviewExchangeRefund,
+  reserveExchangeRefund,
+} from "./refunds.ts";
+import { canDraft, placedOrder } from "./refuse.ts";
+import { alternatives } from "./revisions.ts";
+
+type Selection = InputOf<typeof orders, "review_exchange">;
+const changed = staffRefusal("condition", forStaff.said("order.changed"));
+const unavailable = staffRefusal("condition", forStaff.said("order.replacement"));
+
+const choices = Effect.fnUntraced(function* ({
+  id,
+  inspection,
+}: InputOf<typeof orders, "exchange_choices">) {
+  yield* canDraft;
+  const order = yield* claimableOrder(id);
+  const saved = yield* inspectionOf(id, inspection);
+  if (
+    saved.origin !== "buyer" ||
+    !order.email ||
+    (order.pay_by === "cash" && order.paid_at === null)
+  )
+    return yield* changed;
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const returned = Map.groupBy(saved.pieces, (piece) => piece.line);
+  const selected = lines.filter((line) => returned.has(line.id));
+  const offers = yield* alternatives(order, selected);
+  const allocate = yield* freeStock([...offers.keys()]);
+  const stock = (variant: string, quantity: number, consume = false) => {
+    const available = allocate(variant, quantity, consume);
+    return available.given === quantity && !available.waiting ? available : null;
+  };
+  const items = selected.map((line) => {
+    const pieces = returned.get(line.id) ?? [];
+    const quantity = pieces.reduce((sum, piece) => sum + piece.units, 0);
+    const value = pieces.reduce((sum, piece) => sum + piece.value, 0);
+    return { line, quantity, value };
+  });
+  return { order, items, offers, stock, delivery: costOf(lines).delivery.title };
+});
+
+export const exchangeChoices = Effect.fn("orders.exchangeChoices")(function* (
+  input: InputOf<typeof orders, "exchange_choices">,
+) {
+  const { order, items, offers, stock } = yield* choices(input);
+  return items.map(({ line, quantity }) => ({
+    line: line.id,
+    quantity,
+    variants: [...offers.values()].flatMap(({ product, variant, sku, options, title, price }) =>
+      product === line.product && variant !== line.variant && stock(variant, quantity)
+        ? [{ variant, sku, options, title, price: wireMoney(price, order.currency) }]
+        : [],
+    ),
+  }));
+});
+
+const quote = Effect.fnUntraced(function* (input: Selection) {
+  const { order, items, offers, stock, delivery } = yield* choices(input);
+  if (items.length !== input.items.length) return yield* changed;
+  const variants = new Map(input.items.map((item) => [item.line, item.variant]));
+  const things = [];
+  let returned = 0;
+  const changes = [];
+  for (const { line, quantity, value } of items) {
+    const offer = offers.get(variants.get(line.id) ?? "");
+    if (!offer || offer.product !== line.product || offer.variant === line.variant)
+      return yield* unavailable;
+    const available = stock(offer.variant, quantity, true);
+    if (!available) return yield* soldOut;
+    things.push({
+      ...offer,
+      quantity,
+      note: line.note,
+      waiting: available.waiting,
+      comesOn: available.comesOn,
+    });
+    returned += value;
+    // The discount on the original pieces still applies to a change of size.
+    changes.push(Math.max(-value, (offer.price - line.price) * quantity));
+  }
+  const difference = changes.reduce((sum, change) => sum + change, 0);
+  // Offset increases against decreases before charging or refunding the affected lines.
+  const lines = shares(
+    Math.max(0, difference),
+    changes.map((change) => Math.max(0, change)),
+  );
+  const credits = shares(
+    Math.max(0, -difference),
+    changes.map((change) => Math.max(0, -change)),
+  );
+  const replacement = returned + difference;
+  const facts = yield* taxFactsOf(things.map((item) => item.variant));
+  const tax = yield* taxNow(order.currency);
+  const goods = things.map(({ variant, price, quantity }, index) => ({
+    isGoods: true,
+    kind: facts.get(variant)?.kind ?? null,
+    quantity,
+    amount: price * quantity,
+    value: lines[index] ?? 0,
+  }));
+  const taxed = tax.of(
+    [...goods, { isGoods: false, kind: null, quantity: 1, amount: 0, value: 0 }],
+    order.delivery_location?.address ?? order.address,
+  );
+  if (!taxed) return yield* staffRefusal("condition", forStaff.said("order.taxChanged"));
+  const terms = yield* hash(
+    JSON.stringify([
+      order.id,
+      order.revision,
+      input.inspection,
+      input.items,
+      things,
+      lines,
+      returned,
+      replacement,
+      [...facts],
+      tax.issuer,
+      taxed,
+    ]),
+  );
+  return {
+    order,
+    delivery,
+    things,
+    lines,
+    facts,
+    issuer: tax.issuer,
+    taxed,
+    returned,
+    replacement,
+    difference,
+    limits: items.map(({ line }, index) => ({ line: line.id, value: credits[index] ?? 0 })),
+    terms,
+  };
+});
+
+const review = Effect.fnUntraced(function* (input: Selection) {
+  const { order, returned, replacement, difference, terms, limits } = yield* quote(input);
+  const money = (value: number) => wireMoney(value, order.currency);
+  if (difference > 0) yield* checkOrderAmount(order.currency, difference);
+  const refund =
+    difference < 0
+      ? yield* reviewExchangeRefund(order.id, input.inspection, -difference, limits)
+      : null;
+  return {
+    terms,
+    refund,
+    shown: {
+      seen: refund ? yield* hash(terms, refund.seen) : terms,
+      returned: money(returned),
+      replacement: money(replacement),
+      difference: money(difference),
+      parts: refund?.parts ?? [],
+    },
+  };
+});
+
+export const reviewExchange = Effect.fn("orders.reviewExchange")(function* (input: Selection) {
+  return (yield* review(input)).shown;
+});
+
+const createOrder = Effect.fnUntraced(function* (
+  selection: Effect.Success<ReturnType<typeof quote>>,
+) {
+  const { order, delivery, issuer, taxed, difference } = selection;
+  const { sql } = yield* Database;
+  const id = crypto.randomUUID();
+  const link = newSecret(20);
+  const page = yield* orderUrl({ link, language: order.language });
+  const now = yield* Clock.currentTimeMillis;
+  yield* sql`INSERT INTO shop_orders (id,secret,link,status,staff_draft,updated_at,return_to,came_from,
+    account_id,guest,language,email,name,phone,address,country,market,currency,delivery_id,collects,
+    delivery_location,delivery_help,issuer_id,tax_terms)
+    SELECT ${id},${newSecret(20)},${link},'draft',1,${now},${page.pathname + page.search},'/',
+      account_id,guest,language,email,name,phone,address,country,market,currency,delivery_id,collects,
+      delivery_location,delivery_help,${issuer},${writeTaxTerms(taxed.terms)}
+    FROM shop_orders WHERE id=${order.id}`;
+  const rows = yield* linesFor({ id, language: order.language }, selection, {
+    payBy: "online",
+    delivery: { name: delivery, price: 0, taxes: taxed.taxes, cash: null },
+  });
+  yield* carryOut([
+    ...rows.map((row) => sql`INSERT INTO shop_order_lines ${sql.insert(row)}`),
+    ...(yield* holdOrder(id, now + holdFor)),
+  ]);
+  const found = yield* describe(id);
+  if (!found) return yield* changed;
+  if (difference > 0) {
+    yield* placeOrder(found);
+    yield* openBalance(yield* placedOrder(id), difference, "exchange");
+  } else yield* openFunding(found.order, null);
+  return id;
+});
+
+export const exchange = Effect.fn("orders.exchange")(function* (
+  input: InputOf<typeof orders, "exchange">,
+) {
+  yield* canDraft;
+  const { id, inspection, items, once, seen } = input;
+  const request = yield* hash("exchange", JSON.stringify([id, inspection, items, seen]));
+  const previous = yield* previousClaim(once, request);
+  if (previous?.replacement) return { id: previous.replacement };
+  const checked = yield* review(input);
+  if (checked.shown.seen !== seen) return yield* changed;
+  return yield* transaction(
+    Effect.gen(function* () {
+      const saved = yield* previousClaim(once, request);
+      if (saved?.replacement) return { id: saved.replacement };
+      const current = yield* quote(input);
+      if (current.terms !== checked.terms) return yield* changed;
+      yield* claimReturn(id, inspection, "exchange");
+      if (checked.refund)
+        yield* reserveExchangeRefund(id, inspection, -current.difference, once, checked.refund);
+      const replacement = yield* createOrder(current);
+      const { sql } = yield* Database;
+      yield* sql`INSERT INTO shop_claims ${sql.insert({ ...(yield* claimFields(id, once, request)), inspection, replacement, difference: current.difference })}`;
+      return { id: replacement };
+    }),
+  );
+});

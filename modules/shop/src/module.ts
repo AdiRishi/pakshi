@@ -5,8 +5,10 @@ import { goods, published } from "@repo/data/contract";
 import { productsCollection } from "@repo/definition";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
+import { invoices } from "@repo/invoices/contract";
 import { calls } from "@repo/module/contract";
 import {
+  Database,
   doing,
   type Studio,
   nightly,
@@ -140,6 +142,17 @@ export const shopModule: Module<
       collection === productsCollection ? presentProducts(rows, language) : Effect.succeed(null),
     ),
     answerTo(goods, "priced", ({ prices: written }) => importPrices(written)),
+    answerTo(
+      invoices,
+      "issued",
+      Effect.fnUntraced(function* ({ source, id, once, document }) {
+        if (source === "shop" && document.kind === "credit_note") {
+          const { sql } = yield* Database;
+          yield* sql`UPDATE shop_refund_credits SET document=${id}, number=${document.number} WHERE once=${once}`;
+        }
+        return { authority: null };
+      }),
+    ),
     answerTo(orderMoney, "changed", followMoney),
     answerTo(orderMoney, "ends", endsUnpaid),
     answerTo(orderMoney, "instalments", instalments),

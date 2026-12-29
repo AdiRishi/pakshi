@@ -1,7 +1,13 @@
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, Events, rowsOf, staffRefusal, transaction } from "@repo/module/runtime";
-import { startRefund } from "@repo/payments";
+import {
+  Call,
+  checkPerson,
+  Database,
+  Events,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -10,8 +16,18 @@ import type { Statement } from "effect/sql/Statement";
 
 import { type orders, type OrderShown, ReturnedThings } from "../contract/orders.ts";
 import { refuseWhileOut } from "../orders/cash.ts";
-import { countParcels, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
-import { followMoney } from "../orders/paying.ts";
+import { invoiceLateCash, issueOrderCredit, soldPart } from "../orders/invoice.ts";
+import { countLines, countParcels, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
+import { describe, followMoney } from "../orders/paying.ts";
+import { samePieces, unitsOf } from "../orders/pieces.ts";
+import {
+  lateUnits,
+  paidOriginals,
+  readReturns,
+  recoveredParcels,
+  returnedPieces,
+  type ReturnedPiece,
+} from "../orders/returned.ts";
 import {
   hereOf,
   isReleased,
@@ -21,42 +37,43 @@ import {
   type OrderRow,
   poolHere,
   poolOut,
-  type ReleasedOrder,
   withBuyer,
   writeHere,
   writeOut,
 } from "../orders/rows.ts";
-import { drop } from "../rules/books.ts";
+import { cancelOrder } from "../orders/steps.ts";
+import { drop, take, add, type Pool } from "../rules/books.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
 import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { releasedOrder, refuseWith, saveOnce } from "./refuse.ts";
-import { checkUndecided, ifStill, parcelToReport } from "./report.ts";
-
-export const readReturns = rowsOf(
-  Schema.Struct({
-    order_id: Schema.String,
-    things: ReturnedThings,
-    amount: Schema.NullOr(Schema.Int),
-    at: Schema.Int,
-    by: Schema.NullOr(Schema.String),
-    never_left: Schema.BooleanFromBit,
-    parcel: Schema.NullOr(Schema.Int),
-  }),
-);
+import { prepareCombined, reserveCombined } from "./refunds.ts";
+import { placedOrder, refuseWith, saveOnce } from "./refuse.ts";
+import {
+  promoteOriginal,
+  checkUndecided,
+  reportParcel,
+  ifStill,
+  parcelToReport,
+} from "./report.ts";
 
 type Things = InputOf<typeof orders, "take_back">["things"];
 /** What comes back or is left out, and where it was. */
 interface Taken {
+  readonly parcel?: number;
+  readonly revision?: number;
   readonly from: InputOf<typeof orders, "take_back">["from"] | ParcelRow;
   readonly things: Things;
 }
 /** Pieces that the buyer gave back. All others never reached them, so they are cancelled. */
 const isReturned = ({ from }: Taken) => from === "buyer";
 
-/** How many of a line come back, also if some go on the shelf and others don't. */
-const unitsOf = (things: Things, line: string) =>
-  things.reduce((sum, one) => sum + (one.line === line ? one.quantity : 0), 0);
+/** A revised balance can block the next shipment after the buyer received an earlier one. */
+export const orderForReturn = Effect.fnUntraced(function* (id: string) {
+  const order = yield* placedOrder(id);
+  if (!isReleased(order) && !order.paid_once)
+    return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
+  return order;
+});
 
 /** Only a buyer who paid in advance can get a refund for goods that never reached them. */
 export const canRefundUnsent = (order: OrderRow) => order.pay_by === "online";
@@ -67,10 +84,16 @@ export const priceThings = Effect.fnUntraced(function* ({
   from,
   things,
 }: InputOf<typeof orders, "price_of">) {
-  const order = yield* releasedOrder(id);
+  const order = yield* orderForReturn(id);
   const { currency } = order;
   if (from === "shelf" && !canRefundUnsent(order)) return wireMoney(0, currency);
   const lines = (yield* linesOf([id])).get(id) ?? [];
+  if (
+    from === "shelf" &&
+    !isReleased(order) &&
+    lines.some((line) => unitsOf(things, line.id) > line.stranded)
+  )
+    return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
   const minorUnits = lines.reduce((sum, line) => {
     const pool = from === "buyer" ? poolOut(line) : poolHere(line);
     return sum + drop(pool, Math.min(unitsOf(things, line.id), pool.units)).gone.value;
@@ -107,89 +130,188 @@ const isTakenIn = Effect.fnUntraced(function* (
   if (
     saved.order_id === id &&
     saved.amount === amount &&
-    saved.never_left === (taken.from === "shelf") &&
-    saved.parcel === (typeof taken.from === "string" ? null : taken.from.number) &&
+    saved.origin === (typeof taken.from === "string" ? taken.from : "carrier") &&
+    saved.revision === (taken.revision ?? null) &&
+    saved.parcel ===
+      (typeof taken.from === "string" ? (taken.parcel ?? null) : taken.from.number) &&
     Equal.equals(saved.things, taken.things)
   )
     return true;
   return yield* staffRefusal("condition", forStaff.said("return.doneBefore"));
 });
 
+/** An original that was paid for while its replacement was out fulfils the sale. */
+const deliveredInstead = Effect.fnUntraced(function* (
+  order: OrderRow,
+  parcels: readonly ParcelRow[],
+  replacement: ParcelRow,
+) {
+  const remaining = new Map(replacement.things.map(({ line, quantity }) => [line, quantity]));
+  const originals = paidOriginals(parcels).filter(
+    (p) =>
+      p.number < replacement.number &&
+      p.decided === "again" &&
+      !p.late_cash &&
+      p.things.some((item) => remaining.has(item.line)),
+  );
+  if (!originals.length) return;
+  const { sql } = yield* Database;
+  // Release the replacement's units into the order pool before assigning them to receipts.
+  yield* saveOnce([
+    yield* ifStill(replacement),
+    sql`UPDATE shop_parcels SET decided = 'cancelled' WHERE id = ${replacement.id}`,
+    countLines(sql, order.id),
+  ]);
+  for (const original of originals) {
+    const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
+    const units = lateUnits(lines, parcels, original, remaining);
+    if (
+      !units.some((item) => item.replacement) ||
+      units.some((item) => item.ordinary + item.replacement + item.recovered !== item.quantity)
+    )
+      continue;
+    for (const item of units)
+      if (item.replacement)
+        remaining.set(item.line, (remaining.get(item.line) ?? 0) - item.replacement);
+    yield* saveOnce([
+      ...(yield* promoteOriginal(original, lines, units)),
+      countLines(sql, order.id),
+    ]);
+    if (units.some((item) => item.recovered)) {
+      yield* sql`UPDATE shop_parcels SET late_cash = 1 WHERE id = ${original.id}`;
+      yield* invoiceLateCash(
+        order,
+        lines,
+        original,
+        original.cash_payment,
+        original.late_delivery_at,
+      );
+    }
+  }
+  return remaining;
+});
+
 /** Everything that changes in the shop when things come back or are left out, for one batch. */
 const takeIn = Effect.fnUntraced(function* (
-  { id, status, pay_by: pays }: ReleasedOrder,
+  order: OrderRow,
   once: string,
   taken: Taken,
   amount: number | null,
 ) {
+  const { id, status, pay_by: pays } = order;
   const { from, things } = taken;
   const parcel = typeof from === "string" ? null : from;
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
   const { staff } = yield* Call;
+  if (from === "shelf" && !isReleased(order))
+    return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
   if (status === "cancelled" && from === "shelf")
     return yield* staffRefusal("condition", forStaff.said("return.stockBack"));
   if (parcel) yield* checkUndecided(parcel);
   const parcels = pays === "cash" ? ((yield* parcelsOf([id])).get(id) ?? []) : [];
   if (isReturned(taken)) yield* refuseWhileOut(parcels);
-  const lines = new Map(((yield* linesOf([id])).get(id) ?? []).map((line) => [line.id, line]));
+  const remaining =
+    parcel && pays === "cash" ? yield* deliveredInstead(order, parcels, parcel) : undefined;
+  const all = (yield* linesOf([id])).get(id) ?? [];
+  const late =
+    isReturned(taken) && recoveredParcels(all, parcels).some((p) => p.number === taken.parcel);
+  const lines = new Map(all.map((line) => [line.id, line]));
   const counter = sql(isReturned(taken) ? "returned" : "cancelled");
   const mostOf = (line: LineRow) =>
-    parcel ? line.stranded : isReturned(taken) ? withBuyer(line) : hereOf(line);
+    parcel ? unitsOf(parcel.things, line.id) : isReturned(taken) ? withBuyer(line) : hereOf(line);
   const shortage = from === "shelf" ? yield* missingOf([id]) : null;
   const statements: Statement<object>[] = [];
+  const pieces: ReturnedPiece[] = [];
+  const uncollected = pays === "cash" && !isReturned(taken);
+  const credits = [];
+  const receive =
+    from === "shelf"
+      ? null
+      : yield* returnedPieces(id, parcel?.number ?? taken.parcel ?? null, parcel !== null || late);
   for (const [line, some] of Map.groupBy(things, (thing) => thing.line)) {
     const found = lines.get(line);
     const units = unitsOf(some, line);
-    if (!found || units > mostOf(found))
+    if (!found || found.kind !== "item" || (!late && units > mostOf(found)))
       return yield* staffRefusal("condition", forStaff.said("return.tooMany"));
     const pool = isReturned(taken) ? poolOut(found) : poolHere(found);
-    const { left } = drop(pool, units);
-    const now = isReturned(taken) ? writeOut(left) : writeHere(left);
+    const parts = receive
+      ? yield* receive(line, units)
+      : [{ line, parcel: null, ...drop(pool, units).gone }];
+    const [first, ...rest] = parts;
+    if (!first) return yield* staffRefusal("condition", forStaff.said("return.tooMany"));
+    pieces.push(...parts);
+    // The cancelled parcel has already left both pools. Its own pieces bound a late return.
+    const removed = remaining?.get(line) ?? units;
+    if (!late && removed > 0) {
+      const received = rest.reduce<Pool>(add, first);
+      const leaving = removed === units ? received : drop(received, units - removed).left;
+      const { gone, left } = take(pool, leaving);
+      if (uncollected && gone.value > 0) credits.push(soldPart(found, gone));
+      const now = isReturned(taken) ? writeOut(left) : writeHere(left);
+      statements.push(
+        refuse(
+          forStaff.said("order.changed"),
+          sql`SELECT 1 FROM shop_order_lines WHERE id = ${line}
+            AND (returned <> ${found.returned} OR cancelled <> ${found.cancelled}
+              OR sent <> ${found.sent} OR stranded <> ${found.stranded})`,
+        ),
+        sql<object>`UPDATE shop_order_lines SET ${counter} = ${counter} + ${removed},
+          ${sql.update(now)} WHERE id = ${line}`,
+      );
+    }
     // Cancel unfilled pieces first. They were reserved but cannot have been damaged on the shelf.
     const released = shortage ? Math.min(units, notHere(shortage(found))) : 0;
     const restocked = some.reduce((sum, one) => sum + (one.restock ? one.quantity : 0), 0);
     statements.push(
-      // A colleague can take something back at the same moment.
-      refuse(
-        forStaff.said("order.changed"),
-        sql`SELECT 1 FROM shop_order_lines WHERE id = ${line}
-          AND (returned <> ${found.returned} OR cancelled <> ${found.cancelled}
-            OR sent <> ${found.sent} OR stranded <> ${found.stranded})`,
-      ),
-      sql<object>`UPDATE shop_order_lines SET ${counter} = ${counter} + ${units},
-        ${sql.update(now)}
-        WHERE id = ${line}`,
       ...(yield* giveBack([{ variant: found.variant, units: Math.max(released, restocked) }], {
         reason: parcel ? "parcel" : from === "shelf" ? "cancelled" : "returned",
         order: id,
       })),
     );
   }
-  // Nobody brings the delivery and the fee any more if none of the things is left to be sent.
-  const all = [...lines.values()];
+  if (
+    parcel &&
+    taken.revision !== undefined &&
+    pays === "online" &&
+    itemsIn(all).every((line) => line.cancelled + unitsOf(things, line.id) === line.quantity)
+  ) {
+    for (const charge of all) {
+      if (charge.kind !== "item" && charge.unbilled_value > 0)
+        pieces.push({ line: charge.id, parcel: parcel.number, ...poolHere(charge) });
+    }
+  }
+  // A courier collects the fees only if another parcel can still leave.
   const waits = itemsIn(all).reduce((sum, line) => sum + hereOf(line) + line.stranded, 0);
-  const isLast = !isReturned(taken) && waits === things.reduce((sum, one) => sum + one.quantity, 0);
+  const leaving = remaining
+    ? Array.from(remaining.values()).reduce((sum, value) => sum + value, 0)
+    : things.reduce((sum, one) => sum + one.quantity, 0);
+  const isLast = !isReturned(taken) && waits === leaving;
   if (pays === "cash" && isLast)
     for (const line of all.filter(({ kind, sent }) => kind !== "item" && sent === 0)) {
       const here = poolHere(line);
+      if (here.value > 0) credits.push(soldPart(line, here));
       statements.push(
         sql<object>`UPDATE shop_order_lines SET ${sql.update(writeHere(drop(here, here.units).left))},
           cancelled = cancelled + ${here.units} WHERE id = ${line.id}`,
       );
     }
-  return [
+  const at = yield* Clock.currentTimeMillis;
+  yield* saveOnce([
     sql<object>`INSERT INTO shop_returns ${sql.insert({
       id: once,
       order_id: id,
       things: writeThings(things),
       amount,
-      at: yield* Clock.currentTimeMillis,
+      at,
       by: staff?.name ?? null,
-      never_left: from === "shelf" ? 1 : 0,
-      parcel: parcel?.number ?? null,
+      origin: typeof from === "string" ? from : "carrier",
+      parcel: parcel?.number ?? taken.parcel ?? null,
+      revision: taken.revision ?? null,
+      resolution: uncollected ? "cancelled" : amount === null ? null : "refund",
+      pieces: JSON.stringify(pieces),
     })}`,
-    ...(parcel
+    ...(parcel && !remaining
       ? [
           yield* ifStill(parcel),
           sql<object>`UPDATE shop_parcels SET decided = 'cancelled' WHERE id = ${parcel.id}`,
@@ -200,21 +322,31 @@ const takeIn = Effect.fnUntraced(function* (
     ...(yield* (yield* Events).save("order.returned", {
       orderId: id,
       from: typeof from === "string" ? from : "parcel",
-      parcel: parcel?.number ?? null,
+      parcel: parcel?.number ?? taken.parcel ?? null,
       things,
     })),
-    refuse(
-      forStaff.said("return.all"),
-      sql`SELECT 1 FROM shop_orders o WHERE o.id = ${id} AND o.status = 'placed'
+    ...(taken.revision !== undefined
+      ? []
+      : [
+          refuse(
+            forStaff.said("return.all"),
+            sql`SELECT 1 FROM shop_orders o WHERE o.id = ${id} AND o.status = 'placed'
         AND NOT EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = o.id
           AND l.kind = 'item' AND l.cancelled < l.quantity)`,
-    ),
-  ];
+          ),
+        ]),
+  ]);
+  if (uncollected) yield* issueOrderCredit(order, `shop:${id}:uncollected:${once}`, at, credits);
 });
 
 const takeBackOnly = Effect.fnUntraced(function* (id: string, once: string, taken: Taken) {
   if (yield* isTakenIn(id, once, taken, null)) return;
-  yield* saveOnce(yield* takeIn(yield* releasedOrder(id), once, taken, null), "shop_returns.");
+  yield* takeIn(yield* orderForReturn(id), once, taken, null);
+  if (taken.revision !== undefined && typeof taken.from !== "string") {
+    const current = yield* describe(id);
+    if (current && itemsIn(current.lines).every((line) => line.cancelled === line.quantity))
+      return yield* cancelOrder(current, current.order.paid_once, "carrier");
+  }
   // It costs less now, so what has come at the door can be all of it.
   yield* followMoney({ order: id });
 }, transaction);
@@ -225,7 +357,7 @@ const refundToo = Effect.fnUntraced(function* (
   taken: Taken,
   { $money: [minorUnits, currency] }: WireMoney,
 ) {
-  const order = yield* releasedOrder(id);
+  const order = yield* orderForReturn(id);
   if (!isReturned(taken) && !canRefundUnsent(order))
     return yield* staffRefusal("condition", forStaff.said("return.unpaid"));
   if (minorUnits <= 0 || currency !== order.currency || order.payment_id === null)
@@ -234,15 +366,17 @@ const refundToo = Effect.fnUntraced(function* (
       forStaff.said("return.amount", { currency: order.currency }),
     );
   if (yield* isTakenIn(id, once, taken, minorUnits)) return;
-  const { staff } = yield* Call;
-  yield* startRefund({
-    target: { payment: order.payment_id },
-    amount: { minorUnits, currency },
-    keep: true,
-    once: `shop:${once}`,
-    cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
-    also: yield* takeIn(order, once, taken, minorUnits),
-  });
+  const checks = yield* prepareCombined(id);
+  yield* transaction(
+    Effect.gen(function* () {
+      if (yield* isTakenIn(id, once, taken, minorUnits)) return;
+      const current = yield* orderForReturn(id);
+      if (current.revision !== order.revision)
+        return yield* staffRefusal("condition", forStaff.said("order.changed"));
+      yield* takeIn(current, once, taken, minorUnits);
+      yield* reserveCombined(current, once, minorUnits, checks);
+    }),
+  );
 });
 
 export const takeBack = Effect.fn("orders.takeBack")(function* ({
@@ -290,3 +424,53 @@ export const cancelParcelAndRefund = Effect.fn("orders.cancelParcelAndRefund")(f
 }: InputOf<typeof orders, "cancel_parcel_and_refund">) {
   yield* refundToo(id, once, yield* allOf(id, parcel), amount);
 });
+
+export const inspectReturn = Effect.fn("orders.inspectReturn")(function* ({
+  id,
+  once,
+  revision,
+  from,
+  parcel,
+  things,
+}: InputOf<typeof orders, "inspect_return">) {
+  yield* checkPerson("orders.edit");
+  const { sql } = yield* Database;
+  const [saved] = yield* readReturns(sql`SELECT * FROM shop_returns WHERE id=${once}`);
+  if (saved) {
+    if (
+      saved.order_id === id &&
+      saved.origin === from &&
+      saved.parcel === parcel &&
+      saved.revision === revision &&
+      Equal.equals(saved.things, things)
+    )
+      return { id: once };
+    return yield* staffRefusal("condition", forStaff.said("return.doneBefore"));
+  }
+  const order = yield* orderForReturn(id);
+  if (revision !== order.revision)
+    return yield* staffRefusal("condition", forStaff.said("order.changed"));
+  if (from === "carrier") {
+    const original = yield* parcelToReport(id, parcel);
+    if (
+      original.state !== "back" ||
+      original.decided !== null ||
+      !samePieces(original.things, things)
+    )
+      return yield* staffRefusal("condition", forStaff.said("order.changed"));
+    const unfit = things
+      .filter((one) => !one.restock)
+      .map(({ line, quantity }) => ({ line, quantity }));
+    if (original.looked_at === null) yield* reportParcel({ id, parcel, state: "back", unfit });
+    else if (original.things.some((one) => one.unfit !== unitsOf(unfit, one.line)))
+      return yield* staffRefusal("condition", forStaff.said("order.changed"));
+  }
+  const taken = {
+    revision,
+    parcel,
+    things,
+    from: from === "carrier" ? yield* parcelToReport(id, parcel) : from,
+  } as const;
+  yield* takeBackOnly(id, once, taken);
+  return { id: once };
+}, transaction);

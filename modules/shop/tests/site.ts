@@ -44,9 +44,11 @@ import {
   pretendMigrations,
   pretendProvider,
 } from "@repo/payments/pretend";
+import type { PaymentProvider } from "@repo/payments/provider";
 import {
   aboutWith,
   type FindProvider,
+  noticeRoute,
   paymentRoutes,
   paymentsModule,
 } from "@repo/payments/runtime";
@@ -320,6 +322,7 @@ export async function openShop({
     Layer.succeed(Bucket, env.FILES),
     pretendEmail((email) => void emails.push(email)),
   );
+  let refundAtBank: ((provider: PaymentProvider) => PaymentProvider["refund"]) | undefined;
   let nextRequest: (() => Promise<void>) | undefined;
   const waitForBank = async () => {
     const action = nextRequest;
@@ -333,7 +336,12 @@ export async function openShop({
       Providers.of({
         about: aboutWith(find),
         missing: () => Effect.succeed(missingKeys),
-        get: () => Effect.succeed(pretendProvider({ bank: slow(pretendBank(store), waitForBank) })),
+        get: () => {
+          const provider = pretendProvider({ bank: slow(pretendBank(store), waitForBank) });
+          return Effect.succeed(
+            refundAtBank ? { ...provider, refund: refundAtBank(provider) } : provider,
+          );
+        },
       }),
     ),
   );
@@ -371,7 +379,7 @@ export async function openShop({
   };
 
   const pages = HttpRouter.toWebHandler(
-    Layer.mergeAll(shopPages, paymentRoutes, previewRoutes).pipe(
+    Layer.mergeAll(shopPages, paymentRoutes, noticeRoute, previewRoutes).pipe(
       Layer.provideMerge(Layer.succeedContext(site.context)),
     ),
     { disableLogger: true },
@@ -453,9 +461,14 @@ export async function openShop({
     duringNextBankRequest(action: () => Promise<void>) {
       nextRequest = action;
     },
+    setRefundResponse(response: (provider: PaymentProvider) => PaymentProvider["refund"]) {
+      refundAtBank = response;
+    },
     refunds: () => run(bank.refundsMade),
     decide: (id: string, outcome: "won" | "lost") => run(bank.decide(id, outcome)),
     paymentsAtBank: () => run(bank.paymentsMade),
+    dashboardRefund: (reference: string, minorUnits: number) =>
+      run(bank.takeBack(reference, "refund", minorUnits, "GBP")),
     /** A buyer goes to their bank. Pakshi hears of it when it asks. */
     dispute: (reference: string, minorUnits: number) =>
       run(bank.takeBack(reference, "dispute", minorUnits, "GBP")),

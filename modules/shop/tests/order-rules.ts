@@ -8,6 +8,9 @@ const money = `(SELECT goods AS order_id,
     sum(state = 'open') AS open, sum(state = 'processing') AS processing,
     sum(CASE WHEN state = 'paid' AND mistaken = 0 AND cancelled_at IS NULL
       THEN amount - refunded ELSE 0 END) AS there,
+    sum(CASE WHEN state = 'paid' AND mistaken = 0 AND cancelled_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM shop_parcels p WHERE p.cash_payment = payments.id AND p.late_cash AND p.decided IS NOT NULL)
+      THEN amount - refunded ELSE 0 END) AS applied,
     sum(state = 'paid' AND mistaken = 0 AND cancelled_at IS NULL) AS paid
   FROM payments WHERE goods IS NOT NULL GROUP BY goods)`;
 
@@ -103,7 +106,10 @@ const rules = {
       SELECT 1 FROM shop_parcels p WHERE p.order_id = o.id AND cash_payment IS NOT NULL)))`,
   "an order that is paid counts as unpaid": `SELECT o.id FROM shop_orders o
     JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NULL
-      AND m.there > 0 AND m.there >= (SELECT iif(o.pay_by = 'cash',
+      AND (o.pay_by <> 'cash' OR (NOT EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id=o.id
+        AND l.unbilled_value > 0) AND NOT EXISTS (SELECT 1 FROM shop_parcels p
+        WHERE p.order_id=o.id AND p.state IN ('sent','refused') AND p.collect > 0)))
+      AND m.applied > 0 AND m.applied >= (SELECT iif(o.pay_by = 'cash',
         sum(unbilled_value + sent_value), sum(value)) FROM shop_order_lines l WHERE l.order_id = o.id)`,
   "an order is to be packed, and nobody has paid it": `SELECT o.id FROM shop_orders o
     LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed'

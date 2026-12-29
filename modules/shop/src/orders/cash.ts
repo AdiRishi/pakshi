@@ -1,11 +1,13 @@
 import { ask, Call, Database, readerFor, staffReader, staffRefusal } from "@repo/module/runtime";
 import { orderMoney } from "@repo/payments/contract";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 import { drop } from "../rules/books.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { allocatePayments } from "./allocations.ts";
+import { creditOrderBalance, invoiceLateCash } from "./invoice.ts";
 import { isOut, type ParcelRow } from "./parcels.ts";
 import { linesOf, hereOf, type LineRow, type OrderRow, poolHere } from "./rows.ts";
 
@@ -19,7 +21,9 @@ type Units = (line: LineRow) => number;
 
 /** A parcel that is with the courier, who will ask for money that nobody has yet. */
 export const bringsCash = (parcel: ParcelRow) =>
-  parcel.collect !== null && parcel.cash_payment === null && isOut(parcel);
+  parcel.collect !== null &&
+  parcel.cash_payment === null &&
+  (parcel.state === "sent" || parcel.state === "refused");
 
 /**
  * What the courier asks for a parcel with these pieces, or `null` if the buyer has paid. What isn't a
@@ -50,7 +54,15 @@ export function dueAtDoor(
   parcels: readonly ParcelRow[],
 ) {
   if (order.pay_by !== "cash" || order.status === "cancelled") return null;
-  if (order.paid_at !== null) return 0;
+  return order.paid_at === null ? cashToCollect(order, lines, parcels) : 0;
+}
+
+/** A receipt on goods that came back cannot pay for another parcel. */
+export function cashToCollect(
+  order: OrderRow,
+  lines: readonly LineRow[],
+  parcels: readonly ParcelRow[],
+) {
   const here = lines.reduce((sum, { unbilled_value }) => sum + unbilled_value, 0);
   const waiting = parcels.filter(bringsCash).reduce((sum, { collect }) => sum + (collect ?? 0), 0);
   const left = parcels
@@ -60,16 +72,24 @@ export function dueAtDoor(
   return waiting + all - (all % order.cash_unit);
 }
 
+/** Payments notifies the order before the parcel can store the new receipt ID. */
+export const collectingLate = Context.Reference<string | null>("@repo/shop/collectingLate", {
+  defaultValue: () => null,
+});
+
 /** The courier has the money of a parcel. */
 export const takeCash = Effect.fnUntraced(function* (
   order: OrderRow,
   parcel: ParcelRow,
   at: number,
   event: string,
+  recovery: "mixed" | "cancelled" | null = null,
 ) {
   if (!parcel.collect || parcel.cash_payment !== null) return;
   const { sql } = yield* Database;
   const say = forVisitors.in(yield* readerFor(order.language));
+  const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
+  const late = recovery !== null || parcel.decided === "cancelled" || order.status === "cancelled";
   const { id } = yield* ask(orderMoney, "cash", {
     order: order.id,
     once: event,
@@ -86,25 +106,31 @@ export const takeCash = Effect.fnUntraced(function* (
     returnTo: order.return_to,
     cameFrom: order.came_from,
     at,
-  });
-  yield* sql`UPDATE shop_parcels SET cash_payment = ${id} WHERE id = ${parcel.id}`;
-  const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
+  }).pipe(Effect.provideService(collectingLate, late && recovery !== "mixed" ? event : null));
+  yield* sql`UPDATE shop_parcels SET cash_payment = ${id}, late_cash = ${Number(late)} WHERE id = ${parcel.id}`;
+  if (late) yield* invoiceLateCash(order, lines, parcel, id, at);
   const payments = yield* ask(orderMoney, "of", { order: order.id });
   yield* allocatePayments(order, lines, payments, { id: parcel.id, payment: id });
 });
 
 /** The report was wrong, so the courier doesn't have it. */
-export const cashNeverCame = Effect.fnUntraced(function* (parcel: ParcelRow) {
+export const cashNeverCame = Effect.fnUntraced(function* (
+  order: OrderRow,
+  parcel: ParcelRow,
+  at: number,
+) {
   if (parcel.cash_payment === null) return;
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const say = forStaff.in(yield* staffReader);
-  yield* sql`UPDATE shop_parcels SET cash_payment = NULL WHERE id = ${parcel.id}`;
+  yield* sql`UPDATE shop_parcels SET cash_payment = NULL, late_cash = 0 WHERE id = ${parcel.id}`;
   yield* ask(orderMoney, "no_cash", {
     payment: parcel.cash_payment,
     by: staff?.name ?? say("cash.courier"),
     reason: say("cash.corrected"),
   });
+  if (parcel.late_cash)
+    yield* creditOrderBalance(order, at, { kind: "reversed", payment: parcel.cash_payment });
 });
 
 /** The courier will ask for the money at the door, whatever staff decide here. */

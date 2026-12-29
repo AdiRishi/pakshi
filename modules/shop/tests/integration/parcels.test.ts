@@ -70,6 +70,7 @@ it("charges postage once and gives the buyer a tracking number for each parcel",
   });
   await shop.advance(31 * day);
   expect(await page()).not.toMatch(/AB1|AB2|Leeds/u);
+  expect(await asha.order(id)).toMatchObject({ receipts: [], documents: [] });
   expect(await order()).toMatchObject({ status: "sent", paid: pounds(5395), parcels });
 });
 

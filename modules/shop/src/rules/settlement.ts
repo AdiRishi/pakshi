@@ -11,33 +11,36 @@ export function paymentPurpose(
   return order.deposit === null ? "full" : "deposit";
 }
 
-export const confirmedRefund = (payment: OrderPayment) =>
-  payment.refunded - payment.disputed - payment.goingBack;
-
 export const holdsOrder = (order: OrderRow, disputed: number) =>
   disputed > 0 &&
   order.status === "placed" &&
   ["unsent", "packed", "part_sent"].includes(order.fulfilment_state);
 
 /** A free order still has a receipt, even though its amount is zero. */
-function receiptsOf(payments: readonly OrderPayment[]) {
-  const receipts = payments.filter(
+export function receiptsOf(payments: readonly OrderPayment[]) {
+  return payments.filter(
     ({ state, amount, refunded, isCancelled, isMistaken }) =>
       state === "paid" && !isCancelled && !isMistaken && (amount === 0 || refunded < amount),
   );
-  const net = receipts.reduce((sum, { amount, refunded }) => sum + amount - refunded, 0);
-  return { receipts, latest: receipts.at(-1), net };
 }
 
 export function cashSettlement(
   payments: readonly OrderPayment[],
   lines: readonly LineRow[],
   unit: number,
+  toCollect: number,
+  isLate: (payment: OrderPayment) => boolean,
 ) {
-  const { latest, net } = receiptsOf(payments);
+  const receipts = receiptsOf(payments);
+  // A late collection has its own invoice outside the remaining order.
+  const active = receipts.filter((payment) => !isLate(payment));
+  const net = active.reduce((sum, { amount, refunded }) => sum + amount - refunded, 0);
   const due = lines.reduce((sum, line) => sum + line.unbilled_value + line.sent_value, 0);
   // Cancelling part of the order can leave a balance smaller than one cash unit.
-  return { latest, covered: net + unit > due ? latest : undefined };
+  return {
+    latest: receipts.at(-1),
+    covered: toCollect === 0 && net + unit > due ? active.at(-1) : undefined,
+  };
 }
 
 type PaymentStep =
@@ -88,7 +91,6 @@ export function onlineSettlement(payments: readonly OrderPayment[], total: numbe
 
   return {
     current: covered ?? processing ?? open ?? latest,
-    conflictsWithCancellation: Boolean(open || latest),
     place: Boolean(latest || processing),
     holdUntil: open?.until ?? null,
     next,

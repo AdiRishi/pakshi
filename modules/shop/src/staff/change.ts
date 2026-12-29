@@ -22,7 +22,7 @@ import { hasStatus } from "./list.ts";
 import { onlyIf, releasedOrder, placedOrder, saveOnce } from "./refuse.ts";
 
 /** The address as the post writes it, or a sentence for each part that can't be right. */
-const placeOf = Effect.fnUntraced(function* (typed: Place | null, phone: string | null) {
+export const placeOf = Effect.fnUntraced(function* (typed: Place | null, phone: string | null) {
   const form = typed && placeForm(typed.country, yield* staffReader);
   if (!form) return yield* staffRefusal("invalid", forStaff.said("order.address"));
   const { place, mistakes } = readPlace(form, typed);

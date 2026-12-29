@@ -16,8 +16,9 @@ import type { orders } from "../contract/orders.ts";
 import type { Revision } from "../contract/revisions.ts";
 import { waitingLabels } from "../couriers/rows.ts";
 import { fundingOf, prepareRevisionFunding, reviseFunding } from "../orders/funding.ts";
-import { adjustInvoice } from "../orders/invoice.ts";
+import { adjustInvoice, revisionDocuments } from "../orders/invoice.ts";
 import { parcelsOf } from "../orders/parcels.ts";
+import { refundsFor } from "../orders/refunds.ts";
 import { reprice } from "../orders/reprice.ts";
 import { changesOf, saleFields, writeRevision } from "../orders/revisions.ts";
 import {
@@ -50,7 +51,10 @@ const outstanding = Effect.fnUntraced(function* (order: OrderRow, lines: readonl
   return itemsIn(lines).filter((line) => hereOf(line) === line.quantity && !shipped.has(line.id));
 });
 
-const alternatives = Effect.fnUntraced(function* (order: OrderRow, lines: readonly LineRow[]) {
+export const alternatives = Effect.fnUntraced(function* (
+  order: OrderRow,
+  lines: readonly LineRow[],
+) {
   const market = yield* marketById(order.market);
   if (market.currency !== order.currency) return yield* changed;
   return yield* offeredBy(
@@ -61,6 +65,23 @@ const alternatives = Effect.fnUntraced(function* (order: OrderRow, lines: readon
   );
 });
 
+// A refund for shipped goods cannot fund a different replacement or turn into new credit.
+function unpaidUpgrade(
+  history: readonly Revision[],
+  funding: Effect.Success<ReturnType<typeof fundingOf>>,
+) {
+  const last = history.findLast((entry) => entry.requiresApproval);
+  if (
+    last &&
+    last.difference > 0 &&
+    funding.toPay?.amount === last.difference &&
+    funding.due === last.difference &&
+    funding.credit === 0 &&
+    funding.paid === last.before.total
+  )
+    return last;
+}
+
 export const revisions = Effect.fn("orders.revisions")(function* ({
   id,
 }: InputOf<typeof orders, "revisions">) {
@@ -69,12 +90,19 @@ export const revisions = Effect.fn("orders.revisions")(function* ({
   const history = yield* changesOf(id);
   const lines = yield* outstanding(order, (yield* linesOf([id])).get(id) ?? []);
   const offers = yield* alternatives(order, lines);
+  const upgrade =
+    history.length && order.paid_once && order.paid_at === null
+      ? unpaidUpgrade(history, yield* fundingOf(id))
+      : undefined;
   const editable = lines.flatMap((line) => {
-    const variants = [...offers.values()].flatMap(({ product, variant, options, sku, price }) =>
-      product === line.product && variant !== line.variant
-        ? [{ variant, options, sku, price }]
-        : [],
-    );
+    const variants = [...offers.values()].flatMap((offer) => {
+      if (offer.product !== line.product || offer.variant === line.variant) return [];
+      const { variant, options, sku, price } =
+        upgrade?.line === line.id && upgrade.before.variant === offer.variant
+          ? upgrade.before
+          : offer;
+      return [{ variant, options, sku, price }];
+    });
     return variants.length ? [{ line: line.id, variants }] : [];
   });
   return { revision: order.revision, history, editable };
@@ -114,20 +142,32 @@ const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Chan
     total,
     tax: tax ?? 0,
   };
-  const after = yield* reprice(order, lines, line, before, offer);
+  const history = yield* changesOf(id);
+  const upgrade = order.paid_once ? unpaidUpgrade(history, funding) : undefined;
+  const restore = upgrade?.line === line && upgrade.before.variant === variant;
+  const after = restore ? upgrade.before : yield* reprice(order, lines, line, before, offer);
   const difference = after.total - total;
   const taxDifference = after.tax - before.tax;
-  if (difference && (funding.refunded || lines.some((item) => item.returned || item.cancelled)))
+  if (
+    !restore &&
+    difference &&
+    (funding.refunded || lines.some((item) => item.returned || item.cancelled))
+  )
     return yield* staffRefusal("condition", forStaff.said("order.priceAfterReturn"));
+  const credits =
+    restore && funding.refunded
+      ? (yield* refundsFor(id)).flatMap((row) => row.lines).filter((item) => item.source === line)
+      : [];
   const balance = funding.due - funding.credit + difference;
   const requiresApproval =
     before.price !== after.price || before.taxClass !== after.taxClass || difference !== 0;
+  const documents = requiresApproval ? yield* revisionDocuments(replace, after, credits) : null;
   const detail = {
     id,
     revision,
     line,
     variant,
-    number: (yield* changesOf(id)).length + 2,
+    number: history.length + 2,
     currency: order.currency,
     before,
     after,
@@ -139,8 +179,10 @@ const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Chan
     requiresApproval,
     notifyBuyer: order.email !== null,
   };
-  const reviewed = yield* hash(JSON.stringify([detail, reserve, funding.paid, funding.refunded]));
-  return { order, replace, detail: { ...detail, reviewed } };
+  const reviewed = yield* hash(
+    JSON.stringify([detail, reserve, funding.paid, funding.refunded, credits]),
+  );
+  return { order, documents, detail: { ...detail, reviewed } };
 });
 
 export const reviewRevision = Effect.fn("orders.reviewRevision")(function* (input: Change) {
@@ -159,7 +201,7 @@ const approved = Effect.fnUntraced(function* (input: Apply) {
 
 const save = Effect.fnUntraced(function* (input: Apply) {
   const { sql } = yield* Database;
-  const { order, replace, detail: current } = yield* approved(input);
+  const { order, documents, detail: current } = yield* approved(input);
   const { id, line, after, number } = current;
   const at = yield* Clock.currentTimeMillis;
   const saved: Revision = {
@@ -181,7 +223,7 @@ const save = Effect.fnUntraced(function* (input: Apply) {
   })}, on_slip = iif(on_slip IS NULL, NULL, -1) WHERE id=${line}`;
   yield* swapStock(saved);
   yield* sql`UPDATE shop_orders SET revision=revision+1, updated_at=${at} WHERE id=${id}`;
-  if (current.requiresApproval) yield* adjustInvoice(order, replace, saved);
+  if (documents) yield* adjustInvoice(order, saved, documents);
   if (current.difference) yield* reviseFunding(id);
   if (current.notifyBuyer) yield* yield* emailBuyer(id, { about: "revised", parcel: null });
   return saved;

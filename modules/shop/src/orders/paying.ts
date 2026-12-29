@@ -6,16 +6,17 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { orderUrl } from "../order-page/url.ts";
-import { cashSettlement, onlineSettlement } from "../rules/settlement.ts";
+import { cashSettlement, onlineSettlement, receiptsOf } from "../rules/settlement.ts";
 import { missingOf } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { allocatePayments } from "./allocations.ts";
 import { carryOut } from "./carry-out.ts";
-import { dueAtDoor } from "./cash.ts";
+import { cashToCollect, collectingLate, dueAtDoor } from "./cash.ts";
 import { placeOf, whereItGoes, whereToCollect } from "./emails.ts";
 import { funding, openBalance } from "./funding.ts";
 import { endHolds, holdLonger } from "./holds.ts";
+import { creditOrderBalance, issuingOrderCredit } from "./invoice.ts";
 import { parcelsOf } from "./parcels.ts";
 import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
 import { awaitMoney, cancelOrder, type Described, payOrder, placeOrder } from "./steps.ts";
@@ -48,19 +49,38 @@ const cancelledAlready = new Refusal({
  */
 export const followMoney = Effect.fn("orders.followMoney")(function* ({
   order: id,
+  refund,
 }: Told<"changed">) {
   const { sql } = yield* Database;
   const found = yield* describe(id);
   if (!found) return;
   const payments = yield* ask(orderMoney, "of", { order: id });
+  if (refund && !(yield* issuingOrderCredit)) {
+    if (
+      found.parcels.some((parcel) => parcel.late_cash && parcel.cash_payment === refund.payment)
+    ) {
+      yield* creditOrderBalance(found.order, yield* Clock.currentTimeMillis, {
+        kind: "late",
+        ...refund,
+      });
+    } else if (found.order.status === "cancelled") {
+      yield* creditOrderBalance(found.order, yield* Clock.currentTimeMillis, {
+        kind: "cancelled",
+        request: refund.request,
+        payments,
+      });
+    }
+  }
   if (found.order.pay_by === "cash" && found.order.status !== "draft")
     return yield* followCash(found, payments);
-  const { total } = costOf(found.lines);
-  const bill = onlineSettlement(payments, total);
   if (found.order.status === "cancelled") {
-    if (bill.conflictsWithCancellation) return yield* cancelledAlready;
+    // Refund reservations can leave part of a receipt here. No new payment can arrive.
+    if (!refund && (payments.some((p) => p.state === "open") || receiptsOf(payments).length))
+      return yield* cancelledAlready;
     return;
   }
+  const { total } = costOf(found.lines);
+  const bill = onlineSettlement(payments, total);
   if (bill.current && bill.current.id !== found.order.payment_id)
     yield* sql`UPDATE shop_orders SET payment_id = ${bill.current.id} WHERE id = ${id}`;
   if (found.order.status === "draft") {
@@ -102,7 +122,7 @@ export const followMoney = Effect.fn("orders.followMoney")(function* ({
     case "wait":
       return yield* awaitMoney(current.order, step.until);
     case "cancel":
-      return yield* cancelOrder(current, step.wasPaid);
+      return yield* cancelOrder(current, step.wasPaid, payments);
     case "unchanged":
       return;
   }
@@ -127,12 +147,24 @@ const followCash = Effect.fnUntraced(function* (
   const wrong = payments.filter(({ isMistaken }) => isMistaken).map(({ id }) => id);
   if (found.parcels.some(({ cash_payment: id }) => id !== null && wrong.includes(id)))
     return yield* saidAtParcel;
-  const { latest, covered } = cashSettlement(payments, lines, order.cash_unit);
+  const event = yield* collectingLate;
+  const late = new Set(
+    found.parcels
+      .filter((parcel) => parcel.late_cash && parcel.decided !== null)
+      .map((parcel) => parcel.cash_payment),
+  );
+  const { latest, covered } = cashSettlement(
+    payments,
+    lines,
+    order.cash_unit,
+    cashToCollect(order, lines, found.parcels),
+    (payment) => late.has(payment.id) || (event !== null && payment.once === event),
+  );
   yield* sql`UPDATE shop_orders SET payment_id = ${latest?.id ?? null} WHERE id = ${order.id}`;
   // A courier can still bring money after staff cancelled the order.
   if (order.status !== "placed") return;
   if (payments.some(({ isCancelled }) => isCancelled)) {
-    yield* cancelOrder(found, true);
+    yield* cancelOrder(found, true, payments);
     return;
   }
   if (Boolean(covered) === (order.paid_at !== null)) return;
@@ -183,16 +215,32 @@ export const endsUnpaid = Effect.fnUntraced(function* ({ order: id }: Told<"ends
 export const describeOnReceipt = Effect.fnUntraced(function* ({
   order: id,
   language,
+  kind,
+  recipient,
 }: Told<"receipt">) {
   const found = yield* describe(id);
-  if (!found || found.order.status === "cancelled") return [];
+  if (
+    !found ||
+    found.order.placed_at === null ||
+    found.order.email?.toLowerCase() !== recipient.toLowerCase()
+  )
+    return [];
   const { order, lines, parcels } = found;
   const reader = yield* readerFor(language);
   const say = forVisitors.in(reader);
+  const page: EmailPart = {
+    link: { label: say("page.see"), url: (yield* orderUrl(order)).href },
+  };
+  if (kind === "refund") return [page];
+  if (order.status === "cancelled") return [];
   const money = (minorUnits: number) => moneyText(minorUnits, order.currency, reader.locale);
   const { code } = order;
   const { delivery, fee, total, taxes } = costOf(lines);
   const due = dueAtDoor(order, lines, parcels);
+  const split =
+    order.deposit === null
+      ? null
+      : funding(order, total, yield* ask(orderMoney, "of", { order: id }));
   const percent = new Intl.NumberFormat(reader.locale, {
     style: "percent",
     maximumFractionDigits: 4,
@@ -220,7 +268,13 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
       [delivery.title, money(delivery.price)] as const,
       ...(fee ? [[fee.title, money(fee.price)] as const] : []),
       // A receipt can be for the cash of one parcel, so the amount above isn't what all of this costs.
-      ...(due === null ? [] : [[say("total"), money(total)] as const]),
+      ...(due === null && !split ? [] : [[say("total"), money(total)] as const]),
+      ...(split
+        ? [
+            [say("page.paid"), money(split.paid)] as const,
+            [say("balance"), money(split.due)] as const,
+          ]
+        : []),
       ...(due ? [[say("mail.toPay"), money(due)] as const] : []),
     ],
   };
@@ -230,8 +284,5 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
   const tax: readonly EmailPart[] = included.length
     ? [{ small: say("mail.taxes", { taxes: { all: included } }) }]
     : [];
-  const page: EmailPart = {
-    link: { label: say("page.see"), url: (yield* orderUrl(order)).href },
-  };
   return [table, ...notices.map((text) => ({ text })), ...tax, page, ...where];
 });

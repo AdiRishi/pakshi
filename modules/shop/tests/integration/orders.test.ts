@@ -646,8 +646,8 @@ it("says that money went back only once the bank has sent it", async () => {
   await shop.staff("orders.cancel", { id });
   await shop.settle();
   const page = await read(await link());
-  expect(page).toMatch(/Your order is cancelled.*On its way back to you £23.95/u);
-  expect(page).not.toContain("Gone back to you");
+  expect(page).toMatch(/Your order is cancelled.*Refund pending £23.95/u);
+  expect(page).not.toContain("Refunded");
 });
 
 it("leads a buyer to their order while the bank takes its time, and nobody else", async () => {
