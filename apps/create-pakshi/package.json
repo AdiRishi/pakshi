@@ -13,7 +13,8 @@
     "linkDirectory": false
   },
   "scripts": {
-    "compile": "build-package && node src/write-template.ts",
+    "compile": "build-package",
+    "compile:assets": "node src/write-template.ts",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run --exclude 'dist/**'",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },

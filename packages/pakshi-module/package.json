@@ -4,7 +4,6 @@
   "description": "What the authors of modules, extensions, email providers and payment providers for Pakshi import.",
   "license": "MIT",
   "files": [
-    "*",
     "!testing.js.map"
   ],
   "type": "module",

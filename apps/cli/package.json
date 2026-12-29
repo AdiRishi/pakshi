@@ -6,6 +6,9 @@
   "bin": {
     "pakshi": "./dist/index.js"
   },
+  "files": [
+    "hosted"
+  ],
   "type": "module",
   "imports": {
     "#hosted": {
@@ -21,7 +24,8 @@
     "linkDirectory": false
   },
   "scripts": {
-    "compile": "build-package && cp node_modules/@repo/runtime-bundle/dist/worker.js dist/runtime-worker.js && cp node_modules/@repo/runtime-bundle/dist/local-worker.js node_modules/@repo/runtime-bundle/dist/texts.json dist/ && cp node_modules/@repo/local/dist/test-worker.js dist/ && mkdir dist/visits && cp node_modules/@repo/runtime-bundle/dist/visits-worker.js node_modules/@repo/runtime-bundle/dist/stream.json dist/visits/ && cp -r node_modules/@repo/runtime-bundle/dist/studio-files dist/",
+    "compile": "build-package",
+    "compile:assets": "cp node_modules/@repo/runtime-bundle/dist/worker.js dist/runtime-worker.js && cp node_modules/@repo/runtime-bundle/dist/local-worker.js node_modules/@repo/runtime-bundle/dist/texts.json dist/ && cp node_modules/@repo/local/dist/test-worker.js dist/ && mkdir dist/visits && cp node_modules/@repo/runtime-bundle/dist/visits-worker.js node_modules/@repo/runtime-bundle/dist/stream.json dist/visits/ && cp -r node_modules/@repo/runtime-bundle/dist/studio-files dist/",
     "prepack": "node scripts/pack-hosted.ts",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
