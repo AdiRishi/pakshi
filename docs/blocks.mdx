@@ -1,7 +1,13 @@
 ---
 title: "Copy and style a header"
-description: "Add a header to every page of a new site and keep its styles in your project."
+description: "Put the club name and a contact link above every page that uses the starter layout."
 ---
+
+Keep the starter home page and site definition. Run these steps in the project folder. The header needs a stylesheet before you copy it.
+
+## Copy the header
+
+Create `src/styles.css`. If you already link a stylesheet in the root route, add your rules there instead.
 
 ```css title="src/styles.css"
 :root {
@@ -14,11 +20,15 @@ body {
 }
 ```
 
-Create the stylesheet first, then run the command in the project folder.
-
 ```sh
 npx pakshi add header
 ```
+
+The command copies `header.tsx`, `parts.ts`, and `header.css` into `src/blocks/`. It adds an `@import` to your stylesheet. Keep that import when you change the colours.
+
+## Link the stylesheet and render the header
+
+Replace the starter's `src/routes/__root.tsx`. In a custom layout, keep your route settings, add the stylesheet to `head.links`, and put `Header` before `Outlet`.
 
 ```tsx title="src/routes/__root.tsx"
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
@@ -26,7 +36,11 @@ import { Header } from "../blocks/header";
 import css from "../styles.css?url";
 
 export const Route = createRootRoute({
-  head: () => ({ links: [{ rel: "stylesheet", href: css }] }),
+  head: () => ({
+    meta: [{ name: "viewport", content: "width=device-width, initial-scale=1" }],
+    links: [{ rel: "stylesheet", href: css }],
+  }),
+  notFoundComponent: () => <h1>This page doesn’t exist</h1>,
   component: () => (
     <html lang="en">
       <head>
@@ -44,10 +58,14 @@ export const Route = createRootRoute({
 });
 ```
 
-Use the starter's site definition. Keep any existing root route settings when adding the header. The command copies the component and shared files. The stylesheet link matters even when the code compiles. Build the page and check the header on a narrow screen.
+Run `npm run check`, then `npm run dev`. Open `/`. The club name links home. A pale green line separates the header from the home page. At 375 pixels wide, **Write to us** should move below the name without horizontal scrolling.
 
-For a sign-in link, load the current account with [a query](./accounts.mdx) and pass the result as `account`. A null account shows the sign-in link. Omitting the prop hides both links.
+If the links appear unstyled, check the stylesheet link in the page head and the import of `./blocks/header.css` in `src/styles.css`.
 
-Run `npx pakshi add` to list the blocks in a site made with the starter. In [an existing app](./existing-app.mdx) the same command checks setup. `npx pakshi add sign-in account` copies editable pages. For a page that only needs your layout, set `pages.signIn` to your route and render `<SignIn />` from `pakshi/react` there. Set `pages.look` for colours and fonts.
+## Add account links or update a copy
 
-Commit `pakshi.blocks.json` with your edits before upgrading. `npx pakshi doctor` lists changes to copied blocks. Use `npx pakshi update` to merge them and inspect the result.
+For a site with [accounts](./accounts.mdx), load `site.accounts.current()` in a root query and pass the result as `account`. The header shows **Sign in** for `null` and the account link for a signed-in visitor. Omit the prop to hide both.
+
+Run `npx pakshi add` to list blocks in a starter project. In [an existing app](./existing-app.mdx), the same command checks setup. To change colours and fonts on Pakshi's own pages, set `pages.look`. For your own layout, set `pages.signIn` to your route and render `<SignIn />` from `pakshi/react` there. To edit the components themselves, run `npx pakshi add sign-in account`.
+
+Commit `pakshi.blocks.json` with your edits. Before an upgrade, run `npx pakshi doctor` to see what changed. Run `npx pakshi update` and review the merge.

@@ -1,7 +1,13 @@
 ---
-title: "Translate the site"
-description: "Give staff separate headlines in English and French and change a sentence on the sign-in page."
+title: "Translate a page and the sign-in form"
+description: "Publish separate English and French headlines, share one phone number, and give French readers a sign-in link in their language."
 ---
+
+Keep the starter home at `/`, its query, and its test. Add a welcome page at `/en` and `/fr`. Staff edit its content in Studio. You control the wording on Pakshi's sign-in page in a dictionary file.
+
+## Add the welcome page
+
+Replace the starter's `src/site.ts`. On an existing site, keep your settings and collections. Add the languages and `welcome` to your definition. This example allows anyone to join by email.
 
 ```ts title="src/site.ts"
 import { defineSite, field, single } from "pakshi";
@@ -13,7 +19,8 @@ export const site = defineSite({
   email: { from: "desk@club.example" },
   accounts: { join: "anyone" },
   data: {
-    home: single({
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+    welcome: single({
       path: "/$language",
       fields: { heading: field.text({ translated: true }), phone: field.text() },
     }),
@@ -21,24 +28,86 @@ export const site = defineSite({
 });
 ```
 
-```ts title="src/home.ts"
+Create the query and route below. Keep the dollar sign in the filename.
+
+```ts title="src/welcome.ts"
 import { query } from "pakshi";
 import { site } from "./site";
 
-export const readHome = query(async () => ({
+export const readWelcome = query(async () => ({
   language: site.language,
-  home: await site.data.home.get(),
+  welcome: await site.data.welcome.get(),
 }));
 ```
 
-```json title="src/texts/fr.json"
-{ "accounts.signIn": "Accéder à mon compte" }
+```tsx title="src/routes/$language.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { readWelcome } from "../welcome";
+
+export const Route = createFileRoute("/$language")({
+  loader: () => readWelcome(),
+  component: Welcome,
+});
+
+function Welcome() {
+  const { language, welcome } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>{welcome.heading}</h1>
+      <p>{welcome.phone}</p>
+      <a href={`/pakshi/sign-in?language=${language}`}>
+        {language === "fr" ? "Se connecter" : "Sign in"}
+      </a>
+    </main>
+  );
+}
 ```
 
-Add the route `src/routes/$language.tsx` for `/$language`. Use `readHome()` in its loader. Publish the headline in each language. The phone number stays the same across translations. Set the document's `lang` to match the page.
+Replace the starter's `src/routes/__root.tsx` so the document language follows the route. In a custom layout, keep the rest of the layout and change only how you set `lang`.
 
-A language at the start of a path, such as `/fr`, or in `?language=fr` selects it. Otherwise the browser and the site's first language guide the choice. Reads and menus follow `site.language`. You can also request `get({ language: "fr" })` on a single. A handler starts in the first language. Use the event's language for a publication.
+```tsx title="src/routes/__root.tsx"
+import { createRootRoute, HeadContent, Outlet, Scripts, useParams } from "@tanstack/react-router";
 
-Pakshi's own pages can follow the language of the page that led to them. For a direct sign-in link use `/pakshi/sign-in?language=fr`. Pakshi supplies English, French, Hindi, Kreol and Arabic. For another language add the matching file and translate the messages people use. Find the exact keys in `node_modules/pakshi/docs/texts.json`. Copy only sentences you want to replace. Keep the values in braces. For plural forms always provide `other`. A file named `en.json` also covers `en-GB`.
+export const Route = createRootRoute({
+  notFoundComponent: () => <h1>This page doesn’t exist</h1>,
+  component: Document,
+});
 
-In [imports](./import.mdx), put shared fields and the first language in `fields`. Add `"translations": { "fr": { "fields": { "heading": "Bienvenue" } } }` beside it.
+function Document() {
+  const { language = "en" } = useParams({ strict: false });
+  return (
+    <html lang={language}>
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        <Outlet />
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+```
+
+## Change the French sign-in page
+
+Create `src/texts/fr.json`. Copy only the keys you want to change from `node_modules/pakshi/docs/texts.json`.
+
+```json title="src/texts/fr.json"
+{
+  "accounts.signIn": "Accéder à mon compte",
+  "accounts.emailCode": "Recevoir mon code"
+}
+```
+
+Keep placeholders in braces. For plurals, include `other`. Pakshi supplies English, French, Hindi, Kreol, and Arabic. Add a matching file for another language. A file named `en.json` also covers `en-GB`.
+
+## Check both languages
+
+1. Run `npm run check`, then `npm run dev`. In Studio, publish **Welcome** in English with the heading "Welcome" and a phone number.
+2. Publish the French translation with the heading "Bienvenue" and a new phone number. Open `/en` and `/fr`. Each page should show its own heading and the new number.
+3. While signed out, follow **Se connecter** on `/fr`. Check for "Accéder à mon compte" and the **Recevoir mon code** button.
+
+A language in the path takes priority over the query string. For example, `/en?language=fr` selects English. Without either, Pakshi uses the browser preference and then the site's first language. Reads and menus follow `site.language`. Use `site.data.welcome.get({ language: "fr" })` to request French explicitly. A handler starts in the first language. For a publication, use the event's language.
+
+For [imports](./import.mdx), put shared fields and English values in `fields`. Add `"translations": { "fr": { "fields": { "heading": "Bienvenue" } } }` beside it.
