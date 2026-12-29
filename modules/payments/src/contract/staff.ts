@@ -424,7 +424,10 @@ export const money = contract("money", {
       input: {
         about: Schema.Union([
           Schema.Struct({ record: RecordName }),
-          Schema.Struct({ accountId: Schema.String }),
+          Schema.Struct({
+            accountId: Schema.String,
+            withoutOrders: Schema.optionalKey(Schema.Boolean),
+          }),
         ]),
       },
       output: Schema.Struct({

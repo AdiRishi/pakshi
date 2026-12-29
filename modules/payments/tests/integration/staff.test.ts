@@ -188,6 +188,17 @@ it("narrows and sorts the lists of payments and memberships", async () => {
   expect(items.map(({ title }) => title)).toEqual(["Yearly"]);
 });
 
+it("keeps a person’s purchase history private from staff who only read payments", async () => {
+  const site = await openSite();
+  const id = await browserOf(site, "asha").buy({ title: "Course" });
+  const limited = { staff: { ...mira, permissions: ["payments.read"] as const } };
+  await expect(
+    site.staff("money.about", { about: { accountId: "asha" } }, limited),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  expect(await site.staff("money.payment", { id }, limited)).toMatchObject({ accountId: null });
+  expect(await site.staff("money.payment", { id })).toMatchObject({ accountId: "asha" });
+});
+
 it("shows what was paid for a record, what is open and what comes next", async () => {
   const site = await openSite();
   const { guest, record } = await bookStay(site);

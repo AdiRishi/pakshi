@@ -37,7 +37,7 @@ export const paymentsOfOrder = Effect.fnUntraced(function* ({
   return grouped.get(order) ?? [];
 });
 
-const paymentsByOrder = Effect.fnUntraced(function* (orders: readonly string[]) {
+export const paymentsByOrder = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql, payments, attempts, refunds } = yield* Books;
   const found = yield* payments.find(isOneOf(sql, "goods", orders));
   const paidBy = found.flatMap((payment) => payment.paidBy ?? []);

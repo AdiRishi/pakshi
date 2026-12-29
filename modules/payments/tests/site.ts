@@ -127,7 +127,7 @@ export const mira: Staff = {
   id: "mira",
   name: "Mira",
   email: "mira@school.example",
-  permissions: ["payments.read", "payments.record", "payments.refund"],
+  permissions: ["people.read", "payments.read", "payments.record", "payments.refund"],
   hasAuthenticator: false,
   passedSecondStep: false,
   language: "en",

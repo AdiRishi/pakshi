@@ -1,7 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, rowsOf } from "@repo/module/runtime";
+import { Call, checkPerson, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -18,14 +18,18 @@ const most = 10;
  * before they had one. A payment of somebody else stays theirs, also after they were deleted and
  * somebody new came with the same address.
  */
-const ofPerson = Effect.fnUntraced(function* (accountId: string) {
+const ofPerson = Effect.fnUntraced(function* (accountId: string, withoutOrders = false) {
+  yield* checkPerson("people.read");
   const { sql } = yield* Books;
   const inApp = (yield* Call).release.definition.accounts?.join === "app";
   const person = (yield* (yield* Accounts).describe([accountId])).get(accountId);
   const address = inApp && person?.["userId"] ? null : (person?.email ?? null);
   const theirs = sql`(account_id = ${accountId}
     OR (account_id IS NULL AND lower(buyer_email) = ${address}))`;
-  return { payments: theirs, memberships: theirs };
+  return {
+    payments: withoutOrders ? sql`${theirs} AND goods IS NULL` : theirs,
+    memberships: theirs,
+  };
 });
 
 const ofRecord = Effect.fnUntraced(function* (record: { collection: string; id: string }) {
@@ -41,10 +45,15 @@ const readPaid = rowsOf(Schema.Struct({ currency: Schema.String, minorUnits: Sch
 
 export const moneyAbout = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "about">) {
   const { sql, payments, subscriptions } = yield* Books;
-  const found = yield* "record" in about ? ofRecord(about.record) : ofPerson(about.accountId);
+  const found = yield* "record" in about
+    ? ofRecord(about.record)
+    : ofPerson(about.accountId, about.withoutOrders);
   const paid = yield* readPaid(sql`
-    SELECT currency, sum(amount - refunded) AS minorUnits FROM payments
-    WHERE ${found.payments} AND state = 'paid' AND NOT ${yield* isTestPayment}
+    SELECT currency, sum(amount - refunded + coalesce((
+        SELECT sum(r.amount) FROM payments_refunds r
+        WHERE r.attempt_id = payments.paid_by AND r.state <> 'done'
+      ), 0)) AS minorUnits FROM payments
+    WHERE ${found.payments} AND state = 'paid' AND mistaken = 0 AND NOT ${yield* isTestPayment}
     GROUP BY currency HAVING minorUnits > 0 ORDER BY minorUnits DESC`);
   const open = yield* payments.find(sql`${found.payments} AND ${yield* isBill}`);
   const running = yield* subscriptions.find(
