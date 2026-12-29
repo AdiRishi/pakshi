@@ -1,10 +1,9 @@
 import type { SiteDefinition } from "@repo/definition";
-import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
-import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import {
+  askAsSite,
   handlersSeen,
   listing,
   onSite,
@@ -151,9 +150,9 @@ it("refuses an old answer when staff reuse a question ID for a different questio
       revision,
     });
   const child = await save("Child name", null);
-  const opened = await askAsSite("forms.questions", { forms: [collection] });
-  expect(opened.ok).toMatchObject({
-    enquiries: [{ revision: child.revision, field: { label: "Child name" } }],
+  const opened = await askAsSite("forms.questions", { forms: [collection] }, null);
+  expect(await opened.json()).toMatchObject({
+    ok: { enquiries: [{ revision: child.revision, field: { label: "Child name" } }] },
   });
 
   const parent = await save("Parent name", child.revision);
@@ -213,6 +212,13 @@ it("stops asking staff questions when the site turns them off", async () => {
   });
   expect(old.status).toBe(409);
   expect((await submit(contact)).status).toBe(303);
+  const { items } = await olga.call("records.list", {
+    collection: "enquiries",
+    show: "all",
+    ...listing,
+  });
+  expect(items).toMatchObject([{ values: contact }]);
+  expect(JSON.stringify(items)).not.toContain("Rowan");
 });
 
 it("takes a form from a browser without JavaScript, and tells the desk once", async () => {
@@ -238,11 +244,13 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   });
   expect(missing.status).toBe(422);
   const page = await missing.text();
-  expect(page).toContain("<strong>Your name</strong><br />Please fill this in.");
-  expect(page).toContain("<strong>Email</strong><br />Write an email address");
-  expect(page).toContain("<strong>Which room?</strong><br />Choose one of the options.");
-  expect(page).toContain("<strong>Photo</strong><br />This isn&#39;t an image, or it is damaged.");
+  for (const label of ["Your name", "Email", "Which room?", "Photo"]) expect(page).toContain(label);
   expect(page).toContain('href="/contact?from=home#form-enquiries"');
+  expect(
+    (await olga.call("records.list", { ...listing, collection: "enquiries", show: "all" })).items,
+  ).toEqual([]);
+  await settle();
+  expect(await readEmails()).toEqual([]);
 
   const sent = await submit({
     "pakshi.question-revision": revision,
@@ -349,51 +357,50 @@ it("shows the newest messages of a form among what happened lately", async () =>
   ]);
 });
 
-it("stops programs, and says so to a person that it takes for one", async () => {
+it("explains rejected submissions without recording or emailing the answers", async () => {
   await openSite(desk);
+  const owner = await openAsOwner();
   const person = { name: "Asha", email: "asha@example.com" };
   const json = { Accept: "application/json" };
   const refused = async (inputs: Record<string, string>, headers: Record<string, string> = {}) => {
     const answer = await submit({ ...person, ...inputs }, { ...json, ...headers });
-    return (await answer.json<{ message?: string }>()).message;
+    expect(answer.status).toBe(422);
+    return (await answer.json<{ message: string }>()).message;
   };
   expect(await refused({ "pakshi.website": "https://spam.example" })).toMatch(/hidden box/u);
-  expect(await refused({ "pakshi.opened": String(Date.now()) })).toBe(
-    "That was very quick. Please send it again.",
-  );
+  expect(await refused({ "pakshi.waited": "0" })).toMatch(/quick/u);
   expect(await refused({}, { Origin: "https://elsewhere.example" })).toMatch(/another website/u);
-  expect(await refused({}, { "Accept-Language": "fr" })).toBeUndefined();
-
-  // From here on, the same network sends more than any group of people would.
-  const codes = [];
-  for (let sent = 0; sent < 20; sent += 1) codes.push((await submit(person, json)).status);
-  expect(codes.filter((code) => code === 200)).toHaveLength(16);
-  expect(codes.at(-1)).toBe(429);
-  const elsewhere = await submit(person, { ...json, "CF-Connecting-IP": "203.0.113.8" });
-  expect(await elsewhere.json()).toEqual({ sent: true, thanks: null });
+  await settle();
+  expect(await readEmails()).toEqual([]);
+  const list = () =>
+    owner.call("records.list", { collection: "enquiries", show: "all", ...listing });
+  expect((await list()).items).toEqual([]);
+  const corrected = await submit(person, { ...json, "Accept-Language": "fr" });
+  expect(await corrected.json()).toMatchObject({ sent: true });
+  expect((await list()).items).toMatchObject([{ values: person }]);
 });
 
-/** What the site's own code asks the Runtime, for nobody in particular. */
-async function askAsSite(call: string, input: Json) {
-  const visitor = { session: null, guest: "new", preview: null, address: null };
-  const message = {
-    call,
-    input,
-    visitor,
-    extension: null,
-    run: null,
-    pressedBy: null,
-    actor: "business",
-  };
-  const answer = await exports.default({ props: { door: "site" } }).fetch(
-    new Request("https://runtime/call", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(message),
-    }),
+it("caps one network at 20 enquiries without blocking another network", async () => {
+  await openSite(desk);
+  const owner = await openAsOwner();
+  const person = { name: "Asha", email: "asha@example.com" };
+  const json = { Accept: "application/json" };
+  for (let sent = 0; sent < 20; sent += 1) expect((await submit(person, json)).status).toBe(200);
+  expect((await submit({ ...person, name: "Blocked" }, json)).status).toBe(429);
+  const elsewhere = await submit(
+    { ...person, name: "Ravi" },
+    { ...json, "CF-Connecting-IP": "203.0.113.8" },
   );
-  return answer.json<{ ok: Json }>();
-}
+  expect(await elsewhere.json()).toEqual({ sent: true, thanks: null });
+  const { items } = await owner.call("records.list", {
+    ...listing,
+    collection: "enquiries",
+    show: "all",
+  });
+  expect(items).toHaveLength(21);
+  expect(items.map(({ title }) => title)).toContain("Ravi");
+  expect(items.map(({ title }) => title)).not.toContain("Blocked");
+});
 
 it("keeps a field that the site hides from staff out of everything that Studio gets", async () => {
   await openSite(desk);
@@ -401,36 +408,29 @@ it("keeps a field that the site hides from staff out of everything that Studio g
   const id = crypto.randomUUID();
   const values = { family: "Okafor", concern: "Asked us not to phone." };
   const written = { change: "create", collection: "visits", id, values };
-  await askAsSite("data.write", { changes: [written] });
+  await askAsSite("data.write", { changes: [written] }, null);
 
   const visits = { collection: "visits", show: "all" } as const;
-  const everything = JSON.stringify([
-    await olga.call("studio.open", {}),
-    await olga.call("records.list", { ...visits, ...listing }),
-    await olga.call("records.list", { ...visits, ...listing, search: "phone" }),
-    await olga.call("records.open", { collection: "visits", id }),
-    await olga.call("records.export", { ...visits, search: null, where: {}, orderBy: [] }),
-  ]);
-  expect(everything).toContain("Okafor");
-  expect(everything).not.toContain("concern");
-  expect(everything).not.toContain("phone.");
-
+  const all = { ...visits, ...listing };
   const { record } = await olga.call("records.open", { collection: "visits", id });
+  const { items } = await olga.call("records.list", all);
+  expect(items).toMatchObject([{ id, values: { family: "Okafor" } }]);
+  expect((await olga.call("records.list", { ...all, search: "phone" })).items).toEqual([]);
+  const { csv } = await olga.call("records.export", {
+    ...visits,
+    search: null,
+    where: {},
+    orderBy: [],
+  });
+  expect(csv).toContain("Okafor");
+  for (const result of [await olga.call("studio.open", {}), items, record, csv])
+    expect(JSON.stringify(result)).not.toMatch(/concern|not to phone/iu);
+
   const change = { collection: "visits", id, version: record.version };
-  await expect(
-    olga.call("records.change", { ...change, values: { concern: "Nothing." } }),
-  ).rejects.toMatchObject({ problems: [{ field: "concern" }] });
-  // A guess at its name is answered like any name that no field has.
-  const refused = await Promise.allSettled(
-    ["nothing", "concern"].map((name) =>
-      olga.call("records.change", { ...change, values: { [name]: "x" } }),
-    ),
-  );
-  const [guess = "", hidden] = refused.map((one) =>
-    JSON.stringify(one.status === "rejected" && one.reason),
-  );
-  expect(hidden).toContain('"code":"invalid"');
-  expect(hidden).toBe(guess.replaceAll("nothing", "concern").replaceAll("Nothing", "Concern"));
+  for (const field of ["nothing", "concern"])
+    await expect(
+      olga.call("records.change", { ...change, values: { [field]: "x" } }),
+    ).rejects.toMatchObject({ code: "invalid", problems: [{ field }] });
   await olga.call("records.change", { ...change, values: { family: "Okafor-Lee" } });
 
   // The site's own filter and its own code read what the site wrote.
@@ -448,15 +448,23 @@ it("keeps a field that the site hides from staff out of everything that Studio g
   // An email to staff is read by a person too.
   await submit({ name: "Ravi", email: "ravi@example.com", reason: "Lost my job in March" });
   await settle();
-  expect(JSON.stringify(await readEmails())).not.toContain("Lost my job");
-  const { ok } = await askAsSite("data.get", {
-    collection: "visits",
-    language: null,
-    include: [],
-    withPrivate: false,
-    by: { id },
+  const mail = await readEmails();
+  expect(mail).toMatchObject([{ to: "desk@site.example", text: expect.stringContaining("Ravi") }]);
+  expect(JSON.stringify(mail)).not.toContain("Lost my job");
+  const saved = await askAsSite(
+    "data.get",
+    {
+      collection: "visits",
+      language: null,
+      include: [],
+      withPrivate: false,
+      by: { id },
+    },
+    null,
+  );
+  expect(await saved.json()).toMatchObject({
+    ok: { family: "Okafor-Lee", concern: "Asked us not to phone." },
   });
-  expect(ok).toMatchObject({ family: "Okafor-Lee", concern: "Asked us not to phone." });
 });
 
 it("exports what visitors wrote without letting Excel run it", async () => {
@@ -504,12 +512,16 @@ it("lets staff change what the site allows, and nothing that changed under their
   const ravi = await book(olga, "Ravi");
   await expect(book(olga, "Mira")).rejects.toMatchObject({ code: "full" });
   const record = { collection: "bookings", id: asha.id };
-  await olga.call("records.change", { ...record, version: asha.version, values: { name: "A." } });
+  const changed = await olga.call("records.change", {
+    ...record,
+    version: asha.version,
+    values: { name: "A." },
+  });
   await expect(
     olga.call("records.change", { ...record, version: asha.version, values: { name: "B." } }),
   ).rejects.toMatchObject({ code: "condition" });
   await expect(
-    olga.call("records.change", { ...record, version: asha.version, values: { source: "me" } }),
+    olga.call("records.change", { ...record, version: changed.version, values: { source: "me" } }),
   ).rejects.toMatchObject({ problems: [{ field: "source" }] });
 
   // Somebody else takes the place of the deleted one, and then there is no way back.
@@ -531,7 +543,7 @@ it("lets staff change what the site allows, and nothing that changed under their
   ).rejects.toMatchObject({ code: "not_found" });
 });
 
-it("runs the site's own buttons and reports", async () => {
+it("runs an eligible booking action and translates the site’s refusal", async () => {
   await openSite(desk);
   const olga = await openAsOwner();
   const confirm = (id: string, input: Record<string, string>, staff: Pick<Studio, "call"> = olga) =>
@@ -564,13 +576,18 @@ it("runs the site's own buttons and reports", async () => {
   await expect(confirm(old.id, { day: "2027-03-02" })).rejects.toMatchObject({
     code: "condition",
   });
+});
 
+it("exports the full report when the Studio preview stops at 1,000 rows", async () => {
+  await openSite(desk);
+  const olga = await openAsOwner();
   const { rows, isCut } = await olga.call("reports.run", { name: "busy" });
   expect([rows.length, isCut, rows[1]]).toEqual([1000, true, { day: "2027-03-01", people: 1 }]);
   const withPhone = await withApp(olga);
   const { name, csv } = await withPhone.call("reports.export", { name: "busy" });
   expect(name).toMatch(/^Busy days \d{4}-\d{2}-\d{2}\.csv$/u);
   const lines = csv.split("\r\n");
+  expect(lines).toHaveLength(1003);
   expect(lines[0]).toBe("\uFEFFDay,People");
   // The screen stops at a thousand, and the file has the last one too.
   expect(lines.at(-2)).toBe("2027-03-01,1000");

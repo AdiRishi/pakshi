@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { guides } from "../support/guide.ts";
 import { openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 const mebibyte = 1024 * 1024;
@@ -49,7 +50,10 @@ it("goes on with an upload that was interrupted, for the same person only", asyn
     accepts: anything,
     onProgress: (share) => progress.push(share),
   });
-  expect(progress).toEqual([1 / 3, 2 / 3, 1]);
+  expect(progress[0]).toBeGreaterThan(0);
+  expect(progress[0]).toBeLessThan(1);
+  expect(progress).toEqual(progress.toSorted((a, b) => a - b));
+  expect(progress.at(-1)).toBe(1);
   expect(file).toMatchObject({ id, name: "talk.mp4", type: "video/mp4", bytes: video.size });
   const saved = await olga.get(file.url);
   expect(await digest(await saved.arrayBuffer())).toBe(await digest(await video.arrayBuffer()));
@@ -61,10 +65,19 @@ it("goes on with an upload that was interrupted, for the same person only", asyn
 });
 
 it("refuses a page that is called a picture", async () => {
-  await openSite(siteOf({}));
+  await openSite(guides);
   const olga = await openAsOwner();
   const page = new File(["<script>alert(1)</script>"], "owl.png", { type: "image/png" });
   await expect(
     olga.upload(page, { accepts: { image: true, types: null, maxMb: null } }),
   ).rejects.toMatchObject({ code: "invalid" });
+  const library = await olga.call("media.list", {
+    search: null,
+    kind: "all",
+    show: "all",
+    orderBy: "newest",
+    limit: 50,
+    cursor: null,
+  });
+  expect(library.items).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition/wire";
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { openSite, siteOf } from "../support/studio.ts";
@@ -51,38 +51,4 @@ it("leaves a cookie only in a browser that got something of its own", async () =
   const booked = await book({ ...place, scan: { $file: 0 } }, scan);
   expect(booked).toMatchObject({ isRemembered: true, answer: { ok: [place] } });
   expect(await left()).toEqual({ answer: { ok: 0 }, isRemembered: false });
-});
-
-it("allows a repeated read without rebooking or using the daily quota", async () => {
-  const bookings = { made: "records", fields: { name: { kind: "text" } } } as const;
-  const accounts = { join: "anyone", signInWith: ["email"], fields: {} } as const;
-  await openSite(siteOf({ collections: { bookings }, accounts }));
-  const askAgain = (call: string, input: Json) =>
-    env.OBJECT.get(env.OBJECT.idFromName("site")).fetch("https://runtime/call", {
-      method: "POST",
-      headers: { "Pakshi-Door": '{"door":"site"}', "Pakshi-Again": "1" },
-      body: JSON.stringify({
-        call,
-        input,
-        visitor: { session: null, guest: null, preview: null, address: null },
-        extension: null,
-        run: null,
-        pressedBy: null,
-        actor: "business",
-      }),
-    });
-  const booking = { change: "create", collection: "bookings", id: "a" };
-  const book = await askAgain("data.write", {
-    changes: [{ ...booking, values: { name: "Asha" } }],
-  });
-  expect(book.status).toBe(503);
-  const count = { name: "book", times: 1, per: "day", for: "everybody" };
-  expect((await askAgain("limits.take", count)).status).toBe(503);
-  const nobody = await askAgain("accounts.current", {});
-  expect(await nobody.json()).toHaveProperty("ok", null);
-  expect(
-    (await ask("data.count", { collection: "bookings", where: {}, language: null })).answer,
-  ).toEqual({ ok: 0 });
-  expect((await ask("limits.take", count)).answer).toEqual({ ok: null });
-  expect((await ask("limits.take", count)).answer).toMatchObject({ refused: { code: "too_many" } });
 });

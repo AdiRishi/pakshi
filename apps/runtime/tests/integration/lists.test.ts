@@ -1,9 +1,9 @@
 import type { SiteDefinition } from "@repo/definition";
 import { createStaffClient, StaffCallFailed } from "@repo/staff-client";
+import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import {
-  handlersSeen,
   listing,
   openAsColleague,
   openAsOwner,
@@ -165,23 +165,31 @@ it("goes on after a broken connection, and leaves alone what a colleague changed
     orderBy: [["updatedAt", "asc"]],
   } as const;
   const everything = await everythingIn(olga, list);
-  let requests = 0;
+  let offline = false;
   const shaky = createStaffClient({
     send: (path, init) => {
-      requests += 1;
-      if (requests === 3) throw new TypeError("The connection is gone.");
+      if (offline) throw new TypeError("The connection is gone.");
       return olga.send(path, init);
     },
   });
-  const finish = (studio: Pick<Studio, "callMany">, id: string) =>
+  const finish = (
+    studio: Pick<Studio, "callMany">,
+    id: string,
+    onProgress?: (done: number) => void,
+  ) =>
     studio.callMany(
       "records.change",
       { collection: "bookings", values: { state: "Done" } },
       everything,
-      { id },
+      { id, ...(onProgress && { onProgress }) },
     );
   const id = crypto.randomUUID();
-  await expect(finish(shaky, id)).rejects.toBeInstanceOf(StaffCallFailed);
+  await expect(
+    finish(shaky, id, (done) => {
+      offline = done > 0;
+    }),
+  ).rejects.toBeInstanceOf(StaffCallFailed);
+  offline = false;
 
   // Meanwhile somebody books, and a colleague changes the last one.
   await add("late");
@@ -289,36 +297,34 @@ const refunds: SiteDefinition = {
 };
 const giveBack = { collection: "rooms", action: "give-back", language: "en", input: {} };
 
-/** Stops a piece of work once its first 20 are done. */
-function closeAfterFirst() {
-  let answers = 0;
-  return () => {
-    answers += 1;
-    if (answers === 2) throw new Error("Somebody closes the window.");
-  };
+function closeAfterProgress(done: number) {
+  if (done > 0) throw new Error("Somebody closes the window.");
 }
 
-it("asks for one code, before it touches the first, and does each once in two windows", async () => {
+const refundRequests = async () => (await env.SITE.fetch("https://site/refunds")).json<string[]>();
+
+it("asks for one code and sends each selected room to the site once across two windows", async () => {
   await openSite(refunds);
   const olga = await openAsOwner();
   await addRooms(olga, 65);
-  const before = (await handlersSeen()).length;
   const studio = await withApp(olga);
   const id = crypto.randomUUID();
   const everything = await everythingIn(olga, allRooms);
   const begin = studio.callMany("records.run_action", giveBack, everything, {
     id,
-    onProgress: closeAfterFirst(),
+    onProgress: closeAfterProgress,
   });
   await expect(begin).rejects.toThrow("closes the window");
-  // Both go on with the other 45 at the same time. The Runtime knows which.
+  // Both windows continue the same selection concurrently.
   const goOn = () => studio.goOnWithMany("records.run_action", { id });
   expect(await Promise.all([goOn(), goOn()])).toEqual([
     { done: 65, added: 0, refused: [] },
     { done: 65, added: 0, refused: [] },
   ]);
-  expect(studio.asked).toEqual([before]);
-  expect((await handlersSeen()).length - before).toBe(65);
+  expect(studio.asked).toEqual([0]);
+  expect((await refundRequests()).sort()).toEqual(
+    Array.from({ length: 65 }, (_, index) => `room${index}`).sort(),
+  );
   const lines = await olga.call("activity.list", {
     together: id,
     search: null,
@@ -328,20 +334,21 @@ it("asks for one code, before it touches the first, and does each once in two wi
   expect(lines.total).toBe(65);
 });
 
-it("stops for somebody who may not do it any more, and names nothing", async () => {
+it("pauses a bulk action after a role change and resumes only the remaining rooms", async () => {
   await openSite(refunds);
   const olga = await openAsOwner();
   await addRooms(olga, 25);
   const tim = await openAsColleague(olga, "Tim", "till");
   const till = await withApp(tim);
-  const before = (await handlersSeen()).length;
   const id = crypto.randomUUID();
   const everything = await everythingIn(olga, allRooms);
-  const press = (onProgress = () => {}) =>
+  const press = (onProgress: (done: number) => void = () => {}) =>
     till.callMany("records.run_action", giveBack, everything, { id, onProgress });
-  await expect(press(closeAfterFirst())).rejects.toThrow("closes the window");
-  const { members } = await olga.call("staff.list", {});
-  const his = members.find(({ name }) => name === "Tim")?.id ?? "";
+  await expect(press(closeAfterProgress)).rejects.toThrow("closes the window");
+  const done = await refundRequests();
+  expect(done.length).toBeGreaterThan(0);
+  expect(done.length).toBeLessThan(25);
+  const { id: his } = await tim.call("staff.me", {});
   const owner = await withApp(olga);
   await owner.call("staff.change_role", { id: his, role: "desk" });
 
@@ -349,9 +356,12 @@ it("stops for somebody who may not do it any more, and names nothing", async () 
     code: "not_allowed",
     message: expect.not.stringContaining("room"),
   });
-  expect((await handlersSeen()).length - before).toBe(20);
+  expect(await refundRequests()).toEqual(done);
   await owner.call("staff.change_role", { id: his, role: "till" });
   expect(await press()).toEqual({ done: 25, added: 0, refused: [] });
+  expect((await refundRequests()).sort()).toEqual(
+    Array.from({ length: 25 }, (_, index) => `room${index}`).sort(),
+  );
 });
 
 it("keeps a view for everybody who may see all that it names", async () => {

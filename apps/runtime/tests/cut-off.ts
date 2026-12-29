@@ -1,27 +1,18 @@
-import type { Bound } from "../src/bindings.ts";
-import { shell } from "../src/shell.ts";
+import { SiteObject as RuntimeObject } from "../src/worker.ts";
 
-const restarting = shell<Bound>({ only: async () => ({ open: () => ({ fetch, wake }) }) });
-const fetch = async () => new Response("Nobody asks it.");
-const wake = async () => Infinity;
+export { default } from "../src/worker.ts";
 
-export default restarting.Entrance;
-
-/**
- * An object that starts again in the middle of the first request that it gets for each address, as
- * it does when a deployment brings new code. It notes how often each request came.
- */
-export class SiteObject extends restarting.SiteObject {
+/** Lose the first reply for each marked request after SQLite has committed the work. */
+export class SiteObject extends RuntimeObject {
   override async fetch(request: Request) {
-    const { pathname } = new URL(request.url);
-    const { kv } = this.ctx.storage;
-    const body = await request.text();
-    const times = (kv.get<number>(pathname) ?? 0) + 1;
-    kv.put(pathname, times);
-    if (times === 1) {
-      this.ctx.waitUntil(scheduler.wait(0).then(() => this.ctx.abort("It starts again.")));
-      await scheduler.wait(10_000);
+    const lose = request.headers.get("Lose-Reply");
+    const response = await super.fetch(request);
+    const { storage } = this.ctx;
+    if (lose && !storage.kv.get(lose)) {
+      storage.kv.put(lose, true);
+      await storage.sync();
+      this.ctx.abort("New code arrived.");
     }
-    return Response.json({ times, body, isAgain: request.headers.has("Pakshi-Again") });
+    return response;
   }
 }

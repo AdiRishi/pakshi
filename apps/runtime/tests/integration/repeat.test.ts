@@ -65,6 +65,7 @@ const listed = async (studio: Studio) => {
     language: "en",
     show: "all",
     ...listing,
+    limit: 60,
   });
   return items.map(({ id }) => id).toSorted();
 };
@@ -142,7 +143,7 @@ it("copies what visitors see, and only drafts for somebody who may not publish",
   expect(his.languages[0]?.values).toMatchObject({ title: "Yoga with a new teacher" });
 });
 
-it("makes as many copies at once as it says, in four languages", async () => {
+it("publishes the full batch of weekly classes in four languages", async () => {
   const languages = ["en", "fr", "hi", "ar"] as const;
   await openSite({ ...school, languages: [...languages] });
   const olga = await openAsOwner("Olga");
@@ -150,6 +151,8 @@ it("makes as many copies at once as it says, in four languages", async () => {
   const revision = await save(olga, "yoga", { ...texts, en: monday.en });
   await publish(olga, "yoga", languages, revision);
   const before = await olga.call("content.before_repeat", nameOf("yoga"));
+  // One school year of weekly classes fits in a single batch.
+  expect(before.most).toBeGreaterThanOrEqual(30);
   const copies = Array.from({ length: before.most }, (_, week) => ({
     id: `week-${week}`,
     day: new Date(Date.UTC(2027, 2, 29 + week * 7)).toISOString().slice(0, 10),
@@ -160,6 +163,12 @@ it("makes as many copies at once as it says, in four languages", async () => {
     ...weekly,
     copies,
   });
+  expect(await listed(olga)).toEqual(["yoga", ...copies.map(({ id }) => id)].sort());
   const last = await olga.call("content.open", nameOf(`week-${before.most - 1}`));
-  expect(last.state?.published).toHaveLength(4);
+  expect(last.state?.published.map(({ language }) => language).sort()).toEqual([
+    "ar",
+    "en",
+    "fr",
+    "hi",
+  ]);
 });

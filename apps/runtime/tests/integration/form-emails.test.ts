@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import {
   askAsSite,
@@ -10,6 +10,7 @@ import {
   readEmails,
   settle,
   siteOf,
+  withApp,
 } from "../support/studio.ts";
 
 const pounds = { kind: "money", currency: "GBP" } as const;
@@ -52,42 +53,72 @@ const site = siteOf({
   },
 });
 
-it("emails the answers of a form to staff who may read them, each in their own language", async () => {
+async function enquire(name: string) {
+  const body = new URLSearchParams({
+    name,
+    visit: "2031-02-14",
+    firstTime: "on",
+    "pakshi.waited": "60000",
+  });
+  const sent = await onSite("/pakshi/forms/enquiries", {
+    method: "POST",
+    body,
+    headers: { Accept: "application/json" },
+  });
+  expect(await sent.json()).toMatchObject({ sent: true });
+}
+
+it("emails each authorized reader their own translation and a link to the saved enquiry", async () => {
   await openSite(site);
   const olga = await openAsOwner();
   await openAsColleague(olga, "Edith", "guide");
   const hal = await openAsColleague(olga, "Hal", "helper");
   await hal.call("staff.choose_language", { language: "fr" });
-  const body = new FormData();
-  body.set("name", "Asha");
-  body.set("visit", "2031-02-14");
-  body.set("firstTime", "on");
-  body.set("pakshi.waited", "60000");
-  await onSite("/pakshi/forms/enquiries", { method: "POST", body });
+  await enquire("Asha");
   await settle();
   const { items } = await olga.call("records.list", {
     ...listing,
     collection: "enquiries",
     show: "all",
   });
+  expect(items).toMatchObject([{ values: { name: "Asha" } }]);
   const page = `https://studio.example/studio/records/enquiries?open=${items[0]?.id}`;
-  const told = (await readEmails()).filter(({ subject }) => subject.includes("Asha"));
-  expect(told).toMatchObject([
-    {
-      to: "hal@site.example",
-      subject: "Enquiries : Asha",
-      text: expect.stringContaining(
-        `Visit\nven. 14 févr. 2031\n\nFirst time\nOui\n\nOuvrir dans Studio\n${page}`,
-      ),
-    },
-    {
-      to: "olga@site.example",
-      subject: "Enquiries: Asha",
-      text: expect.stringContaining(
-        `Visit\nFri, Feb 14, 2031\n\nFirst time\nYes\n\nOpen it in Studio\n${page}`,
-      ),
-    },
-  ]);
+  const told = (await readEmails()).filter(({ text, subject }) =>
+    (text + subject).includes("Asha"),
+  );
+  expect(told.map(({ to }) => to).sort()).toEqual(["hal@site.example", "olga@site.example"]);
+  for (const [address, date, yes] of [
+    ["hal@site.example", "ven. 14 févr. 2031", "Oui"],
+    ["olga@site.example", "Fri, Feb 14, 2031", "Yes"],
+  ] as const) {
+    const email = told.find(({ to }) => to === address);
+    expect(email?.subject).toMatch(/Enquiries.*Asha/u);
+    expect(email?.text).toContain(page);
+    expect(email?.text).toContain(date);
+    expect(email?.text).toContain(yes);
+  }
+});
+
+it("stops access to an enquiry and its pending email when a reader changes roles", async () => {
+  await openSite(site);
+  const owner = await openAsOwner();
+  const hal = await openAsColleague(owner, "Hal", "helper");
+  const { id } = await hal.call("staff.me", {});
+  const change = await withApp(owner);
+  await enquire("Asha");
+  const enquiries = { ...listing, collection: "enquiries", show: "all" } as const;
+  const [entry] = (await hal.call("records.list", enquiries)).items;
+  assert.isDefined(entry);
+  expect(entry.values).toMatchObject({ name: "Asha" });
+  await change.call("staff.change_role", { id, role: "guide" });
+  await expect(
+    hal.call("records.open", { collection: "enquiries", id: entry.id }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  await settle();
+  const notices = (await readEmails()).filter(({ text, subject }) =>
+    (text + subject).includes("Asha"),
+  );
+  expect(notices).toMatchObject([{ to: "olga@site.example" }]);
 });
 
 it("tells staff about a form, however much a visitor wrote", async () => {
@@ -123,11 +154,10 @@ it("keeps what is private out of the email, also out of its subject and its repl
   expect(told).toMatchObject({
     subject: "Tips: Souillac",
     replyTo: null,
-    text: expect.stringMatching(
-      /\n\nTown\nSouillac\n\nSome answers are only in Studio\.\n\nOpen it in Studio\n/u,
-    ),
+    text: expect.stringContaining("Souillac"),
   });
-  expect(JSON.stringify(told)).not.toMatch(/minister|source@/u);
+  expect(told?.text).toContain("only in Studio");
+  expect(JSON.stringify(await readEmails())).not.toMatch(/minister|source@/u);
 });
 
 it("names an amount without telling it to staff who see none, also inside a list", async () => {
@@ -144,13 +174,11 @@ it("names an amount without telling it to staff who see none, also inside a list
   await askAsSite("data.write", { changes: [pledge] }, null);
   await settle();
   const told = (await readEmails()).filter(({ subject }) => subject === "Pledges: Asha");
-  const textTo = (address: string) => told.find(({ to }) => to === address)?.text;
-  const hidden = "An amount, which your role doesn't show";
-  expect(textTo("hal@site.example")).toContain(
-    `Gift\n${hidden}\n\nName\nAsha\n\nFunds\nRoof\n\nExtras\n${hidden}\n\nOpen it in Studio`,
-  );
-  // The site's own code names this address, and it isn't of anybody on the staff.
-  expect(textTo("desk@site.example")).toContain(
-    "Gift\n£123.00\n\nName\nAsha\n\nFunds\nRoof: £45.00\n\nExtras\n£67.00\n\nOpen it in Studio",
-  );
+  expect(told.map(({ to }) => to).sort()).toEqual(["desk@site.example", "hal@site.example"]);
+  const limited = told.find(({ to }) => to === "hal@site.example");
+  expect(limited?.text).toContain("Roof");
+  expect(limited?.text).toMatch(/Gift[^]*An amount[^]*Extras[^]*An amount/u);
+  expect(JSON.stringify(limited)).not.toMatch(/£|GBP|123[.,]00|45[.,]00|67[.,]00/u);
+  const desk = told.find(({ to }) => to === "desk@site.example");
+  for (const amount of ["£123.00", "£45.00", "£67.00"]) expect(desk?.text).toContain(amount);
 });

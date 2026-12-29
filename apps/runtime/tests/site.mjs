@@ -6,6 +6,7 @@ function newSite() {
     failed: false,
     seen: [],
     jobs: [],
+    refunds: [],
     emails: [],
     arrivals: [],
     deliveries: [],
@@ -36,7 +37,10 @@ const answers = {
     record.name === "Nobody"
       ? { refused: full }
       : { message: `${record.name} comes on ${input.day}, says ${staff.name}.` },
-  "action:rooms.give-back": () => ({ message: null }),
+  "action:rooms.give-back": ({ record }) => {
+    site.refunds.push(record.id);
+    return { message: null };
+  },
   "action:visits.tell": ({ record }) => ({ message: `Told the desk: ${record.concern}` }),
   "action:enquiries.invite": ({ record }) =>
     record.name === "Nobody" ? { refused: full } : { message: "Invited." },
@@ -75,6 +79,7 @@ export default {
       return new Response();
     }
     if (pathname === "/emails") return Response.json(site.emails);
+    if (pathname === "/refunds") return Response.json(site.refunds);
     if (pathname === "/jobs") return Response.json(site.jobs);
     if (pathname === "/asked") return Response.json(site.asked);
     if (pathname === "/release-definition") {

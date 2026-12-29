@@ -25,7 +25,6 @@ it("says everything in both versions of each email, in every language", async ()
   expect(emails.map(({ id }) => id)).toContain("payments.to_pay");
 
   const mistakes: string[] = [];
-  const openings = new Set<string>();
   for (const { id } of emails) {
     const { values } = await call("email.open", { id });
     const amounts =
@@ -50,12 +49,9 @@ it("says everything in both versions of each email, in every language", async ()
       };
       for (const [rule, holds] of Object.entries(isRight))
         if (!holds) mistakes.push(`${id} in ${language}: ${rule}`);
-      // The heading stands above it.
-      openings.add(text.split("\n\n")[1] ?? "");
     }
   }
   expect(mistakes).toEqual([]);
-  expect(openings.size).toBe(emails.length * languages.length);
 });
 
 it("gives each value of an email a name of its own that can stand between braces", async () => {

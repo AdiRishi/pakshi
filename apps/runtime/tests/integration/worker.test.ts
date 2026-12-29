@@ -3,6 +3,7 @@ import { env, exports } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 
 import { rows } from "../support/database.ts";
+import { publishGuide } from "../support/guide.ts";
 import { advanceTo, jobAttempts, onSite, openSite, siteOf } from "../support/studio.ts";
 import { openDeployer, withKey } from "./deployer.ts";
 
@@ -45,14 +46,14 @@ it("tells the site which Studio can frame it", async () => {
   expect(await response.text()).toBe("https://studio.example");
 });
 
-it("lets nobody through a door who only knows the address", async () => {
-  await openSite(definition);
+it("serves queries and files through the site binding and refuses direct requests", async () => {
+  const url = await publishGuide();
   const call = () =>
     new Request("https://runtime/call", {
       method: "POST",
       body: JSON.stringify({
-        call: "x",
-        input: {},
+        call: "data.count",
+        input: { collection: "courses", language: "en", where: {} },
         visitor: null,
         extension: null,
         run: null,
@@ -60,11 +61,11 @@ it("lets nobody through a door who only knows the address", async () => {
         actor: "business",
       }),
     });
-  expect((await asSite(call())).status).toBe(200);
+  expect(await (await asSite(call())).json()).toEqual({ ok: 0 });
   expect((await exports.default.fetch(call())).status).toBe(403);
-  const file = () => new Request("https://runtime/pakshi/files/none/photo.jpg");
-  expect(await (await asSite(file())).text()).toBe("There is no such file.");
-  expect(await (await exports.default.fetch(file())).text()).not.toBe("There is no such file.");
+  const file = () => new Request(new URL(url, "https://runtime"));
+  expect(await (await asSite(file())).text()).toBe("%PDF-1.4");
+  expect((await exports.default.fetch(file())).status).toBe(403);
   expect((await asSite(new Request("https://runtime/deploy/status"))).status).toBe(404);
 });
 

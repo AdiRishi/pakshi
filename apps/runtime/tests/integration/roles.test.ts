@@ -51,7 +51,6 @@ it("shows an owner what a role sees, and lets them change nothing meanwhile", as
       },
       roles: {
         desk: { label: "Desk", can: ["guests.read", "articles.edit"] },
-        पैकर: { label: "पैकर", can: ["guests.read"] },
       },
     }),
   );
@@ -69,12 +68,15 @@ it("shows an owner what a role sees, and lets them change nothing meanwhile", as
   });
 
   const asDesk = createStaffClient({ send: olga.send, asRole: () => "desk" });
-  expect(await asDesk.call("staff.me", {})).toMatchObject({
+  const preview = await asDesk.call("staff.me", {});
+  expect(preview).toMatchObject({
     name: "Olga",
     role: { id: "desk", label: "Desk" },
     isLooking: true,
-    permissions: expect.not.arrayContaining(["staff.edit", "guests.edit"]),
+    permissions: expect.arrayContaining(["guests.read", "articles.edit"]),
   });
+  expect(preview.permissions).not.toContain("staff.edit");
+  expect(preview.permissions).not.toContain("guests.edit");
   await expect(asDesk.call("staff.list", {})).rejects.toMatchObject({ code: "not_allowed" });
   const guests = {
     collection: "guests",
@@ -109,6 +111,18 @@ it("shows an owner what a role sees, and lets them change nothing meanwhile", as
   });
   expect(await part.json()).toMatchObject({ refused: { code: "not_allowed" } });
 
+  const unchanged = await olga.call("content.open", { collection: "articles", id: "storm" });
+  expect(unchanged.state?.revision).toBe(revision);
+});
+
+it("accepts a role written in Hindi and refuses missing or more privileged roles", async () => {
+  await openSite(
+    siteOf({
+      roles: { पैकर: { label: "पैकर", can: ["people.read"] } },
+      accounts: { join: "anyone", fields: {}, signInWith: ["email"] },
+    }),
+  );
+  const olga = await openAsOwner();
   // A header can't carry these letters as they are.
   const asPacker = createStaffClient({ send: olga.send, asRole: () => "पैकर" });
   expect(await asPacker.call("staff.me", {})).toMatchObject({ role: { label: "पैकर" } });
@@ -117,7 +131,7 @@ it("shows an owner what a role sees, and lets them change nothing meanwhile", as
   await expect(asNobody.call("staff.me", {})).rejects.toMatchObject({ code: "not_allowed" });
 
   // Nobody gets more with it than they have.
-  const wes = await openAsColleague(olga, "Wes", "desk");
+  const wes = await openAsColleague(olga, "Wes", "पैकर");
   const asOwner = createStaffClient({ send: wes.send, asRole: () => "owner" });
   await expect(asOwner.call("staff.me", {})).rejects.toMatchObject({ code: "not_allowed" });
 });

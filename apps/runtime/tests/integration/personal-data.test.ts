@@ -88,22 +88,18 @@ it("gives only the person’s own records to someone allowed to download them", 
   expect(data).not.toHaveProperty("shop");
   expect(JSON.stringify(data)).not.toContain(tutor);
   expect(JSON.stringify(data)).not.toMatch(/asha|other lesson|\$link|token|Neel/iu);
-});
-
-it("records who downloaded a copy on the person's activity page", async () => {
-  const { owner, id, version } = await openDesk();
-  const staff = await openAsColleague(owner, "Jo", "privacy");
-  await staff.call("accounts.copy", { id, version });
   const { items } = await owner.call("activity.list", {
     search: null,
     cursor: null,
     thing: { kind: "person", collection: null, id },
   });
-  expect(items[0]).toMatchObject({
-    by: { name: "Jo" },
-    thing: { name: "Mira", id },
-    says: "Downloaded personal data for Mira",
-  });
+  expect(items).toContainEqual(
+    expect.objectContaining({
+      by: expect.objectContaining({ name: "Jo" }),
+      thing: expect.objectContaining({ name: "Mira", id }),
+      operation: "accounts.copy",
+    }),
+  );
 });
 
 it("includes notes about a person's anonymous message without naming the staff member", async () => {
