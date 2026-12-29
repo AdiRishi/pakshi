@@ -111,6 +111,8 @@ export const deliver = Effect.fnUntraced(function* (
     yield* payments.update(payment.id, {
       ...buyerIn(payment),
       state: "waiting",
+      // Setup pinned its own terms. A backup must already know the revision used for billing.
+      terms: yield* nameFor("first_period", payment.terms),
       amount: deal.due,
       deal,
       subscriptionId,

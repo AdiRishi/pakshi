@@ -28,7 +28,7 @@ export const migrations: Migrations = [
       cancelled_at INTEGER, subscription_id TEXT,
       renewal INTEGER NOT NULL DEFAULT 0, deal TEXT, paid_by TEXT,
       created_at INTEGER NOT NULL, paid_at INTEGER, version INTEGER NOT NULL DEFAULT 0,
-      lines TEXT NOT NULL DEFAULT '[]', goods TEXT, buyer_place TEXT, tax_code TEXT,
+      lines TEXT NOT NULL DEFAULT '[]', goods TEXT, buyer_place TEXT, tax_code TEXT, tax TEXT,
       bill TEXT, mistaken INTEGER NOT NULL DEFAULT 0, instead TEXT,
       name_is_given INTEGER NOT NULL DEFAULT 0,
       times INTEGER CHECK (times IS NULL OR (every IS NOT NULL AND times >= 2)),
@@ -66,7 +66,7 @@ export const migrations: Migrations = [
     `CREATE TABLE payments_terms (
       payment_id TEXT NOT NULL REFERENCES payments(id) ON DELETE CASCADE,
       terms TEXT NOT NULL UNIQUE,
-      title TEXT NOT NULL, tax_code TEXT,
+      title TEXT NOT NULL, tax_code TEXT, tax TEXT,
       price INTEGER NOT NULL CHECK (price >= 0), currency TEXT NOT NULL,
       first_price INTEGER CHECK (first_price IS NULL OR (every IS NOT NULL AND first_price >= 0)),
       every TEXT CHECK (every IN ('week', 'month', 'quarter', 'year')),

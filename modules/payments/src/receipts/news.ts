@@ -300,8 +300,7 @@ const sendEmail = Effect.fnUntraced(
           amount: money(amount),
           on: on(paidAt ?? createdAt),
           credit: credit > 0 ? money(credit) : null,
-          // The shop says that of its orders by itself.
-          tax: payment.goods === null ? (definition.payments?.tax ?? null) : null,
+          tax: payment.tax,
           document,
           renewal,
           manage,

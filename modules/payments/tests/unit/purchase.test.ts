@@ -7,6 +7,7 @@ const sale = (change: Partial<Sale>): Sale => ({
   title: "Ring sling class",
   amount: { minorUnits: 2500, currency: "GBP" },
   goods: null,
+  tax: null,
   taxCode: null,
   times: null,
   bill: null,

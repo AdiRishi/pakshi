@@ -11,6 +11,7 @@ import type { OneRecord, payments } from "../contract/index.ts";
 import { opensOf } from "../rules/opens.ts";
 import type { Sale } from "../rules/purchase.ts";
 import type { RecordName } from "../rules/taking-over.ts";
+import { siteTax } from "../site.ts";
 
 export const invalid = (message: string, fix?: string) =>
   new Refusal({ code: "invalid", message, ...(fix !== undefined && { fix }) });
@@ -117,6 +118,7 @@ export const readSale = Effect.fnUntraced(function* (input: InputOf<typeof payme
     return yield* invalid("A payment that comes back creates one record.");
   return {
     title,
+    tax: yield* siteTax,
     taxCode,
     amount: { minorUnits, currency },
     goods: null,
@@ -135,6 +137,7 @@ export const readSale = Effect.fnUntraced(function* (input: InputOf<typeof payme
 /** For the page, which shows the same thing that the site started. */
 export const saleOf = (payment: Payment): Omit<Sale, "creates"> & Pick<Payment, "creates"> => ({
   title: payment.title,
+  tax: payment.tax,
   taxCode: payment.taxCode,
   amount: { minorUnits: payment.price, currency: payment.currency },
   goods: payment.goods,

@@ -26,6 +26,7 @@ export const saleFor = ({
   currency,
 }: Pick<ForOrder, "order" | "once" | "title" | "amount" | "currency">): Sale => ({
   title,
+  tax: null,
   taxCode: null,
   amount: { minorUnits: amount, currency },
   first: null,

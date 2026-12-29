@@ -1,5 +1,6 @@
 import type { Json } from "@repo/definition/wire";
 
+import type { PaymentTerms } from "../books/rows.ts";
 import { covers, type Opens } from "./opens.ts";
 import type { Every } from "./periods.ts";
 import type { RecordName } from "./taking-over.ts";
@@ -7,6 +8,7 @@ import type { RecordName } from "./taking-over.ts";
 /** What somebody buys, and what it costs. */
 export interface Sale {
   readonly title: string;
+  readonly tax: PaymentTerms["tax"];
   /** What the tax office calls it, for the invoice. */
   readonly taxCode: string | null;
   readonly amount: { readonly minorUnits: number; readonly currency: string };

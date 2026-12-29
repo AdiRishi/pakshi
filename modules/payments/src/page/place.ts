@@ -8,7 +8,7 @@ import {
 import { countries, placeForm } from "@repo/addresses/world";
 import type { Reader } from "@repo/definition/texts";
 import { invoices } from "@repo/invoices/contract";
-import { ask, Call } from "@repo/module/runtime";
+import { ask } from "@repo/module/runtime";
 import { formParts, html } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
@@ -28,13 +28,12 @@ export interface Missing {
 
 /** What the law wants to know of this buyer and nobody has said yet, or `null`. */
 export const missingOf = Effect.fnUntraced(function* ({
-  goods,
+  tax,
   price,
   buyerName,
   buyerPlace,
-}: Pick<Payment, "goods" | "price" | "buyerName" | "buyerPlace">) {
-  const { payments } = (yield* Call).release.definition;
-  if (!payments?.tax || goods !== null || price === 0) return null;
+}: Pick<Payment, "tax" | "price" | "buyerName" | "buyerPlace">) {
+  if (!tax || price === 0) return null;
   const asked = yield* ask(invoices, "needs_place", {});
   if (!asked) return null;
   const { country } = asked;
