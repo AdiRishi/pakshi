@@ -12,7 +12,7 @@ import { accountId, noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { expect, it, onTestFinished } from "vitest";
 
-import { workspace } from "../../node/dev-server";
+import { workspace } from "./dev-server";
 
 const minute = 60_000;
 

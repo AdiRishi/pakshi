@@ -2,7 +2,7 @@ import { chromium, expect } from "@playwright/test";
 import { createStaffClient } from "@repo/staff-client";
 import { it, onTestFinished } from "vitest";
 
-import { buildSite, openBuiltSite } from "../../node/built-site";
+import { buildSite, openBuiltSite } from "./built-site";
 
 it("counts a document and an internal link as one visit without keeping the invitation", async () => {
   const site = await buildSite({

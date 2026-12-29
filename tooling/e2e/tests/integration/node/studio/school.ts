@@ -12,11 +12,12 @@ import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
 import { aroundAll, aroundEach } from "vitest";
 import { z } from "zod";
 
-import { site } from "../../../src/site";
+import { site } from "../../../../src/site";
 
 // These tests run in Node, without Pakshi's Vite plugin, which does this for a site.
 startHandlers("src/handlers");
-for (const load of Object.values(import.meta.glob("../../../src/handlers/**/*.ts"))) await load();
+for (const load of Object.values(import.meta.glob("../../../../src/handlers/**/*.ts")))
+  await load();
 endHandlers("src/handlers");
 
 type Json = z.core.util.JSONType;

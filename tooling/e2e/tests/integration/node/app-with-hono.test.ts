@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv, startDev, workerName, wranglerConfig } from "../../node/dev-server";
+import { copySite, siteEnv, startDev, workerName, wranglerConfig } from "./dev-server";
 
 /** As Cloudflare's template for React is set up, whose Worker only sees what isn't a page. */
 const files = {

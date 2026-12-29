@@ -11,8 +11,8 @@ import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-d
 import { it } from "vitest";
 
 import { installStarter } from "../../../scripts/copy-site.ts";
-import { siteEnv, workspace } from "../../node/dev-server";
-import { createProject, makeSite, openPage } from "../../node/hosted";
+import { siteEnv, workspace } from "./dev-server";
+import { createProject, makeSite, openPage } from "./hosted";
 
 const run = promisify(execFile);
 

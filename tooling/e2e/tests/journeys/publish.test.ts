@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { it } from "vitest";
 
-import { openPage, openStudio, staff, visit } from "../node/studio/school";
+import { openPage, openStudio, staff, visit } from "../integration/node/studio/school";
 
 it("publishes an autosaved translation without republishing the original headline", async () => {
   const page = await openStudio();

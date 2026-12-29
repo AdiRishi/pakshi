@@ -8,7 +8,7 @@ import { builtWorker } from "@repo/local";
 import { Miniflare } from "miniflare";
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv, workspace } from "../../node/dev-server";
+import { copySite, siteEnv, workspace } from "./dev-server";
 
 const run = promisify(execFile);
 const output = ".cloudflare/output/v1";

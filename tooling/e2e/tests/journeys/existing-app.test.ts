@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { openTidewater } from "../node/tidewater";
+import { openTidewater } from "../integration/node/tidewater";
 
 it("adds Pakshi to an app that has a counter, a queue and a nightly job of its own", async () => {
   const { address, read, send } = await openTidewater();

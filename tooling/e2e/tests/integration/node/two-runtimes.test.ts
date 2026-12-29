@@ -1,6 +1,6 @@
 import { assert, expect, it, type TestContext } from "vitest";
 
-import { openRuntimes } from "../../node/two-runtimes";
+import { openRuntimes } from "./two-runtimes";
 
 /** A site without the module is live, and the next release adds it. */
 async function addModule(context: TestContext, { manualJobs = false } = {}) {

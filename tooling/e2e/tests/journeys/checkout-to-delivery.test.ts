@@ -1,7 +1,7 @@
 import { expect } from "@playwright/test";
 import { it } from "vitest";
 
-import { confirmHandover, openOrder, openPacker } from "../node/studio/packing";
+import { confirmHandover, openOrder, openPacker } from "../integration/node/studio/packing";
 import {
   addJumper,
   messagesOn,
@@ -9,7 +9,7 @@ import {
   openPage,
   openStudio,
   staff,
-} from "../node/studio/school";
+} from "../integration/node/studio/school";
 
 it("sells with cash on delivery, from the switch in Settings to what the courier asks for", async () => {
   const { small } = await addJumper("Cash scarf", 4);

@@ -9,7 +9,6 @@ export default defineConfig({
   test: {
     exclude: [
       ...configDefaults.exclude,
-      "tests/node/**",
       "tests/integration/node/**",
       "tests/journeys/**",
       ".site-*/**",

@@ -8,8 +8,8 @@ import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv } from "../../node/dev-server";
-import { openTidewater } from "../../node/tidewater";
+import { copySite, siteEnv } from "./dev-server";
+import { openTidewater } from "./tidewater";
 
 it("accepts signed deliveries and uses the repaired handler after a reload", async () => {
   const { app, address, see, read, send } = await openTidewater();

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { chromium, expect } from "@playwright/test";
 import { it } from "vitest";
 
-import { copySite, startDevWithCleanup } from "../../node/dev-server";
+import { copySite, startDevWithCleanup } from "./dev-server";
 
 it("opens isolated site and module pages from the Studio menu", async ({ onTestFinished }) => {
   const site = await copySite("examples/starter", "tooling/e2e", onTestFinished);

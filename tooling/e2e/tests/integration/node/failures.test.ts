@@ -9,7 +9,7 @@ import { builtWorker } from "@repo/local";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 import { expect, it, onTestFinished } from "vitest";
 
-import { copySite, siteEnv } from "../../node/dev-server";
+import { copySite, siteEnv } from "./dev-server";
 
 const asha = "asha@home.example";
 const route = (path: string, options: string, more = "") => `

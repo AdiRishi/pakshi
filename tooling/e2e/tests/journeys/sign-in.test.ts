@@ -1,7 +1,14 @@
 import { expect } from "@playwright/test";
 import { it } from "vitest";
 
-import { addPerson, emails, openBrowser, settle, staff, startSale } from "../node/studio/school";
+import {
+  addPerson,
+  emails,
+  openBrowser,
+  settle,
+  staff,
+  startSale,
+} from "../integration/node/studio/school";
 
 it("returns a parent to the membership they started paying for after email sign-in", async () => {
   const buyer = { name: "Ada Okafor", email: "ada@example.com" };
