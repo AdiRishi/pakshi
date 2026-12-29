@@ -286,24 +286,22 @@ export const commitments = Effect.fn("stock.commitments")(function* ({
   if (!mayDo((yield* Call).staff, "orders.read")) return [];
   return yield* readCommitted(sql`SELECT o.id,cast(o.number AS TEXT) AS number,o.name,
     coalesce(o.placed_at,o.updated_at) AS at,
-    sum(l.to_send*c.units) AS units
-    FROM shop_order_components c JOIN shop_order_lines l ON l.order_id=c.order_id AND l.variant=c.variant
-      JOIN shop_orders o ON o.id=c.order_id
-    WHERE c.item=${item} AND l.to_send>0 GROUP BY o.id ORDER BY at,o.number LIMIT 100`);
+    sum(c.units) AS units
+    FROM shop_commitments c JOIN shop_orders o ON o.id=c.order_id
+    WHERE c.item=${item} GROUP BY o.id ORDER BY at,o.number LIMIT 100`);
 });
 
-/**
- * Placement changes free and promised in opposite directions. Dispatch reduces promised alone.
- * Draw physical pieces in the same order as the staff allocation, and receive returns at main.
- */
+/** Draw pieces in the same order as the staff allocation, and receive returns at main. */
 export const applyFulfilment = (sql: SqlClient, order: string, departing?: string) => {
-  const changes = sql`WITH shelves AS MATERIALIZED (
+  const changes = sql`WITH balances AS MATERIALIZED (
+    SELECT id,stock+promised AS remaining FROM shop_inventory
+    WHERE id IN (SELECT item FROM shop_order_components WHERE order_id=${order}) AND stock IS NOT NULL
+  ), shelves AS MATERIALIZED (
     SELECT l.item,l.location,l.on_shelf,
-      sum(l.on_shelf) OVER (PARTITION BY l.item) - (i.stock+i.promised) AS leaving,
+      sum(l.on_shelf) OVER (PARTITION BY l.item) - b.remaining AS leaving,
       sum(max(0,l.on_shelf)) OVER (PARTITION BY l.item ORDER BY l.location<>'main',l.location
         ROWS UNBOUNDED PRECEDING) - max(0,l.on_shelf) AS earlier
-    FROM shop_levels l JOIN shop_inventory i ON i.id=l.item
-    WHERE l.item IN (SELECT item FROM shop_order_components WHERE order_id=${order}) AND i.stock IS NOT NULL
+    FROM balances b JOIN shop_levels l ON l.item=b.id
   ), changes AS (
     SELECT item,location,CASE WHEN leaving<0 AND location='main' THEN -leaving
       ELSE -min(max(0,on_shelf),max(0,leaving-earlier)) END AS delta FROM shelves

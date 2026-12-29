@@ -35,14 +35,12 @@ const readAllocations = rowsOf(
 export const allocation = Effect.fnUntraced(function* (items: Statement<object>) {
   const { sql } = yield* Database;
   const rows = yield* readAllocations(sql`WITH wanted AS (
-      SELECT l.id, l.order_id, c.item, c.units AS perUnit, l.to_send*c.units AS needed,
-        -i.stock - sum(l.to_send*c.units) OVER (
-          PARTITION BY c.item ORDER BY o.number DESC, l.position DESC ROWS UNBOUNDED PRECEDING
+      SELECT c.id, c.order_id, c.item, c.per_unit AS perUnit, c.units AS needed,
+        -c.stock - sum(c.units) OVER (
+          PARTITION BY c.item ORDER BY o.number DESC, c.position DESC ROWS UNBOUNDED PRECEDING
         ) AS start
-      FROM shop_items i JOIN shop_order_components c ON c.item=i.id
-        JOIN shop_order_lines l ON l.variant=c.variant AND l.order_id=c.order_id AND l.to_send>0
-        JOIN shop_orders o ON o.id = l.order_id
-      WHERE i.stock < 0 AND i.id IN (${items})
+      FROM shop_commitments c JOIN shop_orders o ON o.id = c.order_id
+      WHERE c.stock < 0 AND c.item IN (${items})
     ), supply AS (
       SELECT id, item, day, units,
         sum(units) OVER (PARTITION BY item ORDER BY day, id) AS finish

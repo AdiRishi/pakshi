@@ -28,10 +28,22 @@ export const stockTables = [
     units INTEGER NOT NULL CHECK (units > 0), PRIMARY KEY (order_id, variant, item)
   ) STRICT, WITHOUT ROWID`,
   `CREATE INDEX shop_order_components_item ON shop_order_components (item,variant,order_id)`,
+  // Kits can change after sale. Seek each distinct variant in the snapshots, then look up
+  // only its unsent lines. CROSS JOIN keeps SQLite from looping over past orders for each line.
+  `CREATE VIEW shop_commitments AS
+    SELECT i.id AS item, i.stock, l.id, l.order_id, l.position,
+      c.units AS per_unit, l.to_send*c.units AS units
+    FROM shop_items i CROSS JOIN shop_order_lines l CROSS JOIN shop_order_components c
+    WHERE c.order_id=l.order_id AND c.variant=l.variant AND c.item=i.id
+      AND l.to_send>0 AND l.variant IN (
+        WITH RECURSIVE variants(id) AS (
+          SELECT min(variant) FROM shop_order_components WHERE item=i.id
+          UNION ALL SELECT (SELECT min(variant) FROM shop_order_components
+            WHERE item=i.id AND variant>variants.id) FROM variants WHERE id IS NOT NULL
+        ) SELECT id FROM variants
+      )`,
   `CREATE VIEW shop_inventory AS SELECT i.*,
-    coalesce((SELECT sum(l.to_send * c.units) FROM shop_order_components c
-      JOIN shop_order_lines l ON l.order_id=c.order_id AND l.variant=c.variant
-      WHERE c.item=i.id AND l.to_send>0),0) AS promised
+    coalesce((SELECT sum(units) FROM shop_commitments WHERE item=i.id),0) AS promised
     FROM shop_items i`,
   `CREATE TABLE shop_transfers (
     id TEXT PRIMARY KEY REFERENCES shop_stock_actions(once),
