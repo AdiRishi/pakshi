@@ -5,14 +5,14 @@ import {
   accountId,
   fakeAccount,
   liveModulesOf,
-  liveRuntimeOf,
   runtimeCode,
   type FakeAccount,
 } from "@repo/testing/cloudflare";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
+import * as Exit from "effect/Exit";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -26,6 +26,7 @@ import {
   backUp,
   Cloudflare,
   Credentials,
+  databaseCalls,
   deleteSecret,
   deploySite,
   destroySite,
@@ -50,6 +51,7 @@ import {
   type SiteBuild,
 } from "../src/index.ts";
 import { AskHostname } from "../src/site/asking/ask-hostname.ts";
+import { testResources } from "./resources.ts";
 
 /** Waiting between two tries takes no time. The limits of single requests never run out. */
 const hurried = () => {
@@ -98,7 +100,7 @@ export const oneWorkflow: Partial<SiteDefinition> = {
 /** A build whose home page says `page`, with one script that has the page's name in its own. */
 export function buildOf(page: string, change: Partial<SiteDefinition> = {}): SiteBuild {
   const definition = definitionOf(change);
-  const files = [`/assets/${page}.js`, "/robots.txt"].map((path) => {
+  const files = [`/assets/hashed/${page}.js`, "/robots.txt"].map((path) => {
     const bytes = Buffer.from(`${path} of ${page}`);
     return { path, bytes, size: bytes.byteLength, hash: fingerprint([bytes, path]) };
   });
@@ -131,6 +133,12 @@ type Command =
 
 /** The site "shop" in an account, and what its owner can do with it. */
 export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pakshi = "1.0.0") {
+  const siteDatabase = () => account.databases.get(`${name}-runtime`);
+  const resources = testResources();
+  resources.defer(() => {
+    const sql = siteDatabase()?.sql;
+    if (sql?.isOpen) sql.close();
+  });
   const layersWith = (fetch: typeof globalThis.fetch) =>
     Cloudflare.layer.pipe(
       Layer.provideMerge(
@@ -171,7 +179,12 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
   const deploy = (build: SiteBuild, runtime?: string, visitors?: Place) =>
     deployment(build, runtime, visitors).pipe(Effect.flatMap(deploySite));
 
-  const destroy = findOwned(name).pipe(Effect.flatMap(destroySite));
+  const destroy = findOwned(name).pipe(
+    Effect.flatMap((owned) => {
+      resources.use(siteDatabase()?.sql);
+      return destroySite(owned);
+    }),
+  );
 
   const backUpTo = (folder: string, night?: string) =>
     Effect.flatMap(openToBackUp(name), (site) => backUp(site, folder, night));
@@ -188,21 +201,14 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
           files: [...erasedFiles],
         })),
     );
-  const workOf = (command: Command) => {
-    if (command === "destroy") return destroy;
-    if ("backUpTo" in command) return backUpTo(command.backUpTo).pipe(Effect.asVoid, Effect.orDie);
+  const workOf = Effect.fnUntraced(function* (command: Command) {
+    if (command === "destroy") return yield* destroy;
+    if ("backUpTo" in command) return yield* backUpTo(command.backUpTo);
     if ("rewindTo" in command)
-      return rewindSite(name, { at: command.rewindTo, bookmark: null }).pipe(
-        Effect.asVoid,
-        Effect.orDie,
-      );
-    if ("restoreFrom" in command)
-      return restoreFrom(command.restoreFrom, command.build).pipe(Effect.asVoid, Effect.orDie);
-    return deploy(command, "new").pipe(Effect.asVoid, Effect.orDie);
-  };
-
-  /** The database of the site's object, which the Runtime Worker has. */
-  const siteDatabase = () => account.databases.get(`${name}-runtime`);
+      return yield* rewindSite(name, { at: command.rewindTo, bookmark: null });
+    if ("restoreFrom" in command) return yield* restoreFrom(command.restoreFrom, command.build);
+    return yield* deploy(command, "new");
+  });
 
   return {
     account,
@@ -213,12 +219,6 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
     plan: (build: SiteBuild) => run(deployment(build)),
     /** The name that a version of the Runtime has in the site's object. */
     runtimeVersion: (runtime: string) => runtimeOf(runtime).version,
-    /** The version of the Runtime that the site's object gives to visitors. */
-    liveRuntime() {
-      const version = account.liveVersion(`${name}-runtime`);
-      const database = siteDatabase();
-      return version && database && liveRuntimeOf(version, database);
-    },
     /** The file with the modules of this site, beside the version that visitors get. */
     addedModules() {
       const version = account.liveVersion(`${name}-runtime`);
@@ -228,7 +228,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
     /** Asks the live Runtime with the headers that a command gets for it. */
     askRuntime: async (path: string) => {
       const { url, headers } = await run(
-        Effect.flatMap(openLiveRuntime("shop"), ({ url, headers }) =>
+        Effect.flatMap(openLiveRuntime(name), ({ url, headers }) =>
           Effect.map(headers, (current) => ({ url, headers: current })),
         ),
       );
@@ -244,19 +244,39 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
     /** With other Workers that the site can call. */
     deployWith: (services: Deployment["services"], build: SiteBuild) =>
       run(deployment(build, "first", "asia", services).pipe(Effect.flatMap(deploySite))),
-    /** Runs a command until the process dies at one request. `false` if it was done before. */
-    async dieAt(at: number, applied: boolean, command: Command) {
-      const { fetch, died } = account.dyingFetch(at, applied);
-      const fiber = Effect.runFork(
-        Effect.provide(Effect.orDie(workOf(command)), layersWith(fetch)),
+    /** Lose the process at a provider request. Finalizers can run locally but cannot reach the site. */
+    async stopAt(
+      command: Command,
+      when: "before" | "after",
+      matches: (request: Request) => boolean | Promise<boolean>,
+    ) {
+      const controller = new AbortController();
+      const { signal } = controller;
+      const fetch: typeof account.fetch = async (input, init) => {
+        if (signal.aborted) return new Response("Disconnected", { status: 500 });
+        const request = new Request(input, init);
+        if (!(await matches(request))) return account.fetch(request);
+        if (when === "after") {
+          const response = await account.fetch(request);
+          if (!response.ok) throw new Error(`HTTP ${response.status} at ${request.url}`);
+        }
+        controller.abort();
+        throw new TypeError("Connection reset");
+      };
+      const result = await Effect.runPromiseExit(
+        Effect.provide(workOf(command), layersWith(fetch)),
+        { signal },
       );
-      const result = await Promise.race([
-        died.then(() => true),
-        Effect.runPromise(Fiber.join(fiber)).then(() => false),
-      ]);
-      fiber.interruptUnsafe();
-      return result;
+      if (Exit.isSuccess(result)) throw new Error("The command finished without interruption.");
+      if (!signal.aborted || !Cause.hasInterruptsOnly(result.cause))
+        throw Cause.squash(result.cause);
     },
+    signingKeyName: () =>
+      run(
+        Effect.flatMap(openLiveRuntime(name), (door) =>
+          Effect.map(databaseCalls({ ...door, who: name }).momentNow, ({ key }) => key),
+        ),
+      ),
     renewKey: () => run(renewKey(name)),
     ownerLink: (email: string) => run(linkForOwner(name, email)),
     status: () => run(readStatus(name)),
@@ -277,11 +297,6 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
       if (!response.ok) return null;
       return Schema.decodeUnknownSync(Page)(await response.json());
     },
-    /** The release that Studio and jobs follow. */
-    activated: () => siteDatabase()?.live,
     activatedBy: () => siteDatabase()?.activatedBy,
-    preparedBy: () => siteDatabase()?.preparedBy,
-    settingOfRuntime: (name: string) =>
-      account.liveVersion("shop-runtime")?.bindings.find((binding) => binding.name === name)?.text,
   };
 }

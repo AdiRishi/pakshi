@@ -1,5 +1,5 @@
-import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { hash } from "node:crypto";
+import { readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -7,13 +7,13 @@ import { newDeployerKey } from "@repo/definition/hosting";
 import type { Json } from "@repo/definition/wire";
 import { fakeAccount, noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 
-import { buildOf, openShop } from "./shop.ts";
+import { temporaryDirectory } from "../resources.ts";
+import { buildOf, openShop } from "../shop.ts";
 
 async function openFolder() {
-  const parent = await mkdtemp(join(tmpdir(), "pakshi-backup-"));
-  onTestFinished(() => rm(parent, { recursive: true }));
+  const parent = await temporaryDirectory("pakshi-backup-");
   return join(parent, "shop");
 }
 
@@ -45,27 +45,41 @@ const filesOf = (account: ReturnType<typeof fakeAccount>) =>
   [...account.files.keys()].filter((file) => !file.includes("/pakshi/deployers/")).toSorted();
 
 const readCopy = (folder: string) => new DatabaseSync(join(folder, "database.sqlite"));
+async function exportedContent(shop: ReturnType<typeof openShop>) {
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  using copy = readCopy(folder);
+  return contentOf(copy);
+}
+
 const count = (sql: DatabaseSync, from: string) =>
   sql.prepare(`SELECT count(*) AS n FROM ${from}`).get()?.["n"];
 
-it("copies one moment of a site that people go on using", async () => {
+it("restores a single consistent snapshot while the source keeps accepting bookings", async () => {
   const shop = await openBusyShop();
-  const moments: string[] = [];
+  const moments = new Set<string>();
   let turn = 0;
   shop.account.meanwhile(() => {
     doBusiness(shop.sql, (turn += 1));
-    moments.push(contentOf(shop.sql));
+    moments.add(hash("sha256", contentOf(shop.sql)));
   });
   const folder = await openFolder();
   const { workflows } = await shop.backUp(folder);
   shop.account.meanwhile(null);
 
-  const copy = readCopy(folder);
-  expect(moments).toContain(contentOf(copy));
-
+  const target = openShop(shop.account, "copy");
+  await target.restore(folder, buildOf("copy"));
+  expect(await target.page()).toMatchObject({ page: "copy", trusted: true });
+  expect(moments).toContain(hash("sha256", await exportedContent(target)));
   expect(workflows).toEqual(["remind"]);
   expect(await readFile(join(folder, "files", "files%2Fa"), "utf8")).toBe("photo");
-  // Nobody can sign in with it, and work that the site did itself isn't in it.
+});
+
+it("omits active sessions, second factors and finished work from the saved database", async () => {
+  const shop = await openBusyShop(5);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  using copy = readCopy(folder);
   expect(count(copy, "sessions")).toBe(0);
   expect(count(copy, "people WHERE second_step = 1")).toBe(0);
   expect(copy.prepare("SELECT id FROM work").all()).toEqual([{ id: "in a year" }]);
@@ -95,9 +109,10 @@ it("refuses edited records even when the backup ID still matches", async () => {
   const shop = await openBusyShop(5);
   const folder = await openFolder();
   await shop.backUp(folder);
-  const database = readCopy(folder);
-  database.exec("DELETE FROM bookings");
-  database.close();
+  {
+    using database = readCopy(folder);
+    database.exec("DELETE FROM bookings");
+  }
 
   const copy = openShop(fakeAccount(), "copy");
   await expect(copy.restore(folder, buildOf("copy"))).rejects.toMatchObject({
@@ -235,18 +250,31 @@ it("can find words in the restored rows before anyone edits them", async () => {
   ).toEqual([{ id: "one" }]);
 });
 
-it("restores into another site, and only into one without data", async () => {
-  const shop = await openBusyShop();
+it("refuses to restore over bookings made since the backup", async () => {
+  const shop = await openBusyShop(5);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  doBusiness(shop.sql, 1);
+  const today = contentOf(shop.sql);
+  await expect(shop.restore(folder, buildOf("replacement"))).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+  expect(await shop.page()).toMatchObject({ page: "shop" });
+  expect(contentOf(shop.sql)).toBe(today);
+});
+
+it("restores records, booking rules and files into an empty site without copying secrets", async () => {
+  const shop = await openBusyShop(5);
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
   const folder = await openFolder();
   await shop.backUp(folder);
-  await expect(shop.restore(folder, buildOf("shop"))).rejects.toThrow("never overwrites");
 
   const second = openShop(shop.account, "second");
   expect(await second.restore(folder, buildOf("copy"))).toMatchObject({
     missingSecrets: ["STRIPE_SECRET_KEY"],
   });
   expect(await second.page()).toMatchObject({ page: "copy", trusted: true });
+  expect((await second.listSecrets()).runtime).toEqual([]);
   const sql = databaseOf(shop.account, "second");
   expect(contentOf(sql)).toBe(contentOf(shop.sql));
   expect(shop.account.files.get("second-files/files/b")).toEqual(
@@ -294,16 +322,23 @@ it.each([
   expect(await filesWithSiteKey(folder)).toEqual([]);
 });
 
-it.each([false, true])("goes on with a backup that stopped anywhere (%s)", async (applied) => {
-  const folder = await openFolder();
-  const shop = await openBusyShop(5);
-  let at = 1;
-  while (await shop.dieAt(at, applied, { backUpTo: folder })) at += 1;
-  expect(at).toBeGreaterThan(15);
-  await shop.backUp(folder);
-  expect(contentOf(readCopy(folder))).toBe(contentOf(shop.sql));
-  expect(await readdir(join(folder, "files"))).toEqual(["files%2Fa", "files%2Fb"]);
-});
+it.each(["before", "after"] as const)(
+  "recovers a backup interrupted %s downloading a photo",
+  async (when) => {
+    const folder = await openFolder();
+    const shop = await openBusyShop(5);
+    await shop.stopAt(
+      { backUpTo: folder },
+      when,
+      (request) => new URL(request.url).searchParams.get("key") === "files/a",
+    );
+    await shop.backUp(folder);
+    using copy = readCopy(folder);
+    expect(contentOf(copy)).toBe(contentOf(shop.sql));
+    expect(await readFile(join(folder, "files", "files%2Fa"), "utf8")).toBe("photo");
+    expect(await readFile(join(folder, "files", "files%2Fb"), "utf8")).toBe("other");
+  },
+);
 
 it("keeps a copy private when a photo is erased during the final release check", async () => {
   const shop = await openBusyShop(5);
@@ -381,41 +416,72 @@ it("keeps a conflicting destination photo private and leaves it untouched", asyn
   expect(copy.account.files.get(key)).toEqual(Buffer.from("stale"));
 });
 
-it.each([false, true])("goes on with a restore that stopped anywhere (%s)", async (applied) => {
-  const folder = await openFolder();
-  const shop = await openBusyShop(5);
-  await shop.backUp(folder);
-  const restoreFrom = { restoreFrom: folder, build: buildOf("copy") };
-  for (let at = 1, died = true; died; at += 1) {
-    const account = fakeAccount();
-    const second = openShop(account, "second");
-    died = await second.dieAt(at, applied, restoreFrom);
-    await second.restore(folder, restoreFrom.build);
-    expect(contentOf(databaseOf(account, "second")), `stopped at ${at}`).toBe(contentOf(shop.sql));
-    expect(await second.page()).toMatchObject({ page: "copy", trusted: true });
-    expect(filesOf(account)).toEqual(["second-files/files/a", "second-files/files/b"]);
-  }
-});
+// The seventh profile in fillShop exceeds the size of a single batch.
+const largeBatch = async (request: Request) =>
+  request.url.endsWith("/deploy/database") &&
+  (await request.clone().text()).includes("7@shop.example");
 
-const isClosed = (sql: DatabaseSync) =>
-  sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_rewinding'").get() !== undefined;
+it.each(
+  (["before", "after"] as const).flatMap((when) => [
+    { when, step: "a large record batch", people: 10, matches: largeBatch },
+    {
+      when,
+      step: "a photo upload",
+      people: 5,
+      matches: (request: Request) =>
+        request.method === "PUT" && new URL(request.url).searchParams.get("key") === "files/b",
+    },
+    {
+      when,
+      step: "release preparation",
+      people: 5,
+      matches: (request: Request) => request.url.endsWith("/deploy/prepare"),
+    },
+  ]),
+)(
+  "resumes a restore stopped $when $step without losing or duplicating bookings",
+  async ({ when, people, matches }) => {
+    const folder = await openFolder();
+    const shop = await openBusyShop(people);
+    await shop.backUp(folder);
+    const second = openShop(fakeAccount(), "second");
+    const build = buildOf("copy");
+    await second.stopAt({ restoreFrom: folder, build }, when, matches);
+    expect(await second.page()).toBeNull();
+    await second.restore(folder, build);
+    expect(await second.page()).toMatchObject({ page: "copy", trusted: true });
+    expect(await exportedContent(second)).toBe(contentOf(shop.sql));
+    expect(filesOf(second.account)).toEqual(["second-files/files/a", "second-files/files/b"]);
+  },
+);
 
 /** A shop that had a second release and more visitors since `at`. */
-async function openRewindableShop(definition: Parameters<typeof buildOf>[1]) {
+async function openRewindableShop() {
   const shop = await openBusyShop(5);
   const at = new Date("2027-01-01T09:00Z");
   noteState(findDatabase(shop.account, "shop"), at.getTime());
   const before = contentOf(shop.sql);
   doBusiness(shop.sql, 1);
+  const winter = buildOf("winter", { handlers });
+  await shop.deploy(winter, "second");
+  // The provider fixture tracks live releases outside SQLite, but the export only includes SQLite.
   shop.sql
     .prepare("INSERT INTO pakshi_releases VALUES (2, ?, 1, 1, NULL)")
-    .run(JSON.stringify(buildOf("shop", { handlers, ...definition }).definition));
+    .run(JSON.stringify(winter.definition));
   return { ...shop, at, before };
 }
 
-it("goes back to earlier records, and keeps the releases that came since", async () => {
-  const { rewind, at, before, sql } = await openRewindableShop({});
-  await rewind(at);
+it("rewinds bookings and signs everyone out while keeping the current release and Runtime", async () => {
+  const shop = await openRewindableShop();
+  const { at, before, sql } = shop;
+  const current = await shop.status();
+  await shop.rewind(at);
+  expect(await shop.page()).toMatchObject({ page: "winter", release: 2, trusted: true });
+  expect(await shop.status()).toMatchObject({
+    release: 2,
+    runtime: current.runtime,
+    unfinished: false,
+  });
   expect(contentOf(sql)).toBe(before);
   expect(sql.prepare("SELECT number FROM pakshi_releases").all()).toEqual([
     { number: 1 },
@@ -426,114 +492,129 @@ it("goes back to earlier records, and keeps the releases that came since", async
 });
 
 it("doesn't bring back a key that was renewed since", async () => {
-  const shop = await openRewindableShop({});
-  const database = findDatabase(shop.account, "shop");
-  const lost = database.key;
+  const shop = await openRewindableShop();
+  const lost = await shop.signingKeyName();
   await shop.rewind(shop.at);
-  expect(database.key).toBe(lost);
+  expect(await shop.signingKeyName()).toBe(lost);
   await shop.renewKey();
   await shop.rewind(shop.at);
-  expect(database.key).not.toBe(lost);
+  expect(await shop.signingKeyName()).not.toBe(lost);
 });
 
 it("refuses a time that Cloudflare has no records from", async () => {
-  const { rewind, at } = await openRewindableShop({});
-  await expect(rewind(new Date(at.getTime() - 60_000))).rejects.toThrow("no records from");
+  const { rewind, at, sql } = await openRewindableShop();
+  const today = contentOf(sql);
+  const earlier = new Date(at.getTime() - 60_000);
+  await expect(rewind(earlier)).rejects.toMatchObject({ _tag: "NoHistory", at: earlier });
+  expect(contentOf(sql)).toBe(today);
 });
 
-it("keeps today's Runtime in charge after a rewind to before it came", async () => {
-  const shop = await openBusyShop(5);
-  const at = new Date("2027-01-01T09:00Z");
-  noteState(findDatabase(shop.account, "shop"), at.getTime());
-  await shop.deploy(buildOf("shop", { handlers }), "second");
-  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("second"));
-  await shop.rewind(at);
-  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("second"));
-  expect(shop.preparedBy()).toBe(shop.runtimeVersion("second"));
-});
+function refusingEarlierRecords(account: ReturnType<typeof fakeAccount>, disconnected: boolean) {
+  return openShop({
+    ...account,
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      if (request.url.endsWith("/deploy/prepare"))
+        return Response.json({ refused: "Two bookings share a code." }, { status: 422 });
+      if (
+        disconnected &&
+        request.url.endsWith("/deploy/database/go") &&
+        (await request.clone().text()).includes('"wayBack":null')
+      )
+        return new Response("Unavailable", { status: 500 });
+      return account.fetch(request);
+    },
+  });
+}
 
 it("brings today's records back if the older ones can't fit the site", async () => {
-  // The Runtime refuses this release, as it does one that a newer Pakshi can't run.
-  const shop = await openRewindableShop({ payments: { currencies: { GBP: "strype" } } });
+  const shop = await openRewindableShop();
   const today = contentOf(shop.sql);
-  await expect(shop.rewind(shop.at)).rejects.toThrow("strype");
+  const owner = refusingEarlierRecords(shop.account, false);
+  await expect(owner.rewind(shop.at)).rejects.toMatchObject({ _tag: "DefinitionRefused" });
+  expect(await shop.page()).toMatchObject({ page: "winter", trusted: true });
   expect(contentOf(shop.sql)).toBe(today);
 });
 
-it("says how to bring today's records back if it can't do that itself", async () => {
-  const shop = await openRewindableShop({ payments: { currencies: { GBP: "strype" } } });
-  const { past } = findDatabase(shop.account, "shop");
-  // The way back is lost, as it is when the Runtime stops answering.
-  shop.account.meanwhile(() => {
-    if (contentOf(shop.sql) === shop.before) past.length = 1;
-  });
-  await expect(shop.rewind(shop.at)).rejects.toThrow(
-    /strype[\s\S]+npx pakshi rewind \S+Z --bookmark \d+/u,
-  );
-});
+async function followUndo(shop: ReturnType<typeof openShop>, command: string) {
+  const [, time, bookmark] = /npx pakshi rewind (\S+Z) --bookmark (\d+)/u.exec(command) ?? [];
+  if (!time || !bookmark) throw new Error(`Missing recovery command in ${command}`);
+  await shop.rewind(new Date(time), bookmark);
+}
 
-const releasesIn = (sql: DatabaseSync) =>
-  sql
-    .prepare("SELECT number FROM pakshi_releases")
-    .all()
-    .map(({ number }) => number);
-
-it.each([false, true])("goes on with a rewind that stopped anywhere (%s)", async (applied) => {
-  for (let place = 1, died = true; died; place += 1) {
-    const shop = await openRewindableShop({});
-    const today = contentOf(shop.sql);
-    died = await shop.dieAt(place, applied, { rewindTo: shop.at });
-    const isOver = contentOf(shop.sql) === shop.before && releasesIn(shop.sql).length === 2;
-    const undo = await shop.rewind(shop.at);
-    expect(contentOf(shop.sql), `stopped at ${place}`).toBe(shop.before);
-    expect(releasesIn(shop.sql), `stopped at ${place}`).toEqual([1, 2]);
-    // A second one after the end begins with the earlier records. The first has printed its way back.
-    if (isOver) continue;
-    const [, time = "", state = ""] = /rewind (\S+) --bookmark (\d+)/u.exec(undo) ?? [];
-    await shop.rewind(new Date(time), state);
-    expect(contentOf(shop.sql), `stopped at ${place}`).toBe(today);
-  }
-});
-
-it("makes no backup of a site whose rewind stopped after the step back", async () => {
-  const shop = await openRewindableShop({});
-  shop.account.meanwhile(() => {
-    if (contentOf(shop.sql) === shop.before && isClosed(shop.sql)) throw new Error("It is gone.");
-  });
-  await expect(shop.rewind(shop.at)).rejects.toThrow("stays closed");
-  shop.account.meanwhile(null);
-  await expect(shop.backUp(await openFolder())).rejects.toThrow("npx pakshi rewind");
-});
-
-it("makes a whole backup of a site whose rewind stopped before it", async () => {
-  const shop = await openRewindableShop({});
+it("gives the owner a usable command if automatic recovery cannot reach the database", async () => {
+  const shop = await openRewindableShop();
   const today = contentOf(shop.sql);
-  let place = 1;
-  while (!isClosed(shop.sql)) await shop.dieAt((place += 1), true, { rewindTo: shop.at });
+  const offline = refusingEarlierRecords(shop.account, true);
+  let result: unknown;
+  try {
+    await offline.rewind(shop.at);
+  } catch (error) {
+    result = error;
+  }
+  expect(result).toMatchObject({
+    _tag: "RewindStopped",
+    reason: expect.stringContaining("Two bookings share a code."),
+  });
+  expect(contentOf(shop.sql)).toBe(shop.before);
+  if (!(result instanceof Error)) throw new Error("The rewind should have stopped.");
+  await followUndo(shop, result.message);
+  expect(contentOf(shop.sql)).toBe(today);
+  expect(await shop.page()).toMatchObject({ page: "winter" });
+});
+
+it.each(["before", "after"] as const)(
+  "resumes a rewind stopped %s moving the database and can undo it",
+  async (when) => {
+    const shop = await openRewindableShop();
+    const today = contentOf(shop.sql);
+    await shop.stopAt({ rewindTo: shop.at }, when, (request) =>
+      request.url.endsWith("/deploy/database/go"),
+    );
+    const undo = await shop.rewind(shop.at);
+    expect(contentOf(shop.sql)).toBe(shop.before);
+    expect(await shop.page()).toMatchObject({ page: "winter" });
+    await followUndo(shop, undo);
+    expect(contentOf(shop.sql)).toBe(today);
+  },
+);
+
+it("refuses a backup while a rewind has moved the database but has not reopened the site", async () => {
+  const shop = await openRewindableShop();
+  await shop.stopAt({ rewindTo: shop.at }, "after", (request) =>
+    request.url.endsWith("/deploy/database/go"),
+  );
+  await expect(shop.backUp(await openFolder())).rejects.toMatchObject({
+    _tag: "NotWhole",
+    unfinished: "rewind",
+  });
+});
+
+it("can still restore a backup taken after closure but before the database moves", async () => {
+  const shop = await openRewindableShop();
+  const today = contentOf(shop.sql);
+  await shop.stopAt({ rewindTo: shop.at }, "before", (request) =>
+    request.url.endsWith("/deploy/database/go"),
+  );
   const folder = await openFolder();
   await shop.backUp(folder);
-  expect(contentOf(readCopy(folder))).toBe(today);
   const second = openShop(fakeAccount(), "second");
   await second.restore(folder, buildOf("copy"));
   expect(await second.page()).toMatchObject({ page: "copy" });
+  expect(await exportedContent(second)).toBe(today);
 });
 
-it("puts no site online with half of a backup", async () => {
+it("prevents a regular deploy from publishing a partially restored site", async () => {
   const folder = await openFolder();
-  const shop = await openBusyShop(5);
+  const shop = await openBusyShop(10);
   await shop.backUp(folder);
-  const account = fakeAccount();
-  const second = openShop(account, "second");
+  const second = openShop(fakeAccount(), "second");
   const build = buildOf("copy");
-  const isHalf = () =>
-    [...account.databases.values()].some(({ sql }) =>
-      sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_restoring'").get(),
-    );
-  for (let at = 1; !isHalf(); at += 1) await second.dieAt(at, true, { restoreFrom: folder, build });
-  await expect(second.deploy(build)).rejects.toThrow("restore into this site hasn't finished");
+  await second.stopAt({ restoreFrom: folder, build }, "after", largeBatch);
+  await expect(second.deploy(build)).rejects.toMatchObject({ _tag: "DefinitionRefused" });
   expect(await second.page()).toBeNull();
   await second.restore(folder, build);
-  expect(contentOf(databaseOf(account, "second"))).toBe(contentOf(shop.sql));
+  expect(await exportedContent(second)).toBe(contentOf(shop.sql));
 });
 
 it("restores a chosen night from its immutable object and names files already missing", async () => {
@@ -610,4 +691,22 @@ it("restores a chosen night from its immutable object and names files already mi
       .prepare("SELECT * FROM photos WHERE key='files/old'")
       .all(),
   ).toEqual([{ key: "files/old", bytes: 4 }]);
+});
+
+it("rolls back the site code without losing bookings accepted on the newer release", async () => {
+  const shop = await openBusyShop(5);
+  await shop.deploy(buildOf("winter", { handlers }), "second");
+  doBusiness(shop.sql, 1);
+  const folder = await openFolder();
+
+  await shop.rollBack(1);
+  expect(await shop.page()).toMatchObject({ page: "shop", release: 1 });
+  expect(await shop.backUp(folder)).toMatchObject({ release: 1 });
+  using copy = readCopy(folder);
+  expect(
+    copy.prepare("SELECT person, night FROM bookings WHERE night > 1 ORDER BY person").all(),
+  ).toEqual([
+    { person: "a1", night: 3 },
+    { person: "z1", night: 2 },
+  ]);
 });

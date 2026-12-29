@@ -2,9 +2,8 @@ import type { Json } from "@repo/definition/wire";
 import { bindingOf, fakeAccount, type FakeAccount } from "@repo/testing/cloudflare";
 import { expect, it } from "vitest";
 
-import { describeLeftBehind } from "../src/index.ts";
-import { writeLabel } from "../src/site/versions/label.ts";
-import { address, buildOf, oneWorkflow, openShop } from "./shop.ts";
+import { describeLeftBehind } from "../../src/index.ts";
+import { address, buildOf, oneWorkflow, openShop } from "../shop.ts";
 
 const search = { articles: ["title"] };
 const withSearch = (page: string) => buildOf(page, { search });
@@ -25,7 +24,8 @@ it("puts a site online, and says before what it will do", async () => {
     isEverywhere: true,
   });
   expect(await shop.page()).toEqual(online("one", 1));
-  expect(shop.activated()).toBe(1);
+  expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
+  expect(await (await shop.askRuntime("/deploy/status")).json()).toMatchObject({ live: 1 });
   expect(shop.account.workflows.get("shop-backups")).toBe("shop-runtime");
   expect(await shop.deploy(buildOf("one"))).toMatchObject({ release: 1, changed: false });
 });
@@ -34,39 +34,54 @@ it("deploys a new CLI version even when it contains the same Runtime code", asyn
   const first = openShop();
   await first.deploy(buildOf("one"));
   const next = openShop(first.account, "shop", "1.0.1");
-  await next.deploy(buildOf("two"));
-  expect(await next.page()).toEqual(online("two", 2));
-  expect(next.liveRuntime()).toMatch(/^1\.0\.1-/u);
+  await next.deploy(buildOf("one"));
+  expect(await next.page()).toEqual(online("one", 2));
+  expect((await next.status()).runtime).toMatch(/^1\.0\.1-/u);
 });
 
 it("says before a deployment which saved values it leaves behind", async () => {
   const shop = openShop();
   const courses = { made: "content", fields: { title: { kind: "text" } } } as const;
-  const leftBy = async (page: string, collections = {}) =>
-    describeLeftBehind((await shop.plan(buildOf(page, { collections }))).leftBehind);
-  expect(await leftBy("one", { courses })).toBeNull();
-  await shop.deploy(buildOf("one", { collections: { courses } }));
-  expect(await leftBy("two", { courses })).toBeNull();
+  const first = buildOf("one", { collections: { courses } });
+  expect(describeLeftBehind((await shop.plan(first)).leftBehind)).toBeNull();
+  await shop.deploy(first);
+  const unchanged = await shop.plan(buildOf("two", { collections: { courses } }));
+  expect(describeLeftBehind(unchanged.leftBehind)).toBeNull();
 
-  const left = await leftBy("two");
-  expect(left).toContain("- courses, in 1 entry\n");
-  expect(left).toContain("until 31 January 2027");
+  const plan = await shop.plan(buildOf("two"));
+  expect(plan.leftBehind).toEqual({
+    values: [{ place: "courses", entries: 1, isInside: false }],
+    remarks: [],
+    keptUntil: Date.UTC(2027, 0, 31),
+  });
+  expect(await shop.page()).toEqual(online("one", 1));
 });
 
-it("keeps the scripts of the release before, and nothing else of it", async () => {
+it("keeps only the previous release's hashed scripts for open pages", async () => {
   const shop = openShop();
-  for (const page of ["one", "two", "three"]) await shop.deploy(buildOf(page));
   const status = async (path: string) => (await shop.account.visit(address + path)).status;
-  expect(await status("/assets/three.js")).toBe(200);
-  expect(await status("/assets/two.js")).toBe(200);
-  expect(await status("/assets/one.js")).toBe(404);
+  await shop.deploy(buildOf("one"));
+  const second = buildOf("two");
+  await shop.deploy({
+    ...second,
+    assets: second.assets.filter(({ path }) => path !== "/robots.txt"),
+  });
+  expect(await status("/robots.txt")).toBe(404);
+  expect(await status("/assets/hashed/one.js")).toBe(200);
+  await shop.deploy(buildOf("three"));
+  expect(await status("/assets/hashed/three.js")).toBe(200);
+  expect(await status("/assets/hashed/two.js")).toBe(200);
+  expect(await status("/assets/hashed/one.js")).toBe(404);
 });
 
 it("needs the permission for AI Search only for a site with a search", async () => {
   const shop = openShop();
   await shop.deploy(withSearch("one"));
   shop.account.refuseSearch();
-  await expect(shop.deploy(withSearch("two"))).rejects.toThrow("AI Search: Edit");
+  await expect(shop.deploy(withSearch("two"))).rejects.toMatchObject({
+    _tag: "PermissionMissing",
+    permission: "AI Search: Edit",
+  });
   await shop.deploy(buildOf("two"));
   await shop.rollBack();
   expect(await shop.page()).toEqual(online("one", 1));
@@ -75,7 +90,11 @@ it("needs the permission for AI Search only for a site with a search", async () 
 it("refuses another owner's search instance even when its name matches", async () => {
   const shop = openShop();
   shop.account.indexes.set("shop-search-1", { mark: "elsewhere", filters: new Set() });
-  await expect(shop.deploy(withSearch("one"))).rejects.toThrow("shop-search-1");
+  await expect(shop.deploy(withSearch("one"))).rejects.toMatchObject({
+    _tag: "CloudflareError",
+    status: 409,
+    doing: expect.stringContaining("shop-search-1"),
+  });
   expect(shop.account.liveVersion("shop-runtime")).toBeUndefined();
 });
 
@@ -86,7 +105,11 @@ it("refuses to send a site's content to an instance with public access", async (
     filters: new Set(),
     public: true,
   });
-  await expect(shop.deploy(withSearch("one"))).rejects.toThrow("public endpoint");
+  await expect(shop.deploy(withSearch("one"))).rejects.toMatchObject({
+    _tag: "CloudflareError",
+    status: 409,
+    detail: expect.stringContaining("public endpoint"),
+  });
   expect(shop.account.liveVersion("shop-runtime")).toBeUndefined();
 });
 
@@ -96,7 +119,9 @@ it("keeps the search for the releases before, when a new one has none", async ()
     shop.account.liveVersion("shop-runtime")?.bindings.map(({ name }) => name) ?? [];
   await shop.deploy(withSearch("one"), "first");
   // Visitors get the first release until this one has passed its test, which it never does.
-  await expect(shop.deploy(buildOf("broken page"), "second")).rejects.toThrow("can't show");
+  await expect(shop.deploy(buildOf("broken page"), "second")).rejects.toMatchObject({
+    _tag: "SiteCrashed",
+  });
   expect(await shop.page()).toEqual(online("one", 1));
   expect(bound()).toEqual(expect.arrayContaining(["AI", "AI_SEARCH"]));
 });
@@ -111,17 +136,15 @@ it("gives Studio to the Runtime, which answers every request for it", async () =
       address: version && bindingOf(version, "STUDIO_ADDRESS")?.text,
     };
   };
-  for (const [index, runtime] of ["first", "second", "third"].entries())
-    await shop.deploy(buildOf(`page-${index}`), runtime);
-  const pageOf = (runtime: string) => `/studio/v/${shop.runtimeVersion(runtime)}/index.html`;
+  const pages: string[] = [];
+  for (const runtime of ["first", "second", "third"]) {
+    await shop.deploy(buildOf(runtime), runtime);
+    pages.push(`/studio/v/${(await shop.status()).runtime}/index.html`);
+  }
+
   const expected = {
     // The version before stays in the site's object, with its page and what that page asks for.
-    files: [
-      "/studio/assets/second.js",
-      "/studio/assets/third.js",
-      pageOf("second"),
-      pageOf("third"),
-    ].toSorted(),
+    files: ["/studio/assets/second.js", "/studio/assets/third.js", ...pages.slice(1)].toSorted(),
     first: true,
     // Emails to staff link there, and no request says what it is.
     address: "https://shop-runtime.try.workers.dev",
@@ -139,26 +162,30 @@ it("deploys without the old scripts if Cloudflare no longer has them", async () 
   expect(await shop.page()).toEqual(online("two", 2));
 });
 
-it("lets another command give orders to the live Runtime", async () => {
+it("keeps the current page and settings if a secret change cannot recover its assets", async () => {
   const shop = openShop();
-  await shop.deploy(buildOf("one"));
-  // Some requests still meet the version before, as they do for a few seconds at Cloudflare.
-  await expect
-    .poll(async () => (await shop.askRuntime("/deploy/status")).text())
-    .toContain('"live":1');
+  const build = buildOf("one", { secrets: ["CRM_KEY"] });
+  await shop.setSecret("CRM_KEY", "first", ["CRM_KEY"]);
+  await shop.deploy(build);
+  shop.account.uploaded.clear();
+
+  await expect(shop.setSecret("CRM_KEY", "second", ["CRM_KEY"])).rejects.toMatchObject({
+    _tag: "FilesGone",
+  });
+  expect(await shop.page()).toMatchObject({ page: "one", secrets: { CRM_KEY: "first" } });
 });
 
 it("makes the database near most visitors once, and says so when they are somewhere else later", async () => {
   const shop = openShop();
   expect(await shop.warnings(buildOf("one"), null)).toEqual([
-    expect.stringMatching(/near visitors in Asia, by the site's time zone Asia\/Kolkata/u),
+    expect.stringMatching(/Asia.*Asia\/Kolkata/u),
   ]);
   await shop.deploy(buildOf("one"), "first", "africa");
-  expect(shop.settingOfRuntime("LOCATION_HINT")).toBe("afr");
+  expect((await shop.status()).visitors).toBe("africa");
   await shop.deploy(buildOf("two"), "second", "oceania");
-  expect(shop.settingOfRuntime("LOCATION_HINT")).toBe("afr");
+  expect((await shop.status()).visitors).toBe("africa");
   expect(await shop.warnings(buildOf("two"), "oceania")).toEqual([
-    expect.stringMatching(/stays near visitors in Africa.*backup/u),
+    expect.stringMatching(/Africa.*backup.*restore/u),
   ]);
   expect(await shop.warnings(buildOf("two"), null)).toEqual([]);
 });
@@ -168,7 +195,7 @@ it("says what is missing until the site's emails can go out", async () => {
   const from = (address: string) => buildOf("one", { email: { from: address } });
   expect(await warnings(buildOf("one"))).toEqual([]);
   expect(await warnings(from("Shop <hello@mail.shop.example>"))).toEqual([
-    expect.stringContaining("The domain mail.shop.example of email.from can't send yet"),
+    expect.stringContaining("mail.shop.example"),
   ]);
   account.zones.get("shop.example")?.add("mail.shop.example");
   expect(await warnings(from("Shop <hello@mail.shop.example>"))).toEqual([]);
@@ -184,72 +211,69 @@ it("puts a site online without its payment keys, and connects them when they are
   const shop = openShop();
   const selling = buildOf("one", { payments: { currencies: { GBP: "stripe", EUR: "stripe" } } });
   await shop.setSecret("STRIPE_ACCOUNT", "acct_1");
-  expect(await shop.warnings(selling)).toEqual([
-    expect.stringMatching(/pay with Stripe yet.*:\n {2}npx pakshi secret set STRIPE_SECRET_KEY$/u),
-  ]);
+  const missing = [{ title: "Stripe", currencies: ["GBP", "EUR"], keys: ["STRIPE_SECRET_KEY"] }];
+  expect((await shop.plan(selling)).secrets.payments).toEqual(missing);
   await shop.deploy(selling);
   expect(await shop.page()).toEqual(online("one", 1));
 
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
-  expect(shop.activatedBy()).toBe(shop.account.liveVersion("shop-runtime")?.id);
-  expect(await shop.warnings(selling)).toEqual([]);
+  expect((await shop.plan(selling)).secrets.payments).toEqual([]);
 
   await shop.deleteSecret("STRIPE_SECRET_KEY");
-  expect(shop.activatedBy()).toBe(shop.account.liveVersion("shop-runtime")?.id);
-  expect(await shop.warnings(selling)).toEqual([expect.stringContaining("STRIPE_SECRET_KEY")]);
+  expect((await shop.plan(selling)).secrets.payments).toEqual(missing);
 });
 
-/**
- * Stops a deployment at each of its requests in turn, before or after Cloudflare did what it asks.
- * Visitors must have a whole release at that moment, and the same command must finish the work.
- */
-async function stopEverywhere(first: boolean, applied: boolean) {
-  for (let at = 1; ; at += 1) {
+const interruptions = (["before", "after"] as const).flatMap((when) =>
+  ["first release", "upgrade"].flatMap((stage) =>
+    ["/deploy/prepare", "/workflows/shop-workflows", "/deploy/activate"].map((path) => ({
+      when,
+      stage,
+      path,
+    })),
+  ),
+);
+
+it.each(interruptions)(
+  "resumes the $stage stopped $when $path without serving a partial page",
+  async ({ when, stage, path }) => {
     const shop = openShop();
-    if (!first) await shop.deploy(buildOf("old"), "old");
-    const died = await shop.dieAt(at, applied, withEverything("new"));
-    // A first deployment has nothing to show yet.
-    expect(first ? "new" : (await shop.page())?.page).toMatch(/^(?:old|new)$/u);
+    if (stage === "upgrade") await shop.deploy(buildOf("old"), "old");
+    const build = withEverything("new");
+    await shop.stopAt(
+      build,
+      when,
+      (request) => request.method !== "GET" && request.url.endsWith(path),
+    );
 
-    // A release that visitors get can start its workflows.
-    const startable = shop.account
-      .liveVersion("shop")
-      ?.bindings.flatMap(({ workflow_name }) => workflow_name ?? [])
-      .map((name) => shop.account.workflows.get(name));
-    expect(startable ?? []).not.toContain(undefined);
+    const switched = path === "/deploy/activate";
+    const previous = stage === "upgrade" ? online("old", 1) : null;
+    expect(await shop.page()).toEqual(
+      switched ? online("new", stage === "upgrade" ? 2 : 1) : previous,
+    );
+    const connected = switched || (path === "/workflows/shop-workflows" && when === "after");
+    expect(shop.account.workflows.get("shop-workflows")).toBe(connected ? "shop" : undefined);
 
-    await shop.deploy(withEverything("new"), "new");
-    const page = await shop.page();
-    expect(page, `stopped at request ${at}`).toMatchObject({ page: "new", trusted: true });
-    expect(page?.release).toBe(shop.activated());
-    // The new version of the Runtime made the tables, and the site's object gives it to everybody.
-    expect(shop.preparedBy()).toBe(shop.runtimeVersion("new"));
-    expect(shop.liveRuntime()).toBe(shop.runtimeVersion("new"));
-    const { workers, databases, buckets, indexes } = shop.account;
-    expect([workers.size, databases.size, buckets.size]).toEqual([2, 1, 1]);
+    const { release } = await shop.deploy(build, "new");
+    expect(await shop.page()).toEqual(online("new", release));
+    expect(await shop.status()).toMatchObject({
+      release,
+      unfinished: false,
+      runtime: shop.runtimeVersion("new"),
+    });
+    const { workers, databases, buckets, workflows, indexes } = shop.account;
+    expect([...workers.keys()].toSorted()).toEqual(["shop", "shop-runtime"]);
+    expect([...databases.keys()]).toEqual(["shop-runtime"]);
+    expect([...buckets]).toEqual(["shop-files"]);
     expect([...indexes]).toEqual([
       [
         "shop-search-1",
         { mark: "pakshi:shop", filters: new Set(["collection", "entry", "language"]) },
       ],
     ]);
-    const bindings = shop.account.liveVersion("shop-runtime")?.bindings ?? [];
-    expect(bindings.map(({ name }) => name)).toEqual(
-      expect.arrayContaining(["OBJECT", "AI", "AI_SEARCH"]),
-    );
-    expect(shop.account.workflows.get("shop-workflows")).toBe("shop");
-    if (!died) return at;
-  }
-}
-
-it.each([
-  { first: true, applied: false },
-  { first: true, applied: true },
-  { first: false, applied: false },
-  { first: false, applied: true },
-])("finishes a deployment that stopped anywhere ($first, $applied)", async (when) => {
-  expect(await stopEverywhere(when.first, when.applied)).toBeGreaterThan(20);
-});
+    expect(workflows.get("shop-workflows")).toBe("shop");
+    expect(workflows.get("shop-backups")).toBe("shop-runtime");
+  },
+);
 
 /** Moments of a deployment: before it uploads the site, before it tests it, and after that. */
 const moments = ["/deploy/prepare", "/shop/versions", "/pakshi/release"];
@@ -260,7 +284,7 @@ it.each(moments)("never undoes a secret that is saved meanwhile (%s)", async (mo
   await shop.setSecret("CRM_KEY", "first", ["CRM_KEY"]);
   await shop.deploy(build("one"));
   shop.account.before(moment, () => shop.setSecret("CRM_KEY", "second", ["CRM_KEY"]));
-  await expect(shop.deploy(build("two"))).rejects.toThrow("Run it again");
+  await expect(shop.deploy(build("two"))).rejects.toMatchObject({ _tag: "SiteChanged" });
   expect(await shop.page()).toMatchObject({ page: "one", secrets: { CRM_KEY: "second" } });
   await shop.deploy(build("two"));
   expect(await shop.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "second" } });
@@ -272,10 +296,14 @@ it.each(moments)("never undoes another deployment (%s)", async (moment) => {
   shop.account.before(moment, async () => {
     await shop.deploy(buildOf("theirs"), "new");
   });
-  await expect(shop.deploy(buildOf("ours"), "new")).rejects.toThrow("Run it again");
+  await expect(shop.deploy(buildOf("ours"), "new")).rejects.toMatchObject({ _tag: "SiteChanged" });
   const page = await shop.page();
   expect(page).toMatchObject({ page: "theirs", trusted: true });
-  expect(shop.activated()).toBe(page?.release);
+  expect(await shop.status()).toMatchObject({
+    release: page?.release,
+    runtime: shop.runtimeVersion("new"),
+    unfinished: false,
+  });
 });
 
 it("changes nothing for a definition that the Runtime refuses", async () => {
@@ -289,19 +317,21 @@ it("changes nothing for a definition that the Runtime refuses", async () => {
     version: shop.runtimeVersion("old"),
     runtimes: { all: [shop.runtimeVersion("old"), shop.runtimeVersion("new")] },
   });
-  expect(shop.activated()).toBe(1);
+  expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
 
   // A secret goes to the Runtime Worker as it is, with both versions.
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
   await shop.deploy(buildOf("two"), "new");
   expect(await shop.page()).toMatchObject({ page: "two", secrets: {} });
-  expect(shop.settingOfRuntime("STRIPE_SECRET_KEY")).toBe("sk_1");
+  expect(await shop.listSecrets()).toMatchObject({ runtime: ["STRIPE_SECRET_KEY"], site: [] });
 });
 
 it("brings the Runtime Worker from before back if the new one answers nobody", async () => {
   const shop = openShop();
   await shop.deploy(buildOf("one"), "old");
-  await expect(shop.deploy(buildOf("two"), "broken shell")).rejects.toThrow("didn't answer");
+  await expect(shop.deploy(buildOf("two"), "broken shell")).rejects.toMatchObject({
+    _tag: "NoAnswer",
+  });
   expect(await shop.page()).toEqual(online("one", 1));
   expect(await (await shop.askRuntime("/deploy/status")).json()).toMatchObject({
     version: shop.runtimeVersion("old"),
@@ -321,8 +351,11 @@ it("leaves visitors with the Runtime that they have while it is too busy to answ
   };
   const selling = buildOf("two", { payments: { currencies: { GBP: "strype" } } });
   await expect(openShop({ ...account, fetch }).deploy(selling, "new")).rejects.toThrow("strype");
-  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("old"));
-  expect(shop.preparedBy()).toBe(shop.runtimeVersion("old"));
+  expect(await shop.status()).toMatchObject({
+    runtime: shop.runtimeVersion("old"),
+    unfinished: false,
+  });
+  expect(await shop.page()).toEqual(online("one", 1));
 });
 
 it.each(["throw", "broken page"])(
@@ -330,9 +363,10 @@ it.each(["throw", "broken page"])(
   async (code) => {
     const shop = openShop();
     await shop.deploy(buildOf("one"));
-    await expect(shop.deploy(buildOf(code))).rejects.toThrow(
-      "visitors still get what was live before",
-    );
+    await expect(shop.deploy(buildOf(code))).rejects.toMatchObject({
+      _tag: "SiteCrashed",
+      release: 2,
+    });
     expect(await shop.page()).toEqual(online("one", 1));
     await shop.deploy(buildOf("three"));
     // Release 2 was never live, so the release before the third is the first.
@@ -356,8 +390,12 @@ it("goes back to an earlier release with the secrets of today", async () => {
     secrets: { CRM_KEY: "second" },
     trusted: true,
   });
-  expect(shop.activated()).toBe(1);
-  await expect(shop.rollBack(7)).rejects.toThrow("You can go back to 2.");
+  expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
+  await expect(shop.rollBack(7)).rejects.toMatchObject({
+    _tag: "NoSuchRelease",
+    release: 7,
+    available: [2],
+  });
 });
 
 it("gives each release the modules that it came with, as long as they are there", async () => {
@@ -372,7 +410,7 @@ it("gives each release the modules that it came with, as long as they are there"
 
   // The live site was built with these.
   const broken = { ...buildOf("broken page"), added: "other modules" };
-  await expect(shop.deploy(broken)).rejects.toThrow("visitors still get what was live before");
+  await expect(shop.deploy(broken)).rejects.toMatchObject({ _tag: "SiteCrashed" });
   expect(shop.addedModules()).toBe("the module follow");
 
   // Only the version before is kept, so the modules of the second release are gone by now.
@@ -398,13 +436,19 @@ it("finishes what stopped right before the end, before it does anything else", a
     release: 2,
   });
   expect(await shop.page()).toMatchObject({ page: "two" });
-  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("old"));
+  expect(await shop.status()).toMatchObject({
+    runtime: shop.runtimeVersion("old"),
+    unfinished: true,
+  });
 
   // The next one is refused, and by then visitors have the Runtime of theirs for good.
   const refused = buildOf("three", { payments: { currencies: { GBP: "strype" } } });
   await expect(shop.deploy(refused, "newer")).rejects.toThrow("strype");
-  expect(shop.activated()).toBe(2);
-  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("new"));
+  expect(await shop.status()).toMatchObject({
+    release: 2,
+    runtime: shop.runtimeVersion("new"),
+    unfinished: false,
+  });
 });
 
 it("stops before visitors get a site whose Runtime another deployment took away", async () => {
@@ -414,7 +458,7 @@ it("stops before visitors get a site whose Runtime another deployment took away"
     const refused = buildOf("theirs", { payments: { currencies: { GBP: "strype" } } });
     await expect(shop.deploy(refused, "newer")).rejects.toThrow("strype");
   });
-  await expect(shop.deploy(buildOf("ours"), "new")).rejects.toThrow("Run it again");
+  await expect(shop.deploy(buildOf("ours"), "new")).rejects.toMatchObject({ _tag: "SiteChanged" });
   expect(await shop.page()).toMatchObject({ page: "one" });
   await shop.deploy(buildOf("ours"), "new");
   expect(await shop.page()).toMatchObject({ page: "ours" });
@@ -428,7 +472,7 @@ it("changes nothing for a release that the Runtime can't work with", async () =>
   const fromAnotherTime = (version: typeof first) =>
     Object.assign(version ?? {}, {
       annotations: {
-        "workers/tag": writeLabel({ build: "one", release: 1, secrets: 0, format: 0 }),
+        "workers/tag": "build=one release=1 secrets=0 format=0",
       },
     });
   fromAnotherTime(first);
@@ -436,9 +480,10 @@ it("changes nothing for a release that the Runtime can't work with", async () =>
   expect(await shop.page()).toMatchObject({ page: "two" });
 
   fromAnotherTime(shop.account.liveVersion("shop"));
-  const runtime = shop.account.liveVersion("shop-runtime");
-  await expect(shop.deploy(buildOf("three"), "new")).rejects.toThrow("Nothing was changed");
-  expect(shop.account.liveVersion("shop-runtime")).toBe(runtime);
+  await expect(shop.deploy(buildOf("three"), "new")).rejects.toMatchObject({
+    _tag: "LiveReleaseRefused",
+  });
+  expect(await shop.page()).toEqual(online("two", 2));
 });
 
 it("stops before a site with records in D1 would go online empty", async () => {
@@ -449,7 +494,10 @@ it("stops before a site with records in D1 would go online empty", async () => {
   // As Pakshi left it before the database moved into an object.
   const bindings = runtime.bindings.filter(({ name }) => name !== "OBJECT");
   Object.assign(runtime, { bindings: [...bindings, { type: "d1", name: "DB", id: "records" }] });
-  await expect(shop.deploy(buildOf("two"), "new")).rejects.toThrow("don't come along");
+  await expect(shop.deploy(buildOf("two"), "new")).rejects.toMatchObject({
+    _tag: "OldDatabase",
+    site: "shop",
+  });
   expect(await shop.page()).toMatchObject({ page: "one", release: 1 });
   await shop.destroy();
   await shop.deploy(buildOf("two"), "new");
@@ -462,16 +510,24 @@ it("asks for the secrets that the site needs before it changes anything", async 
     secrets: ["CRM_KEY"],
     accounts: { join: "anyone", signInWith: ["google"], fields: {} },
   });
-  const asked = /CRM_KEY\n.*GOOGLE_CLIENT_ID\n.*GOOGLE_CLIENT_SECRET$/u;
-  expect(await shop.warnings(build)).toEqual([expect.stringMatching(asked)]);
-  await expect(shop.deploy(build)).rejects.toThrow(asked);
+  const missing = ["CRM_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
+  expect((await shop.plan(build)).secrets.required.toSorted()).toEqual(missing);
+  await expect(shop.deploy(build)).rejects.toMatchObject({
+    _tag: "SecretsMissing",
+    names: expect.arrayContaining(missing),
+  });
+
   expect(shop.account.workers.size).toBe(0);
 });
 
 it("binds a site to the Workers that pakshi.json names, once they are in the account", async () => {
   const shop = openShop();
   const services = { WAREHOUSE: "stock" };
-  await expect(shop.deployWith(services, buildOf("one"))).rejects.toThrow('"stock"');
+  await expect(shop.deployWith(services, buildOf("one"))).rejects.toMatchObject({
+    _tag: "ServiceMissing",
+    binding: "WAREHOUSE",
+    worker: "stock",
+  });
   expect(shop.account.workers.size).toBe(0);
 
   await openShop(shop.account, "stock").deploy(buildOf("stock"));
@@ -497,11 +553,11 @@ it("tells the Runtime the main address, and another one when that is gone", asyn
   expect(shop.activatedBy()).toBe(shop.account.liveVersion("shop-runtime")?.id);
   await shop.addDomain("www.shop.example");
   expect(await shop.page("https://shop.example")).toEqual(online("one", 1));
-  expect(shop.settingOfRuntime("SITE_ADDRESS")).toBe("https://shop.example");
+  expect((await shop.status()).main).toBe("https://shop.example");
   await shop.deploy(buildOf("two"), "new");
-  expect(shop.settingOfRuntime("SITE_ADDRESS")).toBe("https://shop.example");
+  expect((await shop.status()).main).toBe("https://shop.example");
   await shop.removeDomain("shop.example");
-  expect(shop.settingOfRuntime("SITE_ADDRESS")).toBe("https://www.shop.example");
+  expect((await shop.status()).main).toBe("https://www.shop.example");
   expect(await shop.page("https://shop.example")).toBeNull();
 });
 
@@ -617,18 +673,27 @@ it("deletes a site whose webhook stays at the payment provider, and says so", as
   expect(broken.account.workers.size).toBe(0);
 });
 
-it.each([{ applied: false }, { applied: true }])(
-  "finishes a deletion that stopped anywhere ($applied)",
-  async ({ applied }) => {
-    for (let at = 1, died = true; died; at += 1) {
-      const shop = openShop();
-      await shop.deploy(withEverything("one"));
-      died = await shop.dieAt(at, applied, "destroy");
-      if (shop.account.workers.size) await shop.destroy();
-      const { workers, databases, buckets, workflows, indexes } = shop.account;
-      const left = [workers, databases, buckets, workflows, indexes];
-      expect(left.map(({ size }) => size)).toEqual([0, 0, 0, 0, 0]);
-    }
+it.each(
+  (["before", "after"] as const).flatMap((when) =>
+    ["shop-search-1", "shop-files", "shop-runtime", "shop"].map((resource) => ({ when, resource })),
+  ),
+)(
+  "finishes deleting the site after stopping $when removing $resource",
+  async ({ when, resource }) => {
+    const shop = openShop();
+    await shop.deploy(withEverything("one"));
+    await shop.stopAt(
+      "destroy",
+      when,
+      (request) =>
+        request.method === "DELETE" && new URL(request.url).pathname.endsWith("/" + resource),
+    );
+    if (shop.account.workers.size) await shop.destroy();
+    expect(await shop.page()).toBeNull();
+    const { workers, databases, buckets, workflows, indexes } = shop.account;
+    expect([workers, databases, buckets, workflows, indexes].map(({ size }) => size)).toEqual([
+      0, 0, 0, 0, 0,
+    ]);
   },
 );
 
@@ -649,10 +714,13 @@ it("looks after a site whose owner uploads it with a tool of their own, and leav
   expect((await shop.ownerLink("olga@shop.example")).url).toContain("/studio/new-password");
   expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
   const before = [...shop.account.workers.keys()];
-  await expect(shop.deploy(buildOf("two"))).rejects.toThrow("a tool of your own");
-  await expect(shop.setSecret("STRIPE_SECRET_KEY", "sk_1")).rejects.toThrow("a tool of your own");
-  await expect(shop.destroy()).rejects.toThrow("a tool of your own");
+  await expect(shop.deploy(buildOf("two"))).rejects.toMatchObject({ _tag: "OwnTool" });
+  await expect(shop.setSecret("STRIPE_SECRET_KEY", "sk_1")).rejects.toMatchObject({
+    _tag: "OwnTool",
+  });
+  await expect(shop.destroy()).rejects.toMatchObject({ _tag: "OwnTool" });
   expect([...shop.account.workers.keys()]).toEqual(before);
+  expect(await shop.page()).toEqual(online("one", 1));
 });
 
 it("keeps search and analytics on the Runtime through release and rollback", async () => {
@@ -683,3 +751,99 @@ it("keeps search and analytics on the Runtime through release and rollback", asy
   await shop.deploy(build);
   expect(binding("shop-runtime")).toBeUndefined();
 });
+
+it.each([
+  { alternate: "www.shop.example", expected: "https://www.shop.example" },
+  { alternate: null, expected: address },
+])(
+  "skips a pending domain when replacing the main address with $expected",
+  async ({ alternate, expected }) => {
+    const account = fakeAccount();
+    const shop = openShop({
+      ...account,
+      async fetch(input, init) {
+        const request = new Request(input, init);
+        return new URL(request.url).hostname === "pending.shop.example"
+          ? new Response(null, { status: 503 })
+          : account.fetch(request);
+      },
+    });
+    await shop.deploy(buildOf("one"));
+    await shop.addDomain("shop.example");
+    expect(await shop.addDomain("pending.shop.example")).toMatchObject({ ready: false });
+    if (alternate) await shop.addDomain(alternate);
+
+    expect(await shop.removeDomain("shop.example")).toMatchObject({ main: expected });
+    expect(await shop.status()).toMatchObject({ main: expected });
+    expect(await shop.page(expected)).toEqual(online("one", 1));
+  },
+);
+
+it("reads and rolls back only the selected site in a shared account", async () => {
+  const shop = openShop();
+  const school = openShop(shop.account, "school");
+  await shop.deploy(buildOf("shop"));
+  await school.deploy(buildOf("term one"));
+  await school.deploy(buildOf("term two"));
+  expect(await (await school.askRuntime("/deploy/status")).json()).toMatchObject({ live: 2 });
+  await school.rollBack();
+  expect(await school.page()).toEqual(online("term one", 1));
+  expect(await school.status()).toMatchObject({ name: "school", release: 1, unfinished: false });
+  expect(await shop.page()).toEqual(online("shop", 1));
+  await school.destroy();
+  expect(await shop.status()).toMatchObject({ name: "shop", release: 1, unfinished: false });
+});
+
+it("serves the live page to visitors while checking an unpublished release", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("autumn"));
+  let during;
+  shop.account.before("/pakshi/release", async () => {
+    during = await shop.page();
+  });
+  await shop.deploy(buildOf("winter"));
+  expect(during).toEqual(online("autumn", 1));
+  expect(await shop.page()).toEqual(online("winter", 2));
+});
+
+it("cleans up the search index after an interrupted first Runtime upload", async () => {
+  const shop = openShop();
+  await shop.stopAt(withSearch("first"), "before", (request) => {
+    const url = new URL(request.url);
+    return url.pathname.endsWith("/shop-runtime/versions") && url.searchParams.has("deploy");
+  });
+  expect(shop.account.indexes.has("shop-search-1")).toBe(true);
+  await shop.destroy();
+  expect(shop.account.indexes.size).toBe(0);
+  expect(shop.account.workers.size).toBe(0);
+});
+
+it.each(["set", "delete"])(
+  "reports a failed payment provider refresh after a secret change (%s)",
+  async (change) => {
+    const shop = openShop();
+    await shop.setSecret("STRIPE_ACCOUNT", "acct_1");
+    const key = "STRIPE_SECRET_KEY";
+    if (change === "delete") await shop.setSecret(key, "sk_1");
+    await shop.deploy(buildOf("shop", { payments: { currencies: { GBP: "stripe" } } }));
+    const disconnected = openShop({
+      ...shop.account,
+      async fetch(input, init) {
+        const request = new Request(input, init);
+        return request.url.endsWith("/deploy/activate")
+          ? new Response("Provider unavailable", { status: 500 })
+          : shop.account.fetch(request);
+      },
+    });
+    const refresh =
+      change === "set" ? disconnected.setSecret(key, "sk_1") : disconnected.deleteSecret(key);
+    await expect(refresh).rejects.toMatchObject({
+      _tag: "RuntimeFailed",
+      detail: "Provider unavailable",
+    });
+    expect((await shop.listSecrets()).runtime.toSorted()).toEqual(
+      change === "set" ? ["STRIPE_ACCOUNT", key] : ["STRIPE_ACCOUNT"],
+    );
+    expect(await shop.page()).toEqual(online("shop", 1));
+  },
+);

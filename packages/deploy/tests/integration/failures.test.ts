@@ -1,15 +1,27 @@
 import { expect, it } from "vitest";
 
-import { buildOf, openShop } from "./shop.ts";
+import { openShop } from "../shop.ts";
 
 /** The clock of these tests begins here, and goes on a little with each wait. */
 const now = Date.UTC(2027, 0, 1);
 const minute = 60_000;
 const request = { what: "Request", request: "8f2c41", level: "info", status: 200, ms: 19 };
 
-it("shows what broke on both Workers, and everything about one of them", async () => {
+function shopWithLogs() {
   const shop = openShop();
-  await shop.deploy(buildOf("one"));
+  shop.account.workers.set("shop-runtime", {
+    name: "shop-runtime",
+    tags: ["pakshi:shop"],
+    versions: [],
+    deployments: [],
+    unsettled: 0,
+    subdomain: { enabled: true, previews_enabled: false },
+  });
+  return shop;
+}
+
+it("reports failures on both Workers and isolates a request from other sites", async () => {
+  const shop = shopWithLogs();
   const { logs } = shop.account;
   const call = {
     level: "error",
@@ -35,7 +47,7 @@ it("shows what broke on both Workers, and everything about one of them", async (
     { at: now - 3 * 24 * 60 * minute, worker: "shop", source: handler },
     { at: now - 5 * minute, worker: "shop-runtime", source: call },
     { at: now - 5 * minute + 1, worker: "shop-runtime", source: request },
-    { at: now - minute, worker: "another", source: call },
+    { at: now - 5 * minute, worker: "another", source: call },
     // Cloudflare writes this one if the site has traces.
     { at: now - minute, worker: "shop", source: { level: "error", name: "GET" }, isSpan: true },
   );
@@ -83,10 +95,10 @@ it("shows what broke on both Workers, and everything about one of them", async (
 });
 
 it("names the permission that the sign-in needs to read the log", async () => {
-  const shop = openShop();
-  await shop.deploy(buildOf("one"));
+  const shop = shopWithLogs();
   shop.account.access.mayReadLogs = false;
-  await expect(shop.failures()).rejects.toThrow(
-    /"Workers Observability: Read".*dash\.cloudflare\.com\/profile\/api-tokens/u,
-  );
+  await expect(shop.failures()).rejects.toMatchObject({
+    _tag: "PermissionMissing",
+    permission: "Workers Observability: Read",
+  });
 });

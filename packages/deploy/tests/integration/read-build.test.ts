@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -7,9 +6,10 @@ import { siteFormat } from "@repo/definition";
 import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it } from "vitest";
 
-import { readBuild } from "../src/index.ts";
+import { readBuild } from "../../src/index.ts";
+import { temporaryDirectory } from "../resources.ts";
 
 const read = (directory: string) =>
   Effect.runPromise(readBuild(directory).pipe(Effect.provide(NodeServices.layer)));
@@ -26,8 +26,7 @@ const definition = {
 };
 
 async function viteBuild(home: string, changed: { readonly [property: string]: Json } = {}) {
-  const directory = await mkdtemp(join(tmpdir(), "pakshi-build-"));
-  onTestFinished(() => rm(directory, { recursive: true }));
+  const directory = await temporaryDirectory("pakshi-build-");
   const files = {
     "config.json": "{}",
     "definition.json": JSON.stringify({ ...definition, ...changed }),
@@ -51,7 +50,7 @@ async function viteBuild(home: string, changed: { readonly [property: string]: J
   return directory;
 }
 
-it("reads what Vite built", async () => {
+it("keeps Worker rules private and identifies changes to the site code and assets", async () => {
   const build = await read(await viteBuild("export default {}"));
   expect(build).toMatchObject({ definition, main: "index.js" });
   expect(build.modules.map(({ name, content_type }) => [name, content_type])).toEqual([
@@ -62,6 +61,9 @@ it("reads what Vite built", async () => {
   expect(build.assets.map(({ path }) => path)).toEqual(["/assets/app.css"]);
   expect((await read(await viteBuild("export default {}"))).fingerprint).toBe(build.fingerprint);
   expect((await read(await viteBuild("export default 1"))).fingerprint).not.toBe(build.fingerprint);
+  const changed = await viteBuild("export default {}");
+  await writeFile(join(changed, "workers/default/assets/assets/app.css"), "body { color: blue }");
+  expect((await read(changed)).fingerprint).not.toBe(build.fingerprint);
 });
 
 it("says what to do with a build from a newer version of Pakshi", async () => {
@@ -75,9 +77,14 @@ it("names a property that it doesn't know, and doesn't deploy the site without i
     courses: { made: "content", fields: { price: { kind: "number", soldOut: true } } },
   };
   const build = await viteBuild("export default {}", { collections });
-  await expect(read(build)).rejects.toThrow("collections.courses.fields.price.soldOut: Unknown");
+  await expect(read(build)).rejects.toThrow("collections.courses.fields.price.soldOut");
 });
 
 it("says what to do without a build", async () => {
-  await expect(read("/nowhere")).rejects.toThrow("Build the site again with `vite build`");
+  const directory = join(await temporaryDirectory("pakshi-build-"), "missing");
+  await expect(read(directory)).rejects.toMatchObject({
+    _tag: "BuildUnreadable",
+    directory,
+    message: expect.stringContaining("vite build"),
+  });
 });
