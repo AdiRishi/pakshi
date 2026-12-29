@@ -4,11 +4,12 @@ Run `pnpm install` once at the repository root with the [project's Node version]
 
 | Site                                          | Command                       | What to try                                                                                    |
 | --------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------- |
+| [Starter](starter/src/site.ts)                | `pnpm example starter`        | Publish a new headline in Studio and reload the home page.                                     |
+| [Field station](field-station/README.md)      | `pnpm example field-station`  | Reserve bunks for two nights. Cancel the stay and check both nights again.                     |
 | [Asha's Music Room](singing-school/README.md) | `pnpm example singing-school` | Book a class, take attendance as a tutor and check what the family sees.                       |
 | [Tamar Valley Food Bank](food-bank/README.md) | `pnpm example food-bank`      | Reserve a shift. Pack Sam's parcel and see the last tins disappear from the public stock list. |
 | [La Vigie](newspaper/README.md)               | `pnpm example newspaper`      | Publish a port alert in French and English. Follow each link to the right edition.             |
 | [Leela and Tomasz](wedding/README.md)         | `pnpm example wedding`        | Use a household's private invitation to change one dinner and keep the child's meal.           |
-| [Starter](starter/src/site.ts)                | `pnpm example starter`        | Publish a new headline in Studio and reload the home page.                                     |
 
 The terminal prints the visitor and Studio addresses, steps to try and any test email. Studio opens as the owner. Use the staff invitations to try other roles. Use a separate browser profile or private window for each staff member.
 

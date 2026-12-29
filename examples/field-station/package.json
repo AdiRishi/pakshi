@@ -1,0 +1,37 @@
+{
+  "name": "@example/field-station",
+  "private": true,
+  "description": "A volunteer field station where groups reserve bunks by the night.",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "check": "vite build && vitest run && tsc --noEmit",
+    "deploy": "pakshi deploy",
+    "dev": "vite dev",
+    "test": "node ../../tooling/testing/src/test-args.ts vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/recursive": "5.3.1",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "pakshi": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@pakshi/cli": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}
