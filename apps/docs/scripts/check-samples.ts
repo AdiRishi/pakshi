@@ -47,6 +47,7 @@ const starterEdits = new Map([
   ["forms", ["src/site.ts", "src/routes/contact.tsx", "tests/enquiries.test.ts"]],
   ["testing", ["src/site.ts", "tests/notes.test.ts"]],
   ["blocks", ["src/routes/__root.tsx", "src/styles.css"]],
+  ["modules", ["src/check.ts", "tests/delivery.test.ts"]],
   ["install-module", ["src/site.ts", "src/pickup.ts", "src/routes/pickup.tsx"]],
 ]);
 const withoutProject = new Set([

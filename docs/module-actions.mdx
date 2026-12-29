@@ -1,0 +1,237 @@
+---
+title: "Package a pickup queue and a staff action"
+description: "Give another site a visitor ticket, a Studio queue, and a tutor's handover action in one npm package."
+---
+
+If you have the package, [install it in the site](./install-module.mdx). To write it, create a separate `pickups` directory with a `src` subdirectory. You need Node.js 26 and access to matching releases of `pakshi` and `@pakshi/module`. The example uses the 0.0.0 builds. Get them from your release provider before you run npm.
+
+This package runs inside the site's Runtime and can execute SQL. Use a [site extension](./modules.mdx) if ordinary records suffice. Hosted sites need the operator's approval for each new Runtime bundle.
+
+## Define the package
+
+Create both files in `pickups`. The site imports the package root. Pakshi loads the Runtime and Studio exports separately.
+
+```json title="package.json"
+{
+  "name": "@kiln/pickups",
+  "version": "1.1.0",
+  "type": "module",
+  "files": ["dist"],
+  "exports": {
+    ".": "./dist/index.js",
+    "./runtime": "./dist/runtime.js",
+    "./studio/queue": "./dist/queue.js"
+  },
+  "scripts": { "build": "tsc" },
+  "peerDependencies": {
+    "@pakshi/module": "0.0.0",
+    "pakshi": "0.0.0",
+    "effect": "4.2.1",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "typescript": "7.1.2"
+  }
+}
+```
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"]
+}
+```
+
+## Declare who can ask
+
+Create `src/contract.ts`. A visitor can request one clay kit for a workshop and see their own ticket. Both staff roles can see the queue. Only staff with the handover grant can change a ticket.
+
+```ts title="src/contract.ts"
+import { contract, operation } from "@pakshi/module/contract";
+import * as Schema from "effect/Schema";
+
+export const Ticket = Schema.Struct({
+  reference: Schema.String,
+  status: Schema.Literals(["ready", "collected"]),
+});
+
+export const pickups = contract("kiln-pickups", {
+  operations: {
+    request: operation({
+      says: "Request a clay kit for this browser.",
+      input: {},
+      output: Schema.Null,
+      who: { visitor: true },
+    }),
+    mine: operation({
+      says: "Show this browser's ticket.",
+      input: {},
+      output: Schema.NullOr(Ticket),
+      reads: true,
+      who: { visitor: true },
+    }),
+    pending: operation({
+      says: "List the kits ready for collection.",
+      input: {},
+      output: Schema.Array(Ticket),
+      reads: true,
+      who: { staff: { can: "kiln-pickups.read" } },
+    }),
+    collect: operation({
+      says: "Mark one kit collected.",
+      input: { reference: Schema.String },
+      output: Schema.String,
+      who: { staff: { can: "kiln-pickups.collect" } },
+    }),
+  },
+});
+```
+
+Create `src/index.ts`. Import the contract as a type to keep the Runtime code out of the site. Use a permanent, hyphenated ID outside the reserved `pakshi-` prefix.
+
+```ts title="src/index.ts"
+import { siteModule } from "@pakshi/module";
+import type { pickups } from "./contract.js";
+
+export const clayKits = () =>
+  siteModule<typeof pickups>({
+    id: "kiln-pickups",
+    package: "@kiln/pickups",
+    permissions: {
+      "kiln-pickups.read": "See clay kit pickups",
+      "kiln-pickups.collect": "Hand over a clay kit",
+    },
+    studio: { queue: { label: "Clay kits", needs: "kiln-pickups.read" } },
+  });
+```
+
+## Store the tickets
+
+Create `src/runtime.ts`. The guest ID belongs to a browser. Clearing cookies loses access to its ticket. Use this example for a single workshop with free kits. It does not enforce a per-person limit or reserve stock.
+
+```ts title="src/runtime.ts"
+import { Call, Database, Refusal, defineModule, newSecret, rowsOf } from "@pakshi/module/runtime";
+import * as Effect from "effect/Effect";
+import { pickups, Ticket } from "./contract.js";
+
+const tickets = rowsOf(Ticket);
+const guest = Effect.gen(function* () {
+  const { visitor } = yield* Call;
+  if (!visitor?.guest) {
+    return yield* new Refusal({ code: "condition", message: "Open the workshop page." });
+  }
+  return visitor.guest;
+});
+
+export default defineModule(pickups, {
+  migrations: [
+    [
+      `CREATE TABLE kiln_pickups_tickets (
+      guest TEXT PRIMARY KEY,
+      reference TEXT NOT NULL UNIQUE,
+      status TEXT NOT NULL DEFAULT 'ready' CHECK (status IN ('ready', 'collected'))
+    ) STRICT`,
+    ],
+    ["CREATE INDEX kiln_pickups_ready ON kiln_pickups_tickets(reference) WHERE status = 'ready'"],
+  ],
+  handlers: {
+    request: Effect.fnUntraced(function* () {
+      const owner = yield* guest;
+      const { sql } = yield* Database;
+      yield* sql`INSERT INTO kiln_pickups_tickets (guest, reference)
+        VALUES (${owner}, ${newSecret(6)}) ON CONFLICT (guest) DO NOTHING`;
+      (yield* Call).rememberGuest();
+      return null;
+    }),
+    mine: Effect.fnUntraced(function* () {
+      const owner = yield* guest;
+      const { sql } = yield* Database;
+      const [ticket] = yield* tickets(sql`SELECT reference, status
+        FROM kiln_pickups_tickets WHERE guest = ${owner}`);
+      return ticket ?? null;
+    }),
+    pending: Effect.fnUntraced(function* () {
+      const { sql } = yield* Database;
+      return yield* tickets(sql`SELECT reference, status FROM kiln_pickups_tickets
+        WHERE status = 'ready' ORDER BY reference`);
+    }),
+    collect: Effect.fnUntraced(function* ({ reference }) {
+      const { sql } = yield* Database;
+      const [ticket] = yield* tickets(sql`UPDATE kiln_pickups_tickets SET status = 'collected'
+        WHERE reference = ${reference} AND status = 'ready' RETURNING reference, status`);
+      if (!ticket) {
+        return yield* new Refusal({ code: "condition", message: "This kit is not waiting." });
+      }
+      return ticket.reference;
+    }),
+  },
+});
+```
+
+Use the module ID with underscores and a final underscore for every table and index. Keep foreign keys inside that namespace. Each inner array is one migration. Pakshi checks each migration's SQL against what already ran in the site's database.
+
+The first migration creates the table. Version 1.1 adds the index for the queue. Append migrations after release and leave earlier SQL unchanged. Give new columns a default or allow nulls so older code can still insert rows.
+
+## Let the tutor review the handover
+
+Create `src/queue.tsx`. Studio opens the confirmation dialog for the selected reference. The Runtime checks the staff grants. A read-only observer sees the same queue without the button.
+
+```tsx title="src/queue.tsx"
+import type { ModulePage } from "pakshi/studio";
+import type { pickups } from "./contract.js";
+
+export default {
+  component({ useQuery, staff, openModuleAction }) {
+    const { data, error, refetch } = useQuery("pending", {});
+    if (error) return <p role="alert">{error.message}</p>;
+    if (!data) return <p>Loading tickets...</p>;
+    return (
+      <section>
+        <button onClick={() => void refetch()}>Refresh tickets</button>
+        {data.length === 0 && <p>No kits waiting.</p>}
+        {data.map(({ reference }) => (
+          <p key={reference}>
+            {reference}{" "}
+            {staff.can("kiln-pickups.collect") && (
+              <button onClick={() => openModuleAction("collect", { reference })}>
+                Hand over kit {reference}
+              </button>
+            )}
+          </p>
+        ))}
+      </section>
+    );
+  },
+} satisfies ModulePage<typeof pickups>;
+```
+
+## Hand off the archive
+
+Run these commands in `pickups` with your release registry configured. If you received archives instead, use `npm install --no-save` with both local package paths. Keep the peer requirements in `package.json` unchanged.
+
+```sh
+npm install
+npm run build
+npm pack
+```
+
+Check that `kiln-pickups-1.1.0.tgz` includes the JavaScript and declarations for all four files. Give the archive and [installation steps](./install-module.mdx) to the site author. They need no checkout of Pakshi.
+
+To rehearse an upgrade, build version `1.0.0` first with only the table migration. Install it and issue two tickets. Then build and install `1.1.0` as shown. Verify both references survive before you hand over one kit.
+
+## Stay within the public contracts
+
+- Use `Jobs` and `doing` from `@pakshi/module/runtime` for background work. Keep pending job payloads readable across releases.
+- Use `ask` with the public `payments` contract from `@pakshi/module/contracts` for supported business calls. A module cannot call a staff action through `ask`.
+- Shop and Payments ship with the Runtime. Provider activation, settlement hooks, direct access to internal events, and built-in Studio routes remain private. For a Shop event, let the site handle the event and pass the required fields to your module's business operation.
