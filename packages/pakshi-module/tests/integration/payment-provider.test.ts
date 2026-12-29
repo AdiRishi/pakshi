@@ -1,3 +1,4 @@
+import { Books } from "@repo/payments";
 import { expect, it } from "vitest";
 
 import { day, openTheatre } from "../support/theatre.ts";
@@ -188,4 +189,14 @@ it("leaves a short payment unpaid and tells staff how much Kitepay received", as
   expect(await theatre.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("0.20") },
   ]);
+});
+
+it("keeps the merchant identity that earlier Kitepay checkouts used", async (context) => {
+  const theatre = await openTheatre(context);
+  theatre.settings.KITEPAY_MERCHANT = "1234";
+  const { id, url } = await theatre.start();
+  const checkout = await theatre.checkout(url);
+  const attempt = await theatre.during(Books.use(({ attempts }) => attempts.one(checkout)));
+
+  expect(attempt).toMatchObject({ paymentId: id, account: "test:hash:03ac674216f3e15c" });
 });
