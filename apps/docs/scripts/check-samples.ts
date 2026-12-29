@@ -35,19 +35,22 @@ const copiedBlocks = new Map([
   ["checkout", ["checkout", "order"]],
 ]);
 const home = ["src/site.ts", "src/pages.ts", "src/routes/index.tsx", "tests/site.test.ts"];
-const existingApps = new Set([
-  "existing-app",
-  "worker",
-  "app-users",
-  "payments",
-  "subscriptions",
-  "shop",
-  "cart",
-  "orders",
-  "checkout",
-]);
+const existingApps = new Set(["existing-app", "worker", "app-users"]);
 const requiredFiles = new Map([
   ["sailing-club", home],
+  [
+    "shop",
+    ["src/site.ts", "src/pages.ts", "src/routes/index.tsx", "src/routes/products.$slug.tsx"],
+  ],
+  ["cart", ["src/cart.ts", "src/routes/cart.tsx", "tests/cart.test.ts"]],
+  [
+    "payments",
+    ["src/site.ts", "src/sales.ts", "src/routes/courses.tsx", "src/handlers/refunds.ts"],
+  ],
+  [
+    "subscriptions",
+    ["src/site.ts", "src/membership.ts", "src/routes/membership.tsx", "tests/renewal.test.ts"],
+  ],
   ["records", home],
   ["actions", home],
   ["studio", ["src/site.ts", "src/studio/roster.tsx", "src/desk.ts"]],
@@ -69,7 +72,12 @@ const withoutProject = new Set([
   "limits",
   "llms",
   "move",
+  "delivery",
+  "markets",
+  "payment-providers",
   "products",
+  "returns",
+  "staff-orders",
   "teams",
   "what-to-use",
 ]);
