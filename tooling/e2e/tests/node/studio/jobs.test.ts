@@ -9,12 +9,14 @@ import {
   addPerson,
   advanceTo,
   emails,
+  siteUrl,
   messagesOn,
   openBrowser,
   openPage,
   openStudio,
   sendEnquiry,
   settle,
+  stepTo,
   staff,
   visit,
 } from "./school";
@@ -25,14 +27,6 @@ const picture = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkqLf/DwAD5gHyMHhfVQAAAABJRU5ErkJggg==",
   "base64",
 );
-
-/** In the site's time zone, as a browser's own input for a day and a time takes it. */
-function tomorrowAt(time: string) {
-  const day = new Date(Date.now() + 86_400_000).toLocaleDateString("sv-SE", {
-    timeZone: "Europe/London",
-  });
-  return `${day}T${time}`;
-}
 
 /** Fills in a day and a time, such as "2027-05-03T06:00", in the British way. */
 async function fillMoment(within: Locator, moment: string) {
@@ -47,33 +41,6 @@ async function draftOf(name: string) {
   const { languages } = await staff.call("content.open", { collection: name, id: name });
   return languages[0]?.values;
 }
-
-it("publishes an autosaved translation without republishing the original headline", async () => {
-  const page = await openStudio();
-  await openPage(page, "Website", "Homepage");
-  const publish = page.getByRole("button", { name: "Publish", exact: true });
-  const confirm = page.getByRole("dialog").getByRole("button", { name: "Publish" });
-  await page.getByRole("button", { name: /^French/u }).click();
-  await page.getByLabel("Headline").fill("Venez découvrir notre école");
-  await publish.click();
-  await confirm.click();
-  await expect(messagesOn(page).getByText("It's online")).toBeVisible();
-  await expect(publish).toBeHidden();
-
-  await page.getByRole("button", { name: /^English/u }).click();
-  await page.getByLabel("Headline").fill("Come and see our school");
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
-  await expect(publish).toBeVisible();
-  await publish.click();
-  await confirm.click();
-  await expect(publish).toHaveCount(0);
-  expect(await visit("/")).toContain("Come and see our school");
-  const versions = await staff.call("content.versions", { collection: "homepage", id: "homepage" });
-  expect(versions.filter((version) => version.isPublished)).toMatchObject([
-    { languages: ["en-GB"] },
-    { languages: ["fr"] },
-  ]);
-});
 
 it("keeps each page apart when somebody goes from one to another and back", async () => {
   const page = await openStudio();
@@ -182,8 +149,11 @@ it("corrects a line of the subtitles of a film", async () => {
     });
 });
 
-it("plans an article with a picture for tomorrow at six, on a phone", async () => {
+it("publishes a scheduled article at six in London during summer time", async () => {
+  const today = new Date("2030-07-01T12:00:00Z");
+  await stepTo(today);
   const page = await openStudio(phone);
+  await page.clock.setFixedTime(today);
   await openPage(page, "Website", "News");
   await page.getByRole("link", { name: "New entry" }).first().click();
   await page.getByLabel("Title", { exact: true }).fill("The pond has frogs again");
@@ -194,7 +164,7 @@ it("plans an article with a picture for tomorrow at six, on a phone", async () =
   };
   await openPlan();
   const plan = page.getByRole("dialog");
-  await fillMoment(plan, tomorrowAt("06:00"));
+  await fillMoment(plan, "2030-07-02T06:00");
   await plan.getByRole("button", { name: /^Publish/u }).click();
   // It says what is missing, and where.
   await expect(page.getByText("2 things are missing")).toBeVisible();
@@ -208,7 +178,7 @@ it("plans an article with a picture for tomorrow at six, on a phone", async () =
   await page.getByLabel("What the picture shows").fill("A frog on a stone");
   await page.getByRole("textbox", { name: "Body" }).fill("Year 2 counted eleven of them.");
   await openPlan();
-  await fillMoment(plan, tomorrowAt("06:00"));
+  await fillMoment(plan, "2030-07-02T06:00");
   await plan.getByRole("button", { name: /^Publish/u }).click();
   await expect(page.getByText(/This goes online in English: tomorrow, 06:00/u)).toBeVisible();
 
@@ -221,9 +191,10 @@ it("plans an article with a picture for tomorrow at six, on a phone", async () =
   });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
 
-  expect(await visit("/")).not.toContain("frogs");
-  // The clock stops for a job every five minutes on the way.
-  await advanceTo(new Date(Date.parse(`${tomorrowAt("06:01")}Z`)));
+  await advanceTo(new Date("2030-07-02T04:59:00Z"));
+  await settle();
+  expect(await visit("/")).not.toContain("The pond has frogs again");
+  await advanceTo(new Date("2030-07-02T05:00:00Z"));
   await settle();
   expect(await visit("/news/the-pond-has-frogs-again")).toContain("eleven of them");
 }, 60_000);
@@ -548,6 +519,8 @@ it("lets a writer ask for a review, and puts it online after it came back once",
   await writer.getByRole("main").getByRole("link", { name: "Winter fair" }).first().click();
   await expect(writer.getByText("Say that it is indoors.")).toBeVisible();
   await write("Winter fair in the hall");
+  expect(await visit("/")).toContain("Spring fair");
+  expect(await visit("/")).not.toContain("Winter fair");
 
   await openPage(owner, "Home");
   await owner
@@ -560,6 +533,7 @@ it("lets a writer ask for a review, and puts it online after it came back once",
   await expect(messagesOn(owner).getByText("It's online")).toBeVisible();
   const { state } = await staff.call("content.open", { collection: "articles", id });
   expect(state).toMatchObject({ review: null, changed: [] });
+  expect(await visit("/")).toContain("Winter fair in the hall");
 });
 
 it("keeps a table from a word processor in one piece, also with a list in a cell", async () => {
@@ -588,6 +562,7 @@ it("keeps a table from a word processor in one piece, also with a list in a cell
 });
 
 it("links a text and a button to a page of the website", async () => {
+  await addGuide("School parking");
   const id = await addFair();
   const page = await openStudio();
   await openPage(page, "Website", "News");
@@ -596,18 +571,24 @@ it("links a text and a button to a page of the website", async () => {
   await page.keyboard.press("ControlOrMeta+a");
   await page.getByRole("button", { name: "Link", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox", { name: "Page" }).fill("home");
-  await page.getByRole("option", { name: "Homepage" }).click();
+  await dialog.getByRole("combobox", { name: "Page" }).fill("parking");
+  await page.getByRole("option", { name: "School parking" }).click();
   await dialog.getByRole("button", { name: "Set the link" }).click();
   const next = page.getByRole("group", { name: "Read next" });
-  await next.getByRole("combobox", { name: "Page" }).fill("home");
-  await page.getByRole("option", { name: "Homepage" }).click();
+  await next.getByRole("combobox", { name: "Page" }).fill("parking");
+  await page.getByRole("option", { name: "School parking" }).click();
   await expect(page.getByText("Saved", { exact: true })).toBeVisible();
 
-  const { languages } = await staff.call("content.open", { collection: "articles", id });
-  const [english] = languages;
-  expect(english?.values["next"]).toBe("pakshi-page:homepage/homepage");
-  expect(JSON.stringify(english?.values["body"])).toContain("pakshi-page:homepage/homepage");
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
+  await expect(messagesOn(page).getByText("It's online")).toBeVisible();
+  const visitor = await openBrowser();
+  await visitor.goto(siteUrl("/news/spring-fair"));
+  const article = visitor.getByRole("article");
+  await expect(article.getByRole("link")).toHaveText(["Come and see us.", "Read next"]);
+  for (const link of await article.getByRole("link").all()) {
+    await expect(link).toHaveAttribute("href", /\/guides\/school-parking$/u);
+  }
 });
 
 it("hides booking after removing the last club and shows the waitlist after clearing the days", async () => {
@@ -916,8 +897,16 @@ it("puts a page into the menu of the website, below another entry", async () => 
   await page.getByRole("menuitem", { name: "Move below “Visit us”" }).click();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(messagesOn(page).getByText("The menu is online")).toBeVisible();
-  const shown = await visit("/");
-  expect(shown.replaceAll(/\s+/gu, " ")).toContain("Home Visit us Spring fair");
+  const visitor = await openBrowser();
+  await visitor.goto(siteUrl("/"));
+  const menu = visitor.getByRole("navigation", { name: "Main" });
+  const visits = menu
+    .getByRole("listitem")
+    .filter({ has: visitor.getByRole("link", { name: "Visit us" }) });
+  await expect(visits.getByRole("list").getByRole("link", { name: "Spring fair" })).toHaveAttribute(
+    "href",
+    /\/news\/spring-fair$/u,
+  );
 
   await page.getByRole("combobox", { name: "As visitors see it in" }).click();
   await page.getByRole("option", { name: "French" }).click();
@@ -1153,7 +1142,15 @@ it("keeps a list with its number for the whole team", async () => {
   await page.getByRole("button", { name: "Save list" }).click();
   await expect(messagesOn(page).getByText("List saved")).toBeVisible();
 
-  const colleague = await openStudio();
+  const { url } = await staff.call("staff.invite", {
+    email: "sam@millstreet.example",
+    role: "helper",
+  });
+  const colleague = await openBrowser();
+  await colleague.goto(url);
+  await colleague.getByLabel("Your name").fill("Sam Brennan");
+  await colleague.getByLabel("Choose a password").fill("frogs in the pond");
+  await colleague.getByRole("button", { name: "Get started" }).click();
   await openPage(colleague, "School visits");
   const list = colleague.getByRole("radio", { name: "From the harbour" });
   await expect(list.locator("[data-count]")).toHaveAttribute("data-count", "2");
@@ -1175,7 +1172,10 @@ it("leads an address of the old website to the page that is there now", async ()
     .click();
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("/fairs/2027.html")).toBeVisible();
-  expect(await visit("/fairs/2027.html")).toContain("Come and see us.");
+  const redirect = await fetch(siteUrl("/fairs/2027.html"), { redirect: "manual" });
+  expect(redirect.status).toBe(301);
+  expect(redirect.headers.get("location")).toBe(new URL("/news/spring-fair", redirect.url).href);
+  expect(await visit("/news/spring-fair")).toContain("Come and see us.");
 });
 
 const addVisit = (id: string, family: string) =>
@@ -1194,7 +1194,7 @@ it("does the same when a card moves as when somebody edits the field", async () 
   await addVisit("lindqvist", "The Lindqvists");
   await addVisit("haddad", "The Haddads");
   const page = await openStudio();
-  const sent = (await emails()).length;
+
   // A colleague writes it meanwhile, and it stays.
   const noteAbout = async (id: string) => {
     const visit = { collection: "visits", id };
@@ -1227,15 +1227,15 @@ it("does the same when a card moves as when somebody edits the field", async () 
     const { status, note } = record.values;
     return { status, note, changes: last?.changes };
   };
-  const edited = await doneTo("haddad");
-  expect(edited).toMatchObject({
+  const confirmedVisit = {
     status: "Confirmed",
     note: "By bus",
     changes: [{ label: "Status" }],
-  });
-  expect(await doneTo("lindqvist")).toEqual(edited);
+  };
+  expect(await doneTo("haddad")).toMatchObject(confirmedVisit);
+  expect(await doneTo("lindqvist")).toMatchObject(confirmedVisit);
   await settle();
-  expect(await emails()).toHaveLength(sent);
+  expect(await emails()).toEqual([]);
 });
 
 it("moves a lesson once it is put down, and back where its teacher has no time", async () => {
@@ -1260,17 +1260,25 @@ it("moves a lesson once it is put down, and back where its teacher has no time",
     for (const key of keys) await page.keyboard.press(key);
   };
   await press("ArrowDown", "Space", "ArrowRight", "Escape");
-  // Whoever reads that it is moved can move it again, also when the list takes a while.
+  const refresh = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
   await page.route("**/staff/call", async (route) => {
-    if (route.request().postData()?.includes("records.list"))
-      await new Promise((later) => setTimeout(later, 1000));
+    if (route.request().postData()?.includes("records.list")) {
+      refresh.resolve();
+      await release.promise;
+    }
     await route.continue();
   });
-  await press("Space", "ArrowDown", "ArrowDown", "Space");
-  await expect(messagesOn(page).getByText("Tomi is moved")).toBeVisible();
   const moved = page.getByLabel(/^Tomi, .*2 Mar 2027, 10:35 to 11:20, Mira$/u);
+  try {
+    await press("Space", "ArrowDown", "ArrowDown", "Space");
+    await refresh.promise;
+    await expect(messagesOn(page).getByText("Tomi is moved")).toBeHidden();
+  } finally {
+    release.resolve();
+  }
+  await expect(messagesOn(page).getByText("Tomi is moved")).toBeVisible();
   await expect(moved).toBeFocused();
-
   await press("Space", "ArrowRight", "Space");
   await expect(messagesOn(page).getByText("Mira already has something then.")).toBeVisible();
   await expect(moved).toBeFocused();

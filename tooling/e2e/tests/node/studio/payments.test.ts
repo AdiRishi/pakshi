@@ -73,21 +73,23 @@ it("finds a payment, gives a part back, and then the rest with the booking", asy
   await giveBack(page, "Refund £7.50");
   await expect(page.getByText("£7.50 goes back. Developer asked for it in Studio.")).toBeVisible();
 
+  const bookings = () =>
+    staff.call("records.list", {
+      collection: "clubPlaces",
+      show: "all",
+      search: null,
+      where: {},
+      orderBy: [],
+      limit: 10,
+      cursor: null,
+    });
+  expect((await bookings()).items).toMatchObject([{ values: { child: "Léa", clubId } }]);
   await page.getByRole("button", { name: "Refund…" }).click();
   await expect(refundOf(page)).toContainText("This is cancelled: “Léa” in Club places.");
   await giveBack(page, "Refund £37.50");
   await settle();
   await expect(page.getByText("Refunded", { exact: true })).toBeVisible();
-  const { items } = await staff.call("records.list", {
-    collection: "clubPlaces",
-    show: "all",
-    search: null,
-    where: {},
-    orderBy: [],
-    limit: 10,
-    cursor: null,
-  });
-  expect(items).toEqual([]);
+  expect((await bookings()).items).toEqual([]);
 });
 
 it("gives the money back once if the connection breaks before the answer", async () => {
