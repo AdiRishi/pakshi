@@ -24,7 +24,6 @@ import { today, todayOf } from "../today.ts";
 import { urlOf } from "./named.ts";
 
 type Asked = InputOf<typeof invoices, "list">;
-/** What somebody narrows the list by. */
 export type Narrowed = Pick<Asked, "search" | "kind" | "issuer" | "isReady" | "days">;
 
 const storedColumns = {
@@ -59,7 +58,6 @@ const daysOf = Effect.fnUntraced(function* (days: Narrowed["days"], id: string |
   return daysOfTaxYear(yield* issuer ? todayOf(issuer) : today, issuer?.yearStarts ?? 1);
 });
 
-/** The question of the list, as SQL. */
 export const matching = Effect.fnUntraced(function* ({
   search,
   kind,
@@ -112,7 +110,6 @@ const listed = Effect.fnUntraced(function* ({ secret, currency, ...one }: typeof
   };
 });
 
-/** Documents as the list has them, the oldest first. */
 export const findListed = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
   const read = SqlSchema.findAll({
@@ -126,7 +123,7 @@ export const findListed = Effect.fnUntraced(function* (where: Statement<object>)
 
 const Somebody = Schema.Struct({ id: Schema.String, name: Schema.String });
 
-/** Also those that staff have removed since. Each has a few series, so this reads a few rows. */
+// Removed issuers must remain available as filters for historical documents.
 const readWhoIssued = Effect.gen(function* () {
   const { sql } = yield* Database;
   const read = SqlSchema.findAll({
@@ -166,7 +163,6 @@ export const listDocuments = Effect.fnUntraced(function* (asked: Asked) {
   return { ...page, issuers: yield* readWhoIssued };
 });
 
-/** A document by a part of its number, or by its buyer. */
 export const findDocuments: Finds<Database | Site> = Effect.gen(function* () {
   const { sql } = yield* Database;
   const [any] = yield* sql`SELECT 1 FROM invoices_documents LIMIT 1`;

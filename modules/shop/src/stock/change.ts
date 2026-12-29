@@ -25,7 +25,6 @@ interface Because {
 const readUnlimited = rowsOf(Schema.Struct({ id: Schema.String }));
 const readParts = rowsOf(Schema.Struct({ item: Schema.String, units: Schema.Int }));
 
-/** Adds to what there is, or takes off below zero. */
 export const moveStock = Effect.fnUntraced(function* (
   pieces: readonly Pieces[],
   { reason, order, note, once, location = "main", source }: Because,
@@ -89,16 +88,13 @@ interface ForOrder<Reason extends StockReason> {
 }
 const some = (pieces: readonly Pieces[]) => pieces.filter(({ units }) => units !== 0);
 
-/**
- * Takes them for an order, also more than there are: then buyers have paid for some that are missing.
- */
+// Paid orders can exceed available stock. A negative balance records the shortage.
 export const takeStock = (pieces: readonly Pieces[], because: ForOrder<"ordered" | "parcel">) =>
   moveStock(
     some(pieces).map(({ variant, units }) => ({ variant, units: -units })),
     because,
   );
 
-/** They can be sold again. */
 export const giveBack = (
   pieces: readonly Pieces[],
   because: ForOrder<"cancelled" | "returned" | "parcel">,

@@ -1,7 +1,6 @@
 import { take, totalOf, type Holding } from "./money.ts";
 import { isSameRecord, type RecordName } from "./taking-over.ts";
 
-/** A payment whose money has arrived, with what is left of it. */
 export interface ArrivedPayment {
   readonly id: string;
   readonly paidAt: number;
@@ -14,16 +13,13 @@ export interface ArrivedPayment {
   readonly subscription: string | null;
 }
 
-/** A subscription that isn't over. */
+/** Only active and waiting subscriptions can end as part of a refund. */
 export interface PaidSubscription {
   readonly id: string;
   readonly record: RecordName | null;
   /** A subscription created the record, so it goes when nobody pays for it any more. */
   readonly madeRecord: boolean;
-  /**
-   * The payments for the time that runs now. One, unless it waits for several older ones to end.
-   * They count as its own until its first charge.
-   */
+  /** Older plans cover the current period until the first charge. */
   readonly lastPayments: readonly string[];
 }
 
@@ -68,7 +64,6 @@ export type ReturnRefusal = "currency" | "too_much" | "bought_together" | "takes
 const isIn = (records: readonly RecordName[]) => (record: RecordName) =>
   records.some((one) => isSameRecord(one, record));
 
-/** What goes back to whom, and what is over then. */
 export function planReturn(
   request: ReturnRequest,
   facts: ReturnFacts,

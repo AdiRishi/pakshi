@@ -1,7 +1,6 @@
 import type { CartNow } from "../cart/read.ts";
 import type { SayToBuyers } from "../texts/index.ts";
 
-/** What isn't as the buyer left it in the cart. */
 type Difference =
   | { readonly is: "gone"; readonly title: string }
   | { readonly is: "sold_out"; readonly title: string }
@@ -28,7 +27,6 @@ export const differencesIn = ({ lines, currency }: CartNow) =>
     },
   );
 
-/** Says it to the buyer. */
 export const tellDifference = (difference: Difference, say: SayToBuyers, currency: string) => {
   switch (difference.is) {
     case "gone":

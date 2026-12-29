@@ -21,7 +21,6 @@ export const urlOf = Effect.fnUntraced(function* (secret: string) {
   return new URL(pagePath(secret), address).href;
 });
 
-/** Documents by their names, the oldest first. */
 export const findNamed = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
   const read = SqlSchema.findAll({

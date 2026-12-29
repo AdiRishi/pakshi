@@ -8,11 +8,10 @@ import { numberOf, prefixOf } from "../rules/series.ts";
 
 const Next = Schema.Struct({ next: Schema.Int });
 
-/** The series that a document of this day gets its number from. */
 export const prefixFor = (issuer: IssuerForm, kind: Kind, day: string) =>
   prefixOf(kind === "invoice" ? issuer.invoiceFormat : issuer.creditFormat, day, issuer.yearStarts);
 
-/** Takes a number. It is given back if the transaction is undone, so no number is ever left out. */
+// Allocate inside the issue transaction so a rollback leaves no gap in the series.
 export const takeNumber = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, day: string) {
   const { sql } = yield* Database;
   const prefix = prefixFor(issuer, kind, day);
@@ -44,7 +43,6 @@ export function canMeet(one: string, other: string) {
   return one === other || fits(one, other) || fits(other, one);
 }
 
-/** The number that the next document gets, for staff to look at. */
 export const nextNumber = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, day: string) {
   const { sql } = yield* Database;
   const prefix = prefixFor(issuer, kind, day);

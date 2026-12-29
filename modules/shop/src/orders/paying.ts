@@ -25,10 +25,9 @@ import { stockNotices } from "./stock-notice.ts";
 type Hooks = NonNullable<(typeof orderMoney)["hooks"]>;
 type Told<Name extends keyof Hooks> = Hooks[Name]["input"]["Type"];
 
-/** An order with everything that a step needs. */
 export const describe = Effect.fnUntraced(function* (id: string) {
   const order = yield* orderById(id);
-  // Nobody paid it for a month, so it was deleted.
+  // Cleanup may have deleted the unpaid order before this update arrived.
   if (!order) return null;
   return {
     order,
@@ -43,10 +42,7 @@ const cancelledAlready = new Refusal({
   says: forStaff.said("order.isCancelled"),
 });
 
-/**
- * The order follows its money, inside the transaction that changes it. It is placed once money is there
- * or on its way, also if that comes late, and paid once the money covers all of it.
- */
+// Update the order in the payment transaction, even when confirmation arrives late.
 export const followMoney = Effect.fn("orders.followMoney")(function* ({
   order: id,
   refund,
@@ -120,10 +116,7 @@ const saidAtParcel = new Refusal({
   says: forStaff.said("cash.atParcel"),
 });
 
-/**
- * An order that is paid at the door is there before its money, so it doesn't end without it. It counts as
- * paid once the couriers have brought what everything in it costs now.
- */
+// Cash orders stay open while couriers collect payment across parcels.
 const followCash = Effect.fnUntraced(function* (
   found: Described,
   payments: readonly OrderPayment[],
@@ -191,13 +184,11 @@ export const instalments = Effect.fnUntraced(function* ({
   return { total, deposit: order.deposit, paid, due, checking, declined: link.declined };
 });
 
-/** Whether the clock ends an order after the last day to pay it. */
 export const endsUnpaid = Effect.fnUntraced(function* ({ order: id }: Told<"ends">) {
   const order = yield* orderById(id);
   return order !== null && order.pay_until !== null && order.fulfilment_state === "unsent";
 });
 
-/** What was in the order, and where it goes or where the buyer collects it. */
 export const describeOnReceipt = Effect.fnUntraced(function* ({
   order: id,
   language,

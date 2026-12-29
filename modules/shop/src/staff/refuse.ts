@@ -17,7 +17,6 @@ export const placedOrder = Effect.fnUntraced(function* (id: string) {
   return order && order.placed_at !== null ? order : yield* noOrder;
 });
 
-/** An order that staff may pack, for a step that needs one. */
 export const releasedOrder = Effect.fnUntraced(function* (id: string) {
   const order = yield* placedOrder(id);
   if (isReleased(order)) return order;
@@ -34,14 +33,13 @@ export const orderNamed = Effect.fnUntraced(function* (name: string) {
   return isKnown ? order : yield* noOrder;
 });
 
-/** Stops a batch with a sentence for staff if `broken` finds something. */
 export const refuseWith = Effect.map(
   refuseIf,
   (refuse) => (says: Said, broken: Statement<object>) =>
     refuse(staffRefusal("condition", says), broken),
 );
 
-/** Stops a batch if a colleague was faster, so that this step doesn't fit the order any more. */
+// A second staff member can change the order before this batch runs.
 export const onlyIf = Effect.fnUntraced(function* (id: string, fits: Statement<object>) {
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
@@ -51,10 +49,7 @@ export const onlyIf = Effect.fnUntraced(function* (id: string, fits: Statement<o
   );
 });
 
-/**
- * Saves what a click in Studio asks for. `once` names a row that only this click makes, so the
- * second of two changes nothing.
- */
+/** `once` must identify a unique constraint that only this action can violate. */
 export const saveOnce = Effect.fnUntraced(function* (
   statements: readonly Statement<object>[],
   once?: string,

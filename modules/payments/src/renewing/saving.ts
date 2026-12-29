@@ -5,13 +5,11 @@ import type { Subscription } from "../books/rows.ts";
 import { doAt, renewJob, scheduleJob } from "../jobs.ts";
 import { knownRenewal, mustStopSchedule, stepOf } from "./calendar.ts";
 
-/** When the clock has to look at a subscription again. `null` if it never does. */
 const nextStepAt = Effect.fnUntraced(function* (one: Subscription) {
   if (one.state === "ended" || one.state === "replaced") return null;
   return stepOf(one, yield* knownRenewal(one))?.at ?? null;
 });
 
-/** Changes a subscription as it is now, and saves when to look at it next. */
 export const saveSubscription = Effect.fnUntraced(function* (
   id: string,
   changes: Partial<Subscription>,

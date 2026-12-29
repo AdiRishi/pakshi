@@ -1,7 +1,6 @@
-/** Why staff take things off the shelf that nobody ordered here. `sold` is in another place, such as a market. */
+/** `sold` covers sales outside this shop, such as a market stall. */
 export const takenOut = ["damaged", "lost", "sold"] as const;
 
-/** Why a number changed. */
 export const stockReasons = [
   /** Staff counted, also if the number was right. */
   "counted",
@@ -9,7 +8,6 @@ export const stockReasons = [
   "transfer_in",
   "transfer_out",
   ...takenOut,
-  /** An order was placed. */
   "ordered",
   /** They were left out of an order before they were sent. */
   "cancelled",

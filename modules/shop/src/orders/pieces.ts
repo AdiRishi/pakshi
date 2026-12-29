@@ -11,7 +11,6 @@ type Pieces = typeof ParcelItems.Type;
 
 export const unitsOf = (all: Pieces, line: string) =>
   all.reduce((sum, one) => sum + (one.line === line ? one.quantity : 0), 0);
-/** Whether both have the same pieces, however they are written down. */
 export const samePieces = (some: Pieces, others: Pieces) =>
   [...some, ...others].every(({ line }) => unitsOf(some, line) === unitsOf(others, line));
 
@@ -20,7 +19,6 @@ export const packableFor = Effect.fnUntraced(function* (id: string) {
   return (line: LineRow) => hereOf(line) - notHere(missing(line));
 });
 
-/** Says what is wrong with a choice, to whoever has to correct it. */
 export const checkChosen = Effect.fnUntraced(function* (
   chosen: Pieces,
   lines: readonly LineRow[],
@@ -32,7 +30,7 @@ export const checkChosen = Effect.fnUntraced(function* (
     const wrong = { fields: ["items"] };
     if (!line) return yield* staffRefusal("invalid", forStaff.said("order.noLine", { id }), wrong);
     const here = hereOf(line);
-    // Two people look at the same order, and one of them was faster.
+    // Another packer may have taken some units since staff chose the quantity.
     if (some.some(({ of = here }) => of !== here))
       return yield* staffRefusal("condition", forStaff.said("order.changed"));
     const units = unitsOf(some, id);
