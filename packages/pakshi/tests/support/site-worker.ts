@@ -7,34 +7,17 @@ export type WorkflowEvent = Parameters<ReturnType<typeof createSiteWorker>["runW
 type Site = Parameters<typeof createSiteWorker>[0]["site"];
 type Problem = Exclude<CallAnswer, { ok: Json }>;
 
-interface Received extends CallMessage {
-  readonly files: readonly File[];
-}
-
 interface Surroundings {
+  readonly runtime?: SiteBindings["PAKSHI"]["fetch"];
   readonly workflows?: SiteBindings["WORKFLOWS"];
   /** Stands in for the modules of the Runtime. */
-  readonly answer?: (call: Received) => Json | Problem | Promise<Json | Problem>;
+  readonly answer?: (call: CallMessage) => Json | Problem | Promise<Json | Problem>;
   /** Whether the Runtime says that it kept something for this browser. */
   readonly remembersGuest?: boolean;
   /** As Cloudflare runs it, and not a developer's computer. */
   readonly isOnline?: boolean;
   /** The site's pages, where a test needs real ones. */
   readonly pages?: (request: Request) => Promise<Response>;
-}
-
-async function readCall(request: Request): Promise<Received> {
-  if (!request.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
-    // SAFETY: The package under test sent it, and the tests look at what is in it.
-    const call = (await request.json()) as CallMessage;
-    return { ...call, files: [] };
-  }
-  const form = await request.formData();
-  const files = [...form.values()].filter((part) => part instanceof File);
-  const written = form.get("call");
-  if (written === null || written instanceof File) throw new Error("The message is missing.");
-  const call: CallMessage = JSON.parse(written);
-  return { ...call, files };
 }
 
 const isProblem = (answer: Json | Problem): answer is Problem =>
@@ -44,6 +27,7 @@ const isProblem = (answer: Json | Problem): answer is Problem =>
 export function openSite(
   site: Site,
   {
+    runtime,
     answer = () => null,
     remembersGuest = false,
     isOnline = false,
@@ -51,8 +35,7 @@ export function openSite(
     workflows,
   }: Surroundings = {},
 ) {
-  const calls: Received[] = [];
-  const forwarded: string[] = [];
+  const calls: CallMessage[] = [];
   const visits = new Map<string, () => Promise<Response>>();
   const worker = createSiteWorker({
     site,
@@ -67,11 +50,8 @@ export function openSite(
   const askRuntime = async (request: Request) => {
     const { pathname } = new URL(request.url);
     if (pathname === "/studio-origin") return new Response("https://desk.school.example");
-    if (pathname !== "/call") {
-      forwarded.push(pathname);
-      return new Response("from the Runtime");
-    }
-    const call = await readCall(request);
+    if (pathname !== "/call") return new Response("from the Runtime");
+    const call: CallMessage = await request.json();
     calls.push(call);
     const answered = await answer(call);
     const headers = new Headers();
@@ -79,13 +59,14 @@ export function openSite(
     return Response.json(isProblem(answered) ? answered : { ok: answered }, { headers });
   };
   const env = {
-    PAKSHI: { fetch: askRuntime },
+    PAKSHI: { fetch: runtime ?? askRuntime },
     SMS_KEY: "sms-1",
     ...(workflows && { WORKFLOWS: workflows }),
     ...(isOnline && { VERSION: { id: "v1" } }),
   };
+  const fetch = (request: Request, caller?: SiteCaller) => worker.fetch(request, env, caller);
   const open = (path: string, init?: RequestInit, caller?: SiteCaller) =>
-    worker.fetch(new Request(`https://saanjh.example${path}`, init), env, caller);
+    fetch(new Request(new URL(path, "https://saanjh.example"), init), caller);
 
   /** Runs code while the site answers one request, and gives back what the code returned. */
   const visit = async <Result>(
@@ -101,7 +82,12 @@ export function openSite(
       return new Response("A page");
     });
     const response = open(page, { headers: { ...headers, Cookie: cookie, "X-Visit": id } });
-    return { result: await result.promise, response: await response };
+    try {
+      const [value, pageResponse] = await Promise.all([result.promise, response]);
+      return { result: value, response: pageResponse };
+    } finally {
+      visits.delete(id);
+    }
   };
 
   const handle = async (handler: string, input: Json, run: string | null = null) => {
@@ -127,7 +113,7 @@ export function openSite(
       },
       env,
     );
-  return { calls, forwarded, open, visit, handle, readDefinition, runWorkflow };
+  return { calls, fetch, open, visit, handle, readDefinition, runWorkflow };
 }
 
 /** Adds handlers as a file in `src/handlers` does. */
