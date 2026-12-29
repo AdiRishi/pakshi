@@ -357,7 +357,7 @@ img {
 }
 
 .piece > .board {
-  height: 1.5rem;
+  min-height: 1.5rem;
 }
 
 .facts,
@@ -579,7 +579,7 @@ img {
 
   .piece > .board {
     grid-area: 3 / 1 / auto / -1;
-    height: 3.25rem;
+    min-height: 3.25rem;
   }
 
   .facts,
