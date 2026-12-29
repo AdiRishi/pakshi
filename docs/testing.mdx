@@ -35,8 +35,8 @@ const local = await startTestSite(site, { now: "2027-04-20" });
 afterAll(() => local.stop());
 
 it("keeps notes private", async () => {
-  const ada = await local.visitor({ email: "ada@example.com" });
-  const jo = await local.visitor({ email: "jo@example.com" });
+  const ada = await local.visitor({ name: "Ada", email: "ada@example.com" });
+  const jo = await local.visitor({ name: "Jo", email: "jo@example.com" });
   const { id } = await ada.run(() => site.data.notes.create({ text: "Ask Miriam" }));
   const read = () => site.data.notes.get({ id });
   expect(await ada.run(read)).toMatchObject({ text: "Ask Miriam" });

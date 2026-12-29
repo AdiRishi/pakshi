@@ -3,6 +3,8 @@ title: "Save changes from a page"
 description: "Let a reader save a book once and explain why a second attempt failed."
 ---
 
+Replace the four files below in a fresh starter. The shelf replaces the welcome page, its query, and its test. For a [class booking or private journal](./records.mdx), use the school example instead.
+
 ```ts title="src/site.ts"
 import { defineSite, field, records } from "pakshi";
 
@@ -15,6 +17,7 @@ export const site = defineSite({
   data: {
     shelf: records({
       owned: true,
+      staff: "hidden",
       whenAccountDeleted: "delete",
       fields: { title: field.text({ maxLength: 120 }) },
       unique: [["accountId", "title"]],
@@ -23,7 +26,11 @@ export const site = defineSite({
 });
 ```
 
-```ts title="src/shelf.ts"
+## Reject duplicate titles
+
+Keep queries and actions in a server file. Import only exported queries, actions, and types into components. A query reads. An action changes data and refreshes the page by default.
+
+```ts title="src/pages.ts"
 import { action, field, query } from "pakshi";
 import { site } from "./site";
 
@@ -44,10 +51,14 @@ export const save = action({
 });
 ```
 
+Anyone can call an action without your page. Validate input with fields, including IDs supplied through `values`. Check permission in `run` before using `site.system`. Here, `signedIn: true` requires a visitor account. Pakshi supplies its ID when `site.data.shelf.create` saves the book. The unique key lets two readers save the same title once each.
+
+## Show the saved title or the refusal
+
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute } from "@tanstack/react-router";
 import { ActionForm } from "pakshi/react";
-import { books, save } from "../shelf";
+import { books, save } from "../pages";
 
 export const Route = createFileRoute("/")({ loader: () => books(), component: Shelf });
 
@@ -74,14 +85,37 @@ function Shelf() {
 }
 ```
 
-Keep queries and actions in server files. Import only their exported queries, actions and types into components. A query reads. An action changes something, then refreshes page data. To leave the page, import `go` from `pakshi` and `return go("/thanks")`.
+## Try the same title twice
 
-Anyone can call either without your page. Validate input with fields, including IDs passed in `values`. Check permission inside `run` before using `site.system`. With `signedIn: true`, `run` gets the current `account`.
+```ts title="tests/site.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { books, save } from "../src/pages";
+import { site } from "../src/site";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("keeps one copy when a reader submits the same title with extra spaces", async () => {
+  const reader = await local.visitor({ email: "jo@example.com" });
+  expect(await reader.run(() => save({ title: "Dune" }))).toMatchObject({ ok: true });
+  expect(await reader.run(() => save({ title: " Dune " }))).toMatchObject({ code: "duplicate" });
+  expect(await reader.run(() => books())).toMatchObject([{ title: "Dune" }]);
+});
+```
+
+Run `npm run check`, then `npm run dev`. Open `/` as a guest, enter **Dune**, and press **Save**. Use the code in the development terminal to sign in. Check that one title appears. Save it again. The page should explain the refusal and still show one copy.
+
+## Continue after sign-in
 
 With JavaScript, `<ActionForm>` can resume once in the same tab within 15 minutes of submission. Use stable `values` such as a class ID to distinguish forms that call the same action. If a session expires and a different account signs in, the visitor must review the form and submit it again.
 
 For a private journal or photo, mark the action input `private: true` and use a [signed-in query](./accounts.mdx) in the page loader so guests sign in before they start. Pakshi cannot resume a form with private values, more than 10 MiB of files in total, or unavailable browser storage. The sign-in link opens a new tab so the visitor can return to the original form and submit it. Without JavaScript, sign in before filling out the form. A native submission cannot carry answers through sign-in.
 
+## Handle a result in code
+
 With `useAction(save)`, call `run({ title })` and show `pending` or `refused.message`. After sign-in the visitor presses again.
+
+To leave the page on success, import `go` from `pakshi` and `return go("/thanks")` if your site has a thank-you page.
 
 When you call an action directly or await `run`, check `answer.ok` first. If it is false, read [the refusal code](./errors.mdx). If the action can return either data or a redirect, check `answer.go === null` before using `answer.value`. A redirect returns the destination in `answer.go` and leaves `answer.value` undefined.

@@ -1,10 +1,14 @@
 ---
 title: "Share a family membership"
-description: "Give each parent a separate sign-in and let staff grant access once per family."
+description: "Give each parent a separate sign-in and let an owner grant access once per family."
 ---
 
+Replace `src/site.ts` in a fresh starter. Keep the home page and its test. Create `src/handlers/membership.ts` and `tests/membership.test.ts`. For a site that already [shows private minutes](./access.mdx), keep its page and query. Import `records` from `pakshi`. Add `accounts.fields.familyId`, `data.families`, the handler, and the test.
+
+## Connect each account to one family
+
 ```ts title="src/site.ts"
-import { defineSite, content, field, records } from "pakshi";
+import { content, defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
   name: "Parents Club",
@@ -23,21 +27,31 @@ export const site = defineSite({
     },
   },
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     families: records({ fields: { name: field.text() } }),
-    papers: content({ fields: { title: field.text(), copy: field.file({ private: true }) } }),
+    minutes: content({
+      fields: {
+        title: field.text(),
+        copy: field.file({ private: true, types: ["application/pdf"] }),
+      },
+    }),
   },
 });
 ```
+
+`visitor: "read"` stops a parent from joining a family through their profile. `changeNeeds: "staff.edit"` reserves the choice in Studio for an owner.
+
+## Give the family access in Studio
 
 ```ts title="src/handlers/membership.ts"
 import { site } from "../site";
 
 site.action("families", "admit", {
-  label: "Give the family access to all papers",
+  label: "Give the family access to all minutes",
   needs: "staff.edit",
   async run({ record }) {
-    await site.system.access.give({ to: { families: record.id }, opens: { papers: "all" } });
-    return "Family members can open the papers.";
+    await site.system.access.give({ to: { families: record.id }, opens: { minutes: "all" } });
+    return "Family members can open the minutes.";
   },
 });
 
@@ -45,18 +59,18 @@ site.action("families", "remove", {
   label: "End the family membership",
   needs: "staff.edit",
   async run({ record }) {
-    await site.system.access.end({ to: { families: record.id }, opens: { papers: "all" } });
+    await site.system.access.end({ to: { families: record.id }, opens: { minutes: "all" } });
   },
 });
 ```
 
-Create one family record. Invite both parents in Studio and select the family on each account. Press the first button on the family. `visitor: "read"` prevents people from assigning themselves to a family. Only owners can change the assignment here.
+1. Run `npm run dev`. As an owner in Studio, create a family under **Families**. Invite both parents under **People**. Select the same family on each account.
+2. On the family, choose **Give the family access to all minutes**. For a download page, copy `src/minutes.ts` and `src/routes/minutes.tsx` from [private documents](./access.mdx). Publish a PDF. Both parents can open it at `/minutes`.
+3. Clear the family on one parent's account. Only that parent loses the family grant. Choose **End the family membership** on the family to withdraw access from everyone still linked to it.
 
-Read [private documents](./access.mdx) as the visitor. Use `site.access.has("papers", "all")` to protect a members' page. Check both parents and an unrelated visitor. To remove one parent, clear their family in Studio or call `await site.system.accounts.update(accountId, { familyId: null })` from an owner-only handler. Check again. A separate personal grant still applies.
+A separate personal grant still applies. A payment refund does not withdraw a gift to a family record. If a paid plan controls the gift, handle full refunds and expiry in your code. Check for another paid term before ending the grant.
 
-The membership follows the family record. A payment refund doesn't remove a gift to that record. If a paid plan controls the family grant, handle the full refund and expiry explicitly. Don't withdraw a grant while another paid term still covers it.
-
-## Test the membership and the download
+## Check the same URL after a parent leaves
 
 ```ts title="tests/membership.test.ts"
 import { startTestSite } from "pakshi/testing";
@@ -67,22 +81,31 @@ const local = await startTestSite(site);
 afterAll(() => local.stop());
 
 it("opens the minutes to the family and keeps a shared URL private", async () => {
-  const guest = await local.visitor();
-  const family = await guest.run(() => site.system.data.families.create({ name: "Rao" }));
-  const parent = await local.visitor({ email: "asha@example.com", familyId: family.id });
-  const other = await local.visitor({ email: "ravi@example.com", familyId: family.id });
-  const { id } = await local.publish("papers", {
+  const office = await local.visitor();
+  const family = await office.run(() => site.system.data.families.create({ name: "Rao" }));
+  const outsider = await local.visitor({ email: "lee@example.com" });
+  const asha = await local.visitor({ email: "asha@example.com", familyId: family.id });
+  const ravi = await local.visitor({ email: "ravi@example.com", familyId: family.id });
+  const { id } = await local.publish("minutes", {
     title: "Minutes",
-    copy: new File(["Meeting on Friday"], "minutes.txt", { type: "text/plain" }),
+    copy: new File(["Meeting on Friday"], "minutes.pdf", { type: "application/pdf" }),
   });
   await local.press("families", "admit", family.id);
-  const paper = await parent.run(() => site.data.papers.get({ id }, { withPrivate: true }));
-  if (!paper?.opened) throw new Error("The parent could not open the minutes.");
-  expect(await (await parent.fetch(paper.copy.url)).text()).toBe("Meeting on Friday");
-  expect((await guest.fetch(paper.copy.url)).ok).toBe(false);
-  expect(await other.run(() => site.access.has("papers", id))).toBe(true);
+  const paper = await asha.run(() => site.data.minutes.get({ id }, { withPrivate: true }));
+  expect.assert(paper?.opened);
+  const url = paper.copy.url;
+  expect(await (await asha.fetch(url)).text()).toBe("Meeting on Friday");
+  expect((await outsider.fetch(url)).ok).toBe(false);
+  const { accountId } = ravi;
+  expect.assert(accountId);
+  expect((await ravi.fetch(url)).ok).toBe(true);
+  await office.run(() => site.system.accounts.update(accountId, { familyId: null }));
+  expect((await ravi.fetch(url)).ok).toBe(false);
+  expect((await asha.fetch(url)).ok).toBe(true);
 
   await local.press("families", "remove", family.id);
-  expect(await parent.run(() => site.access.has("papers", id))).toBe(false);
+  expect((await asha.fetch(url)).ok).toBe(false);
 });
 ```
+
+Run `npm run check`. The test uses `site.system` to make office changes. The parents fetch the same URL in separate sessions. Check that Ravi loses the download first, then Asha.

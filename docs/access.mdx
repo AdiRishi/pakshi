@@ -1,10 +1,16 @@
 ---
-title: "Open private documents"
-description: "Show a public title and give the download link only to a reader with access."
+title: "Give readers access to private documents"
+description: "Publish meeting titles for everyone. Let a member keep a gifted document after their membership expires."
 ---
 
+Use a grant when several readers can open the same file. For a student's own journal, use [owned records](./records.mdx).
+
+In a fresh starter, replace `src/site.ts` and create `src/minutes.ts` and `src/routes/minutes.tsx`. Keep the welcome page and its test.
+
+## Protect the file
+
 ```ts title="src/site.ts"
-import { defineSite, content, field } from "pakshi";
+import { content, defineSite, field, single } from "pakshi";
 
 export const site = defineSite({
   name: "Parents Club",
@@ -13,6 +19,7 @@ export const site = defineSite({
   email: { from: "office@club.example" },
   accounts: { join: "invited" },
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     minutes: content({
       fields: {
         title: field.text(),
@@ -23,24 +30,61 @@ export const site = defineSite({
 });
 ```
 
+## Check each document as the visitor
+
+`withPrivate: true` asks for private fields. Pakshi returns them only for entries this visitor can open. A business read through `site.system` can see everyone's files. Keep it out of the page.
+
 ```ts title="src/minutes.ts"
-import { field, query } from "pakshi";
+import { query } from "pakshi";
 import { site } from "./site";
 
-export const document = query({
-  input: { id: field.text() },
-  run: async ({ input }) => {
-    const entry = await site.data.minutes.get(input, { withPrivate: true });
-    if (!entry) return null;
-    return { title: entry.title, url: entry.opened ? entry.copy.url : null };
-  },
+export const minutes = query(async () => {
+  const entries = await site.data.minutes.all({ withPrivate: true });
+  return entries.map((entry) => ({
+    id: entry.id,
+    title: entry.title,
+    url: entry.opened ? entry.copy.url : null,
+  }));
 });
 
 export const member = query(() => site.access.has("minutes", "all"));
 ```
 
-In Studio, give one account access to an entry or the whole collection. Signing in alone gives neither. To hide the title too, check `await site.access.has("minutes", input.id)` before returning anything. An anonymous visitor gets `false`. Asking about `"all"` checks a grant for the whole collection, including future entries.
+```tsx title="src/routes/minutes.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { member, minutes } from "../minutes";
 
-From a trusted handler use `await site.system.access.give({ accountId, opens: { minutes: "all" } })`. Add `until` with a Date for an expiry. Use `site.system.access.end` with the same account and entries to withdraw a gift. Separate grants can still apply. Refund a payment to end the access it bought. [A family](./families.mdx) can also hold a grant.
+export const Route = createFileRoute("/minutes")({
+  loader: async () => ({ documents: await minutes(), all: await member() }),
+  component: Minutes,
+});
 
-Without `withPrivate: true` a read omits private fields. `site.system` can read them for anyone. Never return a business read unfiltered. Test the same [file URL](./files.mdx) with a member and a stranger.
+function Minutes() {
+  const { documents, all } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>Meeting minutes</h1>
+      {all && <p>Your membership covers all meetings.</p>}
+      {documents.map(({ id, title, url }) => (
+        <p key={id}>{url ? <a href={url}>{title}</a> : title}</p>
+      ))}
+      <a href="/pakshi/sign-in?returnTo=/minutes">Sign in</a>
+    </main>
+  );
+}
+```
+
+`site.access.has("minutes", "all")` checks for a grant covering every entry, including future ones. A gift for one meeting can open that file even when this check returns false. To hide the titles too, filter out unopened entries in the query before returning data to the browser.
+
+## End one grant at a time
+
+Run `npm run check`, then `npm run dev`. In Studio, publish the April and May minutes with a PDF each. [Invite a reader](./accounts.mdx) under **People**.
+
+1. Open `/minutes` as the reader. Both titles appear without links. Signing in alone grants no access.
+2. In Studio, open the reader under **People**. Choose **Give access** for just the April minutes. Reload and open April. Copy its URL. A different visitor without a grant should fail to [download the file](./files.mdx) even with that URL.
+3. Give the same reader the whole collection with a **Last day**. Both titles become links. After that day, April still opens and May loses its link.
+4. After expiry, choose **End access** on the April gift. Reload the page and try the copied URL again. Neither should give the reader the file.
+
+To preserve April, let the collection grant expire. Choosing **End access** for the whole collection also removes individual gifts in it. Paid access follows the [payment](./payments.mdx) or [subscription](./subscriptions.mdx). A [family grant](./families.mdx) can also keep a file open.
+
+In a trusted handler, use `await site.system.access.give({ accountId, opens: { minutes: id } })` for a gift. For membership use `opens: { minutes: "all" }` and set `until` to a Date. Use `await site.system.access.end({ accountId, opens: { minutes: id } })` for one gift. Passing `"all"` ends every gift to that account in the collection.

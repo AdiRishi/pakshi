@@ -25,7 +25,7 @@ for await (const file of glob("tests/integration/*.test.ts")) {
   if (!names.has(name)) throw new Error(`No guide for ${file}.`);
   checks.set(name, file);
 }
-const definitions = new Set(["import", "roles", "views", "visits"]);
+const definitions = new Set(["import", "visits"]);
 const starts = `
 import { startTestSite } from "pakshi/testing";
 import { it } from "vitest";
@@ -42,8 +42,19 @@ const copiedBlocks = new Map([
   ["blocks", ["header"]],
   ["checkout", ["checkout", "order"]],
 ]);
+const home = ["src/site.ts", "src/pages.ts", "src/routes/index.tsx", "tests/site.test.ts"];
 const starterEdits = new Map([
-  ["sailing-club", ["src/site.ts", "src/pages.ts", "src/routes/index.tsx", "tests/site.test.ts"]],
+  ["sailing-club", home],
+  ["records", home],
+  ["actions", home],
+  ["accounts", ["src/site.ts"]],
+  ["access", ["src/site.ts"]],
+  ["families", ["src/site.ts"]],
+  ["phone-bookings", ["src/site.ts"]],
+  ["studio", ["src/site.ts", "src/handlers/attendance.ts", "src/studio/roster.tsx", "src/desk.ts"]],
+  ["roles", ["src/site.ts", "src/coaching.ts", "src/routes/register.tsx"]],
+  ["views", ["src/site.ts", "src/handlers/repairs.ts"]],
+  ["staff-language", ["src/site.ts", "src/kitchen.ts", "src/routes/it.cucina.tsx"]],
   ["forms", ["src/site.ts", "src/routes/contact.tsx", "tests/enquiries.test.ts"]],
   ["testing", ["src/site.ts", "tests/notes.test.ts"]],
   ["blocks", ["src/routes/__root.tsx", "src/styles.css"]],
