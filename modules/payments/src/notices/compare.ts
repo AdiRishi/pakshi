@@ -31,6 +31,7 @@ import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { takenByHand } from "../rules/by-hand.ts";
+import { isLastPart } from "../rules/renewals.ts";
 import { goneIn } from "../rules/taken-back.ts";
 import { settle } from "../settling/settle.ts";
 import { asPaidBy } from "../settling/whose.ts";
@@ -403,7 +404,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
           amount,
           expiresAt: now,
           ...(quotedAt !== undefined && { quotedAt }),
-          keepsCard: payment.every !== null,
+          keepsCard: payment.every !== null && !(one && isLastPart(one)),
           language: payment.language,
         });
   if (renews) {
