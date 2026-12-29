@@ -71,7 +71,7 @@ export function FormElement({
   const element = useRef<HTMLFormElement>(null);
   const { watch, leadsToButton } = useEnter();
   const [hasTried, setHasTried] = useState(false);
-  const { id, refusals } = form;
+  const { id, refusals, isSaving } = form;
   const [pending, setPending] = useState<readonly (() => void)[]>([]);
   const receive = useCallback((cancel: () => void) => {
     setPending((now) => [...now, cancel]);
@@ -81,7 +81,7 @@ export function FormElement({
   const complete = useMemo<FormHandle>(
     () => ({
       ...form,
-      isReceiving: pending.length > 0,
+      isReceiving: form.isReceiving || pending.length > 0,
       discard() {
         for (const cancel of pending) cancel();
         form.discard();
@@ -101,10 +101,10 @@ export function FormElement({
   // Before the browser draws, so that an agent finds the button that saves right after its change.
   useLayoutEffect(() => onForm?.(complete), [onForm, complete]);
   useEffect(() => {
-    if (!refusals) return;
+    if (!refusals || isSaving) return;
     const invalid = element.current?.querySelector<HTMLElement>("[aria-invalid=true]");
     if (invalid) focusMistake(invalid);
-  }, [refusals]);
+  }, [refusals, isSaving]);
 
   const hold = useCallback(
     (form: HTMLFormElement | null) => {

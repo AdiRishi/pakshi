@@ -122,7 +122,7 @@ export function Saving({
   const saveAll = useCallback(() => {
     const waiting = all.filter((form) => isNew || form.hasChanges);
     if (!waiting.length || isBusy || isReceiving) return;
-    if (waiting.map((form) => form.check()).includes(false)) return;
+    if (all.map((form) => form.check()).includes(false)) return;
     const send = async () => {
       setIsBusy(true);
       try {

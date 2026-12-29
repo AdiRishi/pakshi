@@ -211,6 +211,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
         <GroupChoice {...props} />
         {props.search !== undefined && (
           <Search
+            key={view.id}
             hint={props.search}
             value={view.search}
             onChange={(search) => onView({ ...view, search })}

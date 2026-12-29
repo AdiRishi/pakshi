@@ -1,7 +1,7 @@
 import { Button as BaseButton } from "@ui-sdk/react/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { LoaderCircle } from "lucide-react";
-import { use } from "react";
+import { use, type Ref } from "react";
 
 import { useUi } from "../app/context.ts";
 import { IsReceivingContext } from "../form/unreadable.tsx";
@@ -51,17 +51,19 @@ export function Button({ variant = "outline", isIconOnly = false, ...action }: B
 }
 
 interface SubmitButtonProps {
+  ref?: Ref<HTMLButtonElement>;
   label: string;
   isBusy: boolean;
   needsPerson?: NeedsPerson | undefined;
 }
 
 /** Sends the form around it. Only forms render it, so none is without its mark. */
-export function SubmitButton({ label, isBusy: isSaving, needsPerson }: SubmitButtonProps) {
+export function SubmitButton({ ref, label, isBusy: isSaving, needsPerson }: SubmitButtonProps) {
   const isReceiving = use(IsReceivingContext);
   const isBusy = isSaving || isReceiving;
   return (
     <BaseButton
+      ref={ref}
       type="submit"
       data-variant={isDestructive(needsPerson?.kind) ? "destructive" : "solid"}
       data-agent-confirm={needsPerson?.consequence}

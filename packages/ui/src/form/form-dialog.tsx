@@ -1,4 +1,5 @@
 import { toast } from "@ui-sdk/react/toast";
+import { useRef } from "react";
 
 import type { NeedsPerson } from "../actions/action.ts";
 import { Button, SubmitButton } from "../actions/button.tsx";
@@ -37,11 +38,21 @@ export function FormDialog({
   const Overlay = isBeside ? SidePanel : Dialog;
   const { hasChanges, isSaving: isBusy } = form;
 
+  const button = useRef<HTMLButtonElement>(null);
+  // Two submit events can arrive before React renders the busy button.
+  const sending = useRef(false);
+
   async function save(complete: FormHandle) {
-    if (isBusy || !complete.check() || !(await complete.send())) return;
-    if (done === undefined) return;
-    toast.success(done);
-    overlay.onOpenChange(false);
+    if (sending.current || isBusy || !complete.check()) return;
+    sending.current = true;
+    try {
+      button.current?.focus();
+      if (!(await complete.send()) || done === undefined) return;
+      toast.success(done);
+      overlay.onOpenChange(false);
+    } finally {
+      sending.current = false;
+    }
   }
 
   return (
@@ -51,7 +62,9 @@ export function FormDialog({
         isSerious={needsPerson !== undefined}
         onSubmit={(complete) => inBackground(save(complete))}
       >
-        {children}
+        <div className="contents" inert={isBusy}>
+          {children}
+        </div>
         {form.problem !== undefined && (
           <p role="alert" className="text-destructive">
             {form.problem}
@@ -66,7 +79,7 @@ export function FormDialog({
               closeOverlay({ onOpenChange: overlay.onOpenChange, hasChanges, isBusy })
             }
           />
-          <SubmitButton label={submit} isBusy={isBusy} needsPerson={needsPerson} />
+          <SubmitButton ref={button} label={submit} isBusy={isBusy} needsPerson={needsPerson} />
         </div>
       </FormElement>
     </Overlay>

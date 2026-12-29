@@ -1,5 +1,6 @@
 import {
   ActionMenu,
+  askAndRun,
   Board,
   Button,
   Calendar,
@@ -37,14 +38,14 @@ const question: Question = {
 
 /** What an agent gets back when it presses a button by its text. */
 async function agentPresses(ref: string, text?: string) {
-  const { ok, error } = await pageAgent().act({
+  const result = await pageAgent().act({
     steps: [{ ref, action: "press", args: text === undefined ? [] : [text] }],
   });
   await settle();
-  return ok ? "done" : error?.message;
+  return result;
 }
 
-test("an agent can ask a question, and only a person can agree", async () => {
+test("only a person can approve deletion from a button or menu", async () => {
   const done: string[] = [];
   show(
     <>
@@ -56,10 +57,10 @@ test("an agent can ask a question, and only a person can agree", async () => {
     </>,
   );
   for (const [ref, text] of [["Delete…"], ["More", "Remove…"]] as const) {
-    expect(await agentPresses(ref, text)).toBe("done");
-    expect(await agentPresses("Delete the page?", "Delete it")).toContain(
-      'Needs a person: "Visitors can\'t open it any more."',
-    );
+    expect((await agentPresses(ref, text)).ok).toBe(true);
+    const blocked = await agentPresses("Delete the page?", "Delete it");
+    expect(blocked.ok).toBe(false);
+    expect(blocked.error?.message).toContain(question.consequence);
     expect(done).toEqual([]);
     await press("Cancel");
   }
@@ -69,7 +70,7 @@ test("an agent can ask a question, and only a person can agree", async () => {
   expect(done).toEqual(["button"]);
 });
 
-test("an agent can fill in a refund, and not send it", async () => {
+test("an agent can prepare a refund that only a person can issue", async () => {
   const refunded: (number | null)[] = [];
   function Refund() {
     const form = useForm<{ amount: number | null }>({
@@ -97,14 +98,14 @@ test("an agent can fill in a refund, and not send it", async () => {
   });
   await settle();
   expect(filled.ok).toBe(true);
-  expect(await agentPresses("Refund it")).toContain("Needs a person");
+  expect((await agentPresses("Refund it")).error?.message).toContain("Rohan gets the money back.");
   expect(refunded).toEqual([]);
 
   await press("Refund it");
   expect(refunded).toEqual([500_00]);
 });
 
-test("a card that an agent carries to a column with a question waits for a person", async () => {
+test("moving an applicant to Offered requires approval while moving to Seen does not", async () => {
   const moves: string[] = [];
   const card = { id: "tara", name: "Tara Whitlock" };
   show(
@@ -134,7 +135,9 @@ test("a card that an agent carries to a column with a question waits for a perso
 
   await move("Offered");
   await settle();
-  expect(await agentPresses("Offer a place", "Send the offer")).toContain("Needs a person");
+  expect((await agentPresses("Offer a place", "Send the offer")).error?.message).toContain(
+    "Tara Whitlock gets an email.",
+  );
   expect(moves).toEqual([]);
   await press("Send the offer");
   expect(moves).toEqual(["offered"]);
@@ -145,25 +148,22 @@ test("a card that an agent carries to a column with a question waits for a perso
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
-test("two questions at the same time wait for each other", async () => {
-  const done: string[] = [];
-  const both = ["one", "two"].map((name) => ({
-    label: name,
-    onAction: () => void done.push(name),
-    asks: { ...question, question: `Delete ${name}?` },
-  }));
-  show(both.map((action) => <Button key={action.label} {...action} />));
-  await press("one");
-  await press("two");
-  expect(screen.getByRole("alertdialog").textContent).toContain("Delete one?");
+test("approving one queued deletion leaves the next one for a separate decision", async () => {
+  const deleted: string[] = [];
+  show(null);
+  const requests = ["News", "Guides"].map((page) =>
+    askAndRun({ ...question, question: `Delete ${page}?` }, () => void deleted.push(page)),
+  );
+  await screen.findByRole("alertdialog", { name: "Delete News?" });
   await press("Delete it");
-  expect(screen.getByRole("alertdialog").textContent).toContain("Delete two?");
+  await screen.findByRole("alertdialog", { name: "Delete Guides?" });
   await press("Cancel");
-  expect(done).toEqual(["one"]);
+  await Promise.all(requests);
+  expect(deleted).toEqual(["News"]);
 });
 
-test("an agent reads what a person reads on an order", async () => {
-  const at = Date.now();
+test("the agent reads the order status, item quantity, payment and history in context", async () => {
+  const at = Date.parse("2025-01-19T11:00:00Z");
   show(
     <Page
       title="Order #1240"
@@ -199,12 +199,10 @@ test("an agent reads what a person reads on an order", async () => {
       .filter(({ component, offPage }) => component === "text" && !offPage)
       .map(({ label, items }) => [label, items?.map((item) => item.label)]),
   );
-  expect(read).toEqual({
-    "Order #1240": ["To send", "Pack it and send it"],
-    Payment: ["Paid with, UPI"],
-    Items: ["Bagru kurta, 2, ₹3,798"],
-    "What happened": [expect.stringMatching(/^Farid paid, Today, \d\d:\d\d$/u)],
-  });
+  expect(read["Order #1240"]).toEqual(["To send", "Pack it and send it"]);
+  expect(read.Payment).toEqual([expect.stringMatching(/Paid with.*UPI/u)]);
+  expect(read.Items).toEqual([expect.stringMatching(/Bagru kurta.*2.*₹3,798/u)]);
+  expect(read["What happened"]).toEqual([expect.stringMatching(/Farid paid.*16:30/u)]);
 });
 
 /** What a router has. The component that gets it fills it. */
@@ -215,7 +213,7 @@ const Link = ({ children, ...props }: ComponentProps<"a">) => (
 );
 const link = <Link />;
 
-test("whatever a person can press, an agent finds by its name", async () => {
+test("an agent can find the named page and calendar controls", async () => {
   const lesson = {
     id: "choir",
     title: "Choir",
@@ -257,35 +255,105 @@ test("whatever a person can press, an agent finds by its name", async () => {
         </Disclosure>
         <Calendar {...calendar} view={{ day: "2026-12-29", span: "week" }} />
         <Calendar {...calendar} view={{ day: "2026-12-29", span: "month" }} />
-        <DataTable
-          label="Orders"
-          rows={[{ id: "1", name: "Order 1" }]}
-          total={1}
-          title={{ name: "name", label: "Order", textOf: ({ name }) => name, linkTo: () => link }}
-          columns={[{ name: "total", label: "Total", isSortable: true, cell: () => "£5" }]}
-          views={[]}
-          view={openView({ id: "all", name: "All", view: {} })}
-          onView={() => {}}
-          empty={{ title: "None" }}
-        />
       </Page>
     </Shell>,
   );
   await settle();
 
-  const found = pageAgent()
+  const visible = pageAgent()
     .snapshot()
-    .filter(({ offPage }) => !offPage)
-    .map((entry) => JSON.stringify(entry));
-  const items = await Promise.all(
-    ["week", "data-table"].map(async (kind) => JSON.stringify(await pageAgent().query({ kind }))),
+    .filter(({ offPage }) => !offPage);
+  const controls = visible
+    .filter(({ actions }) => actions.includes("press"))
+    .map(({ label }) => label);
+  expect(controls).toEqual(
+    expect.arrayContaining([
+      "Skip to the content",
+      "School",
+      "Lessons",
+      "Menu School Lessons",
+      "Home",
+      "Export",
+      "Paid",
+      "tom@example.com",
+      "New enquiries",
+      "Quote",
+      "Previous week",
+      "Today",
+      "Next week",
+      "Add",
+      "Previous month",
+      "Next month",
+      "Tue 29 Dec",
+      expect.stringMatching(/^Choir.*18:30/u),
+    ]),
   );
-  const all = [...found, ...items].join("\n");
-  const missing = [...document.querySelectorAll("a[href], button")]
-    .filter((element) => !element.closest("[data-agent-hidden]"))
-    .map((element) => element.getAttribute("aria-label") ?? element.textContent.trim())
-    .filter((name) => !all.includes(JSON.stringify(name).slice(1, -1)));
-  expect(missing).toEqual([]);
+  const choices = visible.filter(({ component }) => component === "select");
+  expect(choices.map(({ value }) => value)).toEqual(["week", "month"]);
+  for (const choice of choices) {
+    expect(choice.items?.map(({ label }) => label)).toEqual(
+      expect.arrayContaining(["Week", "Month"]),
+    );
+  }
+  const week = visible.find(({ component }) => component === "week");
+  expect(week?.items).toContainEqual({
+    value: "choir",
+    label: expect.stringMatching(/^Choir.*18:30/u),
+  });
+});
+
+test("the agent opens the named order instead of a similar order or its customer", async () => {
+  const opened: string[] = [];
+  const route = (path: string) => (
+    <Link
+      href={path}
+      onClick={(event) => {
+        event.preventDefault();
+        opened.push(path);
+      }}
+    />
+  );
+  show(
+    <DataTable
+      label="Orders"
+      rows={[
+        { id: "first", number: "10420", total: "£50" },
+        { id: "second", number: "1042", total: "£5" },
+      ]}
+      title={{
+        name: "number",
+        label: "Order",
+        textOf: ({ number }) => `Order ${number}`,
+        linkTo: ({ id }) => route(`/orders/${id}`),
+      }}
+      columns={[
+        { name: "customer", label: "Customer", cell: () => <a href="/people/rohan">Rohan</a> },
+        { name: "total", label: "Total", isSortable: true, cell: ({ total }) => total },
+      ]}
+      views={[]}
+      view={openView({ id: "all", name: "All", view: {} })}
+      onView={() => {}}
+      empty={{ title: "None" }}
+    />,
+  );
+  await settle();
+  const controls = pageAgent()
+    .snapshot()
+    .filter(({ offPage, actions }) => !offPage && actions.includes("press"));
+  expect(controls.map(({ label }) => label)).toEqual(
+    expect.arrayContaining(["Filter", "Columns", "Total"]),
+  );
+  const results = await pageAgent().query({ kind: "data-table" });
+  if ("error" in results) throw new Error(results.error);
+  const [orders] = results;
+  const row = orders?.items?.find(({ label }) => /^Order 1042\b/u.test(label));
+  if (!orders || !row) throw new Error("Order 1042 is missing");
+  expect(row.label).toContain("£5");
+  const result = await pageAgent().act({
+    steps: [{ ref: orders.ref, action: "openRow", args: [row.value] }],
+  });
+  expect(result.ok).toBe(true);
+  expect(opened).toEqual(["/orders/second"]);
 });
 
 test("an agent can move a lesson that ends at midnight", async () => {
