@@ -173,7 +173,9 @@
   }
   .shelf .silk {
     border-radius: 0 1.75rem 1.75rem 0;
-    box-shadow: inset 0 -0.6rem rgb(0 0 0 / 0.14);
+    &:not(:focus-visible) {
+      box-shadow: inset 0 -0.6rem rgb(0 0 0 / 0.14);
+    }
     transition: translate 0.25s;
     &:hover {
       translate: 0.75rem 0;

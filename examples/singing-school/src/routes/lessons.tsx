@@ -56,7 +56,7 @@ function Lessons() {
                         {starts.map((at) => (
                           <label
                             key={at.toISOString()}
-                            className="border-slate hover:bg-mist has-checked:bg-lac has-checked:text-jasmine has-checked:border-lac has-focus-visible:outline-mango cursor-pointer border-2 px-4 py-2 font-medium has-focus-visible:outline-3"
+                            className="border-slate hover:bg-mist has-checked:bg-lac has-checked:text-jasmine has-checked:border-lac has-focus-visible:outline-ink cursor-pointer border-2 px-4 py-2 font-medium has-focus-visible:outline-3"
                           >
                             <input
                               {...form.option("starts", at.toISOString())}
