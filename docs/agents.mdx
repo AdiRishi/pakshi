@@ -1,18 +1,19 @@
 ---
 title: "Build a website with Pakshi"
-description: "Choose a starting point, complete one visitor task and check the result in Studio."
+description: "Start a new site or add Pakshi to an existing app. Check the result as a visitor and in Studio."
 ---
 
-Pakshi runs TypeScript sites on Cloudflare Workers. Staff manage the business in Studio. A new site uses React and TanStack Start.
+Pakshi runs TypeScript sites on Cloudflare Workers. Staff use Studio to manage the site. Use Node 26 and the project's package manager.
 
-**Already using Pakshi?** Keep the installed versions. Open `node_modules/pakshi/llms.txt` and follow the guide for the owner's job.
+Check the app's `package.json` first. **If it already lists `pakshi`, keep the installed versions.** Skip `create-pakshi` and `pakshi add`. Open `node_modules/pakshi/llms.txt` and [follow the installed guides](#build-what-the-owner-asked-for).
 
-**Starting without Pakshi?** Use Node 26. The packages aren't on public npm yet. Check that your registry supplies the packages for your task before you run an install command. If you lack access, tell the owner which package you need.
+Otherwise, [start a new project](#start-a-new-project) or [add Pakshi to an existing app](#work-on-an-existing-project).
 
-- **Existing app.** Keep the router and deployment process. Follow [TanStack Start](./existing-app.mdx) or [Workers and Hono](./worker.mdx). To keep visitor accounts, [connect the app's login](./app-users.mdx).
-- **Reusable module.** [Install a package](./install-module.mdx) or [write one for other sites](./module-actions.mdx). For a rule unique to this site, use [site code](./modules.mdx).
-- **Organization.** [Install Pakshi Cloud](./host.mdx) to host sites for several teams. If the team already has a project, [connect to it](./teams.mdx).
-- **New site.** With `create-pakshi`, `pakshi` and `@pakshi/cli` available, choose an empty destination.
+## Start a new project
+
+1. Choose an empty folder for the site. Preserve the owner's text and brand files.
+2. Check that your registry supplies `create-pakshi`, `pakshi` and `@pakshi/cli`. They aren't on public npm yet. If a package is missing, stop and ask the owner for access to it.
+3. Create the site and start the development server. The starter uses React and TanStack Start.
 
 ```sh
 npm create pakshi my-site
@@ -20,10 +21,27 @@ cd my-site
 npm run dev
 ```
 
-Open the site and Studio at the addresses in the terminal. Read the project's `AGENTS.md`. Check [limits](./limits.mdx) before promising a feature. Ask the owner about choices that affect privacy, prices or commitments to customers.
+Open the website and Studio at the two addresses in the terminal. Continue with [the owner's task](#build-what-the-owner-asked-for).
+
+## Work on an existing project
+
+1. Check where the app runs. If it runs outside Cloudflare Workers, ask the owner whether to move it or run Pakshi at a separate address. Wait for that decision before changing the app.
+2. For a Worker, save the response from an existing route so you can check it later. Keep the Worker name, router, login and release process. Confirm access to `pakshi` and `@pakshi/cli` before installing. If you only have public npm, ask for a registry or matching package archives.
+3. Follow the guide for the tool that runs the Worker. If Wrangler runs it, use [Wrangler and Hono](./worker.mdx) even if Vite builds the browser assets. If Vite runs the Worker, follow [the Vite setup](./existing-app.mdx). For an app with its own accounts, [connect the existing login](./app-users.mdx).
+
+## Build what the owner asked for
+
+1. Before editing, read the project's `AGENTS.md` if present. Open the guide for the owner's task in `node_modules/pakshi/llms.txt`. Resolve links relative to that file. These guides match the installed SDK.
+2. Check `node_modules/pakshi/docs/limits.md` before promising a feature. Ask before collecting personal details or making a commitment the owner hasn't approved.
+3. Keep the owner's design. If staff only need to edit one detail on a page, see `node_modules/pakshi/docs/singles.md`. When combining examples, add the parts you need to the site's existing collections and routes.
 
 ## Show the owner a working site
 
-Choose [the job](./what-to-use.mdx) and put in enough data to try it. For a [shop](./shop.mdx), use the built-in checkout and order pages. Set stock and delivery options, pay in the local simulator without keys, send two items separately in Studio and check both tracking numbers as the buyer.
+1. Put in realistic sample data. Try the visitor's task. Complete the staff step in Studio, then load the public page again outside the preview. Check what changed and what stayed private.
+2. Run `npm run check` in a new site or the app's own checks. Compare existing routes with the responses you saved. On a phone, try the main link or button. If the page must work without scripts, turn off JavaScript and reload.
+3. Give the owner the addresses, one change to try and the result to expect. Say which steps you tried, what you couldn't verify and whether the site is local, a preview or live. [Deploy](./deploy.mdx) only with approval.
 
-Run `npm run check` in a new site or the existing app's checks. Give the owner both addresses, one change to try in Studio, what you verified and any assumptions or unresolved decisions. Say whether the site is local, a preview or live. [Launch](./deploy.mdx) only with approval.
+## Other starting points
+
+- [Install a module](./install-module.mdx), [write one for other sites](./module-actions.mdx) or [add a rule to this site](./modules.mdx).
+- [Connect to a team's project](./teams.mdx) or [install Pakshi Cloud](./host.mdx) to host several teams.

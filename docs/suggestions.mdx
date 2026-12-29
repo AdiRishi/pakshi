@@ -3,6 +3,8 @@ title: "Approve events for a public calendar"
 description: "Let a member propose an event and keep the last approved version visible while staff review an edit."
 ---
 
+If guests can submit without an account, see [guest submissions](#accept-guest-submissions). For members who can edit their proposals, follow the example below.
+
 In a fresh starter, replace `src/site.ts`. Create `src/ideas.ts`, both routes below, and `tests/ideas.test.ts`. Keep the starter home page and test.
 
 Use `content` for events staff write. Give member proposals their own `records` collection with `owned` and `moderated`. A member can change their proposal. Staff decide which version everyone reads. Here, deleting the member's account also deletes their proposals.
@@ -203,3 +205,13 @@ it("keeps a correction out of the public list until staff approve it", async () 
   expect(await page.text()).toContain("Spring concert");
 });
 ```
+
+## Accept guest submissions
+
+Keep `moderated: true`. Omit `owned` and `whenAccountDeleted`. A guest has no account to own the record. Accept only the fields guests can supply in a [rate-limited action](./actions.mdx). In that action, use `site.system.data.ideas.create` to save the proposal. Keep review decisions with staff.
+
+Read approved proposals with `site.data.ideas.all`. Select only the fields you need. If you collect contact details, mark them `private: true` and leave them out of the public query result. A field you hide in the component can still reach the browser.
+
+Send a proposal while signed out. Check the public page before and after approval. Check that the response omits contact details even after approval. If staff correct an approved proposal, approve the new version before checking the public page again. Until then, visitors still see the previous version.
+
+To take a proposal down, have a staff member with permission to delete it choose **Delete**. Reload the public page and check that the proposal is gone.
