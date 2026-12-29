@@ -21,6 +21,7 @@ import {
   Refusal,
   type Staff,
 } from "@repo/module/runtime";
+import { isolatedBucket } from "@repo/testing/bucket";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";
@@ -294,7 +295,13 @@ export async function openSite({ definition: site = definition, bankIs, seller }
       Layer.provideMerge(providers),
       Layer.provideMerge(Books.layer),
       Layer.provideMerge(
-        Layer.mergeAll(noFiles, inbox, people, pretendPrinter, Layer.succeed(Bucket, env.FILES)),
+        Layer.mergeAll(
+          noFiles,
+          inbox,
+          people,
+          pretendPrinter,
+          Layer.succeed(Bucket, isolatedBucket(env.FILES)),
+        ),
       ),
     ),
     caller: { staff: mira },
