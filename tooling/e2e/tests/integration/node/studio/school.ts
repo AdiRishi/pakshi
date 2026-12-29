@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { buffer } from "node:stream/consumers";
 
 import { type Browser, chromium, type Page } from "@playwright/test";
+import type { SiteDefinition } from "@repo/definition";
 import { fromPakshi } from "@repo/definition/hosting";
 import { runtimeWorker, startLocalRuntime, studioFiles } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
@@ -59,13 +60,14 @@ async function serveSite(cleanup: AsyncDisposableStack) {
   });
   cleanup.defer(() => runtime.stop());
   const bindings = { PAKSHI: { fetch: runtime.ask } };
-  const definition = await worker.fetch(
+  const response = await worker.fetch(
     new Request(`${address}/pakshi/definition`),
     bindings,
     fromPakshi,
   );
-  await runtime.use(await definition.json());
-  return { address, runtime, cleanup };
+  const definition: SiteDefinition = await response.json();
+  await runtime.use(definition);
+  return { address, runtime, cleanup, definition };
 }
 
 let browser: Browser;
@@ -289,6 +291,20 @@ export const millStreet = {
     { place: "GB", ratesOf: { country: "GB", region: "" }, goodsUpTo: null, taxNumber: null },
   ],
 };
+
+export async function invoicePayments() {
+  const { runtime, definition } = school();
+  if (!definition.payments) throw new Error("The school needs payments.");
+  await runtime.use({
+    ...definition,
+    payments: { ...definition.payments, tax: { name: "VAT", percent: 20 } },
+  });
+  await staff.call("invoices.save_issuer", {
+    id: null,
+    issuer: millStreet,
+    next: { invoice: null, credit_note: null },
+  });
+}
 
 /** Staff sell a jumper of the school in two sizes, by post. It gives the IDs of the sizes. */
 export async function addJumper(

@@ -1,7 +1,17 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { it } from "vitest";
 
-import { addJumper, millStreet, openStudio, order, staff } from "./school";
+import {
+  addJumper,
+  invoicePayments,
+  messagesOn,
+  millStreet,
+  openStudio,
+  order,
+  sell,
+  settle,
+  staff,
+} from "./school";
 
 it("leads from an order to its invoice and issuer, and keeps what a colleague saved meanwhile", async () => {
   const save = { issuer: millStreet, next: { invoice: null, credit_note: null } };
@@ -31,5 +41,94 @@ it("leads from an order to its invoice and issuer, and keeps what a colleague sa
   const { issuers } = await staff.call("invoices.issuers", {});
   expect(issuers).toMatchObject([
     { ...renamed, footer: "Thank you.", next: { invoice: { number: "MS-0002" } } },
+  ]);
+});
+
+async function paidLesson() {
+  await invoicePayments();
+  const buyer = { name: "Nora Lind", email: "nora@example.com" };
+  const payment = await sell({ title: "Piano lesson", amount: 4500, buyer });
+  const documents = () => staff.call("invoices.about", { source: "payments", sourceId: payment });
+  const [invoice] = await documents();
+  if (!invoice) throw new Error("Missing invoice");
+  const openInvoice = async () => {
+    const page = await openStudio();
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await page.clock.install();
+    await page.goto(new URL(`/studio/payments/invoices/${invoice.id}`, page.url()).href);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("MS-0001");
+    return page;
+  };
+  return { openInvoice, documents };
+}
+
+async function correct(page: Page) {
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Correct it" }).click();
+}
+
+async function draft(page: Page, name: string) {
+  await correct(page);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Buyer", { exact: true }).fill(name);
+  await dialog.getByLabel("What was wrong?").fill("Missing company name");
+}
+
+const issue = (page: Page) => page.getByRole("button", { name: "Issue the new invoice" });
+
+async function refocus(page: Page) {
+  await page.clock.fastForward(15_000);
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+}
+
+it.each(["opening", "returning to"])(
+  "shows the replacement when %s a correction on an old invoice",
+  async (when) => {
+    const { openInvoice } = await paidLesson();
+    const page = await openInvoice();
+    if (when === "returning to") await draft(page, "Lind Music");
+
+    const other = await openInvoice();
+    await draft(other, "Nora Lind Ltd");
+    await issue(other).click();
+    await expect(other.getByRole("heading", { level: 1 })).toHaveText("MS-0002");
+
+    if (when === "opening") await correct(page);
+    else await refocus(page);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("MS-0002");
+    await expect(issue(page)).toHaveCount(0);
+    await dialog.getByRole("link", { name: /MS-0002/u }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("MS-0002");
+    await expect(page.getByRole("region", { name: "As it was issued" })).toContainText(
+      "Nora Lind Ltd",
+    );
+  },
+);
+
+it("recovers the same invoice after the correction reply is lost and the page refreshes", async () => {
+  const { openInvoice, documents } = await paidLesson();
+  const page = await openInvoice();
+  await draft(page, "Nora Lind Ltd");
+  await page.route("**/staff/call", async (route) => {
+    if (!route.request().postData()?.includes('"money.correct_invoice"')) return route.continue();
+    await route.fetch();
+    return route.abort("connectionreset");
+  });
+  await issue(page).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await page.unroute("**/staff/call");
+  await settle();
+  await refocus(page);
+  await expect(page.getByText("Replaced", { exact: true })).toBeVisible();
+  await issue(page).click();
+  await expect(messagesOn(page)).toContainText("MS-0002 is issued");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("MS-0002");
+  expect((await documents()).map(({ number }) => number)).toEqual([
+    "MS-0001",
+    "MSC-0001",
+    "MS-0002",
   ]);
 });

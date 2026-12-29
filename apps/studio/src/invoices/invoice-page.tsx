@@ -134,9 +134,7 @@ function OneInvoice({ invoice }: { invoice: Invoice }) {
       <WhatNext invoice={invoice} {...(canCorrect && { correct })} />
       <IssuedDocument invoice={invoice} />
       <Credits invoice={invoice} />
-      {isCorrecting && (
-        <CorrectInvoice payment={invoice.sourceId} onClose={() => setIsCorrecting(false)} />
-      )}
+      {isCorrecting && <CorrectInvoice invoice={invoice} onClose={() => setIsCorrecting(false)} />}
       <Dialog isOpen={isLooking} onOpenChange={setIsLooking} title={number} isWide>
         <Paper html={html} title={text.paper} />
       </Dialog>
