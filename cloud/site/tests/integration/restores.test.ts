@@ -1,10 +1,12 @@
 import { commitMessageOf } from "@repo/cloud-contract";
+import { env } from "cloudflare:workers";
 import type { TestVisitor } from "pakshi/testing";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { limitAll, limitOne } from "../../src/installation/limits";
 import { markDifferences } from "../../src/installation/reconcile";
+import { lookForRestore } from "../../src/installation/restores";
 import { chooseLanguage } from "../../src/pages/frame";
 import {
   adoptSite,
@@ -18,7 +20,15 @@ import { openSite } from "../../src/pages/site";
 import { openProjectFor } from "../../src/people/people";
 import { words } from "../../src/screens/site/words";
 import { site } from "../../src/site";
-import { cloud, intercept, invite, type Invited, local, openInstallation } from "../cloud";
+import {
+  cloud,
+  intercept,
+  invite,
+  type Invited,
+  local,
+  openInstallation,
+  reviewOffer,
+} from "../cloud";
 import { draw } from "../draw";
 
 // This site is brought back from a backup, and projects have changed since.
@@ -120,6 +130,49 @@ async function expectRepairs(
     expect(quoted).toEqual(repairs.map((repair) => words[language][repair]));
   }
 }
+
+it("finishes an interrupted restore without cancelling a replacement transfer", async () => {
+  const { visitor: ada } = await openInstallation();
+  const [tea, coffee, lead] = [await invite("tea"), await invite("coffee"), await invite("lead")];
+  const offer = ({ ask, params }: Invited) =>
+    ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of lead" } }));
+  await tea.deploy("one");
+  const old = await recordOf(tea);
+  await offer(tea);
+  await offer(coffee);
+  const from = await ada.run(async () => site.now());
+  await tea.deploy("two");
+  await local.advance("2 minutes");
+  await goBackTo(tea, old);
+  await ada.run(() => site.system.data.lastTime.update("only", { time: from }));
+
+  const write = env.ENGINE.noteTime;
+  const lost = new Error("Lost the reply after saving the clock");
+  using clock = vi.spyOn(env.ENGINE, "noteTime");
+  clock.mockImplementationOnce(async (time) => {
+    await write(time);
+    throw lost;
+  });
+  await expect(ada.run(lookForRestore)).rejects.toThrow(lost);
+  await offer(coffee);
+  const replacement = await reviewOffer(lead, coffee);
+
+  const unavailable = new Error("Inventory unavailable");
+  using inventory = vi.spyOn(env.ENGINE, "reconcile");
+  inventory.mockRejectedValueOnce(unavailable);
+  await expect(ada.run(lookForRestore)).rejects.toThrow(unavailable);
+  expect((await ada.run(() => openSite({ name: "tea-site" }))).offer).toBeNull();
+  expect(await reviewOffer(lead, coffee)).toEqual(replacement);
+
+  await offer(tea);
+  const fresh = await reviewOffer(lead, tea);
+  await local.advance("2 minutes");
+  const { restores, troubled } = await ada.run(() => overview());
+  expect(restores.filter((restore) => restore.from?.getTime() === from.getTime())).toHaveLength(1);
+  expect(troubled.map(({ name }) => name)).toContain("tea-site");
+  expect(await reviewOffer(lead, tea)).toEqual(fresh);
+  expect(await reviewOffer(lead, coffee)).toEqual(replacement);
+});
 
 it("recovers a missing site and a newer release after an installation restore", async () => {
   const { visitor: ada } = await openInstallation();

@@ -22,22 +22,32 @@ export async function lookForRestore() {
   const wasRestored = last !== null && (record === null || record.time < last);
   await site.system.batch((data) => {
     if (wasRestored) data.restores.create({ from: record?.time ?? null, until: last });
-    if (record) data.lastTime.update(only, { time });
+    if (record) data.lastTime.update(only, { time }, { if: { version: record.version } });
     else data.lastTime.create({ time }, { id: only });
   });
   await platform.noteTime(time);
-  if (!wasRestored) return;
-  await endOffers();
-  await markDifferences();
+  const { restores } = site.system.data;
+  for await (const restore of restores.all({ where: { comparedAt: null } })) {
+    if (restore.offersEndedAt === null) {
+      await endOffers(restore.createdAt);
+      await restores.update(restore.id, { offersEndedAt: site.now() });
+    }
+    await markDifferences();
+    await restores.update(restore.id, { comparedAt: site.now() });
+  }
 }
 
-/** Somebody can have taken one back since, or have taken the project over. */
-async function endOffers() {
-  const offered = { offeredToId: { not: null } };
-  for await (const { id, offerId } of site.system.data.projects.all({ where: offered }))
+/** A lead can replace an offer while recovery is interrupted or while we read it. */
+async function endOffers(before: Date) {
+  for await (const { id, offer } of site.system.data.projects.all({
+    where: { offeredToId: { not: null } },
+    include: { offer: true },
+  })) {
+    if (!offer || offer.createdAt >= before) continue;
     await site.system.data.projects
-      .update(id, noOffer, { if: { offerId } })
+      .update(id, noOffer, { if: { offerId: offer.id } })
       .catch(ignore("condition"));
+  }
 }
 
 /** Tells every lead what they have to look at again. It is safe to repeat. */
