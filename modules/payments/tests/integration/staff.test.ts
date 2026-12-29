@@ -141,7 +141,7 @@ it("finds a payment by a name, a title or an amount, page by page", async () => 
   expect(await find(email, "refunded")).toMatchObject({ items: [], nextCursor: null });
 });
 
-it("narrows and sorts the lists of payments and memberships", async () => {
+it("keeps every paid sale when a page ends between two equal prices", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");
   const small = await asha.buy({ title: "Tea", amount: 300 });
@@ -171,12 +171,19 @@ it("narrows and sorts the lists of payments and memberships", async () => {
   expect(await idsOf({ where: { ...paid, amountGBP: { gte: money(900) } } })).toHaveLength(2);
   const today = { at: { gte: { $date: new Date(site.now() - 1000).toISOString() } } };
   expect(await idsOf({ where: { ...paid, ...today } })).not.toContain(small);
-  // The next page goes on after the first, also between equal amounts.
+  const other = await asha.buy({ title: "Coffee", amount: 900 });
   const page = { ...all, where: paid, orderBy: [["amount", "desc"]], limit: 2 } as const;
-  const { nextCursor, total } = await site.staff("money.payments", { ...page, total: true });
-  expect(total).toBe(3);
-  expect(await idsOf({ ...page, cursor: nextCursor })).toEqual([small]);
+  const { items, nextCursor, total } = await site.staff("money.payments", { ...page, total: true });
+  expect(total).toBe(4);
+  const next = await idsOf({ ...page, cursor: nextCursor });
+  expect(items.map(({ amount }) => amount)).toEqual([money(1200), money(900)]);
+  expect([items[1]?.id, next[0]].toSorted()).toEqual([cash, other].toSorted());
+  expect(next.slice(1)).toEqual([small]);
+});
 
+it("filters running memberships by billing interval", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
   const club = { opens: { videos: "all" } } as const;
   await asha.buy({ title: "Monthly", every: "month", amount: 1000, ...club });
   await browserOf(site, "ben").buy({ title: "Yearly", every: "year", amount: 9000, ...club });

@@ -19,6 +19,12 @@ it("takes the money of one order in several payments, and tells the shop of each
   expect(titles(latest())).toEqual(["The deposit: open", "The rest: open"]);
 
   await asha.payAt(deposit.url);
+  expect(site.events).toMatchObject([
+    {
+      name: "payment.paid",
+      event: { payment: { id: deposit.id, title: "The deposit", amount: money(2500) } },
+    },
+  ]);
   expect(titles(latest())).toEqual(["The deposit: paid", "The rest: open"]);
   await site.staff("money.record", {
     payment: rest.id,
@@ -109,10 +115,14 @@ it("compares the payments of others if one breaks, and tells staff", async () =>
   await site.bank.takeBack(one?.reference ?? "", "dispute", 700);
   await site.bank.takeBack(other?.reference ?? "", "dispute", 900);
   await site.hourly();
-  const taken = async () =>
-    (await site.rows("SELECT amount FROM payments_refunds ORDER BY amount")).map(
-      ({ amount }) => amount,
-    );
+  const taken = async () => {
+    const { items } = await site.staff("money.payments", {
+      search: "",
+      show: "disputed",
+      cursor: null,
+    });
+    return items.map(({ disputed }) => disputed.$money[0]).toSorted((a, b) => a - b);
+  };
   expect(await taken()).toEqual([900]);
   const words = async () => (await site.staff("money.alerts", {})).map((alert) => alert.words);
   expect((await words()).join()).toContain("Something went wrong in Pakshi");
@@ -120,14 +130,6 @@ it("compares the payments of others if one breaks, and tells staff", async () =>
   await site.advance(day);
   expect(await taken()).toEqual([700, 900]);
   expect((await words()).join()).not.toContain("Something went wrong in Pakshi");
-});
-
-it("tells the site of a payment that the shop says nothing about", async () => {
-  const { site, sell } = await openMarket();
-  await browserOf(site, null, "guest-1").payAt((await sell("deposit", 2500)).url);
-  expect(site.events).toMatchObject([
-    { name: "payment.paid", event: { payment: { title: "The deposit" } } },
-  ]);
 });
 
 it("honours a paid order when the buyer corrects their email before the bank replies", async () => {

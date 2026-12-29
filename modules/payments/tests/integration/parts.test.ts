@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { browserOf, createRecord, listOf, sorted, startAs } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
@@ -121,6 +121,13 @@ async function inCash(site: TestSite, payment: string) {
   await site.staff("money.record", { payment, way: "cash", day: today, buyer: null });
   await site.settleDown();
 }
+async function nextBill(site: TestSite) {
+  const { items } = await site.staff("money.payments", { search: "", show: "bills", cursor: null });
+  const next = items.find(({ isOpen }) => isOpen);
+  assert.isDefined(next);
+  return next;
+}
+
 /** Staff write down the first `count` parts as cash. */
 async function payInCash(site: TestSite, count: number) {
   const asha = browserOf(site, "asha");
@@ -128,8 +135,7 @@ async function payInCash(site: TestSite, count: number) {
   await inCash(site, first);
   for (let part = 1; part < count; part += 1) {
     await site.advance(29 * day);
-    const [next] = await site.rows("SELECT id FROM payments WHERE state = 'open'");
-    await inCash(site, String(next?.["id"]));
+    await inCash(site, (await nextBill(site)).id);
   }
   return { asha, first };
 }
@@ -158,8 +164,9 @@ it("owes an earlier part again if its money never came, and is theirs once all a
   expect(await partsOf(asha)).toEqual({ paid: 2, of: 3 });
 
   await site.advance(29 * day);
-  const [last] = await site.rows("SELECT secret FROM payments WHERE state = 'open'");
-  await asha.payAt(`https://school.example/pakshi/pay/${String(last?.["secret"])}`);
+  const last = await nextBill(site);
+  assert.isNotNull(last.link);
+  await asha.payAt(last.link);
   expect(await partsOf(asha)).toEqual({ paid: 3, of: 3 });
   await site.advance(400 * day);
   expect(await site.has("asha", "videos")).toBe(true);

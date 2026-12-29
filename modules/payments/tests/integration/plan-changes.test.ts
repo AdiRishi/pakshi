@@ -46,12 +46,9 @@ it("moves from Silver to Gold for the difference, and gives it all back to both 
   const { id, url } = await asha.start(gold);
   const page = await asha.get(url);
   expect(page.text).toContain('This takes the place of "Silver", which stops now.');
-  // Half of the month is left: 1500 less 600. The hour of summer time makes a penny.
+  // London moves to summer time. At 21:00, 371 of 743 hours remain.
   await asha.payAt(url);
-  const upgrade = await asha.payment(id);
-  const paid = upgrade?.amount.$money[0] ?? 0;
-  expect(paid).toBeGreaterThan(895);
-  expect(paid).toBeLessThan(905);
+  expect(await asha.payment(id)).toMatchObject({ amount: money(898) });
   expect(await asha.plans()).toMatchObject([
     { title: "Gold", paidUntil: { $date: "2027-04-10T08:00:00.000Z" } },
   ]);
@@ -69,13 +66,11 @@ it("moves from Silver to Gold for the difference, and gives it all back to both 
   });
   await site.settleDown();
   expect(await site.has("asha", "videos")).toBe(false);
-  expect(await asha.payment(id)).toMatchObject({ status: "refunded", refunded: money(paid) });
-  const old = (await asha.payment(first))?.refunded?.$money[0] ?? 0;
-  expect(old).toBeGreaterThan(595);
-  expect(old).toBeLessThan(605);
-  expect(sorted((await site.bank.refunds()).map(({ minorUnits }) => minorUnits))).toEqual(
-    sorted([old, paid]),
-  );
+  expect(await asha.payment(id)).toMatchObject({ status: "refunded", refunded: money(898) });
+  expect(await asha.payment(first)).toMatchObject({ refunded: money(599) });
+  expect(sorted((await site.bank.refunds()).map(({ minorUnits }) => minorUnits))).toEqual([
+    599, 898,
+  ]);
   await booksAgree(site, 2);
   await site.advance(60 * day);
   expect(await charged(site)).toHaveLength(2);
@@ -240,39 +235,35 @@ it("closes the bill of a plan that failed when another one takes its place", asy
   await booksAgree(site);
 });
 
-it("gives back the second of two changes that were paid in two tabs", async () => {
-  const site = await openSite();
-  const asha = browserOf(site, "asha");
-  await asha.buy(silver);
-  await site.advance(day);
-  const tabs = [
-    await asha.start(gold),
-    await asha.start({ ...gold, every: "year", amount: 30_000 }),
-  ];
-  const checkouts = [];
-  for (const { url } of tabs) checkouts.push(asha.checkoutIn(await asha.agree(url)) ?? "");
-  for (const checkout of checkouts) await site.bank.pay(checkout);
-  await site.advance(day);
-  expect(await asha.plans()).toHaveLength(1);
-  const [, monthly = 0, yearly = 0] = await charged(site);
-  expect((await site.bank.refunds()).map(({ minorUnits }) => minorUnits)).toHaveLength(1);
-  expect([monthly, yearly]).toContain((await site.bank.refunds())[0]?.minorUnits);
-  expect(site.emails.at(-1)?.subject).toContain("Your money goes back");
-  await booksAgree(site, 1);
-});
-
-it("starts one plan when somebody pays for a month and for a year in two tabs", async () => {
-  const site = await openSite();
-  const asha = browserOf(site, "asha");
-  const tabs = [await asha.start(club), await asha.start({ ...club, every: "year", amount: 9000 })];
-  const checkouts = [];
-  for (const { url } of tabs) checkouts.push(asha.checkoutIn(await asha.agree(url)) ?? "");
-  for (const checkout of checkouts) await site.bank.pay(checkout);
-  await site.advance(day);
-  expect(await asha.plans()).toHaveLength(1);
-  expect(await site.bank.refunds()).toHaveLength(1);
-  await booksAgree(site, 1);
-});
+it.each([
+  { purchase: "new membership", monthly: club, annual: 9000, refund: 9000 },
+  { purchase: "Silver upgrade", monthly: gold, annual: 30_000, refund: 28_839 },
+])(
+  "returns the annual payment when the monthly $purchase settles first",
+  async ({ purchase, monthly, annual, refund }) => {
+    const site = await openSite();
+    const asha = browserOf(site, "asha");
+    if (purchase === "Silver upgrade") {
+      await asha.buy(silver);
+      await site.advance(day);
+    }
+    const first = await asha.start(monthly);
+    const other = await asha.start({ ...monthly, every: "year", amount: annual });
+    const month = asha.checkoutIn(await asha.agree(first.url));
+    const year = asha.checkoutIn(await asha.agree(other.url));
+    if (!month || !year) throw new Error("Both checkouts must be open");
+    await site.bank.pay(month);
+    await site.bank.pay(year);
+    await asha.get(new URL(first.url).pathname + "/back");
+    await site.advance(day);
+    expect(await asha.plans()).toMatchObject([{ title: monthly.title, every: "month" }]);
+    expect(await site.bank.refunds()).toMatchObject([
+      { payment: `checkout/${year}`, minorUnits: refund },
+    ]);
+    expect(site.emails.at(-1)?.subject).toContain("Your money goes back");
+    await booksAgree(site, 1);
+  },
+);
 
 it("gives back a change whose credit is gone by the time the money comes", async () => {
   const site = await openSite();

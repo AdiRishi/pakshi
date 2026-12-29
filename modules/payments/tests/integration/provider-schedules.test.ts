@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { createRecord, notify } from "../people.ts";
 import { april, may, openScheduledSchool, paid } from "../schedules.ts";
@@ -533,15 +533,15 @@ it.each(["refund", "dispute"] as const)(
 );
 
 it("stops a provider series approved after cancellation even if the enrollment reply is lost", async () => {
-  let enrolling: string | undefined;
+  const enrolling = Promise.withResolvers<string>();
   const accepted = Promise.withResolvers<void>();
   const { site, asha, bank } = await openScheduledSchool((id) => {
-    enrolling = id;
+    enrolling.resolve(id);
     return accepted.promise;
   });
   bank.loseStart = true;
   const joining = asha.buy(club);
-  const id = await vi.waitUntil(() => enrolling);
+  const id = await enrolling.promise;
   try {
     await site.call("payments.cancel", { id }, { visitor: asha.visitor });
     await site.job("payments.schedule", { id });

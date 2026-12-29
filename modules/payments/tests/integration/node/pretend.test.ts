@@ -26,6 +26,7 @@ function start() {
     answer: (request) => Effect.runPromise(run(answer(bank, request))),
     pay: (id) => Effect.runSync(run(bank.pay(id))),
     payLater: (id) => Effect.runSync(run(bank.pay(id, { days: 3 }))),
+    decline: (id) => Effect.runSync(run(bank.pay(id, { bounces: true }))),
     payments: (id) =>
       made(id).length +
       Effect.runSync(bank.chargesMade).filter((charge) => charge.id === id).length,

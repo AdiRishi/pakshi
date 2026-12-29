@@ -42,14 +42,13 @@ it("charges the difference for the rest of the year and keeps the date", () => {
   });
 });
 
-it("counts a large price exactly", () => {
-  // 999,899,998 times the milliseconds of a year doesn't fit into a number.
+it("keeps the last penny when 215 days remain on a large annual upgrade", () => {
   const old = {
     ...running("silver", { opens: silver, every: "year", amount: 1 }),
-    paid: paid("2027-03-11T09:00Z", "2028-03-11T09:00Z", 0),
+    paid: paid("2026-10-12T09:00Z", "2027-10-12T09:00Z", 0),
   };
-  const plan = newPlan({ opens: gold, every: "year", amount: 999_899_998 });
-  expect(begin(plan, [old]).due).toBe(999_899_998);
+  const plan = newPlan({ opens: gold, every: "year", amount: 999_899_834 });
+  expect(begin(plan, [old]).due).toBe(588_982_094);
 });
 
 it("starts a new year today when a month becomes a year", () => {
@@ -75,12 +74,16 @@ it("turns more unused time than the new price into days of the new plan", () => 
   expect(begins.calendar).toEqual({ from: begins.until, periods: 0 });
 });
 
-it("gives no credit for time that went back, and waives what no bank can charge", () => {
+it("gives no credit for time that was refunded", () => {
   const refunded = running("silver", { opens: silver });
   const nothing = { ...refunded, paid: { ...refunded.paid, worth: 0 } };
   expect(begin(newPlan({ opens: gold, every: "year", amount: 6000 }), [nothing]).due).toBe(6000);
+});
+
+it("waives the remaining 24 pence below the bank minimum", () => {
+  const old = running("silver", { opens: silver });
   const year = newPlan({ opens: silver, every: "year", amount: 690 });
-  expect(begin(year, [refunded])).toMatchObject({ due: 0, credit: 666 });
+  expect(begin(year, [old])).toMatchObject({ due: 0, credit: 666 });
 });
 
 it("charges a sale with a new record in full while somebody else's money can't be credited", () => {

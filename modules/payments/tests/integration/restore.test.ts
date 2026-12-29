@@ -161,12 +161,15 @@ it("leaves a plan to staff if its money was taken back since the backup", async 
   await restore();
   // The month is over before the hourly comparison, so the renewal is the first to look.
   site.sleepUntil(at("2027-04-10T09:00"));
-  const [plan] = await site.rows("SELECT id FROM payments_subscriptions");
-  await site.job("payments.renew", { id: String(plan?.["id"]) });
+  const [plan] = await asha.plans();
+  assert.isDefined(plan);
+  await site.job("payments.renew", { id: plan.id });
   await site.settleDown();
-  expect(await site.rows("SELECT paused, next_at FROM payments_subscriptions")).toEqual([
-    { paused: 1, next_at: null },
-  ]);
+  expect(await site.staff("money.membership", { id: plan.id })).toMatchObject({
+    state: "paused",
+    next: { what: "decide", by: "staff" },
+  });
+  expect(await site.bank.charges()).toEqual([]);
   expect(await site.bank.payments()).toHaveLength(1);
 });
 
@@ -403,7 +406,8 @@ it("ends a plan of which nobody knows the buyer, and tells staff where to look",
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { title: "Monthly", words: expect.stringContaining(paid[0]?.reference ?? "") },
   ]);
-  expect(await site.rows("SELECT state FROM payments_subscriptions")).toEqual([{ state: "ended" }]);
+  const ended = await site.staff("money.memberships", { search: "", show: "over", cursor: null });
+  expect(ended.items).toMatchObject([{ title: "Monthly", state: "over" }]);
 });
 
 it("preserves the unused monthly credit quoted for an annual upgrade after a restore", async () => {

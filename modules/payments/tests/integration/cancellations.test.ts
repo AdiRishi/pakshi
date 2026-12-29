@@ -1,4 +1,4 @@
-import { deleteEntry, publish, saveDraft } from "@repo/data";
+import { deleteEntry, openDraft, publish, saveDraft } from "@repo/data";
 import { expect, it } from "vitest";
 
 import { browserOf, createRecord, listOf } from "../people.ts";
@@ -191,8 +191,8 @@ it("ends what somebody pays for a record that goes with an entry of the staff", 
     once: "tools",
   });
 
-  const [entry] = await site.rows("SELECT revision FROM pakshi_entries");
-  await site.during(deleteEntry({ ...workshop, revision: String(entry?.["revision"]) }));
+  const entry = await site.during(openDraft(workshop, "en-GB"));
+  await site.during(deleteEntry({ ...workshop, revision: entry.revision }));
   await site.settleDown();
   expect(await site.staff("money.payment", { id: tools })).toMatchObject({ standing: "cancelled" });
   expect(await asha.plans()).toEqual([]);
