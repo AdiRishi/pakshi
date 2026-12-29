@@ -143,7 +143,7 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
             confirmed = true;
           },
         );
-        if (!confirmed || !isCurrent()) return {};
+        if (!confirmed) return {};
       }
       return atFields(async () => {
         try {
