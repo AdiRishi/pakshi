@@ -1,6 +1,6 @@
 import { defineSite, field, money } from "pakshi";
 import { startTestSite, type TestVisitor } from "pakshi/testing";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, assert, expect, it } from "vitest";
 
 const site = defineSite({
   name: "Moor & Loom",
@@ -141,6 +141,22 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   });
   await local.shop.send(id);
   await local.shop.takeBack(id, { [small]: 1 });
+  await guest.run(async () => {
+    const { sales } = site.system.shop;
+    const range = { from: 0, until: Date.UTC(2100, 0), currency: "GBP", order: id };
+    const interval = { steps: [0], until: range.until, currency: "GBP", order: id };
+    expect(await sales.summary(range)).toMatchObject({
+      orders: 1,
+      total: { text: "£54.80" },
+      refunded: { text: "£16.20" },
+      retained: { text: "£38.60" },
+    });
+    expect(await sales.overTime(interval)).toMatchObject([
+      { orders: 1, retained: { minorUnits: 3860 } },
+    ]);
+    expect((await sales.exportOrders(range)).csv).toContain("54.80,16.20,0.00,0.00,38.60");
+    expect((await sales.exportSales(interval)).csv).toContain("1,54.80,16.20,0.00,0.00,38.60");
+  });
   const emails = (await local.emails()).slice(-4);
   expect(emails.map(({ subject }) => subject)).toEqual([
     `Your receipt: Order ${order?.number}`,
@@ -187,18 +203,46 @@ it("lets the warehouse correct tracking and retry delivery without exposing the 
     title: "Flannel shirt",
     variants: [{ price: pounds(30), stock: 2 }],
   });
-  const guest = await local.visitor();
-  await guest.run(() => site.shop.cart.add(variantIds[0] ?? "", 2));
-  const { returnedTo } = await local.pay(await checkOut(guest));
+  const customer = await local.visitor({ email: "warehouse@home.example" });
+  await customer.run(() => site.shop.cart.add(variantIds[0] ?? "", 2));
+  const { returnedTo } = await local.pay(await checkOut(customer));
   const link = linkIn(returnedTo);
-  await guest.run(async () => {
+  await customer.run(async () => {
     const { orders } = site.system.shop;
     const id = (await site.shop.orders.get({ link }))!.id;
-    const { lines, revision } = await orders.packing({ id });
+    const { lines, revision, personId } = await orders.packing({ id });
     const items = [{ line: lines[0]!.id, quantity: 1, of: 2 }];
     const send = { items, revision, once: "dispatch-19", tracking: "POST1" };
     await orders.send({ id }, send);
     await orders.send({ id }, send);
+    const queue = await orders.queue({
+      show: "to_send",
+      ids: [id],
+      where: { status: "part_sent" },
+      search: null,
+      cursor: null,
+    });
+    expect(queue.items).toMatchObject([
+      {
+        id,
+        fulfilment: "part_sent",
+        things: [{ title: "Flannel shirt", quantity: 1 }],
+        funding: { paid: { text: "£63.95" }, due: { text: "£0.00" } },
+      },
+    ]);
+    assert.isNotNull(personId);
+    expect(await orders.history({ person: personId })).toMatchObject({
+      orders: [
+        {
+          id,
+          status: "part_sent",
+          things: [{ title: "Flannel shirt", quantity: 2 }],
+          parcels: [{ number: 1 }],
+          payments: [{ purpose: "full", amount: { text: "£63.95" } }],
+        },
+      ],
+      totals: [{ orders: 1, retained: { text: "£63.95" } }],
+    });
     const { parcels } = await orders.packing({ id });
     const parcel = parcels[0]!.id;
     await orders.correctTracking({ id, parcel, tracking: "POST2", tellBuyer: false });

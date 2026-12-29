@@ -10,11 +10,11 @@ import {
 } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { parcelStates, reports } from "../rules/order.ts";
+import { fulfilmentStates, parcelStates, reports } from "../rules/order.ts";
 import { claimOperations } from "./claims.ts";
 import { draftOperations, DraftState } from "./drafts.ts";
 import { Options, Order, PaymentPurpose } from "./index.ts";
-import { Origin, Resolution, returnOperations, Things } from "./returns.ts";
+import { Origin, RefundCredits, Resolution, returnOperations, Things } from "./returns.ts";
 import { revisionOperations } from "./revisions.ts";
 import { Location } from "./stock.ts";
 
@@ -75,12 +75,17 @@ const Listed = Schema.Struct({
   number: Schema.NullOr(Schema.String),
   status: Schema.Literals(orderStatuses),
   draftState: Schema.optionalKey(DraftState),
+  /** Parcel progress, even while a hold prevents further dispatch. */
+  fulfilment: Schema.Literals(fulfilmentStates),
+  funding: Schema.NullOr(Settlement),
   /** How many pieces buyers have paid for that aren't there. The latest orders have to wait for them. */
   missing: Schema.Int,
   waiting: Schema.Int,
   comesOn: Text,
   /** Staff have written something down about it, for each other. */
   hasNotes: Schema.Boolean,
+  /** The outstanding parcel or inspection decision, independent of dispatch. */
+  review: Schema.NullOr(Schema.Literals(["parcel", "return"])),
   label: Schema.NullOr(Schema.Literals(["asked", "booked"])),
   buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   /** What is still to be sent. If that is nothing, what the buyer has or waits for. */
@@ -180,7 +185,7 @@ export const orders = contract("orders", {
         ids: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(500))),
       },
       output: Schema.Struct(pageOf(Listed)),
-      who: reading,
+      who: { ...reading, business: true },
       reads: true,
     }),
     waiting: operation({
@@ -188,6 +193,63 @@ export const orders = contract("orders", {
       input: {},
       output: Schema.Struct({ toSend: Schema.Int, toCollect: Schema.Int, toDecide: Schema.Int }),
       who: reading,
+      reads: true,
+    }),
+    history: operation({
+      says: "A customer's ten latest orders and lifetime receipts by currency. Requires people, orders and payments access.",
+      input: { person: Schema.NonEmptyString },
+      output: Schema.Struct({
+        totals: Schema.Array(
+          Schema.Struct({
+            first: Time,
+            orders: Schema.Int,
+            paid: WireMoney,
+            refunded: WireMoney,
+            goingBack: WireMoney,
+            disputed: WireMoney,
+            retained: WireMoney,
+          }),
+        ),
+        orders: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            number: Schema.String,
+            status: Listed.fields.status,
+            at: Time,
+            /** All items on the order, including those already sent or returned. */
+            things: Schema.Array(Named),
+            funding: Settlement,
+            payments: Schema.Array(
+              Schema.Struct({
+                id: Schema.String,
+                purpose: PaymentPurpose,
+                paidAt: Schema.NullOr(Time),
+                amount: WireMoney,
+              }),
+            ),
+            parcels: Schema.Array(Schema.Struct({ number: Schema.Int, courier: Text, at: Time })),
+            returns: Schema.Array(
+              Schema.Struct({
+                id: Schema.String,
+                from: Origin,
+                resolution: Resolution,
+                at: Time,
+                parcel: Schema.NullOr(Schema.Int),
+              }),
+            ),
+            refunds: Schema.Array(
+              Schema.Struct({
+                id: Schema.String,
+                inspection: Text,
+                credits: RefundCredits,
+                at: Time,
+              }),
+            ),
+          }),
+        ),
+        hasMore: Schema.Boolean,
+      }),
+      who: { ...reading, business: true },
       reads: true,
     }),
     of_people: operation({

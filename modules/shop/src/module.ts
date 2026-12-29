@@ -106,6 +106,7 @@ export const shopModule: Module<
   ...orders,
   operations: [
     ...orders.operations,
+    ...sales,
     ...(catalogue.operations ?? []),
     ...(merchantPricing.operations ?? []),
     ...(deliveries.operations ?? []),
@@ -233,10 +234,4 @@ const JobsLayer = ShopJobs.toLayer(
   })),
 );
 
-export const shopLayer = Layer.mergeAll(
-  CallsLayer,
-  JobsLayer,
-  products.layer,
-  prices.layer,
-  sales.layer,
-);
+export const shopLayer = Layer.mergeAll(CallsLayer, JobsLayer, products.layer, prices.layer);

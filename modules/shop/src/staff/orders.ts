@@ -30,7 +30,7 @@ import {
   withBuyer,
 } from "../orders/rows.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
-import { notedAmong, orderAccess, orderLine } from "./lines.ts";
+import { orderFlags, orderAccess, orderLine } from "./lines.ts";
 import { orderNamed } from "./refuse.ts";
 import { canLeaveOut, canRefundUnsent } from "./returns.ts";
 
@@ -51,7 +51,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const payments = yield* ask(orderMoney, "of", { order: id });
   const missing = yield* missingOf([id]);
   const labels = yield* waitingLabels([id]);
-  const isNoted = yield* notedAmong([id]);
+  const flags = yield* orderFlags([id]);
   const pictureOf = yield* picturesOf(order, itemsIn(lines));
   const { isBack, problems } = yield* refundsOf(
     payments.filter((p) => p.state === "paid" && !p.isMistaken).map((p) => p.id),
@@ -76,9 +76,8 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const { subtotal, discount, delivery, fee, tax } = costOf(lines);
   const due = dueAtDoor(order, lines, parcels);
   const funding = access.payments ? yield* showFunding(order, lines, due, payments) : null;
-  const refunded = funding ? funding.refunded.$money[0] + funding.goingBack.$money[0] : 0;
   return {
-    ...orderLine(access, order, lines, refunded, missing, isNoted(id), labels.get(id) ?? null),
+    ...orderLine(access, order, lines, funding, missing, flags(id), labels.get(id) ?? null),
     language: order.language,
     phone: access.contacts ? order.phone : null,
     address: access.contacts ? presentAddress(order.address, order.name, locale) : null,

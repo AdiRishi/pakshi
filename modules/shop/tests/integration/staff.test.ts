@@ -268,6 +268,22 @@ it("has the order with the typed number first, and finds no phone by letters", a
   expect(await find("tel")).toEqual([]);
   expect(await find("%")).toEqual([]);
   expect(await find("anna.br")).toEqual(["1002"]);
+  const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
+  const list = { show: "all", cursor: null } as const;
+  const picked = await shop.staff("orders.list", { ...list, search: "1001" }, packer);
+  expect(picked.items.map((row) => row.number)).toEqual(["1001"]);
+  const byEmail = await shop.staff("orders.list", { ...list, search: "anna.br" }, packer);
+  expect(byEmail.items).toEqual([]);
+});
+
+it("limits customer filters to staff who can see the buyer", async () => {
+  const { shop, id } = await sellOne();
+  const { personId } = await shop.staff("orders.get", { order: id });
+  const asked = { show: "all", cursor: null, search: null, where: { person: personId } } as const;
+  const editor = { staff: { ...mira, permissions: ["orders.read", "orders.edit"] as const } };
+  expect((await shop.staff("orders.list", asked, editor)).items).toMatchObject([{ id }]);
+  const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
+  await expect(shop.staff("orders.list", asked, packer)).rejects.toMatchObject({ code: "invalid" });
 });
 
 it("tells the buyer the number that somebody scanned, and refuses half a link", async () => {
@@ -410,7 +426,7 @@ it("prints what is left of each order, with the address that it goes to", async 
   ]);
 });
 
-it("adds up what was sold in a time, without what was cancelled or came back", async () => {
+it("counts actual receipts and refunds but excludes cancelled and returned products", async () => {
   const { shop, jumper, asha } = await sellOne();
   const { ids } = await addProduct(shop, { title: "Scarf", sizes: { "": [3000, 9] } });
   await asha.add(ids[""] ?? "", 3);
@@ -429,13 +445,15 @@ it("adds up what was sold in a time, without what was cancelled or came back", a
     things: [{ line: scarves?.id ?? "", quantity: 1, restock: true }],
     amount: pounds(3000),
   });
+  await shop.settle();
   const until = shop.now() + 1;
-  expect(await shop.staff("shop.sales", { from: until - day, until })).toEqual({
-    orders: 2,
+  expect(await shop.staff("shop.sales", { from: until - day, until })).toMatchObject({
+    orders: 3,
     // Delivery is free for the second one.
-    total: pounds(12_895),
+    total: pounds(15_090),
     delivery: pounds(395),
-    refunded: pounds(3000),
+    refunded: pounds(5195),
+    retained: pounds(9895),
     things: [
       { variant: ids[""], title: "Scarf", options: {}, quantity: 2, total: pounds(5945) },
       {
@@ -450,11 +468,9 @@ it("adds up what was sold in a time, without what was cancelled or came back", a
   const nothing = { orders: 0, total: pounds(0) };
   const today = until - (until % day);
   const steps = [today - day, today, today + day];
-  expect(await shop.staff("shop.sales_over_time", { steps, until: today + 2 * day })).toEqual([
-    nothing,
-    { orders: 2, total: pounds(12_895) },
-    nothing,
-  ]);
+  expect(await shop.staff("shop.sales_over_time", { steps, until: today + 2 * day })).toMatchObject(
+    [nothing, { orders: 3, total: pounds(15_090), refunded: pounds(5195) }, nothing],
+  );
 });
 
 it("rereads just the chosen order when another order joins Sent", async () => {

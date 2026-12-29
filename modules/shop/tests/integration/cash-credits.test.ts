@@ -152,9 +152,9 @@ it.each([false, true])(
     await shop.staff("orders.approve_refund", approve, verified);
     await shop.staff("orders.approve_refund", approve, verified);
     await shop.settle();
-    expect((await bills()).slice(3)).toMatchObject([
-      { kind: "credit_note", gross: pounds(4000), net: pounds(different ? 3334 : 3333) },
-    ]);
+    expect(
+      await shop.staff("shop.sales", { order: id, from: 0, until: shop.now() + 1 }),
+    ).toMatchObject({ invoiced: pounds(8000), credited: pounds(6000), tax: pounds(0) });
     expect(await brokenRules(shop)).toEqual({});
   },
 );
@@ -283,14 +283,13 @@ it.each([
     await shop.staff("money.refund", refund);
     await shop.settle();
     // The first of two coats carries £3.34 VAT, a coat sold on its own £3.33. Each credits 42p.
-    const bills = await shop.staff("invoices.about", { source: "shop", sourceId: id });
-    expect(bills).toContainEqual(
-      expect.objectContaining({
-        kind: "credit_note",
-        gross: pounds(500),
-        net: pounds(458),
-      }),
-    );
+    expect(
+      await shop.staff("shop.sales", { order: id, from: 0, until: shop.now() + 1 }),
+    ).toMatchObject({
+      invoiced: pounds(late ? 10000 : 4000),
+      credited: pounds(late ? 6500 : 500),
+      tax: pounds(late ? 292 : 291),
+    });
   },
 );
 
@@ -319,6 +318,7 @@ async function partiallyCancelCash(late: boolean, issued: boolean) {
   expect((await get()).status).toBe("cancelled");
   return {
     refund,
+    sales: () => shop.staff("shop.sales", { order: id, from: 0, until: shop.now() + 1 }),
     bills: () => shop.staff("invoices.about", { source: "shop", sourceId: id }),
   };
 }
@@ -326,7 +326,7 @@ async function partiallyCancelCash(late: boolean, issued: boolean) {
 it.each([true, false])(
   "keeps £15 on the late coat invoice and nothing on the unsent book, issued %s",
   async (issued) => {
-    const { bills, refund } = await partiallyCancelCash(true, issued);
+    const { bills, sales, refund } = await partiallyCancelCash(true, issued);
     expect(await bills()).toMatchObject([
       { number: "INV-0001", gross: pounds(4000) },
       { corrects: ["INV-0001"], gross: pounds(2000) },
@@ -334,19 +334,22 @@ it.each([true, false])(
       { corrects: ["INV-0002"], gross: pounds(500) },
       { corrects: ["INV-0001"], gross: pounds(2000) },
     ]);
+    expect(await sales()).toMatchObject({ credited: pounds(4500), tax: pounds(250) });
     await refund(1500, true);
     expect((await bills()).at(-1)).toMatchObject({ corrects: ["INV-0002"], gross: pounds(1500) });
+    expect(await sales()).toMatchObject({ credited: pounds(6000), tax: pounds(0) });
   },
 );
 
 it("leaves no VAT on the unsent coat when the shop keeps £15 for a zero-rated book", async () => {
-  const { bills, refund } = await partiallyCancelCash(false, true);
-  expect(await bills()).toMatchObject([
-    { number: "INV-0001", gross: pounds(4000), net: pounds(3667) },
-    { corrects: ["INV-0001"], gross: pounds(2500), net: pounds(2167) },
-  ]);
+  const { sales, refund } = await partiallyCancelCash(false, true);
+  expect(await sales()).toMatchObject({
+    invoiced: pounds(4000),
+    credited: pounds(2500),
+    tax: pounds(0),
+  });
   await refund(1500, true);
-  expect((await bills()).at(-1)).toMatchObject({ gross: pounds(1500), net: pounds(1500) });
+  expect(await sales()).toMatchObject({ credited: pounds(4000), tax: pounds(0) });
 });
 
 async function sendFirstCoat(price: number) {
@@ -728,7 +731,7 @@ it("invalidates a cancelled order's late goodwill review when the courier retrac
 });
 
 it("credits only the remaining late cash when Shop goodwill follows a payment page refund", async () => {
-  const { shop, payment, goodwill, bills } = await lateCash("cancelled");
+  const { shop, id, payment, goodwill, bills } = await lateCash("cancelled");
   const { left, seen } = await shop.staff("money.prepare_refund", { payment, left: null });
   await shop.staff("money.refund", {
     payment,
@@ -751,6 +754,9 @@ it("credits only the remaining late cash when Shop goodwill follows a payment pa
     { corrects: ["INV-0002"], gross: pounds(1500) },
     { corrects: ["INV-0002"], gross: pounds(500) },
   ]);
+  expect(
+    await shop.staff("shop.sales", { from: 0, until: shop.now() + 1, order: id }),
+  ).toMatchObject({ tax: pounds(0), credited: pounds(4000) });
 });
 
 it("credits the late item before the 50p carried over from the first parcel", async () => {
@@ -896,7 +902,7 @@ it("does not count the late original twice after the replacement also left", asy
 it.each(["issued", "pending", "issued after review"])(
   "splits a rounded refund between different buyers when the late invoice is %s",
   async (state) => {
-    const { shop, id, bills, goodwill, buyer } = await lateCash("renamed", 1050);
+    const { shop, id, bills, goodwill, get, buyer } = await lateCash("renamed", 1050);
     if (state === "issued") await shop.settle();
     const input = { id, for: { ...goodwill.for, amount: pounds(1100) } };
     const review = await shop.staff("orders.review_refund", input, verified);
@@ -929,6 +935,11 @@ it.each(["issued", "pending", "issued after review"])(
     ]);
     expect(await shop.staff("orders.refunds", { id })).toMatchObject([
       { amount: pounds(1100), tax: pounds(183), credits: issued },
+    ]);
+    const { personId } = await get();
+    assert.isNotNull(personId);
+    expect((await shop.staff("orders.history", { person: personId })).orders).toMatchObject([
+      { id, refunds: [{ credits: issued }] },
     ]);
     expect((await buyer.order(id))?.documents).toMatchObject([
       { number: "INV-0001", credit: null },
@@ -1304,15 +1315,15 @@ it.each([false, true])(
     await shop.staff("orders.approve_refund", { ...input, seen, once: "both" }, verified);
     await shop.settle();
     expect(await stock()).toMatchObject({ stock: 4 });
-    expect((await bills()).slice(3)).toMatchObject([
-      { kind: "credit_note", gross: pounds(4000), net: pounds(different ? 3334 : 3333) },
-    ]);
+    expect(
+      await shop.staff("shop.sales", { order: id, from: 0, until: shop.now() + 1 }),
+    ).toMatchObject({ invoiced: pounds(8000), credited: pounds(6000), tax: pounds(0) });
     expect(await brokenRules(shop)).toEqual({});
   },
 );
 
 it("credits only the unsold book when it comes back in the replacement coat parcel", async () => {
-  const { shop, get, bills, stock } = await originalBeforeReturn(true);
+  const { shop, id, get, bills, stock } = await originalBeforeReturn(true);
   expect(await get()).toMatchObject({
     paid: pounds(2000),
     due: pounds(0),
@@ -1326,6 +1337,9 @@ it("credits only the unsold book when it comes back in the replacement coat parc
     { number: "INV-0001", gross: pounds(4000) },
     { corrects: ["INV-0001"], gross: pounds(2000), net: pounds(2000) },
   ]);
+  expect(
+    await shop.staff("shop.sales", { order: id, from: 0, until: shop.now() + 1 }),
+  ).toMatchObject({ tax: pounds(333), retained: pounds(2000) });
   expect(shop.heard.filter((event) => event.name === "order.paid")).toHaveLength(1);
   expect(await brokenRules(shop)).toEqual({});
 });

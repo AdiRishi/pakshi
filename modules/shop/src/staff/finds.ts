@@ -1,5 +1,5 @@
 import { describeThing } from "@repo/definition/values";
-import { Call, type Database, type Finds } from "@repo/module/runtime";
+import { Call, type Database, type Finds, type Site } from "@repo/module/runtime";
 import type { Books } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
@@ -7,7 +7,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { listOrders } from "./list.ts";
 
 /** Orders by their number and their buyer. */
-export const findOrders: Finds<Books | Database> = Effect.gen(function* () {
+export const findOrders: Finds<Books | Database | Site> = Effect.gen(function* () {
   if (!(yield* Call).release.definition.shop) return [];
   return [
     {

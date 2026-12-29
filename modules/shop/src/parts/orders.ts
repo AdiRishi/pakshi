@@ -1,6 +1,7 @@
 import { choosing, defineModule, type Module } from "@repo/module/runtime";
 
 import { orders as contract, OrdersAsked } from "../contract/orders.ts";
+import { customerHistory } from "../customers/history.ts";
 import { countForPeople } from "../customers/orders-of.ts";
 import { orderFunding } from "../orders/funding.ts";
 import { oneOrder } from "../orders/present.ts";
@@ -50,6 +51,7 @@ const { operations, chooses } = defineModule(contract, {
     cancel_draft: cancelDraft,
     list: listOrders,
     waiting: countWaiting,
+    history: customerHistory,
     of_people: countForPeople,
     get: showOrder,
     funding: orderFunding,

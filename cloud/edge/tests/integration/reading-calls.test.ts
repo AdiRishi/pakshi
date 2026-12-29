@@ -34,6 +34,9 @@ const png =
 const bookings = { collection: "bookings", language: null };
 const withFields = { include: [], withPrivate: true };
 const firstPage = { limit: 10, cursor: null };
+const until = Date.UTC(2100, 0);
+const period = { from: 0, until };
+const intervals = { steps: [0], until };
 /** What each of them is asked for. A new one needs a line here. */
 const inputs = (booking: string, account: string) => ({
   "access.has": { collection: "routes", id: "1", accountId: account },
@@ -94,6 +97,8 @@ const inputs = (booking: string, account: string) => ({
   "orders.refunds": { id: "cash" },
   "orders.claims": { id: "cash" },
   "orders.exchange_choices": { id: "cash", inspection: "inspection" },
+  "orders.list": { show: "all", search: null, cursor: null },
+  "orders.history": { person: "asha" },
   "orders.one": { id: "order" },
   "orders.price_of": {
     from: "shelf",
@@ -126,6 +131,10 @@ const inputs = (booking: string, account: string) => ({
   "shop.orders.mine": {},
   "shop.products.get": { by: { id: "1" }, language: null },
   "shop.products.list": { category: null, search: null, ...firstPage, language: null },
+  "shop.sales": period,
+  "shop.sales_over_time": intervals,
+  "shop.export_orders": period,
+  "shop.export_sales": intervals,
   "shop.zones": {},
   "stock.commitments": { item: "1" },
   "stock.components": { variant: "1" },

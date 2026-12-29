@@ -67,7 +67,7 @@ import type { catalogue } from "../src/contract/catalogue.ts";
 import type { couriers } from "../src/contract/couriers.ts";
 import type { pricing, ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
-import type { deliverySettings, ShopStaffCalls } from "../src/contract/staff.ts";
+import type { deliverySettings, salesReports, ShopStaffCalls } from "../src/contract/staff.ts";
 import type { waysToPay } from "../src/contract/staff/ways.ts";
 import type { stock } from "../src/contract/stock.ts";
 import type { taxes } from "../src/contract/taxes.ts";
@@ -322,6 +322,7 @@ export async function openShop({
     Layer.succeed(Bucket, env.FILES),
     pretendEmail((email) => void emails.push(email)),
   );
+  let account: string | undefined;
   let refundAtBank: ((provider: PaymentProvider) => PaymentProvider["refund"]) | undefined;
   let nextRequest: (() => Promise<void>) | undefined;
   const waitForBank = async () => {
@@ -337,7 +338,8 @@ export async function openShop({
         about: aboutWith(find),
         missing: () => Effect.succeed(missingKeys),
         get: () => {
-          const provider = pretendProvider({ bank: slow(pretendBank(store), waitForBank) });
+          const bank = pretendProvider({ bank: slow(pretendBank(store), waitForBank) });
+          const provider = account ? { ...bank, account } : bank;
           return Effect.succeed(
             refundAtBank ? { ...provider, refund: refundAtBank(provider) } : provider,
           );
@@ -408,6 +410,7 @@ export async function openShop({
         | typeof catalogue
         | typeof couriers
         | typeof deliverySettings
+        | typeof salesReports
         | typeof pricing
         | typeof stock
         | typeof taxes
@@ -460,6 +463,9 @@ export async function openShop({
     bankCloses: (closes: boolean) => run(bank.feel({ closes })),
     duringNextBankRequest(action: () => Promise<void>) {
       nextRequest = action;
+    },
+    useAccount(name: string) {
+      account = name;
     },
     setRefundResponse(response: (provider: PaymentProvider) => PaymentProvider["refund"]) {
       refundAtBank = response;

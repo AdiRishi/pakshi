@@ -45,6 +45,8 @@ const review = {
   stock: Schema.Array(
     Schema.Struct({
       item: Schema.String,
+      /** Older revisions recorded only the item ID. */
+      itemName: Schema.optionalKey(text),
       location: text,
       name: text,
       units: Schema.Int,

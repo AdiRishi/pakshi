@@ -1,55 +1,146 @@
 import { addressLines } from "@repo/addresses/world";
 import { describeThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
+import { issuedAmounts } from "@repo/invoices/runtime";
 import {
   Call,
   type Cell,
   Database,
-  inSteps,
-  quarterOf,
   readerFor,
   rowsOf,
   staffRefusal,
   toCsv,
   checkDownload,
+  checkPerson,
+  isOneOf,
+  mayDo,
+  rightsBehind,
+  Refusal,
 } from "@repo/module/runtime";
+import { orderMovements, orderSettlements, payoutState } from "@repo/payments";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { SqlClient } from "effect/sql/SqlClient";
 
-import type { StaffInput } from "../contract/staff.ts";
+import type { SalesInput } from "../contract/staff/sales.ts";
 import { costOf, findOrders, itemsIn, LineRow, linesOf, statusOf } from "../orders/rows.ts";
+import { salesActivity, testPurchase } from "../orders/sales.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { receipts, receiptsOf } from "./lines.ts";
+import { orderAccess } from "./lines.ts";
 
-/** They are all in memory at once. */
 const mostRows = 10_000;
-
-/** The orders that were paid in a time, the oldest first, with what is in them and what went back. */
-const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.export_orders">) {
-  const { sql } = yield* Database;
-  const orders = yield* findOrders(sql`paid_at >= ${from} AND paid_at < ${until}
-    ORDER BY paid_at, id LIMIT ${mostRows + 1}`);
-  if (orders.length > mostRows)
-    return yield* staffRefusal("too_many", forStaff.said("export.tooMany", { most: mostRows }));
-  const ids = orders.map(({ id }) => id);
-  const lines = yield* linesOf(ids);
-  const money = yield* receiptsOf(ids);
-  return orders
-    .flatMap(({ paid_at, ...order }) => (paid_at === null ? [] : [{ ...order, paid_at }]))
-    .map((order) => ({ order, lines: lines.get(order.id) ?? [], ...money(order.id) }));
-});
-
 const mostThings = 50;
-const readSalesTotals = rowsOf(
+const recent = 10;
+
+const reportFor = Effect.fnUntraced(function* ({
+  from,
+  until,
+  currency: requested,
+  customer,
+  order,
+}: SalesInput<"sales">) {
+  yield* checkPerson("payments.read");
+  const { sql } = yield* Database;
+  const currency = requested ?? (yield* shopOfSite).currency;
+  const staff = yield* rightsBehind;
+  const details = !staff || mayDo(staff, "orders.read");
+  const contacts = details && (yield* orderAccess).contacts;
+  if (customer && !contacts) yield* checkPerson(["orders.read", "people.read"]);
+  if (order) yield* checkPerson("orders.read");
+  const where = sql.and([
+    sql`shop_orders.currency = ${currency} AND shop_orders.number IS NOT NULL`,
+    sql`NOT ${sql.literal(testPurchase)}`,
+    ...(customer ? [sql`shop_orders.person_id = ${customer}`] : []),
+    ...(order ? [sql`shop_orders.id = ${order}`] : []),
+  ]);
+  const ids =
+    customer || order ? sql`SELECT shop_orders.id FROM shop_orders WHERE ${where}` : undefined;
+  const movements = orderMovements(sql, from, until, ids);
+  // The date of a credit note can differ from both the inspection and the bank refund.
+  const activity = sql`SELECT e.* FROM (
+      SELECT id, at, kind, amount, 0 AS tax, NULL AS number FROM (${salesActivity(sql, movements)})
+      UNION ALL
+      SELECT source_id, issued_at, kind, gross, gross-net, number FROM (${sql.literal(issuedAmounts)})
+        WHERE source='shop' AND currency=${currency} AND issued_at >= ${from} AND issued_at < ${until}
+      UNION ALL
+      SELECT r.order_id, r.at, 'goodwill', l.value ->> 'gross', 0, NULL
+        FROM shop_refunds r JOIN json_each(r.lines) l
+        WHERE r.inspection IS NULL AND r.at >= ${from} AND r.at < ${until}
+    ) e JOIN shop_orders ON shop_orders.id = e.id WHERE ${where}`;
+  return { sql, currency, activity, movements, where, contacts, details, from, until };
+});
+type Report = Effect.Success<ReturnType<typeof reportFor>>;
+
+const totals = `count(DISTINCT iif(kind='payment',id,NULL)) AS orders,
+  coalesce(sum(iif(kind='payment',amount,0)),0) AS total,
+  coalesce(sum(iif(kind='pending',amount,0)),0) AS pending,
+  coalesce(sum(iif(kind='refund',amount,0)),0) AS refunded,
+  coalesce(sum(iif(kind='dispute',amount,0)),0) AS disputed,
+  coalesce(sum(iif(kind='invoice',amount,0)),0) AS invoiced,
+  coalesce(sum(iif(kind='credit_note',amount,0)),0) AS credited,
+  coalesce(sum(iif(kind='credit_note',-tax,tax)),0) AS tax,
+  coalesce(sum(iif(kind='goodwill',amount,0)),0) AS goodwill`;
+const Totals = Schema.Struct({
+  orders: Schema.Int,
+  total: Schema.Int,
+  pending: Schema.Int,
+  refunded: Schema.Int,
+  disputed: Schema.Int,
+  invoiced: Schema.Int,
+  credited: Schema.Int,
+  tax: Schema.Int,
+  goodwill: Schema.Int,
+});
+const readTotals = Schema.decodeUnknownEffect(Schema.Tuple([Totals]));
+const readSteps = rowsOf(Totals);
+const readOrders = rowsOf(
   Schema.Struct({
-    orders: Schema.Int,
-    total: Schema.Int,
-    refunded: Schema.Int,
-    delivery: Schema.Int,
+    ...Totals.fields,
+    id: Schema.String,
+    credits: Schema.fromJsonString(Schema.Array(Schema.String)),
   }),
 );
+
+function amounts(row: typeof Totals.Type, currency: string) {
+  const money = (value: number) => wireMoney(value, currency);
+  return {
+    total: money(row.total),
+    refunded: money(row.refunded),
+    pending: money(row.pending),
+    disputed: money(row.disputed),
+    retained: money(row.total - row.refunded - row.disputed),
+    invoiced: money(row.invoiced),
+    credited: money(row.credited),
+    tax: money(row.tax),
+    goodwill: money(row.goodwill),
+  };
+}
+
+const ordersIn = Effect.fnUntraced(function* ({ sql, activity, currency }: Report, limit: number) {
+  const rows = yield* readOrders(sql`
+    SELECT id, ${sql.literal(totals)}, json_group_array(number) FILTER (WHERE kind='credit_note') AS credits
+    FROM (${activity}) GROUP BY id ORDER BY max(at) DESC,id LIMIT ${limit + 1}`);
+  if (limit === mostRows) {
+    if (rows.length > limit)
+      return yield* staffRefusal("too_many", forStaff.said("export.tooMany", { most: limit }));
+    yield* checkDownload(rows.length);
+  }
+  const orders = yield* findOrders(
+    isOneOf(
+      sql,
+      "id",
+      rows.slice(0, limit).map(({ id }) => id),
+    ),
+  );
+  const byId = new Map(orders.map((order) => [order.id, order]));
+  return rows.flatMap((row) => {
+    const order = byId.get(row.id);
+    return order && order.number !== null
+      ? [{ order, number: order.number, credits: row.credits, ...amounts(row, currency) }]
+      : [];
+  });
+});
+
 const readSoldItems = rowsOf(
   Schema.Struct({
     variant: Schema.String,
@@ -59,66 +150,105 @@ const readSoldItems = rowsOf(
     total: Schema.Int,
   }),
 );
+const readDelivery = rowsOf(Schema.Struct({ delivery: Schema.Int }));
+const readPayouts = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    reference: Schema.String,
+    at: Schema.Int,
+    currency: Schema.String,
+    failedAt: Schema.NullOr(Schema.Int),
+    checked: Schema.NullOr(Schema.Literals(["arrived", "missing"])),
+    received: Schema.Int,
+    fees: Schema.Int,
+  }),
+);
 
-/** The orders that count for a time. */
-const soldIn = (sql: SqlClient, from: number, until: number, currency: string) =>
-  sql`currency = ${currency} AND paid_at >= ${from} AND paid_at < ${until} AND status <> 'cancelled'`;
-
-/** The database adds them up, because a month can have more orders than fit into the memory. */
-export const showSales = Effect.fn("shop.sales")(function* ({
-  from,
-  until,
-  currency: requested,
-}: StaffInput<"shop.sales">) {
-  const { sql } = yield* Database;
-  const currency = requested ?? (yield* shopOfSite).currency;
-  const sold = soldIn(sql, from, until, currency);
-  const [sums] = yield* readSalesTotals(sql`
-    SELECT count(DISTINCT id) AS orders, coalesce(sum(amount), 0) AS total,
-      coalesce(sum(lost), 0) AS refunded,
-      (SELECT coalesce(sum(value), 0) FROM shop_order_lines
-        WHERE kind = 'delivery' AND order_id IN (SELECT id FROM shop_orders WHERE ${sold})) AS delivery
-    FROM (${receipts(sql, sold)})`);
-  // SQLite takes the title and the options from the row with the latest time, because a thing may
-  // have had another name before.
-  const soldItems = yield* readSoldItems(sql`SELECT l.variant, l.title, l.options, max(o.paid_at),
-      sum(l.quantity - l.cancelled - l.returned) AS quantity, sum(l.unbilled_value + l.sent_value) AS total
-    FROM (SELECT id, paid_at FROM shop_orders WHERE ${sold}) o
-      JOIN shop_order_lines l ON l.order_id = o.id AND l.kind = 'item'
+export const showSales = Effect.fn("shop.sales")(function* (input: SalesInput<"sales">) {
+  const report = yield* reportFor(input);
+  const { sql, activity, movements, currency, from, until, where, contacts, details } = report;
+  const [sum] = yield* Effect.orDie(
+    readTotals(yield* sql`SELECT ${sql.literal(totals)} FROM (${activity})`),
+  );
+  // Group products on the date the order was paid in full, once even for split payments.
+  const sold = sql`SELECT id, paid_at FROM shop_orders
+    WHERE ${where} AND paid_at >= ${from} AND paid_at < ${until} AND status <> 'cancelled'
+      AND id IN (SELECT id FROM (${movements}) WHERE kind='payment')`;
+  const [delivery] =
+    yield* readDelivery(sql`SELECT coalesce(sum(value),0) AS delivery FROM shop_order_lines
+    WHERE kind = 'delivery' AND order_id IN (SELECT id FROM (${sold}))`);
+  const items = yield* readSoldItems(sql`SELECT l.variant, l.title, l.options, max(o.paid_at),
+      sum(l.quantity - l.cancelled - l.returned) AS quantity,
+      sum(CASE WHEN l.exchange_value IS NULL THEN l.unbilled_value + l.sent_value
+        ELSE l.exchange_value - (l.exchange_value * (l.cancelled + l.returned) + l.quantity/2) / l.quantity
+        END) AS total
+    FROM (${sold}) o JOIN shop_order_lines l ON l.order_id = o.id AND l.kind = 'item'
     GROUP BY l.variant HAVING sum(l.quantity - l.cancelled - l.returned) > 0
-    ORDER BY 5 DESC, 6 DESC LIMIT ${mostThings}`);
+    ORDER BY 5 DESC, 6 DESC, l.variant LIMIT ${mostThings}`);
+  const payouts =
+    yield* readPayouts(sql`SELECT b.id, b.reference, b.paid_out_at AS at, b.failedAt, b.checked,
+      b.currency, sum(b.amount-b.fee) AS received, sum(b.fee) AS fees
+    FROM (${orderSettlements(sql, from, until)}) b JOIN shop_orders ON shop_orders.id=b.goods
+    WHERE ${where} GROUP BY b.id, b.currency ORDER BY at DESC,b.id LIMIT ${recent}`);
+  const latest = details ? yield* ordersIn(report, recent) : [];
   return {
-    orders: sums?.orders ?? 0,
-    total: wireMoney(sums?.total ?? 0, currency),
-    delivery: wireMoney(sums?.delivery ?? 0, currency),
-    refunded: wireMoney(sums?.refunded ?? 0, currency),
-    things: soldItems.map(({ total, ...item }) => ({ ...item, total: wireMoney(total, currency) })),
+    orders: sum.orders,
+    ...amounts(sum, currency),
+    delivery: wireMoney(delivery?.delivery ?? 0, currency),
+    things: items.map(({ total, ...item }) => ({ ...item, total: wireMoney(total, currency) })),
+    recent: latest.map(({ order, ...row }) => ({
+      ...row,
+      id: order.id,
+      customer: contacts ? order.person_id : null,
+      name: contacts ? order.name : null,
+    })),
+    payouts: payouts.map((row) => ({
+      id: row.id,
+      reference: row.reference,
+      at: row.at,
+      state: payoutState(row),
+      received: wireMoney(row.received, row.currency),
+      fees: wireMoney(row.fees, row.currency),
+    })),
   };
 });
 
-const readSums = rowsOf(Schema.Struct({ at: Schema.Int, orders: Schema.Int, total: Schema.Int }));
-
-export const showSalesOverTime = Effect.fn("shop.salesOverTime")(function* ({
-  steps,
-  until,
-  currency: requested,
-}: StaffInput<"shop.sales_over_time">) {
-  const { sql } = yield* Database;
-  const currency = requested ?? (yield* shopOfSite).currency;
+export const showSalesOverTime = Effect.fn("shop.salesOverTime")(function* (
+  input: SalesInput<"sales_over_time">,
+) {
+  const { steps, until } = input;
   const [from = until] = steps;
-  const sums = yield* readSums(sql`SELECT ${sql.literal(quarterOf("paid_at"))} AS at,
-      count(DISTINCT id) AS orders, sum(amount) AS total
-    FROM (${receipts(sql, soldIn(sql, from, until, currency))}) GROUP BY at`);
-  return inSteps(steps, sums).map((some) => ({
-    orders: some.reduce((sum, { orders }) => sum + orders, 0),
-    total: wireMoney(
-      some.reduce((sum, { total }) => sum + total, 0),
-      currency,
-    ),
-  }));
+  if (steps.some((at, index) => at >= (steps[index + 1] ?? until)))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "Use ascending intervals ending before until.",
+    });
+  const { sql, currency, activity } = yield* reportFor({ ...input, from });
+  // A marker at each boundary puts simultaneous receipts in the new period. The markers
+  // also keep empty days, without scanning the full set of receipts once per day.
+  const rows = yield* readSteps(sql`WITH events AS (
+      SELECT at,id,kind,amount,tax,NULL AS marker FROM (${activity})
+      UNION ALL
+      SELECT value,NULL,NULL,0,0,key FROM json_each(${JSON.stringify(steps)})
+    ), grouped AS (
+      SELECT *, max(marker) OVER (ORDER BY at) AS step FROM events
+    )
+    SELECT ${sql.literal(totals)} FROM grouped GROUP BY step ORDER BY step`);
+  return rows.map((row) => ({ orders: row.orders, ...amounts(row, currency) }));
 });
 
-const columns = [
+const moneyColumns = [
+  "total",
+  "refunded",
+  "pending",
+  "disputed",
+  "retained",
+  "invoiced",
+  "credited",
+  "tax",
+  "goodwill",
+] as const;
+const orderColumns = [
   "number",
   "paidOn",
   "status",
@@ -132,15 +262,14 @@ const columns = [
   "subtotal",
   "discount",
   "deliveryPrice",
-  "total",
-  "tax",
-  "refunded",
+  "orderTotal",
+  ...moneyColumns,
+  "credits",
   "currency",
 ] as const;
+const salesColumns = ["start", "orders", ...moneyColumns, "currency"] as const;
 
-export const exportOrders = Effect.fn("shop.exportOrders")(function* (
-  time: StaffInput<"shop.export_orders">,
-) {
+const download = Effect.fnUntraced(function* (from: number, until: number) {
   const { staff, release } = yield* Call;
   const language = staff?.language ?? "en";
   const say = forStaff.in(yield* readerFor(language));
@@ -148,34 +277,68 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
     dateStyle: "short",
     timeZone: release.definition.timeZone,
   });
-  const rows = (yield* paidIn(time)).map(({ order, lines, paid, refunded }) => {
-    const amount = (minorUnits: number) => wireMoney(minorUnits, order.currency);
-    const { name, address } = order;
-    const { subtotal, discount, delivery, tax } = costOf(lines);
-    const cells: Record<(typeof columns)[number], Cell> = {
-      number: order.number ?? "",
-      paidOn: day.format(order.paid_at),
-      status: say(`state.${statusOf(order)}`),
-      name: name ?? "",
-      email: order.email ?? "",
-      phone: order.phone ?? "",
-      address: address ? addressLines(address, language).join(", ") : "",
-      delivery: delivery.title,
-      things: itemsIn(lines).map(describeThing).join("; "),
-      code: order.code ?? "",
-      subtotal: amount(subtotal),
-      discount: amount(discount),
-      deliveryPrice: amount(delivery.price),
-      total: amount(paid),
-      tax: amount(tax ?? 0),
-      refunded: amount(refunded),
-      currency: order.currency,
-    };
-    return columns.map((column) => cells[column]);
-  });
-  yield* checkDownload(rows.length);
   return {
-    name: `orders-${day.format(time.from)}-to-${day.format(time.until - 1)}.csv`,
-    csv: toCsv([columns.map((column) => say(`export.${column}`)), ...rows]),
+    language,
+    say,
+    day,
+    file: (
+      name: string,
+      columns: readonly ((typeof orderColumns)[number] | (typeof salesColumns)[number])[],
+      rows: readonly Cell[][],
+    ) => ({
+      name: `${name}-${day.format(from)}-to-${day.format(until - 1)}.csv`,
+      csv: toCsv([columns.map((column) => say(`export.${column}`)), ...rows]),
+    }),
   };
+});
+
+export const exportOrders = Effect.fn("shop.exportOrders")(function* (
+  input: SalesInput<"export_orders">,
+) {
+  yield* checkPerson("orders.read");
+  const report = yield* reportFor(input);
+  const { currency, contacts } = report;
+  const { language, say, day, file } = yield* download(input.from, input.until);
+  const orders = yield* ordersIn(report, mostRows);
+  const items = yield* linesOf(orders.map(({ order }) => order.id));
+  const money = (value: number) => wireMoney(value, currency);
+  const rows = orders
+    .toSorted((a, b) => a.number - b.number)
+    .map(({ order, credits, ...activity }) => {
+      const lines = items.get(order.id) ?? [];
+      const { subtotal, discount, delivery, total } = costOf(lines);
+      const cells: Record<(typeof orderColumns)[number], Cell> = {
+        ...activity,
+        paidOn: order.paid_at === null ? "" : day.format(order.paid_at),
+        status: say(`state.${statusOf(order)}`),
+        name: contacts ? (order.name ?? "") : "",
+        email: contacts ? (order.email ?? "") : "",
+        phone: contacts ? (order.phone ?? "") : "",
+        address: contacts && order.address ? addressLines(order.address, language).join(", ") : "",
+        delivery: delivery.title,
+        things: itemsIn(lines).map(describeThing).join("; "),
+        code: order.code ?? "",
+        subtotal: money(subtotal),
+        discount: money(discount),
+        deliveryPrice: money(delivery.price),
+        orderTotal: money(total),
+        credits: credits.join("; "),
+        currency,
+      };
+      return orderColumns.map((column) => cells[column]);
+    });
+  return file("orders", orderColumns, rows);
+});
+
+export const exportSales = Effect.fn("shop.exportSales")(function* (
+  input: SalesInput<"export_sales">,
+) {
+  const { steps, until } = input;
+  const { day, file } = yield* download(steps[0] ?? until, until);
+  const periods = yield* showSalesOverTime(input);
+  const rows = periods.map((period, index) => {
+    const cells = { ...period, start: day.format(steps[index]), currency: period.total.$money[1] };
+    return salesColumns.map((column) => cells[column]);
+  });
+  return file("sales", salesColumns, rows);
 });

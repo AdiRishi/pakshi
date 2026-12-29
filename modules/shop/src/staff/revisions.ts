@@ -220,7 +220,8 @@ const save = Effect.fnUntraced(function* (input: Apply) {
     unbilled_value: after.value,
     unbilled_taxes: writeTaxes(after.taxes),
     sent_taxes: writeTaxes(after.taxes.map((tax) => ({ ...tax, amount: 0, base: 0 }))),
-  })}, on_slip = iif(on_slip IS NULL, NULL, -1) WHERE id=${line}`;
+  })}, exchange_value = exchange_value + ${current.difference},
+    on_slip = iif(on_slip IS NULL, NULL, -1) WHERE id=${line}`;
   yield* swapStock(saved);
   yield* sql`UPDATE shop_orders SET revision=revision+1, updated_at=${at} WHERE id=${id}`;
   if (documents) yield* adjustInvoice(order, saved, documents);

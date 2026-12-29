@@ -195,17 +195,18 @@ it("leaves the new cart of a buyer alone while their bank takes its time", async
   expect((await buyer.cart()).count).toBe(1);
 });
 
-it("counts a sent order as sold until nobody can pay it any more", async () => {
+it("excludes a mistaken receipt and the unpaid replacement bill from sales", async () => {
   const { shop, variant } = await openWith(9);
   const { payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
   await shop.staff("orders.send", { id, tracking: null });
   const instead = await neverCame(shop, payment);
   const sales = async () => shop.staff("shop.sales", { from: 0, until: shop.now() + day });
-  expect(await sales()).toMatchObject({ refunded: pounds(0) });
+  expect(await sales()).toMatchObject({ orders: 0, total: pounds(0), refunded: pounds(0) });
   await shop.staff("money.take_bill_back", { payment: instead, cancels: false });
   expect(await stateOf(shop, id)).toBe("placed");
-  expect(await sales()).toMatchObject({ refunded: pounds(3395) });
+  expect((await shop.staff("orders.funding", { id })).due).toEqual(pounds(0));
+  expect(await sales()).toMatchObject({ orders: 0, total: pounds(0), refunded: pounds(0) });
 });
 
 it("shows the replacement bill after dispatch and settles it against the same invoice", async () => {
@@ -223,6 +224,9 @@ it("shows the replacement bill after dispatch and settles it against the same in
   const due = pounds(3395);
   expect(await shop.staff("orders.funding", { id })).toMatchObject({ paid: pounds(0), due });
   expect((await shop.staff("orders.get", { order: id })).funding).toMatchObject({ due });
+  expect(
+    (await shop.staff("orders.list", { show: "all", cursor: null, search: null })).items,
+  ).toMatchObject([{ id, funding: { due } }]);
   expect(await buyer.order(id)).toMatchObject({
     status: "sent",
     due,

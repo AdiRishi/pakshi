@@ -174,6 +174,7 @@ export const migrations: Migrations = [
       list_id TEXT REFERENCES shop_price_lists(id),
       price INTEGER NOT NULL, amount INTEGER NOT NULL, discount INTEGER NOT NULL,
       value INTEGER NOT NULL CHECK (value >= 0), taxes TEXT NOT NULL,
+      exchange_value INTEGER CHECK (exchange_value >= 0),
       unbilled_value INTEGER NOT NULL CHECK (unbilled_value >= 0), unbilled_taxes TEXT NOT NULL,
       cancelled INTEGER NOT NULL DEFAULT 0, returned INTEGER NOT NULL DEFAULT 0,
       to_send INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0,

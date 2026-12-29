@@ -274,11 +274,12 @@ async function reducedOrder(tender: "single" | "split") {
   const { reviewed } = await shop.staff("orders.review_revision", change);
   await shop.staff("orders.apply_revision", { ...change, reviewed, buyerApproved: true });
   await shop.settle();
-  const { funding } = await get();
+  const { funding, personId } = await get();
   assert.isNotNull(funding);
+  assert.isNotNull(personId);
   const goodwill = (payment: string) =>
     ({ id, for: { kind: "goodwill", payment, amount: pounds(1200) } }) as const;
-  return { ...order, shop, goodwill, payments: funding.payments };
+  return { ...order, shop, goodwill, person: personId, payments: funding.payments };
 }
 
 async function reducedSplitOrder() {
@@ -292,7 +293,7 @@ async function reducedSplitOrder() {
 it.each(["payment page", "provider dashboard"])(
   "clears the outstanding credit when the %s refunds the price reduction",
   async (channel) => {
-    const { shop, id, payment, buyer, get, goodwill } = await reducedOrder("single");
+    const { shop, id, payment, buyer, get, person, goodwill } = await reducedOrder("single");
     assert.isNotNull(payment);
     const input = goodwill(payment);
     const { seen } = await shop.staff("orders.review_refund", input, verified);
@@ -325,6 +326,12 @@ it.each(["payment page", "provider dashboard"])(
       payments: [{ id: payment, credit: pounds(0) }],
     });
     expect(await shop.staff("orders.funding", { id })).toMatchObject(summary);
+    expect(
+      (await shop.staff("orders.list", { show: "all", search: null, cursor: null })).items,
+    ).toMatchObject([{ id, funding: summary }]);
+    expect((await shop.staff("orders.history", { person })).orders).toMatchObject([
+      { id, funding: summary },
+    ]);
     expect(await buyer.order(id)).toMatchObject(summary);
     await expect(
       shop.staff("orders.approve_refund", { ...input, seen, once: "again" }, verified),
@@ -444,7 +451,8 @@ it("requires the balance receipt for a coat credit rather than reducing shirt VA
 });
 
 it("preserves the balance credit through a pending shirt refund and pays it once", async () => {
-  const { shop, id, buyer, get, sent, deposit, balance, goodwill } = await reducedSplitOrder();
+  const { shop, id, buyer, get, sent, deposit, balance, person, goodwill } =
+    await reducedSplitOrder();
   await shop.staff("orders.inspect_return", {
     id,
     once: "shirt",
@@ -489,6 +497,12 @@ it("preserves the balance credit through a pending shirt refund and pays it once
         { id: balance, credit: pounds(1200) },
       ],
     });
+    expect(
+      (await shop.staff("orders.list", { show: "all", search: null, cursor: null })).items,
+    ).toMatchObject([{ id, funding: summary }]);
+    expect((await shop.staff("orders.history", { person })).orders).toMatchObject([
+      { id, funding: summary },
+    ]);
     expect(await buyer.order(id)).toMatchObject({ ...summary, toPay: null });
   };
   await checkCredit(3000, 12000);
@@ -613,11 +627,11 @@ it("uses the outstanding price credit before crediting a partial cancellation", 
   await refund(700, true);
   expect(await bills()).toEqual(original);
   await refund(600, true);
-  expect((await bills()).slice(original.length)).toMatchObject([
-    { corrects: ["INV-0001"], gross: pounds(46) },
-    { corrects: ["INV-0002"], gross: pounds(554) },
-  ]);
-  expect(await shop.staff("orders.funding", { id })).toMatchObject({
+  expect(
+    await shop.staff("shop.sales", { order: id, from: 0, until: shop.now() + 1 }),
+  ).toMatchObject({
+    invoiced: pounds(11195),
+    credited: pounds(6600),
     retained: pounds(4595),
     refunded: pounds(1800),
   });
@@ -645,7 +659,14 @@ it("credits the remaining lines once when a carrier return follows a partial pay
     once: "partial",
   });
   await shop.settle();
-  expect((await get()).funding).toMatchObject({ retained: pounds(4595), refunded: pounds(1800) });
+  expect(
+    await shop.staff("shop.sales", { order: id, from: 0, until: shop.now() + 1 }),
+  ).toMatchObject({
+    invoiced: pounds(11195),
+    credited: pounds(6600),
+    retained: pounds(4595),
+    refunded: pounds(1800),
+  });
 
   const input = { id, for: { kind: "return", inspection: "back" } } as const;
   const review = await shop.staff("orders.review_refund", input, verified);
@@ -659,5 +680,13 @@ it("credits the remaining lines once when a carrier return follows a partial pay
     tax: pounds(766),
   });
   expect(await shop.refunds()).toMatchObject([{ minorUnits: 1800 }, { minorUnits: 4595 }]);
-  expect((await get()).funding).toMatchObject({ retained: pounds(0), refunded: pounds(6395) });
+  expect(
+    await shop.staff("shop.sales", { order: id, from: 0, until: shop.now() + 1 }),
+  ).toMatchObject({
+    invoiced: pounds(11195),
+    credited: pounds(11195),
+    tax: pounds(0),
+    retained: pounds(0),
+    refunded: pounds(6395),
+  });
 });
