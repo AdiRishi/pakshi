@@ -2,7 +2,7 @@ import { placeIn } from "@repo/addresses";
 import { openDraft } from "@repo/data";
 import { type Permission, productsCollection } from "@repo/definition";
 import { readerOf } from "@repo/definition/texts";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { orderSent } from "../../src/orders/emails.ts";
 import { addCode, addDeliveries, addProduct, aWhile, browserOf, stockOf } from "../buyer.ts";
@@ -175,8 +175,11 @@ it("corrects the buyer and the address until an order is sent", async () => {
     address: { ...address, line1: "2 Mill Street" },
   };
   await expect(
-    shop.staff("orders.change_buyer", { ...right, address: { ...address, country: "IE" } }),
-  ).rejects.toThrow("The buyer paid for the delivery to one country");
+    shop.staff("orders.change_buyer", {
+      ...right,
+      address: { ...address, country: "IE", city: "Dublin", postcode: "D02 X285" },
+    }),
+  ).rejects.toMatchObject({ code: "invalid" });
   await expect(
     shop.staff("orders.change_buyer", { ...right, address: { ...address, postcode: "" } }),
   ).rejects.toMatchObject({
@@ -237,13 +240,15 @@ it("cancels an order whose money is still on its way, and gives it back when it 
   const { url, bank } = await asha.goToPay(post);
   await shop.pay(bank ?? "", { days: 3 });
   const id = await asha.orderAt(await asha.comeBack(url));
+  const [jumperLine] = (await shop.staff("orders.get", { order: id })).lines;
+  assert.isDefined(jumperLine);
   await expect(
     shop.staff("orders.price_of", {
       id,
       from: "shelf",
-      things: [{ line: "any", quantity: 1, restock: true }],
+      things: [{ line: jumperLine.id, quantity: 1, restock: true }],
     }),
-  ).rejects.toThrow("Nobody has paid");
+  ).rejects.toMatchObject({ code: "condition" });
   await shop.staff("orders.cancel", { id });
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
   expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toMatchObject({ stock: 5, toSend: 0 });
