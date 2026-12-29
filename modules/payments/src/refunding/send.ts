@@ -25,12 +25,17 @@ export const sendRefund = Effect.fn("payments.reconcileRefund")(function* (id: s
     const row = yield* refunds.one(id);
     if (!row || row.lookAt === null) return;
     if (row.state === "done" && row.lookAt > (yield* Clock.currentTimeMillis)) return;
-    if (yield* send(row)) return;
+    if (yield* send(row, "send")) return;
   }
 });
 
+/** A status check cannot start a transfer, even when the queued job has not run. */
+export const checkRefund = Effect.fn("payments.checkRefund")(function* (row: Refund) {
+  if (row.state === "asked" || row.state === "processing") yield* send(row, "check");
+});
+
 /** `false` if something else changed it while the provider answered. */
-const send = Effect.fnUntraced(function* (row: Refund) {
+const send = Effect.fnUntraced(function* (row: Refund, mode: "check" | "send") {
   const { refunds, attempts } = yield* Books;
   const attempt = yield* attempts.one(row.attemptId);
   if (!attempt)
@@ -52,7 +57,7 @@ const send = Effect.fnUntraced(function* (row: Refund) {
   if (!provider.refunds || attempt.reference === null)
     return yield* writeAnswer(row, byHand(row, provider.name));
   const restored = row.state !== "done" && (yield* refunds.restored(row));
-  const canSend = !restored && (row.state === "asked" || row.state === "failed");
+  const canSend = mode === "send" && !restored && (row.state === "asked" || row.state === "failed");
   if (canSend) {
     // Somebody can have given it back in the provider's dashboard since the last try.
     const unclear = yield* compareTakenBack(attempt).pipe(
@@ -66,14 +71,21 @@ const send = Effect.fnUntraced(function* (row: Refund) {
   const result = yield* (canSend ? provider.refund(asked) : provider.lookRefund(asked)).pipe(
     Effect.result,
   );
-  if (result._tag === "Failure")
+  if (result._tag === "Failure") {
+    const error = result.failure;
+    if (error._tag === "ProviderRefused")
+      return yield* writeAnswer(row, fail(row, { because: "refused", said: error.message }));
     return yield* writeAnswer(
       row,
-      result.failure._tag === "ProviderUnclear"
-        ? later(row, result.failure)
-        : fail(row, { because: "refused", said: result.failure.message }),
+      Effect.gen(function* () {
+        // A lost reply can hide a completed transfer. Only look up this key until the bank answers.
+        if (canSend && !error.keyRefused) yield* refunds.update(row.id, { state: "processing" });
+        yield* later(row, error);
+      }),
     );
+  }
   const standing = result.success;
+  if (mode === "check" && row.state === "asked" && !standing) return true;
   if (row.state === "done" && (!standing || standing.state === "processing"))
     return yield* writeAnswer(row, retryReturnCheck(row));
   // The provider can't rule out a separate bank transfer after the backup.

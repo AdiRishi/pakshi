@@ -14,6 +14,25 @@ export const totalOf = (parts: readonly { readonly amount: number }[]) =>
 export const takenOutside = (refunds: readonly Refund[]) =>
   totalOf(refunds.flatMap(({ took }) => took.filter(({ refund }) => refund === null)));
 
+export const refundAmounts = (refunds: readonly Refund[]) => ({
+  goingBack: totalOf(refunds.filter((one) => one.state !== "done")),
+  disputed: takenOutside(refunds.filter((one) => one.kind === "dispute")),
+});
+
+export const confirmedRefund = ({
+  refunded,
+  disputed,
+  goingBack,
+}: {
+  readonly refunded: number;
+  readonly disputed: number;
+  readonly goingBack: number;
+}) => refunded - disputed - goingBack;
+
+/** Reserved refunds still belong to the receipt until the bank confirms them. */
+export const retainedAmount = (amount: number, refunded: number, goingBack: number) =>
+  amount - refunded + goingBack;
+
 /** Takes an amount out of these holdings, the first ones first. There must be enough. */
 export function take(holdings: readonly Holding[], amount: number): readonly Holding[] {
   let missing = amount;

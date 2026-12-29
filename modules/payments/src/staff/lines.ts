@@ -19,6 +19,7 @@ import { automaticRenewals, eachProviderOnce, Providers, providerTitle } from ".
 import { endsUnpaid, isDueAtProvider, shownRenewal } from "../renewing/calendar.ts";
 import { isBeingPaid } from "../renewing/next-payment.ts";
 import { isKeptOpen } from "../renewing/unsettled.ts";
+import { confirmedRefund, refundAmounts } from "../rules/money.ts";
 import { isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -83,7 +84,11 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
     state IN ('open', 'processing') AND id IN (${yield* silentPayments}) AS isUnsure
     FROM payments WHERE ${isOneOf(sql, "id", ids)}`);
   const known = new Map(found.map((one) => [one.id, one]));
-  const goingBack = yield* stillGoingBack(ids);
+  const unresolved = yield* stillGoingBack(ids);
+  const attempts = payments.flatMap(({ paidBy, refunded }) => (refunded ? (paidBy ?? []) : []));
+  const evidence = yield* (yield* Books).refunds.find(sql`${isOneOf(sql, "attempt_id", attempts)}
+    AND (state <> 'done' OR kind = 'dispute')`);
+  const byAttempt = Map.groupBy(evidence, (one) => one.attemptId);
   const uncounted = yield* uncountedOf(ids);
   const perhapsPaid = yield* mayBePaid(ids);
   const lines = payments.flatMap((payment) => {
@@ -93,13 +98,20 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   return yield* Effect.forEach(lines, ({ payment, standing, isTest, isUnsure }) =>
     Effect.gen(function* () {
       const { id, title, amount, currency, refunded, buyerName, buyerEmail, state } = payment;
+      const { disputed, goingBack } = refundAmounts(
+        payment.paidBy ? (byAttempt.get(payment.paidBy) ?? []) : [],
+      );
+      const confirmed = payment.mistaken ? 0 : confirmedRefund({ refunded, disputed, goingBack });
       const isOpen = state === "open" && !uncounted.has(id) && !(yield* orderOnHold(payment));
       return {
         id,
         title,
         amount: wireMoney(amount, currency),
         refunded: refunded > 0 ? wireMoney(refunded, currency) : null,
-        isBack: refunded > 0 && !goingBack.has(id),
+        confirmed: wireMoney(confirmed, currency),
+        disputed: wireMoney(disputed, currency),
+        goingBack: wireMoney(goingBack, currency),
+        isBack: refunded > 0 && !unresolved.has(id),
         standing,
         buyer: { name: buyerName, email: buyerEmail },
         at: payment.paidAt ?? payment.createdAt,

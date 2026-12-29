@@ -21,6 +21,7 @@ const OrderPayment = Schema.Struct({
   /** How the money came, if staff wrote it down. */
   way: Schema.NullOr(Schema.Literals(ways)),
   paidAt: Schema.NullOr(Schema.Int),
+  isTest: Schema.Boolean,
   /** A provider declined the latest attempt. */
   declined: Schema.Boolean,
   /** Stable name within the order. */
@@ -128,7 +129,17 @@ export const orderMoney = contract("order_money", {
   hooks: {
     changed: hook({
       says: "The money of an order changed, or somebody goes on to pay it. Ask for `of`, and let the order follow. Refuse if it can't: then nobody goes on to pay, money that has just come goes back, and staff can't say that a payment was a mistake. At any other time a refusal stops nothing.",
-      input: order,
+      input: {
+        ...order,
+        /** The refund newly reserved against this receipt, excluding corrections to a mistaken payment. */
+        refund: Schema.optionalKey(
+          Schema.Struct({
+            request: Schema.String,
+            payment: Schema.String,
+            amount: Schema.Int,
+          }),
+        ),
+      },
       output: Schema.Void,
     }),
     reservation: hook({
@@ -163,8 +174,13 @@ export const orderMoney = contract("order_money", {
       reads: true,
     }),
     receipt: hook({
-      says: "The buyer of an order gets their receipt. Say what stands below the amount: the things of the order, and where they go.",
-      input: { ...order, language: Schema.String },
+      says: "Add order details to a payment receipt or a link to a refund notice only for the buyer of the order.",
+      input: {
+        ...order,
+        language: Schema.String,
+        recipient: Schema.String,
+        kind: Schema.Literals(["payment", "refund"]),
+      },
       output: Schema.Array(EmailPartSchema),
       reads: true,
     }),

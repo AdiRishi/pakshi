@@ -46,6 +46,10 @@ const PaymentLine = Schema.Struct({
   amount: WireMoney,
   /** What goes back, and whether all of that has arrived. */
   refunded: Schema.NullOr(WireMoney),
+  /** Confirmed refunds, pending returns and amounts withheld by the bank on the original receipt. */
+  confirmed: WireMoney,
+  goingBack: WireMoney,
+  disputed: WireMoney,
   isBack: Schema.Boolean,
   standing: Schema.Literals(standings),
   buyer: Buyer,
@@ -264,6 +268,8 @@ export const money = contract("money", {
         accountId: Text,
         startedAt: Time,
         paidAt: Schema.NullOr(Time),
+        /** Gross receipts less confirmed refunds and amounts withheld by the bank. */
+        retained: WireMoney,
         /** The time of a membership that it pays for. */
         period: Schema.NullOr(Schema.Struct({ from: Time, until: Time })),
         /** What somebody said yes to on the payment page. `null` if nobody was there, as for a renewal. */
@@ -336,6 +342,8 @@ export const money = contract("money", {
         byHand: Schema.NullOr(Schema.Literals(ways)),
         /** Staff wrote this bill, and can take it back. */
         isOwnBill: Schema.Boolean,
+        /** Cancelling this purchase requires the whole order. */
+        sharesOrder: Schema.Boolean,
         /** The payment that takes the place of this one, because the buyer still has to pay. */
         instead: Text,
         /** Other money that is there for the same record. It doesn't go back when staff delete that. */

@@ -6,8 +6,9 @@ import { Books } from "../books/books.ts";
 import { mayBePaid } from "../books/may-be-paid.ts";
 import type { Payment } from "../books/rows.ts";
 import type { OrderPayment, orderMoney } from "../contract/orders.ts";
+import { isTestAccount } from "../provider-tools/account.ts";
 import { wayOf } from "../rules/by-hand.ts";
-import { takenOutside, totalOf } from "../rules/money.ts";
+import { refundAmounts, takenOutside } from "../rules/money.ts";
 import { payUrl } from "../starting/addresses.ts";
 
 const payable = Effect.fnUntraced(function* (found: readonly Payment[]) {
@@ -32,8 +33,13 @@ export const orderPaymentLinks = Effect.fnUntraced(function* (ids: readonly stri
 export const paymentsOfOrder = Effect.fnUntraced(function* ({
   order,
 }: InputOf<typeof orderMoney, "of">) {
+  const grouped = yield* paymentsByOrder([order]);
+  return grouped.get(order) ?? [];
+});
+
+const paymentsByOrder = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql, payments, attempts, refunds } = yield* Books;
-  const found = yield* payments.find(sql`goods = ${order}`);
+  const found = yield* payments.find(isOneOf(sql, "goods", orders));
   const paidBy = found.flatMap((payment) => payment.paidBy ?? []);
   const paidWith = yield* attempts.find(isOneOf(sql, "id", paidBy));
   // Money that came a second time isn't in the payment, and what went back of that isn't either.
@@ -49,36 +55,40 @@ export const paymentsOfOrder = Effect.fnUntraced(function* ({
   const urls = new Map(
     yield* Effect.forEach(toPay, (one) => Effect.map(payUrl(one), (url) => [one.id, url] as const)),
   );
-  return found.flatMap((payment): readonly OrderPayment[] => {
+  const attemptsById = new Map(paidWith.map((one) => [one.id, one]));
+  const backByAttempt = Map.groupBy(back, (one) => one.attemptId);
+  const triedByPayment = Map.groupBy(tried, (one) => one.paymentId);
+  const grouped = new Map<string, OrderPayment[]>();
+  for (const payment of found) {
     const { id, title, amount, currency, state, paidAt, refunded } = payment;
     // Only a plan waits, and nobody buys an order with one.
-    if (state === "waiting") return [];
-    const attempt = paidWith.find((one) => one.id === payment.paidBy);
-    const own = back.filter(({ attemptId }) => attemptId === payment.paidBy);
+    if (state === "waiting" || payment.goods === null) continue;
+    const attempt = payment.paidBy === null ? undefined : attemptsById.get(payment.paidBy);
+    const own = payment.paidBy === null ? [] : (backByAttempt.get(payment.paidBy) ?? []);
     const outside = own.filter(({ kind }) => kind === "dispute" || kind === "dashboard");
-    return [
-      {
-        id,
-        once: payment.once,
-        attempt: payment.paidBy,
-        declined:
-          tried.findLast((one) => one.paymentId === id && one.terms === payment.terms)?.declined ??
-          false,
-        title,
-        amount,
-        currency,
-        state,
-        url: urls.get(id) ?? null,
-        until: payment.bill && !payment.dueOn ? null : payment.heldUntil,
-        way: attempt ? wayOf(attempt) : null,
-        paidAt,
-        refunded,
-        goingBack: totalOf(own.filter((one) => one.state !== "done")),
-        takenOutside: takenOutside(outside),
-        disputed: takenOutside(outside.filter((row) => row.kind === "dispute")),
-        isCancelled: payment.cancelledAt !== null && payment.instead === null,
-        isMistaken: payment.mistaken,
-      },
-    ];
-  });
+    const ownPayments = grouped.get(payment.goods) ?? [];
+    ownPayments.push({
+      id,
+      once: payment.once,
+      attempt: payment.paidBy,
+      declined:
+        triedByPayment.get(id)?.findLast((one) => one.terms === payment.terms)?.declined ?? false,
+      title,
+      amount,
+      currency,
+      state,
+      url: urls.get(id) ?? null,
+      until: payment.bill && !payment.dueOn ? null : payment.heldUntil,
+      way: attempt ? wayOf(attempt) : null,
+      paidAt,
+      isTest: attempt?.account ? isTestAccount(attempt.account) : false,
+      refunded,
+      ...refundAmounts(own),
+      takenOutside: takenOutside(outside),
+      isCancelled: payment.cancelledAt !== null && payment.instead === null,
+      isMistaken: payment.mistaken,
+    });
+    grouped.set(payment.goods, ownPayments);
+  }
+  return grouped;
 });

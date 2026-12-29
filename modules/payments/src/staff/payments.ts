@@ -14,7 +14,7 @@ import { recordFor, type Refund } from "../books/rows.ts";
 import type { money, PaymentsAsked } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
 import { wayOf } from "../rules/by-hand.ts";
-import { totalOf } from "../rules/money.ts";
+import { retainedAmount, totalOf } from "../rules/money.ts";
 import { sayCause } from "../sentences.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alertsAbout } from "./alerts.ts";
@@ -113,11 +113,18 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
     ? yield* payments.find(sql`state IN ('processing', 'paid') AND refunded < amount
         AND id <> ${id} AND ${moneyOf(sql, record)}`)
     : [];
+  const split = yield* sharesOrder(payment);
   return {
     ...line,
     accountId: yield* accountOfBuyer(payment),
     startedAt: payment.createdAt,
     paidAt: payment.paidAt,
+    retained: wireMoney(
+      payment.state === "paid" && !payment.mistaken
+        ? retainedAmount(payment.amount, payment.refunded, line.goingBack.$money[0])
+        : 0,
+      currency,
+    ),
     period: periodPaid(payment, attempt),
     agreed: accepted ? yield* agreedTo(payment, accepted) : null,
     attempts: yield* attemptLines(tried),
@@ -132,7 +139,8 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
     provider: attempt && !byHand ? yield* providerTitle(attempt.provider) : null,
     reference: attempt?.reference ?? null,
     byHand,
-    isOwnBill: payment.bill !== null && !(yield* sharesOrder(payment)),
+    isOwnBill: payment.bill !== null && !split,
+    sharesOrder: split,
     instead: payment.instead,
     besides: paid.map((one) => ({
       id: one.id,
