@@ -149,6 +149,16 @@ it("keeps an extension's data, sales and events under its own name", async () =>
   });
 });
 
+const kiln = {
+  name: "Kiln",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {},
+  email: { from: "hello@kiln.example" },
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"] },
+} as const;
+
 it.each(["order.paid", "product.published", "stock.changed", "account.joined"] as const)(
   "directs an extension listening for %s to the site's handler",
   (event) => {
@@ -165,16 +175,38 @@ it.each(["order.paid", "product.published", "stock.changed", "account.joined"] a
 
     expect(() =>
       defineSite({
-        name: "Kiln",
-        timeZone: "Europe/London",
-        languages: ["en-GB"],
-        data: {},
-        email: { from: "hello@kiln.example" },
+        ...kiln,
         accounts: { join: "anyone" },
-        payments: { currencies: { GBP: "stripe" } },
-        shop: { deliverTo: ["GB"] },
         extensions: { dispatch: dispatch({}) },
       }),
     ).toThrow(`site.on("${event}"`);
+  },
+);
+
+function installDispatchListeningFor(event: string) {
+  const dispatch = defineExtension({
+    id: "kiln-dispatch",
+    needs: ["shop", "payments"],
+    data: {},
+    events: { ready: { orderId: field.text() } },
+    setup(own) {
+      // @ts-expect-error An unchecked extension can try to register any name.
+      own.on(event, { name: "Print the slip", run() {} });
+      return {};
+    },
+  });
+  return defineSite({ ...kiln, extensions: { dispatch: dispatch({}) } });
+}
+
+it("names the site's key when an extension tries to hear its own event", () => {
+  expect(() => installDispatchListeningFor("ready")).toThrow('site.on("dispatch.ready"');
+});
+
+it.each(["payment.payed", "order.piad", "account.created"])(
+  "does not suggest a site handler for an unavailable event like %s",
+  (event) => {
+    expect(() => installDispatchListeningFor(event)).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining("site.on(") }),
+    );
   },
 );

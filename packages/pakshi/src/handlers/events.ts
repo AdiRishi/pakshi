@@ -186,15 +186,41 @@ export const scopedEvents = {
   "subscription.cancelled": "payments",
   "subscription.ended": "payments",
 } as const;
-type NeedsFeature = typeof scopedEvents &
-  Record<keyof ShopEvents<SiteDefinition>, "shop"> & {
-    "account.created": "accounts";
-    "account.joined": "accounts";
-    "account.deleted": "accounts";
-  };
+const siteEvents = {
+  "account.created": "accounts",
+  "account.joined": "accounts",
+  "account.deleted": "accounts",
+  "product.published": "shop",
+  "product.unpublished": "shop",
+  "stock.changed": "shop",
+  "order.placed": "shop",
+  "order.paid": "shop",
+  "order.sent": "shop",
+  "order.ready": "shop",
+  "order.collected": "shop",
+  "order.reverted": "shop",
+  "order.reported": "shop",
+  "order.returned": "shop",
+  "order.cancelled": "shop",
+} as const satisfies Record<keyof ShopEvents<SiteDefinition>, "shop"> &
+  Record<`account.${string}`, "accounts">;
+type NeedsFeature = typeof scopedEvents & typeof siteEvents;
 
-export const siteHandlerAdvice = <E extends string>(event: E) =>
+const siteHandlerAdvice = <E extends string>(event: E) =>
   `own.on cannot receive "${event}". For site events, use site.on("${event}", ...) in src/handlers and call the extension there.` as const;
+
+export function extensionEventAdvice({ definition, extension }: Scope, event: string) {
+  const declared = definition.events ?? {};
+  const emitted = Object.entries(declared).find(
+    ([name, details]) => details.extension === extension && name.endsWith(`.${event}`),
+  );
+  if (emitted)
+    return `The extension sends "${event}" to the site. Use site.on("${emitted[0]}", ...) in src/handlers.`;
+  const feature = Object.entries(siteEvents).find(([name]) => name === event)?.[1];
+  if ((feature && definition[feature]) || Object.hasOwn(declared, event))
+    return siteHandlerAdvice(event);
+  return `own.on cannot receive "${event}". Check the event name and the features enabled in defineSite.`;
+}
 
 export interface EventHandlers<Events, Names extends keyof NeedsFeature = keyof NeedsFeature> {
   /**
