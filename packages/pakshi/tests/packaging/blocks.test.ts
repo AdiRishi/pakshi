@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
@@ -8,13 +8,14 @@ import { build } from "vite";
 import { expect, it, onTestFinished } from "vitest";
 
 const shipped = resolve(import.meta.dirname, "../../dist/blocks");
+const temp = await realpath(tmpdir());
 const blocks: Readonly<Record<string, { readonly files: readonly string[] }>> = JSON.parse(
   await readFile(join(shipped, "blocks.json"), "utf8"),
 );
 
 /** Copies a block as a site gets it, and builds that alone. What the site has anyway stays outside. */
 async function sizeOf(files: readonly string[]) {
-  const folder = await mkdtemp(join(tmpdir(), "pakshi-block-"));
+  const folder = await mkdtemp(join(temp, "pakshi-block-"));
   onTestFinished(() => rm(folder, { recursive: true }));
   for (const file of files) await copyFile(join(shipped, file), join(folder, file));
   const [entry = ""] = files;
@@ -27,7 +28,7 @@ async function sizeOf(files: readonly string[]) {
       write: false,
       lib: { entry: join(folder, entry), formats: ["es"] },
       rolldownOptions: {
-        // Rolldown includes paths relative to cwd in bundle comments.
+        // Rolldown writes real paths relative to cwd in bundle comments. On macOS, /var is a symlink.
         cwd: folder,
         external: /^(?:(?:react|react-dom|@tanstack\/.+|pakshi)(?:\/|$)|\.\.\/site$)/u,
       },
