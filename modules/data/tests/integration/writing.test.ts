@@ -484,21 +484,31 @@ it("delivers the accepted form and its photo once and rejects answers to a remov
     questions: [question],
     revision: null,
   });
-  const values = { email: "a@example.com", photo: photo("me.png"), "answers.why": "To learn" };
+  const values = {
+    email: "a@example.com",
+    photo: photo("me.png"),
+    "pakshi.question-revision": revision,
+    "answers.why": "To learn",
+  };
   const invalid = await site.submit("enquiries", { ...values, email: "nobody" });
   expect(invalid.status).toBe(422);
   expect(await invalid.json()).toMatchObject({ errors: { email: expect.any(String) } });
   await site.settle();
   expect(site.events).toEqual([]);
   expect((await site.submit("enquiries", values)).status).toBe(200);
-  await site.staff("records.save_questions", {
+  const updated = await site.staff("records.save_questions", {
     ...form,
     questions: [{ id: "where", field: { kind: "text", label: "Where?" } }],
     revision,
   });
   const outdated = await site.submit("enquiries", values);
-  expect(outdated.status).toBe(422);
-  expect(await outdated.json()).toMatchObject({ errors: { "answers.why": expect.any(String) } });
+  expect(outdated.status).toBe(409);
+  const unknown = await site.submit("enquiries", {
+    ...values,
+    "pakshi.question-revision": updated.revision,
+  });
+  expect(unknown.status).toBe(422);
+  expect(await unknown.json()).toMatchObject({ errors: { "answers.why": expect.any(String) } });
   await site.settle();
   const { items } = await site.list("enquiries");
   const expected = { email: "a@example.com", answers: [{ question: "Why?", answer: "To learn" }] };

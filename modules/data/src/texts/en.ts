@@ -34,6 +34,8 @@ export const en = {
   "form.notNow": "This couldn't be sent just now. Please try again in a moment.",
   "form.preview": "This is a preview, so nothing was sent.",
   "form.gone": "This form isn't here any more.",
+  "form.changed":
+    "The questions have changed. Nothing was sent. Reload the form and check your answers.",
   "form.another": "Choose another one.",
   "refused.invalid": "This can't be done like this.",
   "refused.duplicate": "This is here already.",

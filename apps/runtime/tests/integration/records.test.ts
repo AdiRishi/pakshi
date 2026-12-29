@@ -140,11 +140,86 @@ function submit(inputs: Record<string, string | File>, headers: Record<string, s
   });
 }
 
+it("refuses an old answer when staff reuse a question ID for a different question", async () => {
+  await openSite(desk);
+  const olga = await openAsOwner();
+  const collection = "enquiries";
+  const save = (label: string, revision: string | null) =>
+    olga.call("records.save_questions", {
+      collection,
+      questions: [{ id: "name", field: { kind: "text", label } }],
+      revision,
+    });
+  const child = await save("Child name", null);
+  const opened = await askAsSite("forms.questions", { forms: [collection] });
+  expect(opened.ok).toMatchObject({
+    enquiries: [{ revision: child.revision, field: { label: "Child name" } }],
+  });
+
+  const parent = await save("Parent name", child.revision);
+  const contact = { name: "Asha", email: "asha@example.com" };
+  const old = { ...contact, "answers.name": "Rowan" };
+  const json = { Accept: "application/json" };
+  const stale = await submit({ ...old, "pakshi.question-revision": child.revision }, json);
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toEqual({ message: expect.stringMatching(/reload/iu), errors: {} });
+
+  const unversioned = await submit(old);
+  expect(unversioned.status).toBe(409);
+  const page = await unversioned.text();
+  expect(page).toContain('href="/contact?from=home#form-enquiries"');
+  expect(page).not.toContain("Rowan");
+  const list = () => olga.call("records.list", { collection, show: "all", ...listing });
+  expect((await list()).items).toEqual([]);
+  await settle();
+  expect(await readEmails()).toEqual([]);
+
+  const refreshed = await (await onSite("/pakshi/forms/enquiries")).json();
+  expect(refreshed).toMatchObject({
+    questions: [{ revision: parent.revision, field: { label: "Parent name" } }],
+  });
+  const sent = await submit(
+    { ...contact, "pakshi.question-revision": parent.revision, "answers.name": "Blair" },
+    json,
+  );
+  expect(await sent.json()).toMatchObject({ sent: true });
+  expect((await list()).items).toMatchObject([
+    { values: { answers: [{ question: "Parent name", answer: "Blair" }] } },
+  ]);
+});
+
+it("stops asking staff questions when the site turns them off", async () => {
+  const site = (staffQuestions: boolean) =>
+    siteOf({
+      collections: {
+        enquiries: { made: "form", fields: { email: { kind: "text" } }, staffQuestions },
+      },
+    });
+  await openSite(site(true));
+  const olga = await openAsOwner();
+  const { revision } = await olga.call("records.save_questions", {
+    collection: "enquiries",
+    questions: [{ id: "name", field: { kind: "text", label: "Child name" } }],
+    revision: null,
+  });
+  await openSite(site(false));
+  const form = await onSite("/pakshi/forms/enquiries");
+  expect(await form.json()).toMatchObject({ questions: [] });
+  const contact = { email: "family@example.org" };
+  const old = await submit({
+    ...contact,
+    "pakshi.question-revision": revision,
+    "answers.name": "Rowan",
+  });
+  expect(old.status).toBe(409);
+  expect((await submit(contact)).status).toBe(303);
+});
+
 it("takes a form from a browser without JavaScript, and tells the desk once", async () => {
   await openSite(desk);
   const olga = await openAsOwner();
   const id = crypto.randomUUID();
-  await olga.call("records.save_questions", {
+  const { revision } = await olga.call("records.save_questions", {
     collection: "enquiries",
     questions: [
       { id, field: { kind: "select", label: "Which room?", options: ["Attic", "Hall"] } },
@@ -155,6 +230,7 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   expect(asked).toMatchObject({ questions: [{ id, field: { label: "Which room?" } }] });
 
   const missing = await submit({
+    "pakshi.question-revision": revision,
     name: "",
     email: "asha",
     photo: new File(["not a photo"], "me.jpg", { type: "image/jpeg" }),
@@ -169,6 +245,7 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   expect(page).toContain('href="/contact?from=home#form-enquiries"');
 
   const sent = await submit({
+    "pakshi.question-revision": revision,
     name: "Asha <b>Rao</b>",
     email: "asha@example.com",
     people: "4",
@@ -182,7 +259,6 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
     "https://site.example/contact?from=home&sent=enquiries#form-enquiries",
   ]);
   // The question goes, and the answer stays with the words of the question.
-  const { revision } = await olga.call("records.questions", { collection: "enquiries" });
   await olga.call("records.save_questions", { collection: "enquiries", questions: [], revision });
   const { items } = await olga.call("records.list", {
     collection: "enquiries",

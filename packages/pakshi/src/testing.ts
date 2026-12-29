@@ -1,5 +1,5 @@
 import type { SiteCaller } from "@repo/definition/hosting";
-import type { Json } from "@repo/definition/wire";
+import { formInputs, type Json } from "@repo/definition/wire";
 import { connectToRuntime, type RuntimeClient } from "@repo/local/runtime-client";
 import type {
   Fields,
@@ -321,10 +321,15 @@ export async function startTestSite<S extends AnySite>(
       await settle();
     },
     async submit(form, values) {
+      // SAFETY: `New` describes these values.
+      const body = fillInForm(values as ValueObject, timeZone);
+      if (definition.collections[form]?.staffQuestions) {
+        const { questions, revision } = await staff.call("records.questions", { collection: form });
+        if (questions.length && revision) body.set(formInputs.questions, revision);
+      }
       const request = new Request(new URL(`/pakshi/forms/${form}`, address), {
         method: "POST",
-        // SAFETY: `New` describes these values.
-        body: fillInForm(values as ValueObject, timeZone),
+        body,
         headers: { Accept: "application/json" },
       });
       // SAFETY: Only the Runtime answers here, always in this form.

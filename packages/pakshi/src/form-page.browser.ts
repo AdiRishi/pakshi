@@ -12,8 +12,11 @@ type Asked = SentForm | OpenedForm;
 const questions = new Map<string, Promise<SentForm | null>>();
 const actions = new Map<string, Promise<OpenedForm | null>>();
 
-/** An action's description depends on who is signed in when the page opens. */
-export const forgetActionForms = () => actions.clear();
+/** Staff may edit questions and visitors may sign in between visits. */
+export function forgetForms() {
+  questions.clear();
+  actions.clear();
+}
 
 /** In milliseconds, before each new try. */
 const pauses = [300, 1000, 3000];

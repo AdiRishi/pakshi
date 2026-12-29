@@ -18,9 +18,17 @@ it("keeps each answer in its own column when questions share a label", async () 
     id,
     field: { kind: "text" as const, label: "Name", optional: true },
   }));
-  await site.staff("records.save_questions", { ...form, questions, revision: null });
+  const { revision } = await site.staff("records.save_questions", {
+    ...form,
+    questions,
+    revision: null,
+  });
   const { submit } = site;
-  const common = { notes: "Staff cannot see this", contact: "Pat" };
+  const common = {
+    notes: "Staff cannot see this",
+    contact: "Pat",
+    "pakshi.question-revision": revision,
+  };
   const full = await submit("registration", {
     ...common,
     email: "a@example.org",

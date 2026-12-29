@@ -357,7 +357,10 @@ export const forms = contract("forms", {
     questions: operation({
       says: "What staff ask in these forms, for `<Form>`.",
       input: { forms: Schema.Array(Schema.String) },
-      output: Schema.Record(Schema.String, Schema.Array(Question)),
+      output: Schema.Record(
+        Schema.String,
+        Schema.Array(Schema.Struct({ ...Question.fields, revision: Schema.String })),
+      ),
       reads: true,
       who,
     }),

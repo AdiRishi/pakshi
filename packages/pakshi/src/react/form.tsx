@@ -1,4 +1,4 @@
-import { formAnchor } from "@repo/definition/wire";
+import { formAnchor, formInputs } from "@repo/definition/wire";
 import {
   use,
   useState,
@@ -150,10 +150,13 @@ export function Form<const N extends FormName>({
     >
       {/* A browser can have filled in the hidden one. After a refusal it's empty again. */}
       <OwnInputs key={problems ? "again" : "first"} />
+      {questions[0] && (
+        <input type="hidden" name={formInputs.questions} value={questions[0].revision} />
+      )}
       {content}
       {questions.map((question) => (
         <QuestionInput
-          key={question.id}
+          key={`${question.revision}:${question.id}`}
           question={question}
           error={errors[`answers.${question.id}`]}
         />

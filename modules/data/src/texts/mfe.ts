@@ -37,6 +37,8 @@ export const mfe = translation<typeof en>()({
   "form.notNow": "Pa finn kapav avoy sa aster-la. Sey ankor dan enn ti moman.",
   "form.preview": "Sa enn apersi, nanye pa finn avoye.",
   "form.gone": "Sa form-la nepli la.",
+  "form.changed":
+    "Bann kestion inn sanze. Nanye pa finn avoye. Reouver form-la ek verifie ou bann repons.",
   "form.another": "Swazir enn lot.",
   "refused.invalid": "Pa kapav fer li koumsa.",
   "refused.duplicate": "Sa finn deza la.",

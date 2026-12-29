@@ -2,9 +2,11 @@ import { isOptional } from "@repo/definition";
 
 import type { Question } from "./questions.ts";
 
-/** One question from staff. Its name in what is sent is `answers.<id>`. */
+// Firefox can restore an old answer on reload even when the question and its input name changed.
+const answerInput = (id: string) => ({ name: `answers.${id}`, autoComplete: "off" });
+
 export function QuestionInput({ question: { id, field }, error }: QuestionProps) {
-  const { label = id } = field;
+  const { label } = field;
   return (
     <div>
       {field.kind === "select" && field.many ? (
@@ -12,7 +14,7 @@ export function QuestionInput({ question: { id, field }, error }: QuestionProps)
           <legend>{label}</legend>
           {field.options.map((option) => (
             <label key={option}>
-              <input type="checkbox" name={`answers.${id}`} value={option} /> {option}
+              <input type="checkbox" {...answerInput(id)} value={option} /> {option}
             </label>
           ))}
         </fieldset>
@@ -21,7 +23,7 @@ export function QuestionInput({ question: { id, field }, error }: QuestionProps)
           {label} <Control id={id} field={field} />
         </label>
       )}
-      {"help" in field && field.help && <small>{field.help}</small>}
+      {field.help && <small>{field.help}</small>}
       {error && <p role="alert">{error}</p>}
     </div>
   );
@@ -32,46 +34,34 @@ interface QuestionProps {
   readonly error: string | undefined;
 }
 
-function Control({ id, field }: Question) {
-  const name = `answers.${id}`;
+function Control({ id, field }: Pick<Question, "id" | "field">) {
+  const input = answerInput(id);
   const required = !isOptional(field);
   switch (field.kind) {
     case "text":
       return field.multiline ? (
-        <textarea name={name} required={required} maxLength={field.maxLength} />
+        <textarea {...input} required={required} />
       ) : (
         <input
-          name={name}
+          {...input}
           type={field.format === "phone" ? "tel" : (field.format ?? "text")}
           required={required}
-          maxLength={field.maxLength}
         />
       );
     case "number":
-      return (
-        <input
-          name={name}
-          type="number"
-          required={required}
-          min={field.min}
-          max={field.max}
-          step={10 ** -(field.decimals ?? 0)}
-        />
-      );
+      return <input {...input} type="number" required={required} min={field.min} max={field.max} />;
     case "boolean":
-      return <input name={name} type="checkbox" value="true" />;
+      return <input {...input} type="checkbox" value="true" />;
     case "select":
       return (
-        <select name={name} required={required} defaultValue="">
+        <select {...input} required={required} defaultValue="">
           <option value="">–</option>
           {field.options.map((option) => (
             <option key={option}>{option}</option>
           ))}
         </select>
       );
-    default:
-      return (
-        <input name={name} type={field.kind === "date" ? "date" : "text"} required={required} />
-      );
+    case "date":
+      return <input {...input} type="date" required={required} />;
   }
 }

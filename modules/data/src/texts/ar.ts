@@ -35,6 +35,7 @@ export const ar = translation<typeof en>()({
   "form.notNow": "تعذّر الإرسال الآن. حاول مرة أخرى بعد قليل.",
   "form.preview": "هذه معاينة، لذلك لم يُرسل شيء.",
   "form.gone": "لم يعد هذا النموذج موجودًا.",
+  "form.changed": "تغيّرت الأسئلة. لم يُرسل شيء. أعد تحميل النموذج وراجع إجاباتك.",
   "form.another": "اختر غيره.",
   "refused.invalid": "لا يمكن فعل ذلك بهذه الطريقة.",
   "refused.duplicate": "هذا موجود من قبل.",

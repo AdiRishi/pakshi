@@ -41,6 +41,8 @@ export const fr = translation<typeof en>()({
   "form.notNow": "L'envoi n'a pas pu se faire à l'instant. Réessayez dans un moment.",
   "form.preview": "Ceci est un aperçu, rien n'a été envoyé.",
   "form.gone": "Ce formulaire n'existe plus.",
+  "form.changed":
+    "Les questions ont changé. Rien n'a été envoyé. Rechargez le formulaire et vérifiez vos réponses.",
   "form.another": "Choisissez autre chose.",
   "refused.invalid": "Ce n'est pas possible ainsi.",
   "refused.duplicate": "Cela existe déjà.",

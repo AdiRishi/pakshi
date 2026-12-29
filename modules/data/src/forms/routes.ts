@@ -1,6 +1,7 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { inputsOf, labelOf, sentByVisitors } from "@repo/definition";
 import { write } from "@repo/definition/texts";
+import { formInputs } from "@repo/definition/wire";
 import type { Files } from "@repo/files";
 import {
   Call,
@@ -80,6 +81,9 @@ const receive = Effect.gen(function* () {
   if (spam) return yield* refuse(422, say(`form.${spam}`));
 
   const { [collection.name]: questions = [] } = yield* questionsOf({ forms: [collection.name] });
+  const revisions = form.value.getAll(formInputs.questions);
+  if (revisions.length > 1 || revisions[0] !== questions[0]?.revision)
+    return yield* refuse(409, say("form.changed"));
   return yield* submit(collection, questions, form.value, language.tag).pipe(
     Effect.andThen(thanksFor({ form: collection.name, language: language.tag })),
     Effect.flatMap((thanks) => sent(sender, collection.name, thanks)),

@@ -1,4 +1,4 @@
-import { Database, isOneOf, rowsOf, staffRefusal, transaction } from "@repo/module/runtime";
+import { Call, Database, isOneOf, rowsOf, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -28,8 +28,18 @@ const readQuestions = Effect.fnUntraced(function* (forms: readonly string[]) {
 
 /** The questions that a page shows, for the site and for a browser. */
 export const questionsOf = Effect.fnUntraced(function* ({ forms }: DataInput<"forms.questions">) {
-  const found = yield* readQuestions(forms);
-  return Object.fromEntries(forms.map((form) => [form, found.get(form)?.questions ?? []]));
+  const { collections } = (yield* Call).release.definition;
+  const found = yield* readQuestions(forms.filter((form) => collections[form]?.staffQuestions));
+  return Object.fromEntries(
+    forms.map((form) => {
+      const saved = found.get(form);
+      const questions = saved?.questions.map((question) => ({
+        ...question,
+        revision: saved.revision,
+      }));
+      return [form, questions ?? []];
+    }),
+  );
 });
 
 export const openQuestions = Effect.fnUntraced(function* ({
