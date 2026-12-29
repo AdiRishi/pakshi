@@ -39,7 +39,7 @@ npx pakshi owner owner@clinic.example
 
 Replace the email with the verified owner's address. The last command prints a single-use link. Give it only to the owner, privately. Anyone with it can enter Studio.
 
-The live site starts empty. [Import the approved content](./import.mdx) without `--local`. Visit the public site in a fresh browser. Try the contact form, check receipt in Studio and confirm that sign-in emails arrive. Verify [payments](./payments.mdx) separately.
+The live site starts empty. [Import the content](./import.mdx) without `--local` or `--publish`. Ask staff to review and publish the drafts in Studio. Visit the public site in a fresh browser. Try the contact form, check receipt in Studio and confirm that sign-in emails arrive. Verify [payments](./payments.mdx) separately.
 
 For a domain in the same account, run `npx pakshi domain add www.clinic.example` with the real hostname. Check `npx pakshi domain list`. On Pakshi Cloud, enter the DNS records the command prints where you manage the domain. Repeat the add command to check them. The first domain becomes the main address for emails and payment returns. To choose another, add it with `--main`. Passkeys belong to the address where people made them.
 

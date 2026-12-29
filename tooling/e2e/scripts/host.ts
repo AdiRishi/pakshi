@@ -17,6 +17,7 @@ import {
   listLiveVersions,
 } from "@repo/deploy";
 import { at, call, CloudflareError, deleteBucket, orNull, type ApiPath } from "@repo/deploy/shared";
+import { createStaffClient } from "@repo/staff-client";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -280,7 +281,12 @@ async function check() {
     await mkdir(content);
     const headline = "Summer at the lake";
     await writeFile(join(content, "home.json"), JSON.stringify({ fields: { headline } }));
-    await command(["import", "home", content, "--publish"]);
+    await command(["import", "home", content]);
+    const beforeApproval = await fetch(home);
+    assert(beforeApproval.ok);
+    const publicPage = await beforeApproval.text();
+    assert(publicPage.includes("<h1>Welcome</h1>"));
+    assert(!publicPage.includes(headline), "Visitors saw the imported draft before approval.");
     const online = async (url: string) => {
       const response = await fetch(url);
       assert(
@@ -288,7 +294,6 @@ async function check() {
         `The saved headline is missing at ${url}`,
       );
     };
-    await online(home);
     assert(typeof deployed.ownerLink === "string");
     await page.goto(deployed.ownerLink);
     await page.getByLabel("Your name").fill("Ada");
@@ -308,6 +313,27 @@ async function check() {
           ),
         )
         .toBe(true);
+
+    const owner = createStaffClient({
+      send: async (path, { body }) => {
+        assert(typeof body === "string");
+        const response = await context.request.post(studio + path, {
+          headers: { Origin: studio },
+          data: body,
+        });
+        return new Response(await response.text(), { status: response.status() });
+      },
+    });
+    const entry = { collection: "home", id: "home" };
+    const { state, languages } = await owner.call("content.open", entry);
+    assert(state);
+    assert.equal(languages[0]?.values["headline"], headline);
+    await owner.call("content.publish", {
+      ...entry,
+      revision: state.revision,
+      languages: ["en-GB"],
+    });
+    await online(home);
 
     const backup = join(temp.path, "backup");
     await command(["backup", backup]);

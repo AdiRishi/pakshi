@@ -15,7 +15,7 @@ npx pakshi import shop/products goods --local --dry-run --publish
 npx pakshi import shop/products goods --local --publish
 ```
 
-Use [the shop definition](./shop.mdx). Keep `npm run dev` running and run these in a second terminal. Pass the folder containing `products.csv`. Expect two products and three variants. Check the prices, stock and categories in **Products** in Studio. Without `--local` the command changes the deployed shop.
+Use [the shop definition](./shop.mdx). Keep `npm run dev` running and run these in a second terminal. Pass the folder containing `products.csv`. Expect two products and three variants. Check the prices, stock and categories in **Products** in Studio. For the deployed shop, omit both `--local` and `--publish`. Staff review and publish product and category drafts in Studio.
 
 ## Prepare the sheet
 
@@ -23,7 +23,7 @@ Use one row per variant. Repeat the product name. Give each size its own SKU. Wr
 
 Keep the owner's sheet and convert a copy. For example, map `Retail GBP` to `Price`, `Units on hand` to `Stock`, `Code` to `SKU` and `Department` to `Categories`. Split a size column into `Option 1` containing `Size` and `Value 1` containing the actual size. Leave both empty for mugs. Sales change Studio stock. They never update the spreadsheet.
 
-Read the dry run's line numbers and list of ignored columns. Include `--publish` in the dry run to check publication too. Without publication, new categories and descriptions wait in drafts. **Prices and stock take effect on import**, even when the text stays in draft.
+Read the dry run's line numbers and list of ignored columns. For a local dry run, include `--publish` to check publication too. Without publication, new categories and descriptions wait in drafts. **Prices and stock take effect on import**, even when the text stays in draft.
 
 ## Update a price without replacing stock
 

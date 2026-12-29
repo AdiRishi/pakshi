@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 
 import { renewed } from "../cloud/runtime.ts";
+import { ImportRefused } from "../importing/ask.ts";
 import { importFolder, type ImportOptions } from "../importing/import-folder.ts";
 import { checkRunning, type Door, localDoor } from "../local-site.ts";
 import type { Answer } from "../output.ts";
@@ -44,6 +45,11 @@ export const importEntries = Effect.fnUntraced(function* ({
   local,
   ...options
 }: ImportOptions & { readonly local: boolean }) {
+  if (options.publish && !local)
+    return yield* new ImportRefused({
+      message:
+        "Use --publish only with --local. For a live site, run the import without --publish and ask staff to publish drafts or approve records in Studio.",
+    });
   const done = yield* local
     ? Effect.andThen(waitUntilRunning, importThrough(options, localDoor))
     : withSiteOrProject(
@@ -88,11 +94,13 @@ export const importEntries = Effect.fnUntraced(function* ({
       ? ["This would approve", "Approved"]
       : ["This would publish", "Published"];
     sentences.push(`${dryRun ? would : did} ${done.published.length}.`);
-  } else if (done.new.length)
+  } else if (done.new.length) {
     sentences.push(
       isTable
-        ? "The new ones wait until staff approve them in Studio. To approve them now, add --publish to the same command."
-        : "The new ones are drafts, which only staff see. Publish them in Studio, or add --publish to the same command.",
+        ? "Staff can approve pending records in Studio."
+        : "Staff can review and publish drafts in Studio.",
     );
+    if (local) sentences.push("To do this locally, add --publish to the same command.");
+  }
   return { text: sentences.join("\n"), data: { ...done, dryRun } } satisfies Answer;
 });

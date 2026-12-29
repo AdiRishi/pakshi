@@ -441,7 +441,9 @@ const importEntries = Command.make(
     ),
     publish: Flag.Boolean("publish").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("Show the entries to visitors. Without it they are drafts"),
+      Flag.withDescription(
+        "Only with --local. Publish drafts and approve moderated records. On live sites staff do this in Studio",
+      ),
     ),
     dryRun: Flag.Boolean("dry-run").pipe(
       Flag.withDefault(false),

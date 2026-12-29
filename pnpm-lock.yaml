@@ -853,6 +853,9 @@ importers:
       '@repo/runtime-bundle':
         specifier: workspace:*
         version: link:../../packages/runtime-bundle
+      '@repo/staff-client':
+        specifier: workspace:*
+        version: link:../../packages/staff-client
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
