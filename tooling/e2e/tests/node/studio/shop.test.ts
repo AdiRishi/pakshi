@@ -71,11 +71,9 @@ it("says what is left until the shop can sell, and sets a price for the delivery
   await expect(step).toContainText("Done");
 });
 
-it("opens the orders to send for a packer, and goes back to the one that they looked at", async () => {
-  const { small } = await addJumper("Team hoodie", 2);
-  await order([small]);
+async function openPacker(email: string) {
   const { url } = await staff.call("staff.invite", {
-    email: "tom@millstreet.example",
+    email,
     role: "packer",
   });
   const page = await openBrowser();
@@ -84,6 +82,13 @@ it("opens the orders to send for a packer, and goes back to the one that they lo
   await page.getByLabel("Choose a password").fill("frogs in the pond");
   await page.getByRole("button", { name: "Get started" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  return page;
+}
+
+it("opens the orders to send for a packer, and goes back to the one that they looked at", async () => {
+  const { small } = await addJumper("Team hoodie", 2);
+  await order([small]);
+  const page = await openPacker("tom@millstreet.example");
   const row = page.getByRole("row").filter({ hasText: "Team hoodie" }).getByRole("link");
   await row.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: /^Order \d/u })).toBeVisible();
@@ -419,6 +424,17 @@ it("sells with cash on delivery, from the switch in Settings to what the courier
 
   const { page: packing, id, name } = await openOrder("Cash scarf");
   await expect(packing.getByText("The courier asks for £23.95 at the door.")).toBeVisible();
+  const packer = await openPacker("packing@millstreet.example");
+  await packer.getByRole("row").filter({ hasText: "Cash scarf" }).getByRole("link").click();
+  await packer.evaluate(() => {
+    window.print = () => {
+      document.body.dataset["slip"] = document.querySelector(".ui-printout")?.textContent ?? "";
+    };
+  });
+  await packer.getByRole("button", { name: "Print slip", exact: true }).click();
+  const slip = packer.locator("body");
+  await expect(slip).toHaveAttribute("data-slip", /Cash on delivery.*confirm the amount/iu);
+  await expect(slip).not.toHaveAttribute("data-slip", /£|23\.95/u);
   await packing.getByRole("textbox", { name: "Tracking number" }).fill("CASH1");
   await packing.getByRole("button", { name: "Confirm handover", exact: true }).click();
   await confirmHandover(packing);

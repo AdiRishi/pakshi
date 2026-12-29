@@ -418,13 +418,21 @@ it("keeps cash collection with staff when the courier only ships prepaid orders"
   await expect(quote(shop, id)).rejects.toMatchObject({ code: "condition" });
   const slips = { orders: [id] };
   expect(await shop.staff("orders.slips", slips, packer)).toMatchObject([
-    { collect: null, address: { city: "Leeds" } },
+    { cashDue: true, collect: null, address: { city: "Leeds" } },
   ]);
-  expect(await shop.staff("orders.slips", slips)).toMatchObject([{ collect: "£13.00" }]);
-  await shop.staff("orders.send", { id, tracking: "RM1" });
-  expect(await shop.staff("orders.slips", slips, packer)).toMatchObject([{ collect: null }]);
+  expect(await shop.staff("orders.slips", slips)).toMatchObject([
+    { cashDue: true, collect: "£13.00" },
+  ]);
+  const { parcel } = await shop.staff("orders.send", { id, tracking: "RM1" });
+  expect(await shop.staff("orders.slips", slips, packer)).toMatchObject([
+    { cashDue: true, collect: null },
+  ]);
   expect((await shop.staff("orders.get", { order: id })).parcels).toMatchObject([
     { tracking: "RM1", collect: pounds(1300) },
+  ]);
+  await shop.staff("orders.report", { id, parcel: 1, state: "delivered" });
+  expect(await shop.staff("orders.slips", { ...slips, only: { parcel } }, packer)).toMatchObject([
+    { cashDue: false, collect: null },
   ]);
 });
 

@@ -222,12 +222,13 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
       delivery: costOf(all).delivery.title,
       language: order.language,
       paidAt: order.released_at,
+      cashDue: Boolean(collect),
       collect: payments && collect ? moneyText(collect, order.currency, locale) : null,
       things: things.map(slipped),
       later: later.map(slipped),
     });
     const sentSlip = (parcel: (typeof own)[number]) =>
-      slip(linesIn(parcel, all), waits, parcel.collect, {
+      slip(linesIn(parcel, all), waits, bringsCash(parcel) ? parcel.collect : null, {
         name: parcel.recipient,
         address: parcel.address,
       });

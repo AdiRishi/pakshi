@@ -461,7 +461,9 @@ export const orders = contract("orders", {
           language: Schema.String,
           /** When it was paid, or placed if the buyer pays at the door. */
           paidAt: Time,
-          /** What the courier has to ask for at the door, such as "₹1,876", or `null`. */
+          /** Whether the courier still needs to collect cash for this parcel. */
+          cashDue: Schema.Boolean,
+          /** The amount to collect, or `null` if nothing is due or the amount is hidden. */
           collect: Text,
           /** What goes in now, or everything that the buyer has if nothing waits. */
           things: Schema.Array(Slipped),

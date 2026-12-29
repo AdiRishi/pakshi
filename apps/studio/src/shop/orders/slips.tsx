@@ -15,6 +15,7 @@ const words = {
     wish: (note: string) => `Your wish: ${note}`,
     later: "This comes in another parcel:",
     collect: (amount: string) => `To pay at the door: ${amount}`,
+    cashDue: "Cash on delivery. Confirm the amount before handover.",
     thanks: "Thank you for your order.",
   },
   fr: {
@@ -22,6 +23,7 @@ const words = {
     wish: (note: string) => `Votre souhait : ${note}`,
     later: "Ceci arrive dans un autre colis :",
     collect: (amount: string) => `À payer à la livraison : ${amount}`,
+    cashDue: "Paiement en espèces à la livraison. Confirmez le montant avant de remettre le colis.",
     thanks: "Merci pour votre commande.",
   },
 };
@@ -70,9 +72,9 @@ function SlipSheet({ slip }: { slip: Slip }) {
             </span>
           ))}
         </address>
-        {collect && (
+        {slip.cashDue && (
           <p className="border-foreground mt-6 border-2 p-3 text-lg font-semibold">
-            {say.collect(collect)}
+            {collect ? say.collect(collect) : say.cashDue}
           </p>
         )}
         <Things things={things} say={say} />
