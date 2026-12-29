@@ -21,6 +21,7 @@
     "@repo/kernel": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/runtime-bundle": "workspace:*",
+    "@repo/staff-client": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@tanstack/react-router": "catalog:",

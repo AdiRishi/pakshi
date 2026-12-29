@@ -1,10 +1,11 @@
 import { productsCollection, type SiteDefinition } from "@repo/definition";
 import { fromPakshi, newDeployerKey, siteObjectName } from "@repo/definition/hosting";
 import { type CallAnswer, type Json } from "@repo/definition/wire";
+import { createStaffClient } from "@repo/staff-client";
 import { env, exports } from "cloudflare:workers";
 import { content, defineSite, field, form, records } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
-import { expect } from "vitest";
+import { assert, expect } from "vitest";
 
 import { visit } from "../src/visitors.ts";
 import { fakeNamespace } from "./namespace.ts";
@@ -49,6 +50,7 @@ const worker = createSiteWorker({
 });
 
 const live = "walks.sites.example";
+const studio = "https://walks--studio.sites.example";
 
 /** Gives orders to the live Runtime, as a deployment does. */
 async function openDeployer() {
@@ -56,7 +58,7 @@ async function openDeployer() {
   await env.FILES.put(file, "");
   return async <Answer = { readonly url?: string }>(order: string, body: string) => {
     const runtime = env.RUNTIMES.get("try-walks--pakshi");
-    const answer = await runtime.fetch(`https://walks--studio.sites.example/deploy/${order}`, {
+    const answer = await runtime.fetch(`${studio}/deploy/${order}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body,
@@ -190,6 +192,29 @@ const addMembership = (order: Order) =>
     }),
   );
 
+async function openOwner(order: Order) {
+  const invitation = await order("owner", JSON.stringify({ email: "ada@walks.example" }));
+  assert(invitation?.url);
+  const runtime = env.RUNTIMES.get("try-walks--pakshi");
+  let cookie = "";
+  const owner = createStaffClient({
+    async send(path, init) {
+      const headers = { Origin: studio, Cookie: cookie };
+      const response = await runtime.fetch(studio + path, { ...init, headers });
+      const cookies = response.headers.getSetCookie();
+      if (cookies.length) cookie = cookies.map((one) => one.split(";")[0]).join("; ");
+      return response;
+    },
+  });
+  await owner.signIn("sign_in.accept_invitation", {
+    token: new URL(invitation.url).hash.slice(1),
+    name: "Ada",
+    password: "correct horse battery",
+    getsEmails: false,
+  });
+  return owner;
+}
+
 async function publishMaps(order: Order) {
   const run = crypto.randomUUID();
   const variants = [
@@ -212,13 +237,18 @@ async function publishMaps(order: Order) {
       recommended: null,
     })),
   };
-  const importEntries = async (call: string, entries: readonly Json[]) => {
-    const input = { run, collection: productsCollection, entries };
-    const answer = await order<CallAnswer>("staff/call", JSON.stringify({ call, input }));
-    expect(answer).toMatchObject({ ok: [null] });
-  };
-  await importEntries("import.save", [{ entry, source: "maps" }]);
-  await importEntries("import.publish", [{ id: entry.id, languages: ["en"], publishedAt: null }]);
+  const collection = productsCollection;
+  const input = { run, collection, entries: [{ entry, source: "maps" }] };
+  const saved = await order<CallAnswer>(
+    "staff/call",
+    JSON.stringify({ call: "import.save", input }),
+  );
+  expect(saved).toMatchObject({ ok: [null] });
+  const owner = await openOwner(order);
+  const map = { collection, id: entry.id };
+  const { state } = await owner.call("content.open", map);
+  assert(state);
+  await owner.call("content.publish", { ...map, languages: ["en"], revision: state.revision });
 }
 
 /** A draft, a prepaid order and a separate order for cash on delivery. */
