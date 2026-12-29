@@ -24,6 +24,6 @@ it("names the module and hook when a module answers the same hook twice", () => 
 it("installs no modules if the build uses an incompatible protocol", () => {
   const added = connect([defineModule(bookings, parts)]);
   const { modules, fault } = adopt({ ...added, protocol: added.protocol + 1 }, []);
-  expect(fault).toContain("@pakshi/module");
   expect(modules).toEqual([]);
+  expect(fault).toContain("@pakshi/module");
 });

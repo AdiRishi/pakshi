@@ -79,7 +79,11 @@ it("matches a payment and partial refund from a notice with only a Kitepay refer
   await theatre.notify(notice);
   expect(await theatre.payment(id)).toMatchObject({ status: "paid", refunded: null });
 
+  const restore = await theatre.backUp();
   await theatre.refund(id, 500);
+  expect(company.refunds).toMatchObject([{ cents: 500, currency: "MUR" }]);
+  await restore();
+  expect(await theatre.payment(id)).toMatchObject({ refunded: null });
   await theatre.notify(notice);
   expect(await theatre.payment(id)).toMatchObject({ refunded: { $money: [500, "MUR"] } });
   expect(company.refunds).toHaveLength(1);
