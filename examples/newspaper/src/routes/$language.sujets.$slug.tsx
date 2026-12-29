@@ -17,8 +17,10 @@ function TopicPage() {
   const { name, intro, stories, older } = Route.useLoaderData();
   return (
     <div className="list-page">
-      <h1>{name}</h1>
-      {intro && <p className="intro">{intro}</p>}
+      <header>
+        <h1>{name}</h1>
+        {intro && <p>{intro}</p>}
+      </header>
       <StoryList stories={stories} older={older} language={language} />
     </div>
   );

@@ -18,10 +18,12 @@ function AuthorPage() {
   const { name, role, bio, portrait, stories, older } = Route.useLoaderData();
   return (
     <div className="list-page">
-      <h1>{name}</h1>
-      {role && <p className="role">{role}</p>}
-      {portrait && <Photo image={portrait} sizes="9rem" />}
-      {bio && <p className="intro">{bio}</p>}
+      <header>
+        <h1>{name}</h1>
+        {role && <p>{role}</p>}
+        {portrait && <Photo image={portrait} sizes="9rem" />}
+        {bio && <p>{bio}</p>}
+      </header>
       <StoryList stories={stories} older={older} language={language} />
     </div>
   );

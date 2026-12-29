@@ -24,18 +24,20 @@ function Search() {
   const text = words[language];
   return (
     <div className="list-page">
-      <h1>{text.searchTitle}</h1>
-      <form className="search-field large">
-        <input
-          name="q"
-          type="search"
-          defaultValue={q}
-          required
-          maxLength={200}
-          aria-label={text.searchLabel}
-        />
-        <button>{text.search}</button>
-      </form>
+      <header>
+        <h1>{text.searchTitle}</h1>
+        <form className="search-field">
+          <input
+            name="q"
+            type="search"
+            defaultValue={q}
+            required
+            maxLength={200}
+            aria-label={text.searchLabel}
+          />
+          <button>{text.search}</button>
+        </form>
+      </header>
       {state === "empty" && <p>{text.searchHelp}</p>}
       {state === "wait" && <p role="alert">{text.searchWait}</p>}
       {state === "answered" && stories.length === 0 && <p>{text.searchNothing}</p>}
@@ -46,7 +48,7 @@ function Search() {
               <a href={story.url}>{story.title}</a>
             </h2>
             {story.passage && <p lang={story.language}>{story.passage}</p>}
-            <p className="teaser-top">
+            <p className="about">
               <SectionLink name={story.section} edition={language} />
               <time dateTime={story.publishedAt}>{story.day}</time>
               <LanguageNote language={story.language} edition={language} />

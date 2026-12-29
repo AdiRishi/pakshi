@@ -1,7 +1,7 @@
-import besley from "@fontsource/besley/files/besley-latin-700-normal.woff2?url";
 import { createRootRoute, HeadContent, Outlet, useParams } from "@tanstack/react-router";
 import { NoScripts } from "pakshi/react";
 
+import grenze from "../fonts/grenze-black.woff2?url";
 import { words } from "../languages";
 
 import css from "../styles.css?url";
@@ -11,11 +11,11 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "theme-color", content: "#13275c" },
+      { name: "theme-color", content: "#00594c" },
       { title: "La Vigie" },
     ],
     links: [
-      { rel: "preload", href: besley, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
+      { rel: "preload", href: grenze, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
       { rel: "stylesheet", href: css },
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
     ],
@@ -42,7 +42,7 @@ function Document() {
 
 function NotFound() {
   return (
-    <main className="notice">
+    <main className="notice" data-paper="yellow">
       <h1>{words.fr.notFound}</h1>
       <p lang="en">{words.en.notFound}</p>
       <p>

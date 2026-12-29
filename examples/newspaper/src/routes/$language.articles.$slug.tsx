@@ -1,11 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { RichText } from "pakshi/react";
 
+import { Headline } from "../components/headline";
 import { Photo } from "../components/photo";
-import { LanguageNote, SectionLink, StoryTeaser } from "../components/stories";
+import { Bill, LanguageNote, SectionLink } from "../components/stories";
 import { otherThan, words } from "../languages";
 import { newsArticle } from "../news-article";
 import { openStory } from "../pages";
+import { sectionOf } from "../sections";
 
 export const Route = createFileRoute("/$language/articles/$slug")({
   loader: ({ params }) => openStory(params),
@@ -26,54 +28,56 @@ function StoryPage() {
   const translation = story.seo.languages.find((one) => one.language === other);
   return (
     <>
-      <article className="story">
-        <header>
-          <p className="teaser-top">
-            <SectionLink name={story.section} edition={edition} />
-            <LanguageNote language={language} edition={edition} />
-          </p>
-          <h1 lang={language}>{story.title}</h1>
-          {story.standfirst && (
-            <p className="standfirst" lang={language}>
-              {story.standfirst}
+      <article className="story" data-paper={sectionOf(story.section).paper}>
+        <div className="story-top">
+          <header>
+            <p className="about">
+              <SectionLink name={story.section} edition={edition} />
+              <LanguageNote language={language} edition={edition} />
             </p>
-          )}
-          <p className="byline">
-            {text.by}{" "}
-            {authors.map(({ id, name, url }, place) => (
-              <span key={id}>
-                {place > 0 && ", "}
-                <a href={url}>{name}</a>
-              </span>
-            ))}
-            <br />
-            <time dateTime={story.publishedAt}>
-              {text.published} {story.day}, {story.time} ({text.portLouisTime})
-            </time>
-            {corrections.length > 0 && (
-              <>
-                <br />
-                <a href="#corrections">{text.corrected}</a>
-              </>
+            <Headline title={story.title} lang={language} />
+            {story.standfirst && (
+              <p className="standfirst" lang={language}>
+                {story.standfirst}
+              </p>
             )}
-          </p>
-          {text.onlyIn[language] && <p className="only-in">{text.onlyIn[language]}</p>}
-          {language === edition && translation && (
-            <p className="only-in">
-              <a href={translation.url} lang={other}>
-                {text.translation}
-              </a>
+            <p className="byline">
+              {text.by}{" "}
+              {authors.map(({ id, name, url }, place) => (
+                <span key={id}>
+                  {place > 0 && ", "}
+                  <a href={url}>{name}</a>
+                </span>
+              ))}
+              <br />
+              <time dateTime={story.publishedAt}>
+                {text.published} {story.day}, {story.time} ({text.portLouisTime})
+              </time>
+              {corrections.length > 0 && (
+                <>
+                  <br />
+                  <a href="#corrections">{text.corrected}</a>
+                </>
+              )}
             </p>
+            {text.onlyIn[language] && <p className="only-in">{text.onlyIn[language]}</p>}
+            {language === edition && translation && (
+              <p className="only-in">
+                <a href={translation.url} lang={other}>
+                  {text.translation}
+                </a>
+              </p>
+            )}
+          </header>
+          {photo && (
+            <figure className="main-photo">
+              <Photo image={photo} sizes="(min-width: 60rem) 60vw, 100vw" priority />
+              <figcaption>
+                {story.photoCaption} <cite>{story.photoCredit}</cite>
+              </figcaption>
+            </figure>
           )}
-        </header>
-        {photo && (
-          <figure className="main-photo">
-            <Photo image={photo} sizes="(min-width: 60rem) 51rem, 100vw" priority />
-            <figcaption>
-              {story.photoCaption} <cite>{story.photoCredit}</cite>
-            </figcaption>
-          </figure>
-        )}
+        </div>
         <div lang={language}>
           <RichText
             className="text"
@@ -137,9 +141,9 @@ function StoryPage() {
       {story.next.length > 0 && (
         <section className="next">
           <h2>{text.readNext}</h2>
-          <div>
+          <div className="wall">
             {story.next.map((other) => (
-              <StoryTeaser key={other.id} story={other} edition={edition} />
+              <Bill key={other.id} story={other} edition={edition} />
             ))}
           </div>
         </section>

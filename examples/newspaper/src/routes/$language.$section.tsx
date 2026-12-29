@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { Flag } from "../components/flag";
 import { StoryList } from "../components/story-list";
 import { afterCursor, pageHead } from "../heads";
 import { openSection } from "../pages";
@@ -19,10 +18,9 @@ function SectionPage() {
   const { section, stories, older } = Route.useLoaderData();
   return (
     <div className="list-page">
-      <h1 className="with-flag">
-        <Flag name={section.flag} />
-        {section.names[language]}
-      </h1>
+      <header data-paper={section.paper}>
+        <h1>{section.names[language]}</h1>
+      </header>
       <StoryList stories={stories} older={older} language={language} />
     </div>
   );

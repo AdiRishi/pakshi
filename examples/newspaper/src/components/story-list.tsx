@@ -16,7 +16,7 @@ export function StoryList({
   return (
     <>
       {stories.length === 0 && <p>{words[language].noStories}</p>}
-      <Register stories={stories} edition={language} />
+      <Register stories={stories} edition={language} detailed />
       {older && (
         <p>
           <Link className="older" to="." search={{ after: older }}>

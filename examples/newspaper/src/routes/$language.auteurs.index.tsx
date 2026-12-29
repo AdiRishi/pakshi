@@ -15,8 +15,10 @@ function Authors() {
   const authors = Route.useLoaderData();
   return (
     <div className="list-page">
-      <h1>{words[language].authors}</h1>
-      <p className="intro">{words[language].authorsIntro}</p>
+      <header>
+        <h1>{words[language].authors}</h1>
+        <p>{words[language].authorsIntro}</p>
+      </header>
       <dl className="index">
         {authors.map(({ id, name, url, text }) => (
           <div key={id}>
