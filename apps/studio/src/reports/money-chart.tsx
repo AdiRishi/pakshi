@@ -1,8 +1,10 @@
-import { decimalsOf } from "@repo/definition/values";
+import { decimalsOf, timeText } from "@repo/definition/values";
 import type { WireMoney } from "@repo/definition/wire";
 import { LineChart, useFormat, useUi } from "@repo/ui";
 
+import { toLocalInput } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
+import { useClock } from "../shell/site.ts";
 import { words } from "./time-words.ts";
 import type { ReportTime } from "./times.ts";
 
@@ -17,17 +19,42 @@ interface MoneyChartProps {
 
 /** Amounts day by day, week by week or month by month, beside those of the time before. */
 export function MoneyChart({ title, currency, time, now, before }: MoneyChartProps) {
+  const clock = useClock();
   const text = useWords(words);
   const { language } = useUi();
   const { money } = useFormat();
-  const nameOf = usePointName(time.unit);
-  // One point is no line, and its number stands above.
-  if (now.length < 2) return null;
-  const points = now.map(({ $money: [value] }, at) => {
-    const [earlier] = before[at]?.$money ?? [];
+  const options = { timeZone: clock.timeZone, day: "numeric", month: "short" } as const;
+  const short = new Intl.DateTimeFormat(language, options);
+  const dates = new Intl.DateTimeFormat(language, { ...options, year: "numeric" });
+  const range = (span: ReportTime["now"]) => dates.formatRange(span.from, span.until - 1);
+  const end = time.before.until;
+  const cutoff = toLocalInput(end, clock).endsWith("T00:00")
+    ? ""
+    : ` ${text.until(timeText(end, clock))}`;
+  const compared = range(time.before) + cutoff;
+  if (now.length === 1) {
+    const prior = before[0];
+    return prior ? (
+      <p className="text-muted-foreground">
+        {title} · {compared} · {money(prior.$money[0], currency)}
+      </p>
+    ) : null;
+  }
+  const pointDates = time.first.slice(0, 4) === time.last.slice(0, 4) ? short : dates;
+  const period = (span: ReportTime["now"], index: number) => {
+    const start = span.steps[index];
+    return start === undefined
+      ? "–"
+      : pointDates.formatRange(start, (span.steps[index + 1] ?? span.until) - 1);
+  };
+  const points = Array.from({ length: Math.max(now.length, before.length) }, (_, index) => {
+    const current = period(time.now, index);
+    const earlier = before[index]?.$money[0];
+    const start = time.now.steps[index];
     return {
-      label: nameOf(time.now.days[at] ?? time.first),
-      value,
+      tick: start === undefined ? "" : short.format(start),
+      label: earlier === undefined ? current : `${current} / ${period(time.before, index)}`,
+      value: now[index]?.$money[0] ?? null,
       ...(earlier !== undefined && { before: earlier }),
     };
   });
@@ -35,7 +62,7 @@ export function MoneyChart({ title, currency, time, now, before }: MoneyChartPro
     <LineChart
       title={title}
       points={points}
-      names={{ value: text.these, before: text.before }}
+      names={{ value: range(time.now), ...(before.length > 0 && { before: compared }) }}
       format={(value) => money(value, currency)}
       formatShort={(value) =>
         (value / 10 ** decimalsOf(currency)).toLocaleString(language, {

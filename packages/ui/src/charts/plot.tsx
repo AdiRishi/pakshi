@@ -125,7 +125,7 @@ export function Plot({
             ),
             size: 0,
             padding: 8,
-            format: (at: number) => points[at]?.label ?? "",
+            format: (at: number) => points[at]?.tick ?? points[at]?.label ?? "",
           },
           tickLabels: {
             anchor: ({ value }) =>
