@@ -1,85 +1,169 @@
 ---
-title: "Arrange Studio for staff"
-description: "Give the office a menu, an unanswered count, a report and a button to close an enquiry."
+title: "Take attendance in Studio"
+description: "Open today's roster for tutors, let them mark a student present, and keep journals out of Studio."
 ---
 
+This school runs one class a day in Sydney. Tutors can read **all** bookings. The roster shows today's bookings. If a tutor may see only assigned pupils, use [assignment checks](./roles.mdx#limit-a-coach-to-assigned-pupils) instead.
+
+- For [student bookings](./records.mdx), keep the site's existing data, sign-in, and booking code. Copy only `permissions`, `roles`, and `studio` into `defineSite` in `src/site.ts`. Use the bookings students make to try the roster.
+- For a register the office fills in, replace `src/site.ts` in a fresh starter with the file below.
+
+For either setup, add `src/handlers/attendance.ts` and `src/studio/roster.tsx`.
+
 ```ts title="src/site.ts"
-import { defineSite, field, form } from "pakshi";
+import { defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
-  name: "Harbour Clinic",
-  timeZone: "Europe/London",
-  languages: ["en-GB"],
-  email: { from: "desk@harbour.example" },
-  accounts: { join: "invited" },
+  name: "Clay School",
+  timeZone: "Australia/Sydney",
+  languages: ["en-AU"],
+  email: { from: "desk@clay.example" },
+  accounts: { join: "anyone" },
   data: {
-    enquiries: form({
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+    bookings: records({
+      label: "Bookings",
       fields: {
-        name: field.text(),
-        message: field.text(),
-        answered: field.boolean({ visitor: "hidden", default: false }),
+        student: field.text(),
+        day: field.date(),
+        present: field.boolean({ default: false, staff: "read" }),
       },
+      indexes: ["day"],
+    }),
+    notes: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      staff: "hidden",
+      fields: { text: field.text({ multiline: true }) },
     }),
   },
+  permissions: { "attendance.mark": "Mark a student present" },
+  roles: {
+    tutor: { label: "Tutor", can: ["bookings.read", "attendance.mark"] },
+    observer: { label: "Observer", can: ["bookings.read"] },
+  },
   studio: {
-    names: { people: "Patients" },
-    menu: [
-      { collection: "enquiries" },
-      { group: "Office", items: ["people", { report: "waiting" }] },
-    ],
+    byRole: {
+      tutor: {
+        opensOn: { page: "roster" },
+        menu: [{ page: "roster" }, { collection: "bookings" }],
+      },
+    },
   },
 });
 ```
 
-```ts title="src/handlers/office.ts"
+On the student's site, use `site.data.notes` in [signed-in queries and actions](./actions.mdx). Pakshi sets the owner and limits reads and writes to that account. Account deletion removes the notes. `staff: "hidden"` keeps the collection out of Studio, even for owners. Business code can still read it. Keep journal text out of reports, messages, and action results.
+
+## Mark a booking
+
+`needs` checks the staff grant. The handler runs as the business. Check the day there too, because staff can also open a booking outside the roster.
+
+```ts title="src/handlers/attendance.ts"
 import { field } from "pakshi";
 import { site } from "../site";
 
-site.action("enquiries", "close", {
-  label: "Mark answered",
-  needs: "enquiries.edit",
-  when: { answered: false },
-  async run({ record }) {
-    await site.system.data.enquiries.update(record.id, { answered: true });
-    return "Marked answered.";
+const { bookings } = site.system.data;
+
+site.action("bookings", "attend", {
+  label: "Mark present",
+  needs: "attendance.mark",
+  when: { present: false },
+  confirm: "This records attendance for today's class.",
+  async run({ record, refuse }) {
+    if (record.day !== site.today()) return refuse("Open today's booking.");
+    await bookings.update(record.id, { present: true }, { if: { version: record.version } });
+    return "Attendance recorded.";
   },
 });
 
-site.report("waiting", {
-  label: "Waiting for an answer",
-  needs: "enquiries.read",
-  columns: { name: field.text() },
-  rows: async () => {
-    const page = await site.system.data.enquiries.list({ where: { answered: false }, limit: 100 });
-    return page.items.map(({ name }) => ({ name }));
+site.report("register", {
+  label: "Today's register",
+  needs: "bookings.read",
+  columns: { booking: field.text(), student: field.text(), present: field.boolean() },
+  async rows() {
+    const rows = [];
+    const today = bookings.all({ where: { day: site.today() }, orderBy: { student: "asc" } });
+    for await (const { id, student, present } of today)
+      rows.push({ booking: id, student, present });
+    return rows;
   },
 });
 
-site.tile("open", {
-  label: "Unanswered",
-  needs: "enquiries.read",
+site.tile("unmarked", {
+  label: "Still to mark today",
+  needs: "bookings.read",
   run: async () => ({
-    value: await site.system.data.enquiries.count({ where: { answered: false } }),
-    to: { collection: "enquiries", where: { answered: false } },
+    value: await bookings.count({ where: { day: site.today(), present: false } }),
+    to: { page: "roster" },
   }),
 });
 ```
 
-Home comes first and Settings last. **Find** can still reach pages you leave out. Use [permissions](./roles.mdx) to restrict access. For the public site's menu use [menus](./singles.mdx).
+Studio checks `when` again on submission. The conditional update refuses to overwrite a change made while the handler ran. Add `input` to the action if staff must supply more details.
 
-Pakshi checks `when` again when staff press the button. Add `confirm` for a consequential change or `input` for details staff must supply. A button acts as the business. Check `needs` before exposing the result.
+## Put the action beside each student
 
-Studio calls `rows` each time someone opens or downloads the report. Use `async rows({ staff })` to check a permission with `staff.can("enquiries.edit")` or pass `staff` to an extension. Studio shows the first 1,000 rows and downloads all the rows you return. This report returns up to 100.
+Use a [board or calendar](./views.mdx) for a change of status or date. For a register, add a React page. Write the label and permissions here as literals so Pakshi can read them at build time.
 
-The tile counts every unanswered enquiry. For a count in the menu itself set `todo: { answered: false }` on the collection. Test with `local.press`, `local.report` and `local.tile`.
+```tsx title="src/studio/roster.tsx"
+import type { StudioPage } from "pakshi/studio";
+
+export default {
+  label: "Today's roster",
+  needs: "bookings.read",
+  component({ ui, staff, useReport, openAction }) {
+    const report = useReport("register");
+    return (
+      <ui.Loaded from={report}>
+        {({ rows, isCut }) => (
+          <>
+            {isCut && <p>Only the first 1,000 bookings appear here. Open Bookings for the rest.</p>}
+            {!rows.length && <p>No bookings today.</p>}
+            {rows.map(({ booking, student, present }) => {
+              if (typeof booking !== "string" || typeof student !== "string") return null;
+              const canMark = !present && staff.can("attendance.mark");
+              return (
+                <p key={booking}>
+                  {student} {present ? "Present" : "Unmarked"}{" "}
+                  {canMark && (
+                    <ui.Button
+                      label="Mark present"
+                      about={student}
+                      onAction={() => openAction("bookings", booking, "attend")}
+                    />
+                  )}
+                </p>
+              );
+            })}
+          </>
+        )}
+      </ui.Loaded>
+    );
+  },
+} satisfies StudioPage;
+```
+
+Use `useList` for collection rows and `openRecord` for the standard detail page. Here `useReport` supplies today's rows and `openAction` opens Studio's confirmation for the current record. Studio refreshes the page queries when the dialog closes. The report runs again on download and exports every row it returns. A limit on the report query would also limit the download. The Home tile counts all matching bookings independently.
+
+Use `studio.menu` for the shared menu and `studio.byRole` for a role's starting page and menu. **Find** can reach omitted pages. To replace a list, set `studio.replace` to `[{ screen: { collection: "bookings" }, page: "roster" }]` and keep the collection in the menu. Staff without page access keep the original list. Filtered links and individual bookings still open in Studio.
+
+## Check the register with two staff accounts
+
+1. Run `npm run dev`. Open the printed Studio link as the local owner. Book Aya and Lee for today in Sydney and Jo for tomorrow. For the office register, add them in **Bookings**.
+2. In **Settings**, open **Team**. [Invite a tutor and an observer](./roles.mdx#invite-colleagues). Accept each invitation in a separate browser profile. The developer link opens as owner. A role preview is read-only.
+3. As the tutor, check that the roster lists Aya and Lee. Choose **Mark present** for Aya and confirm. Reload. Aya is present, Lee is unmarked, and **Still to mark today** on Home shows one. Open Jo in **Bookings** and try to mark Jo present. Tomorrow's booking must stay unmarked.
+4. As the observer, open Lee's booking. You can read it but cannot mark it or edit it. Neither account should find the journal. [Test with two students](./testing.mdx) and check that the second gets `null` for the first student's note by ID.
+
+In [local tests](./testing.mdx), use `local.report("register")`, `local.press("bookings", "attend", id)`, and `local.tile("unmarked")`. These run as the local owner. They cannot verify a tutor's permissions or a stale confirmation.
 
 ## Build a separate staff app
 
-Use `pakshi/staff` in a browser app that you trust with the same access as Studio. Keep the staff app on a separate origin from the visitor site. Serve the app and route `/staff/*` to the site's Runtime on the same staff origin. Preserve the browser's origin headers and cookies. The standard deployment serves Studio there. You need control of the routing to serve your own app.
+If you control routing, serve a trusted app and forward `/staff/*` to the Runtime on the same staff origin. Keep it separate from the visitor origin. Preserve origin headers and cookies. The standard deployment serves Studio there.
 
-For the clinic above, sign in with a staff account. Pass the ID and version of the enquiry the colleague reviewed to `closeEnquiry`.
+Add this file to the separate browser app with the matching `pakshi` package. Show the record returned by `openBooking`. Offer confirmation only when `canMark` is true. Pass that same record to `markPresent`.
 
-```ts title="src/office.ts"
+```ts title="src/desk.ts"
 import { createStaffClient } from "pakshi/staff";
 
 const staff = createStaffClient();
@@ -90,19 +174,35 @@ export async function signIn(email: string, password: string, getCode: () => Pro
   return staff.call("staff.me", {});
 }
 
-export async function closeEnquiry(id: string, version: string) {
-  const { message } = await staff.call("records.run_action", {
-    collection: "enquiries",
-    action: "close",
+export async function openBooking(id: string) {
+  const { record } = await staff.call("records.open", { collection: "bookings", id });
+  const { permissions } = await staff.call("staff.me", {});
+  const canMark =
+    record.deletedAt === null &&
+    record.actions.includes("attend") &&
+    permissions.includes("attendance.mark");
+  return { record, canMark };
+}
+
+export function markPresent({ id, version }: Awaited<ReturnType<typeof openBooking>>["record"]) {
+  return staff.call("records.run_action", {
+    collection: "bookings",
     id,
     version,
-    language: "en-GB",
+    action: "attend",
+    language: "en-AU",
     input: {},
   });
-  return message;
 }
 ```
 
-The client types the built-in operations. Your site defines the action names and fields. The Runtime checks the current [permissions](./roles.mdx) on every call. Try closing an enquiry with `enquiries.edit`, then try another after the owner changes your role to read only.
+`record.actions` tells you which actions fit the record. The Runtime checks permission and version again on submission. Handle these outcomes from `pakshi/staff`.
 
-Catch `StaffRefusal` from `pakshi/staff`. Its `code` tells you when to sign in again (`signed_out`), explain a permission change (`not_allowed`), or reopen a changed enquiry (`condition`). For operations that require another code, pass `askForCode` to `createStaffClient`. If you catch `StaffCallFailed`, check whether the change took effect before trying again. To sign out, call `staff.call("staff.sign_out", {})`.
+- Open Lee's booking and change the student's name as the owner. Submitting the earlier version must raise `StaffRefusal` with code `condition`. Reopen the booking for a new decision.
+- Remove the tutor's grant while confirmation is open. Submission must fail with `not_allowed`.
+- For `signed_out`, sign in again. To sign out, call `staff.call("staff.sign_out", {})`.
+- After `StaffCallFailed`, check the saved result before retrying.
+
+For published content, read `state.revision` from `content.open` and pass it as `revision` to `content.online`. Find the chosen language in `languages` and check its `actions`. Send that language and the reviewed `revision` to `content.run_action`. A draft or another translation can have different values.
+
+For an [installed module](./modules.mdx) with its own staff actions, read the queue with `pageQuery`. Call `reviewModuleAction` and show staff the label and input. Keep the single-use confirmation inside the trusted staff app. Once staff agree, pass the unchanged review to `confirmModuleAction` and refresh the queue. Supply `askForCode` to `createStaffClient` for actions that require another code.

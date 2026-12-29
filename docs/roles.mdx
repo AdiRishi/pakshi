@@ -1,30 +1,119 @@
 ---
-title: "Set staff permissions"
-description: "Give a writer permission to prepare an article while the editor decides when to publish."
+title: "Choose what staff can see and change"
+description: "Let a writer draft school news, reserve publication for an editor, and limit a coach to assigned pupils."
 ---
 
+Studio grants apply to whole collections. Use a [tutor role](./studio.mdx) for the whole school register. If each coach can see only their pupils, use a [signed-in page](#limit-a-coach-to-assigned-pupils) without a Studio grant.
+
+## Invite colleagues
+
+1. Open **Settings**, then **Roles** as the owner. Check the current grants. The site's `roles` are starting choices. Changes and deletions the owner saves in Studio take precedence.
+2. Under **Settings**, open **Team** and choose **Invite someone**. Enter the colleague's email address and select the role. A Studio invitation is separate from a [visitor account](./accounts.mdx) or [deployment access](./teams.mdx).
+3. For a local test, use different addresses and browser profiles. Open the invitation link from the `npm run dev` terminal. If the site has no email configured, copy the link Studio shows when you invite someone.
+4. Try the work as each colleague. **See Studio with this role** lets an owner inspect navigation and data. It blocks all writes, even those a colleague could make.
+
+## Reserve publication for an editor
+
+Replace `src/site.ts` in a fresh starter. On an existing site, merge the roles and the collections you need. Only the assignment example below needs visitor accounts and `pupils`.
+
 ```ts title="src/site.ts"
-import { defineSite, content, field } from "pakshi";
+import { content, defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
-  name: "Harbour News",
-  timeZone: "Europe/London",
-  languages: ["en-GB"],
+  name: "Harbour School",
+  timeZone: "Australia/Sydney",
+  languages: ["en-AU"],
+  email: { from: "desk@school.example" },
+  accounts: { join: "invited" },
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     stories: content({ fields: { title: field.text(), story: field.richText() } }),
+    pupils: records({
+      label: "Pupils",
+      fields: {
+        name: field.text(),
+        coachId: field.account({ label: "Coach" }),
+        present: field.boolean({ default: false }),
+      },
+      indexes: ["coachId"],
+    }),
   },
   roles: {
-    writer: { label: "Writer", can: ["stories.read", "stories.edit"] },
-    editor: { label: "Editor", can: ["stories.read", "stories.edit", "stories.publish"] },
+    newsWriter: { label: "News writer", can: ["stories.read", "stories.edit"] },
+    newsEditor: { label: "News editor", can: ["stories.read", "stories.edit", "stories.publish"] },
   },
 });
 ```
 
-An owner invites each colleague to Studio and assigns a role. `roles` supplies starting choices. Check the current role in Studio because the owner can change it. Try the same article as a writer and an editor. Confirm the writer can save a draft and only the editor can publish.
+Run `npm run dev`. Invite a **News writer** and a **News editor**. Have the writer save a story. The writer must be able to reopen the draft but cannot publish it. Have the editor publish the same draft. Check that the story is online and neither role can edit the home page.
 
-- Give permission for one collection by name. `website.read`, `website.edit` and `website.publish` cover all content, including collections added later. A moderated collection has its own publish permission.
-- `people.read` and `people.edit` apply to people. Only an owner has `staff.edit`. Use `changeNeeds: "staff.edit"` on an account field that decides who gets special privileges.
-- Staff need `payments.read` to see amounts and `payments.refund` to return money. A refund requires a second step.
-- Declare a permission such as `permissions: { "results.read": "See exam results" }` before using it in a role and the `needs` of a [button or report](./studio.mdx). A list in `needs` requires every permission.
+- `website.read`, `website.edit` and `website.publish` cover all content, including collections added later. Moderated records have a separate publish permission.
+- Use `people.read` and `people.edit` for people. Reserve sensitive account changes for owners with `changeNeeds: "staff.edit"`.
+- `payments.read` shows amounts. `payments.refund` allows a refund and requires another verification step.
+- For a specific task, declare a permission in `permissions`, grant it in the role and require it in the [action](./studio.mdx#mark-a-booking). An array in `needs` requires every grant.
 
-A menu or filtered view doesn't restrict access. For a coach who may see only assigned pupils, give them a visitor account and a [separate page](./staff-language.mdx). Check the assignment for every read and write, including requests by ID.
+## Limit a coach to assigned pupils
+
+Invite coaches through **People** as visitors. Keep `pupils.read` and `pupils.edit` with staff who manage the entire list. The owner assigns the coach on each pupil record. A menu or saved filter cannot enforce that assignment.
+
+Add these two files. Use the signed-in account ID in the query and in the write condition. This protects a pupil even if the coach still has the old form open after reassignment.
+
+```ts title="src/coaching.ts"
+import { action, field, query } from "pakshi";
+import { site } from "./site";
+
+export const myPupils = query({
+  signedIn: true,
+  run: ({ account }) =>
+    site.system.data.pupils.all({
+      where: { coachId: account.id },
+      select: { name: true, present: true, version: true },
+    }),
+});
+
+export const markPresent = action({
+  signedIn: true,
+  input: { id: field.text(), version: field.text() },
+  refusals: { condition: "The register changed. Check your list again." },
+  async run({ account, input }) {
+    await site.system.data.pupils.update(
+      input.id,
+      { present: true },
+      { if: { coachId: account.id, version: input.version } },
+    );
+  },
+});
+```
+
+```tsx title="src/routes/register.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { markPresent, myPupils } from "../coaching";
+
+export const Route = createFileRoute("/register")({
+  loader: () => myPupils(),
+  component: Register,
+});
+
+function Register() {
+  const pupils = Route.useLoaderData();
+  return (
+    <main>
+      <h1>My pupils</h1>
+      {!pupils.length && <p>No pupils assigned.</p>}
+      {pupils.map(({ id, version, name, present }) => (
+        <ActionForm key={id} action={markPresent} values={{ id, version }}>
+          {(form) => (
+            <>
+              {name} {present ? "Present" : <button disabled={form.pending}>Mark present</button>}
+              {form.refused && <p role="alert">{form.refused.message}</p>}
+            </>
+          )}
+        </ActionForm>
+      ))}
+    </main>
+  );
+}
+```
+
+Assign Aya to Jo. Open `/register` as Jo and as Kim. Only Jo should see Aya. Reassign Aya to Kim, then submit Jo's open form. Aya must stay unmarked. Reload both pages. Only Kim should see Aya and be able to mark her present.
