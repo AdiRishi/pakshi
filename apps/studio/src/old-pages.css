@@ -11,7 +11,6 @@
   --color-action: var(--ui-solid);
   --color-action-hover: color-mix(in oklab, var(--ui-solid) 85%, var(--ui-background));
   --color-action-ink: var(--ui-solid-foreground);
-  --color-beak: var(--ui-warning);
   --color-beak-ink: var(--ui-warning);
   --color-beak-wash: var(--ui-muted);
   --color-danger: var(--ui-destructive);
@@ -58,22 +57,6 @@
   a:not([data-slot]) {
     color: inherit;
     text-decoration: none;
-  }
-
-  /* A sheet of paper has only what was made for it, in the colours of ink. */
-  .only-printed {
-    display: none;
-  }
-  @media print {
-    :root:has(.only-printed) {
-      color-scheme: light;
-      body > :not(.only-printed) {
-        display: none;
-      }
-    }
-    .only-printed {
-      display: block;
-    }
   }
 
   .rich-text {
