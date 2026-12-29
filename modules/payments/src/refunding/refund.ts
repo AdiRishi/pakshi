@@ -179,14 +179,11 @@ export const savedRefund = Effect.fnUntraced(function* (target: string, once: st
 
 // A cancellation can have no transfers, and a single decision can span several cards.
 const saveRequest = Effect.fnUntraced(function* (request: RefundRequest) {
-  const id = crypto.randomUUID();
   const { once, amount, keep } = request;
-  if (once !== null) {
-    const { sql } = yield* Books;
-    yield* sql`INSERT INTO payments_refund_requests (target, once, request, terms)
-      VALUES (${nameOfTarget(request)}, ${yield* keptOnce(once)}, ${id}, ${writeTerms({ amount, keep })})`;
-  }
-  return id;
+  if (once === null) return;
+  const { sql } = yield* Books;
+  yield* sql`INSERT INTO payments_refund_requests (target, once, terms)
+    VALUES (${nameOfTarget(request)}, ${yield* keptOnce(once)}, ${writeTerms({ amount, keep })})`;
 });
 
 const differentRefund = new Refusal({
@@ -264,7 +261,8 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     },
     facts,
   );
-  const requestId = yield* saveRequest(request);
+  yield* saveRequest(request);
+  const requestId = crypto.randomUUID();
   yield* carryOut(facts, plan, { request: requestId, cause, target: name, once });
   const refundsRest = left && left.$money[0] > 0 && amount?.minorUnits === left.$money[0];
   if (keep && refundsRest && "payment" in target) yield* takenIsDecided(target.payment);

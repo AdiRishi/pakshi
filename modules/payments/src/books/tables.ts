@@ -160,7 +160,7 @@ export const migrations: Migrations = [
       PRIMARY KEY (method, provider, account)) STRICT, WITHOUT ROWID`,
 
     `CREATE TABLE payments_refund_requests (
-      target TEXT NOT NULL, once TEXT NOT NULL, request TEXT NOT NULL, terms TEXT NOT NULL,
+      target TEXT NOT NULL, once TEXT NOT NULL, terms TEXT NOT NULL,
       PRIMARY KEY (target, once)) STRICT, WITHOUT ROWID`,
 
     `CREATE TABLE payments_refunds (
