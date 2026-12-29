@@ -10,6 +10,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { OptionsText } from "../catalogue/options.ts";
 import { Postage } from "../contract/couriers.ts";
+import { DraftQuote } from "../contract/drafts.ts";
 import type { Order } from "../contract/index.ts";
 import type { ListedOrder } from "../contract/orders.ts";
 import { Location } from "../contract/stock.ts";
@@ -27,6 +28,8 @@ export const writeAddress = Schema.encodeSync(AddressText);
 export const presentAddress = (place: Place | null, name: string | null, locale: string) =>
   place && { ...place, lines: addressLines({ ...place, name: name ?? "" }, locale) };
 
+const PreviousQuote = Schema.fromJsonString(DraftQuote);
+export const writePreviousQuote = Schema.encodeSync(PreviousQuote);
 const PostageText = Schema.fromJsonString(Postage);
 export const writePostage = Schema.encodeSync(PostageText);
 const LocationText = Schema.fromJsonString(Location);
@@ -40,6 +43,11 @@ export const writeTaxes = Schema.encodeSync(Taxes);
 
 export const OrderRow = Schema.Struct({
   revision: Schema.Int,
+  staff_draft: Schema.BooleanFromBit,
+  draft_deposit: Schema.NullOr(Schema.Int),
+  draft_confirmation: Text,
+  draft_previous: Schema.NullOr(PreviousQuote),
+  promotion_discount: Schema.Int,
   quote_id: Text,
   id: Schema.String,
   secret: Schema.String,
@@ -103,6 +111,8 @@ export const LineRow = Schema.Struct({
   sku: Text,
   hs_code: Text,
   list_id: Text,
+  quoted_waiting: Schema.Int,
+  quoted_comes_on: Text,
   tax_class: Text,
   tax_rate: Schema.NullOr(RateText),
   on_slip: Schema.NullOr(Schema.Int),

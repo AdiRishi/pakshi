@@ -197,6 +197,12 @@ const addOrder = (order: Order) =>
     JSON.stringify({
       batch: [
         {
+          sql: `INSERT INTO shop_orders (id, secret, link, status, language, return_to, came_from, currency,
+              updated_at, staff_draft, name, email, country, delivery_id)
+            VALUES ('ef5d3237-7cc3-42ea-90db-e7f040590826', 'five', 'six', 'draft', 'en', '/', '/', 'GBP',
+              0, 1, 'Asha', 'asha@walks.example', 'GB', 'post')`,
+        },
+        {
           sql: `INSERT INTO shop_orders (id, secret, link, number, status, language, return_to, came_from,
               currency, updated_at, placed_at, paid_at, released_at, paid_once, quote_id, quoted_at, tax_terms)
             VALUES ('order', 'three', 'four', 1001, 'placed', 'en', '/', '/', 'GBP', 0, 0, 0, 0, 1,

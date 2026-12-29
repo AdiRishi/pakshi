@@ -1,11 +1,13 @@
 import { Email } from "@repo/email";
 import { call } from "@repo/module/contract";
-import { Database, Jobs, readerFor, log } from "@repo/module/runtime";
+import { Call, Database, Jobs, readerFor, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { draftStatus } from "./draft-payment.ts";
 import {
+  draftLink,
   orderLink,
   orderExpected,
   expectedNews,
@@ -19,13 +21,17 @@ import {
   sentNews,
 } from "./emails.ts";
 import { parcelById } from "./parcels.ts";
-import { orderById } from "./rows.ts";
+import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
 
 /** What happened, and the parcel that it happened to, if it is about one. */
 const About = Schema.Union([
+  Schema.Struct({ about: Schema.Literal("draft"), parcel: Schema.Null, payment: Schema.String }),
   Schema.Struct({ about: Schema.Literal("expected"), parcel: Schema.Null, variant: Schema.String }),
   Schema.Struct({ about: Schema.Literals(["sent", "ready"]), parcel: Schema.String }),
-  Schema.Struct({ about: Schema.Literals(["placed", "unpaid", "link"]), parcel: Schema.Null }),
+  Schema.Struct({
+    about: Schema.Literals(["placed", "unpaid", "link"]),
+    parcel: Schema.Null,
+  }),
 ]);
 type About = typeof About.Type;
 
@@ -70,8 +76,9 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
   const order = yield* orderById(id);
   if (!order || order.email === null) return;
   // Staff can have taken the step back since, and then it isn't true any more.
-  if (what.about !== "link" && order.status !== (what.about === "unpaid" ? "cancelled" : "placed"))
-    return;
+  const expected =
+    what.about === "draft" ? "draft" : what.about === "unpaid" ? "cancelled" : "placed";
+  if (what.about !== "link" && order.status !== expected) return;
   const { tell } = yield* Email;
   const sending = {
     to: order.email,
@@ -80,6 +87,26 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     secret: false,
   } as const;
   const send = Effect.gen(function* () {
+    if (what.about === "draft") {
+      if (what.payment !== order.payment_id) return;
+      const payment = yield* draftStatus(order);
+      if (!payment.url) return;
+      const lines = (yield* linesOf([id])).get(id) ?? [];
+      return yield* tell(
+        draftLink,
+        {
+          name: order.name ?? "",
+          things: itemsIn(lines),
+          url: payment.url,
+          total: costOf(lines).total,
+          amount: payment.amount,
+          until: payment.heldUntil,
+          timeZone: (yield* Call).release.definition.timeZone,
+          currency: order.currency,
+        },
+        sending,
+      );
+    }
     if (what.about === "placed") return yield* tell(orderPlaced, yield* placedNews(order), sending);
     if (what.about === "expected") {
       const news = yield* expectedNews(order, what.variant);

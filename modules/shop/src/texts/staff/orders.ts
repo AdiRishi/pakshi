@@ -1,6 +1,21 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "did.orders.save_draft": "Saved draft order {thing}",
+  "did.orders.submit_draft": "Confirmed draft order {thing}",
+  "did.orders.cancel_draft": "Cancelled draft order {thing}",
+  "draft.stock": "Check the quantities. Some items are no longer available.",
+  "draft.expired": "The stock hold expired. Save the draft again to check availability.",
+  "draft.buyer": "Use the email address on the selected account.",
+  "draft.market": "Choose a country in this market.",
+  "draft.delivery": "Choose an available delivery and payment method.",
+  "draft.deposit": "Use a deposit below the full price of an online order.",
+  "draft.checking": "Wait for payment confirmation before cancelling.",
+  "draft.due": "Amount due now",
+  "draft.total": "Quoted total",
+  "draft.revision": "Draft revision",
+  "draft.email": "Order payment link",
+  "draft.when": "When staff confirm a draft for online payment.",
   "opens.orders": "Orders",
   "did.orders.cancel": "Cancelled order {thing}",
   "did.orders.change_buyer": "Changed the buyer's details of order {thing}",
@@ -125,6 +140,22 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "did.orders.save_draft": "A enregistré le brouillon de commande {thing}",
+  "did.orders.submit_draft": "A confirmé le brouillon de commande {thing}",
+  "did.orders.cancel_draft": "A annulé le brouillon de commande {thing}",
+  "draft.stock": "Vérifiez les quantités. Certains articles ne sont plus disponibles.",
+  "draft.expired":
+    "La réservation a expiré. Enregistrez à nouveau le brouillon pour vérifier le stock.",
+  "draft.buyer": "Utilisez l’adresse e-mail du compte choisi.",
+  "draft.market": "Choisissez un pays de ce marché.",
+  "draft.delivery": "Choisissez des modes de livraison et de paiement disponibles.",
+  "draft.deposit": "Choisissez un acompte inférieur au total de la commande en ligne.",
+  "draft.checking": "Attendez la confirmation du paiement avant d’annuler.",
+  "draft.due": "Montant à payer",
+  "draft.total": "Total du devis",
+  "draft.revision": "Version du brouillon",
+  "draft.email": "Lien de paiement de la commande",
+  "draft.when": "Quand l’équipe confirme une commande à régler en ligne.",
   "opens.orders": "Commandes",
   "did.orders.cancel": "A annulé la commande {thing}",
   "did.orders.change_buyer": "A modifié les coordonnées de l'acheteur de la commande {thing}",

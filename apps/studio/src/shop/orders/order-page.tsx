@@ -14,19 +14,20 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import * as z from "zod/mini";
 
 import { useHistoryOf } from "../../activity/use-history.tsx";
 import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { backToList } from "../../lists/way.ts";
 import { Refund } from "../../money/refund.tsx";
 import { NewestNote } from "../../notes/notes.tsx";
 import { useCan } from "../../shell/me.ts";
-import { usePageNames } from "../../shell/menu.tsx";
+import { useMayOpen, usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { SpareLabel } from "../couriers/label-waits.tsx";
 import type { Order } from "../data.ts";
+import { useOrdersBack } from "./back.tsx";
 import { Beside, isErased } from "./beside.tsx";
 import { Cancel } from "./cancel.tsx";
 import { ChangeBuyer } from "./change-buyer.tsx";
@@ -52,26 +53,22 @@ const isBeingTold = ({ parcels }: Order) =>
     return stepAt !== null && Date.now() - stepAt < 60_000 && (toldAt === null || toldAt < stepAt);
   });
 
-/** Leads back to the list as somebody left it. */
-function useBack() {
-  const { orders } = usePageNames();
-  return {
-    label: orders,
-    link: <Link to="/orders" {...backToList("orders.list")} />,
-  };
-}
-
 export function OrderPage() {
   const { order: name } = getRouteApi("/studio/orders/$order").useParams();
   const { orders } = usePageNames();
-  const back = useBack();
+  const canOpenDraft = useMayOpen()("/orders/drafts/$id");
+  const back = useOrdersBack();
   const query = useQuery({
     ...ask("orders.get", { order: name }),
     // Whoever packs it has it open for minutes, while a colleague may change the address or cancel it.
     refetchInterval: ({ state: { data } }) =>
       data && (isStillHere(data) || isBeingTold(data)) ? 10_000 : false,
   });
-  if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
+  if (query.error instanceof StaffRefusal && query.error.code === "not_found") {
+    if (canOpenDraft && z.uuid().safeParse(name).success)
+      return <Navigate to="/orders/drafts/$id" params={{ id: name }} replace />;
+    return <NotFound />;
+  }
   const order = query.data;
   if (!order)
     return (
@@ -94,7 +91,7 @@ function OneOrder({ order: saved }: { order: Order }) {
     : saved;
   const { moment } = useFormat();
   const can = useCan();
-  const back = useBack();
+  const back = useOrdersBack();
   const queue = useQueue(order);
   const slips = useSlips();
   const call = useOrderCall();

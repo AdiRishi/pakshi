@@ -75,6 +75,10 @@ export const en = {
   "code.over": "This code has ended.",
   "code.usedUp": "This code has been used up.",
   "code.tooLittle": "This code is for orders of {amount} or more.",
+  "mail.draft": "Review your order",
+  "mail.draftText": "Hello {name}, check the items and total before paying.",
+  "mail.draftDeadline": "Pay by",
+  "mail.draftBalance": "Balance after this payment",
   "mail.placed": "Your order {number}",
   "mail.placedHeading": "We have your order",
   "mail.placedText":

@@ -5,6 +5,7 @@ import { checkKeys } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
 import { priceCart, readCart } from "../cart/read.ts";
+import { readSelection, type Selection } from "../cart/selection.ts";
 import type { Postage } from "../contract/couriers.ts";
 import { quotePostage } from "../delivery/postage.ts";
 import { waysTo } from "../delivery/ways.ts";
@@ -27,14 +28,22 @@ export const hasKeys = (currency: string) =>
   );
 
 export const localQuote = Effect.fnUntraced(function* (
-  owner: string,
+  owner: string | Selection,
   { language, id }: Pick<OrderRow, "language" | "id">,
   to: Place,
   postage: readonly Postage[] = [],
 ) {
-  const cart = yield* readCart(owner, language);
+  const cart = yield* typeof owner === "string"
+    ? readCart(owner, language)
+    : readSelection(owner, language);
   const { currency, market } = cart;
-  const { things, code, lines, discount, total: worth } = yield* priceCart(cart);
+  const {
+    things,
+    code,
+    lines,
+    discount,
+    total: worth,
+  } = yield* priceCart(cart, typeof owner === "string" ? undefined : owner.accountId);
   const bought = things.map(({ variant, price, list, quantity, note, comesOn, waiting }, index) => [
     list,
     variant,
@@ -85,7 +94,7 @@ export const localQuote = Effect.fnUntraced(function* (
       },
     ];
   });
-  const depositOn = yield* depositFor(currency);
+  const depositOn = typeof owner === "string" ? yield* depositFor(currency) : () => owner.deposit;
   const deliveries = yield* Effect.forEach(
     taxed,
     Effect.fnUntraced(function* (way) {
@@ -139,7 +148,7 @@ export const localQuote = Effect.fnUntraced(function* (
 });
 // A courier may issue a new offer ID for the same terms. Refresh before payment and recheck its route locally.
 export const quoteFor = Effect.fnUntraced(function* (
-  owner: string,
+  owner: string | Selection,
   order: Pick<OrderRow, "language" | "id">,
   to: Place,
 ) {

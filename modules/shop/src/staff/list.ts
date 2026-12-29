@@ -18,18 +18,19 @@ import type { Order } from "../contract/index.ts";
 import { type ListedOrder, type orders as contract, orderStatuses } from "../contract/orders.ts";
 import { waitingLabels } from "../couriers/rows.ts";
 import { havingAll } from "../finding/terms.ts";
+import { draftStatuses } from "../orders/draft-payment.ts";
 import { parcelsThatWait } from "../orders/parcels.ts";
 import { presenterFor } from "../orders/present.ts";
 import { findOrders, linesOf } from "../orders/rows.ts";
 import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
 import { missingOf } from "../stock/allocation.ts";
 import { notedAmong, orderAccess, orderLine, receiptsOf } from "./lines.ts";
+import { canDraft } from "./refuse.ts";
 
 const isReleased = "status = 'placed' AND released_at IS NOT NULL AND fulfilment_state";
 /** What is true of the orders that staff call this, as `statusOf` says it of one. */
 const conditions: Record<ListedOrder["status"], string> = {
-  // Nobody has chosen a way to pay before that, and it is only a cart.
-  started: "status = 'draft' AND payment_id IS NOT NULL",
+  started: "status = 'draft' AND (payment_id IS NOT NULL OR staff_draft = 1)",
   unpaid: "status = 'placed' AND released_at IS NULL",
   to_send: `${isReleased} IN ('unsent', 'packed') AND collects = 0`,
   to_collect: `${isReleased} = 'unsent' AND collects = 1`,
@@ -59,6 +60,7 @@ const views: Record<Show, string> = {
   to_send: `${stillHere} AND ((${conditions.to_send}) OR (${conditions.part_sent}))`,
   to_collect: `${stillHere} AND status = 'placed' AND released_at IS NOT NULL AND collects = 1`,
   to_decide: `id IN (SELECT order_id FROM shop_parcels WHERE ${parcelsThatWait})`,
+  drafts: "status = 'draft' AND staff_draft = 1",
   unpaid: `${stillHere} AND ((${conditions.started}) OR (${conditions.unpaid}))`,
   sent: "+status = 'placed' AND +fulfilment_state IN ('stranded', 'sent', 'delivered')",
   all: "(+status <> 'draft' OR payment_id IS NOT NULL)",
@@ -95,7 +97,10 @@ export const chooseOrders = Effect.fnUntraced(function* (asked: List) {
   // Signs without a word find nothing.
   const isFound = typed && !terms.length ? sql`0` : where;
   const selected = asked.ids ? isOneOf(sql, "id", asked.ids) : sql`1`;
-  const wanted = sql`${sql.literal(views[asked.show])} AND ${isFound} AND ${selected}`;
+  if (asked.show === "drafts") yield* canDraft;
+  const visible =
+    asked.show === "drafts" ? sql`1` : sql`(staff_draft = 0 OR placed_at IS NOT NULL)`;
+  const wanted = sql`${visible} AND ${sql.literal(views[asked.show])} AND ${isFound} AND ${selected}`;
   const number = orderNumberIn(typed);
   const [named] = yield* sql<object>`SELECT 1 FROM shop_orders WHERE number = ${number}`;
   return yield* chooseIn(ordersTable, wanted, asked, {
@@ -105,7 +110,7 @@ export const chooseOrders = Effect.fnUntraced(function* (asked: List) {
   });
 });
 
-export const listOrders = Effect.fn("orders.list")(function* (asked: List) {
+const orderPage = Effect.fnUntraced(function* (asked: List) {
   const { sql } = yield* Database;
   const { search, show, where = {} } = asked;
   const chosen = yield* chooseOrders(asked);
@@ -115,15 +120,40 @@ export const listOrders = Effect.fn("orders.list")(function* (asked: List) {
     asked,
   );
   const orders = inOrderOf(ids, yield* findOrders(isOneOf(sql, "id", ids)));
+  return { ids, orders, nextCursor, total, seen };
+});
+
+export const listDrafts = Effect.fn("orders.drafts")(function* (
+  input: InputOf<typeof contract, "drafts">,
+) {
+  const { orders, nextCursor, total } = yield* orderPage({ ...input, show: "drafts" });
+  const statusOf = yield* draftStatuses(orders);
+  return {
+    items: orders.map((order) => ({
+      id: order.id,
+      revision: order.revision,
+      at: order.updated_at,
+      draftState: statusOf(order).state,
+      buyer: { name: order.name ?? "", email: order.email ?? "" },
+    })),
+    nextCursor,
+    total,
+  };
+}, transaction);
+
+export const listOrders = Effect.fn("orders.list")(function* (asked: List) {
+  const { ids, orders, nextCursor, total, seen } = yield* orderPage(asked);
   const lines = yield* linesOf(ids);
   const receipts = yield* receiptsOf(ids);
   const missing = yield* missingOf(ids);
   const labels = yield* waitingLabels(ids);
   const isNoted = yield* notedAmong(ids);
   const access = yield* orderAccess;
+  const statusOf = asked.show === "drafts" ? yield* draftStatuses(orders) : null;
   return {
-    items: orders.map((one) =>
-      orderLine(
+    items: orders.map((one) => ({
+      ...(statusOf && { draftState: statusOf(one).state }),
+      ...orderLine(
         access,
         one,
         lines.get(one.id) ?? [],
@@ -132,7 +162,7 @@ export const listOrders = Effect.fn("orders.list")(function* (asked: List) {
         isNoted(one.id),
         labels.get(one.id) ?? null,
       ),
-    ),
+    })),
     nextCursor,
     total,
     seen,
@@ -200,7 +230,7 @@ export const allOrders = Effect.fn("orders.all")(function* ({
       : status === "placed"
         ? sql`paid_at IS NULL`
         : sql`1`;
-  const [text, values] = sql`status <> 'draft' AND (${states}) AND ${isPaid}`.compile();
+  const [text, values] = sql`placed_at IS NOT NULL AND (${states}) AND ${isPaid}`.compile();
   const page = yield* readPage({
     ...(yield* checkPage(asked)),
     columns: "id",

@@ -149,6 +149,7 @@ export const offeredBy = Effect.fnUntraced(function* (
   products: readonly string[],
   language: string,
   market?: Market,
+  buyer?: string | null,
 ) {
   const { languages } = (yield* Call).release.definition;
   const rows: Row[] = [];
@@ -166,6 +167,7 @@ export const offeredBy = Effect.fnUntraced(function* (
   const { prices } = yield* pricesNow(
     found.flatMap(({ variants }) => variants.map(({ id }) => id)),
     market,
+    buyer,
   );
   return new Map(
     found.flatMap(({ id, title, images, tags, variants }) =>

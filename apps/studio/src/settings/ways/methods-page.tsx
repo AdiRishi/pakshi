@@ -18,6 +18,7 @@ import { tones } from "../connections-page.tsx";
 import { deliveriesQuery, marketsQuery, type Market } from "../delivery/data.ts";
 import { words as settingsWords } from "../words.ts";
 import { methodsQuery, waysQuery, type Method } from "./data.ts";
+import { Deposit } from "./deposit.tsx";
 import { words } from "./words.ts";
 
 type Provider = Answer<"money.providers">[number];
@@ -58,7 +59,7 @@ export function MethodsPage() {
                 unchecked={unchecked}
               />
             ))}
-            {shop && <Cash />}
+            {shop && <ShopTerms />}
             <ByHand online={online} providers={checked} unchecked={unchecked} />
           </div>
         )}
@@ -206,7 +207,7 @@ function useLastPayment({ lastPaidAt }: Method, provider: Provider | undefined) 
   return provider?.state === "pretend" ? text.lastTrial(on) : on;
 }
 
-function Cash() {
+function ShopTerms() {
   const text = useWords(words);
   const money = useMoney();
   const canSetUp = useMayOpen()("/settings/ways/cash");
@@ -214,36 +215,39 @@ function Cash() {
   const { data: deliveries } = useQuery({ ...deliveriesQuery, enabled: canSetUp });
   return (
     <Loaded from={ways}>
-      {({ cash: { isOn, fee, most, deliveries: only } }) => {
+      {({ depositRate, cash: { isOn, fee, most, deliveries: only } }) => {
         const brings = deliveries?.filter(({ collects }) => !collects);
         const takesNone = isOn && brings?.every(({ id }) => only !== null && !only.includes(id));
         return (
-          <One
-            title={text.cash}
-            status={
-              takesNone ? (
-                <Mark tone="bad">{text.noDelivery}</Mark>
-              ) : (
-                <Mark tone={isOn ? "good" : "neutral"}>{isOn ? text.on : text.off}</Mark>
-              )
-            }
-            problem={takesNone ? text.noDeliveryWhy : undefined}
-            setUp={
-              isOn && brings?.length === 0
-                ? { label: text.delivery, link: <Link to="/settings/delivery" /> }
-                : {
-                    label: isOn ? text.change : text.setUp,
-                    link: <Link to="/settings/ways/cash" />,
-                  }
-            }
-            facts={[
-              [text.collects, text.whoDelivers],
-              [text.amounts, isOn && (most ? text.upTo(money(most)) : text.anyAmount)],
-              [text.fee, isOn && Boolean(fee.$money?.[0]) && money(fee)],
-              [text.renewals, text.noRenewals],
-              [text.refunds, text.refundsByHand],
-            ]}
-          />
+          <>
+            <Deposit depositRate={depositRate} />
+            <One
+              title={text.cash}
+              status={
+                takesNone ? (
+                  <Mark tone="bad">{text.noDelivery}</Mark>
+                ) : (
+                  <Mark tone={isOn ? "good" : "neutral"}>{isOn ? text.on : text.off}</Mark>
+                )
+              }
+              problem={takesNone ? text.noDeliveryWhy : undefined}
+              setUp={
+                isOn && brings?.length === 0
+                  ? { label: text.delivery, link: <Link to="/settings/delivery" /> }
+                  : {
+                      label: isOn ? text.change : text.setUp,
+                      link: <Link to="/settings/ways/cash" />,
+                    }
+              }
+              facts={[
+                [text.collects, text.whoDelivers],
+                [text.amounts, isOn && (most ? text.upTo(money(most)) : text.anyAmount)],
+                [text.fee, isOn && Boolean(fee.$money?.[0]) && money(fee)],
+                [text.renewals, text.noRenewals],
+                [text.refunds, text.refundsByHand],
+              ]}
+            />
+          </>
         );
       }}
     </Loaded>

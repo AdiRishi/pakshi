@@ -16,6 +16,9 @@ const OrderRow = Schema.Struct({
   id: Schema.String,
   number: Schema.NullOr(Schema.Int),
   currency: Schema.String,
+  draft: Schema.BooleanFromBit,
+  total: Schema.Int,
+  revision: Schema.Int,
   account_id: Text,
   name: Text,
   email: Text,
@@ -41,7 +44,9 @@ export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (inpu
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: OrderRow,
-    execute: () => sql`SELECT o.id, o.number, currency, account_id, name, email, phone, address,
+    execute:
+      () => sql`SELECT o.id, o.number, currency, o.revision, (o.staff_draft AND o.placed_at IS NULL) AS draft,
+        (SELECT coalesce(sum(value),0) FROM shop_order_lines WHERE order_id=o.id) AS total, account_id, name, email, phone, address,
         group_concat(coalesce(p.tracking, p.tracking_url), ', ') AS tracking,
         max(p.packed_at) AS ready_at, max(p.sent_at) AS sent_at, cancelled_at,
         coalesce(sum(p.state <> 'packed'), 0) AS parcels,
@@ -59,10 +64,14 @@ export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (inpu
   return {
     kind: "order",
     id,
-    name: `#${row.number ?? ""}`,
-    needs: "orders.read",
+    name: row.draft ? row.id : `#${row.number ?? ""}`,
+    needs: row.draft ? "orders.edit" : "orders.read",
     accountId: row.account_id,
     fields: {
+      ...(row.draft && {
+        total: { label: forStaff.said("draft.total"), value: wireMoney(row.total, row.currency) },
+        revision: { label: forStaff.said("draft.revision"), value: row.revision },
+      }),
       ready: { label: forStaff.said("log.ready"), value: timeOf(row.ready_at) },
       sent: { label: forStaff.said("log.sent"), value: timeOf(row.sent_at) },
       parcels: { label: forStaff.said("log.parcels"), value: row.parcels },

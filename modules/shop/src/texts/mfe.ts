@@ -76,6 +76,10 @@ export const mfe = translation<typeof en>()({
   "code.over": "Sa kod-la nepli bon.",
   "code.usedUp": "Sa kod-la finn fini servi.",
   "code.tooLittle": "Sa kod-la pou bann komann {amount} ouswa plis.",
+  "mail.draft": "Verifie ou komann",
+  "mail.draftText": "Bonzour {name}, verifie bann lartik ek total avan ou peye.",
+  "mail.draftDeadline": "Peye avan",
+  "mail.draftBalance": "Balans apre sa peyman-la",
   "mail.placed": "Ou komann {number}",
   "mail.placedHeading": "Nou finn gagn ou komann",
   "mail.placedText":

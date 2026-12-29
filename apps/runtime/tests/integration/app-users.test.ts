@@ -324,3 +324,96 @@ it("keeps userId as a custom field when Pakshi signs people in", async () => {
   const answer = await askAsSite("accounts.add", { person, invite: null }, null);
   expect(await answer.json()).toMatchObject({ ok: person });
 });
+
+it("prices a staff draft for its buyer and records who reserved and released the items", async () => {
+  const { staff, variant } = await openClothingShop();
+  const { id: accountId } = await visit(asha);
+  const { id: group } = await staff.call("groups.create", { name: "Wholesale" });
+  await staff.call("groups.join", { id: accountId, group });
+  await staff.call("pricing.save_list", {
+    id: "wholesale",
+    market: "default",
+    name: "Wholesale",
+    revision: 0,
+    group,
+    from: null,
+    until: null,
+    prices: [{ variant: variant.id, price: { $money: [1200, "GBP"] } }],
+  });
+  await staff.call("shop.save_delivery", {
+    id: "post",
+    name: { en: "Standard" },
+    help: {},
+    goesTo: ["GB"],
+    notTo: [],
+    collects: false,
+    price: { by: "order", price: { $money: [0, "GBP"] } },
+    freeFrom: null,
+    notFor: [],
+    revision: 0,
+  });
+  await staff.call("ways_to_pay.save_cash", {
+    isOn: true,
+    fee: { $money: [0, "GBP"] },
+    most: null,
+    onlyWhole: false,
+    deliveries: null,
+  });
+  const id = crypto.randomUUID();
+  const input = {
+    id,
+    revision: 0,
+    accountId,
+    language: "en",
+    market: "default",
+    name: asha.name,
+    email: asha.email,
+    phone: null,
+    address: {
+      line1: "1 Mill Street",
+      line2: "",
+      city: "Leeds",
+      region: "",
+      postcode: "LS1 1AA",
+      country: "GB",
+    },
+    items: [{ variant: variant.id, quantity: 1 }],
+    code: null,
+    delivery: "post",
+    payBy: "cash",
+    deposit: null,
+  } as const;
+  const { revision, quote } = await staff.call("orders.save_draft", input);
+  expect(quote.total).toEqual({ $money: [1200, "GBP"] });
+  expect(await ask("orders.drafts", { search: asha.email, cursor: null })).toMatchObject({
+    ok: { items: [{ id, revision, buyer: { name: asha.name, email: asha.email } }] },
+  });
+  await staff.call("groups.leave", { id: accountId, group });
+  expect(await staff.call("orders.review_draft", { id, revision })).toMatchObject({
+    changed: true,
+    current: { total: { $money: [1800, "GBP"] } },
+  });
+  expect(await ask("orders.draft", { id }, asha)).toMatchObject({ refused: { code: "invalid" } });
+  const updated = await staff.call("orders.save_draft", { ...input, revision });
+  await staff.call("orders.cancel_draft", { id, revision: updated.revision });
+  const log = await staff.call("activity.list", {
+    search: null,
+    cursor: null,
+    thing: { kind: "order", collection: null, id },
+  });
+  expect(log.items).toMatchObject([
+    { operation: "orders.cancel_draft", by: { name: "Olga" } },
+    {
+      operation: "orders.save_draft",
+      by: { name: "Olga" },
+      changes: expect.arrayContaining([
+        expect.objectContaining({
+          label: "Quoted total",
+          before: { $money: [1200, "GBP"] },
+          after: { $money: [1800, "GBP"] },
+        }),
+      ]),
+    },
+    { operation: "orders.save_draft", by: { name: "Olga" } },
+  ]);
+});

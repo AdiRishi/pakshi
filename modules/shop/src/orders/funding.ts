@@ -29,6 +29,20 @@ export const paymentFor = Effect.fnUntraced(function* (order: OrderRow, amount: 
   };
 });
 
+export const checkDeposit = Effect.fnUntraced(function* (
+  currency: string,
+  total: number,
+  deposit: number,
+) {
+  if (deposit <= 0 || deposit >= total)
+    return yield* new Refusal({
+      code: "invalid",
+      message: "A deposit must leave a balance to pay.",
+    });
+  yield* checkOrderAmount(currency, total - deposit);
+  yield* checkOrderAmount(currency, deposit);
+});
+
 /** First payment against the saved lines of a draft, inside its submission transaction. */
 export const openFunding = Effect.fnUntraced(function* (
   order: OrderRow,
@@ -38,15 +52,8 @@ export const openFunding = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { total } = costOf((yield* linesOf([order.id])).get(order.id) ?? []);
   const amount = deposit ?? total;
-  if (deposit !== null) {
-    if (deposit <= 0 || deposit >= total)
-      return yield* new Refusal({
-        code: "invalid",
-        message: "A deposit must leave a balance to pay.",
-      });
-    yield* checkOrderAmount(order.currency, total - deposit);
-  }
-  yield* checkOrderAmount(order.currency, amount);
+  if (deposit === null) yield* checkOrderAmount(order.currency, amount);
+  else yield* checkDeposit(order.currency, total, deposit);
   yield* sql`UPDATE shop_orders SET deposit=${deposit} WHERE id=${order.id}`;
   const payment = yield* paymentFor(order, amount);
   return { ...(yield* ask(orderMoney, "start", { ...payment, quoteChanged })), amount };

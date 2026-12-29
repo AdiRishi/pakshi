@@ -88,13 +88,18 @@ const linesFor = Effect.fnUntraced(function* (
   });
   return [
     ...things.map(
-      ({ product, variant, title, options, sku, note, quantity, price, list }, position) => {
+      (
+        { product, variant, title, options, sku, note, quantity, price, list, waiting, comesOn },
+        position,
+      ) => {
         const amount = price * quantity;
         const value = (cash?.lines ?? lines)[position] ?? 0;
         return {
           ...line(position, value),
           kind: "item",
           list_id: list,
+          quoted_waiting: waiting,
+          quoted_comes_on: comesOn,
           product,
           variant,
           title,
@@ -116,7 +121,11 @@ const linesFor = Effect.fnUntraced(function* (
 });
 
 /** What saves a draft as the buyer has filled it in, and keeps its things for them. */
-const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answers: Answers) {
+export const draftOf = Effect.fnUntraced(function* (
+  order: OrderRow,
+  quote: Quote,
+  answers: Answers,
+) {
   const { sql } = yield* Database;
   const { email, name, phone, address, delivery, payBy } = answers;
   const { currency, code, country } = quote;

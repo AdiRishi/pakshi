@@ -103,6 +103,36 @@ const send = createRoute({
   staticData: { isHere: ({ can }) => can("orders.fulfil") },
 });
 
+const drafts = createRoute({
+  getParentRoute: () => ordersRoot,
+  path: "drafts",
+  staticData: { isHere: ({ can }) => can("orders.edit") && can("payments.read") },
+});
+
+const newDraft = createRoute({
+  getParentRoute: () => drafts,
+  path: "new",
+  component: lazyPage(() => import("./drafts/editor.tsx"), "NewDraft"),
+});
+
+const savedDraft = createRoute({
+  getParentRoute: () => drafts,
+  path: "$id",
+  component: lazyPage(() => import("./drafts/draft-page.tsx"), "DraftPage"),
+});
+
+const editDraft = createRoute({
+  getParentRoute: () => drafts,
+  path: "$id/edit",
+  component: lazyPage(() => import("./drafts/editor.tsx"), "EditDraft"),
+});
+
+const reviewDraft = createRoute({
+  getParentRoute: () => drafts,
+  path: "$id/review",
+  component: lazyPage(() => import("./drafts/draft-page.tsx"), "ReviewDraft"),
+});
+
 const order = createRoute({
   getParentRoute: () => ordersRoot,
   path: "$order",
@@ -246,7 +276,12 @@ export const shopRoute = root.addChildren([
   priceLists.addChildren([allPriceLists, newPriceList, onePriceList]),
   promotions.addChildren([allPromotions, newPromotion, onePromotion]),
 ]);
-export const ordersRoute = ordersRoot.addChildren([orders, send, order]);
+export const ordersRoute = ordersRoot.addChildren([
+  orders,
+  send,
+  drafts.addChildren([newDraft, savedDraft, editDraft, reviewDraft]),
+  order,
+]);
 export const stockRoute = stockRoot.addChildren([
   stock,
   count,

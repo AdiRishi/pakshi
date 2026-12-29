@@ -67,6 +67,13 @@ export const words = inLanguages({
       "For an online payment, people choose a card, a wallet or another way on the page of the company. Your account there decides what they see.",
     inCode:
       "The code of your website says which company collects which currency. To change it, ask whoever looks after your website.",
+    deposit: "Online checkout",
+    inFull: "Buyers pay in full at checkout.",
+    split: (rate: string) =>
+      `Buyers pay ${rate} at checkout. We email them a link for the balance.`,
+    rate: "Deposit",
+    rateHint:
+      "Leave blank for full payment. If either payment falls below the provider’s minimum, buyers pay in full. Cash orders stay the same.",
     cash: "Cash on delivery",
     terms: "Terms",
     cashWhy: "The order is there at once, and the buyer pays whoever brings it.",
@@ -149,6 +156,13 @@ export const words = inLanguages({
       "Pour un paiement en ligne, on choisit une carte, un portefeuille ou un autre moyen sur la page de l'entreprise. Votre compte y décide de ce qui s'affiche.",
     inCode:
       "Le code de votre site dit quelle entreprise encaisse quelle devise. Pour le changer, demandez à la personne qui s'occupe de votre site.",
+    deposit: "Commande en ligne",
+    inFull: "Les acheteurs paient la totalité à la commande.",
+    split: (rate) =>
+      `Les acheteurs paient ${rate} à la commande. Nous leur envoyons un lien par e-mail pour régler le solde.`,
+    rate: "Acompte",
+    rateHint:
+      "Laissez vide pour un paiement intégral. Si un des deux versements est inférieur au minimum du prestataire, les acheteurs paient la totalité. Les paiements en espèces ne changent pas.",
     cash: "Paiement à la livraison",
     terms: "Conditions",
     cashWhy: "La commande est là tout de suite, et l'acheteur paie la personne qui livre.",

@@ -28,7 +28,12 @@ it("says everything in both versions of each email, in every language", async ()
   const openings = new Set<string>();
   for (const { id } of emails) {
     const { values } = await call("email.open", { id });
-    const hasAmount = values.some((value) => value.name === "amount");
+    const amounts =
+      id === "shop.draft"
+        ? [/\b30[.,]00\b/u, /\b90[.,]00\b/u, /\b120[.,]00\b/u]
+        : values.some((value) => value.name === "amount")
+          ? [/1[,.\s\u202f]?800/u]
+          : [];
     for (const language of languages) {
       const { subject, html, text } = await call("email.preview", { id, language });
       const direction = language === "ar" ? "rtl" : "ltr";
@@ -40,7 +45,8 @@ it("says everything in both versions of each email, in every language", async ()
         "every address is whole": [...html.matchAll(/href="([^"]*)"/gu)].every(([, address = ""]) =>
           /^https:\/\/(?:site|track)\.example/u.test(address),
         ),
-        "the plain version has the amount": !hasAmount || /1[,.\s\u202f]?800/u.test(text),
+        "the plain version has every amount": amounts.every((amount) => amount.test(text)),
+        "the HTML version has every amount": amounts.every((amount) => amount.test(html)),
       };
       for (const [rule, holds] of Object.entries(isRight))
         if (!holds) mistakes.push(`${id} in ${language}: ${rule}`);

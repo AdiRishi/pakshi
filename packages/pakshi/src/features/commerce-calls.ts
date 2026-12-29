@@ -10,6 +10,13 @@ type CommerceCall = Extract<
       | `stock.${string}`
       | `taxes.${string}`
       | `couriers.${string}`
+      | "orders.drafts"
+      | "orders.draft_choices"
+      | "orders.draft"
+      | "orders.save_draft"
+      | "orders.review_draft"
+      | "orders.submit_draft"
+      | "orders.cancel_draft"
       | "catalogue.availability"
       | "shop.open_checkout"
       | "shop.orders.get"

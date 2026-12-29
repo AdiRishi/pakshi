@@ -1,7 +1,17 @@
-import { DataTable, Loaded, toast, useFormat, useUi, type Column, type Selected } from "@repo/ui";
+import {
+  DataTable,
+  Loaded,
+  Mark,
+  toast,
+  useFormat,
+  useUi,
+  type Column,
+  type Selected,
+  type Tone,
+} from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { PackageCheck, Printer, Send } from "lucide-react";
+import { PackageCheck, Plus, Printer, Send } from "lucide-react";
 
 import { api, ask, type Answer } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
@@ -14,11 +24,12 @@ import { useMoney } from "../../money/names.ts";
 import { useMoneyList } from "../../money/use-list.ts";
 import { NoteMark } from "../../notes/notes.tsx";
 import { useCan } from "../../shell/me.ts";
-import { usePageNames } from "../../shell/menu.tsx";
+import { useMayOpen, usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { LabelMark } from "../couriers/label-mark.tsx";
 import type { ListedOrder } from "../data.ts";
+import { words as draftWords } from "../drafts/words.ts";
 import { useThings } from "../things.ts";
 import { JustDoneNotice } from "./just-done.tsx";
 import { OrderMark } from "./order-mark.tsx";
@@ -30,6 +41,13 @@ import { nameOf } from "./use-queue.ts";
 import { words } from "./words.ts";
 
 const mostAtOnce = 500;
+
+const draftTones: Record<NonNullable<ListedOrder["draftState"]>, Tone> = {
+  held: "good",
+  expired: "neutral",
+  submitted: "waiting",
+  checking: "waiting",
+};
 
 const statuses = [
   "to_send",
@@ -49,9 +67,23 @@ const { useSearch } = getRouteApi("/studio/orders/");
 
 export function OrdersPage() {
   const names = usePageNames();
+  const canEdit = useMayOpen()("/orders/drafts/new");
+  const text = useWords(draftWords);
   const query = useQuery({ ...ask("orders.waiting", {}), refetchInterval: 60_000 });
   return (
-    <Page title={names.orders} tabs={<OrderTabs />}>
+    <Page
+      title={names.orders}
+      tabs={<OrderTabs />}
+      mainAction={
+        canEdit
+          ? {
+              label: text.draft,
+              icon: <Plus aria-hidden />,
+              link: <Link to="/orders/drafts/new" />,
+            }
+          : undefined
+      }
+    >
       <Loaded from={query}>
         {(waiting) => (
           <TeamViews operation="orders.list" collection={null}>
@@ -76,6 +108,7 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, team }: O
   const { shop } = useSite();
   const can = useCan();
   const waitingList = waiting.toSend > 0 ? "to_send" : waiting.toCollect > 0 ? "to_collect" : "all";
+  const drafts = useMayOpen()("/orders/drafts/new");
   const seesMoney = can("payments.read");
   const seesPeople = can("people.read");
   const list = <const Show extends keyof typeof text.lists>(show: Show, count = 0) => ({
@@ -96,6 +129,7 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, team }: O
       list("to_send", waiting.toSend),
       ...(decides ? [list("to_decide", waiting.toDecide)] : []),
       ...(collects ? [list("to_collect", waiting.toCollect)] : []),
+      ...(drafts ? [list("drafts")] : []),
       list("unpaid"),
       list("sent"),
       list("all"),
@@ -141,6 +175,7 @@ function Orders(props: OrdersProps) {
   const slips = useSlips();
   const client = useQueryClient();
   const { explain } = useUi();
+  const draft = useWords(draftWords);
   const titleOf = ({ number, buyer }: ListedOrder) =>
     [number, buyer.name || buyer.email].filter(Boolean).join(" ");
   const columns: readonly Column<ListedOrder>[] = [
@@ -150,7 +185,11 @@ function Orders(props: OrdersProps) {
       onPhone: "below",
       cell: (order) => (
         <span className="inline-flex flex-wrap gap-x-3">
-          <OrderMark order={order} />
+          {order.draftState ? (
+            <Mark tone={draftTones[order.draftState]}>{draft.state[order.draftState]}</Mark>
+          ) : (
+            <OrderMark order={order} />
+          )}
           <LabelMark order={order} />
           {order.hasNotes && <NoteMark />}
         </span>
@@ -261,12 +300,19 @@ function Orders(props: OrdersProps) {
           label: text.number,
           textOf: titleOf,
           saysMore: ({ things, at }) => [describe(things), moment(at)].join(", "),
-          linkTo: (order) => <Link to="/orders/$order" params={{ order: nameOf(order) }} />,
+          linkTo: (order) =>
+            order.draftState ? (
+              <Link to="/orders/drafts/$id" params={{ id: order.id }} />
+            ) : (
+              <Link to="/orders/$order" params={{ order: nameOf(order) }} />
+            ),
         }}
         search={text.search}
         {...table}
         revisionOf={(order) => order.revision}
-        {...(can("orders.fulfil") && show !== "unpaid" && { bulkActions, mostAtOnce })}
+        {...(can("orders.fulfil") &&
+          show !== "unpaid" &&
+          show !== "drafts" && { bulkActions, mostAtOnce })}
         empty={{ title: text.noOrders, text: text.noOrdersWhy }}
       />
       {slips.printout}
