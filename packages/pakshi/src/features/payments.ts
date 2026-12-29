@@ -372,8 +372,9 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
       (SellsNew<S> | Renews<S> | ForRecord<S, A>),
   ): Promise<Started>;
   /**
-   * `site` finds what the visitor bought, and `site.system` any. What they paid for somebody else is
-   * there without its `buyer`, for a page that thanks them.
+   * `site` finds what the visitor bought. For a payment they made for someone else, the result
+   * omits `buyer`. `site.system` can look up payments for any buyer. Only the extension that
+   * started an extension payment can look it up here.
    */
   get(
     id: string,

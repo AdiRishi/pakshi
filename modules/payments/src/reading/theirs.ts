@@ -8,7 +8,7 @@ import { isTheirs } from "../rules/purchase.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { currentPerson } from "../starting/people.ts";
 
-/** Whether a payment or a subscription belongs to whoever asks. The business may see all of them. */
+/** Whether a payment or a subscription belongs to whoever asks. The site and each extension see only their own sales. */
 export const mayAsk = Effect.gen(function* () {
   const { visitor, extension } = yield* Call;
   const accountId = (yield* currentPerson)?.id ?? null;
