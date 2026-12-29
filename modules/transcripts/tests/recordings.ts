@@ -74,12 +74,14 @@ export const camera = async () =>
     { type: "video/quicktime" },
   );
 
-/** A WAV recording, with 8,000 bytes for each. */
-export function tape(seconds = 205) {
+/** Mono 8 kHz PCM. A word marker every 2.5 seconds travels with the audio across cuts. */
+export function tape(seconds = 205, speech = "") {
   const header = new DataView(new ArrayBuffer(44));
   const name = (at: number, text: string) =>
     new Uint8Array(header.buffer).set(new TextEncoder().encode(text), at);
   const sound = new Uint8Array(seconds * 8000).fill(128);
+  for (const [index, word] of speech.split(" ").entries())
+    if (word) sound.set(new TextEncoder().encode(word + "\0"), index * 20_000);
   name(0, "RIFF");
   header.setUint32(4, 36 + sound.length, true);
   name(8, "WAVEfmt ");
