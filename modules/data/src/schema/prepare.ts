@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { foldedIn, textIndex } from "@repo/fields";
+import { textIndex } from "@repo/fields";
 import { Database, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,7 +7,6 @@ import * as Schema from "effect/Schema";
 
 import { readWhere } from "../conditions/tests.ts";
 import { openCollections, readPlaces, type SiteCollections } from "./collections.ts";
-import { indexExisting } from "./folded.ts";
 import { indexesOf } from "./indexes.ts";
 import {
   assignment,
@@ -47,19 +46,7 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
   );
 
   const current = openCollections(next, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
-  const addIndex = Effect.fnUntraced(function* (table: string) {
-    if (tables.has(foldedIn(table))) return;
-    if (tables.has(table)) yield* indexExisting(table, current);
-    for (const statement of textIndex(table)) yield* sql.unsafe(statement);
-  });
-  yield* addIndex("pakshi_entries");
-
   for (const collection of current.values()) yield* checkFilters(collection);
-  for (const { table } of tablesOf(current.values())) {
-    if (tables.has(table) && !tables.has(foldedIn(table))) {
-      yield* sql`ALTER TABLE ${sql(table)} ADD COLUMN folded TEXT NOT NULL DEFAULT '{}'`;
-    }
-  }
   const there = new Map([...current].filter(([, { table }]) => tables.has(table)));
   yield* refuseBrokenPromises(next, there);
 
@@ -82,7 +69,7 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
     );
     const make = tables.has(table)
       ? columns.map((column) => `ALTER TABLE ${identifier(table)} ADD COLUMN ${column}`)
-      : [createTable(collection, columns)];
+      : [createTable(collection, columns), ...textIndex(table)];
     // An approved copy has the link of its record.
     const links = fresh.filter(
       ({ field }) => field.kind === "privateLink" && !table.startsWith("approved_"),
@@ -93,7 +80,6 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
       ...indexesOf(collection).map((index) => index.sql),
     ])
       yield* sql.unsafe(text);
-    yield* addIndex(table);
   }
 });
 

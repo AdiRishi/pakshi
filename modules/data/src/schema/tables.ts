@@ -1,3 +1,4 @@
+import { textIndex } from "@repo/fields";
 import type { Migrations } from "@repo/module/runtime";
 
 /** For an UPDATE of `pakshi_entries`. */
@@ -34,7 +35,7 @@ export const dataMigrations: Migrations = [
       plan TEXT, publish_problem TEXT, stopped_at INTEGER,
       review TEXT,
       planned TEXT CHECK ((planned IS NULL) = (plan IS NULL)), plan_is_old INTEGER NOT NULL DEFAULT 0, last_step TEXT,
-      deleted_at INTEGER, offline_at INTEGER, offline_by TEXT,
+      deleted_at INTEGER, offline_at INTEGER, offline_by TEXT, folded TEXT NOT NULL DEFAULT '{}',
       PRIMARY KEY (collection, id)) STRICT`,
     `CREATE INDEX pakshi_entries_newest ON pakshi_entries (collection, updated_at, id)
       WHERE deleted_at IS NULL`,
@@ -47,6 +48,15 @@ export const dataMigrations: Migrations = [
       WHERE offline_at IS NOT NULL`,
     `CREATE INDEX pakshi_entries_deleted ON pakshi_entries (deleted_at)
       WHERE deleted_at IS NOT NULL`,
+    /* For the lists of drafts, of what is published, of changes and of what is planned. */
+    `CREATE INDEX pakshi_entries_drafts ON pakshi_entries (collection, live = '{}', updated_at, id)
+      WHERE deleted_at IS NULL`,
+    `CREATE INDEX pakshi_entries_changed ON pakshi_entries (collection, updated_at, id)
+      WHERE deleted_at IS NULL AND changed <> '[]'`,
+    `CREATE INDEX pakshi_entries_planned ON pakshi_entries (collection, updated_at, id)
+      WHERE deleted_at IS NULL AND plan IS NOT NULL`,
+    ...textIndex("pakshi_entries"),
+
     /* The draft as it was each time that it was published, before somebody replaced it with an earlier
        version, and before another person or another day changed it. Only those that were published have
        a "published_at". The others have a "replaced_at" and go 30 days after it. "scheduled" records
@@ -65,6 +75,8 @@ export const dataMigrations: Migrations = [
       entry TEXT NOT NULL, since INTEGER NOT NULL,
       PRIMARY KEY (collection, key, language, slug)) STRICT`,
     `CREATE INDEX pakshi_addresses_entry ON pakshi_addresses (collection, entry)`,
+    /* Finds who has an address in any language. */
+    `CREATE INDEX pakshi_addresses_slug ON pakshi_addresses (collection, key, slug)`,
 
     /* What staff have put into a menu, instead of what the site has there. */
     `CREATE TABLE pakshi_menus (
@@ -87,8 +99,7 @@ export const dataMigrations: Migrations = [
       collection TEXT NOT NULL, id TEXT NOT NULL,
       change TEXT NOT NULL CHECK (change IN ('saved', 'deleted')),
       fields TEXT NOT NULL DEFAULT '[]', mine TEXT) STRICT`,
-  ],
-  [
+
     /* Keep the marker after deletion so the next import cannot recreate the entry.
        People imports track the account and the references they filled instead of a revision.
        "people" holds hashes of the addresses named by each field of a record. */
@@ -110,33 +121,19 @@ export const dataMigrations: Migrations = [
       is_staffs INTEGER NOT NULL DEFAULT 0, is_given_up INTEGER NOT NULL DEFAULT 0,
       CHECK ((entry IS NULL) <> (goes_to IS NULL))) STRICT, WITHOUT ROWID`,
     `CREATE INDEX pakshi_old_paths_entry ON pakshi_old_paths (collection, entry)`,
-  ],
-  [
+
     /* Also only used inside a batch: the records that it takes out for good. */
     `CREATE TABLE pakshi_erased (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       PRIMARY KEY (collection, id)) STRICT, WITHOUT ROWID`,
-  ],
-  [
-    /* For the lists of drafts, of what is published, of changes and of what is planned. */
-    `CREATE INDEX pakshi_entries_drafts ON pakshi_entries (collection, live = '{}', updated_at, id)
-      WHERE deleted_at IS NULL`,
-    `CREATE INDEX pakshi_entries_changed ON pakshi_entries (collection, updated_at, id)
-      WHERE deleted_at IS NULL AND changed <> '[]'`,
-    `CREATE INDEX pakshi_entries_planned ON pakshi_entries (collection, updated_at, id)
-      WHERE deleted_at IS NULL AND plan IS NOT NULL`,
-    /* Finds who has an address in any language. */
-    `CREATE INDEX pakshi_addresses_slug ON pakshi_addresses (collection, key, slug)`,
-  ],
-  [
+
     /* How many records a collection still has beyond its `retain`, and why the first one stayed. */
     `CREATE TABLE pakshi_kept_longer (
       collection TEXT PRIMARY KEY, count INTEGER NOT NULL, why TEXT NOT NULL) STRICT`,
     /* The events that the site's code sends a single time. "key" is a hash, because the site can name
        an event after a person. */
     `CREATE TABLE pakshi_events_once (key TEXT PRIMARY KEY) STRICT, WITHOUT ROWID`,
-  ],
-  [
+
     /* The records that wait until staff approve them, or that staff sent back with a note. Everybody
        reads what is approved in a table "approved_<name>" that a release makes. "words" is what waits,
        and "version" and "changed_at" are of those words, so that a counter in the record changes
@@ -148,8 +145,7 @@ export const dataMigrations: Migrations = [
       version TEXT NOT NULL, words TEXT NOT NULL, note TEXT,
       PRIMARY KEY (collection, id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX pakshi_moderated_waiting ON pakshi_moderated (collection, state, since)`,
-  ],
-  [
+
     /* What the ID of a row is made with. Without it, whoever sees the ID of a record could test
        whether it belongs to an address. It is in every copy of the data, or the next import there would
        bring everything in again. */
@@ -157,5 +153,4 @@ export const dataMigrations: Migrations = [
       one INTEGER PRIMARY KEY CHECK (one = 1), secret TEXT NOT NULL) STRICT`,
     "INSERT INTO pakshi_import_key VALUES (1, lower(hex(randomblob(32))))",
   ],
-  ["ALTER TABLE pakshi_entries ADD COLUMN folded TEXT NOT NULL DEFAULT '{}'"],
 ];

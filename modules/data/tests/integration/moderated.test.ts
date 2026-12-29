@@ -141,6 +141,19 @@ it("shows the reviewer's name to other readers but keeps their email and account
   expect(await site.get("reviews", mine, { latest: true }, asha)).toMatchObject({ words: "Warm" });
 });
 
+it("keeps existing reviews searchable by their public words when moderation goes live", async () => {
+  const site = await openSite(shopWith(false));
+  const asha = signedInAs(await site.account("asha"));
+  const { id } = await site.create("reviews", { words: "Soft linen" }, asha);
+  await site.release(shopWith(true));
+  await site.write([change(id, { words: "Rough cotton" })], asha);
+
+  const find = (contains: string) =>
+    site.count("reviews", { where: { words: { contains } } }, nobody);
+  expect(await find("linen")).toBe(1);
+  expect(await find("cotton")).toBe(0);
+});
+
 it("holds an older release's new review for approval when moderation goes live", async () => {
   const site = await openSite(shopWith(false));
   const asha = signedInAs(await site.account("asha"));
