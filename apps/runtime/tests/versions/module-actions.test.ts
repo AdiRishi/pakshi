@@ -135,6 +135,9 @@ it("confirms the reviewed ticket once, on the same page and by the same staff me
   await expect(
     tutor.confirmModuleAction({ ...review, label: "Check a serial number" }),
   ).rejects.toMatchObject(stale);
+  await expect(
+    tutor.confirmModuleAction({ ...review, call: "kiln-equipment.collect_and_notify" }),
+  ).rejects.toMatchObject(stale);
   await tutor.confirmModuleAction(review);
   const correction = await owner.reviewModuleAction(page, "kiln-equipment.reopen", aya);
   await expect(
@@ -207,4 +210,18 @@ it("keeps a stored release readable on a newer Runtime without giving its owner 
   expect((await owner.call("staff.me", {})).permissions).not.toContain(collect);
   expect(await pending(owner)).toEqual([aya, lee]);
   await expect(owner.reviewModuleAction(page, collect, aya)).rejects.toMatchObject(forbidden);
+});
+
+it("records the staff member when a waiting action refuses after saving a handover", async () => {
+  await openSite(school);
+  const owner = await openAsOwner();
+  const tutor = await openAsColleague(owner, "Tom", "tutor");
+  const call = "kiln-equipment.collect_and_notify";
+  const review = await tutor.reviewModuleAction(page, call, aya);
+  await expect(tutor.confirmModuleAction(review)).rejects.toMatchObject({ code: "condition" });
+  expect(await pending(owner)).toEqual([lee]);
+  const log = await owner.call("activity.list", { search: null, cursor: null });
+  expect(log.items.filter(({ operation }) => operation === call)).toMatchObject([
+    { by: { name: "Tom" }, hasFailed: true },
+  ]);
 });

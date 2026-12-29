@@ -21,6 +21,13 @@ const equipment = contract("kiln-equipment", {
       input: Ticket.fields,
       output: Schema.Struct({ by: Schema.String, actor: Schema.String }),
     }),
+    collect_and_notify: operation({
+      says: "Records a handover and sends a receipt.",
+      who: { staff: { can: "kiln-equipment.collect" } },
+      input: Ticket.fields,
+      output: Schema.Void,
+      waits: true,
+    }),
     reopen: operation({
       says: "Corrects a pickup recorded by mistake.",
       who: { staff: { can: "kiln-equipment.edit" } },
@@ -38,6 +45,11 @@ const pickups = defineModule(equipment, {
     ],
   ],
   handlers: {
+    collect_and_notify: Effect.fnUntraced(function* ({ reference }) {
+      const { sql } = yield* Database;
+      yield* sql`DELETE FROM kiln_equipment_pending WHERE reference = ${reference}`;
+      return yield* new Refusal({ code: "condition", message: "The receipt could not be sent." });
+    }),
     reopen: Effect.fnUntraced(function* ({ reference }) {
       const { sql } = yield* Database;
       yield* sql`INSERT INTO kiln_equipment_pending VALUES (${reference}) ON CONFLICT DO NOTHING`;

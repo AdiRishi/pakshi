@@ -28,6 +28,7 @@ import {
   Modules,
   type Pages,
   Refusal,
+  writeLineNow,
 } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -249,8 +250,11 @@ const adoptOne = (module: AddedModule): Module<Services> => {
     migrations,
     tablePrefix: `${id.replaceAll("-", "_")}_`,
     operations: operations.map(({ name, checkInput, ...about }) => {
-      const run = (input: Json) =>
-        asking(module, name, (started, call) => started.answer(name, input, call));
+      const run = (input: Json) => {
+        const work = asking(module, name, (started, call) => started.answer(name, input, call));
+        // A waiting handler can commit on its side of the bridge before it refuses.
+        return checkInput && about.waits ? Effect.andThen(Effect.orDie(writeLineNow), work) : work;
+      };
       // Studio records the label that the person confirmed. Site buttons have their own line.
       return {
         name,
