@@ -237,3 +237,17 @@ it("saves a footer without approval when the preview is unavailable", async () =
   await waitFor(() => expect(saved()?.issuer.footer).toBe("Thank you for visiting."));
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
+
+it("keeps the example for a footer edit but hides it when the credit counter changes", async () => {
+  const pending = Promise.withResolvers<void>();
+  await editSeries(async ({ next }) => {
+    await pending.promise;
+    return numbers("OLD0042", next.credit_note === 7 ? "CN0007" : "CN0008");
+  });
+  change("Text at the end", "Thank you");
+  expect(screen.getByText(/OLD0042.*CN0007/u)).toBeTruthy();
+  change("Next credit note", "8");
+  expect(screen.queryByText(/CN0007/u)).toBeNull();
+  pending.resolve();
+  await screen.findByText(/OLD0042.*CN0008/u);
+});

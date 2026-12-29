@@ -202,7 +202,16 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
       <p className="text-muted-foreground">{country ? text.enterNumbers : text.chooseCountry}</p>
     ) : (
       <Loaded from={preview}>
-        {(example) => <Paper html={example.html} title={text.preview} />}
+        {(example) => (
+          <div className="relative">
+            <Paper html={example.html} title={text.preview} />
+            {preview.isPlaceholderData && (
+              <output className="bg-background rounded-ui shadow-ui absolute inset-x-0 top-0 mx-auto w-fit -translate-y-1/2 px-2 py-1 text-xs">
+                {text.updating}
+              </output>
+            )}
+          </div>
+        )}
       </Loaded>
     );
 
@@ -270,13 +279,31 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   );
 }
 
+function numbering({ issuer, next }: ReturnType<typeof inputOf>) {
+  return hashKey([
+    issuer.invoiceFormat,
+    issuer.creditFormat,
+    issuer.yearStarts,
+    issuer.timeZone,
+    issuer.width,
+    next,
+  ]);
+}
+
 function usePreview(values: Values, enabled: boolean) {
-  const query = ask("invoices.preview", inputOf(values));
+  const input = inputOf(values);
+  const query = ask("invoices.preview", input);
   const key = hashKey(query.queryKey);
   const settled = useSettled(key);
   const preview = useQuery({
     ...query,
     enabled: enabled && settled === key,
+    placeholderData: (previous, last) => {
+      const before = last?.queryKey[1];
+      return before && typeof before !== "string" && numbering(before) === numbering(input)
+        ? previous
+        : undefined;
+    },
     retry: false,
     staleTime: Infinity,
     gcTime: 0,

@@ -132,6 +132,7 @@ export const words = inLanguages({
     placeTwice: "This place is in the list twice.",
 
     preview: "How an invoice will look",
+    updating: "Updating preview",
     see: "See an invoice",
     enterNumbers: "Enter the next invoice and credit note numbers to see a preview.",
     chooseCountry: "Choose the country, and an example shows here.",
@@ -308,6 +309,7 @@ export const words = inLanguages({
     placeTwice: "Ce lieu est deux fois dans la liste.",
 
     preview: "À quoi ressemblera une facture",
+    updating: "Mise à jour de l'aperçu",
     see: "Voir une facture",
     enterNumbers: "Saisissez les prochains numéros de facture et d’avoir pour afficher un aperçu.",
     chooseCountry: "Choisissez le pays, et un exemple s'affiche ici.",
