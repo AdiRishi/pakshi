@@ -996,7 +996,7 @@ it("returns to the confirmed visit on the board after leaving the Waiting table"
 
 it("deletes a whole list, goes on after the window closed, and names the one that stays", async () => {
   const names = Array.from({ length: 30 }, (_, at) => `Class outing ${at + 1}`);
-  const [used = ""] = await addVisits(names);
+  const [used = ""] = await addVisits([...names, "Weekend tour"]);
   await staff.call("records.create", {
     collection: "clubPlaces",
     id: crypto.randomUUID(),
@@ -1035,7 +1035,8 @@ it("deletes a whole list, goes on after the window closed, and names the one tha
 });
 
 it("deletes the whole list that somebody saw, and nothing that came in since", async () => {
-  await addVisits(Array.from({ length: 52 }, (_, at) => `Harvest tour ${at + 1}`));
+  const tours = Array.from({ length: 52 }, (_, at) => `Harvest tour ${at + 1}`);
+  await addVisits([...tours, "Weekend tour"]);
   const page = await openStudio();
   await page.clock.install();
   await page.reload();
@@ -1066,7 +1067,10 @@ it("deletes the whole list that somebody saw, and nothing that came in since", a
 
 it("empties a field in many only when somebody says so and agrees", async () => {
   const note = "They come by bus";
-  const [first = "", second = ""] = await addVisits(["Mill tour 1", "Mill tour 2"], { note });
+  const [first = "", second = "", weekend = ""] = await addVisits(
+    ["Mill tour 1", "Mill tour 2", "Weekend tour"],
+    { note },
+  );
   const noteOf = async (id: string) =>
     (await staff.call("records.open", { collection: "visits", id })).record.values["note"];
   const page = await openStudio();
@@ -1088,6 +1092,7 @@ it("empties a field in many only when somebody says so and agrees", async () => 
   await question.getByRole("button", { name: "Empty it in 2" }).click();
   await expect(messagesOn(page).getByText("2 are changed.")).toBeVisible();
   expect([await noteOf(first), await noteOf(second)]).toEqual([null, null]);
+  expect(await noteOf(weekend)).toBe(note);
 });
 
 it("shows nothing in a saved list that lost a part of its question", async () => {
@@ -1132,10 +1137,11 @@ it("finds out who changed a record, and what stood there before", async () => {
 });
 
 it("keeps a list with its number for the whole team", async () => {
-  await addVisits(["Harbour school A", "Harbour school B"]);
+  await addVisits(["Harbour school A", "Harbour school B", "Weekend tour"]);
   const page = await openStudio();
   await openPage(page, "School visits");
   await page.getByRole("searchbox", { name: /^Search/u }).fill("Harbour");
+  await expect(page.getByText("2", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Save this list" }).click();
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("From the harbour");
   await page.getByRole("checkbox", { name: /how many there are$/u }).click();
