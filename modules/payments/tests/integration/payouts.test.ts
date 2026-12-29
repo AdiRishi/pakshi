@@ -236,3 +236,44 @@ it.each([
     ]);
   },
 );
+
+it("reconciles the same dashboard refund and dispute references independently for each merchant", async () => {
+  const returns = (at: Date, decided: TakenBack["decided"]) =>
+    statement(
+      at,
+      [],
+      [
+        { id: "ret", why: "refund", amount: pounds(300), at, decided: null },
+        { id: "case", why: "dispute", amount: pounds(200), at, decided },
+      ],
+    );
+  let current = returns(new Date("2027-03-11"), null);
+  const site = await openSite({ bankIs: (bank) => current(bank) });
+  const first = await browserOf(site, "asha").buy({ title: "Trip" });
+  await site.advance(day);
+  site.useAccount("second");
+  const next = new Date("2027-03-12");
+  current = returns(next, null);
+  const second = await browserOf(site, "ben").buy({ title: "Course" });
+  await site.advance(day);
+
+  const pending = {
+    retained: money(500),
+    refunds: expect.arrayContaining([
+      expect.objectContaining({ reference: "ret", amount: money(300), state: "done" }),
+      expect.objectContaining({ reference: "case", amount: money(200), state: "done" }),
+    ]),
+  };
+  expect(await site.staff("money.payment", { id: second })).toMatchObject(pending);
+  current = returns(next, "won");
+  await site.advance(day);
+  expect(await site.staff("money.payment", { id: second })).toMatchObject({
+    retained: money(700),
+    refunds: expect.arrayContaining([expect.objectContaining({ reference: "case", state: "won" })]),
+    alerts: [{ wantsDecision: true, words: expect.stringContaining("£3.00") }],
+  });
+  expect(await site.staff("money.payment", { id: first })).toMatchObject({
+    ...pending,
+    alerts: [{ wantsDecision: true }, { wantsDecision: true }],
+  });
+});

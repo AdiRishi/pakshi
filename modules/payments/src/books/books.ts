@@ -179,6 +179,11 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       },
       refunds: {
         ...refunds,
+        named: (attemptId: string, name: string) =>
+          Effect.map(
+            refunds.find(sql`attempt_id = ${attemptId} AND name = ${name}`),
+            ([refund]) => refund,
+          ),
         insert: (refund: Omit<Refund, "generation">) =>
           Effect.flatMap(generation, (current) =>
             refunds.insert({ ...refund, generation: current }),

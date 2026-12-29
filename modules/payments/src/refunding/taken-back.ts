@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { Books, restoreGeneration } from "../books/books.ts";
 import { manualRefundName, names } from "../books/names.ts";
-import { newRefund, type Attempt, type Cause, type Payment, type Refund } from "../books/rows.ts";
+import { newRefund, type Attempt, type Payment, type Refund } from "../books/rows.ts";
 import type { Amount, PaymentProvider, TakenBack } from "../provider/index.ts";
 import { lookRefund, Providers, readTakenBack } from "../providers.ts";
 import { announceRefund } from "../receipts/announce.ts";
@@ -47,18 +47,18 @@ export const compareTakenBack = Effect.fnUntraced(function* (
   }
   for (const taken of all)
     if (rows.some(({ name, state }) => name === taken.id && state !== "done"))
-      yield* transaction(findSent(provider, taken));
+      yield* transaction(findSent(provider, attempt.id, taken));
   for (const taken of all) yield* write(taken);
 });
 
 /** A refund that we sent is done, although its answer or its notice got lost. */
 const findSent = Effect.fnUntraced(function* (
   provider: PaymentProvider,
+  attemptId: string,
   { id, amount, at }: TakenBack,
 ) {
-  const { sql, refunds } = yield* Books;
-  const [row] = yield* refunds.find(sql`name = ${id} AND state <> 'done'`);
-  if (row) yield* record(row, { state: "done", amount, at }, provider.name);
+  const row = yield* (yield* Books).refunds.named(attemptId, id);
+  if (row && row.state !== "done") yield* record(row, { state: "done", amount, at }, provider.name);
 });
 
 /** A bank can have sent our refund back, and then what is new stands for that one. */
@@ -98,10 +98,11 @@ interface Asked {
 const takeAway = Effect.fnUntraced(function* (
   { provider, attempt, ...asked }: Asked,
   payment: Payment,
-  { id, amount }: Pick<TakenBack, "id" | "amount">,
-  cause: Cause,
+  { id, name }: Pick<Refund, "id" | "name">,
+  cause: ReturnType<typeof causeOf>,
 ) {
   const { note, alertStaff } = yield* Books;
+  const { amount } = cause;
   const about = { payment: payment.id };
   // Otherwise it was a second payment for the same thing, or one that went back already.
   const isTheirs = payment.paidBy === attempt.id && payment.state === "paid";
@@ -110,7 +111,8 @@ const takeAway = Effect.fnUntraced(function* (
   // A restored transfer cannot claim a return while a current refund could still go out.
   const linked = yield* linkToOurs(attempt, amount, cause, asked, restored);
   const { rest, countsAt, inDoubt, took } = linked;
-  if (restored && !took.length) return yield* checkTransfer(restored, { id, amount }, provider);
+  if (restored && !took.length)
+    return yield* checkTransfer(restored, { id: name, amount }, provider);
   const gone = rest > 0 && isTheirs ? yield* takeOut(payment, rest) : { took: [], total: 0 };
   const pauses = rest > 0 && isTheirs && (yield* pausePlans(payment.id));
   if (rest < amount.minorUnits)
@@ -124,7 +126,7 @@ const takeAway = Effect.fnUntraced(function* (
     yield* alertStaff(`which:${id}:${inDoubt.marked.id}:${inDoubt.owed.id}`, about, {
       _tag: "which_refund",
       held,
-      taken: id,
+      taken: name,
       amount,
       provider: provider.name,
       marked: nameOf(inDoubt.marked),
@@ -251,11 +253,13 @@ const writeOnce = Effect.fnUntraced(function* (asked: Asked, taken: TakenBack) {
   // The owner has the money of a dispute that they won.
   if (taken.decided === "won") return;
 
-  const { id, amount } = taken;
+  const { id: name, amount } = taken;
   const about = { payment: payment.id };
-  const cause = causeOf(taken, provider.name, (yield* names).isOurs(id));
+  const { isOurs, nameFor } = yield* names;
+  const cause = causeOf(taken, provider.name, isOurs(name));
+  const id = cause._tag === "forgotten" ? name : yield* nameFor("taken", attempt.id, name);
   yield* note(about, { _tag: "taken_back", cause });
-  const { total, took, countsAt } = yield* takeAway(asked, payment, taken, cause);
+  const { total, took, countsAt } = yield* takeAway(asked, payment, { id, name }, cause);
   const createdAt = yield* Clock.currentTimeMillis;
   const refund = newRefund({
     id,
@@ -273,7 +277,7 @@ const writeOnce = Effect.fnUntraced(function* (asked: Asked, taken: TakenBack) {
     doneAt: taken.at.getTime(),
     took,
   });
-  yield* refunds.insert({ ...refund, countsAt: countsAt ?? createdAt });
+  yield* refunds.insert({ ...refund, name, countsAt: countsAt ?? createdAt });
   if (total > 0)
     yield* announceRefund(id, payment.id, {
       amount: total,
@@ -311,7 +315,7 @@ const writeDecision = Effect.fnUntraced(function* (
     return yield* tellOrder(payment.goods);
   }
   if (before === "won") {
-    const { took } = yield* takeAway({ ...asked, marking: null }, payment, { id, amount }, now);
+    const { took } = yield* takeAway({ ...asked, marking: null }, payment, row, now);
     yield* refunds.update(id, { cause: now, took });
     return yield* tellOrder(payment.goods);
   }
