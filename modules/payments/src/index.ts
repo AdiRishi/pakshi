@@ -12,5 +12,5 @@ export { checkRefund } from "./refunding/send.ts";
 export { prepareRefund, refundAgain } from "./staff/refund.ts";
 export { checkOrderAmount } from "./starting/for-order.ts";
 export { holdFor } from "./starting/hold.ts";
-export { orderMovements, orderSettlements, testOrderReceipts } from "./staff/order-sales.ts";
+export { orderCharges, orderMovements, orderSettlements } from "./staff/order-sales.ts";
 export { payoutState } from "./staff/payouts.ts";

@@ -8,7 +8,7 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import { type orders, OrdersOfPerson } from "../contract/orders.ts";
 import { newLink } from "../order-page/url.ts";
 import { forgetBegun, readBegun } from "../orders/forget-begun.ts";
-import { testPurchase } from "../orders/sales.ts";
+import { countsAsPurchase, testPurchase } from "../orders/sales.ts";
 import { needsBuyer } from "../staff/list.ts";
 import { forVisitors } from "../texts/index.ts";
 
@@ -26,7 +26,7 @@ export const countForPeople = Effect.fnUntraced(function* ({
     FROM json_each(${JSON.stringify(people)}) wanted
       JOIN shop_orders ON person_id = wanted.value
     WHERE +status = 'placed' AND NOT ${sql.literal(testPurchase)}
-      AND NOT EXISTS (SELECT 1 FROM shop_claims WHERE replacement = shop_orders.id AND difference <= 0)
+      AND (${sql.literal(countsAsPurchase)})
     GROUP BY person_id`);
 });
 
@@ -35,7 +35,7 @@ export const buyers = Effect.succeed([
   {
     name: "buyers",
     needs: "orders.read" as const,
-    isIn: `EXISTS (SELECT 1 FROM shop_orders WHERE person_id = accounts.id AND +status = 'placed' AND NOT ${testPurchase})`,
+    isIn: `EXISTS (SELECT 1 FROM shop_orders WHERE person_id = accounts.id AND +status = 'placed' AND NOT ${testPurchase} AND (${countsAsPurchase}))`,
   },
 ]);
 
