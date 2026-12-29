@@ -1,5 +1,5 @@
 import { AboutRuntime } from "@repo/definition/deployment-api";
-import { newDeployerKey } from "@repo/definition/hosting";
+import { type DeployerPurpose, newDeployerKey } from "@repo/definition/hosting";
 import { env, exports } from "cloudflare:workers";
 import * as Schema from "effect/Schema";
 
@@ -13,8 +13,11 @@ interface Named {
 }
 
 /** Sends what a command sends, with a key whose file this test put into the bucket. */
-export async function openDeployer(origin = "https://runtime") {
-  const { key, file } = await newDeployerKey(Date.now());
+export async function openDeployer(
+  origin = "https://runtime",
+  purpose: DeployerPurpose = "everything",
+) {
+  const { key, file } = await newDeployerKey(Date.now(), purpose);
   await (env.DEPLOYERS ?? env.FILES).put(file, "");
   return withKey(key, origin);
 }

@@ -2,14 +2,15 @@ import { importModule } from "@repo/data/runtime";
 import { permissionsIn } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
 import { filesModule, receivePart } from "@repo/files/runtime";
-import { answering, dispatcherOf, messageReader } from "@repo/module/host";
-import { asStaff, Call, type Refusal, type Staff } from "@repo/module/runtime";
+import { answering, answerRefusal, dispatcherOf, messageReader } from "@repo/module/host";
+import { asStaff, Call, Refusal, type Staff } from "@repo/module/runtime";
 import { ProductsFileCalls } from "@repo/shop/contract/staff";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 
+import { Bindings, modeOf } from "../bindings.ts";
 import { calling } from "../calling.ts";
 import type { Services } from "../services.ts";
 
@@ -24,13 +25,17 @@ const author: Staff = {
   language: "en",
 };
 
-/** The key of whoever deploys lets them in, so they may write everything. */
+const mayPublish = Effect.map(Bindings, (bound) => modeOf(bound) === "local");
+
 const asImport = <A, E, R>(files: readonly File[], work: Effect.Effect<A, E, R>) =>
   calling(
     { actor: "business", files },
     Effect.gen(function* () {
       const call = yield* Call;
-      const permissions = [...permissionsIn(call.release.definition).keys()];
+      const local = yield* mayPublish;
+      const permissions = [...permissionsIn(call.release.definition).keys()].filter(
+        (permission) => local || !permission.endsWith(".publish"),
+      );
       return yield* Effect.provideService(work, Call, {
         ...call,
         ...asStaff({ ...author, permissions }),
@@ -47,9 +52,19 @@ const { answer } = dispatcherOf<Services>(
 const refused = ({ message }: Refusal) =>
   Effect.succeed(HttpServerResponse.jsonUnsafe({ failed: message }, { status: 422 }));
 
+const asksToPublish = Schema.is(Schema.Struct({ publish: Schema.Literal(true) }));
+
 const call = Effect.gen(function* () {
   const { message, files } = yield* readMessage;
   const { call, input } = message;
+  if ((call === "import.publish" || asksToPublish(input)) && !(yield* mayPublish)) {
+    const refusal = new Refusal({
+      code: "not_allowed",
+      message:
+        "Run the import without --publish. Staff can review and publish the drafts or approve records in Studio.",
+    });
+    return HttpServerResponse.jsonUnsafe(yield* answerRefusal(refusal));
+  }
   return HttpServerResponse.jsonUnsafe(yield* asImport(files, answer(call, input)));
 }).pipe(Effect.catchTag("Refusal", refused), Effect.orDie);
 
