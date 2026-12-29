@@ -135,30 +135,47 @@ export async function compareLeft(
   );
 }
 
-/** Beside the live one, of which somebody can put each online again. */
-const keptReleases = 10;
+/** A rollback or a source-only release can reuse files from any earlier page of the history. */
+const history = (projectId: string, before?: number) =>
+  site.system.data.releases.all({
+    where: { projectId, ...(before !== undefined && { number: { lt: before } }) },
+    select: { number: true, buildId: true },
+    include: { build: true },
+    ...newestFirst,
+  });
 
-/** The builds that a project has to keep: what it is about to get, and its last releases. */
+/** The live build and ten earlier builds, counted by their files. */
+const keptBuilds = 11;
+
 export async function listNeededBuilds(projectId: string) {
-  const [project, previews, { items }] = await Promise.all([
+  const [project, previews] = await Promise.all([
     site.system.data.projects.get(
       { id: projectId },
       { include: { liveBuild: true, wantedBuild: true, refusedBuild: true } },
     ),
     site.system.data.previews.all({ where: { projectId }, include: { build: true } }),
-    site.system.data.releases.list({
-      where: { projectId },
-      include: { build: true },
-      ...newestFirst,
-      limit: 100,
-    }),
   ]);
   const now = [project?.wantedBuild, project?.refusedBuild, ...previews.map(({ build }) => build)];
-  const released = [project?.liveBuild, ...items.map(({ build }) => build)];
-  const hashesOf = (builds: typeof released) => [
-    ...new Set(builds.flatMap((build) => (build ? [build.hash] : []))),
-  ];
-  return [...hashesOf(now), ...hashesOf(released).slice(0, keptReleases + 1)];
+  const released = new Set<string>();
+  if (project?.liveBuild) released.add(project.liveBuild.hash);
+  for await (const { build } of history(projectId)) {
+    if (build) released.add(build.hash);
+    if (released.size === keptBuilds) break;
+  }
+  return [...new Set([...now.flatMap((build) => (build ? [build.hash] : [])), ...released])];
+}
+
+export async function previousRelease(
+  projectId: string,
+  before: number,
+  liveHash: string | undefined,
+  isKept: (hash: string) => boolean,
+) {
+  for await (const release of history(projectId, before)) {
+    const { build } = release;
+    if (build && build.hash !== liveHash && isKept(build.hash)) return release;
+  }
+  return null;
 }
 
 /** Says of a build whether the platform still has it. If the platform can't say, it has none. */
@@ -183,14 +200,24 @@ export async function listReleases(projectId: string, cursor: string | null = nu
     }),
   ]);
   return {
-    items: items.map(({ build, buildId, ...release }) => ({
-      ...release,
-      buildId,
-      build: build?.hash ?? "",
-      commit: commitOf(build),
-      isLive: buildId === project?.liveBuildId,
-      hasSource: commitOf(build) !== null,
-    })),
+    items: items.map((row) => describeRelease(row, project?.liveBuildId)),
     nextCursor,
+  };
+}
+
+export const findRelease = (projectId: string, number: number) =>
+  site.system.data.releases.get({ projectId, number }, { include: { build: true } });
+
+function describeRelease(
+  { build, ...release }: NonNullable<Awaited<ReturnType<typeof findRelease>>>,
+  liveBuildId: string | null | undefined,
+) {
+  const commit = commitOf(build);
+  return {
+    ...release,
+    build: build?.hash ?? "",
+    commit,
+    isLive: release.buildId === liveBuildId,
+    hasSource: commit !== null,
   };
 }

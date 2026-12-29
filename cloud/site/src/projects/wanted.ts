@@ -20,7 +20,14 @@ import { emailOffline, emailPaused } from "./offline-email";
 import { retiringPreviews, reviewedBuild, week } from "./previews";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { atRest, isOffline } from "./record";
-import { findKept, findNewest, listReleases } from "./releases";
+import {
+  commitOf,
+  findKept,
+  findNewest,
+  findRelease,
+  listReleases,
+  previousRelease,
+} from "./releases";
 import { noOffer } from "./transfer";
 
 /**
@@ -578,25 +585,23 @@ export async function rollBack(
     if (opened.restoring || opened.rewindId) throw isRecovering(opened);
     await checkApproval(opened, reviewed.replaces);
   }
-  const { items } = await listReleases(project.id, null, 100);
-  const [last] = items;
+  const live = opened.liveBuildId ? await findNewest(project.id, opened.liveBuildId) : null;
+  const last = live ?? (await findNewest(project.id));
   if (!last)
     throw new Refused({
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,
     });
   await limitDeployments(project);
   const isKept = await findKept(project);
-  // If what was live is gone, somebody needs an earlier one all the more.
-  const live = items.find(({ isLive }) => isLive);
-  const canComeBack = ({ isLive, build }: (typeof items)[number]) => !isLive && isKept(build);
-  // After a way back, the one before it is the one that somebody didn't want.
+  // After a rollback, skip the release that prompted it.
   const newest = live ? (live.backTo ?? live.number) : last.number + 1;
   const target =
     release === null
-      ? items.find((one) => canComeBack(one) && one.number < newest && one.build !== live?.build)
-      : items.find(({ number }) => number === release);
-  if (!target || !canComeBack(target)) {
-    const others = items.flatMap((one) => (canComeBack(one) ? [one.number] : []));
+      ? await previousRelease(project.id, newest, live?.build?.hash, isKept)
+      : await findRelease(project.id, release);
+  if (!target?.build || target.buildId === opened.liveBuildId || !isKept(target.build.hash)) {
+    const { items } = await listReleases(project.id, null, 100);
+    const others = items.flatMap((one) => (!one.isLive && isKept(one.build) ? [one.number] : []));
     const what = target
       ? `${project.name} can't go back to release ${target.number}.`
       : `${project.name} has no release ${release ?? "before the live one"}.`;
@@ -618,10 +623,10 @@ export async function rollBack(
   else await asLongAsAllowed(project, () => wantRelease(project.id, wanted, { alsoSave }));
   await endDeed(opened.wantedDeed, "failed");
   return {
-    build: target.build,
+    build: target.build.hash,
     release: target.number,
-    from: (live ?? last).number,
-    hasSource: target.hasSource,
+    from: last.number,
+    hasSource: commitOf(target.build) !== null,
   };
 }
 

@@ -1,19 +1,29 @@
 import { LeadNeeded, LoginNeeded, NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
-import { checkCode, sendCode } from "../src/blocks/sign-in-actions";
-import { addKey } from "../src/command/keys";
-import { openDoor } from "../src/data/data";
-import { addMember, inviteAnybody } from "../src/pages/people";
-import { begin } from "../src/people/beginning";
-import { listRemoved } from "../src/people/list";
-import { addToTeam, setAdministrator } from "../src/people/members";
-import { openAsAdministrator, openProjectFor, openTeamFor } from "../src/people/people";
-import { removePerson } from "../src/people/removal";
-import { putPreview } from "../src/projects/previews";
-import { deleteProject, deploy } from "../src/projects/wanted";
-import { site } from "../src/site";
-import { commandOf, invite, join, local, login, named, openInstallation, sitesOf } from "./cloud";
+import { checkCode, sendCode } from "../../src/blocks/sign-in-actions";
+import { addKey } from "../../src/command/keys";
+import { openDoor } from "../../src/data/data";
+import { addMember, inviteAnybody } from "../../src/pages/people";
+import { begin } from "../../src/people/beginning";
+import { listRemoved } from "../../src/people/list";
+import { addToTeam, setAdministrator } from "../../src/people/members";
+import { openAsAdministrator, openProjectFor, openTeamFor } from "../../src/people/people";
+import { removePerson } from "../../src/people/removal";
+import { putPreview } from "../../src/projects/previews";
+import { deleteProject, deploy } from "../../src/projects/wanted";
+import { site } from "../../src/site";
+import {
+  commandOf,
+  intercept,
+  invite,
+  join,
+  local,
+  login,
+  named,
+  openInstallation,
+  sitesOf,
+} from "../cloud";
 
 it("names the first administrator once, and lets another one in later", async () => {
   const { visitor, id, by } = await openInstallation();
@@ -36,9 +46,12 @@ it("names the first administrator once, and lets another one in later", async ()
 it("lets a developer deploy, a lead do everything in the team, and nobody else anything", async () => {
   const [asha, jon] = [await invite("asha"), await invite("jon")];
   const { params } = asha;
-  await asha.deploy("one");
   const ravi = await join(asha, "ravi@example.com", "developer");
-  const { visitor, id } = await openInstallation();
+  const build = await asha.upload("one");
+  await ravi.ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+  await local.advance("0 minutes");
+  expect(await asha.page()).toBe("one");
+  const { visitor } = await openInstallation();
   const administrator = await login(visitor, "a desktop");
   type Someone = Pick<typeof ravi, "ask">;
   const statusFor = ({ ask }: Someone) => ask((cloud) => cloud.project.status({ params }));
@@ -51,7 +64,6 @@ it("lets a developer deploy, a lead do everything in the team, and nobody else a
   await expect(statusFor(jon)).rejects.toThrow(NoProject);
   for (const one of [asha, administrator])
     expect((await linkFor(one)).url).toMatch(/^https:\/\/asha-site--studio\.sites\.example\//u);
-  expect(id).not.toBe("");
   expect(await ravi.ask((cloud) => cloud.account.projects())).toEqual([{ name: "asha-site" }]);
 });
 
@@ -160,11 +172,11 @@ it("tries a project again that didn't answer, and says so until then", async () 
   await hugo.setStaff("iris@example.com");
   const { visitor, by } = await openInstallation();
   const actor = await by();
-  const works = globalThis.fetch;
-  globalThis.fetch = async (input, init) =>
-    new Request(input).url.includes("henk-site--studio.sites.example")
+  const recover = intercept(({ url }) =>
+    url.includes("henk-site--studio.sites.example")
       ? new Response("It is broken.", { status: 500 })
-      : works(input, init);
+      : undefined,
+  );
   await visitor.run(() => removePerson(actor, iris.id));
   const open = async () =>
     (await visitor.run(listRemoved)).people.find(({ email }) => email === "iris@example.com")?.open;
@@ -173,7 +185,7 @@ it("tries a project again that didn't answer, and says so until then", async () 
     account: false,
     studios: [{ name: "henk-site", isAskedLater: false }],
   });
-  globalThis.fetch = works;
+  recover();
   await local.advance("2 minutes");
   expect(await open()).toBeNull();
   // She was its only owner, so somebody has to make another one.

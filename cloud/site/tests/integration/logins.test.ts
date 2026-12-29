@@ -1,5 +1,6 @@
 import {
   connectAddress,
+  hashOf,
   LoginNeeded,
   NoProject,
   type ProjectGrant,
@@ -8,16 +9,18 @@ import {
 import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
-import { connection } from "../src/command/connection";
+import { connection } from "../../src/command/connection";
+import { allowComputer, listComputers } from "../../src/command/logins";
 import {
   connectProject,
   disconnectComputer,
   openComputers,
   openProjectConnection,
-} from "../src/pages/frame";
-import { addMember, openTeam, setRole, takeOut } from "../src/pages/people";
-import { openPerson } from "../src/people/list";
-import { commandOf, invite, join, local, upload } from "./cloud";
+} from "../../src/pages/frame";
+import { addMember, openTeam, setRole, takeOut } from "../../src/pages/people";
+import { openPerson } from "../../src/people/list";
+import { site } from "../../src/site";
+import { commandOf, invite, join, local, upload } from "../cloud";
 
 async function requestLogin(visitor: TestVisitor, project: string) {
   const secret = crypto.randomUUID();
@@ -221,4 +224,56 @@ it("keeps an operator's pending restore in place when a project login asks to de
     login.ask((cloud) => cloud.project.deploy({ params, payload: { build } })),
   ).rejects.toThrow(Refused);
   expect((await tea.status()).restoring).toBe(true);
+});
+
+it("gives nothing away to somebody who sends their own login link to another person", async () => {
+  const victim = await local.visitor({ email: "victim@example.com" });
+  const secret = "only the attacker's computer has it";
+  const code = await victim.run(() =>
+    allowComputer({ request: hashOf(secret), computer: "Your laptop" }),
+  );
+  const finish = commandOf(await local.visitor());
+  const guess = (code: string) =>
+    finish((cloud) => cloud.login.finish({ payload: { secret, code } }));
+
+  const wrong = code.replaceAll("-", "") === "BBBBBBBB" ? "CCCC-CCCC" : "BBBB-BBBB";
+  await Promise.all(Array.from({ length: 5 }, () => expect(guess(wrong)).rejects.toThrow(Refused)));
+  await expect(guess(code)).rejects.toThrow(Refused);
+  expect(await victim.run(listComputers)).toEqual([]);
+});
+
+it("renews an active login and expires it after a month of inactivity", async () => {
+  const lena = await invite("lena");
+  const listProjects = () => lena.ask((cloud) => cloud.account.projects());
+  expect(await listProjects()).toEqual([{ name: "lena-site" }]);
+  expect(JSON.stringify(await lena.visitor.run(listComputers))).not.toContain(lena.token);
+  expect((await local.emails()).findLast(({ to }) => to === "lena@example.com")?.subject).toContain(
+    "lena's laptop",
+  );
+
+  const readLogin = async () => (await lena.visitor.run(listComputers))[0];
+  const id = (await readLogin())?.id ?? "";
+  // Moving the clock by a month would run each job of every minute.
+  const wasUsed = (daysAgo: number) =>
+    lena.visitor.run(() => {
+      const usedAt = new Date(site.now().getTime() - daysAgo * 24 * 60 * 60_000);
+      return site.system.data.logins.update(id, { usedAt });
+    });
+  await wasUsed(29);
+  await listProjects();
+  const { usedAt, now } = await lena.visitor.run(async () => ({
+    usedAt: (await listComputers())[0]?.usedAt.getTime(),
+    now: site.now().getTime(),
+  }));
+  expect(usedAt).toBeGreaterThan(now - 60_000);
+  await wasUsed(31);
+  await expect(listProjects()).rejects.toThrow(LoginNeeded);
+  expect(await readLogin()).toBeUndefined();
+});
+
+it("disconnects a computer immediately when its owner logs out", async () => {
+  const maya = await invite("maya");
+  await maya.ask((cloud) => cloud.account.logout());
+  await expect(maya.ask((cloud) => cloud.account.projects())).rejects.toThrow(LoginNeeded);
+  expect(await maya.visitor.run(listComputers)).toEqual([]);
 });

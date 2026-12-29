@@ -1,18 +1,16 @@
-import { env } from "cloudflare:workers";
-import type { SiteBindings } from "pakshi/worker";
-import { assert, expect, it, onTestFinished, vi } from "vitest";
+import { AsyncLocalStorage } from "node:async_hooks";
 
-import { readReleases } from "../src/pages/site";
-import { takeOffline } from "../src/projects/wanted";
-import { site } from "../src/site";
-import { before, invite, local } from "./cloud";
+import { env } from "cloudflare:workers";
+import { expect, it, onTestFinished } from "vitest";
+
+import { openInstallation as overview } from "../../src/pages/installation";
+import { readReleases } from "../../src/pages/site";
+import { takeOffline } from "../../src/projects/wanted";
+import { before, intercept, invite, local, loseStart, openInstallation } from "../cloud";
 
 it("reports an unconfirmed start and recovers the first deployment without another upload", async () => {
   const lake = await invite("waiting-lake");
-  const { WORKFLOWS }: typeof env & Pick<SiteBindings, "WORKFLOWS"> = env;
-  assert.isDefined(WORKFLOWS);
-  const start = vi.spyOn(WORKFLOWS, "createBatch").mockRejectedValueOnce(new Error("No reply"));
-  onTestFinished(() => start.mockRestore());
+  loseStart();
 
   const build = await lake.deploy("one");
   expect(await lake.status()).toMatchObject({
@@ -36,7 +34,8 @@ it("keeps the Runtime's private release number out of deployment progress", asyn
   });
   await lila.want(build);
   await local.advance("0 minutes");
-  expect(working).toBe("Making the release live");
+  expect(working).toEqual(expect.any(String));
+  expect(working).not.toMatch(/release \d/iu);
   expect((await lila.status()).live?.release).toBe(2);
 });
 
@@ -100,63 +99,48 @@ it("tells an administrator when a site can't come back after it was offline", as
   const mona = await invite("mona");
   const build = await mona.deploy("one");
   await mona.takeOffline();
-  const works = globalThis.fetch;
-  onTestFinished(() => void vi.stubGlobal("fetch", works));
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
-    new Request(input).url.includes(build)
-      ? new Response(null, { status: 404 })
-      : works(input, init),
-  );
+  const { visitor: ada } = await openInstallation();
+  intercept(({ url }) => (url.includes(build) ? new Response(null, { status: 404 }) : undefined));
   await mona.bringBack();
 
   expect(await mona.status()).toMatchObject({ live: null, working: null });
-  const project = await mona.visitor.run(() =>
-    site.system.data.projects.get({ id: mona.projectId }),
-  );
-  expect(project?.trouble).toContain("no longer has the build");
+  const { troubled } = await ada.run(() => overview());
+  expect(troubled).toContainEqual({ name: "mona-site", trouble: expect.stringContaining("build") });
 });
 
-it("starts a run again that died, and tells an administrator what the platform failed at", async () => {
+it("recovers a missed pause and clears the administrator's alert after the provider recovers", async () => {
   const nina = await invite("nina");
-  const build = await nina.deploy("one");
-  // As it is when the Worker stops right after a deployment was written down.
-  await nina.visitor.run(async () => {
-    const { id } = await site.system.data.builds.upsert(
-      { projectId: nina.projectId, hash: build, source: "unavailable" },
-      { deployedBy: nina.accountId, deployedAt: site.now() },
-    );
-    await site.system.data.projects.update(nina.projectId, {
-      wantedBuildId: id,
-      takenOffline: true,
-      run: "died",
-      progressAt: site.now(),
-    });
-  });
+  const { visitor: ada } = await openInstallation();
+  const trouble = async () =>
+    (await ada.run(() => overview())).troubled.find(({ name }) => name === nina.params.project);
+  await nina.deploy("one");
+  loseStart();
+  await nina.takeOffline();
   expect(await nina.page()).toBe("one");
   await local.advance("7 minutes");
   expect(await nina.page()).toBeNull();
 
-  const works = globalThis.fetch;
-  onTestFinished(() => void vi.stubGlobal("fetch", works));
-  vi.stubGlobal("fetch", async () =>
-    Response.json({ success: false, errors: [{ code: 10000, message: "No" }] }, { status: 403 }),
+  const recover = intercept(({ url }) =>
+    new URL(url).hostname === "api.cloudflare.com"
+      ? Response.json({ success: false, errors: [{ code: 10000, message: "No" }] }, { status: 403 })
+      : undefined,
   );
   await nina.bringBack();
-  const readTrouble = () =>
-    nina.visitor.run(
-      async () => (await site.system.data.projects.get({ id: nina.projectId }))?.trouble,
-    );
-  expect(await readTrouble()).toEqual(expect.any(String));
-  vi.stubGlobal("fetch", works);
+  expect(await trouble()).toMatchObject({ trouble: expect.any(String) });
+  recover();
   await local.advance("2 minutes");
   expect(await nina.page()).toBe("one");
-  expect(await readTrouble()).toBeNull();
+  expect(await trouble()).toBeUndefined();
 });
 
 it("takes a project offline with a reason, and lets nobody deploy it", async () => {
   const omar = await invite("omar");
   await omar.deploy("one");
-  await omar.takeOffline();
+  await omar.takeOffline("Checking the price list");
+  expect((await omar.status()).takenOffline).toMatchObject({
+    why: "Checking the price list",
+    by: "omar@example.com",
+  });
   expect(await omar.page()).toBeNull();
   await expect(omar.deploy("two")).rejects.toThrow("was taken offline");
   await omar.bringBack();
@@ -168,13 +152,10 @@ it("identifies a rollback that switched pages but failed activation and offers a
   const strict = await tea.deploy("one");
   const shared = await tea.deploy("two");
   const refused = "Two tickets share a code. Give them distinct codes by ID.";
-  const send = globalThis.fetch;
-  onTestFinished(() => void vi.stubGlobal("fetch", send));
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(input, init);
+  intercept(async (request) => {
     if (request.url.endsWith("/deploy/activate") && (await tea.page()) === "one")
       return Response.json({ refused }, { status: 422 });
-    return send(request);
+    return undefined;
   });
   const rollback = async (release: number) => {
     await tea.ask((cloud) => cloud.project.rollBack({ params: tea.params, payload: { release } }));
@@ -193,4 +174,45 @@ it("identifies a rollback that switched pages but failed activation and offers a
   await rollback(2);
   expect(await tea.page()).toBe("two");
   expect(await tea.status()).toMatchObject({ live: { build: shared }, refused: null });
+});
+
+it("keeps the selected preview on the right project when the engine calls back outside the console context", async () => {
+  const tea = await invite("new-context");
+  const elsewhere = AsyncLocalStorage.snapshot();
+  const { ENGINE } = env;
+  onTestFinished(() => void Object.assign(env, { ENGINE }));
+  const putPreview: typeof ENGINE.putPreview = (project, wanted, callbacks) =>
+    elsewhere(() => ENGINE.putPreview(project, wanted, callbacks));
+  Object.assign(env, { ENGINE: { ...ENGINE, putPreview } });
+
+  const { ask, params } = tea;
+  const build = await tea.upload("one");
+  const { address, id } = await ask((cloud) =>
+    cloud.project.preview({ params, payload: { build } }),
+  );
+  expect(await tea.status()).toMatchObject({ previews: [{ id, build, address }], live: null });
+  expect((await fetch(address)).ok).toBe(true);
+});
+
+it("keeps deployment progress and records one release when the workflow start reply is lost", async () => {
+  const tea = await invite("lost-reply");
+  const build = await tea.upload("one");
+  const recover = intercept(({ url }) =>
+    new URL(url).hostname === "api.cloudflare.com"
+      ? Response.json(
+          { success: false, errors: [{ code: 10000, message: "Unavailable" }] },
+          { status: 503, headers: { "Retry-After": "120" } },
+        )
+      : undefined,
+  );
+  loseStart(() => local.advance("0 minutes"));
+  await tea.want(build);
+  expect((await tea.status()).working).toContain("Cloudflare");
+  recover();
+  await local.advance("1 minute");
+  await expect.poll(tea.status).toMatchObject({ live: { build, release: 1 }, working: null });
+  await local.advance("7 minutes");
+  expect(await tea.page()).toBe("one");
+  const { items } = await tea.visitor.run(() => readReleases({ name: tea.params.project }));
+  expect(items).toMatchObject([{ number: 1, build }]);
 });

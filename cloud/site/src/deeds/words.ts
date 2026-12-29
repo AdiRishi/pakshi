@@ -197,10 +197,7 @@ interface Told {
 }
 
 /** A line of what was done. Who did it and when stand beside it. */
-export function describeDeed(
-  { what, project, about, teamName, role, by, state }: Told,
-  say: Words = words.en,
-) {
+function describeDeed({ what, project, about, teamName, role, by, state }: Told, say: Words) {
   const more = { team: teamName ?? "", role, isOwn: by !== undefined && by === about };
   const line = ((state !== "done" && say.began[what]) || say.done[what])(
     project ?? "",

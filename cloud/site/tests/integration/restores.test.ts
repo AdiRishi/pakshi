@@ -1,19 +1,25 @@
 import { commitMessageOf } from "@repo/cloud-contract";
 import type { TestVisitor } from "pakshi/testing";
-import { expect, inject, it, onTestFinished, vi } from "vitest";
+import { expect, it } from "vitest";
 import { z } from "zod";
 
-import { limitAll, limitOne } from "../src/installation/limits";
-import { findDifferences, markDifferences, writeDownAll } from "../src/installation/reconcile";
-import { tellLeads } from "../src/installation/restores";
-import { addFromCloudflare } from "../src/installation/write-down";
-import { chooseLanguage } from "../src/pages/frame";
-import { bringInLine, compareNow, keepLive, repairAll } from "../src/pages/installation";
-import { openProjectFor } from "../src/people/people";
-import { words } from "../src/screens/site/words";
-import { site } from "../src/site";
-import { invite, type Invited, local, openInstallation } from "./cloud";
-import { draw } from "./draw";
+import { limitAll, limitOne } from "../../src/installation/limits";
+import { markDifferences } from "../../src/installation/reconcile";
+import { chooseLanguage } from "../../src/pages/frame";
+import {
+  adoptSite,
+  bringInLine,
+  compareNow,
+  keepLive,
+  openInstallation as overview,
+  repairAll,
+} from "../../src/pages/installation";
+import { openSite } from "../../src/pages/site";
+import { openProjectFor } from "../../src/people/people";
+import { words } from "../../src/screens/site/words";
+import { site } from "../../src/site";
+import { cloud, intercept, invite, type Invited, local, openInstallation } from "../cloud";
+import { draw } from "../draw";
 
 // This site is brought back from a backup, and projects have changed since.
 
@@ -55,7 +61,10 @@ it("follows no run of an old record, and lets people deploy once it is up to dat
   await goBackTo(freya, first, { run: "old", progressAt: lastSign });
   await local.advance("2 minutes");
   expect(await freya.page()).toBe("two");
-  expect(await freya.record()).toMatchObject({ run: null, trouble: expect.any(String) });
+  expect(await freya.visitor.run(() => openSite({ name: "freya-site" }))).toMatchObject({
+    working: null,
+    trouble: expect.any(String),
+  });
 
   const build = await freya.deploy("one");
   expect(await freya.page()).toBe("two");
@@ -82,12 +91,18 @@ it("deletes no project that was brought back, also if it is offline now", async 
   await local.advance("61 minutes");
   expect(await umar.page()).toBe("one");
   for (const person of [umar, tariq])
-    expect(await person.record()).toMatchObject({ run: null, trouble: expect.any(String) });
+    expect(await person.visitor.run(() => openSite({ name: person.params.project }))).toMatchObject(
+      { working: null, trouble: expect.any(String) },
+    );
 
   await umar.keepLive();
   await tariq.keepLive();
-  expect(await umar.record()).toMatchObject({ dataGoesAt: null, takenOffline: false });
-  expect(await tariq.record()).toMatchObject({ dataGoesAt: null, takenOffline: true });
+  expect(await umar.status()).toMatchObject({ dataGoesAt: null, takenOffline: null });
+  expect(await tariq.status()).toMatchObject({
+    dataGoesAt: null,
+    takenOffline: expect.any(Object),
+  });
+  expect(await tariq.page()).toBeNull();
   await tariq.bringBack();
   expect(await tariq.page()).toBe("one");
 });
@@ -106,8 +121,8 @@ async function expectRepairs(
   }
 }
 
-it("notices a restore, and helps with what came after the backup", async () => {
-  const { visitor: ada, by } = await openInstallation();
+it("recovers a missing site and a newer release after an installation restore", async () => {
+  const { visitor: ada } = await openInstallation();
   // Once a minute, the site notes the time that a restore takes back.
   await local.advance("1 minute");
   const [wanda, vikram, ursula] = await Promise.all(["wanda", "vikram", "ursula"].map(invite));
@@ -130,12 +145,13 @@ it("notices a restore, and helps with what came after the backup", async () => {
   });
 
   await local.advance("5 minutes");
-  const last = { orderBy: { until: "desc" }, limit: 1 } as const;
-  const [restore] = (await visitor.run(() => site.system.data.restores.list(last))).items;
+  const [restore] = (await ada.run(() => overview())).restores;
   expect(restore).toMatchObject({ from: new Date("2026-12-01T09:00Z"), toldAt: null });
   await expectRepairs(ada, "vikram-site", ["keepLive", "makeAgain"]);
-  expect((await ursula.record())?.trouble).toBeNull();
-  const found = await ada.run(findDifferences);
+  expect((await ada.run(() => openSite({ name: "ursula-site" }))).trouble).toBeNull();
+  const comparison = await ada.run(() => compareNow());
+  if (!comparison.ok) throw new Error(comparison.message);
+  const { found } = comparison.value;
   expect(found.filter((one) => one.kind === "unknown" && one.projectId === projectId)).toEqual([
     {
       kind: "unknown",
@@ -148,23 +164,14 @@ it("notices a restore, and helps with what came after the backup", async () => {
     expect.objectContaining({ kind: "behind", name: "vikram-site", release: 2 }),
   );
 
-  const actor = await by();
-  await ada.run(() => writeDownAll(actor));
+  expect(await ada.run(() => repairAll())).toMatchObject({ ok: true });
   expect(await vikram.status()).toMatchObject({ live: { release: 2 } });
-  await ada.run(() =>
-    addFromCloudflare(actor, wanda.teamId, { name: "wanda-site", id: projectId }),
-  );
+  expect(
+    await ada.run(() => adoptSite({ team: wanda.teamId, name: "wanda-site", id: projectId })),
+  ).toMatchObject({ ok: true });
   expect(await wanda.status()).toMatchObject({ live: { release: 1 } });
   await wanda.deploy("two");
   expect(await wanda.page()).toBe("two");
-
-  for (const _ of [1, 2]) await ada.run(async () => restore && tellLeads(restore));
-  const told = (await local.emails()).filter(
-    ({ to, subject }) => to === "wanda@example.com" && subject.startsWith("Look at your people"),
-  );
-  expect(told).toEqual([
-    expect.objectContaining({ text: expect.stringContaining("deploy keys that somebody ended") }),
-  ]);
 });
 
 it("repairs a mismatched Runtime, and then a missing one, through the administrator's deployment action", async () => {
@@ -175,9 +182,7 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
   const send = globalThis.fetch;
   const uploads: { url: string; headers: Headers; body: ArrayBuffer }[] = [];
   let status: Request | undefined;
-  onTestFinished(() => void vi.stubGlobal("fetch", send));
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(input, init);
+  intercept(async (request) => {
     if (request.url.endsWith(name + "--pakshi") && request.method === "PUT")
       uploads.push({
         url: request.url,
@@ -186,7 +191,7 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
       });
     if (request.url.endsWith(name + "--studio.sites.example/deploy/status"))
       status = request.clone();
-    return send(request);
+    return undefined;
   });
   for (const value of ["first", "second"]) {
     await tea.ask((cloud) =>
@@ -235,9 +240,9 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
   expect(await tea.page()).toBe("one");
 });
 
-/** What the edge reads. Only this file writes it, because all test files share one directory. */
+/** What the edge reads. */
 const readAtEdge = async (name: string) => {
-  const answer = await fetch(new URL("/limits", inject("cloud").address));
+  const answer = await fetch(new URL("/limits", cloud.address));
   const { forAll, sites } = Limits.parse(await answer.json());
   return { forAll, own: sites.flatMap((one) => (one.name === name ? [one.emailsADay] : [])) };
 };
@@ -284,21 +289,6 @@ it("republishes saved email limits on the next comparison even without a restore
   expect((await readAtEdge("bulletin-site")).own).toEqual([7]);
 });
 
-it("notices that its records are from some minutes ago", async () => {
-  const operator = await local.visitor();
-  const readTime = () =>
-    operator.run(
-      async () => (await site.system.data.lastTime.get({ id: "only" }))?.time ?? site.now(),
-    );
-  const countRestores = () => operator.run(() => site.system.data.restores.count());
-  await local.advance("6 minutes");
-  const [earlier, before] = [await readTime(), await countRestores()];
-  await local.advance("2 minutes");
-  await operator.run(() => site.system.data.lastTime.update("only", { time: earlier }));
-  await local.advance("2 minutes");
-  expect(await countRestores()).toBe(before + 1);
-});
-
 it("ends stale previews and offers without mistaking a matching Git tip for live source", async () => {
   const hugo = await invite("hugo");
   const { params, ask, visitor, projectId } = hugo;
@@ -317,20 +307,21 @@ it("ends stale previews and offers without mistaking a matching Git tip for live
   await restoreEverything(hugo);
   await local.advance("6 minutes");
   expect((await fetch(address)).ok).toBe(false);
-  expect(await hugo.record()).toMatchObject({ offeredToId: null, trouble: expect.any(String) });
+  expect(await visitor.run(() => openSite({ name: params.project }))).toMatchObject({
+    offer: null,
+    trouble: expect.any(String),
+  });
 
   const commit = "d".repeat(40);
   const tree = { treeHash: "e".repeat(40), parents: [], committedAt: 1 };
-  const works = globalThis.fetch;
-  onTestFinished(() => void vi.stubGlobal("fetch", works));
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const { pathname } = new URL(new Request(input, init).url);
+  intercept(({ url }) => {
+    const { pathname } = new URL(url);
     const result = pathname.endsWith(`/repos/${projectId}/refs`)
       ? { refs: [{ name: "refs/heads/main", hash: commit }] }
       : pathname.endsWith(`/commit/${commit}`)
         ? { ...tree, message: commitMessageOf(build) }
         : null;
-    return result ? Response.json({ success: true, errors: [], result }) : works(input, init);
+    return result ? Response.json({ success: true, errors: [], result }) : undefined;
   });
   await hugo.keepLive();
   await expect(

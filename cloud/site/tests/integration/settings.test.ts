@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { listSecrets } from "../src/projects/secrets";
-import { invite, local, outside } from "./cloud";
+import { listSecrets } from "../../src/projects/secrets";
+import { invite, local, outside } from "../cloud";
 
 it("asks for the secrets that a site needs, and goes online without payment keys", async () => {
   const zoe = await invite("zoe");

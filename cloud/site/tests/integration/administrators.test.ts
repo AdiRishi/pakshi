@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { chooseAdministrator, openPeople, removeFromAll } from "../src/pages/people";
-import { local, named, openInstallation } from "./cloud";
+import { chooseAdministrator, openPeople, removeFromAll } from "../../src/pages/people";
+import { local, named, openInstallation } from "../cloud";
 
 it("keeps one administrator in charge when the last two remove each other", async () => {
   const { visitor: ada, id } = await openInstallation();

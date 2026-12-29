@@ -3,7 +3,7 @@ import { type GitUse, Refused } from "@repo/cloud-contract";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { openToChange, type Project } from "./projects";
-import { commitOf, findNewest } from "./releases";
+import { commitOf, findNewest, findRelease } from "./releases";
 
 /** A deployment asks three times, and somebody who gets a source also does. */
 const limitGit = ({ id }: Project) => limitTo(300, "source", id);
@@ -20,13 +20,7 @@ export async function openSource(project: Project) {
 export async function findSource({ id, name }: Project, release: number | null) {
   const project = await site.system.data.projects.get({ id });
   const current = project?.liveBuildId ? await findNewest(id, project.liveBuildId) : null;
-  const found =
-    release === null
-      ? current
-      : await site.system.data.releases.get(
-          { projectId: id, number: release },
-          { include: { build: true } },
-        );
+  const found = release === null ? current : await findRelease(id, release);
   if (!found)
     throw new Refused({
       reason:

@@ -1,10 +1,11 @@
 import { expect, it, vi } from "vitest";
 
-import { chooseAdministrator, removeByAddress, removeFromAll } from "../src/pages/people";
-import { openSite, readSiteDeeds, takeSite, undoDeletion } from "../src/pages/site";
-import { takeOffline } from "../src/projects/wanted";
-import { site } from "../src/site";
+import { chooseAdministrator, removeByAddress, removeFromAll } from "../../src/pages/people";
+import { openSite, takeSite, undoDeletion } from "../../src/pages/site";
+import { takeOffline } from "../../src/projects/wanted";
+import { site } from "../../src/site";
 import {
+  activity,
   before,
   changeAddress,
   invite,
@@ -14,7 +15,7 @@ import {
   openInstallation,
   outside,
   reviewOffer,
-} from "./cloud";
+} from "../cloud";
 
 const { visitor: ada, remove, findRemoved } = await openInstallation();
 
@@ -28,9 +29,6 @@ async function interruptRemoval(id: string) {
   });
   await expect(ada.run(() => removeFromAll({ id }))).rejects.toThrow(lost);
 }
-
-const activity = async ({ visitor, params }: Invited) =>
-  (await visitor.run(() => readSiteDeeds({ name: params.project }))).items;
 
 it.each(["before", "during"] as const)(
   "stops a deployment and closes preview and account access when removal is interrupted %s preparation",

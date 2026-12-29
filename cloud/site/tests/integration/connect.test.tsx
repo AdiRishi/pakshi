@@ -2,10 +2,10 @@ import { connectAddress, type ProjectGrant } from "@repo/cloud-contract";
 import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
-import { projectConnection } from "../src/command/connection";
-import { connectProject, openProjectConnection } from "../src/pages/frame";
-import { commandOf, invite, join, local, login } from "./cloud";
-import { draw } from "./draw";
+import { projectConnection } from "../../src/command/connection";
+import { connectProject, openProjectConnection } from "../../src/pages/frame";
+import { commandOf, invite, join, local, login } from "../cloud";
+import { draw } from "../draw";
 
 async function open(visitor: TestVisitor, address: string) {
   const { text, html } = await draw(visitor, address);

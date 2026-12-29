@@ -7,11 +7,11 @@ import { useWords } from "../../words";
 import { refusedForm, SaysNo } from "../use-do";
 import { useSite } from "./frame";
 import { words } from "./preview-words";
+import { SavedDataNotice, type Plan } from "./saved-data-notice";
 import { words as settingsWords } from "./settings-words";
 
 type Site = Awaited<ReturnType<typeof openSite>>;
 export type Preview = Site["previews"][number];
-type Plan = Exclude<Awaited<ReturnType<typeof planPreview>>, { readonly problem: string }>;
 
 /** Enough of a build's name to tell it from the others. */
 export const shortBuild = ({ build }: Pick<Preview, "build">) => build.slice(0, 8);
@@ -102,7 +102,7 @@ function PublishReview({
           {text.publishOlder}
         </Notice>
       )}
-      {live && <LeftBehind plan={plan} />}
+      {live && <SavedDataNotice plan={plan} />}
       {payments.length > 0 && (
         <Notice tone="waiting" title={text.noPayments}>
           {text.noPaymentsWhy(payments.map(({ name }) => name).join(", "))}
@@ -126,23 +126,5 @@ function PublishReview({
         </div>
       )}
     </FormDialog>
-  );
-}
-
-function LeftBehind({ plan }: { readonly plan: Plan }) {
-  const text = useWords(words);
-  const { day } = useFormat();
-  if (!plan.isKnown) return <p className="text-muted-foreground">{text.leavesUnknown}</p>;
-  const values = plan.values.map(({ place, entries }) => text.inEntries(place, entries));
-  if (!values.length && !plan.remarks.length) return null;
-  const keptUntil = day(plan.keptUntil.toISOString().slice(0, 10));
-  return (
-    <Notice tone="waiting" title={text.leavesTitle}>
-      {values.length > 0 && <p>{text.leavesBehind(values.join(", "), keptUntil)}</p>}
-      {plan.values.some(({ isInside }) => isInside) && <p>{text.nestedValues}</p>}
-      {plan.remarks.map((remark) => (
-        <p key={remark}>{remark}</p>
-      ))}
-    </Notice>
   );
 }
