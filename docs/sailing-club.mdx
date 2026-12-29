@@ -1,0 +1,382 @@
+---
+title: "Build a sailing club site"
+description: "Publish trips, take payment for a place and let staff cancel a booking and refund the sailor."
+---
+
+Start with a fresh [Pakshi site](./agents.mdx). This example replaces the starter's homepage. Replace `src/site.ts`, `src/pages.ts`, `src/routes/index.tsx` and `tests/site.test.ts`. Create the other files at the paths shown. Keep the router, root layout and Vite settings.
+
+## The definition
+
+```ts title="src/site.ts"
+import { content, defineSite, field, form, records, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Sailing Club",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "crew@harboursailing.example" },
+  accounts: { join: "anyone" },
+  payments: { currencies: { GBP: "stripe" } },
+  data: {
+    home: single({
+      label: "Home page",
+      path: "/",
+      fields: {
+        headline: field.text({ default: "Harbour Sailing Club" }),
+        photo: field.image({ optional: true }),
+        story: field.richText({ optional: true }),
+        hours: field.list({
+          optional: true,
+          label: "Office hours",
+          fields: { day: field.text(), opens: field.time(), closes: field.time() },
+        }),
+      },
+    }),
+    trips: content({
+      label: "Trips",
+      path: "/trips/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        starts: field.datetime(),
+        places: field.number({ min: 1, default: 8 }),
+        price: field.money({ currency: "GBP" }),
+        about: field.richText(),
+        chart: field.file({ private: true, optional: true, types: ["application/pdf"] }),
+      },
+      indexes: ["starts"],
+    }),
+    bookings: records({
+      label: "Bookings",
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { tripId: field.reference({ to: "trips" }) },
+      capacity: { max: { tripId: "places" } },
+      unique: [["accountId", "tripId"]],
+    }),
+    questions: form({
+      label: "Questions",
+      fields: {
+        name: field.text(),
+        email: field.text({ format: "email" }),
+        message: field.text({ multiline: true, maxLength: 2000 }),
+      },
+      notify: "staff",
+    }),
+  },
+  pages: { look: { accent: "#0b4f6c", background: "#f6f3ec", text: "#1b1b1b" } },
+});
+```
+
+Staff publish the trips. Each sailor owns their booking. `capacity` limits the number of places per trip and `unique` keeps each account to one place. The [contact form](./forms.mdx) sends questions to staff.
+
+## Queries and actions
+
+```ts title="src/pages.ts"
+import { notFound } from "@tanstack/react-router";
+import { action, field, query } from "pakshi";
+
+import { site } from "./site";
+
+const moment = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "full",
+  timeStyle: "short",
+  timeZone: "Europe/London",
+});
+
+export const openHome = query(async () => {
+  const [home, trips] = await Promise.all([
+    site.data.home.get(),
+    site.data.trips.all({ where: { starts: { gt: site.now() } }, orderBy: { starts: "asc" } }),
+  ]);
+  return {
+    home,
+    trips: trips.map(({ id, slug, title, starts }) => ({
+      id,
+      slug,
+      title,
+      when: moment.format(starts),
+    })),
+  };
+});
+
+export const openTrip = query({
+  input: { slug: field.text() },
+  run: async ({ input }) => {
+    const trip = await site.data.trips.get(input, { withPrivate: true });
+    if (!trip) return notFound();
+    const [mine] = await site.data.bookings.all({ where: { tripId: trip.id } });
+    return {
+      id: trip.id,
+      title: trip.title,
+      about: trip.about,
+      when: moment.format(trip.starts),
+      price: trip.price.text,
+      left: await site.data.bookings.left({ tripId: trip.id }),
+      bookingId: mine?.id ?? null,
+      chart: trip.opened ? (trip.chart?.url ?? null) : null,
+    };
+  },
+});
+
+export const book = action({
+  signedIn: true,
+  input: { tripId: field.text() },
+  refusals: {
+    full: "The last place has just gone.",
+    duplicate: "You are on this trip already.",
+    cannot_pay: "You can't pay on this website yet. Please write to us.",
+    sign_in: "Sign in, and you go on to pay.",
+  },
+  run: async ({ input, refuse }) => {
+    const trip = await site.data.trips.get({ id: input.tripId });
+    if (!trip || trip.starts <= site.now()) return refuse("not_found");
+    return site.payments.start({
+      title: trip.title,
+      price: { trips: trip.id },
+      creates: { bookings: { tripId: trip.id } },
+      opens: { trips: trip.id },
+      returnTo: `/trips/${trip.slug}`,
+    });
+  },
+});
+
+export const cancel = action({
+  signedIn: true,
+  input: { bookingId: field.text() },
+  run: async ({ input }) => {
+    await site.payments.refund({ bookings: input.bookingId });
+  },
+});
+```
+
+Read the trip as the visitor. Their query can return their own booking and, once they have access, the private chart. Format departure times in the club's time zone.
+
+The [payment](./payments.mdx) holds a place while the buyer pays. Pakshi reads the published price on the server. Only a successful payment creates the booking and gives access to the chart.
+
+## Pages
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Image, RichText } from "pakshi/react";
+
+import { openHome } from "../pages";
+
+export const Route = createFileRoute("/")({
+  loader: () => openHome(),
+  component: Home,
+});
+
+function Home() {
+  const { home, trips } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>{home.headline}</h1>
+      {home.photo && <Image image={home.photo} priority />}
+      {home.story && <RichText value={home.story} />}
+      {home.hours?.map(({ id, day, opens, closes }) => (
+        <p key={id}>
+          {day}: {opens} to {closes}
+        </p>
+      ))}
+      {trips.map(({ id, slug, title, when }) => (
+        <Link key={id} to="/trips/$slug" params={{ slug }}>
+          {title}, {when}
+        </Link>
+      ))}
+    </main>
+  );
+}
+```
+
+```tsx title="src/routes/trips.$slug.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm, RichText, useAction } from "pakshi/react";
+
+import { book, cancel, openTrip } from "../pages";
+
+export const Route = createFileRoute("/trips/$slug")({
+  loader: ({ params }) => openTrip(params),
+  component: Trip,
+});
+
+function Trip() {
+  const { id, title, about, when, price, left, bookingId, chart } = Route.useLoaderData();
+  const cancelling = useAction(cancel);
+  return (
+    <main>
+      <h1>{title}</h1>
+      <p>
+        {when}, {price}, {left} places left
+      </p>
+      <RichText value={about} />
+      {chart && <a href={chart}>The chart for this trip</a>}
+      {bookingId ? (
+        <button disabled={cancelling.pending} onClick={() => cancelling.run({ bookingId })}>
+          Cancel, and get the money back
+        </button>
+      ) : (
+        <ActionForm action={book} values={{ tripId: id }}>
+          {(form) => (
+            <>
+              {form.refused && <p role="alert">{form.refused.message}</p>}
+              <button disabled={form.pending}>Book and pay</button>
+            </>
+          )}
+        </ActionForm>
+      )}
+      {cancelling.refused && <p role="alert">{cancelling.refused.message}</p>}
+    </main>
+  );
+}
+```
+
+```tsx title="src/routes/contact.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { Form } from "pakshi/react";
+
+export const Route = createFileRoute("/contact")({
+  head: () => ({ meta: [{ title: "Write to us" }] }),
+  component: () => (
+    <Form to="questions" button={<button>Send</button>} thanks="Thank you. We answer within a day.">
+      {(form) => (
+        <>
+          <label>
+            Your name <input {...form.field("name")} /> {form.errors.name}
+          </label>
+          <label>
+            Your email <input {...form.field("email")} /> {form.errors.email}
+          </label>
+          <label>
+            Your question <textarea {...form.field("message")} /> {form.errors.message}
+          </label>
+        </>
+      )}
+    </Form>
+  ),
+});
+```
+
+Run `npm run dev` to generate the route types. The trip link uses the slug that staff publish. The contact page is at `/contact`.
+
+## Confirm a booking and send a reminder
+
+```ts title="src/handlers/bookings.ts"
+import { site } from "../site";
+
+site.on("payment.paid", {
+  name: "Confirm a booking",
+  async run({ payment, created, eventId }) {
+    if (payment.source !== "site" || payment.renewal) return;
+    for (const { id, tripId } of created.bookings) {
+      const trip = await site.system.data.trips.get({ id: tripId });
+      if (!trip) continue;
+      await site.system.email.send({
+        to: payment.buyer.email,
+        once: `${eventId}:${id}`,
+        subject: `See you on ${trip.title}`,
+        text: `Bring a warm jacket. Your booking is here: ${trip.url}`,
+      });
+    }
+  },
+});
+
+site.job("remind", {
+  cron: "0 9 * * *",
+  async run() {
+    const from = site.at(site.today({ days: 1 }), "00:00");
+    const to = site.at(site.today({ days: 2 }), "00:00");
+    const bookings = site.system.data.bookings.all({
+      where: { trip: { starts: { gte: from, lt: to } } },
+      include: { trip: true, account: true },
+    });
+    for await (const { id, trip, account } of bookings)
+      if (trip && account?.email)
+        await site.system.email.send({
+          to: account.email,
+          subject: `${trip.title} is tomorrow`,
+          text: `We leave on time: ${trip.url}`,
+          once: `remind:${id}`,
+        });
+  },
+});
+
+site.action("bookings", "cancel", {
+  label: "Cancel and give the money back",
+  needs: "payments.refund",
+  confirm: "Their place goes to someone else.",
+  async run({ record }) {
+    await site.system.payments.refund({ bookings: record.id });
+    return "Cancelled. The money is on its way.";
+  },
+});
+```
+
+Handlers act for the club through `site.system`. The [confirmation and reminder](./events-and-jobs.mdx) use a stable `once` value so retries don't send the same email twice. Staff need [permission to refund](./roles.mdx) to use the cancellation button.
+
+## First texts
+
+Start `npm run dev`. Put each entry in its own file. Choose a future departure for the trip, then run both import commands in a second terminal at the site root. Only local imports can publish these drafts.
+
+```json title="texts/trips/lighthouse.json"
+{
+  "fields": {
+    "title": "Round the lighthouse",
+    "starts": "2027-05-01T10:00",
+    "price": 40,
+    "about": "<p>Three hours at sea.</p>"
+  }
+}
+```
+
+```json title="texts/home/home.json"
+{
+  "fields": {
+    "story": "<p>We sail from the old harbour.</p>",
+    "hours": [{ "day": "Saturday", "opens": "09:00", "closes": "13:00" }]
+  }
+}
+```
+
+```sh
+npx pakshi import trips texts/trips --local --publish
+npx pakshi import home texts/home --local --publish
+```
+
+See [importing content](./import.mdx) for pictures, references and live draft review.
+
+## Tests
+
+```ts title="tests/site.test.ts"
+import { money } from "pakshi";
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+
+import { site } from "../src/site";
+import { book } from "../src/pages";
+
+const local = await startTestSite(site, { now: "2027-04-20" });
+afterAll(() => local.stop());
+
+it("sells the last place once", async () => {
+  const { id } = await local.publish("trips", {
+    title: "Round the lighthouse",
+    starts: site.at("2027-05-01", "10:00"),
+    places: 1,
+    price: money(40, "GBP"),
+    about: "Three hours at sea.",
+  });
+  const asha = await local.visitor({ email: "asha@example.com" });
+  const ravi = await local.visitor({ email: "ravi@example.com" });
+  const answer = await asha.run(() => book({ tripId: id }));
+  if (!answer.ok || answer.go === null) throw new Error("There is no payment.");
+  await local.pay(answer.go);
+  expect(await ravi.run(() => book({ tripId: id }))).toMatchObject({ code: "full" });
+});
+```
+
+Run `npm run check`. The [test site](./testing.mdx) uses a clock set before the trip and a simulated bank. Asha pays for the last place. Ravi's request must fail.
+
+## Try a booking
+
+Open the homepage and choose **Round the lighthouse**. Sign in and pay £40 in the simulator. Open the trip again as the buyer, then as another visitor. Only the buyer should see the option to cancel their booking. In Studio, open the booking, cancel it and check that the place becomes available again.
