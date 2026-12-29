@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, Events, staffRefusal, transaction } from "@repo/module/runtime";
+import { Database, Events, hash, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -223,7 +223,7 @@ export const markSent = Effect.fn("orders.send")(function* ({
     ...(booking
       ? [sql`UPDATE shop_bookings SET parcel = ${parcel.number} WHERE id = ${booking.id}`]
       : []),
-    yield* emailBuyer(id, { about: "sent", parcel: parcel.id }, canTakeBack),
+    yield* emailBuyer(id, { about: "sent", parcel: parcel.id }, { canTakeBack }),
     ...(yield* (yield* Events).save("order.sent", {
       orderId: id,
       parcel: parcel.number,
@@ -240,29 +240,26 @@ export const correctSent = Effect.fn("orders.correctTracking")(function* ({
   parcel,
   tracking,
   tellBuyer,
+  once,
 }: InputOf<typeof orders, "correct_tracking">) {
   const { sql } = yield* Database;
   const typed = yield* readTracking(tracking);
   const found = yield* parcelById(id, parcel);
   if (!found) return yield* noParcel;
-  if (
-    found.state === "sent" &&
-    found.tracking === typed.tracking &&
-    found.tracking_url === typed.tracking_url
-  )
-    return;
-  const now = yield* Clock.currentTimeMillis;
-  yield* saveOnce([
-    yield* onlyIf(
-      id,
-      sql`EXISTS (SELECT 1 FROM shop_parcels WHERE id = ${parcel} AND state = 'sent')`,
-    ),
-    sql`UPDATE shop_parcels SET ${sql.update(typed)},
+  if (found.state !== "sent") return yield* refused(forStaff.said("order.changed"));
+  const changed = found.tracking !== typed.tracking || found.tracking_url !== typed.tracking_url;
+  if (changed) {
+    const now = yield* Clock.currentTimeMillis;
+    yield* sql`UPDATE shop_parcels SET ${sql.update(typed)},
       tracking_history = json_insert(tracking_history, '$[#]', json_object(
         'tracking', tracking, 'trackingUrl', tracking_url, 'changedAt', ${now}))
-      WHERE id = ${parcel}`,
-    ...(tellBuyer ? [yield* emailBuyer(id, { about: "sent", parcel })] : []),
-  ]);
+      WHERE id = ${parcel}`;
+  }
+  if (tellBuyer) {
+    const version = found.tracking_history.length + Number(changed);
+    const mail = yield* hash("tracking", parcel, String(version), once ?? "");
+    yield* yield* emailBuyer(id, { about: "sent", parcel }, { mail });
+  }
 }, transaction);
 
 const stateBefore = { ready: "packed", sent: "sent", collected: "delivered" } as const;
@@ -329,7 +326,7 @@ export const markReady = Effect.fn("orders.ready")(function* ({
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "to_collect")),
     ...parcel.statements,
-    yield* emailBuyer(id, { about: "ready", parcel: parcel.id }, canTakeBack),
+    yield* emailBuyer(id, { about: "ready", parcel: parcel.id }, { canTakeBack }),
     ...(yield* (yield* Events).save("order.ready", { orderId: id })),
   ]);
   return { parcel: parcel.id };

@@ -507,6 +507,8 @@ export const orders = contract("orders", {
         parcel: Schema.String,
         tracking: Text,
         tellBuyer: Schema.Boolean,
+        /** Reuse for retries of the same email. Use a new key for a deliberate resend. */
+        once: Schema.optionalKey(once),
       },
       output: Schema.Void,
       who: sending,

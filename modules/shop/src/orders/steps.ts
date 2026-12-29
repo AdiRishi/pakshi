@@ -145,7 +145,13 @@ export const payOrder = Effect.fnUntraced(function* (
     sql`UPDATE shop_orders SET paid_at = ${paidAt}, released_at = coalesce(released_at, ${paidAt}),
       paid_once = 1, pay_until = NULL WHERE id = ${order.id}`,
     ...(waitingPickup
-      ? [yield* emailBuyer(order.id, { about: "ready", parcel: waitingPickup.id }, true)]
+      ? [
+          yield* emailBuyer(
+            order.id,
+            { about: "ready", parcel: waitingPickup.id },
+            { canTakeBack: true },
+          ),
+        ]
       : []),
     ...(order.paid_once
       ? []

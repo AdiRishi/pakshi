@@ -54,10 +54,10 @@ const mindChanges = 30_000;
 export const emailBuyer = Effect.fnUntraced(function* (
   order: string,
   what: About,
-  canTakeBack = false,
+  { canTakeBack, mail }: { canTakeBack?: boolean | undefined; mail?: string } = {},
 ) {
   const at = canTakeBack && new Date((yield* Clock.currentTimeMillis) + mindChanges);
-  const email = { order, what, mail: crypto.randomUUID() };
+  const email = { order, what, mail: mail ?? crypto.randomUUID() };
   const jobs = yield* Jobs;
   const key =
     what.about === "expected"

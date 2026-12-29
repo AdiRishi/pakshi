@@ -872,3 +872,47 @@ it("leaves the order in the queue if a batch includes more than the printed slip
     parcels: [],
   });
 });
+
+it("sends one tracking email when staff retry a resend after losing the reply", async () => {
+  const { small } = await addJumper("Island hat", 1);
+  await order([small]);
+  const { page, id } = await openOrder("Island hat");
+  const { parcel } = await staff.call("orders.send", { id, tracking: "HAT99" });
+  await settle();
+  await staff.call("orders.correct_tracking", {
+    id,
+    parcel,
+    tracking: "ISLAND1",
+    tellBuyer: false,
+  });
+  await page.reload();
+  const resend = async () => {
+    await page.getByRole("button", { name: "What to do with parcel 1" }).click();
+    await page.getByRole("menuitem", { name: /Correct number/u }).click();
+  };
+  await resend();
+  const dialog = page.getByRole("dialog");
+  const save = dialog.getByRole("button", { name: "Save" });
+  let dropped = false;
+  await page.route("**/staff/call", async (route) => {
+    if (dropped || !route.request().postData()?.includes("orders.correct_tracking"))
+      return route.continue();
+    dropped = true;
+    await route.fetch();
+    return route.abort("connectionreset");
+  });
+  const notices = async () => {
+    await settle();
+    return (await emails()).filter(({ text }) => text.includes("ISLAND1"));
+  };
+  await save.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  expect(await notices()).toHaveLength(1);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect(await notices()).toHaveLength(1);
+  await resend();
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect(await notices()).toHaveLength(2);
+});
