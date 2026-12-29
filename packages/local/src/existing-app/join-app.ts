@@ -5,12 +5,12 @@ import { dirname, join } from "node:path";
 import { parseSync } from "vite";
 
 import { generatedFile } from "../register.ts";
+import { hasSiteFile, siteFile } from "../site-files.ts";
 import { valuesOf } from "../statements.ts";
 import { writeGenerated } from "../with-wrangler.ts";
 import type { AppWorker } from "./read-app.ts";
 
 export const ownWorker = "src/worker.ts";
-export const siteFile = "src/site.ts";
 
 const siteCode = (name: string) => `import { defineSite } from "pakshi";
 
@@ -48,7 +48,6 @@ export async function isJoined(root: string) {
     )
   );
 }
-export const hasSiteFile = (root: string) => existsSync(join(root, siteFile));
 
 /** Writes the files that Pakshi needs in an app, and changes none that is there. */
 export async function joinFiles(root: string, app: AppWorker, account: string | null) {

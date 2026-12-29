@@ -3,7 +3,16 @@ import { dirname, join } from "node:path";
 
 import type { Plugin } from "vite";
 
-import { isCode, isInstalled, mayHaveSome, pathOf, readPageFile, shortName } from "./page-files.ts";
+import {
+  isCode,
+  isInstalled,
+  isProjectCode,
+  mayHaveSome,
+  pathOf,
+  readPageFile,
+  shortName,
+} from "./page-files.ts";
+import { siteFile } from "./site-files.ts";
 
 const move = "Move what the browser needs to another file, such as src/shared.ts.";
 
@@ -40,9 +49,9 @@ export function noServerFilesInWorkers(): Plugin {
 export function noServerFilesAsText(): Plugin {
   let root = process.cwd();
   const refusalFor = async (path: string) => {
-    if (!path.startsWith(`${root}/`) || isInstalled.test(path) || !isCode.test(path)) return null;
+    if (!isProjectCode(root, path)) return null;
     const code = await readFile(path, "utf8").catch(() => "");
-    const isSite = path === join(root, "src/site.ts");
+    const isSite = path === join(root, siteFile);
     if (!isSite && !readPageFile(root, path, code).functions.length) return null;
     return `This would take the text of ${shortName(root, path)} to the browser, and that file is for the server. ${move}`;
   };

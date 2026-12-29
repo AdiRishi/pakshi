@@ -1,15 +1,12 @@
-import { glob, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { ResolverFactory } from "oxc-resolver";
 import { type Alias, parseSync } from "vite";
 
 import { textsOfRuntime } from "../bundled-runtime.ts";
+import { findSiteFiles, siteFile } from "../site-files.ts";
 
-export const findFiles = async (root: string, pattern: string) =>
-  (await Array.fromAsync(glob(pattern, { cwd: join(root, "src") })))
-    .map((file) => file.replaceAll("\\", "/"))
-    .toSorted();
 const isTest = /\.(?:test|spec|d)\.\w+$/u;
 const looksLikeHandler =
   /\.\s*(?:on\(\s*["'][a-z]+\.\w+["']|(?:job|action|report|webhook|workflow)\(\s*["'])/u;
@@ -29,8 +26,8 @@ export const appResolver = (alias: readonly Alias[] = []) =>
 
 /** An app can have browser code in src/handlers. Only load files that import its Pakshi site. */
 export async function handlersOfApp(root: string) {
-  const files = await findFiles(root, "handlers/**/*.{js,jsx,mjs,mts,ts,tsx}");
-  const site = join(root, "src/site.ts");
+  const files = await findSiteFiles(root, "handlers");
+  const site = join(root, siteFile);
   const resolver = appResolver();
   const handlers: string[] = [];
   const leftOut: string[] = [];
@@ -56,7 +53,7 @@ export async function handlersOfApp(root: string) {
 
 /** The same for texts: a file of the app's own has no name of a sentence of Pakshi in it. */
 export async function textsOfApp(root: string) {
-  const [files, ours] = await Promise.all([findFiles(root, "texts/*.json"), textsOfRuntime()]);
+  const [files, ours] = await Promise.all([findSiteFiles(root, "texts"), textsOfRuntime()]);
   const names = Object.keys(ours).map((name) => JSON.stringify(name));
   const hasSome = async (file: string) => {
     const code = await readFile(join(root, "src", file), "utf8");

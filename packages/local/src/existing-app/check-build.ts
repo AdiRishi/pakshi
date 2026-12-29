@@ -5,8 +5,8 @@ import { type Alias, type ConfigEnv, loadConfigFromFile, type UserConfig } from 
 
 import { checkApp } from "../describe.ts";
 import { hasOwnCloudflare, hasTanStack, pluginsIn } from "../installed-plugins.ts";
+import { hasSiteFile, siteFile } from "../site-files.ts";
 import type { Problem } from "./find-problems.ts";
-import { hasSiteFile, siteFile } from "./join-app.ts";
 import type { AppWorker } from "./read-app.ts";
 
 const astroFiles = ["mjs", "ts", "js", "mts"].map((end) => `astro.config.${end}`);

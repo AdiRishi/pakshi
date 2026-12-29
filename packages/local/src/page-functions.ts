@@ -7,6 +7,7 @@ import {
   fileFor,
   isCode,
   isInstalled,
+  isProjectCode,
   mayHaveSome,
   type PageFunction,
   pathOf,
@@ -149,9 +150,10 @@ export function pageFunctions(): Plugin[] {
         },
         async handler(code, id) {
           for (const { from, names } of importsOf(this.parse(code))) {
-            const path = (await this.resolve(from, id))?.id.split("?")[0];
-            if (!path?.startsWith(`${root}/`) || !isCode.test(path) || isInstalled.test(path))
-              continue;
+            const resolved = await this.resolve(from, id);
+            if (!resolved) continue;
+            const path = pathOf(resolved.id);
+            if (!isProjectCode(root, path)) continue;
             const { functions, others } = readPageFile(root, path, await readFile(path, "utf8"));
             if (!functions.length) continue;
             // Whoever takes all of a file by one name can ask for anything in it later.

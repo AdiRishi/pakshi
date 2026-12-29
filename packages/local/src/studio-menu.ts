@@ -3,8 +3,8 @@ import { join } from "node:path";
 
 import type { ESTree, Plugin } from "vite";
 
-import { findFiles } from "./existing-app/find-files.ts";
 import { parse, pathOf } from "./page-files.ts";
+import { findSiteFiles } from "./site-files.ts";
 
 /** A component can import browser-only code. The Worker takes just two literals from the file. */
 function menuEntry(path: string, code: string) {
@@ -47,9 +47,6 @@ function menuEntry(path: string, code: string) {
   };
 }
 
-export const studioGlob =
-  'import.meta.glob("/src/studio/*.tsx", { eager: true, import: "default", query: "?pakshi-studio" })';
-
 export const studioMenu = (): Plugin => ({
   name: "pakshi:studio-menu",
   enforce: "pre",
@@ -64,7 +61,7 @@ export const studioMenu = (): Plugin => ({
 /** Existing apps can have other files in this folder, and can build without Vite. */
 export async function pagesOfApp(root: string) {
   const entries: [string, ReturnType<typeof menuEntry>][] = [];
-  for (const file of await findFiles(root, "studio/*.tsx")) {
+  for (const file of await findSiteFiles(root, "studio")) {
     const code = await readFile(join(root, "src", file), "utf8");
     if (!/["']pakshi\/studio["']/u.test(code)) continue;
     entries.push([file, menuEntry(file, code)]);

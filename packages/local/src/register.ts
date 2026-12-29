@@ -6,6 +6,7 @@ import type { SiteLook } from "@repo/definition";
 
 import { handlersOfApp, textsOfApp } from "./existing-app/find-files.ts";
 import { readOwnSite } from "./own-site.ts";
+import { hasSiteFile } from "./site-files.ts";
 import { pagesOfApp } from "./studio-menu.ts";
 
 export const generatedFile = "src/pakshi.gen.ts";
@@ -86,11 +87,9 @@ async function write(root: string, code: string) {
   if ((await readFile(file, "utf8").catch(() => null)) !== code) await writeFile(file, code);
 }
 
-const hasSite = (root: string) => existsSync(join(root, "src/site.ts"));
-
 /** Tells the types of `pakshi` which site this is. */
 export async function registerSite(root: string) {
-  if (hasSite(root)) await write(root, forSite);
+  if (hasSiteFile(root)) await write(root, forSite);
 }
 
 interface App {
@@ -101,7 +100,7 @@ interface App {
 
 /** The same in an app that has a Worker of its own, which imports `withPakshi` from the file. */
 export async function registerApp(root: string, app: App) {
-  if (!hasSite(root)) return;
+  if (!hasSiteFile(root)) return;
   const { handlers } = await handlersOfApp(root);
   await write(root, await appWrapper(root, app, handlers));
 }
