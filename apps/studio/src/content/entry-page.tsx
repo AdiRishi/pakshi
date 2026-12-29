@@ -49,7 +49,7 @@ import { Languages } from "./languages.tsx";
 import { OtherLanguage } from "./other-language.tsx";
 import { PagePreview } from "./page-preview.tsx";
 import { namesIn } from "./parted.ts";
-import { placeOf } from "./pressed.ts";
+import { fieldPathForClick } from "./preview-target.ts";
 import { PublicationNotices } from "./publication-notices.tsx";
 import { RepeatEntry } from "./repeat-entry.tsx";
 import { SendBackDialog } from "./send-back.tsx";
@@ -202,10 +202,10 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
     if (unfinished.paths[0] !== undefined) setReached({ path: unfinished.paths[0] });
   }
 
-  function reach(place: string | undefined) {
-    if (place === undefined) return;
+  function goToField(fieldPath: string | undefined) {
+    if (fieldPath === undefined) return;
     view.showFields();
-    setReached({ path: place });
+    setReached({ path: fieldPath });
   }
   useEffect(() => {
     if (!reached) return;
@@ -432,7 +432,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
                 fields={fields}
                 values={values}
                 showIf={collection.showIf}
-                onChoose={reach}
+                onChoose={goToField}
               />
             )}
           </>
@@ -450,7 +450,9 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
             path={path}
             isShown={unfinished?.isShown ?? true}
             isUnfinished={Boolean(unfinished?.missing.length)}
-            onPress={(pressed) => reach(placeOf(pressed, fields, values, { id, language }))}
+            onPreviewClick={(click) =>
+              goToField(fieldPathForClick(click, fields, values, { id, language }))
+            }
           />
         ),
       })}
@@ -549,7 +551,7 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
                     <button
                       type="button"
                       className="hover:text-ink text-start underline underline-offset-4"
-                      onClick={() => reach(unfinished.paths[index])}
+                      onClick={() => goToField(unfinished.paths[index])}
                     >
                       {line}
                     </button>
