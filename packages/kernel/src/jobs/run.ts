@@ -85,6 +85,7 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
       due_at = CASE WHEN failures >= ${jobRetries} THEN ${now}
         ELSE ${now} + ${firstRetry} * (1 << failures) END
     WHERE state = 'running' AND lease_until <= ${now}`;
+  // The literal predicates and webhook CAST must match the partial and expression indexes in tables.ts.
   const isSite = sql`secret IS NULL AND name = 'site.run'`;
   const isPakshi = sql`secret IS NULL AND name <> 'site.run' AND name <> 'webhooks.send'`;
   const [running = none] = yield* readRunning(sql`SELECT count(secret) AS secret,
@@ -114,11 +115,10 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
   const pakshi = yield* takePakshis;
   free -= pakshi.length;
   const site = yield* take(
-    sql`${isSite} AND (was_cut_off = 0 OR id = (SELECT id FROM pakshi_jobs
-      WHERE ${isDue} AND ${isSite} AND was_cut_off = 1
-        AND NOT EXISTS (SELECT 1 FROM pakshi_jobs
-          WHERE state = 'running' AND ${isSite} AND was_cut_off = 1)
-      ORDER BY due_at LIMIT 1))`,
+    sql`${isSite} AND (was_cut_off = 0 OR (
+      NOT EXISTS (SELECT 1 FROM pakshi_jobs WHERE state = 'running' AND ${isSite} AND was_cut_off = 1)
+      AND id = (SELECT id FROM pakshi_jobs WHERE ${isDue} AND ${isSite} AND was_cut_off = 1
+        ORDER BY due_at LIMIT 1)))`,
     Math.min(freeIn(rooms.site, running.site), free),
   );
   // Only running jobs have a null due_at here, so they take their receiver's places first.
