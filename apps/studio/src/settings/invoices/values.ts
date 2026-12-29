@@ -1,8 +1,13 @@
 import type { Question } from "../../api.ts";
 import type { Issuer, IssuerForm } from "./data.ts";
+import { expandRegistrations, editRegistrations, type Registrations } from "./registrations.ts";
 
 /** What the form of an issuer holds. */
-export interface Values extends Omit<IssuerForm, "otherNumbers" | "keepsFor" | "width"> {
+export interface Values extends Omit<
+  IssuerForm,
+  "collects" | "otherNumbers" | "keepsFor" | "width"
+> {
+  collects: Registrations;
   /** By their names. The law of the country says which there are, and an older one can have others. */
   otherNumbers: Readonly<Record<string, string>>;
   width: number | null;
@@ -30,13 +35,14 @@ export const valuesOf = (issuer: Issuer | undefined, timeZone: string): Values =
   yearStarts: issuer?.yearStarts ?? 1,
   keepsFor: issuer?.keepsFor ?? null,
   isMain: issuer?.isMain ?? false,
-  collects: issuer?.collects ?? [],
+  collects: editRegistrations(issuer?.place.country ?? "", issuer?.collects ?? []),
   nextInvoice: issuer?.next.invoice.count ?? 1,
   nextCredit: issuer?.next.credit_note.count ?? 1,
 });
 
 /** What the server takes. */
 export const inputOf = ({
+  collects,
   otherNumbers,
   width,
   keepsFor,
@@ -46,6 +52,7 @@ export const inputOf = ({
 }: Values): Question<"invoices.preview"> => ({
   issuer: {
     ...values,
+    collects: expandRegistrations(values.place.country, collects),
     width: width ?? 0,
     keepsFor: keepsFor ?? 0,
     otherNumbers: Object.entries(otherNumbers).map(([name, number]) => ({ name, number })),

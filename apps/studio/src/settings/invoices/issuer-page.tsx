@@ -34,28 +34,21 @@ import { useSite } from "../../shell/site.ts";
 import { taxCountryQuery } from "../tax/data.ts";
 import { Clash } from "./clash.tsx";
 import { CollectsField } from "./collects-field.tsx";
+import { countryQuery, issuersQuery, refreshIssuers, type Issuer, type Law } from "./data.ts";
 import {
-  countryQuery,
-  issuersQuery,
-  refreshIssuers,
-  type Collects,
-  type Issuer,
-  type Law,
-} from "./data.ts";
+  everywhereIn,
+  isDefaultRegistration,
+  expandRegistrations,
+  editRegistrations,
+  type Registrations,
+} from "./registrations.ts";
 import { changesBetween, useIssuerFacts, type IssuerFact } from "./use-issuer-facts.ts";
 import { inputOf, valuesOf, type Values } from "./values.ts";
 import { words } from "./words.ts";
 
 /** A business that isn't registered for the tax collects it nowhere, and has no number. */
-const needsNumber = ({ taxNumber }: Law, collects: readonly Collects[]) =>
-  taxNumber.isNeeded && collects.length > 0;
-
-const everywhereIn = (country: string): Collects => ({
-  place: country,
-  ratesOf: { country, region: "" },
-  goodsUpTo: null,
-  taxNumber: null,
-});
+const needsNumber = ({ taxNumber }: Law, { places, oneStopShop }: Registrations) =>
+  taxNumber.isNeeded && (oneStopShop || places.length > 0);
 
 interface IssuerPageProps {
   /** A new one if it is left out. */
@@ -113,7 +106,7 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
     ],
     check: ({ place, taxNumber, otherNumbers, collects }) => {
       const asks = client.getQueryData(countryQuery(place.country).queryKey);
-      const places = collects.map((one) => one.place);
+      const places = collects.places.map((one) => one.place);
       return {
         taxNumber:
           asks && needsNumber(asks, collects) && !taxNumber ? texts.form.missing : undefined,
@@ -182,18 +175,38 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   });
   const isUnknown = shop !== null && tax?.isKnown === false;
 
-  // What the law of the chosen country asks for stands there at once, and can be changed.
-  const [filledFor, setFilledFor] = useState(issuer?.place.country ?? "");
-  if (law && (tax || !shop) && filledFor !== country) {
-    setFilledFor(country);
+  const chosenCountry = useRef<string | null>(null);
+  function changeAddress(place: Values["place"]) {
+    if (place.country !== country) {
+      chosenCountry.current = place.country;
+      form.change("taxNumber", "");
+      form.change("otherNumbers", {});
+      const { places, oneStopShop } = values.collects;
+      if (oneStopShop) {
+        form.change(
+          "collects",
+          editRegistrations(place.country, expandRegistrations(country, values.collects)),
+        );
+      } else if (!issuer) {
+        const kept = places.filter((row) => row.place !== country || !isDefaultRegistration(row));
+        form.change("collects", { places: kept, oneStopShop: false });
+      }
+    }
+    form.change("place", place);
+  }
+
+  useLayoutEffect(() => {
+    if (chosenCountry.current !== country || !law || (shop && !tax)) return;
+    chosenCountry.current = null;
     form.change("taxNumberName", law.taxNumber.name);
     form.change("otherNumbers", Object.fromEntries(law.otherNumbers.map(({ name }) => [name, ""])));
     form.change("yearStarts", law.yearStarts);
     form.change("keepsFor", law.keepsFor);
-    form.change("collects", isUnknown ? [] : [everywhereIn(country)]);
+    if (!issuer && !isUnknown && !values.collects.places.length && !values.collects.oneStopShop)
+      form.change("collects", { places: [everywhereIn(country)], oneStopShop: false });
     if (!values.invoiceFormat) form.change("invoiceFormat", law.invoiceFormat);
     if (!values.creditFormat) form.change("creditFormat", law.creditFormat);
-  }
+  });
 
   const missingCounter = values.nextInvoice === null || values.nextCredit === null;
   const { preview, isCurrent } = usePreview(values, law !== undefined && !missingCounter);
@@ -253,6 +266,7 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
             label={text.address}
             hint={text.addressHint}
             {...form.field("place")}
+            onChange={changeAddress}
             isRequired
           />
           {law && <Names form={form} law={law} />}

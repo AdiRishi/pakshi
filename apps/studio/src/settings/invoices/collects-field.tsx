@@ -17,30 +17,14 @@ import { loadPlaceForm } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import type { Collects } from "./data.ts";
+import { everywhereIn, type Registrations } from "./registrations.ts";
 import { words } from "./words.ts";
 
 /** "US-WA" is Washington, and "FR" is all of France. */
 const partsOf = (place: string) => ({ country: place.slice(0, 2), region: place.slice(3) });
 
-/** With the one-stop shop, a business pays the tax of all other countries of the EU at home. */
-const inEu = (home: string): readonly Collects[] =>
-  euCountries
-    .filter((country) => country !== home)
-    .map((country) => ({
-      place: country,
-      ratesOf: { country, region: "" },
-      goodsUpTo: null,
-      taxNumber: null,
-    }));
-
-/** Whether all of them are there and nothing is special about any. Then they are one line. */
-function hasOneStopShop(all: readonly Collects[], home: string) {
-  const texts = new Set(all.map((place) => JSON.stringify(place)));
-  return euCountries.includes(home) && inEu(home).every((one) => texts.has(JSON.stringify(one)));
-}
-
 interface CollectsFieldProps {
-  field: FormField<readonly Collects[]>;
+  field: FormField<Registrations>;
   /** Where the business is. */
   home: string;
   currency: string;
@@ -52,10 +36,8 @@ interface CollectsFieldProps {
 export function CollectsField({ field, home, currency, isUnknown }: CollectsFieldProps) {
   const text = useWords(words);
   const countryName = useCountryName();
-  const { value: all, onChange } = field;
-  const isInOneStopShop = hasOneStopShop(all, home);
-  const others = all.filter(({ place }) => !euCountries.includes(place) || place === home);
-  const shown = isInOneStopShop ? others : all;
+  const { places, oneStopShop } = field.value;
+  const change = (next: readonly Collects[]) => field.onChange({ places: next, oneStopShop });
   return (
     <Fields title={text.collects} description={text.collectsWhy}>
       {isUnknown && <p>{text.unknownRates(countryName(home))}</p>}
@@ -65,7 +47,7 @@ export function CollectsField({ field, home, currency, isUnknown }: CollectsFiel
         </p>
       )}
       <ul className="border-border divide-border divide-y border-y">
-        {shown.map((one, index) => (
+        {places.map((one, index) => (
           // Two rows can be equal while somebody fills them in.
           // oxlint-disable-next-line react/no-array-index-key
           <li key={index} className="py-4">
@@ -73,8 +55,8 @@ export function CollectsField({ field, home, currency, isUnknown }: CollectsFiel
               place={one}
               home={home}
               currency={currency}
-              onChange={(next) => onChange(all.map((old) => (old === one ? next : old)))}
-              onRemove={() => onChange(all.filter((other) => other !== one))}
+              onChange={(next) => change(places.map((old) => (old === one ? next : old)))}
+              onRemove={() => change(places.filter((other) => other !== one))}
             />
           </li>
         ))}
@@ -83,25 +65,15 @@ export function CollectsField({ field, home, currency, isUnknown }: CollectsFiel
         <Button
           label={text.addPlace}
           icon={<Plus aria-hidden />}
-          onAction={() =>
-            onChange([
-              ...all,
-              {
-                place: "",
-                ratesOf: { country: "", region: "" },
-                goodsUpTo: null,
-                taxNumber: null,
-              },
-            ])
-          }
+          onAction={() => change([...places, everywhereIn("")])}
         />
       </div>
       {euCountries.includes(home) && (
         <CheckField
           label={text.oneStopShop}
           hint={text.oneStopShopHint}
-          value={isInOneStopShop}
-          onChange={(isIn) => onChange(isIn ? [...others, ...inEu(home)] : others)}
+          value={oneStopShop}
+          onChange={(checked) => field.onChange({ places, oneStopShop: checked })}
         />
       )}
     </Fields>
@@ -126,20 +98,18 @@ function OnePlace({ place, home, currency, onChange, onRemove }: OnePlaceProps) 
   });
   const regions = data?.regions ?? [];
   const isOwn = country === home || country === "";
-  const hasOwnRates = !isOwn && place.ratesOf.country === home;
-  const move = (to: string, inside: string) =>
-    onChange({
-      ...place,
-      place: inside ? `${to}-${inside}` : to,
-      ratesOf: { country: to, region: inside },
-    });
+  const rateCountry = place.ratesOf.country;
+  const otherRate = rateCountry !== country && rateCountry !== home;
+  const hasDetails = place.goodsUpTo !== null || place.taxNumber !== null;
   return (
     <div className="grid gap-4">
       <FieldRow>
         <CountryField
           label={text.country}
           value={country}
-          onChange={(next) => move(next, "")}
+          onChange={(next) => {
+            if (next !== country) onChange(everywhereIn(next));
+          }}
           isRequired
         />
         {regions.length > 0 && (
@@ -148,45 +118,55 @@ function OnePlace({ place, home, currency, onChange, onRemove }: OnePlaceProps) 
             none={text.wholeCountry}
             choices={regions.map(({ code, name }) => ({ value: code, label: name }))}
             value={region || null}
-            onChange={(next) => move(country, next ?? "")}
+            onChange={(next) =>
+              onChange({
+                ...place,
+                place: next ? `${country}-${next}` : country,
+                ratesOf: rateCountry === country ? { country, region: next ?? "" } : place.ratesOf,
+              })
+            }
           />
         )}
       </FieldRow>
       {country === "CA" && region === "" && (
         <p className="text-muted-foreground">{text.onlyFederal}</p>
       )}
-      {!isOwn && (
-        <>
-          <SelectField
-            label={text.rates}
-            choices={[
-              { value: "theirs", label: text.theirRates },
-              { value: "own", label: text.ownRates(countryName(home)) },
-            ]}
-            value={hasOwnRates ? "own" : "theirs"}
-            onChange={(rates) =>
+      {(!isOwn || otherRate) && (
+        <SelectField
+          label={text.rates}
+          choices={[
+            { value: country, label: text.theirRates },
+            ...(!isOwn ? [{ value: home, label: text.ownRates(countryName(home)) }] : []),
+            ...(otherRate
+              ? [{ value: rateCountry, label: text.ownRates(countryName(rateCountry)) }]
+              : []),
+          ]}
+          value={rateCountry}
+          onChange={(rates) => {
+            if (rates && rates !== rateCountry)
               onChange({
                 ...place,
-                ratesOf: rates === "own" ? { country: home, region: "" } : { country, region },
-              })
-            }
+                ratesOf: { country: rates, region: rates === country ? region : "" },
+              });
+          }}
+        />
+      )}
+      {(!isOwn || hasDetails) && (
+        <FieldRow>
+          <MoneyField
+            label={text.goodsUpTo}
+            hint={text.goodsUpToHint}
+            currency={currency}
+            value={place.goodsUpTo}
+            onChange={(goodsUpTo) => onChange({ ...place, goodsUpTo })}
           />
-          <FieldRow>
-            <MoneyField
-              label={text.goodsUpTo}
-              hint={text.goodsUpToHint}
-              currency={currency}
-              value={place.goodsUpTo}
-              onChange={(goodsUpTo) => onChange({ ...place, goodsUpTo })}
-            />
-            <TextField
-              label={text.numberThere}
-              hint={text.numberThereHint}
-              value={place.taxNumber ?? ""}
-              onChange={(taxNumber) => onChange({ ...place, taxNumber: taxNumber || null })}
-            />
-          </FieldRow>
-        </>
+          <TextField
+            label={text.numberThere}
+            hint={text.numberThereHint}
+            value={place.taxNumber ?? ""}
+            onChange={(taxNumber) => onChange({ ...place, taxNumber: taxNumber || null })}
+          />
+        </FieldRow>
       )}
       <div className="-mx-3">
         <Button
