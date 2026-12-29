@@ -17,7 +17,7 @@ import * as Schema from "effect/Schema";
 import { modeOf, Bindings, SiteObject } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { hasTable } from "./has-table.ts";
-import { refuseMissing } from "./missing-module.ts";
+import { refuseMissing, refuseUndeclared } from "./missing-module.ts";
 import { installed, modulesFor } from "./modules.ts";
 import { checkPendingWork } from "./pending-work.ts";
 
@@ -100,6 +100,8 @@ export const prepareRelease = Effect.fnUntraced(function* (
   name: string | null = null,
 ) {
   yield* refuseHalfRestored;
+  const undeclared = refuseUndeclared(definition);
+  if (undeclared) return yield* undeclared;
   yield* makeFit(definition);
   const rewind = yield* hasTable(rewindingTable);
   const restored = yield* hasTable(restoredTable);

@@ -1,10 +1,17 @@
-import { staffCallPath } from "@repo/definition/hosting";
+import { siteObjectName, staffCallPath, whichReleasePath } from "@repo/definition/hosting";
+import { addRelease } from "@repo/kernel";
+import { Database } from "@repo/module/runtime";
 import { createStaffClient } from "@repo/staff-client";
+import { runInDurableObject } from "cloudflare:test";
+import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
 import {
+  activateRelease,
   askAsSite,
+  onSite,
   openAsColleague,
   openAsOwner,
   openSite,
@@ -177,4 +184,27 @@ it("discards a review when another Runtime starts serving the same release", asy
   expect((await post("/deploy/runtime", JSON.stringify({ to: "next" }))).status).toBe(200);
   await expect(owner.confirmModuleAction(review)).rejects.toMatchObject(stale);
   expect(await pending(owner)).toEqual([aya, lee]);
+});
+
+it("keeps a stored release readable on a newer Runtime without giving its owner new actions", async () => {
+  await openSite(school);
+  const owner = await openAsOwner();
+  const earlier = siteOf({
+    modules: { equipment: { id: "kiln-equipment", package: "@kiln/equipment", options: {} } },
+    handlers: {
+      ...school.handlers,
+      pages: [{ name: page, label: "Pickups", needs: "people.read" }],
+    },
+  });
+  // The previous package prepared this release before it offered the handover action.
+  const release = await runInDurableObject(env.OBJECT.getByName(siteObjectName), (_, { storage }) =>
+    Effect.runSync(addRelease(earlier).pipe(Effect.provide(Database.layer(storage)))),
+  );
+  await activateRelease(release);
+  const { post } = await openDeployer();
+  expect((await post("/deploy/runtime", JSON.stringify({ to: "next" }))).status).toBe(200);
+  expect(await (await onSite(whichReleasePath)).json()).toEqual({ release });
+  expect((await owner.call("staff.me", {})).permissions).not.toContain(collect);
+  expect(await pending(owner)).toEqual([aya, lee]);
+  await expect(owner.reviewModuleAction(page, collect, aya)).rejects.toMatchObject(forbidden);
 });
