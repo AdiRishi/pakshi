@@ -6,12 +6,13 @@ import { sendAnswers } from "../calls";
 import type { Invitation } from "../invitation";
 import { mains, type Part } from "../wedding";
 import { words } from "../words";
+import { Art } from "./art";
 
 type Guest = Invitation["guests"][number];
 
 function Choice({
   children,
-  className = "",
+  className = "rounded-full",
   ...input
 }: {
   children: ReactNode;
@@ -23,9 +24,9 @@ function Choice({
 }) {
   return (
     <label
-      className={`border-plum has-checked:bg-sun relative flex min-h-13 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-3 ${className}`}
+      className={`border-pine has-checked:border-wine has-checked:bg-petal hover:bg-blush relative flex min-h-14 cursor-pointer items-center gap-2.5 border-2 px-3.5 py-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-3 sm:gap-3 sm:px-5 ${className}`}
     >
-      <input type="radio" required className="accent-plum size-5 shrink-0" {...input} />
+      <input type="radio" required className="accent-wine size-5 shrink-0" {...input} />
       <span>{children}</span>
     </label>
   );
@@ -40,17 +41,19 @@ function GuestFields({ guest, invitation }: { guest: Guest; invitation: Invitati
     part === "wedding" ? () => setComesToWedding(comes) : undefined;
 
   return (
-    <fieldset className="border-plum border-t-2 py-8">
-      <legend className="float-left mb-4 w-full text-3xl">{guest.name}</legend>
+    <fieldset className="border-petal grid gap-x-12 border-t-4 py-10 lg:grid-cols-[17rem_1fr] lg:py-14">
+      <legend className="font-display text-wine float-left mb-6 w-full text-4xl sm:text-5xl">
+        {guest.name}
+      </legend>
       <input type="hidden" name="guest" value={guest.id} />
-      <div className="clear-both grid gap-6">
+      <div className="grid min-w-0 gap-8">
         {parts.map((part) => (
           <fieldset
             key={part}
             aria-labelledby={`${guest.id}-${part}`}
-            className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_10rem_10rem] sm:items-center"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_11rem_11rem] sm:items-center"
           >
-            <p id={`${guest.id}-${part}`} className="col-span-2 font-bold sm:col-span-1">
+            <p id={`${guest.id}-${part}`} className="col-span-2 text-xl sm:col-span-1">
               {say.partNames[part]}
             </p>
             <Choice
@@ -75,34 +78,48 @@ function GuestFields({ guest, invitation }: { guest: Guest; invitation: Invitati
           <>
             {guest.age === "Adult" && (
               <fieldset>
-                <legend className="mb-2 text-xl">{say.dinner}</legend>
-                <div className="grid gap-2">
+                <legend className="font-display mb-4 text-3xl">{say.dinner}</legend>
+                <div className="grid gap-3 sm:grid-cols-3">
                   {mains.map((main) => (
                     <Choice
                       key={main}
                       name={field("main")}
                       value={main}
                       defaultChecked={guest.dinner === main}
+                      className="rounded-xl sm:flex-col sm:items-start sm:pb-5"
                     >
-                      <b className="block">{say.dinners[main].name}</b>
-                      {say.dinners[main].about}
+                      <span className="flex items-center gap-4 sm:block">
+                        <Art
+                          of={main}
+                          className="size-24 shrink-0 sm:mx-auto sm:-mt-8 sm:mb-3 sm:size-auto sm:w-full sm:max-w-44"
+                        />
+                        <span>
+                          <b className="font-display block text-2xl">{say.dinners[main].name}</b>
+                          {say.dinners[main].about}
+                        </span>
+                      </span>
                     </Choice>
                   ))}
                 </div>
               </fieldset>
             )}
-            {guest.age === "Child" && <p>{say.childDinner}</p>}
-            {guest.age === "Baby" && <p>{say.babyDinner}</p>}
+            {guest.age === "Child" && (
+              <p className="flex items-center gap-5 text-xl">
+                <Art of="pasta" className="size-28 shrink-0" />
+                {say.childDinner}
+              </p>
+            )}
+            {guest.age === "Baby" && <p className="text-xl">{say.babyDinner}</p>}
             {busSeatsLeft > 0 || guest.bus ? (
-              <label className="flex cursor-pointer items-start gap-3 py-1">
+              <label className="flex cursor-pointer items-start gap-4 py-1">
                 <input
                   type="checkbox"
                   name={field("bus")}
                   defaultChecked={guest.bus}
-                  className="accent-plum mt-1 size-6 shrink-0"
+                  className="accent-wine mt-1 size-7 shrink-0"
                 />
                 <span>
-                  <b className="block">{say.bus}</b>
+                  <b className="block text-xl">{say.bus}</b>
                   {busSeatsLeft > 0 && say.busAbout(busSeatsLeft)}
                 </span>
               </label>
@@ -112,14 +129,14 @@ function GuestFields({ guest, invitation }: { guest: Guest; invitation: Invitati
           </>
         )}
         <label>
-          <b className="block">{say.allergies}</b>
+          <b className="block text-xl">{say.allergies}</b>
           {say.allergiesHint}
           <textarea
             name={field("allergies")}
             defaultValue={guest.allergies ?? ""}
             maxLength={500}
             rows={2}
-            className="border-plum mt-2 block w-full rounded-xl border-2 p-3"
+            className="border-pine mt-3 block w-full rounded-xl border-2 p-4"
           />
         </label>
       </div>
@@ -152,24 +169,24 @@ export function AnswerForm({
       {guests.map((guest) => (
         <GuestFields key={guest.id} guest={guest} invitation={invitation} />
       ))}
-      <label className="border-plum block border-t-2 py-8">
-        <span className="font-display text-2xl">{say.song}</span>
-        <span className="block">{say.songHint}</span>
+      <label className="border-petal block border-t-4 py-10 lg:py-14">
+        <span className="font-display text-wine text-4xl leading-tight">{say.song}</span>
+        <span className="mt-3 block text-xl">{say.songHint}</span>
         <input
           name="song"
           defaultValue={song ?? ""}
           maxLength={200}
-          className="border-plum mt-3 block w-full rounded-xl border-2 p-3"
+          className="border-pine font-display mt-5 block w-full rounded-xl border-2 p-4 text-2xl"
         />
       </label>
       {refused && (
-        <p role="alert" className="bg-ember mb-6 rounded-xl p-4 text-white">
+        <p role="alert" className="bg-poppy mb-6 rounded-xl p-5 text-xl text-white">
           {refused.message} {canCall && <a href={`tel:${meeraPhone}`}>{meeraPhone}</a>}
         </p>
       )}
       <button
         disabled={pending}
-        className="bg-plum font-display hover:bg-dusk disabled:bg-heather w-full cursor-pointer rounded-2xl px-8 py-4 text-2xl text-white disabled:cursor-wait sm:w-auto"
+        className="bg-wine font-display hover:bg-fir disabled:bg-pine w-full cursor-pointer rounded-full px-10 py-5 text-2xl text-white disabled:cursor-wait sm:w-auto"
       >
         {pending ? say.sending : say.send}
       </button>

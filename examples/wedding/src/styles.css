@@ -1,28 +1,30 @@
 @import "tailwindcss";
-@import "@fontsource-variable/fraunces/soft.css";
+@import "@fontsource-variable/arima/wght.css";
 @import "@fontsource-variable/atkinson-hyperlegible-next/wght.css";
 
 @theme {
   --color-*: initial;
   --color-white: #fff;
-  --color-sun: #ffbe2e;
-  --color-pollen: #ffe7a0;
-  --color-marigold: #f2651b;
-  --color-ember: #c93a12;
-  --color-dusk: #9c2458;
-  --color-heather: #8d4b8a;
-  --color-plum: #3c1a4f;
-  --color-loch: #1d4a45;
-  --color-mist: #d3e6df;
+  --color-petal: #f4bfc5;
+  --color-blush: #fdeef0;
+  --color-wine: #8e1f3f;
+  --color-poppy: #b92c17;
+  --color-sun: #f7b733;
+  --color-mist: #cfe3de;
+  --color-pine: #1f5a4c;
+  --color-fir: #12362f;
 
-  --font-display: "Fraunces Variable", Georgia, serif;
+  /* Arima also has the Malayalam letters that Leela's family writes. */
+  --font-display: "Arima Variable", Georgia, serif;
   --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+
+  --shadow-paper: 0 1px 1px rgb(18 54 47 / 0.18), 0 10px 22px -8px rgb(18 54 47 / 0.35);
 }
 
 @layer base {
   html {
-    background: var(--color-sun);
-    color: var(--color-plum);
+    background: var(--color-petal);
+    color: var(--color-fir);
     font-size: 112.5%;
     line-height: 1.55;
   }
@@ -30,19 +32,26 @@
   h1,
   h2,
   h3,
-  legend,
   .font-display {
     font-family: var(--font-display);
-    font-variation-settings: "SOFT" 100;
-    font-weight: 900;
-    line-height: 1.08;
+    font-weight: 500;
+    line-height: 1.1;
     text-wrap: balance;
+  }
+
+  h1 {
+    font-weight: 400;
+    letter-spacing: -0.02em;
   }
 
   a {
     text-decoration-line: underline;
-    text-decoration-thickness: 2px;
-    text-underline-offset: 0.2em;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.22em;
+
+    &:hover {
+      text-decoration-thickness: 3px;
+    }
   }
 
   :focus-visible {
@@ -51,8 +60,8 @@
   }
 }
 
-/* What staff write in Studio, which has no classes. */
 @layer components {
+  /* What staff write in Studio, which has no classes. */
   .prose {
     max-width: 62ch;
 
@@ -63,29 +72,70 @@
     & h2,
     & h3 {
       margin-top: 1.4em;
-      font-size: 1.25rem;
-    }
-
-    & ul {
-      list-style: disc;
-      padding-left: 1.2em;
+      font-size: 1.4em;
     }
 
     & ol {
       list-style: decimal;
       padding-left: 1.2em;
     }
+
+    & ul {
+      margin-top: 1.4em;
+    }
+
+    /* A line that starts with a bold time keeps the times in a column of their own. */
+    & ul li {
+      border-top: 1px solid color-mix(in oklab, currentColor 35%, transparent);
+      padding: 0.5em 0 0.5em 4.4em;
+      text-indent: -4.4em;
+
+      & strong {
+        display: inline-block;
+        min-width: 4.4em;
+        margin-right: -0.25em;
+        text-indent: 0;
+        font-variant-numeric: tabular-nums;
+      }
+    }
+  }
+
+  /* The top of a sheet of paper, cut in scallops as in a Polish wycinanka. */
+  .cut-edge {
+    position: relative;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -1.45rem 0 auto;
+      height: 1.5rem;
+      background: inherit;
+      mask:
+        radial-gradient(circle 0.3rem at 50% 58%, #000 92%, #0000) 50% 0 / 3rem 1.5rem repeat-x,
+        radial-gradient(circle 1.5rem at 50% 100%, #000 98%, #0000) 50% 0 / 3rem 1.5rem repeat-x;
+      mask-composite: exclude;
+      pointer-events: none;
+    }
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .petals {
-    animation: open 1.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  .from-left,
+  .from-right {
+    animation: arrive 1.3s cubic-bezier(0.16, 0.9, 0.24, 1) backwards;
   }
 
-  @keyframes open {
+  .from-left {
+    --start: -45% 6%;
+  }
+
+  .from-right {
+    --start: 45% 6%;
+  }
+
+  @keyframes arrive {
     from {
-      transform: scale(0.35) rotate(-40deg);
+      translate: var(--start);
     }
   }
 }
