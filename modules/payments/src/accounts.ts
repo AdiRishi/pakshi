@@ -1,5 +1,5 @@
 import type { Subject } from "@repo/accounts/contract";
-import { Jobs, keepThingsOf, readerFor } from "@repo/module/runtime";
+import { keepThingsOf, readerFor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -7,7 +7,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "./books/books.ts";
 import { forgetBuyer, guestOf } from "./books/personal.ts";
-import { sweepJob } from "./jobs.ts";
+import { sweepSoon } from "./jobs.ts";
 import { writingFor } from "./page/look.ts";
 import { tellOrder } from "./settling/order-changed.ts";
 import { manageUrl } from "./starting/addresses.ts";
@@ -152,7 +152,7 @@ export const closeBooks = Effect.fnUntraced(function* (who: Subject) {
   yield* subscriptions.endAll(running, "removed", now);
   for (const order of new Set(open.map(({ goods }) => goods))) yield* tellOrder(order);
   yield* forgetBuyer(who);
-  yield* yield* (yield* Jobs).save(sweepJob, {}, { key: "soon" });
+  yield* sweepSoon;
 });
 
 /** What they paid and what they subscribed to, for the account page. */

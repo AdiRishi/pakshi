@@ -77,7 +77,8 @@ export const refund = Effect.fn("payments.refund")(function* (
   const { actor, staff } = yield* Call;
   if (record && !(yield* mayCancel(nameOf(record)))) return yield* noRecord(nameOf(record));
   if (payment !== null) {
-    const found = yield* (yield* Books).payments.one(payment);
+    const { payments } = yield* Books;
+    const found = yield* payments.one(payment);
     if (!found || !(yield* mayGiveBack(found))) return yield* noPayment;
   }
   yield* startRefund({
@@ -118,7 +119,8 @@ export const isSettled = Effect.fnUntraced(function* (id: string) {
 
 /** Recheck inside the transaction because the buyer may have paid since the last lookup. */
 export const closeUnpaid = Effect.fnUntraced(function* (id: string) {
-  const payment = yield* (yield* Books).payments.one(id);
+  const { payments } = yield* Books;
+  const payment = yield* payments.one(id);
   if (payment?.state === "open") yield* stopPayment(payment);
 }, transaction);
 

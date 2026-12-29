@@ -175,7 +175,7 @@ it("keeps an order that was paid in time on a page that the bank couldn't close"
   expect(await shop.refunds()).toEqual([]);
 });
 
-it("cancels an unpaid order once the bank says that nobody paid, if it was silent on the last day", async () => {
+it("cancels an unpaid order on the next hourly check after a day of bank silence", async () => {
   const { shop, variant } = await openWith(9);
   const { buyer, id, payment } = await order(shop, variant, "asha", 2);
   await payInCash(shop, payment);
@@ -185,11 +185,14 @@ it("cancels an unpaid order once the bank says that nobody paid, if it was silen
   await shop.advance(Date.parse("2027-03-13T23:50:00Z") - shop.now());
   await buyer.agree(link ?? "");
   await shop.bankAnswers(false);
-  await shop.advance(day);
-  expect(await stateOf(shop, id)).toBe("placed");
+  // The 40-minute checkout hold moves the midnight deadline to 00:30.
+  await shop.advance(Date.parse("2027-03-15T00:40:00Z") - shop.now());
+  expect(await buyer.order(id)).toMatchObject({ status: "unpaid" });
   await shop.bankAnswers(true);
-  await shop.advance(2 * 60 * 60_000);
-  expect(await stateOf(shop, id)).toBe("cancelled");
+  await shop.advance(Date.parse("2027-03-15T01:29:00Z") - shop.now());
+  expect(await buyer.order(id)).toMatchObject({ status: "unpaid" });
+  await shop.advance(Date.parse("2027-03-15T01:31:00Z") - shop.now());
+  expect(await buyer.order(id)).toMatchObject({ status: "cancelled" });
 });
 
 it("tells the buyer by when to pay an order, and that it ends then", async () => {

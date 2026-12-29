@@ -69,7 +69,8 @@ const withAccount = Effect.fnUntraced(function* (payment: Payment) {
   if (accountId !== null || email === null) return payment;
   if (opens === null) {
     if ((yield* Call).release.definition.accounts?.join !== "app") return payment;
-    const user = yield* (yield* Accounts).findByEmail(email, { proven: true });
+    const { findByEmail } = yield* Accounts;
+    const user = yield* findByEmail(email, { proven: true });
     return user ? { ...payment, accountId: user, guest: null } : payment;
   }
   const { id } = yield* ask(accounts, "find_or_add", { email, name, phone: null, language });
@@ -169,7 +170,8 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
       forAnother ? null : (arrived?.scheduleZone ?? null),
     );
   }
-  const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
+  const { subscriptions } = yield* Books;
+  const one = yield* subscriptions.one(payment.subscriptionId);
   if (!one) return yield* Effect.die(new Error(`Payment ${payment.id} renews nothing.`));
   yield* renew(one, payment, deal, {
     collector: arrived?.attempt.kind === "checkout" ? collector : null,
@@ -186,7 +188,8 @@ const checkNotTheirs = Effect.fnUntraced(function* (payment: Payment) {
     return yield* new NotAsAgreed({ because: "same_plan" });
   if ((yield* paidByName(sale)) !== null) return yield* new NotAsAgreed({ because: "owned" });
   if (accountId === null || !opens || creates.length || recordFor(payment) || price === 0) return;
-  const owns = opensOf(yield* (yield* Access).forGood(accountId));
+  const access = yield* Access;
+  const owns = opensOf(yield* access.forGood(accountId));
   if (covers(owns, opens)) return yield* new NotAsAgreed({ because: "owned" });
 });
 
