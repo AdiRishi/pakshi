@@ -60,7 +60,7 @@ export function PlanOf({ plan: { days, notes }, language }: { plan: Plan; langua
                   {say.map}
                 </a>
               )}
-              <RichText value={story} className="prose mt-8 text-xl" />
+              <RichText value={story} className="prose schedule mt-8 text-xl" />
               <h3 className="mt-10 text-3xl">{say.wear}</h3>
               <p className="mt-3 max-w-[58ch] text-xl whitespace-pre-line">{wear}</p>
             </div>
