@@ -20,6 +20,7 @@ import { issueOrderCredit, soldPart } from "../orders/invoice.ts";
 import { countParcels, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { describe, followMoney } from "../orders/paying.ts";
 import { samePieces, unitsOf } from "../orders/pieces.ts";
+import { refundableUnsent } from "../orders/refunds.ts";
 import { deliveredInstead, ifStill } from "../orders/replacements.ts";
 import {
   readReturns,
@@ -81,16 +82,21 @@ export const priceThings = Effect.fnUntraced(function* ({
   const { currency } = order;
   if (from === "shelf" && !canRefundUnsent(order)) return wireMoney(0, currency);
   const lines = (yield* linesOf([id])).get(id) ?? [];
-  if (
-    from === "shelf" &&
-    !isReleased(order) &&
-    lines.some((line) => unitsOf(things, line.id) > line.stranded)
-  )
-    return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
-  const minorUnits = lines.reduce((sum, line) => {
+  const byId = new Map(lines.map((line) => [line.id, line]));
+  const pieces = [];
+  for (const [lineId, selected] of Map.groupBy(things, (thing) => thing.line)) {
+    const line = byId.get(lineId);
+    if (!line) continue;
+    const quantity = unitsOf(selected, lineId);
+    if (from === "shelf" && !isReleased(order) && quantity > line.stranded)
+      return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
     const pool = from === "buyer" ? poolOut(line) : poolHere(line);
-    return sum + drop(pool, Math.min(unitsOf(things, line.id), pool.units)).gone.value;
-  }, 0);
+    pieces.push({ line: lineId, value: drop(pool, Math.min(quantity, pool.units)).gone.value });
+  }
+  const minorUnits =
+    from === "shelf"
+      ? yield* refundableUnsent(id, pieces)
+      : pieces.reduce((sum, piece) => sum + piece.value, 0);
   return wireMoney(minorUnits, currency);
 });
 
