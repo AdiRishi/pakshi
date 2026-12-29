@@ -1,3 +1,11 @@
+import type {
+  R2Bucket,
+  R2GetOptions,
+  R2ListOptions,
+  R2Object,
+  R2PutOptions,
+} from "@cloudflare/workers-types";
+
 /** Each site's archive can list and restore its own files even when invoice numbers coincide. */
 export function isolatedBucket(real: R2Bucket) {
   const prefix = `${crypto.randomUUID()}/`;
