@@ -76,6 +76,9 @@ export const words = inLanguages({
     next: "The next one",
     answerByEmail: "Answer by email",
     subject: (form: string, site: string) => `${form}, ${site}`,
+    saveBeforeAction: "Save or discard your changes before running an action.",
+    actionChanged:
+      "This record changed. Close this form and review the record before trying again.",
     actionDone: (action: string) => `Done: ${action}`,
     fromRecord: "Days that it has already",
 
@@ -244,6 +247,9 @@ export const words = inLanguages({
     next: "Suivant",
     answerByEmail: "Répondre par e-mail",
     subject: (form, site) => `${form}, ${site}`,
+    saveBeforeAction: "Enregistrez ou annulez vos modifications avant de lancer une action.",
+    actionChanged:
+      "Cette fiche a changé. Fermez ce formulaire et vérifiez la fiche avant de réessayer.",
     actionDone: (action) => `Fait : ${action}`,
     fromRecord: "Jours déjà indiqués",
 
