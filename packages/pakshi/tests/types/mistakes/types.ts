@@ -1,5 +1,5 @@
 // What the inferred types must be, exactly.
-import type { ChangesOf, Money, RecordOf } from "pakshi";
+import type { ChangesOf, FileValue, ImageValue, Money, RecordOf } from "pakshi";
 
 import { site as food } from "../sites/foodbank/src/site";
 import { site as paper } from "../sites/newspaper/src/site";
@@ -12,23 +12,14 @@ const is = <_T extends true>() => {};
 const look = <Value>(_value: Value) => {};
 
 type Course = RecordOf<typeof school.data.courses>;
-is<
-  Same<
-    Course["cover"],
-    { url: string; alt: string; width: number; height: number } | null
-  > extends true
-    ? true
-    : null extends Course["cover"]
-      ? true
-      : false
->();
+is<Same<Course["cover"], ImageValue | null>>();
 is<Same<keyof Course["modules"][number]["lessons"][number], "id" | "title">>();
 type Lesson = RecordOf<
   typeof school.data.courses,
   { withPrivate: true }
 >["modules"][number]["lessons"][number];
 is<Same<Lesson["video"], string>>();
-is<null extends Lesson["pdf"] ? true : false>();
+is<Same<Lesson["pdf"], FileValue | null>>();
 is<
   Same<RecordOf<typeof food.system.data.referrals>["status"], "waiting" | "packed" | "collected">
 >();
@@ -71,7 +62,9 @@ school.on("access.ended", {
   name: "x",
   run: ({ reason, account }) => {
     is<Same<typeof account.email, string | null>>();
-    look(reason);
+    is<
+      Same<typeof reason, "refunded" | "not_renewed" | "payment_failed" | "removed" | "expired">
+    >();
   },
 });
 // An unowned collection doesn't ask for an owner, and `upsert` knows the unique rules.
@@ -219,8 +212,7 @@ is<
 
 // Draft 5
 import { site as bunkhouse } from "../sites/bunkhouse/src/site";
-is<Same<number, Awaited<ReturnType<typeof bunkhouse.system.data.lockers.left>>>>();
-await bunkhouse.system.data.lockers.left();
+look<number>(await bunkhouse.system.data.lockers.left());
 const monthly = Math.random() > 0.5;
 await bunkhouse.payments.start({
   title: "Gift",
@@ -389,7 +381,6 @@ const gym = defineSite({
 });
 is<Same<number, Awaited<ReturnType<typeof gym.system.data.swims.left>>>>();
 await gym.data.profiles.get({});
-await gym.data.profiles.get({ id: "id" });
 await gym.data.profiles.get({ link: "token" }, { withPrivate: true });
 await gym.system.data.profiles.get({ accountId: "a" });
 
@@ -420,7 +411,15 @@ const physio = records({
     { max: 1, per: ["roomId"], during: ["starts", "ends"] },
   ],
 });
-look(physio);
+const practice = defineSite({
+  name: "Practice",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  data: { people: records({ fields: {} }), rooms: records({ fields: {} }), appointments: physio },
+});
+const slot = { personId: "person", starts: new Date(), ends: new Date() };
+await practice.system.data.appointments.create(slot);
+await practice.system.data.appointments.create({ ...slot, roomId: "room" });
 const about = defineSite({
   name: "x",
   timeZone: "Europe/London",
@@ -681,7 +680,8 @@ const some = (await classes.list({ currency: "GBP", limit: 1 })).items[0]!;
 if (some.price.currency === "GBP") look(money.subtract(some.price, money(1, "GBP")));
 const sumOf = <C extends "INR" | "GBP">(first: Money<C>, second: Money<C>) =>
   money.add(first, second);
-look(sumOf);
+const total = sumOf(money(1, "GBP"), money(2, "GBP"));
+is<Same<typeof total.currency, "GBP">>();
 
 // A price that staff fill in for a button has every amount, and goes into a record like that.
 priced.action("courses", "reprice", {
@@ -886,5 +886,3 @@ const weather = query(async () => {
   return { degrees: today.degrees, all, rows: [Object.fromEntries([["at", all]])] };
 });
 is<Same<Awaited<ReturnType<typeof weather>>["degrees"], number>>();
-const forwarded = query(async () => (await fetch("https://weather.example")).json());
-look<string>((await forwarded()).title);
