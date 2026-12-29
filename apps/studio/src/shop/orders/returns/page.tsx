@@ -1,0 +1,197 @@
+import { LinkList, Loaded, Notice, Section, type LinkRow } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { CreditCard, PackageX, Truck, Undo2 } from "lucide-react";
+import { useEffect } from "react";
+
+import { ask } from "../../../api.ts";
+import { useWords } from "../../../i18n/words.ts";
+import { useMoney } from "../../../money/names.ts";
+import { Page } from "../../../shell/page.tsx";
+import type { Order } from "../../data.ts";
+import { useThings } from "../../things.ts";
+import { nameOf } from "../use-queue.ts";
+import { words as orderWords } from "../words.ts";
+import { Exchange, Replacement } from "./exchange.tsx";
+import { Returns } from "./history.tsx";
+import { Inspect } from "./inspect.tsx";
+import { toInspect, useOptions, useReceiptName } from "./options.ts";
+import { Amount, Goodwill, ReviewRefund } from "./refund.tsx";
+import { Stock } from "./stock.tsx";
+import { words } from "./words.ts";
+
+const route = getRouteApi("/studio/orders/$order/returns");
+
+export function ReturnsPage() {
+  const { order } = route.useParams();
+  const text = useWords(words);
+  const query = useQuery(ask("orders.get", { order }));
+  if (!query.data)
+    return (
+      <Page title={text.start}>
+        <Loaded from={query}>{() => null}</Loaded>
+      </Page>
+    );
+  return <Workflow key={query.data.id} order={query.data} />;
+}
+
+function Workflow({ order }: { order: Order }) {
+  const text = useWords(words);
+  const labels = useWords(orderWords);
+  const options = useOptions(order);
+  const receiptName = useReceiptName(order);
+  const describe = useThings();
+  const money = useMoney();
+  const entry = options.refund ? text.start : text.goods;
+  const { step, inspection, parcel } = route.useSearch();
+  const params = { order: nameOf(order) };
+  const back = <Link to="/orders/$order" params={params} />;
+  const start = <Link to="/orders/$order/returns" params={params} />;
+  const title = labels.order(params.order);
+  const names = {
+    buyer: text.inspect,
+    carrier: text.undelivered,
+    lost: text.replacement,
+    replace: text.replacement,
+    goodwill: text.goodwill,
+    refund: text.refund,
+    exchange: text.exchange,
+  };
+  const saved = options.pending.find((one) => one.id === inspection);
+  const funding = order.funding;
+  useEffect(() => {
+    const heading = document.querySelector("main h1");
+    if (heading instanceof HTMLElement) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }, [step, parcel, inspection]);
+
+  function content() {
+    if (!step) {
+      const rows: LinkRow[] = [];
+      for (const [kind, Icon] of [
+        ["buyer", Undo2],
+        ["carrier", Truck],
+        ["lost", PackageX],
+      ] as const) {
+        if (options[kind].length)
+          rows.push({
+            id: kind,
+            label: text[kind],
+            lead: <Icon aria-hidden />,
+            detail: text[`${kind}Help`],
+            link: <Link to="/orders/$order/returns" params={params} search={{ step: kind }} />,
+          });
+      }
+      if (options.goodwill.length)
+        rows.push({
+          id: "goodwill",
+          label: text.goodwill,
+          lead: <CreditCard aria-hidden />,
+          detail: funding?.credit.$money[0]
+            ? text.creditAvailable(money(funding.credit))
+            : text.unchanged,
+          link: <Link to="/orders/$order/returns" params={params} search={{ step: "goodwill" }} />,
+        });
+      return (
+        <>
+          <Returns order={order} pendingOnly />
+          {rows.length ? (
+            <Section title={text.what}>
+              <LinkList rows={rows} label={text.what} />
+            </Section>
+          ) : (
+            !options.available && <Notice>{text.changed}</Notice>
+          )}
+        </>
+      );
+    }
+    if (step === "goodwill" && options.goodwill.length && funding)
+      return <Goodwill order={order} payments={options.goodwill} funding={funding} />;
+    if (step === "refund" && saved && options.canRefund(saved.from) && funding)
+      return (
+        <ReviewRefund
+          order={order}
+          funding={funding}
+          intent={{ kind: "return", inspection: saved.id }}
+        />
+      );
+    if (step === "exchange" && saved && options.canExchange(saved.from) && funding)
+      return <Exchange order={order} inspection={saved} funding={funding} />;
+    if (step === "carrier" || step === "buyer" || step === "lost" || step === "replace") {
+      const choices = options[step === "replace" ? "carrier" : step];
+      if (parcel === undefined && choices.length > 1)
+        return (
+          <Section title={text.choose}>
+            <LinkList
+              label={text.choose}
+              rows={choices.map((choice) => ({
+                id: choice.id,
+                label: text.parcel(choice.number),
+                end: choice.tracking,
+                detail: describe(
+                  toInspect(order, choice, step === "buyer").map(({ line, quantity }) => ({
+                    ...line,
+                    quantity,
+                  })),
+                ),
+                link: (
+                  <Link
+                    to="/orders/$order/returns"
+                    params={params}
+                    search={{ step, parcel: choice.number }}
+                  />
+                ),
+              }))}
+            />
+          </Section>
+        );
+      const selected =
+        parcel === undefined ? choices[0] : choices.find((item) => item.number === parcel);
+      if (selected) {
+        if (
+          (step === "lost" ||
+            (step === "replace" && selected.state === "back" && !selected.isUnseen)) &&
+          options.replace &&
+          order.address
+        )
+          return (
+            <Replacement
+              key={selected.id}
+              order={order}
+              parcel={selected}
+              address={order.address}
+            />
+          );
+        if (step === "carrier" || step === "buyer")
+          return (
+            <Inspect key={`${step}:${selected.id}`} order={order} parcel={selected} from={step} />
+          );
+      }
+    }
+    return <Notice tone="waiting">{text.changed}</Notice>;
+  }
+  const receipts = funding?.payments.filter(({ state }) => state === "paid");
+  const aside = saved ? (
+    <Stock order={order} inspection={saved} />
+  ) : receipts?.length && step !== "goodwill" ? (
+    <Section title={text.original}>
+      {receipts.map((one) => (
+        <Amount key={one.id} name={receiptName(one)}>
+          {money(one.amount)}
+        </Amount>
+      ))}
+    </Section>
+  ) : undefined;
+  return (
+    <Page
+      title={step ? names[step] : entry}
+      back={step ? { label: entry, link: start } : { label: title, link: back }}
+      facts={[title, order.buyer.name].filter(Boolean).join(" · ")}
+      aside={aside}
+    >
+      {content()}
+    </Page>
+  );
+}

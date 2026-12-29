@@ -23,28 +23,33 @@ const paymentTones: Record<PaymentLine["standing"], Tone> = {
 };
 
 interface PaymentMarkProps {
-  payment: Pick<PaymentLine, "standing" | "refunded" | "isBack" | "isUnsure" | "isTest">;
+  payment: Pick<
+    PaymentLine,
+    "standing" | "goingBack" | "disputed" | "refunded" | "isBack" | "isUnsure" | "isTest"
+  >;
 }
 
 /** Where a payment stands, and that it is a test. */
 export function PaymentMark({
-  payment: { standing, refunded, isBack, isUnsure, isTest },
+  payment: { standing, refunded, disputed, goingBack, isBack, isUnsure, isTest },
 }: PaymentMarkProps) {
   const text = useWords(words);
   const money = useMoney();
-  return (
-    <Tested isTest={isTest}>
-      <Mark tone={isUnsure ? "waiting" : paymentTones[standing]}>
-        {isUnsure
-          ? text.unsure
-          : standing === "paid" && refunded
-            ? (isBack ? text.partBack : text.partGoesBack)(money(refunded))
-            : standing === "refunded" && !isBack
-              ? text.goesBack
-              : text.standing[standing]}
-      </Mark>
-    </Tested>
-  );
+  function mark() {
+    if (disputed.$money[0]) return <Mark tone="bad">{text.inDispute(money(disputed))}</Mark>;
+    if (goingBack.$money[0]) {
+      const pending = standing === "paid" ? text.partGoesBack : text.pending;
+      return <Mark tone="waiting">{pending(money(goingBack))}</Mark>;
+    }
+    if (isUnsure) return <Mark tone="waiting">{text.unsure}</Mark>;
+    if (standing === "paid" && refunded)
+      return (
+        <Mark tone="good">{(isBack ? text.partBack : text.partGoesBack)(money(refunded))}</Mark>
+      );
+    if (standing === "refunded" && !isBack) return <Mark tone="waiting">{text.goesBack}</Mark>;
+    return <Mark tone={paymentTones[standing]}>{text.standing[standing]}</Mark>;
+  }
+  return <Tested isTest={isTest}>{mark()}</Tested>;
 }
 
 const membershipTones: Record<MembershipLine["state"], Tone> = {

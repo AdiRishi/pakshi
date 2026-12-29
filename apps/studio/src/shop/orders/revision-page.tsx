@@ -23,6 +23,7 @@ import { useMoney } from "../../money/names.ts";
 import { Page } from "../../shell/page.tsx";
 import type { Order } from "../data.ts";
 import { Buyer, useBuyerAccess } from "./beside.tsx";
+import { progressWords } from "./progress-words.ts";
 import { revisionWords } from "./revision-words.ts";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
@@ -35,6 +36,7 @@ function Beside({ order }: { order: Order }) {
   const text = useWords(revisionWords);
   const labels = useWords(words);
   const money = useMoney();
+  const progress = useWords(progressWords);
   const { funding } = order;
   const { contacts, erased } = useBuyerAccess(order);
   return (
@@ -46,11 +48,8 @@ function Beside({ order }: { order: Order }) {
             items={[
               [labels.total, money(order.total)],
               [text.paid, money(funding.paid)],
-              [
-                order.isBack ? labels.refunded : labels.goesBack,
-                order.refunded && money(order.refunded),
-              ],
-              [labels.kept, order.refunded && money(funding.retained)],
+              [labels.refunded, funding.refunded.$money[0] > 0 && money(funding.refunded)],
+              [progress.kept, funding.refunded.$money[0] > 0 && money(funding.retained)],
               [text.due, money(funding.due)],
               [text.credit, funding.credit.$money[0] > 0 && money(funding.credit)],
               [text.checking, funding.checking.$money[0] > 0 && money(funding.checking)],
@@ -72,9 +71,18 @@ function Shipped({ order }: { order: Order }) {
       {parcels.map(({ id, number, things }) => (
         <div key={id} className="grid gap-1 wrap-anywhere">
           <strong>{labels.parcel(number)}</strong>
-          {things.map(({ line, quantity }) => {
+          {things.map(({ line, quantity, returned }) => {
             const item = order.lines.find((one) => one.id === line);
-            return item && <span key={line}>{describeThing({ ...item, quantity })}</span>;
+            return (
+              item && (
+                <span key={line}>
+                  {describeThing({ ...item, quantity })}
+                  {returned > 0 && (
+                    <span className="text-muted-foreground"> · {labels.cameBack(returned)}</span>
+                  )}
+                </span>
+              )
+            );
           })}
         </div>
       ))}

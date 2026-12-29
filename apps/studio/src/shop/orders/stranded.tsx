@@ -1,4 +1,5 @@
 import { Button, NextStep, toast } from "@repo/ui";
+import { Link } from "@tanstack/react-router";
 import { Check, PackageCheck, PackageOpen } from "lucide-react";
 import { useState } from "react";
 
@@ -9,6 +10,8 @@ import { CameBack } from "./came-back.tsx";
 import { Cancel } from "./cancel.tsx";
 import { isUndecided, type Parcel } from "./parcel-list.tsx";
 import { Return } from "./return.tsx";
+import { useOptions } from "./returns/options.ts";
+import { words as returnWords } from "./returns/words.ts";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
 import { words } from "./words.ts";
@@ -48,7 +51,10 @@ function LookInside({ order, parcel }: ParcelProps) {
   );
 }
 
-function Arrived({ order: { id }, parcel: { number, state, decided } }: ParcelProps) {
+function Arrived({
+  order: { id },
+  parcel: { number, state, decided, latePaymentId },
+}: ParcelProps) {
   const text = useWords(words);
   const call = useOrderCall();
   return (
@@ -62,11 +68,13 @@ function Arrived({ order: { id }, parcel: { number, state, decided } }: ParcelPr
         },
       })}
     >
-      {decided === "cancelled"
-        ? text.arrivedCancelled
-        : state === "delivered"
-          ? text.arrivedAgain
-          : text.arrivedTwice}
+      {latePaymentId
+        ? text.arrivedPaid
+        : decided === "cancelled"
+          ? text.arrivedCancelled
+          : state === "delivered"
+            ? text.arrivedAgain
+            : text.arrivedTwice}
     </NextStep>
   );
 }
@@ -83,20 +91,44 @@ function Decide({ order, parcel }: ParcelProps) {
   const close = () => setIsCancelling(false);
   // Without its things, nothing would be left of the order.
   const isAll = inIt === all;
-  const canCancel = isAll ? can("payments.refund") : can("orders.edit") && isReleased;
+  const options = useOptions(order);
+  const returns = useWords(returnWords);
+  const review =
+    state === "back"
+      ? options.carrier.includes(parcel) && can("orders.edit")
+      : options.lost.includes(parcel);
+  const canCancel =
+    state === "lost" && (isAll ? can("payments.refund") : can("orders.edit") && isReleased);
   return (
     <NextStep
       title={state === "back" ? text.parcelIsBack(number) : text.parcelIsLost(number)}
-      {...(can("orders.fulfil") && {
-        action: {
-          label: text.sendAgain,
-          icon: <PackageCheck aria-hidden />,
-          onAction: async () => {
-            await call("orders.send_again", { id, parcel: number });
-            toast.success(text.waitsAgain(nameOf(order)));
-          },
-        },
-      })}
+      {...(review
+        ? {
+            action: {
+              label: state === "back" ? returns.inspected : returns.replacement,
+              icon: <PackageCheck aria-hidden />,
+              link: (
+                <Link
+                  to="/orders/$order/returns"
+                  params={{ order: nameOf(order) }}
+                  search={{ step: state === "back" ? "carrier" : "lost", parcel: number }}
+                />
+              ),
+            },
+          }
+        : isReleased &&
+          !can("orders.edit") &&
+          !order.funding?.disputed.$money[0] &&
+          can("orders.fulfil") && {
+            action: {
+              label: text.sendAgain,
+              icon: <PackageCheck aria-hidden />,
+              onAction: async () => {
+                await call("orders.send_again", { id, parcel: number });
+                toast.success(text.waitsAgain(nameOf(order)));
+              },
+            },
+          })}
     >
       <p>{text.strandedWhy}</p>
       {canCancel && (

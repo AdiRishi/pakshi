@@ -52,14 +52,18 @@ export function Mistake({ payment, onClose }: MistakeProps) {
             : text.owedWhy(name, hasEmail),
       }}
     >
-      <RadioField
-        label={text.whatNow}
-        choices={[
-          { value: "owed", label: text.owed },
-          { value: "cancel", label: text.cancel },
-        ]}
-        {...form.field("outcome")}
-      />
+      {payment.sharesOrder ? (
+        <p>{text.owed}</p>
+      ) : (
+        <RadioField
+          label={text.whatNow}
+          choices={[
+            { value: "owed", label: text.owed },
+            { value: "cancel", label: text.cancel },
+          ]}
+          {...form.field("outcome")}
+        />
+      )}
       {form.values.outcome === "owed" && payment.subscription === null && (
         <DueField hint={text.dueKeeps} {...form.field("due")} />
       )}

@@ -334,6 +334,31 @@ it("sends an order with the last of two scans", async () => {
   await expect(page.getByText(`${name} is sent`)).toBeVisible();
 });
 
+it("keeps damaged units of the same size off sale when staff resume a return", async () => {
+  const { product, small } = await addJumper("Cotton vest", 5);
+  await order([small, small, small]);
+  const { page, id } = await openOrder("Cotton vest");
+  await staff.call("orders.send", { id, tracking: "VESTS" });
+  await page.reload();
+  await page.getByRole("link", { name: "Return or refund" }).click();
+  await page.getByRole("link", { name: "The customer sent items back" }).click();
+  await page.getByRole("textbox", { name: /Received .* Cotton vest/u }).fill("2");
+  await page.getByRole("textbox", { name: /Set aside .* Cotton vest/u }).fill("1");
+  await page.getByRole("radio", { name: "Decide later" }).click();
+  await page.getByRole("button", { name: "Save inspection" }).click();
+  await expect(page.getByRole("heading", { name: "Inspection saved · Parcel 1" })).toBeVisible();
+  await expect(page.getByText("1 back in stock, 1 set aside")).toBeVisible();
+  expect(await stockOf(product)).toEqual({ S: 3, M: 5 });
+  await page.reload();
+  await page.getByRole("link", { name: "Review refund" }).click();
+  await expect(page.getByRole("button", { name: "Refund £36.00" })).toBeVisible();
+  await page.getByRole("link", { name: "Return or refund" }).click();
+  await page.getByRole("link", { name: "The customer sent items back" }).click();
+  await expect(page.getByRole("combobox", { name: /Condition .* Cotton vest/u })).toHaveText(
+    "Not received",
+  );
+});
+
 it("decides about a parcel that came back with a torn piece", async () => {
   const { product, small, medium } = await addJumper("Silk shawl", 4);
   await order([small, medium]);
@@ -353,7 +378,13 @@ it("decides about a parcel that came back with a torn piece", async () => {
 
   await openPage(page, "Home");
   await page.getByRole("link", { name: `A parcel of ${name.toLowerCase()} came back` }).click();
-  await page.getByRole("button", { name: "Send again" }).click();
+  await page.getByRole("link", { name: "Review the inspection" }).click();
+  await page.getByRole("radio", { name: "Review replacement" }).click();
+  await page.getByRole("button", { name: "Review replacement" }).click();
+  await page.getByRole("combobox", { name: "Reported reason" }).click();
+  await page.getByRole("option", { name: "Parcel damaged" }).click();
+  await page.getByRole("button", { name: "Create replacement" }).click();
+  await expect(page.getByText("Replacement for parcel 1 · Parcel damaged")).toBeVisible();
   await expect(page.getByText("To send", { exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Tracking number" })).toBeVisible();
   // Another one goes to the buyer for the torn one.

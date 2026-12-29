@@ -1,32 +1,7 @@
 import { expect } from "@playwright/test";
 import { it } from "vitest";
 
-import { addJumper, openStudio, order, staff } from "./school";
-
-const millStreet = {
-  legalName: "Mill Street Ltd",
-  legalForm: "",
-  place: {
-    line1: "1 Mill Street",
-    line2: "",
-    city: "Leeds",
-    region: "",
-    postcode: "LS1 1AA",
-    country: "GB",
-  },
-  taxNumberName: "VAT number",
-  taxNumber: "GB123456789",
-  otherNumbers: [],
-  footer: "",
-  timeZone: "Europe/London",
-  yearStarts: 4,
-  invoiceFormat: "MS-",
-  creditFormat: "MSC-",
-  width: 4,
-  keepsFor: 6,
-  isMain: true,
-  collects: [],
-};
+import { addJumper, millStreet, openStudio, order, staff } from "./school";
 
 it("leads from an order to its invoice and issuer, and keeps what a colleague saved meanwhile", async () => {
   const save = { issuer: millStreet, next: { invoice: null, credit_note: null } };

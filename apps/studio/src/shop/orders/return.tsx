@@ -20,8 +20,8 @@ import { words } from "./words.ts";
 
 interface ReturnProps {
   order: Order;
-  /** `shelf`: it never leaves. `buyer`: it came back. Or a parcel that didn't arrive, with all of it. */
-  from: "shelf" | "buyer" | Parcel;
+  /** Items left on the shelf or lost in transit. */
+  from: "shelf" | Parcel;
   onClose: () => void;
 }
 
@@ -48,12 +48,8 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const { id, buyer, status, canLeaveOut } = order;
   const isHere = from === "shelf";
   const parcel = typeof from === "string" ? null : from;
-  const mostOf = ({ id: line, toSend, withBuyer }: Order["lines"][number]) =>
-    parcel
-      ? (parcel.things.find((thing) => thing.line === line)?.quantity ?? 0)
-      : isHere
-        ? toSend
-        : withBuyer;
+  const mostOf = ({ id: line, toSend }: Order["lines"][number]) =>
+    parcel ? (parcel.things.find((thing) => thing.line === line)?.quantity ?? 0) : toSend;
   const lines = order.lines.filter((line) => mostOf(line) > 0);
   const [only] = lines;
   const isOne = lines.length === 1 && only !== undefined && mostOf(only) === 1;
@@ -65,7 +61,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
     useCan()("payments.refund") &&
     status !== "cancelled" &&
     order.payment !== null &&
-    (from === "buyer" || order.canRefundUnsent);
+    order.canRefundUnsent;
   const prepared = useQuery({
     ...ask("money.prepare_refund", { payment: order.payment ?? "", left: null }),
     staleTime: 0,
@@ -119,7 +115,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const things = thingsIn(values);
   const pays = paysIn(values);
   const price = useQuery({
-    ...ask("orders.price_of", { id, from: from === "buyer" ? from : "shelf", things }),
+    ...ask("orders.price_of", { id, from: "shelf", things }),
     enabled: pays && things.length > 0,
     placeholderData: keepPreviousData,
   });
@@ -146,15 +142,13 @@ export function Return({ order, from, onClose }: ReturnProps) {
         if (!isOpen) onClose();
       }}
       form={{ ...form, isReceiving: isAsking }}
-      title={parcel ? text.cancelParcelTitle : isHere ? text.leaveOutTitle : text.returnTitle}
+      title={parcel ? text.cancelParcelTitle : text.leaveOutTitle}
       description={
         parcel
           ? text.cancelParcelHelp(
               describe(lines.map((line) => ({ ...line, quantity: mostOf(line) }))),
             )
-          : isHere
-            ? text.leaveOutHelp
-            : text.returnHelp
+          : text.leaveOutHelp
       }
       submit={amount ? text.confirmRefund(money(amount)) : text.confirmReturn}
       needsPerson={

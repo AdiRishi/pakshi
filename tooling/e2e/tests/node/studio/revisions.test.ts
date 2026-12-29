@@ -1,16 +1,21 @@
 import { expect } from "@playwright/test";
 import { it } from "vitest";
 
-import { addJumper, openStudio, order, staff } from "./school";
+import { addJumper, openStudio, order, settle, staff } from "./school";
+
+async function latestOrder() {
+  const {
+    items: [placed],
+  } = await staff.call("orders.list", { show: "all", search: null, cursor: null, limit: 1 });
+  if (!placed) throw new Error("No order to send");
+  return placed;
+}
 
 it("requires fresh buyer approval for a changed coat price and keeps the shipped shirts", async () => {
   const shirts = await addJumper("Oxford shirt", 3);
   const coat = await addJumper("Field coat", 3);
   await order([shirts.small, shirts.medium, coat.medium]);
-  const {
-    items: [placed],
-  } = await staff.call("orders.list", { show: "to_send", search: null, cursor: null, limit: 1 });
-  if (!placed) throw new Error("No order to send");
+  const placed = await latestOrder();
   const get = () => staff.call("orders.get", { order: placed.id });
   const { lines } = await get();
   await staff.call("orders.send", {
@@ -59,4 +64,36 @@ it("requires fresh buyer approval for a changed coat price and keeps the shipped
     things: [{ title: "Field coat", options: { Size: "S" } }],
     funding: { due: { $money: [400, "GBP"] } },
   });
+});
+
+it("keeps the approved change in the history after cancellation", async () => {
+  const coat = await addJumper("Raincoat", 1, { price: 6000, postage: 0 });
+  await staff.call("shop.set_prices", {
+    changes: [
+      {
+        product: coat.product,
+        variant: coat.medium,
+        price: { from: { $money: [6000, "GBP"] }, to: { $money: [7800, "GBP"] } },
+      },
+    ],
+  });
+  await order([coat.small]);
+  const { id, number } = await latestOrder();
+  const {
+    revision,
+    lines: [line],
+  } = await staff.call("orders.get", { order: id });
+  if (!line) throw new Error("Missing coat");
+  const change = { id, revision, line: line.id, variant: coat.medium };
+  const { reviewed } = await staff.call("orders.review_revision", change);
+  await staff.call("orders.apply_revision", { ...change, reviewed, buyerApproved: true });
+  await staff.call("orders.cancel", { id });
+  await settle();
+
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/orders/${number}`, page.url()).href);
+  const history = page.getByRole("group", { name: "Order changes" });
+  await expect(history).toContainText("Raincoat, S · £60.00");
+  await expect(history).toContainText("Raincoat, M · £78.00");
+  await expect(page.getByRole("link", { name: "Edit order" })).toHaveCount(0);
 });

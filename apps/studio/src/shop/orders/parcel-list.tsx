@@ -136,6 +136,7 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
       toast.success(text.isReported);
     },
   });
+  const returned = things.some((item) => item.returned > 0);
   const others = (["delivered", "refused", "lost", "sent"] as const).filter(
     (to) =>
       to !== state &&
@@ -170,13 +171,19 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
           )
         )}
         {collect?.$money &&
-          order.status !== "cancelled" &&
-          (state === "sent" || state === "delivered") && (
+          (parcel.latePaymentId ||
+            (order.status !== "cancelled" && (state === "sent" || state === "delivered"))) && (
             <p>{(state === "sent" ? text.collectsCash : text.broughtCash)(money(collect))}</p>
           )}
         {booking && <WithCourier parcel={parcel} booking={booking} />}
         {state === "back" && !isUnseen && unfit > 0 && <p>{text.unfit(unfit)}</p>}
-        {decided && <p className="text-muted-foreground">{text.decided[decided]}</p>}
+        {decided && (
+          <p className="text-muted-foreground">
+            {decided === "cancelled" && late !== null
+              ? text.arrivedCancelled
+              : text.decided[decided]}
+          </p>
+        )}
         {tracking && (
           <p className="flex flex-wrap items-center gap-x-1">
             <span className="text-muted-foreground">{text.tracking}:</span>
@@ -198,7 +205,7 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
           label={text.parcelActions(number)}
           groups={[
             [
-              ...(late === null
+              ...(late === null || returned
                 ? []
                 : [
                     {
@@ -213,16 +220,20 @@ function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) 
                     },
                   ]),
               ...others.map(report),
-              {
-                label:
-                  state !== "back"
-                    ? text.reports.back
-                    : isUnseen
-                      ? text.sayUnfit
-                      : text.correctUnfit,
-                icon: <Undo2 aria-hidden />,
-                onAction: () => setOpen("back"),
-              },
+              ...(returned
+                ? []
+                : [
+                    {
+                      label:
+                        state !== "back"
+                          ? text.reports.back
+                          : isUnseen
+                            ? text.sayUnfit
+                            : text.correctUnfit,
+                      icon: <Undo2 aria-hidden />,
+                      onAction: () => setOpen("back"),
+                    },
+                  ]),
             ],
             [
               ...(booking

@@ -35,6 +35,7 @@ import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useClock, useSite } from "../shell/site.ts";
+import { progressWords } from "../shop/orders/progress-words.ts";
 import { OwnAlerts } from "./alerts.tsx";
 import { Buyer } from "./buyer.tsx";
 import { useByHand } from "./by-hand/use-by-hand.tsx";
@@ -49,7 +50,10 @@ import { Story } from "./story.tsx";
 import { words } from "./words.ts";
 
 /** Money that was asked for a moment ago has an answer soon. */
-const isMoving = ({ refunds }: Payment) => refunds.some(({ state }) => state === "asked");
+function checkAfter({ refunds }: Payment) {
+  if (refunds.some(({ state }) => state === "asked")) return 2000;
+  return refunds.some(({ state }) => state === "processing") ? 10000 : false;
+}
 
 /** Leads back to the list as somebody left it. */
 function useBack() {
@@ -68,7 +72,7 @@ export function PaymentPage() {
   const query = useQuery({
     ...ask("money.payment", { id }),
     enabled: payments,
-    refetchInterval: ({ state }) => (state.data && isMoving(state.data) ? 2_000 : false),
+    refetchInterval: ({ state }) => state.data && checkAfter(state.data),
   });
   if (!payments) return <NotFound />;
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
@@ -95,7 +99,8 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
   const [isRefunding, setIsRefunding] = useState(false);
   // Something may have gone back since then, so the next refund waits until the page knows.
   const [closedAt, setClosedAt] = useState(0);
-  const canGoBack = useCan()("payments.refund") && left.$money[0] > 0;
+  const can = useCan();
+  const canGoBack = !payment.sharesOrder && can("payments.refund") && left.$money[0] > 0;
   const isOld = readAt < closedAt;
   const byHand = useByHand(payment, () => setClosedAt(Date.now()));
   const history = useHistoryOf({ kind: "payment", collection: null, id, name: title });
@@ -159,15 +164,18 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
 function Sums({ payment }: { payment: Payment }) {
   const text = useWords(ofPayment);
   const money = useMoney();
-  const { amount, refunded, left, settled, paidAt } = payment;
+  const { amount, refunded, confirmed, goingBack, disputed, settled, paidAt } = payment;
+  const progress = useWords(progressWords);
   if (paidAt === null || payment.standing === "mistaken") return null;
   const fees = settled.reduce((sum, { fee }) => sum + fee.$money[0], 0);
   const [first] = settled;
   return (
     <Figures>
       <Figure label={text.paid} value={money(amount)} />
-      {refunded && <Figure label={text.refunded} value={money(refunded)} />}
-      {refunded && <Figure label={text.kept} value={money(left)} />}
+      {confirmed.$money[0] > 0 && <Figure label={text.refunded} value={money(confirmed)} />}
+      {goingBack.$money[0] > 0 && <Figure label={progress.pending} value={money(goingBack)} />}
+      {disputed.$money[0] > 0 && <Figure label={progress.disputed} value={money(disputed)} />}
+      {refunded && <Figure label={text.kept} value={money(payment.retained)} />}
       {first && fees > 0 && (
         <Figure label={text.fees} value={money(wireMoney(fees, first.fee.$money[1]))} />
       )}
