@@ -1,16 +1,21 @@
 ---
-title: "Show a board or calendar"
-description: "Let staff move repairs between stages and find the ones due on a particular day."
+title: "Track repairs on a board and calendar"
+description: "Move a repair into progress, find its due date, and count overdue work on Home."
 ---
 
+Use a board when moving a card should change one field. A move sends no business event. If a transition must also notify a customer, restrict direct edits to the field and use a [Studio action](./studio.mdx#mark-a-booking) instead.
+
+Replace `src/site.ts` in a fresh starter. For an existing site, add `repairs` to `data`.
+
 ```ts title="src/site.ts"
-import { defineSite, field, records } from "pakshi";
+import { defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
   name: "Harbour Repairs",
   timeZone: "Europe/London",
   languages: ["en-GB"],
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     repairs: records({
       label: "Repairs",
       fields: {
@@ -29,10 +34,32 @@ export const site = defineSite({
 });
 ```
 
-Open **Repairs** in Studio and add a repair. It starts in **Waiting**. Moving it to **In progress** changes the stored status. Check that it leaves the waiting count and still appears on its due date in the calendar.
+The first view opens by default. Each select option becomes a column. Studio also offers **Table**. Put `"table"` first in `views` to start there. For a calendar, use a date or datetime field. For a span, define two fields and use `{ calendar: ["starts", "ends"] }`.
 
-The first view opens by default. A table remains available. Start with `"table"` in `views` to show it first. Each board column comes from a `field.select` option. Use a date or datetime for a calendar. For work that spans a period, define the two fields and use `{ calendar: ["starts", "ends"] }`.
+## Keep overdue repairs in sight
 
-`todo` controls the count on Home and in the menu. Choose a state that staff can change. Omit it when no action is needed. A board move doesn't send an event. For a change that must also send a message, put the work in a [button](./studio.mdx) and restrict direct edits.
+`todo` counts repairs waiting to start. A repair in progress can still be late. Add `src/handlers/repairs.ts` to count unfinished work due before today in the site's time zone.
 
-A view never limits who may see the other rows. Check [roles](./roles.mdx) separately.
+```ts title="src/handlers/repairs.ts"
+import { site } from "../site";
+
+site.tile("overdue", {
+  label: "Overdue repairs",
+  needs: "repairs.read",
+  async run() {
+    const value = await site.system.data.repairs.count({
+      where: { due: { lt: site.today() }, status: { not: "Ready" } },
+    });
+    return { value };
+  },
+});
+```
+
+## Check the same repair in each view
+
+1. Run `npm run dev` and open Studio. In **Repairs**, add a lamp due yesterday and a radio due tomorrow. Both start in **Waiting**. The menu count is two. **Overdue repairs** on Home shows one.
+2. Move the lamp to **In progress** on the board. To use the keyboard, focus the lamp card and press Space, Right Arrow, then Space. Reload. The menu count drops to one. The overdue count stays at one.
+3. Open **Show as** and choose **Calendar**. Find the lamp on yesterday's date. Open it and check that its status is **In progress**.
+4. Set the lamp to **Ready** and save. Check that it remains on the calendar. Reload Home and check that the overdue count is zero.
+
+If a column has more than 50 cards, choose **Show all** to open the full list in a table. A filter changes which rows you see. Anyone with `repairs.read` can still read the whole collection. Check [staff permissions](./roles.mdx) separately.
