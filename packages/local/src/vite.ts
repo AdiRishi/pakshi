@@ -167,6 +167,7 @@ export function sitePlugins(
   const inputs = new Set<string>();
   let isBuild = false;
   let isApp = false;
+  let bundleBrowser = false;
   let development: Awaited<ReturnType<typeof develop>> | undefined;
   let root: string;
   let hasServerFunctions = false;
@@ -190,6 +191,7 @@ export function sitePlugins(
       secrets = readSecrets(root);
       isBuild = command === "build";
       isApp = hasOwnCloudflare(plugins, ours);
+      bundleBrowser = isInstalled && !isBuild && hasTanStack({ plugins: pluginsIn(plugins) });
       return {
         ...(!isApp && { build: { assetsDir: hashedAssets } }),
         server: { watch: { ignored: ["**/.pakshi/**"] } },
@@ -234,13 +236,20 @@ export function sitePlugins(
     // Otherwise Vite finds each package while the site loads, and starts that again. For a moment, there
     // would be two of `pakshi`.
     configEnvironment(name, { optimizeDeps }) {
+      if (name === "client") {
+        // The router and page functions import this after Vite has scanned the site's files.
+        if (!bundleBrowser || optimizeDeps?.noDiscovery) return;
+        if (optimizeDeps?.exclude?.some((id) => id === "pakshi" || id === "pakshi/browser")) return;
+        return { optimizeDeps: { include: ["pakshi/browser"] } };
+      }
       if (!isApp)
         return name === "ssr"
           ? { optimizeDeps: { entries: ["src/**/*.{ts,tsx}"], include: bundledByVite } }
           : undefined;
       // Only Cloudflare's plugin lets Vite bundle the packages of a Worker.
-      const isWorker = name !== "client" && optimizeDeps?.noDiscovery === false;
-      return isWorker ? { optimizeDeps: { include: bundledInApp } } : undefined;
+      return optimizeDeps?.noDiscovery === false
+        ? { optimizeDeps: { include: bundledInApp } }
+        : undefined;
     },
     resolveId(id, importer) {
       if (id === entry || id === loadedSite || id === lookOfSite) return `\0${id}`;
