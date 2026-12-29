@@ -2,7 +2,7 @@
 
 1. Read [the installed guide index](node_modules/pakshi/llms.txt). Pick the owner's task and check [limits](node_modules/pakshi/docs/limits.md). Look up exact [methods, permissions and commands](node_modules/pakshi/docs/reference.md).
 2. In a fresh starter, build the home page at `/` in place of the welcome message. Trace a change through `src/site.ts`, `src/pages.ts`, `src/routes/index.tsx` and `tests/site.test.ts`. Page routes render inside `src/routes/__root.tsx`. Put `<html>`, `<head>` and `<body>` only in that root route. Add to the existing site when combining examples.
-3. Run `npm run dev`. Open the site and Studio at the printed addresses. Put sample data in the running site. Change one value as staff. Reload the public page outside the preview and check that the new value replaces the old one. Try the main task on a phone.
+3. Run `npm run dev`. Open the site and Studio at the printed addresses. Put sample data in the running site. Change one value as staff. Reload the public page outside the preview and check that the new value replaces the old one. Try the main task on a phone. Use a `tel:` link for calls.
 4. Test that change as the starter does in `tests/site.test.ts` and run `npm run check`. Tell the owner how to repeat the change and which steps you couldn't verify. [Deploy](node_modules/pakshi/docs/deploy.md) only with approval.
 
 ## Choose what the site needs
