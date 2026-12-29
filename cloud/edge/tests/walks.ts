@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { productsCollection, type SiteDefinition } from "@repo/definition";
 import { fromPakshi, newDeployerKey, siteObjectName } from "@repo/definition/hosting";
 import { type CallAnswer, type Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
@@ -190,8 +190,39 @@ const addMembership = (order: Order) =>
     }),
   );
 
+async function publishMaps(order: Order) {
+  const run = crypto.randomUUID();
+  const variants = [
+    { id: "1", options: [{ name: "Finish", value: "Paper" }] },
+    { id: "laminated", options: [{ name: "Finish", value: "Laminated" }] },
+  ];
+  const entry = {
+    id: "1",
+    languages: [
+      {
+        language: "en",
+        values: { title: "Map", variants },
+        seo: { title: null, description: null },
+        oldPaths: [],
+      },
+    ],
+    prices: variants.map(({ id }) => ({
+      variant: id,
+      price: { $money: [500, "GBP"] },
+      recommended: null,
+    })),
+  };
+  const importEntries = async (call: string, entries: readonly Json[]) => {
+    const input = { run, collection: productsCollection, entries };
+    const answer = await order<CallAnswer>("staff/call", JSON.stringify({ call, input }));
+    expect(answer).toMatchObject({ ok: [null] });
+  };
+  await importEntries("import.save", [{ entry, source: "maps" }]);
+  await importEntries("import.publish", [{ id: entry.id, languages: ["en"], publishedAt: null }]);
+}
+
 /** Two maps that somebody has bought, and that wait to be sent. */
-const addOrder = (order: Order) =>
+const addOrders = (order: Order) =>
   order(
     "database",
     JSON.stringify({
@@ -209,10 +240,14 @@ const addOrder = (order: Order) =>
               'map-quote', 0, '{"on":null,"seller":null,"registration":null,"destination":null}')`,
         },
         {
-          sql: `INSERT INTO shop_order_lines (id, order_id, position, kind, title, options, note,
+          sql: `INSERT INTO shop_order_lines (id, order_id, position, kind, product, variant, title, options, note,
               quantity, price, amount, discount, value, taxes, unbilled_value, unbilled_taxes, to_send)
-            VALUES ('maps', 'order', 0, 'item', 'Map', '{}', '', 2, 500, 1000, 0, 1000, '[]', 1000,
-              '[]', 2)`,
+            VALUES ('maps', 'order', 0, 'item', '1', '1', 'Map', '{"Finish":"Paper"}', '',
+              2, 500, 1000, 0, 1000, '[]', 1000, '[]', 2)`,
+        },
+        {
+          sql: `INSERT INTO shop_order_components (order_id, variant, item, units)
+            VALUES ('order', '1', '1', 1)`,
         },
       ],
     }),
@@ -285,8 +320,8 @@ export async function openWalks() {
     addInvoice: () => addInvoice(order),
     /** Its ID is "membership", and that of its payment "payment". */
     addMembership: () => addMembership(order),
-    /** Its ID is "order", and that of its line "maps". */
-    addOrder: () => addOrder(order),
+    publishMaps: () => publishMaps(order),
+    addOrders: () => addOrders(order),
     async writes() {
       const rows = await order<[[[number]]]>(
         "database",

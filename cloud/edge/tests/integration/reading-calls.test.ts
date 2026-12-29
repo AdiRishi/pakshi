@@ -88,6 +88,8 @@ const inputs = (booking: string, account: string) => ({
   "orders.drafts": { search: null, ...firstPage },
   "orders.draft": { id: "ef5d3237-7cc3-42ea-90db-e7f040590826" },
   "orders.draft_choices": { market: "default", language: "en", search: null, cursor: null },
+  "orders.revisions": { id: "order" },
+  "orders.review_revision": { id: "order", revision: 0, line: "maps", variant: "laminated" },
   "orders.one": { id: "order" },
   "orders.price_of": {
     from: "shelf",
@@ -146,11 +148,15 @@ it("keeps site calls marked as reads free of SQLite writes", async () => {
   const account = await walks.signIn("asha@walks.example");
   await walks.addInvoice();
   await walks.addMembership();
-  await walks.addOrder();
+  await walks.publishMaps();
+  await walks.addOrders();
   const previous = await walks.writes();
   const stock = await walks.call("stock.count", {
     once: "maps",
-    changes: [{ product: "1", variant: "1", revision: 0, from: 0, to: 10 }],
+    changes: [
+      { product: "1", variant: "1", revision: 0, from: 0, to: 10 },
+      { product: "1", variant: "laminated", revision: 0, from: 0, to: 10 },
+    ],
   });
   expect(stock).toHaveProperty("ok");
   const before = await walks.writes();
