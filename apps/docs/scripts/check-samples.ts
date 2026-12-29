@@ -167,7 +167,9 @@ while (args[0] && names.has(args[0]) && !withoutProject.has(args[0])) {
   selected.add(args[0]);
   args.shift();
 }
-const { filter: paths } = parseCLI(["vitest", "run", ...args]);
+const { filter: paths, options } = parseCLI(["vitest", "run", ...args]);
+// File-based projects inherit the CLI limit but not the root config's maxWorkers.
+if (options.maxWorkers === undefined) args.unshift("--maxWorkers=3");
 if (selected.size && paths.length) throw new Error(`Unknown guide: ${paths[0]}`);
 const unitFiles = selected.size ? [] : await Array.fromAsync(glob("tests/unit/**/*.test.ts"));
 const testFiles = [...unitFiles, ...checks.values()];
@@ -206,8 +208,5 @@ const suites = [
   ...(projects.length ? [join(output, "*/vite.config.ts")] : []),
 ];
 const config = join(output, "vitest.config.ts");
-await writeFile(
-  config,
-  `export default ${JSON.stringify({ test: { projects: suites, maxWorkers: 3 } })};\n`,
-);
+await writeFile(config, `export default ${JSON.stringify({ test: { projects: suites } })};\n`);
 execFileSync("vitest", ["run", "--config", config, ...args], { stdio: "inherit" });
