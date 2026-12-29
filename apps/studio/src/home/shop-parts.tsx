@@ -153,8 +153,8 @@ export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
   const mayOpen = useMayOpen();
   const { languages, payments, shop } = useSite();
   const hasProducts = useCollection(productsCollection)?.can.publish === true;
-  const hasDelivery = mayOpen("/settings/delivery");
-  const hasPayments = payments && mayOpen("/settings/connections");
+  const hasDelivery = isKnownNew && mayOpen("/settings/delivery");
+  const hasPayments = isKnownNew && payments && mayOpen("/settings/connections");
   const online = useInfiniteQuery({
     ...entriesQuery(productsCollection, languages[0], "published", {}),
     enabled: hasProducts,
@@ -162,10 +162,11 @@ export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
   const deliveries = useQuery({ ...deliveriesQuery, enabled: hasDelivery });
   const providers = useQuery({ ...providersQuery, enabled: hasPayments });
 
-  const state = (isDone: boolean | undefined) =>
-    isDone === undefined ? undefined : (
-      <Mark tone={isDone ? "good" : "waiting"}>{isDone ? text.done : text.toDo}</Mark>
-    );
+  const state = (isDone: boolean | undefined, failed: boolean) => {
+    if (failed) return <Mark tone="bad">{text.unavailable}</Mark>;
+    if (isDone === undefined) return <Mark>{text.checking}</Mark>;
+    return <Mark tone={isDone ? "good" : "waiting"}>{isDone ? text.done : text.toDo}</Mark>;
+  };
   const steps: LinkRow[] = [];
   const isOnline = online.data && online.data.items.length > 0;
   if (hasProducts && (isKnownNew || isOnline === false)) {
@@ -173,20 +174,20 @@ export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
       id: "products",
       label: text.products,
       detail: text.productsWhy,
-      end: state(isOnline),
+      end: state(isOnline, online.isError),
       link: <Link to="/content/$collection" params={{ collection: productsCollection }} />,
     });
   }
-  if (hasDelivery && isKnownNew) {
+  if (hasDelivery) {
     steps.push({
       id: "delivery",
       label: text.delivery,
       detail: text.deliveryWhy,
-      end: state(deliveries.data && deliveries.data.length > 0),
+      end: state(deliveries.data && deliveries.data.length > 0, deliveries.isError),
       link: <Link to="/settings/delivery" />,
     });
   }
-  if (hasPayments && isKnownNew) {
+  if (hasPayments) {
     steps.push({
       id: "payments",
       label: text.payments,
@@ -195,6 +196,7 @@ export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
         providers.data?.some(
           (provider) => !isBroken(provider) && provider.currencies.includes(shop?.currency ?? ""),
         ),
+        providers.isError,
       ),
       link: <Link to="/settings/connections" />,
     });

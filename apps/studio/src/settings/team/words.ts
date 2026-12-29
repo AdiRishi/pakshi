@@ -65,8 +65,9 @@ export const words = inLanguages({
     newRole: "New role",
     nobody: "Nobody",
     everything: "Everything, also what your website gets later",
-    haveIt: (names: readonly string[]) =>
-      `${new Intl.ListFormat("en").format(names)} ${names.length === 1 ? "has" : "have"} this role.`,
+    names: (names: readonly string[]) => new Intl.ListFormat("en").format(names),
+    haveIt: (who: string, count: number) => `${who} ${count === 1 ? "has" : "have"} this role.`,
+    namesUnavailable: "Names unavailable.",
     nobodyHasIt: "Nobody has this role yet.",
     ownerWhy:
       "An owner can do everything, also what is added to your website later. This role can't be changed, so that nobody locks everybody out.",
@@ -74,8 +75,7 @@ export const words = inLanguages({
     startFrom: "Start from a role that you have",
     needsOne: "Choose at least one thing that they can do.",
     saved: "Role saved",
-    countsFor: (names: readonly string[]) =>
-      `It counts for ${new Intl.ListFormat("en").format(names)} as soon as you save.`,
+    countsFor: (who: string) => `Changes apply to ${who} as soon as you save.`,
     countsForNobody: "Nobody has this role yet, so nothing changes for anybody.",
     look: "See Studio with this role",
     saveToLook: "Save to see Studio with this role",
@@ -179,8 +179,9 @@ export const words = inLanguages({
     newRole: "Nouveau rôle",
     nobody: "Personne",
     everything: "Tout, aussi ce que votre site aura plus tard",
-    haveIt: (names) =>
-      `${new Intl.ListFormat("fr").format(names)} ${names.length === 1 ? "a" : "ont"} ce rôle.`,
+    names: (names) => new Intl.ListFormat("fr").format(names),
+    haveIt: (who, count) => `${who} ${count === 1 ? "a" : "ont"} ce rôle.`,
+    namesUnavailable: "Noms indisponibles.",
     nobodyHasIt: "Personne n'a encore ce rôle.",
     ownerWhy:
       "Un propriétaire peut tout faire, aussi ce qui s'ajoute plus tard à votre site. Ce rôle ne change pas, pour que personne n'enferme tout le monde dehors.",
@@ -188,8 +189,7 @@ export const words = inLanguages({
     startFrom: "Partir d'un rôle que vous avez",
     needsOne: "Choisissez au moins une chose que ces personnes peuvent faire.",
     saved: "Rôle enregistré",
-    countsFor: (names) =>
-      `Cela compte pour ${new Intl.ListFormat("fr").format(names)} dès que vous enregistrez.`,
+    countsFor: (who) => `Les changements s'appliquent à ${who} dès que vous enregistrez.`,
     countsForNobody: "Personne n'a encore ce rôle, donc rien ne change pour personne.",
     look: "Voir Studio avec ce rôle",
     saveToLook: "Enregistrez pour voir Studio avec ce rôle",

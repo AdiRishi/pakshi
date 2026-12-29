@@ -5,12 +5,14 @@ import { Plus } from "lucide-react";
 
 import { useWords } from "../../i18n/words.ts";
 import { useBackToSettings } from "../back.tsx";
+import { words as settingsWords } from "../words.ts";
 import { ownerRole, peopleWith, rolesQuery, teamQuery, type Role } from "./data.ts";
 import { words } from "./words.ts";
 
 /** What each role is for, and who has it. */
 export function RolesPage() {
   const text = useWords(words);
+  const { howMany } = useWords(settingsWords);
   const back = useBackToSettings();
   const query = useQuery(rolesQuery);
   const { data: team } = useQuery(teamQuery);
@@ -52,7 +54,9 @@ export function RolesPage() {
                   <Mark tone="waiting">{text.lostShort}</Mark>
                 ) : (
                   <span className="text-muted-foreground">
-                    {peopleWith(team, role.id).join(", ") || text.nobody}
+                    {role.people
+                      ? (peopleWith(team, role)?.join(", ") ?? howMany(role.people, 0))
+                      : text.nobody}
                   </span>
                 ),
                 link: <Link to="/settings/roles/$id" params={{ id: role.id }} />,

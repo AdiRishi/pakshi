@@ -10,14 +10,15 @@ export type Roles = Answer<"staff.roles">;
 export type Role = Roles["roles"][number];
 export type Choice = Roles["permissions"][number];
 
-/** Who has a role, by their names. Whoever was invited to it has only an address so far. */
-export const peopleWith = (team: Team | undefined, role: string): readonly string[] =>
-  team
-    ? [
-        ...team.members.filter((one) => one.role.id === role).map(({ name }) => name),
-        ...team.invitations.filter((one) => one.role.id === role).map(({ email }) => email),
-      ]
-    : [];
+/** The team and role can refresh separately. Only show names for a complete count. */
+export function peopleWith(team: Team | undefined, { id, people }: Role) {
+  if (!team) return undefined;
+  const names = [
+    ...team.members.filter((one) => one.role.id === id).map(({ name }) => name),
+    ...team.invitations.filter((one) => one.role.id === id).map(({ email }) => email),
+  ];
+  return names.length === people ? names : undefined;
+}
 
 /** The one that can do everything, and that nobody can change. */
 export const ownerRole = "owner";
