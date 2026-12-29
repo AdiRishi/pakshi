@@ -71,11 +71,9 @@ it("says what is left until the shop can sell, and sets a price for the delivery
   await expect(step).toContainText("Done");
 });
 
-it("opens the orders to send for a packer, and goes back to the one that they looked at", async () => {
-  const { small } = await addJumper("Team hoodie", 2);
-  await order([small]);
+async function openPacker(email: string) {
   const { url } = await staff.call("staff.invite", {
-    email: "tom@millstreet.example",
+    email,
     role: "packer",
   });
   const page = await openBrowser();
@@ -84,6 +82,13 @@ it("opens the orders to send for a packer, and goes back to the one that they lo
   await page.getByLabel("Choose a password").fill("frogs in the pond");
   await page.getByRole("button", { name: "Get started" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Orders" })).toBeVisible();
+  return page;
+}
+
+it("opens the orders to send for a packer, and goes back to the one that they looked at", async () => {
+  const { small } = await addJumper("Team hoodie", 2);
+  await order([small]);
+  const page = await openPacker("tom@millstreet.example");
   const row = page.getByRole("row").filter({ hasText: "Team hoodie" }).getByRole("link");
   await row.press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: /^Order \d/u })).toBeVisible();
@@ -419,6 +424,17 @@ it("sells with cash on delivery, from the switch in Settings to what the courier
 
   const { page: packing, id, name } = await openOrder("Cash scarf");
   await expect(packing.getByText("The courier asks for £23.95 at the door.")).toBeVisible();
+  const packer = await openPacker("packing@millstreet.example");
+  await packer.getByRole("row").filter({ hasText: "Cash scarf" }).getByRole("link").click();
+  await packer.evaluate(() => {
+    window.print = () => {
+      document.body.dataset["slip"] = document.querySelector(".ui-printout")?.textContent ?? "";
+    };
+  });
+  await packer.getByRole("button", { name: "Print slip", exact: true }).click();
+  const slip = packer.locator("body");
+  await expect(slip).toHaveAttribute("data-slip", /Cash on delivery.*confirm the amount/iu);
+  await expect(slip).not.toHaveAttribute("data-slip", /£|23\.95/u);
   await packing.getByRole("textbox", { name: "Tracking number" }).fill("CASH1");
   await packing.getByRole("button", { name: "Confirm handover", exact: true }).click();
   await confirmHandover(packing);
@@ -603,8 +619,10 @@ it("leaves one of two items out with its money, and cancels the rest", async () 
 });
 
 it("finds a guest who has bought, and what else they are to the shop", async () => {
-  const { small } = await addJumper("Beret", 3);
-  await order([small]);
+  const beret = await addJumper("Beret", 3);
+  const gloves = await addJumper("Wool gloves", 3);
+  await order([beret.small, beret.small]);
+  await order([gloves.medium]);
   await sendEnquiry({ name: "Asha", email: "Buyer@Home.example", message: "Do you sell gloves?" });
   const page = await openStudio();
   await openPage(page, "People");
@@ -623,9 +641,12 @@ it("finds a guest who has bought, and what else they are to the shop", async () 
   const main = page.getByRole("main");
   await expect(main.getByRole("list", { name: "Enquiries" })).toContainText("Asha");
   await expect(main.getByRole("link", { name: "Wholesale" })).toBeVisible();
-  const orders = main.getByRole("list", { name: "Orders" });
-  await orders.getByRole("listitem").filter({ hasText: "Beret" }).getByRole("link").click();
+  const history = main.getByRole("group", { name: "Customer history" });
+  const orders = history.getByRole("list", { name: /^Order \d/u });
+  await expect(orders.getByRole("link", { name: /Wool gloves, M/u })).toBeVisible();
+  await orders.getByRole("link", { name: /Beret, S × 2/u }).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: /^Order \d/u })).toBeVisible();
+  await expect(main.getByRole("list", { name: "Items" })).toContainText("Beret, S");
   await expect(main.getByRole("link", { name: "Asha Verma", exact: true })).toHaveAttribute(
     "href",
     /\/people\//u,
@@ -816,4 +837,82 @@ it("opens a market from the payment method for its currency", async () => {
   await expect(market("GBP")).toHaveCount(0);
   await market("MUR").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Rodrigues");
+});
+
+it("leaves the order in the queue if a batch includes more than the printed slip", async () => {
+  const { small } = await addJumper("Packing gloves", 3);
+  await order([small, small]);
+  await order([small]);
+  const { items } = await staff.call("orders.list", {
+    show: "to_send",
+    search: null,
+    cursor: null,
+    limit: 100,
+  });
+  const pair = items.find(
+    ({ things }) => things[0]?.title === "Packing gloves" && things[0].quantity === 2,
+  );
+  if (!pair) throw new Error("Missing order for two pairs of gloves");
+  const {
+    lines: [line],
+  } = await staff.call("orders.get", { order: pair.id });
+  if (!line) throw new Error("Missing gloves");
+  await staff.call("orders.slips", {
+    orders: [pair.id],
+    only: { items: [{ line: line.id, quantity: 1 }] },
+  });
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await chooseToSend(page, /Packing gloves/u, 2);
+  await page.getByRole("button", { name: "Review 2 selected" }).click();
+  await page.getByRole("button", { name: "Confirm collection" }).click();
+  await expect(page.getByText(/print a new slip/u)).toBeVisible();
+  expect(await staff.call("orders.get", { order: pair.id })).toMatchObject({
+    status: "to_send",
+    parcels: [],
+  });
+});
+
+it("sends one tracking email when staff retry a resend after losing the reply", async () => {
+  const { small } = await addJumper("Island hat", 1);
+  await order([small]);
+  const { page, id } = await openOrder("Island hat");
+  const { parcel } = await staff.call("orders.send", { id, tracking: "HAT99" });
+  await settle();
+  await staff.call("orders.correct_tracking", {
+    id,
+    parcel,
+    tracking: "ISLAND1",
+    tellBuyer: false,
+  });
+  await page.reload();
+  const resend = async () => {
+    await page.getByRole("button", { name: "What to do with parcel 1" }).click();
+    await page.getByRole("menuitem", { name: /Correct number/u }).click();
+  };
+  await resend();
+  const dialog = page.getByRole("dialog");
+  const save = dialog.getByRole("button", { name: "Save" });
+  let dropped = false;
+  await page.route("**/staff/call", async (route) => {
+    if (dropped || !route.request().postData()?.includes("orders.correct_tracking"))
+      return route.continue();
+    dropped = true;
+    await route.fetch();
+    return route.abort("connectionreset");
+  });
+  const notices = async () => {
+    await settle();
+    return (await emails()).filter(({ text }) => text.includes("ISLAND1"));
+  };
+  await save.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  expect(await notices()).toHaveLength(1);
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect(await notices()).toHaveLength(1);
+  await resend();
+  await save.click();
+  await expect(dialog).toBeHidden();
+  expect(await notices()).toHaveLength(2);
 });

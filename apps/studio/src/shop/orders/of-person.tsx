@@ -4,7 +4,6 @@ import { Link } from "@tanstack/react-router";
 
 import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { useSite } from "../../shell/site.ts";
@@ -27,7 +26,7 @@ export const linkToOrdersOf = ({ id, name }: OrdersOfProps["person"]) => (
   />
 );
 
-/** The last orders of a person, on their page. Nothing if they have none. */
+/** Recent orders for staff who do not have access to payments. */
 export function OrdersOf(props: OrdersOfProps) {
   const { shop } = useSite();
   const can = useCan();
@@ -38,9 +37,7 @@ function Orders({ person }: OrdersOfProps) {
   const text = useWords(words);
   const names = usePageNames();
   const { moment } = useFormat();
-  const money = useMoney();
   const describe = useThings();
-  const seesMoney = useCan()("payments.read");
   const { data } = useQuery(
     ask("orders.list", {
       search: null,
@@ -74,7 +71,6 @@ function Orders({ person }: OrdersOfProps) {
               <span>{describe(order.things)}</span>
             </span>
           ),
-          end: seesMoney && money(order.total),
         }))}
       />
     </Section>

@@ -209,7 +209,7 @@ export const migrations: Migrations = [
 
     `CREATE TABLE shop_parcels (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL, state TEXT NOT NULL,
-      tracking_url TEXT, packed_at INTEGER, sent_at INTEGER, tracking TEXT,
+      tracking_url TEXT, packed_at INTEGER, sent_at INTEGER, sent_revision INTEGER, tracking TEXT,
       number INTEGER NOT NULL DEFAULT 1, told_at INTEGER, once TEXT,
       recipient TEXT, address TEXT, courier TEXT, tracking_history TEXT NOT NULL DEFAULT '[]',
       decided TEXT, reported_at INTEGER, looked_at INTEGER, arrived_at INTEGER, late_delivery_at INTEGER,
@@ -228,6 +228,7 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_parcel_reports_parcel ON shop_parcel_reports (parcel_id)`,
     `CREATE TABLE shop_parcel_lines (
       parcel_id TEXT NOT NULL, line_id TEXT NOT NULL, units INTEGER NOT NULL CHECK (units > 0),
+      assigned INTEGER NOT NULL DEFAULT 0 CHECK (assigned BETWEEN 0 AND units),
       unfit INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0 CHECK (recovered BETWEEN 0 AND units),
       value INTEGER NOT NULL DEFAULT 0, taxes TEXT NOT NULL DEFAULT '[]',
       PRIMARY KEY (parcel_id, line_id)) STRICT, WITHOUT ROWID`,

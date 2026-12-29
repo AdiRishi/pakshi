@@ -421,9 +421,9 @@ it("identifies invalid Indian tax registrations and incomplete addresses", async
 
 it("rejects invoice formats that overlap another series or leave too few digits", async () => {
   const site = await openSite();
-  await site.saveIssuer({ invoiceFormat: "INV-{year}-", creditFormat: "CN-{year}-" });
+  await site.saveIssuer({ invoiceFormat: "I-{year}-", creditFormat: "CN-{year}-" });
   const second = { isMain: false, legalName: "Second", creditFormat: "C2-{year}-" };
-  for (const invoiceFormat of ["INV-{year}-", "INV-27-28-", "INV-{year}-1", "JAIPUR/{year}/I"]) {
+  for (const invoiceFormat of ["I-{year}-", "I-27-28-", "I-{year}-1", "JAIPUR/{year}/I"]) {
     await expect(site.saveIssuer({ ...second, invoiceFormat, width: 2 })).rejects.toMatchObject({
       code: "invalid",
       fields: ["invoiceFormat"],

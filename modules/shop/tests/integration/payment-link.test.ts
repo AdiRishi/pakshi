@@ -142,6 +142,7 @@ it.each([
   "returns a declined staff payment to the same $price offer for a safe retry",
   async ({ deposit, price }) => {
     const { shop, visitor, url } = await staffLink(deposit);
+    shop.useAccount("test:pretend");
     const { bank } = await visitor.agree(url);
     assert.isOk(bank);
     await shop.pay(bank, { bounces: true });
@@ -151,12 +152,59 @@ it.each([
     expect(offer.text).toContain("declined");
     expect(offer.text).toContain("Pay " + price);
     expect(offer.html).not.toMatch(/Sophie|sophie@home|Mill Street|pakshi\/order\//u);
+    shop.useAccount("pretend");
     const retry = await visitor.agree(url);
     assert.isOk(retry.bank);
     await shop.pay(retry.bank);
     await visitor.comeBack(url);
     expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: deposit ?? 12000 }]);
     expect((await visitor.get(url)).text).not.toMatch(/declined|Pay £/u);
+  },
+);
+
+it.each([
+  { previous: "test:pretend", current: "pretend", isTest: false, orders: 1, total: 12000 },
+  { previous: "pretend", current: "test:pretend", isTest: true, orders: 0, total: 0 },
+])(
+  "retries an abandoned $previous checkout on $current and returns the late duplicate",
+  async ({ previous, current, isTest, orders, total }) => {
+    const { shop, id, visitor, url } = await staffLink(null);
+    shop.useAccount(previous);
+    await shop.bankCloses(false);
+    const first = await visitor.agree(url);
+    assert.isOk(first.bank);
+    const friend = browserOf(shop, "friend");
+    const other = await friend.agree(url);
+    assert.isOk(other.bank);
+    await shop.pay(other.bank, { bounces: true });
+    await friend.comeBack(url);
+    shop.useAccount(current);
+    const retry = await visitor.agree(url);
+    assert.isOk(retry.bank);
+    await shop.pay(retry.bank);
+    await visitor.comeBack(url);
+    const { payment } = await shop.staff("orders.get", { order: id });
+    assert.isOk(payment);
+    const detail = await shop.staff("money.payment", { id: payment });
+    expect(detail.attempts).toContainEqual(
+      expect.objectContaining({ id: first.bank, state: "late" }),
+    );
+    shop.useAccount(previous);
+    await shop.pay(first.bank);
+    await shop.compareWithBank();
+    expect(await shop.refunds()).toMatchObject([
+      { payment: `checkout/${first.bank}`, minorUnits: 12000 },
+    ]);
+    expect(await shop.staff("money.payment", { id: payment })).toMatchObject({
+      isTest,
+      reference: `checkout/${retry.bank}`,
+      refunds: [{ amount: pounds(12000), state: "done" }],
+    });
+    expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
+      orders,
+      total: pounds(total),
+      refunded: pounds(0),
+    });
   },
 );
 

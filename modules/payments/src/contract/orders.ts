@@ -127,6 +127,12 @@ export const orderMoney = contract("order_money", {
     }),
   },
   hooks: {
+    linked: hook({
+      says: "Other orders connected by exchanges that must use the same test or live payment mode.",
+      input: order,
+      output: Schema.Array(Schema.String),
+      reads: true,
+    }),
     changed: hook({
       says: "The money of an order changed, or somebody goes on to pay it. Ask for `of`, and let the order follow. Refuse if it can't: then nobody goes on to pay, money that has just come goes back, and staff can't say that a payment was a mistake. At any other time a refusal stops nothing.",
       input: {

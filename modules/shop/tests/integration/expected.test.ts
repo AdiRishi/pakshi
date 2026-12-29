@@ -142,13 +142,26 @@ it("requires a fresh slip before a bulk send if another piece can now leave", as
   await asha.add(variant, 2);
   const id = await asha.buy(post);
   const print = () => shop.staff("orders.slips", { orders: [id] });
-  const send = () => shop.staff("orders.send", { id, tracking: "RM1", canTakeBack: true });
+  const send = { id, tracking: "RM1", canTakeBack: true };
   expect(await print()).toMatchObject([{ things: [{ quantity: 1 }], later: [{ quantity: 1 }] }]);
   await shop.staff("stock.arrive", { id: delivery.id, units: 2 });
-  await expect(send()).rejects.toThrow(/slip/u);
+  const { lines, revision } = await order(id);
+  const pair = { line: lines[0]!.id, quantity: 2 };
+  const batch = {
+    ...send,
+    items: [{ ...pair, of: 2 }],
+    revision,
+    once: "both",
+    checkSlip: true,
+  };
+  expect(
+    await shop.staff("orders.slips", { orders: [id], only: { items: [pair] }, preview: true }),
+  ).toMatchObject([{ things: [{ quantity: 2 }] }]);
+  await expect(shop.staff("orders.send", { ...send, checkSlip: false })).rejects.toThrow(/slip/u);
+  await expect(shop.staff("orders.send", batch)).rejects.toThrow(/slip/u);
   expect((await order(id)).parcels).toEqual([]);
   expect(await print()).toMatchObject([{ things: [{ quantity: 2 }], later: [] }]);
-  await send();
+  await shop.staff("orders.send", batch);
   expect((await order(id)).parcels).toMatchObject([{ things: [{ quantity: 2 }] }]);
 });
 

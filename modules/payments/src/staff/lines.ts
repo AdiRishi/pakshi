@@ -25,10 +25,11 @@ import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { accessOf, nextOf } from "./next-step.ts";
 
-/** For payments in SQL. Money that is on its way counts too. */
+/** Once paid, the receipt decides. A late duplicate can belong to a different account. */
 export const isTestPayment = Effect.map(
   Books,
   ({ sql }) => sql`EXISTS (SELECT 1 FROM payments_attempts a WHERE a.payment_id = payments.id
+    AND (payments.state <> 'paid' OR a.id = payments.paid_by)
     AND a.state IN ('processing', 'paid') AND a.account LIKE ${testAccounts})`,
 );
 

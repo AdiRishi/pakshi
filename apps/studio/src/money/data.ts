@@ -52,6 +52,7 @@ const changes = [
   "records.open",
   "access.list",
   "orders.list",
+  "orders.history",
   "orders.get",
   "orders.refunds",
   "orders.claims",

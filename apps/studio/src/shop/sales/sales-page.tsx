@@ -1,119 +1,422 @@
-import { nameOfThing } from "@repo/definition/values";
-import { download, Empty, Figure, Figures, Loaded, Section, useFormat } from "@repo/ui";
+import { dayOf, nameOfThing } from "@repo/definition/values";
+import { download, Empty, Loaded, Section, SelectField, TextLink, useFormat } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 
 import { api, ask, type Answer } from "../../api.ts";
+import { addDays } from "../../format/clock.ts";
 import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
+import { MoneyRows } from "../../money/evidence.tsx";
+import { PayoutMark } from "../../money/marks.tsx";
 import { useMoney } from "../../money/names.ts";
 import { ChooseTime } from "../../reports/choose-time.tsx";
-import { MoneyChart, useChange } from "../../reports/money-chart.tsx";
+import { MoneyChart, usePointName } from "../../reports/money-chart.tsx";
 import { NumbersTable } from "../../reports/numbers-table.tsx";
+import { zoneName } from "../../reports/refresh.tsx";
 import { timeOf, type ReportTime } from "../../reports/times.ts";
-import { usePageNames } from "../../shell/menu.tsx";
+import { useCan } from "../../shell/me.ts";
+import { useMayOpen } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
-import { useClock } from "../../shell/site.ts";
+import { useClock, useSite } from "../../shell/site.ts";
+import { followsSales } from "../data.ts";
 import { OrderTabs } from "../orders/tabs.tsx";
+import { words as orderWords } from "../orders/words.ts";
 import { words } from "./words.ts";
 
 type Sold = Answer<"shop.sales">;
+type Interval = Answer<"shop.sales_over_time">[number];
 
 const { useSearch } = getRouteApi("/studio/shop/sales");
+function hasActivity(sold: Sold) {
+  return (
+    sold.orders > 0 ||
+    sold.things.length > 0 ||
+    [sold.refunded, sold.pending, sold.disputed, sold.invoiced, sold.credited, sold.goodwill].some(
+      (amount) => amount.$money[0] !== 0,
+    )
+  );
+}
 
-/** What was sold in some days, over time and beside the time before, and the orders as a file. */
+const focusPeriod = (element: HTMLDivElement | null) => element?.focus({ preventScroll: true });
+const save = ({ name, csv }: Answer<"shop.export_orders">) =>
+  download({ name, type: "text/csv", content: csv });
+
 export function SalesPage() {
   const text = useWords(words);
   const navigate = useNavigate();
   const address = useSearch();
-  const time = timeOf(address, useClock(), useNow());
-  const { from, until } = time.now;
-  const sales = useQuery(ask("shop.sales", { from, until }));
+  const clock = useClock();
+  const time = timeOf(address, clock, useNow());
+  const { from, until, steps } = time.now;
+  const { currencies, shop } = useSite();
+  const can = useCan();
+  const mayOpen = useMayOpen();
+  const { customer, order } = address;
+  const currency = address.currency ?? shop?.currency;
+  const filters = {
+    ...(currency && { currency }),
+    ...(customer && { customer }),
+    ...(order && { order }),
+  };
+  const range = { from, until, ...filters };
+  const interval = { steps, until, ...filters };
+  const sales = useQuery({ ...ask("shop.sales", range), ...followsSales });
+  const points = useQuery({ ...ask("shop.sales_over_time", interval), ...followsSales });
+  const { data: before } = useQuery(
+    ask("shop.sales_over_time", { steps: time.before.steps, until: time.before.until, ...filters }),
+  );
+  const label = usePointName(time.unit);
+  const index = address.period ? time.now.days.indexOf(address.period) : -1;
+  const selected = sales.data && hasActivity(sales.data) ? points.data?.[index] : undefined;
+  const next = time.now.days[index + 1];
+  const { data: sold } = sales;
+  const buyer = sold?.recent[0];
   return (
     <Page
       title={text.title}
-      tabs={<OrderTabs />}
+      facts={[
+        customer && buyer?.name,
+        order && buyer && `#${buyer.number}`,
+        currency,
+        zoneName(clock.timeZone),
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+      tabs={mayOpen("/orders") && <OrderTabs />}
       actions={[
         {
-          label: text.download,
+          label: text.exportSales,
           icon: <Download aria-hidden />,
-          onAction: async () => {
-            const file = await api.call("shop.export_orders", { from, until });
-            download({ name: file.name, type: "text/csv", content: file.csv });
-          },
+          onAction: async () => save(await api.call("shop.export_sales", interval)),
         },
+        ...(can("orders.read")
+          ? [
+              {
+                label: text.download,
+                icon: <Download aria-hidden />,
+                onAction: async () => save(await api.call("shop.export_orders", range)),
+              },
+            ]
+          : []),
       ]}
+      aside={
+        sold && (
+          <>
+            {selected && address.period && (
+              <div
+                id="period"
+                key={address.period}
+                ref={focusPeriod}
+                tabIndex={-1}
+                className="scroll-mt-20 lg:scroll-mt-4"
+              >
+                <Section
+                  title={label(address.period)}
+                  action={{
+                    label: text.clear,
+                    link: (
+                      <Link
+                        to="/shop/sales"
+                        hash="activity"
+                        search={{ ...address, period: undefined }}
+                      />
+                    ),
+                  }}
+                >
+                  <Breakdown sold={selected} />
+                  <TextLink
+                    link={
+                      <Link
+                        to="/shop/sales"
+                        search={{
+                          ...filters,
+                          days: [address.period, next ? addDays(next, -1) : time.last],
+                        }}
+                      />
+                    }
+                  >
+                    {text.period}
+                  </TextLink>
+                </Section>
+              </div>
+            )}
+            {sold.recent.length > 0 && <Recent sold={sold} />}
+            <Settlement sold={sold} />
+          </>
+        )
+      }
     >
-      <ChooseTime
-        address={address}
-        onChange={(search) => {
-          navigate({ to: "/shop/sales", search, replace: true }).catch(reportError);
-        }}
-      />
+      <div className="flex flex-wrap items-end gap-4">
+        <ChooseTime
+          address={address}
+          onChange={(search) => {
+            navigate({ to: "/shop/sales", search: { ...filters, ...search }, replace: true }).catch(
+              reportError,
+            );
+          }}
+        />
+        {currencies.length > 1 && (
+          <SelectField
+            label={text.currency}
+            value={currency ?? null}
+            choices={currencies.map((value) => ({ label: value, value }))}
+            onChange={(value) => {
+              if (value)
+                navigate({
+                  to: "/shop/sales",
+                  search: { ...address, currency: value, period: undefined },
+                }).catch(reportError);
+            }}
+          />
+        )}
+        {(customer || order) && (
+          <TextLink
+            link={
+              <Link
+                to="/shop/sales"
+                search={{ ...address, customer: undefined, order: undefined }}
+              />
+            }
+          >
+            {text.all}
+          </TextLink>
+        )}
+      </div>
       <Loaded from={sales}>
-        {(sold) =>
-          sold.orders ? <Numbers sold={sold} time={time} /> : <Empty title={text.none} />
+        {(report) =>
+          hasActivity(report) ? (
+            <>
+              <Section title={report.disputed.$money[0] ? text.retained : text.overTime}>
+                <Breakdown sold={report} />
+                <p className="text-muted-foreground">{text.basis}</p>
+              </Section>
+              <Loaded from={points}>
+                {(rows) => (
+                  <Activity
+                    time={time}
+                    rows={rows}
+                    before={before ?? []}
+                    currency={report.total.$money[1]}
+                  />
+                )}
+              </Loaded>
+              <Products sold={report} />
+            </>
+          ) : (
+            <Empty title={text.none} />
+          )
         }
       </Loaded>
     </Page>
   );
 }
 
-function Numbers({ sold, time }: { sold: Sold; time: ReportTime }) {
+function Breakdown({ sold }: { sold: Interval }) {
   const text = useWords(words);
-  const names = usePageNames();
-  const { number } = useFormat();
   const money = useMoney();
-  const changeOf = useChange();
-  const { now, before } = time;
-  const { data: earlier } = useQuery(ask("shop.sales", { from: before.from, until: before.until }));
-  const { data: points } = useQuery(
-    ask("shop.sales_over_time", { steps: now.steps, until: now.until }),
-  );
-  const { data: pointsBefore } = useQuery(
-    ask("shop.sales_over_time", { steps: before.steps, until: before.until }),
-  );
-  const change = (of: (sold: Sold) => number, isLessBetter = false) =>
-    earlier ? changeOf(of(sold), of(earlier), isLessBetter) : undefined;
-  const amount = (label: string, which: "total" | "delivery" | "refunded") => (
-    <Figure
-      label={label}
-      value={money(sold[which])}
-      change={change(({ [which]: { $money } }) => $money[0], which === "refunded")}
-    />
+  const { number, money: format } = useFormat();
+  const { total, pending, refunded, disputed, retained, tax, invoiced, credited, goodwill } = sold;
+  const currency = total.$money[1];
+  const billed = invoiced.$money[0] - credited.$money[0];
+  const line = (label: string, value: string) => (
+    <div className="flex justify-between gap-2">
+      <dt>{label}</dt>
+      <dd className="font-medium tabular-nums">{value}</dd>
+    </div>
   );
   return (
-    <div className="grid gap-4">
-      <Figures>
-        <Figure
-          label={names.orders}
-          value={number(sold.orders)}
-          change={change(({ orders }) => orders)}
-        />
-        {amount(text.total, "total")}
-        {amount(text.delivery, "delivery")}
-        {amount(text.refunded, "refunded")}
-      </Figures>
-      {points && pointsBefore && (
-        <MoneyChart
-          title={text.overTime}
-          currency={sold.total.$money[1]}
-          time={time}
-          now={points.map(({ total }) => total)}
-          before={pointsBefore.map(({ total }) => total)}
-        />
+    <>
+      <div className="text-3xl font-semibold tracking-tight tabular-nums">{money(retained)}</div>
+      <dl className="grid gap-2">
+        {line(text.orders, number(sold.orders))}
+        {line(text.total, money(total))}
+        {line(text.refunded, format(-refunded.$money[0] || 0, currency))}
+        {disputed.$money[0] !== 0 && line(text.disputed, format(-disputed.$money[0], currency))}
+        {pending.$money[0] !== 0 && line(text.pending, money(pending))}
+        {goodwill.$money[0] !== 0 && line(text.goodwill, money(goodwill))}
+      </dl>
+      {(invoiced.$money[0] !== 0 || credited.$money[0] !== 0) && (
+        <>
+          <h3 className="border-border border-t pt-3">{text.docs}</h3>
+          <dl className="grid gap-2">
+            {line(text.invoiced, money(invoiced))}
+            {line(text.credited, money(credited))}
+            {line(text.tax, money(tax))}
+            {line(text.beforeTax, format(billed - tax.$money[0], currency))}
+          </dl>
+          {billed !== retained.$money[0] && <p className="text-muted-foreground">{text.issued}</p>}
+        </>
       )}
-      <Section title={text.things}>
-        <NumbersTable
-          label={text.things}
-          head={[text.item, text.quantity, text.amount]}
-          rows={sold.things.map((thing) => ({
-            id: thing.variant,
-            cells: [nameOfThing(thing), number(thing.quantity), money(thing.total)],
-          }))}
-        />
+    </>
+  );
+}
+
+function Activity({
+  time,
+  rows,
+  before,
+  currency,
+}: {
+  time: ReportTime;
+  rows: readonly Interval[];
+  before: readonly Interval[];
+  currency: string;
+}) {
+  const text = useWords(words);
+  const address = useSearch();
+  const label = usePointName(time.unit);
+  const money = useMoney();
+  const activity = text.activity[time.unit];
+  const disputes = rows.some((row) => row.disputed.$money[0] !== 0);
+  return (
+    <>
+      <MoneyChart
+        title={disputes ? text.retained : text.overTime}
+        currency={currency}
+        time={time}
+        now={rows.map((row) => row.retained)}
+        before={before.map((row) => row.retained)}
+      />
+      <Section title={activity}>
+        <div id="activity" tabIndex={-1} className="scroll-mt-20 overflow-x-auto lg:scroll-mt-4">
+          <NumbersTable
+            label={activity}
+            head={[
+              text.date,
+              text.payments,
+              text.refunds,
+              ...(disputes ? [text.disputed] : []),
+              text.net,
+            ]}
+            rows={rows.map((row, i) => {
+              const day = time.now.days[i] ?? time.first;
+              const date = label(day);
+              return {
+                id: day,
+                cells: [
+                  <TextLink
+                    key={day}
+                    link={
+                      <Link to="/shop/sales" hash="period" search={{ ...address, period: day }} />
+                    }
+                  >
+                    {address.period === day ? <strong>{date}</strong> : date}
+                  </TextLink>,
+                  money(row.total),
+                  money(row.refunded),
+                  ...(disputes ? [money(row.disputed)] : []),
+                  money(row.retained),
+                ],
+              };
+            })}
+          />
+        </div>
       </Section>
-    </div>
+    </>
+  );
+}
+
+function Products({ sold }: { sold: Sold }) {
+  const text = useWords(words);
+  const { number } = useFormat();
+  const money = useMoney();
+  if (!sold.things.length) return null;
+  return (
+    <Section title={text.things} description={text.products}>
+      <NumbersTable
+        label={text.things}
+        head={[text.item, text.quantity, text.amount]}
+        rows={sold.things.map((thing) => ({
+          id: thing.variant,
+          cells: [nameOfThing(thing), number(thing.quantity), money(thing.total)],
+        }))}
+      />
+      <p>
+        {text.delivery} · {money(sold.delivery)}
+      </p>
+    </Section>
+  );
+}
+
+function Recent({ sold }: { sold: Sold }) {
+  const text = useWords(words);
+  const { order } = useWords(orderWords);
+  const address = useSearch();
+  const money = useMoney();
+  return (
+    <Section title={text.latest}>
+      <MoneyRows
+        label={text.latest}
+        rows={sold.recent.map((row) => ({
+          id: row.id,
+          title: (
+            <TextLink link={<Link to="/orders/$order" params={{ order: String(row.number) }} />}>
+              {order(String(row.number))}
+            </TextLink>
+          ),
+          amount: money(row.retained),
+          details: [
+            row.name,
+            row.refunded.$money[0] > 0 && `${text.refunds} ${money(row.refunded)}`,
+            row.pending.$money[0] > 0 && `${text.pending} ${money(row.pending)}`,
+            row.credits.length > 0 && `${text.credits} · ${row.credits.join(", ")}`,
+            row.customer && !address.customer && (
+              <TextLink
+                link={
+                  <Link
+                    to="/shop/sales"
+                    search={{ ...address, order: undefined, customer: row.customer }}
+                  />
+                }
+              >
+                {text.customer}
+              </TextLink>
+            ),
+          ],
+        }))}
+      />
+    </Section>
+  );
+}
+
+function Settlement({ sold }: { sold: Sold }) {
+  const text = useWords(words);
+  const { time, days } = useSearch();
+  const { day } = useFormat();
+  const { timeZone } = useClock();
+  const money = useMoney();
+  return (
+    <Section title={text.bank}>
+      {sold.payouts.length > 0 ? (
+        <>
+          <MoneyRows
+            label={text.bank}
+            rows={sold.payouts.map((row) => ({
+              id: row.id,
+              title: (
+                <TextLink link={<Link to="/payments/payouts/$id" params={{ id: row.id }} />}>
+                  {row.reference}
+                </TextLink>
+              ),
+              amount: money(row.received),
+              mark: <PayoutMark state={row.state} />,
+              details: [
+                day(dayOf(row.at, timeZone)),
+                text.fees(money(row.fees)),
+                row.received.$money[1],
+              ],
+            }))}
+          />
+          <p className="text-muted-foreground">{text.settlement}</p>
+        </>
+      ) : (
+        <p className="text-muted-foreground">{text.noPayout}</p>
+      )}
+      <TextLink link={<Link to="/payments/payouts" search={{ time, days }} />}>
+        {text.payouts}
+      </TextLink>
+    </Section>
   );
 }

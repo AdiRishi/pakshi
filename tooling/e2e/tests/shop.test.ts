@@ -77,7 +77,18 @@ site.on("order.paid", {
     const [hats] = order.lines;
     if (hats?.title !== "Warehouse hat") return;
     const items = [{ line: hats.id, quantity: 1 }];
-    await site.system.shop.orders.send(order, { items, once: "hats", tracking: "HAT1" });
+    const { orders } = site.system.shop;
+    await orders.send(order, { items, once: "hats", tracking: "HAT0" });
+    const {
+      parcels: [sent],
+    } = await orders.packing({ id: order.id });
+    assert.isDefined(sent);
+    await orders.correctTracking({
+      id: order.id,
+      parcel: sent.id,
+      tracking: "HAT1",
+      tellBuyer: true,
+    });
     if (failures++ === 0) throw new Error("The warehouse doesn't answer.");
   },
 });
@@ -179,7 +190,7 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   });
 });
 
-it("sends a part of an order a single time, also if its handler runs again", async () => {
+it("sends one parcel and one tracking correction when its warehouse handler retries", async () => {
   const { variantIds } = await local.shop.addProduct({
     title: "Warehouse hat",
     variants: [{ price: pounds(20), stock: 9 }],
@@ -264,6 +275,44 @@ it("lets the warehouse correct tracking and retry delivery without exposing the 
     expect(shown?.parcels[0]).not.toHaveProperty("address");
   });
 });
+
+it.each([
+  { name: "without a key", key: {}, prefix: "POST", notices: 2 },
+  { name: "with a reused retry key", key: { once: "correction" }, prefix: "MAIL", notices: 1 },
+])(
+  "emails corrected tracking after taking a parcel back $name",
+  async ({ key, prefix, notices }) => {
+    const { variantIds } = await local.shop.addProduct({
+      title: `Raincoat ${prefix}`,
+      variants: [{ price: pounds(30), stock: 1 }],
+    });
+    const buyer = await local.visitor();
+    await buyer.run(() => site.shop.cart.add(variantIds[0] ?? ""));
+    const { returnedTo } = await local.pay(await checkOut(buyer));
+    const order = await buyer.run(() => site.shop.orders.get({ link: linkIn(returnedTo) }));
+    assert.isNotNull(order);
+    const { id } = order;
+    const { orders } = site.system.shop;
+    const dispatch = async (initial: string, tracking: string) => {
+      await buyer.run(() => orders.send({ id }, { tracking: initial }));
+      const {
+        parcels: [sent],
+      } = await buyer.run(() => orders.packing({ id }));
+      assert.isDefined(sent);
+      const correction = { id, parcel: sent.id, tracking, tellBuyer: true, ...key };
+      await buyer.run(() => orders.correctTracking(correction));
+      expect((await local.emails()).filter(({ text }) => text.includes(tracking))).toHaveLength(1);
+      await buyer.run(() => orders.correctTracking(correction));
+      expect((await local.emails()).filter(({ text }) => text.includes(tracking))).toHaveLength(
+        notices,
+      );
+      return sent.id;
+    };
+    const parcel = await dispatch(`${prefix}-A`, `${prefix}-B`);
+    await buyer.run(() => orders.stepBack({ id, parcel, from: "sent" }));
+    await dispatch(`${prefix}-C`, `${prefix}-D`);
+  },
+);
 
 it("shows the picture of a variant in the basket, and else the first one of the product", async () => {
   const picture = (name: string) => new File([pixel], name, { type: "image/png" });

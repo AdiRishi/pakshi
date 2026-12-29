@@ -118,6 +118,26 @@ it("changes only the outstanding coat, keeps the accepted sale and sends the new
   ]);
 });
 
+it("rejects a batch for a revised coat until the new size is on the slip", async () => {
+  const { shop, place } = await clothingShop();
+  const { id, get, change } = await place("sophie");
+  const print = () => shop.staff("orders.slips", { orders: [id] });
+  expect(await print()).toMatchObject([{ things: [{ options: { Size: "M" } }] }]);
+  await shop.staff("orders.apply_revision", await review(shop, change));
+  const send = {
+    id,
+    revision: (await get()).revision,
+    items: [{ line: change.line, quantity: 1, of: 1 }],
+    checkSlip: true,
+    once: "coat",
+    tracking: "COAT",
+  };
+  await expect(shop.staff("orders.send", send)).rejects.toThrow(/slip/u);
+  expect(await print()).toMatchObject([{ things: [{ options: { Size: "L" } }] }]);
+  await shop.staff("orders.send", send);
+  expect((await get()).status).toBe("sent");
+});
+
 it("gives the last large coat to only one reviewed order and preserves the other commitment", async () => {
   const { shop, coats, medium, large, place } = await clothingShop();
   const first = await place("sophie");

@@ -368,8 +368,9 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
       return yield* lookAgain({ trouble: say("tooOften"), ...again });
     case "try_later":
       return yield* lookAgain({ trouble: say("tryLater"), ...again });
+    case "held":
+      return yield* onHold(visit, payment);
     case "gone": {
-      if (yield* orderOnHold(payment)) return yield* onHold(visit, payment);
       const more = html`<p>
         <a class="button" href="${(yield* cameFrom(payment)).href}" target="_top"
           >${say("goneBack")}</a
@@ -419,6 +420,8 @@ export const payAtOnce = Effect.fn("payments.payAtOnce")(function* ({
       return { trouble: said("tooOften") };
     case "try_later":
       return { trouble: said("tryLater") };
+    case "held":
+      return { trouble: said("onHoldWhy") };
     case "look_again":
     case "missing":
     case "gone":

@@ -338,6 +338,8 @@ export const orders = contract("orders", {
                 /** Of one that is back or lost, how many nobody can sell any more. */
                 unfit: Schema.Int,
                 returned: Schema.Int,
+                /** Units the buyer can still return from this shipment. */
+                returnable: Schema.Int,
               }),
             ),
             /** What the courier asks for at the door, or `null` if the buyer has paid before. */
@@ -349,7 +351,7 @@ export const orders = contract("orders", {
             arrivedAt: Schema.NullOr(Time),
             /** Remains after staff read the alert, until a correction. */
             lateDeliveryAt: Schema.NullOr(Time),
-            /** A lost parcel reached the buyer after cancellation and still has units to inspect. */
+            /** A lost parcel reached the buyer after a decision and still has units to inspect. */
             canReturnLate: Schema.Boolean,
             /** The current collection after cancellation. Requires payments.read. */
             latePaymentId: Text,
@@ -441,6 +443,8 @@ export const orders = contract("orders", {
       says: "Prepare slips in the requested order. The next bulk send checks the quantities on the latest slip.",
       input: {
         orders: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)),
+        /** Preview the contents without replacing the last printed quantities. */
+        preview: Schema.optionalKey(Schema.Boolean),
         /** Of a single order: the parcel that has left, or what somebody has chosen for the next one. */
         only: Schema.optionalKey(
           Schema.Union([
@@ -459,7 +463,9 @@ export const orders = contract("orders", {
           language: Schema.String,
           /** When it was paid, or placed if the buyer pays at the door. */
           paidAt: Time,
-          /** What the courier has to ask for at the door, such as "₹1,876", or `null`. */
+          /** Whether the courier still needs to collect cash for this parcel. */
+          cashDue: Schema.Boolean,
+          /** The amount to collect, or `null` if nothing is due or the amount is hidden. */
           collect: Text,
           /** What goes in now, or everything that the buyer has if nothing waits. */
           things: Schema.Array(Slipped),
@@ -478,6 +484,8 @@ export const orders = contract("orders", {
         revision: Schema.optionalKey(Schema.Int),
         /** What is in it. Without it, everything that still has to be sent and isn't missing. */
         items: Schema.optionalKey(ParcelItems),
+        /** Check these items against the latest packing slip, as for a send without items. */
+        checkSlip: Schema.optionalKey(Schema.Boolean),
         /**
          * Names this parcel in its order, so a second call with the same things sends nothing more. With
          * other things it is refused. Once the parcel is taken back, the name is free again.
@@ -499,6 +507,8 @@ export const orders = contract("orders", {
         parcel: Schema.String,
         tracking: Text,
         tellBuyer: Schema.Boolean,
+        /** Reuse for retries of the same email. Use a new key for a deliberate resend. */
+        once: Schema.optionalKey(once),
       },
       output: Schema.Void,
       who: sending,

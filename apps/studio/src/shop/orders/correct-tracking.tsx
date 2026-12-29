@@ -1,4 +1,5 @@
 import { CheckField, FormDialog, useForm } from "@repo/ui";
+import { useState } from "react";
 
 import { useWords } from "../../i18n/words.ts";
 import { atFields } from "../../saving/refused.ts";
@@ -17,6 +18,7 @@ interface CorrectTrackingProps {
 export function CorrectTracking({ order, parcel, ...overlay }: CorrectTrackingProps) {
   const text = useWords(words);
   const call = useOrderCall();
+  const [once, setOnce] = useState(() => crypto.randomUUID());
   const { id, buyer } = order;
   const { tracking, trackingUrl } = parcel;
   const form = useForm({
@@ -26,6 +28,7 @@ export function CorrectTracking({ order, parcel, ...overlay }: CorrectTrackingPr
         call("orders.correct_tracking", {
           id,
           parcel: parcel.id,
+          once,
           tracking: values.tracking.trim() || null,
           tellBuyer: values.tellBuyer,
         }),
@@ -33,7 +36,11 @@ export function CorrectTracking({ order, parcel, ...overlay }: CorrectTrackingPr
   });
   return (
     <FormDialog
-      {...overlay}
+      isOpen={overlay.isOpen}
+      onOpenChange={(open) => {
+        if (!open) setOnce(crypto.randomUUID());
+        overlay.onOpenChange(open);
+      }}
       form={form}
       title={text.correctTitle}
       submit={text.save}

@@ -14,9 +14,18 @@ import { carryOut } from "./carry-out.ts";
 import { closeUnpaidAt } from "./close-unpaid.ts";
 import { endHolds } from "./holds.ts";
 import { creditOrderBalance, invoiceOrder } from "./invoice.ts";
-import { countParcels, isStranded, type ParcelRow } from "./parcels.ts";
+import { countParcels, isStranded, parcelsOf, type ParcelRow } from "./parcels.ts";
 import { presentOrder } from "./present.ts";
-import { hereOf, itemsIn, type LineRow, type OrderRow, poolHere, writeHere } from "./rows.ts";
+import { deliveredInstead, replacementStock } from "./replacements.ts";
+import {
+  linesOf,
+  hereOf,
+  itemsIn,
+  type LineRow,
+  type OrderRow,
+  poolHere,
+  writeHere,
+} from "./rows.ts";
 import { emailBuyer } from "./tell-buyer.ts";
 import { writeOrderTerms } from "./terms.ts";
 
@@ -100,7 +109,8 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
     sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},
       person_id = ${person}, account_id = coalesce(account_id, ${account}), updated_at = ${now} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", phone, language }),
-    ...countParcels(sql, id),
+    // The order commits its items without moving anything off the shelves.
+    sql`UPDATE shop_order_lines SET to_send = quantity WHERE order_id = ${id} AND kind = 'item'`,
   ]);
   const say = forVisitors.in(yield* readerFor(language));
   yield* ask(orderMoney, "name", { order: id, title: say("order", { number: String(number) }) });
@@ -136,7 +146,13 @@ export const payOrder = Effect.fnUntraced(function* (
     sql`UPDATE shop_orders SET paid_at = ${paidAt}, released_at = coalesce(released_at, ${paidAt}),
       paid_once = 1, pay_until = NULL WHERE id = ${order.id}`,
     ...(waitingPickup
-      ? [yield* emailBuyer(order.id, { about: "ready", parcel: waitingPickup.id }, true)]
+      ? [
+          yield* emailBuyer(
+            order.id,
+            { about: "ready", parcel: waitingPickup.id },
+            { canTakeBack: true },
+          ),
+        ]
       : []),
     ...(order.paid_once
       ? []
@@ -182,6 +198,17 @@ export const cancelOrder = Effect.fnUntraced(function* (
   const { id } = order;
   const now = yield* Clock.currentTimeMillis;
   const cancelled = { ...order, status: "cancelled" } as const;
+  const duplicates = [];
+  if (order.pay_by === "cash") {
+    for (const parcel of parcels) {
+      if (!isStranded(parcel) || parcel.decided !== null) continue;
+      const remaining = yield* deliveredInstead(order, parcels, parcel, "cancelled");
+      if (!remaining) continue;
+      duplicates.push(...replacementStock(parcel, lines, remaining));
+      lines = (yield* linesOf([id])).get(id) ?? [];
+      parcels = (yield* parcelsOf([id])).get(id) ?? [];
+    }
+  }
   // Carrier intake closes the shipment. A separate refund approval credits paid goods.
   if (payments !== "carrier")
     yield* creditOrderBalance(order, now, { kind: "cancelled", payments });
@@ -190,7 +217,7 @@ export const cancelOrder = Effect.fnUntraced(function* (
     cancelled: line.cancelled + hereOf(line) + line.stranded,
   }));
   yield* carryOut([
-    ...(yield* giveBack([...piecesHere(lines), ...fitIn(parcels, lines)], {
+    ...(yield* giveBack([...duplicates, ...piecesHere(lines), ...fitIn(parcels, lines)], {
       reason: "cancelled",
       order: id,
     })),

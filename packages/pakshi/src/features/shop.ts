@@ -472,6 +472,8 @@ export interface WithStatus {
   status?: Order["status"];
 }
 export type SendOptions = {
+  /** Check explicit items against the latest printed slip, as for a send without items. */
+  checkSlip?: boolean;
   /** The order revision returned by packing when the parcel was reviewed. */
   revision?: number;
   /** The number of the parcel, or the link to follow it. */
@@ -602,6 +604,7 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** Outstanding quantities, shipping addresses, stock picks and courier observations. */
     packing(input: { readonly id: string }): Promise<Calls["orders.get"]["output"]>;
     readonly slips: Method<"orders.slips">;
+    /** Reuse `once` to retry an email. Without it, each direct request or handler run is a new send. */
     readonly correctTracking: Method<"orders.correct_tracking">;
     /** Undo a mistaken handover or pickup. */
     readonly stepBack: Method<"orders.step_back">;
@@ -905,11 +908,12 @@ export function shopClient(scope: Scope) {
         everything("orders", (listing) => readOrders(options, listing)),
       send: async (
         { id }: { readonly id: string },
-        { items, once, tracking, revision }: SendOptions = {},
+        { items, once, tracking, revision, checkSlip }: SendOptions = {},
       ) => {
         await ask("orders.send", {
           id,
           ...(items && { items }),
+          ...(checkSlip && { checkSlip }),
           ...(revision !== undefined && { revision }),
           ...(once !== undefined && { once }),
           tracking: tracking ?? null,

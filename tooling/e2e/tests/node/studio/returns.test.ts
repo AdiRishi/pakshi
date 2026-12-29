@@ -71,6 +71,10 @@ it("records both shirts before staff approve a refund against the deposit and ba
 
   const page = await openStudio({ width: 390, height: 844 });
   await page.goto(new URL(`/studio/orders/${number}`, page.url()).href);
+  const activity = page.getByRole("group", { name: "What happened" });
+  await expect(activity).toContainText("paid the £30.00 deposit");
+  await expect(activity).toContainText("paid the £90.00 balance");
+  await expect(activity).not.toContainText("paid £120.00");
   await expect(page.getByRole("link", { name: "Balance", exact: true })).toHaveAttribute(
     "href",
     `/studio/payments/${balance.id}`,
@@ -122,10 +126,25 @@ it("records both shirts before staff approve a refund against the deposit and ba
       ],
     },
   ]);
-  await refunds.getByRole("link", { name: "Balance" }).press("Enter");
+
+  await page.getByRole("link", { name: "Asha Verma", exact: true }).press("Enter");
+  const spend = page.getByRole("group", { name: "Net spend" });
+  await expect(spend).toContainText(
+    /Purchases\s*£120\.00.*Refunded\s*£60\.00.*Retained\s*£60\.00/su,
+  );
+  await page.getByRole("link", { name: "Balance", exact: true }).press("Enter");
+
   await expect(page).toHaveURL(new RegExp(balance.id, "u"));
   await expect(page.getByText("Paid, £30.00 refunded", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refund…" })).toHaveCount(0);
+  const receipts = page.getByRole("group", { name: "Payment history" });
+  await expect(receipts.getByRole("link", { name: "Deposit" })).toHaveAttribute(
+    "href",
+    `/studio/payments/${deposit?.id}`,
+  );
+  await expect(receipts.getByRole("listitem").filter({ hasText: "Balance" })).toContainText(
+    /Paid\s*£90\.00.*Refunded\s*£30\.00.*Retained\s*£60\.00/su,
+  );
 });
 
 it("exchanges a shipped shirt while a higher coat price keeps dispatch on hold", async () => {

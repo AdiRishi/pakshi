@@ -5,8 +5,10 @@ import { useState } from "react";
 
 import { ask, type Question } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
+import { useCan } from "../shell/me.ts";
 import { usePageNames } from "../shell/menu.tsx";
 import { useSite } from "../shell/site.ts";
+import { historyWords } from "../shop/orders/history-words.ts";
 import { Bill, useAskable } from "./by-hand/ask.tsx";
 import { words as byHand } from "./by-hand/words.ts";
 import { MembershipLines, PaymentLines } from "./lines.tsx";
@@ -22,12 +24,15 @@ interface MoneyAboutProps {
 
 /** What was paid for a record or by a person, what is open and what comes next. Nothing if nothing was. */
 export function MoneyAbout(props: MoneyAboutProps) {
-  return useSite().payments && <Money {...props} />;
+  const can = useCan();
+  return useSite().payments && can("payments.read") && <Money {...props} />;
 }
 
 function Money({ about, person }: MoneyAboutProps) {
   const text = useWords(words);
   const names = usePageNames();
+  const textOfHistory = useWords(historyWords);
+  const other = "accountId" in about && about.withoutOrders;
   const { language } = useUi();
   const money = useMoney();
   const ofPayment = useWords(paymentWords);
@@ -44,12 +49,16 @@ function Money({ about, person }: MoneyAboutProps) {
   const amounts = new Intl.ListFormat(language).format(paid.map(money));
   return (
     <Section
-      title={names.payments}
+      title={other ? textOfHistory.other : names.payments}
       description={paid.length > 0 ? text.paidInAll(amounts) : undefined}
       action={canAsk ? { label: askLabel, onAction: () => setIsAsking(true) } : undefined}
     >
       <div className="grid gap-6">
-        {isEmpty && <p className="text-muted-foreground">{ofPayment.nothingYet}</p>}
+        {isEmpty && (
+          <p className="text-muted-foreground">
+            {other ? textOfHistory.noOther : ofPayment.nothingYet}
+          </p>
+        )}
         {open.length > 0 && (
           <div className="grid gap-1.5">
             <h3 className="text-muted-foreground font-normal">{text.stillOpen}</h3>

@@ -43,6 +43,7 @@ export function First({ payment, ...props }: FirstProps) {
     case "started":
     case "unpaid":
       return <Unpaid order={order} payment={payment} />;
+    case "not_delivered":
     case "sent":
     case "collected":
     case "cancelled":

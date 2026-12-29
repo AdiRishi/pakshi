@@ -35,7 +35,7 @@ import { Items } from "./items.tsx";
 import { JustDoneNotice } from "./just-done.tsx";
 import { NewLink } from "./new-link.tsx";
 import { First } from "./next-step.tsx";
-import { OrderMark } from "./order-mark.tsx";
+import { OrderMark, OrderPaymentMark } from "./order-mark.tsx";
 import { packingWords } from "./packing-words.ts";
 import { ParcelList } from "./parcel-list.tsx";
 import { Payments } from "./payments.tsx";
@@ -183,7 +183,12 @@ function OneOrder({ order: saved }: { order: Order }) {
     <Page
       title={number === null ? text.withoutNumber : text.order(number)}
       back={back}
-      state={<OrderMark order={order} />}
+      state={
+        <span className="inline-flex flex-wrap gap-x-3">
+          <OrderPaymentMark order={order} />
+          <OrderMark order={order} />
+        </span>
+      }
       facts={contacts ? text.placed(moment(at), buyer.name || buyer.email) : moment(at)}
       beside={{
         previous: beside(queue.previous, text.before),
@@ -281,7 +286,12 @@ function OneOrder({ order: saved }: { order: Order }) {
       <ParcelList order={order} onPrint={(parcel) => slips.print([id], { parcel })} />
       <Items order={order} />
       {order.funding && <Payments order={order} funding={order.funding} />}
-      <Happened order={order} />
+      <Happened
+        order={order}
+        refunds={hasRefunds ? (refunds.data ?? []) : []}
+        claims={claims.data ?? []}
+        revisions={changes}
+      />
       {slips.printout}
       <ChangeBuyer
         order={order}

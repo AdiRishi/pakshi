@@ -130,6 +130,23 @@ it("lets staff correct what they sent, and send it again", async () => {
   expect(await subjects()).toHaveLength(4);
 });
 
+it("emails a saved tracking correction without adding another change to its history", async () => {
+  const { shop, id } = await sellOne();
+  const { parcel } = await shop.staff("orders.send", { id, tracking: "WRONG" });
+  await shop.settle();
+  const correction = { id, parcel, tracking: "CORRECTED" };
+  await shop.staff("orders.correct_tracking", { ...correction, tellBuyer: false });
+  await shop.settle();
+  const notices = () => shop.emails.filter(({ text }) => text.includes("CORRECTED"));
+  expect(notices()).toHaveLength(0);
+  await shop.staff("orders.correct_tracking", { ...correction, tellBuyer: true, once: "resend" });
+  await shop.settle();
+  expect(notices()).toHaveLength(1);
+  expect((await shop.staff("orders.get", { order: id })).parcels).toMatchObject([
+    { tracking: "CORRECTED", trackingHistory: [{ tracking: "WRONG" }] },
+  ]);
+});
+
 it("writes to the new address of a buyer who changed theirs, and staff find the order by it", async () => {
   const { shop, id, subjects } = await sellOne();
   // A guest placed it, with the address that this account has.

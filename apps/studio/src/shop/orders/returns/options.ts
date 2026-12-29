@@ -27,12 +27,15 @@ export function useReceiptName(order: Order) {
   };
 }
 
-export function toInspect(order: Order, parcel: Parcel, buyer: boolean) {
+export function toInspect<Line extends Pick<Order["lines"][number], "id">>(
+  order: { readonly lines: readonly Line[] },
+  parcel: Pick<Parcel, "things">,
+  buyer: boolean,
+) {
   return order.lines.flatMap((line) => {
     const item = parcel.things.find((one) => one.line === line.id);
     if (!item) return [];
-    const remaining = item.quantity - item.returned;
-    const quantity = buyer ? Math.min(remaining, line.withBuyer) : remaining;
+    const quantity = buyer ? item.returnable : item.quantity - item.returned;
     return quantity > 0 ? [{ line, quantity, unfit: item.unfit }] : [];
   });
 }

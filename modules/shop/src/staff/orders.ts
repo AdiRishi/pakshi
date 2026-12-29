@@ -11,9 +11,14 @@ import type { orders as contract, OrderShown } from "../contract/orders.ts";
 import { findBookings, waitingLabels } from "../couriers/rows.ts";
 import { bringsCash, cashFor, dueAtDoor, ridesAlong } from "../orders/cash.ts";
 import { showFunding } from "../orders/funding.ts";
-import { linesIn, parcelsOf } from "../orders/parcels.ts";
+import { isStranded, type ParcelRow, linesIn, parcelsOf } from "../orders/parcels.ts";
 import { unitsOf } from "../orders/pieces.ts";
-import { afterLateDelivery, readReturns, recoveredParcels } from "../orders/returned.ts";
+import {
+  buyerUnits,
+  afterLateDelivery,
+  readReturns,
+  recoveredParcels,
+} from "../orders/returned.ts";
 import {
   costOf,
   findOrders,
@@ -69,6 +74,13 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       0,
     );
   const late = recoveredParcels(lines, parcels);
+  const returnable = (parcel: ParcelRow, thing: ParcelRow["things"][number]) =>
+    buyerUnits(
+      parcel.state,
+      thing.quantity,
+      parcel.assigned[thing.line] ?? 0,
+      late.includes(parcel),
+    ) - returned(parcel.number, thing.line);
   const current = yield* afterLateDelivery(lines, late, received);
   const access = yield* orderAccess;
   const { locale } = yield* staffReader;
@@ -120,6 +132,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       things: parcel.things.map((thing) => ({
         ...thing,
         returned: returned(parcel.number, thing.line),
+        returnable: returnable(parcel, thing),
       })),
       tracking: parcel.tracking,
       trackingUrl: parcel.tracking_url,
@@ -137,8 +150,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       lateDeliveryAt: parcel.late_delivery_at,
       latePaymentId: access.payments && parcel.late_cash ? parcel.cash_payment : null,
       canReturnLate:
-        late.includes(parcel) &&
-        parcel.things.some((thing) => returned(parcel.number, thing.line) < thing.quantity),
+        isStranded(parcel) && parcel.things.some((thing) => returnable(parcel, thing) > 0),
       observations: parcel.observations,
       decided: parcel.decided,
     })),
@@ -179,6 +191,7 @@ const slipped = ({ title, options, quantity, sku, note }: LineRow) => ({
 export const showSlips = Effect.fn("orders.slips")(function* ({
   orders,
   only,
+  preview,
 }: InputOf<typeof contract, "slips">) {
   const { sql } = yield* Database;
   const { payments } = yield* orderAccess;
@@ -210,12 +223,13 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
       delivery: costOf(all).delivery.title,
       language: order.language,
       paidAt: order.released_at,
+      cashDue: Boolean(collect),
       collect: payments && collect ? moneyText(collect, order.currency, locale) : null,
       things: things.map(slipped),
       later: later.map(slipped),
     });
     const sentSlip = (parcel: (typeof own)[number]) =>
-      slip(linesIn(parcel, all), waits, parcel.collect, {
+      slip(linesIn(parcel, all), waits, bringsCash(parcel) ? parcel.collect : null, {
         name: parcel.recipient,
         address: parcel.address,
       });
@@ -252,7 +266,7 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
     return [slip(things, later, collect)];
   };
   const slips = new Map(found.map((order) => [order.id, forOrder(order)]));
-  if (printed.length)
+  if (!preview && printed.length)
     yield* sql`UPDATE shop_order_lines SET on_slip = j.value ->> 1
       FROM json_each(${JSON.stringify(printed)}) j WHERE shop_order_lines.id = j.value ->> 0`;
   return orders.flatMap((id) => slips.get(id) ?? []);

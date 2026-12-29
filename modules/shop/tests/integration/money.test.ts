@@ -2,7 +2,7 @@ import { assert, expect, it } from "vitest";
 
 import { tidy } from "../../src/tidy.ts";
 import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
-import { day, openShop, pounds, type Shop } from "../site.ts";
+import { day, mira, openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
 
@@ -32,6 +32,78 @@ const neverCame = async (shop: Shop, payment: string, due: string | null = null)
 };
 const stateOf = async (shop: Shop, id: string) =>
   (await shop.rows("SELECT status FROM shop_orders WHERE id = ?", id))[0]?.["status"];
+
+it("closes an unpaid test checkout before recording cash for the same order", async () => {
+  const { shop, variant } = await openWith(1);
+  shop.useAccount("test:pretend");
+  const { bank, id, payment } = await order(shop, variant, "asha", 1);
+  assert.isOk(bank);
+  await payInCash(shop, payment);
+  expect(await shop.pay(bank)).toBe(false);
+  expect((await shop.staff("orders.get", { order: id })).funding).toMatchObject({
+    paid: pounds(1395),
+    isTest: false,
+  });
+});
+
+it("requires staff confirmation after key rotation and returns a duplicate without hiding cash", async () => {
+  const { shop, variant } = await openWith(1);
+  shop.useAccount("test:pretend");
+  const { bank, payment } = await order(shop, variant, "asha", 1);
+  assert.isOk(bank);
+  shop.useAccount("pretend");
+  await expect(payInCash(shop, payment)).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["checked"],
+  });
+  await shop.staff("money.record", {
+    payment,
+    way: "cash",
+    day: today(shop),
+    buyer: null,
+    checked: true,
+  });
+  shop.useAccount("test:pretend");
+  await shop.pay(bank);
+  await shop.compareWithBank();
+  await shop.compareWithBank();
+  expect(await shop.refunds()).toMatchObject([{ payment: `checkout/${bank}`, minorUnits: 1395 }]);
+  expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
+    orders: 1,
+    total: pounds(1395),
+    refunded: pounds(0),
+  });
+  const reader = { staff: { ...mira, permissions: ["payments.read"] as const } };
+  expect(await shop.staff("money.payment", { id: payment }, reader)).toMatchObject({
+    standing: "paid",
+    byHand: "cash",
+    isTest: false,
+    retained: pounds(1395),
+    attempts: [
+      { id: bank, state: "paid" },
+      { byHand: "cash", state: "paid" },
+    ],
+    refunds: [{ amount: pounds(1395), state: "done" }],
+  });
+  expect(await shop.staff("money.about", { about: { accountId: "asha" } })).toMatchObject({
+    paid: [pounds(1395)],
+    payments: [{ id: payment, isTest: false }],
+  });
+});
+
+it("refuses cash if the bank collected the order payment first", async () => {
+  const { shop, variant } = await openWith(1);
+  shop.useAccount("test:pretend");
+  const { bank, payment } = await order(shop, variant, "asha", 1);
+  assert.isOk(bank);
+  await shop.pay(bank);
+  await expect(payInCash(shop, payment)).rejects.toMatchObject({ code: "condition" });
+  expect(await shop.staff("money.payment", { id: payment })).toMatchObject({
+    standing: "paid",
+    byHand: null,
+    isTest: true,
+  });
+});
 
 it("waits again for the money of an order that lost a piece before its cash turned out to be a mistake", async () => {
   const { shop, variant, left } = await openWith(9);

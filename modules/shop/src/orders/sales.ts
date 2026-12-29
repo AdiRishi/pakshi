@@ -1,4 +1,7 @@
+import { Database, rowsOf } from "@repo/module/runtime";
 import { orderCharges } from "@repo/payments";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
@@ -22,3 +25,17 @@ export const salesActivity = (sql: SqlClient, movements: Statement<object>) =>
 /** A later edit can turn a free exchange into a paid upgrade, or remove the charge. */
 export const countsAsPurchase = `NOT EXISTS (SELECT 1 FROM shop_claims WHERE replacement = shop_orders.id)
   OR EXISTS (SELECT 1 FROM (${orderCharges}) WHERE goods = shop_orders.id AND NOT is_test)`;
+
+const readLinked = rowsOf(Schema.Struct({ id: Schema.String }));
+
+/** Sibling exchanges can both be waiting for the first nonzero payment. */
+export const linkedOrders = Effect.fnUntraced(function* ({ order }: { readonly order: string }) {
+  const { sql } = yield* Database;
+  const rows = yield* readLinked(sql`WITH RECURSIVE related(id) AS (
+    SELECT ${order}
+    UNION SELECT c.order_id FROM related r JOIN shop_claims c ON c.replacement=r.id
+    UNION SELECT c.replacement FROM related r JOIN shop_claims c ON c.order_id=r.id
+      WHERE c.replacement IS NOT NULL
+  ) SELECT id FROM related WHERE id <> ${order}`);
+  return rows.map(({ id }) => id);
+});
