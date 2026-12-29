@@ -64,7 +64,7 @@ export interface Part {
 export function partsAfter(
   order: readonly Order[],
   keys: readonly Key[],
-  scanOnce: boolean,
+  { scanOnce, filterBindings }: { scanOnce: boolean; filterBindings: number },
 ): readonly Part[] {
   const parts: Part[] = [];
   for (const [index, { value, direction }] of [...order.entries()].reverse()) {
@@ -90,10 +90,13 @@ export function partsAfter(
     }
   }
   if (!scanOnce || parts.length <= 1) return parts;
+  const values = parts.flatMap((part) => part.values);
+  // SQLite in a Durable Object binds at most 100 values per statement.
+  if (filterBindings + values.length > 100) return parts;
   return [
     {
       text: `(${parts.map(({ text }) => `(${text})`).join(" OR ")})`,
-      values: parts.flatMap((part) => part.values),
+      values,
       order,
     },
   ];

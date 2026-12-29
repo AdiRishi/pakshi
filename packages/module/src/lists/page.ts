@@ -150,7 +150,9 @@ export const readPage = ({
               () => Effect.undefined,
             ),
           );
-    const parts = after ? partsAfter(order, after, scanOnce) : [whole];
+    const parts = after
+      ? partsAfter(order, after, { scanOnce, filterBindings: where.values.length })
+      : [whole];
     const keys = order.map(({ value }, index) => `${value} AS key${index}`).join(", ");
     const reading = parts.map((part) => {
       const wanted = `${where.text} AND ${part.text}`;
