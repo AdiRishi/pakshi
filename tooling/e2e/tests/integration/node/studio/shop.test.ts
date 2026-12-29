@@ -497,7 +497,7 @@ it("takes back what it can of many, and names the orders that a colleague has ch
 
 const loseRefundQuote = (page: Page) =>
   page.route("**/staff/call", (route) =>
-    route.request().postData()?.includes('"money.prepare_refund"')
+    route.request().postData()?.includes('"orders.prepare_cancel"')
       ? route.abort("connectionreset")
       : route.continue(),
   );

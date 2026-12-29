@@ -27,7 +27,10 @@ import { useOrderCall } from "./use-order-call.ts";
 import { words } from "./words.ts";
 
 interface ReturnProps {
-  order: Order;
+  order: Pick<
+    Order,
+    "id" | "buyer" | "lines" | "status" | "canLeaveOut" | "payment" | "canRefundUnsent"
+  >;
   /** Items left on the shelf or lost in transit. */
   from: "shelf" | Parcel;
   onClose: () => void;
@@ -71,8 +74,10 @@ export function Return({ order, from, onClose }: ReturnProps) {
     order.payment !== null &&
     order.canRefundUnsent;
   const prepared = useQuery({
-    ...ask("money.prepare_refund", { payment: order.payment ?? "", left: null }),
+    ...ask("orders.prepare_cancel", { id }),
+    gcTime: 0,
     staleTime: 0,
+    refetchOnWindowFocus: false,
     retry: false,
     enabled: canRefund,
   });
@@ -125,6 +130,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
     ...ask("orders.price_of", { id, from: "shelf", things }),
     enabled: needsPrice,
     staleTime: 0,
+    refetchOnWindowFocus: false,
     retry: false,
   });
   const priced = needsPrice && price.isSuccess && !price.isFetching;
@@ -186,7 +192,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
       {!parcel && hasPhysicalPieces(values.counts) && (
         <CheckField label={text.restock} hint={text.restockHint} {...form.field("restock")} />
       )}
-      {canRefund && (
+      {canRefund ? (
         <RadioField
           label={text.money}
           choices={[
@@ -196,6 +202,8 @@ export function Return({ order, from, onClose }: ReturnProps) {
           {...form.field("money")}
           value={choice}
         />
+      ) : (
+        <p>{ofPayments.noMoney}</p>
       )}
       {failed && (
         <Notice tone="bad" actions={[{ label: texts.tryAgain, onAction: retry }]}>
