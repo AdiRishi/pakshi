@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 import { Generator, getConfig } from "@tanstack/router-generator";
+import { parseCLI } from "vitest/node";
 
 import { readGuide, type Sample } from "./guide.ts";
 
@@ -166,14 +167,21 @@ while (args[0] && names.has(args[0]) && !withoutProject.has(args[0])) {
   selected.add(args[0]);
   args.shift();
 }
-const [first] = args;
-const filter =
-  first && !first.startsWith("-") ? first.toLowerCase().replace(/:\d+$/u, "") : undefined;
-if (selected.size && filter) throw new Error(`Unknown guide: ${first}`);
-const matches = (file: string | undefined) => !filter || file?.toLowerCase().includes(filter);
-const units = selected.size
-  ? []
-  : (await Array.fromAsync(glob("tests/unit/**/*.test.ts"))).filter(matches);
+const { filter: paths } = parseCLI(["vitest", "run", ...args]);
+if (selected.size && paths.length) throw new Error(`Unknown guide: ${paths[0]}`);
+const unitFiles = selected.size ? [] : await Array.fromAsync(glob("tests/unit/**/*.test.ts"));
+const testFiles = [...unitFiles, ...checks.values()];
+const matched = new Set(
+  paths.flatMap((path) => {
+    const fragment = path.toLowerCase().replace(/:\d+$/u, "");
+    const found = testFiles.filter((file) => file.toLowerCase().includes(fragment));
+    if (!found.length) throw new Error(`No test files match "${path}".`);
+    return found;
+  }),
+);
+const matches = (file: string | undefined) =>
+  !paths.length || (file !== undefined && matched.has(file));
+const units = unitFiles.filter(matches);
 
 await mkdir(".samples", { recursive: true });
 await using samplesDir = await mkdtempDisposable(".samples/run-");
@@ -197,7 +205,6 @@ const suites = [
   ...(units.length ? [{ test: { include: units } }] : []),
   ...(projects.length ? [join(output, "*/vite.config.ts")] : []),
 ];
-if (!suites.length) throw new Error(`No test files match "${first}".`);
 const config = join(output, "vitest.config.ts");
 await writeFile(
   config,
