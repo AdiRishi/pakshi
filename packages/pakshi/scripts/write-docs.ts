@@ -1,6 +1,8 @@
 import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { writeReference } from "./write-reference.ts";
+
 const guides = "../../docs";
 const output = "dist/docs";
 
@@ -17,8 +19,13 @@ for (const file of await readdir(guides)) {
     "](./$1.md",
   );
   await writeFile(join(output, file.replace(".mdx", ".md")), page);
-  if (file === "what-to-use.mdx")
-    await writeFile("dist/llms.txt", page.replaceAll("](./", "](./docs/"));
+  if (file === "what-to-use.mdx") {
+    const index = page.replaceAll("](./", "](./docs/");
+    const reference =
+      "[API reference](./docs/reference.md) for imports, methods, events, permissions and CLI commands.";
+    await writeFile("dist/llms.txt", `${index}\n## Look up a contract\n\n${reference}\n`);
+  }
 }
 
 await copyFile("node_modules/@pakshi/cli/dist/texts.json", join(output, "texts.json"));
+await writeReference(output);

@@ -1,6 +1,6 @@
 # Working on this site
 
-Use the [guide index](node_modules/pakshi/llms.txt) for the installed version. Check [limits](node_modules/pakshi/docs/limits.md) before promising a feature. Choose the guide that matches the job.
+Use the [guide index](node_modules/pakshi/llms.txt) for the installed version. Look up [methods, permissions and commands](node_modules/pakshi/docs/reference.md) when you need the exact API. Check [limits](node_modules/pakshi/docs/limits.md) before promising a feature. Choose the guide that matches the job.
 
 - **Shop.** Start with [the storefront](node_modules/pakshi/docs/shop.md). Use the built-in checkout and order pages. Set stock, prices and delivery, then pay locally in the simulator without keys. Dispatch two items separately in Studio and check both tracking numbers as the buyer.
 - **Bookings.** [Limit places](node_modules/pakshi/docs/records.md) and try two accounts competing for the last one. For a complete example with payment, see [the sailing club](node_modules/pakshi/docs/sailing-club.md).
