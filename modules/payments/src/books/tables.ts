@@ -140,6 +140,10 @@ export const migrations: Migrations = [
       ON payments_subscriptions (record_collection, record_id)`,
     `CREATE INDEX payments_subscriptions_last_payment ON payments_subscriptions (last_payment)
       WHERE last_payment IS NOT NULL`,
+    `CREATE INDEX payments_subscriptions_changing ON payments_subscriptions (changing)
+      WHERE changing IS NOT NULL`,
+    `CREATE INDEX payments_subscriptions_method ON payments_subscriptions (method)
+      WHERE method IS NOT NULL`,
     `CREATE INDEX payments_subscriptions_replaced ON payments_subscriptions (replaced_by)
       WHERE replaced_by IS NOT NULL`,
     `CREATE INDEX payments_subscriptions_due ON payments_subscriptions (next_at)
