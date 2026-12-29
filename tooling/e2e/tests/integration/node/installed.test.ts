@@ -371,6 +371,13 @@ it("keeps the other guest's dinner when a family changes an RSVP", async () => {
   const { page, invitation } = await example("wedding");
   await page.goto(invitation("/invitation/"), { waitUntil: "networkidle" });
   await expect(page.getByText("Trout", { exact: true })).toBeVisible();
+  const navigation = await page.evaluate(
+    () =>
+      performance
+        .getEntriesByType("navigation")
+        .find((entry) => entry instanceof PerformanceNavigationTiming)?.type,
+  );
+  expect(navigation).toBe("navigate");
   await page.getByRole("button", { name: "Change our answers" }).click();
   await page.getByRole("radio", { name: /^Vegan/u }).check();
   await page.getByRole("button", { name: "Send our answers" }).click();
