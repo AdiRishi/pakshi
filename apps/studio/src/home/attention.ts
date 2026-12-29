@@ -13,7 +13,7 @@ export const attentionQuery = infiniteQueryOptions({
   getNextPageParam: (items) => items.find((item) => item.nextFailures)?.nextFailures,
   select: ({ pages }) => pages.flat(),
   staleTime: 0,
-  refetchInterval: ({ state }) => ((state.data?.pages.length ?? 0) > 1 ? false : 15_000),
+  refetchInterval: ({ state }) => 15_000 * (state.data?.pages.length ?? 1),
 });
 
 export const keyOf = ({ section, title, opens, at, failedJobs }: Item) =>

@@ -148,15 +148,18 @@ it(
     yield* jobs.giveUp(course, { course: "Clay" }, failed("clay"));
     yield* TestClock.adjust(1);
     yield* jobs.giveUp(course, { course: "Glass" }, failed("glass"));
-    const list = problems.pipe(Effect.provide(Modules.layer([reminders], { areAll: false })));
+    const view = Modules.layer([reminders], { areAll: false });
+    const list = problems.pipe(Effect.provide(view));
     const own = yield* list;
     expect(own).toMatchObject([{ title: "Clay", at: 0 }]);
     yield* TestClock.adjust(1);
     for (let i = 0; i < 25; i++)
       yield* jobs.giveUp(runHandler, { handler: "job:report" + i, input: {} }, failed(String(i)));
-    const all = yield* list;
-    expect(all).toHaveLength(26);
-    expect(all).toContainEqual(own[0]);
+    const first = yield* list;
+    const after = first.find((item) => item.nextFailures)?.nextFailures;
+    assert.isDefined(after);
+    const next = yield* ask(attention, "list", { after }).pipe(Effect.provide(view));
+    expect(next).toContainEqual(own[0]);
     const call = yield* Call;
     assert.isNotNull(call.staff);
     const restricted = { ...call.staff, permissions: ["people.edit"] } as const;
@@ -191,21 +194,27 @@ it(
     const view = Modules.layer([notices], { areAll: false });
     for (let i = 0; i < 101; i++)
       yield* jobs.giveUp(runHandler, { handler: "job:report" + i, input: {} }, failed(String(i)));
-    const first = yield* problems.pipe(Effect.provide(view));
-    expect(first.filter((item) => item.failedJobs)).toHaveLength(100);
-    expect(first.at(-1)?.title).toBe("Term starts");
-    const after = first.find((item) => item.nextFailures)?.nextFailures;
-    assert.isDefined(after);
-    const next = yield* ask(attention, "list", { after }).pipe(Effect.provide(view));
-    expect(next).toHaveLength(1);
-    expect(next[0]?.nextFailures).toBeUndefined();
-    expect(new Set([...first, ...next].map((item) => item.title)).size).toBe(102);
-    const batch = first[0]?.failedJobs;
+    const pages = Effect.gen(function* () {
+      let page = yield* problems;
+      const all = [page];
+      let after = page.find((item) => item.nextFailures)?.nextFailures;
+      while (after) {
+        page = yield* ask(attention, "list", { after });
+        all.push(page);
+        after = page.find((item) => item.nextFailures)?.nextFailures;
+      }
+      return all;
+    }).pipe(Effect.provide(view));
+    const before = yield* pages;
+    expect(before.map((page) => page.length)).toEqual([21, 20, 20, 20, 20, 1]);
+    expect(before[0]?.at(-1)?.title).toBe("Term starts");
+    expect(new Set(before.flat().map((item) => item.title)).size).toBe(102);
+    const batch = before[0]?.[0]?.failedJobs;
     assert.isDefined(batch);
     yield* ask(recovery, "run_again", { ids: batch.ids }).pipe(Effect.provide(view));
-    const refreshed = yield* problems.pipe(Effect.provide(view));
-    expect(refreshed).toContainEqual(next[0]);
-    expect(refreshed.some((item) => item.nextFailures)).toBe(false);
+    const refreshed = yield* pages;
+    expect(refreshed.map((page) => page.length)).toEqual([21, 20, 20, 20, 20]);
+    expect(refreshed.flat()).toContainEqual(before.at(-1)?.[0]);
   }),
 );
 

@@ -105,7 +105,7 @@ interface Group {
   since: number;
 }
 
-const pageSize = 100;
+const pageSize = 20;
 const idsPerList = 200;
 
 export const jobKind = (sql: SqlClient) =>
