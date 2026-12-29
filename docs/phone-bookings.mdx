@@ -3,16 +3,23 @@ title: "Take bookings by phone"
 description: "Let staff reserve a seat for a caller who has no email address."
 ---
 
+Find the caller under **People**. A caller without email can own a booking even though they cannot sign in. The staff member stays signed in to Studio under their own name.
+
+This hall keeps its class list in Studio. In a fresh starter, replace `src/site.ts` and keep the welcome page and its test. Create `src/handlers/phone.ts` and `tests/phone.test.ts`. For a school with [online bookings](./records.mdx), keep its own class and booking definitions. The school also needs the student name and class day on the register.
+
+## Store the caller's ID on the booking
+
 ```ts title="src/site.ts"
-import { defineSite, field, records } from "pakshi";
+import { defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
   name: "Community Hall",
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "desk@hall.example" },
-  accounts: { join: "anyone" },
+  accounts: { join: "invited" },
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     classes: records({ fields: { title: field.text(), places: field.number({ min: 1 }) } }),
     bookings: records({
       owned: true,
@@ -24,6 +31,8 @@ export const site = defineSite({
   },
 });
 ```
+
+Use `site.system.data` in the staff action. Pass the selected person's ID as `accountId` and take the class ID from the record staff opened. The capacity and duplicate rules apply to this write too. A staff action reports either refusal as `condition` with a message for the desk.
 
 ```ts title="src/handlers/phone.ts"
 import { field } from "pakshi";
@@ -40,9 +49,18 @@ site.action("classes", "book", {
 });
 ```
 
-Find the person under **People** in Studio. If they are new, add their name and phone number. Leave the email blank. Open the class, press **Book for a caller** and choose the person. A person without email can own a record but can't sign in. Tell them how to cancel by phone.
+## Take the call in Studio
 
-Staff need permission to see the class and use the button. Adding people also requires `people.edit`. The same capacity and duplicate rules apply to staff and visitor bookings. Use `include: { account: true }` when reading bookings as the business. Check for a missing email before sending reminders.
+Give the desk [permission](./roles.mdx) to read classes and people and edit bookings. Use `classes.read`, `people.read`, `bookings.read`, and `bookings.edit`. Adding someone also requires `people.edit`.
+
+1. Run `npm run dev`. Have an owner add a class with one place.
+2. Find the caller under **People**. Check the phone number if two names match. For a new caller, add their name and phone number. Leave the email blank.
+3. Open the class. Choose **Book for a caller** and select the person you checked. Confirm the booking lists that person. Tell them how to cancel by phone.
+4. Try another caller. The class should be full and the original booking should still belong to the first caller.
+
+When you read bookings as the business, add `include: { account: true }` for contact details. Check for a missing email before sending reminders.
+
+## Check who got the seat
 
 ```ts title="tests/phone.test.ts"
 import { startTestSite } from "pakshi/testing";
@@ -53,12 +71,17 @@ const local = await startTestSite(site);
 afterAll(() => local.stop());
 
 it("reserves the last seat for a caller", async () => {
+  await local.addPerson({ name: "Jo", phone: "+44 7700 900111" });
   const caller = await local.addPerson({ name: "Jo", phone: "+44 7700 900123" });
   const visitor = await local.visitor();
   const { id } = await visitor.run(() =>
     site.system.data.classes.create({ title: "Pottery", places: 1 }),
   );
   await local.press("classes", "book", id, { callerId: caller.id });
+  const register = await visitor.run(() => site.system.data.bookings.all());
+  expect(register).toMatchObject([{ classId: id, accountId: caller.id }]);
   expect(await visitor.run(() => site.system.data.bookings.left({ classId: id }))).toBe(0);
 });
 ```
+
+Run `npm run check`. The test checks that the second Jo owns the booking and that no places remain.
