@@ -62,7 +62,7 @@ export const fr = translation<typeof en>()({
   "note.on_its_way": "L'argent est en route depuis la banque.",
   "note.arrived": "L'argent est arrivé.",
   "note.invoice_corrected": "{name} a corrigé la facture, qui est maintenant {number} : {reason}",
-  "note.warned": "L'acheteur a reçu un e-mail annonçant le prochain paiement.",
+  "note.warned": "Pakshi a mis en file d'attente un rappel du prochain paiement.",
   "note.nothing_to_pay": "Il n'y avait rien à payer.",
   "note.allGoesBack": "Tout est remboursé.",
   "note.cancelled_unpaid": "Annulé avant d'être payé.",
@@ -80,7 +80,8 @@ export const fr = translation<typeof en>()({
   "note.starts_later": "Un abonnement qui commence plus tard a été choisi.",
   "note.took_over": "Il a pris la place de l'ancien abonnement.",
   "note.charged": "Pakshi a demandé l'argent à la banque : {card}.",
-  "note.link_sent": "L'acheteur a reçu par e-mail un lien pour payer la période suivante.",
+  "note.link_sent":
+    "Pakshi a mis en file d'attente un rappel avec un lien pour payer la période suivante.",
   "note.card_changed": "L'acheteur a changé de carte : {card}.",
   "note.card_forgotten": "L'acheteur veut utiliser une autre carte pour le prochain paiement.",
   "note.link_asked": "L'acheteur a demandé un lien pour payer la prochaine période.",
