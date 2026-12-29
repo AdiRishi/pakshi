@@ -1,5 +1,12 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, hash, type ReadThing, rowsOf, staffRefusal } from "@repo/module/runtime";
+import {
+  Database,
+  hash,
+  type ReadThing,
+  rowsOf,
+  staffRefusal,
+  type Thing,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -128,38 +135,41 @@ export const changeGroups = Effect.fnUntraced(function* (input: Input<"change">)
   for (const group of leave) yield* leaveGroup({ id, group });
 });
 
+const describeGroup = ({ id, name }: typeof Group.Type): Thing => ({
+  kind: "group",
+  id,
+  name,
+  needs: "people.read",
+  fields: { name: { label: forStaff.said("log.name"), value: name } },
+});
+
 const readChange = Schema.decodeUnknownOption(groups.operations.change.input);
 
 export const membershipsThing: ReadThing<Database> = Effect.fnUntraced(function* (input, done) {
   const change = Option.getOrUndefined(readChange(input));
   if (!change) return null;
-  const { current, applied } = yield* memberships(change);
+  const { current, applied, added } = yield* memberships(change);
   if (done === undefined && applied) return [];
   const person = yield* accountThing(input, done);
   if (!person) return null;
   const label = forStaff.said("log.group");
   const fields = Object.fromEntries(current.map(({ id, name }) => [id, { label, value: name }]));
-  return { ...person, fields };
+  const membership = { ...person, fields };
+  if (!added) return membership;
+  const group =
+    done === undefined
+      ? null
+      : { ...describeGroup(added), did: "accounts.staff.did.groups.create" };
+  return [membership, group];
 });
 
 const readInput = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }));
 
 /** A group for the activity log. Somebody new gets its ID only with the answer. */
 export const groupThing: ReadThing<Database> = Effect.fnUntraced(function* (input, done) {
-  const { sql } = yield* Database;
   const asked = Option.getOrUndefined(Option.orElse(readInput(input), () => readInput(done)));
-  const [group] = yield* readNames(
-    sql`SELECT id, name FROM accounts_groups WHERE id = ${asked?.id ?? null}`,
-  );
-  return group
-    ? {
-        kind: "group",
-        id: group.id,
-        name: group.name,
-        needs: "people.read",
-        fields: { name: { label: forStaff.said("log.name"), value: group.name } },
-      }
-    : null;
+  const group = asked && (yield* groupById(asked.id));
+  return group ? describeGroup(group) : null;
 });
 
 const readMember = Schema.decodeUnknownOption(

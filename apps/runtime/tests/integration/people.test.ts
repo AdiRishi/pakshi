@@ -386,6 +386,19 @@ it("gives somebody who lost their mailbox another address, with a code and a lin
   );
 });
 
+it("keeps one record of group creation after a retry and deletion of the first member", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const id = await addPerson({ email: "ines@home.example", name: "Ines" });
+  const change = { id, join: [], leave: [], create: { once: crypto.randomUUID(), name: "Choir" } };
+  await olga.call("groups.change", change);
+  await olga.call("groups.change", change);
+  await olga.call("accounts.delete", { id });
+
+  const { items } = await olga.call("activity.list", { search: "Choir", cursor: null });
+  expect(items).toMatchObject([{ by: { name: "Olga" }, thing: { kind: "group", name: "Choir" } }]);
+});
+
 it("gives access to everybody in the list at once", async () => {
   await openSite(studio);
   const olga = await openAsOwner("Olga");
