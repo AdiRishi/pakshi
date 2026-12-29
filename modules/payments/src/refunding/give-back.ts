@@ -18,5 +18,5 @@ export const giveBack = Effect.fnUntraced(function* (id: string, cause: Cause) {
     ),
   );
   const request = yield* nameFor("refund", "never_began", id);
-  yield* carryOut(facts, plan, { request, cause, target: id, once: null, asked: null });
+  yield* carryOut(facts, plan, { request, cause, target: id, once: null });
 });

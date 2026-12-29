@@ -180,7 +180,9 @@ export const fr = translation<typeof en>()({
   "refund.askingFirst":
     "Une sauvegarde a été remise en place, et Pakshi demande encore à {provider} ce qui a été remboursé depuis. Réessayez dans quelques minutes.",
   "refund.doneBefore":
-    "Votre premier essai a réussi, avec un autre montant. Fermez cette fenêtre pour voir ce qui a été remboursé.",
+    "Les instructions du premier remboursement étaient différentes. Fermez cette fenêtre pour vérifier le paiement.",
+  "refund.missingTerms":
+    "Le prestataire a confirmé un transfert, mais les instructions de remboursement sont introuvables. Vérifiez le paiement avant de prendre une autre décision.",
   "refund.wentBack": "{amount} a déjà été remboursé. Regardez ce qui reste avant de continuer.",
   "record.test":
     "Vous ne pouvez pas enregistrer un paiement réel pour une commande avec un paiement de test. Vérifiez la commande et ses échanges.",

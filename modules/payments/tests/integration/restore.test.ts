@@ -118,6 +118,56 @@ it("gives money back that somebody asks for after a restore, beside what went ba
   await expect(giveBack(100, "late")).rejects.toMatchObject({ code: "condition" });
 });
 
+it.each([1, 3])("recognizes bank retry %i when the backup predates the request", async (retry) => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const payment = await buyer.buy({ amount: 1200 });
+  const request = { payment, record: null, amount: money(300), keep: true, once: "late" };
+  const restore = await site.backUp();
+  await site.bank.feel({ refunds: "refused" });
+  await site.call("payments.refund", request);
+  await site.settleDown();
+  if (retry === 3) {
+    await site.advance(day / 24);
+    await site.advance(day);
+  }
+  await site.bank.feel({ refunds: "done" });
+  await site.advance(3 * day);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 300 }]);
+  await restore();
+  await site.call("payments.refund", request);
+  await site.settleDown();
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 300 }]);
+  expect(await buyer.payment(payment)).toMatchObject({ refunded: money(300) });
+});
+
+it("doesn't turn a recovered transfer into a cancellation or another refund", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const payment = await buyer.buy(club);
+  const request = { payment, record: null, amount: money(300), keep: true, once: "late" };
+  const restore = await site.backUp();
+  await site.call("payments.refund", request);
+  await site.settleDown();
+  await restore();
+  await expect(site.call("payments.refund", { ...request, keep: false })).rejects.toMatchObject({
+    code: "condition",
+  });
+  await expect(site.call("payments.refund", { ...request, amount: null })).rejects.toMatchObject({
+    code: "condition",
+  });
+  for (const amount of [money(500), money(300, "INR")])
+    await expect(site.call("payments.refund", { ...request, amount })).rejects.toMatchObject({
+      code: "invalid",
+    });
+  await site.call("payments.refund", request);
+  await site.advance(day);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 300, currency: "GBP" }]);
+  expect(await buyer.payment(payment)).toMatchObject({ refunded: money(300) });
+  expect(await buyer.plans()).toMatchObject([{ title: "The club" }]);
+  expect(await site.has("asha", "videos")).toBe(true);
+});
+
 it("doesn't let a buyer pay again on a page from before the restore", async () => {
   const site = await openSite();
   const cara = browserOf(site, "cara");

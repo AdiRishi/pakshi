@@ -5,7 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { keptOnce, manualRefundName } from "../books/names.ts";
+import { manualRefundName } from "../books/names.ts";
 import { sharesOrder } from "../books/order.ts";
 import type { Attempt, Refund } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
@@ -18,7 +18,7 @@ import { pausePlans, takenAlert } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
 import { holdRestored, refundOutcome, sumOf } from "../refunding/outcome.ts";
-import { checkLeft, leftOf, startRefund, stateOf } from "../refunding/refund.ts";
+import { checkLeft, leftOf, savedRefund, startRefund, stateOf } from "../refunding/refund.ts";
 import { checkRefund } from "../refunding/send.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { wayOf } from "../rules/by-hand.ts";
@@ -39,15 +39,12 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   once,
   left,
 }: InputOf<typeof money, "prepare_refund">) {
-  const { payments, refunds, sql } = yield* Books;
+  const { payments } = yield* Books;
   const payment = yield* payments.one(id);
   if (!payment) return yield* missing();
   yield* askFirst(yield* readFacts({ payment }));
   const facts = yield* readFacts({ payment });
-  const [given] =
-    once === undefined
-      ? []
-      : yield* refunds.find(sql`target = ${id} AND once = ${yield* keptOnce(nameOnce(once))}`);
+  const given = once === undefined ? null : yield* savedRefund(id, nameOnce(once));
   // Whoever hears of their own refund doesn't have to know what is left.
   if (!given) yield* checkLeft(leftOf(facts, id), left ?? undefined, payment.currency);
   const { currency, opens, subscriptionId, accountId } = payment;
@@ -69,7 +66,7 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   const others = Map.groupBy(all.parts, (part) => part.payment);
   others.delete(id);
   return {
-    given: given ? money(given.asked ?? 0) : null,
+    given: given?.amount ? wireMoney(given.amount.minorUnits, given.amount.currency) : null,
     left: money(leftOf(facts, id)),
     cancels: canCancel
       ? {

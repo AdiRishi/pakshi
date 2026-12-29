@@ -167,7 +167,9 @@ export const en = {
   "refund.askingFirst":
     "A backup was put back, and Pakshi is still asking {provider} what went back since. Try again in a few minutes.",
   "refund.doneBefore":
-    "Your first try worked, with another amount. Close this to see what went back.",
+    "The original refund had different instructions. Close this to review the payment.",
+  "refund.missingTerms":
+    "The provider confirmed a transfer, but the original refund instructions are missing. Review the payment before making another decision.",
   "refund.wentBack": "{amount} went back already. Look at how much is left before you go on.",
   "record.test":
     "You cannot record real money for an order with a test payment. Check the order and any exchanges.",

@@ -196,11 +196,14 @@ const correct = Effect.fnUntraced(function* (row: Refund, gave: Amount, provider
   });
 });
 
-const retryName = (row: Refund, failures: number) =>
+const retryName = (row: Pick<Refund, "attemptId" | "id">, failures: number) =>
   nameFor("refund", row.attemptId, row.id, failures);
 
 /** A backup can predate both a refusal and its successful automatic retry. */
-export const laterRetry = Effect.fnUntraced(function* (row: Refund, id: string) {
+export const laterRetry = Effect.fnUntraced(function* (
+  row: Pick<Refund, "attemptId" | "id" | "failures">,
+  id: string,
+) {
   for (let failures = row.failures + 1; failures <= againAfter.length; failures++)
     if ((yield* retryName(row, failures)) === id) return failures;
   return null;

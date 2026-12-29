@@ -1,12 +1,16 @@
-import { isOneOf, Refusal, log } from "@repo/module/runtime";
+import { isOneOf, Refusal, log, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { Books } from "../books/books.ts";
 import { nameOfOnce } from "../books/names.ts";
+import { Refund } from "../books/rows.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import { Providers, providerTitle } from "../providers.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { ReadFacts } from "./facts.ts";
+import { laterRetry } from "./outcome.ts";
 import { compareTakenBack } from "./taken-back.ts";
 
 /** The payments that brought the money of these, with credit from older ones. */
@@ -52,18 +56,32 @@ export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts) {
     );
 });
 
-/** Whether money went back under this name already, and a database that was put back forgot it. */
-export const wentBackBefore = Effect.fnUntraced(function* (
+const readTransfers = rowsOf(
+  Schema.Struct({
+    payment: Schema.String,
+    ...Struct.pick(Refund.fields, ["attemptId", "id", "amount", "currency"]),
+  }),
+);
+
+export const recoveredTransfers = Effect.fnUntraced(function* (
   facts: ReadFacts,
   target: string,
   once: string,
 ) {
-  const { sql, refunds } = yield* Books;
-  const paidBy = (yield* sourcesOf(facts)).flatMap((source) => source.paidBy ?? []);
-  const ids = yield* Effect.forEach(
-    facts.payments.flatMap(({ id }) => paidBy.map((attempt) => [attempt, id] as const)),
-    ([attempt, payment]) => nameOfOnce(attempt, payment, target, once),
-  );
-  const found = yield* refunds.find(isOneOf(sql, "id", ids));
-  return found.length > 0;
+  const { sql } = yield* Books;
+  const payments = facts.payments.map(({ id }) => id);
+  // A recovered refund may have used the last credit from an earlier payment.
+  const forgotten = yield* readTransfers(sql`
+    SELECT h.payment_id AS payment, r.attempt_id AS attemptId, r.id, r.amount, r.currency
+    FROM payments_holdings h JOIN payments_refunds r ON r.source = h.source
+    WHERE ${isOneOf(sql, "h.payment_id", payments)} AND r.cause ->> '_tag' = 'forgotten'`);
+  const matched = [];
+  for (const transfer of forgotten) {
+    // For a forgotten refund the ID is the recovered provider reference. Later retries change name.
+    const { attemptId, payment, id: reference } = transfer;
+    const id = yield* nameOfOnce(attemptId, payment, target, once);
+    if (id === reference || (yield* laterRetry({ id, attemptId, failures: 0 }, reference)) !== null)
+      matched.push(transfer);
+  }
+  return matched;
 });
