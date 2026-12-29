@@ -11,9 +11,14 @@ import type { orders as contract, OrderShown } from "../contract/orders.ts";
 import { findBookings, waitingLabels } from "../couriers/rows.ts";
 import { bringsCash, cashFor, dueAtDoor, ridesAlong } from "../orders/cash.ts";
 import { showFunding } from "../orders/funding.ts";
-import { linesIn, parcelsOf } from "../orders/parcels.ts";
+import { isStranded, type ParcelRow, linesIn, parcelsOf } from "../orders/parcels.ts";
 import { unitsOf } from "../orders/pieces.ts";
-import { afterLateDelivery, readReturns, recoveredParcels } from "../orders/returned.ts";
+import {
+  buyerUnits,
+  afterLateDelivery,
+  readReturns,
+  recoveredParcels,
+} from "../orders/returned.ts";
 import {
   costOf,
   findOrders,
@@ -69,6 +74,13 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       0,
     );
   const late = recoveredParcels(lines, parcels);
+  const returnable = (parcel: ParcelRow, thing: ParcelRow["things"][number]) =>
+    buyerUnits(
+      parcel.state,
+      thing.quantity,
+      parcel.assigned[thing.line] ?? 0,
+      late.includes(parcel),
+    ) - returned(parcel.number, thing.line);
   const current = yield* afterLateDelivery(lines, late, received);
   const access = yield* orderAccess;
   const { locale } = yield* staffReader;
@@ -120,6 +132,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       things: parcel.things.map((thing) => ({
         ...thing,
         returned: returned(parcel.number, thing.line),
+        returnable: returnable(parcel, thing),
       })),
       tracking: parcel.tracking,
       trackingUrl: parcel.tracking_url,
@@ -137,8 +150,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       lateDeliveryAt: parcel.late_delivery_at,
       latePaymentId: access.payments && parcel.late_cash ? parcel.cash_payment : null,
       canReturnLate:
-        late.includes(parcel) &&
-        parcel.things.some((thing) => returned(parcel.number, thing.line) < thing.quantity),
+        isStranded(parcel) && parcel.things.some((thing) => returnable(parcel, thing) > 0),
       observations: parcel.observations,
       decided: parcel.decided,
     })),

@@ -83,6 +83,8 @@ const ParcelRow = Schema.Struct({
   ),
   /** What staff decided about one that is back or lost. */
   decided: Schema.NullOr(Schema.Literals(["again", "cancelled"])),
+  /** Paid units that now fulfil the order while other replacements are still out. */
+  assigned: Schema.fromJsonString(Schema.Record(Schema.String, Schema.Int)),
   /** Units per line previously credited, now delivered alongside an ordinary reservation. */
   recovered: Schema.fromJsonString(Schema.Record(Schema.String, Schema.Int)),
   things: Schema.fromJsonString(
@@ -100,6 +102,8 @@ export const parcelsOf = Effect.fnUntraced(function* (orders: readonly string[])
         SELECT max(r.rowid) FROM shop_parcel_reports r
         WHERE r.parcel_id = p.id AND r.applied AND r.state = 'delivered'
       ) END AS late_report,
+      (SELECT json_group_object(line_id, assigned) FROM shop_parcel_lines
+        WHERE parcel_id = p.id AND assigned > 0) AS assigned,
       (SELECT json_group_object(line_id, recovered) FROM shop_parcel_lines
         WHERE parcel_id = p.id AND recovered > 0) AS recovered,
       (SELECT json_group_array(json_object('line', x.line_id,
@@ -195,7 +199,7 @@ export const linesIn = ({ things }: ParcelRow, lines: readonly LineRow[]) =>
 
 export const countLines = (sql: SqlClient, order: string) =>
   sql<object>`UPDATE shop_order_lines SET (sent, stranded) = (SELECT
-        coalesce(sum(x.units) FILTER (WHERE p.state NOT IN ('back', 'lost')), 0),
+        coalesce(sum(iif(p.state IN ('back', 'lost'), x.assigned, x.units)), 0),
         coalesce(sum(x.units) FILTER (WHERE p.state IN ('back', 'lost') AND p.decided IS NULL), 0)
       FROM shop_parcels p JOIN shop_parcel_lines x ON x.parcel_id = p.id
       WHERE p.order_id = ${order} AND x.line_id = shop_order_lines.id)

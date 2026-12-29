@@ -338,6 +338,8 @@ export const orders = contract("orders", {
                 /** Of one that is back or lost, how many nobody can sell any more. */
                 unfit: Schema.Int,
                 returned: Schema.Int,
+                /** Units the buyer can still return from this shipment. */
+                returnable: Schema.Int,
               }),
             ),
             /** What the courier asks for at the door, or `null` if the buyer has paid before. */
@@ -349,7 +351,7 @@ export const orders = contract("orders", {
             arrivedAt: Schema.NullOr(Time),
             /** Remains after staff read the alert, until a correction. */
             lateDeliveryAt: Schema.NullOr(Time),
-            /** A lost parcel reached the buyer after cancellation and still has units to inspect. */
+            /** A lost parcel reached the buyer after a decision and still has units to inspect. */
             canReturnLate: Schema.Boolean,
             /** The current collection after cancellation. Requires payments.read. */
             latePaymentId: Text,

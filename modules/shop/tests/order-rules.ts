@@ -34,9 +34,12 @@ const rules = {
   "two parcels of an order are packed, or have the same number": `SELECT order_id FROM shop_parcels
     GROUP BY order_id HAVING sum(state = 'packed') > 1 OR count(*) > count(DISTINCT number)`,
   "a line doesn't count what its parcels carry": `SELECT id FROM shop_order_lines l
-    WHERE (sent, stranded) <> (SELECT coalesce(sum(units * (state NOT IN ('back', 'lost'))), 0),
+    WHERE (sent, stranded) <> (SELECT coalesce(sum(units * (state NOT IN ('back', 'lost')) + assigned), 0),
         coalesce(sum(units * (state IN ('back', 'lost') AND decided IS NULL)), 0)
       FROM shop_parcel_lines x JOIN shop_parcels p ON p.id = x.parcel_id WHERE line_id = l.id)`,
+  "only a paid original awaiting a replacement decision can partly fulfil an order": `SELECT p.id
+    FROM shop_parcels p JOIN shop_parcel_lines x ON p.id=x.parcel_id WHERE x.assigned > 0
+    AND (state <> 'lost' OR decided IS NOT 'again' OR cash_payment IS NULL OR late_delivery_at IS NULL)`,
   "a parcel that arrived has a decision or unfit pieces": `SELECT p.id FROM shop_parcels p
     WHERE state NOT IN ('back', 'lost') AND (decided IS NOT NULL OR EXISTS (
       SELECT 1 FROM shop_parcel_lines x WHERE x.parcel_id = p.id AND unfit > 0))`,
@@ -55,8 +58,8 @@ const rules = {
     FROM shop_order_lines l WHERE cancelled = 0 AND returned = 0
       AND EXISTS (SELECT 1 FROM shop_orders o WHERE o.id = l.order_id AND o.status = 'placed')
       AND (unbilled_value + sent_value <> value OR sent_value <> (
-        SELECT coalesce(sum(x.value), 0) FROM shop_parcel_lines x JOIN shop_parcels p
-          ON p.id = x.parcel_id WHERE line_id = l.id AND state NOT IN ('back', 'lost')))`,
+        SELECT coalesce(sum(iif(state IN ('back', 'lost'), round(x.value * 1.0 * x.assigned / x.units), x.value)), 0)
+          FROM shop_parcel_lines x JOIN shop_parcels p ON p.id = x.parcel_id WHERE line_id = l.id))`,
   "a line has no tax and doesn't say why, or has one and says why not": `SELECT id
     FROM shop_order_lines WHERE (json_array_length(taxes) = 0) <> (no_tax IS NOT NULL)`,
   "the tax of a line isn't that of its rate": `SELECT l.id FROM shop_order_lines l, json_each(l.taxes) t
@@ -131,8 +134,10 @@ const rules = {
     WHERE o.pay_by = 'cash' AND o.status = 'placed' AND o.fulfilment_state IN ('sent', 'delivered')
       AND NOT EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = o.id AND cancelled > 0)
       AND (SELECT sum(value) FROM shop_order_lines l WHERE l.order_id = o.id) <>
-        (SELECT sum(collect) FROM shop_parcels p WHERE p.order_id = o.id
-          AND state IN ('sent', 'refused', 'delivered'))`,
+        (SELECT coalesce(sum(collect),0) FROM shop_parcels p WHERE p.order_id = o.id
+          AND state IN ('sent', 'refused', 'delivered')) +
+        (SELECT coalesce(sum(round(x.value * 1.0 * x.assigned / x.units)),0)
+          FROM shop_parcels p JOIN shop_parcel_lines x ON x.parcel_id=p.id WHERE p.order_id=o.id AND x.assigned > 0)`,
   "an order is late, and the clock has forgotten it": `SELECT o.id FROM shop_orders o
     WHERE o.status = 'placed' AND o.paid_at IS NULL AND o.pay_until <= $now
       AND o.fulfilment_state = 'unsent'`,

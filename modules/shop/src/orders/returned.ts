@@ -7,8 +7,9 @@ import { ReturnedThings } from "../contract/orders.ts";
 import { Origin, Resolution } from "../contract/returns.ts";
 import { Components } from "../contract/taxes.ts";
 import { drop, take, type Pool } from "../rules/books.ts";
+import { parcelStates } from "../rules/order.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import type { ParcelRow } from "./parcels.ts";
+import { isStranded, type ParcelRow } from "./parcels.ts";
 import { hereOf, type LineRow, Taxes } from "./rows.ts";
 
 const Piece = Schema.Struct({
@@ -77,14 +78,15 @@ export function lateUnits(
 ) {
   const claimed = recoveredParcels(lines, parcels).flatMap((parcel) => parcel.things);
   return original.things.map((thing) => {
-    const { line, quantity } = thing;
+    const { line } = thing;
+    const quantity = thing.quantity - (original.assigned[line] ?? 0);
     const found = lines.find((item) => item.id === line);
     const used = claimed.reduce((sum, item) => (item.line === line ? sum + item.quantity : sum), 0);
     const reserved = Math.min(quantity, found ? hereOf(found) : 0);
     const replacement = Math.min(reserved, replacing?.get(line) ?? 0);
     const ordinary = reserved - replacement;
     const recovered = Math.min(quantity - reserved, (found?.cancelled ?? 0) - used);
-    return { ...thing, ordinary, recovered, replacement };
+    return { ...thing, quantity, ordinary, recovered, replacement };
   });
 }
 
@@ -122,7 +124,22 @@ export const afterLateDelivery = Effect.fnUntraced(function* (
   });
 });
 
-const shipped = rowsOf(Schema.Struct({ ...Piece.fields, taxes: Taxes }));
+/** A failed parcel counts only the paid units that now fulfil this order. */
+export const buyerUnits = (
+  state: ParcelRow["state"],
+  units: number,
+  assigned: number,
+  late: boolean,
+) => (late || !isStranded({ state }) ? units : assigned);
+
+const shipped = rowsOf(
+  Schema.Struct({
+    ...Piece.fields,
+    taxes: Taxes,
+    assigned: Schema.Int,
+    state: Schema.Literals(parcelStates),
+  }),
+);
 
 /** Without an explicit parcel, take the oldest outstanding units of each line first. */
 export const returnedPieces = Effect.fnUntraced(function* (
@@ -132,9 +149,9 @@ export const returnedPieces = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const sent =
-    yield* shipped(sql`SELECT p.number AS parcel,x.line_id AS line,x.units,x.value,x.taxes
+    yield* shipped(sql`SELECT p.number AS parcel,x.line_id AS line,x.units,x.value,x.taxes,x.assigned,p.state
     FROM shop_parcels p JOIN shop_parcel_lines x ON x.parcel_id=p.id
-    WHERE p.order_id=${order} AND p.state <> 'packed' AND (p.state IN ('back','lost'))=${Number(stranded)}
+    WHERE p.order_id=${order} AND p.state <> 'packed' AND (${Number(!stranded)} OR p.state IN ('back','lost'))
       AND (${parcel} IS NULL OR p.number=${parcel}) ORDER BY p.number`);
   const previous = yield* readReturns(sql`SELECT * FROM shop_returns WHERE order_id=${order}
     AND origin='buyer' ORDER BY at`);
@@ -143,10 +160,12 @@ export const returnedPieces = Effect.fnUntraced(function* (
     const pieces: ReturnedPiece[] = [];
     for (const item of sent) {
       if (item.line !== line) continue;
+      const count = buyerUnits(item.state, item.units, item.assigned, stranded);
+      if (!count) continue;
       const left = used.reduce<Pool>(
         (pool, one) =>
           one.line === line && one.parcel === item.parcel ? take(pool, one).left : pool,
-        item,
+        drop(item, count).gone,
       );
       if (!left.units) continue;
       const { gone } = drop(left, Math.min(left.units, units));

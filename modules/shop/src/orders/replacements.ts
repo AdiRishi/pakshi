@@ -8,7 +8,7 @@ import { carryOut } from "./carry-out.ts";
 import { invoiceLateCash } from "./invoice.ts";
 import { countLines, moves, moveValues, type ParcelRow } from "./parcels.ts";
 import { lateUnits, paidOriginals } from "./returned.ts";
-import { type LineRow, linesOf, type OrderRow } from "./rows.ts";
+import { hereOf, type LineRow, linesOf, type OrderRow } from "./rows.ts";
 
 /** Stops a batch if a colleague or the courier has said something else about a parcel in the meantime. */
 export const ifStill = Effect.fnUntraced(function* ({ id, order_id, state, decided }: ParcelRow) {
@@ -20,6 +20,9 @@ export const ifStill = Effect.fnUntraced(function* ({ id, order_id, state, decid
   );
 });
 
+export const coversOriginal = (units: ReturnType<typeof lateUnits>) =>
+  units.every((item) => item.ordinary + item.replacement + item.recovered === item.quantity);
+
 /** The original fulfils these units. Only those credited earlier re-enter the order. */
 export const promoteOriginal = Effect.fnUntraced(function* (
   parcel: ParcelRow,
@@ -27,24 +30,50 @@ export const promoteOriginal = Effect.fnUntraced(function* (
   units: ReturnType<typeof lateUnits>,
 ) {
   const { sql } = yield* Database;
+  if (!coversOriginal(units)) {
+    const assigned = new Map(units.map((item) => [item.line, item.replacement + item.ordinary]));
+    for (const line of lines) {
+      if (line.kind !== "item" && hereOf(line) > 0) assigned.set(line.id, hereOf(line));
+    }
+    return [
+      yield* ifStill(parcel),
+      ...(yield* giveBack(
+        units.map((item) => ({
+          variant: lines.find((line) => line.id === item.line)?.variant ?? null,
+          units: item.ordinary,
+        })),
+        { reason: "parcel", order: parcel.order_id },
+      )),
+      ...Array.from(
+        assigned,
+        ([line, count]) => sql`UPDATE shop_parcel_lines SET assigned = assigned + ${count}
+        WHERE parcel_id = ${parcel.id} AND line_id = ${line}`,
+      ),
+      ...(yield* moveValues(parcel, lines, (line, piece) => {
+        const rest = drop(piece, parcel.assigned[line.id] ?? 0).left;
+        return moves.outAgain(line, drop(rest, assigned.get(line.id) ?? 0).gone);
+      })),
+    ];
+  }
   const recovered = new Map(units.map((item) => [item.line, item.recovered]));
   return [
     yield* ifStill(parcel),
     ...(yield* giveBack(
       units.map((item) => ({
         variant: lines.find((line) => line.id === item.line)?.variant ?? null,
-        units: item.unfit - item.replacement - item.recovered,
+        units: item.unfit - (parcel.assigned[item.line] ?? 0) - item.replacement - item.recovered,
       })),
       { reason: "parcel", order: parcel.order_id },
     )),
-    sql`UPDATE shop_parcel_lines AS x SET unfit = 0, recovered = coalesce(
+    sql`UPDATE shop_parcel_lines AS x SET assigned = 0, unfit = 0, recovered = coalesce(
       (SELECT value->>'recovered' FROM json_each(${JSON.stringify(units)}) WHERE value->>'line' = x.line_id), 0)
       WHERE parcel_id = ${parcel.id}`,
     sql`UPDATE shop_order_lines SET cancelled = cancelled - x.recovered FROM shop_parcel_lines x
       WHERE x.parcel_id = ${parcel.id} AND x.line_id = shop_order_lines.id AND x.recovered > 0`,
     sql`UPDATE shop_parcels SET state = 'delivered', decided = NULL WHERE id = ${parcel.id}`,
     ...(yield* moveValues(parcel, lines, (line, piece) => {
-      const { gone, left } = drop(piece, recovered.get(line.id) ?? 0);
+      const rest = drop(piece, parcel.assigned[line.id] ?? 0).left;
+      const { gone, left } = drop(rest, recovered.get(line.id) ?? 0);
       const moved = moves.outAgain(line, left);
       return { here: moved.here, out: add(moved.out, gone) };
     })),
@@ -77,11 +106,7 @@ export const deliveredInstead = Effect.fnUntraced(function* (
   for (const original of originals) {
     const lines = (yield* linesOf([order.id])).get(order.id) ?? [];
     const units = lateUnits(lines, parcels, original, remaining);
-    if (
-      !units.some((item) => item.replacement) ||
-      units.some((item) => item.ordinary + item.replacement + item.recovered !== item.quantity)
-    )
-      continue;
+    if (!units.some((item) => item.replacement)) continue;
     for (const item of units)
       if (item.replacement)
         remaining.set(item.line, (remaining.get(item.line) ?? 0) - item.replacement);
@@ -89,7 +114,7 @@ export const deliveredInstead = Effect.fnUntraced(function* (
       ...(yield* promoteOriginal(original, lines, units)),
       countLines(sql, order.id),
     ]);
-    if (units.some((item) => item.recovered)) {
+    if (units.some((item) => item.recovered) && coversOriginal(units)) {
       yield* sql`UPDATE shop_parcels SET late_cash = 1 WHERE id = ${original.id}`;
       yield* invoiceLateCash(
         order,

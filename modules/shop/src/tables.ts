@@ -228,6 +228,7 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_parcel_reports_parcel ON shop_parcel_reports (parcel_id)`,
     `CREATE TABLE shop_parcel_lines (
       parcel_id TEXT NOT NULL, line_id TEXT NOT NULL, units INTEGER NOT NULL CHECK (units > 0),
+      assigned INTEGER NOT NULL DEFAULT 0 CHECK (assigned BETWEEN 0 AND units),
       unfit INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0 CHECK (recovered BETWEEN 0 AND units),
       value INTEGER NOT NULL DEFAULT 0, taxes TEXT NOT NULL DEFAULT '[]',
       PRIMARY KEY (parcel_id, line_id)) STRICT, WITHOUT ROWID`,

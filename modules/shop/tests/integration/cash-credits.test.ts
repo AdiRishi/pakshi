@@ -1478,6 +1478,7 @@ it("credits neither unit when the two replacement parcels come back separately",
   const { shop, id, get, close, bills, stock } = await splitReplacement();
   expect(await bills()).toHaveLength(1);
   expect(await get()).toMatchObject({ lines: [{ cancelled: 0, withBuyer: 2, toSend: 0 }] });
+  expect(await brokenRules(shop)).toEqual({});
   await close(3);
   expect(await get()).toMatchObject({
     lines: [{ cancelled: 0, withBuyer: 2, toSend: 0 }],
@@ -1492,22 +1493,81 @@ it("credits neither unit when the two replacement parcels come back separately",
 it("allows only the original unit that a failed split replacement freed", async () => {
   const { shop, id, get, things, bills, stock } = await splitReplacement();
   await shop.staff("orders.report", { id, parcel: 3, state: "delivered" });
-  const { revision, parcels } = await get();
+  const clerk = { staff: { ...mira, permissions: ["orders.read", "orders.edit"] as const } };
+  const { revision, parcels } = await shop.staff("orders.get", { order: id }, clerk);
   expect(parcels[0]).toMatchObject({
     canReturnLate: true,
+    latePaymentId: null,
     things: [{ quantity: 2, returned: 0, returnable: 1 }],
   });
   const input = { id, parcel: 1, from: "buyer", revision, once: "coat", things } as const;
   await expect(
-    shop.staff("orders.inspect_return", { ...input, things: [...things, ...things] }),
+    shop.staff("orders.inspect_return", { ...input, things: [...things, ...things] }, clerk),
   ).rejects.toMatchObject({ code: "condition" });
-  await shop.staff("orders.inspect_return", input);
-  await shop.staff("orders.inspect_return", input);
+  await shop.staff("orders.inspect_return", input, clerk);
+  await shop.staff("orders.inspect_return", input, clerk);
   expect((await get()).parcels[0]).toMatchObject({
     canReturnLate: false,
     things: [{ quantity: 2, returned: 1, returnable: 0 }],
   });
+  await expect(shop.staff("orders.report", { id, parcel: 1, state: "lost" })).rejects.toMatchObject(
+    {
+      code: "condition",
+    },
+  );
   expect(await stock()).toMatchObject({ stock: 2 });
   expect(await bills()).toHaveLength(1);
+  expect(await brokenRules(shop)).toEqual({});
+});
+
+it("reserves only the released unit again when the courier corrects a partial delivery", async () => {
+  const { shop, id, get, close, stock, bills } = await splitReplacement();
+  await shop.advance(day);
+  const correction = { id, parcel: 1, state: "lost", at: shop.now() } as const;
+  await shop.staff("orders.report", correction);
+  await shop.staff("orders.report", correction);
+  expect(await get()).toMatchObject({
+    lines: [{ toSend: 1, withBuyer: 1 }],
+    parcels: [{ canReturnLate: false, things: [{ quantity: 2, returnable: 0 }] }, {}, {}],
+  });
+  expect(await stock()).toMatchObject({ stock: 0, toSend: 1 });
+  expect(await brokenRules(shop)).toEqual({});
+  await shop.advance(day);
+  const arrived = { id, parcel: 1, state: "delivered", at: shop.now() } as const;
+  await shop.staff("orders.report", arrived);
+  await shop.staff("orders.report", arrived);
+  expect(await get()).toMatchObject({
+    lines: [{ toSend: 0, withBuyer: 2 }],
+    parcels: [{ canReturnLate: true, things: [{ quantity: 2, returnable: 1 }] }, {}, {}],
+  });
+  expect(await stock()).toMatchObject({ stock: 1, toSend: 0 });
+  await close(3);
+  expect(await stock()).toMatchObject({ stock: 2 });
+  expect(await bills()).toHaveLength(1);
+  expect(await brokenRules(shop)).toEqual({});
+});
+
+it("keeps the original coat sold through another lost book shipment", async () => {
+  const { shop, id, get, stock, bills, things } = await paidOriginal();
+  for (const parcel of [2, 3]) {
+    if (parcel === 2) {
+      const unfit = things.map(({ line, quantity }) => ({ line, quantity }));
+      await shop.staff("orders.report", { id, parcel, state: "back", unfit });
+    } else await shop.staff("orders.report", { id, parcel, state: "lost" });
+    await shop.staff("orders.send_again", { id, parcel });
+    expect(await get()).toMatchObject({
+      due: pounds(2000),
+      lines: [
+        { title: "Book", toSend: 1 },
+        { title: "Coat", toSend: 0, withBuyer: 1 },
+      ],
+    });
+    expect(await stock()).toMatchObject({ stock: 0, toSend: 0 });
+    await shop.staff("orders.send", { id, tracking: "RM" + (parcel + 1) });
+  }
+  await shop.staff("orders.report", { id, parcel: 4, state: "delivered" });
+  await shop.settle();
+  expect(await bills()).toMatchObject([{ number: "INV-0001", gross: pounds(4000) }]);
+  expect(shop.heard.filter((event) => event.name === "order.paid")).toHaveLength(1);
   expect(await brokenRules(shop)).toEqual({});
 });
