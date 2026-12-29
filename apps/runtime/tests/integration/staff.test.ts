@@ -3,15 +3,9 @@ import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
-import {
-  openAsOwner,
-  openSite,
-  openStudio,
-  onSite,
-  settle,
-  siteOf,
-  studioAddress,
-} from "../support/studio.ts";
+import { publishGuide } from "../support/guide.ts";
+import { openAsOwner, openSite, openStudio, siteOf, studioAddress } from "../support/studio.ts";
+import { openVisitor } from "../support/visitor.ts";
 import { openDeployer } from "./deployer.ts";
 
 it("lets the first owner in with a link from the command line", async () => {
@@ -100,19 +94,17 @@ it("signs everybody out with another key for the site", async () => {
 
 it("sends another code after the site got another key", async () => {
   await openSite(siteOf({ accounts: { join: "anyone", signInWith: ["email"], fields: {} } }));
-  const askForCode = () =>
-    onSite("/pakshi/sign-in", {
-      method: "POST",
-      redirect: "manual",
-      headers: { Origin: "https://site.example" },
-      body: new URLSearchParams({ email: "asha@home.example", returnTo: "/" }),
-    });
-  expect((await askForCode()).status).toBe(200);
-  await settle();
-  await (
-    await openDeployer(studioAddress)
-  ).post("/deploy/key", JSON.stringify({ duringRewind: false }));
-  expect((await askForCode()).status).toBe(200);
+  const email = "asha@home.example";
+  const visitor = openVisitor();
+  await visitor.requestCode(email);
+  const deployer = await openDeployer(studioAddress);
+  expect((await deployer.post("/deploy/key", JSON.stringify({ duringRewind: false }))).status).toBe(
+    204,
+  );
+  const fresh = await visitor.requestCode(email);
+  const signedIn = await visitor.visit("/sign-in/code", fresh);
+  expect(signedIn.headers.get("Location")).toBe("https://site.example/");
+  expect(visitor.session()).toBeTruthy();
 });
 
 it("keeps Studio's requests and the site's apart", async () => {
@@ -128,14 +120,13 @@ it("keeps Studio's requests and the site's apart", async () => {
 });
 
 it("signs a developer in on their own computer only, and shows them the site's files", async () => {
-  await openSite(siteOf({}));
-  const file = "/pakshi/files/none/photo.jpg";
+  const url = await publishGuide();
   const studio = openStudio();
   expect((await studio.get("/simulation/studio")).status).toBe(404);
-  expect(await (await studio.get(file)).text()).toBe("Not found");
+  expect((await studio.get(url)).status).toBe(404);
 
   const local = "http://127.0.0.1:8787";
   const opened = studio.keep(await studio.get("/simulation/studio", local));
   expect(opened.headers.get("Location")).toBe(`${local}/studio/`);
-  expect(await (await studio.get(file, local)).text()).toBe("There is no such file.");
+  expect(await (await studio.get(url, local)).text()).toBe("%PDF-1.4");
 });

@@ -1,5 +1,5 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
-import { type DeployerPurpose, newDeployerKey, whichReleasePath } from "@repo/definition/hosting";
+import { newDeployerKey, whichReleasePath } from "@repo/definition/hosting";
 import { env, exports } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
 
@@ -204,45 +204,4 @@ it("lets a restore go on after it stopped, and closes the site to its key once i
   // A rewind adds such a row, and it is newer than the release.
   await rows("INSERT INTO pakshi_restores VALUES ('a rewind', 1, ?)", Date.now() + 60_000);
   expect(await goOn()).toEqual([422, 422]);
-});
-
-it("limits hosted backup operations to the purpose of the deploy key", async ({
-  onTestFinished,
-}) => {
-  const known = await openDeployer();
-  const path = `/deploy/file?key=files%2Fsecret&sha256=${photoDigest}`;
-  await known.put(path, "a photo");
-  const files = new Set<string>();
-  Object.assign(env, { DEPLOYERS: { head: async (file: string) => files.has(file) || null } });
-  onTestFinished(() => {
-    Reflect.deleteProperty(env, "DEPLOYERS");
-  });
-  // Whoever restores a project there can write into its own bucket.
-  expect((await known.get(path)).status).toBe(404);
-
-  const email = JSON.stringify({ email: "me@example.com" });
-  const statusesFor = async (
-    purpose: DeployerPurpose,
-    now = Date.now(),
-    change = (key: string) => key,
-  ) => {
-    const { key, file } = await newDeployerKey(now, purpose);
-    files.add(file);
-    const { get, post, put } = withKey(change(key));
-    const answers = [
-      await get(path),
-      await put(path, "a photo"),
-      await post("/deploy/owner", email),
-    ];
-    return answers.map(({ status }) => status === 404);
-  };
-  expect(await statusesFor("import")).toEqual([true, true, true]);
-  expect(await statusesFor("backup")).toEqual([false, true, true]);
-  expect(await statusesFor("erasures")).toEqual([true, true, true]);
-  expect(await statusesFor("restore")).toEqual([true, false, true]);
-  expect(await statusesFor("everything")).toEqual([false, false, false]);
-  const nothing = [true, true, true];
-  expect(await statusesFor("everything", Date.now() - 16 * 60_000)).toEqual(nothing);
-  const widen = (key: string) => key.replace("backup", "everything");
-  expect(await statusesFor("backup", Date.now(), widen)).toEqual(nothing);
 });

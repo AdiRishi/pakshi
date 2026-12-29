@@ -1,19 +1,19 @@
 import { staffCallPath } from "@repo/definition/hosting";
 import type { Json } from "@repo/definition/wire";
-import { expect, it, vi } from "vitest";
+import { assert, expect, it } from "vitest";
 
-import { rows } from "../support/database.ts";
 import {
   askAsSite,
   handlersSeen,
   openAsOwner,
-  onSite,
+  listing,
   openSite,
   readEmails,
   settle,
   siteOf,
   studioAddress,
 } from "../support/studio.ts";
+import { openVisitor } from "../support/visitor.ts";
 import { openDeployer } from "./deployer.ts";
 
 const shop = siteOf({
@@ -83,7 +83,7 @@ it("brings people in with what is theirs, and tells nobody before they sign in",
   });
   expect(checked).toMatchObject([{ problems: [] }, { problems: [] }]);
   // Only looking adds nobody.
-  expect(await rows("SELECT email FROM accounts")).toEqual([{ email: "asha@home.example" }]);
+  expect(await read("accounts.get", { by: { email: "tom@home.example" } })).toBeNull();
   await ask("import.save", {
     run,
     collection: "reviews",
@@ -98,39 +98,17 @@ it("brings people in with what is theirs, and tells nobody before they sign in",
   expect(await handlersSeen()).toEqual([]);
   expect(await readEmails()).toEqual([]);
 
-  const jar = new Map<string, string>();
-  const visit = async (path: string, form: Record<string, string>) => {
-    const Cookie = [...jar].map((pair) => pair.join("=")).join("; ");
-    const answer = await onSite(`/pakshi${path}`, {
-      method: "POST",
-      headers: { Cookie, Origin: "https://site.example" },
-      redirect: "manual",
-      body: new URLSearchParams(form),
-    });
-    for (const cookie of answer.headers.getSetCookie()) {
-      const [name = "", value = ""] = cookie.split(";")[0]?.split("=") ?? [];
-      jar.set(name, value);
-    }
-    return answer;
-  };
-  const about = { email: "asha@home.example", returnTo: "/" };
-  await visit("/sign-in", about);
-  const code = await vi.waitFor(async () => {
-    await settle();
-    const [email] = await readEmails();
-    const found = /\d{4} \d{4}/u.exec(email?.text ?? "")?.[0];
-    if (!found) throw new Error("There is no code yet.");
-    return found;
-  });
-  await visit("/sign-in/code", { ...about, code });
+  const visitor = openVisitor();
+  await visitor.visit("/sign-in/code", await visitor.requestCode(person.email));
   // The file didn't say what the site needs to know.
-  await visit("/sign-in/details", {
+  await visitor.visit("/sign-in/details", {
     returnTo: "/",
     "field.voice": "Alto",
     "field.phone": "+442079460958",
   });
   await settle();
-  const session = jar.get("__Host-pakshi-session") ?? "";
+  const session = visitor.session();
+  assert.isDefined(session);
   const mine = {
     collection: "reviews",
     language: null,
@@ -217,14 +195,19 @@ async function openClub() {
         source: JSON.stringify([account, values]),
       })),
     });
-  const owners = (collection: string) =>
-    rows(`SELECT r.id, a.email FROM records_${collection} r JOIN accounts a ON a.id = r.account_id
-      ORDER BY r.id`);
-  const people = async () =>
-    (await rows("SELECT email FROM accounts ORDER BY email")).map(({ email }) => email);
+  const owners = async (collection: string) => {
+    const { items } = await olga.call("records.list", { ...listing, collection, show: "all" });
+    return items
+      .map(({ id, account }) => ({ id, email: account?.email }))
+      .sort((a, b) => a.id.localeCompare(b.id));
+  };
+  const members = async () =>
+    (await olga.call("accounts.list", { search: null, cursor: null })).items;
+  const people = async () => (await members()).map(({ email }) => email);
   const idOf = async (email: string) => {
-    const [found] = await rows(`SELECT id FROM accounts WHERE email = '${email}'`);
-    return String(found?.["id"]);
+    const found = (await members()).find((person) => person.email === email);
+    assert.isDefined(found);
+    return found.id;
   };
   return { ask, olga, save, owners, people, idOf };
 }
@@ -237,15 +220,20 @@ it("brings 500 people in with one request", async () => {
   }));
   const saved = await ask("import.save", { run, collection: "accounts", entries });
   expect(saved).toEqual(entries.map(() => null));
-  expect(await rows("SELECT count(*) AS count FROM accounts")).toEqual([{ count: 500 }]);
+  const owner = await openAsOwner();
+  const all = await owner.call("accounts.list", { search: null, cursor: null, total: true });
+  expect(all.total).toBe(500);
+  for (const email of ["p0@home.example", "p499@home.example"]) {
+    const { items } = await owner.call("accounts.list", { search: email, cursor: null });
+    expect(items).toContainEqual(expect.objectContaining({ email, name: "One" }));
+  }
 });
 
 it("finds somebody by a row or an address from before, and never makes them twice", async () => {
-  const { olga, save, owners, people } = await openClub();
+  const { olga, save, owners, people, idOf } = await openClub();
   await save("loans", ["1", old, { tool: "Drill" }]);
   const move = async (email: string) => {
-    const [found] = await rows(`SELECT id, version FROM accounts WHERE email = '${old}'`);
-    const { id, version } = { id: String(found?.["id"]), version: String(found?.["version"]) };
+    const { id, version } = await olga.call("accounts.open", { id: await idOf(old) });
     await olga.call("accounts.change", { id, version, values: { email } });
   };
   await move("asha@new.example");
@@ -276,34 +264,36 @@ it("brings nobody back who was erased, when their row in another file changes", 
   const { olga, save, people, idOf } = await openClub();
   const helped = (tool: string) => ["1", "tom@home.example", { tool, helperId: old }] as const;
   await save("loans", helped("Drill"));
-  await olga.call("accounts.delete", { id: await idOf(old) });
+  const helper = await idOf(old);
+  await olga.call("accounts.delete", { id: helper });
   expect(await save("loans", helped("Big drill"))).toEqual([null]);
   expect(await people()).toEqual(["tom@home.example"]);
-  expect(await rows('SELECT "tool:text" AS tool FROM records_loans')).toEqual([
-    { tool: "Big drill" },
-  ]);
+  const opened = await olga.call("records.open", { collection: "loans", id: "1" });
+  expect(opened.record.values.tool).toBe("Big drill");
+  expect(JSON.stringify(opened)).not.toContain(old);
+  expect(await read("accounts.get", { by: { id: helper } })).toBeNull();
 });
 
 it("leaves a record with its owner if the file has no column for them", async () => {
-  const { ask, save } = await openClub();
+  const { ask, save, olga } = await openClub();
   const saveKey = (account: { account?: string | null }, door: string) =>
     ask("import.save", {
       run,
       collection: "keys",
       entries: [{ entry: { id: "1", languages: row({ door }), ...account }, source: door }],
     });
-  const owner = () =>
-    rows("SELECT a.email FROM records_keys r LEFT JOIN accounts a ON a.id = r.account_id");
+  const owner = async () =>
+    (await olga.call("records.open", { collection: "keys", id: "1" })).record.account;
   await save("keys", ["1", old, { door: "Front" }]);
   expect(await saveKey({}, "Back")).toEqual([null]);
-  expect(await owner()).toEqual([{ email: old }]);
+  expect(await owner()).toMatchObject({ email: old });
   // An empty cell says that it is nobody's.
   expect(await saveKey({ account: null }, "Side")).toEqual([null]);
-  expect(await owner()).toEqual([{ email: null }]);
+  expect(await owner()).toBeNull();
 });
 
 it("corrects the address of a row, and refuses it once they have signed in with the old one", async () => {
-  const { ask, people } = await openClub();
+  const { ask, people, olga, idOf } = await openClub();
   const savePerson = (email: string) =>
     ask("import.save", {
       run,
@@ -316,13 +306,20 @@ it("corrects the address of a row, and refuses it once they have signed in with 
   expect(await savePerson("asah@home.example")).toEqual([null]);
   expect(await people()).toEqual(["asha@home.example"]);
 
-  await rows("UPDATE accounts SET email_proven = 1, may_sign_in = 1");
+  const email = "asha@home.example";
+  const id = await idOf(email);
+  await olga.call("accounts.invite", { id });
+  await settle();
+  const visitor = openVisitor();
+  await visitor.visit("/sign-in/code", await visitor.requestCode(email));
+  await visitor.visit("/sign-in/details", { returnTo: "/", "field.name": "Asha" });
+  expect(await olga.call("accounts.open", { id })).toMatchObject({ hasSignedIn: true });
   expect(await savePerson("other@home.example")).toMatchObject([{ isStaffs: false }]);
   expect(await people()).toEqual(["asha@home.example"]);
 });
 
 it("puts nobody back into a family that staff took them out of, when their row is corrected", async () => {
-  const { ask, olga } = await openClub();
+  const { ask, olga, idOf } = await openClub();
   const savePerson = (id: string, city: string) =>
     ask("import.save", {
       run,
@@ -336,19 +333,17 @@ it("puts nobody back into a family that staff took them out of, when their row i
     collection: "families",
     entries: [{ entry: { id: "rao", languages: row({ door: "4" }) }, source: "1" }],
   });
-  const read = async () => {
-    const [found] = await rows("SELECT id, version, fields FROM accounts");
-    const { "family_id:reference:families": family = null } = JSON.parse(String(found?.["fields"]));
-    return { id: String(found?.["id"]), version: String(found?.["version"]), family };
-  };
   await savePerson("7", "Leeds");
-  const { id, version, family } = await read();
-  expect(family).toBe("rao");
+  const { id, version, values } = await olga.call("accounts.open", { id: await idOf(old) });
+  expect(values.familyId).toBe("rao");
   await olga.call("accounts.change", { id, version, values: { familyId: null } });
   expect(await savePerson("7", "York")).toEqual([null]);
   // Without an ID for each row, a corrected address makes another row about the same person.
   expect(await savePerson("8", "York")).toEqual([null]);
-  expect(await read()).toMatchObject({ id, family: null });
+  expect(await olga.call("accounts.open", { id: await idOf(old) })).toMatchObject({
+    id,
+    values: { city: "Leeds", familyId: null },
+  });
 });
 
 it("checks the rules of a person when a row goes to them", async () => {

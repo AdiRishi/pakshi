@@ -241,7 +241,7 @@ it("writes down who put an email into other words, in which language", async () 
     });
   const [line] = await linesFor(olga);
   expect(line).toMatchObject({
-    says: 'Changed the words of the email "Receipt"',
+    by: { name: "Olga" },
     thing: { kind: "email", id: "payments.paid" },
     changes: [{ label: "Subject (français)", before: "Merci", after: "Merci : {title}" }],
   });

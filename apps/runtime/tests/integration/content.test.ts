@@ -3,7 +3,7 @@ import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
-import { rows, watchRowsRead } from "../support/database.ts";
+import { rows, countRowsRead } from "../support/database.ts";
 import {
   advanceTo,
   askAsSite,
@@ -697,8 +697,11 @@ it("keeps a replaced draft for 30 days, and every version that was online beside
   await advanceTo(Date.now() + 2 * day);
   expect(await versions()).toEqual(kept);
   await advanceTo(Date.now() + 32 * day);
-  // Everybody has been signed out by then.
-  expect(await rows("SELECT title FROM pakshi_versions")).toEqual([{ title: "Six weeks of work" }]);
+  await olga.signIn("sign_in.start", {
+    email: "olga@site.example",
+    password: "correct horse battery",
+  });
+  expect(await versions()).toEqual(["Six weeks of work"]);
 });
 
 it("keeps what somebody wrote for a while each time that a colleague goes on", async () => {
@@ -784,16 +787,16 @@ it("reads about what a list shows, and not the whole past of a newspaper", async
   await rows(`${many} INSERT INTO content_articles (id, language, published_at)
     SELECT 'old' || i, 'en', i FROM n`);
 
-  const rowsRead = await watchRowsRead();
   const list = async (show: "draft" | "published" | "changed" | "scheduled") => {
     const { items } = await olga.call("content.list", { ...articles, show });
     return items.map(({ id }) => id);
   };
-  expect(await list("draft")).toEqual(["back", "draft"]);
-  expect(await list("changed")).toEqual([]);
-  expect(await list("scheduled")).toEqual([]);
-  expect((await list("published"))[0]).toBe("old3000");
-  const read = rowsRead();
+  const read = await countRowsRead(async () => {
+    expect(await list("draft")).toEqual(["back", "draft"]);
+    expect(await list("changed")).toEqual([]);
+    expect(await list("scheduled")).toEqual([]);
+    expect((await list("published"))[0]).toBe("old3000");
+  });
   expect(read).toBeGreaterThan(0);
   expect(read).toBeLessThan(200);
 });

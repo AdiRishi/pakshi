@@ -7,8 +7,13 @@ const builtWorker = (name: string) =>
   process.env.TURBO_HASH ? `./dist/${name}.js` : "./src/worker.ts";
 
 /** The Runtime Worker beside a site, with bindings of its own. */
-const besideASite = (own: { readonly [name: string]: string }, main = builtWorker("worker")) =>
-  workerTests({
+function besideASite(
+  name: string,
+  folder: string,
+  own: Readonly<Record<string, string>>,
+  main = builtWorker("worker"),
+) {
+  const config = workerTests({
     main,
     miniflare: {
       // Let workerd load the bundle directly so Vite doesn't transform it again.
@@ -16,7 +21,7 @@ const besideASite = (own: { readonly [name: string]: string }, main = builtWorke
         { type: "ESModule", include: ["**/dist/local-worker.js", "**/dist/worker.js"] },
       ],
       durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
-      r2Buckets: ["FILES"],
+      r2Buckets: name === "deployed" ? ["FILES", "DEPLOYERS"] : ["FILES"],
       images: { binding: "IMAGES" },
       bindings: {
         ...own,
@@ -35,63 +40,25 @@ const besideASite = (own: { readonly [name: string]: string }, main = builtWorke
       ],
     },
   });
+  return mergeConfig(
+    { ...config, test: { ...config.test, name, include: [`tests/${folder}/**/*.test.ts`] } },
+    { test: { isolate: false, setupFiles: ["./tests/support/reset-site.ts"] } },
+  );
+}
 
 export default defineConfig({
   define: { LOCAL_BUILD: "true" },
   test: {
     projects: [
+      { test: { name: "unit", include: ["tests/unit/**/*.test.ts"] } },
       // What sites and commands of other versions ask, compared with what is written down of it.
       { test: { name: "promise", include: ["tests/promise/**/*.test.ts"] } },
-      mergeConfig(besideASite({ SIMULATED: "true" }, builtWorker("local-worker")), {
-        test: {
-          name: "simulated",
-          exclude: ["tests/versions/**", "tests/cut-off/**", "tests/following/**"],
-        },
-      }),
-      {
-        ...besideASite({ SIMULATED: "preview" }),
-        test: {
-          ...besideASite({}).test,
-          name: "preview",
-          include: ["tests/preview/**/*.test.ts"],
-        },
-      },
-      // A Runtime Worker with two versions of the Runtime, as during a deployment.
-      {
-        ...besideASite({}, "./tests/two-versions.ts"),
-        test: {
-          ...besideASite({}).test,
-          name: "two versions",
-          include: ["tests/versions/**/*.test.ts"],
-        },
-      },
-      // One whose object starts again in the middle of a request.
-      {
-        ...besideASite({}, "./tests/cut-off.ts"),
-        test: {
-          ...besideASite({}).test,
-          name: "cut off",
-          include: ["tests/cut-off/**/*.test.ts"],
-        },
-      },
-      // One whose site is deployed by its owner, with a tool of their own.
-      {
-        ...besideASite({ FOLLOWS_SITE: "true" }),
-        test: {
-          ...besideASite({}).test,
-          name: "following",
-          include: ["tests/following/**/*.test.ts"],
-        },
-      },
-      // One that would talk to the real companies.
-      {
-        ...besideASite({ STRIPE_ACCOUNT: "acct_1", BIRDPAY_KEY: "right" }),
-        test: {
-          ...besideASite({}).test,
-          name: "deployed",
-          include: ["tests/deployed/**/*.test.ts"],
-        },
-      },
+      besideASite("simulated", "integration", { SIMULATED: "true" }, builtWorker("local-worker")),
+      besideASite("preview", "preview", { SIMULATED: "preview" }),
+      besideASite("two versions", "versions", {}, "./tests/two-versions.ts"),
+      besideASite("cut off", "cut-off", {}, "./tests/cut-off.ts"),
+      besideASite("following", "following", { FOLLOWS_SITE: "true" }),
+      besideASite("deployed", "deployed", { STRIPE_ACCOUNT: "acct_1", BIRDPAY_KEY: "right" }),
     ],
   },
 });

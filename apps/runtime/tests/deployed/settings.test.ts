@@ -1,10 +1,12 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
+import { type DeployerPurpose, newDeployerKey } from "@repo/definition/hosting";
 import type { CallAnswer, Json } from "@repo/definition/wire";
-import { exports } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { env, exports } from "cloudflare:workers";
+import { assert, expect, it } from "vitest";
 
-import { openDeployer } from "../integration/deployer.ts";
+import { openDeployer, withKey } from "../integration/deployer.ts";
 import { rows } from "../support/database.ts";
+import { openSite } from "../support/studio.ts";
 
 const definition: SiteDefinition = {
   format: siteFormat,
@@ -42,10 +44,7 @@ const definition: SiteDefinition = {
 };
 
 it("is online without its payment keys, starts no payment and holds no place", async () => {
-  const { post } = await openDeployer();
-  const prepared = await post("/deploy/prepare", JSON.stringify(definition));
-  const { release } = await prepared.json<{ release: number }>();
-  await post("/deploy/activate", JSON.stringify({ release }));
+  const release = await openSite(definition);
 
   const site = exports.default({ props: { door: "site", release } });
   const ask = async (call: string, input: Json, actor: "visitor" | "business" = "visitor") => {
@@ -91,10 +90,7 @@ it("is online without its payment keys, starts no payment and holds no place", a
 });
 
 it("asks the code in the site about a notice, with the key that the Runtime keeps", async () => {
-  const { post } = await openDeployer();
-  const prepared = await post("/deploy/prepare", JSON.stringify(definition));
-  const { release } = await prepared.json<{ release: number }>();
-  await post("/deploy/activate", JSON.stringify({ release }));
+  const release = await openSite(definition);
   const site = exports.default({ props: { door: "site", release } });
   const notify = async (body: string) => {
     const url = "https://site.example/pakshi/webhooks/birdpay";
@@ -108,8 +104,7 @@ it("asks the code in the site about a notice, with the key that the Runtime keep
 
 it("says which webhook stays at Stripe when the owner has taken the key back", async () => {
   const { post } = await openDeployer();
-  const prepared = await post("/deploy/prepare", JSON.stringify(definition));
-  await post("/deploy/activate", JSON.stringify(await prepared.json()));
+  await openSite(definition);
   const url = "https://site.example/pakshi/webhooks/stripe";
   await rows(
     "INSERT INTO payments_webhooks (provider, account, id, url, secret) VALUES (?, ?, ?, ?, ?)",
@@ -123,4 +118,44 @@ it("says which webhook stays at Stripe when the owner has taken the key back", a
   expect(await answer.json()).toEqual({
     webhooks: [{ provider: "Stripe", account: "acct_1", url }],
   });
+});
+
+it("limits hosted backup operations to the purpose of the deploy key", async () => {
+  const bucket = env.DEPLOYERS;
+  assert.isDefined(bucket);
+  const { key, file } = await newDeployerKey(Date.now());
+  await env.FILES.put(file, "");
+  const photoDigest = "d4e24d749a4fe2f161af2de913c0402b04e3ae287dafd0f9dbfa4a5c56c69285";
+  const path = `/deploy/file?key=files%2Fsecret&sha256=${photoDigest}`;
+  const known = await openDeployer();
+  expect((await known.put(path, "a photo")).status).toBe(200);
+  expect((await withKey(key).get(path)).status).toBe(404);
+
+  const email = JSON.stringify({ email: "me@example.com" });
+  const statusesFor = async (
+    purpose: DeployerPurpose,
+    now = Date.now(),
+    change = (key: string) => key,
+  ) => {
+    const { key, file } = await newDeployerKey(now, purpose);
+    await bucket.put(file, "");
+    const { get, post, put } = withKey(change(key));
+    const answers = [
+      await get(path),
+      await put(path, "a photo"),
+      await post("/deploy/owner", email),
+    ];
+    return answers.map(({ status }) => status);
+  };
+  expect(await statusesFor("import")).toEqual([404, 404, 404]);
+  expect(await statusesFor("backup")).toEqual([200, 404, 404]);
+  expect(await statusesFor("erasures")).toEqual([404, 404, 404]);
+  expect(await statusesFor("restore")).toEqual([404, 200, 404]);
+  await openSite(definition);
+  expect(await statusesFor("restore")).toEqual([404, 422, 404]);
+  expect(await statusesFor("everything")).toEqual([200, 200, 200]);
+  const nothing = [404, 404, 404];
+  expect(await statusesFor("everything", Date.now() - 16 * 60_000)).toEqual(nothing);
+  const widen = (key: string) => key.replace("backup", "everything");
+  expect(await statusesFor("backup", Date.now(), widen)).toEqual(nothing);
 });

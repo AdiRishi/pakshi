@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { inDatabase, rows, watchRowsRead } from "../support/database.ts";
+import { inDatabase, rows, countRowsRead } from "../support/database.ts";
 import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 
 const translated = true;
@@ -185,9 +185,9 @@ it("moves thousands of pages without reading all of them for each one", async ()
       FROM content_pages, n WHERE id = 'team'`);
   });
   await save("about", "en", { slug: "who-we-are" });
-  const rowsRead = await watchRowsRead();
-  await publish("about");
-  expect(rowsRead()).toBeLessThan(100 * many);
+  const read = await countRowsRead(() => publish("about"));
+  expect(read).toBeGreaterThan(0);
+  expect(read).toBeLessThan(100 * many);
   expect(
     await rows(`SELECT count(*) AS moved FROM content_pages
     WHERE "slug:slug" LIKE 'who-we-are/team/%'`),
