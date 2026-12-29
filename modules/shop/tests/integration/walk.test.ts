@@ -2,7 +2,6 @@ import { Refusal } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
 import { pretendCouriers } from "../../src/runtime.ts";
-import { tidy } from "../../src/tidy.ts";
 import {
   addCode,
   addDeliveries,
@@ -419,7 +418,7 @@ async function walk(seed: number) {
         JOIN shop_parcels p ON p.order_id = o.id JOIN shop_parcel_lines x ON x.parcel_id = p.id
         WHERE o.status = 'cancelled' AND o.paid_at IS NULL AND p.decided IS NOT NULL
         GROUP BY o.id HAVING sum(x.unfit) > 0`);
-      await shop.during(tidy());
+      await shop.runJob("shop.tidy", {});
       for (const { id, quantity } of losses)
         if (!(await shop.rows("SELECT 1 FROM shop_orders WHERE id = ?", String(id))).length)
           counted -= Number(quantity);
@@ -478,43 +477,42 @@ async function walk(seed: number) {
     story.push(name);
     const freeBefore = await startingStock(name);
     const heard = shop.events.length;
-    const [before, tables] = [await carts(), await shopTables(shop)];
-    const tooMuch = await keptTooMuch(shop);
+    // Late money can place an order, and old carts are forgotten after a month.
+    const mayChange =
+      isOfBuyers || ["month", "cash", "payLate", "backup", "hour", "day"].includes(name);
+    const before = mayChange ? null : await carts();
+    const tooMuch = isOfBuyers ? await keptTooMuch(shop) : 0;
+    const checkRollback = [
+      "send",
+      "sendPart",
+      "ready",
+      "collected",
+      "stepBack",
+      "comesBack",
+      "count",
+      "report",
+      "takeOut",
+      "arrive",
+      "expectDelivery",
+      "changeDay",
+    ].includes(name);
+    const tables = checkRollback || name === "rate" ? await shopTables(shop) : null;
     let changed: readonly string[] = [];
     try {
       await work();
-      if (name === "rate") changed = await changedIn(shop, tables);
+      if (name === "rate" && tables) changed = await changedIn(shop, tables);
     } catch (error) {
-      // Something can be sold out or cancelled by then, and staff and buyers hear that.
-      if (!(error instanceof Refusal) && !String(error).match(/Nobody can (?:pay|order)/u))
-        throw error;
-      if (
-        [
-          "send",
-          "sendPart",
-          "ready",
-          "collected",
-          "stepBack",
-          "comesBack",
-          "count",
-          "report",
-          "decide",
-          "takeOut",
-          "arrive",
-          "expectDelivery",
-          "changeDay",
-        ].includes(name)
-      )
-        changed = await changedIn(shop, tables);
+      if (error instanceof Refusal) {
+        const invalidReturn = name === "comesBack" && error.code === "invalid";
+        if (error.code !== "condition" && !invalidReturn) throw error;
+      } else if (!isOfBuyers || !String(error).match(/Nobody can (?:pay|order)/u)) throw error;
+      if (tables) changed = await changedIn(shop, tables);
     }
     await shop.settle();
     await shop.compareWithBank();
     const { free, ...after } = await now();
     const moves = shop.events.slice(heard).filter(({ name }) => name === "stock.changed");
     const change = moves.reduce((sum, { event }) => sum + Number(event["units"]), 0);
-    // Money by hand and late money place an order, and old carts are forgotten after a month.
-    const mayChange =
-      isOfBuyers || ["month", "cash", "payLate", "backup", "hour", "day"].includes(name);
     const isKeptTwice = isOfBuyers && (await keptTooMuch(shop)) > tooMuch;
     expect({ ...after, change, isKeptTwice, changed, misread }).toEqual({
       change: free - freeBefore,
@@ -525,12 +523,23 @@ async function walk(seed: number) {
       misread: [],
       unheard: [],
       isKeptTwice: false,
-      carts: mayChange ? after.carts : before,
+      carts: before ?? after.carts,
     });
   }
-  const heard = await shop.rows("SELECT 1 FROM payments_refunds WHERE kind = 'dispute'");
-  const asked = (await shop.refunds()).filter(({ why }) => why === "dispute");
-  expect(heard.length).toBeLessThanOrEqual(asked.length);
+  const { items } = await shop.staff("money.payments", {
+    show: "disputed",
+    cursor: null,
+    search: "",
+  });
+  const receipts = await Promise.all(items.map(({ id }) => shop.staff("money.payment", { id })));
+  const disputes = (await shop.refunds()).filter(({ why }) => why === "dispute");
+  const byPayment = Map.groupBy(disputes, ({ payment }) => payment);
+  expect(receipts).toHaveLength(byPayment.size);
+  for (const [reference, entries] of byPayment) {
+    expect(receipts.find((receipt) => receipt.reference === reference)).toMatchObject({
+      disputed: pounds(entries.reduce((sum, { minorUnits }) => sum + minorUnits, 0)),
+    });
+  }
 }
 
 it.each(Array.from({ length: 12 }, (_, seed) => seed + 1))(
