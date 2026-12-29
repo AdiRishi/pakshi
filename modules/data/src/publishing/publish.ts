@@ -345,6 +345,7 @@ const showEntry = Effect.fnUntraced(function* (
     const seo = writeSeo(out.seo[language] ?? {});
     return { language, columns, folded, more: more ?? "{}", seo };
   });
+  const publishedAt = imported?.publishedAt ?? entry.dated_at ?? null;
   const shown = rows.map(({ language, columns, more, folded, seo }) => {
     const all = [["seo", seo], ["more", more], ["folded", folded], ...columns] as const;
     const names = all.map(([column]) => identifier(column));
@@ -353,7 +354,6 @@ const showEntry = Effect.fnUntraced(function* (
         ? `${column} = json_patch(${column}, excluded.${column})`
         : `${column} = excluded.${column}`,
     );
-    const publishedAt = imported?.publishedAt ?? entry.dated_at ?? null;
     if (publishedAt !== null) replace.push("published_at = excluded.published_at");
     return run(
       `INSERT INTO ${table} (id, language, published_at, ${names.join(", ")})
@@ -406,7 +406,9 @@ const showEntry = Effect.fnUntraced(function* (
       [shownNow, elsewhere].flatMap(addressesOfDraft),
     ),
     ...(yield* keepInLibrary(collection, shownNow, first)),
-    ...(imported || isOfShop(name) ? [] : yield* tellSite(collection, id, rows, { now, isNew })),
+    ...(imported || isOfShop(name)
+      ? []
+      : yield* tellSite(collection, id, rows, { now, isNew, publishedAt })),
   ];
 });
 

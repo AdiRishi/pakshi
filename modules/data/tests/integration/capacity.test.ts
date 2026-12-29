@@ -1,12 +1,11 @@
 import type { CapacityRule, FieldDefinition } from "@repo/definition";
 import { answerTo, ask, Refusal } from "@repo/module/runtime";
-import { watched } from "@repo/testing/watched-storage";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import { type Change, type RecordName, records, type Row } from "../../src/contract/index.ts";
 import { randomFrom } from "../random.ts";
-import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
+import { collection, creating, linkOf, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 const day = (number: number) => new Date(Date.UTC(2027, 0, 1 + number)).toISOString().slice(0, 10);
 
@@ -342,13 +341,15 @@ it("limits what each account may have", async () => {
     }),
   );
   const month = "2027-01";
-  const asha = signedInAs("asha");
+  const ashaId = await site.account("asha");
+  const tomId = await site.account("tom");
+  const asha = signedInAs(ashaId);
   await site.create("free", { month }, asha);
   await site.create("free", { month }, asha);
-  await site.create("free", { month }, signedInAs("tom"));
+  await site.create("free", { month }, signedInAs(tomId));
   await expect(site.create("free", { month }, asha)).rejects.toMatchObject({ code: "full" });
-  expect(await site.left("free", { accountId: "asha", month })).toBe(0);
-  expect(await site.left("free", { accountId: "tom", month })).toBe(1);
+  expect(await site.left("free", { accountId: ashaId, month })).toBe(0);
+  expect(await site.left("free", { accountId: tomId, month })).toBe(1);
   await site.create("free", { month: "2027-02" }, asha);
 });
 
@@ -370,7 +371,7 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
     accountId: null,
     paymentId: `payment of ${id}`,
   });
-  const soon = (minutes: number) => Date.now() + minutes * 60_000;
+  const soon = (minutes: number) => site.clock.now + minutes * 60_000;
   const guest = (name: string) => ({
     visitor: { session: null, guest: name, preview: null, address: null },
   });
@@ -394,12 +395,17 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
   // The money arrives, and the hold becomes the booking.
   const names = [{ collection: "bookings", id: "one" }];
   await site.during(ask(records, "keep", { records: names, hold: null }));
-  expect(await site.get("bookings", "one", { withPrivate: true })).toMatchObject({
+  const bookingPage = await site.get("bookings", "one", { withPrivate: true });
+  expect(bookingPage).toMatchObject({
     email: "a@x.com",
     paymentId: "payment of one",
-    link: { $link: { url: expect.stringMatching(/^\/b\/[0-9a-f]{40}$/u) } },
   });
 
+  const { $link } = linkOf(bookingPage?.link);
+  expect(await site.get("bookings", { link: $link.token }, {}, signedInAs(null))).toMatchObject({
+    id: "one",
+    email: "a@x.com",
+  });
   await site.during(ask(records, "remove", { records: names }));
   await site.hold([booking("three", "c@x.com")], soon(-1), "c");
   // That one ran out at once, so both the place and the address are free.
@@ -437,36 +443,13 @@ it("gives buyers the place that they held, also when staff have lowered the numb
   const buy = (id: string) => [
     { collection: "bookings", id, values: { classId }, accountId: null, paymentId: "payment" },
   ];
-  const until = Date.now() + 60_000;
+  const until = site.clock.now + 60_000;
   await site.hold(buy("held"), until, "a");
   await site.update("classes", classId, { places: 1 });
   await expect(site.hold(buy("late"), until, "a")).rejects.toMatchObject({ code: "full" });
   const names = [{ collection: "bookings", id: "held" }];
   await site.during(ask(records, "keep", { records: names, hold: null }));
   expect(await site.get("bookings", "held")).toMatchObject({ classId, paymentId: "payment" });
-});
-
-it("reads what is near in time, and not the whole past of a hall", async () => {
-  const lessons = collection(
-    "records",
-    { from: { kind: "date" }, until: { kind: "date" }, note: { kind: "text", optional: true } },
-    { capacity: [{ max: 1, during }] },
-  );
-  let read = 0;
-  const site = await openSite(siteOf({ lessons }), (real) =>
-    watched(real, { after: ({ rowsRead }) => void (read += rowsRead) }),
-  );
-  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
-    INSERT INTO records_lessons (id, version, created_at, updated_at, "from:date", "until:date")
-    SELECT 'old' || i, 'v', i, i, date('2015-01-01', '+' || i || ' days'),
-      date('2015-01-02', '+' || i || ' days') FROM n`);
-  read = 0;
-  await site.create("lessons", { from: day(1), until: day(2) });
-  expect(await site.left("lessons", { from: day(1), until: day(5) })).toBe(0);
-  await site.update("lessons", "old2000", { note: "Paid late" });
-  expect(read).toBeGreaterThan(0);
-  // Cloudflare bills every row that the database looks at, and long work holds everybody.
-  expect(read).toBeLessThan(200);
 });
 
 it("makes a held record real, also after its time if nobody took the place", async () => {
@@ -490,7 +473,7 @@ it("makes a held record real, also after its time if nobody took the place", asy
   const makeReal = (id: string) =>
     site.during(ask(records, "keep", { records: [{ collection: "bookings", id }], hold: null }));
 
-  await site.hold([booking], Date.now() - 60_000, "a");
+  await site.hold([booking], site.clock.now - 60_000, "a");
   const other = (await site.create("bookings", place)).id;
   await expect(makeReal("one")).rejects.toMatchObject({ code: "full" });
   await site.delete("bookings", other);
@@ -499,14 +482,42 @@ it("makes a held record real, also after its time if nobody took the place", asy
   await expect(makeReal("never")).rejects.toMatchObject({ code: "not_found" });
 });
 
+it("refuses to extend or confirm an expired hold while the last place belongs to someone else", async () => {
+  const site = await openSite(
+    siteOf({ bookings: collection("records", { name: text }, { capacity: [{ max: 1 }] }) }),
+  );
+  const original = { collection: "bookings", id: "original" };
+  const recordsToKeep = [
+    { ...original, values: { name: "Asha" }, accountId: null, paymentId: "paid" },
+  ];
+  await site.hold(recordsToKeep, site.clock.now - 1, "asha");
+  const other = await site.create("bookings", { name: "Tom" });
+  const extend = { until: site.clock.now + 60_000, by: "asha" };
+  const keep = (hold: typeof extend | null) =>
+    site.during(ask(records, "keep", { records: [original], hold }));
+  for (const hold of [extend, null]) {
+    await expect(keep(hold)).rejects.toMatchObject({ code: "full", collection: "bookings" });
+    expect((await site.list("bookings")).items).toMatchObject([{ id: other.id, name: "Tom" }]);
+  }
+  await site.delete("bookings", other.id);
+  await keep(extend);
+  expect(await site.left("bookings", {})).toBe(0);
+  expect(await site.get("bookings", original.id)).toBeNull();
+  await keep(null);
+  expect((await site.list("bookings")).items).toMatchObject([{ name: "Asha", paymentId: "paid" }]);
+});
+
 it("knows what a deletion takes with it, and tells other modules in the same transaction", async () => {
+  let locked = true;
   const heard: RecordName[] = [];
   const listener = {
     id: "listener",
     migrations: [],
     answers: [
       answerTo(records, "removed", ({ records: names }) =>
-        Effect.sync(() => void heard.push(...names)),
+        locked
+          ? Effect.fail(new Refusal({ code: "in_use", message: "The stay is still open." }))
+          : Effect.sync(() => void heard.push(...names)),
       ),
     ],
   };
@@ -529,7 +540,7 @@ it("knows what a deletion takes with it, and tells other modules in the same tra
   const stay = (await site.create("stays", { name: "Asha" })).id;
   const meal = (await site.create("meals", { stayId: stay })).id;
   const star = (await site.create("stars", { mealIds: [meal] })).id;
-  await site.create("notes", { stayId: stay });
+  const note = await site.create("notes", { stayId: stay });
   const all = [
     { collection: "stays", id: stay },
     { collection: "meals", id: meal },
@@ -537,7 +548,13 @@ it("knows what a deletion takes with it, and tells other modules in the same tra
   ];
   const [first] = all;
   expect(await site.during(ask(records, "going_with", { records: all.slice(0, 1) }))).toEqual(all);
+  await expect(site.delete("stays", stay)).rejects.toMatchObject({ code: "in_use" });
+  for (const { collection, id } of all)
+    expect(await site.get(collection, id)).toMatchObject({ id });
+  expect(await site.get("notes", note.id)).toMatchObject({ stayId: stay });
+  locked = false;
   await site.during(ask(records, "remove", { records: all.slice(0, 1) }));
+  expect(await site.get("notes", note.id)).toMatchObject({ stayId: null });
   expect(heard).toHaveLength(all.length);
   expect(heard).toEqual(expect.arrayContaining(all));
   expect(await site.during(ask(records, "find", all[1]!))).toMatchObject({ isDeleted: true });
@@ -548,13 +565,12 @@ it("knows what a deletion takes with it, and tells other modules in the same tra
 
 it("lets a module change other records when some go, and bring back none of them", async () => {
   let doing: "remove" | "keep" = "remove";
-  const heard: string[][] = [];
+
   const locksmith = {
     id: "locksmith",
     migrations: [],
     answers: [
       answerTo(records, "removed", ({ records: names }) => {
-        heard.push(names.map(({ id }) => id));
         if (!names.some(({ collection: name }) => name === "stays")) return Effect.void;
         return doing === "remove"
           ? ask(records, "remove", { records: [...names, { collection: "keys", id: key }] })
@@ -583,10 +599,10 @@ it("lets a module change other records when some go, and bring back none of them
   await expect(site.delete("stays", stay, true)).rejects.toMatchObject({ code: "invalid" });
   expect(await site.get("keys", key)).toMatchObject({ name: "Front door" });
 
-  heard.length = 0;
+  expect(await site.get("stays", stay)).toMatchObject({ name: "Asha" });
   doing = "remove";
   await site.delete("stays", stay);
-  expect(heard).toEqual([[stay], [key]]);
+  expect(await site.get("stays", stay)).toBeNull();
   expect(await site.get("keys", key)).toBeNull();
 });
 

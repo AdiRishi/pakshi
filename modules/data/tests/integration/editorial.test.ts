@@ -1,9 +1,7 @@
 import type { JobMessage } from "@repo/module/host";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { collection, openSite, signedInAs, siteOf } from "../site.ts";
-
-afterEach(() => vi.useRealTimers());
 
 const article = { collection: "articles", id: "summer" };
 const visitor = signedInAs(null);
@@ -97,8 +95,8 @@ it("undoes a discard even if another version already held that draft", async () 
 });
 
 it("publishes the scheduled English revision and keeps later work private in both languages", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-05-01T03:00:00Z") });
   const { site, staff, save, live, read } = await newsroom();
+  site.clock.now = Date.parse("2027-05-01T03:00:00Z");
   const pending = await save(live.revision, "fr", "Cours en préparation");
   const saved = await save(pending.revision, "en", "Summer classes");
   const english = { ...article, languages: ["en"] };
@@ -125,7 +123,7 @@ it("publishes the scheduled English revision and keeps later work private in bot
     { language: "en", values: { title: "Summer classes" }, seo: { title: "Summer classes" } },
   ]);
   expect(await read("en")).toMatchObject({ title: "Summer" });
-  vi.setSystemTime(at + 1000);
+  site.clock.now = at + 1000;
   await site.settle();
   expect(await read("en")).toMatchObject({
     title: "Summer classes",
@@ -156,12 +154,13 @@ it("publishes the scheduled English revision and keeps later work private in bot
 });
 
 it("checks the language selection before expanding an untranslated page to all languages", async () => {
-  const { staff } = await openSite(
+  const site = await openSite(
     siteOf(
       { home: collection("single", { title: { kind: "text" } }) },
       { languages: ["en", "fr"] },
     ),
   );
+  const { staff } = site;
   const home = { collection: "home", id: "home" };
   const { revision } = await staff("content.save_draft", {
     ...home,
@@ -178,13 +177,13 @@ it("checks the language selection before expanding an untranslated page to all l
     ...home,
     revision,
     languages: ["en"],
-    at: Date.now() + 60_000,
+    at: site.clock.now + 60_000,
   });
   expect(plan.scheduled?.languages).toEqual(["en", "fr"]);
 });
 
 it("requires another decision after a colleague changes the draft under review", async () => {
-  const { staff, save, live, read } = await newsroom();
+  const { site, staff, save, live, read } = await newsroom();
   const request = { ...article, languages: ["en"] };
   const asked = await staff("content.ask_review", { ...request, revision: live.revision });
   const edited = await save(asked.revision, "en", "New dates");
@@ -199,7 +198,7 @@ it("requires another decision after a colleague changes the draft under review",
   await expect(staff("content.withdraw_review", stale)).rejects.toMatchObject(conflict);
   await expect(staff("content.publish", publish)).rejects.toMatchObject(conflict);
   await expect(
-    staff("content.schedule", { ...publish, at: Date.now() + 60_000 }),
+    staff("content.schedule", { ...publish, at: site.clock.now + 60_000 }),
   ).rejects.toMatchObject(conflict);
   await expect(staff("content.restore_version", { ...stale, number: 1 })).rejects.toMatchObject(
     conflict,
@@ -220,8 +219,8 @@ it("requires another decision after a colleague changes the draft under review",
 });
 
 it("refuses stale cancellations and withdrawals after a publisher replaces a plan", async () => {
-  const { staff, live, save } = await newsroom();
-  const publish = { ...article, languages: ["en"], at: Date.now() + 60_000 };
+  const { site, staff, live, save } = await newsroom();
+  const publish = { ...article, languages: ["en"], at: site.clock.now + 60_000 };
   const original = await staff("content.schedule", { ...publish, revision: live.revision });
   const edited = await save(original.revision, "en", "New dates");
   const replacement = await staff("content.schedule", { ...publish, revision: edited.revision });
@@ -243,7 +242,6 @@ it("refuses stale cancellations and withdrawals after a publisher replaces a pla
 });
 
 it("keeps a scheduled link on the same imported article after its old slug is reused", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const site = await openSite(
     siteOf({
       articles: collection(
@@ -280,7 +278,7 @@ it("keeps a scheduled link on the same imported article after its old slug is re
   await importing("import.publish", { collection: name, run, entries: [published] });
   const oldLink = () => site.call("data.find_moved", { path: "/breaking.html" }, visitor);
   expect(await oldLink()).toBe("/news/summer");
-  const at = Date.now() + 60_000;
+  const at = site.clock.now + 60_000;
   await staff("content.schedule", { ...home, revision: saved.revision, languages: ["en"], at });
   const { state } = await staff("content.open", article);
   const moved = await staff("content.save_draft", {
@@ -312,7 +310,7 @@ it("keeps a scheduled link on the same imported article after its old slug is re
   });
   await staff("content.publish", { ...other, revision: replacement.revision, languages: ["en"] });
   expect(await site.get(name, { slug: "summer" }, {}, visitor)).toMatchObject({ id: "other" });
-  vi.setSystemTime(at);
+  site.clock.now = at;
   await site.settle();
   expect((await staff("content.open", home)).state?.changed).toEqual([]);
   expect(await site.get("home", "home", {}, visitor)).toMatchObject({
@@ -321,10 +319,9 @@ it("keeps a scheduled link on the same imported article after its old slug is re
 });
 
 it("keeps only the outstanding translations in a plan after a partial publication", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
   const { site, staff, save, live, read } = await newsroom();
   const changed = await save(live.revision, "en", "Summer classes");
-  const at = Date.now() + 60_000;
+  const at = site.clock.now + 60_000;
   const scheduled = await staff("content.schedule", {
     ...article,
     languages: ["en", "fr"],
@@ -339,18 +336,17 @@ it("keeps only the outstanding translations in a plan after a partial publicatio
   });
   expect(online.scheduled).toMatchObject({ languages: ["en"], isOld: false });
   expect(await read("en")).toMatchObject({ title: "Summer" });
-  vi.setSystemTime(at);
+  site.clock.now = at;
   await site.settle();
   expect(await read("en")).toMatchObject({ title: "Summer classes" });
   expect(await read("fr")).toMatchObject({ title: "Cours d'été" });
 });
 
 it("reports a site refusal even if the draft is saved during the scheduled check", async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
   const definition = siteOf({ articles: collection("content", { title: { kind: "text" } }) });
   const retries: JobMessage[] = [];
   let autosave: (() => Promise<void>) | undefined;
-  const at = Date.now() + 60_000;
+  const at = Date.parse("2027-01-01T00:01:00Z");
   const site = await openSite(
     { ...definition, handlers: { ...definition.handlers, checks: ["articles"] } },
     undefined,
@@ -358,7 +354,7 @@ it("reports a site refusal even if the draft is saved during the scheduled check
     {
       site: {
         send: async () => {
-          if (Date.now() < at) return Response.json({ ok: [null] });
+          if (site.clock.now < at) return Response.json({ ok: [null] });
           await autosave?.();
           return Response.json({ ok: [{ refused: "Registration closed" }] });
         },
@@ -385,7 +381,7 @@ it("reports a site refusal even if the draft is saved during the scheduled check
     await save(scheduled.revision, "New dates");
     autosave = undefined;
   };
-  vi.setSystemTime(at);
+  site.clock.now = at;
   await site.settle();
   site.queue.push(...retries);
   await site.settle();
@@ -471,4 +467,122 @@ it("restores one language, and keeps what its writer had there a minute ago", as
   await expect(
     staff("content.restore_version", { ...input, revision: restored.revision, language: "de" }),
   ).rejects.toMatchObject({ code: "invalid" });
+});
+
+const editor = (name: string) =>
+  ({
+    staff: {
+      id: name,
+      name,
+      email: `${name}@example.org`,
+      permissions: ["articles.read", "articles.edit"],
+      hasAuthenticator: false,
+      passedSecondStep: false,
+      language: "en",
+    },
+  }) as const;
+
+it("keeps the winning draft when two editors save the same revision at once", async () => {
+  const { staff, live, read } = await newsroom();
+  const edit = (name: string, title: string) =>
+    staff(
+      "content.save_draft",
+      {
+        ...article,
+        language: "en",
+        revision: live.revision,
+        values: { title },
+        seo: null,
+      },
+      editor(name),
+    );
+  const [maya, lee] = await Promise.allSettled([
+    edit("Maya", "Summer sale"),
+    edit("Lee", "Summer classes"),
+  ]);
+  const [winner, conflict] = maya.status === "fulfilled" ? [maya, lee] : [lee, maya];
+  expect(conflict).toMatchObject({ status: "rejected", reason: { code: "condition" } });
+  if (winner.status === "rejected") throw winner.reason;
+  const title = winner === maya ? "Summer sale" : "Summer classes";
+  const draft = await staff("content.open", article);
+  expect(draft.state).toMatchObject({
+    revision: winner.value.revision,
+    updatedBy: winner === maya ? "Maya" : "Lee",
+  });
+  expect(draft.languages[0]?.values).toMatchObject({ title });
+  expect(await read("en")).toMatchObject({ title: "Summer" });
+  await staff("content.publish", {
+    ...article,
+    revision: winner.value.revision,
+    languages: ["en"],
+  });
+  expect(await read("en")).toMatchObject({ title });
+  expect(await read("fr")).toMatchObject({ title: "Été" });
+});
+
+it("lets the requester or a publisher withdraw a review while another editor cannot", async () => {
+  const { staff, live } = await newsroom();
+  const maya = editor("Maya");
+  const lee = editor("Lee");
+  const request = (revision: string) =>
+    staff("content.ask_review", { ...article, languages: ["en"], revision }, maya);
+  const first = await request(live.revision);
+  const withdrawal = { ...article, revision: first.revision };
+  await expect(staff("content.withdraw_review", withdrawal, lee)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  expect((await staff("content.open", article, lee)).state?.review).toMatchObject({
+    isYours: false,
+    by: "Maya",
+  });
+  const withdrawn = await staff("content.withdraw_review", withdrawal, maya);
+  expect(withdrawn.review).toBeNull();
+  const again = await request(withdrawn.revision);
+  const closed = await staff("content.withdraw_review", { ...article, revision: again.revision });
+  expect(closed.review).toBeNull();
+});
+
+it("keeps a newer edit private if it arrives during a publisher's site check", async () => {
+  const definition = siteOf({ articles: collection("content", { title: { kind: "text" } }) });
+  let autosave: (() => Promise<void>) | undefined;
+  const site = await openSite(
+    { ...definition, handlers: { ...definition.handlers, checks: ["articles"] } },
+    undefined,
+    [],
+    {
+      site: {
+        send: async () => {
+          await autosave?.();
+          return Response.json({ ok: [null] });
+        },
+      },
+    },
+  );
+  const save = (revision: string | null, title: string) =>
+    site.staff(
+      "content.save_draft",
+      {
+        ...article,
+        revision,
+        language: "en",
+        values: { title },
+        seo: null,
+      },
+      editor("Maya"),
+    );
+  const publish = (revision: string) =>
+    site.staff("content.publish", { ...article, languages: ["en"], revision });
+  const original = await save(null, "Summer");
+  const live = await publish(original.revision);
+  const reviewed = await save(live.revision, "Summer classes");
+  autosave = async () => {
+    await save(reviewed.revision, "New dates");
+  };
+  await expect(publish(reviewed.revision)).rejects.toMatchObject({ code: "condition" });
+  const draft = await site.staff("content.open", article);
+  expect(draft.languages[0]?.values).toMatchObject({ title: "New dates" });
+  expect(await site.get("articles", article.id, {}, visitor)).toMatchObject({ title: "Summer" });
+  expect(await site.staff("content.versions", article)).toMatchObject([
+    { title: "Summer", isPublished: true },
+  ]);
 });

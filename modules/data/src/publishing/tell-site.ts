@@ -36,7 +36,11 @@ export const tellSite = Effect.fnUntraced(function* (
   collection: Collection,
   id: string,
   rows: readonly PublishedRow[],
-  { now, isNew }: { readonly now: number; readonly isNew: boolean },
+  {
+    now,
+    isNew,
+    publishedAt,
+  }: { readonly now: number; readonly isNew: boolean; readonly publishedAt: number | null },
 ) {
   const { sql } = yield* Database;
   const events = yield* Events;
@@ -81,7 +85,8 @@ export const tellSite = Effect.fnUntraced(function* (
         ...Object.fromEntries(columns),
         id,
         language,
-        published_at: there.find((one) => one.language === language)?.published_at ?? now,
+        published_at:
+          publishedAt ?? there.find((one) => one.language === language)?.published_at ?? now,
         // The version of now is saved together with this.
         changed_at: before.length ? now : null,
         more,

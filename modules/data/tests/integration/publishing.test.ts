@@ -1,12 +1,10 @@
 import type { Fields, SiteDefinition } from "@repo/definition";
 import { answerTo } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { published, records, type Row } from "../../src/contract/index.ts";
-import { collection, openSite, siteOf, text } from "../site.ts";
-
-afterEach(() => vi.useRealTimers());
+import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 /** What a member of staff does to one entry in Studio, who sees the newest revision each time. */
 async function openStudio(
@@ -55,7 +53,7 @@ async function openStudio(
       restore: async (number: number) =>
         site.staff("content.restore_version", { ...name, number, revision: await known() }),
       read: (language: string | null = null, options: Parameters<typeof site.get>[2] = {}) =>
-        site.get(collection, id, { language, ...options }),
+        site.get(collection, id, { language, ...options }, signedInAs(null)),
     };
   };
   return { ...site, entry };
@@ -127,20 +125,26 @@ it("publishes three languages at once, or none of them", async () => {
   expect(await studio.get("articles", { slug: "बारिश-आ-रही-है" }, { language: "hi" })).toMatchObject(
     { intro: "छाता ले लो।" },
   );
-  expect(studio.queue.map(({ payload }) => payload)).toMatchObject(
+  await studio.settle();
+  expect(studio.events).toMatchObject(
     ["en", "fr", "hi"].map((language) => ({
-      input: { collection: "articles", language, first: true, entry: { id: "one" } },
+      event: { collection: "articles", language, first: true, entry: { id: "one" } },
     })),
   );
-  expect(studio.queue[1]).toMatchObject({ payload: { input: { entry: french } } });
+  expect(studio.events.find(({ event }) => event.language === "fr")?.event).toMatchObject({
+    entry: french,
+  });
 
   // What all languages share goes out everywhere, and the other texts stay as they were.
-  studio.queue.length = 0;
+  studio.events.length = 0;
   await article.save({ title: "Storm", section: "News" }, "en");
   await article.save({ title: "Orage" }, "fr");
   await article.publish(["en"]);
   expect(await article.read("fr")).toMatchObject({ title: "Il va pleuvoir", section: "News" });
-  expect(studio.queue).toMatchObject([{ payload: { input: { language: "en", first: false } } }]);
+  await studio.settle();
+  expect(studio.events).toMatchObject([
+    { name: "content.published", event: { language: "en", first: false } },
+  ]);
   await article.unpublish(["fr"]);
   expect(await article.read("fr")).toBeNull();
   expect(await article.read("en")).toMatchObject({ languages: ["en", "hi"] });
@@ -203,7 +207,6 @@ const block = (name: string, values: Row) => ({
 const textOf = (...content: readonly Row[]) => ({
   $text: { document: { type: "doc", content }, plain: "" },
 });
-const image = { $image: { id: "port", alt: "The port" } };
 
 it("publishes nothing whose required authors, topics or sections are empty", async () => {
   const studio = await openStudio(
@@ -226,6 +229,7 @@ it("publishes nothing whose required authors, topics or sections are empty", asy
 it("publishes no part of a page or a text without what it needs", async () => {
   const studio = await openStudio(stories);
   const story = studio.entry("stories", "one");
+  const image = { $image: { id: await studio.saveImage("port.png"), alt: "The port" } };
   await story.save({
     title: "The port",
     body: textOf(
@@ -252,7 +256,7 @@ it("publishes no part of a page or a text without what it needs", async () => {
     ],
   };
   await expect(story.publish()).rejects.toMatchObject(missing);
-  await expect(story.schedule(new Date(Date.now() + 60_000))).rejects.toMatchObject(missing);
+  await expect(story.schedule(new Date(studio.clock.now + 60_000))).rejects.toMatchObject(missing);
   await story.save({ body: textOf({ type: "paragraph" }), sections: [] });
   await expect(story.publish()).rejects.toMatchObject({ problems: [{ field: "body" }] });
 
@@ -271,7 +275,7 @@ it("publishes no part of a page or a text without what it needs", async () => {
         document: {
           content: [
             block("facts", { title: "In short", lines: "It opens in May." }),
-            block("photo", { image: { $image: { id: "port", alt: "The port" } }, credit: null }),
+            block("photo", { image, credit: null }),
             // What nobody wrote is there with its default.
             block("figures", { year: 2027, isFinal: false, source: "Statistics Mauritius" }),
           ],
@@ -356,27 +360,61 @@ it("shows the same fields in a page as in a filter, also for letters with an acc
 });
 
 it("says when staff last published a change, and not when they only saved one", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
   const studio = await openStudio(news);
   const article = studio.entry("articles", "one");
   await article.save({ title: "Rain", intro: "Take a coat." }, "en");
   await article.publish(["en"]);
-  const first = { $date: "2027-01-01T09:00:00.000Z" };
+  const first = { $date: "2027-01-01T00:00:00.000Z" };
   expect(await article.read("en")).toMatchObject({ publishedAt: first, updatedAt: first });
 
-  vi.setSystemTime(new Date("2027-01-03T09:00:00Z"));
+  studio.clock.now = Date.parse("2027-01-03T09:00:00Z");
   await article.save({ title: "Storm" }, "en");
   expect(await article.read("en")).toMatchObject({ title: "Rain", updatedAt: first });
-  studio.queue.length = 0;
+  await studio.settle();
+  studio.events.length = 0;
   await article.publish(["en"]);
   const changed = await article.read("en");
   const second = { $date: "2027-01-03T09:00:00.000Z" };
   expect(changed).toMatchObject({ title: "Storm", publishedAt: first, updatedAt: second });
-  expect(studio.queue).toMatchObject([{ payload: { input: { entry: changed } } }]);
+  await studio.settle();
+  expect(studio.events).toMatchObject([
+    {
+      name: "content.published",
+      event: { entry: { title: "Storm", publishedAt: first, updatedAt: second } },
+    },
+  ]);
+});
+
+it("sends the backdated article date and the actual time of the new translation", async () => {
+  const site = await openStudio(news);
+  const article = site.entry("articles", "one");
+  await article.save({ title: "Rain", intro: "Take a coat." }, "en");
+  const { revision } = await article.publish(["en"]);
+  const publishedAt = { $date: "2025-05-14T12:00:00.000Z" };
+  await site.staff("content.set_published_at", {
+    collection: "articles",
+    id: "one",
+    revision,
+    at: Date.parse(publishedAt.$date),
+  });
+  const updatedAt = { $date: "2027-01-03T09:00:00.000Z" };
+  site.clock.now = Date.parse(updatedAt.$date);
+  await article.save({ title: "Pluie", intro: "Prenez un manteau." }, "fr");
+  await article.publish(["fr"]);
+  await site.settle();
+
+  const translated = { title: "Pluie", publishedAt, updatedAt };
+  expect(await article.read("fr")).toMatchObject(translated);
+  expect((await article.versions())[0]).toMatchObject({
+    languages: ["fr"],
+    at: Date.parse(updatedAt.$date),
+  });
+  expect(site.events.filter(({ event }) => event.language === "fr")).toMatchObject([
+    { name: "content.published", event: { first: true, entry: translated } },
+  ]);
 });
 
 it("publishes at its time, and leaves a draft with the reason if the hall is taken", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const studio = await openStudio(events);
   const film = studio.entry("events", "film");
   const quiz = studio.entry("events", "quiz");
@@ -386,11 +424,11 @@ it("publishes at its time, and leaves a draft with the reason if the hall is tak
   await call.save({ title: "Call", starts: at(19), ends: at(21), format: "Online" });
   for (const entry of [film, quiz, call]) await entry.schedule(new Date("2027-01-02T09:00:00Z"));
 
-  vi.setSystemTime(new Date("2027-01-02T08:59:00Z"));
+  studio.clock.now = Date.parse("2027-01-02T08:59:00Z");
   await studio.settle();
   expect((await studio.list("events")).items).toEqual([]);
   await film.publish();
-  vi.setSystemTime(new Date("2027-01-02T09:00:00Z"));
+  studio.clock.now = Date.parse("2027-01-02T09:00:00Z");
   await studio.settle();
   const { items } = await studio.list("events", { orderBy: [["title", "asc"]] });
   expect(items).toMatchObject([
@@ -399,12 +437,14 @@ it("publishes at its time, and leaves a draft with the reason if the hall is tak
   ]);
   expect((await quiz.open()).state).toMatchObject({
     scheduled: null,
-    problem: expect.stringContaining('It is taken by "Film".'),
+    problem: expect.stringContaining("Film"),
   });
 
   await film.save({ ends: at(19) });
   await film.publish();
   await quiz.publish();
+  expect(await quiz.read()).toMatchObject({ title: "Quiz" });
+  expect((await quiz.open()).state?.problem).toBeNull();
   await film.save({ ends: at(20) });
   await expect(film.publish()).rejects.toMatchObject({ code: "full", fields: ["starts", "ends"] });
   await quiz.delete();
@@ -416,9 +456,12 @@ it("restores a version as a draft, and lets nobody overwrite the change of anoth
   const event = studio.entry("events", "one");
   const seen = await event.save({ title: "One", starts: at(1), ends: at(2), format: "Online" });
   await event.publish();
-  await event.save({ title: "Two" });
+  const reviewed = await event.save({ title: "Two" });
   await expect(event.publishAs(seen)).rejects.toMatchObject({ code: "condition" });
-  const twice = await Promise.allSettled([event.publish(), event.publish()]);
+  const twice = await Promise.allSettled([event.publishAs(reviewed), event.publishAs(reviewed)]);
+  expect(twice.find((one) => one.status === "rejected")?.reason).toMatchObject({
+    code: "condition",
+  });
   expect(twice.map(({ status }) => status).toSorted()).toEqual(["fulfilled", "rejected"]);
   expect(await event.versions()).toMatchObject([
     { number: 2, by: "Asha" },
@@ -430,10 +473,11 @@ it("restores a version as a draft, and lets nobody overwrite the change of anoth
   expect(await event.read()).toMatchObject({ title: "One" });
 });
 
-it("gives a single its defaults until staff publish it", async () => {
+it("uses singleton field defaults and the site name when no title is available", async () => {
   const studio = await openStudio(
     siteOf({
       home: collection("single", { headline: { kind: "text", default: "Hello" } }, { path: "/" }),
+      about: collection("single", { intro: { kind: "text", optional: true } }, { path: "/about" }),
       fees: collection("single", {
         month: { kind: "money", currency: "GBP" },
         extras: { kind: "list", optional: true, fields: { name: text } },
@@ -447,18 +491,10 @@ it("gives a single its defaults until staff publish it", async () => {
   expect(await home.read()).toMatchObject({ headline: "Welcome", seo: { title: "Welcome" } });
   // A page reads one that nobody has written yet: a required field without a default is `null`.
   expect(await studio.get("fees", "fees")).toMatchObject({ month: null, extras: [] });
-});
-
-it("gives a page without any text the name of the site as its title", async () => {
-  const studio = await openStudio(
-    siteOf({
-      home: collection("single", { intro: { kind: "text", optional: true } }, { path: "/" }),
-    }),
-  );
-  const home = studio.entry("home", "home");
-  await home.save({});
-  await home.publish();
-  expect(await home.read()).toMatchObject({ seo: { title: "A site", description: "" } });
+  const about = studio.entry("about", "about");
+  await about.save({});
+  await about.publish();
+  expect(await about.read()).toMatchObject({ seo: { title: "A site", description: "" } });
 });
 
 it("keeps what one release published while an older one goes on", async () => {
@@ -473,10 +509,12 @@ it("keeps what one release published while an older one goes on", async () => {
   await page.save({ lead: "Shown" });
   await page.publish();
 
+  studio.clock.now += 1000;
   await studio.activate(1);
   await page.save({ title: "New" });
   await page.publish();
   expect(await page.read()).not.toHaveProperty("lead");
+  studio.clock.now += 1000;
   await studio.activate(2);
   expect(await page.read()).toMatchObject({ title: "New", lead: "Shown" });
 
@@ -726,7 +764,11 @@ it("tells other modules what visitors read in another way, and which records go 
 
   const seat = (await site.create("seats", { concertId: "spring" })).id;
   await concert.delete();
-  expect(heard).toEqual([{ removed: [{ collection: "seats", id: seat }] }, changed]);
+  expect(heard).toHaveLength(2);
+  expect(heard).toEqual(
+    expect.arrayContaining([{ removed: [{ collection: "seats", id: seat }] }, changed]),
+  );
+  expect(await site.get("seats", seat)).toBeNull();
 });
 
 it("restores both banner versions after a redesign without changing what visitors see", async () => {

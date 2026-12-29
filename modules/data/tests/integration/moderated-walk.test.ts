@@ -1,20 +1,12 @@
 import type { Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
-import { approveRecord, sendRecordBack } from "../../src/studio/records/moderate.ts";
-import { bringBackRecord } from "../../src/studio/records/save.ts";
-import { eraseRecords } from "../../src/writing/for-accounts.ts";
 import { randomFrom } from "../random.ts";
 import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 const day = 86_400_000;
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
-});
-afterEach(() => void vi.useRealTimers());
-const pass = (time: number) => vi.setSystemTime(Date.now() + time);
 
 const optional = { kind: "text", optional: true } as const;
 /** A release of the shop. All of them write to the same tables. */
@@ -270,26 +262,25 @@ const readModeration = Schema.decodeUnknownSync(
   }),
 );
 
-/** For what a rule doesn't allow. */
-const refused = async (work: Promise<unknown>) =>
-  work.then(
-    () => {
-      throw new Error("Nobody refused it.");
-    },
-    () => undefined,
-  );
+async function refused(work: Promise<unknown>, code: "invalid" | "duplicate" | "condition") {
+  await expect(work).rejects.toMatchObject({
+    code,
+    ...(code === "duplicate" && { fields: ["code"] }),
+  });
+}
 
 async function walk(seed: number, steps: number) {
   const { below, pick, chance } = randomFrom(seed);
   const first = { isModerated: chance(0.7), hasMore: chance(0.5) };
   const rules = new Rules(first);
   const site = await openSite(shopAs(first));
+  const owners = { asha: await site.account("asha"), tom: await site.account("tom") };
   let stored = [{ number: 1, release: first }];
   const done: string[] = [];
   const named = (id: string) => ({ collection: "reviews", id });
 
   for (let step = 0; step < steps; step += 1) {
-    pass(1000);
+    site.clock.now += 1000;
     const { release, live } = rules;
     const [id, one] = live.length ? pick(live) : [];
     const does = pick(often);
@@ -321,7 +312,8 @@ async function walk(seed: number, steps: number) {
         ...(isOwners && signedInAs(known.owner)),
         files,
       });
-      if ("code" in set && isTaken(set["code"] ?? null, record)) return refused(saving);
+      if ("code" in set && isTaken(set["code"] ?? null, record))
+        return refused(saving, "duplicate");
       const [saved] = await saving;
       Object.assign(known.latest, set, given(release, saved ?? {}, set));
       // Whoever saves a record leaves no amount in a currency that is gone.
@@ -331,10 +323,10 @@ async function walk(seed: number, steps: number) {
     };
 
     if (does === "create") {
-      const owner = pick(["asha", "tom"]);
+      const owner = pick([owners.asha, owners.tom]);
       const values = some();
       const saving = site.create("reviews", values, { ...signedInAs(owner), files });
-      if (isTaken(values["code"] ?? null)) await refused(saving);
+      if (isTaken(values["code"] ?? null)) await refused(saving, "duplicate");
       else {
         const { id: record, ...saved } = await saving;
         const latest = { ...values, ...given(release, saved, values) };
@@ -349,8 +341,10 @@ async function walk(seed: number, steps: number) {
       await site.delete("things", thing);
       rules.loseThing(thing);
     } else if (does === "erase" && chance(0.3)) {
-      const owner = pick(["asha", "tom"]);
-      await site.during(eraseRecords({ account: owner, addresses: [] }));
+      const userId = pick(["asha", "tom"] as const);
+      const owner = owners[userId];
+      await site.people("accounts.delete_user", { userId });
+      owners[userId] = await site.account(userId);
       for (const [key, known] of rules.records)
         if (known.owner === owner) rules.records.delete(key);
     } else if (does === "release") {
@@ -367,7 +361,7 @@ async function walk(seed: number, steps: number) {
       // The newest one stays, because the number of a forgotten release is given again.
       const number = await site.prepareRelease(shopAs(release));
       await site.activate(number);
-      pass(40 * day);
+      site.clock.now += 40 * day;
       await site.runJob("data.tidy", {});
       stored = [{ number, release }];
       rules.passLong();
@@ -377,10 +371,10 @@ async function walk(seed: number, steps: number) {
       const [back, known] = pick(gone);
       const { latest } = known;
       const names = ["thingId", "shopId"].flatMap((name) => latest[name] ?? []);
-      const isRefused =
-        isTaken(latest["code"] ?? null) || names.some((thing) => !rules.isThere(thing));
-      const bringing = site.during(bringBackRecord(named(back)));
-      if (isRefused) await refused(bringing);
+      const missing = names.some((thing) => !rules.isThere(thing));
+      const bringing = site.staff("records.bring_back", named(back));
+      if (missing || isTaken(latest["code"] ?? null))
+        await refused(bringing, missing ? "invalid" : "duplicate");
       else {
         await bringing;
         known.isGone = false;
@@ -401,16 +395,16 @@ async function walk(seed: number, steps: number) {
         rules.remove(one);
       }
       if (release.isModerated && does === "approve") {
-        await site.during(approveRecord(named(id)));
+        await site.staff("records.approve", named(id));
         if (one.mark) rules.approve(one);
       }
       if (release.isModerated && does === "send back") {
         const note = `Note ${step}`;
-        const sending = site.during(sendRecordBack({ ...named(id), note }));
+        const sending = site.staff("records.send_back", { ...named(id), note });
         if (one.mark) {
           await sending;
           one.mark = { ...one.mark, state: "sent_back", note };
-        } else await refused(sending);
+        } else await refused(sending, "condition");
       }
     }
 
@@ -434,7 +428,9 @@ async function walk(seed: number, steps: number) {
     const everybody = isModerated ? await read({ currency: "EUR" }, signedInAs(null)) : [];
     const online = new Map(everybody.map((entry) => [entry.id, entry]));
     const known = new Map(all.map((entry) => [entry.id, entry]));
-    const ids = [...new Set([...known.keys(), ...rules.live.map(([key]) => key)])].sort();
+    const ids = [
+      ...new Set([...known.keys(), ...online.keys(), ...rules.live.map(([key]) => key)]),
+    ];
     const found = ids.map((key) => {
       const [latest, seen] = [known.get(key), online.get(key)];
       const { state, note, isOnline } = readModeration(latest?.["moderation"] ?? {});
@@ -467,12 +463,12 @@ async function walk(seed: number, steps: number) {
     );
     if (wrong.length) return { why, wrong };
   }
-  return "as the rules say";
+  return null;
 }
 
 it.each(Array.from({ length: 25 }, (_, place) => place + 1))(
   "keeps what staff approved apart from what waits, whatever goes live (%i)",
   async (seed) => {
-    expect(await walk(seed, 80)).toBe("as the rules say");
+    expect(await walk(seed, 80)).toBeNull();
   },
 );

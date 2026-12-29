@@ -1,5 +1,7 @@
-import { accessModule } from "@repo/access/runtime";
-import { Accounts, CurrentAccount } from "@repo/accounts";
+import type { access } from "@repo/access/contract";
+import { accessModule, accessServiceLayer } from "@repo/access/runtime";
+import type { accounts } from "@repo/accounts/contract";
+import { accountsModule, Auth, signedInLayer } from "@repo/accounts/runtime";
 import {
   type CollectionDefinition,
   type FieldDefinition,
@@ -8,24 +10,29 @@ import {
   type SiteDefinition,
   siteFormat,
 } from "@repo/definition";
+import { formInputs } from "@repo/definition/wire";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
-import type { InputOf } from "@repo/module/contract";
+import { filesLayer, filesModule } from "@repo/files/runtime";
+import type { InputOf, OperationsOf } from "@repo/module/contract";
 import {
   ask,
-  Call,
+  Bucket,
+  CodesADay,
+  Settings,
   Database,
-  Refusal,
   type Module,
   type Modules,
   type SiteStorage,
   type Visitor,
 } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
-import * as Context from "effect/Context";
+import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import type { ImportCall } from "../src/contract/importing.ts";
@@ -38,7 +45,7 @@ import {
 } from "../src/contract/index.ts";
 import type { DataStaffCall } from "../src/contract/staff.ts";
 import { Collections } from "../src/index.ts";
-import { dataModule, importModule } from "../src/runtime.ts";
+import { dataModule, formRoutes, importModule } from "../src/runtime.ts";
 
 export const collection = (
   made: CollectionDefinition["made"],
@@ -55,128 +62,41 @@ export const siteOf = (
   name: "A site",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
-  accounts: { join: "anyone", signInWith: ["email"], fields: {} },
+  accounts: { join: "app", signInWith: [], fields: {} },
   collections,
-  pages: {},
+  pages: { signIn: "/sign-in" },
   secrets: [],
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
   ...options,
 });
 
-/** Keeps uploads in memory, and remembers who uses them. */
-function filesInMemory() {
-  const saved = new Map<string, File>();
-  const uses = new Map<string, readonly string[]>();
-  const collections = new Map<string, string>();
-  const layer = Layer.effect(
-    Files,
-    Effect.map(Database, ({ sql }) =>
-      Files.of({
-        save: (file) =>
-          Effect.sync(() => {
-            const id = `file-${saved.size + 1}`;
-            saved.set(id, file);
-            return id;
-          }),
-        findSame: () => Effect.succeed([]),
-        readBytes: (id) => Effect.promise(async () => saved.get(id)?.arrayBuffer()),
-        readPart: (id, { offset, length }) =>
-          Effect.sync(() =>
-            saved
-              .get(id)
-              ?.slice(offset, offset + length)
-              .stream(),
-          ),
-        use: (owner, ids) => {
-          uses.set(owner.id, ids);
-          collections.set(owner.id, owner.collection);
-          return [sql<object>`SELECT 1`];
-        },
-        forget: (_, ids) => {
-          for (const owner of uses.keys())
-            if (ids.includes(owner.split("/")[0] ?? "")) uses.delete(owner);
-          return sql<object>`SELECT 1`;
-        },
-        // `apps/runtime` and the files' own module test what becomes of the files themselves.
-        forgetUnnamed: (_, owners) => sql<object>`SELECT count(*) FROM (${owners})`,
-        erase: () => Effect.succeed([]),
-        keep: () => sql<object>`SELECT 1`,
-        usersOf: (ids) =>
-          Effect.succeed(
-            [...uses].flatMap(([id, used]) =>
-              used
-                .filter((file) => ids.includes(file))
-                .map((file) => ({ file, owner: { collection: collections.get(id) ?? "", id } })),
-            ),
-          ),
-        describe: (ids, { private: isPrivate }) =>
-          Effect.succeed(
-            new Map(
-              ids.map((id) => [
-                id,
-                {
-                  id,
-                  url: `/files/${isPrivate ? "private/" : ""}${id}`,
-                  name: saved.get(id)?.name ?? "",
-                  type: saved.get(id)?.type ?? "",
-                  bytes: 1,
-                  width: 40,
-                  height: 30,
-                  focus: { x: 0.5, y: 0.5 },
-                  alt: {},
-                  isInLibrary: false,
-                  addedAt: 0,
-                  replacedAt: null,
-                },
-              ]),
-            ),
-          ),
-        idsAt: () => Effect.succeed(new Map()),
-      }),
-    ),
-  );
-  return { layer, uses };
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      FILES: R2Bucket;
+    }
+  }
 }
 
-/** The session of a visitor is the ID of their account here, and only "nobody" has none. Ravi pays in rupees. */
-const accountsInMemory = Layer.effectContext(
-  Effect.map(Database, ({ sql }) => {
-    const id = Effect.map(Call, ({ visitor }) => visitor?.session ?? null);
-    const signedOut = new Refusal({ code: "signed_out", message: "Nobody is signed in." });
-    return Context.empty().pipe(
-      Context.add(CurrentAccount, {
-        id,
-        require: Effect.filterOrFail(id, Predicate.isNotNull, () => signedOut),
-        query: Effect.map(id, (known) => sql`SELECT ${known} AS account_id`),
-        chosenIn: () => Effect.map(id, (known) => (known === "ravi" ? "INR" : null)),
-      }),
-      Context.add(Accounts, {
-        bringIn: () => Effect.die(new Error("Nobody imports people here.")),
-        countUninvited: Effect.succeed(0),
-        describe: (ids) =>
-          Effect.succeed(
-            new Map(
-              ids.map((one) => [
-                one,
-                {
-                  id: one,
-                  email: `${one}@home.example`,
-                  name: `Name of ${one}`,
-                  phone: null,
-                  language: null,
-                },
-              ]),
-            ),
-          ),
-        titles: (ids) => Effect.succeed(new Map(ids.map((one) => [one, `Name of ${one}`]))),
-        canSignIn: () => Effect.succeed(true),
-        findByEmail: () => Effect.succeed(null),
-        exists: (one) => sql`SELECT 1 WHERE ${one} <> 'nobody'`,
-        versionOf: () => Effect.succeed("1"),
-      }),
-    );
-  }),
+export const photo = (name: string) =>
+  new File(
+    [
+      Uint8Array.fromBase64(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAACAQAAAACx+ouKAAAADElEQVQI12NoYGgAAAIEAQEcETK/AAAAAElFTkSuQmCC",
+      ),
+    ],
+    name,
+    { type: "image/png" },
+  );
+
+export const imageOf = Schema.decodeUnknownSync(
+  Schema.Struct({ $image: Schema.Struct({ id: Schema.String }) }),
 );
+export const linkOf = Schema.decodeUnknownSync(
+  Schema.Struct({ $link: Schema.Struct({ token: Schema.String }) }),
+);
+
+const secret = Redacted.make("test site");
 
 /** The tests of this module send no emails. `apps/runtime` tests them. */
 const noEmails = pretendEmail(() => {
@@ -203,15 +123,26 @@ export async function openSite(
   others: readonly Module<Database | Modules>[] = [],
   options: Pick<Parameters<typeof openModules>[0], "site" | "onFailedJob"> = {},
 ) {
-  const files = filesInMemory();
+  const clock = { now: Date.parse("2027-01-01T00:00:00Z") };
   const site = await openModules({
+    clock,
     ...options,
     ...(storage && { storage }),
     definition: first,
-    modules: [dataModule, accessModule, importModule, ...others],
-    layer: Collections.layer.pipe(
-      Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, noEmails)),
-    ),
+    modules: [filesModule, accountsModule, dataModule, accessModule, importModule, ...others],
+    layer: (storage) =>
+      Layer.merge(Collections.layer, accessServiceLayer).pipe(
+        Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret }))),
+        Layer.provideMerge(
+          Layer.mergeAll(
+            filesLayer({ bucket: env.FILES, secret }),
+            noEmails,
+            Settings.layer({}),
+            Layer.succeed(Bucket, env.FILES),
+            Layer.succeed(CodesADay, { most: null }),
+          ),
+        ),
+      ),
     caller: {
       staff: {
         id: "asha",
@@ -226,6 +157,7 @@ export async function openSite(
   });
   const { queue, during, prepare: prepareRelease, activate, release, runJob, settle, rows } = site;
   const call = site.asking<DataCall>();
+  const people = site.asking<OperationsOf<typeof accounts | typeof access>>({ staff: null });
   const reading = { language: null, include: [], withPrivate: false };
   type Listing = Partial<DataInput<"data.list">>;
 
@@ -238,9 +170,49 @@ export async function openSite(
   };
 
   return {
+    clock,
     queue,
     events: site.events,
-    fileUses: files.uses,
+    people,
+    account: async (id: string) =>
+      (
+        await people("accounts.sync", {
+          id,
+          name: id,
+          email: `${id}@home.example`,
+          emailVerified: true,
+        })
+      ).id,
+    saveImage: (name: string) =>
+      during(Files.use((files) => files.save(photo(name), { image: true }))),
+    usersOf: (id: string) => during(Files.use((files) => files.usersOf([id]))),
+    file: async (id: string) =>
+      (await during(Files.use((files) => files.describe([id], { private: true })))).get(id),
+    submit: async (
+      name: string,
+      values: Record<string, string | File>,
+      visitor = signedInAs(null),
+    ) => {
+      const web = HttpRouter.toWebHandler(
+        formRoutes.pipe(Layer.provide(Layer.succeedContext(site.context))),
+        { disableLogger: true },
+      );
+      try {
+        const body = new FormData();
+        body.set(formInputs.waited, "5000");
+        for (const [field, value] of Object.entries(values)) body.set(field, value);
+        return await site.serve(web.handler)(
+          new Request(`https://site.example/pakshi/forms/${name}`, {
+            method: "POST",
+            headers: { Accept: "application/json" },
+            body,
+          }),
+          visitor,
+        );
+      } finally {
+        await web.dispose();
+      }
+    },
     during,
     call,
     staff: site.asking<DataStaffCall>(),
@@ -307,8 +279,8 @@ export async function openSite(
           asker,
         ),
       ),
-    count: (collection: string, options: Listing = {}, asker?: Asker) =>
-      call("data.count", { collection, language: null, where: options.where ?? {} }, asker),
+    count: (collection: string, options: Partial<DataInput<"data.count">> = {}, asker?: Asker) =>
+      call("data.count", { collection, language: null, where: {}, ...options }, asker),
     /** As a payment does it: files go up first, and then it holds the places. */
     hold: (made: InputOf<typeof records, "prepare">["records"], until: number, by: string) =>
       during(

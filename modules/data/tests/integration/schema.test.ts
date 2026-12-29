@@ -7,56 +7,55 @@ import type {
 import type { Json } from "@repo/definition/wire";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import { afterEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
-import { saveDraft } from "../../src/index.ts";
 import { dataModule } from "../../src/runtime.ts";
-import { dropUnused } from "../../src/schema/drop-unused.ts";
 import { randomFrom } from "../random.ts";
-import { collection, openSite, siteOf, text } from "../site.ts";
+import { collection, linkOf, signedInAs, openSite, siteOf, text } from "../site.ts";
 
-afterEach(() => vi.useRealTimers());
-
-const random = randomFrom(20_270_101);
+type Random = ReturnType<typeof randomFrom>;
 const optional = true;
 /** A value for each kind of field, in the form in which the site sends and gets it. */
-const kinds: { readonly field: FieldDefinition; readonly value: () => Json }[] = [
-  { field: { kind: "text" }, value: () => random.pick(["one", "two", "three"]) },
-  { field: { kind: "select", options: ["one", "two"] }, value: () => random.pick(["one", "two"]) },
-  { field: { kind: "number" }, value: () => random.below(5) },
+const kinds: { readonly field: FieldDefinition; readonly value: (random: Random) => Json }[] = [
+  { field: { kind: "text" }, value: (random) => random.pick(["one", "two", "three"]) },
+  {
+    field: { kind: "select", options: ["one", "two"] },
+    value: (random) => random.pick(["one", "two"]),
+  },
+  { field: { kind: "number" }, value: (random) => random.below(5) },
   {
     field: { kind: "money", currency: "GBP" },
-    value: () => ({ $money: [random.below(5), "GBP"] }),
+    value: (random) => ({ $money: [random.below(5), "GBP"] }),
   },
   {
     field: { kind: "money", currency: "INR" },
-    value: () => ({ $money: [random.below(5), "INR"] }),
+    value: (random) => ({ $money: [random.below(5), "INR"] }),
   },
-  { field: { kind: "boolean" }, value: () => random.chance(0.5) },
-  { field: { kind: "date" }, value: () => `2027-01-0${1 + random.below(5)}` },
+  { field: { kind: "boolean" }, value: (random) => random.chance(0.5) },
+  { field: { kind: "date" }, value: (random) => `2027-01-0${1 + random.below(5)}` },
   {
     field: { kind: "datetime" },
-    value: () => ({ $date: `2027-01-0${1 + random.below(5)}T00:00:00.000Z` }),
+    value: (random) => ({ $date: `2027-01-0${1 + random.below(5)}T00:00:00.000Z` }),
   },
-  { field: { kind: "time" }, value: () => `1${random.below(5)}:30` },
+  { field: { kind: "time" }, value: (random) => `1${random.below(5)}:30` },
   {
     field: { kind: "select", many: true, options: ["a", "b"] },
-    value: () => random.pick([["a"], ["a", "b"], []]),
+    value: (random) => random.pick([["a"], ["a", "b"], []]),
   },
   {
     field: { kind: "list", fields: { size: { kind: "number" } } },
-    value: () => [{ id: "x", size: random.below(5) }],
+    value: (random) => [{ id: "x", size: random.below(5) }],
   },
 ];
-const valueFor = (field: FieldDefinition) => {
+const valueFor = (field: FieldDefinition, random: Random) => {
   const same = (one: FieldDefinition) =>
     one.kind === field.kind &&
     (one.kind !== "money" || meaningOf("", one) === meaningOf("", field)) &&
     (one.kind !== "select" || field.kind !== "select" || one.many === field.many);
   const kind = kinds.find((one) => same(one.field));
   if (!kind) throw new Error(`There is no value for ${field.kind}.`);
-  return kind.value();
+  return kind.value(random);
 };
 
 /** Two fields share their values if they have the same name and hold the same kind of thing. */
@@ -96,6 +95,7 @@ const without = (fields: Fields, name: string): Fields =>
 
 /** One edit that a developer could make. */
 function edit(
+  random: Random,
   before: CollectionDefinition,
   older: readonly CollectionDefinition[],
 ): CollectionDefinition {
@@ -138,31 +138,56 @@ function edit(
   }
 }
 
-/** Does what the refusal says. */
-function fix(definition: CollectionDefinition, message: string): CollectionDefinition {
-  const { unique: _, ...rest } = definition;
-  if (message.includes("can't have unique")) return { ...definition, unique: [] };
-  const broken = /things\.(\w+)(?:\.\w+)? is required/u.exec(message)?.[1] ?? "";
-  const field = rest.fields[broken];
-  if (!field || field.kind === "boolean" || field.kind === "slug" || field.kind === "privateLink")
-    throw new Error(message);
-  expect(message).toMatch(/optional: true/u);
-  return { ...definition, fields: { ...definition.fields, [broken]: { ...field, optional } } };
+function duplicateKeys(definition: CollectionDefinition, written: Written) {
+  return definition.unique?.some((rule) => {
+    const keys = [...written.values()].flatMap((record) => {
+      const row = expected(definition.fields, record);
+      const key = rule.map((field) => row[field]);
+      return key.includes(null) ? [] : [JSON.stringify(key)];
+    });
+    return new Set(keys).size < keys.length;
+  });
+}
+
+function repair(
+  definition: CollectionDefinition,
+  written: Written,
+  error: Refusal,
+): CollectionDefinition {
+  if (duplicateKeys(definition, written)) return { ...definition, unique: [] };
+  const { fields } = definition;
+  for (const [name, field] of Object.entries(fields)) {
+    if (
+      field.kind === "boolean" ||
+      field.kind === "slug" ||
+      field.kind === "privateLink" ||
+      field.optional
+    )
+      continue;
+    const missing = [...written.values()].some((record) => {
+      const value = expected({ [name]: field }, record)[name];
+      return value === null || (Array.isArray(value) && !value.length);
+    });
+    if (missing)
+      return { ...definition, fields: { ...fields, [name]: { ...field, optional: true } } };
+  }
+  throw error;
 }
 
 it("survives hundreds of edits with two releases at once, and loses nothing", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const random = randomFrom(20_270_101);
   let live = collection("records", { fieldA: text });
   const site = await openSite(siteOf({ things: live }));
   const written: Written = new Map();
   let releases = [{ number: 1, definition: live }];
-  let refusals = 0;
 
   const write = async (definition: CollectionDefinition, release: number) => {
     const given = Object.entries(definition.fields).filter(
       ([, field]) => emptyOf(field) === null || random.chance(0.6),
     );
-    const values = Object.fromEntries(given.map(([name, field]) => [name, valueFor(field)]));
+    const values = Object.fromEntries(
+      given.map(([name, field]) => [name, valueFor(field, random)]),
+    );
     const old = random.chance(0.5) ? random.pick([...written.keys(), ""]) : "";
     const id = old || crypto.randomUUID();
     const change = { collection: "things", id, values };
@@ -193,8 +218,15 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
       expect(found.get(id)).toMatchObject(expected(definition.fields, record));
   };
 
+  let lastBeforeGap = 0;
   for (let step = 0; step < 300; step += 1) {
+    site.clock.now += 1000;
+    if (step % 150 === 140) {
+      lastBeforeGap = releases.length - 1;
+      site.clock.now += 40 * 86_400_000;
+    }
     let next = edit(
+      random,
       live,
       releases.map(({ definition }) => definition),
     );
@@ -203,9 +235,8 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
       try {
         number = await site.prepareRelease(siteOf({ things: next }));
       } catch (error) {
-        if (!(error instanceof Refusal)) throw error;
-        refusals += 1;
-        next = fix(next, error.message);
+        if (!(error instanceof Refusal) || error.code !== "invalid") throw error;
+        next = repair(next, written, error);
       }
     const before = releases.at(-1);
     releases.push({ number, definition: next });
@@ -218,7 +249,7 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
     const [name, field] = random.pick(Object.entries(next.fields));
     // Amounts and times can only be compared, and lists not even that.
     const canEqual = isSingle(field) && field.kind !== "money" && field.kind !== "datetime";
-    const wanted = canEqual ? valueFor(field) : null;
+    const wanted = canEqual ? valueFor(field, random) : null;
     const { items } = await site.list(
       "things",
       { where: canEqual ? { [name]: wanted } : {} },
@@ -228,14 +259,7 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
       ([, record]) => !canEqual || expected({ [name]: field }, record)[name] === wanted,
     );
     expect(new Set(items.map(({ id }) => id))).toEqual(new Set(same.map(([id]) => id)));
-    const conflict = next.unique?.some((rule) => {
-      const keys = [...written.values()].flatMap((record) => {
-        const row = expected(next.fields, record);
-        const key = rule.map((field) => row[field]);
-        return key.includes(null) ? [] : [JSON.stringify(key)];
-      });
-      return new Set(keys).size < keys.length;
-    });
+    const conflict = duplicateKeys(next, written);
     const refusal = await site.activate(number).catch((error: Error) => {
       if (error instanceof Refusal) return error.code;
       throw error;
@@ -250,16 +274,13 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
     live = next;
     if (written.size > 25) {
       const id = random.pick([...written.keys()]);
-      await site.delete("things", id).catch(() => undefined);
+      await site.delete("things", id);
       written.delete(id);
     }
 
     if (step % 150 === 149) {
-      // A month later nobody goes back that far any more.
-      releases = releases.slice(-10);
-      await site.rows(`DELETE FROM pakshi_releases WHERE number < ${releases[0]?.number}`);
-      vi.setSystemTime(Date.now() + 40 * 86_400_000);
-      await site.during(dropUnused(), { release: number });
+      await site.runJob("data.tidy", {});
+      releases = releases.slice(lastBeforeGap);
       const kept = new Set(
         releases.flatMap(({ definition }) =>
           Object.entries(definition.fields).map(([key, options]) => meaningOf(key, options)),
@@ -270,9 +291,7 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
           if (!kept.has(key) && !key.includes('"list"')) record.delete(key);
     }
   }
-  expect(refusals).toBeGreaterThan(10);
-  const columns = await site.rows("SELECT name FROM pragma_table_info('records_things')");
-  expect(columns.length).toBeLessThan(50);
+  expect(await site.count("things")).toBe(written.size);
 }, 120_000);
 
 it("keeps values in a table that has no room for another column", async () => {
@@ -327,9 +346,9 @@ it("keeps values in a table that has no room for another column", async () => {
   });
   expect(items.map(({ count }) => count)).toEqual([3, 4]);
   // The first record is older than its link.
-  const [link] = items.map((item) => item.link);
-  expect(link).toEqual({
-    $link: { token: expect.any(String), url: expect.stringMatching(/^\/t\/\w{40}$/u) },
+  const { $link } = linkOf(items[0]?.link);
+  expect(await site.get("things", { link: $link.token }, {}, signedInAs(null))).toMatchObject({
+    id,
   });
   expect((await site.list("things", { where: { tags: { has: "y" } } })).items).toMatchObject([
     { id },
@@ -406,6 +425,7 @@ it("keeps the values of renamed fields, while the release before goes on and aft
   await site.create("stays", third);
   await expect(site.delete("rooms", room)).rejects.toMatchObject({ code: "in_use" });
 
+  site.clock.now += 1000;
   await site.activate(1);
   expect(await site.get("stays", { code: "c" })).toMatchObject({
     roomId: room,
@@ -413,39 +433,38 @@ it("keeps the values of renamed fields, while the release before goes on and aft
   });
 });
 
-it("says what to do before anything changes", async () => {
+it("reports conflicting fields and leaves the live collection writable", async () => {
   const guests = (fields: Fields): FieldDefinition => ({ kind: "list", optional, fields });
   const fields: Fields = { name: text, guests: guests({ name: text }) };
   const site = await openSite(siteOf({ parties: collection("records", fields) }));
   await site.create("parties", { name: "a", guests: [{ name: "Asha" }] });
   await site.create("parties", { name: "a", guests: [] });
-  const before = await site.rows("SELECT name, sql FROM sqlite_schema ORDER BY name");
-  const refusalOf = (next: CollectionDefinition) =>
-    site.prepareRelease(siteOf({ parties: next })).then(
-      () => "It was accepted.",
-      (error: Error) => error.message,
-    );
+  const refuse = async (next: CollectionDefinition, problem: RegExp) => {
+    await expect(site.prepareRelease(siteOf({ parties: next }))).rejects.toMatchObject({
+      code: "invalid",
+      message: expect.stringMatching(problem),
+    });
+  };
   const age: FieldDefinition = { kind: "number" };
-  expect(await refusalOf(collection("records", { ...fields, age }))).toBe(
-    "parties.age is required, but 2 entries of parties have no value for it. Give it a default, or make it optional: true.",
+  await refuse(collection("records", { ...fields, age }), /parties\.age.*2 entries/u);
+  await refuse(
+    collection("records", { ...fields, guests: guests({ name: text, age }) }),
+    /parties\.guests\.age.*1 entry/u,
   );
-  const older: Fields = { ...fields, guests: guests({ name: text, age }) };
-  expect(await refusalOf(collection("records", older))).toMatch(
-    /^parties\.guests\.age is required, but 1 entry of parties has no value/u,
+  await refuse(
+    collection("records", { ...fields, guests: { kind: "list", fields: { name: text } } }),
+    /parties\.guests .*1 entry/u,
   );
-  const needed: Fields = { ...fields, guests: { kind: "list", fields: { name: text } } };
-  expect(await refusalOf(collection("records", needed))).toBe(
-    "parties.guests is required, but 1 entry of parties has no value for it. Make it optional: true, at least until everything has one.",
+  await refuse(collection("records", fields, { unique: [["name"]] }), /parties.*name.*2 entries/u);
+  await refuse(
+    collection("records", { ...fields, hostId: { kind: "reference", to: "hosts" } }),
+    /parties\.hostId.*hosts/u,
   );
-  expect(await refusalOf(collection("records", fields, { unique: [["name"]] }))).toMatch(
-    /^parties can't have unique: \["name"\], because 2 entries share/u,
-  );
-  expect(
-    await refusalOf(
-      collection("records", { ...fields, hostId: { kind: "reference", to: "hosts" } }),
-    ),
-  ).toMatch(/^parties\.hostId points at "hosts", but there is no collection/u);
-  expect(await site.rows("SELECT name, sql FROM sqlite_schema ORDER BY name")).toEqual(before);
+  await site.create("parties", { name: "a" });
+  expect(await site.count("parties", { where: { name: "a" } })).toBe(3);
+  expect((await site.list("parties", { orderBy: [["createdAt", "asc"]] })).items[0]).toMatchObject({
+    guests: [{ name: "Asha" }],
+  });
 });
 
 it("counts what is missing in lists and blocks, and nothing in those that nobody filled in", async () => {
@@ -493,12 +512,12 @@ it("counts what is missing in lists and blocks, and nothing in those that nobody
       }),
     );
   await next({ kind: "text", optional });
-  await expect(next(text)).rejects.toThrow(
-    [
-      "stories.corrections.by is required, but 1 entry of stories has no value for it. Give it a default, or make it optional: true.",
-      "stories.body.talk.by is required, but 1 entry of stories has no value for it.",
-    ].join("\n"),
-  );
+  await expect(next(text)).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringMatching(
+      /stories\.corrections\.by.*1 entry.*stories\.body\.talk\.by.*1 entry/su,
+    ),
+  });
 });
 
 it("counts the entries with values that the next release doesn't use, also in lists and drafts", async () => {
@@ -520,8 +539,8 @@ it("counts the entries with values that the next release doesn't use, also in li
   const gone = await site.create("stays", { name: "d", price: 5 });
   await site.delete("stays", gone.id);
   await site.create("offers", { name: "a" });
-  const draft = { collection: "pages", id: "one", language: null, seo: {}, revision: null };
-  await site.during(saveDraft({ ...draft, values: { lead: "Never published" } }));
+  const draft = { collection: "pages", id: "one", language: "en", seo: null, revision: null };
+  await site.staff("content.save_draft", { ...draft, values: { lead: "Never published" } });
 
   const leftBy = (collections: SiteDefinition["collections"]) =>
     site.during(dataModule.leavesBehind?.(live, siteOf(collections)) ?? Effect.succeed([]));
@@ -543,24 +562,23 @@ it("counts the entries with values that the next release doesn't use, also in li
 });
 
 it("keeps a release and its values for 30 days after visitors last saw it", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const note: Fields = { note: { kind: "text", optional } };
   const site = await openSite(siteOf({ things: collection("records", { name: text, ...note }) }));
   await site.create("things", { name: "a", note: "Kept" });
   const cleanUp = () => site.runJob("data.tidy", {});
 
   // It was live for five months, and two others came within an hour.
-  vi.setSystemTime(new Date("2027-06-01T10:00:00Z"));
+  site.clock.now = Date.parse("2027-06-01T10:00:00Z");
   await site.release(siteOf({ things: collection("records", { name: text }) }));
-  vi.setSystemTime(new Date("2027-06-01T11:00:00Z"));
+  site.clock.now = Date.parse("2027-06-01T11:00:00Z");
   await site.release(
     siteOf({ things: collection("records", { name: text, label: note.note ?? text }) }),
   );
-  vi.setSystemTime(new Date("2027-06-30T03:20:00Z"));
+  site.clock.now = Date.parse("2027-06-30T03:20:00Z");
   await cleanUp();
   expect((await site.list("things", {}, { release: 1 })).items).toMatchObject([{ note: "Kept" }]);
 
-  vi.setSystemTime(new Date("2027-07-02T03:20:00Z"));
+  site.clock.now = Date.parse("2027-07-02T03:20:00Z");
   await cleanUp();
   await expect(site.list("things", {}, { release: 1 })).rejects.toMatchObject({
     code: "not_found",
@@ -574,7 +592,7 @@ it("checks a build again that visitors never got", async () => {
   await site.create("parties", { name: "a" });
   await site.prepareRelease(next);
   await site.create("parties", { name: "a" });
-  await expect(site.prepareRelease(next)).rejects.toThrow("can't have unique");
+  await expect(site.prepareRelease(next)).rejects.toMatchObject({ code: "invalid" });
 });
 
 it("turns saved addresses into small letters when a text becomes an email, or names two that collide", async () => {

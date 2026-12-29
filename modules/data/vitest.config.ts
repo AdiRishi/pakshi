@@ -1,3 +1,8 @@
-import { workerTests } from "@repo/testing/workers";
+import { moduleTests } from "@repo/testing/workers";
 
-export default workerTests();
+const config = moduleTests({ miniflare: { r2Buckets: ["FILES"] } });
+
+export default {
+  ...config,
+  test: { ...config.test, isolate: false },
+};

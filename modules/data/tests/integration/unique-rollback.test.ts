@@ -1,7 +1,16 @@
 import { expect, it } from "vitest";
 
 import type { Change } from "../../src/contract/index.ts";
-import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
+import {
+  collection,
+  creating,
+  imageOf,
+  openSite,
+  photo,
+  signedInAs,
+  siteOf,
+  text,
+} from "../site.ts";
 
 const fields = { code: text, receiver: text };
 const original = siteOf({ tickets: collection("records", fields, { unique: [["code"]] }) });
@@ -49,9 +58,10 @@ it("keeps a photo with the owner selected after a ticket code changes in the sam
     { owned: true },
   );
   const site = await openSite(siteOf({ tickets: { ...tickets, unique: [["code"]] } }));
-  const asha = await site.create("tickets", { code: "G7" }, signedInAs("asha"));
+  const asha = await site.create("tickets", { code: "G7" }, signedInAs(await site.account("asha")));
   await site.release(siteOf({ tickets }));
-  const tom = await site.create("tickets", { code: "G7" }, signedInAs("tom"));
+  const tomId = await site.account("tom");
+  const tom = await site.create("tickets", { code: "G7" }, signedInAs(tomId));
   const [, saved] = await site.write(
     [
       { change: "update", collection: "tickets", id: asha.id, values: { code: "G8" }, if: null },
@@ -60,22 +70,23 @@ it("keeps a photo with the owner selected after a ticket code changes in the sam
         collection: "tickets",
         id: "unused",
         key: { code: "G7" },
-        values: { accountId: "tom", photo: { $file: 0 } },
+        values: { accountId: tomId, photo: { $file: 0 } },
       },
     ],
-    { ...first, files: [new File(["photo"], "tom.png", { type: "image/png" })] },
+    { ...first, files: [photo("tom.png")] },
   );
-  expect(saved).toMatchObject({ id: tom.id, photo: { $image: { id: "file-1" } } });
-  const photo = { $image: { id: "file-1" } };
+  expect(saved).toMatchObject({ id: tom.id, photo: { $image: { width: 1, height: 2 } } });
+  const attached = imageOf(saved?.photo);
   await expect(
-    site.create("tickets", { code: "G9", photo }, signedInAs("tom")),
-  ).resolves.toMatchObject({ photo });
+    site.create("tickets", { code: "G9", photo: attached }, signedInAs(tomId)),
+  ).resolves.toMatchObject({ photo: attached });
 });
 
 it("blocks rollback until staff repair the conflicting ticket by ID", async () => {
   const { site, asha, tom } = await sharedTickets();
   await expect(site.activate(1)).rejects.toMatchObject({ code: "invalid" });
   await site.update("tickets", tom.id, { code: "G8" });
+  site.clock.now += 1000;
   await site.activate(1);
   expect(await site.get("tickets", { code: "G7" })).toEqual(asha);
   expect(await site.get("tickets", { code: "G8" })).toMatchObject({ id: tom.id, receiver: "Tom" });

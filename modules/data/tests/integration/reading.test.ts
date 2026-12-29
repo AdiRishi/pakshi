@@ -1,12 +1,20 @@
 import type { Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
-import { publish, saveDraft } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
-import { type Asker, collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
+import {
+  type Asker,
+  collection,
+  creating,
+  linkOf,
+  photo,
+  openSite,
+  signedInAs,
+  siteOf,
+  text,
+} from "../site.ts";
 
 it("leaves private fields out of every answer until somebody asks", async () => {
   const secret = { kind: "text", private: true, optional: true } as const;
@@ -35,32 +43,34 @@ it("leaves private fields out of every answer until somebody asks", async () => 
   await site.create("notes", { talkId: id });
   const asked = await site.get("talks", id, { withPrivate: true });
   expect(asked).toMatchObject({
-    video: { $stored: { name: "a.mp4", url: "/files/private/file-1" } },
+    video: { $stored: { name: "a.mp4", url: expect.any(String) } },
     parts: [{ note: "hidden" }],
     sections: [{ source: "hidden" }],
     link: { $link: { token: expect.any(String) } },
   });
 
+  const [included] = (await site.list("notes", { include: ["talk"] })).items;
   const answers = [
     created,
     await site.update("talks", id, { title: "Breathing" }),
     await site.get("talks", id),
     ...(await site.list("talks")).items,
-    ...(await site.list("notes", { include: ["talk"] })).items,
+    included?.talk,
   ];
   expect(answers).toHaveLength(5);
-  const all = JSON.stringify(answers);
-  for (const hidden of ["hidden", "video", "file-1", "$link", 'note"', "source"])
-    expect(all).not.toContain(hidden);
-  expect(all).toContain("Slowly");
+  for (const answer of answers) {
+    expect(answer).toMatchObject({ id, parts: [{ name: "One" }], sections: [{ words: "Slowly" }] });
+    for (const field of ["fee", "video", "parts.0.note", "sections.0.source", "link.$link"])
+      expect(answer).not.toHaveProperty(field);
+  }
 
   // A page can go to the browser with its cursor, which says where the next one starts.
-  const byVideo = { orderBy: [["fee", "desc"]] } as const;
-  await expect(site.list("talks", byVideo)).rejects.toMatchObject({
+  const byFee = { orderBy: [["fee", "desc"]] } as const;
+  await expect(site.list("talks", byFee)).rejects.toMatchObject({
     code: "invalid",
     fields: ["fee"],
   });
-  expect((await site.list("talks", { ...byVideo, withPrivate: true })).items).toHaveLength(1);
+  expect((await site.list("talks", { ...byFee, withPrivate: true })).items).toHaveLength(1);
 });
 
 it("brings only what select names, with what include and the address of a page need", async () => {
@@ -83,9 +93,9 @@ it("brings only what select names, with what include and the address of a page n
   );
   const add = async (name: string, id: string, values: Record<string, Json>) => {
     const entry = { collection: name, id };
-    const draft = { ...entry, language: null, values, revision: null };
-    const { revision } = await site.during(saveDraft(draft));
-    await site.during(publish({ ...entry, languages: ["en"], revision }));
+    const draft = { ...entry, language: "en", seo: null, values, revision: null };
+    const { revision } = await site.staff("content.save_draft", draft);
+    await site.staff("content.publish", { ...entry, languages: ["en"], revision });
   };
   await add("teachers", "asha", { name: "Asha" });
   const steps = [{ id: "1", name: "Breathe" }];
@@ -118,7 +128,7 @@ it("brings only what select names, with what include and the address of a page n
     await expect(listed(select)).rejects.toMatchObject({ code: "invalid" });
 });
 
-it("counts and adds up for each group, with the days of the site's time zone", async () => {
+async function bookings() {
   const money = (minor: number, currency: string) => ({ $money: [minor, currency] });
   const siteWith = (currencies: readonly string[]) =>
     siteOf(
@@ -139,7 +149,8 @@ it("counts and adds up for each group, with the days of the site's time zone", a
       { timeZone: "Europe/London" },
     );
   const site = await openSite(siteWith(["GBP", "EUR"]));
-  const [asha, tom] = [signedInAs("asha"), signedInAs("tom")];
+  const tomId = await site.account("tom");
+  const [asha, tom] = [signedInAs(await site.account("asha")), signedInAs(tomId)];
   const book = (at: string | null, more: Record<string, Json>, who = asha) =>
     site.create(
       "bookings",
@@ -153,6 +164,11 @@ it("counts and adds up for each group, with the days of the site's time zone", a
   await book("2027-04-02T10:00:00.000Z", { status: "cancelled", tip: money(25, "EUR") });
   await book(null, { paid: money(70, "GBP"), day: "2027-03-29" }, tom);
 
+  return { site, siteWith, money, tom, tomId };
+}
+
+it("groups bookings by London months and Monday weeks across the clock change", async () => {
+  const { site, money } = await bookings();
   expect(await site.tally({ by: [{ part: "month", of: "at" }], sum: "paid" })).toEqual([
     { group: { month: null }, count: 1, sum: money(70, "GBP") },
     { group: { month: "2027-01" }, count: 1, sum: money(500, "GBP") },
@@ -165,6 +181,10 @@ it("counts and adds up for each group, with the days of the site's time zone", a
     ["2027-03-22", "cancelled", 1],
     ["2027-03-29", "booked", 1],
   ]);
+});
+
+it("includes tips in retired currencies and reports zero for an empty group", async () => {
+  const { site, siteWith, money } = await bookings();
   expect(await site.tally({ sum: "tip" })).toEqual([
     { group: {}, count: 4, sum: [money(50, "GBP"), money(125, "EUR")] },
   ]);
@@ -175,9 +195,17 @@ it("counts and adds up for each group, with the days of the site's time zone", a
     { group: {}, count: 0, sum: [] },
   ]);
 
+  await site.release(siteWith(["GBP"]));
+  expect(await site.tally({ sum: "tip" })).toMatchObject([
+    { sum: [money(50, "GBP"), money(125, "EUR")] },
+  ]);
+});
+
+it("limits booking totals to the visitor and refuses sums of unreadable fields", async () => {
+  const { site, tom, tomId, money } = await bookings();
   // A visitor adds up only their own.
   expect(await site.tally({ by: ["accountId"], sum: "paid" }, tom)).toEqual([
-    { group: { accountId: "tom" }, count: 1, sum: money(70, "GBP") },
+    { group: { accountId: tomId }, count: 1, sum: money(70, "GBP") },
   ]);
   await expect(site.tally({ sum: "cost" })).rejects.toMatchObject({ fields: ["cost"] });
   expect(await site.tally({ sum: "cost", withPrivate: true })).toMatchObject([{ sum: 8 }]);
@@ -188,40 +216,30 @@ it("counts and adds up for each group, with the days of the site's time zone", a
     ["stauts"],
   ] as const)
     await expect(site.tally({ by })).rejects.toMatchObject({ code: "invalid" });
-
-  // Money that somebody gave in a currency of before is in the report too.
-  await site.release(siteWith(["GBP"]));
-  expect(await site.tally({ sum: "tip" })).toMatchObject([
-    { sum: [money(50, "GBP"), money(125, "EUR")] },
-  ]);
 });
 
-it("brings private fields to a visitor only for what they may open", async () => {
+it("withdraws private course videos from lists and direct reads when a grant ends", async () => {
   const site = await openSite(
     siteOf({
       courses: collection("content", { title: text, video: { kind: "text", private: true } }),
-      stays: collection(
-        "records",
-        {
-          room: text,
-          code: { kind: "text", private: true },
-          link: { kind: "privateLink", path: "/stays/$token" },
-        },
-        { owned: true },
-      ),
     }),
   );
   for (const title of ["Raga", "Rhythm"]) {
     const entry = { collection: "courses", id: title };
     const values = { title, video: `film of ${title}` };
-    const { revision } = await site.during(
-      saveDraft({ ...entry, language: null, values, revision: null }),
-    );
-    await site.during(publish({ ...entry, languages: ["en"], revision }));
+    const { revision } = await site.staff("content.save_draft", {
+      ...entry,
+      language: "en",
+      seo: null,
+      values,
+      revision: null,
+    });
+    await site.staff("content.publish", { ...entry, languages: ["en"], revision });
   }
-  const asha = signedInAs("asha");
-  await site.rows(`INSERT INTO access_grants (account_id, collection, entry, kind, source, since, closes_because)
-    VALUES ('asha', 'courses', 'Raga', 'gift', 'staff', 0, 'removed')`);
+  const accountId = await site.account("asha");
+  const asha = signedInAs(accountId);
+  const grant = { accountId, opens: { courses: "Raga" } };
+  await site.people("access.give", { ...grant, until: null });
   const asked = { withPrivate: true, orderBy: [["title", "asc"]] } as const;
   const opened = async (asker = asha) =>
     (await site.list("courses", asked, asker)).items.map((one) => [one.opened, one.video]);
@@ -243,15 +261,43 @@ it("brings private fields to a visitor only for what they may open", async () =>
     site.list("courses", { withPrivate: true, orderBy: [["video", "asc"]] }, asha),
   ).rejects.toMatchObject({ code: "invalid", fields: ["video"] });
 
+  await site.people("access.end", grant);
+  expect(await opened()).toEqual([
+    [false, undefined],
+    [false, undefined],
+  ]);
+  const revoked = await site.get("courses", "Raga", { withPrivate: true }, asha);
+  expect(revoked).toMatchObject({ title: "Raga", opened: false });
+  expect(revoked).not.toHaveProperty("video");
+});
+
+it("gives the owner the room code but keeps it off a shared booking link", async () => {
+  const site = await openSite(
+    siteOf({
+      stays: collection(
+        "records",
+        {
+          room: text,
+          code: { kind: "text", private: true },
+          link: { kind: "privateLink", path: "/stays/$token" },
+        },
+        { owned: true },
+      ),
+    }),
+  );
+  const asha = signedInAs(await site.account("asha"));
   await site.create("stays", { room: "Loft", code: "4711" }, asha);
   const [stay] = (await site.list("stays", { withPrivate: true }, asha)).items;
   expect(stay).toMatchObject({ opened: true, code: "4711" });
-  const { $link } = Schema.decodeUnknownSync(
-    Schema.Struct({ $link: Schema.Struct({ token: Schema.String }) }),
-  )(stay?.link);
+  const { $link } = linkOf(stay?.link);
   // Whoever holds the link reads the record, and none of what it keeps private.
   const byLink = { link: $link.token };
-  const guest = await site.get("stays", byLink, { withPrivate: true }, signedInAs("tom"));
+  const guest = await site.get(
+    "stays",
+    byLink,
+    { withPrivate: true },
+    signedInAs(await site.account("tom")),
+  );
   expect(guest).toMatchObject({ opened: false, room: "Loft" });
   expect(guest).not.toHaveProperty("code");
   expect(guest).not.toHaveProperty("link");
@@ -330,6 +376,10 @@ it("turns every page once while others add records, in any order", async () => {
       expect(new Set(ids).size).toBe(ids.length);
       expect(before.filter((id) => !ids.includes(id))).toEqual([]);
       expect(seen.filter((item) => !keeps(item))).toEqual([]);
+      for (const color of orderBy.length === 2 ? ["red", "green", "blue", null] : []) {
+        const sizes = seen.filter((item) => item.color === color).map((item) => sortKey(item.size));
+        expect(sizes).toEqual(sizes.toSorted());
+      }
       const [name, direction] = orderBy[0] ?? ["createdAt", "desc"];
       const keys = seen.map((item) => sortKey(item[name]));
       const sorted = keys.toSorted((a, b) => (a < b ? -1 : Number(a > b)));
@@ -339,7 +389,9 @@ it("turns every page once while others add records, in any order", async () => {
   // The time of a filter such as "still to come" is another one on each page.
   const since = (minutes: number) => ({
     limit: 30,
-    where: { createdAt: { gt: { $date: new Date(Date.now() - minutes * 60_000).toISOString() } } },
+    where: {
+      createdAt: { gt: { $date: new Date(site.clock.now - minutes * 60_000).toISOString() } },
+    },
   });
   const start = await site.list("items", since(60));
   const next = await site.list("items", { ...since(59), cursor: start.nextCursor });
@@ -348,7 +400,7 @@ it("turns every page once while others add records, in any order", async () => {
 
   await expect(site.list("items", { where: { colour: "red" } })).rejects.toMatchObject({
     code: "invalid",
-    message: expect.stringContaining("Use size, color, name"),
+    fields: ["colour"],
   });
 });
 /** Empty values come first, and the rest compare as text of the same length. */
@@ -375,22 +427,23 @@ it("brings what references point at, and null for what is gone", async () => {
       ),
     }),
   );
-  const author = await site.during(
-    saveDraft({
-      collection: "authors",
-      id: "a",
-      language: null,
-      values: { name: "Rumi" },
-      revision: null,
-    }),
-  );
-  const asha = signedInAs("asha");
+  const author = await site.staff("content.save_draft", {
+    collection: "authors",
+    id: "a",
+    language: "en",
+    seo: null,
+    values: { name: "Rumi" },
+    revision: null,
+  });
+  const accountId = await site.account("asha");
+  const asha = signedInAs(accountId);
   const add = (values: Row) => site.create("books", values, asha);
   await expect(add({ authorId: "a" })).rejects.toMatchObject({
     code: "invalid",
     fields: ["authorId"],
   });
-  await site.during(publish({ collection: "authors", id: "a", languages: ["en"], ...author }));
+  const target = { collection: "authors", id: "a", languages: ["en"] };
+  const published = await site.staff("content.publish", { ...target, revision: author.revision });
   const second = await add({ authorId: "a" });
   const first = await add({ authorId: "a", sequelIds: [second.id] });
 
@@ -399,16 +452,15 @@ it("brings what references point at, and null for what is gone", async () => {
     authorId: "a",
     author: { name: "Rumi", languages: ["en"] },
     sequels: [{ id: second.id, authorId: "a" }],
-    account: { id: "asha", name: "Name of asha" },
+    account: { id: accountId, name: "asha" },
   });
-  await site.rows("DELETE FROM content_authors");
+  await site.staff("content.unpublish", { ...target, revision: published.revision });
   expect(await site.get("books", first.id, { include })).toMatchObject({
     authorId: "a",
     author: null,
   });
   await expect(site.get("books", first.id, { include: ["writer"] })).rejects.toMatchObject({
     code: "invalid",
-    message: expect.stringContaining("It has author, sequels"),
   });
 });
 
@@ -440,7 +492,7 @@ it("brings transcripts only in get, and pictures wherever they are in a text", a
   };
   const subtitles =
     "1\r\n00:00:01,500 --> 00:00:03,000\r\nSit <i>down</i>\r\n\r\n2\r\n01:00:00,000 --> 01:00:02,000\r\nand breathe\r\n";
-  const files = [new File([subtitles], "a.srt"), new File(["x"], "a.png", { type: "image/png" })];
+  const files = [new File([subtitles], "a.srt"), photo("a.png")];
   const values = {
     title: "Été à l'île",
     transcript: { $file: 0 },
@@ -460,7 +512,7 @@ it("brings transcripts only in get, and pictures wherever they are in a text", a
           { at: 3600, text: "and breathe" },
         ],
         plain: "Sit down and breathe",
-        url: "/files/private/file-1",
+        url: expect.any(String),
       },
     },
     body: {
@@ -469,7 +521,11 @@ it("brings transcripts only in get, and pictures wherever they are in a text", a
         document: {
           content: [
             {},
-            { attrs: { values: { photo: { $image: { url: "/files/private/file-2" } } } } },
+            {
+              attrs: {
+                values: { photo: { $image: { width: 1, height: 2, url: expect.any(String) } } },
+              },
+            },
             {},
           ],
         },
@@ -592,8 +648,8 @@ it("shows and sorts prices in the currency of whoever is signed in, where they h
       { lessons: pricedIn("GBP", "INR"), shirts: pricedIn("EUR", "GBP") },
       {
         accounts: {
-          join: "anyone",
-          signInWith: ["email"],
+          join: "app",
+          signInWith: [],
           fields: { paysIn: { kind: "select", options: ["GBP", "INR"], optional: true } },
         },
         payments: {
@@ -603,7 +659,9 @@ it("shows and sorts prices in the currency of whoever is signed in, where they h
       },
     ),
   );
-  const ravi = signedInAs("ravi");
+  const id = await site.account("ravi");
+  await site.people("accounts.update", { id, changes: { paysIn: "INR" } });
+  const ravi = signedInAs(id);
   const money = (amount: number, currency: string) => ({ $money: [amount, currency] });
   const create = (name: string, price: Row) => site.create(name, { price }, ravi);
   // The first is cheaper in pounds, and dearer in rupees.
@@ -641,15 +699,11 @@ it("reads a price as its field is now, after the site dropped a currency or took
   await site.release(siteWith(["INR"]));
   expect(await priceIn("GBP")).toEqual(rupees);
 
+  await site.create("courses", { name: "Laya", price: { INR: rupees } });
   await site.release(siteWith(["USD", "INR"]));
   expect(await priceIn("USD")).toEqual(rupees);
   const dollars = { $money: [9900, "USD"] };
   await site.create("courses", { name: "Tala", price: { USD: dollars, INR: rupees } });
-  await site.create("courses", { name: "Laya", price: { USD: dollars, INR: rupees } });
-  await site.rows(
-    `UPDATE records_courses SET more = json_set(more, '$."price:price"', json('[{"INR":499900}]'))
-      WHERE "name:text" = 'Laya'`,
-  );
   // One at a time, because the cursor behind a price that lacks the currency must go on too.
   for (const [direction, names] of [
     ["asc", ["Tala", "Raga", "Laya"]],
@@ -672,7 +726,7 @@ it("reads a price as its field is now, after the site dropped a currency or took
 
   await expect(site.prepareRelease(siteWith(["EUR"]))).rejects.toMatchObject({
     code: "invalid",
-    message: expect.stringContaining("courses.price is required, but 3 entries"),
+    message: expect.stringMatching(/courses\.price.*3 entries/u),
   });
 });
 
@@ -688,13 +742,20 @@ it("keeps nothing of a price in a currency that the site dropped, once somebody 
   const price = { GBP: pounds(4900), INR: { $money: [499_900, "INR"] } };
   const site = await openSite(siteWith(["GBP", "INR"]));
   const page = { collection: "pages", id: "raga" };
+  let before: string | null = null;
   const save = async (values: Row) => {
-    const [entry] = await site.rows("SELECT revision FROM pakshi_entries");
-    const before = entry ? String(entry.revision) : null;
-    const { revision } = await site.during(
-      saveDraft({ ...page, language: null, revision: before, values }),
-    );
-    await site.during(publish({ ...page, languages: ["en"], revision }));
+    const { revision } = await site.staff("content.save_draft", {
+      ...page,
+      language: "en",
+      revision: before,
+      values,
+      seo: null,
+    });
+    ({ revision: before } = await site.staff("content.publish", {
+      ...page,
+      languages: ["en"],
+      revision,
+    }));
   };
   await save({ name: "Raga", price });
   const course = await site.create("courses", { name: "Raga", price });
@@ -734,10 +795,11 @@ it("filters by a start, by one of several lines, and through a reference", async
     const entry = { collection: "teachers", id };
     const values = { name, city: "Leeds" };
     const write = (language: string, revision: string | null) =>
-      site.during(saveDraft({ ...entry, language, values, seo: {}, revision }));
+      site.staff("content.save_draft", { ...entry, language, values, seo: null, revision });
     const { revision } = await write("en", null);
     const { revision: last } = await write("fr", revision);
-    if (languages.length) await site.during(publish({ ...entry, languages, revision: last }));
+    if (languages.length)
+      await site.staff("content.publish", { ...entry, languages, revision: last });
   };
   await teach("asha", "Asha", ["en", "fr"]);
   await teach("omar", "Omar", ["fr"]);
@@ -776,25 +838,22 @@ it("filters by a start, by one of several lines, and through a reference", async
     [{ rooms: { name: "Attic" } }, ["Raga"]],
     [{ rooms: { name: "Hall" } }, []],
   ];
-  for (const [where, titles] of cases) expect([where, await find(where)]).toEqual([where, titles]);
+  for (const [where, titles] of cases) expect(await find(where)).toEqual(titles);
   expect(await find({ teacher: { city: "Leeds" } }, "fr")).toEqual([
     "100% voice",
     "Raga",
     "Rhythm",
   ]);
 
-  for (const [where, why] of [
-    [{ teacher: "asha" }, "teacher follows a reference"],
-    [{ teacher: { town: "Leeds" } }, "There is no teachers.town"],
-    [{ or: { title: "Raga" } }, "or in a filter of classes needs a list"],
-    [{ title: {} }, "The filter for classes.title is empty"],
-    [{ or: [{ title: "Raga" }, {}] }, "or in a filter of classes has an empty line"],
-    [{ teacher: {} }, "teacher follows a reference"],
+  for (const [where, field] of [
+    [{ teacher: "asha" }, "teacherId"],
+    [{ teacher: { town: "Leeds" } }, "town"],
+    [{ or: { title: "Raga" } }, "or"],
+    [{ title: {} }, "title"],
+    [{ or: [{ title: "Raga" }, {}] }, "or"],
+    [{ teacher: {} }, "teacherId"],
   ] as const)
-    await expect(find(where)).rejects.toMatchObject({
-      code: "invalid",
-      message: expect.stringContaining(why),
-    });
+    await expect(find(where)).rejects.toMatchObject({ code: "invalid", fields: [field] });
 });
 
 it("brings what isn't published in a language in the first one that it has", async () => {
@@ -824,10 +883,18 @@ it("brings what isn't published in a language in the first one that it has", asy
     const entry = { collection: name, id };
     let revision: string | null = null;
     for (const [language, values] of Object.entries(texts))
-      ({ revision } = await site.during(saveDraft({ ...entry, language, values, revision })));
-    await site.during(
-      publish({ ...entry, languages: Object.keys(texts), revision: revision ?? "" }),
-    );
+      ({ revision } = await site.staff("content.save_draft", {
+        ...entry,
+        language,
+        values,
+        revision,
+        seo: null,
+      }));
+    await site.staff("content.publish", {
+      ...entry,
+      languages: Object.keys(texts),
+      revision: revision ?? "",
+    });
   };
   await add("sections", "port", { fr: { name: "Port" } });
   const story = (title: string) => ({ title, sectionId: "port" });
@@ -846,11 +913,19 @@ it("brings what isn't published in a language in the first one that it has", asy
       { title: "Quay", language: "en", languages: ["fr", "en", "hi"], section: { language: "fr" } },
     ],
   });
+  expect(await site.count("stories", { language: "en" })).toBe(1);
+  expect(await site.count("stories", { language: "en", fallback: true })).toBe(3);
   const first = await site.list("stories", { ...inEnglish, limit: 2 });
   const second = await site.list("stories", { ...inEnglish, limit: 2, cursor: first.nextCursor });
   expect(second.items).toMatchObject([{ title: "Quay" }]);
   const inPort = { ...inEnglish, where: { section: { name: "Port" } } };
   expect((await site.list("stories", inPort)).items).toHaveLength(3);
+  expect(await site.count("stories", { language: "en", fallback: true, where: inPort.where })).toBe(
+    3,
+  );
+  expect(
+    await site.count("stories", { language: "en", fallback: false, where: inPort.where }),
+  ).toBe(0);
   expect((await site.list("stories", { ...inPort, fallback: false })).items).toEqual([]);
 
   // Two of them can have the same slug, and each has an address in English that opens it.

@@ -202,7 +202,7 @@ it.each([0, 100])(
 
 it("keeps a club change in the draft while a course is scheduled", async () => {
   const { site, page, id, live, waiting } = await publishClubCourse();
-  const at = Date.now() + 60_000;
+  const at = site.clock.now + 60_000;
   const scheduled = await site.staff("content.schedule", {
     ...page,
     revision: live.revision,

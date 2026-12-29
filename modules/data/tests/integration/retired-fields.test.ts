@@ -1,16 +1,11 @@
 import type { Fields } from "@repo/definition";
 import * as Effect from "effect/Effect";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import { dataModule } from "../../src/runtime.ts";
 import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 const day = 86_400_000;
-const later = (days: number) => vi.setSystemTime(Date.now() + days * day);
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01") });
-});
-afterEach(() => vi.useRealTimers());
 
 const note: Fields = { note: { kind: "text", optional: true } };
 const entry = { collection: "pages", id: "about" };
@@ -81,19 +76,19 @@ it("forgets a removed list field in each publication, translation, draft and sch
     ...entry,
     revision: changed.revision,
     languages: ["fr"],
-    at: Date.now() + 40 * day,
+    at: site.clock.now + 40 * day,
   });
   const draft = await save(plan.revision, "fr", "Salut");
-  later(1);
+  site.clock.now += day;
   await site.release(pages({}));
-  later(30);
+  site.clock.now += 30 * day;
   await site.runJob("data.tidy", {});
   expect(await site.get("pages", "about", { language: "fr" }, { release: 1 })).toMatchObject({
     sections: [
       { id: "intro", name: "Bienvenue", details: { note: "Shared note", remark: "Old Bienvenue" } },
     ],
   });
-  later(1);
+  site.clock.now += day;
   await site.runJob("data.tidy", {});
   await expect(site.activate(1)).rejects.toMatchObject({ code: "not_found" });
   await site.release(original);
@@ -141,11 +136,11 @@ it("retires only the expired block path while another release can still read a r
   const { id } = await site.create("reviews", review("Approved"));
   await site.staff("records.approve", { collection: "reviews", id });
   await site.update("reviews", id, review("Pending"));
-  later(1);
+  site.clock.now += day;
   await site.release(entries({ author: { kind: "text", renamedFrom: "credit", optional: true } }));
-  later(15);
+  site.clock.now += 15 * day;
   await site.release(entries({}));
-  later(16);
+  site.clock.now += 16 * day;
   await site.runJob("data.tidy", {});
   await site.activate(2);
   expect(await site.get("reviews", id)).toMatchObject({
@@ -200,14 +195,14 @@ it("removes a child inside quoted rich text without rewriting the other items", 
   const { id } = await site.create("articles", {
     body: { $text: { document: document("First", "Second") } },
   });
-  later(1);
+  site.clock.now += day;
   await site.release(records({}));
-  later(30);
+  site.clock.now += 30 * day;
   await site.runJob("data.tidy", {});
   expect(await site.get("articles", id, {}, { release: 1 })).toMatchObject({
     body: { $text: { document: document("First", "Second") } },
   });
-  later(1);
+  site.clock.now += day;
   await site.runJob("data.tidy", {});
   await site.release(records(note));
   expect(await site.get("articles", id)).toMatchObject({
@@ -229,16 +224,16 @@ it("keeps a searchable group field until a prepared release that needs it expire
     name: "North",
     details: { town: "Laval", note: "Montreal" },
   });
-  later(1);
+  site.clock.now += day;
   await site.release(schools({}));
-  later(15);
+  site.clock.now += 15 * day;
   const prepared = await site.prepareRelease(original);
-  later(16);
+  site.clock.now += 16 * day;
   await site.runJob("data.tidy", {});
   expect(await site.get("schools", id, {}, { release: prepared })).toMatchObject({
     details: { town: "Laval", note: "Montreal" },
   });
-  later(15);
+  site.clock.now += 15 * day;
   await site.runJob("data.tidy", {});
   await site.release(original);
   const find = async (search: string) =>
