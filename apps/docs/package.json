@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@cloudflare/workers-types": "catalog:",
     "@example/starter": "workspace:*",
     "@pakshi/cli": "workspace:*",
     "@pakshi/module": "workspace:*",
@@ -23,6 +25,7 @@
     "@vitejs/plugin-react": "catalog:",
     "blume": "catalog:",
     "effect": "catalog:",
+    "hono": "5.0.5",
     "pakshi": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",

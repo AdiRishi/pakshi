@@ -1,48 +1,139 @@
 ---
-title: "Use Pakshi in a Worker without Vite"
-description: "Let a Wrangler app serve a list of published articles at its own API address."
+title: "Add a journal and a contact form to a Worker"
+description: "Let a radio producer publish interviews and read listener messages in Studio. Keep the station's Hono routes and live track API."
 ---
+
+Choose the setup that runs your Worker. Keep the app's existing router.
+
+- If **Wrangler** runs the Worker, start below. This includes apps where Vite only builds browser assets.
+- If **Vite** runs the Worker, follow [the Vite setup](./existing-app.mdx). Return here at [the site definition](#give-the-producer-a-journal-and-an-inbox) for Hono routes.
+
+In a plain Worker, use the same `site.data` calls in `fetch` and return `Response.json` for an API. For HTML, escape the fields with your own template engine. The example uses Hono's `html` tag.
+
+## Connect Wrangler
+
+Record the response from an existing route such as `/api/playing`. Reserve `/pakshi/*` for Pakshi. The default export must be an object with a `fetch` handler. If you export a Worker class, move its handler into an object first. Pakshi cannot use Worker placement.
+
+Use Node 26. Run the commands beside `package.json` and the Wrangler file. Use a registry with both packages or substitute matching local archives. Skip packages you already have. If the Worker already uses `withPakshi`, keep that setup and skip `add` too.
+
+```sh
+npm install pakshi
+npm install -D @pakshi/cli
+npx pakshi add
+```
+
+The SDK has React and TanStack Router peer dependencies. If TypeScript checks their declarations, install `@types/react@19` as a development dependency. The routes below need no JSX, React renderer, or browser bundle.
+
+Keep the Worker name and entry. Add `nodejs_compat` and append the printed `PAKSHI` service to your other bindings. Use the Runtime's default export with `props.door` set to `"site"`. Run `npx pakshi generate` after any existing build steps that write source and before bundling the Worker.
+
+For a Worker named `surf-radio`, the merged file can look like this.
 
 ```json title="wrangler.json"
 {
-  "name": "harbour",
+  "name": "surf-radio",
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "services": [{ "binding": "PAKSHI", "service": "harbour-runtime", "props": { "door": "site" } }],
+  "services": [
+    { "binding": "PAKSHI", "service": "surf-radio-runtime", "props": { "door": "site" } }
+  ],
   "build": { "command": "npx pakshi generate" }
 }
 ```
 
+If static assets fall back to the app homepage, include `/pakshi/*`, `/api/*`, `/journal`, `/journal/*`, and `/contact` in `assets.run_worker_first`. Keep all other paths the Worker serves.
+
+## Give the producer a journal and an inbox
+
+Replace the empty definition in `src/site.ts`. If you already have a site, add the two collections to its `data`. Keep `site` on the server.
+
 ```ts title="src/site.ts"
-import { content, defineSite, field } from "pakshi";
+import { content, defineSite, field, form } from "pakshi";
 
 export const site = defineSite({
-  name: "Harbour News",
+  name: "Surf Radio",
   timeZone: "Europe/London",
   languages: ["en-GB"],
   data: {
-    articles: content({
-      fields: { title: field.text(), slug: field.slug({ from: "title" }) },
+    interviews: content({
+      label: "Journal",
+      path: "/journal/$slug",
+      fields: {
+        title: field.text(),
+        slug: field.slug({ from: "title" }),
+        story: field.text({ multiline: true }),
+      },
+    }),
+    enquiries: form({
+      label: "Listener messages",
+      fields: {
+        email: field.text({ format: "email" }),
+        message: field.text({ multiline: true, maxLength: 2000 }),
+      },
     }),
   },
 });
 ```
 
+## Add the routes
+
+Keep your existing `app` and routes. Here the station already serves `/api/playing`. Add the journal and contact routes before any catch-all route. Link to `/journal` and `/contact` from the existing navigation.
+
 ```ts title="src/worker.ts"
+import { Hono } from "hono";
+import { html } from "hono/html";
 import { withPakshi } from "./pakshi.gen";
 import { site } from "./site";
 
-export default withPakshi({
-  async fetch(request: Request) {
-    if (new URL(request.url).pathname === "/api/articles") {
-      const articles = await site.data.articles.all({ select: { title: true, slug: true } });
-      return Response.json(articles);
-    }
-    return new Response("Harbour News");
-  },
+const app = new Hono();
+app.get("/api/playing", (c) => c.json({ show: "Coastal voices", frequency: "98.7 FM" }));
+
+app.get("/journal", async (c) => {
+  const interviews = await site.data.interviews.all({ select: { title: true, slug: true } });
+  return c.html(
+    html`<h1>Journal</h1>
+      ${interviews.map(({ slug, title }) => html`<p><a href="/journal/${slug}">${title}</a></p>`)}`,
+  );
 });
+
+app.get("/journal/:slug", async (c) => {
+  const interview = await site.data.interviews.get({ slug: c.req.param("slug") });
+  if (!interview) return c.notFound();
+  return c.html(
+    html`<h1>${interview.title}</h1>
+      <p style="white-space: pre-wrap">${interview.story}</p>`,
+  );
+});
+
+app.get("/contact", (c) => {
+  c.header("Cache-Control", "no-store");
+  if (c.req.query("sent") === "enquiries")
+    return c.html('<p id="form-enquiries">Thanks for writing to Surf Radio.</p>');
+  return c.html(html`
+    <form id="form-enquiries" method="post" action="/pakshi/forms/enquiries">
+      <input type="hidden" name="pakshi.opened" value="${site.now().getTime()}" />
+      <label hidden>Website <input name="pakshi.website" autocomplete="off" tabindex="-1" /></label>
+      <label>Email <input type="email" name="email" required /></label>
+      <label>Message <textarea name="message" maxlength="2000" required></textarea></label>
+      <button>Send</button>
+    </form>
+  `);
+});
+
+export default withPakshi({ fetch: app.fetch });
 ```
+
+The form posts to `/pakshi/forms/` followed by the collection key. Match the input names to its fields. Keep the hidden website field empty. Pakshi checks that at least two seconds have passed since the server rendered `pakshi.opened`.
+
+With the contact page as the same-origin `Referer`, success returns the listener to `/contact?sent=enquiries#form-enquiries`. Pakshi displays errors on a separate page. This form has fixed questions. For questions staff can add in Studio, see [the React form](./forms.mdx).
+
+Replace the original default export with the wrapped handler. For a plain Worker, use `export default withPakshi({ fetch });`. Keep `scheduled`, `queue`, and other handlers on that object. Leave named exports such as Durable Objects in the entry file. If you add Pakshi workflows, add `export { Workflows } from "./pakshi.gen";` there and copy the printed `WORKFLOWS` binding.
+
+## Try the station locally
+
+Ignore `.pakshi/` in Git. Keep `ownTool: true` in `pakshi.json`. Commit that file and `src/pakshi.gen.ts`. In `src/handlers`, import `site` directly from `../site` in each file that registers [events or jobs](./events-and-jobs.mdx). Regenerate when the set of handlers changes.
+
+If Vite runs the Worker, use `npx pakshi check` and start your usual dev server. For Wrangler, run the following commands.
 
 ```sh
 npx pakshi generate
@@ -50,10 +141,14 @@ npx pakshi check
 npx pakshi dev
 ```
 
-Start with [the installation commands](./existing-app.mdx). Keep your Worker's name and use the matching Runtime name printed by `npx pakshi add`. Merge the binding, flag and build command into the existing configuration. Keep other build steps before `npx pakshi generate`.
+Use `pakshi dev` in place of `wrangler dev` to start the Worker, Runtime, and Studio together. For a different port, use `npx pakshi dev -- --port 8790`.
 
-Use the app's own router. In Hono, put the read inside `app.get("/api/articles", ...)` and export `withPakshi({ fetch: app.fetch })` as the default. Keep `site` on the server. For this example, visit `/api/articles` before and after publishing a story in Studio. Expect an empty array first and then its title and slug. For a detail page, read `site.data.articles.get({ slug })` in its route and return 404 for a missing article.
+Run the app's own type check and build too. The CLI checks the configuration and site definition. To verify the binding, open both addresses printed in the terminal. Check that `/pakshi/release` on the app returns a release number.
 
-`npx pakshi dev` runs Wrangler, the local Runtime and Studio. To choose a port use `npx pakshi dev -- --port 8790`. Running Wrangler alone leaves out the local Runtime. Use the addresses in the terminal.
+1. In Studio, open **Journal** and save a draft called "First light" with a few lines of text.
+2. In a separate browser outside the preview, check that `/journal` omits the title and `/journal/first-light` returns 404.
+3. Publish the interview in Studio. Follow its link from `/journal` and reload. Check the full text.
+4. Send a message at `/contact`. Check the thank-you page, then open **Listener messages** in Studio. Verify the email address and message.
+5. Call `/api/playing` again. Check the status and response fields against the original API.
 
-In `src/handlers`, import `site` directly from `src/site.ts` in each file that registers [events or jobs](./events-and-jobs.mdx). Pakshi leaves unrelated app files out. Run `generate` when the set of handlers changes. Commit the generated file. Follow [the app launch steps](./existing-app.mdx) to put both Workers online.
+For an app with its own sign-in, [connect the existing session](./app-users.mdx). When the owner authorizes launch, [deploy the Runtime and the app](./existing-app.mdx#launch-with-the-app).

@@ -1,7 +1,21 @@
 ---
-title: "Add a blog and a contact form to an existing app"
-description: "Keep a TanStack Start app on its own Cloudflare Worker and let staff publish articles and read enquiries in Studio."
+title: "Add a journal and contact form to an existing app"
+description: "Keep your Cloudflare Worker, routes, and release process. Let staff publish interviews and read messages in Studio."
 ---
+
+## Choose the setup before installing
+
+Pakshi runs on Cloudflare Workers. The setup command needs `cloudflare.config.ts` or a Wrangler file. It cannot read a project with only `alchemy.run.ts`. Keep your existing router. You can add these public pages without changing visitor sign-in.
+
+- If **Wrangler** runs a plain Worker or Hono app, follow [the radio station example](./worker.mdx). It includes an HTML form and keeps `/api/playing` working. Use that setup even if Vite builds browser assets separately.
+- If **Vite** runs the Worker, use the setup below. Use Vite 8 and the app's Cloudflare integration. For `@cloudflare/vite-plugin` 1.x, use 1.67 or later. Use the TanStack Start pages below only if the app already uses that router.
+- If your **own build** uses `cloudflare.config.ts` without Vite, run `npx pakshi generate` before bundling. Start the Worker and the Runtime with your own tools. Use [the Worker routes](./worker.mdx#add-the-routes) with your existing server.
+
+Pakshi needs an object with a `fetch` handler as the default export. Reserve `/pakshi/*` for Pakshi. Serve the app at the root of its address. Pakshi cannot use Worker placement. Record the status and body of an unrelated API route before you edit anything.
+
+## Connect the Worker
+
+Use Node 26. Run the commands beside the app's `package.json` and `cloudflare.config.ts` or Wrangler file. Use a registry with both packages or substitute matching local archives. Skip packages you already have. If the Worker already uses `withPakshi`, keep that setup and skip `add` too.
 
 ```sh
 npm install pakshi
@@ -9,12 +23,28 @@ npm install -D @pakshi/cli
 npx pakshi add
 ```
 
+Review the edits that `add` prints. It creates missing files and leaves your handlers in place.
+
+1. If the framework supplies the Worker, point the Worker entry at the generated `src/worker.ts`. If the app already has an entry, wrap its default handler object once with `withPakshi`. Keep `fetch`, `queue`, `scheduled`, and other handlers together. Leave named exports such as Durable Objects in place.
+2. Append the printed `PAKSHI` service binding to the Worker configuration. Keep the other bindings. Use the separate Runtime Worker's default export and `props: { door: "site" }`. Add `nodejs_compat`.
+3. If static assets fall back to the app homepage, send `/pakshi/*` to the Worker first. Keep all existing Worker paths such as `/api/*` in `run_worker_first`, or `runWorkerFirst` in `cloudflare.config.ts`.
+4. For Vite, add `import { pakshi } from "pakshi/vite";` to the existing Vite config. Put `pakshi()` first in `plugins` for development and production. Keep the Cloudflare integration and existing framework plugins.
+5. Ignore `.pakshi/` in Git. Commit `pakshi.json` and `src/pakshi.gen.ts`. Pakshi rewrites the generated file.
+
+If your app uses Hono or another router outside TanStack Start, continue with [the radio site's collections and routes](./worker.mdx#give-the-producer-a-journal-and-an-inbox). If Pakshi needs the current app user, [connect the existing session](./app-users.mdx).
+
+## Add the pages to TanStack Start
+
+For a framework-supplied entry, `add` creates this file.
+
 ```ts title="src/worker.ts"
 import handler from "@tanstack/react-start/server-entry";
 import { withPakshi } from "./pakshi.gen";
 
 export default withPakshi({ fetch: handler.fetch });
 ```
+
+Replace the empty site definition in `src/site.ts`. For an existing definition, merge `articles` and `enquiries` into `data`.
 
 ```ts title="src/site.ts"
 import { content, defineSite, field, form } from "pakshi";
@@ -44,6 +74,10 @@ export const site = defineSite({
 });
 ```
 
+1. Copy only `src/articles.ts` from [Publish articles and events](./content.mdx). Keep the site definition above.
+2. Add `src/routes/journal.index.tsx` and `src/routes/journal.$slug.tsx` from [List and open articles](./pages.mdx). The collection's `path` tells Studio where to open the interview. The routes serve the list and detail page.
+3. Create `src/routes/contact.tsx`. If you already have a contact page, add the form to that component. Link to `/journal` and `/contact` from the app's navigation.
+
 ```tsx title="src/routes/contact.tsx"
 import { createFileRoute } from "@tanstack/react-router";
 import { Form } from "pakshi/react";
@@ -68,18 +102,18 @@ export const Route = createFileRoute("/contact")({
 });
 ```
 
-Run the commands beside the app's `package.json` and `cloudflare.config.ts` or Wrangler file. Use Node 26. For an app [without Vite](./worker.mdx), use the same installation commands and the Worker example there.
+## Check the app and Studio
 
-## Connect the Worker
+Run `npx pakshi check` for configuration and site definition errors. Run the app's own build and type checks. Start your usual Vite server. Open the app and the separate Studio address printed in the terminal. Staff sign in to Studio separately.
 
-1. Review what `add` wrote. It creates missing files and prints edits for your existing files. If the framework supplied the Worker, point the entry at the new `src/worker.ts`. If you have a Worker already, wrap its default export in `withPakshi`. Keep its `fetch`, `queue`, `scheduled` and other handlers together. Leave named exports such as Durable Objects in place.
-2. Copy the printed `PAKSHI` binding into the Worker configuration alongside existing services. It points to a separate Runtime Worker. Keep `props: { door: "site" }`. Add `nodejs_compat`. For a single page app, route `/pakshi/*` to the Worker before static assets. Preserve the app's other Worker paths too.
-3. In the existing Vite config, add `import { pakshi } from "pakshi/vite"`. Put `pakshi()` first in `plugins`. Keep the Cloudflare, TanStack Start and React plugins. The app needs Vite 8. Ignore `.pakshi/` in Git and commit `pakshi.json` and `src/pakshi.gen.ts`. Pakshi rewrites the generated file.
-4. Copy `src/articles.ts` from [publish articles](./content.mdx) and add the [journal routes](./pages.mdx). Use the definition above. For a site with its own login, [connect the existing session](./app-users.mdx).
-5. Run `npx pakshi check` for missing edits. Run the app's own checks too. Start the usual development server. Open Studio at the separate address in the terminal.
-
-Publish one article and open its page. Send a message at `/contact` and check **Enquiries**. Try the app's own sign-in and an unrelated route. Pakshi handles `/pakshi/` and the app keeps its other routes. Staff sign in to Studio separately. To add email notifications, see [forms](./forms.mdx).
+1. Request `/pakshi/release` on the app. Expect a release number. If you get the homepage, check the Worker paths for static assets. If Studio cannot open the site, check the binding, Worker name, and wrapper.
+2. In **Journal**, save "First light" as a draft. Outside the Studio preview, check that `/journal` omits the interview and `/journal/first-light` returns 404.
+3. Publish the interview in Studio. Follow its link from `/journal` and reload the detail page. Check the title and story.
+4. Send a message at `/contact`. Check its address and text under **Enquiries** in Studio. For email notifications, see [forms](./forms.mdx).
+5. Repeat the original API request and compare the response. Try the app's sign-in if it has one.
 
 ## Launch with the app
 
-Confirm the account, Worker name and site address in `pakshi.json`. Keep `ownTool: true`. With permission to launch, run `npx pakshi runtime` and follow the printed upload command for your deployment tool. Upload the Runtime first, then deploy the app as usual. Repeat after each Pakshi upgrade. The command prints the live Studio address. Use [the owner command](./deploy.mdx) to give the first owner access. Keep the app's existing release process.
+With the owner's permission, confirm the Cloudflare account, Worker name, and site address in `pakshi.json`. Keep `ownTool: true`. Run `npx pakshi runtime` and follow the printed upload instructions for your deployment tool. Upload the Runtime first, then deploy the app as usual.
+
+Use the printed Studio address and [give the first owner access](./deploy.mdx). Repeat the route checks on the live site. Staff publish live content separately. Rebuild and upload the Runtime after Pakshi upgrades or changes to Studio pages or their dependencies.
