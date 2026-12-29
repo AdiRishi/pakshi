@@ -653,8 +653,9 @@ it("finds a guest who has bought, and what else they are to the shop", async () 
   );
 });
 
-it("sells a new product in two sizes and two colours", async () => {
+it("keeps each colour's prices when a second size goes on sale", async ({ onTestFinished }) => {
   const page = await openStudio();
+  onTestFinished(() => page.context().close());
   await openPage(page, "Products", "All products");
   await page.getByRole("link", { name: "New product" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill("Scarf");
@@ -666,13 +667,16 @@ it("sells a new product in two sizes and two colours", async () => {
       await page.keyboard.press("Enter");
     }
   };
-  await add("Size", ["Short", "Long"]);
+  await add("Size", ["Short"]);
   await add("Colour", ["Moss", "Rust"]);
   await page.getByLabel("All, Price").fill("30");
-  await page.getByLabel("Long, Rust, Price").fill("35");
-  await page.getByRole("button", { name: "More about Long, Rust" }).click();
+  await page.getByLabel("Short, Rust, Price").fill("35");
+  await page.getByRole("button", { name: "More about Short, Rust" }).click();
   await page.getByRole("menuitem", { name: "Recommended price" }).click();
-  await page.getByLabel("Long, Rust, Recommended price").fill("42");
+  await page.getByLabel("Short, Rust, Recommended price").fill("42");
+  const size = page.getByRole("textbox", { name: "Add to Size" });
+  await size.fill("Long");
+  await size.press("Enter");
   await page.getByLabel("Short, Moss, In stock").fill("4");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: /^Publish/u });
@@ -686,16 +690,18 @@ it("sells a new product in two sizes and two colours", async () => {
 
   const id = page.url().split("/").at(-1) ?? "";
   const prices = await staff.call("shop.prices", { products: [id] });
-  expect(prices.find(({ price }) => price?.$money?.[0] === 3500)?.recommended).toEqual({
-    $money: [4200, "GBP"],
-  });
-  const amounts = new Map(prices.map(({ variant, price }) => [variant, price?.$money?.[0]]));
+  const byVariant = new Map(prices.map((one) => [one.variant, one]));
   const stock = await staff.call("stock.of", { products: [id] });
-  expect(stock.map(({ variant, options }) => [options, amounts.get(variant)])).toEqual([
-    [{ Size: "Short", Colour: "Moss" }, 3000],
-    [{ Size: "Short", Colour: "Rust" }, 3000],
-    [{ Size: "Long", Colour: "Moss" }, 3000],
-    [{ Size: "Long", Colour: "Rust" }, 3500],
+  expect(
+    stock.map(({ variant, options }) => {
+      const price = byVariant.get(variant);
+      return [options, price?.price?.$money, price?.recommended?.$money ?? null];
+    }),
+  ).toEqual([
+    [{ Size: "Short", Colour: "Moss" }, [3000, "GBP"], null],
+    [{ Size: "Short", Colour: "Rust" }, [3500, "GBP"], [4200, "GBP"]],
+    [{ Size: "Long", Colour: "Moss" }, [3000, "GBP"], null],
+    [{ Size: "Long", Colour: "Rust" }, [3500, "GBP"], [4200, "GBP"]],
   ]);
   expect(stock).toMatchObject([
     { options: { Size: "Short", Colour: "Moss" }, free: 4, isCounted: true },

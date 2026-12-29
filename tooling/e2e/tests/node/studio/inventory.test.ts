@@ -225,3 +225,45 @@ it("returns to the checked item on page two of a filtered inventory", async () =
   await expect(page.getByRole("radio", { name: "Not counted" })).toBeChecked();
   await expect(page.getByRole("searchbox", { name: /^Search by name/u })).toHaveValue("Ribbon");
 });
+
+it("receives both sizes once when the second stock adjustment loses its reply", async ({
+  onTestFinished,
+}) => {
+  const { product, small, medium } = await addJumper("Heather pullover", 5);
+  await settle();
+  const page = await openStudio();
+  onTestFinished(() => page.context().close());
+  await openCount(page);
+  await choose(page, page, "What happened?", "Some came in");
+  const search = page.getByRole("searchbox", { name: /^Search by name/u });
+  await search.fill("Heather pullover");
+  await search.press("Enter");
+  const units = (size: string) =>
+    page.getByRole("textbox", { name: `Came in: Heather pullover, ${size}` });
+  await units("S").fill("3");
+  await units("M").fill("7");
+  let lost = false;
+  await page.route("**/staff/call", async (route) => {
+    const body = route.request().postData();
+    if (lost || !body?.includes('"stock.adjust"') || !body.includes(medium))
+      return route.fallback();
+    await route.fetch();
+    lost = true;
+    return route.abort();
+  });
+  await page.getByRole("button", { name: "Save 2 numbers" }).click();
+  const retry = page.getByRole("button", { name: "Save 1 number" });
+  await expect(retry).toBeEnabled();
+  await expect(units("S")).toHaveValue("");
+  await expect(units("M")).toHaveValue("7");
+  const stock = () => staff.call("stock.of", { products: [product] });
+  const received = [
+    { variant: small, onShelf: 8 },
+    { variant: medium, onShelf: 12 },
+  ];
+  expect(await stock()).toMatchObject(received);
+  await retry.click();
+  await saved(page);
+  await expect(units("M")).toHaveValue("");
+  expect(await stock()).toMatchObject(received);
+});
