@@ -575,7 +575,7 @@ it("finds a guest who has bought, and what else they are to the shop", async () 
 });
 
 it("saves only the counts still in the product draft while the other sizes remain on sale", async () => {
-  const { product } = await addJumper("Wool jumper", 5);
+  const { product, small } = await addJumper("Wool jumper", 5);
   const page = await openStudio();
   await openPage(page, "Products", "All products");
   await page.getByRole("link", { name: "Wool jumper", exact: true }).click();
@@ -587,6 +587,9 @@ it("saves only the counts still in the product draft while the other sizes remai
   await save.click();
   await expect(save).toBeHidden();
   expect(await stockOf(product)).toEqual({ S: 7, M: 5 });
+  expect(await staff.call("shop.prices", { products: [product] })).toContainEqual(
+    expect.objectContaining({ variant: small, price: { $money: [2100, "GBP"] } }),
+  );
 });
 
 it("keeps a new product's first stock count after reopening the unpriced draft", async () => {
