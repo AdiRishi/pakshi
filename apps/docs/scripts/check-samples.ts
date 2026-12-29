@@ -25,7 +25,7 @@ for await (const file of glob("tests/integration/*.test.ts")) {
   if (!names.has(name)) throw new Error(`No guide for ${file}.`);
   checks.set(name, file);
 }
-const definitions = new Set(["import", "roles", "views", "visits", "worker"]);
+const definitions = new Set(["import", "roles", "views", "visits"]);
 const starts = `
 import { startTestSite } from "pakshi/testing";
 import { it } from "vitest";
