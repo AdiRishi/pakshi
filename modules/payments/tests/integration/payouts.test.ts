@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import type { PaymentProvider, Settled, TakenBack } from "../../src/provider/index.ts";
-import { browserOf } from "../people.ts";
+import { browserOf, notify } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
 
 const midnight = (on: string) => Date.parse(`${on}T00:00:00Z`);
@@ -275,5 +275,37 @@ it("reconciles the same dashboard refund and dispute references independently fo
   expect(await site.staff("money.payment", { id: first })).toMatchObject({
     ...pending,
     alerts: [{ wantsDecision: true }, { wantsDecision: true }],
+  });
+});
+
+it("applies a refund notice to the current merchant before the next comparison", async () => {
+  const back: TakenBack[] = [];
+  const report = statement(new Date("2027-03-10"), [], back);
+  const site = await openSite({
+    bankIs: (bank) => ({
+      ...report(bank),
+      readNotice: () => Effect.succeed({ reference: "pay_1" }),
+    }),
+  });
+  const first = await browserOf(site, "asha").buy({ title: "Trip" });
+  site.useAccount("second");
+  const second = await browserOf(site, "ben").buy({ title: "Course" });
+  back.push({
+    id: "ret",
+    why: "refund",
+    amount: pounds(300),
+    at: new Date(site.now()),
+    decided: null,
+  });
+
+  expect(await notify(site, { id: "refund_event" })).toBe(200);
+  await site.settleDown();
+  expect(await site.staff("money.payment", { id: second })).toMatchObject({
+    retained: money(700),
+    refunds: [{ reference: "ret", amount: money(300) }],
+  });
+  expect(await site.staff("money.payment", { id: first })).toMatchObject({
+    retained: money(1000),
+    refunds: [],
   });
 });

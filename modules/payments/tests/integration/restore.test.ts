@@ -1,8 +1,10 @@
 import { accounts } from "@repo/accounts/contract";
 import { tell } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 import * as Struct from "effect/Struct";
 import { assert, expect, it } from "vitest";
 
+import type { PaymentProvider } from "../../src/provider/index.ts";
 import { browserOf, business, checkBooks, createRecord, listOf } from "../people.ts";
 import { openSchool } from "../school.ts";
 import { day, definition, minute, money, openSite } from "../site.ts";
@@ -492,3 +494,48 @@ it("clears a recovered sale refunded behind ten older unresolved disputes", asyn
   await site.hourly();
   expect((await alerts()).map(({ about }) => about).toSorted()).toEqual(disputes);
 });
+
+it.each(["history", "queued check"])(
+  "keeps an unknown payment open when another merchant reports a refund via %s",
+  async (check) => {
+    let bank: Partial<PaymentProvider> = {};
+    const site = await openSite({
+      definition: { ...definition, payments: { currencies: { GBP: "pretend" } } },
+      bankIs: () => bank,
+    });
+    const restore = await site.backUp();
+    await browserOf(site, "asha").buy({ title: "A lesson", amount: 1200 });
+    const [checkout] = await site.bank.checkouts();
+    const [paid] = await site.bank.payments();
+    assert.isDefined(checkout);
+    assert.isDefined(paid);
+    await restore();
+    await site.hourly();
+    const alerts = () => site.staff("money.alerts", {});
+    const [open] = await alerts();
+    assert.isDefined(open);
+    expect(open.words).toContain("£12.00");
+
+    site.useAccount("second");
+    const amount = { minorUnits: 1200, currency: "GBP" };
+    bank = {
+      history: () => Effect.succeed({ paid: [], takenBack: [paid.reference] }),
+      takenBack: () =>
+        Effect.succeed([
+          { id: "other", why: "refund", amount, at: new Date(site.now()), decided: null },
+        ]),
+    };
+    const compare = () =>
+      check === "history"
+        ? site.hourly()
+        : site.job("payments.compare_taken_back", { id: checkout.id });
+    await compare();
+    expect(await alerts()).toEqual([open]);
+
+    site.useAccount("first");
+    bank = {};
+    await site.bank.takeBack(paid.reference, "refund", 1200);
+    await compare();
+    expect(await alerts()).toEqual([]);
+  },
+);

@@ -116,8 +116,10 @@ export const Alert = Schema.TaggedUnion({
     currencyMismatchAt: Schema.optionalKey(Schema.Int),
     /** The buyer wants it back from their bank, which hasn't decided yet. */
     isDisputed: Schema.optionalKey(Schema.Boolean),
-    /** What finds it again: who has it, and their own name for the payment. */
-    at: Schema.optionalKey(Schema.Struct({ provider: Text, payment: Text })),
+    /** Only staff can resolve an older alert with no merchant account. */
+    at: Schema.optionalKey(
+      Schema.Struct({ provider: Text, account: Schema.optionalKey(Text), payment: Text }),
+    ),
     provider: Text,
     email: Schema.NullOr(Text),
     reference: Text,
