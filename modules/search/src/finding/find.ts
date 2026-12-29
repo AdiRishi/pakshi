@@ -1,11 +1,10 @@
-import { published } from "@repo/data/contract";
 import type { InputOf } from "@repo/module/contract";
-import { ask, transaction } from "@repo/module/runtime";
+import { transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { search } from "../contract/index.ts";
 import { among, type Asked, type Among } from "./among.ts";
-import { matchMeaning } from "./by-meaning.ts";
+import { filterMatches, matchMeaning } from "./by-meaning.ts";
 import { exactMatches, matchWords } from "./by-words.ts";
 import { rank, rankAll } from "./rank.ts";
 import { show } from "./show.ts";
@@ -20,29 +19,18 @@ export const discover = Effect.fn("search.discover")(function* (
   const remote = yield* Effect.forEach(
     scope.languages,
     (language) =>
-      mode === "exact" ? Effect.succeed([]) : matchMeaning(question, language, scope, asked.limit),
+      mode === "exact" ? Effect.succeed([]) : matchMeaning(question, language, scope, asked),
     { concurrency: 3 },
   );
   return yield* transaction(
     Effect.gen(function* () {
       const results = [];
       for (const [index, language] of scope.languages.entries()) {
-        const [collection] = scope.collections;
-        const ids =
-          asked.where && collection
-            ? yield* ask(published, "ids", {
-                collection,
-                matching: { language, where: asked.where },
-              })
-            : null;
-        const allowed = ids && new Set(ids);
+        const { ids, hybrid } = yield* filterMatches(asked, language, remote[index] ?? []);
         const filtered = { ...scope, ids };
         const whole = mode === "related" ? [] : yield* exactMatches(question, language, filtered);
         const matches = whole.map((passage) => ({ passage, score: 2 }));
         if (mode !== "exact") {
-          const hybrid = (remote[index] ?? []).filter(
-            (hit) => !allowed || allowed.has(hit.passage.entry),
-          );
           const words = yield* matchWords(
             question,
             language,

@@ -1,6 +1,7 @@
 import type { access } from "@repo/access/contract";
 import { accessModule } from "@repo/access/runtime";
-import { Accounts, CurrentAccount } from "@repo/accounts";
+import type { accounts } from "@repo/accounts/contract";
+import { accountsModule, Auth, signedInLayer } from "@repo/accounts/runtime";
 import { deleteEntry, openDraft, publish, saveDraft, unpublish } from "@repo/data";
 import { Collections } from "@repo/data";
 import type { Row } from "@repo/data/contract";
@@ -17,12 +18,13 @@ import { filesLayer, filesModule } from "@repo/files/runtime";
 import { runTaken, takeJobs } from "@repo/kernel";
 import type { OperationsOf } from "@repo/module/contract";
 import { dispatcherOf } from "@repo/module/host";
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { Bucket, CodesADay, Settings } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as TestClock from "effect/testing/TestClock";
 
 import type { search } from "../src/contract/index.ts";
 import { SearchIndex, searchModule, type SearchBinding } from "../src/runtime.ts";
@@ -64,34 +66,7 @@ interface Asked {
   readonly languages?: readonly [string, ...string[]];
 }
 
-/** The session identifies the signed-in reader. Access grants live in the real site database. */
-const readers = Layer.mergeAll(
-  Layer.effect(
-    CurrentAccount,
-    Effect.map(Database, ({ sql }) => ({
-      id: Effect.map(Call, ({ visitor }) => visitor?.session ?? null),
-      require: Effect.fail(new Refusal({ code: "signed_out", message: "Nobody is signed in." })),
-      query: Effect.succeed(sql<object>`SELECT NULL AS account_id`),
-      chosenIn: () => Effect.succeed(null),
-    })),
-  ),
-  Layer.effect(
-    Accounts,
-    Effect.map(Database, ({ sql }) => ({
-      describe: () => Effect.succeed(new Map()),
-      titles: () => Effect.succeed(new Map()),
-      canSignIn: () => Effect.succeed(false),
-      bringIn: () => Effect.die(new Error("Nobody imports people here.")),
-      countUninvited: Effect.succeed(0),
-      findByEmail: () => Effect.succeed(null),
-      exists: () => sql<object>`SELECT 1`,
-      versionOf: () => Effect.succeed("1"),
-    })),
-  ),
-  pretendEmail(() => {
-    throw new Error("This site sends no emails.");
-  }),
-);
+const secret = Redacted.make("secret");
 
 /** A site with the real data and files modules, which finds what its content says. */
 export async function openSite(
@@ -101,18 +76,31 @@ export async function openSite(
     scheduled?: boolean;
     twice?: boolean;
     outage?: boolean;
+    useTestClock?: boolean;
     clock?: { now: number };
   } = {},
 ) {
   const site = await openModules({
     beforeSending: () => (optionsForJobs.scheduled ? false : undefined),
     definition: first,
-    modules: [filesModule, dataModule, accessModule, searchModule],
-    layer: Collections.layer.pipe(
-      Layer.provideMerge(readers),
-      Layer.provideMerge(SearchIndex.layer(instance)),
-      Layer.provideMerge(filesLayer({ bucket: env.FILES, secret: Redacted.make("secret") })),
-    ),
+    modules: [filesModule, accountsModule, dataModule, accessModule, searchModule],
+    layer: (storage) =>
+      Collections.layer.pipe(
+        Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret }))),
+        Layer.provideMerge(SearchIndex.layer(instance)),
+        Layer.merge(optionsForJobs.useTestClock ? TestClock.layer() : Layer.empty),
+        Layer.provideMerge(
+          Layer.mergeAll(
+            filesLayer({ bucket: env.FILES, secret }),
+            Settings.layer({}),
+            Layer.succeed(Bucket, env.FILES),
+            Layer.succeed(CodesADay, { most: null }),
+            pretendEmail(() => {
+              throw new Error("This site sends no emails.");
+            }),
+          ),
+        ),
+      ),
     twice: optionsForJobs.twice ?? false,
     ...(optionsForJobs.clock && { clock: optionsForJobs.clock }),
     ...(optionsForJobs.outage && { onFailedJob: () => undefined }),
@@ -141,7 +129,7 @@ export async function openSite(
     during(searchModule.whenLive?.(definition) ?? Effect.void);
   await follow(first);
 
-  const ask = site.asking<OperationsOf<typeof search | typeof access>>();
+  const ask = site.asking<OperationsOf<typeof search | typeof access | typeof accounts>>();
   const options = ({ in: collections, limit = 10, where }: Asked) => ({
     in: collections ?? null,
     limit,
@@ -205,6 +193,8 @@ export async function openSite(
       while (await work());
     },
     work,
+    tick: site.tick,
+    elapse: (ms: number) => site.run(TestClock.adjust(ms)),
     async nightly() {
       for (const { job, payload } of searchModule.schedules?.(first) ?? [])
         await site.runJob(job, payload);
@@ -227,6 +217,8 @@ export async function openSite(
           },
         },
       ),
+    reader: async (id: string) =>
+      (await ask("accounts.sync", { id, email: null, emailVerified: false })).id,
     give: (accountId: string, id: string) =>
       ask("access.give", { accountId, opens: { talks: id }, until: null }),
     revoke: (accountId: string, id: string) =>
