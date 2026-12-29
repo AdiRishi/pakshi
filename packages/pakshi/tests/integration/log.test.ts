@@ -382,3 +382,33 @@ it.each([
   );
   expect(printed()).not.toContain(asha);
 });
+
+it("explains how to use uploads in workflows without logging the file or workflow name", async () => {
+  const school = defineSite({
+    name: "School",
+    timeZone: "Europe/London",
+    languages: ["en"],
+    data: {},
+  });
+  const review = inHandlers(() =>
+    school.workflow("review-portfolio", {
+      input: { portfolio: field.file() },
+      run: async () => {},
+    }),
+  );
+  const portfolio = new File(["private artwork"], `${asha}.pdf`, { type: "application/pdf" });
+  const submit = action(() => review.start({ portfolio }, { id: asha }));
+  const { visit } = openSite(school, { isOnline: true });
+  const { result } = await visit(() => submit());
+  expect(result).toMatchObject({ ok: false, code: "failed" });
+  expect(lines()).toContainEqual(
+    expect.objectContaining({
+      level: "error",
+      message: expect.stringMatching(/save.*record first/iu),
+    }),
+  );
+  expect(printed() + JSON.stringify(result)).not.toMatch(
+    /review-portfolio|asha@home|private artwork/u,
+  );
+  await expect(openSite(school).visit(() => submit())).rejects.toThrow(/review-portfolio/u);
+});

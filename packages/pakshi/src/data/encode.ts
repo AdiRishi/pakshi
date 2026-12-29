@@ -7,6 +7,7 @@ import {
   type StoredImage,
   type Transcript,
 } from "@repo/definition/wire";
+import { authorError } from "@repo/module/site";
 import type {
   Money,
   RichTextDocument,
@@ -172,8 +173,10 @@ export function encodeInput(
 ) {
   const files: File[] = [];
   const encoded = encodeFields(fields, values, { name, files, fillIn });
-  if (files.length)
-    throw new Error(`${name} can only have files that are saved. Save them in a record first.`);
+  if (files.length) {
+    const rule = "can only have files that are saved. Save them in a record first.";
+    throw authorError(`This input ${rule}`, new Error(`${name} ${rule}`));
+  }
   return encoded;
 }
 
