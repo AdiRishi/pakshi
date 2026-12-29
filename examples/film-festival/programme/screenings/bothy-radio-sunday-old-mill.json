@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Bothy Radio (Sunday, Old Mill)",
+    "slug": "bothy-radio-sunday-old-mill",
+    "filmId": "bothy-radio",
+    "day": "Sunday",
+    "starts": "10:30",
+    "hall": "Old Mill",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

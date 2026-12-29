@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Small Hours (Friday, Fell Hall)",
+    "slug": "small-hours-friday-fell-hall",
+    "filmId": "small-hours",
+    "day": "Friday",
+    "starts": "10:30",
+    "hall": "Fell Hall",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

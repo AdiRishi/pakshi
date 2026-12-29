@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "A Line Through Rain (Friday, Old Mill)",
+    "slug": "a-line-through-rain-friday-old-mill",
+    "filmId": "a-line-through-rain",
+    "day": "Friday",
+    "starts": "19:30",
+    "hall": "Old Mill",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

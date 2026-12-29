@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "The Quiet Face (Friday, Fell Hall)",
+    "slug": "the-quiet-face-friday-fell-hall",
+    "filmId": "the-quiet-face",
+    "day": "Friday",
+    "starts": "13:00",
+    "hall": "Fell Hall",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

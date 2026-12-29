@@ -5,6 +5,8 @@ Run `pnpm install` once at the repository root with the [project's Node version]
 | Site                                          | Command                       | What to try                                                                                    |
 | --------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------- |
 | [Starter](starter/src/site.ts)                | `pnpm example starter`        | Publish a new headline in Studio and reload the home page.                                     |
+| [Scree](film-festival/README.md)              | `pnpm example film-festival`  | Share a link to Saturday's captioned screenings and print the programme.                       |
+| [Slake](pottery/README.md)                    | `pnpm example pottery`        | Buy two pots, send them separately and find both tracking numbers on the order.                |
 | [Field station](field-station/README.md)      | `pnpm example field-station`  | Reserve bunks for two nights. Cancel the stay and check both nights again.                     |
 | [Asha's Music Room](singing-school/README.md) | `pnpm example singing-school` | Book a class, take attendance as a tutor and check what the family sees.                       |
 | [Tamar Valley Food Bank](food-bank/README.md) | `pnpm example food-bank`      | Reserve a shift. Pack Sam's parcel and see the last tins disappear from the public stock list. |

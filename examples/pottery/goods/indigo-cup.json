@@ -1,0 +1,27 @@
+{
+  "fields": {
+    "title": "Indigo cup",
+    "slug": "indigo-cup",
+    "description": "<p>A thrown stoneware cup without a handle, glazed in indigo. The inside is fully glazed, so you can drink from it.</p>",
+    "size": "10 cm tall. Holds 400 ml.",
+    "images": [
+      {
+        "image": {
+          "file": "indigo-cup.png",
+          "alt": "A dark blue cup with a patch of bare clay low on the front."
+        }
+      }
+    ],
+    "flaw": "There is a bare patch low on one side, where the glaze pulled away in the firing. You can feel the clay there.",
+    "flawPicture": {
+      "file": "indigo-cup-flaw.jpg",
+      "alt": "Bare clay with a thick rim of blue glaze around it."
+    },
+    "variants": [
+      {
+        "sku": "CUP-01",
+        "price": 14
+      }
+    ]
+  }
+}

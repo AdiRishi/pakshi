@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Crossing Cairns (Saturday, Old Mill)",
+    "slug": "crossing-cairns-saturday-old-mill",
+    "filmId": "crossing-cairns",
+    "day": "Saturday",
+    "starts": "12:45",
+    "hall": "Old Mill",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

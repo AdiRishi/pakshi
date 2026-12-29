@@ -9,8 +9,10 @@ import { copyExample } from "./copy.ts";
 
 const examples = [
   "field-station",
+  "film-festival",
   "food-bank",
   "newspaper",
+  "pottery",
   "singing-school",
   "starter",
   "wedding",

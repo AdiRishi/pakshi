@@ -1,0 +1,36 @@
+{
+  "name": "@example/film-festival",
+  "private": true,
+  "description": "A mountain film festival with a programme people can filter, share and print.",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "check": "vite build && vitest run && tsc --noEmit",
+    "deploy": "pakshi deploy",
+    "dev": "vite dev",
+    "test": "node ../../tooling/testing/src/test-args.ts vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/anek-latin": "5.3.1",
+    "@tanstack/react-router": "catalog:",
+    "@tanstack/react-start": "catalog:",
+    "pakshi": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@pakshi/cli": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=26"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Snow on the Pass (Friday, Fell Hall)",
+    "slug": "snow-on-the-pass-friday-fell-hall",
+    "filmId": "snow-on-the-pass",
+    "day": "Friday",
+    "starts": "17:00",
+    "hall": "Fell Hall",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Granite Weather (Friday, Old Mill)",
+    "slug": "granite-weather-friday-old-mill",
+    "filmId": "granite-weather",
+    "day": "Friday",
+    "starts": "15:30",
+    "hall": "Old Mill",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

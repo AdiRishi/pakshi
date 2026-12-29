@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Last Pitch (Saturday, Boathouse)",
+    "slug": "last-pitch-saturday-boathouse",
+    "filmId": "last-pitch",
+    "day": "Saturday",
+    "starts": "18:00",
+    "hall": "Boathouse",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

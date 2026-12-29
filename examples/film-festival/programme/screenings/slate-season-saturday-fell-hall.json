@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Slate Season (Saturday, Fell Hall)",
+    "slug": "slate-season-saturday-fell-hall",
+    "filmId": "slate-season",
+    "day": "Saturday",
+    "starts": "13:15",
+    "hall": "Fell Hall",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

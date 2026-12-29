@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "The Quiet Face (Saturday, Old Mill)",
+    "slug": "the-quiet-face-saturday-old-mill",
+    "filmId": "the-quiet-face",
+    "day": "Saturday",
+    "starts": "10:00",
+    "hall": "Old Mill",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

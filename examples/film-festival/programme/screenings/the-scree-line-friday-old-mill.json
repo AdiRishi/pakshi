@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "The Scree Line (Friday, Old Mill)",
+    "slug": "the-scree-line-friday-old-mill",
+    "filmId": "the-scree-line",
+    "day": "Friday",
+    "starts": "12:30",
+    "hall": "Old Mill",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

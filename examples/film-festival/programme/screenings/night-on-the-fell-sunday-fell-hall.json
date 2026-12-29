@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Night on the Fell (Sunday, Fell Hall)",
+    "slug": "night-on-the-fell-sunday-fell-hall",
+    "filmId": "night-on-the-fell",
+    "day": "Sunday",
+    "starts": "15:00",
+    "hall": "Fell Hall",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

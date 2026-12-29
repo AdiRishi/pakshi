@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Slate Season (Friday, Old Mill)",
+    "slug": "slate-season-friday-old-mill",
+    "filmId": "slate-season",
+    "day": "Friday",
+    "starts": "10:00",
+    "hall": "Old Mill",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}
