@@ -31,22 +31,33 @@ interface Setting {
 }
 
 /** The most even way to set the words on this many lines. */
-function setLines(words: readonly string[], count: number): Setting {
+function setLines(
+  words: readonly string[],
+  count: number,
+  settings = new Map<string, Setting>(),
+): Setting {
   if (count === 1) {
     const line = words.join(" ");
     return { lines: [line], unevenness: widthOf(line) ** 2 };
   }
-  return words
+  // Every recursive call sets a suffix of the same headline.
+  const key = `${words.length}/${count}`;
+  const saved = settings.get(key);
+  if (saved) return saved;
+
+  const setting = words
     .slice(0, words.length - count + 1)
     .map((_, last) => {
       const first = words.slice(0, last + 1).join(" ");
-      const rest = setLines(words.slice(last + 1), count - 1);
+      const rest = setLines(words.slice(last + 1), count - 1, settings);
       return {
         lines: [first, ...rest.lines],
         unevenness: widthOf(first) ** 2 + rest.unevenness,
       };
     })
     .reduce((best, one) => (one.unevenness < best.unevenness ? one : best));
+  settings.set(key, setting);
+  return setting;
 }
 
 /**
