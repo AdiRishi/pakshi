@@ -1,7 +1,6 @@
 import { assert, expect, it } from "vitest";
 
-import { tidy } from "../../src/tidy.ts";
-import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { addDeliveries, addProduct, browserOf, startedOrder, stockOf } from "../buyer.ts";
 import { day, mira, openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -19,8 +18,7 @@ async function order(shop: Shop, variant: string, who: string, quantity: number)
   const buyer = browserOf(shop, who);
   await buyer.add(variant, quantity);
   const { url, bank } = await buyer.goToPay(post);
-  const [row] = await shop.rows("SELECT id, payment_id FROM shop_orders ORDER BY rowid DESC");
-  return { buyer, url, bank, id: String(row?.["id"]), payment: String(row?.["payment_id"]) };
+  return { buyer, url, bank, ...(await startedOrder(shop)) };
 }
 const today = (shop: Shop) => new Date(shop.now()).toISOString().slice(0, 10);
 const payInCash = (shop: Shop, payment: string) =>
@@ -210,7 +208,7 @@ it("tells the buyer by when to pay an order, and that it ends then", async () =>
   expect(lastDay?.subject).toBe("Still to pay: Order 1001");
 });
 
-it("writes down the disputes of all buyers, also about an order that was deleted long ago", async () => {
+it("applies a late dispute to the outstanding refund after the cancelled order expires", async () => {
   const { shop, variant } = await openWith(9);
   await shop.bankAnswersRefunds("refused");
   const asha = await order(shop, variant, "asha", 1);
@@ -226,16 +224,39 @@ it("writes down the disputes of all buyers, also about an order that was deleted
   });
   await shop.advance(4 * day);
   await shop.advance(32 * day);
-  await shop.during(tidy());
-  expect(await shop.rows("SELECT 1 FROM shop_orders")).toEqual([]);
+  await shop.runJob("shop.tidy", {});
+  await expect(shop.staff("orders.get", { order: asha.id })).rejects.toMatchObject({
+    code: "not_found",
+  });
 
   const ben = browserOf(shop, "ben");
   await ben.add(variant);
-  await ben.buy(post);
-  for (const { reference } of await shop.paymentsAtBank()) await shop.dispute(reference, 200);
+  const id = await ben.buy(post);
+  const { payment } = await shop.staff("orders.get", { order: id });
+  assert.isNotNull(payment);
+  const paid = await shop.paymentsAtBank();
+  expect(paid).toHaveLength(2);
+  for (const { reference } of paid) await shop.dispute(reference, 200);
   await shop.compareWithBank();
-  const disputes = await shop.rows("SELECT 1 FROM payments_refunds WHERE kind = 'dispute'");
-  expect(disputes).toHaveLength(2);
+  await shop.compareWithBank();
+  const disputed = await shop.staff("money.payments", {
+    show: "disputed",
+    search: "",
+    cursor: null,
+  });
+  expect(disputed.items.map(({ id }) => id).toSorted()).toEqual([asha.payment, payment].toSorted());
+  expect(await shop.staff("money.payment", { id: asha.payment })).toMatchObject({
+    standing: "cancelled",
+    refunds: [
+      { state: "failed", amount: pounds(1195) },
+      { state: "done", amount: pounds(200) },
+    ],
+  });
+  expect(await shop.staff("money.payment", { id: payment })).toMatchObject({
+    disputed: pounds(200),
+    retained: pounds(1195),
+    refunds: [{ state: "done", amount: pounds(200) }],
+  });
 });
 
 it("keeps the things of an order that waits for its money again, also if there are fewer now", async () => {
@@ -249,13 +270,12 @@ it("keeps the things of an order that waits for its money again, also if there a
   });
   await neverCame(shop, asha.payment);
   expect(await left()).toEqual({ stock: 0, held: 2, toSend: 3 });
-  const [row] = await shop.rows("SELECT status, paid_at FROM shop_orders WHERE id = ?", asha.id);
-  expect(row).toEqual({ status: "placed", paid_at: null });
+  expect(await asha.buyer.order(asha.id)).toMatchObject({ status: "unpaid", due: pounds(3395) });
 });
 
 it("leaves the new cart of a buyer alone while their bank takes its time", async () => {
   const { shop, variant } = await openWith(9);
-  const { buyer, url, bank } = await order(shop, variant, "asha", 2);
+  const { buyer, id, url, bank } = await order(shop, variant, "asha", 2);
   await shop.pay(bank ?? "", { days: 3 });
   await buyer.comeBack(url);
   expect((await buyer.cart()).count).toBe(0);
@@ -263,7 +283,7 @@ it("leaves the new cart of a buyer alone while their bank takes its time", async
   await shop.advance(day);
   expect((await buyer.cart()).count).toBe(1);
   await shop.advance(3 * day);
-  expect(await shop.rows("SELECT status FROM shop_orders")).toEqual([{ status: "placed" }]);
+  expect(await buyer.order(id)).toMatchObject({ status: "paid", paid: pounds(2395) });
   expect((await buyer.cart()).count).toBe(1);
 });
 

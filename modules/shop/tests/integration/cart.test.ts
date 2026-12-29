@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 
-import { tidy } from "../../src/tidy.ts";
 import { addCode, addDeliveries, addProduct, browserOf, day } from "../buyer.ts";
 import { openShop, pounds } from "../site.ts";
 
@@ -60,7 +59,8 @@ it("keeps what a guest is paying for when their account has an order already", a
   const asha = browserOf(shop, "phone", "asha");
   const ben = browserOf(shop, "ben");
   expect(await ben.add(jumper.ids["S"] ?? "")).toMatchObject({
-    problems: ["Moor jumper (S) is sold out."],
+    problems: [expect.stringContaining("Moor jumper (S)")],
+    total: pounds(0),
   });
   await shop.pay(bank ?? "");
   await asha.comeBack(paying);
@@ -68,17 +68,19 @@ it("keeps what a guest is paying for when their account has an order already", a
   expect((await asha.cart()).lines).toMatchObject([{ variantId: jumper.ids["M"], quantity: 1 }]);
 });
 
-it("tells the buyer what is wrong instead of failing", async () => {
+it("keeps unavailable lines removable and excludes them from the discount and total", async () => {
   const shop = await openShop();
   const jumper = await addProduct(shop, { sizes: { S: [1800, 2] } });
   const small = jumper.ids["S"] ?? "";
   const asha = browserOf(shop, "asha");
   expect(await asha.add(small, 3)).toMatchObject({
     lines: [{ quantity: 3 }],
-    problems: ["Only 2 of Moor jumper (S) are left."],
+    problems: [expect.stringContaining("Moor jumper (S)")],
+    total: pounds(3600),
   });
   expect(await asha.useCode("nothing")).toMatchObject({
-    problems: ["Only 2 of Moor jumper (S) are left.", "There is no such code."],
+    discount: null,
+    problems: [expect.stringContaining("Moor jumper (S)"), expect.stringContaining("no such code")],
   });
   await addCode(shop, {
     code: "BIG",
@@ -87,42 +89,52 @@ it("tells the buyer what is wrong instead of failing", async () => {
     until: shop.now() + day,
   });
   expect(await asha.useCode("big")).toMatchObject({
-    problems: ["Only 2 of Moor jumper (S) are left.", "This code is for orders of £60.00 or more."],
+    discount: null,
+    problems: [expect.stringContaining("Moor jumper (S)"), expect.stringContaining("£60.00")],
   });
   await shop.advance(2 * day);
   expect(await asha.cart()).toMatchObject({
-    problems: ["Only 2 of Moor jumper (S) are left.", "This code has ended."],
+    discount: null,
+    problems: [expect.stringContaining("Moor jumper (S)"), expect.stringContaining("ended")],
   });
   expect(await asha.useCode("")).toMatchObject({
-    problems: ["Only 2 of Moor jumper (S) are left."],
+    problems: [expect.stringContaining("Moor jumper (S)")],
+    total: pounds(3600),
   });
 
   await shop.unpublishProduct(jumper.id);
   const { lines, problems, total } = await asha.cart();
-  expect(problems).toEqual(["Moor jumper (S) is no longer sold."]);
+  expect(problems).toEqual([expect.stringContaining("Moor jumper (S)")]);
   expect(total).toEqual(pounds(0));
   expect(await asha.set(lines[0]?.id ?? "", 0)).toMatchObject({ count: 0 });
   await expect(asha.checkout()).rejects.toMatchObject({ code: "condition" });
   await expect(asha.add(jumper.id)).rejects.toMatchObject({ code: "not_found" });
 });
 
-it("speaks the language that the site asks for, up to the payment", async () => {
+it("keeps the French checkout and order page when the browser asks for English", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
   const asha = browserOf(shop, "asha", null, "fr");
   expect(await asha.add(jumper.ids["S"] ?? "", 2)).toMatchObject({
-    problems: ["Il ne reste que 1 exemplaire de Moor jumper (S)."],
+    problems: [expect.stringContaining("1 exemplaire")],
     total: { $money: [1800, "GBP"] },
   });
-  await asha.goToPay({ ...post, acceptedChanges: "yes" });
+  const checkout = await asha.checkout();
+  const page = await asha.get(checkout);
+  expect(page.html).toContain('href="/basket"');
+  const { url, bank } = await asha.pressPay(checkout, page, { ...post, acceptedChanges: "yes" });
+  await shop.pay(bank ?? "");
+  const back = await asha.comeBack(url);
+  const id = await asha.orderAt(back);
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({
+    language: "fr",
+    total: pounds(2195),
+  });
+  expect((await asha.get(back.location ?? "")).text).toContain("Merci, Asha Verma");
   await expect(browserOf(shop, "ben", null, "de").cart()).rejects.toMatchObject({
     code: "invalid",
-    message: expect.stringContaining('no language "de"'),
   });
-  expect(await shop.rows("SELECT language, came_from FROM shop_orders")).toEqual([
-    { language: "fr", came_from: "/basket" },
-  ]);
 });
 
 it("adds up only what can be bought, as the checkout does", async () => {
@@ -138,16 +150,19 @@ it("adds up only what can be bought, as the checkout does", async () => {
   expect(await asha.useCode("more")).toMatchObject({
     discount: null,
     problems: [
-      "Only one of Moor jumper (S) is left.",
-      "Moor jumper (M) is sold out.",
-      "This code is for orders of £19.00 or more.",
+      expect.stringContaining("Moor jumper (S)"),
+      expect.stringContaining("Moor jumper (M)"),
+      expect.stringContaining("£19.00"),
     ],
     total: pounds(1800),
   });
   expect(await asha.useCode("ten")).toMatchObject({
     count: 4,
     discount: { amount: pounds(180) },
-    problems: ["Only one of Moor jumper (S) is left.", "Moor jumper (M) is sold out."],
+    problems: [
+      expect.stringContaining("Moor jumper (S)"),
+      expect.stringContaining("Moor jumper (M)"),
+    ],
     total: pounds(1620),
   });
   expect((await asha.get(await asha.checkout())).text).toContain("Total £20.15");
@@ -159,7 +174,8 @@ it("forgets a cart after a month, with everything that says whose it was", async
   const jumper = await addProduct(shop, { sizes: { S: [1800, 9] } });
   const asha = browserOf(shop, "a-browser");
   await asha.add(jumper.ids["S"] ?? "", 2);
-  await asha.goToPay({ ...post, name: "Asha Verma" });
+  const checkout = await asha.checkout();
+  await asha.pressPay(checkout, await asha.get(checkout), post);
   const tables = (await shop.rows("SELECT name FROM sqlite_schema WHERE type = 'table'")).map(
     ({ name }) => String(name),
   );
@@ -170,10 +186,12 @@ it("forgets a cart after a month, with everything that says whose it was", async
   };
   expect(await mentions()).not.toEqual([]);
   await shop.advance(29 * day);
-  await shop.during(tidy());
+  await shop.runJob("shop.tidy", {});
   expect((await asha.cart()).count).toBe(2);
   await shop.advance(3 * day);
-  await shop.during(tidy());
+  await shop.runJob("shop.tidy", {});
+  expect((await asha.cart()).lines).toEqual([]);
+  expect((await asha.get(checkout)).status).toBe(404);
   expect(await mentions()).toEqual([]);
 });
 

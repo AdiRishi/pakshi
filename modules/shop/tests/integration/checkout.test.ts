@@ -1,6 +1,14 @@
 import { expect, it } from "vitest";
 
-import { addCode, addDeliveries, addProduct, browserOf, stockOf, setDelivery } from "../buyer.ts";
+import {
+  addCode,
+  addDeliveries,
+  addProduct,
+  browserOf,
+  stockOf,
+  setDelivery,
+  startedOrder,
+} from "../buyer.ts";
 import { openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -280,17 +288,20 @@ it("opens the page of the bank for whoever agreed to pay, and asks everybody els
   const asha = browserOf(shop, "guest-1");
   await asha.add(jumper.ids["S"] ?? "");
   const { url, bank } = await asha.goToPay(post);
-  const before = await shop.rows("SELECT * FROM payments_attempts");
+  const { payment } = await startedOrder(shop);
+  const receipt = () => shop.staff("money.payment", { id: payment });
 
   const ben = browserOf(shop, "guest-2");
   expect((await ben.get(`${url}/go`)).location).toBe(url);
   expect((await ben.get(url)).text).toContain("Pay £21.95");
   expect((await asha.get(`${url}/go`)).html).toContain(bank);
-  expect(await shop.rows("SELECT * FROM payments_attempts")).toEqual(before);
+  expect((await receipt()).attempts).toMatchObject([{ state: "open", amount: pounds(2195) }]);
 
   await shop.pay(bank ?? "");
   await asha.comeBack(url);
   expect((await asha.get(`${url}/go`)).html).not.toContain("/pakshi/pretend/");
+  expect((await receipt()).attempts).toMatchObject([{ state: "paid", amount: pounds(2195) }]);
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 2195, currency: "GBP" }]);
 });
 
 it("takes the order from a page of the site, and says for each field what is wrong", async () => {

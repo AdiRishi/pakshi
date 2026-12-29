@@ -52,6 +52,7 @@ import {
   paymentRoutes,
   paymentsModule,
 } from "@repo/payments/runtime";
+import { isolatedBucket } from "@repo/testing/bucket";
 import { openModules } from "@repo/testing/modules";
 import { watched } from "@repo/testing/watched-storage";
 import { env } from "cloudflare:workers";
@@ -60,7 +61,6 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import type { catalogue } from "../src/contract/catalogue.ts";
@@ -319,7 +319,7 @@ export async function openShop({
     courier ?? pretendCouriers,
     noFiles,
     pretendPrinter,
-    Layer.succeed(Bucket, env.FILES),
+    Layer.succeed(Bucket, isolatedBucket(env.FILES)),
     pretendEmail((email) => void emails.push(email)),
   );
   let account: string | undefined;
@@ -514,14 +514,9 @@ export async function openShop({
       if (changes.length) await staff("shop.set_prices", { changes });
       const saved = await during(saveDraft({ ...entry, language, values: product, revision }));
       await during(publish({ ...entry, languages, revision: saved.revision }));
-      const [row] = await rows(
-        "SELECT revision FROM pakshi_entries WHERE collection = ? AND id = ?",
-        entry.collection,
-        id,
-      );
       await settle();
-      const published = row?.["revision"];
-      return { id, revision: Predicate.isString(published) ? published : null };
+      const published = await during(openDraft(entry, language));
+      return { id, revision: published.revision };
     },
     changeCurrencies: async (next: readonly string[]) => {
       const payments = {
