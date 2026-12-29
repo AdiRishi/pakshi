@@ -41,6 +41,7 @@ const changed = () => staffRefusal("condition", forStaff.said("action.changed"))
 export const moduleAction = Effect.fnUntraced(function* (
   { page, call, input, action, needed: { can }, review }: Proposal,
   staff: Staff,
+  runtimeVersion: string,
 ) {
   const { release } = yield* Call;
   const { handlers, modules } = release.definition;
@@ -54,7 +55,8 @@ export const moduleAction = Effect.fnUntraced(function* (
     !mayDo(staff, screen.needs) ||
     typeof (yield* Site).studioPages?.[page] !== "string" ||
     typeof can !== "string" ||
-    !isModulePermission(installed.id, can)
+    !isModulePermission(installed.id, can) ||
+    !mayDo(staff, can)
   )
     return yield* staffRefusal("not_allowed", forStaff.said("partGone"));
   const label = installed.permissions?.[can];
@@ -67,6 +69,7 @@ export const moduleAction = Effect.fnUntraced(function* (
     confirmation,
     session,
     String(release.number),
+    runtimeVersion,
     page,
     call,
     can,

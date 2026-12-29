@@ -63,7 +63,13 @@ export default defineConfig({
       { test: { name: "promise", include: ["tests/promise/**/*.test.ts"] } },
       besideASite("simulated", "integration", { SIMULATED: "true" }, builtWorker("local-worker")),
       besideASite("preview", "preview", { SIMULATED: "preview" }),
-      besideASite("two versions", "versions", {}, "./tests/two-versions.ts"),
+      mergeConfig(besideASite("two versions", "versions", {}, "./tests/two-versions.ts"), {
+        resolve: {
+          alias: {
+            "./added-modules.js": fileURLToPath(import.meta.resolve("./tests/equipment.ts")),
+          },
+        },
+      }),
       mergeConfig(besideASite("cut off", "cut-off", {}, "./tests/cut-off.ts"), {
         test: restartWorker,
       }),

@@ -6,7 +6,6 @@ import {
   activityAt,
   answering,
   answerRefusal,
-  type Besides,
   dispatcherOf,
   isReading,
   ManyAsked,
@@ -173,7 +172,10 @@ const checkCollection = Effect.fnUntraced(function* (needs: Needs) {
 });
 
 /** Runs what staff ask of these modules for the member who is signed in, if they may do that. */
-export const answerStaff = <Services = never>(modules: readonly Module<Services>[]) => {
+export const answerStaff = <Services, Version>(
+  modules: readonly Module<Services>[],
+  runtimeVersion: Effect.Effect<string, never, Version>,
+) => {
   const groups = modules.flatMap(({ staff }) => staff ?? []);
   const openToStaff = [
     ...modules.flatMap(({ operations }) => operations ?? []),
@@ -247,7 +249,7 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
   const doOne = Effect.fnUntraced(function* (
     operation: string,
     input: Json,
-    besides?: Besides | { action: string; needs: Needs },
+    besides?: Parameters<typeof around>[3],
   ) {
     const call = yield* Call;
     yield* check(operation, input);
@@ -301,10 +303,7 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
     const { call, input, code, many, page: pageName, action } = message;
     const installed = actions.get(call);
     const member = yield* Member;
-    if (action || installed) {
-      if (!action || !installed || !pageName || many || files.length)
-        return yield* staffRefusal("not_allowed", forStaff.said("partGone"));
-    } else if (pageName !== undefined) {
+    if (pageName !== undefined && !action) {
       const { handlers, modules: added } = (yield* Call).release.definition;
       const page = handlers.pages?.find(({ name }) => name === pageName);
       const own = Object.values(added ?? {}).some(
@@ -328,10 +327,15 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
     // Another window may wait for it, and the work itself may only begin now.
     yield* remember;
     const work = Effect.gen(function* () {
-      if (action && installed && pageName) {
-        yield* check(call, input);
+      if (action || installed) {
+        if (!action || !installed || !pageName || many || files.length)
+          return yield* staffRefusal("not_allowed", forStaff.said("partGone"));
         const result = yield* onlyRefusals(
-          moduleAction({ page: pageName, call, input, action, ...installed }, staff),
+          moduleAction(
+            { page: pageName, call, input, action, ...installed },
+            staff,
+            yield* runtimeVersion,
+          ),
         );
         if (result.ok) return { ok: result.ok };
         return yield* doOne(call, input, result);
