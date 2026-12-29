@@ -8,6 +8,13 @@ import {
   type SiteDefinition,
 } from "../../src/index.ts";
 
+const register = {
+  id: "school-register",
+  package: "@school/register",
+  options: {},
+  permissions: { "school-register.attend": "Mark attendance" },
+};
+
 const text: FieldDefinition = { kind: "text" };
 const optional = { kind: "text", optional: true } as const;
 const siteOf = (
@@ -94,6 +101,26 @@ it.each<[string, SiteDefinition, [string, ...string[]]]>([
     "a collection using the reserved orders name",
     siteOf({ orders: records({ size: text }) }),
     ["orders", "permissions"],
+  ],
+  [
+    "a site claiming a module permission",
+    siteOf({}, { modules: { classes: register }, permissions: register.permissions }),
+    ["school-register.attend"],
+  ],
+  [
+    "a module claiming the permission of its site alias",
+    siteOf(
+      {},
+      {
+        modules: { classes: { ...register, permissions: { "classes.attend": "Mark attendance" } } },
+      },
+    ),
+    ["school-register", "classes.attend"],
+  ],
+  [
+    "two installations claiming the same module ID",
+    siteOf({}, { modules: { classes: register, seats: register } }),
+    ["school-register", "twice"],
   ],
   [
     "an unknown role permission",

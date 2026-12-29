@@ -400,6 +400,8 @@ export const SiteDefinitionSchema = Schema.Struct({
         package: Name,
         /** What the site chose. Only the module itself knows what it means. */
         options: AnyJson,
+        /** Staff permissions under the permanent module ID, with their labels for role editors. */
+        permissions: optional(Schema.Record(Name, Name)),
       }),
     ),
   ),

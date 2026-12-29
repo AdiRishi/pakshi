@@ -34,6 +34,16 @@ export type PartPermission = (typeof partPermissions)[number];
 export const verbs = ["read", "edit", "publish"] as const;
 export type Verb = (typeof verbs)[number];
 
+export type ModulePermission = `${string}-${string}.${string}`;
+
+export const isModuleId = (id: string) => /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/u.test(id);
+
+export const isModulePermission = (id: string, name: string): name is ModulePermission =>
+  isModuleId(id) &&
+  !id.startsWith("pakshi-") &&
+  name.startsWith(`${id}.`) &&
+  /^[a-z][a-z0-9_]*$/iu.test(name.slice(id.length + 1));
+
 /** One of Pakshi's, `<collection>.<verb>`, or one that the site brings in `permissions`. */
 export type Permission = PartPermission | `${string}.${string}`;
 
@@ -77,7 +87,10 @@ export const permissionOn = (collection: string, verb: Verb): Permission =>
 const isContent = ({ made }: SiteDefinition["collections"][string]) =>
   made === "content" || made === "single";
 
-type Described = Pick<SiteDefinition, "collections" | "payments" | "shop" | "permissions">;
+type Described = Pick<
+  SiteDefinition,
+  "collections" | "payments" | "shop" | "permissions" | "modules"
+>;
 
 /**
  * Everything that a role on this site can have, with what comes with each. Whoever edits the whole
@@ -88,6 +101,7 @@ export function permissionsIn({
   payments,
   shop,
   permissions = {},
+  modules = {},
 }: Described): ReadonlyMap<Permission, readonly Permission[]> {
   const theirs = Object.entries(collections).filter(
     ([name, { staff }]) => !isOfShop(name) && staff !== "hidden",
@@ -137,6 +151,8 @@ export function permissionsIn({
       all.push([permissionOn(name, "publish"), [permissionOn(name, "edit")]]);
   }
   for (const name of Object.keys(permissions)) if (isPermissionName(name)) all.push([name, []]);
+  for (const { id, permissions: grants = {} } of Object.values(modules))
+    for (const name of Object.keys(grants)) if (isModulePermission(id, name)) all.push([name, []]);
   return new Map(all);
 }
 
