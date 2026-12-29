@@ -45,7 +45,7 @@ export function ModuleActionDialog({ review, page, onClose }: ModuleActionDialog
   const text = useWords(words);
   const { yes, no, nothing } = useWords(fieldWords);
   const { explain } = useUi();
-  const [isUnconfirmed, setIsUnconfirmed] = useState(false);
+  const [isUsed, setIsUsed] = useState(false);
   useEffect(() => {
     // On a phone, the message about the last action would cover the buttons.
     toast.dismiss();
@@ -57,10 +57,10 @@ export function ModuleActionDialog({ review, page, onClose }: ModuleActionDialog
       try {
         await api.confirmModuleAction(review);
       } catch (error) {
-        if (!(error instanceof StaffRefusal)) {
-          setIsUnconfirmed(true);
-          return { problem: text.unconfirmed };
-        }
+        // A review works once. Only a missing code is refused before that, so staff can try again.
+        const needsCode = error instanceof StaffRefusal && error.code === "second_step";
+        setIsUsed(!needsCode);
+        if (!(error instanceof StaffRefusal)) return { problem: text.unconfirmed };
         // Studio reloads the page with the new permissions, which would close this dialog unread.
         if (error.code === "not_allowed") {
           toast.error(explain(error));
@@ -86,9 +86,9 @@ export function ModuleActionDialog({ review, page, onClose }: ModuleActionDialog
       form={form}
       title={label}
       description={page}
-      submit={isUnconfirmed ? undefined : label}
+      submit={isUsed ? undefined : label}
       done={text.done(label)}
-      needsPerson={isUnconfirmed ? undefined : { kind: "send", consequence }}
+      needsPerson={isUsed ? undefined : { kind: "send", consequence }}
     >
       <Facts
         items={Object.entries(input).map(([name, value]) => [labelOf(name, {}), shown(value)])}

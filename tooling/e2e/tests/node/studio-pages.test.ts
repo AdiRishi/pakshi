@@ -284,7 +284,8 @@ it("lets a tutor hand over a ticket from an installed module's page and an obser
   await expect(owner.frameLocator("main iframe").getByText("Nothing to hand over")).toBeVisible();
   await confirm.click();
   await expect(review.getByRole("alert")).toHaveText("This ticket was already collected.");
-  await review.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toHaveCount(0);
+  await review.getByRole("button", { name: "Close" }).first().click();
   await expect(inside.getByText("Nothing to hand over")).toBeVisible();
 }, 120_000);
 
