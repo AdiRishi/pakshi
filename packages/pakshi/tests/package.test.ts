@@ -65,23 +65,35 @@ const answer = await worker.fetch(new Request("https://x.example/"), { PAKSHI })
 console.log(await answer.text());
 `;
 
-it("works outside this workspace, and names nothing that npm doesn't have", async () => {
-  const neighbours = ["react", "@tanstack/react-router", "@types/node", "@types/react"];
+it("compiles a site and a staff app outside the workspace and renders the Worker form on the server", async () => {
+  const neighbours = [
+    "react",
+    "react-dom",
+    "@tanstack/react-router",
+    "@types/node",
+    "@types/react",
+  ];
   await using copy = await installPacked(here, neighbours);
   const { project, installed } = copy;
 
-  expect(await namedPackages(installed)).toEqual([
-    "@pakshi/cli",
-    "@tanstack/react-router",
-    "@tanstack/start-storage-context",
-    "cloudflare:workers",
-    "node:async_hooks",
-    "node:crypto",
-    "react",
+  const manifest = JSON.parse(await readFile(join(installed, "package.json"), "utf8"));
+  const declared = new Set([
+    ...Object.keys(manifest.dependencies),
+    ...Object.keys(manifest.peerDependencies),
   ]);
+  expect(
+    (await namedPackages(installed)).filter(
+      (name) => !name.startsWith("node:") && name !== "cloudflare:workers" && !declared.has(name),
+    ),
+  ).toEqual([]);
   const declarations = (await readdir(installed)).filter((file) => file.endsWith(".d.ts"));
-  const texts = declarations.map((file) => readFile(join(installed, file), "utf8"));
-  expect((await Promise.all(texts)).join("\n")).not.toContain("~effect/");
+  const leaked = await Promise.all(
+    declarations.map(async (file) => {
+      const text = await readFile(join(installed, file), "utf8");
+      return text.includes("~effect/") ? [file] : [];
+    }),
+  );
+  expect(leaked.flat()).toEqual([]);
 
   const compilerOptions = {
     strict: true,
@@ -101,14 +113,9 @@ it("works outside this workspace, and names nothing that npm doesn't have", asyn
     },
   );
   const { stdout } = await run("node", ["site.ts"], { cwd: project });
-  expect(stdout).toBe('{"items":[],"nextCursor":null} function\n');
-}, 30_000);
-
-it("renders a form on the server, where a Worker's build also takes files for browsers", async () => {
-  await using copy = await installPacked(here, ["react", "react-dom", "@tanstack/react-router"]);
-  await writeFile(join(copy.project, "package.json"), JSON.stringify({ type: "module" }));
-  await writeFile(join(copy.project, "form.ts"), formPage);
+  expect(stdout.trim()).toBe('{"items":[],"nextCursor":null} function');
+  await writeFile(join(project, "form.ts"), formPage);
   const conditions = ["--conditions=workerd", "--conditions=browser"];
-  const { stdout } = await run("node", [...conditions, "form.ts"], { cwd: copy.project });
-  expect(stdout).toContain('action="/pakshi/forms/enquiries"');
+  const { stdout: html } = await run("node", [...conditions, "form.ts"], { cwd: project });
+  expect(html).toContain('action="/pakshi/forms/enquiries"');
 }, 30_000);

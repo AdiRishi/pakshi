@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 
+import { parse } from "postcss";
 import { build } from "vite";
 import { expect, it, onTestFinished } from "vitest";
 
@@ -38,7 +39,10 @@ async function sizeOf(files: readonly string[]) {
 
 it.each(Object.entries(blocks))(
   "brings every file that %s needs, in at most 5 KB",
-  async (_, { files }) => {
+  async (name, { files }) => {
+    expect(files).toContain(`${name}.css`);
+    const css = await readFile(join(shipped, `${name}.css`), "utf8");
+    expect(parse(css).nodes.length).toBeGreaterThan(0);
     expect(await sizeOf(files)).toBeLessThan(5);
   },
 );
