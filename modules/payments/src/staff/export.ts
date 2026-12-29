@@ -1,13 +1,6 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import {
-  type Cell,
-  checkDownload,
-  isOneOf,
-  rowsOf,
-  staffReader,
-  toCsv,
-} from "@repo/module/runtime";
+import { type Cell, checkDownload, rowsOf, staffReader, toCsv } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -16,7 +9,7 @@ import { Books } from "../books/books.ts";
 import type { money } from "../contract/staff.ts";
 import { testAccounts } from "../provider-tools/account.ts";
 import { wayOf } from "../rules/by-hand.ts";
-import { matchSettled } from "../rules/settled.ts";
+import { matchSettled, paymentIdentity } from "../rules/settled.ts";
 import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
@@ -63,7 +56,9 @@ const Settled = Schema.Struct({
   provider: Schema.String,
   kind: Schema.Literals(["payment", "back", "other"]),
   id: Schema.String,
-  payment: Text,
+  account: Schema.String,
+  reference: Text,
+  payout_id: Schema.String,
   refund: Text,
   amount: Schema.Int,
   fee: Schema.Int,
@@ -75,8 +70,8 @@ const Settled = Schema.Struct({
 type Settled = typeof Settled.Type;
 const readSettled = rowsOf(Settled);
 /** What was in the payouts, each with the provider's name for its payout. */
-const settled = `(SELECT s.provider, s.account, s.kind, s.id, s.payment, s.refund, s.amount, s.fee,
-    s.currency, s.title, p.reference AS payout, p.paid_out_at, p.failed_at
+const settled = `(SELECT s.provider, s.account, s.kind, s.id, s.payment AS reference, s.refund, s.amount, s.fee,
+    s.currency, s.title, p.id AS payout_id, p.reference AS payout, p.paid_out_at, p.failed_at
   FROM payments_settled s JOIN payments_payouts p ON p.id = s.payout)`;
 
 /**
@@ -123,16 +118,18 @@ const compareWithBank = Effect.fnUntraced(function* (from: number, until: number
     WHERE paid_out_at >= ${from} AND paid_out_at < ${until} AND account NOT LIKE ${testAccounts}
     ORDER BY paid_out_at, payout, id`);
   // Two refunds of one payment can look the same, so each needs all that there is about its payment.
-  const payments = [
-    ...inTime.flatMap(({ reference }) => reference ?? []),
-    ...paidOut.flatMap(({ payment }) => payment ?? []),
-  ];
-  const lines = yield* readBooks(isOneOf(sql, "reference", payments));
+  const payments = [...inTime, ...paidOut]
+    .filter((row) => row.reference !== null)
+    .map(paymentIdentity);
+  // SQLite needs the explicit null check to use the partial indexes on payment references.
+  const inReport = sql`reference IS NOT NULL AND (provider, account, reference) IN (
+    SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(${JSON.stringify(payments)}))`;
+  const lines = yield* readBooks(inReport);
   const items = yield* readSettled(sql`SELECT * FROM ${sql.literal(settled)}
-    WHERE ${isOneOf(sql, "payment", payments)} ORDER BY paid_out_at, id`);
+    WHERE ${inReport} ORDER BY paid_out_at, id`);
   return matchSettled(
     [...lines, ...inTime.filter(({ reference }) => reference === null)],
-    [...items, ...paidOut.filter(({ payment }) => payment === null)],
+    [...items, ...paidOut.filter(({ reference }) => reference === null)],
   );
 });
 const readSentBack = rowsOf(
@@ -213,12 +210,12 @@ export const exportPayments = Effect.fnUntraced(function* ({
       amount: wireMoney(item.amount, item.currency),
       currency: item.currency,
       title: say("export.notInBooks", {
-        what: item.title ?? item.refund ?? item.payment ?? item.id,
+        what: item.title ?? item.refund ?? item.reference ?? item.id,
       }),
       name: "",
       email: "",
       provider: item.provider,
-      reference: item.payment ?? "",
+      reference: item.reference ?? "",
       id: "",
       ...bank(item),
     });
@@ -249,9 +246,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
       ),
       ...unknown.map((item) => ({ item, cells: ofBank(item) })),
     ].toSorted((one, other) => one.item.paid_out_at - other.item.paid_out_at);
-    const payouts = Map.groupBy(all, ({ item }) =>
-      [item.provider, item.payout, item.currency].join(" "),
-    );
+    const payouts = Map.groupBy(all, ({ item }) => JSON.stringify([item.payout_id, item.currency]));
     return [...payouts.values()].flatMap((parts) => {
       const [first] = parts;
       if (!first) return [];

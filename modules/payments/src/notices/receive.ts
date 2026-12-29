@@ -54,7 +54,7 @@ const receive = Effect.gen(function* () {
     .readNotice({ headers: request.headers, body }, yield* findWebhook(name, provider))
     .pipe(Effect.result);
   if (notice._tag === "Success") {
-    if (notice.success) yield* lookBecause(name, notice.success);
+    if (notice.success) yield* lookBecause(name, provider.account, notice.success);
     return answer(200, provider.thanks);
   }
   if (Schema.is(NoticeForged)(notice.failure)) return answer(400, "Wrong signature");
@@ -78,12 +78,16 @@ export const noticeRoute = HttpRouter.use(
 );
 
 /** Saves the job that asks the provider, so that the provider gets its answer at once. */
-const lookBecause = Effect.fnUntraced(function* (provider: string, notice: Notice) {
+const lookBecause = Effect.fnUntraced(function* (
+  provider: string,
+  account: string,
+  notice: Notice,
+) {
   const { sql, attempts, refunds } = yield* Books;
   const [attempt] = yield* attempts.find(
     "id" in notice
       ? sql`id = ${notice.id}`
-      : sql`provider = ${provider}
+      : sql`provider = ${provider} AND account = ${account}
           AND (reference = ${notice.reference} OR theirs = ${notice.reference})`,
   );
   if (attempt) return yield* lookAtMoney(attempt);
@@ -160,7 +164,7 @@ export const readAgain = Effect.fnUntraced(function* (id: string) {
     .readNotice({ headers, body: kept.body }, yield* findWebhook(kept.provider, provider))
     .pipe(Effect.result);
   if (notice._tag === "Success" && notice.success)
-    yield* lookBecause(kept.provider, notice.success);
+    yield* lookBecause(kept.provider, provider.account, notice.success);
   const isDone =
     notice._tag === "Success" || Schema.is(NoticeForged)(notice.failure) || kept.tries >= mostTries;
   if (isDone) return yield* sql`DELETE FROM payments_notices WHERE id = ${id}`;

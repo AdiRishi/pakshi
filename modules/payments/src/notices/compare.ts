@@ -157,7 +157,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
     }
     yield* followUnknown(name, provider, takenBack);
     // A bank can decide long after the dispute began, when the history no longer has it.
-    const changed = yield* attempts.find(sql`provider = ${name} AND (
+    const changed = yield* attempts.find(sql`provider = ${name} AND account = ${account} AND (
       ${isOneOf(sql, "reference", takenBack)}
       OR id IN (SELECT attempt_id FROM payments_refunds
         WHERE kind = 'dispute' AND (cause ->> 'decided' IS NULL
@@ -557,24 +557,22 @@ const followUnknown = Effect.fnUntraced(function* (
   const open = yield* readUnknown(sql`SELECT alert FROM payments_attention
     WHERE solved_at IS NULL AND alert ->> '_tag' = 'unknown_money'
       AND alert -> 'at' ->> 'provider' = ${name}
+      AND alert -> 'at' ->> 'account' = ${provider.account}
       AND (alert ->> 'isDisputed' = 1 OR alert ->> 'currencyMismatchAt' IS NOT NULL
         OR alert -> 'at' ->> 'payment'
         IN (SELECT value FROM json_each(${JSON.stringify(takenBack)})))
     ORDER BY alert ->> 'currencyMismatchAt' NULLS FIRST, at, about`);
   for (const [index, { alert }] of open.entries()) {
-    if (alert._tag !== "unknown_money" || !alert.at) continue;
+    if (alert._tag !== "unknown_money") continue;
     // History can advance past this refund while the oldest disputes stay open.
     if (index >= mostAtOnce) yield* doAt(takenBackJob, alert.reference);
-    else yield* checkUnknown(provider, alert, alert.at.payment);
+    else yield* checkUnknown(provider, alert);
   }
 });
 
-const checkUnknown = Effect.fnUntraced(function* (
-  provider: PaymentProvider,
-  alert: UnknownMoney,
-  payment: string,
-) {
-  const gone = yield* goneOf(provider, payment, alert.amount.currency);
+const checkUnknown = Effect.fnUntraced(function* (provider: PaymentProvider, alert: UnknownMoney) {
+  if (alert.at?.account !== provider.account) return;
+  const gone = yield* goneOf(provider, alert.at.payment, alert.amount.currency);
   const { sql } = yield* Books;
   yield* transaction(
     Effect.gen(function* () {
@@ -595,7 +593,7 @@ export const lookAtTakenBack = Effect.fnUntraced(function* (id: string) {
   const alert = open?.alert;
   if (alert?._tag !== "unknown_money" || !alert.at) return;
   const provider = yield* (yield* Providers).get(alert.at.provider);
-  yield* checkUnknown(provider, alert, alert.at.payment);
+  yield* checkUnknown(provider, alert);
 });
 
 const tellOfUnknown = Effect.fnUntraced(function* (
@@ -620,7 +618,7 @@ const tellOfUnknown = Effect.fnUntraced(function* (
       provider: provider.name,
       email,
       reference: id,
-      ...(payment !== null && { at: { provider: name, payment } }),
+      ...(payment !== null && { at: { provider: name, account: provider.account, payment } }),
     },
     paymentId,
   );

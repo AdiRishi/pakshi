@@ -252,15 +252,16 @@ const resolveTransfer = Effect.fnUntraced(function* (
   match: NonNullable<InputOf<typeof money, "refund_was_marked">["match"]>,
 ) {
   const { refunds, holdings, payments, note, alertStaff } = yield* Books;
-  const transfer = yield* refunds.one(alert.taken);
   const original = yield* refunds.one(alert.requested);
-  if (!transfer || !original) return yield* missing();
+  if (!original) return yield* missing();
+  const transfer = yield* refunds.named(original.attemptId, alert.taken);
+  if (!transfer) return yield* missing();
   const { source, amount, took, cause } = transfer;
   const about = { payment: source };
   yield* note(about, {
     _tag: "checked_transfer",
     staff: yield* staffName,
-    taken: transfer.id,
+    taken: transfer.name,
     same: match === "same",
   });
   if (match === "same") {
@@ -304,10 +305,11 @@ export const refundWasMarked = Effect.fnUntraced(function* ({
   if (match || found?.alert?._tag !== "which_refund")
     return yield* staffRefusal("condition", forStaff.said("refund.answered"));
   const { amount, provider, ...ids } = found.alert;
-  const taken = yield* refunds.one(ids.taken);
   const marked = yield* refunds.one(ids.marked.refund);
   const owed = yield* refunds.one(ids.owed.refund);
-  if (!taken || !marked || !owed) return yield* missing();
+  if (!marked || !owed) return yield* missing();
+  const taken = yield* refunds.named(marked.attemptId, ids.taken);
+  if (!taken) return yield* missing();
   const took = [{ payment: marked.paymentId, amount: amount.minorUnits, refund: marked.id }];
   // The bookkeeper may have a file with the marked one, so it stays on that day.
   yield* refunds.update(taken.id, { took, countsAt: marked.countsAt ?? taken.countsAt });
@@ -318,7 +320,7 @@ export const refundWasMarked = Effect.fnUntraced(function* ({
   yield* note(
     { payment: found.payment },
     ids.held
-      ? { _tag: "checked_transfer", staff: yield* staffName, taken: taken.id, same: true }
+      ? { _tag: "checked_transfer", staff: yield* staffName, taken: taken.name, same: true }
       : { _tag: "was_marked", staff: yield* staffName, amount, provider },
   );
 });
