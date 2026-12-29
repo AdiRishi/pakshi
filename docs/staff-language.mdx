@@ -1,14 +1,20 @@
 ---
-title: "Build an Italian staff page"
-description: "Let invited cooks mark a dish as sold out in Italian without granting every customer the same power."
+title: "Run the kitchen in Italian"
+description: "Let invited cooks see the whole kitchen and mark a dish sold out on a signed-in page."
 ---
 
+Studio menus are in English and French. Use field labels and help for a few Italian terms. For an Italian interface, build a page on the visitor site. Give cooks [visitor accounts](./accounts.mdx). They need no Studio access.
+
+Every cook can mark **any dish** sold out. If each person may change only assigned records, use [the coach example](./roles.mdx#limit-a-coach-to-assigned-pupils).
+
+Replace `src/site.ts` in a fresh starter. On an existing site, keep your sign-in policy and add `cook` to the account fields and `dishes` to `data`.
+
 ```ts title="src/site.ts"
-import { defineSite, field, records } from "pakshi";
+import { defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
   name: "Trattoria",
-  timeZone: "Europe/London",
+  timeZone: "Europe/Rome",
   languages: ["en", "it"],
   email: { from: "desk@trattoria.example" },
   accounts: {
@@ -18,6 +24,7 @@ export const site = defineSite({
     },
   },
   data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
     dishes: records({
       label: "Piatti",
       fields: { name: field.text({ label: "Nome" }), available: field.boolean({ default: true }) },
@@ -26,25 +33,41 @@ export const site = defineSite({
 });
 ```
 
+Only owners have `staff.edit`. The visitor can read the flag but cannot grant it. Add `src/kitchen.ts` and check the flag on both requests. Send the version the cook saw. This stops an old form from marking a restocked dish sold out.
+
 ```ts title="src/kitchen.ts"
 import { action, field, query } from "pakshi";
 import { site } from "./site";
 
 export const kitchen = query({
   signedIn: true,
-  run: ({ account }) => (account.cook ? site.system.data.dishes.all() : Promise.resolve([])),
+  run({ account }) {
+    if (!account.cook) return [];
+    return site.system.data.dishes.all({
+      select: { name: true, available: true, version: true },
+    });
+  },
 });
 
 export const soldOut = action({
   signedIn: true,
-  input: { id: field.text() },
-  refusals: { denied: "Solo per la cucina." },
+  input: { id: field.text(), version: field.text() },
+  refusals: {
+    denied: "Solo per la cucina.",
+    condition: "Il piatto è cambiato. Controlla il menu.",
+  },
   run: async ({ account, input, refuse }) => {
     if (!account.cook) return refuse("denied");
-    await site.system.data.dishes.update(input.id, { available: false });
+    await site.system.data.dishes.update(
+      input.id,
+      { available: false },
+      { if: { version: input.version, available: true } },
+    );
   },
 });
 ```
+
+Add `src/routes/it.cucina.tsx`. A successful action refreshes the menu.
 
 ```tsx title="src/routes/it.cucina.tsx"
 import { createFileRoute } from "@tanstack/react-router";
@@ -54,15 +77,17 @@ import { kitchen, soldOut } from "../kitchen";
 export const Route = createFileRoute("/it/cucina")({ loader: () => kitchen(), component: Kitchen });
 
 function Kitchen() {
+  const dishes = Route.useLoaderData();
   return (
     <main lang="it">
       <h1>Cucina</h1>
-      {Route.useLoaderData().map((dish) => (
-        <ActionForm key={dish.id} action={soldOut} values={{ id: dish.id }}>
+      {!dishes.length && <p>Nessun piatto da mostrare.</p>}
+      {dishes.map(({ id, name, version, available }) => (
+        <ActionForm key={id} action={soldOut} values={{ id, version }}>
           {(form) => (
             <>
-              {dish.name}
-              <button disabled={form.pending || !dish.available}>Esaurito</button>
+              {name}{" "}
+              {available ? <button disabled={form.pending}>Segna esaurito</button> : "Esaurito"}
               {form.refused && <p role="alert">{form.refused.message}</p>}
             </>
           )}
@@ -73,6 +98,11 @@ function Kitchen() {
 }
 ```
 
-Studio menus are in English and French. Translate `label` and `help` when that is enough. Otherwise invite each cook as a visitor and have the owner set `cook` on the account. Test with an invited non-cook too. Hiding a link alone protects nothing.
+## Check the kitchen
 
-Use [Italian texts](./texts.mdx) for sign-in and form messages. A public menu should select only available dishes and public fields. Record edits apply immediately. For editorial review, use [drafts](./content.mdx).
+1. Run `npm run dev`. Open Studio as the owner. Add Gnocchi and Ravioli in **Piatti**.
+2. In **People**, invite two visitors. Set `cook` on only one account. Use the local emails in the terminal to sign in with separate browser profiles.
+3. At `/it/cucina`, the cook sees both dishes. The other visitor sees neither, even with the same link.
+4. As the cook, choose **Segna esaurito** for Gnocchi. Reload. Gnocchi shows **Esaurito** and Ravioli still has a button. Check the availability in Studio.
+
+For an Italian sign-in screen and standard form messages, add [Italian texts](./texts.mdx). If you also build a public menu, return only available dishes and public fields. Record changes take effect immediately.
