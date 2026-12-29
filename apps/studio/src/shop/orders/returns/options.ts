@@ -10,6 +10,9 @@ export type Funding = NonNullable<Order["funding"]>;
 export type Payment = Funding["payments"][number];
 export const left = (payment: Payment) => payment.amount.$money[0] - payment.refunded.$money[0];
 
+export const mayNeedManualRefund = ({ wasByHand, byHandAt }: Answer<"orders.prepare_cancel">) =>
+  wasByHand || byHandAt !== null;
+
 export const awaitingCreditNumber = ({
   credits,
 }: Pick<Answer<"orders.refunds">[number], "credits">) =>

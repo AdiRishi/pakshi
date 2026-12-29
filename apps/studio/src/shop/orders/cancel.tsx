@@ -4,16 +4,16 @@ import { useQuery } from "@tanstack/react-query";
 import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useMoney } from "../../money/names.ts";
-import { useWhoGivesBack } from "../../money/refund-amount.tsx";
 import { SecondStep } from "../../money/second-step.tsx";
 import { words as ofMoney } from "../../money/words.ts";
 import type { Order } from "../data.ts";
+import { mayNeedManualRefund } from "./returns/options.ts";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
 import { words } from "./words.ts";
 
 interface CancelProps {
-  order: Order;
+  order: Pick<Order, "id" | "number" | "buyer" | "payBy" | "isReleased" | "lines">;
   onClose: () => void;
 }
 
@@ -28,7 +28,6 @@ function AskCancel({ order, onClose }: CancelProps) {
   const text = useWords(words);
   const ofPayments = useWords(ofMoney);
   const money = useMoney();
-  const whoGivesBack = useWhoGivesBack();
   const call = useOrderCall();
   const { id, buyer, payBy, isReleased, lines } = order;
   const isHere = lines.some(({ toSend, stranded }) => toSend + stranded > 0);
@@ -64,7 +63,9 @@ function AskCancel({ order, onClose }: CancelProps) {
   const goesBack = left.$money[0] > 0;
   const happens = [
     goesBack && ofPayments.goesTo(money(left), buyer.name),
-    goesBack && whoGivesBack(prepared.data),
+    goesBack &&
+      mayNeedManualRefund(prepared.data) &&
+      text.checkPayments(ofPayments.refundState.by_hand),
     payBy === "cash" ? !goesBack && text.cancelCash : !isReleased && text.cancelUnpaid,
     isHere && (isWithBuyer ? text.cancelRestocksRest : text.cancelRestocks),
     isWithBuyer && text.cancelSent,

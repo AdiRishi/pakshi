@@ -237,6 +237,8 @@ export const words = inLanguages({
     cancelTitle: (number: string) => `Cancel order ${number}?`,
     cancelConfirm: "Cancel the order",
     refundAndCancel: "Refund and cancel",
+    checkPayments: (byHand: string) =>
+      `After cancelling, check each payment before sending any money. Follow the instructions for refunds marked “${byHand}”.`,
     cancelRestocks: "Everything in it goes back into the stock.",
     cancelRestocksRest: "What hasn't been sent goes back into the stock.",
     cancelSent:
@@ -545,6 +547,8 @@ export const words = inLanguages({
     cancelTitle: (number: string) => `Annuler la commande ${number} ?`,
     cancelConfirm: "Annuler la commande",
     refundAndCancel: "Rembourser et annuler",
+    checkPayments: (byHand) =>
+      `Après l'annulation, vérifiez chaque paiement avant d'envoyer de l'argent. Suivez les consignes des remboursements marqués « ${byHand} ».`,
     cancelRestocks: "Tous les articles retournent en stock.",
     cancelRestocksRest: "Ce qui n'est pas envoyé retourne en stock.",
     cancelSent:

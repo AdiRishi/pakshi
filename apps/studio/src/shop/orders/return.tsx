@@ -23,6 +23,7 @@ import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
 import { type Chosen, chosenOf, Counts } from "./counts.tsx";
 import type { Parcel } from "./parcel-list.tsx";
+import { mayNeedManualRefund } from "./returns/options.ts";
 import { words as returnWords } from "./returns/words.ts";
 import { useOrderCall } from "./use-order-call.ts";
 import { words } from "./words.ts";
@@ -151,8 +152,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const happens = amount &&
     quote && [
       sayRefund(amount, quote.left, buyer.name),
-      (quote.wasByHand || quote.byHandAt !== null) &&
-        text.checkRefunds(returns.history, returns.byHand),
+      mayNeedManualRefund(quote) && text.checkRefunds(returns.history, returns.byHand),
     ];
 
   const submit = amount

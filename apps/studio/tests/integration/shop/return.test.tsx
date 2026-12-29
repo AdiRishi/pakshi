@@ -7,18 +7,23 @@ import { expect, it } from "vitest";
 import { loadPlaceForm, type Answer } from "../../../src/api.ts";
 import { MeProvider } from "../../../src/shell/me.ts";
 import { SiteProvider } from "../../../src/shell/site.ts";
+import { Cancel } from "../../../src/shop/orders/cancel.tsx";
 import { Return } from "../../../src/shop/orders/return.tsx";
 import { answerStaff, member, site, type StaffRequest } from "../studio.tsx";
 
 type Change = StaffRequest<"orders.take_back" | "orders.take_back_and_refund">;
 
-function leaveOut(balance: number, { canRefund = true, wasByHand = false } = {}) {
+function showOrderAction(
+  action: "leave out" | "cancel",
+  balance: number,
+  { canRefund = true, wasByHand = false } = {},
+) {
   const permissions: typeof member.permissions = canRefund
     ? ["orders.edit", "orders.read", "payments.read", "payments.refund"]
     : ["orders.edit", "orders.read", "payments.read"];
   const saved = Promise.withResolvers<Change>();
   const coat = wireMoney(7800, "GBP");
-  const order = {
+  const quote = {
     left: wireMoney(balance, "GBP"),
     byHandAt: null,
     wasByHand,
@@ -27,11 +32,11 @@ function leaveOut(balance: number, { canRefund = true, wasByHand = false } = {})
   answerStaff<Change["call"] | Read>((request) => {
     switch (request.call) {
       case "orders.prepare_cancel":
-        return Response.json({ ok: order });
+        return Response.json({ ok: quote });
       case "money.prepare_refund":
         return Response.json({
           ok: {
-            ...order,
+            ...quote,
             wasByHand: false,
             left: wireMoney(balance ? 1800 : 0, "GBP"),
             cancels: null,
@@ -68,6 +73,18 @@ function leaveOut(balance: number, { canRefund = true, wasByHand = false } = {})
     price: coat,
     total: coat,
   };
+  const order = {
+    id: "1001",
+    number: "1001",
+    buyer: { name: "Asha", email: "asha@example.test" },
+    status: "part_sent",
+    canLeaveOut: "all",
+    canRefundUnsent: true,
+    payment: "upgrade",
+    lines: [line],
+    payBy: "online",
+    isReleased: true,
+  } as const;
   render(
     <QueryClientProvider client={new QueryClient()}>
       <UiProvider
@@ -79,19 +96,11 @@ function leaveOut(balance: number, { canRefund = true, wasByHand = false } = {})
       >
         <SiteProvider value={site}>
           <MeProvider value={{ ...member, permissions }}>
-            <Return
-              from="shelf"
-              order={{
-                id: "1001",
-                buyer: { name: "Asha", email: "asha@example.test" },
-                status: "part_sent",
-                canLeaveOut: "all",
-                canRefundUnsent: true,
-                payment: "upgrade",
-                lines: [line],
-              }}
-              onClose={() => {}}
-            />
+            {action === "cancel" ? (
+              <Cancel order={order} onClose={() => {}} />
+            ) : (
+              <Return from="shelf" order={order} onClose={() => {}} />
+            )}
           </MeProvider>
         </SiteProvider>
       </UiProvider>
@@ -101,7 +110,7 @@ function leaveOut(balance: number, { canRefund = true, wasByHand = false } = {})
 }
 
 it("offers the full coat price even when the latest payment was only an £18 upgrade", async () => {
-  const { saved } = leaveOut(13800);
+  const { saved } = showOrderAction("leave out", 13800);
   const refund = await screen.findByRole("button", { name: "Refund £78.00" });
   screen.getByText(/£60\.00 stays with you/u);
   fireEvent.click(refund);
@@ -116,7 +125,7 @@ it("offers the full coat price even when the latest payment was only an £18 upg
 });
 
 it("points staff to manual refund tasks when a bank transfer covered only the deposit", async () => {
-  leaveOut(13800, { wasByHand: true });
+  showOrderAction("leave out", 13800, { wasByHand: true });
   await screen.findByRole("button", { name: "Refund £78.00" });
   const dialog = screen.getByRole("dialog");
   expect(dialog.textContent).toMatch(/Refunds.*Refund by hand/u);
@@ -124,7 +133,7 @@ it("points staff to manual refund tasks when a bank transfer covered only the de
 });
 
 it("allows a stock-only return when the full payment has already gone back", async () => {
-  const { saved } = leaveOut(0);
+  const { saved } = showOrderAction("leave out", 0);
   await screen.findByRole("radio", { name: "No refund", checked: true });
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect(await saved).toMatchObject({
@@ -134,9 +143,18 @@ it("allows a stock-only return when the full payment has already gone back", asy
 });
 
 it("tells a clerk without refund rights that saving will leave the payment alone", async () => {
-  const { saved } = leaveOut(13800, { canRefund: false });
+  const { saved } = showOrderAction("leave out", 13800, { canRefund: false });
   await screen.findByText("No money goes back.");
   expect(screen.queryByRole("radio")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   expect((await saved).call).toBe("orders.take_back");
+});
+
+it("asks staff to check each payment before sending money for a mixed cancellation", async () => {
+  showOrderAction("cancel", 13800, { wasByHand: true });
+  await screen.findByRole("button", { name: "Refund and cancel" });
+  const dialog = screen.getByRole("dialog");
+  expect(dialog.textContent).toContain("£138.00 goes back to Asha.");
+  expect(dialog.textContent).toMatch(/each payment.*Waits for you/u);
+  expect(dialog.textContent).not.toContain("give the money back yourself");
 });
