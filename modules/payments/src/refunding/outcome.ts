@@ -14,6 +14,14 @@ import { tellOrder } from "../settling/order-changed.ts";
 import { refundAlert } from "./link.ts";
 import { owedAgain, takeOut } from "./what-is-gone.ts";
 
+export const refundOutcome = {
+  asked: "pending",
+  processing: "pending",
+  done: "confirmed",
+  failed: "refused",
+  by_hand: "by_hand",
+} as const satisfies Record<Refund["state"], string>;
+
 /** A bank that refused once can say yes later, for example when the shop's balance is higher. */
 const againAfter = [1, 24, 72].map((hours) => hours * hour);
 /** Most take a few days. Stripe waits for up to 45 while the owner's balance is too low. */
