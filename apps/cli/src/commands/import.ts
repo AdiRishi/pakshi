@@ -94,7 +94,7 @@ export const importEntries = Effect.fnUntraced(function* ({
       ? ["This would approve", "Approved"]
       : ["This would publish", "Published"];
     sentences.push(`${dryRun ? would : did} ${done.published.length}.`);
-  } else if (done.new.length || done.changed.length) {
+  } else if (done.new.length) {
     sentences.push(
       isTable
         ? "Staff can approve pending records in Studio."
