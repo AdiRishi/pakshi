@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "The Long Descent (Sunday, Old Mill)",
+    "slug": "the-long-descent-sunday-old-mill",
+    "filmId": "the-long-descent",
+    "day": "Sunday",
+    "starts": "17:15",
+    "hall": "Old Mill",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

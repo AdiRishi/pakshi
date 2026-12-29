@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Under Helvellyn (Sunday, Old Mill)",
+    "slug": "under-helvellyn-sunday-old-mill",
+    "filmId": "under-helvellyn",
+    "day": "Sunday",
+    "starts": "14:30",
+    "hall": "Old Mill",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

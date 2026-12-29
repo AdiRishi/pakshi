@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "On the Moraine (Sunday, Old Mill)",
+    "slug": "on-the-moraine-sunday-old-mill",
+    "filmId": "on-the-moraine",
+    "day": "Sunday",
+    "starts": "12:15",
+    "hall": "Old Mill",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Rope and Reed (Sunday, Fell Hall)",
+    "slug": "rope-and-reed-sunday-fell-hall",
+    "filmId": "rope-and-reed",
+    "day": "Sunday",
+    "starts": "12:30",
+    "hall": "Fell Hall",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

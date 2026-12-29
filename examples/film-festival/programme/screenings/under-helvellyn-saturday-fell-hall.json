@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Under Helvellyn (Saturday, Fell Hall)",
+    "slug": "under-helvellyn-saturday-fell-hall",
+    "filmId": "under-helvellyn",
+    "day": "Saturday",
+    "starts": "17:15",
+    "hall": "Fell Hall",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

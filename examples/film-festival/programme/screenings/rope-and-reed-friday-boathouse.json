@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Rope and Reed (Friday, Boathouse)",
+    "slug": "rope-and-reed-friday-boathouse",
+    "filmId": "rope-and-reed",
+    "day": "Friday",
+    "starts": "14:15",
+    "hall": "Boathouse",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

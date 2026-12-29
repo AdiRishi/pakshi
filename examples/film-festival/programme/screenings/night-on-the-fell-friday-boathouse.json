@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Night on the Fell (Friday, Boathouse)",
+    "slug": "night-on-the-fell-friday-boathouse",
+    "filmId": "night-on-the-fell",
+    "day": "Friday",
+    "starts": "18:00",
+    "hall": "Boathouse",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

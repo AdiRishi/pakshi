@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Crossing Cairns (Sunday, Fell Hall)",
+    "slug": "crossing-cairns-sunday-fell-hall",
+    "filmId": "crossing-cairns",
+    "day": "Sunday",
+    "starts": "10:00",
+    "hall": "Fell Hall",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

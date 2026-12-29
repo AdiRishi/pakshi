@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Snow on the Pass (Sunday, Boathouse)",
+    "slug": "snow-on-the-pass-sunday-boathouse",
+    "filmId": "snow-on-the-pass",
+    "day": "Sunday",
+    "starts": "14:00",
+    "hall": "Boathouse",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

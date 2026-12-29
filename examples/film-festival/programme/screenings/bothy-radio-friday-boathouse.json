@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Bothy Radio (Friday, Boathouse)",
+    "slug": "bothy-radio-friday-boathouse",
+    "filmId": "bothy-radio",
+    "day": "Friday",
+    "starts": "11:00",
+    "hall": "Boathouse",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

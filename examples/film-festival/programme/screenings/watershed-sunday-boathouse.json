@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Watershed (Sunday, Boathouse)",
+    "slug": "watershed-sunday-boathouse",
+    "filmId": "watershed",
+    "day": "Sunday",
+    "starts": "11:00",
+    "hall": "Boathouse",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

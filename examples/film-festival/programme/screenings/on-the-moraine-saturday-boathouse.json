@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "On the Moraine (Saturday, Boathouse)",
+    "slug": "on-the-moraine-saturday-boathouse",
+    "filmId": "on-the-moraine",
+    "day": "Saturday",
+    "starts": "11:30",
+    "hall": "Boathouse",
+    "captioned": false,
+    "status": "Scheduled"
+  }
+}

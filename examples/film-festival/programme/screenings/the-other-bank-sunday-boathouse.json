@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "The Other Bank (Sunday, Boathouse)",
+    "slug": "the-other-bank-sunday-boathouse",
+    "filmId": "the-other-bank",
+    "day": "Sunday",
+    "starts": "16:30",
+    "hall": "Boathouse",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

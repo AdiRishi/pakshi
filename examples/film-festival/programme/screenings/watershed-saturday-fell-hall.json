@@ -1,0 +1,12 @@
+{
+  "fields": {
+    "title": "Watershed (Saturday, Fell Hall)",
+    "slug": "watershed-saturday-fell-hall",
+    "filmId": "watershed",
+    "day": "Saturday",
+    "starts": "10:00",
+    "hall": "Fell Hall",
+    "captioned": true,
+    "status": "Scheduled"
+  }
+}

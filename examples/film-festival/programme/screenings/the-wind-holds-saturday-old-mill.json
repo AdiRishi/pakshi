@@ -1,0 +1,13 @@
+{
+  "fields": {
+    "title": "The Wind Holds (Saturday, Old Mill)",
+    "slug": "the-wind-holds-saturday-old-mill",
+    "filmId": "the-wind-holds",
+    "day": "Saturday",
+    "starts": "16:30",
+    "hall": "Old Mill",
+    "captioned": true,
+    "status": "Cancelled",
+    "cancellationNote": "The screening copy failed its final check."
+  }
+}
