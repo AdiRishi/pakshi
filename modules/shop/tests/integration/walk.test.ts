@@ -1,5 +1,5 @@
 import { Refusal } from "@repo/module/runtime";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { pretendCouriers } from "../../src/runtime.ts";
 import {
@@ -526,20 +526,31 @@ async function walk(seed: number) {
       carts: before ?? after.carts,
     });
   }
+  await checkDisputes(shop);
+}
+
+async function checkDisputes(shop: Shop) {
   const { items } = await shop.staff("money.payments", {
     show: "disputed",
+    limit: 100,
     cursor: null,
     search: "",
   });
   const receipts = await Promise.all(items.map(({ id }) => shop.staff("money.payment", { id })));
   const disputes = (await shop.refunds()).filter(({ why }) => why === "dispute");
-  const byPayment = Map.groupBy(disputes, ({ payment }) => payment);
-  expect(receipts).toHaveLength(byPayment.size);
-  for (const [reference, entries] of byPayment) {
-    expect(receipts.find((receipt) => receipt.reference === reference)).toMatchObject({
-      disputed: pounds(entries.reduce((sum, { minorUnits }) => sum + minorUnits, 0)),
-    });
+  const disputedReceipts = new Set<string>();
+  for (const { payment, id, minorUnits } of disputes) {
+    const receipt = receipts.find(({ attempts }) =>
+      attempts.some(({ reference }) => reference === payment),
+    );
+    assert.isDefined(receipt);
+    disputedReceipts.add(receipt.id);
+    // A dispute can settle a refund already owed, leaving no disputed balance.
+    expect(receipt.refunds.filter(({ reference }) => reference === id)).toMatchObject([
+      { state: "done", amount: pounds(minorUnits) },
+    ]);
   }
+  expect(receipts).toHaveLength(disputedReceipts.size);
 }
 
 it.each(Array.from({ length: 12 }, (_, seed) => seed + 1))(
@@ -547,3 +558,38 @@ it.each(Array.from({ length: 12 }, (_, seed) => seed + 1))(
   walk,
   60_000,
 );
+
+it("counts a dispute toward a refused cancellation refund after an equal ordinary refund", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 1] } });
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(jumper.ids["S"] ?? "");
+  const id = await buyer.buy({ delivery: "collect" });
+  const { payment } = await shop.staff("orders.get", { order: id });
+  assert.isNotNull(payment);
+  const receipt = () => shop.staff("money.payment", { id: payment });
+  const [paid] = await shop.paymentsAtBank();
+  assert.isDefined(paid);
+  await shop.dashboardRefund(paid.reference, 300);
+  await shop.compareWithBank();
+  const [refund] = await shop.refunds();
+  assert.isDefined(refund);
+  await shop.bankAnswersRefunds("refused");
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  expect(await receipt()).toMatchObject({ goingBack: pounds(700) });
+
+  expect(await shop.dispute(paid.reference, 300)).toBe(true);
+  await shop.compareWithBank();
+  await shop.compareWithBank();
+  await checkDisputes(shop);
+  expect(await receipt()).toMatchObject({
+    disputed: pounds(0),
+    goingBack: pounds(400),
+    retained: pounds(400),
+    refunds: expect.arrayContaining([
+      expect.objectContaining({ reference: refund.id, amount: pounds(300), state: "done" }),
+    ]),
+  });
+});
