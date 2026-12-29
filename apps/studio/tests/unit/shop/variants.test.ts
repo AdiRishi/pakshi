@@ -7,6 +7,9 @@ import {
   missingIn,
   nameOfVariant,
   removeChoice,
+  removeValue,
+  renameChoice,
+  restore,
   setPicture,
 } from "../../../src/shop/products/variants.ts";
 
@@ -55,4 +58,18 @@ it("restores a removed size in the original colour order", () => {
     "M, Moss",
     "M, Rust",
   ]);
+});
+
+it("does not undo a size removal after the remaining choice was renamed", () => {
+  const left = removeValue(inSizesAndColours, "Size", "M");
+  const renamed = renameChoice(left, "Size", "Width");
+  expect(restore(renamed, inSizesAndColours, left)).toEqual(renamed);
+});
+
+it("undoes removing a choice without losing a later SKU edit", () => {
+  const left = removeChoice(inSizesAndColours, "Colour");
+  const edited = left.map((one) => (one.id === "first" ? { ...one, sku: "JU-S" } : one));
+  const restored = restore(edited, inSizesAndColours, left);
+  expect(names(restored)).toEqual(["S, Moss", "S, Rust", "M, Moss", "M, Rust"]);
+  expect(restored[0]).toMatchObject({ id: "first", sku: "JU-S" });
 });

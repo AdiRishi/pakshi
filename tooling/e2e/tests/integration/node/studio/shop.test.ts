@@ -574,6 +574,39 @@ it("finds a guest who has bought, and what else they are to the shop", async () 
   );
 });
 
+it("saves only the counts still in the product draft while the other sizes remain on sale", async () => {
+  const { product, small } = await addJumper("Wool jumper", 5);
+  const page = await openStudio();
+  await openPage(page, "Products", "All products");
+  await page.getByRole("link", { name: "Wool jumper", exact: true }).click();
+  await page.getByLabel("M, In stock").fill("42");
+  await page.getByLabel("S, In stock").fill("7");
+  await page.getByLabel("S, Price", { exact: true }).fill("21");
+  await page.getByRole("button", { name: "Remove M", exact: true }).click();
+  const save = page.getByRole("button", { name: "Save prices and stock" });
+  await save.click();
+  await expect(save).toBeHidden();
+  expect(await stockOf(product)).toEqual({ S: 7, M: 5 });
+  expect(await staff.call("shop.prices", { products: [product] })).toContainEqual(
+    expect.objectContaining({ variant: small, price: { $money: [2100, "GBP"] } }),
+  );
+});
+
+it("keeps a new product's first stock count after reopening the unpriced draft", async () => {
+  const page = await openStudio(phone);
+  await openPage(page, "Products", "All products");
+  await page.getByRole("link", { name: "New product" }).first().click();
+  await page.getByLabel("Name", { exact: true }).fill("Hat");
+  const count = page.getByLabel("How many are there?", { exact: true });
+  await count.fill("19");
+  const save = page.getByRole("button", { name: "Save stock" });
+  await save.click();
+  await expect(save).toBeHidden();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(count).toHaveValue("19");
+});
+
 it("keeps each colour's prices when a second size goes on sale", async ({ onTestFinished }) => {
   const page = await openStudio();
   onTestFinished(() => page.context().close());

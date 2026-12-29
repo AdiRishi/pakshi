@@ -1,9 +1,9 @@
 import type { Fields } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
-import { Section, SelectField } from "@repo/ui";
+import { Section, SelectField, toast } from "@repo/ui";
 import clsx from "clsx";
 import { Ellipsis, Infinity as Endless, Plus, X } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Button, IconButton } from "../../components/button.tsx";
 import { Segments } from "../../components/choices.tsx";
@@ -29,7 +29,15 @@ import { ChoicesEditor } from "./choices-editor.tsx";
 import { useNumbers, type Numbers } from "./numbers.tsx";
 import { TaxKindField } from "./tax-kind-field.tsx";
 import { words as variantWords } from "./variant-words.ts";
-import { addMissing, choicesOf, addedTo, missingIn, nameOfVariant, restore } from "./variants.ts";
+import {
+  addMissing,
+  choicesOf,
+  addedTo,
+  missingIn,
+  nameOfVariant,
+  restore,
+  sameOptions,
+} from "./variants.ts";
 
 const columns = ["price", "stock", "sku", "barcode"] as const;
 const written = ["sku", "barcode"] as const;
@@ -56,8 +64,11 @@ export function VariantsField({
   const frame = useFrame(props);
   const { field } = props;
   const { pricing, product, canPrice, seesPrices, stock, why } = useNumbers();
+  const undoId = useId();
+  const labels = useWords(variantWords);
   function change(how: How) {
     const next = how(variants);
+    if (!sameOptions(variants, next)) toast.dismiss(undoId);
     const addedVariants = addedTo(variants, next);
     if (!addedVariants.length) return changeAll(how);
     changeAll(() => next);
@@ -67,12 +78,18 @@ export function VariantsField({
           pricing.type(product, [added], name, pricing.value(like, name));
   }
   function changeWithUndo(title: string, how: How) {
-    change(how);
-    toasts.add({
-      title,
-      actionProps: {
-        children: fieldText.undo,
-        onClick: () => changeAll((now) => restore(now, variants)),
+    const after = how(variants);
+    changeAll(how);
+    const kept = new Set(after.map(({ id }) => id));
+    const excluded = variants.filter(
+      ({ id }) => !kept.has(id) && stock?.counting.changes.some(({ variant }) => variant === id),
+    );
+    toast.success(title, {
+      id: undoId,
+      ...(excluded.length > 0 && { description: labels.excluded(excluded.map(nameOfVariant)) }),
+      action: {
+        label: fieldText.undo,
+        onAction: () => changeAll((now) => restore(now, variants, after)),
       },
     });
   }
@@ -203,7 +220,13 @@ function OneKind({ fields, only: variant, path, onChange, onStart }: OneKindProp
             <CountRow
               name={countText.howMany}
               stock={numbers.stockOf(variant.id)}
-              counting={numbers.counting}
+              counting={{
+                ...numbers.counting,
+                type: (stock, text) => {
+                  onStart();
+                  numbers.counting.type(stock, text);
+                },
+              }}
             />
           </ul>
         </div>

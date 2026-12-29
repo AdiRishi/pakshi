@@ -74,3 +74,11 @@ it("splits 101 counts at the shop limit without dropping the last size", () => {
     { product: "jumper", variant: "101", revision: 1, from: 2, to: 0 },
   ]);
 });
+
+it("leaves a removed size out of a retry even if the original reply was lost", () => {
+  const kept = typeCount(none, small, "7");
+  const [lost] = batchesOf(typeCount(kept, medium, "42"));
+  const retry = batchesOf(kept, lost);
+  expect(retry).toMatchObject([{ changes: [{ variant: "S", revision: 1, from: 2, to: 7 }] }]);
+  expect(retry[0]?.once).not.toBe(lost?.once);
+});
