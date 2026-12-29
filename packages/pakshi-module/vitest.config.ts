@@ -4,7 +4,12 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     projects: [
-      { test: { name: "package", include: ["tests/*.test.ts", "tests/promise/*.test.ts"] } },
+      {
+        test: {
+          name: "package",
+          include: ["tests/*.test.ts", "tests/unit/*.test.ts", "tests/promise/*.test.ts"],
+        },
+      },
       moduleTests({
         miniflare: {
           r2Buckets: ["FILES"],

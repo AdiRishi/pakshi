@@ -1,22 +1,15 @@
 import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import type { accounts } from "@repo/accounts/contract";
-import {
-  accountsModule,
-  Auth,
-  signedInLayer,
-  simulatedSession,
-  tokenIn,
-} from "@repo/accounts/runtime";
+import { accountsModule, simulatedSession, tokenIn } from "@repo/accounts/runtime";
 import { Collections } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import { fromPakshi } from "@repo/definition/hosting";
 import { visitorCookieName, type CallMessage } from "@repo/definition/wire";
-import { pretendEmail } from "@repo/email/pretend";
-import { filesLayer, filesModule } from "@repo/files/runtime";
+import { filesModule } from "@repo/files/runtime";
 import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
 import { siteModule } from "@repo/kernel";
 import type { InputOf, OperationsOf } from "@repo/module/contract";
-import { Bucket, CodesADay, Settings, type Site, type Visitor } from "@repo/module/runtime";
+import { Settings, type Site, type Visitor } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
 import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
@@ -29,25 +22,16 @@ import {
   paymentsModule,
 } from "@repo/payments/runtime";
 import { openModules } from "@repo/testing/modules";
-import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import { defineSite } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
 import { assert, type TestContext } from "vitest";
 
 import { kitepay } from "./kitepay.ts";
+import { people, secret } from "./people.ts";
 import { PretendKitepay } from "./pretend-kitepay.ts";
-
-declare global {
-  namespace Cloudflare {
-    interface Env {
-      FILES: R2Bucket;
-    }
-  }
-}
 
 const address = "https://theatre.example";
 export const day = 86_400_000;
@@ -74,9 +58,6 @@ const providers = Layer.effect(
     }),
   ),
 );
-
-const secret = Redacted.make("theatre");
-const files = filesLayer({ bucket: env.FILES, secret });
 
 type Sale = Partial<InputOf<typeof payments, "start">>;
 
@@ -130,18 +111,8 @@ export async function openTheatre(
     layer: (storage) =>
       accessServiceLayer.pipe(
         Layer.provideMerge(Collections.layer),
-        Layer.provideMerge(Layer.mergeAll(providers, Books.layer, signedInLayer)),
-        Layer.provideMerge(
-          Layer.mergeAll(
-            Auth.layer({ storage, secret }),
-            Layer.succeed(CodesADay, { most: null }),
-            Settings.layer(settings),
-            files,
-            pretendEmail(() => undefined),
-            pretendPrinter,
-            Layer.succeed(Bucket, env.FILES),
-          ),
-        ),
+        Layer.provideMerge(Layer.mergeAll(providers, Books.layer, pretendPrinter)),
+        Layer.provideMerge(people(storage, settings)),
       ),
   });
   const call = opened.asking<OperationsOf<typeof payments>>();

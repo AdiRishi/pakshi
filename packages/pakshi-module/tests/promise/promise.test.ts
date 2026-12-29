@@ -11,7 +11,7 @@ const all = Object.values(contracts);
 /** What a module gives back here isn't JSON, so none from outside can answer it. */
 const onlyInside = ["accounts.section"];
 
-it("goes on with modules that were built before", async () => {
+it("keeps operation and hook payloads compatible with the recorded module protocol", async () => {
   const kept = keepPromise({
     file: join(import.meta.dirname, "modules.json"),
     asks: "module",
