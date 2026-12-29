@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdtempDisposable, readdir, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -8,6 +9,29 @@ import { expect, it } from "vitest";
 
 const run = promisify(execFile);
 const here = resolve(import.meta.dirname, "../..");
+
+it("ships the current SDK and guides without files left by a previous build", async () => {
+  await using folder = await mkdtempDisposable(join(tmpdir(), "pakshi-release-"));
+  const cwd = join(folder.path, "dist");
+  await cp(join(here, "dist"), cwd, { recursive: true });
+  await writeFile(join(cwd, "old-12345678.js"), "export const old = true;");
+  await writeFile(join(cwd, "old-12345678.d.ts"), "export declare const old: true;");
+  await writeFile(join(cwd, "docs/old.md"), "An obsolete guide");
+
+  const { stdout } = await run("npm", ["pack", "--silent", "--pack-destination", folder.path], {
+    cwd,
+  });
+  const archive = join(folder.path, stdout.trim());
+  const { stdout: listing } = await run("tar", ["-tf", archive]);
+  const files = listing.split("\n");
+  expect(files).toContain("package/index.js");
+  expect(files).toContain("package/index.d.ts");
+  expect(files).toContain("package/docs/blocks.md");
+  expect(files).toContain("package/blocks/blocks.json");
+  expect(files).not.toContain("package/old-12345678.js");
+  expect(files).not.toContain("package/old-12345678.d.ts");
+  expect(files).not.toContain("package/docs/old.md");
+});
 
 const site = `
 import { defineSite, field, records } from "pakshi";
