@@ -1,41 +1,15 @@
-import { locks } from "node:worker_threads";
-
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { createElement } from "react";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
 
 import type { Answer } from "../../../src/api.ts";
-import { App } from "../../../src/app.tsx";
-import { startTranslations } from "../../../src/i18n/index.ts";
+import { member, renderStudio, site } from "../studio.tsx";
 
-const member: Answer<"staff.me"> = {
-  id: "mira",
-  name: "Mira",
-  email: "mira@example.test",
-  role: { id: "office", label: "Office" },
-  permissions: [],
-  getsEmails: false,
-  language: "en",
-  hasAuthenticator: true,
-  isDeveloper: false,
-  isLooking: false,
-  mustConnect: false,
-  needsAuthenticator: false,
-};
-const site: Answer<"studio.open"> = {
+const school: Answer<"studio.open"> = {
+  ...site,
   name: "Music school",
   address: "https://music.example.test",
   timeZone: "Asia/Kolkata",
-  languages: ["en-GB"],
-  collections: [],
-  accounts: null,
-  payments: false,
-  currencies: [],
-  invoices: false,
-  webhooks: false,
-  tax: null,
   shop: null,
-  menus: [],
   reports: [
     {
       name: "hours",
@@ -45,36 +19,19 @@ const site: Answer<"studio.open"> = {
       columns: { teacher: { kind: "text" }, hours: { kind: "number" } },
     },
   ],
-  pages: [],
-  tiles: [],
-  names: {},
-  menu: null,
-  opensOn: null,
-  replace: [],
 };
 
-beforeAll(async () => {
-  Object.assign(navigator, { locks });
-  window.scrollTo = () => {};
-  await startTranslations();
-});
 afterEach(() => {
-  vi.unstubAllGlobals();
   vi.useRealTimers();
   window.dispatchEvent(new Event("online"));
 });
 
-/** Opens a page of Studio, whose Runtime gives these answers one after another. */
-function open(path: string, call: string, ...answers: object[]) {
-  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
-    if (typeof init.body !== "string") throw new Error("Expected a staff call");
-    const asked: { call: string } = JSON.parse(init.body);
+function open(path: string, call: "reports.run" | "visits.look", ...answers: object[]) {
+  renderStudio(path, (asked) => {
     if (asked.call === "staff.me") return Response.json({ ok: member });
-    if (asked.call === "studio.open") return Response.json({ ok: site });
+    if (asked.call === "studio.open") return Response.json({ ok: school });
     return Response.json(asked.call === call ? answers.shift() : { ok: [] });
   });
-  history.replaceState(null, "", `/studio${path}`);
-  render(createElement(App));
 }
 
 it("shows a week with a missing day as incomplete, without a comparison", async () => {
@@ -101,7 +58,7 @@ it("shows a week with a missing day as incomplete, without a comparison", async 
     direct: 3,
     unknownCountry: 0,
   };
-  open("/visits?period=week", "visits.look", { ok: week });
+  open("visits?period=week", "visits.look", { ok: week });
   await screen.findByText(/1 of 3 days has no data/u, {}, { timeout: 4000 });
   expect(screen.getByText(/Days follow Asia\/Kolkata time/u)).toBeTruthy();
   expect(screen.queryByText(/than the time before/u)).toBeNull();
@@ -110,18 +67,23 @@ it("shows a week with a missing day as incomplete, without a comparison", async 
   expect(screen.getByRole("row", { name: /27 Dec/u }).textContent).toMatch(/0$/u);
 });
 
-it("keeps the rows of a report on the screen when refreshing it fails, and says so", async () => {
+it("keeps the last report during a failed refresh and replaces it after recovery", async () => {
   open(
-    "/reports/hours",
+    "reports/hours",
     "reports.run",
     { ok: { rows: [{ teacher: "Asha", hours: 12 }], isCut: false, titles: [] } },
     { refused: { code: "condition", message: "The timetable is being changed." } },
+    { ok: { rows: [{ teacher: "Ravi", hours: 7 }], isCut: false, titles: [] } },
   );
   await screen.findByText("Asha", {}, { timeout: 4000 });
   fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
   const problem = await within(screen.getByRole("main")).findByRole("alert");
   expect(problem.textContent).toMatch(/The timetable is being changed.*You still see the data/u);
   expect(screen.getByText("Asha")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  await screen.findByText("Ravi");
+  expect(screen.queryByText("Asha")).toBeNull();
+  expect(within(screen.getByRole("main")).queryByRole("alert")).toBeNull();
 });
 
 const read = Date.parse("2026-12-28T06:00:00Z");
@@ -157,15 +119,10 @@ const unread = (day: string, refreshedAt: number): Answer<"visits.look"> => ({
 });
 
 /** Reads today's visits at half past eleven at the school, and refreshes them later, when that fails. */
-async function refreshVisits(at: string, failure: "unavailable" | "offline") {
+async function refreshVisits(at: string, day: string, failure: "unavailable" | "offline") {
   vi.useFakeTimers({ toFake: ["Date"], now: read });
   const later = Date.parse(at);
-  open(
-    "/visits?period=today",
-    "visits.look",
-    { ok: today },
-    { ok: unread(at.slice(0, 10), later) },
-  );
+  open("visits?period=today", "visits.look", { ok: today }, { ok: unread(day, later) });
   await screen.findByText("64", { selector: "p" }, { timeout: 4000 });
   vi.setSystemTime(later);
   if (failure === "offline") {
@@ -180,7 +137,7 @@ async function refreshVisits(at: string, failure: "unavailable" | "offline") {
 it.each(["unavailable", "offline"] as const)(
   "keeps today's visits on the screen when refreshing them fails as %s",
   async (failure) => {
-    await refreshVisits("2026-12-28T07:00:00Z", failure);
+    await refreshVisits("2026-12-28T18:29:00Z", "2026-12-28", failure);
     await screen.findByText(/still see the data from today, 11:30/u);
     expect(screen.getByText("64", { selector: "p" })).toBeTruthy();
     expect(screen.queryByText(/still the newest report/u)).toBeNull();
@@ -190,7 +147,7 @@ it.each(["unavailable", "offline"] as const)(
 it.each(["unavailable", "offline"] as const)(
   "never shows yesterday's visits as today's when refreshing them fails as %s",
   async (failure) => {
-    await refreshVisits("2026-12-29T03:00:00Z", failure);
+    await refreshVisits("2026-12-28T18:30:00Z", "2026-12-29", failure);
     await screen.findByText(/couldn't be read|didn't load/u);
     expect(screen.queryByText("64", { selector: "p" })).toBeNull();
   },

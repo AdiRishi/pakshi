@@ -1,50 +1,9 @@
-import { locks } from "node:worker_threads";
-
-import { fireEvent, render, screen } from "@testing-library/react";
-import { createElement } from "react";
-import { afterEach, beforeAll, expect, it, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/react";
+import { expect, it } from "vitest";
 
 import type { Answer, Question } from "../../../src/api.ts";
-import { App } from "../../../src/app.tsx";
-import { startTranslations } from "../../../src/i18n/index.ts";
 import type { ListedOrder } from "../../../src/shop/data.ts";
-
-const member: Answer<"staff.me"> = {
-  id: "mira",
-  name: "Mira",
-  email: "mira@example.test",
-  role: { id: "dispatch", label: "Dispatch" },
-  permissions: ["orders.read", "orders.fulfil"],
-  getsEmails: false,
-  language: "en",
-  hasAuthenticator: true,
-  isDeveloper: false,
-  isLooking: false,
-  mustConnect: false,
-  needsAuthenticator: false,
-};
-const shop: Answer<"studio.open"> = {
-  name: "Tea shop",
-  address: "https://tea.example.test",
-  timeZone: "Europe/London",
-  languages: ["en-GB"],
-  collections: [],
-  accounts: null,
-  payments: false,
-  currencies: [],
-  invoices: false,
-  webhooks: false,
-  tax: null,
-  shop: { currency: "GBP", deliverTo: ["GB"], hasCouriers: false },
-  menus: [],
-  reports: [],
-  pages: [],
-  tiles: [],
-  names: {},
-  menu: null,
-  opensOn: null,
-  replace: [],
-};
+import { member, renderStudio, site, type StaffRequest } from "../studio.tsx";
 
 function sent(number: number, buyer: string): ListedOrder {
   return {
@@ -82,17 +41,6 @@ type Operation =
   | "orders.waiting"
   | "orders.list"
   | "orders.mark_delivered";
-type StaffRequest = { [Name in Operation]: { call: Name; input: Question<Name> } }[Operation];
-
-beforeAll(async () => {
-  Object.assign(navigator, { locks });
-  window.scrollTo = () => {};
-  await startTranslations();
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
 async function dispatch(buyer: string, size = 60, payments = false) {
   const live = Array.from({ length: size }, (_, i) => sent(size - i, buyer));
   const submitted: Question<"orders.mark_delivered">[] = [];
@@ -100,14 +48,14 @@ async function dispatch(buyer: string, size = 60, payments = false) {
     afterPage: () => {},
     afterDelivery: () => {},
   };
-  const answer = ({ call, input }: StaffRequest) => {
+  const permissions = ["orders.read", "orders.fulfil"];
+  if (payments) permissions.push("payments.read");
+  const answer = ({ call, input }: StaffRequest<Operation>) => {
     switch (call) {
       case "staff.me":
-        return payments
-          ? { ...member, permissions: [...member.permissions, "payments.read"] }
-          : member;
+        return { ...member, permissions };
       case "studio.open":
-        return { ...shop, payments };
+        return { ...site, payments };
       case "money.payments":
         return {
           items: [],
@@ -146,9 +94,7 @@ async function dispatch(buyer: string, size = 60, payments = false) {
       }
     }
   };
-  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
-    if (typeof init.body !== "string") throw new Error("Expected a staff call");
-    const message: StaffRequest = JSON.parse(init.body);
+  renderStudio<Operation>(`orders?list=sent&q=${buyer}`, (message) => {
     const result = answer(message);
     if (result === false)
       return Response.json({
@@ -159,8 +105,6 @@ async function dispatch(buyer: string, size = 60, payments = false) {
     return response;
   });
 
-  history.replaceState(null, "", `/studio/orders?list=sent&q=${buyer}`);
-  render(createElement(App));
   const page = await screen.findByRole(
     "checkbox",
     { name: "Select all on this page" },
@@ -201,7 +145,7 @@ it("asks for review when a parcel off the first page changes but all 60 orders a
   expect(submitted).toEqual([]);
 });
 
-it("checks the revision of an individually selected order", async () => {
+it("leaves an individually selected order undelivered if its revision changes", async () => {
   const { live, submitted, mark } = await dispatch("Ravi");
   fireEvent.click(screen.getByRole("checkbox", { name: /^Select 60 Ravi/u }));
   live[0] = { ...sent(60, "Ravi"), revision: 8 };
@@ -211,10 +155,11 @@ it("checks the revision of an individually selected order", async () => {
 });
 
 it("records exactly the 60 orders staff selected across two pages", async () => {
-  const { submitted, selectAll, mark } = await dispatch("Mira");
+  const { submitted, selectAll, mark, live } = await dispatch("Mira");
   selectAll();
   mark(60);
   await screen.findByText(/60 orders are delivered/u);
+  expect(live.every(({ status }) => status === "delivered")).toBe(true);
   expect(submitted.map(({ id }) => id).sort()).toEqual(
     Array.from({ length: 60 }, (_, i) => `order-${i + 1}`).sort(),
   );
@@ -265,7 +210,9 @@ it("names the changed order and counts only successful deliveries after a confli
   mark(60);
   await screen.findByText(/59 orders are delivered/u);
   await screen.findByText(/1: Review the changed parcel/u);
-  expect(live[59]).toMatchObject({ id: "order-1", status: "sent" });
+  expect(live.filter(({ status }) => status !== "delivered")).toMatchObject([
+    { id: "order-1", status: "sent" },
+  ]);
 });
 
 it("returns from Payments to the checked order on the second page of a search", async () => {
