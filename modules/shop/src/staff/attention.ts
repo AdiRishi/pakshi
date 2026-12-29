@@ -123,10 +123,6 @@ const readProblems = rowsOf(
 );
 const readOrderNumbers = rowsOf(Schema.Struct({ number: Schema.Int }));
 
-/**
- * Why nobody can buy, what buyers have paid for and isn't there, parcels that didn't arrive, orders that
- * nobody paid in time, and couriers that don't answer.
- */
 export const findAttention: FindAttention<Database | Modules> = Effect.gen(function* () {
   if (!(yield* Call).release.definition.shop) return [];
   const { sql } = yield* Database;

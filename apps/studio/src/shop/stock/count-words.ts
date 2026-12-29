@@ -23,8 +23,8 @@ export const words = inLanguages({
     saved: (count: number) => (count === 1 ? "One number is saved" : `${count} numbers are saved`),
     missing: (count: number) =>
       count === 1
-        ? "Buyers have paid for one more than there is."
-        : `Buyers have paid for ${count} more than there are.`,
+        ? "You need one more to fill all orders."
+        : `You need ${count} more to fill all orders.`,
     promised: (count: number) =>
       count === 1
         ? "One of these is sold and not sent yet."
@@ -53,8 +53,8 @@ export const words = inLanguages({
       count <= 1 ? "Un nombre est enregistré" : `${count} nombres sont enregistrés`,
     missing: (count) =>
       count <= 1
-        ? "Les acheteurs en ont payé un de plus qu'il n'y en a."
-        : `Les acheteurs en ont payé ${count} de plus qu'il n'y en a.`,
+        ? "Il en manque un pour honorer toutes les commandes."
+        : `Il en manque ${count} pour honorer toutes les commandes.`,
     promised: (count) =>
       count <= 1
         ? "Un de ceux-ci est vendu et pas encore envoyé."

@@ -5,7 +5,7 @@ type Counted = Pick<
   "free" | "held" | "isCounted" | "isLow" | "advance" | "sells" | "variants"
 >;
 
-/** Pieces that buyers have paid for and that no delivery on its way covers. */
+/** Units still missing after expected deliveries. */
 export const missingOf = ({ free, sells }: Pick<Item, "free" | "sells">) =>
   Math.max(0, -(free ?? 0) - sells);
 
