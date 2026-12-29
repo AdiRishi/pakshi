@@ -71,7 +71,10 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
       const owed = detail.refunds.find(({ id }) => id === refund);
       // Preparing the refund can find the same transfer in the provider's dashboard.
       if (!owed || owed.state === "done") {
-        expect(detail.alerts.map((alert) => alert.refund)).not.toContain(refund);
+        assert.notInclude(
+          detail.alerts.map((alert) => alert.refund),
+          refund,
+        );
         return null;
       }
       const { reference } = detail;

@@ -177,7 +177,7 @@ it("keeps every paid sale when a page ends between two equal prices", async () =
   expect(total).toBe(4);
   const next = await idsOf({ ...page, cursor: nextCursor });
   expect(items.map(({ amount }) => amount)).toEqual([money(1200), money(900)]);
-  expect([items[1]?.id, next[0]].toSorted()).toEqual([cash, other].toSorted());
+  expect(new Set([items[1]?.id, next[0]])).toEqual(new Set([cash, other]));
   expect(next.slice(1)).toEqual([small]);
 });
 

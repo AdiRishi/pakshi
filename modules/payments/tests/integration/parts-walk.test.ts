@@ -1,5 +1,5 @@
 import { Refusal } from "@repo/module/runtime";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { browserOf } from "../people.ts";
 import { day, openSite } from "../site.ts";
@@ -133,15 +133,13 @@ async function walk(seed: number) {
       ({ standing, amount }) => standing === "paid" && amount.$money[0] === whole.amount,
     );
     const active = plans.filter(({ renewal }) => renewal !== "off");
-    expect(bought.length + active.length, story.join(", ")).toBeLessThanOrEqual(1);
-    for (const plan of plans) {
-      if (plan.parts?.paid === parts.times) {
-        expect(plan.renewal).toBe("paid");
-        expect(
-          items.filter(({ subscription, isOpen }) => subscription === plan.id && isOpen),
-        ).toEqual([]);
-        expect(await site.has("asha", "videos")).toBe(true);
-      }
+    assert.isAtMost(bought.length + active.length, 1, story.join(", "));
+    for (const plan of plans.filter(({ parts: progress }) => progress?.paid === parts.times)) {
+      expect(plan.renewal).toBe("paid");
+      expect(
+        items.filter(({ subscription, isOpen }) => subscription === plan.id && isOpen),
+      ).toEqual([]);
+      expect(await site.has("asha", "videos")).toBe(true);
     }
     expect(await site.staff("money.alerts", {})).toEqual([]);
     expect(site.failures).toEqual([]);

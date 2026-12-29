@@ -285,14 +285,14 @@ it.each([
       expect(items.map(({ buyer }) => buyer.email)).toEqual(
         purchase === "no purchase" ? [] : [email],
       );
-      if (purchase === "subscription") {
-        const plans = await site.staff("money.memberships", {
-          search: "",
-          show: "running",
-          cursor: null,
-        });
-        expect(plans.items).toMatchObject([{ buyer: { email } }]);
-      }
+      const plans = await site.staff("money.memberships", {
+        search: "",
+        show: "running",
+        cursor: null,
+      });
+      expect(plans.items.map(({ buyer }) => buyer.email)).toEqual(
+        purchase === "subscription" ? [email] : [],
+      );
     }
   },
 );
