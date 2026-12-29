@@ -58,10 +58,13 @@ const look = Effect.fnUntraced(function* (visit: Visit, draft: Draft, form: Form
     fieldsOf: typeof country === "string" ? country : undefined,
     from: visit.headers.get("CF-IPCountry"),
   });
-  const previousTotal = refreshingAddress
-    ? null
-    : textIn(form, "previousTotal").slice(0, 80) || null;
-  return { ...shown, previousTotal };
+  const previous = (name: string) =>
+    refreshingAddress ? null : textIn(form, name).slice(0, 80) || null;
+  return {
+    ...shown,
+    previousTotal: previous("previousTotal"),
+    previousToday: previous("previousToday"),
+  };
 });
 
 const showForm = Effect.fnUntraced(function* (

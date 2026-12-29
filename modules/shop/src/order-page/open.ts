@@ -89,6 +89,9 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
     credit: money(funds.credit),
     due: order.pay_by === "cash" || order.status === "cancelled" ? shown.due : money(funds.due),
     checking: money(funds.checking),
+    checkUrl: funds.toCheck.length
+      ? new URL(`/pakshi/order/${order.link}/check`, shown.url).href
+      : null,
     declined: funds.declined,
     toPay: funds.toPay && { amount: money(funds.toPay.amount), url: funds.toPay.url },
     held: funds.held,
@@ -97,7 +100,7 @@ export const describeOrder = Effect.fnUntraced(function* (order: OrderRow) {
     collect: order.collects
       ? {
           place: placeOf(order, costOf(lines).delivery.title),
-          isReady: order.fulfilment_state === "packed",
+          isReady: !funds.held && shown.status === "paid" && order.fulfilment_state === "packed",
         }
       : null,
   };

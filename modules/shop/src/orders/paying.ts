@@ -14,7 +14,7 @@ import { allocatePayments } from "./allocations.ts";
 import { carryOut } from "./carry-out.ts";
 import { dueAtDoor } from "./cash.ts";
 import { placeOf, whereItGoes, whereToCollect } from "./emails.ts";
-import { openBalance } from "./funding.ts";
+import { funding, openBalance } from "./funding.ts";
 import { endHolds, holdLonger } from "./holds.ts";
 import { parcelsOf } from "./parcels.ts";
 import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
@@ -138,6 +138,39 @@ const followCash = Effect.fnUntraced(function* (
   if (Boolean(covered) === (order.paid_at !== null)) return;
   if (covered) yield* payOrder(found, covered.paidAt ?? (yield* Clock.currentTimeMillis));
   else yield* sql`UPDATE shop_orders SET paid_at = NULL WHERE id = ${order.id}`;
+});
+
+export const reservation = Effect.fnUntraced(function* ({
+  order: id,
+  payment,
+}: Told<"reservation">) {
+  const order = yield* orderById(id);
+  if (
+    !order?.staff_draft ||
+    order.status !== "draft" ||
+    order.draft_confirmation === null ||
+    order.payment_id !== payment
+  )
+    return null;
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const expected = itemsIn(lines).flatMap(({ quoted_waiting: quantity, quoted_comes_on: day }) =>
+    day && quantity > 0 ? [{ day, quantity }] : [],
+  );
+  return { expected };
+});
+
+export const instalments = Effect.fnUntraced(function* ({
+  order: id,
+  payment,
+}: Told<"instalments">) {
+  const order = yield* orderById(id);
+  if (!order || order.status === "cancelled") return null;
+  const payments = yield* ask(orderMoney, "of", { order: id });
+  const link = payments.find(({ id }) => id === payment);
+  if (!link || link.isCancelled || link.isMistaken || link.state === "closed") return null;
+  const { total } = costOf((yield* linesOf([id])).get(id) ?? []);
+  const { paid, due, checking } = funding(order, total, payments);
+  return { total, deposit: order.deposit, paid, due, checking, declined: link.declined };
 });
 
 /** Whether the clock ends an order after the last day to pay it. */

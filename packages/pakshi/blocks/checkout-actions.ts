@@ -14,12 +14,13 @@ const address = {
 };
 
 export const openCheckout = query({
-  input: address,
+  input: { ...address, previousSeen: typed() },
   run: ({ input }) => {
     if (!input.country) return site.shop.checkout.open();
     // An empty input clears the corresponding part of a saved delivery address.
     return site.shop.checkout.open({
       country: input.country,
+      ...(input.previousSeen && { previousSeen: input.previousSeen }),
       line1: input.line1 ?? "",
       line2: input.line2 ?? "",
       city: input.city ?? "",
@@ -33,6 +34,7 @@ export const openCheckout = query({
 export const placeOrder = action({
   input: {
     seen: field.text(),
+    acceptedChanges: field.boolean(),
     email: typed(),
     name: typed(),
     phone: typed(),

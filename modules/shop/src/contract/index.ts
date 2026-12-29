@@ -139,6 +139,8 @@ const OpenedOrder = Schema.Struct({
   deposit: Schema.NullOr(WireMoney),
   /** Included in due. Do not offer another payment while this is positive. */
   checking: WireMoney,
+  /** POST to check the bank, then return to this order. */
+  checkUrl: Text,
   credit: WireMoney,
   declined: Schema.Boolean,
   documents: Schema.Array(Named),

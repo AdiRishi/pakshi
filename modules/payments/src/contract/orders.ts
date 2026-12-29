@@ -131,6 +131,31 @@ export const orderMoney = contract("order_money", {
       input: order,
       output: Schema.Void,
     }),
+    reservation: hook({
+      says: "Return the stock dates promised for this payment only. Return null unless this is the current payment of a submitted staff draft.",
+      input: { ...order, payment: Schema.String },
+      output: Schema.NullOr(
+        Schema.Struct({
+          expected: Schema.Array(Schema.Struct({ day: Schema.String, quantity: Schema.Int })),
+        }),
+      ),
+      reads: true,
+    }),
+    instalments: hook({
+      says: "Show the price and remaining commitment on a shared payment link. Return amounts and whether this payment was declined, without private order details.",
+      input: { ...order, payment: Schema.String },
+      output: Schema.NullOr(
+        Schema.Struct({
+          total: Schema.Int,
+          deposit: Schema.NullOr(Schema.Int),
+          declined: Schema.Boolean,
+          paid: Schema.Int,
+          due: Schema.Int,
+          checking: Schema.Int,
+        }),
+      ),
+      reads: true,
+    }),
     ends: hook({
       says: "The buyer of an order reads by when to pay. Say whether you cancel the order if nobody has paid by then.",
       input: order,

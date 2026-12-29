@@ -17,6 +17,7 @@ import { invoiceOrder } from "./invoice.ts";
 import { countParcels, isStranded, type ParcelRow } from "./parcels.ts";
 import { presentOrder } from "./present.ts";
 import { hereOf, itemsIn, type LineRow, type OrderRow, poolHere, writeHere } from "./rows.ts";
+import { emailBuyer } from "./tell-buyer.ts";
 import { writeOrderTerms } from "./terms.ts";
 
 /*
@@ -127,9 +128,16 @@ export const payOrder = Effect.fnUntraced(function* (
   const { save } = yield* Events;
   const paid = { ...order, paid_at: paidAt, released_at: order.released_at ?? paidAt };
   if (paid.pay_by === "online" && !paid.paid_once) yield* invoiceOrder(paid, lines, paidAt);
+  const waitingPickup =
+    order.collects &&
+    order.released_at === null &&
+    parcels.find((parcel) => parcel.state === "packed" && parcel.told_at === null);
   yield* carryOut([
     sql`UPDATE shop_orders SET paid_at = ${paidAt}, released_at = coalesce(released_at, ${paidAt}),
       paid_once = 1, pay_until = NULL WHERE id = ${order.id}`,
+    ...(waitingPickup
+      ? [yield* emailBuyer(order.id, { about: "ready", parcel: waitingPickup.id }, true)]
+      : []),
     ...(order.paid_once
       ? []
       : yield* save("order.paid", { order: yield* presentOrder(paid, lines, parcels) })),

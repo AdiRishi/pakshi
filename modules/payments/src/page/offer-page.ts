@@ -7,7 +7,15 @@ import { endsUnpaid } from "../settling/order-changed.ts";
 import { manageUrl } from "../starting/addresses.ts";
 import { forVisitors } from "../texts/index.ts";
 import { mostAllowed } from "./checkout.ts";
-import { cameFrom, named, toReturn, trouble, writingFor } from "./look.ts";
+import {
+  cameFrom,
+  instalmentsFor,
+  named,
+  reservationFor,
+  toReturn,
+  trouble,
+  writingFor,
+} from "./look.ts";
 import { textOf, type Offer, type Shown } from "./offer.ts";
 import {
   lastPlace,
@@ -29,6 +37,7 @@ export interface Tried {
   readonly placeMistakes?: TypedMistakes;
 }
 interface Around extends Tried {
+  readonly orderUrl: string | null;
   /** Where the owner of a plan signs in, if nobody knows whether it is them. */
   readonly signIn: string | null;
   readonly goesToAnother: boolean;
@@ -89,10 +98,50 @@ export const showOffer = Effect.fnUntraced(function* (
   const besides = offer.beside;
   const charged = offer.deal?.waits ? 0 : offer.due;
   const { money } = yield* writingFor(visit);
+  const reservation = yield* reservationFor(payment);
+  const terms = yield* instalmentsFor(payment);
+  const deposit = terms && !terms.paid && charged === terms.deposit;
+  const balance = payment.goods !== null && payment.bill !== null;
   return yield* show(visit, {
-    title: payment.title,
-    body: html`${tried.trouble !== undefined && trouble(tried.trouble)}
-      ${yield* describeOffer(visit, payment, offer, tried)}
+    title: balance ? say("orderBalance") : payment.title,
+    body: html`${balance && html`<p class="lead">${payment.title}</p>`}
+      ${
+        tried.trouble !== undefined
+          ? trouble(tried.trouble)
+          : terms?.declined &&
+            trouble(say("declinedOrder", { amount: money(charged, payment.currency) }))
+      }
+      ${reservation?.expected.map(
+        ({ day, quantity }) =>
+          html`<p class="notice">
+            ${say("expectedStock", {
+              quantity: String(quantity),
+              day: { day: Date.parse(day), timeZone: "UTC" },
+            })}
+          </p>`,
+      )}
+      ${
+        terms &&
+        (deposit || terms.paid > 0) &&
+        html`<dl class="sums">
+          <div>
+            <dt>${say("orderTotal")}</dt>
+            <dd>${money(terms.total, payment.currency)}</dd>
+          </div>
+          ${
+            deposit
+              ? html`<div>
+                  <dt>${say("balanceLater")}</dt>
+                  <dd>${money(terms.total - charged, payment.currency)}</dd>
+                </div>`
+              : html`<div>
+                  <dt>${say(terms.paid === terms.deposit ? "depositReceived" : "orderPaid")}</dt>
+                  <dd>${money(terms.paid, payment.currency)}</dd>
+                </div>`
+          }
+        </dl>`
+      }
+      ${yield* describeOffer(visit, payment, offer, tried, !!deposit)}
       ${tried.signIn !== null && html`<p><a href="${tried.signIn}">${say("isYours")}</a></p>`}
       ${form(
         { to: path },
@@ -128,10 +177,20 @@ export const showOffer = Effect.fnUntraced(function* (
           </fieldset>`,
         mandateChoice(visit, offer, tried.mandateMethod),
         button(
-          charged > 0 ? say("pay", { amount: money(charged, payment.currency) }) : say("agree"),
+          charged > 0
+            ? say(deposit ? "payDeposit" : "pay", { amount: money(charged, payment.currency) })
+            : say("agree"),
         ),
       )}
-      <p class="others"><a href="${back.href}" target="_top">${say("back")}</a></p>`,
+      <p class="others">
+        ${
+          balance
+            ? html`<a href="${tried.orderUrl ?? "/"}" target="_top"
+                >${say(tried.orderUrl ? "viewOrder" : "goneBack")}</a
+              >`
+            : html`<a href="${back.href}" target="_top">${say("back")}</a>`
+        }
+      </p>`,
   });
 });
 
@@ -162,12 +221,15 @@ const describeOffer = Effect.fnUntraced(function* (
   payment: Payment,
   offer: Offer,
   { goesToAnother, paysFor }: Around,
+  deposit: boolean,
 ) {
   const { say, money, date } = yield* writingFor(visit);
   const { currency, every, dueOn } = payment;
   const { deal, credit, due, after, isAutomatic, isForAnother, stops, asksToStop, goesOn } = offer;
   const price = credit > 0 && deal && !deal.waits ? due + credit : due;
-  const first = deal?.waits ? say("dueOn", { day: date(deal.starts) }) : say("dueNow");
+  const first = deal?.waits
+    ? say("dueOn", { day: date(deal.starts) })
+    : say(deposit ? "depositNow" : "dueNow");
   return html`<dl class="sums">
       ${
         credit > 0 &&

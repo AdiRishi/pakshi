@@ -26,6 +26,8 @@ export interface Page {
   readonly formsLeadTo?: readonly string[];
   /** Loads the page again after so many seconds, without a script. */
   readonly refreshAfter?: number;
+  /** Static layout rules supplied by the module. */
+  readonly styles?: string;
   /** Runs when the page is there. It may load what `embeds` names. */
   readonly script?: string;
   /** Another company's part of this page, such as the form of a payment provider. */
@@ -78,7 +80,7 @@ const followSite = `try{let s=getComputedStyle(frameElement).colorScheme;documen
 /** Shows a page of Pakshi, with its title as the heading and in the site's look. */
 export const show = Effect.fnUntraced(function* (visit: Visit, page: Page) {
   const { name, pages } = (yield* Call).release.definition;
-  const styles = stylesFor(pages.look);
+  const styles = stylesFor(pages.look) + (page.styles ?? "");
   const nonce = crypto.randomUUID();
   const { language, framed } = visit;
   const { title, heading = title } = page;
