@@ -2,18 +2,18 @@ import { expect, it } from "vitest";
 
 import { matchSettled } from "../../src/rules/settled.ts";
 
+const payment = { provider: "razorpay", account: "shop", reference: "pay_1", currency: "INR" };
 const line = (amount: number, refunds: readonly string[] = []) => ({
+  ...payment,
   amount,
-  currency: "INR",
-  reference: "pay_1",
   refunds,
 });
 const back = (refund: string, amount: number) =>
-  ({ kind: "back", payment: "pay_1", refund, amount, currency: "INR" }) as const;
+  ({ ...payment, kind: "back", refund, amount }) as const;
 
 it("finds a refund by its name first, then by its amount, and none of them twice", () => {
   const items = [
-    { kind: "payment", payment: "pay_1", refund: null, amount: 5000, currency: "INR" },
+    { ...payment, kind: "payment", refund: null, amount: 5000 },
     back("rfnd_1", -1000),
     back("rfnd_2", -1000),
     back("rfnd_3", -300),

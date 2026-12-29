@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
+import type { PaymentProvider, Settled, TakenBack } from "../../src/provider/index.ts";
 import { browserOf } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
 
@@ -149,3 +150,89 @@ it("doesn't tell of a payout that failed before anybody paid here", async () => 
   await site.advance(day);
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
+
+const pounds = (minorUnits: number) => ({ minorUnits, currency: "GBP" });
+
+function statement(until: Date, settled: readonly Settled[], back: readonly TakenBack[] = []) {
+  return (bank: PaymentProvider): Partial<PaymentProvider> => ({
+    look: (checkout) =>
+      Effect.map(bank.look(checkout), (found) =>
+        found?.state === "paid" ? { ...found, reference: "pay_1" } : found,
+      ),
+    history: () => Effect.succeed({ paid: [], takenBack: back.length ? ["pay_1"] : [] }),
+    takenBack: () => Effect.succeed(back),
+    payouts: () => Effect.succeed({ settled, failed: [], until }),
+  });
+}
+
+it.each([
+  { change: "account", price: 2000, sale: "20.00", currency: "GBP", provider: "pretend" },
+  { change: "provider", price: 120000, sale: "1200.00", currency: "MUR", provider: "by_link" },
+])(
+  "keeps reused references separate after a change of $change",
+  async ({ change, price, sale, currency, provider }) => {
+    const at = new Date("2027-03-11");
+    const old = { payment: "pay_1", payout: { id: "batch", at }, fee: 0, title: null };
+    const next = { ...old, payout: { id: "batch", at: new Date("2027-03-13") } };
+    const earlier = statement(
+      at,
+      [{ ...old, id: "1", kind: "back", refund: "case", amount: pounds(-200) }],
+      [
+        { id: "case", why: "dispute", amount: pounds(200), at, decided: null },
+        { id: "ret", why: "refund", amount: pounds(300), at, decided: null },
+      ],
+    );
+    const later = statement(next.payout.at, [
+      { ...next, id: "1", kind: "payment", refund: null, amount: pounds(2000), fee: 50 },
+      { ...next, id: "2", kind: "back", refund: "unknown", amount: pounds(-300) },
+    ]);
+    let pretend = earlier;
+    const site = await openSite({
+      bankIs: (bank) => (bank.renewals.kind === "by_link" ? later(bank) : pretend(bank)),
+    });
+    const first = await browserOf(site, "asha").buy({ title: "Trip" });
+    await site.advance(day);
+    if (change === "account") {
+      site.useAccount("second");
+      pretend = later;
+    }
+    const second = await browserOf(site, "ben").buy({ title: "Course", amount: price, currency });
+    await site.advance(2 * day);
+
+    const previous = await site.staff("money.payment", { id: first });
+    const current = await site.staff("money.payment", { id: second });
+    expect(previous.settled).toMatchObject([{ kind: "back", amount: money(-200) }]);
+    expect(current.settled).toMatchObject([
+      { kind: "payment", amount: money(2000) },
+      { kind: "back", amount: money(-300) },
+    ]);
+    expect(
+      await site.staff("money.payout", { id: current.settled[0]?.payout ?? "" }),
+    ).toMatchObject({
+      received: money(1650),
+      items: [{ payment: second }, { payment: second }],
+    });
+
+    const paid = `2027-03-11,payment,${sale},${currency},Course,,ben@home.example,${provider},pay_1,${second},0.50,19.50,GBP,batch,2027-03-13`;
+    const disputed = `2027-03-11,dispute,-2.00,GBP,Trip,,asha@home.example,pretend,pay_1,${first},0.00,-2.00,GBP,batch,2027-03-11`;
+    const unknown = `2027-03-13,other,-3.00,GBP,Not in the books: unknown,,,${provider},pay_1,,0.00,-3.00,GBP,batch,2027-03-13`;
+    const sales = await site.staff("money.export", { from: 0, until: march.until, by: "sale" });
+    const saleRows = sales.csv.trim().split("\r\n").slice(1);
+    expect(saleRows.toSorted()).toEqual(
+      [
+        `2027-03-10,payment,10.00,GBP,Trip,,asha@home.example,pretend,pay_1,${first},,,,,`,
+        `2027-03-11,refund,-3.00,GBP,Trip,,asha@home.example,pretend,pay_1,${first},,,,,`,
+        disputed,
+        paid,
+        unknown,
+      ].toSorted(),
+    );
+    expect(await file(site, "2027-03-11", "2027-03-14")).toEqual([
+      disputed,
+      "2027-03-11,payout,,,All of this payout,,,pretend,,,0.00,-2.00,GBP,batch,2027-03-11",
+      paid,
+      unknown,
+      `2027-03-13,payout,,,All of this payout,,,${provider},,,0.50,16.50,GBP,batch,2027-03-13`,
+    ]);
+  },
+);
