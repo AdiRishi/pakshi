@@ -12,7 +12,6 @@ import { useExplain } from "../errors.ts";
 import { useWords } from "../i18n/words.ts";
 import type { Change } from "./change.ts";
 import { type EditPropsBeside, useFrame } from "./edit.tsx";
-import { useEditing } from "./editing.ts";
 import { Drop } from "./files.tsx";
 import { Group } from "./group.tsx";
 import { useUpload } from "./use-upload.ts";
@@ -177,7 +176,6 @@ function FromRecording({ recording, value, onUse }: FromRecordingProps) {
 /** Subtitles from a file, which the Runtime reads when it is saved, or written from the recording. */
 export function TranscriptField({ beside, ...props }: EditPropsBeside<"transcript">) {
   const text = useWords(words);
-  const { readOnly } = useEditing();
   const [isOpen, setIsOpen] = useState(false);
   const { value, onChange } = props;
   const { from } = props.field;
@@ -192,7 +190,6 @@ export function TranscriptField({ beside, ...props }: EditPropsBeside<"transcrip
   const said = shown !== undefined && (
     <p className="bg-wash line-clamp-4 rounded-xl px-4 py-3">{shown}</p>
   );
-  if (readOnly) return <Group {...frame}>{said}</Group>;
   return (
     <Group {...frame}>
       <div className="grid gap-3">

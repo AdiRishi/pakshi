@@ -23,7 +23,6 @@ export interface Editing {
   readonly names?: ReadonlyMap<string, string>;
   /** Grows with each try to finish, so that what is folded can open where a problem is. */
   readonly tries: number;
-  readonly readOnly: boolean;
   /** Whether what the site needs can still be missing, as for somebody without an account. */
   readonly canWait?: boolean;
   /** Days that somebody may want to choose, because they are in the record that this is about. */

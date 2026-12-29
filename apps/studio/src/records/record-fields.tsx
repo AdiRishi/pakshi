@@ -37,7 +37,6 @@ export function RecordFields({
         titles,
         problems: form.problems,
         tries: form.refusals,
-        readOnly: false,
         canWait: form.canWait,
         days,
         takeTheirs: (path) => (path in fields ? form.field(path).onTakeTheirs : undefined),

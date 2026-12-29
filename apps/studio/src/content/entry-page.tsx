@@ -347,7 +347,6 @@ function Entry({ collection, id, opened, isNew, isDeleted, language: wanted, bes
     tries,
     missing: languages.length > 1 ? (unfinished?.paths ?? []) : [],
     names: namesIn(fields, now, [language, ...languages], describe, titles),
-    readOnly: false,
     reached,
     below: ({ field, path: at, onChange }) => {
       const isShared = !fields[at] || !differsByLanguage(fields[at]);
