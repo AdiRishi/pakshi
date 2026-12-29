@@ -1,0 +1,129 @@
+---
+title: "Install a module and grant a staff action"
+description: "Let visitors request clay kits and tutors confirm pickups. Check that observers can see the queue but cannot hand over a kit."
+---
+
+Start in a working Pakshi starter with the author's `kiln-pickups-1.1.0.tgz` in its root. If you need the archive, [build the package](./module-actions.mdx). This example runs inside the Runtime. Review the package before you install it. On hosted Pakshi, arrange [approval for the build](./install-module.mdx#approve-the-hosted-build) before a preview.
+
+## Install the package
+
+Use the same release of `@pakshi/module` as the site's `pakshi` and `@pakshi/cli`. Configure the registry that supplied your starter. If you received a module kit archive, substitute its path for `@pakshi/module@0.0.0`.
+
+```sh
+npm install ./kiln-pickups-1.1.0.tgz @pakshi/module@0.0.0 effect@4.2.1
+```
+
+Replace the starter's `src/site.ts`. Keep the home page, its query, and its test. In an existing site, merge the import, module, roles, and menu item into your own definition instead.
+
+```ts title="src/site.ts"
+import { clayKits } from "@kiln/pickups";
+import { defineSite, field, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Clay Works",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+  },
+  modules: { kits: clayKits() },
+  roles: {
+    tutor: { label: "Tutor", can: ["kiln-pickups.read", "kiln-pickups.collect"] },
+    observer: { label: "Observer", can: ["kiln-pickups.read"] },
+  },
+  studio: { menu: [{ page: "kiln-pickups/queue" }] },
+});
+```
+
+The site chooses `kits` for visitor calls through `site.modules.kits`. The package ID `kiln-pickups` names the page and permissions. The package supplies the staff action. You need no site record or second action for the handover.
+
+## Issue tickets
+
+Create `src/pickup.ts`. Use the visitor client so the package can identify the browser. For business operations, check access before you call `site.system.modules`. Neither client can call a staff-only operation.
+
+```ts title="src/pickup.ts"
+import { action, query } from "pakshi";
+import { site } from "./site";
+
+export const myTicket = query(() => site.modules.kits.mine());
+export const requestKit = action({
+  limit: { times: 10, per: "hour" },
+  run: () => site.modules.kits.request(),
+});
+```
+
+Create `src/routes/pickup.tsx`. The form refreshes the ticket after a successful request.
+
+```tsx title="src/routes/pickup.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { myTicket, requestKit } from "../pickup";
+
+export const Route = createFileRoute("/pickup")({
+  loader: () => myTicket(),
+  component: Pickup,
+});
+
+function Pickup() {
+  const ticket = Route.useLoaderData();
+  return (
+    <main>
+      <h1>Clay kit pickup</h1>
+      {ticket ? (
+        <p>
+          Ticket {ticket.reference} is {ticket.status}.
+        </p>
+      ) : (
+        <ActionForm action={requestKit}>
+          {(form) => (
+            <>
+              <button disabled={form.pending}>Request a kit</button>
+              {form.refused && <p role="alert">{form.refused.message}</p>}
+            </>
+          )}
+        </ActionForm>
+      )}
+    </main>
+  );
+}
+```
+
+## Check the handover locally
+
+Run `npm run check`, then `npm run dev`. Use the site and Studio addresses printed by the development server.
+
+1. Open `/pickup` in two separate browser profiles. Request a kit in each. Save the two different references. Reload each page and check that it shows only its own ready ticket.
+2. As the Studio owner, check the [current grants](./roles.mdx) for **Tutor** and **Observer**. The site definition supplies initial roles. Invite one person for each role. Open each invitation in a separate browser profile.
+3. As the observer, open **Clay kits**. Both tickets should appear without handover buttons.
+4. As the tutor, select **Hand over kit** for the first reference. Check the reference in the dialog before you confirm. Only the second ticket should remain after confirmation.
+5. Refresh the observer's queue and both visitor pages. The first visitor should see **collected** and the second **ready**. The observer should see only the second reference.
+
+## Check a refusal in a separate staff app
+
+A hidden button or a role preview cannot prove that the Runtime refuses a write. If you use a separate staff app, create `src/handover.ts` there. Run it on the Studio origin with a signed-in staff session.
+
+```ts title="src/handover.ts"
+import { createStaffClient } from "pakshi/staff";
+
+export async function handOver(reference: string) {
+  const staff = createStaffClient();
+  const review = await staff.reviewModuleAction("kiln-pickups/queue", "kiln-pickups.collect", {
+    reference,
+  });
+  if (window.confirm(`${review.label}: ${reference}?`)) {
+    return staff.confirmModuleAction(review);
+  }
+}
+```
+
+Call `handOver` with a waiting reference as the observer. Expect `StaffRefusal` with code `not_allowed` before the dialog opens. Try the same reference as the tutor. Cancel once and check that the kit still waits. Try again and confirm. Only that kit should leave the queue. Keep the single-use review unchanged in the same session.
+
+## Upgrade without losing tickets
+
+Stop the server. Keep the same project and its `.pakshi` directory. Install the next archive, run `npm run check`, and restart `npm run dev`. Check the same tickets in the same browser profiles. For the example upgrade, start with the 1.0.0 archive and replace it with 1.1.0. The package adds an index. A collected ticket stays collected and a waiting ticket keeps its reference. A fresh test database cannot prove that upgrade.
+
+## Approve the hosted build
+
+For a hosted preview or deployment, give the operator the exact `.cloudflare/output/v1/added-modules.js` from the site build. The operator reviews the code and independently verifies the file's full SHA-256 hash. The `npx @pakshi/cli host` [operator option](./host.mdx) `--approved-runtime-additions` replaces the organization's list with the supplied comma-separated hashes. Keep previous hashes needed by other sites, active releases, and rollback. A changed bundle needs another review.
+
+A standalone owner chooses the code without a hosting organization. Both forms still require the tutor's staff grants. Follow the [deployment guide](./deploy.mdx) for the chosen destination.

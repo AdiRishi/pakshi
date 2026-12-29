@@ -47,6 +47,8 @@ const starterEdits = new Map([
   ["forms", ["src/site.ts", "src/routes/contact.tsx", "tests/enquiries.test.ts"]],
   ["testing", ["src/site.ts", "tests/notes.test.ts"]],
   ["blocks", ["src/routes/__root.tsx", "src/styles.css"]],
+  ["modules", ["src/check.ts", "tests/delivery.test.ts"]],
+  ["install-module", ["src/site.ts", "src/pickup.ts", "src/routes/pickup.tsx"]],
 ]);
 const withoutProject = new Set([
   "AGENTS",
@@ -94,6 +96,17 @@ async function samples(page: string, name: string) {
   return files;
 }
 
+async function writeSamples(folder: string, files: Map<string, Sample>) {
+  const typed = new Map<string, Sample>();
+  for (const [file, sample] of files) {
+    const path = join(folder, file);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, sample.code);
+    if (typeScript.test(file)) typed.set(path, sample);
+  }
+  return typed;
+}
+
 async function prepare(name: string, folder: string, files: Map<string, Sample>) {
   const hasWorker = files.has("src/worker.ts");
   const editsStarter = starterEdits.has(name);
@@ -113,11 +126,7 @@ async function prepare(name: string, folder: string, files: Map<string, Sample>)
     await mkdir(tests);
     await writeFile(join(tests, "starts.test.ts"), starts);
   }
-  for (const [file, { code }] of files) {
-    const path = join(folder, file);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, code);
-  }
+  const typed = await writeSamples(folder, files);
   const blocks = copiedBlocks.get(name);
   if (hasWorker || blocks) {
     const manifest = join(folder, "package.json");
@@ -134,6 +143,7 @@ async function prepare(name: string, folder: string, files: Map<string, Sample>)
     root: folder,
     writeRouteFiles: false,
   }).run();
+  return typed;
 }
 
 async function compile(projects: string[], typed: Map<string, Sample>) {
@@ -165,7 +175,7 @@ async function compile(projects: string[], typed: Map<string, Sample>) {
 const args = process.argv.slice(2);
 const selected = new Set<string>();
 while (args[0] && names.has(args[0]) && !withoutProject.has(args[0])) {
-  selected.add(args[0]);
+  selected.add(args[0] === "module-actions" ? "install-module" : args[0]);
   args.shift();
 }
 const { filter: paths, options } = parseCLI(["vitest", "run", ...args]);
@@ -191,17 +201,22 @@ await using samplesDir = await mkdtempDisposable(".samples/run-");
 const output = samplesDir.path;
 const projects: string[] = [];
 const typed = new Map<string, Sample>();
+
 for (const page of pages) {
   const name = parse(page).name;
+  if (name === "module-actions") continue;
   if (selected.size && !selected.has(name)) continue;
   if (!matches(checks.get(name))) continue;
   const files = await samples(page, name);
   if (!files) continue;
   const folder = resolve(output, name);
+  if (name === "install-module") {
+    const author = await readGuide(join(docs, "module-actions.md"), installed);
+    const pickups = join(folder, "node_modules/@kiln/pickups");
+    await compile([pickups], await writeSamples(pickups, author));
+  }
   projects.push(folder);
-  await prepare(name, folder, files);
-  for (const [file, sample] of files)
-    if (typeScript.test(file)) typed.set(join(folder, file), sample);
+  for (const [path, sample] of await prepare(name, folder, files)) typed.set(path, sample);
 }
 if (projects.length) await compile(projects, typed);
 const suites = [
