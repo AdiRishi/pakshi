@@ -64,6 +64,6 @@ export function inRegion(line: DocumentLine, from: Region, to: Region): Document
     unitNet: isPiece && line.discount === 0 ? net : line.unitNet,
     discount: isPiece && line.discount > 0 ? line.unitNet - net : line.discount,
     net,
-    taxes: [first, second].map(({ name }) => ({ name, rate, taxable: net, amount })),
+    taxes: [first, second].map(({ name }) => ({ ...tax, name, rate, taxable: net, amount })),
   };
 }

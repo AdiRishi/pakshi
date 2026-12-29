@@ -171,20 +171,46 @@ function taxOffice(automatic: boolean) {
   return { module, office };
 }
 
-/** The files of the site, which nobody can reach while the bucket is down. */
-const breakable = (real: R2Bucket, state: { isDown: boolean; stopCopy: boolean }) =>
-  new Proxy(real, {
-    get: (bucket, name) => {
+/** A restore scans the whole archive, so each site needs its own part of the test bucket. */
+function archive(real: R2Bucket) {
+  const prefix = `${crypto.randomUUID()}/`;
+  const keyOf = (key: string) => prefix + key;
+  const state = { isDown: false, stopCopy: false };
+  const files = new Proxy(real, {
+    get(bucket, name: keyof R2Bucket) {
       if (state.isDown) throw new Error("The bucket is down.");
-      if (name === "put" && state.stopCopy)
-        return (key: string, value: string) => {
-          if (key.endsWith(".json")) throw new Error("The document archive stopped.");
-          return real.put(key, value);
-        };
-      const value: unknown = Reflect.get(bucket, name);
-      return value instanceof Function ? value.bind(bucket) : value;
+      switch (name) {
+        case "list":
+          return async (options: R2ListOptions = {}) => {
+            const page = await bucket.list({ ...options, prefix: keyOf(options.prefix ?? "") });
+            return {
+              ...page,
+              objects: page.objects.map(({ key, size }) => ({
+                key: key.slice(prefix.length),
+                size,
+              })),
+            };
+          };
+        case "delete":
+          return (keys: string | string[]) =>
+            bucket.delete(Array.isArray(keys) ? keys.map(keyOf) : keyOf(keys));
+        case "put":
+          return (key: string, value: Parameters<R2Bucket["put"]>[1], options?: R2PutOptions) => {
+            if (state.stopCopy && key.endsWith(".json"))
+              throw new Error("The document archive stopped.");
+            return bucket.put(keyOf(key), value, options);
+          };
+        case "get":
+          return (key: string, options?: R2GetOptions) => bucket.get(keyOf(key), options);
+        case "head":
+          return (key: string) => bucket.head(keyOf(key));
+        default:
+          throw new Error(`Unexpected bucket operation: ${name}`);
+      }
     },
   });
+  return { files, state };
+}
 
 interface Options {
   readonly definition?: SiteDefinition;
@@ -196,7 +222,7 @@ interface Options {
 export async function openSite({ registers = false, definition: site = definition }: Options = {}) {
   const clock = { now: Date.parse("2026-12-26T09:00:00Z") };
   const browser = { isDown: false };
-  const bucket = { isDown: false, stopCopy: false };
+  const { files, state: bucket } = archive(env.FILES);
   const { module, office } = taxOffice(registers === "queued");
   const all = [invoicesModule, ...(registers ? [module] : [])];
   const printer = Layer.succeed(Printer, {
@@ -212,7 +238,7 @@ export async function openSite({ registers = false, definition: site = definitio
     address: "https://rangrez.example",
     clock,
     modules: [...all, attentionModule(all)],
-    layer: Layer.mergeAll(printer, Layer.succeed(Bucket, breakable(env.FILES, bucket))),
+    layer: Layer.mergeAll(printer, Layer.succeed(Bucket, files)),
     onFailedJob: ({ name }) => {
       if (!browser.isDown && !bucket.isDown && !bucket.stopCopy)
         throw new Error(`The job ${name} failed.`);
@@ -265,6 +291,8 @@ export async function openSite({ registers = false, definition: site = definitio
           transaction(Effect.tap(ask(invoices, "issue", asked), () => then)),
         ),
       ),
+    remaining: (sourceId: string) =>
+      during(ask(invoices, "remaining", { source: "shop", sourceId })),
     correct: (sourceId: string, number: string) =>
       during(
         ask(invoices, "correct", {
@@ -305,13 +333,13 @@ export async function openSite({ registers = false, definition: site = definitio
     open: (url: string) => fetchPage(new Request(url)),
     /** The copies and the PDFs in the bucket, without the name that it has. */
     files: async () =>
-      (await env.FILES.list()).objects
+      (await files.list()).objects
         .map(({ key }) => key)
         .filter((key) => key.endsWith(".json") || key.endsWith(".pdf")),
     /** The site is made anew somewhere else, with only these files. */
     moveBucket: async (kept: readonly string[]) => {
-      const { objects } = await env.FILES.list();
-      await env.FILES.delete(objects.flatMap(({ key }) => (kept.includes(key) ? [] : [key])));
+      const { objects } = await files.list();
+      await files.delete(objects.flatMap(({ key }) => (kept.includes(key) ? [] : [key])));
     },
     /** Copies the database, and gives back what puts the copy in its place. The bucket stays. */
     backUp: () => opened.backUp([]),

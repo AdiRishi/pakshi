@@ -25,6 +25,7 @@ import { issuerHistory } from "./issuers/rows.ts";
 import { issuerThing } from "./issuers/thing.ts";
 import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
 import { correct } from "./issuing/correct.ts";
+import { creditGroups, remaining } from "./issuing/going-back.ts";
 import { issue } from "./issuing/issue.ts";
 import { putOff } from "./issuing/owed.ts";
 import { catchUpJob, keepJob, resumeJob, tidyJob } from "./jobs.ts";
@@ -161,6 +162,8 @@ export const invoicesModule = defineModule(invoices, {
   handlers: {
     issue,
     request: putOff,
+    credit_groups: creditGroups,
+    remaining,
     available,
     correct,
     about: documentsAbout,

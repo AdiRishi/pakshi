@@ -3,14 +3,11 @@ import type { Reader } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
 import { type Cell, toCsv } from "@repo/module/runtime";
 
-import type { Document, DocumentLine } from "../contract/index.ts";
-import { taxTotal } from "../rules/taxes.ts";
+import type { Document } from "../contract/index.ts";
+import { taxBases, taxTotal } from "../rules/taxes.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 const million = 1_000_000;
-
-/** The whole rate of a line, so CGST and SGST of 9% each belong to 18%. */
-const rateOf = ({ taxes }: DocumentLine) => taxes.reduce((sum, { rate }) => sum + rate, 0);
 
 /**
  * Documents as a table for the bookkeeper, with a row for each rate of each document. What a credit
@@ -44,8 +41,9 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
     const { kind, number, issuedOn, seller, buyer, place, currency, corrects, lines } = document;
     const sign = kind === "invoice" ? 1 : -1;
     const money = (amount: number) => wireMoney(sign * amount, currency);
-    return [...Map.groupBy(lines, rateOf)].map(([rate, same]) => {
+    return [...Map.groupBy(lines.flatMap(taxBases), (base) => base.rate)].map(([rate, same]) => {
       const charged = same.flatMap((line) => line.taxes);
+      const net = same.reduce((sum, base) => sum + base.net, 0);
       const cells: Record<Extract<(typeof columns)[number], string>, Cell> = {
         number,
         kind: say(`kind.${kind}`),
@@ -57,8 +55,8 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
         place: placeInWords(place, reader),
         currency,
         rate: `${rate / (million / 100)}%`,
-        net: money(same.reduce((sum, { net }) => sum + net, 0)),
-        total: money(same.reduce((sum, { gross }) => sum + gross, 0)),
+        net: money(net),
+        total: money(net + taxTotal(charged)),
         corrects: corrects.map((one) => one.number).join(", "),
       };
       return columns.map((column) =>

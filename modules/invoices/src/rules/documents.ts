@@ -1,5 +1,6 @@
 import type { DocumentLine } from "../contract/document.ts";
-import { byRate, documentTaxes, type TaxEntry, taxTotal } from "./taxes.ts";
+import { partOf, shares } from "./shares.ts";
+import { byRate, documentTaxes, taxBases, type TaxEntry, taxTotal } from "./taxes.ts";
 
 /** Pieces of a line with their value and their tax, as the seller's books moved them. */
 export interface Moved {
@@ -43,3 +44,61 @@ export const totalsOf = (lines: readonly DocumentLine[]) => ({
 /** Whether the amounts of a line fit together. */
 export const addsUp = ({ net, taxes, gross, noTax }: DocumentLine) =>
   net + taxTotal(taxes) === gross && taxes.length > 0 === (noTax === null);
+
+type Component = DocumentLine["taxes"][number];
+export const component =
+  ({ name, rate, of }: Component) =>
+  (tax: Component) =>
+    tax.name === name &&
+    tax.rate === rate &&
+    (of === undefined || tax.of === undefined || tax.of === of);
+
+export function lessCredit(line: DocumentLine, taken: DocumentLine): DocumentLine {
+  const quantity = line.quantity - taken.quantity;
+  const net = line.net - taken.net;
+  return {
+    ...line,
+    quantity,
+    net,
+    discount: quantity > 0 ? Math.max(0, quantity * line.unitNet - net) : 0,
+    gross: line.gross - taken.gross,
+    taxes: line.taxes.map((tax) => {
+      const used = taken.taxes.find(component(tax));
+      return {
+        ...tax,
+        taxable: tax.taxable - (used?.taxable ?? 0),
+        amount: tax.amount - (used?.amount ?? 0),
+      };
+    }),
+  };
+}
+
+export function creditPart(line: DocumentLine, gross: number): DocumentLine {
+  if (gross === line.gross) return line;
+  const part = (whole: number) => partOf(whole, gross, line.gross);
+  const amounts = line.taxes.map(({ amount }) => part(amount));
+  let net = gross - amounts.reduce((sum, amount) => sum + amount, 0);
+  // Rounding each tax separately can leave a cent more than the remaining net.
+  if (net > line.net || net < 0) {
+    const divided = shares(gross, [line.net, ...line.taxes.map(({ amount }) => amount)]);
+    net = divided[0] ?? 0;
+    amounts.splice(0, amounts.length, ...divided.slice(1));
+  }
+  const bases = taxBases(line);
+  const divided = shares(
+    net,
+    bases.map((base) => base.net),
+  );
+  const taxable = new Map(
+    bases.flatMap(({ taxes }, index) => taxes.map((tax) => [tax.of, divided[index]] as const)),
+  );
+  const taxes = line.taxes.map((tax, index) => ({
+    ...tax,
+    taxable:
+      tax.of === undefined && tax.taxable !== line.net
+        ? part(tax.taxable)
+        : (taxable.get(tax.of) ?? net),
+    amount: amounts[index] ?? 0,
+  }));
+  return { ...line, quantity: 0, discount: 0, net, gross, taxes };
+}
