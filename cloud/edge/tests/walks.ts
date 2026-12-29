@@ -221,7 +221,7 @@ async function publishMaps(order: Order) {
   await importEntries("import.publish", [{ id: entry.id, languages: ["en"], publishedAt: null }]);
 }
 
-/** Two maps that somebody has bought, and that wait to be sent. */
+/** A draft, a prepaid order and a separate order for cash on delivery. */
 const addOrders = (order: Order) =>
   order(
     "database",
@@ -235,19 +235,26 @@ const addOrders = (order: Order) =>
         },
         {
           sql: `INSERT INTO shop_orders (id, secret, link, number, status, language, return_to, came_from,
-              currency, updated_at, placed_at, paid_at, released_at, paid_once, quote_id, quoted_at, tax_terms)
+              currency, updated_at, placed_at, paid_at, released_at, paid_once, quote_id, quoted_at, tax_terms,
+              pay_by, person_id, name, email)
             VALUES ('order', 'three', 'four', 1001, 'placed', 'en', '/', '/', 'GBP', 0, 0, 0, 0, 1,
-              'map-quote', 0, '{"on":null,"seller":null,"registration":null,"destination":null}')`,
+              'map-quote', 0, '{"on":null,"seller":null,"registration":null,"destination":null}',
+              'online', 'asha', 'Asha', 'asha@walks.example'),
+              ('cash', 'seven', 'eight', 1002, 'placed', 'en', '/', '/', 'GBP', 0, 0, NULL, 0, 0,
+              'cash-quote', 0, '{"on":null,"seller":null,"registration":null,"destination":null}',
+              'cash', 'asha', 'Asha', 'asha@walks.example')`,
         },
         {
           sql: `INSERT INTO shop_order_lines (id, order_id, position, kind, product, variant, title, options, note,
               quantity, price, amount, discount, value, taxes, unbilled_value, unbilled_taxes, to_send)
             VALUES ('maps', 'order', 0, 'item', '1', '1', 'Map', '{"Finish":"Paper"}', '',
-              2, 500, 1000, 0, 1000, '[]', 1000, '[]', 2)`,
+              2, 500, 1000, 0, 1000, '[]', 1000, '[]', 2),
+              ('returned-map', 'cash', 0, 'item', '1', '1', 'Map', '{"Finish":"Paper"}', '',
+              1, 500, 500, 0, 500, '[]', 500, '[]', 1)`,
         },
         {
           sql: `INSERT INTO shop_order_components (order_id, variant, item, units)
-            VALUES ('order', '1', '1', 1)`,
+            VALUES ('order', '1', '1', 1), ('cash', '1', '1', 1)`,
         },
       ],
     }),
