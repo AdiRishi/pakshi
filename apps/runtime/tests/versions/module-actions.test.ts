@@ -1,11 +1,11 @@
 import { siteObjectName, staffCallPath, whichReleasePath } from "@repo/definition/hosting";
 import { addRelease } from "@repo/kernel";
 import { Database } from "@repo/module/runtime";
-import { createStaffClient } from "@repo/staff-client";
+import { createBrowserClient, createStaffClient } from "@repo/staff-client";
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
 import {
@@ -48,9 +48,10 @@ const school = siteOf({
     ],
   },
 });
-const pending = (client: Studio) => client.pageQuery(page, "kiln-equipment.pending", {});
+const pending = (client: Pick<Studio, "pageQuery">) =>
+  client.pageQuery(page, "kiln-equipment.pending", {});
 
-it("shows the installed grants and records the handover under the tutor's name", async () => {
+it("records a handover from an independent staff app under the tutor's name", async () => {
   await openSite(school);
   const owner = await openAsOwner();
   expect((await owner.call("staff.roles", {})).permissions).toEqual(
@@ -59,7 +60,10 @@ it("shows the installed grants and records the handover under the tutor's name",
       { name: "kiln-equipment.edit", label: "Correct a pickup", comesWith: [] },
     ]),
   );
-  const tutor = await openAsColleague(owner, "Tom", "tutor");
+  const session = await openAsColleague(owner, "Tom", "tutor");
+  vi.stubGlobal("fetch", session.send);
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const tutor = createBrowserClient();
   const review = await tutor.reviewModuleAction(page, collect, aya);
   expect(review).toMatchObject({ label: "Hand over equipment", input: aya });
   expect(await pending(tutor)).toEqual([aya, lee]);

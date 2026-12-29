@@ -50,7 +50,7 @@ console.log(await answer.text(), typeof RichText);
 `;
 
 const staffApp = `
-import { createStaffClient } from "pakshi/staff";
+import { createStaffClient, type ModuleActionReview } from "pakshi/staff";
 
 const staff = createStaffClient();
 const { needsCode } = await staff.signIn("sign_in.start", { email: "tutor@example.org", password: "test" });
@@ -61,6 +61,16 @@ const result = await staff.call("records.run_action", {
   action: "attend", input: { student: "Aya" }, language: "en",
 });
 export const message: string | null = result.message;
+const page = "kiln-equipment/pickups";
+export const tickets = await staff.pageQuery(page, "kiln-equipment.pickups", {});
+const review: ModuleActionReview = await staff.reviewModuleAction(page, "kiln-equipment.collect", { reference: "A12" });
+if (confirm(review.label + " " + JSON.stringify(review.input))) await staff.confirmModuleAction(review);
+// @ts-expect-error The original request has no single-use confirmation.
+await staff.confirmModuleAction({ page, call: review.call, input: review.input, label: review.label });
+// @ts-expect-error The browser uses the staff origin and its session cookie.
+createStaffClient({ send: fetch });
+// @ts-expect-error Only Studio can request a role preview through its client.
+createStaffClient({ asRole: () => "tutor" });
 // @ts-expect-error A button returns a message, not a list of records.
 result.items;
 // @ts-expect-error An existing record needs an ID.
