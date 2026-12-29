@@ -23,6 +23,7 @@ import { lookAsRole } from "../../shell/looked-at.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
+import { words as settingsWords } from "../words.ts";
 import { groupsOf, tick, type GroupName } from "./boxes.ts";
 import {
   ownerRole,
@@ -75,10 +76,13 @@ function RoleForm({ all: { roles, permissions, studio }, role, from = [] }: Role
   const text = useWords(words);
   const navigate = useNavigate();
   const refresh = useRefreshTeam();
-  const { data: team } = useQuery(teamQuery);
+  const { howMany } = useWords(settingsWords);
+  const count = role?.people ?? 0;
+  const team = useQuery({ ...teamQuery, enabled: count > 0 });
   const [id] = useState(() => role?.id ?? crypto.randomUUID());
   const isOwner = role?.id === ownerRole;
-  const who = peopleWith(team, id);
+  const names = role && peopleWith(team.data, role);
+  const who = names ? text.names(names) : howMany(count, 0);
   // What the site has no more can't be saved, and it is in `lost`.
   const theirs = (can: readonly Permission[]) =>
     permissions.flatMap(({ name }) => (can.includes(name) ? [name] : []));
@@ -104,7 +108,16 @@ function RoleForm({ all: { roles, permissions, studio }, role, from = [] }: Role
     <Page
       title={role?.label ?? text.newRole}
       back={{ label: text.roles, link: <Link to="/settings/roles" /> }}
-      facts={role && (who.length ? text.haveIt(who) : text.nobodyHasIt)}
+      facts={
+        role &&
+        (count ? (
+          <>
+            {text.haveIt(who, count)} {!names && !team.isPending && text.namesUnavailable}
+          </>
+        ) : (
+          text.nobodyHasIt
+        ))
+      }
       {...(role &&
         !isOwner && {
           actions: [
@@ -147,7 +160,7 @@ function RoleForm({ all: { roles, permissions, studio }, role, from = [] }: Role
         done: text.saved,
         needsPerson: {
           kind: "allow",
-          consequence: who.length ? text.countsFor(who) : text.countsForNobody,
+          consequence: count ? text.countsFor(who) : text.countsForNobody,
         },
         onSaved: () => {
           if (!role) goBack().catch(reportError);
