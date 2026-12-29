@@ -1,0 +1,8 @@
+node_modules/
+.cloudflare/
+.pakshi/
+.tanstack/
+.wrangler/
+.dev.vars*
+.env*
+*.log
