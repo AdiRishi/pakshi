@@ -1,0 +1,9 @@
+{
+  "shop.tooMuch": "We can't deliver an order of this size to you. Take something out of your basket, or write to us.",
+  "shop.notTaken": "We can't deliver this to you: {things}. Take it out of your basket, or write to us.",
+  "shop.back": "Go back to your basket",
+  "shop.nothingWhy": "Everything in your basket is sold out or gone. You haven't been charged.",
+  "shop.closedWhy": "Go back to your basket and check out again.",
+  "shop.lostWhy": "Open this page in the browser where you filled your basket, or start again there.",
+  "shop.code.ineligible": "This code does not apply to this basket."
+}

@@ -1,0 +1,631 @@
+@font-face {
+  font-family: Cabin;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  font-display: swap;
+  src: url("/fonts/cabin.woff2") format("woff2");
+}
+
+:root {
+  --lime: #e4e7e1;
+  --slate: #22312f;
+  --chalk: #eef0ea;
+  --pine: #c9ab7c;
+  --tape: #eadfae;
+  --indigo: #2b3a78;
+  --rust: #8a2f1c;
+  --grain: repeating-linear-gradient(
+    0.6deg,
+    #6b471f1f 0 1px,
+    #0000 1px 5px,
+    #6b471f14 5px 7px,
+    #0000 7px 13px
+  );
+  --surface: linear-gradient(#ece4d2b8, #ece4d200), var(--grain), var(--pine);
+  --front: linear-gradient(#4a2f1238, #4a2f1259), var(--grain), var(--pine);
+  --gutter: clamp(1.25rem, 4vw, 4rem);
+  color: var(--slate);
+  background: var(--lime);
+  font:
+    400 1.125rem/1.45 Cabin,
+    "Gill Sans",
+    Candara,
+    sans-serif;
+  overflow-x: clip;
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  /* Painted brick, with the light coming from a window on the left. */
+  background:
+    linear-gradient(100deg, #fff9 0, #fff0 45%, #22312f1f 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='216' height='76'%3E%3Cg fill='none'%3E%3Cpath stroke='%2322312f' stroke-opacity='.065' stroke-width='2.5' d='M0 1.5h216M0 39.5h216M54 2v37M162 2v37M0 40v36M108 40v36'/%3E%3Cpath stroke='%23fff' stroke-opacity='.65' stroke-width='1.5' d='M0 4h216M0 42h216M56.5 4v34M164.5 4v34M2.5 42v34M110.5 42v34'/%3E%3C/g%3E%3C/svg%3E"),
+    var(--lime);
+}
+
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+h1 {
+  font-size: clamp(2.375rem, 5.5vw, 4.25rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+p {
+  max-width: 36rem;
+  text-wrap: pretty;
+}
+
+ul {
+  list-style: none;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+:focus-visible {
+  outline: 3px solid var(--indigo);
+  outline-offset: 3px;
+}
+
+[role="alert"] {
+  color: var(--rust);
+  font-weight: 600;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem var(--gutter);
+}
+
+.top a {
+  padding-block: 0.5rem;
+}
+
+.top svg {
+  display: block;
+  fill: none;
+  stroke: var(--rust);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.button {
+  display: inline-block;
+  padding: 0.8rem 1.5rem;
+  border: 0;
+  border-radius: 3px;
+  background: var(--indigo);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  filter: brightness(1.2);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+  filter: none;
+}
+
+.plain {
+  padding: 0.6rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline 1px;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.price {
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+/* A shelf is a deep pine board. A piece stands on `.standing`, and `.board` is the front edge. */
+.standing {
+  position: relative;
+  align-self: end;
+}
+
+.standing img {
+  position: relative;
+  z-index: 1;
+}
+
+.standing::before {
+  content: "";
+  position: absolute;
+  inset: auto -100vw 0;
+  padding-top: 23%;
+  background: var(--surface);
+}
+
+.board {
+  display: grid;
+  align-items: center;
+  height: 3.25rem;
+}
+
+/* Every board is wider than the page, so the boards of neighbours join up. */
+.board::before {
+  content: "";
+  grid-area: 1 / 1;
+  align-self: stretch;
+  margin-inline: -100vw;
+  border-top: 2px solid #ecdcbd;
+  background: var(--front);
+  box-shadow: 0 1rem 1.25rem -0.5rem #22312f59;
+}
+
+.tape {
+  z-index: 2;
+  grid-area: 1 / 1;
+  display: grid;
+  width: fit-content;
+  padding: 0.35rem 1rem;
+  font-size: 1.1875rem;
+  color: var(--slate);
+  white-space: nowrap;
+  isolation: isolate;
+}
+
+.tape > * {
+  grid-area: 1 / 1;
+}
+
+.tape::before {
+  content: "";
+  z-index: -1;
+  grid-area: 1 / 1 / 2 / -1;
+  margin: -0.35rem -1rem;
+  background: linear-gradient(90deg, #fff5, #fff0 12% 86%, #fff4), var(--tape);
+  /* Torn ends. */
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    99% 18%,
+    100% 34%,
+    98.8% 55%,
+    100% 74%,
+    99.2% 100%,
+    0.8% 100%,
+    0 78%,
+    1.1% 60%,
+    0 40%,
+    0.9% 20%
+  );
+  transform: rotate(-0.6deg);
+}
+
+.home,
+.piece {
+  flex: 1;
+  overflow: clip;
+}
+
+.home {
+  display: flex;
+  flex-direction: column;
+}
+
+.intro {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.25rem var(--gutter) 0.5rem;
+}
+
+.shelf {
+  flex: 1;
+  display: grid;
+  gap: 0 clamp(1rem, 2.5vw, 2.5rem);
+  align-content: start;
+  padding-inline: var(--gutter);
+}
+
+.shelf ul {
+  display: contents;
+}
+
+.bay {
+  position: relative;
+  display: grid;
+  grid-row: span 3;
+  grid-template: subgrid / minmax(0, 1fr);
+}
+
+.bay .tape {
+  grid-template: auto / auto auto;
+  column-gap: clamp(0.75rem, 2vw, 1.5rem);
+}
+
+.bay .tape span {
+  grid-column: 2;
+}
+
+/* A click anywhere in the bay opens the piece. */
+.bay a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.bay:hover a {
+  text-decoration-thickness: 2px;
+}
+
+[data-taken] .standing img {
+  filter: brightness(0);
+  opacity: 0.13;
+}
+
+[data-taken] .under img {
+  opacity: 0.5;
+}
+
+[data-taken] .under p {
+  opacity: 0.8;
+}
+
+.under {
+  position: relative;
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding-block: 1.5rem 0.75rem;
+}
+
+.under img {
+  flex: none;
+  width: 7rem;
+  height: 7rem;
+  object-fit: cover;
+  border: 3px solid var(--chalk);
+  border-radius: 50%;
+}
+
+.end :is(.standing, .board) {
+  display: none;
+}
+
+.end .under,
+.floor {
+  color: var(--chalk);
+  background: var(--slate);
+  box-shadow: 0 0 0 100vmax var(--slate);
+  clip-path: inset(0 -100vmax -100vmax);
+}
+
+.end .under {
+  margin-top: 1.5rem;
+  padding-block: 1.5rem 2.5rem;
+  align-items: start;
+}
+
+.piece {
+  display: grid;
+  grid-template-rows: auto auto auto auto 1fr;
+  padding-inline: var(--gutter);
+}
+
+.piece > .board {
+  height: 1.5rem;
+}
+
+.facts,
+.flaw {
+  display: grid;
+  gap: 0.875rem;
+  align-content: start;
+}
+
+.facts {
+  padding-block: 2rem 1.75rem;
+}
+
+.flaw {
+  padding-top: 0.5rem;
+}
+
+.flaw .tape {
+  grid-area: 1 / 1;
+  align-self: start;
+  margin: -0.6rem 0 0 -0.5rem;
+}
+
+.flaw img {
+  grid-area: 1 / 1;
+  border: 0.4rem solid #f8f8f3;
+  box-shadow: 0 0.25rem 0.75rem #22312f40;
+}
+
+.others {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.875rem;
+}
+
+.buy form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.floor {
+  padding-block: 1.5rem 2.5rem;
+}
+
+.basket {
+  display: grid;
+  gap: 1.5rem;
+  align-content: start;
+  padding: 0.25rem var(--gutter) 4rem;
+}
+
+.chosen {
+  display: grid;
+  gap: 1.5rem;
+  align-content: start;
+}
+
+.chosen:empty {
+  gap: 0;
+  padding-top: 5rem;
+}
+
+.chosen li {
+  display: grid;
+  grid-template-columns: clamp(7rem, 33vw, 12rem) minmax(0, 1fr);
+  column-gap: 1rem;
+  align-items: end;
+}
+
+:is(.chosen li, .chosen:empty)::before,
+:is(.chosen li, .chosen:empty)::after {
+  content: "";
+  grid-column: 1 / -1;
+}
+
+:is(.chosen li, .chosen:empty)::before {
+  grid-row: 1;
+  height: 1.75rem;
+  background: var(--surface);
+}
+
+:is(.chosen li, .chosen:empty)::after {
+  grid-row: 2;
+  height: 1rem;
+  border-top: 2px solid #ecdcbd;
+  background: var(--front);
+  box-shadow: 0 0.75rem 1rem -0.5rem #22312f59;
+}
+
+.chosen img {
+  grid-area: 1 / 1;
+}
+
+.chosen div {
+  grid-area: 1 / 2;
+  padding-bottom: 2rem;
+}
+
+.chosen li > p {
+  grid-area: 3 / 1 / auto / -1;
+  padding-top: 0.875rem;
+}
+
+.chosen h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.summary,
+.summary form {
+  display: grid;
+  gap: 0.875rem;
+  justify-items: start;
+  align-content: start;
+}
+
+@media (max-width: 61.99rem) {
+  /* The buy button is on a board that stays at the bottom of a phone. */
+  .buy {
+    position: sticky;
+    z-index: 3;
+    bottom: 0;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 0.75rem var(--gutter);
+    border-top: 2px solid #ecdcbd;
+    background: var(--front);
+    box-shadow: 0 -0.25rem 1rem #22312f33;
+  }
+
+  .buy .button {
+    display: block;
+    width: 100%;
+  }
+
+  .buy p {
+    padding: 0.5rem 0.75rem;
+    background: var(--tape);
+  }
+}
+
+@media (min-width: 40rem) {
+  .shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-bottom: 2rem;
+  }
+
+  .end .standing {
+    display: block;
+  }
+
+  .end .board {
+    display: grid;
+  }
+
+  .end .under {
+    margin: 0;
+    padding-block: 1.5rem 0.75rem;
+    color: inherit;
+    background: none;
+    box-shadow: none;
+  }
+
+  .flaw {
+    grid-template-columns: 16rem minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: center;
+  }
+
+  .flaw p {
+    grid-column: 2;
+  }
+}
+
+@media (min-width: 78rem) {
+  .intro {
+    gap: 1rem;
+  }
+
+  .shelf {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding-bottom: 0;
+  }
+
+  .under,
+  .end .under {
+    align-items: start;
+    padding-block: 2rem 3rem;
+    color: var(--chalk);
+  }
+
+  .under > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .under::before {
+    content: "";
+    position: absolute;
+    inset: 0 -100vw;
+    background: linear-gradient(#0009, #0000 2.5rem), var(--slate);
+  }
+
+  .end .under::before {
+    bottom: -100vh;
+  }
+}
+
+@media (min-width: 62rem) {
+  .piece {
+    --column: min(42rem, (100vw - 2 * var(--gutter) - 4rem) / 2);
+    grid-template: auto auto auto 1fr / repeat(2, var(--column));
+    column-gap: 4rem;
+  }
+
+  .piece > .standing {
+    grid-row: 1 / 3;
+  }
+
+  .piece > .board {
+    grid-area: 3 / 1 / auto / -1;
+    height: 3.25rem;
+  }
+
+  .facts,
+  .buy,
+  .floor {
+    z-index: 1;
+    grid-column: 2;
+  }
+
+  .facts {
+    padding-block: 0.5rem 1.25rem;
+  }
+
+  .buy {
+    padding-bottom: calc(var(--column) * 0.23 + 1.25rem);
+  }
+
+  .buy form {
+    justify-items: start;
+  }
+
+  .basket {
+    grid-template-columns: minmax(0, 44rem) minmax(0, 24rem);
+    column-gap: 5rem;
+  }
+
+  .basket h1 {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 78rem) and (max-width: 82rem) {
+  .under {
+    flex-direction: column;
+  }
+
+  .bay .tape {
+    column-gap: 0.75rem;
+    padding-inline: 0.75rem;
+  }
+
+  .bay .tape::before {
+    margin-inline: -0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
+  }
+}

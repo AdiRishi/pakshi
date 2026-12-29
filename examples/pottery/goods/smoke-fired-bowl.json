@@ -1,0 +1,27 @@
+{
+  "fields": {
+    "title": "Smoke-fired bowl",
+    "slug": "smoke-fired-bowl",
+    "description": "<p>A burnished bowl, marked black and grey by the smoke. We polished it with a pebble and buried it in burning sawdust.</p>",
+    "size": "21 cm across, 9 cm tall.",
+    "images": [
+      {
+        "image": {
+          "file": "smoke-fired-bowl.png",
+          "alt": "A wide brown bowl with black smoke marks and a crack at the rim."
+        }
+      }
+    ],
+    "flaw": "A hairline crack runs down from the rim. Smoke-fired clay isn’t glazed, so keep it for dry things.",
+    "flawPicture": {
+      "file": "smoke-fired-bowl-flaw.jpg",
+      "alt": "A dark, thin crack running down from the rim of the bowl."
+    },
+    "variants": [
+      {
+        "sku": "BOWL-01",
+        "price": 24
+      }
+    ]
+  }
+}

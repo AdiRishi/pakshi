@@ -1,0 +1,27 @@
+{
+  "fields": {
+    "title": "Celadon jug",
+    "slug": "celadon-jug",
+    "description": "<p>A thrown stoneware jug with a pulled handle, glazed in celadon. It stands steady and pours without dripping.</p>",
+    "size": "18 cm tall. Holds 1 litre.",
+    "images": [
+      {
+        "image": {
+          "file": "celadon-jug.png",
+          "alt": "A green celadon jug with its spout on the left. The neck sits to the left of the foot."
+        }
+      }
+    ],
+    "flaw": "It leans to the left. The belly slumped in the firing, so the rim sits off centre from the foot.",
+    "flawPicture": {
+      "file": "celadon-jug-flaw.jpg",
+      "alt": "The jug beside a plumb line, which shows how far the neck leans."
+    },
+    "variants": [
+      {
+        "sku": "JUG-01",
+        "price": 32
+      }
+    ]
+  }
+}
