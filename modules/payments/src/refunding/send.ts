@@ -12,6 +12,7 @@ import {
   holdRestored,
   later,
   record,
+  refundOutcome,
   retryReturnCheck,
   sumOf,
   writeAnswer,
@@ -31,7 +32,7 @@ export const sendRefund = Effect.fn("payments.reconcileRefund")(function* (id: s
 
 /** A status check cannot start a transfer, even when the queued job has not run. */
 export const checkRefund = Effect.fn("payments.checkRefund")(function* (row: Refund) {
-  if (row.state === "asked" || row.state === "processing") yield* send(row, "check");
+  if (refundOutcome[row.state] === "pending") yield* send(row, "check");
 });
 
 /** `false` if something else changed it while the provider answered. */

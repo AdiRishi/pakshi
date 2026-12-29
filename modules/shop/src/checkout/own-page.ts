@@ -13,9 +13,9 @@ import { fields, type Mistakes } from "./answers.ts";
 import { tellDifference } from "./differences.ts";
 import { type Draft, findCheckout, lookAt } from "./draft.ts";
 import { nameOfCountry, sayNone, whyNone } from "./no-delivery.ts";
-import { placeOrder } from "./place.ts";
 import { deliveryOf, displayQuote, payByOf } from "./quote.ts";
 import { pageOf } from "./start.ts";
+import { submitCheckout } from "./submit.ts";
 
 /** The checkout in the language of the page, which the order then keeps. */
 const open = Effect.fnUntraced(function* (secret: string, asked: string | null) {
@@ -153,10 +153,10 @@ export const placeFromSite = Effect.fn("shop.place_order")(function* ({
   if (!draft) return yield* refuse("not_found", forVisitors.said("lost"));
   const shown = yield* lookAt(draft, { typed, from: null, fieldsOf: typed.country });
   if (!shown.quote.things.length) return yield* refuse("condition", forVisitors.said("nothing"));
-  const placed = yield* placeOrder(draft.order, shown, seen, acceptedChanges);
-  if ("trouble" in placed) return yield* refuse("condition", placed.trouble);
-  if ("url" in placed) return { url: placed.url.href };
-  const { mistakes } = placed;
+  const submitted = yield* submitCheckout(draft.order, shown, seen, acceptedChanges);
+  if ("trouble" in submitted) return yield* refuse("condition", submitted.trouble);
+  if ("url" in submitted) return { url: submitted.url.href };
+  const { mistakes } = submitted;
   const problems = fields.flatMap((field) => {
     const message = mistakes[field];
     return message === undefined ? [] : [{ field, path: field, label: field, message }];

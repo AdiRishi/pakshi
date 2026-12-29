@@ -1,3 +1,5 @@
+import type { Payment } from "../books/rows.ts";
+
 /** What was asked of a provider: a page to pay on, a charge without the buyer, or another card. */
 export const attemptKinds = ["checkout", "charge", "card", "scheduled"] as const;
 
@@ -41,11 +43,17 @@ export const wasTried = ({ kind, state }: Pick<AttemptState, "kind" | "state">) 
 export const isOnItsWay = ({ kind, state }: Pick<AttemptState, "kind" | "state">) =>
   state === "processing" || (kind === "charge" && state === "asked");
 
-/**
- * Whether money that arrived is what a payment waits for. Otherwise it was paid a second time, or
- * after it was over, or for a price that has changed since.
- */
+export function rejectionReason(
+  payment: Pick<Payment, "state" | "terms">,
+  attempt: Pick<AttemptState, "terms"> | undefined,
+) {
+  if (payment.state === "paid") return "paid_already";
+  if (payment.state === "closed") return "cancelled";
+  if (attempt && attempt.terms !== payment.terms) return "terms_changed";
+  return null;
+}
+
 export const isExpected = (
-  payment: { readonly state: string; readonly terms: string },
+  payment: Pick<Payment, "state" | "terms">,
   attempt: Pick<AttemptState, "terms">,
-) => payment.state !== "paid" && payment.state !== "closed" && payment.terms === attempt.terms;
+) => rejectionReason(payment, attempt) === null;

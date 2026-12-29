@@ -1,14 +1,19 @@
 import { expect, it } from "vitest";
 
-import { canBePaid, isExpected, isWatched, wasTried } from "../../src/rules/attempts.ts";
+import { canBePaid, isWatched, rejectionReason, wasTried } from "../../src/rules/attempts.ts";
 
-it("takes money for a payment once, and only for what it sells now", () => {
+it("reports prior payment or cancellation before changed terms on a late attempt", () => {
   const attempt = { terms: "monthly" };
-  expect(isExpected({ state: "open", terms: "monthly" }, attempt)).toBe(true);
-  expect(isExpected({ state: "processing", terms: "monthly" }, attempt)).toBe(true);
-  expect(isExpected({ state: "paid", terms: "monthly" }, attempt)).toBe(false);
-  expect(isExpected({ state: "closed", terms: "monthly" }, attempt)).toBe(false);
-  expect(isExpected({ state: "open", terms: "annual" }, attempt)).toBe(false);
+  expect(rejectionReason({ state: "processing", terms: "monthly" }, attempt)).toBeNull();
+  expect(rejectionReason({ state: "open", terms: "annual" }, attempt)).toBe("terms_changed");
+  expect(rejectionReason({ state: "paid", terms: "annual" }, attempt)).toBe("paid_already");
+  expect(rejectionReason({ state: "closed", terms: "annual" }, attempt)).toBe("cancelled");
+});
+
+it("skips the terms check only when there was no attempt", () => {
+  const payment = { state: "open", terms: "course" } as const;
+  expect(rejectionReason(payment, undefined)).toBeNull();
+  expect(rejectionReason(payment, { terms: null })).toBe("terms_changed");
 });
 
 it("looks for late money, and lets the buyer pay again meanwhile", () => {

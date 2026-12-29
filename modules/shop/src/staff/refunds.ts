@@ -6,11 +6,10 @@ import {
   checkPerson,
   Database,
   hash,
-  isOneOf,
   staffRefusal,
   transaction,
 } from "@repo/module/runtime";
-import { Books, checkRefund, prepareRefund, refundAgain, refundOnce } from "@repo/payments";
+import { prepareRefund, refundActions, refundOnce, refundOutcomes } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -284,33 +283,12 @@ export const orderRefunds = Effect.fn("orders.refunds")(function* ({
   const { currency } = yield* placedOrder(id);
   const rows = yield* refundsFor(id);
   const credits = yield* creditsFor([id]);
-  const { sql, refunds } = yield* Books;
   const payments = rows.flatMap((row) => row.parts.map((part) => part.payment));
-  const evidence = yield* refunds.find(isOneOf(sql, "source", payments));
-  const byRequest = Map.groupBy(evidence, (one) => one.request);
+  const outcomes = yield* refundOutcomes(payments);
   return rows.map((row) => {
     const { amount, creditAmount, tax } = refundTotals(
       row.parts.flatMap((part) => part.allocations),
       row.lines,
-    );
-    const parts = row.parts.flatMap((part) =>
-      (byRequest.get(part.request) ?? []).map(
-        (one) =>
-          ({
-            payment: one.source,
-            refund: one.id,
-            amount: wireMoney(one.amount, one.currency),
-            state:
-              one.state === "done"
-                ? "confirmed"
-                : one.state === "failed"
-                  ? "refused"
-                  : one.state === "by_hand"
-                    ? "by_hand"
-                    : "pending",
-            nextCheckAt: one.state === "done" ? null : one.lookAt,
-          }) as const,
-      ),
     );
     return {
       id: row.id,
@@ -320,7 +298,7 @@ export const orderRefunds = Effect.fn("orders.refunds")(function* ({
       creditAmount: wireMoney(creditAmount, currency),
       tax: wireMoney(tax, currency),
       credits: credits.forRefund(row.id, currency),
-      parts,
+      parts: row.parts.flatMap((part) => outcomes(part.request)),
     };
   });
 });
@@ -330,28 +308,26 @@ const partOfOrder = Effect.fnUntraced(function* ({
   refund,
 }: InputOf<typeof orders, "check_refund">) {
   yield* canRefund;
-  const row = yield* (yield* Books).refunds.one(refund);
-  const orders = yield* refundsFor(id);
-  if (
-    !row ||
-    !orders.some((order) =>
-      order.parts.some((part) => part.request === row.request && part.payment === row.source),
-    )
-  )
-    return yield* changed;
-  return row;
+  const actions = yield* refundActions(refund);
+  if (!actions) return yield* changed;
+  for (const { parts } of yield* refundsFor(id)) {
+    if (parts.some((part) => part.request === actions.request && part.payment === actions.payment))
+      return actions;
+  }
+  return yield* changed;
 });
 
 export const checkPart = Effect.fn("orders.checkRefund")(function* (
   input: InputOf<typeof orders, "check_refund">,
 ) {
-  yield* checkRefund(yield* partOfOrder(input));
+  const { check } = yield* partOfOrder(input);
+  yield* check;
 });
 
 export const retryPart = Effect.fn("orders.retryRefund")(function* (
   input: InputOf<typeof orders, "retry_refund">,
 ) {
-  const row = yield* partOfOrder(input);
-  if (row.state !== "failed") return yield* changed;
-  yield* refundAgain({ refund: row.id });
+  const { retry } = yield* partOfOrder(input);
+  if (!retry) return yield* changed;
+  yield* retry;
 }, transaction);

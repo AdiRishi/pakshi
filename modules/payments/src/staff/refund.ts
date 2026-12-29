@@ -1,6 +1,6 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, staffRefusal, transaction } from "@repo/module/runtime";
+import { Call, isOneOf, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -17,8 +17,9 @@ import { askFirst } from "../refunding/ask-first.ts";
 import { pausePlans, takenAlert } from "../refunding/decide.ts";
 import { readFacts } from "../refunding/facts.ts";
 import { noLongerInDoubt, refundAlert } from "../refunding/link.ts";
-import { holdRestored, sumOf } from "../refunding/outcome.ts";
+import { holdRestored, refundOutcome, sumOf } from "../refunding/outcome.ts";
 import { checkLeft, leftOf, startRefund, stateOf } from "../refunding/refund.ts";
+import { checkRefund } from "../refunding/send.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { totalOf } from "../rules/money.ts";
@@ -216,6 +217,34 @@ export const refundAgain = Effect.fnUntraced(function* (
       forStaff.said("alert.refund_restored", { amount: sumOf(refund) }),
     );
   yield* sendAgain(refund);
+});
+
+export const refundOutcomes = Effect.fnUntraced(function* (payments: readonly string[]) {
+  const { sql, refunds } = yield* Books;
+  const rows = yield* refunds.find(isOneOf(sql, "source", payments));
+  const byRequest = Map.groupBy(rows, (row) => row.request);
+  return (request: string) =>
+    (byRequest.get(request) ?? []).map((row) => {
+      const state = refundOutcome[row.state];
+      return {
+        payment: row.source,
+        refund: row.id,
+        amount: wireMoney(row.amount, row.currency),
+        state,
+        nextCheckAt: state === "confirmed" ? null : row.lookAt,
+      };
+    });
+});
+
+export const refundActions = Effect.fnUntraced(function* (id: string) {
+  const row = yield* (yield* Books).refunds.one(id);
+  if (!row) return null;
+  return {
+    request: row.request,
+    payment: row.source,
+    check: checkRefund(row),
+    retry: refundOutcome[row.state] === "refused" ? refundAgain({ refund: id }) : null,
+  };
 });
 
 const resolveTransfer = Effect.fnUntraced(function* (
