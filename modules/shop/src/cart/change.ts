@@ -1,5 +1,5 @@
 import { chooseLanguage } from "@repo/data";
-import { Database, Refusal, rowsOf } from "@repo/module/runtime";
+import { Database, Refusal, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -11,7 +11,7 @@ import { checkOpen, selectedMarket } from "../prices/markets.ts";
 import { nameOfCode } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
 import { cartOwner, currentBuyer, guestCart } from "./owner.ts";
-import { readCart } from "./read.ts";
+import { checkRevision, readCart, selectionOf } from "./read.ts";
 import { showCart } from "./show.ts";
 
 const mostLines = 100;
@@ -42,7 +42,8 @@ const checkQuantity = (quantity: number, least: number) =>
       });
 
 /** Remembers when somebody last changed a cart, and makes it if there is none. */
-const touch = Effect.fnUntraced(function* (owner: string) {
+const touch = Effect.fnUntraced(function* (owner: string, revision?: string) {
+  if (revision !== undefined) yield* checkRevision(yield* selectionOf(owner), revision);
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   return sql<object>`INSERT INTO shop_carts (owner, updated_at) VALUES (${owner}, ${now})
@@ -50,6 +51,7 @@ const touch = Effect.fnUntraced(function* (owner: string) {
 });
 
 export const chooseMarket = Effect.fn("shop.cart.market")(function* ({
+  revision,
   market,
   language,
 }: ShopInput<"shop.cart.market">) {
@@ -58,12 +60,12 @@ export const chooseMarket = Effect.fn("shop.cart.market")(function* ({
   yield* shopOfSite;
   yield* checkOpen(market);
   yield* batch([
-    yield* touch(owner),
+    yield* touch(owner, revision),
     sql`UPDATE shop_carts SET market = ${market === "default" ? null : market}, code = NULL
         WHERE owner = ${owner} AND coalesce(market, 'default') <> ${market}`,
   ]);
   return yield* show(owner, yield* chooseLanguage(language));
-});
+}, transaction);
 
 const readProducts = rowsOf(Schema.Struct({ product: Schema.String }));
 
@@ -132,6 +134,7 @@ export const addToCart = Effect.fn("shop.cart.add")(function* ({
 });
 
 export const setQuantity = Effect.fn("shop.cart.set")(function* ({
+  revision,
   language: asked,
   lineId,
   quantity,
@@ -142,16 +145,17 @@ export const setQuantity = Effect.fn("shop.cart.set")(function* ({
   const owner = yield* cartOwner;
   // One that is gone was taken out in another tab, and the answer shows that.
   yield* batch([
-    yield* touch(owner),
+    yield* touch(owner, revision),
     quantity === 0
       ? sql`DELETE FROM shop_cart_lines WHERE id = ${lineId} AND owner = ${owner}`
       : sql`UPDATE shop_cart_lines SET quantity = ${quantity}
           WHERE id = ${lineId} AND owner = ${owner}`,
   ]);
   return yield* show(owner, yield* chooseLanguage(asked));
-});
+}, transaction);
 
 export const applyCode = Effect.fn("shop.cart.applyCode")(function* ({
+  revision,
   language: asked,
   code,
 }: ShopInput<"shop.cart.applyCode">) {
@@ -160,8 +164,8 @@ export const applyCode = Effect.fn("shop.cart.applyCode")(function* ({
   const owner = yield* cartOwner;
   const name = nameOfCode(code).slice(0, longestCode) || null;
   yield* batch([
-    yield* touch(owner),
+    yield* touch(owner, revision),
     sql`UPDATE shop_carts SET code = ${name} WHERE owner = ${owner}`,
   ]);
   return yield* show(owner, yield* chooseLanguage(asked));
-});
+}, transaction);

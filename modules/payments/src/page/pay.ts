@@ -94,6 +94,14 @@ const isArrived = Effect.fnUntraced(function* ({ id, state }: Payment) {
 const isUnsettled = Effect.fnUntraced(function* ({ id, state }: Payment) {
   return state === "open" && (yield* mayBePaid([id])).has(id);
 });
+
+/** The checkout can resume an uncertain payment only by checking its status. */
+export const checkingPayment = Effect.fnUntraced(function* (id: string) {
+  const payment = yield* (yield* Books).payments.one(id);
+  if (!payment || !(yield* isUnsettled(payment))) return null;
+  return new URL(`/pakshi/pay/${payment.secret}/back`, yield* siteAddress);
+});
+
 /**
  * For whoever wants to pay now. If they may have paid already, the provider is asked again first,
  * because its last answer can be hours old.
@@ -429,7 +437,13 @@ export const comeBack = Effect.fnUntraced(function* (asked: Visit) {
       refreshAfter: 15,
       body: html`<p class="lead" role="status">${say("arrivedWhy")}</p>`,
     });
-  if (!outcomes.includes("unknown")) return yield* leave(visit, yield* cameFrom(latest));
+  if (!outcomes.includes("unknown")) {
+    if (latest.goods !== null && latest.bill !== null)
+      return (yield* isTheirBrowser(latest))
+        ? yield* toReturn(visit, latest)
+        : yield* leave(visit, new URL(yield* payUrl(latest)));
+    return yield* leave(visit, yield* cameFrom(latest));
+  }
   return yield* show(visit, {
     title: say("waiting"),
     refreshAfter: waitsFor > patience ? 15 : 3,

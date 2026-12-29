@@ -537,7 +537,7 @@ export const money = contract("money", {
         outcome: Schema.Literals(["owed", "cancel"]),
         /**
          * The last day to pay the new bill. `null` for two weeks from now. An order keeps its things
-         * until then. For a membership it is always a week.
+         * until then. Split orders keep their open-ended balance. For a membership it is always a week.
          */
         due: Text,
       },

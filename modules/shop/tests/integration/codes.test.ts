@@ -86,7 +86,9 @@ it("requires confirmation when staff replace a promotion even at the same price"
   const refused = await buyer.fill(url, page, post);
   expect(refused.location).toBeNull();
   await shop.staff("pricing.save_promotion", { ...second, most: 200 });
-  expect((await buyer.pressPay(url, refused, post)).bank).toBeTruthy();
+  expect(
+    (await buyer.pressPay(url, refused, { ...post, acceptedChanges: "yes" })).bank,
+  ).toBeTruthy();
 });
 
 it("only combines a code with list prices by agreement and preserves that discount after edits", async () => {

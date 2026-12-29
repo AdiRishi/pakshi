@@ -64,6 +64,7 @@ it("asks a buyer in a zone for its price before they pay, and takes no other", a
   expect(await onOwnPage(shop, url)).toMatchObject({ deliveries: [], noDelivery: "say_where" });
   expect(await onOwnPage(shop, url, { postcode: "LS1 1AA" })).toMatchObject({
     deliveries: [{ id: "post", total: pounds(2195) }],
+    noDeliveryMessage: null,
   });
   expect(page.text).not.toContain("Northern Carrier");
   const north = { postcode: "iv23aa", city: "Inverness" };
@@ -312,7 +313,10 @@ it("offers only ways that take everything in the cart, and names what they don't
   const both = await seen();
   expect(both).toContain("Collect it, free");
   expect(both).toContain("We can't deliver this to you");
-  expect(await onOwnPage(shop, await asha.checkout())).toMatchObject({
+  const own = await onOwnPage(shop, await asha.checkout());
+  if (!own || !("lines" in own) || !own.noDeliveryMessage) throw new Error("Missing pickup notice");
+  expect(both).toContain(own.noDeliveryMessage);
+  expect(own).toMatchObject({
     deliveries: [{ id: "collect" }],
     deliveryId: "collect",
     noDelivery: "not_taken",

@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { silentPayments } from "../books/may-be-paid.ts";
 import { moneyOf } from "../books/money-of.ts";
+import { sharesOrder } from "../books/order.ts";
 import { recordFor, type Refund } from "../books/rows.ts";
 import type { money, PaymentsAsked } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
@@ -131,7 +132,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
     provider: attempt && !byHand ? yield* providerTitle(attempt.provider) : null,
     reference: attempt?.reference ?? null,
     byHand,
-    isOwnBill: payment.bill !== null,
+    isOwnBill: payment.bill !== null && !(yield* sharesOrder(payment)),
     instead: payment.instead,
     besides: paid.map((one) => ({
       id: one.id,

@@ -21,12 +21,20 @@ const OrderPayment = Schema.Struct({
   /** How the money came, if staff wrote it down. */
   way: Schema.NullOr(Schema.Literals(ways)),
   paidAt: Schema.NullOr(Schema.Int),
+  /** A provider declined the latest attempt. */
+  declined: Schema.Boolean,
+  /** Stable name within the order. */
+  once: Schema.NullOr(Schema.String),
+  /** Identifies the capture that can fund a refund. */
+  attempt: Schema.NullOr(Schema.String),
   /** What went back or is on its way back, whoever started it. */
   refunded: Schema.Int,
   /** The part of it that hasn't arrived yet. Nobody calls `changed` when it does. */
   goingBack: Schema.Int,
   /** The part of it that a bank or somebody at the provider took, without Pakshi. */
   takenOutside: Schema.Int,
+  /** Of refunded, the amount the bank took in a dispute and has not restored. */
+  disputed: Schema.Int,
   /** Whoever gave the money back cancelled what it had paid for. */
   isCancelled: Schema.Boolean,
   /** Staff had written it down, and it never came. All of it is in `refunded`. */
@@ -39,6 +47,8 @@ const payment = {
   ...order,
   /** Names it among the payments of the order, such as "deposit". `null` if one pays for all of it. */
   once: Schema.NullOr(Schema.String),
+  /** A new order quote can have the same first instalment. Close the previous offer even then. */
+  quoteChanged: Schema.optionalKey(Schema.Boolean),
   title: Schema.String,
   amount: Schema.Int,
   currency: Schema.String,
@@ -70,6 +80,12 @@ export const orderMoney = contract("order_money", {
     start: operation({
       says: "Opens a payment for an order, or changes the one of this name that is open, and says where the buyer goes. `changed` is called before it ends.",
       input: payment,
+      output: Schema.Struct({ id: Schema.String, url: Schema.String }),
+      who: byModules,
+    }),
+    balance: operation({
+      says: "Opens a bill for the remaining price of a committed order and queues its payment link. A refusal leaves the bill open.",
+      input: { ...payment, once: Schema.String, amount: Schema.Int.check(Schema.isGreaterThan(0)) },
       output: Schema.Struct({ id: Schema.String, url: Schema.String }),
       who: byModules,
     }),

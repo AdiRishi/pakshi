@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
+import { orderOnHold, requireSinglePayment } from "../books/order.ts";
 import { newAttempt, type Payment, recordFor } from "../books/rows.ts";
 import { uncountedOf } from "../books/uncounted.ts";
 import type { money } from "../contract/staff.ts";
@@ -186,6 +187,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
     // They pressed it twice. A colleague who has another way in mind has other money.
     if (attempt && wayOf(attempt) === way && !payment.mistaken) return true;
     yield* checkOpen(payment);
+    if (yield* orderOnHold(payment)) return yield* refuse(said("record.held"));
     yield* checkNotArrived(id);
     return false;
   });
@@ -324,6 +326,7 @@ export const takeBillBack = Effect.fnUntraced(function* ({
 }: InputOf<typeof money, "take_bill_back">) {
   const payment = yield* paymentOf(id);
   if (payment.bill === null) return yield* refuse(said("bill.ofTheSite"));
+  yield* requireSinglePayment(payment);
   if (payment.state === "closed") return;
   yield* checkOpen(payment);
   if ((yield* closePages(payment)) === "paid") return yield* refuse(said("record.paid"));

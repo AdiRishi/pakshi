@@ -231,6 +231,7 @@ const forOrders = defineModule(orderMoney, {
   handlers: {
     prepare: preparePayment,
     start: startPayment,
+    balance: (input) => startPayment(input, true),
     cash: takeCash,
     no_cash: cashNeverCame,
     name: nameOrder,

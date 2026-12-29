@@ -21,6 +21,13 @@ export const paymentsOfOrder = Effect.fnUntraced(function* ({
   const open = found.filter(({ state }) => state === "open");
   const perhapsPaid = yield* mayBePaid(open.map(({ id }) => id));
   const toPay = open.filter(({ id }) => !perhapsPaid.has(id));
+  const tried = yield* attempts.find(
+    isOneOf(
+      sql,
+      "payment_id",
+      toPay.map(({ id }) => id),
+    ),
+  );
   const urls = new Map(
     yield* Effect.forEach(toPay, (one) => Effect.map(payUrl(one), (url) => [one.id, url] as const)),
   );
@@ -34,17 +41,23 @@ export const paymentsOfOrder = Effect.fnUntraced(function* ({
     return [
       {
         id,
+        once: payment.once,
+        attempt: payment.paidBy,
+        declined:
+          tried.findLast((one) => one.paymentId === id && one.terms === payment.terms)?.declined ??
+          false,
         title,
         amount,
         currency,
         state,
         url: urls.get(id) ?? null,
-        until: payment.heldUntil,
+        until: payment.bill && !payment.dueOn ? null : payment.heldUntil,
         way: attempt ? wayOf(attempt) : null,
         paidAt,
         refunded,
         goingBack: totalOf(own.filter((one) => one.state !== "done")),
         takenOutside: takenOutside(outside),
+        disputed: takenOutside(outside.filter((row) => row.kind === "dispute")),
         isCancelled: payment.cancelledAt !== null && payment.instead === null,
         isMistaken: payment.mistaken,
       },

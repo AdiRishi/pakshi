@@ -1,4 +1,4 @@
-import { checkRows, Database } from "@repo/module/runtime";
+import { checkRows, Database, hash, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -29,8 +29,7 @@ const checkLines = checkRows(
   }),
 );
 
-/** A cart with the prices and the stock of this moment. */
-export const readCart = Effect.fnUntraced(function* (owner: string, language: string) {
+export const selectionOf = Effect.fnUntraced(function* (owner: string) {
   const { sql, batch } = yield* Database;
   const market = yield* marketOfCart(owner);
   const [carts, items] = yield* batch([
@@ -40,7 +39,28 @@ export const readCart = Effect.fnUntraced(function* (owner: string, language: st
   const [cart] = yield* checkCarts(carts);
   const code = cart?.code ?? null;
   const order = cart?.order_id ?? null;
-  const rows = yield* checkLines(items);
+  return { order, code, market, lines: yield* checkLines(items) };
+});
+
+type Selection = Pick<CartNow, "market" | "code"> & {
+  readonly lines: readonly Pick<CartLine, "id" | "quantity">[];
+};
+
+// Item identities and quantities also change on sign-in and when a payment clears the cart.
+export const cartRevision = ({ market, code, lines }: Selection) =>
+  hash(market.id, JSON.stringify([code, lines.map(({ id, quantity }) => [id, quantity])]));
+
+export const checkRevision = Effect.fnUntraced(function* (selection: Selection, expected: string) {
+  if ((yield* cartRevision(selection)) !== expected)
+    return yield* new Refusal({
+      code: "condition",
+      message: "Your cart changed. Review it before continuing.",
+    });
+});
+
+/** A cart with the prices and the stock of this moment. */
+export const readCart = Effect.fnUntraced(function* (owner: string, language: string) {
+  const { order, code, market, lines: rows } = yield* selectionOf(owner);
   const offered = yield* offeredBy(
     rows.map(({ product }) => product),
     language,

@@ -12,6 +12,7 @@ import type { OrderRow } from "../orders/rows.ts";
 import type { LineTax } from "../rules/tax.ts";
 import { taxFactsOf, taxNow } from "../tax/at-checkout.ts";
 import { cashSettings, withCash } from "./cash.ts";
+import { depositFor } from "./deposit.ts";
 import { differencesIn } from "./differences.ts";
 
 const includedTax = (lines: readonly LineTax[]) => {
@@ -44,7 +45,8 @@ export const localQuote = Effect.fnUntraced(function* (
     waiting,
     lines[index],
   ]);
-  const terms = [market.id, currency, bought, code.promotionId, code.takes];
+  const requested = cart.lines.map(({ variant, quantity, note }) => [variant, quantity, note]);
+  const terms = [market.id, currency, requested, bought, code.name, code.promotionId, code.takes];
   const facts = yield* taxFactsOf(things.map(({ variant }) => variant));
   const goods = things.map(({ variant, price, quantity }, index) => ({
     isGoods: true,
@@ -83,6 +85,7 @@ export const localQuote = Effect.fnUntraced(function* (
       },
     ];
   });
+  const depositOn = yield* depositFor(currency);
   const deliveries = yield* Effect.forEach(
     taxed,
     Effect.fnUntraced(function* (way) {
@@ -102,16 +105,18 @@ export const localQuote = Effect.fnUntraced(function* (
         goods.map(({ kind }) => kind),
         total,
       ]);
-      const seen = yield* hash(shared, "online", JSON.stringify(way.taxes));
+      const deposit = depositOn(total);
+      const seen = yield* hash(shared, "online", JSON.stringify([way.taxes, deposit]));
       const { cash } = way;
       const atDoor = cash && {
         ...cash,
         tax: includedTax(cash.taxes),
         seen: yield* hash(shared, "cash", JSON.stringify(cash)),
       };
-      return { ...way, total, seen, tax: includedTax(way.taxes), cash: atDoor };
+      return { ...way, total, deposit, seen, tax: includedTax(way.taxes), cash: atDoor };
     }),
   );
+  const differences = differencesIn(cart);
   return {
     owner,
     to,
@@ -123,7 +128,8 @@ export const localQuote = Effect.fnUntraced(function* (
     code,
     lines,
     discount,
-    differences: differencesIn(cart),
+    differences,
+    requiresAcceptance: differences.length > 0 || code.problem !== null,
     deliveries,
     missingTax: ways.length > taxed.length && (!taxed.length || ways.some((way) => !way.collects)),
     ...found,
@@ -149,6 +155,30 @@ export const quoteFor = Effect.fnUntraced(function* (
 });
 
 export type Quote = Effect.Success<ReturnType<typeof quoteFor>>;
+
+// A changed quote still needs consent after the buyer refreshes the address.
+const reviewPrefix = "review_";
+export const needsReview = (seen: string) => seen.startsWith(reviewPrefix);
+export const reviewMark = (seen: string) =>
+  Effect.map(hash("review", seen), (mark) => reviewPrefix + mark);
+
+export const displayQuote = Effect.fnUntraced(function* (quote: Quote) {
+  if (!quote.requiresAcceptance) return quote;
+  const deliveries = yield* Effect.forEach(
+    quote.deliveries,
+    Effect.fnUntraced(function* (way) {
+      return {
+        ...way,
+        seen: yield* reviewMark(way.seen),
+        cash: way.cash && { ...way.cash, seen: yield* reviewMark(way.cash.seen) },
+      };
+    }),
+  );
+  return { ...quote, deliveries };
+});
+
+export const offers = ({ deliveries }: Quote, seen: string) =>
+  deliveries.some((way) => way.seen === seen || way.cash?.seen === seen);
 
 /**
  * How the order goes to the buyer: as they said, or else with the cheapest way that brings it. So the

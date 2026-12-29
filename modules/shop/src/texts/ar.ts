@@ -115,6 +115,7 @@ export const ar = translation<typeof en>()({
   "page.thanksWhy": "وصلنا طلبك {number} ودفعتك. سنكتب إليك عندما يُشحن.",
   "page.thanksCollect": "وصلنا طلبك {number} ودفعتك. سنكتب إليك عندما يمكنك استلامه.",
   "page.toPay": "طلبك {number} بانتظار الدفع",
+  "page.held": "طلبك معلّق. يُرجى الانتظار قبل الدفع.",
   "page.paying": "دفعتك في الطريق",
   "page.payingWhy": "لا حاجة إلى الدفع مرة أخرى. سنرسل إليك بريدًا إلكترونيًا عندما يصل المبلغ.",
   "page.collected": "لقد استلمت طلبك",

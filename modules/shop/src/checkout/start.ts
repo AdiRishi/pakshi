@@ -1,18 +1,18 @@
 import { chooseLanguage } from "@repo/data";
 import { newSecret } from "@repo/definition/values";
-import { Call, Database, Refusal, Site } from "@repo/module/runtime";
+import { Call, Database, Refusal, Site, transaction } from "@repo/module/runtime";
 import { inLanguage } from "@repo/pages";
 import { checkKeys, holdFor } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { cartOwner, currentBuyer } from "../cart/owner.ts";
-import { readCart } from "../cart/read.ts";
+import { checkRevision, readCart } from "../cart/read.ts";
 import type { ShopInput } from "../contract/index.ts";
 import { orderUrl } from "../order-page/url.ts";
 import { holdThings } from "../orders/holds.ts";
 import { orderById, type OrderRow } from "../orders/rows.ts";
-import { again, changed } from "../refusals.ts";
+import { again } from "../refusals.ts";
 import { cashSettings } from "./cash.ts";
 
 /** Pakshi's page for this checkout, which every site has. */
@@ -34,18 +34,19 @@ export const startCheckout = Effect.fn("shop.checkout")(function* (
   input: ShopInput<"shop.checkout">,
 ) {
   const owner = yield* cartOwner;
-  const order = yield* again(open(owner, input));
+  const order = yield* again(transaction(open(owner, input)));
   return { url: new URL(yield* checkoutPath(order), (yield* Site).address).href };
 });
 
 /** Keeps what there is of the cart, for the order that is open already or for a new one. */
 const open = Effect.fnUntraced(function* (
   owner: string,
-  { language: asked, cameFrom }: ShopInput<"shop.checkout">,
+  { language: asked, cameFrom, revision }: ShopInput<"shop.checkout">,
 ) {
-  const { sql, batch, guard } = yield* Database;
+  const { sql, batch } = yield* Database;
   const language = yield* chooseLanguage(asked);
   const cart = yield* readCart(owner, language);
+  if (revision !== undefined) yield* checkRevision(cart, revision);
   const { currency } = cart;
   if (!cart.lines.length)
     return yield* new Refusal({
@@ -79,10 +80,6 @@ const open = Effect.fnUntraced(function* (
     updated_at: now,
   };
   yield* batch([
-    guard(
-      changed,
-      sql`SELECT 1 FROM shop_carts WHERE owner = ${owner} AND order_id IS NOT ${cart.order}`,
-    ),
     order === known
       ? sql`UPDATE shop_orders SET ${sql.update(visit)} WHERE id = ${order.id} AND status = 'draft'`
       : sql`INSERT INTO shop_orders ${sql.insert({

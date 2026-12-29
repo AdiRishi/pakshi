@@ -1,0 +1,452 @@
+import { assert, expect, it } from "vitest";
+
+import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { day, mira, openShop, pounds } from "../site.ts";
+
+it("starts with full payment and keeps a newer deposit rate when two staff edit it", async () => {
+  const shop = await openShop();
+  expect((await shop.staff("ways_to_pay.get", {})).depositRate).toBeNull();
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 3750 });
+  await expect(
+    shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2000 }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect((await shop.staff("ways_to_pay.get", {})).depositRate).toBe(3750);
+});
+
+async function splitOrder() {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  const shirts = await addProduct(shop, {
+    title: "Oxford shirt",
+    sizes: { S: [3000, 3], M: [3000, 3] },
+  });
+  const coat = await addProduct(shop, { title: "Field coat", sizes: { M: [6000, 2] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(shirts.ids["S"] ?? "");
+  await shop.advance(1);
+  await buyer.add(shirts.ids["M"] ?? "");
+  await shop.advance(1);
+  await buyer.add(coat.ids["M"] ?? "");
+  const id = await buyer.buy({ delivery: "post" });
+  const show = () => shop.staff("orders.get", { order: id });
+  const link = (await buyer.order(id))?.toPay;
+  assert.isOk(link);
+  return {
+    shop,
+    buyer,
+    id,
+    show,
+    link,
+    stock: async () => (await stockOf(shop, coat.id))(coat.ids["M"]),
+  };
+}
+
+it("commits stock at deposit and releases the order once after a lost balance reply", async () => {
+  const { shop, buyer, id, show, link, stock } = await splitOrder();
+  expect(link.amount).toEqual(pounds(9000));
+  expect(shop.emails.some((email) => email.text?.includes(link.url))).toBe(true);
+  expect(await show()).toMatchObject({
+    total: pounds(12000),
+    tax: pounds(2000),
+    paid: pounds(3000),
+    isReleased: false,
+  });
+  expect(await stock()).toEqual({ stock: 1, held: 0, toSend: 1 });
+  await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toMatchObject({
+    code: "condition",
+  });
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await shop.bankAnswers(false);
+  await buyer.comeBack(link.url);
+  expect(await buyer.order(id)).toMatchObject({
+    status: "unpaid",
+    paid: pounds(3000),
+    checking: pounds(9000),
+    declined: false,
+    toPay: null,
+  });
+  expect((await buyer.agree(link.url)).bank).toBeNull();
+  await shop.bankAnswers(true);
+  await buyer.comeBack(link.url);
+  await shop.compareWithBank();
+  await buyer.comeBack(link.url);
+  expect(await stock()).toEqual({ stock: 1, held: 0, toSend: 1 });
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 3000 }, { minorUnits: 9000 }]);
+  expect(await show()).toMatchObject({ paid: pounds(12000), isReleased: true });
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toHaveLength(1);
+  expect(shop.heard.filter((event) => event.name === "order.paid")).toHaveLength(1);
+});
+
+it("allows another balance attempt only after a confirmed decline, even after the cart hold has expired", async () => {
+  const { shop, buyer, id, link } = await splitOrder();
+  await shop.advance(day);
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank, { days: 1, bounces: true });
+  await buyer.comeBack(link.url);
+  expect(await buyer.order(id)).toMatchObject({
+    checking: pounds(9000),
+    declined: false,
+    toPay: null,
+  });
+  await shop.advance(2 * day);
+  expect(await buyer.order(id)).toMatchObject({
+    paid: pounds(3000),
+    checking: pounds(0),
+    declined: true,
+    toPay: link,
+  });
+  const order = await buyer.order(id);
+  assert.isNotNull(order);
+  expect((await buyer.comeBack(link.url)).location).toBe(new URL(order.url).pathname);
+  expect((await browserOf(shop, "other").comeBack(link.url)).location).toBe(
+    new URL(link.url).pathname,
+  );
+  const retry = await buyer.agree(link.url);
+  assert.isNotNull(retry.bank);
+  await shop.pay(retry.bank);
+  await buyer.comeBack(link.url);
+  expect(await buyer.order(id)).toMatchObject({
+    paid: pounds(12000),
+    declined: false,
+    toPay: null,
+  });
+});
+
+it("traces each returned shirt to its original tender and leaves the coat on the balance", async () => {
+  const { shop, id, show } = await splitOrder();
+  const { lines, funding } = await show();
+  const [first, second, coat] = lines;
+  assert.isDefined(first);
+  assert.isDefined(second);
+  assert.isDefined(coat);
+  assert.isNotNull(funding);
+  const [deposit, balance] = funding.payments;
+  assert.isDefined(deposit);
+  assert.isDefined(balance);
+  await shop.staff("money.record", {
+    payment: balance.id,
+    way: "transfer",
+    day: "2027-03-10",
+    buyer: null,
+  });
+  const settled = await shop.staff("orders.funding", { id });
+  expect(settled).toMatchObject({
+    paid: pounds(12000),
+    credit: pounds(0),
+    due: pounds(0),
+    payments: [
+      {
+        id: deposit.id,
+        purpose: "deposit",
+        state: "paid",
+        amount: pounds(3000),
+        allocations: [{ line: first.id, amount: pounds(3000) }],
+      },
+      {
+        id: balance.id,
+        purpose: "balance",
+        state: "paid",
+        way: "transfer",
+        amount: pounds(9000),
+        allocations: [
+          { line: second.id, amount: pounds(3000) },
+          { line: coat.id, amount: pounds(6000) },
+        ],
+      },
+    ],
+  });
+  expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + day })).toMatchObject({
+    orders: 1,
+    total: pounds(12000),
+  });
+});
+
+it("lets packers read the items without funding, prices or customer contact details", async () => {
+  const { shop, id } = await splitOrder();
+  const packer = { staff: { ...mira, permissions: ["orders.read", "orders.fulfil"] as const } };
+  await expect(shop.staff("orders.funding", { id }, packer)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  const order = await shop.staff("orders.get", { order: id }, packer);
+  expect(order).toMatchObject({
+    funding: null,
+    payment: null,
+    paid: { $money: null },
+    total: { $money: null },
+    phone: null,
+    address: null,
+    buyer: { email: "" },
+    accountId: null,
+    personId: null,
+  });
+  expect(order.lines[0]).toMatchObject({
+    title: "Oxford shirt",
+    quantity: 1,
+    price: { $money: null },
+  });
+  const list = await shop.staff("orders.list", { show: "all", cursor: null, search: null }, packer);
+  expect(list.items).toMatchObject([{ id, buyer: { email: "" }, total: { $money: null } }]);
+});
+
+it("cancels a deposit order without leaving a live balance link or stranding the deposit", async () => {
+  const { shop, id, buyer, show, link, stock } = await splitOrder();
+  expect(await shop.staff("orders.prepare_cancel", { id })).toMatchObject({ left: pounds(3000) });
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  expect(await show()).toMatchObject({ status: "cancelled", refunded: pounds(3000) });
+  expect((await buyer.agree(link.url)).bank).toBeNull();
+  expect(await stock()).toEqual({ stock: 2, held: 0, toSend: 0 });
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 3000 }]);
+});
+
+it.each(["deposit", "balance"] as const)(
+  "requires whole-order cancellation instead of cancelling the %s alone",
+  async (purpose) => {
+    const { shop, buyer, id, link, show } = await splitOrder();
+    if (purpose === "balance") {
+      const { bank } = await buyer.agree(link.url);
+      assert.isNotNull(bank);
+      await shop.pay(bank);
+      await buyer.comeBack(link.url);
+    }
+    const tender = (await show()).funding?.payments.find((p) => p.purpose === purpose);
+    assert.isDefined(tender);
+    const payment = tender.id;
+    const { left, seen, cancels } = await shop.staff("money.prepare_refund", {
+      payment,
+      left: null,
+    });
+    await expect(
+      shop.staff("money.refund", {
+        payment,
+        amount: left,
+        left,
+        seen,
+        keep: false,
+        once: "single",
+      }),
+    ).rejects.toMatchObject({ code: "condition" });
+    expect(cancels).toBeNull();
+    expect(await shop.refunds()).toEqual([]);
+    await shop.staff("orders.cancel", { id });
+    await shop.staff("orders.cancel", { id });
+    await shop.settle();
+    expect(await show()).toMatchObject({
+      status: "cancelled",
+      refunded: pounds(purpose === "balance" ? 12000 : 3000),
+    });
+  },
+);
+
+it("retains the allocation of a refunded deposit when old carts are cleared", async () => {
+  const { shop, id, show } = await splitOrder();
+  const [shirt] = (await show()).lines;
+  assert.isDefined(shirt);
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  await shop.advance(31 * day);
+  await shop.runJob("shop.tidy", {});
+  expect(await show()).toMatchObject({
+    status: "cancelled",
+    funding: {
+      payments: [
+        {
+          purpose: "deposit",
+          refunded: pounds(3000),
+          allocations: [{ line: shirt.id, amount: pounds(3000) }],
+        },
+        { purpose: "balance", state: "closed" },
+      ],
+    },
+  });
+});
+
+it("keeps a corrected balance payable after the usual two-week bill deadline", async () => {
+  const { shop, id, show, buyer } = await splitOrder();
+  const payment = (await show()).payment;
+  assert.isNotNull(payment);
+  await shop.staff("money.record", { payment, way: "transfer", day: "2027-03-10", buyer: null });
+  const { left } = await shop.staff("money.payment", { id: payment });
+  await shop.staff("money.was_a_mistake", {
+    payment,
+    left,
+    outcome: "owed",
+    reason: "Transfer for another order",
+    due: null,
+  });
+  await shop.advance(16 * day);
+  const current = await buyer.order(id);
+  assert.isOk(current?.toPay);
+  expect(current.toPay.amount).toEqual(pounds(9000));
+  const { bank } = await buyer.agree(current.toPay.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(current.toPay.url);
+  expect(await show()).toMatchObject({ paid: pounds(12000), isReleased: true });
+});
+
+it("does not recharge a £5 goodwill refund when settling the £90 balance", async () => {
+  const { shop, id, show, buyer, link } = await splitOrder();
+  const deposit = (await show()).funding?.payments[0];
+  assert.isDefined(deposit);
+  const payment = deposit.id;
+  const { left, seen } = await shop.staff("money.prepare_refund", { payment, left: null });
+  const refund = { payment, amount: pounds(500), left, seen, keep: true, once: "thanks" };
+  await shop.staff("money.refund", refund);
+  await shop.staff("money.refund", refund);
+  await shop.settle();
+  expect(await buyer.order(id)).toMatchObject({
+    due: pounds(9000),
+    toPay: link,
+    refunded: pounds(500),
+  });
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(link.url);
+  expect(await show()).toMatchObject({
+    isReleased: true,
+    funding: { retained: pounds(11500), due: pounds(0), credit: pounds(0) },
+  });
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 3000 }, { minorUnits: 9000 }]);
+});
+
+it("holds a disputed deposit without reopening debt and restores the balance on a win", async () => {
+  const { shop, buyer, id, show, link, stock } = await splitOrder();
+  await shop.takeBack(500);
+  expect((await browserOf(shop, "another").agree(link.url)).bank).toBeNull();
+  expect(await buyer.order(id)).toMatchObject({
+    held: true,
+    toPay: null,
+    due: pounds(9000),
+    refunded: pounds(0),
+  });
+  expect(await show()).toMatchObject({
+    isReleased: false,
+    funding: { disputed: pounds(500), retained: pounds(2500), held: true },
+  });
+  expect(await stock()).toEqual({ stock: 1, held: 0, toSend: 1 });
+  const [dispute] = await shop.refunds();
+  assert.isDefined(dispute);
+  await shop.decide(dispute.id, "won");
+  await shop.compareWithBank();
+  expect(await buyer.order(id)).toMatchObject({ held: false, toPay: link, due: pounds(9000) });
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 3000 }]);
+});
+
+it("blocks handover while a paid balance is disputed and releases it once after a win", async () => {
+  const { shop, buyer, id, show, link } = await splitOrder();
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(link.url);
+  const balance = (await shop.paymentsAtBank()).find((p) => p.minorUnits === 9000);
+  assert.isDefined(balance);
+  await shop.dispute(balance.reference, 500);
+  await shop.compareWithBank();
+  await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toMatchObject({
+    code: "condition",
+  });
+  expect(await show()).toMatchObject({
+    isReleased: false,
+    funding: { held: true, disputed: pounds(500), due: pounds(0) },
+  });
+  const [dispute] = await shop.refunds();
+  assert.isDefined(dispute);
+  await shop.decide(dispute.id, "won");
+  await shop.compareWithBank();
+  expect(await show()).toMatchObject({
+    isReleased: true,
+    funding: { held: false, disputed: pounds(0) },
+  });
+  expect(shop.heard.filter((event) => event.name === "order.paid")).toHaveLength(1);
+});
+
+it("replays cancellation without returning either original payment twice", async () => {
+  const { shop, id, buyer, show, link } = await splitOrder();
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(link.url);
+  expect(await shop.staff("orders.prepare_cancel", { id })).toMatchObject({ left: pounds(12000) });
+  await shop.staff("orders.cancel", { id });
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  expect(await show()).toMatchObject({ status: "cancelled", refunded: pounds(12000) });
+  const refunds = await shop.refunds();
+  expect(refunds.map((r) => r.minorUnits).sort((a, b) => a - b)).toEqual([3000, 9000]);
+  expect(new Set(refunds.map((r) => r.payment)).size).toBe(2);
+});
+
+it("requires a fresh full-price quote when a deposit would leave less than the bank minimum", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const item = await addProduct(shop, { sizes: { S: [100, 2] } });
+  const buyer = browserOf(shop, "sophie");
+  await buyer.add(item.ids["S"] ?? "");
+  const checkout = new URL(await buyer.checkout()).pathname.split("/").at(-1) ?? "";
+  const typed = {
+    name: "Sophie Bell",
+    email: "sophie@home.example",
+    country: "GB",
+    delivery: "collect",
+  };
+  const request = { checkout, language: null };
+  const who = { visitor: buyer.visitor };
+  const pickup = async () => {
+    const page = await shop.call(
+      "shop.open_checkout",
+      { ...request, chosen: typed, from: null },
+      who,
+    );
+    if (!page || !("deliveries" in page)) throw new Error("No checkout");
+    const offer = page.deliveries.find((one) => one.collects);
+    assert.isDefined(offer);
+    return offer;
+  };
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 3750 });
+  const first = await pickup();
+  expect(first).toMatchObject({ deposit: pounds(38), balance: pounds(62) });
+  await shop.staff("ways_to_pay.save_deposit", { from: 3750, rate: 7500 });
+  await expect(
+    shop.call(
+      "shop.place_order",
+      { ...request, typed, seen: first.seen, acceptedChanges: true },
+      who,
+    ),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await pickup()).toMatchObject({ total: pounds(100), deposit: null, balance: null });
+  expect(await shop.paymentsAtBank()).toEqual([]);
+  await shop.staff("ways_to_pay.save_deposit", { from: 7500, rate: 2500 });
+  expect(await pickup()).toMatchObject({ deposit: null, balance: null });
+  await buyer.buy({ delivery: "collect" });
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 100 }]);
+});
+
+it("does not turn an earlier full payment into an equal deposit on a larger cart", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const item = await addProduct(shop, { sizes: { S: [3000, 5] } });
+  const buyer = browserOf(shop, "sophie");
+  const variant = item.ids["S"] ?? "";
+  await buyer.add(variant);
+  const first = await buyer.goToPay({ delivery: "collect" });
+  assert.isNotNull(first.bank);
+  await shop.pay(first.bank);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  await buyer.add(variant, 3);
+  await buyer.goToPay({ delivery: "collect" });
+  const id = await buyer.orderAt(await buyer.comeBack(first.url));
+  expect(await buyer.order(id)).toMatchObject({
+    status: "paid",
+    total: pounds(3000),
+    paid: pounds(3000),
+    deposit: null,
+    toPay: null,
+  });
+  expect((await buyer.cart()).count).toBe(3);
+});

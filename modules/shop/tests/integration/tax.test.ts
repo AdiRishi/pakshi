@@ -83,7 +83,9 @@ it("requires fresh consent when the included tax changes without changing the to
       },
     ],
   });
-  expect((await asha.pressPay(url, review, post)).bank).not.toBeNull();
+  expect(
+    (await asha.pressPay(url, review, { ...post, acceptedChanges: "yes" })).bank,
+  ).not.toBeNull();
 });
 
 it("taxes rounded cash prices and charges the delivery rate on the cash fee", async () => {

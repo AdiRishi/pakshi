@@ -118,6 +118,37 @@ export const OrdersAsked = Schema.Struct({
   show: Schema.Literals(["to_send", "to_collect", "to_decide", "unpaid", "sent", "all"]),
 });
 
+const Funding = Schema.Struct({
+  /** A dispute blocks collection and handover. */
+  held: Schema.Boolean,
+  disputed: WireMoney,
+  /** Gross receipts less confirmed refunds and disputed amounts. */
+  retained: WireMoney,
+  deposit: Schema.NullOr(WireMoney),
+  paid: WireMoney,
+  due: WireMoney,
+  checking: WireMoney,
+  credit: WireMoney,
+  declined: Schema.Boolean,
+  payments: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      attempt: Text,
+      purpose: Schema.Literals(["deposit", "balance", "full", "cash"]),
+      state: Schema.Literals(["open", "checking", "paid", "closed", "mistaken"]),
+      way: Schema.NullOr(Schema.Literals(["cash", "transfer", "other"])),
+      paidAt: Schema.NullOr(Time),
+      amount: WireMoney,
+      /** Includes disputed amounts and pending refunds. */
+      refunded: WireMoney,
+      disputed: WireMoney,
+      goingBack: WireMoney,
+      /** Gross value assigned to each line. A null line is unapplied credit. */
+      allocations: Schema.Array(Schema.Struct({ line: Text, amount: WireMoney })),
+    }),
+  ),
+});
+
 const reading = { staff: { can: "orders.read" } } as const;
 const sending = { staff: { can: "orders.fulfil" } } as const;
 const editing = { staff: { can: "orders.edit" } } as const;
@@ -209,6 +240,8 @@ export const orders = contract("orders", {
         paidAt: Schema.NullOr(Time),
         /** What the buyer paid, before refunds. */
         paid: StaffMoney,
+        /** Only available with payments.read. */
+        funding: Schema.NullOr(Funding),
         /** Staff may pack it, because it is paid or because the buyer pays at the door. */
         isReleased: Schema.Boolean,
         /** An unpaid one ends then. `null` while the bank has the money. */
@@ -286,6 +319,13 @@ export const orders = contract("orders", {
         ),
       }),
       who: reading,
+      reads: true,
+    }),
+    funding: operation({
+      says: "The balance, credit and payments of one order, with the lines each payment funded.",
+      input: { id: Schema.String },
+      output: Funding,
+      who: { ...reading, business: true },
       reads: true,
     }),
     slips: operation({

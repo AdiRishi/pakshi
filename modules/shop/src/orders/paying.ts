@@ -10,9 +10,11 @@ import { cashSettlement, onlineSettlement } from "../rules/settlement.ts";
 import { missingOf } from "../stock/allocation.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { allocatePayments } from "./allocations.ts";
 import { carryOut } from "./carry-out.ts";
 import { dueAtDoor } from "./cash.ts";
 import { placeOf, whereItGoes, whereToCollect } from "./emails.ts";
+import { openBalance } from "./funding.ts";
 import { endHolds, holdLonger } from "./holds.ts";
 import { parcelsOf } from "./parcels.ts";
 import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
@@ -53,12 +55,13 @@ export const followMoney = Effect.fn("orders.followMoney")(function* ({
   const payments = yield* ask(orderMoney, "of", { order: id });
   if (found.order.pay_by === "cash" && found.order.status !== "draft")
     return yield* followCash(found, payments);
-  const bill = onlineSettlement(payments, costOf(found.lines).total);
+  const { total } = costOf(found.lines);
+  const bill = onlineSettlement(payments, total);
   if (found.order.status === "cancelled") {
     if (bill.conflictsWithCancellation) return yield* cancelledAlready;
     return;
   }
-  if (bill.current)
+  if (bill.current && bill.current.id !== found.order.payment_id)
     yield* sql`UPDATE shop_orders SET payment_id = ${bill.current.id} WHERE id = ${id}`;
   if (found.order.status === "draft") {
     if (!bill.place) {
@@ -71,8 +74,29 @@ export const followMoney = Effect.fn("orders.followMoney")(function* ({
     yield* placeOrder(found);
   }
   const current = (yield* describe(id)) ?? found;
+  yield* allocatePayments(current.order, current.lines, payments);
+  const { deposit } = current.order;
+  if (
+    deposit !== null &&
+    !current.order.paid_once &&
+    payments.every((p) => p.once === null) &&
+    payments.some(
+      (p) =>
+        p.state === "paid" &&
+        !p.isMistaken &&
+        !p.isCancelled &&
+        p.refunded === 0 &&
+        p.amount === deposit,
+    )
+  ) {
+    yield* openBalance(current.order, total - deposit, "balance");
+    return;
+  }
   const step = bill.next(current.order);
   switch (step.kind) {
+    case "hold":
+      yield* sql`UPDATE shop_orders SET released_at = NULL WHERE id=${id}`;
+      return;
     case "pay":
       return yield* payOrder(current, step.at ?? (yield* Clock.currentTimeMillis));
     case "wait":

@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 
 import { writeOptions } from "../catalogue/options.ts";
 import { carryOut } from "../orders/carry-out.ts";
+import { openFunding, paymentFor } from "../orders/funding.ts";
 import { holdOrder } from "../orders/holds.ts";
 import { describe } from "../orders/paying.ts";
 import {
@@ -181,27 +182,27 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
   answers: Answers,
 ) {
   const { email, name, delivery } = answers;
-  // Every email about the order is in it.
-  const { language } = order;
-  const say = forVisitors.in(yield* readerFor(language));
-  const payment = {
-    order: order.id,
-    once: null,
-    // The number comes with the money, and so does a title that has it.
-    title: say("yourOrder"),
-    amount: delivery.total,
+  const buyer = {
+    ...order,
+    name,
+    email,
     currency: quote.currency,
-    buyer: { accountId: order.account_id, guest: order.guest, name, email },
-    language,
-    returnTo: order.return_to,
-    cameFrom: yield* checkoutPath(order),
+    came_from: yield* checkoutPath(order),
+  };
+  const quoteChanged = order.quote_id !== null && order.quote_id !== delivery.seen;
+  const payment = {
+    ...(yield* paymentFor(buyer, delivery.deposit ?? delivery.total)),
+    quoteChanged,
   };
   yield* ask(orderMoney, "prepare", payment);
   return yield* transaction(
     Effect.gen(function* () {
-      if ((yield* orderById(order.id))?.status !== "draft") return null;
+      const current = yield* orderById(order.id);
+      if (current?.status !== "draft") return null;
+      if (current.quote_id !== order.quote_id && current.quote_id !== delivery.seen)
+        return yield* tryAgain;
       yield* carryOut(yield* draftOf(order, quote, answers));
-      return yield* ask(orderMoney, "start", payment);
+      return yield* openFunding(buyer, delivery.deposit, quoteChanged);
     }),
   );
 });
@@ -225,7 +226,7 @@ export const placeWithCash = Effect.fn("shop.placeWithCash")(function* (
       const { sql } = yield* Database;
       yield* carryOut([
         ...(yield* draftOf(order, quote, answers)),
-        sql`UPDATE shop_orders SET payment_id = NULL WHERE id = ${id}`,
+        sql`UPDATE shop_orders SET deposit = NULL, payment_id = NULL WHERE id = ${id}`,
       ]);
       const found = yield* describe(id);
       if (!found) return false;

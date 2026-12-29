@@ -1,0 +1,150 @@
+import { wireMoney } from "@repo/definition/wire";
+import { ask, checkPerson, Database, readerFor, Refusal } from "@repo/module/runtime";
+import { checkOrderAmount } from "@repo/payments";
+import { orderMoney, type OrderPayment } from "@repo/payments/contract";
+import * as Effect from "effect/Effect";
+
+import type { OrderShown } from "../contract/orders.ts";
+import { confirmedRefund, holdsOrder, paymentPurpose } from "../rules/settlement.ts";
+import { placedOrder } from "../staff/refuse.ts";
+import { forVisitors } from "../texts/index.ts";
+import { allocationsOf } from "./allocations.ts";
+import { dueAtDoor } from "./cash.ts";
+import { parcelsOf } from "./parcels.ts";
+import { type LineRow, costOf, linesOf, type OrderRow } from "./rows.ts";
+
+export const paymentFor = Effect.fnUntraced(function* (order: OrderRow, amount: number) {
+  const { language, currency, number, name, email } = order;
+  const say = forVisitors.in(yield* readerFor(language));
+  return {
+    order: order.id,
+    once: null,
+    title: number === null ? say("yourOrder") : say("order", { number: String(number) }),
+    amount,
+    currency,
+    language,
+    buyer: { accountId: order.account_id, guest: order.guest, name, email },
+    returnTo: order.return_to,
+    cameFrom: order.came_from,
+  };
+});
+
+/** First payment against the saved lines of a draft, inside its submission transaction. */
+export const openFunding = Effect.fnUntraced(function* (
+  order: OrderRow,
+  deposit: number | null,
+  quoteChanged = false,
+) {
+  const { sql } = yield* Database;
+  const { total } = costOf((yield* linesOf([order.id])).get(order.id) ?? []);
+  const amount = deposit ?? total;
+  if (deposit !== null) {
+    if (deposit <= 0 || deposit >= total)
+      return yield* new Refusal({
+        code: "invalid",
+        message: "A deposit must leave a balance to pay.",
+      });
+    yield* checkOrderAmount(order.currency, total - deposit);
+  }
+  yield* checkOrderAmount(order.currency, amount);
+  yield* sql`UPDATE shop_orders SET deposit=${deposit} WHERE id=${order.id}`;
+  const payment = yield* paymentFor(order, amount);
+  return { ...(yield* ask(orderMoney, "start", { ...payment, quoteChanged })), amount };
+});
+
+export function funding(order: OrderRow, total: number, payments: readonly OrderPayment[]) {
+  const real = payments.filter((payment) => !payment.isMistaken);
+  const receipts = real.filter((payment) => payment.state === "paid");
+  const paid = receipts.reduce((sum, p) => sum + p.amount, 0);
+  const refunded = receipts.reduce((sum, p) => sum + p.refunded, 0);
+  const disputed = receipts.reduce((sum, p) => sum + p.disputed, 0);
+  const goingBack = receipts.reduce((sum, p) => sum + p.goingBack, 0);
+  const returned = receipts.reduce((sum, p) => sum + confirmedRefund(p), 0);
+  const held = holdsOrder(order, disputed);
+  const checking = real
+    .filter((p) => p.state === "processing" || (p.state === "open" && !p.url))
+    .reduce((sum, p) => sum + p.amount, 0);
+  const open = real.find((p) => p.state === "open");
+  const net = paid - refunded;
+  const due =
+    order.status === "cancelled" || order.paid_at !== null ? 0 : Math.max(0, total - paid);
+  const credit = Math.max(0, net - total);
+  const url = held || checking || !due ? null : (open?.url ?? null);
+  return {
+    paid,
+    refunded,
+    returned,
+    goingBack,
+    retained: net + goingBack,
+    disputed,
+    held,
+    checking,
+    due,
+    credit,
+    url,
+    toPay: url && open ? { amount: open.amount, url } : null,
+    declined: url !== null && !!open?.declined,
+  };
+}
+
+export const openBalance = Effect.fnUntraced(function* (
+  order: OrderRow,
+  amount: number,
+  once: string,
+) {
+  return yield* ask(orderMoney, "balance", { ...(yield* paymentFor(order, amount)), once });
+});
+
+export const showFunding = Effect.fnUntraced(function* (
+  order: OrderRow,
+  lines: readonly LineRow[],
+  cashDue: number | null,
+) {
+  const payments = yield* ask(orderMoney, "of", { order: order.id });
+  const result = funding(order, costOf(lines).total, payments);
+  const allocations = yield* allocationsOf(order.id);
+  const money = (amount: number) => wireMoney(amount, order.currency);
+  return {
+    deposit: order.deposit === null ? null : money(order.deposit),
+    paid: money(result.paid),
+    held: result.held,
+    disputed: money(result.disputed),
+    retained: money(result.retained),
+    due: money(cashDue ?? result.due),
+    credit: money(result.credit),
+    checking: money(result.checking),
+    declined: result.declined,
+    payments: payments.map((p) => ({
+      id: p.id,
+      attempt: p.attempt,
+      purpose: paymentPurpose(order, p),
+      disputed: money(p.disputed),
+      state: p.isMistaken
+        ? "mistaken"
+        : p.state === "processing" || (p.state === "open" && !p.url)
+          ? "checking"
+          : p.state,
+      way: p.way,
+      paidAt: p.paidAt,
+      amount: money(p.amount),
+      refunded: money(p.refunded),
+      goingBack: money(p.goingBack),
+      allocations: (allocations.get(p.id) ?? []).map(({ line, amount }) => ({
+        line,
+        amount: money(amount),
+      })),
+    })),
+  } satisfies NonNullable<OrderShown["funding"]>;
+});
+
+export const orderFunding = Effect.fn("orders.funding")(function* ({
+  id,
+}: {
+  readonly id: string;
+}) {
+  yield* checkPerson("payments.read");
+  const order = yield* placedOrder(id);
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
+  return yield* showFunding(order, lines, dueAtDoor(order, lines, parcels));
+});

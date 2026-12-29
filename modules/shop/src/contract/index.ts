@@ -18,6 +18,7 @@ export const Options = Schema.Record(Schema.String, Schema.String);
 const Discount = Schema.Struct({ code: Schema.String, amount: WireMoney });
 
 export const Cart = Schema.Struct({
+  revision: Schema.String,
   market: Schema.String,
   lines: Schema.Array(
     Schema.Struct({
@@ -131,6 +132,15 @@ export type Order = typeof Order.Type;
 const { buyer: _, accountId: __, parcels: ___, ...ofOrder } = Order.fields;
 /** An order as its own page shows it, to whoever has the address. */
 const OpenedOrder = Schema.Struct({
+  /** Do not offer payment or handover while the order is on hold. */
+  held: Schema.Boolean,
+  paid: WireMoney,
+  /** The agreed initial payment, or null if full payment was due. */
+  deposit: Schema.NullOr(WireMoney),
+  /** Included in due. Do not offer another payment while this is positive. */
+  checking: WireMoney,
+  credit: WireMoney,
+  declined: Schema.Boolean,
   documents: Schema.Array(Named),
   ...ofOrder,
   /**
@@ -142,6 +152,7 @@ const OpenedOrder = Schema.Struct({
   news: Schema.Literals([
     "to_pay",
     "paying",
+    "held",
     "thanks",
     "placed",
     "ready",
@@ -228,6 +239,7 @@ export type Product = typeof Product.Type;
 
 /** `null` on a site with one language. */
 const language = Text;
+const cartEdit = { language, revision: Schema.optionalKey(Schema.String) };
 
 /** What a buyer types or chooses at the checkout. What is missing is as it was, or as their account says. */
 const Typed = Schema.Struct({
@@ -280,6 +292,7 @@ const OpenedCheckout = Schema.Struct({
   ),
   /** What isn't as the buyer left it in the cart, each as a sentence. */
   changes: Schema.Array(Schema.String),
+  requiresAcceptance: Schema.Boolean,
   discount: Schema.NullOr(Discount),
   codeProblem: Text,
   /** Where the shop delivers. */
@@ -315,6 +328,8 @@ const OpenedCheckout = Schema.Struct({
       ...IncludedTax,
       /** Of the whole order with this delivery. */
       total: WireMoney,
+      deposit: Schema.NullOr(WireMoney),
+      balance: Schema.NullOr(WireMoney),
       /** Send back that of the delivery whose total the buyer has read. */
       seen: Schema.String,
       cash: Schema.NullOr(
@@ -330,6 +345,7 @@ const OpenedCheckout = Schema.Struct({
   ),
   /** The one that is chosen. `null` if there is none. */
   deliveryId: Text,
+  payBy: Schema.NullOr(Schema.Literals(["online", "cash"])),
   /**
    * Why nobody brings it to the buyer, who may still collect it: some things aren't taken there, the
    * order is too heavy or costs too much for whatever goes there, the buyer first has to say their state
@@ -340,6 +356,7 @@ const OpenedCheckout = Schema.Struct({
   ),
   /** Show this message instead of the generic delivery reason when a required tax rate is missing. */
   taxProblem: Text,
+  noDeliveryMessage: Text,
   carrierProblem: Text,
   /** The names of the things that aren't taken. */
   notTaken: Schema.Array(Schema.String),
@@ -386,7 +403,7 @@ export const ShopCalls = calls(
   /** All of them, by their title. */
   call("shop.categories", { input: { language }, output: Schema.Array(Category), reads: true }),
   call("shop.cart.market", {
-    input: { market: Schema.NonEmptyString, language },
+    input: { ...cartEdit, market: Schema.NonEmptyString },
     output: Cart,
     log: "never",
   }),
@@ -397,18 +414,18 @@ export const ShopCalls = calls(
     log: "never",
   }),
   call("shop.cart.set", {
-    input: { language, lineId: Schema.String, quantity: Schema.Finite },
+    input: { ...cartEdit, lineId: Schema.String, quantity: Schema.Finite },
     output: Cart,
     log: "never",
   }),
   call("shop.cart.applyCode", {
-    input: { language, code: Schema.String },
+    input: { ...cartEdit, code: Schema.String },
     output: Cart,
     log: "never",
   }),
   call("shop.checkout", {
     input: {
-      language,
+      ...cartEdit,
       /** The page that the visitor was on, where somebody who doesn't pay goes back to. */
       cameFrom: Schema.String,
     },
@@ -416,8 +433,8 @@ export const ShopCalls = calls(
     log: "never",
   }),
   /**
-   * What a checkout shows for what the buyer has chosen. `null` if it isn't theirs. `ended` is the page of
-   * the order once it is placed.
+   * What a checkout shows for what the buyer has chosen. `null` if it isn't theirs. `ended` points to
+   * the payment status while uncertain and to the order once placed.
    */
   call("shop.open_checkout", {
     input: {
@@ -425,6 +442,7 @@ export const ShopCalls = calls(
       /** The secret in the address of the checkout. */
       checkout: Schema.String,
       chosen: Typed,
+      previousSeen: Schema.optionalKey(Schema.String),
       /** The country of the visitor as Cloudflare says it, such as "IN". */
       from: Text,
     },
@@ -432,7 +450,13 @@ export const ShopCalls = calls(
     reads: true,
   }),
   call("shop.place_order", {
-    input: { language, checkout: Schema.String, seen: Schema.String, typed: Typed },
+    input: {
+      language,
+      checkout: Schema.String,
+      seen: Schema.String,
+      acceptedChanges: Schema.optionalKey(Schema.Boolean),
+      typed: Typed,
+    },
     /** Where the buyer pays, or their order if they have. */
     output: Schema.Struct({ url: Schema.String }),
     log: "never",

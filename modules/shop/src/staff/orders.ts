@@ -1,6 +1,5 @@
 import { readerOf } from "@repo/definition/texts";
 import { moneyText } from "@repo/definition/values";
-import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Database, isOneOf, staffReader } from "@repo/module/runtime";
 import { refundsOf } from "@repo/payments";
@@ -10,6 +9,7 @@ import { offeredBy } from "../catalogue/product.ts";
 import type { orders as contract, OrderShown } from "../contract/orders.ts";
 import { findBookings, waitingLabels } from "../couriers/rows.ts";
 import { bringsCash, cashFor, dueAtDoor, ridesAlong } from "../orders/cash.ts";
+import { showFunding } from "../orders/funding.ts";
 import { linesIn, parcelsOf } from "../orders/parcels.ts";
 import { unitsOf } from "../orders/pieces.ts";
 import {
@@ -28,7 +28,7 @@ import {
   withBuyer,
 } from "../orders/rows.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
-import { notedAmong, orderLine, receiptsOf } from "./lines.ts";
+import { notedAmong, orderAccess, orderLine, receiptsOf } from "./lines.ts";
 import { orderNamed } from "./refuse.ts";
 import { canLeaveOut, canRefundUnsent, readReturns } from "./returns.ts";
 
@@ -57,16 +57,19 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     sql`SELECT * FROM shop_returns
       WHERE order_id = ${id} ORDER BY at`,
   );
-  const money = (minorUnits: number) => wireMoney(minorUnits, order.currency);
+  const access = yield* orderAccess;
+  const money = (minorUnits: number) => access.money(minorUnits, order.currency);
   const { discount, delivery, fee, tax } = costOf(lines);
   const due = dueAtDoor(order, lines, parcels);
   return {
-    ...orderLine(order, lines, refunded, missing, isNoted(id), labels.get(id) ?? null),
+    ...orderLine(access, order, lines, refunded, missing, isNoted(id), labels.get(id) ?? null),
     language: order.language,
-    phone: order.phone,
-    address: presentAddress(order.address, order.name, (yield* staffReader).locale),
-    accountId: order.account_id,
-    personId: order.person_id,
+    phone: access.contacts ? order.phone : null,
+    address: access.contacts
+      ? presentAddress(order.address, order.name, (yield* staffReader).locale)
+      : null,
+    accountId: access.contacts ? order.account_id : null,
+    personId: access.contacts ? order.person_id : null,
     lines: itemsIn(lines).map((line) => ({
       id: line.id,
       product: line.product ?? "",
@@ -93,6 +96,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     tax: tax === null ? null : money(tax),
     paidAt: order.paid_at,
     paid: money(paid),
+    funding: access.payments ? yield* showFunding(order, lines, due) : null,
     isReleased: isReleased(order),
     payUntil: order.status === "placed" ? order.pay_until : null,
     parcels: parcels.map((parcel) => ({
@@ -112,7 +116,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       decided: parcel.decided,
     })),
     cancelledAt: order.cancelled_at,
-    payment: order.payment_id,
+    payment: access.payments ? order.payment_id : null,
     payBy: order.pay_by,
     fee: fee && { title: fee.title, amount: money(fee.price) },
     due: due === null ? null : money(due),

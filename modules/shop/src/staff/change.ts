@@ -4,20 +4,18 @@ import { isEmailAddress, newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { ask, Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
-import { Books, prepareRefund, startRefund } from "@repo/payments";
+import { Books, prepareRefund, refundOnce } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 
 import type { orders } from "../contract/orders.ts";
 import { listDeliveries, listZones } from "../delivery/rows.ts";
 import { refuseWhileOut } from "../orders/cash.ts";
-import { parcelsOf } from "../orders/parcels.ts";
 import { describe } from "../orders/paying.ts";
 import { type OrderRow, writeAddress } from "../orders/rows.ts";
 import { cancelOrder as endOrder, personOf } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
-import { receiptsOf } from "../rules/settlement.ts";
 import { reaches } from "../rules/zones.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
@@ -91,7 +89,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
     })} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { ...order, name, email, phone }),
     // Emails about the money go there too.
-    payments.update(order.payment_id ?? "", { buyerName: name, buyerEmail: email }),
+    payments.updateAll(sql`goods = ${id}`, { buyerName: name, buyerEmail: email }),
     ...(isReaddressed ? [yield* emailBuyer(id, newLink)] : []),
   ]);
 });
@@ -109,66 +107,60 @@ export const replaceLink = Effect.fn("orders.newLink")(function* ({
   ]);
 });
 
-const cashToRefund = (id: string) => Effect.map(ask(orderMoney, "of", { order: id }), receiptsOf);
+const cancellation = Effect.fnUntraced(function* (id: string) {
+  const payments = yield* ask(orderMoney, "of", { order: id });
+  return yield* Effect.forEach(
+    payments.filter((p) => p.state !== "closed" && !p.isMistaken && !p.isCancelled),
+    Effect.fnUntraced(function* (payment) {
+      const refund =
+        payment.state === "paid" ? yield* prepareRefund({ payment: payment.id, left: null }) : null;
+      return { payment: payment.id, refund };
+    }),
+  );
+});
 
 export const prepareCancel = Effect.fn("orders.prepareCancel")(function* ({
   id,
 }: InputOf<typeof orders, "prepare_cancel">) {
   const order = yield* placedOrder(id);
-  if (order.pay_by === "online" && order.payment_id !== null && order.paid_at !== null) {
-    const { left, byHandAt, wasByHand } = yield* prepareRefund({
-      payment: order.payment_id,
-      left: null,
-    });
-    return { left, byHandAt, wasByHand };
-  }
-  const cash = order.pay_by === "cash" ? yield* cashToRefund(id) : null;
+  const refunds = (yield* cancellation(id)).flatMap(({ refund }) => refund ?? []);
   return {
-    left: wireMoney(cash?.net ?? 0, order.currency),
-    byHandAt: null,
-    wasByHand: !!cash?.latest,
+    left: wireMoney(
+      refunds.reduce((amount, one) => amount + one.left.$money[0], 0),
+      order.currency,
+    ),
+    byHandAt: refunds.find((one) => one.byHandAt !== null)?.byHandAt ?? null,
+    wasByHand: refunds.some((one) => one.wasByHand),
   };
 });
 
-/** What the couriers have brought goes back by hand. Without any, the order just ends. */
-const cancelCashOrder = Effect.fnUntraced(function* ({ id }: OrderRow) {
-  const { staff } = yield* Call;
-  yield* refuseWhileOut((yield* parcelsOf([id])).get(id) ?? []);
-  const { receipts } = yield* cashToRefund(id);
-  for (const [index, { id: payment }] of receipts.entries())
-    yield* startRefund({
-      target: { payment },
-      amount: null,
-      // The last one ends the order, and by then nothing of the others is left.
-      keep: index < receipts.length - 1,
-      once: null,
-      cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
-    });
-  if (receipts.length) return;
-  yield* transaction(
-    Effect.gen(function* () {
-      const found = yield* describe(id);
-      if (!found || found.order.status !== "placed") return;
-      yield* refuseWhileOut(found.parcels);
-      yield* endOrder(found, true);
-    }),
-  );
-});
-
-/** The payment engine gives the money back, and tells the order that it is cancelled. */
+/** Check providers before reserving every refund and closing the open links in one transaction. */
 export const cancelOrder = Effect.fn("orders.cancel")(function* ({
   id,
 }: InputOf<typeof orders, "cancel">) {
   const order = yield* placedOrder(id);
   if (order.status === "cancelled") return;
-  if (order.pay_by === "cash") return yield* cancelCashOrder(order);
-  if (order.payment_id === null) return;
   const { staff } = yield* Call;
-  yield* startRefund({
-    target: { payment: order.payment_id },
-    amount: null,
-    keep: false,
-    once: null,
-    cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
-  });
+  const targets = yield* cancellation(id);
+  yield* transaction(
+    Effect.gen(function* () {
+      const found = yield* describe(id);
+      if (!found || found.order.status !== "placed") return;
+      if (found.order.revision !== order.revision)
+        return yield* staffRefusal("condition", forStaff.said("order.changed"));
+      if (order.pay_by === "cash") yield* refuseWhileOut(found.parcels);
+      for (const { payment, refund } of targets) {
+        yield* refundOnce({
+          target: { payment },
+          amount: null,
+          keep: false,
+          once: null,
+          ...(refund && { seen: refund.seen }),
+          cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
+        });
+      }
+      // No outstanding payment, as on an uncollected cash order.
+      if ((yield* placedOrder(id)).status === "placed") yield* endOrder(found, true);
+    }),
+  );
 });

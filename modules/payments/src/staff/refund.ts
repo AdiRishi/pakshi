@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { keptOnce, manualRefundName } from "../books/names.ts";
+import { sharesOrder } from "../books/order.ts";
 import type { Attempt, Refund } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
 import type { money } from "../contract/staff.ts";
@@ -59,7 +60,8 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   const isOver = payment.cancelledAt !== null;
   const ownOpens = subscriptionId === null && accountId !== null && !isOver ? opens : null;
   const memberships = all.ends.flatMap((one) => facts.rows.subscriptions.get(one)?.title ?? []);
-  const order = payment.goods !== null && !isOver ? payment.title : null;
+  const order =
+    payment.goods !== null && !isOver && !(yield* sharesOrder(payment)) ? payment.title : null;
   const canCancel =
     all.removes.length > 0 || memberships.length > 0 || ownOpens !== null || order !== null;
   const paidWith = yield* (yield* Books).attempts.one(payment.paidBy);

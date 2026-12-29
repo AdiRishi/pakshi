@@ -7,6 +7,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
 import { keptOnce } from "../books/names.ts";
+import { requireSinglePayment } from "../books/order.ts";
 import type { Cause, Payment } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import type { payments } from "../contract/index.ts";
@@ -104,7 +105,12 @@ export const startRefund = Effect.fnUntraced(function* (request: RefundRequest) 
   const subject = yield* subjectOf(request);
   if (!subject) return;
   if (isArrived(subject)) yield* askFirst(yield* readFacts(subject));
-  yield* transaction(refundOnce(request));
+  yield* transaction(
+    Effect.gen(function* () {
+      if (!request.keep && "payment" in subject) yield* requireSinglePayment(subject.payment);
+      yield* refundOnce(request);
+    }),
+  );
 });
 
 /**

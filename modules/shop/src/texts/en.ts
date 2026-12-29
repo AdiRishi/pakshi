@@ -109,6 +109,7 @@ export const en = {
   "page.thanksCollect":
     "We have your order {number} and your payment. We'll write to you when you can come for it.",
   "page.toPay": "Your order {number} waits for your payment",
+  "page.held": "Your order is on hold. Please wait before paying.",
   "page.paying": "Your payment is on its way",
   "page.payingWhy": "You don't have to pay again. We'll email you when the money is here.",
   "page.collected": "You have collected your order",

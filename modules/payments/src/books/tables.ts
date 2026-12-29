@@ -87,7 +87,7 @@ export const migrations: Migrations = [
         CHECK (state IN ('asked', 'open', 'processing', 'paid', 'failed', 'late')),
       theirs TEXT, reference TEXT,
       expires_at INTEGER, look_at INTEGER, looks INTEGER NOT NULL DEFAULT 0,
-      silent_since INTEGER, created_at INTEGER NOT NULL, paid_at INTEGER, failed_at INTEGER,
+      silent_since INTEGER, created_at INTEGER NOT NULL, paid_at INTEGER, failed_at INTEGER, declined INTEGER NOT NULL DEFAULT 0,
       page TEXT, payer TEXT,
       CHECK ((kind = 'card') = (payment_id IS NULL) AND (payment_id IS NULL) = (terms IS NULL)),
       FOREIGN KEY (payment_id, terms) REFERENCES payments_terms(payment_id, terms),

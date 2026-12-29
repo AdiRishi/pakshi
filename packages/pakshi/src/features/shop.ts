@@ -22,7 +22,7 @@ import type { SiteDefinition, Language } from "../definition/site-definition.ts"
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
-import type { Calls } from "./commerce-calls.ts";
+import type { Calls, Method } from "./commerce-calls.ts";
 import { deliveryClient, type Delivery } from "./delivery.ts";
 import { pricingClient, type Markets, type Pricing } from "./pricing.ts";
 import { stockClient, type Stock } from "./stock.ts";
@@ -83,7 +83,13 @@ export interface Variant {
   /** Show this expected stock day beside the size. YYYY-MM-DD, or null for no wait. */
   readonly comesOn: string | null;
 }
+export interface CartEdit<L> extends InLanguage<L> {
+  /** Pass the revision on display to reject stale edits with a "condition" refusal. */
+  readonly revision?: string;
+}
+
 export interface Cart {
+  readonly revision: string;
   readonly market: string;
   readonly lines: readonly {
     readonly id: string;
@@ -208,6 +214,20 @@ interface OpenedParcel extends Parcel {
  * those, `site.system.shop.orders.get` takes its `id`.
  */
 export interface OpenedOrder extends SharedOrderDetails {
+  /** The amount collected, before refunds. */
+  readonly paid: Money;
+  /** The agreed first instalment, or null for full payment. */
+  readonly deposit: Money | null;
+  /** Outstanding online or at the door. Cancelled orders have no balance. */
+  readonly due: Money | null;
+  /** Included in due. Never offer another payment while this is positive. */
+  readonly checking: Money;
+  /** Do not offer payment while this order is on hold. */
+  readonly held: boolean;
+  /** Excess paid after a price reduction. */
+  readonly credit: Money;
+  /** The provider declined the latest attempt and the buyer can retry. */
+  readonly declined: boolean;
   /** Archived invoices and credits. Empty when the link no longer shows buyer details. */
   readonly documents: NonNullable<Calls["shop.orders.get"]["output"]>["documents"];
   /**
@@ -219,6 +239,7 @@ export interface OpenedOrder extends SharedOrderDetails {
   readonly news:
     | "to_pay"
     | "paying"
+    | "held"
     | "thanks"
     | "placed"
     | "ready"
@@ -299,6 +320,8 @@ export interface OpenedCheckout {
   }[];
   /** What isn't as the buyer left it in the cart, each as a sentence. */
   readonly changes: readonly string[];
+  /** Ask the buyer to accept the current quote before placing this order. */
+  readonly requiresAcceptance: boolean;
   readonly discount: { readonly code: string; readonly amount: Money } | null;
   readonly codeProblem: string | null;
   /** Where the shop delivers. */
@@ -337,6 +360,9 @@ export interface OpenedCheckout {
     readonly taxLines: DeliveryQuote["taxLines"];
     /** What the whole order costs with this delivery. */
     readonly total: Money;
+    /** For split online payment, collect the deposit now and the balance later. Both are null for full payment. */
+    readonly deposit: Money | null;
+    readonly balance: Money | null;
     /** Give it to `place` with the order, so that nobody pays a total that they haven't read. */
     readonly seen: string;
     /** Paying in cash on delivery, or null when unavailable. */
@@ -353,6 +379,7 @@ export interface OpenedCheckout {
   }[];
   /** The `id` of the chosen one, or `null` if there is none. */
   readonly deliveryId: string | null;
+  readonly payBy: "online" | "cash" | null;
   /**
    * Why nobody brings it to the buyer. Show it also if `deliveries` has a way to collect it. Some things
    * aren't taken there, the order is too heavy or costs too much for whatever goes there, the buyer first
@@ -367,6 +394,8 @@ export interface OpenedCheckout {
     | null;
   /** Show this message instead of the delivery reason when a required tax rate is missing. */
   readonly taxProblem: string | null;
+  /** Localised delivery explanation, including tax or courier problems. Show it even if pickup is available. */
+  readonly noDeliveryMessage: string | null;
   readonly carrierProblem: string | null;
   /** The names of the things that keep it from being brought, for `"not_taken"`. */
   readonly notTaken: readonly string[];
@@ -492,6 +521,12 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
   readonly taxes: Taxes;
   readonly stock: Stock;
   readonly orders: {
+    /** Online deposit in basis points. Null means the whole price is due at checkout. */
+    depositRate(): Promise<number | null>;
+    /** Pass the rate you reviewed in from. Existing orders keep their agreed terms. */
+    readonly setDepositRate: Method<"ways_to_pay.save_deposit">;
+    /** Payments, their line allocations and the current balance or credit. */
+    readonly funding: Method<"orders.funding">;
     /** Any order. */
     get(which: { readonly id: string }): Promise<Order | null>;
     /** One page of the orders, at most `limit`, the newest first. Some may still wait for their money. */
@@ -552,7 +587,7 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
   /** The visitor's cart. Every method returns the cart as it is now, in this language. */
   readonly cart: {
     /** Reprice this cart and the catalogue in the selected market. A switch clears the code. */
-    selectMarket(market: string, options?: InLanguage<Language<S>>): Promise<Cart>;
+    selectMarket(market: string, options?: CartEdit<Language<S>>): Promise<Cart>;
     get(options?: InLanguage<Language<S>>): Promise<Cart>;
     /** Adds to what is there. A `note` is the buyer's wish for this line, such as the words on a cake. */
     add(
@@ -561,9 +596,9 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
       options?: InLanguage<Language<S>> & { note?: string },
     ): Promise<Cart>;
     /** Sets the number. 0 takes it out. */
-    set(lineId: string, quantity: number, options?: InLanguage<Language<S>>): Promise<Cart>;
+    set(lineId: string, quantity: number, options?: CartEdit<Language<S>>): Promise<Cart>;
     /** An unknown code adds a message to `problems`. An empty text removes the code. */
-    applyCode(code: string, options?: InLanguage<Language<S>>): Promise<Cart>;
+    applyCode(code: string, options?: CartEdit<Language<S>>): Promise<Cart>;
   };
   readonly checkout: {
     /**
@@ -572,19 +607,24 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
      * out or changed its price. Whoever has paid goes on to the page of their order. For an action, which
      * returns what this gives.
      */
-    start(options?: InLanguage<Language<S>>): Promise<{ readonly url: string } & Go>;
+    start(options?: CartEdit<Language<S>>): Promise<{ readonly url: string } & Go>;
     /**
      * What your own checkout page shows, for a query. The address of the page says which checkout it is.
      * Send the full address again when any part changes. Pass an empty string to clear a saved field.
-     * Returns `null` for an unknown checkout and redirects paid buyers to their order.
+     * On a stale quote, pass the submitted mark as `previousSeen` and show the new terms.
+     * Returns `null` for an unknown checkout. Redirects to payment status while the bank confirms, then to the order.
      */
-    open(chosen?: CheckoutTyped): Promise<OpenedCheckout | null>;
+    open(
+      chosen?: CheckoutTyped & { readonly previousSeen?: string },
+    ): Promise<OpenedCheckout | null>;
     /**
      * Places the order of your own checkout page, for an action. Return what it gives, and the buyer goes
      * to pay. What is wrong stands beside the inputs with the names of `CheckoutTyped`. If the total isn't
      * the one in `seen` any more, it is refused as "condition", and nothing is charged.
      */
-    place(typed: CheckoutTyped & { readonly seen: string }): Promise<{ readonly url: string } & Go>;
+    place(
+      typed: CheckoutTyped & { readonly seen: string; readonly acceptedChanges?: boolean },
+    ): Promise<{ readonly url: string } & Go>;
   };
   readonly orders: {
     /**
@@ -610,6 +650,10 @@ export function shopClient(scope: Scope) {
   const { ask } = scope;
   const speaking = ({ language }: { readonly language?: string } = {}) => ({
     language: languageOf(scope, language),
+  });
+  const editing = ({ revision, ...options }: CartEdit<string> = {}) => ({
+    ...speaking(options),
+    ...(revision !== undefined && { revision }),
   });
   const readProducts = async (
     { category, search, tag, options, inStock, language }: ProductQuery,
@@ -658,45 +702,54 @@ export function shopClient(scope: Scope) {
     categories: async (options?: { language?: string }) =>
       ask("shop.categories", speaking(options)),
     cart: {
-      selectMarket: (market: string, options?: { language?: string }) =>
-        ask("shop.cart.market", { market, ...speaking(options) }),
+      selectMarket: (market: string, options?: CartEdit<string>) =>
+        ask("shop.cart.market", { market, ...editing(options) }),
       get: async (options?: { language?: string }) => ask("shop.cart.get", speaking(options)),
       add: async (
         variantId: string,
         quantity = 1,
         { note = null, ...options }: { note?: string | null; language?: string } = {},
       ) => ask("shop.cart.add", { ...speaking(options), variantId, quantity, note }),
-      set: async (lineId: string, quantity: number, options?: { language?: string }) =>
-        ask("shop.cart.set", { ...speaking(options), lineId, quantity }),
-      applyCode: async (code: string, options?: { language?: string }) =>
-        ask("shop.cart.applyCode", { ...speaking(options), code }),
+      set: async (lineId: string, quantity: number, options?: CartEdit<string>) =>
+        ask("shop.cart.set", { ...editing(options), lineId, quantity }),
+      applyCode: async (code: string, options?: CartEdit<string>) =>
+        ask("shop.cart.applyCode", { ...editing(options), code }),
     },
     checkout: {
-      start: async (options?: { language?: string }) =>
+      start: async (options?: CartEdit<string>) =>
         leadTo(
           await ask("shop.checkout", {
-            ...speaking(options),
+            ...editing(options),
             cameFrom: currentContext().page,
           }),
         ),
-      open: async (chosen: CheckoutTyped = {}) => {
+      open: async ({
+        previousSeen,
+        ...chosen
+      }: CheckoutTyped & { readonly previousSeen?: string } = {}) => {
         const context = currentContext();
         context.hasPrivateLink = true;
         const opened = await ask("shop.open_checkout", {
           ...speaking(),
           checkout: checkoutOf(context),
+          ...(previousSeen !== undefined && { previousSeen }),
           chosen: Object.fromEntries(Object.entries(chosen).filter(([, value]) => value != null)),
           from: context.country,
         });
         if (opened && "ended" in opened) throw leadOn(context, opened.ended);
         return opened;
       },
-      place: async ({ seen, ...typed }: CheckoutTyped & { readonly seen: string }) =>
+      place: async ({
+        seen,
+        acceptedChanges = false,
+        ...typed
+      }: CheckoutTyped & { readonly seen: string; readonly acceptedChanges?: boolean }) =>
         leadTo(
           await ask("shop.place_order", {
             ...speaking(),
             checkout: checkoutOf(currentContext()),
             seen,
+            acceptedChanges,
             typed: Object.fromEntries(
               Object.entries(typed).map(([name, value]) => [name, value ?? ""]),
             ),
@@ -704,6 +757,10 @@ export function shopClient(scope: Scope) {
         ),
     },
     orders: {
+      funding: (input: Calls["orders.funding"]["input"]) => ask("orders.funding", input),
+      depositRate: async () => (await ask("ways_to_pay.get", {})).depositRate,
+      setDepositRate: (input: Calls["ways_to_pay.save_deposit"]["input"]) =>
+        ask("ways_to_pay.save_deposit", input),
       get: async (which: { readonly link: string } | { readonly id: string }) => {
         if ("id" in which) return ask("orders.one", { id: which.id });
         const { link } = which;

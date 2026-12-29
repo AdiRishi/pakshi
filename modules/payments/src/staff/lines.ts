@@ -9,6 +9,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
 import { mayBePaid, silentPayments } from "../books/may-be-paid.ts";
+import { orderOnHold } from "../books/order.ts";
 import type { Payment, Subscription } from "../books/rows.ts";
 import { Note } from "../books/story.ts";
 import { uncountedOf } from "../books/uncounted.ts";
@@ -92,6 +93,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   return yield* Effect.forEach(lines, ({ payment, standing, isTest, isUnsure }) =>
     Effect.gen(function* () {
       const { id, title, amount, currency, refunded, buyerName, buyerEmail, state } = payment;
+      const isOpen = state === "open" && !uncounted.has(id) && !(yield* orderOnHold(payment));
       return {
         id,
         title,
@@ -103,8 +105,8 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
         at: payment.paidAt ?? payment.createdAt,
         subscription: payment.subscriptionId,
         dueOn: state === "open" ? payment.dueOn : null,
-        isOpen: state === "open" && !uncounted.has(id),
-        link: state === "open" && !perhapsPaid.has(id) ? yield* payUrl(payment) : null,
+        isOpen,
+        link: isOpen && !perhapsPaid.has(id) ? yield* payUrl(payment) : null,
         isUnsure,
         mayBePaid: (state === "open" || state === "processing") && perhapsPaid.has(id),
         isTest,

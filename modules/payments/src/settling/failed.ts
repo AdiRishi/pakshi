@@ -33,6 +33,7 @@ export const giveUp = Effect.fnUntraced(function* (
   const { reason } = failure;
   yield* attempts.update(attempt.id, {
     state: "failed",
+    declined: reason.because === "declined",
     failedAt: yield* Clock.currentTimeMillis,
     lookAt: null,
     silentSince: null,

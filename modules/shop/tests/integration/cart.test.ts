@@ -115,7 +115,7 @@ it("speaks the language that the site asks for, up to the payment", async () => 
     problems: ["Il ne reste que 1 exemplaire de Moor jumper (S)."],
     total: { $money: [1800, "GBP"] },
   });
-  await asha.goToPay(post);
+  await asha.goToPay({ ...post, acceptedChanges: "yes" });
   await expect(browserOf(shop, "ben", null, "de").cart()).rejects.toMatchObject({
     code: "invalid",
     message: expect.stringContaining('no language "de"'),
@@ -175,4 +175,46 @@ it("forgets a cart after a month, with everything that says whose it was", async
   await shop.advance(3 * day);
   await shop.during(tidy());
   expect(await mentions()).toEqual([]);
+});
+
+it("rejects a stale removal and checkout after another tab changes the quantity", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const shirt = await addProduct(shop, { sizes: { M: [3000, 2] } });
+  const buyer = browserOf(shop, "asha");
+  const { revision, lines } = await buyer.add(shirt.ids["M"] ?? "");
+  const lineId = lines[0]?.id ?? "";
+  const edit = { language: null, revision, lineId };
+  const who = { visitor: buyer.visitor };
+  const saved = await shop.call("shop.cart.set", { ...edit, quantity: 2 }, who);
+  await expect(shop.call("shop.cart.set", { ...edit, quantity: 0 }, who)).rejects.toMatchObject({
+    code: "condition",
+  });
+  const start = { language: null, cameFrom: "/bag", revision };
+  await expect(shop.call("shop.checkout", start, who)).rejects.toMatchObject({ code: "condition" });
+  expect(await buyer.cart()).toMatchObject({ count: 2, total: pounds(6000) });
+  await shop.call("shop.checkout", { ...start, revision: saved.revision }, who);
+  expect((await browserOf(shop, "ben").add(shirt.ids["M"] ?? "")).total).toEqual(pounds(0));
+});
+
+it("starts a fresh checkout when the guest entered another account's email", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const shirt = await addProduct(shop, { sizes: { M: [3000, 2] } });
+  const guest = browserOf(shop, "shared");
+  await guest.add(shirt.ids["M"] ?? "");
+  const url = await guest.checkout();
+  await guest.pressPay(url, await guest.get(url), post);
+  await shop.signIn("shared", "ben");
+  const ben = browserOf(shop, "shared", "ben");
+  const fresh = await ben.checkout();
+  expect(fresh).not.toBe(url);
+  expect((await ben.get(url)).status).toBe(404);
+  const checkout = new URL(fresh).pathname.split("/").at(-1) ?? "";
+  const opened = await shop.call(
+    "shop.open_checkout",
+    { language: null, checkout, chosen: {}, from: null },
+    { visitor: ben.visitor },
+  );
+  expect(opened).toMatchObject({ lines: [{ quantity: 1 }], typed: { line1: "" } });
 });

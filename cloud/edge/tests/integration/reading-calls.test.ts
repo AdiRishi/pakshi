@@ -84,6 +84,7 @@ const inputs = (booking: string, account: string) => ({
   "invoices.list": { ...firstPage, search: null, kind: null, issuer: null, days: null },
   "invoices.preview": { issuer, next: { invoice: null, credit_note: null } },
   "orders.all": { status: null, limit: 10, cursor: null },
+  "orders.funding": { id: "order" },
   "orders.one": { id: "order" },
   "orders.price_of": {
     from: "shelf",

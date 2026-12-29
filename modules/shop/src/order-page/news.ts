@@ -16,6 +16,7 @@ export const toComeOf = ({ lines, parcels }: Known) =>
 
 /** What matters now to whoever opens the page of an order. */
 export function newsOf(order: Known, toCome: OpenedOrder["toCome"]): OpenedOrder["news"] {
+  if (order.held) return "held";
   const { status, toPay, collect, total, refunded, goingBack } = order;
   const out = order.parcels.filter((parcel) => !isStranded(parcel));
   const isAllThere = out.every(({ state }) => state === "delivered");
