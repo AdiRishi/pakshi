@@ -32,8 +32,6 @@ export const words = inLanguages({
     neverSignedIn: "Hasn't signed in yet",
     invitedOn: (moment: string) => `Invited ${moment}`,
     seeThem: (list: string) => `See them in ${list}`,
-    withoutAccount: (names: string, others: number) =>
-      `Without an account: ${names}${others ? ` and ${others} more` : ""}.`,
     canJoin: "Gets an account when they sign in with this address",
     blockedOn: (moment: string) => `Blocked ${moment}`,
     canInvite: "Has no account. Send an invitation to let them sign in.",
@@ -125,8 +123,7 @@ export const words = inLanguages({
     giveTitle: (whom: string) => `Give access to ${whom}`,
     giveWhy: "They don't pay for it. They can open it on the website at once.",
     giveWhyNoAccount: "They don't pay for it. They can open it once they have an account.",
-    giveManyWhy:
-      "They don't pay for it. Whoever has an account can open it on the website at once, and the others once they have one.",
+    giveManyWhy: "They don't pay for it. They need an account to open it on the website.",
     giveConfirm: "Give access",
     part: "Part of the website",
     what: "What can they open?",
@@ -183,8 +180,6 @@ export const words = inLanguages({
     neverSignedIn: "Pas encore de connexion",
     invitedOn: (moment) => `Invitation : ${moment}`,
     seeThem: (list) => `Voir dans ${list}`,
-    withoutAccount: (names, others) =>
-      `Sans compte : ${names}${others ? ` et ${others} de plus` : ""}.`,
     canJoin: "Aura un compte en se connectant avec cette adresse",
     blockedOn: (moment) => `Accès bloqué ${moment}`,
     canInvite: "Pas de compte. Envoyez une invitation pour permettre la connexion.",
@@ -280,8 +275,7 @@ export const words = inLanguages({
     giveTitle: (whom) => `Donner un accès à ${whom}`,
     giveWhy: "Sans paiement. L'accès sur le site est immédiat.",
     giveWhyNoAccount: "Sans paiement. L'accès s'ouvre dès que la personne a un compte.",
-    giveManyWhy:
-      "Sans paiement. L'accès est immédiat avec un compte. Les autres l'ont dès qu'ils en ont un.",
+    giveManyWhy: "L'accès est gratuit. Il faut un compte pour en profiter sur le site.",
     giveConfirm: "Donner l'accès",
     part: "Partie du site",
     what: "Que voulez-vous ouvrir ?",
