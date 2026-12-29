@@ -183,6 +183,9 @@ export const migrations: Migrations = [
       CHECK (cancelled + returned <= quantity)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_order_lines_order ON shop_order_lines (order_id, position)`,
     `CREATE INDEX shop_order_lines_to_send ON shop_order_lines (variant, to_send) WHERE to_send > 0`,
+    `CREATE TABLE shop_order_revisions (
+      order_id TEXT NOT NULL REFERENCES shop_orders(id), number INTEGER NOT NULL CHECK (number >= 2),
+      change TEXT NOT NULL, PRIMARY KEY (order_id, number)) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_order_allocations (
       order_id TEXT NOT NULL REFERENCES shop_orders(id) ON DELETE CASCADE,
       revision INTEGER NOT NULL, payment TEXT NOT NULL, line TEXT REFERENCES shop_order_lines(id),

@@ -1,6 +1,6 @@
 import { wireMoney } from "@repo/definition/wire";
 import { ask, checkPerson, Database, readerFor, Refusal } from "@repo/module/runtime";
-import { checkOrderAmount } from "@repo/payments";
+import { checkOrderAmount, closeUnpaid, isSettled } from "@repo/payments";
 import { orderMoney, type OrderPayment } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 
@@ -8,10 +8,16 @@ import type { OrderShown } from "../contract/orders.ts";
 import { confirmedRefund, holdsOrder, paymentPurpose } from "../rules/settlement.ts";
 import { placedOrder } from "../staff/refuse.ts";
 import { forVisitors } from "../texts/index.ts";
-import { allocationsOf } from "./allocations.ts";
+import { allocationsOf, allocatePayments, creditOn, outstandingCredit } from "./allocations.ts";
 import { dueAtDoor } from "./cash.ts";
 import { parcelsOf } from "./parcels.ts";
 import { type LineRow, costOf, linesOf, type OrderRow } from "./rows.ts";
+import { payOrder } from "./steps.ts";
+
+const unresolved = new Refusal({
+  code: "condition",
+  message: "Wait for the bank to confirm payment before changing the order.",
+});
 
 export const paymentFor = Effect.fnUntraced(function* (order: OrderRow, amount: number) {
   const { language, currency, number, name, email } = order;
@@ -78,9 +84,9 @@ export function funding(order: OrderRow, total: number, payments: readonly Order
   const checking = pending.reduce((sum, p) => sum + p.amount, 0);
   const open = real.find((p) => p.state === "open");
   const net = paid - refunded;
-  const due =
-    order.status === "cancelled" || order.paid_at !== null ? 0 : Math.max(0, total - paid);
-  const credit = Math.max(0, net - total);
+  // A correction after dispatch keeps the original payment date but can leave a new bill.
+  const settled = order.paid_at !== null && !open && !checking;
+  const due = order.status === "cancelled" || settled ? 0 : Math.max(0, total - paid);
   const url = held || checking || !due ? null : (open?.url ?? null);
   return {
     toCheck: !held && order.status === "placed" && order.pay_by === "online" ? pending : [],
@@ -93,7 +99,6 @@ export function funding(order: OrderRow, total: number, payments: readonly Order
     held,
     checking,
     due,
-    credit,
     url,
     toPay: url && open ? { amount: open.amount, url } : null,
     declined: url !== null && !!open?.declined,
@@ -103,7 +108,11 @@ export function funding(order: OrderRow, total: number, payments: readonly Order
 export const fundingOf = Effect.fnUntraced(function* (id: string) {
   const order = yield* placedOrder(id);
   const { total } = costOf((yield* linesOf([id])).get(id) ?? []);
-  return funding(order, total, yield* ask(orderMoney, "of", { order: id }));
+  const payments = yield* ask(orderMoney, "of", { order: id });
+  return {
+    ...funding(order, total, payments),
+    credit: outstandingCredit(payments, yield* allocationsOf(id)),
+  };
 });
 
 export const openBalance = Effect.fnUntraced(function* (
@@ -112,6 +121,43 @@ export const openBalance = Effect.fnUntraced(function* (
   once: string,
 ) {
   return yield* ask(orderMoney, "balance", { ...(yield* paymentFor(order, amount)), once });
+});
+
+export const prepareRevisionFunding = Effect.fnUntraced(function* (id: string) {
+  const payments = yield* ask(orderMoney, "of", { order: id });
+  for (const payment of payments) {
+    if (
+      payment.state === "processing" ||
+      (payment.state === "open" && !(yield* isSettled(payment.id)))
+    )
+      return yield* unresolved;
+  }
+});
+
+export const reviseFunding = Effect.fnUntraced(function* (id: string) {
+  const order = yield* placedOrder(id);
+  if (order.pay_by === "cash") return;
+  const lines = (yield* linesOf([id])).get(id) ?? [];
+  const { total } = costOf(lines);
+  const payments = yield* ask(orderMoney, "of", { order: id });
+  const { paid, held, checking } = funding(order, total, payments);
+  if (held || checking) return yield* unresolved;
+  yield* allocatePayments(order, lines, payments);
+  const due = total - paid;
+  // Closing the only unpaid bill cancels the order. Its successor must already exist.
+  if (due > 0) {
+    yield* checkOrderAmount(order.currency, due);
+    yield* openBalance(order, due, `revision:${order.revision}`);
+  } else if (paid === 0 && !order.paid_once) {
+    yield* openFunding(order, null);
+  }
+  for (const payment of payments) if (payment.state === "open") yield* closeUnpaid(payment.id);
+  if (due > 0) return;
+  // Closing a balance notifies the shop and can settle the revised order in this transaction.
+  const current = yield* placedOrder(id);
+  if (current.paid_at !== null) return;
+  const parcels = (yield* parcelsOf([id])).get(id) ?? [];
+  yield* payOrder({ order: current, lines, parcels }, current.updated_at);
 });
 
 export const showFunding = Effect.fnUntraced(function* (
@@ -130,12 +176,13 @@ export const showFunding = Effect.fnUntraced(function* (
     disputed: money(result.disputed),
     retained: money(result.retained),
     due: money(cashDue ?? result.due),
-    credit: money(result.credit),
+    credit: money(outstandingCredit(payments, allocations)),
     checking: money(result.checking),
     declined: result.declined,
     payments: payments.map((p) => ({
       id: p.id,
       attempt: p.attempt,
+      credit: money(creditOn(p, allocations)),
       purpose: paymentPurpose(order, p),
       disputed: money(p.disputed),
       state: paymentState(p),

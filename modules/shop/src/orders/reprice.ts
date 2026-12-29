@@ -1,0 +1,68 @@
+import { taxTotal } from "@repo/invoices/rules";
+import { staffRefusal } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+
+import type { Offered } from "../catalogue/product.ts";
+import type { Revision } from "../contract/revisions.ts";
+import { taxIn } from "../rules/tax.ts";
+import { taxFactsOf } from "../tax/at-checkout.ts";
+import { rateFor, readOwnRates } from "../tax/rates.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { itemsIn, type LineRow, type OrderRow } from "./rows.ts";
+
+const cannotReprice = staffRefusal("condition", forStaff.said("order.taxChanged"));
+
+export const reprice = Effect.fnUntraced(function* (
+  order: OrderRow,
+  lines: readonly LineRow[],
+  lineId: string,
+  before: Revision["before"],
+  { variant, title, sku, options, price, list }: Offered,
+) {
+  const facts = (yield* taxFactsOf([variant])).get(variant);
+  const taxClass = facts?.kind ?? null;
+  const code = facts?.hsCode ?? null;
+  const item = { ...before, variant, title, sku, options, price, list, taxClass, code };
+  if (price === before.price && taxClass === before.taxClass) return item;
+
+  // The original discount belongs to this line. Shipping and other lines are already agreed.
+  const amount = price * before.quantity;
+  const discounted = Math.max(0, amount - before.discount);
+  const rest = before.total - before.value;
+  const value = discounted - ((rest + discounted) % order.cash_unit);
+  if (value < 0) return yield* staffRefusal("condition", forStaff.said("order.replacement"));
+  const revised = { ...item, value, discount: amount - value, total: rest + value };
+  const terms = order.tax_terms;
+  if (!terms?.registration || !terms.seller || !terms.on || !order.issuer_id) return revised;
+  const { seller, registration, destination, on } = terms;
+  const goods = itemsIn(lines);
+  const rates = yield* readOwnRates;
+  const result = taxIn({
+    from: { id: order.issuer_id, place: seller.place, collects: [registration] },
+    to: destination,
+    currency: order.currency,
+    lines: goods.map((line) => ({
+      isGoods: true,
+      quantity: line.quantity,
+      ...(line.id === lineId
+        ? { kind: taxClass, amount, value }
+        : { kind: line.tax_class, amount: line.amount, value: line.value }),
+    })),
+    rateFor: (kind, of, to) => rateFor(rates, kind, of, to, on),
+  });
+  const tax = result?.lines[goods.findIndex((line) => line.id === lineId)];
+  if (
+    !tax ||
+    result.lines.some(
+      ({ noTax }, index) =>
+        goods[index]?.id !== lineId && (noTax === "export") !== (goods[index]?.no_tax === "export"),
+    )
+  )
+    return yield* cannotReprice;
+
+  return {
+    ...revised,
+    ...tax,
+    tax: before.tax - taxTotal(before.taxes) + taxTotal(tax.taxes),
+  };
+});

@@ -24,6 +24,17 @@ export const allocationsOf = Effect.fnUntraced(function* (id: string) {
   return Map.groupBy(rows, (row) => row.payment);
 });
 
+type Allocations = Effect.Success<ReturnType<typeof allocationsOf>>;
+
+export function creditOn(payment: OrderPayment, allocations: Allocations) {
+  if (payment.state !== "paid" || payment.isMistaken || payment.isCancelled) return 0;
+  const unused = allocations.get(payment.id)?.find((part) => part.line === null)?.amount ?? 0;
+  return Math.max(0, unused - payment.refunded);
+}
+
+export const outstandingCredit = (payments: readonly OrderPayment[], allocations: Allocations) =>
+  payments.reduce((sum, payment) => sum + creditOn(payment, allocations), 0);
+
 const readPieces = rowsOf(Schema.Struct({ line: Schema.String, value: Schema.Int }));
 
 /** Preserve what each tender already covered before assigning any spare money. */

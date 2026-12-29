@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import { parcelStates, reports } from "../rules/order.ts";
 import { draftOperations, DraftState } from "./drafts.ts";
 import { Options, Order } from "./index.ts";
+import { revisionOperations } from "./revisions.ts";
 import { Location } from "./stock.ts";
 
 const Text = Schema.NullOr(Schema.String);
@@ -145,6 +146,8 @@ const Funding = Schema.Struct({
       refunded: WireMoney,
       disputed: WireMoney,
       goingBack: WireMoney,
+      /** Unapplied amount still available to return on this payment. */
+      credit: WireMoney,
       /** Gross value assigned to each line. A null line is unapplied credit. */
       allocations: Schema.Array(Schema.Struct({ line: Text, amount: WireMoney })),
     }),
@@ -477,6 +480,7 @@ export const orders = contract("orders", {
       waits: true,
       ...ofOrder,
     }),
+    ...revisionOperations,
     change_buyer: operation({
       says: "Corrects who gets an order that waits, and where. The new address must stay within the accepted tax region and delivery route. Emails about the money go to the new address too.",
       input: {

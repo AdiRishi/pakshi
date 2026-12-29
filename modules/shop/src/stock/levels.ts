@@ -124,6 +124,29 @@ const readStock = Effect.fnUntraced(function* (ids: readonly string[]) {
   }));
 });
 
+export const commitmentChanges = Effect.fnUntraced(function* (net: ReadonlyMap<string, number>) {
+  const items = yield* readStock([...net.keys()]);
+  const changes: { item: string; location: string | null; units: number }[] = [];
+  for (const item of items) {
+    const units = net.get(item.id) ?? 0;
+    if (!units) continue;
+    if (units < 0 && item.free !== null && item.free - item.held < -units)
+      return yield* staffRefusal("full", forStaff.said("stock.notEnough"));
+    const after = allot(
+      { ...item, promised: item.promised - units },
+      item.levels.map((level) => ({ ...level, onShelf: level.onShelf ?? 0 })),
+    );
+    let shortage = units;
+    after.forEach(({ location, committed }, index) => {
+      const delta = (item.levels[index]?.committed ?? 0) - committed;
+      if (delta) changes.push({ item: item.id, location, units: delta });
+      shortage -= delta;
+    });
+    if (shortage) changes.push({ item: item.id, location: null, units: shortage });
+  }
+  return changes;
+});
+
 /** What one item has on each shelf, for an operation that is about to change it. */
 export const stockItem = Effect.fnUntraced(function* (id: string) {
   const [record] = yield* readStock([id]);
