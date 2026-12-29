@@ -33,7 +33,6 @@ import { urlOf } from "./named.ts";
 import { fileName } from "./one.ts";
 import { tableOf } from "./table.ts";
 
-/** A year of a small shop. The file is made while it is sent, so nothing has to hold all of it. */
 const most = 1000;
 const worksFor = 3_600_000;
 
@@ -41,7 +40,7 @@ type Chosen = InputOf<typeof invoices, "download">["chosen"];
 
 const Found = Schema.Struct({ id: Schema.String });
 
-/** The documents that somebody chose and that are there, the oldest first. One more than allowed. */
+// One extra row distinguishes an oversized selection from one exactly at the limit.
 export const findChosen = Effect.fnUntraced(function* (chosen: Chosen) {
   const { sql } = yield* Database;
   const { text, values } = "ids" in chosen ? { text: "1", values: [] } : yield* matching(chosen);
@@ -79,7 +78,6 @@ export const downloadAddress = Effect.fnUntraced(function* ({
   return { url: yield* urlOf(`zip/${secret}`) };
 });
 
-/** Forgets the addresses that work no more. */
 export const forgetDownloads = Effect.gen(function* () {
   const { sql } = yield* Database;
   yield* sql`DELETE FROM invoices_downloads WHERE until <= ${yield* Clock.currentTimeMillis}`;
@@ -109,7 +107,6 @@ const readDownload = rowsOf(
   }),
 );
 
-/** The ZIP file of a download with a table of its documents, or `null` once its address works no more. */
 export const zipOf = Effect.fnUntraced(function* (secret: string) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;

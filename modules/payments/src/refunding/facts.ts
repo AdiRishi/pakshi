@@ -13,7 +13,6 @@ import {
   type ReturnFacts,
 } from "../rules/returns.ts";
 
-/** What a refund has to know, and the rows that it was read from. */
 export interface ReadFacts extends ReturnFacts {
   readonly rows: {
     readonly payments: ReadonlyMap<string, Payment>;
@@ -21,10 +20,6 @@ export interface ReadFacts extends ReturnFacts {
   };
 }
 
-/**
- * Reads everything that is paid for a payment or a record, and for what goes with them. A payment
- * that was asked for by itself is there even if nothing of it is left.
- */
 export const readFacts = Effect.fnUntraced(function* (
   target: { readonly payment: Payment } | { readonly record: RecordName },
 ) {
@@ -84,6 +79,7 @@ export const readFacts = Effect.fnUntraced(function* (
   const about = yield* subscriptionsAbout(goes);
   const running = yield* runningFor(about);
   const lasts = running.flatMap(({ lastPayments }) => lastPayments);
+  // A fully refunded payment can still need cancellation, even with no holdings left.
   // The plus keeps SQLite from the index of subscriptions, which has most payments under NULL.
   const payments = yield* allPayments.find(sql`state = 'paid' AND (
     ${isOneOf(sql, "id", [...lasts, ...("payment" in target ? [target.payment.id] : [])])}

@@ -16,7 +16,7 @@ const hour = 3_600_000;
 const atOnce = 50;
 const readExpired = rowsOf(Schema.Struct({ key: Schema.String }));
 
-/** Documents whose job got lost, or whose PDF nobody could make for hours. */
+// A lost job or a printer outage can leave an issued document without its archive or PDF.
 const keepWhatIsLeft = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { save } = yield* Jobs;
@@ -28,7 +28,7 @@ const keepWhatIsLeft = Effect.gen(function* () {
     yield* yield* save(keepJob, { id, number: content.document.number }, { key: id });
 });
 
-/** The law asks for a document until a day. After that it is only somebody's name and address. */
+// Expired documents still contain buyers' names and addresses.
 const forgetOld = Effect.gen(function* () {
   const { sql } = yield* Database;
   const day = yield* today;

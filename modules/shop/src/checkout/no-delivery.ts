@@ -6,7 +6,7 @@ import type { Quote } from "./quote.ts";
 export const nameOfCountry = (country: string, { locale }: Reader) =>
   new Intl.DisplayNames(locale, { type: "region" }).of(country) ?? country;
 
-/** Why nobody can bring an order to its buyer, who may still collect it. `null` if somebody can. */
+// Pickup can still be available when no carrier delivers to this address.
 export function whyNone({ deliveries, notTaken, isTooMuch, asksForPlace, goesToCountry }: Quote) {
   if (deliveries.some(({ collects }) => !collects)) return null;
   if (asksForPlace) return "say_where";
@@ -15,7 +15,6 @@ export function whyNone({ deliveries, notTaken, isTooMuch, asksForPlace, goesToC
   return goesToCountry ? "not_there" : "not_in_country";
 }
 
-/** Says it to the buyer. */
 export function sayNone(quote: Quote, reader: Reader): Said {
   const { said } = forVisitors;
   if (quote.missingTax) return said("missingTax");

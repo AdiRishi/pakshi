@@ -9,11 +9,8 @@ import { parcelStates, reports } from "../rules/order.ts";
 import { applyFulfilment } from "../stock/levels.ts";
 import { type LineRow, OrderRow, poolHere, poolOut, Taxes, writeHere, writeOut } from "./rows.ts";
 
-/*
- * What leaves of an order leaves in parcels. One that is `packed` hasn't left: it holds a place on the
- * shelf for the buyer who collects, or what was typed for a parcel that staff took back. What is in it is
- * whatever is still here, so only one that has left names its pieces.
- */
+// A packed parcel can await pickup or retain details after staff undo a dispatch.
+// Only dispatch or pickup fixes which items it contains.
 
 const Text = Schema.NullOr(Schema.String);
 const Time = Schema.NullOr(Schema.Int);
@@ -52,7 +49,6 @@ const ParcelRow = Schema.Struct({
   sent_at: Time,
   /** The order revision at handover. Taking a parcel back frees its name and keeps its ID. */
   sent_revision: Schema.NullOr(Schema.Int),
-  /** What the call that sent it is named, if it has a name. */
   once: Text,
   /** What the courier asks for at the door. `null` if the buyer has paid before. */
   collect: Schema.NullOr(Schema.Int),
@@ -64,7 +60,6 @@ const ParcelRow = Schema.Struct({
   value: Schema.Int,
   /** When the buyer got an email about it. */
   told_at: Time,
-  /** When staff or the courier said what became of it. */
   reported_at: Time,
   /** When somebody in the shop said what of it can be sold. Only for one that is back. */
   looked_at: Time,
@@ -96,7 +91,6 @@ const ParcelRow = Schema.Struct({
 export type ParcelRow = typeof ParcelRow.Type;
 const checkParcels = checkRows(ParcelRow);
 
-/** The parcels of some orders by the ID of the order, in the order in which they were made. */
 export const parcelsOf = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
   const rows = yield* sql<object>`SELECT p.*,
@@ -126,16 +120,13 @@ export const parcelById = Effect.fnUntraced(function* (order: string, id: string
   return (yield* parcelsOf([order])).get(order)?.find((parcel) => parcel.id === id) ?? null;
 });
 
-/** What is true of the parcels that wait for staff, in the words of their index. */
+// Keep this predicate in sync with the shop_parcels_waiting index.
 export const parcelsThatWait = `(arrived_at IS NOT NULL OR (state IN ('back', 'lost') AND decided IS NULL)
   OR (state = 'back' AND looked_at IS NULL))`;
 
-/** One that has left the shop. */
 export const hasLeft = ({ state }: ParcelRow) => state !== "packed";
-/** One that didn't reach the buyer and won't. */
 export const isStranded = ({ state }: Pick<ParcelRow, "state">) =>
   state === "back" || state === "lost";
-/** One that the buyer has, or that is on its way to them. */
 export const isOut = (parcel: ParcelRow) => hasLeft(parcel) && !isStranded(parcel);
 
 const checkPieces = checkRows(
@@ -149,17 +140,15 @@ const checkPieces = checkRows(
 );
 
 type Move = (line: LineRow, pieces: Pool) => { readonly here: Pool; readonly out: Pool };
-/** It is on its way to the buyer again, after a report that was wrong. */
+// A corrected report can put a parcel back in transit.
 const outAgain: Move = (line, pieces) => {
   const { gone, left } = take(poolHere(line), pieces);
   return { here: left, out: add(poolOut(line), gone) };
 };
-/** It didn't reach the buyer, so all that it carried is in the shop's pool again. */
 const back: Move = (line, pieces) => {
   const { gone, left } = take(poolOut(line), pieces);
   return { here: add(poolHere(line), gone), out: left };
 };
-/** It came back, and its order is over. */
 const ended: Move = (line, pieces) => ({
   here: poolHere(line),
   out: take(poolOut(line), pieces).left,
@@ -173,7 +162,7 @@ export const parcelPieces = Effect.fnUntraced(function* (id: string) {
   return yield* checkPieces(rows);
 });
 
-/** Moves the value of what a parcel carries, the delivery as well, from one pool of its lines to the other. */
+// A parcel can carry delivery charges as well as merchandise.
 export const moveValues = Effect.fnUntraced(function* (
   { id }: ParcelRow,
   lines: readonly LineRow[],
@@ -192,7 +181,6 @@ export const moveValues = Effect.fnUntraced(function* (
 });
 export const moves = { outAgain, back, ended };
 
-/** The lines with what is in a parcel of each. */
 export const linesIn = ({ things }: ParcelRow, lines: readonly LineRow[]) =>
   lines.flatMap((line) => {
     const quantity = things.find((one) => one.line === line.id)?.quantity ?? 0;
@@ -207,11 +195,7 @@ export const countLines = (sql: SqlClient, order: string) =>
       WHERE p.order_id = ${order} AND x.line_id = shop_order_lines.id)
     WHERE order_id = ${order}`;
 
-/**
- * Works out again what follows from the parcels: how many pieces of each line are out, how many wait for
- * a decision and how many are still to be sent, and how far the whole order is. It follows, in the same batch, whatever changes the
- * order, its parcels or its lines.
- */
+// Run these statements after the order, parcel and line changes in the same batch.
 export const countParcels = (
   sql: SqlClient,
   order: string,

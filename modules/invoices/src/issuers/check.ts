@@ -19,7 +19,6 @@ const sixDigits = 999_999;
 const wrong = (field: keyof Issuer, says: Said) =>
   staffRefusal("invalid", says, { fields: [field] });
 
-/** Refuses numbers that the law there doesn't allow. `next` is the one that comes next. */
 export const checkNumbers = Effect.fnUntraced(function* (
   issuer: Issuer,
   kind: Kind,
@@ -84,7 +83,6 @@ export const isTimeZone = (name: string) => {
   }
 };
 
-/** Refuses an issuer whose documents nobody could accept, while staff still look at the form. */
 export const checkIssuer = Effect.fnUntraced(function* (issuer: Issuer, others: readonly Issuer[]) {
   const { place, collects, otherNumbers } = issuer;
   const isCountry = (code: string) => countries.includes(code);

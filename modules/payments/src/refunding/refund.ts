@@ -26,28 +26,24 @@ import { carryOut, planOrRefuse } from "./carry-out.ts";
 import { takenIsDecided } from "./decide.ts";
 import { readFacts } from "./facts.ts";
 
-/** What the site or a member of staff asks for. */
 export interface RefundRequest {
   readonly target: { readonly payment: string } | { readonly record: RecordName };
   readonly amount: { readonly minorUnits: number; readonly currency: string } | null;
   readonly keep: boolean;
   readonly once: string | null;
   readonly cause: Cause;
-  /** What `stateOf` said when staff looked. Something else since then stops the refund. */
+  /** The hash from `stateOf` binds approval to the facts staff reviewed. */
   readonly seen?: string;
-  /** What was left of the payment then. Less of it now stops the refund too, and says how much went. */
+  /** The balance at review lets staff see how much has since been refunded. */
   readonly left?: WireMoney;
 }
 
-/** Names everything that a refund is worked out from, so that staff agree to what they saw. */
 export const stateOf = ({ goes, payments, subscriptions }: ReturnFacts) =>
   hash(JSON.stringify([goes, payments, subscriptions]));
 
-/** What can still go back of one payment. */
 export const leftOf = ({ payments }: ReturnFacts, id: string) =>
   totalOf(payments.find((one) => one.id === id)?.holdings ?? []);
 
-/** Refuses whoever looks at a payment as it was before some of its money went back. */
 export const checkLeft = Effect.fnUntraced(function* (
   now: number,
   left: WireMoney | undefined,
@@ -93,10 +89,7 @@ export const refund = Effect.fn("payments.refund")(function* (
   });
 });
 
-/**
- * Saves a refund before any money moves. Asking again for the same changes nothing. The bank says first
- * what went back already, and then everything is worked out from the books as they are.
- */
+/** A delayed notice can hide a refund that the provider already processed. */
 export const startRefund = Effect.fnUntraced(function* (request: RefundRequest) {
   const subject = yield* subjectOf(request);
   if (!subject) return;
@@ -109,11 +102,7 @@ export const startRefund = Effect.fnUntraced(function* (request: RefundRequest) 
   );
 });
 
-/**
- * Asks the providers whether somebody has paid, before a payment is closed because its time is over.
- * Money that they know of is counted, also from a page that is over here and that its provider couldn't
- * close. `false` while one of them doesn't answer.
- */
+/** An expired page can still accept payment. Wait for confirmation if this returns false. */
 export const isSettled = Effect.fnUntraced(function* (id: string) {
   const { sql, payments, attempts } = yield* Books;
   const payment = yield* payments.one(id);
@@ -124,7 +113,7 @@ export const isSettled = Effect.fnUntraced(function* (id: string) {
   return !outcomes.includes("unknown");
 });
 
-/** Closes a payment that nobody made. If somebody pays it at this moment, it stays as it is. */
+/** Recheck inside the transaction because the buyer may have paid since the last lookup. */
 export const closeUnpaid = Effect.fnUntraced(function* (id: string) {
   const payment = yield* (yield* Books).payments.one(id);
   if (payment?.state === "open") yield* stopPayment(payment);
@@ -134,7 +123,7 @@ const noPayment = new Refusal({
   code: "not_found",
   message: "There is no payment with this ID.",
 });
-/** A visitor reads the same about the record of somebody else. */
+// A missing record and one the visitor cannot access must look the same.
 const noRecord = ({ collection }: RecordName) =>
   new Refusal({
     code: "not_found",
@@ -148,7 +137,6 @@ const nameOfTarget = ({ target }: RefundRequest) =>
 type Subject = { readonly payment: Payment } | { readonly record: RecordName };
 const isArrived = (subject: Subject) => "record" in subject || subject.payment.state === "paid";
 
-/** What a refund is about. `null` if there is nothing to do any more. */
 const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
   const { target, amount, once } = request;
   const { sql, payments, refunds } = yield* Books;
@@ -169,7 +157,6 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
   if ("record" in target) {
     const found = yield* ask(records, "find", target.record);
     if (!found) return yield* noRecord(target.record);
-    // It was cancelled before, and money that went back once doesn't go back again.
     return found.isDeleted ? null : (target satisfies Subject);
   }
   const payment = yield* payments.one(target.payment);
@@ -177,12 +164,12 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
   if (!payment || payment.extension !== extension) return yield* noPayment;
   const wantsNothing =
     amount === null ? payment.refunded === payment.amount : amount.minorUnits === 0;
-  // What was bought can still be the buyer's after all of the money went back.
+  // Refunding the full amount can leave the purchase active.
   const isDone = payment.state === "paid" && wantsNothing && payment.cancelledAt !== null;
   return isDone ? null : ({ payment } satisfies Subject);
 });
 
-/** A refund inside the transaction of whoever asks, who has asked the bank first if it has to. */
+/** Check the provider first, then reserve the refund inside the caller's transaction. */
 export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   const { target, amount, keep, once, cause, seen, left } = request;
   const subject = yield* subjectOf(request);
@@ -224,7 +211,7 @@ export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   return requestId;
 });
 
-/** Nothing arrived yet, so nothing can go back. What still arrives goes back by itself. */
+// A cancelled payment can still settle. Keep watching for money to refund.
 const stopPayment = Effect.fnUntraced(function* (payment: Payment) {
   const { sql, payments, subscriptions, attempts, watched, note } = yield* Books;
   const plan = yield* subscriptions.one(payment.subscriptionId);

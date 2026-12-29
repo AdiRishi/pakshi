@@ -35,16 +35,12 @@ const OfferedTerms = Schema.Struct({
 });
 const readTerms = rowsOf(OfferedTerms);
 
-/** What a note or an alert is about. */
 export interface About {
   readonly payment?: string | null;
   readonly subscription?: string | null;
 }
 
-/**
- * Reads and writes the rows of this module, and nothing else writes them. Writes that belong together
- * need a `transaction` around them, with the reads that decide them.
- */
+/** Keep related writes and the reads that decide them in the same transaction. */
 export class Books extends Context.Service<Books>()("@repo/payments/Books", {
   make: Effect.gen(function* () {
     const database = yield* Database;
@@ -112,7 +108,6 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
     const isClosing = (because: NonNullable<Payment["closedBecause"]>) =>
       ({ state: "closed", closedBecause: because, heldUntil: null }) as const;
 
-    /** The links that somebody has open nothing any more. */
     const renewLinks = (table: string) => (where: Statement<object>) =>
       sql`UPDATE ${sql(table)} SET secret = lower(hex(randomblob(20))), version = version + 1
         WHERE ${where}`;
@@ -133,12 +128,12 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
         latest: (where: Statement<object>, limit: number) =>
           payments.find(where, sql`coalesce(paid_at, created_at) DESC, id DESC LIMIT ${limit}`),
         renewLinks: renewLinks("payments"),
-        /** Nobody can pay it any more. What still arrives for it goes back. */
+        /** Settlement refunds late payments after closure. */
         close: (id: string, because: NonNullable<Payment["closedBecause"]>) =>
           payments.update(id, isClosing(because)),
         closeAll: (where: Statement<object>, because: NonNullable<Payment["closedBecause"]>) =>
           payments.updateAll(where, isClosing(because)),
-        /** This much went back, or came back if it is below zero. */
+        /** A negative amount reverses a refund. */
         addRefunded: (id: string, amount: number) =>
           sql`UPDATE payments SET refunded = refunded + ${amount}, version = version + 1
             WHERE id = ${id}`,
@@ -148,7 +143,7 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
         withoutApproval: sql`(method IS NOT NULL AND NOT EXISTS (
           SELECT 1 FROM payments_attempts WHERE id = approved_by AND ${currentApproval}))`,
         renewLinks: renewLinks("payments_subscriptions"),
-        /** They are over. The clock ends their access and tells the site. */
+        /** The renewal job still needs to revoke access and notify the site. */
         endAll: (where: Statement<object>, because: Subscription["endedBecause"], now: number) =>
           subscriptions.updateAll(where, {
             state: "ended",
@@ -157,7 +152,7 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
             changing: null,
             nextAt: now,
           }),
-        /** Nobody is on the page of this attempt any more, so its older plans go on. */
+        /** An abandoned replacement must leave the previous subscriptions running. */
         clearChanging: (attempt: string) =>
           subscriptions.updateAll(sql`changing = ${attempt}`, { changing: null }),
       },
@@ -169,13 +164,13 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
             sql`SELECT 1 FROM payments_attempts WHERE id = ${id} AND ${currentApproval}`,
             (rows) => rows.length > 0,
           ),
-        /** Money under this name isn't unknown any more, if a restored database had lost it. */
+        // A restore can leave an alert for an attempt missing from the backup.
         insert: Effect.fnUntraced(function* (one: Attempt) {
           if (one.paymentId !== null) yield* pinTerms(one.paymentId);
           yield* attempts.insert(one);
           yield* solved(aboutUnknown(one.id));
         }),
-        /** Whether nothing else has changed it since it was read, such as while a bank answered. */
+        // A provider reply may arrive after another worker has updated the attempt.
         isStill: ({ id, state, looks }: Attempt) =>
           Effect.map(
             attempts.one(id),
@@ -190,7 +185,6 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
           ),
         restored: (refund: Refund) =>
           Effect.map(generation, (current) => refund.generation !== current),
-        /** The same for a refund. */
         isStill: ({ id, state, tries, failures, amount }: Refund) =>
           Effect.map(
             refunds.one(id),
@@ -201,15 +195,13 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
               latest.amount === amount,
           ),
       },
-      /** For attempts, as `canBePaid` and `isWatched` say it. */
       payable: sql.in("state", payableStates),
       watched: sql.in("state", watchedStates),
-      /** For alerts: staff choose what happens to what was bought. */
+      /** Staff decide whether a reversal outside Pakshi also cancels the purchase. */
       wantsDecision: sql`alert ->> '_tag' IN ('taken_back', 'won_back')`,
 
-      /** Which payment has the money that another one brought. */
+      // A payment can use credit from earlier payments. Refunds draw on the newest source first.
       holdings: {
-        /** What each of these has, the newest money first. */
         of: Effect.fnUntraced(function* (ids: readonly string[]) {
           const rows = yield* readHoldings(sql`
             SELECT h.payment_id AS payment, h.source, h.amount FROM payments_holdings h
@@ -218,7 +210,6 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
             ORDER BY s.paid_at DESC, h.source`);
           return Map.groupBy(rows, ({ payment }) => payment);
         }),
-        /** Who has something of the money that this one brought. */
         from: (source: string) =>
           readHoldings(sql`SELECT payment_id AS payment, source, amount FROM payments_holdings
             WHERE source = ${source} AND amount > 0 ORDER BY payment_id`),
@@ -231,14 +222,13 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
             WHERE payment_id = ${payment} AND source = ${source}`,
       },
 
-      /** Adds something to the story that staff read. */
       note: ({ payment = null, subscription = null }: About, note: Note) =>
         Effect.flatMap(
           Clock.currentTimeMillis,
           (now) => sql`INSERT INTO payments_story (payment_id, subscription_id, at, note)
             VALUES (${payment}, ${subscription}, ${now}, ${writeNote(note)})`,
         ),
-      /** Puts something in front of staff until it is solved. `about` names it, so it is there once. */
+      /** Reusing `about` reopens a resolved alert. */
       alertStaff: (about: string, { payment = null, subscription = null }: About, alert: Alert) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;
@@ -250,7 +240,7 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
             RETURNING at`);
           if (written?.at === now) yield* soon;
         }),
-      /** The same for something that goes on. It stays off the list once staff have dealt with it. */
+      /** A recurring condition must stay off the list after staff resolve it. */
       alertOnce: (about: string, { payment = null, subscription = null }: About, alert: Alert) =>
         Effect.gen(function* () {
           const now = yield* Clock.currentTimeMillis;

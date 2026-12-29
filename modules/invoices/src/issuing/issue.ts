@@ -33,14 +33,12 @@ const yearsLater = (day: string, years: number) => {
   return dayOf(date.getTime(), "UTC");
 };
 
-/** Where the tax is due if nobody says it: with the buyer if the law looks at that, and else with the seller. */
 const usualPlace = ({ buyer }: Asked, issuer: Issuer) => {
   const { country, region } =
     (rulesOf(issuer.place.country).byRegion && buyer.place) || issuer.place;
   return { country, region };
 };
 
-/** Who sells and where the tax is due. A credit note says it as the invoice that it corrects. */
 const partiesOf = (asked: Asked, issuer: Issuer) => {
   const place = asked.place ?? usualPlace(asked, issuer);
   if (asked.sale) return { seller: sellerOf(asked.sale), place };
@@ -58,10 +56,7 @@ const partiesOf = (asked: Asked, issuer: Issuer) => {
   return { seller, place };
 };
 
-/**
- * Issues a document now. It is a part of the transaction of whoever asks. `others` are the documents
- * that it names, if they don't follow from its lines.
- */
+/** Use the caller's transaction. Corrections can link documents absent from the lines. */
 export const write = Effect.fn("invoices.write")(function* (
   asked: Asked,
   { issuer, credit }: { issuer: Issuer; credit?: Effect.Success<ReturnType<typeof creditFor>> },
@@ -71,6 +66,7 @@ export const write = Effect.fn("invoices.write")(function* (
   const issuedAt = yield* Clock.currentTimeMillis;
   const issuedOn = dayOf(issuedAt, issuer.timeZone);
   const original = credit?.original.document;
+  // A credit note must retain the original seller and tax jurisdiction.
   const { seller, place } = original ?? partiesOf(asked, issuer);
   let lines: Document["lines"] | { readonly back: number } = asked.lines;
   if (credit) lines = credit.lines;
@@ -130,7 +126,7 @@ export const write = Effect.fn("invoices.write")(function* (
   return { id, kind, number, url: yield* urlOf(kept.secret) };
 });
 
-/** A mistake of the module that asks, and nobody else can cause it. */
+// The calling module supplies these amounts, so inconsistent totals indicate a bug.
 const checkAmounts = ({ once, lines }: Asked) => {
   if ("back" in lines) return Effect.void;
   const wrong = lines.find(
@@ -148,7 +144,6 @@ const checkAmounts = ({ once, lines }: Asked) => {
   return Effect.void;
 };
 
-/** The document that was issued under this name already. */
 export const findKnown = Effect.fnUntraced(function* ({
   once,
   source,
@@ -170,7 +165,7 @@ export const findKnown = Effect.fnUntraced(function* ({
   return known;
 });
 
-/** Whether something has an invoice, or gets one as soon as it can have its number. */
+// A refund can arrive while the invoice is still waiting for a number.
 const hasInvoice = Effect.fnUntraced(function* ({ source, sourceId }: Asked) {
   const { sql } = yield* Database;
   const [one] = yield* sql`SELECT 1 FROM invoices_documents
@@ -190,7 +185,7 @@ export const issue = Effect.fn("invoices.issue")(function* (asked: Asked) {
   )
     return yield* new Refusal({ code: "invalid", message: "An invoice needs its own lines." });
   yield* checkAmounts(asked);
-  // It was sold before the business had to give invoices, so nothing says that amount.
+  // Sales before invoicing began have no invoice to credit.
   if (asked.kind === "credit_note" && !(yield* hasInvoice(asked))) return null;
   const ready = (yield* waitsForItsNumber) ? undefined : yield* findIssuerFor(asked);
   if (!ready) {
@@ -200,7 +195,6 @@ export const issue = Effect.fn("invoices.issue")(function* (asked: Asked) {
   return yield* write(asked, ready);
 });
 
-/** `undefined` until staff have said who issues. */
 export const findIssuerFor = Effect.fnUntraced(function* (asked: Asked) {
   const all = yield* readIssuers;
   const { issuer: id, kind } = asked;

@@ -24,7 +24,6 @@ const Time = Schema.NullOr(Schema.Int);
 const AddressText = Schema.fromJsonString(PlaceSchema);
 export const writeAddress = Schema.encodeSync(AddressText);
 
-/** An address with the lines of a parcel, for somebody who writes countries as `locale` does. */
 export const presentAddress = (place: Place | null, name: string | null, locale: string) =>
   place && { ...place, lines: addressLines({ ...place, name: name ?? "" }, locale) };
 
@@ -68,7 +67,6 @@ export const OrderRow = Schema.Struct({
   name: Text,
   phone: Text,
   address: Schema.NullOr(AddressText),
-  /** Where it goes, also while the buyer still looks at the prices. */
   country: Text,
   issuer_id: Text,
   tax_terms: Schema.NullOr(TaxTermsText),
@@ -140,19 +138,16 @@ export const LineRow = Schema.Struct({
 });
 export type LineRow = typeof LineRow.Type;
 
-/** What of a line hasn't left the shop, or came back with its parcel. */
 export const poolHere = (line: LineRow): Pool => ({
   units: line.quantity - line.cancelled - line.sent,
   value: line.unbilled_value,
   taxes: line.unbilled_taxes,
 });
-/** What of a line has left with parcels, and nobody gave it back. */
 export const poolOut = (line: LineRow): Pool => ({
   units: line.sent - line.returned,
   value: line.sent_value,
   taxes: line.sent_taxes,
 });
-/** Columns for what one of the pools has now. */
 export const writeHere = ({ value, taxes }: Pool) => ({
   unbilled_value: value,
   unbilled_taxes: writeTaxes(taxes),
@@ -182,7 +177,6 @@ export function costOf(lines: readonly LineRow[]) {
     fee: fee && { title: fee.title, price: fee.value },
     total: sum(({ value }) => value),
     tax: taxes.length ? taxTotal(taxes) : null,
-    /** By name and rate. */
     taxes: [...Map.groupBy(taxes, ({ name, ppm }) => `${name}@${ppm}`).values()].flatMap((same) =>
       same.slice(0, 1).map(({ name, ppm }) => ({ name, ppm, amount: taxTotal(same) })),
     ),
@@ -196,7 +190,6 @@ const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
 export type ReleasedOrder = OrderRow & { readonly released_at: number };
 export const isReleased = (order: OrderRow): order is ReleasedOrder => order.released_at !== null;
 
-/** How staff call the state of an order. */
 export function statusOf(order: OrderRow): ListedOrder["status"] {
   const { status, fulfilment_state: state, collects } = order;
   if (status === "draft") return "started";
@@ -209,7 +202,6 @@ export function statusOf(order: OrderRow): ListedOrder["status"] {
   if (!collects) return "to_send";
   return state === "packed" ? "ready" : "to_collect";
 }
-/** The site sees one that is still here as paid or placed, wherever staff are with it. */
 export const siteStatusOf = (order: OrderRow): Order["status"] => {
   const status = statusOf(order);
   if (status === "unpaid" && order.paid_at !== null) return "paid";
@@ -219,7 +211,6 @@ export const siteStatusOf = (order: OrderRow): Order["status"] => {
   return order.paid_at === null && status !== "started" ? "placed" : "paid";
 };
 
-/** What follows WHERE, with ORDER BY and LIMIT. */
 export const findOrders = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
   const rows = yield* sql<object>`SELECT * FROM shop_orders WHERE ${where}`;
@@ -232,7 +223,6 @@ export const orderById = Effect.fnUntraced(function* (id: string) {
   return order ?? null;
 });
 
-/** The lines of some orders, by the ID of the order. */
 export const linesOf = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
   const rows = yield* sql<object>`SELECT l.* FROM json_each(${JSON.stringify(orders)}) wanted
@@ -240,13 +230,10 @@ export const linesOf = Effect.fnUntraced(function* (orders: readonly string[]) {
   return Map.groupBy(yield* Effect.orDie(decodeLines(rows)), (line) => line.order_id);
 });
 
-/** How many pieces of a line haven't left, and still can. */
 export const hereOf = ({ quantity, cancelled, sent, stranded }: LineRow) =>
   quantity - cancelled - sent - stranded;
-/** How many the buyer has, or are on their way to them. */
 export const withBuyer = ({ sent, returned }: LineRow) => sent - returned;
 
-/** What is still to be sent of an order, with how many of each. */
 export const toSendOf = (
   { status }: Pick<OrderRow, "status">,
   lines: readonly LineRow[],
@@ -257,10 +244,7 @@ export const toSendOf = (
         .filter(({ quantity }) => quantity > 0)
     : [];
 
-/**
- * What a buyer still has of the things in an order, or waits for. A cancelled order has what was in it when
- * it ended.
- */
+// Subtracting cancelled units would hide the contents of a cancelled order.
 export const stillTheirs = (
   { status }: Pick<OrderRow, "status">,
   lines: readonly LineRow[],

@@ -3,7 +3,7 @@ import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-/** Nobody made the PDF. It may work later. */
+/** Retry printing from the saved document to avoid issuing a second number. */
 export class PrintFailed extends Schema.TaggedError<PrintFailed, { readonly brand: unique symbol }>(
   "@repo/invoices/PrintFailed",
 )("PrintFailed", {

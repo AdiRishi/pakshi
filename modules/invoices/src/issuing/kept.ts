@@ -6,13 +6,9 @@ import { Document } from "../contract/document.ts";
 import { Issuer } from "../contract/issuer.ts";
 import { Written } from "../page/written.ts";
 
-/**
- * All that is known about a document since it was issued. The database and the bucket both have it, so
- * each can be made again from the other.
- */
+// The database and the archive each need enough information to restore the other.
 export const Kept = Schema.Struct({
   id: Schema.String,
-  /** See `issue` in the contract. */
   once: Schema.String,
   /** Whoever knows it can open the page. */
   secret: Schema.String,
@@ -20,7 +16,6 @@ export const Kept = Schema.Struct({
   sourceId: Schema.String,
   sourceAttempt: Schema.optionalKey(Schema.String),
   issuer: Issuer,
-  /** Its place in the series of the issuer. */
   prefix: Schema.String,
   count: Schema.Int,
   issuedAt: Schema.Int,
@@ -34,7 +29,6 @@ export type Kept = typeof Kept.Type;
 export const KeptText = Schema.fromJsonString(Kept);
 const write = Schema.encodeSync(KeptText);
 
-/** Saves a document as it was issued. It has its number already. */
 export const saveKept = Effect.fnUntraced(function* (
   kept: Kept,
   more: {

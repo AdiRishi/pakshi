@@ -14,17 +14,13 @@ export const newsKinds = [
   "starts_later",
   "refunded",
   "payment_failed",
-  /** Their card is charged in a week. */
   "charge_soon",
   /** The buyer has to pay this one through a link. */
   "to_pay",
   /** Staff wrote a bill, and the buyer gets its link. */
   "asked",
-  /** Its invoice was wrong, and there is a new one. */
   "invoice_corrected",
-  /** It is the last day for such a bill. */
   "bill_due",
-  /** Staff paused it for a while. */
   "on_a_break",
   "cancelled",
   "ended",
@@ -32,10 +28,7 @@ export const newsKinds = [
   "came_too_late",
 ] as const;
 
-/**
- * Saves that the site or the buyer has something to hear, and the job that tells them. `once` names
- * the occasion, so that they hear of it a single time.
- */
+/** Retries must use the same `once` values to avoid duplicate notifications. */
 export const announce = Effect.fnUntraced(function* (
   what: (typeof newsKinds)[number],
   once: readonly (string | number)[],

@@ -18,7 +18,6 @@ const read = Effect.fnUntraced(function* (variants: readonly string[]) {
   return yield* presentStanding([...(yield* standingOf(variants)).values()]);
 });
 
-/** What is on the shelf of what somebody counted, received or took out. */
 export const stockThing: ReadThing<Exclude<Effect.Services<ReturnType<typeof read>>, Call>> =
   Effect.fnUntraced(function* (input) {
     const asked = Option.getOrElse(readAsked(input), () => ({ things: [] }));

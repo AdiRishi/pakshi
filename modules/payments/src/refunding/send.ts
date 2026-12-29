@@ -19,7 +19,6 @@ import {
 } from "./outcome.ts";
 import { compareTakenBack } from "./taken-back.ts";
 
-/** Asks the provider to give one part of the money back, or looks how that went. */
 export const sendRefund = Effect.fn("payments.reconcileRefund")(function* (id: string) {
   const { refunds } = yield* Books;
   for (;;) {

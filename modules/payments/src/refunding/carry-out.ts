@@ -57,7 +57,6 @@ const refusalOfReturn = (why: ReturnRefusal) => {
   });
 };
 
-/** Who asked, and what for. */
 export interface Asked {
   /** The same for all parts of one decision. */
   readonly request: string;
@@ -67,16 +66,12 @@ export interface Asked {
   readonly asked: number | null;
 }
 
-/** Works out what goes back, and fails with the refusal for the site. */
 export const planOrRefuse = (request: ReturnRequest, facts: ReadFacts) => {
   const plan = planReturn(request, facts);
   return "refused" in plan ? Effect.fail(refusalOfReturn(plan.refused)) : Effect.succeed(plan);
 };
 
-/**
- * Everything that a refund changes, before any money moves. Records go, access and subscriptions end,
- * and each part of the money gets a job of its own.
- */
+// Commit the refund and its jobs together before a provider can move money.
 export const carryOut = Effect.fnUntraced(function* (
   { rows }: ReadFacts,
   plan: ReturnPlan,
@@ -91,7 +86,6 @@ export const carryOut = Effect.fnUntraced(function* (
   }
   for (const id of plan.closes) yield* endOpened(rows.payments.get(id));
   if (plan.removes.length) yield* ask(records, "remove", { records: plan.removes });
-  // Those whose sale is over now, and wasn't before.
   const cancelled = plan.cancels
     .flatMap((id) => rows.payments.get(id) ?? [])
     .filter(({ cancelledAt }) => cancelledAt === null);
@@ -129,7 +123,6 @@ export const carryOut = Effect.fnUntraced(function* (
   }
 });
 
-/** Ends the access that was bought once. */
 const endOpened = Effect.fnUntraced(function* (payment: Payment | undefined) {
   if (!payment) return;
   const { id, accountId, subscriptionId } = payment;
@@ -159,14 +152,13 @@ const tellWhatWentBack = Effect.fnUntraced(function* (
 const amountOf = (parts: readonly ReturnPart[], source: string) =>
   parts.reduce((sum, part) => sum + (part.source === source ? part.amount : 0), 0);
 
-/** Takes the money out of the books, and makes a job for each card that gets some of it. */
 const writeRefunds = Effect.fnUntraced(function* (
   parts: readonly ReturnPart[],
   { request, cause, target, once, asked }: Asked,
 ) {
   const { sql, payments, refunds, holdings } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
-  // There never was any money, so nobody has to send it.
+  // Correcting a mistaken payment entry requires no transfer.
   const isDone = cause._tag === "mistake";
   const sources = yield* payments.find(
     isOneOf(
@@ -213,10 +205,7 @@ const writeRefunds = Effect.fnUntraced(function* (
   }
 });
 
-/**
- * Ends a subscription because its money went back. If it waits for older ones, those whose money
- * went back end too, and the others keep their time.
- */
+// Older subscriptions keep their remaining time unless the refund also covers them.
 const endWithOlder = Effect.fnUntraced(function* (one: Subscription, plan: ReturnPlan) {
   const { sql, subscriptions } = yield* Books;
   const now = yield* Clock.currentTimeMillis;

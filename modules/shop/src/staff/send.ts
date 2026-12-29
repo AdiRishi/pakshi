@@ -39,7 +39,6 @@ import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
 import { onlyIf, releasedOrder, refuseWith, saveOnce } from "./refuse.ts";
 
-/** Checks that somebody paid an order, and that it reaches its buyer in this way. */
 const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", id: string) {
   const order = yield* releasedOrder(id);
   const { collects } = order;
@@ -53,15 +52,14 @@ const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", 
   return yield* staffRefusal("condition", why);
 });
 
-/** What staff typed, scanned or pasted: a number of the courier, or a link. */
 const readTracking = Effect.fnUntraced(function* (typed: string | null) {
   const text = typed?.trim() || null;
   if (text === null) return { tracking: null, tracking_url: null };
-  // Two cells of a table have a tab between them.
+  // A pasted tab can separate two tracking numbers.
   const isOne = !/\p{Cc}/u.test(text);
   if (isOne && /^https?:$/u.test(URL.parse(text)?.protocol ?? ""))
     return { tracking: null, tracking_url: text };
-  // No courier has these in a number, so it is a part of a link.
+  // A partial URL can otherwise pass as a tracking number.
   if (isOne && text.length <= 60 && !/[/.:]/u.test(text))
     return { tracking: text, tracking_url: null };
   return yield* staffRefusal("invalid", forStaff.said("order.tracking"), { fields: ["tracking"] });
@@ -80,13 +78,9 @@ interface Change {
   readonly once?: string | null;
   readonly collect?: number | null;
 }
-/** Pieces of lines. */
 type Pieces = readonly { readonly line: string; readonly quantity: number }[];
 
-/**
- * The next parcel of an order: the one that is packed, or a new one. It gives its ID, and the statements
- * that change it and put these pieces into it. They stop if a colleague sent some of them meanwhile.
- */
+// A colleague can dispatch the same units before this batch runs.
 const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, pieces: Pieces) {
   const lines = yield* linesOfOrder(order);
   // The first parcel carries the delivery, which is on nobody's shelf.
@@ -128,7 +122,6 @@ const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, p
   return { id, number, statements };
 });
 
-/** So many of each line, without those that have none. */
 const pieces = (lines: readonly LineRow[], of: (line: LineRow) => number): Pieces =>
   itemsIn(lines)
     .map((line) => ({ line: line.id, quantity: of(line) }))
@@ -155,7 +148,7 @@ export const markSent = Effect.fn("orders.send")(function* ({
   const parcels = (yield* parcelsOf([id])).get(id);
   const before = parcels?.find((one) => once !== undefined && one.once === once);
   if (before) {
-    // Nobody may hear that something left if it is still here.
+    // A retry must match the original dispatch, even after a tracking correction.
     const original = before.tracking_history[0];
     const initial = original
       ? (original.tracking ?? original.trackingUrl)
