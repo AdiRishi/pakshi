@@ -6,6 +6,7 @@ import { isRedirect } from "@tanstack/react-router";
 // For `src/pakshi.gen.ts`, which Pakshi writes in an app that has a Worker of its own.
 import { WorkflowEntrypoint } from "cloudflare:workers";
 
+import { authorError } from "./author-error.ts";
 import type { CloudflareStep, RunEvent } from "./calling/cloudflare-workflows.ts";
 import { type Context, runIn } from "./calling/context.ts";
 import { leaveCookies } from "./calling/cookies.ts";
@@ -13,7 +14,7 @@ import { appUserFields } from "./features/accounts.ts";
 import { endHandlers, startHandlers } from "./handlers/loading.ts";
 import { withoutScripts } from "./worker/html.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
-import { authorError, beginWork, tellFailure, tellRequest, type Work } from "./worker/log.ts";
+import { beginWork, tellFailure, tellRequest, type Work } from "./worker/log.ts";
 import { protectPage } from "./worker/page.ts";
 import { answerPostedForm, postedAction } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";

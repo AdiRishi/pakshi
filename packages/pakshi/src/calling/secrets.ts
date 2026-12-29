@@ -1,4 +1,4 @@
-import { authorError } from "../worker/log.ts";
+import { authorError } from "../author-error.ts";
 import { currentContext } from "./context.ts";
 
 export function readSecret(name: string) {

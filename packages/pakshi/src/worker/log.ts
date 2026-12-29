@@ -1,6 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { type Facts, keepSummary, problemOf, writeLine } from "@repo/module/log";
 
+import { adviceFor } from "../author-error.ts";
 import { currentWork } from "../calling/context.ts";
 import { isRefusal } from "../refusal.ts";
 import { leadsOn } from "./leads-on.ts";
@@ -25,16 +26,6 @@ export const beginWork = (request: string, isOnline: boolean): Work => ({
   waiting: null,
 });
 
-// A site can change an error's message before rethrowing it. Only the original advice is for the log.
-const advice = new WeakMap<Error, string>();
-
-/** Keep submitted values and paths in the exception only. The advice must be safe for operators. */
-export function authorError(guidance: string, detail = guidance) {
-  const error = new Error(detail);
-  advice.set(error, guidance);
-  return error;
-}
-
 /** Writes what went wrong in the site's own code. It says each error once for a request. */
 export function tellFailure<Thrown>(
   what: string,
@@ -53,7 +44,7 @@ export function tellFailure<Thrown>(
   writeLine(
     level,
     { what, request: work.request, ...facts, ...code, ...problemOf(thrown) },
-    thrown instanceof Error ? advice.get(thrown) : undefined,
+    adviceFor(thrown),
   );
 }
 

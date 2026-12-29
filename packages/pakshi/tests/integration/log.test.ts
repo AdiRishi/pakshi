@@ -4,10 +4,10 @@ import { inspect } from "node:util";
 import { redirect } from "@tanstack/react-router";
 import { action, defineSite, field, records } from "pakshi";
 import { paymentProviderFrom } from "pakshi/extension";
-import { serve } from "pakshi/worker";
+import { createSiteWorker, serve } from "pakshi/worker";
 import { aroundEach, beforeAll, expect, it } from "vitest";
 
-import { openSite } from "../support/site-worker.ts";
+import { inHandlers, openSite } from "../support/site-worker.ts";
 
 const output = new AsyncLocalStorage<unknown[][]>();
 aroundEach((run) => output.run([], run));
@@ -276,4 +276,76 @@ it("identifies an unawaited nested read without printing the buyer's field name"
     expect.objectContaining({ message: expect.stringMatching(/promise.*await/iu) }),
   );
   expect(printed()).not.toContain(asha);
+});
+
+it.each(["local", "deployed"])(
+  "tells the %s app owner how to bind PAKSHI when an action cannot reach the Runtime",
+  async (where) => {
+    const save = action(() => site.system.data.notes.create({ text: asha }));
+    const worker = createSiteWorker({
+      site,
+      handler: {
+        // SAFETY: The site's action carries the server metadata that serve reads.
+        fetch: async () => Response.json(await serve(save as never, undefined)),
+      },
+    });
+    const request = new Request("https://school.example/save", {
+      method: "POST",
+      headers: { "CF-Ray": "da7a-LHR" },
+    });
+    const env = where === "deployed" ? { VERSION: { id: "v1" } } : {};
+    // @ts-expect-error An app can omit the required binding in its deployment configuration.
+    const response = await worker.fetch(request, env);
+    const answer = await response.json();
+    expect(answer).toMatchObject({
+      answer: { ok: false, code: "failed", message: expect.stringContaining("da7a") },
+    });
+    expect(JSON.stringify(answer)).not.toContain("PAKSHI");
+    expect(lines()).toContainEqual(
+      expect.objectContaining({
+        request: "da7a",
+        message: expect.stringMatching(/PAKSHI.*services/u),
+      }),
+    );
+    expect(printed()).not.toContain(asha);
+  },
+);
+
+it("identifies a missing WORKFLOWS binding when a visitor asks for a reminder", async () => {
+  const school = defineSite({
+    name: "School",
+    timeZone: "Europe/London",
+    languages: ["en"],
+    data: {},
+  });
+  const reminder = inHandlers(() =>
+    school.workflow("reminder", {
+      input: { email: field.text() },
+      run: async () => {},
+    }),
+  );
+  const request = action(() => reminder.start({ email: asha }, { id: "lesson" }));
+  const { visit } = openSite(school, { isOnline: true });
+  const { result } = await visit(() => request());
+  expect(result).toMatchObject({ ok: false, code: "failed" });
+  expect(lines()).toContainEqual(
+    expect.objectContaining({ message: expect.stringContaining("WORKFLOWS") }),
+  );
+  expect(printed()).not.toContain(asha);
+});
+
+it("reports the Runtime transport failure without printing its message or cause", async () => {
+  const { visit } = openSite(site, {
+    isOnline: true,
+    runtime: async () => {
+      throw new Error("No reply using sample-transport-key", { cause: new TypeError(asha) });
+    },
+  });
+  const save = action(() => site.system.data.notes.create({ text: asha }));
+  const { result } = await visit(() => save());
+  expect(result).toMatchObject({ ok: false, code: "failed" });
+  expect(lines()).toContainEqual(
+    expect.objectContaining({ error: "RuntimeUnreachable < Error < TypeError" }),
+  );
+  expect(printed() + JSON.stringify(result)).not.toMatch(/sample-transport-key|asha@home/u);
 });

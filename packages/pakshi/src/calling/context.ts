@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { CallMessage } from "@repo/definition/wire";
 import type { Seo, Value } from "@repo/module/site";
 
+import { authorError } from "../author-error.ts";
 import type { PostedForm } from "../page/typed.ts";
 import type { Scope } from "../scope.ts";
 import type { Work } from "../worker/log.ts";
@@ -162,7 +163,7 @@ export const isPressed = () =>
 /** The address of the site, for whatever needs a whole one. */
 export function originOf({ origin }: Pick<Context, "origin">) {
   if (origin === null)
-    throw new Error(
+    throw authorError(
       `This needs the address of the site, and no request says it here. Write it into pakshi.json, as in "address": "https://www.saanjh.example".`,
     );
   return origin;
@@ -180,20 +181,21 @@ export const currentWork = () => contexts.getStore()?.work;
 export function currentContext() {
   const context = contexts.getStore();
   if (!context)
-    throw new Error(
+    throw authorError(
       "site only works while it answers a request or runs a handler. Use it inside a query, an action, a server route or a function in src/handlers.",
     );
   return context;
 }
 
 export function workflowsOf({ workflows }: Context) {
-  if (!workflows) throw new Error("This Worker has no binding WORKFLOWS to Cloudflare Workflows.");
+  if (!workflows)
+    throw authorError("This Worker has no binding WORKFLOWS to Cloudflare Workflows.");
   return workflows;
 }
 
 /** The visitor, for something that a handler can't do because it has none. */
 export function requireVisitor(advice: string) {
   const { visitor } = currentContext();
-  if (!visitor) throw new Error(advice);
+  if (!visitor) throw authorError(advice);
   return visitor;
 }
