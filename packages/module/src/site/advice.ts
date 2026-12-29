@@ -63,6 +63,18 @@ type Advice = typeof advice;
 /** The advice itself, so that the compiler prints the sentence. */
 export type Say<Name extends keyof Advice> = Advice[Name];
 
+// A site can change an error's message before rethrowing it. Only the original advice is for the log.
+const guidanceByError = new WeakMap<Error, string>();
+
+/** Keep submitted values and paths in the exception only. The advice must be safe for operators. */
+export function authorError(guidance: string, error = new Error(guidance)) {
+  guidanceByError.set(error, guidance);
+  return error;
+}
+
+export const adviceFor = <Thrown>(error: Thrown) =>
+  error instanceof Error ? guidanceByError.get(error) : undefined;
+
 export function refuseToRun(name: keyof Advice): never {
-  throw new Error(advice[name]);
+  throw authorError(advice[name]);
 }

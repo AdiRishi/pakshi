@@ -1,4 +1,5 @@
-import { authorError } from "../author-error.ts";
+import { authorError } from "@repo/module/site";
+
 import type { Returned } from "./call.ts";
 
 const mayHold =
@@ -19,13 +20,13 @@ function isPlain(value: Thing) {
 function answerError(place: string, value: Thing) {
   if (isThenable(value)) {
     const why = "is a promise. Await it, or make it a query of its own.";
-    return authorError(`The answer ${why}`, `${place} ${why}`);
+    return authorError(`The answer ${why}`, new Error(`${place} ${why}`));
   }
   const kind =
     value instanceof ReadableStream || isIterable(value)
       ? "a stream or something else that gives its values one by one"
       : `an object of the class ${value.constructor.name}`;
-  return authorError(mayHold, `${place} is ${kind}. ${mayHold}`);
+  return authorError(mayHold, new Error(`${place} is ${kind}. ${mayHold}`));
 }
 
 /** What is inside of a value, by the way to it, or `undefined` if an answer can't hold the value. */
@@ -46,7 +47,7 @@ function partsOf(value: Thing): [string, Returned][] | undefined {
 export function checkAnswer(answer: Returned, path = "", seen = new Set<object>()) {
   const place = path ? `In the answer, ${path.replace(/^\./u, "")}` : "The answer";
   if (typeof answer === "function" || typeof answer === "symbol")
-    throw authorError(mayHold, `${place} is a ${typeof answer}. ${mayHold}`);
+    throw authorError(mayHold, new Error(`${place} is a ${typeof answer}. ${mayHold}`));
   if (typeof answer !== "object" || answer === null || seen.has(answer)) return;
   if (!path && answer instanceof File) return;
   seen.add(answer);

@@ -1,9 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { CallMessage } from "@repo/definition/wire";
-import type { Seo, Value } from "@repo/module/site";
+import { authorError, type Seo, type Value } from "@repo/module/site";
 
-import { authorError } from "../author-error.ts";
 import type { PostedForm } from "../page/typed.ts";
 import type { Scope } from "../scope.ts";
 import type { Work } from "../worker/log.ts";

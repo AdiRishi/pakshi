@@ -1,5 +1,6 @@
 // What components need to know about their page, while the server renders it.
 import { inputsOf, sentByVisitors } from "@repo/definition";
+import { authorError } from "@repo/module/site";
 
 import { type Context, currentContext } from "./calling/context.ts";
 import type { ActionDescription } from "./page/call.ts";
@@ -52,7 +53,7 @@ export function openForm(
   }: { readonly url?: string; readonly describeForm?: () => ActionDescription },
   { id, fixed }: { readonly id: string; readonly fixed: string },
 ): OpenedForm | Promise<OpenedForm | null> {
-  if (!describeForm) throw new Error("Only an action of this site has a form.");
+  if (!describeForm) throw authorError("Only an action of this site has a form.");
   const context = currentContext();
   const { posted, done } = context;
   const isThisOne = posted

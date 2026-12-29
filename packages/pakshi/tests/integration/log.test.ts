@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { inspect } from "node:util";
 
 import { redirect } from "@tanstack/react-router";
-import { action, defineSite, field, records } from "pakshi";
+import { action, defineSite, field, go, money, records } from "pakshi";
 import { paymentProviderFrom } from "pakshi/extension";
 import { createSiteWorker, serve } from "pakshi/worker";
 import { aroundEach, beforeAll, expect, it } from "vitest";
@@ -348,4 +348,37 @@ it("reports the Runtime transport failure without printing its message or cause"
     expect.objectContaining({ error: "RuntimeUnreachable < Error < TypeError" }),
   );
   expect(printed() + JSON.stringify(result)).not.toMatch(/sample-transport-key|asha@home/u);
+});
+
+it.each([
+  {
+    problem: "disabled payments",
+    submit: action(() => site.payments),
+    advice: /payments.*currencies/u,
+  },
+  {
+    problem: "an invalid destination",
+    submit: action(() => go(`mailto:${asha}`)),
+    advice: /go\(\).*https/u,
+  },
+  {
+    problem: "an amount used as text",
+    // oxlint-disable-next-line typescript/no-base-to-string -- A JavaScript site can interpolate an amount directly.
+    submit: action(() => String(money(12, "GBP"))),
+    advice: /price\.text/u,
+  },
+  {
+    problem: "an asynchronous batch",
+    // @ts-expect-error A plain JavaScript site can pass an asynchronous writer.
+    submit: action(() => site.system.batch(async () => {})),
+    advice: /batch.*async/u,
+  },
+])("shows the operator how to correct $problem", async ({ submit, advice }) => {
+  const { visit } = openSite(site, { isOnline: true });
+  const { result } = await visit(async () => submit());
+  expect(result).toMatchObject({ ok: false, code: "failed" });
+  expect(lines()).toContainEqual(
+    expect.objectContaining({ message: expect.stringMatching(advice) }),
+  );
+  expect(printed()).not.toContain(asha);
 });

@@ -1,10 +1,9 @@
 import type { Fields } from "@repo/definition";
 import { chooseLanguage, offline } from "@repo/definition/texts";
 import { isOnlyKept, isSentAfterwards, markOf } from "@repo/definition/wire";
-import type { Value, ValueObject } from "@repo/module/site";
+import { authorError, type Value, type ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, type NotFoundError } from "@tanstack/react-router";
 
-import { authorError } from "../author-error.ts";
 import { currentContext, type Context, originOf, runAs } from "../calling/context.ts";
 import { isPakshisRedirect, previewRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";

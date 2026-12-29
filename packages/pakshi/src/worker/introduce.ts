@@ -8,8 +8,8 @@ import {
 import { sha256 } from "@repo/definition/values";
 import { appUserHeader, type CallAnswer } from "@repo/definition/wire";
 import { writeLine } from "@repo/module/log";
+import { authorError } from "@repo/module/site";
 
-import { authorError } from "../author-error.ts";
 import type { SiteBindings } from "./join-site.ts";
 import type { Work } from "./log.ts";
 import { offlineFor } from "./page.ts";

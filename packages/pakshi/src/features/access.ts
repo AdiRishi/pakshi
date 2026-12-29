@@ -1,5 +1,5 @@
 import { wireDate } from "@repo/definition/wire";
-import type { Collection, ReferenceField } from "@repo/module/site";
+import { authorError, type Collection, type ReferenceField } from "@repo/module/site";
 
 import { followPages } from "../data/pages.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
@@ -82,7 +82,7 @@ export const accessClient = (scope: Scope) => ({
 function holderOf(scope: Scope, to: { readonly [collection: string]: string }) {
   const [[name, id] = [], ...others] = Object.entries(to);
   if (name === undefined || id === undefined || others.length)
-    throw new Error("Name one record in to, as in { to: { families: family.id } }.");
+    throw authorError("Name one record in to, as in { to: { families: family.id } }.");
   return { collection: collectionOf(scope, name).fullName, id };
 }
 type WrittenWhose =

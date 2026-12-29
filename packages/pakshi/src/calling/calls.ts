@@ -7,10 +7,9 @@ import {
 } from "@repo/definition/wire";
 import type { webhooks, workflows } from "@repo/kernel/contract";
 import type { Input, Output, SiteOperationsOf, Tag } from "@repo/module/contract";
-import type { JsonObject, Value } from "@repo/module/site";
+import { adviceFor, authorError, type JsonObject, type Value } from "@repo/module/site";
 import type { SiteCall as ModulesCall } from "@repo/modules/contracts";
 
-import { authorError, keepAdvice } from "../author-error.ts";
 import { decode, type Decoded } from "../data/decode.ts";
 import type { AddedModuleParts } from "../definition/added-module.ts";
 import { RefusalError } from "../refusal.ts";
@@ -65,7 +64,9 @@ export function callerOf({ extension, actor, signInPath }: Caller) {
     if (actor === "visitor" && !context.visitor)
       throw authorError(
         "A handler runs without a visitor. Use site.system or own.system.",
-        `This runs without a visitor, so site has nobody to act for. Use ${onSystem(name, input, extension)}.`,
+        new Error(
+          `This runs without a visitor, so site has nobody to act for. Use ${onSystem(name, input, extension)}.`,
+        ),
       );
     const answer = await send(
       context,
@@ -121,9 +122,11 @@ async function send(context: Context, message: CallMessage, files: readonly File
   if (read?.answer) return read.answer;
   const request = () => new Request("https://runtime/call", { method: "POST", headers, body });
   const response = await context.askRuntime(request).catch((cause: unknown) => {
-    throw keepAdvice(
-      new RuntimeUnreachable(`Pakshi gave no answer to ${message.call}.`, { cause }),
-    );
+    const guidance = adviceFor(cause);
+    const error = new RuntimeUnreachable(guidance ?? `Pakshi gave no answer to ${message.call}.`, {
+      cause,
+    });
+    throw guidance ? authorError(guidance, error) : error;
   });
   if (!response.ok)
     throw new RuntimeUnreachable(

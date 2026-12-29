@@ -1,5 +1,5 @@
 import { goOnParameter } from "@repo/definition/wire";
-import type { Value, ValueObject } from "@repo/module/site";
+import { authorError, type Value, type ValueObject } from "@repo/module/site";
 
 /** The names of what a page sends beside, or in place of, the inputs of a form. No field has such a name. */
 export const parts = {
@@ -54,7 +54,7 @@ function write(input: ValueObject) {
 /** Values for an input that nobody sees. */
 export function hiddenText(values: ValueObject) {
   const { text, files } = write(values);
-  if (files.length) throw new Error("values can't have a file. Send it with useAction.");
+  if (files.length) throw authorError("values can't have a file. Send it with useAction.");
   return text;
 }
 

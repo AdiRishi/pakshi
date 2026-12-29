@@ -1,5 +1,5 @@
 import type { Change, OwnEvent } from "@repo/data/contract";
-import { advice, refuseToRun, type ValueObject } from "@repo/module/site";
+import { refuseToRun, type ValueObject } from "@repo/module/site";
 
 import type { DescribeEvent } from "../handlers/emit.ts";
 import { collectionOf, type Scope } from "../scope.ts";
@@ -23,7 +23,7 @@ export async function runBatch<Result>(
   );
   const emit = (...event: Parameters<DescribeEvent>) => void events.push(describeEvent(...event));
   const result = write(data, { emit });
-  if (result instanceof Promise) throw new Error(advice.asyncBatch);
+  if (result instanceof Promise) refuseToRun("asyncBatch");
   if (changes.length || events.length)
     await scope.ask("data.write", { changes, ...(events.length > 0 && { events }) }, files);
   return result;

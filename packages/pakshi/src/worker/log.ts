@@ -1,7 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { type Facts, keepSummary, problemOf, writeLine } from "@repo/module/log";
+import { adviceFor } from "@repo/module/site";
 
-import { adviceFor } from "../author-error.ts";
 import { currentWork } from "../calling/context.ts";
 import { isRefusal } from "../refusal.ts";
 import { leadsOn } from "./leads-on.ts";

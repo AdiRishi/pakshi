@@ -1,14 +1,15 @@
 import { type SubscriptionRenewal, wireDate, wireMoney } from "@repo/definition/wire";
-import type {
-  Actor,
-  Problem,
-  TurnedOff,
-  Say,
-  Currency,
-  Collections,
-  IsUnion,
-  Money,
-  ValueObject,
+import {
+  authorError,
+  type Actor,
+  type Problem,
+  type TurnedOff,
+  type Say,
+  type Currency,
+  type Collections,
+  type IsUnion,
+  type Money,
+  type ValueObject,
 } from "@repo/module/site";
 
 import { currentContext } from "../calling/context.ts";
@@ -590,7 +591,7 @@ export function paymentsClient(scope: Scope) {
       }),
     async subscriptions(options?: { readonly accountId: string }) {
       if (scope.actor === "business" && !options)
-        throw new Error("site.system has no visitor. Pass { accountId }.");
+        throw authorError("site.system has no visitor. Pass { accountId }.");
       const subscriptions = await ask("payments.subscriptions", {
         accountId: options?.accountId ?? null,
       });

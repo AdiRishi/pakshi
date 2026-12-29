@@ -1,7 +1,7 @@
 import { checkSchedule } from "@repo/definition/check";
 import { sha256 } from "@repo/definition/values";
 import { type Json, nameWithOwner, wireMoney } from "@repo/definition/wire";
-import type { Fields, Money, ValueObject } from "@repo/module/site";
+import { authorError, type Fields, type Money, type ValueObject } from "@repo/module/site";
 
 import type { StepPlace } from "../calling/cloudflare-workflows.ts";
 import {
@@ -288,13 +288,19 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         async start(values: ValueObject, { id }: { readonly id: string }) {
           const context = currentContext();
           if (isInCheck())
-            throw new Error(
-              `A site.check() only looks, so it can't start the workflow ${name}. Start it in site.on(), once the entry is saved.`,
+            throw authorError(
+              "A site.check() can't start a workflow. Start it in site.on(), once the entry is saved.",
+              new Error(
+                `A site.check() only looks, so it can't start the workflow ${name}. Start it in site.on(), once the entry is saved.`,
+              ),
             );
           if (context.onlyLooks) throw previewRedirect(context);
           if (isInQuery())
-            throw new Error(
-              `A query can run every time the page loads, so it can't start the workflow "${name}". Start it in an action() or a site.on() handler.`,
+            throw authorError(
+              "A query can't start a workflow. Start it in an action() or a site.on() handler.",
+              new Error(
+                `A query can run every time the page loads, so it can't start the workflow "${name}". Start it in an action() or a site.on() handler.`,
+              ),
             );
           const params = {
             workflow,

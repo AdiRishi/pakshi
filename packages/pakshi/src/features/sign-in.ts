@@ -1,4 +1,5 @@
 import type { Join } from "@repo/definition";
+import { authorError } from "@repo/module/site";
 
 import { currentContext, isPressed, originOf } from "../calling/context.ts";
 import type { NewCookie } from "../calling/cookies.ts";
@@ -76,7 +77,7 @@ const isElsewhere = (path: string, signInPath: string) => path.split("?")[0] !==
 /** Otherwise a link of somebody else could sign a visitor in to an account of theirs. */
 function inAction(name: string) {
   if (!isPressed())
-    throw new Error(
+    throw authorError(
       `site.accounts.${name} works only when a visitor presses something, because any link can lead to a page. Call it in an action().`,
     );
   return currentContext();

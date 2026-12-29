@@ -1,4 +1,5 @@
-import { authorError } from "../author-error.ts";
+import { authorError } from "@repo/module/site";
+
 import { currentContext } from "./context.ts";
 
 export function readSecret(name: string) {
