@@ -228,7 +228,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
     /** Asks the live Runtime with the headers that a command gets for it. */
     askRuntime: async (path: string) => {
       const { url, headers } = await run(
-        Effect.flatMap(openLiveRuntime("shop"), ({ url, headers }) =>
+        Effect.flatMap(openLiveRuntime(name), ({ url, headers }) =>
           Effect.map(headers, (current) => ({ url, headers: current })),
         ),
       );
@@ -281,7 +281,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
     activated: () => siteDatabase()?.live,
     activatedBy: () => siteDatabase()?.activatedBy,
     preparedBy: () => siteDatabase()?.preparedBy,
-    settingOfRuntime: (name: string) =>
-      account.liveVersion("shop-runtime")?.bindings.find((binding) => binding.name === name)?.text,
+    settingOfRuntime: (key: string) =>
+      account.liveVersion(`${name}-runtime`)?.bindings.find((binding) => binding.name === key)?.text,
   };
 }

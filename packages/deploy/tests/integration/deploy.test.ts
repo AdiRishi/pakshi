@@ -710,3 +710,18 @@ it.each([
     expect(await shop.page(expected)).toEqual(online("one", 1));
   },
 );
+
+it("reads and rolls back only the selected site in a shared account", async () => {
+  const shop = openShop();
+  const school = openShop(shop.account, "school");
+  await shop.deploy(buildOf("shop"));
+  await school.deploy(buildOf("term one"));
+  await school.deploy(buildOf("term two"));
+  expect(await (await school.askRuntime("/deploy/status")).json()).toMatchObject({ live: 2 });
+  await school.rollBack();
+  expect(await school.page()).toEqual(online("term one", 1));
+  expect(await school.status()).toMatchObject({ name: "school", release: 1, unfinished: false });
+  expect(await shop.page()).toEqual(online("shop", 1));
+  await school.destroy();
+  expect(await shop.status()).toMatchObject({ name: "shop", release: 1, unfinished: false });
+});
