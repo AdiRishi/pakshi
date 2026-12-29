@@ -133,10 +133,9 @@ export const words = inLanguages({
 
     preview: "How an invoice will look",
     see: "See an invoice",
+    enterNumbers: "Enter the next invoice and credit note numbers to see a preview.",
     chooseCountry: "Choose the country, and an example shows here.",
     saved: "Saved",
-    firstTitle: (number: string) => `The first invoice gets ${number}`,
-    firstCredit: (number: string) => `The first credit note gets ${number}`,
     firstWhy: (waiting: number, mayHaveForgotten: boolean) =>
       [
         mayHaveForgotten
@@ -150,7 +149,7 @@ export const words = inLanguages({
       ]
         .filter(Boolean)
         .join(" "),
-    firstConfirm: "Begin with it",
+    firstConfirm: "Use these numbers",
 
     confirmTitle: "Which number comes next?",
     confirmWhy:
@@ -310,10 +309,9 @@ export const words = inLanguages({
 
     preview: "À quoi ressemblera une facture",
     see: "Voir une facture",
+    enterNumbers: "Saisissez les prochains numéros de facture et d’avoir pour afficher un aperçu.",
     chooseCountry: "Choisissez le pays, et un exemple s'affiche ici.",
     saved: "Enregistré",
-    firstTitle: (number) => `La première facture reçoit ${number}`,
-    firstCredit: (number) => `Le premier avoir reçoit ${number}`,
     firstWhy: (waiting, mayHaveForgotten) =>
       [
         mayHaveForgotten
@@ -329,7 +327,7 @@ export const words = inLanguages({
       ]
         .filter(Boolean)
         .join(" "),
-    firstConfirm: "Commencer ainsi",
+    firstConfirm: "Utiliser ces numéros",
 
     confirmTitle: "Quel numéro vient ensuite ?",
     confirmWhy:

@@ -1,6 +1,8 @@
 import "@repo/ui/test-setup";
 import { locks } from "node:worker_threads";
 
+import { placeForm } from "@repo/addresses/world";
+import { readerOf } from "@repo/definition/texts";
 import { render } from "@testing-library/react";
 import { onTestFinished, vi } from "vitest";
 
@@ -57,7 +59,14 @@ export function renderStudio<Operation extends Call>(
   path: string,
   answer: (request: StaffRequest<Operation>) => Response | Promise<Response>,
 ) {
-  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+  vi.stubGlobal("fetch", async (path: string, init: RequestInit) => {
+    if (path.startsWith("/pakshi/addresses/")) {
+      const url = new URL(path, location.href);
+      const country = url.pathname.split("/").at(-1) ?? "";
+      return Response.json(
+        placeForm(country, readerOf(url.searchParams.get("language") ?? "en", {})),
+      );
+    }
     if (typeof init.body !== "string") throw new Error("Expected a staff call");
     return answer(JSON.parse(init.body));
   });
