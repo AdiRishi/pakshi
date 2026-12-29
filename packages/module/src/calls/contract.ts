@@ -1,4 +1,10 @@
-import { type Needs, type PartPermission, permissionOn, type Verb } from "@repo/definition";
+import {
+  type ModulePermission,
+  type Needs,
+  type PartPermission,
+  permissionOn,
+  type Verb,
+} from "@repo/definition";
 import type { Json, WireRefusal } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Option from "effect/Option";
@@ -24,7 +30,7 @@ export interface StaffNeeds {
    * `{ collection: "edit" }` is the permission for the collection that the input names. "any staff" is
    * for what only concerns the person who asks, and for a call that looks at their permissions itself.
    */
-  readonly can: "any staff" | PartPermission | { readonly collection: Verb };
+  readonly can: "any staff" | PartPermission | ModulePermission | { readonly collection: Verb };
 }
 
 const readCollection = Schema.decodeUnknownOption(Schema.Struct({ collection: Schema.String }));

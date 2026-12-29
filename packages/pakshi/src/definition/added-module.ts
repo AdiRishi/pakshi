@@ -14,6 +14,14 @@ export interface AnyContract {
   readonly operations: object;
 }
 
+type StaffGrant<Operation> = Operation extends { who: { staff: { can: infer P } } } ? P : never;
+
+/** The module's own grants, independent of the name chosen by the site. */
+export type ModulePermissionOf<C extends AnyContract> = Extract<
+  StaffGrant<C["operations"][keyof C["operations"]]>,
+  `${C["id"]}.${string}`
+>;
+
 /** A module by another author, for `modules` in `defineSite`. */
 export interface AddedModule<One extends AnyContract = AnyContract> {
   /** The ID of its contract. */
@@ -33,6 +41,7 @@ export interface AddedModuleParts {
   /** What the site chose. The module finds it with `optionsOf`. */
   readonly options: Json;
   readonly studio?: StudioFiles;
+  readonly permissions?: Readonly<Record<string, string>>;
 }
 
 export const addedModuleFrom = <One extends AnyContract>(
@@ -79,9 +88,6 @@ export interface AddedModules {
   readonly [name: string]: AddedModule;
 }
 
-/** With a hyphen, nobody takes it for one of Pakshi's own. */
-const isItsOwn = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/u;
-
 export function modulePages(modules: AddedModules) {
   return Object.values(modules).flatMap((module) => {
     const { id, studio = {} } = partsOf(module);
@@ -96,25 +102,12 @@ export function modulePages(modules: AddedModules) {
 }
 
 export function modulesDefinition(modules: AddedModules) {
-  const all = Object.entries(modules).map(([name, module]) => {
-    const { id, package: from, options } = partsOf(module);
-    return [name, { id, package: from, options }] as const;
-  });
-  const ids = all.map(([, { id }]) => id);
-  const common = ids.find((id) => !isItsOwn.test(id));
-  if (common !== undefined)
-    throw new Error(
-      `The module "${common}" needs an ID of its own, with a hyphen, such as "acme-reviews".`,
-    );
-  const pakshis = ids.find((id) => id.startsWith("pakshi-"));
-  if (pakshis !== undefined)
-    throw new Error(
-      `The module "${pakshis}" can't begin with "pakshi-", because Pakshi's own tables do. Begin the ID with your own name.`,
-    );
-  const twice = ids.find((id, place) => ids.indexOf(id) !== place);
-  if (twice !== undefined)
-    throw new Error(`The module "${twice}" is there twice. A site can have it once.`);
-  return Object.fromEntries(all);
+  return Object.fromEntries(
+    Object.entries(modules).map(([name, module]) => {
+      const { id, package: from, options, permissions } = partsOf(module);
+      return [name, { id, package: from, options, ...(permissions && { permissions }) }];
+    }),
+  );
 }
 
 /** The site only has the types of a contract, so the Runtime says if it doesn't know a name. */

@@ -54,6 +54,8 @@ export interface Bound {
   readonly LOCATION_HINT?: DurableObjectLocationHint;
   /** The version of this Worker, with its settings. A local Runtime has none. */
   readonly VERSION?: WorkerVersionMetadata;
+  /** The local Worker and installed modules, which have no deployment version. */
+  readonly PAKSHI_VERSION?: string;
   /** The main address of the site, such as "https://millstreet.example". */
   readonly SITE_ADDRESS: string;
   /** The address of this Worker, where staff open Studio. No request to the site says it. */

@@ -22,3 +22,16 @@ it.each([
 ])("guards access to %s with %s", (collection, permission) => {
   expect(permissionToSee(site, collection)).toBe(permission);
 });
+
+it("keeps a module grant across alias changes and drops it on removal", () => {
+  const register = {
+    id: "school-register",
+    package: "@school/register",
+    options: {},
+    permissions: { "school-register.attend": "Mark attendance" },
+  };
+  const chosen = ["school-register.attend"] as const;
+  expect(withWhatComes({ ...site, modules: { classes: register } }, chosen)).toEqual(chosen);
+  expect(withWhatComes({ ...site, modules: { seats: register } }, chosen)).toEqual(chosen);
+  expect(withWhatComes(site, chosen)).toEqual([]);
+});

@@ -232,6 +232,7 @@ export interface SiteDefinition {
   /**
    * What staff may do beyond Pakshi's own permissions, each with the sentence that an owner reads when
    * they compose a role, as in `{ "results.read": "See the results of clients" }`.
+   * Installed modules own names with a hyphen.
    */
   permissions?: { readonly [name: string]: string };
   /**

@@ -5,6 +5,7 @@ export {
   createBrowserClient,
   createStaffClient,
   type ManyResult,
+  type ModuleActionReview,
   type StaffClient,
 } from "./client.ts";
 export type { StaffCall } from "./contracts.ts";

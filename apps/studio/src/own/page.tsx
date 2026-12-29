@@ -1,4 +1,5 @@
-import { Empty, Loaded, Page, useColorScheme, useUi } from "@repo/ui";
+import type { ModuleActionReview } from "@repo/staff-client";
+import { Empty, Loaded, Page, toast, useColorScheme, useUi } from "@repo/ui";
 import { hashKey, useQuery, type QueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
@@ -16,6 +17,11 @@ import { actionRequest, RequestedAction, type ActionRequest } from "./action.tsx
 import type { Start } from "./frame.tsx";
 // oxlint-disable-next-line import/default -- Vite returns the URL of the standalone script.
 import frameUrl from "./frame.tsx?worker&url";
+import {
+  ModuleActionDialog,
+  moduleActionRequest,
+  type ModuleActionRequest,
+} from "./module-action.tsx";
 
 const route = getRouteApi("/studio/own/$page");
 const words = inLanguages({
@@ -40,6 +46,7 @@ export type ReturnedFrom = z.infer<typeof record>;
 
 const message = z.discriminatedUnion("kind", [
   actionRequest,
+  moduleActionRequest,
   z.object({ kind: z.literal("size"), height: z.number() }),
   z.object({ kind: z.literal("failed") }),
   z.object({ kind: z.literal("open"), ...z.partial(record, { filters: true }).shape }),
@@ -169,18 +176,37 @@ interface FrameProps {
 function Frame({ data, title, name, language, scheme, retry, replacement, visit }: FrameProps) {
   const site = useSite();
   const me = useMe();
-  const { language: locale, texts } = useUi();
+  const { language: locale, texts, explain } = useUi();
   const text = useWords(words);
   const navigate = useNavigate();
   const [action, setAction] = useState<ActionRequest>();
+  const [review, setReview] = useState<ModuleActionReview>();
+  const isReviewing = useRef(false);
   const [failed, setFailed] = useState(false);
   const channel = useRef<MessagePort | null>(null);
   useEffect(() => () => channel.current?.close(), []);
   const fail = () => {
     channel.current?.close();
     setAction(undefined);
+    setReview(undefined);
     setFailed(true);
   };
+  const refresh = () => channel.current?.postMessage("refresh");
+  /** The page only proposes an action. The Runtime names it and checks that this person may do it. */
+  async function reviewModuleAction({ operation, input }: ModuleActionRequest) {
+    const [owner, own] = name.split("/");
+    if (own === undefined || isReviewing.current) return;
+    isReviewing.current = true;
+    try {
+      const reviewed = await api.reviewModuleAction(name, `${owner}.${operation}`, input);
+      setReview((current) => current ?? reviewed);
+    } catch (error) {
+      toast.error(error instanceof Error ? explain(error) : text.invalid);
+      refresh();
+    } finally {
+      isReviewing.current = false;
+    }
+  }
   const receive = ({ data: value, ports }: MessageEvent<unknown>) => {
     const parsed = message.safeParse(value);
     if (!parsed.success) {
@@ -195,6 +221,10 @@ function Frame({ data, title, name, language, scheme, retry, replacement, visit 
     }
     if (request.kind === "action") {
       setAction((current) => current ?? request);
+      return;
+    }
+    if (request.kind === "module-action") {
+      reviewModuleAction(request).catch(reportError);
       return;
     }
     if (request.kind === "open") {
@@ -294,7 +324,17 @@ function Frame({ data, title, name, language, scheme, retry, replacement, visit 
           request={action}
           onClose={() => {
             setAction(undefined);
-            channel.current?.postMessage("refresh");
+            refresh();
+          }}
+        />
+      )}
+      {review && (
+        <ModuleActionDialog
+          review={review}
+          page={title}
+          onClose={() => {
+            setReview(undefined);
+            refresh();
           }}
         />
       )}

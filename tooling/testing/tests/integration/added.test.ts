@@ -105,7 +105,7 @@ const wishes = contract("acme-wishes", {
         action: Schema.Literals(["lend", "refuse", "burn"]),
       },
       output: Schema.Struct({ left: Schema.Int }),
-      who: { staff: { can: "any staff" }, business: true },
+      who: { business: true },
     }),
     due: operation({
       says: "Give the return date for a loan.",
@@ -199,7 +199,9 @@ const openLibrary = async ({
   atHook = Effect.void,
 }: { others?: readonly Module<GivenServices>[]; atHook?: Effect.Effect<void> } = {}) => {
   const added = connect([wishesModule(atHook), ...others]);
-  const modules = [booksModule, ...adopt(added, ["books"]).modules];
+  const installed = adopt(added, ["books"]);
+  if (installed.fault) throw new Error(installed.fault);
+  const modules = [booksModule, ...installed.modules];
   const library = await openModules({
     modules: [...modules, attentionModule(modules)],
     layer: (storage) => AddedModules.layer(added, { storage, address: "https://library.example" }),

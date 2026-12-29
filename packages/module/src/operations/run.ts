@@ -49,6 +49,8 @@ export interface RunnableOperation<Services> extends Runnable<Services> {
   /** What somebody sends, and what they get. */
   readonly schemas: Schemas;
   readonly runValues: RunValues<Services>;
+  /** Only an installed module's staff action needs review in Studio. */
+  readonly review?: (input: Json) => Effect.Effect<void, Refusal>;
 }
 
 export const checkedHandler = <A extends Input, Services>(

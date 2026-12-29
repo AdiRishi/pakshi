@@ -61,6 +61,8 @@ export { menuLabelFor, menuTextFor } from "./site/menu-texts.ts";
 export { navigationFor, opensPage, studioPages, type StudioPage } from "./site/studio-pages.ts";
 export type { SiteLook } from "./site/look.ts";
 export {
+  isModulePermission,
+  type ModulePermission,
   type Needs,
   type PartPermission,
   type Permission,

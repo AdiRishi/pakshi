@@ -6,7 +6,6 @@ import {
   activityAt,
   answering,
   answerRefusal,
-  type Besides,
   dispatcherOf,
   isReading,
   ManyAsked,
@@ -43,6 +42,7 @@ import { Browser, Browsers } from "./browser/browser.ts";
 import { ownOperations, signInOperations, viewOperations } from "./calls.ts";
 import { doMany } from "./many/many.ts";
 import { hadCode, rememberCode } from "./many/work.ts";
+import { ModuleAction, moduleAction } from "./module-action.ts";
 import { checkCode } from "./sign-in/codes.ts";
 import { askForKeys, mostWithPassword, type WantedKey } from "./sign-in/made-keys.ts";
 import { keysForMember, keysForSignIn } from "./sign-in/wanted-keys.ts";
@@ -55,6 +55,7 @@ const Message = Schema.Struct({
   call: Schema.String,
   input: Schema.Json,
   page: Schema.optionalKey(Schema.String),
+  action: Schema.optionalKey(ModuleAction),
   /** From their authenticator app, for something that asks for one each time. */
   code: Schema.optionalKey(Schema.String),
   /** Does it to many, a few with each request. The answer is then a `ManyDone`. */
@@ -171,7 +172,10 @@ const checkCollection = Effect.fnUntraced(function* (needs: Needs) {
 });
 
 /** Runs what staff ask of these modules for the member who is signed in, if they may do that. */
-export const answerStaff = <Services = never>(modules: readonly Module<Services>[]) => {
+export const answerStaff = <Services, Version>(
+  modules: readonly Module<Services>[],
+  runtimeVersion: Effect.Effect<string, never, Version>,
+) => {
   const groups = modules.flatMap(({ staff }) => staff ?? []);
   const openToStaff = [
     ...modules.flatMap(({ operations }) => operations ?? []),
@@ -189,6 +193,12 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
       }),
     ),
   ]);
+
+  const actions = new Map(
+    openToStaff.flatMap(({ name, review, needed }) =>
+      review ? [[name, { review, needed }] as const] : [],
+    ),
+  );
 
   const reading = new Set([
     ...openToStaff.flatMap(({ name, about }) => (about.reads ? [name] : [])),
@@ -236,7 +246,11 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
   });
 
   /** Does one thing, if they may. */
-  const doOne = Effect.fnUntraced(function* (operation: string, input: Json, besides?: Besides) {
+  const doOne = Effect.fnUntraced(function* (
+    operation: string,
+    input: Json,
+    besides?: Parameters<typeof around>[3],
+  ) {
     const call = yield* Call;
     yield* check(operation, input);
     const answered = yield* around(operation, input, answer(operation, input), besides);
@@ -286,13 +300,14 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
   );
 
   const run = Effect.fnUntraced(function* (message: typeof Message.Type, files: readonly File[]) {
-    const { call, input, code, many } = message;
+    const { call, input, code, many, page: pageName, action } = message;
+    const installed = actions.get(call);
     const member = yield* Member;
-    if (message.page !== undefined) {
+    if (pageName !== undefined && !action) {
       const { handlers, modules: added } = (yield* Call).release.definition;
-      const page = handlers.pages?.find(({ name }) => name === message.page);
+      const page = handlers.pages?.find(({ name }) => name === pageName);
       const own = Object.values(added ?? {}).some(
-        ({ id }) => message.page?.startsWith(`${id}/`) && call.startsWith(`${id}.`),
+        ({ id }) => pageName.startsWith(`${id}/`) && call.startsWith(`${id}.`),
       );
       const shared = call === "records.list" || call === "content.list" || call === "reports.run";
       if (!page || !mayDo(member, page.needs) || !reading.has(call) || many || (!shared && !own))
@@ -311,9 +326,23 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
     const remember = many && proves ? rememberCode(many.id, member) : Effect.void;
     // Another window may wait for it, and the work itself may only begin now.
     yield* remember;
-    const work = many
-      ? Effect.tap(doToMany(call, input, many), () => remember)
-      : doOne(call, input);
+    const work = Effect.gen(function* () {
+      if (action || installed) {
+        if (!action || !installed || !pageName || many || files.length)
+          return yield* staffRefusal("not_allowed", forStaff.said("partGone"));
+        const result = yield* onlyRefusals(
+          moduleAction(
+            { page: pageName, call, input, action, ...installed },
+            staff,
+            yield* runtimeVersion,
+          ),
+        );
+        if (result.ok) return { ok: result.ok };
+        return yield* doOne(call, input, result);
+      }
+      if (many) return yield* Effect.tap(doToMany(call, input, many), () => remember);
+      return yield* doOne(call, input);
+    });
     return yield* work.pipe(
       Effect.provideServiceEffect(Doors, doors),
       Effect.provideService(Call, { ...(yield* Call), ...asStaff(staff), files }),

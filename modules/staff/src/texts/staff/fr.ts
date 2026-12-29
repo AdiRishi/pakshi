@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "action.changed":
+    "Cette confirmation n’est plus valable. Ouvrez à nouveau l’action et vérifiez les détails.",
   "authenticator.there":
     "Une application d'authentification est déjà reliée. Dissociez-la d'abord.",
   "can.activity.read": "Voir qui a fait quoi",

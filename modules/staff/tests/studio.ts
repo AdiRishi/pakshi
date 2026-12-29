@@ -17,6 +17,7 @@ import { Bucket, type ServicesOf } from "@repo/module/runtime";
 import { codeFrom } from "@repo/testing/authenticator";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -186,7 +187,11 @@ export async function openStudio(options?: Parameters<typeof openStaffSite>[0]) 
   const web = HttpRouter.toWebHandler(
     Layer.mergeAll(
       HttpRouter.add("POST", "/staff/sign-in", answerSignIn),
-      HttpRouter.add("POST", "/staff/call", answerStaff([...staff, notices])),
+      HttpRouter.add(
+        "POST",
+        "/staff/call",
+        answerStaff([...staff, notices], Effect.succeed("test")),
+      ),
     ).pipe(Layer.provideMerge(Layer.succeedContext(context))),
     { disableLogger: true },
   );

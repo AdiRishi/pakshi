@@ -1,6 +1,7 @@
 import { staffCallPath, staffSignInPath, staffUploadPath } from "@repo/definition/hosting";
 import { callBody, type Json, type WireRefusal } from "@repo/definition/wire";
 import type { Input, ManyAsked, ManyDone, Output, Selection, Tag } from "@repo/module/contract";
+import type { JsonObject } from "@repo/module/site";
 
 import type { BrowserClient, CallOptions } from "./browser.ts";
 import type { SignInCall, StaffCall } from "./contracts.ts";
@@ -42,7 +43,17 @@ interface ManyOptions {
 }
 export type ManyResult = Omit<ManyDone, "left">;
 
-/** Studio's way to the Runtime that serves it. Both methods throw `StaffRefusal` when refused. */
+/** What Studio shows before a staff member confirms an installed module's action. */
+export interface ModuleActionReview {
+  readonly page: string;
+  readonly call: string;
+  readonly input: JsonObject;
+  readonly label: string;
+  /** A single-use confirmation for this review. Studio keeps it out of the page. */
+  readonly confirmation: string;
+}
+
+/** Studio's way to the Runtime that serves it. Its methods throw `StaffRefusal` when refused. */
 export interface StaffClient {
   /** Asks as whoever is signed in. */
   readonly call: <const Name extends Tag<StaffCall>>(
@@ -52,6 +63,14 @@ export interface StaffClient {
   ) => Promise<Output<StaffCall, Name>>;
   /** A sandboxed Studio page can ask only for the reads that the Runtime allows it. */
   readonly pageQuery: (page: string, call: string, input: Json) => Promise<Json>;
+  /** Checks the installed page, action and input without running the action. */
+  readonly reviewModuleAction: (
+    page: string,
+    call: string,
+    input: JsonObject,
+  ) => Promise<ModuleActionReview>;
+  /** Runs the action after the member of staff has confirmed it in Studio. */
+  readonly confirmModuleAction: (review: ModuleActionReview) => Promise<Json>;
   /**
    * Does an operation to each of what somebody chose, a few at a time. One that is refused doesn't
    * stop the others, and neither does one that a colleague has changed since. Nothing is done before
@@ -91,6 +110,8 @@ interface Message {
   readonly call: string;
   readonly input: unknown;
   readonly many?: ManyAsked;
+  readonly page?: string;
+  readonly action?: Pick<ModuleActionReview, "label" | "confirmation">;
 }
 
 interface TransportOptions {
@@ -212,6 +233,10 @@ export function createStaffClient(options: BrowserOptions & TransportOptions = {
   return {
     call,
     pageQuery: (page, call, input) => post(staffCallPath, JSON.stringify({ page, call, input })),
+    reviewModuleAction: (page, call, input) =>
+      post(staffCallPath, JSON.stringify({ page, call, input, action: "review" })),
+    confirmModuleAction: ({ page, call, input, label, confirmation }) =>
+      askWithCode({ page, call, input, action: { label, confirmation } }),
     callMany: (call, input, selection, options) => doMany({ call, input }, selection, options),
     goOnWithMany: (call, options) => doMany({ call, input: {} }, null, options),
     upload: (file, options) =>

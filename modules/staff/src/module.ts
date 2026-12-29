@@ -30,6 +30,7 @@ export const staffModule = defineModule(team, {
       "staff_password_links",
       "staff_code_attempts",
       "staff_used_codes",
+      "staff_module_actions",
     ],
     // The key locks the secrets of authenticator apps. Staff keep their passwords.
     withoutKey: [
