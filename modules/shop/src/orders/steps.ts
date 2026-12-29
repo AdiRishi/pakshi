@@ -109,7 +109,8 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
     sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},
       person_id = ${person}, account_id = coalesce(account_id, ${account}), updated_at = ${now} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", phone, language }),
-    ...countParcels(sql, id),
+    // The order commits its items without moving anything off the shelves.
+    sql`UPDATE shop_order_lines SET to_send = quantity WHERE order_id = ${id} AND kind = 'item'`,
   ]);
   const say = forVisitors.in(yield* readerFor(language));
   yield* ask(orderMoney, "name", { order: id, title: say("order", { number: String(number) }) });
