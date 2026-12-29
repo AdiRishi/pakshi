@@ -1,4 +1,4 @@
-import type { PartPermission } from "@repo/definition";
+import type { ModulePermission, PartPermission } from "@repo/definition";
 import type { Problem } from "@repo/module/site";
 
 import type { AddedModule, ModulePermissionOf } from "./added-module.ts";
@@ -48,6 +48,12 @@ export type NeedsOf<S extends SiteDefinition, N> = N extends "any staff"
   : N extends readonly unknown[]
     ? { readonly [I in keyof N]: OneNeed<S, N[I]> }
     : OneNeed<S, N>;
+
+export type PermissionCheck<P> = {
+  readonly [Name in keyof P]: Name extends ModulePermission
+    ? Problem<`Only an installed module can declare "${Name}". Remove it from the site's permissions.`>
+    : P[Name];
+};
 
 /** Every name in a role is a permission of this site. An owner's own can't be given away. */
 export type RoleCheck<S extends SiteDefinition, R> = {

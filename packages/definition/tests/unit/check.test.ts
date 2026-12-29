@@ -118,6 +118,21 @@ it.each<[string, SiteDefinition, [string, ...string[]]]>([
     ["school-register", "classes.attend"],
   ],
   [
+    "a hyphen in a module permission verb",
+    siteOf(
+      {},
+      {
+        modules: {
+          classes: {
+            ...register,
+            permissions: { "school-register.mark-present": "Mark attendance" },
+          },
+        },
+      },
+    ),
+    ["school-register.mark-present", "letter", "digits", "underscores"],
+  ],
+  [
     "two installations claiming the same module ID",
     siteOf({}, { modules: { classes: register, seats: register } }),
     ["school-register", "twice"],

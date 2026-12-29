@@ -22,6 +22,14 @@ operation({ ...seats, who: { ...visitor, public: true } });
 // @ts-expect-error A built-in read permission cannot authorize a module action.
 operation({ ...seats, reads: false, who: staff });
 
+const catalogue = contract("school-catalogue", {
+  operations: { list: operation({ ...seats, who: staff }) },
+});
+export const catalogueModule = siteModule<typeof catalogue>({
+  id: catalogue.id,
+  package: "school-catalogue",
+});
+
 const attendance = {
   says: "Mark this student present.",
   input: { student: Schema.String },
@@ -77,12 +85,21 @@ const classes = siteModule<typeof register>({
   studio: { register: { label: "Register", needs: "people.read" } },
 });
 
-const school = defineSite({
+const basics = {
   name: "Ceramics school",
   timeZone: "Europe/London",
   languages: ["en"],
   data: {},
-  modules: { seats: classes },
+} as const;
+defineSite({
+  ...basics,
+  // @ts-expect-error A site cannot claim a module's permission, even before installation.
+  permissions: { "school-register.attend": "Mark attendance" },
+});
+
+const school = defineSite({
+  ...basics,
+  modules: { seats: classes, catalogue: catalogueModule },
   roles: {
     tutor: { label: "Tutor", can: ["people.read", "school-register.attend"] },
     // @ts-expect-error The site's alias does not name the module's permission.
@@ -107,6 +124,8 @@ await school.system.modules.seats.markPresent({ student: "tess" });
 export const registerPage: ModulePage<typeof register> = {
   component({ useQuery, openModuleAction, staff }) {
     const students = useQuery("list", {});
+    // @ts-expect-error The list query has no filters.
+    useQuery("list", { student: "tess" });
     // @ts-expect-error The module's Studio page cannot run a visitor-only query.
     useQuery("count", {});
     // @ts-expect-error An action must pass through confirmation.

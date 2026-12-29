@@ -64,7 +64,11 @@ type StaffOperations<C extends AnyContract, Reads extends boolean> = {
 }[keyof C["operations"]] &
   string;
 
-type ModuleInput<Operation> = Operation extends { input: { Encoded: infer I } } ? I : never;
+type ModuleInput<Operation> = Operation extends { input: { Encoded: infer I } }
+  ? keyof I extends never
+    ? Readonly<Record<string, never>>
+    : I
+  : never;
 
 /** The same components, clock and language as in Studio. Only the frame sees this code. */
 export interface StudioProps {

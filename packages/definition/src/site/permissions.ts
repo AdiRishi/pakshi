@@ -36,11 +36,16 @@ export type Verb = (typeof verbs)[number];
 
 export type ModulePermission = `${string}-${string}.${string}`;
 
-export const isModuleId = (id: string) => /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/u.test(id);
+export function moduleIdProblem(id: string) {
+  if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/u.test(id))
+    return `The module "${id}" needs an ID of its own, with a hyphen, such as "acme-reviews".`;
+  if (id.startsWith("pakshi-"))
+    return `The module "${id}" can't begin with "pakshi-", because Pakshi's own tables do. Begin the ID with your own name.`;
+  return undefined;
+}
 
 export const isModulePermission = (id: string, name: string): name is ModulePermission =>
-  isModuleId(id) &&
-  !id.startsWith("pakshi-") &&
+  moduleIdProblem(id) === undefined &&
   name.startsWith(`${id}.`) &&
   /^[a-z][a-z0-9_]*$/iu.test(name.slice(id.length + 1));
 

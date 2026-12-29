@@ -18,7 +18,7 @@ import type {
 import type { Account } from "../features/accounts.ts";
 import type { ProductBase } from "../features/shop.ts";
 import type { EventsOf } from "../handlers/events.ts";
-import type { RoleCheck, StudioCollection } from "./permissions.ts";
+import type { PermissionCheck, RoleCheck, StudioCollection } from "./permissions.ts";
 import type { Extension, PaymentProvider, SiteDefinition } from "./site-definition.ts";
 
 /*
@@ -330,7 +330,9 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
                 ? OwnEvents<S[K]>
                 : K extends "webhooks"
                   ? Webhooks<Whole<S>, S[K]>
-                  : S[K];
+                  : K extends "permissions"
+                    ? PermissionCheck<S[K]>
+                    : S[K];
 type HeardEvents<S extends SiteDefinition, E> = {
   readonly [I in keyof E]: E[I] extends keyof EventsOf<S>
     ? E[I]
