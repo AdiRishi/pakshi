@@ -1,7 +1,11 @@
 ---
 title: "List and open articles"
-description: "Give the journal in the article publishing guide a list and a detail page."
+description: "Show the published interviews at /journal and open each story by its slug."
 ---
+
+First add `articles` to `src/site.ts` and create `src/articles.ts` as in [Publish an interview](./content.mdx). If you followed [the existing app guide](./existing-app.mdx), keep its site definition.
+
+Create both route files below. Keep the literal `$slug` in the filename. Leave the home route and `src/routes/__root.tsx` in place.
 
 ```tsx title="src/routes/journal.index.tsx"
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -31,7 +35,7 @@ function Journal() {
 
 ```tsx title="src/routes/journal.$slug.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { RichText } from "pakshi/react";
+import { previewField, RichText } from "pakshi/react";
 import { readArticle } from "../articles";
 
 export const Route = createFileRoute("/journal/$slug")({
@@ -43,19 +47,18 @@ function Article() {
   const article = Route.useLoaderData();
   return (
     <main>
-      <h1>{article.title}</h1>
+      <h1 {...previewField(article, "title")}>{article.title}</h1>
       <RichText value={article.story} />
     </main>
   );
 }
 ```
 
-These routes use `src/site.ts` and `src/articles.ts` from [Publish articles and events](./content.mdx).
+Run `npm run check` to generate the route tree and check the project. Start `npm run dev` and [publish the interview](./content.mdx). Open `/journal`, follow the link, and reload. Check that `/journal/missing` returns a 404.
 
-Leave the title out of `head` on a page with a content `path`. A route title overrides the title staff set in Studio. The list route above has its own title because it shows several entries.
+## Keep the article visible
 
-A list beside its pages is called `journal.index.tsx`. A file called `journal.tsx` wraps both pages. If you add it for a shared layout, render `<Outlet />` there or the list will hide every article.
-
-Keep the starter's `__root.tsx`, including `HeadContent` and `Scripts`. Link a stylesheet there with `import css from "../styles.css?url"` and `head: () => ({ links: [{ rel: "stylesheet", href: css }] })`. Put static files in `public/`.
-
-Run `npm run dev` or `npm run check` to generate the route tree. Publish one article. Follow the link, reload the detail page, and try a missing slug. The last request should show the site's missing page.
+- If every link opens the list, check the filename. `journal.index.tsx` renders only the list. A shared `journal.tsx` layout must render `<Outlet />` for its children.
+- If the browser tab ignores a title set in Studio, remove the route title from the detail page's `head`. Keep `HeadContent` and `Scripts` in the root route.
+- To open the right field from **Preview**, pass the entry and field name to `previewField`. A click selects the field in Studio. The editor types there. For repeated captions, [pass the section too](./singles.mdx).
+- For a long archive, use `list({ limit: 20, cursor })` instead of loading every headline with `all()`.

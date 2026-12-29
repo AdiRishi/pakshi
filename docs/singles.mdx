@@ -1,7 +1,11 @@
 ---
 title: "Edit the homepage"
-description: "Give staff one place to edit the introduction and opening hours, even before the first publication."
+description: "Let staff edit the clinic hours and reorder notices in a preview of the home page."
 ---
+
+In the starter, replace `src/site.ts`, `src/pages.ts`, and `src/routes/index.tsx`. Keep `tests/site.test.ts`. It checks that publication replaces the default heading.
+
+On a site with other collections, update only `data.home`, the `main` menu, and the home query and component. Keep the other routes and imports.
 
 ```ts title="src/site.ts"
 import { defineSite, field, single } from "pakshi";
@@ -15,10 +19,22 @@ export const site = defineSite({
       label: "Home page",
       path: "/",
       fields: {
-        headline: field.text({ default: "Harbour Clinic" }),
+        headline: field.text({ default: "Welcome" }),
         story: field.richText({ optional: true }),
         hours: field.list({
+          optional: true,
           fields: { day: field.text(), opens: field.time(), closes: field.time() },
+        }),
+        notices: field.blocks({
+          optional: true,
+          types: {
+            banner: { caption: field.text() },
+            announcement: {
+              label: "Notice",
+              version: { of: "banner", number: 2 },
+              fields: { heading: field.text(), caption: field.text() },
+            },
+          },
         }),
       },
     }),
@@ -27,7 +43,7 @@ export const site = defineSite({
 });
 ```
 
-```ts title="src/home.ts"
+```ts title="src/pages.ts"
 import { query } from "pakshi";
 import { site } from "./site";
 
@@ -39,8 +55,8 @@ export const openHome = query(async () => ({
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { RichText } from "pakshi/react";
-import { openHome } from "../home";
+import { previewField, RichText } from "pakshi/react";
+import { openHome } from "../pages";
 
 export const Route = createFileRoute("/")({ loader: () => openHome(), component: Home });
 
@@ -58,22 +74,42 @@ function Home() {
             ),
         )}
       </nav>
-      <h1>{home.headline}</h1>
+      <h1 {...previewField(home, "headline")}>{home.headline}</h1>
       {home.story && <RichText value={home.story} />}
       {home.hours?.map((row) => (
         <p key={row.id}>
           {row.day}: {row.opens} to {row.closes}
         </p>
       ))}
+      {home.notices?.map((notice) => (
+        <section key={notice.id}>
+          {notice.type === "announcement" && (
+            <h2 {...previewField(home, "notices", notice, "heading")}>{notice.heading}</h2>
+          )}
+          <p {...previewField(home, "notices", notice, "caption")}>{notice.caption}</p>
+        </section>
+      ))}
     </main>
   );
 }
 ```
 
-`single()` always has one entry. Call `get()` without an ID. Before publication, a field has its default or `null`. Even a required list can be absent. Publish the hours in Studio, then check the order on the page.
+## Publish the hours
 
-Put a short required text field first for the page title. With only an introduction, the browser tab can show the whole paragraph. Let staff change the title in Studio. A route title in `head` overrides theirs.
+Run `npm run check`, then `npm run dev`. Open Studio and the site in separate tabs.
 
-Use `path` for a page staff can preview. Leave it out for shared settings such as a footer. A menu omits an unpublished page. Staff can reorder links and add a second level in `item.items`. A heading without a link has a null URL.
+1. Open `/`. A `single` has one entry, so `get()` needs no ID. Before publication, visitors see **Welcome** and no hours. A field without a default can be `null` even if staff must fill it in before publication.
+2. In Studio, open **Home page**. Change the headline to `Harbour Clinic`. Enter Friday hours first, then Monday hours. Add two notices with the same caption and different headings.
+3. Move the second notice above the first. Select its caption in the preview. The corresponding field opens because `previewField` uses the item's ID. Change only that caption and wait for **Saved**.
+4. Check the order in the preview. On a narrow screen, switch between **Preview** and **Write**. Reload `/` outside Studio. Visitors should still see **Welcome**.
+5. Choose **Publish** and confirm. Check that Friday appears before Monday, the notices follow the new order, and the navigation links to the page.
 
-For several pages with the same fields, use [content](./content.mdx).
+## Keep older notices editable
+
+Studio offers **Notice** for new sections because `announcement` declares version 2 of `banner`. Keep both field definitions and renderers so an older banner still shows its caption. The same rule applies to blocks inside `field.richText`.
+
+Duplicate a section for a copy staff can edit independently. For shared hours, read `site.data.home.get()` on each page that needs them. One publication updates them all.
+
+Use a short text field first for the page title. A title in the route's `head` overrides the one staff set. A menu skips unpublished pages. Staff can reorder links and nest links in `item.items`. A heading without a link has a null URL.
+
+Keep `path` for a page staff can preview. Omit it for shared settings such as a footer. For several entries with the same fields, use [a collection](./content.mdx).

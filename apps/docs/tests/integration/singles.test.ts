@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 
-import { openHome } from "../../src/home";
+import { openHome } from "../../src/pages";
 import { local } from "../local";
 
-it("shows the default headline before publication and the published hours in staff order", async () => {
+it("shows the published hours and both versions of a notice in staff order", async () => {
   const reader = await local.visitor();
   expect(await reader.run(() => openHome())).toMatchObject({
-    home: { headline: "Harbour Clinic" },
+    links: [],
   });
   await local.publish("home", {
     headline: "Summer hours",
@@ -14,8 +14,14 @@ it("shows the default headline before publication and the published hours in sta
       { day: "Friday", opens: "09:00", closes: "17:00" },
       { day: "Monday", opens: "10:00", closes: "15:00" },
     ],
+    notices: [
+      { type: "announcement", heading: "Walk-ins", caption: "Use the east entrance." },
+      { type: "banner", caption: "Bring your referral." },
+    ],
   });
   const page = await reader.fetch("/");
   expect(page.status).toBe(200);
-  expect(await page.text()).toMatch(/Summer hours.*Friday.*09:00.*Monday.*10:00/su);
+  const html = await page.text();
+  expect(html).toMatch(/Summer hours.*Friday.*09:00.*Monday.*10:00/su);
+  expect(html).toMatch(/Walk-ins.*Use the east entrance.*Bring your referral/su);
 });
