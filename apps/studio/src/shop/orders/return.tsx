@@ -1,6 +1,15 @@
 import { wireMoney } from "@repo/definition/wire";
-import { CheckField, FormDialog, MoneyField, Notice, RadioField, toast, useForm } from "@repo/ui";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  CheckField,
+  FormDialog,
+  MoneyField,
+  Notice,
+  RadioField,
+  toast,
+  useForm,
+  useUi,
+} from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ask } from "../../api.ts";
@@ -10,7 +19,6 @@ import { useRefundWords, useWhoGivesBack } from "../../money/refund-amount.tsx";
 import { SecondStep } from "../../money/second-step.tsx";
 import { words as ofMoney } from "../../money/words.ts";
 import { useCan, useHasSecondStep } from "../../shell/me.ts";
-import { useSite } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
 import { type Chosen, chosenOf, Counts } from "./counts.tsx";
@@ -44,7 +52,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const hasSecondStep = useHasSecondStep();
   const call = useOrderCall();
   const describe = useThings();
-  const currency = useSite().shop?.currency ?? "";
+  const { texts } = useUi();
   const { id, buyer, status, canLeaveOut } = order;
   const isHere = from === "shelf";
   const parcel = typeof from === "string" ? null : from;
@@ -65,12 +73,12 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const prepared = useQuery({
     ...ask("money.prepare_refund", { payment: order.payment ?? "", left: null }),
     staleTime: 0,
+    retry: false,
     enabled: canRefund,
   });
-  const most = prepared.data?.left ?? wireMoney(0, currency);
-  const [mostUnits] = most.$money;
-  const paysIn = ({ money: chosen }: Asked) =>
-    canRefund && (chosen ?? (mostUnits > 0 ? "refund" : "keep")) === "refund";
+  const quote = prepared.isSuccess && !prepared.isFetching ? prepared.data : undefined;
+  const most = quote?.left;
+  const defaultChoice = most ? (most.$money[0] > 0 ? "refund" : "keep") : null;
   const hasPhysicalPieces = (counts: Chosen) =>
     !isHere || lines.some((line) => (counts[line.id] ?? 0) > line.waiting + line.missing);
   const thingsIn = ({ counts, restock }: Asked) => {
@@ -91,11 +99,9 @@ export function Return({ order, from, onClose }: ReturnProps) {
     },
     check: (asked) => ({
       counts: thingsIn(asked).length ? undefined : text.nothing,
-      typed: paysIn(asked) && !amountIn(asked) ? ofPayments.aboveZero : undefined,
     }),
-    save: async (asked) => {
-      const things = thingsIn(asked);
-      const amount = paysIn(asked) ? amountIn(asked) : undefined;
+    save: async () => {
+      if (choice !== "keep" && !amount) return { mistakes: { typed: ofPayments.aboveZero } };
       if (amount && !hasSecondStep) {
         setIsConnecting(true);
         return;
@@ -113,27 +119,36 @@ export function Return({ order, from, onClose }: ReturnProps) {
   });
   const { values } = form;
   const things = thingsIn(values);
-  const pays = paysIn(values);
+  const choice = canRefund ? (values.money ?? defaultChoice) : "keep";
+  const needsPrice = choice === "refund" && most !== undefined && things.length > 0;
   const price = useQuery({
     ...ask("orders.price_of", { id, from: "shelf", things }),
-    enabled: pays && things.length > 0,
-    placeholderData: keepPreviousData,
+    enabled: needsPrice,
+    staleTime: 0,
+    retry: false,
   });
-  const usual = things.length ? Math.min(price.data?.$money[0] ?? 0, mostUnits) : 0;
-  function amountIn({ typed }: Asked) {
-    const units = typed ? typed.units : usual;
-    return units !== null && units > 0 && units <= mostUnits
-      ? wireMoney(units, currency)
+  const priced = needsPrice && price.isSuccess && !price.isFetching;
+  const usual = priced ? Math.min(price.data.$money[0], most.$money[0]) : null;
+  const units = values.typed ? values.typed.units : usual;
+  const amount =
+    priced && units !== null && units > 0 && units <= most.$money[0]
+      ? wireMoney(units, most.$money[1])
       : undefined;
-  }
-  const amount = pays ? amountIn(values) : undefined;
-  // Until then the amount is the one of what was chosen before.
-  const isAsking = prepared.isLoading || (pays && price.isFetching);
+  const failed =
+    choice !== "keep" && prepared.error ? prepared : needsPrice && price.error ? price : null;
+  const retry = async () => {
+    await failed?.refetch();
+  };
+  const isAsking = choice !== "keep" && (!quote || (needsPrice && !priced));
   const isAll = lines.every((line) => values.counts[line.id] === mostOf(line));
-  const happens = [
-    amount ? sayRefund(amount, most, buyer.name) : text.noMoney,
-    amount && prepared.data && whoGivesBack(prepared.data),
-  ];
+  const happens = amount &&
+    quote && [sayRefund(amount, quote.left, buyer.name), whoGivesBack(quote)];
+
+  const submit = amount
+    ? text.confirmRefund(money(amount))
+    : choice === "keep"
+      ? text.confirmReturn
+      : text.withRefund;
 
   const dialog = (
     <FormDialog
@@ -150,11 +165,9 @@ export function Return({ order, from, onClose }: ReturnProps) {
             )
           : text.leaveOutHelp
       }
-      submit={amount ? text.confirmRefund(money(amount)) : text.confirmReturn}
+      submit={failed ? undefined : submit}
       needsPerson={
-        pays && things.length
-          ? { kind: "refund", consequence: happens.filter(Boolean).join(" ") }
-          : undefined
+        happens ? { kind: "refund", consequence: happens.filter(Boolean).join(" ") } : undefined
       }
     >
       {!parcel && (
@@ -181,17 +194,22 @@ export function Return({ order, from, onClose }: ReturnProps) {
             { value: "keep", label: text.noRefund },
           ]}
           {...form.field("money")}
-          value={pays ? "refund" : "keep"}
+          value={choice}
         />
       )}
-      {pays && things.length > 0 && (
+      {failed && (
+        <Notice tone="bad" actions={[{ label: texts.tryAgain, onAction: retry }]}>
+          {failed === prepared ? text.balanceFailed : text.priceFailed}
+        </Notice>
+      )}
+      {priced && (
         <MoneyField
           label={text.amount}
           hint={text.amountHint(money(most))}
-          currency={currency}
-          max={mostUnits}
+          currency={most.$money[1]}
+          max={most.$money[0]}
           {...form.field("typed")}
-          value={values.typed ? values.typed.units : usual}
+          value={units}
           onChange={(units) => form.change("typed", { units })}
         />
       )}

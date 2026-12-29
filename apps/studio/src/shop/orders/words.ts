@@ -255,10 +255,13 @@ export const words = inLanguages({
     money: "Money",
     withRefund: "Refund",
     noRefund: "No refund",
+    balanceFailed:
+      "The refundable balance didn't load. Try again or choose No refund to keep the payment.",
+    priceFailed:
+      "The price of these items didn't load. Try again or choose No refund to keep the payment.",
     amount: "Amount",
     amountHint: (most: string) =>
       `What the buyer paid for them, without the delivery. At most ${most}.`,
-    noMoney: "No money goes back.",
     rather: "Nothing would be left to send, so cancel the order instead.",
     confirmReturn: "Save",
     confirmRefund: (amount: string) => `Refund ${amount}`,
@@ -560,10 +563,13 @@ export const words = inLanguages({
     money: "Argent",
     withRefund: "Rembourser",
     noRefund: "Ne pas rembourser",
+    balanceFailed:
+      "Impossible de charger le solde remboursable. Réessayez ou choisissez « Ne pas rembourser » pour conserver le paiement.",
+    priceFailed:
+      "Impossible de charger le prix de ces articles. Réessayez ou choisissez « Ne pas rembourser » pour conserver le paiement.",
     amount: "Montant",
     amountHint: (most: string) =>
       `Ce que l'acheteur a payé pour ces articles, sans la livraison. Au plus ${most}.`,
-    noMoney: "Aucun argent n'est rendu.",
     rather: "Il ne resterait rien à envoyer : annulez plutôt la commande.",
     confirmReturn: "Enregistrer",
     confirmRefund: (amount: string) => `Rembourser ${amount}`,

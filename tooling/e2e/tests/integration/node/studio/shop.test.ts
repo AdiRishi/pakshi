@@ -495,6 +495,82 @@ it("takes back what it can of many, and names the orders that a colleague has ch
   expect((await list("to_send")).map(({ id }) => id)).toContain(last?.id);
 });
 
+const loseRefundQuote = (page: Page) =>
+  page.route("**/staff/call", (route) =>
+    route.request().postData()?.includes('"money.prepare_refund"')
+      ? route.abort("connectionreset")
+      : route.continue(),
+  );
+
+it("leaves an item out without a refund only by choice when the balance is unavailable", async () => {
+  const { small, medium, product } = await addJumper("School blazer", 3);
+  await order([small, medium]);
+  const { page, id } = await openOrder("School blazer");
+  await page.setViewportSize(phone);
+  await loseRefundQuote(page);
+  await page.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Leave something out…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Leave something out" });
+  const quantity = dialog.getByRole("textbox", { name: "School blazer, S" });
+  await quantity.fill("1");
+  const keep = dialog.getByRole("radio", { name: "No refund" });
+  await expect(dialog.getByRole("button", { name: "Try again" })).toBeVisible();
+  await expect(keep).not.toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Save" })).toHaveCount(0);
+  await quantity.press("Enter");
+  await expect(dialog).toBeVisible();
+  expect(await stockOf(product)).toEqual({ S: 2, M: 2 });
+
+  await keep.click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await stockOf(product)).toEqual({ S: 3, M: 2 });
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({ refunded: null });
+});
+
+it("rechecks the refund for a lost parcel when refreshing the previous quote fails", async () => {
+  const { small, medium } = await addJumper("School shoes", 3);
+  await order([small, medium]);
+  const { page, id } = await openOrder("School shoes");
+  const { lines, payment } = await staff.call("orders.get", { order: id });
+  const shoes = lines.find((line) => line.variant === small);
+  if (!shoes || !payment) throw new Error("Expected a paid order for shoes");
+  await staff.call("orders.send", {
+    id,
+    tracking: "SHOES",
+    items: [{ line: shoes.id, quantity: 1 }],
+  });
+  await staff.call("orders.report", { id, parcel: 1, state: "lost" });
+  await page.reload();
+  const cancel = page.getByRole("button", { name: "Cancel these items…" });
+  await cancel.click();
+  const dialog = page.getByRole("dialog", { name: "Cancel what was in the parcel" });
+  const refund = dialog.getByRole("button", { name: "Refund £18.00" });
+  await expect(refund).toBeEnabled();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  const once = crypto.randomUUID();
+  const { left, seen } = await staff.call("money.prepare_refund", { payment, once, left: null });
+  const amount = { $money: [3000, "GBP"] } as const;
+  await staff.call("money.refund", { payment, once, left, seen, keep: true, amount });
+  await settle();
+  await loseRefundQuote(page);
+  await cancel.click();
+  const retry = dialog.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  await expect(refund).toHaveCount(0);
+  await expect(dialog.getByRole("radio", { name: "No refund" })).not.toBeChecked();
+
+  await page.unroute("**/staff/call");
+  await retry.press("Enter");
+  await dialog.getByRole("button", { name: "Refund £9.95" }).press("Enter");
+  await expect(dialog).toBeHidden();
+  await settle();
+  expect(await staff.call("money.payment", { id: payment })).toMatchObject({
+    left: { $money: [0, "GBP"] },
+  });
+});
+
 it("leaves one of two items out with its money, and cancels the rest", async () => {
   const { product, small, medium } = await addJumper("Rain coat", 3);
   await order([small, medium]);
@@ -515,12 +591,18 @@ it("leaves one of two items out with its money, and cancels the rest", async () 
   // Until the price of another choice is there, nobody can give back the one before.
   const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
   await page.route("**/staff/call", async (route) => {
-    if (route.request().postData()?.includes("orders.price_of")) await answered;
-    await route.continue();
+    if (!route.request().postData()?.includes("orders.price_of")) return route.continue();
+    await answered;
+    return route.abort("connectionreset");
   });
   await dialog.getByRole("textbox", { name: "Rain coat, M" }).fill("1");
-  await expect(dialog.getByRole("button", { name: /^Refund £/u })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Refund", exact: true })).toBeDisabled();
   answer();
+  const retry = dialog.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^Refund/u })).toHaveCount(0);
+  await page.unroute("**/staff/call");
+  await retry.click();
   await expect(dialog.getByRole("button", { name: "Refund £36.00" })).toBeEnabled();
   await dialog.getByRole("textbox", { name: "Rain coat, M" }).fill("0");
   await dialog.getByRole("button", { name: "Refund £18.00" }).click();
