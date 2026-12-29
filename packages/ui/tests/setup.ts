@@ -1,3 +1,5 @@
+import { setTimeout } from "node:timers/promises";
+
 import { toast } from "@repo/ui";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
@@ -37,7 +39,9 @@ document.head.append(
   }),
 );
 
-afterEach(() => {
+afterEach(async () => {
   toast.dismiss();
   cleanup();
+  // Closing a dialog schedules focus checks that still need the jsdom document.
+  await setTimeout(0);
 });
