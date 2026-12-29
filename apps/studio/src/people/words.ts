@@ -247,7 +247,7 @@ export const words = inLanguages({
     deleteManyWhy:
       "Les fiches sélectionnées seront définitivement supprimées. Les personnes ayant un compte seront déconnectées et perdront leurs accès.",
     eraseDelay:
-      "Les dossiers liés à la fiche peuvent aussi être supprimés définitivement. L'effacement des données personnelles peut prendre du temps.",
+      "Les dossiers associés peuvent aussi être supprimés définitivement. L'effacement des données personnelles peut prendre du temps.",
     membershipEnds: "Tout abonnement prend fin immédiatement, sans remboursement automatique.",
     membershipsEnd: "Les abonnements prennent fin immédiatement, sans remboursement automatique.",
     openOrder: "Une commande en cours peut empêcher la suppression.",
