@@ -161,7 +161,6 @@ function FromRecording({ recording, value, onUse }: FromRecordingProps) {
           description={text.files.replaceHelp}
           action={text.files.replaceWithHeard}
           danger
-          pending={false}
           onClose={() => setIsAsking(false)}
           onSubmit={() => {
             onUse(heard.lines);

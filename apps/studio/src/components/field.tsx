@@ -6,13 +6,11 @@ export const controlClass =
 
 export interface FieldProps {
   label: string;
-  /** A short remark on the label's own line. */
-  tag?: ReactNode;
   help?: ReactNode;
   error?: string | undefined;
 }
 
-export interface ControlProps {
+interface ControlProps {
   id: string;
   "aria-describedby": string | undefined;
   "aria-invalid": boolean;
@@ -20,7 +18,6 @@ export interface ControlProps {
 
 export function Field({
   label,
-  tag,
   help,
   error,
   children,
@@ -29,11 +26,10 @@ export function Field({
   const note = error ?? help;
   return (
     <div className="grid grid-cols-1 gap-1.5">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex">
         <label htmlFor={id} className="font-medium">
           {label}
         </label>
-        {tag && <span className="text-muted-foreground text-sm">{tag}</span>}
       </div>
       {children({
         id,
@@ -57,9 +53,9 @@ export function Field({
 
 type TextFieldProps = FieldProps & Omit<ComponentProps<"input">, "id" | "className">;
 
-export function TextField({ label, tag, help, error, ...props }: TextFieldProps) {
+export function TextField({ label, help, error, ...props }: TextFieldProps) {
   return (
-    <Field label={label} tag={tag} help={help} error={error}>
+    <Field label={label} help={help} error={error}>
       {(control) => <input {...props} {...control} className={controlClass} />}
     </Field>
   );

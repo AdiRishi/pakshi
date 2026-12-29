@@ -15,8 +15,6 @@ interface AmountInputProps extends FieldProps {
   currency: string;
   value: Amount;
   onChange: (amount: Amount) => void;
-  /** Whether somebody has tried to save, in a form with a button. */
-  tried?: boolean;
   readOnly?: boolean;
   /** Its name in a table, where the head is the label. Enter goes to the next one below. */
   column?: string;
@@ -27,7 +25,6 @@ export function AmountInput({
   currency,
   value,
   onChange,
-  tried,
   readOnly,
   column,
   ...field
@@ -43,7 +40,6 @@ export function AmountInput({
     decimals,
     write: (units) => plain.format(units / 10 ** decimals),
     onRead: (units) => onChange(units == null ? units : wireMoney(units, currency)),
-    tried,
   });
   const control = ({ className, ...props }: ComponentProps<"input">) => (
     <span className="relative block max-w-44">

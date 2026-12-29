@@ -124,7 +124,6 @@ function Rename({
       title={labels.renameTitle(value)}
       description={labels.renameHelp}
       action={labels.save}
-      pending={false}
       onClose={onClose}
       onSubmit={() => {
         if (text.trim()) onRename(text.trim());
