@@ -92,3 +92,18 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
   };
   return { payment, isNew: true };
 });
+
+/** The first request sets the tax on a deferred payment. Retries keep that rate. */
+export const requestPayment = Effect.fnUntraced(function* (
+  { payment, isNew }: Effect.Success<ReturnType<typeof nextPaymentOf>>,
+  state: "processing" | "open",
+) {
+  const { payments } = yield* Books;
+  yield* isNew
+    ? payments.insert({ ...payment, state })
+    : payments.update(payment.id, {
+        state,
+        closedBecause: null,
+        ...(payment.state === "waiting" && { tax: yield* siteTax }),
+      });
+});

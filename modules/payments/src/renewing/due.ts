@@ -24,7 +24,7 @@ import {
   periodOf,
   stepOf,
 } from "./calendar.ts";
-import { nextPaymentOf } from "./next-payment.ts";
+import { nextPaymentOf, requestPayment } from "./next-payment.ts";
 import { endNow, finish } from "./over.ts";
 import { goOn } from "./pause.ts";
 import { saveSubscription } from "./saving.ts";
@@ -102,7 +102,7 @@ const isChanging = Effect.fnUntraced(function* ({ changing }: Subscription) {
 const prepareCharge = Effect.fnUntraced(function* (subscription: string) {
   const one = yield* doNow(subscription);
   if (!one) return null;
-  const { sql, payments, subscriptions, attempts, note } = yield* Books;
+  const { sql, subscriptions, attempts, note } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const { payment, isNew } = yield* nextPaymentOf(one);
   const before = isNew ? [] : yield* attempts.find(sql`payment_id = ${payment.id}`);
@@ -126,9 +126,7 @@ const prepareCharge = Effect.fnUntraced(function* (subscription: string) {
     method,
     buyer: { email: one.buyerEmail, name: one.buyerName },
   };
-  yield* isNew
-    ? payments.insert({ ...payment, state: "processing" })
-    : payments.update(payment.id, { state: "processing", closedBecause: null });
+  yield* requestPayment({ payment, isNew }, "processing");
   yield* subscriptions.update(one.id, { nextPayment: payment.id });
   yield* postpone(one.id, now + untilAnswered);
   const attempt: Attempt = newAttempt({
@@ -165,7 +163,7 @@ const warn = Effect.fnUntraced(function* (one: Subscription) {
 });
 
 const remind = Effect.fnUntraced(function* (one: Subscription) {
-  const { payments, note } = yield* Books;
+  const { note } = yield* Books;
   const { payment, isNew } = yield* nextPaymentOf(one);
   const now = yield* Clock.currentTimeMillis;
   // The bank may still say yes to a charge from before the buyer wanted to pay another way.
@@ -176,9 +174,7 @@ const remind = Effect.fnUntraced(function* (one: Subscription) {
   if (one.reminders > 0 && now >= endsUnpaid(one)) return yield* end(one, false);
   const reminders = afterReminder(one, now);
   const about = { payment: payment.id, subscription: one.id };
-  yield* isNew
-    ? payments.insert(payment)
-    : payments.update(payment.id, { state: "open", closedBecause: null });
+  yield* requestPayment({ payment, isNew }, "open");
   yield* saveSubscription(one.id, { nextPayment: payment.id, reminders });
   yield* announce("to_pay", [payment.id, reminders], about, { first: reminders === 1 });
   yield* note(about, { _tag: "link_sent" });

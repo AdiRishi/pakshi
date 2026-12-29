@@ -7,7 +7,7 @@ import { assert, expect, it } from "vitest";
 import { browserOf, createRecord } from "../people.ts";
 import { documentsOf, jaipur, openSchool, saveIssuer, school, vat, withTax } from "../school.ts";
 import { day, definition, mira, money, openSite, type TestSite } from "../site.ts";
-import { club } from "../subscriptions.ts";
+import { at, charged, club, gold, linkIn, silver, warnsFirst } from "../subscriptions.ts";
 
 it("sends an invoice with the receipt, and a credit note for what goes back", async () => {
   const site = await openSchool();
@@ -92,6 +92,75 @@ it("uses the tax of the new billing period while the renewal waits for the bank"
     { gross: 12_000, net: 10_000, taxes: [{ name: "VAT", amount: 2000 }] },
   ]);
 });
+
+it("keeps the VAT of the first charge for a smaller plan through a declined card and retry", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy({ ...gold, every: "year", amount: 12_000 });
+  const id = await asha.buy({ ...silver, every: "year", amount: 6000 });
+  expect(await charged(site)).toEqual([12_000]);
+
+  await site.release(vat);
+  await saveIssuer(site);
+  await site.bank.feel({ charges: "declined" });
+  await site.advanceTo(at("2028-03-10T10:00"));
+  expect(await asha.payment(id)).toMatchObject({ status: "failed" });
+  await site.release(definition);
+  await site.bank.feel({ charges: "paid" });
+  await site.advance(2 * day);
+
+  expect(await charged(site)).toEqual([12_000, 6000]);
+  expect(await documentsOf(site, id)).toMatchObject([
+    { gross: 6000, net: 5000, taxes: [{ name: "VAT", amount: 1000 }] },
+  ]);
+  expect(site.emails.at(-1)?.text).toContain("20% VAT");
+});
+
+it("leaves VAT off when the first link for a smaller plan went out without it", async () => {
+  const site = await openSite({ definition: vat, bankIs: warnsFirst });
+  await saveIssuer(site);
+  const asha = browserOf(site, "asha");
+  await asha.buy(gold);
+  const id = await asha.buy(silver);
+  await site.release(definition);
+  await site.advanceTo(at("2027-04-08T09:00"));
+  const link = linkIn(site);
+  await site.release(vat);
+  await asha.payAt(link);
+
+  expect(await asha.payment(id)).toMatchObject({ status: "paid", amount: money(1200) });
+  expect(await documentsOf(site, id)).toEqual([]);
+  expect(site.emails.at(-1)?.text).not.toContain("VAT");
+});
+
+it.each(["before", "after"])(
+  "recovers the first charge for a smaller plan from a backup %s billing",
+  async (when) => {
+    const site = await openSite({ definition: withTax({ name: "VAT", percent: 10 }) });
+    await saveIssuer(site);
+    const asha = browserOf(site, "asha");
+    await asha.buy(gold);
+    const id = await asha.buy(silver);
+    await site.release(vat);
+    await site.advanceTo(at("2027-04-09T09:00"));
+    const before = await site.backUp();
+    await site.bank.feel({ chargeDays: 2 });
+    await site.advanceTo(at("2027-04-10T09:00"));
+    expect(await asha.payment(id)).toMatchObject({ status: "processing" });
+    const restore = when === "before" ? before : await site.backUp();
+    await restore();
+    await site.job("invoices.catch_up", {});
+    if (when === "before") await site.hourly();
+    await site.release(definition);
+    await site.advance(3 * day);
+
+    expect(await charged(site)).toEqual([3000, 1200]);
+    expect(await asha.payment(id)).toMatchObject({ status: "paid" });
+    expect(await documentsOf(site, id)).toMatchObject([
+      { gross: 1200, net: 1000, taxes: [{ name: "VAT", amount: 200 }] },
+    ]);
+  },
+);
 
 it("leaves the invoice as it is when a bank takes the money of a dispute", async () => {
   const site = await openSchool();

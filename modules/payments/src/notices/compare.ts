@@ -28,7 +28,7 @@ import {
 } from "../providers.ts";
 import { returnedWithin, verifyReturnNow } from "../refunding/outcome.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
-import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
+import { nextPaymentId, nextPaymentOf, requestPayment } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { takenByHand } from "../rules/by-hand.ts";
 import { isLastPart } from "../rules/renewals.ts";
@@ -356,7 +356,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
   { id, reference, email, payment: theirs, quotedAt }: Paid,
   meaning: Meaning,
 ) {
-  const { payments, subscriptions, attempts, note, alertOnce } = yield* Books;
+  const { subscriptions, attempts, note, alertOnce } = yield* Books;
   const { about, number } = meaning;
   const { payment: found, isNew, renews } = yield* readMeaning(meaning);
   if (found.terms !== meaning.terms) return "changed" as const;
@@ -407,12 +407,9 @@ const writeDownAgain = Effect.fnUntraced(function* (
           keepsCard: payment.every !== null && !(one && isLastPart(one)),
           language: payment.language,
         });
-  if (renews) {
-    yield* isNew
-      ? payments.insert({ ...payment, state: "processing" })
-      : payments.update(payment.id, { state: "processing", closedBecause: null });
-    yield* subscriptions.update(renews.id, { nextPayment: payment.id });
-  }
+  if (renews || payment.state === "waiting")
+    yield* requestPayment({ payment, isNew }, "processing");
+  if (renews) yield* subscriptions.update(renews.id, { nextPayment: payment.id });
   yield* attempts.insert(
     newAttempt({
       id,
