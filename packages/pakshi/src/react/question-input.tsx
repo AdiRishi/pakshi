@@ -2,7 +2,9 @@ import { isOptional } from "@repo/definition";
 
 import type { Question } from "./questions.ts";
 
-/** One question from staff. Its name in what is sent is `answers.<id>`. */
+// Firefox can restore an old answer on reload even when the question and its input name changed.
+const answerInput = (id: string) => ({ name: `answers.${id}`, autoComplete: "off" });
+
 export function QuestionInput({ question: { id, field }, error }: QuestionProps) {
   const { label } = field;
   return (
@@ -12,7 +14,7 @@ export function QuestionInput({ question: { id, field }, error }: QuestionProps)
           <legend>{label}</legend>
           {field.options.map((option) => (
             <label key={option}>
-              <input type="checkbox" name={`answers.${id}`} value={option} /> {option}
+              <input type="checkbox" {...answerInput(id)} value={option} /> {option}
             </label>
           ))}
         </fieldset>
@@ -33,28 +35,26 @@ interface QuestionProps {
 }
 
 function Control({ id, field }: Pick<Question, "id" | "field">) {
-  const name = `answers.${id}`;
+  const input = answerInput(id);
   const required = !isOptional(field);
   switch (field.kind) {
     case "text":
       return field.multiline ? (
-        <textarea name={name} required={required} />
+        <textarea {...input} required={required} />
       ) : (
         <input
-          name={name}
+          {...input}
           type={field.format === "phone" ? "tel" : (field.format ?? "text")}
           required={required}
         />
       );
     case "number":
-      return (
-        <input name={name} type="number" required={required} min={field.min} max={field.max} />
-      );
+      return <input {...input} type="number" required={required} min={field.min} max={field.max} />;
     case "boolean":
-      return <input name={name} type="checkbox" value="true" />;
+      return <input {...input} type="checkbox" value="true" />;
     case "select":
       return (
-        <select name={name} required={required} defaultValue="">
+        <select {...input} required={required} defaultValue="">
           <option value="">–</option>
           {field.options.map((option) => (
             <option key={option}>{option}</option>
@@ -62,6 +62,6 @@ function Control({ id, field }: Pick<Question, "id" | "field">) {
         </select>
       );
     case "date":
-      return <input name={name} type="date" required={required} />;
+      return <input {...input} type="date" required={required} />;
   }
 }

@@ -379,6 +379,33 @@ it("shows the latest staff questions when a visitor returns to the form", async 
   await expect(page.getByText("Asked", { exact: true })).toBeVisible();
 });
 
+it("disables autocomplete only for questions staff can change", async (context) => {
+  const { page, address, runtime } = await openSite(context);
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  await staff.call("records.save_questions", {
+    collection: "questions",
+    revision: null,
+    questions: [
+      { id: "name", field: { kind: "text", label: "Child name" } },
+      { id: "notes", field: { kind: "text", label: "Notes", multiline: true } },
+      { id: "age", field: { kind: "number", label: "Age" } },
+      { id: "day", field: { kind: "date", label: "Day" } },
+      { id: "consent", field: { kind: "boolean", label: "Consent" } },
+      { id: "room", field: { kind: "select", label: "Room", options: ["Hall", "Attic"] } },
+      {
+        id: "clay",
+        field: { kind: "select", label: "Clay", options: ["Red", "White"], many: true },
+      },
+    ],
+  });
+  await page.goto(`${address}/pots`);
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Ask" }) });
+  await expect(form).not.toHaveAttribute("autocomplete", "off");
+  await expect(form.getByLabel("Name", { exact: true })).not.toHaveAttribute("autocomplete", "off");
+  for (const label of ["Child name", "Notes", "Age", "Day", "Consent", "Room", "Red", "White"])
+    await expect(form.getByLabel(label)).toHaveAttribute("autocomplete", "off");
+});
+
 it("keeps the selected photo on the page when the browser runs out of storage", async (context) => {
   const { page, address, second } = await openPots(context);
   await page.goto(`${address}/pots`);
