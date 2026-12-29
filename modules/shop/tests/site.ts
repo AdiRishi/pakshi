@@ -52,6 +52,7 @@ import {
   paymentRoutes,
   paymentsModule,
 } from "@repo/payments/runtime";
+import { isolatedBucket } from "@repo/testing/bucket";
 import { openModules } from "@repo/testing/modules";
 import { watched } from "@repo/testing/watched-storage";
 import { env } from "cloudflare:workers";
@@ -319,7 +320,7 @@ export async function openShop({
     courier ?? pretendCouriers,
     noFiles,
     pretendPrinter,
-    Layer.succeed(Bucket, env.FILES),
+    Layer.succeed(Bucket, isolatedBucket(env.FILES)),
     pretendEmail((email) => void emails.push(email)),
   );
   let account: string | undefined;
