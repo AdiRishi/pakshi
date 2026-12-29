@@ -12,7 +12,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { expect } from "@playwright/test";
+import { chromium, devices, expect } from "@playwright/test";
 import { staffCallPath, workerCompatibility } from "@repo/definition/hosting";
 import { builtWorker } from "@repo/local";
 import type { Output, StaffCall } from "@repo/staff-client";
@@ -154,9 +154,14 @@ it("checks, builds and serves the homepage of a freshly installed site", async (
     worker: await readFile(join(site, "node_modules/@pakshi/cli/local-worker.js"), "utf8"),
   });
   expect(definition).toMatchObject({ name: "My site" });
-  const page = await fetch(address);
-  expect(page.status).toBe(200);
-  expect(await page.text()).toContain("<h1>Welcome</h1>");
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const phone = devices["Pixel 5"];
+  const page = await browser.newPage({ ...phone, javaScriptEnabled: false });
+  const response = await page.goto(address);
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "Welcome" })).toBeVisible();
+  expect(await page.evaluate(() => window.innerWidth)).toBe(phone.viewport.width);
 }, 60_000);
 
 it("shows emails and missing secrets during development, and takes an import", async ({
