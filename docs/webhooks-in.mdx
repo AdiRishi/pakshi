@@ -40,9 +40,17 @@ site.webhook("delivered", {
 });
 ```
 
+## Match the sender's signature
+
+Set `signedWith.as` to `"standard"` for Standard Webhooks, `"stripe"` for Stripe, or `"github"` for GitHub. In GitHub, choose `application/json` for the webhook content type.
+
+For a custom HMAC over the raw body, match the sender's header and algorithm. For example, use `as: { header: "X-Signature", hmac: "sha256" }`.
+
+For a custom signature, add `once` alongside `signedWith`. Point it to the message ID in a header or JSON field, for example `once: { header: "X-Delivery-Id" }` or `once: { field: "event.id" }`. Each new update to a parcel needs its own message ID.
+
 ## Repeat a notice locally
 
-Create `tests/courier.test.ts` and run `npm test`. Each call to `local.webhook` signs a request with a test secret and waits for the work to finish.
+Create `tests/courier.test.ts` and run `npm test`. Each call to `local.webhook` signs a request with a test secret and waits for the work to finish. It uses your configured signature format, so a passing test cannot confirm which format the courier uses.
 
 ```ts title="tests/courier.test.ts"
 import { startTestSite } from "pakshi/testing";
