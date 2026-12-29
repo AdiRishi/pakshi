@@ -1,3 +1,4 @@
+import { StaffRefusal } from "@repo/staff-client";
 import {
   ChecksField,
   FormDialog,
@@ -11,7 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { api, ask, type Answer } from "../api.ts";
+import { api, ask, type Answer, type Question } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { useCan } from "../shell/me.ts";
 import { nameOfPerson, refreshPeople, type Person } from "./data.ts";
@@ -90,17 +91,28 @@ function ChangeGroups({ person, onClose }: { person: Person; onClose: () => void
   const { id } = person;
   const text = useWords(words);
   const client = useQueryClient();
-  const all = useGroups();
-  const before: readonly string[] = person.groups.map((group) => group.id);
+  const available = useGroups();
+  const [reviewed, setReviewed] = useState<readonly Group[]>();
+  const all = reviewed ?? available;
+  const [before] = useState(() => person.groups.map((group) => group.id));
+  const [retry, setRetry] = useState<Question<"groups.change">>();
   const form = useForm<{ chosen: readonly string[]; added: string }>({
     saved: { chosen: before, added: "" },
     save: async ({ chosen, added }) => {
+      const name = added.trim();
+      const change = retry ?? {
+        id,
+        join: chosen.filter((group) => !before.includes(group)),
+        leave: before.filter((group) => !chosen.includes(group)),
+        ...(name && { create: { once: crypto.randomUUID(), name } }),
+      };
+      if (!change.join.length && !change.leave.length && !change.create) return;
+      setReviewed(all);
       try {
-        const made = added.trim() ? [(await api.call("groups.create", { name: added })).id] : [];
-        for (const group of [...chosen.filter((one) => !before.includes(one)), ...made])
-          await api.call("groups.join", { id, group });
-        for (const group of before.filter((one) => !chosen.includes(one)))
-          await api.call("groups.leave", { id, group });
+        await api.call("groups.change", change);
+      } catch (error) {
+        if (!(error instanceof StaffRefusal)) setRetry(change);
+        throw error;
       } finally {
         await refreshPeople(client);
       }
@@ -120,13 +132,15 @@ function ChangeGroups({ person, onClose }: { person: Person; onClose: () => void
       {all.length > 0 && (
         <ChecksField
           label={text.groups}
+          isDisabled={!!retry}
           choices={all.map(({ id: value, name: label }) => ({ value, label }))}
           {...form.field("chosen")}
         />
       )}
       <TextField
         label={all.length > 0 ? text.alsoNew : text.add}
-        hint={text.nameHint}
+        isDisabled={!!retry}
+        hint={retry ? text.retryHint : text.nameHint}
         {...form.field("added")}
       />
     </FormDialog>
@@ -159,6 +173,7 @@ export function ChooseGroup({ does, count, send, onClose }: ChooseGroupProps) {
       if (group === null) return;
       if (group === newGroup) {
         const { id } = await api.call("groups.create", { name });
+        form.change("group", id);
         await refreshPeople(client);
         await send(id);
       } else await send(group);

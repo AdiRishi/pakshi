@@ -1,10 +1,17 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, type ReadThing, rowsOf, staffRefusal } from "@repo/module/runtime";
+import {
+  Database,
+  hash,
+  type ReadThing,
+  rowsOf,
+  staffRefusal,
+  type Thing,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import type { groups } from "../contract/index.ts";
+import { groups } from "../contract/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findPerson, noAccount } from "./rows.ts";
 import { accountThing } from "./thing.ts";
@@ -37,11 +44,15 @@ export const groupsOfPeople = Effect.fnUntraced(function* (people: readonly stri
   return (person: string) => (byPerson.get(person) ?? []).map(({ id, name }) => ({ id, name }));
 });
 
-/** One that a colleague has just deleted is refused. */
-const findGroup = Effect.fnUntraced(function* (id: string) {
+const groupById = Effect.fnUntraced(function* (id: string) {
   const { sql } = yield* Database;
   const [group] = yield* readNames(sql`SELECT id, name FROM accounts_groups WHERE id = ${id}`);
-  return group ?? (yield* staffRefusal("not_found", forStaff.said("group.gone")));
+  return group;
+});
+
+/** One that a colleague has just deleted is refused. */
+const findGroup = Effect.fnUntraced(function* (id: string) {
+  return (yield* groupById(id)) ?? (yield* staffRefusal("not_found", forStaff.said("group.gone")));
 });
 
 /** Two with one name would be the same to whoever chooses one. */
@@ -56,10 +67,12 @@ const cleanName = Effect.fnUntraced(function* (written: string, own: string | nu
   return taken ? yield* refuse("duplicate", "group.taken") : name;
 });
 
-export const createGroup = Effect.fnUntraced(function* (input: Input<"create">) {
+export const createGroup = Effect.fnUntraced(function* (
+  input: Input<"create">,
+  id: string = crypto.randomUUID(),
+) {
   const { sql } = yield* Database;
   const name = yield* cleanName(input.name, null);
-  const id = crypto.randomUUID();
   yield* sql`INSERT INTO accounts_groups (id, name) VALUES (${id}, ${name})`;
   return { id };
 });
@@ -90,24 +103,73 @@ export const leaveGroup = Effect.fnUntraced(function* ({ id, group }: Input<"lea
   yield* sql`DELETE FROM accounts_in_groups WHERE group_id = ${group} AND account_id = ${id}`;
 });
 
+const memberships = Effect.fnUntraced(function* ({ id, join, leave, create }: Input<"change">) {
+  const current = (yield* groupsOfPeople([id]))(id);
+  const byId = new Map(current.map((group) => [group.id, group.name]));
+  const added = create && { id: yield* hash("group", id, create.once), name: create.name.trim() };
+  const applied =
+    join.every((group) => byId.has(group)) &&
+    leave.every((group) => !byId.has(group)) &&
+    (!added || byId.get(added.id) === added.name);
+  return { current, byId, added, applied };
+});
+
+export const changeGroups = Effect.fnUntraced(function* (input: Input<"change">) {
+  const { id, join, leave } = input;
+  if (!(yield* findPerson(id))) return yield* noAccount(id);
+  const { byId, added, applied } = yield* memberships(input);
+  for (const group of leave) yield* findGroup(group);
+  if (applied) return;
+  if (
+    join.some((group) => byId.has(group)) ||
+    leave.some((group) => !byId.has(group)) ||
+    (added && (yield* groupById(added.id)))
+  )
+    return yield* staffRefusal("condition", forStaff.said("group.changed"));
+
+  if (added) {
+    yield* createGroup(added, added.id);
+    yield* joinGroup({ id, group: added.id });
+  }
+  for (const group of join) yield* joinGroup({ id, group });
+  for (const group of leave) yield* leaveGroup({ id, group });
+});
+
+const describeGroup = ({ id, name }: typeof Group.Type): Thing => ({
+  kind: "group",
+  id,
+  name,
+  needs: "people.read",
+  fields: { name: { label: forStaff.said("log.name"), value: name } },
+});
+
+const readChange = Schema.decodeUnknownOption(groups.operations.change.input);
+
+export const membershipsThing: ReadThing<Database> = Effect.fnUntraced(function* (input, done) {
+  const change = Option.getOrUndefined(readChange(input));
+  if (!change) return null;
+  const { current, applied, added } = yield* memberships(change);
+  if (done === undefined && applied) return [];
+  const person = yield* accountThing(input, done);
+  if (!person) return null;
+  const label = forStaff.said("log.group");
+  const fields = Object.fromEntries(current.map(({ id, name }) => [id, { label, value: name }]));
+  const membership = { ...person, fields };
+  if (!added) return membership;
+  const group =
+    done === undefined
+      ? null
+      : { ...describeGroup(added), did: "accounts.staff.did.groups.create" };
+  return [membership, group];
+});
+
 const readInput = Schema.decodeUnknownOption(Schema.Struct({ id: Schema.String }));
 
 /** A group for the activity log. Somebody new gets its ID only with the answer. */
 export const groupThing: ReadThing<Database> = Effect.fnUntraced(function* (input, done) {
-  const { sql } = yield* Database;
   const asked = Option.getOrUndefined(Option.orElse(readInput(input), () => readInput(done)));
-  const [group] = yield* readNames(
-    sql`SELECT id, name FROM accounts_groups WHERE id = ${asked?.id ?? null}`,
-  );
-  return group
-    ? {
-        kind: "group",
-        id: group.id,
-        name: group.name,
-        needs: "people.read",
-        fields: { name: { label: forStaff.said("log.name"), value: group.name } },
-      }
-    : null;
+  const group = asked && (yield* groupById(asked.id));
+  return group ? describeGroup(group) : null;
 });
 
 const readMember = Schema.decodeUnknownOption(

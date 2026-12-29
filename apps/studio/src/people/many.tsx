@@ -1,14 +1,11 @@
-import { useFormat, useUi, type Action, type Selected } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { useFormat, type Action, type Selected } from "@repo/ui";
 import { KeyRound, Mail, Trash2, Users } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
-import { readObject, readText } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { choiceIn, useSend, type Choice, type ListNow } from "../many/use-send.ts";
 import { useSite } from "../shell/site.ts";
 import { AccessDialog, useParts } from "./access-dialog.tsx";
-import { nameOfPerson, peopleQuery } from "./data.ts";
 import { words as ofGroups } from "./group-words.ts";
 import { ChooseGroup, useGroups } from "./groups.tsx";
 import { useWhatStays } from "./what-stays.ts";
@@ -18,34 +15,6 @@ interface ManyPeople {
   readonly bulkActions: (selected: Selected) => readonly Action[];
   /** The form of what somebody has pressed. */
   readonly dialog: ReactNode;
-}
-
-const mostNames = 3;
-
-/** Names some of those who have no account yet, among whom somebody has chosen. */
-function useWithoutAccount(choice: Choice | undefined): readonly string[] {
-  const text = useWords(words);
-  const { language } = useUi();
-  const { search = null, where = {} } = choice?.asked ?? {};
-  const { data } = useQuery({
-    ...peopleQuery({
-      search: readText(search) ?? null,
-      where: { ...readObject(where), hasAccount: false },
-      limit: 100,
-      cursor: null,
-    }),
-    enabled: choice !== undefined,
-  });
-  const chosen = (data?.items ?? []).filter(({ id }) => {
-    const selection = choice?.selection;
-    return selection?.kind === "matching"
-      ? !selection.except.includes(id)
-      : selection?.ids.includes(id);
-  });
-  if (!chosen.length) return [];
-  const names = chosen.slice(0, mostNames).map(nameOfPerson);
-  const list = new Intl.ListFormat(language).format(names);
-  return [text.withoutAccount(list, chosen.length - names.length)];
 }
 
 /** What staff can do to many people at once. */
@@ -61,7 +30,6 @@ export function useManyPeople(options: ListNow): ManyPeople {
   const hasGroups = useGroups().length > 0;
   const [open, setOpen] = useState<{ does: "give" | "end"; choice: Choice }>();
   const [sorted, setSorted] = useState<{ does: "join" | "leave"; choice: Choice }>();
-  const without = useWithoutAccount(open?.does === "give" ? open.choice : undefined);
   const close = () => setOpen(undefined);
   return {
     bulkActions: choiceIn(options, (choice) => {
@@ -147,7 +115,7 @@ export function useManyPeople(options: ListNow): ManyPeople {
             number(open.choice.count),
           )}
           why={(scope) => {
-            if (open.does === "give") return [text.giveManyWhy, ...without].join(" ");
+            if (open.does === "give") return text.giveManyWhy;
             return scope === "all" ? text.endAllManyWhy : text.endManyWhy;
           }}
           send={async (opens, until) => {
