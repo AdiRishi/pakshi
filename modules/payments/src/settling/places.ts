@@ -23,7 +23,8 @@ const stillThere = Effect.fnUntraced(function* (creates: Payment["creates"]) {
 export const holdLonger = Effect.fnUntraced(function* (payment: Payment, until: number) {
   const { id, goods, creates } = payment;
   if (!creates.length && goods === null) return;
-  yield* (yield* Books).payments.update(id, {
+  const { payments } = yield* Books;
+  yield* payments.update(id, {
     heldUntil: Math.max(until, payment.heldUntil ?? 0),
   });
   if (goods !== null) return yield* askOrder(goods);

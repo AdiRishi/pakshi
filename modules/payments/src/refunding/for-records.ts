@@ -1,12 +1,12 @@
 import type { RecordName } from "@repo/data/contract";
-import { Call, Jobs, rowsOf } from "@repo/module/runtime";
+import { Call, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { areAmong } from "../books/about-records.ts";
 import { Books } from "../books/books.ts";
-import { sweepJob } from "../jobs.ts";
+import { sweepSoon } from "../jobs.ts";
 
 interface Names {
   readonly records: readonly RecordName[];
@@ -39,7 +39,7 @@ export const closeForRecords = Effect.fnUntraced(function* ({ records: names }: 
   );
   yield* sql`DELETE FROM payments_created
     WHERE ${areAmong(sql, ["collection", "record_id"], names)}`;
-  yield* yield* (yield* Jobs).save(sweepJob, {}, { key: "soon" });
+  yield* sweepSoon;
 });
 
 const readNeeded = rowsOf(

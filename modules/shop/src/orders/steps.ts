@@ -99,7 +99,7 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
   const person = yield* personOf(order);
   const account =
     (yield* Call).release.definition.accounts?.join === "app" && email
-      ? yield* (yield* Accounts).findByEmail(email, { proven: true })
+      ? yield* Accounts.use(({ findByEmail }) => findByEmail(email, { proven: true }))
       : null;
   const now = yield* Clock.currentTimeMillis;
   yield* carryOut([

@@ -40,16 +40,26 @@ export const doAt = Effect.fnUntraced(function* (
   at: number | null = null,
 ) {
   const isLater = at !== null && at > (yield* Clock.currentTimeMillis);
-  yield* yield* (yield* Jobs).save(
+  const jobs = yield* Jobs;
+  const statement = yield* jobs.save(
     what,
     { id: one },
     { key: one, ...(isLater && { at: new Date(at) }) },
   );
+  yield* statement;
+});
+
+export const sweepSoon = Effect.gen(function* () {
+  const jobs = yield* Jobs;
+  const statement = yield* jobs.save(sweepJob, {}, { key: "soon" });
+  yield* statement;
 });
 
 /** Has the books compared once this is saved. */
 export const compareSoon = Effect.gen(function* () {
-  yield* yield* (yield* Jobs).save(compareJob, {}, { key: "soon" });
+  const jobs = yield* Jobs;
+  const statement = yield* jobs.save(compareJob, {}, { key: "soon" });
+  yield* statement;
 });
 
 /** Until the next night, which compares them in any case. */
@@ -59,9 +69,11 @@ const mostTries = 24;
 export const compareAgain = Effect.fnUntraced(function* (tries: number) {
   if (tries >= mostTries) return;
   const at = (yield* Clock.currentTimeMillis) + (tries === 0 ? 10 : 60) * minute;
-  yield* yield* (yield* Jobs).save(
+  const jobs = yield* Jobs;
+  const statement = yield* jobs.save(
     compareJob,
     { tries: tries + 1 },
     { key: "soon", at: new Date(at) },
   );
+  yield* statement;
 });

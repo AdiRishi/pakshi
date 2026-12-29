@@ -15,9 +15,8 @@ export const closeUnpaidJob = call("shop.close_unpaid", {
   output: Schema.Void,
 });
 
-export const closeUnpaidAt = Effect.fnUntraced(function* (order: string, at: number) {
-  return yield* (yield* Jobs).save(closeUnpaidJob, { order }, { key: order, at: new Date(at) });
-});
+export const closeUnpaidAt = (order: string, at: number) =>
+  Jobs.use((jobs) => jobs.save(closeUnpaidJob, { order }, { key: order, at: new Date(at) }));
 
 const isOverdue = (order: OrderRow, now: number) =>
   order.status === "placed" &&
@@ -35,16 +34,20 @@ export const closeUnpaidOrder = Effect.fn("shop.closeUnpaid")(function* ({
   const now = yield* Clock.currentTimeMillis;
   const found = yield* orderById(id);
   if (!found || !isOverdue(found, now) || found.payment_id === null) return;
-  if (!(yield* isSettled(found.payment_id)))
-    return yield* carryOut([yield* closeUnpaidAt(id, now + hour)]);
+  if (!(yield* isSettled(found.payment_id))) {
+    const retry = yield* closeUnpaidAt(id, now + hour);
+    return yield* carryOut([retry]);
+  }
   yield* transaction(
     Effect.gen(function* () {
       const order = yield* orderById(id);
       if (!order || !isOverdue(order, now) || order.payment_id === null) return;
       // Closing the payment can cancel the order through the payment hook.
       yield* closeUnpaid(order.payment_id);
-      if ((yield* orderById(id))?.status === "cancelled")
-        yield* carryOut([yield* emailBuyer(id, { about: "unpaid", parcel: null })]);
+      if ((yield* orderById(id))?.status === "cancelled") {
+        const email = yield* emailBuyer(id, { about: "unpaid", parcel: null });
+        yield* carryOut([email]);
+      }
     }),
   );
 });
