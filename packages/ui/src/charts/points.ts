@@ -1,6 +1,8 @@
 export interface ChartPoint {
   /** What the point is about, as people read it, such as "Tue, 29 Dec". */
   readonly label: string;
+  /** A shorter axis label when the table and tooltip show several dates. */
+  readonly tick?: string;
   /** `null` where nothing was recorded. The line has a gap there, which is not the same as zero. */
   readonly value: number | null;
   /** The same time before, to compare with. `null` where nothing was recorded then. */

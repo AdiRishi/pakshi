@@ -152,3 +152,53 @@ it.each(["unavailable", "offline"] as const)(
     expect(screen.queryByText("64", { selector: "p" })).toBeNull();
   },
 );
+
+it("keeps the January 31 payout in the comparison for February", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-03-31T05:15Z") });
+  const pounds = (amount: number) => ({ $money: [amount, "GBP"] as const });
+  renderStudio<"staff.me" | "studio.open" | "money.payouts">(
+    "payments/payouts?time=lastMonth",
+    (request) => {
+      if (request.call === "staff.me")
+        return Response.json({ ok: { ...member, permissions: ["payments.read"] } });
+      if (request.call === "studio.open") return Response.json({ ok: { ...site, payments: true } });
+      if (request.call !== "money.payouts") return Response.json({ ok: [] });
+      const january = request.input.steps[0] === Date.parse("2026-01-01");
+      const at = Date.parse(january ? "2026-01-31" : "2026-02-28");
+      const received = pounds(january ? 5570 : 3800);
+      const fees = pounds(170);
+      const payouts: Answer<"money.payouts"> = [
+        {
+          currency: "GBP",
+          received,
+          fees,
+          missing: pounds(0),
+          count: 1,
+          unchecked: 1,
+          latest: [
+            {
+              id: "one",
+              reference: "PAYOUT-1",
+              provider: "pretend",
+              state: "reported",
+              failedAt: null,
+              at,
+              received,
+              fees,
+              payments: 1,
+            },
+          ],
+          overTime: request.input.steps.map((day) => (day === at ? received : pounds(0))),
+        },
+      ];
+      return Response.json({ ok: payouts });
+    },
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Show the numbers" }, { timeout: 4000 }),
+  );
+  const chart = within(screen.getByRole("figure"));
+  const extra = await chart.findByRole("row", { name: /31 Jan.*£55\.70/u });
+  expect(within(extra).getByText("No data")).toBeTruthy();
+  expect(chart.getByRole("row", { name: /28 Feb.*28 Jan.*£38\.00.*£0\.00/u })).toBeTruthy();
+});

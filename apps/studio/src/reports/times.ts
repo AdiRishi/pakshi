@@ -1,7 +1,7 @@
 import { dayOf, type Clock } from "@repo/definition/values";
 import * as z from "zod/mini";
 
-import { addDays, fromLocalInput } from "../format/clock.ts";
+import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
 
 export const periods = [
   "today",
@@ -88,20 +88,25 @@ export const daysFrom = (day: string, from: number, until: number, clock: Clock)
   until: midnight(addDays(day, until), clock),
 });
 
-function spanOf(from: string, until: string, unit: Unit, clock: Clock) {
+function starts(from: string, until: string, unit: Unit) {
   const days: string[] = [];
   for (let day = from; day < until; day = nextStep(day, unit)) days.push(day);
-  return {
-    /** When it begins and ends on the site's clock, in milliseconds since 1970. */
-    from: midnight(from, clock),
-    until: midnight(until, clock),
-    /** The first day of each point of a chart, and when it begins. */
-    days,
-    steps: days.map((day) => midnight(day, clock)),
-  };
+  return days;
 }
 
-const hour = 3_600_000;
+function spanOf(days: string[], until: number, clock: Clock) {
+  const steps = days.map((day) => midnight(day, clock));
+  return { from: steps[0] ?? until, until, days, steps };
+}
+
+/** Include the current hour, even at midnight. The shop's hours need not start on a UTC hour. */
+function afterHour(day: string, at: number, clock: Clock) {
+  const hour = Number(toLocalInput(at, clock).slice(11, 13)) + 1;
+  return (
+    fromLocalInput(`${day}T${String(hour).padStart(2, "0")}:00`, clock) ??
+    midnight(addDays(day, 1), clock)
+  );
+}
 
 /**
  * The days that a report is about, and as many before them to compare with. A period that isn't over
@@ -118,16 +123,28 @@ export function timeOf({ time = usual, days: chosen }: TimeAddress, clock: Clock
   // Days to come have nothing to show, unless somebody chose only such.
   const until = isOver || from > today ? end : addDays(today, 1);
   const count = daysBetween(from, until);
-  const sameBefore = addDays(before, count);
   const unit = unitFor(count);
-  const now = spanOf(from, until, unit, clock);
-  const then = spanOf(before, isOver || sameBefore > from ? from : sameBefore, unit, clock);
-  // The next full hour, so that a report asks anew once an hour and not all the time.
-  const toCome = Math.max(0, now.until - Math.ceil(at / hour) * hour);
+  // Compare calendar months across years. Otherwise match the day offsets, including a short first week.
+  const byMonth = unit === "month" && !chosen && (time === "year" || time === "lastYear");
+  const earlier = (day: string) =>
+    byMonth ? before.slice(0, 4) + day.slice(4) : addDays(before, daysBetween(from, day));
+  const priorLast = earlier(addDays(until, -1));
+  const previousEnd =
+    isOver || from > today || priorLast >= from
+      ? midnight(from, clock)
+      : afterHour(priorLast, at, clock);
+
+  // Keep extra dates on either side out of the last shared bucket.
+  const shared = byMonth ? count : Math.min(count, daysBetween(before, from));
+  const split = addDays(from, shared);
+  const days = starts(from, split, unit);
+  const previous = days.map(earlier);
+  days.push(...starts(split, until, unit));
+  if (isOver && !byMonth) previous.push(...starts(addDays(before, shared), from, unit));
   return {
     unit,
-    now,
-    before: isOver || from > today ? then : { ...then, until: then.until - toCome },
+    now: spanOf(days, midnight(until, clock), clock),
+    before: spanOf(previous, previousEnd, clock),
     first: from,
     last: addDays(until, -1),
   };
