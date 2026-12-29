@@ -1,7 +1,8 @@
 import { assert, expect, it } from "vitest";
 
-import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
 import { day, mira, openShop, pounds } from "../site.ts";
+import { splitOrder } from "../split-order.ts";
 
 it("starts with full payment and keeps a newer deposit rate when two staff edit it", async () => {
   const shop = await openShop();
@@ -12,35 +13,6 @@ it("starts with full payment and keeps a newer deposit rate when two staff edit 
   ).rejects.toMatchObject({ code: "condition" });
   expect((await shop.staff("ways_to_pay.get", {})).depositRate).toBe(3750);
 });
-
-async function splitOrder() {
-  const shop = await openShop({ hear: ["order.sent"] });
-  await addDeliveries(shop);
-  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
-  const shirts = await addProduct(shop, {
-    title: "Oxford shirt",
-    sizes: { S: [3000, 3], M: [3000, 3] },
-  });
-  const coat = await addProduct(shop, { title: "Field coat", sizes: { M: [6000, 2] } });
-  const buyer = browserOf(shop, "sophie");
-  await buyer.add(shirts.ids["S"] ?? "");
-  await shop.advance(1);
-  await buyer.add(shirts.ids["M"] ?? "");
-  await shop.advance(1);
-  await buyer.add(coat.ids["M"] ?? "");
-  const id = await buyer.buy({ delivery: "post" });
-  const show = () => shop.staff("orders.get", { order: id });
-  const link = (await buyer.order(id))?.toPay;
-  assert.isOk(link);
-  return {
-    shop,
-    buyer,
-    id,
-    show,
-    link,
-    stock: async () => (await stockOf(shop, coat.id))(coat.ids["M"]),
-  };
-}
 
 it("commits stock at deposit and releases the order once after a lost balance reply", async () => {
   const { shop, buyer, id, show, link, stock } = await splitOrder();
