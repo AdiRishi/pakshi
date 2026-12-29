@@ -62,9 +62,7 @@ it("brings the fields of a country without sending the page, for the keyboard an
   const page = await checkout();
   const address = page.url();
   await fill(page, { "Email address": "emily@home.example" });
-  await country(page).focus();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
+  await country(page).press("i");
   await expect(page.getByLabel("PIN code")).toBeVisible();
   await expect(country(page)).toBeFocused();
   await expect(page.getByLabel("Email address")).toHaveValue("emily@home.example");
