@@ -89,7 +89,7 @@ function Records({ collection, team }: { collection: Collection; team: TeamViews
   const askedOf = (list: List, { search: words, filters, sort }: KeptView) =>
     ({
       collection: name,
-      show: isDeleted ? "deleted" : list.id === reviewList ? "for_review" : "all",
+      show: list.show,
       search: words.trim() || null,
       where: {
         ...list.where,
@@ -120,6 +120,7 @@ function Records({ collection, team }: { collection: Collection; team: TeamViews
   const wanted: RecordsAddress = stillThere(search, collection, lists);
   const list = openOf(toView(wanted, firstList));
   const { isBroken } = list;
+  const isForReview = list.show === "for_review";
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
   const asks: RecordsAddress = isBroken ? { list: list.id } : wanted;
   const view = toView(asks, firstList);
@@ -147,7 +148,7 @@ function Records({ collection, team }: { collection: Collection; team: TeamViews
     titles: query.data?.titles ?? [],
     playing,
     isDeleted,
-    isForReview: list.id === reviewList,
+    isForReview,
   });
   const address = lookedAt(withKnownColumns(asks, columns), search);
   const linkTo = ({ id }: Pick<Row, "id">) =>
@@ -216,7 +217,7 @@ function Records({ collection, team }: { collection: Collection; team: TeamViews
     canApprove:
       collection.moderated &&
       can.publish &&
-      list.id === reviewList &&
+      isForReview &&
       // A list never has the words of a recording, so somebody reads those on the page.
       !Object.values(collection.fields).some(({ kind }) => kind === "transcript") &&
       (asks.columns?.includes(whatWaits) ?? true),
