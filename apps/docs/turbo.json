@@ -2,7 +2,7 @@
   "extends": ["//"],
   "tasks": {
     "test": {
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/docs/**", "$TURBO_ROOT$/examples/starter/**"]
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/docs/**"]
     },
     "build": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**"] }
   }

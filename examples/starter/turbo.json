@@ -1,0 +1,7 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    // create-pakshi ships the starter's tests too.
+    "compile": { "inputs": ["$TURBO_DEFAULT$"] }
+  }
+}
