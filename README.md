@@ -1,34 +1,12 @@
 # Pakshi
 
-Pakshi is a TypeScript framework for business websites on Cloudflare Workers. Your coding agent builds the site from your brief. Your team runs it in **Studio**, where they can publish pages, take bookings, and ship orders without editing code.
+Pakshi is a TypeScript framework for business websites on Cloudflare Workers. Tell your coding agent what customers should see and what your team needs to do. It builds the site and sets up **Studio**, where staff can publish pages, take bookings and ship orders without touching code.
 
-Your agent can add fields and entire screens to Studio. At [Slake](examples/pottery/README.md), our example pottery shop, every piece has a flaw. The [product form](examples/pottery/src/site.ts) requires the potters to describe it and add a close-up. Buyers see the crack in the bowl before they add it to their basket.
-
-[Write a brief](#build-your-site) · [Try the shop locally](#try-the-shop-locally) · [Browse the examples](examples/README.md)
+[Try the shop locally](#try-the-shop-locally) · [Build your site](#build-your-site) · [Browse the examples](examples/README.md)
 
 ![Slake's weekend sale. A leaning jug, a cracked bowl and a cup with a gap in the glaze sit on a shelf above close-ups of their flaws.](.github/images/slake.webp)
 
-## Build your site
-
-Pakshi isn't on public npm yet. Your agent needs an installed Pakshi project or access to a registry with the packages. The [local demo](#try-the-shop-locally) works without either.
-
-Give your coding agent the [Pakshi instructions](https://adirishi.github.io/pakshi/agents.md) and a brief like this one. Say whether to start fresh or work in an existing app.
-
-```text
-Follow https://adirishi.github.io/pakshi/agents.md and start a new site.
-
-We sell pottery seconds in Whitby. Make the home page look like a shelf
-in our workshop. Start with a leaning jug and a cup with a gap in the
-glaze. There's only one of each.
-
-When we list a piece in Studio, ask for a close-up of the flaw and a
-short description. Show both on the shelf. Keep the description in
-the basket. Let us split an order into two parcels, each with its own
-tracking number.
-
-Show me a local demo. Check that two buyers can't both pay for the
-same jug. Wait for my approval before going live.
-```
+The potters at [Slake](examples/pottery/README.md) sell seconds. Before they can list a piece, Studio asks them to describe the flaw and upload a close-up. Buyers see the crack in the bowl before they add it to their basket. [Two fields in TypeScript](examples/pottery/src/site.ts) add those requirements to Pakshi's built-in shop.
 
 ## Try the shop locally
 
@@ -44,6 +22,26 @@ pnpm example pottery
 Open the **Visitor** and **Studio** links in the terminal. Follow the printed steps to buy the jug and cup, then send them separately in Studio. Reload the buyer's order page to see which tracking number belongs to each piece.
 
 Press Ctrl+C to stop. Run `pnpm example pottery` again to restock the shelf.
+
+## Build your site
+
+Give your coding agent the [Pakshi instructions](https://adirishi.github.io/pakshi/agents.md) and a brief like this. Tell it whether to start fresh or work in an existing app.
+
+```text
+Follow https://adirishi.github.io/pakshi/agents.md and start a new site.
+
+We sell pottery seconds in Whitby. Make the home page look like a shelf
+in our workshop. There's only one of each piece.
+
+Ask us for a photo and description of each flaw in Studio. Show both
+on the shelf and keep the description in the basket. Let us ship one
+order in two parcels, each with its own tracking number.
+
+Show me a local demo. Check that two buyers can't both pay for the
+same piece. Wait for my approval before going live.
+```
+
+Pakshi isn't on public npm yet. To start a new site or add Pakshi to an existing app, give your agent access to a registry with the Pakshi packages. If Pakshi is already installed, your agent can find the guides through `node_modules/pakshi/llms.txt`.
 
 ## Explore Pakshi
 
