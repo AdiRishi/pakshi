@@ -159,14 +159,24 @@ it("finishes an interrupted restore without cancelling a replacement transfer", 
 
   const unavailable = new Error("Inventory unavailable");
   using inventory = vi.spyOn(env.ENGINE, "reconcile");
-  inventory.mockRejectedValueOnce(unavailable);
+  inventory.mockRejectedValue(unavailable);
   await expect(ada.run(lookForRestore)).rejects.toThrow(unavailable);
   expect((await ada.run(() => openSite({ name: "tea-site" }))).offer).toBeNull();
   expect(await reviewOffer(lead, coffee)).toEqual(replacement);
 
   await offer(tea);
   const fresh = await reviewOffer(lead, tea);
-  await local.advance("2 minutes");
+  await local.advance("6 minutes");
+  inventory.mockRestore();
+  expect(await ada.run(() => compareNow())).toMatchObject({
+    ok: true,
+    value: {
+      found: expect.arrayContaining([
+        expect.objectContaining({ kind: "behind", name: "tea-site" }),
+      ]),
+    },
+  });
+  await local.advance("6 minutes");
   const { restores, troubled } = await ada.run(() => overview());
   expect(restores.filter((restore) => restore.from?.getTime() === from.getTime())).toHaveLength(1);
   expect(troubled.map(({ name }) => name)).toContain("tea-site");

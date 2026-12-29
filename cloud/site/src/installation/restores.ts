@@ -7,6 +7,7 @@ import { site } from "../site";
 import { markDifferences } from "./reconcile";
 
 const only = "only";
+const fiveMinutes = 5 * 60 * 1000;
 
 /**
  * Finds out that this site was brought back from a backup. Its records and the bucket of the platform
@@ -26,15 +27,25 @@ export async function lookForRestore() {
     else data.lastTime.create({ time }, { id: only });
   });
   await platform.noteTime(time);
+
   const { restores } = site.system.data;
-  for await (const restore of restores.all({ where: { comparedAt: null } })) {
-    if (restore.offersEndedAt === null) {
-      await endOffers(restore.createdAt);
-      await restores.update(restore.id, { offersEndedAt: site.now() });
-    }
-    await markDifferences();
-    await restores.update(restore.id, { comparedAt: site.now() });
-  }
+  const pending = await restores.all({
+    where: { comparedAt: null },
+    orderBy: { createdAt: "asc" },
+  });
+  const latest = pending.at(-1);
+  if (!latest || (latest.retryAt && time < latest.retryAt)) return;
+
+  await endOffers(latest.createdAt);
+  // A failed job retries independently of the next minute's clock check.
+  await restores.update(
+    latest.id,
+    { retryAt: new Date(time.getTime() + fiveMinutes) },
+    { if: { version: latest.version } },
+  );
+  await markDifferences();
+  const comparedAt = site.now();
+  for (const { id } of pending) await restores.update(id, { comparedAt, retryAt: null });
 }
 
 /** A lead can replace an offer while recovery is interrupted or while we read it. */

@@ -397,7 +397,7 @@ export const site = defineSite({
         from: field.datetime({ optional: true }),
         /** What is missing goes on until. Pakshi Cloud was at work until then. */
         until: field.datetime(),
-        offersEndedAt: field.datetime({ optional: true }),
+        retryAt: field.datetime({ optional: true }),
         comparedAt: field.datetime({ optional: true }),
         /** The leads were told. */
         toldAt: field.datetime({ optional: true }),
