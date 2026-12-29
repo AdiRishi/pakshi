@@ -1,72 +1,232 @@
 ---
-title: "Limit places on a trip"
-description: "Let members reserve one place each and keep the last place for the first successful booking."
+title: "Book the last place in a class"
+description: "Let students book a ceramics class and keep a private progress journal. Give tutors a separate attendance register."
 ---
 
+Use a fresh starter. Replace the four files below. Keep the router, root route, and Vite setup. This school offers one free class per day in Sydney. Staff publish each date as a new class. Keep the date fixed once students book, because the register records the day they chose.
+
+## Separate the register from the journal
+
 ```ts title="src/site.ts"
-import { defineSite, content, field, records } from "pakshi";
+import { content, defineSite, field, records } from "pakshi";
 
 export const site = defineSite({
-  name: "Harbour Club",
-  timeZone: "Europe/London",
-  languages: ["en-GB"],
-  email: { from: "crew@club.example" },
-  accounts: { join: "anyone" },
+  name: "Sydney Ceramics",
+  timeZone: "Australia/Sydney",
+  languages: ["en-AU"],
+  email: { from: "studio@ceramics.example" },
+  accounts: { join: "anyone", required: ["name"] },
   data: {
-    trips: content({
-      fields: { title: field.text(), starts: field.datetime(), places: field.number({ min: 1 }) },
+    classes: content({
+      fields: {
+        title: field.text(),
+        day: field.date(),
+        time: field.time(),
+        places: field.number({ min: 1 }),
+      },
+      capacity: { max: 1, per: ["day"] },
+      indexes: ["day"],
     }),
     bookings: records({
       owned: true,
       whenAccountDeleted: "delete",
-      fields: { tripId: field.reference({ to: "trips" }) },
-      unique: [["accountId", "tripId"]],
-      capacity: { max: { tripId: "places" } },
+      staff: "read",
+      fields: {
+        classId: field.reference({ to: "classes" }),
+        day: field.date(),
+        student: field.text(),
+        present: field.boolean({ default: false, staff: "read" }),
+      },
+      indexes: ["day"],
+      unique: [["accountId", "classId"]],
+      capacity: { max: { classId: "places" } },
+    }),
+    notes: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      staff: "hidden",
+      fields: { text: field.text({ multiline: true }) },
     }),
   },
 });
 ```
 
-```ts title="src/bookings.ts"
+`owned: true` makes `site.data` supply the signed-in student's `accountId` and restrict reads and writes to that student's records. Deleting the account deletes both sets of records here.
+
+A staff member with `bookings.read` can see the register. `staff: "hidden"` keeps the journal out of Studio. Business code using `site.system.data` can still read everyone's notes. Use the visitor's `site.data` on this page.
+
+## Book as the signed-in student
+
+`left` can change while someone reads the page. Let `create` enforce capacity and uniqueness together. Take the name from the account and the day from the published class. The student supplies only the class ID.
+
+```ts title="src/pages.ts"
 import { action, field, query } from "pakshi";
 import { site } from "./site";
 
-export const reserve = action({
+export const openSchool = query({
   signedIn: true,
-  input: { tripId: field.text() },
-  refusals: { full: "No places left.", duplicate: "You already have a place." },
-  run: async ({ input, refuse }) => {
-    const trip = await site.data.trips.get({ id: input.tripId });
-    if (!trip || trip.starts <= site.now()) return refuse("not_found");
-    await site.data.bookings.create(input);
+  run: async () => {
+    const today = site.today();
+    const where = { day: { gte: today } };
+    const classes = await site.data.classes.all({ where, orderBy: { day: "asc" } });
+    const schedule = await Promise.all(
+      classes.map(async ({ id, title, day, time }) => ({
+        id,
+        title,
+        day,
+        time,
+        canCancel: day > today,
+        started: site.at(day, time) <= site.now(),
+        left: await site.data.bookings.left({ classId: id }),
+        booking: await site.data.bookings.get({ classId: id }),
+      })),
+    );
+    const notes = await site.data.notes.all({ orderBy: { createdAt: "desc" } });
+    return { schedule, notes };
   },
 });
 
-export const mine = query(() => site.data.bookings.all({ include: { trip: true } }));
+export const reserve = action({
+  signedIn: true,
+  input: { classId: field.text() },
+  refusals: { full: "No places left.", duplicate: "You already have a place." },
+  run: async ({ account, input, refuse }) => {
+    const lesson = await site.data.classes.get({ id: input.classId });
+    if (!lesson || site.at(lesson.day, lesson.time) <= site.now()) return refuse("not_found");
+    await site.data.bookings.create({ classId: lesson.id, day: lesson.day, student: account.name });
+  },
+});
 
 export const cancel = action({
   signedIn: true,
   input: { id: field.text() },
+  refusals: { condition: "You can only cancel before the day of the class." },
   run: async ({ input }) => {
-    await site.data.bookings.delete(input.id);
+    await site.data.bookings.delete(input.id, {
+      if: { day: { gt: site.today() }, present: false },
+    });
+  },
+});
+
+export const addNote = action({
+  signedIn: true,
+  input: { text: field.text({ multiline: true, private: true }) },
+  run: async ({ input }) => {
+    await site.data.notes.create(input);
   },
 });
 ```
 
-Use `site.data` for the visitor's own bookings. Pakshi supplies `accountId`. Staff and code in `site.system.data` see everyone's. Without `owned`, use `site.system` and check permission before returning anything. For a second reader, add `cookId: field.account()` and `readers: ["cookId"]`. The reader can see private fields too.
+Students can cancel before the day of class. The conditional delete checks the date and attendance again when it frees the place.
 
-`whenAccountDeleted` can delete the bookings, `"keep"` them with a null owner, or `"refuse"` account deletion until staff resolve them. The default for a reference is to refuse deletion of the entry it points to. Choose `whenDeleted: "delete"` to delete dependants or `"clear"` on an optional reference.
+The [signed-in query](./accounts.mdx) asks guests to sign in before they write. `private: true` keeps the [action form](./actions.mdx) from storing a note to resume after sign-in. The collection rules protect the saved copy.
 
-## Count and save
+## Show each student their place and notes
 
-Show `await site.data.bookings.left({ tripId })`. A number on screen can go stale. The capacity and unique rules hold even if two people press together. For paid places, use [payments](./payments.mdx) to hold a place and to refund a cancellation. Deleting a record alone refunds nothing.
+```tsx title="src/routes/index.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm } from "pakshi/react";
+import { addNote, cancel, openSchool, reserve } from "../pages";
 
-For a weekly class add `day: field.date()` and `per: ["day"]` inside capacity. Include `day` in the unique key and check against the timetable. For rooms, `capacity: { max: 1, per: ["roomId"], during: ["start", "end"] }` allows the next stay to start when the last ends. With a select field, specify `where: "all"` or the states that count.
+export const Route = createFileRoute("/")({ loader: () => openSchool(), component: School });
 
-Keep a waiting list in separate records. On cancellation, tell the next person how to book. Check again in a [job](./events-and-jobs.mdx) for cancellations by staff. Agree whether the offer reserves a place before promising it.
+function School() {
+  const { schedule, notes } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>Ceramics classes</h1>
+      {schedule.length === 0 && <p>No upcoming classes.</p>}
+      {schedule.map(({ id, title, day, time, started, left, booking, canCancel }) => (
+        <section key={id}>
+          <h2>
+            {title} on {day} at {time}
+          </h2>
+          {booking && <p>{booking.present ? "Marked present" : "You're booked"}</p>}
+          {booking && canCancel && !booking.present && (
+            <ActionForm action={cancel} values={{ id: booking.id }}>
+              {(form) => <button disabled={form.pending}>Cancel</button>}
+            </ActionForm>
+          )}
+          {!booking && (started || !left) && <p>Booking closed</p>}
+          {!booking && !started && left > 0 && (
+            <ActionForm action={reserve} values={{ classId: id }}>
+              {(form) => <button disabled={form.pending}>Book ({left} left)</button>}
+            </ActionForm>
+          )}
+        </section>
+      ))}
+      <h2>My progress journal</h2>
+      <ActionForm action={addNote}>
+        {(form) => (
+          <>
+            <label>
+              New note <textarea {...form.field("text")} />
+            </label>
+            {form.errors.text}
+            <button disabled={form.pending}>Save note</button>
+            {form.refused && <p role="alert">{form.refused.message}</p>}
+          </>
+        )}
+      </ActionForm>
+      {notes.map((note) => (
+        <p key={note.id}>{note.text}</p>
+      ))}
+    </main>
+  );
+}
+```
 
-## Read and change records
+## Race two students for one place
 
-- Use `list({ where: { tripId }, limit: 20, total: true })`. Follow `nextCursor` with `cursor` until null. Use `count({ where })` for a count. `await all()` reads up to 1,000. For larger sets use `for await`.
-- Index fields you filter or order by. `where` accepts exact values and comparisons such as `{ starts: { gte: site.now() } }`. Use `include` to follow a reference. Check for a missing entry.
-- `update(id, changes, { if: { status: "Open" } })` refuses with `condition` if the record changed state. `upsert(key, values)` takes a unique key. Queue related writes inside `await site.batch(data => { ... })` with a synchronous callback. Read before the batch and guard writes with `if`.
+```ts title="tests/site.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { openSchool, reserve } from "../src/pages";
+import { site } from "../src/site";
+
+const local = await startTestSite(site, { now: "2027-04-20" });
+afterAll(() => local.stop());
+
+it("confirms exactly one student and shows the booking only to that student", async () => {
+  const { id: classId } = await local.publish("classes", {
+    title: "Throw a bowl",
+    day: "2027-04-21",
+    time: "10:00",
+    places: 1,
+  });
+  const ada = await local.visitor({ name: "Ada", email: "ada@example.com" });
+  const jo = await local.visitor({ name: "Jo", email: "jo@example.com" });
+  const [first, second] = await Promise.all([
+    ada.run(() => reserve({ classId })),
+    jo.run(() => reserve({ classId })),
+  ]);
+  const results = [first, second].map((answer) => (answer.ok ? "booked" : answer.code));
+  expect(results.sort()).toEqual(["booked", "full"]);
+  const [winner, other] = first.ok ? [ada, jo] : [jo, ada];
+  expect((await winner.run(() => openSchool())).schedule).toMatchObject([
+    { left: 0, booking: { accountId: winner.accountId, present: false } },
+  ]);
+  expect((await other.run(() => openSchool())).schedule).toMatchObject([
+    { left: 0, booking: null },
+  ]);
+});
+```
+
+Run `npm run check`, then `npm run dev`. The test class lives only in the test database.
+
+1. In Studio, publish a class for tomorrow with one place. Open `/` in two browser profiles. Sign in with different student emails and names. Find the codes in the development terminal.
+2. Book in both. One student gets the place. Save a note as that student. Reload both pages and check that only the author sees it. [Test a direct read by note ID](./testing.mdx).
+3. Cancel as the owner before the day of class. The other student can now book. For [paid classes](./payments.mdx), deleting a booking alone never refunds a payment.
+
+## Give tutors the register
+
+Follow [Take attendance in Studio](./studio.mdx). Keep this site's accounts and data. Copy the `permissions`, `roles`, and `studio` settings into `defineSite`. Add `src/handlers/attendance.ts` and `src/studio/roster.tsx`.
+
+Publish a class for later today and book it. Mark the student present as a tutor. Reload the student's page and check for **Marked present**. Verify that the tutor cannot open the journal.
+
+## Adapt the booking rules
+
+- For more than one class a day, remove the capacity rule on `classes`. Keep the rule on `bookings`. Group the register by `classId` so tutors can distinguish classes.
+- To keep bookings after account deletion, choose `whenAccountDeleted: "keep"`. The owner ID becomes null. The stored student name remains. Choose `"refuse"` if staff must resolve bookings first.
+- To let a second person read an owned record, add a `field.account()` field such as `coachId` and set `readers: ["coachId"]`. Readers can see private fields and files too. Keep that setting off a personal journal.
+- Index fields you filter or sort on. `where` accepts exact values and comparisons like `gte`. `await all()` reads up to 1,000 records. For more, use `for await` or page through `list` with `nextCursor` as the next `cursor`.
