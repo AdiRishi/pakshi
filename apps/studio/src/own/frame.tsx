@@ -8,6 +8,7 @@ import * as jsxRuntime from "react/jsx-runtime";
 
 import type { Question } from "../api.ts";
 import type { ActionRequest } from "./action.tsx";
+import type { ModuleActionRequest } from "./module-action.tsx";
 import type { OpenRecord, ReturnedFrom } from "./page.tsx";
 
 declare const pakshiPage: { component: React.ComponentType<object> };
@@ -56,6 +57,20 @@ function startPage(start: Start, port: MessagePort) {
       };
       port.postMessage({ kind, key, input }, [port2]);
     });
+  }
+
+  /** Studio returns focus to the iframe, but the browser can leave it on the frame's body. */
+  function returnFocusAfterDialog() {
+    const opener = document.activeElement;
+    if (opener instanceof HTMLElement && opener !== document.body)
+      window.addEventListener(
+        "focus",
+        () => {
+          if (opener.isConnected && document.activeElement === document.body)
+            opener.focus({ preventScroll: true });
+        },
+        { once: true },
+      );
   }
 
   const props = {
@@ -114,18 +129,12 @@ function startPage(start: Start, port: MessagePort) {
       action: string,
       initial: ActionRequest["initial"] = {},
     ) {
-      const opener = document.activeElement;
-      // Studio returns focus to the iframe, but the browser can leave it on the frame's body.
-      if (opener instanceof HTMLElement && opener !== document.body)
-        window.addEventListener(
-          "focus",
-          () => {
-            if (opener.isConnected && document.activeElement === document.body)
-              opener.focus({ preventScroll: true });
-          },
-          { once: true },
-        );
+      returnFocusAfterDialog();
       port.postMessage({ kind: "action", collection, id, action, initial } satisfies ActionRequest);
+    },
+    openModuleAction(operation: string, input: ModuleActionRequest["input"]) {
+      returnFocusAfterDialog();
+      port.postMessage({ kind: "module-action", operation, input } satisfies ModuleActionRequest);
     },
     openRecord: (collection: string, id: string, filters?: ReturnedFrom["filters"]) =>
       port.postMessage({ kind: "open", collection, id, filters } satisfies OpenRecord),
