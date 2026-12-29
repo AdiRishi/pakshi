@@ -126,3 +126,79 @@ it("comes back to the French text of a page after a look at shared content", asy
   await page.goBack();
   await expect(page).toHaveURL(/\/studio\/$/u);
 });
+
+const savedBanners = async () =>
+  (await staff.call("content.open", homepage)).languages.map(({ values }) => values["banners"]);
+
+it("restores both translations when staff put a removed banner back", async ({
+  onTestFinished,
+}) => {
+  await publishHomepage();
+  const page = await openStudio();
+  onTestFinished(() => page.context().close());
+  await openPage(page, "Website", "Homepage");
+  const banners = page.getByRole("group", { name: "Banners" });
+  await banners
+    .getByRole("button", { name: /Actions for .*Book now/u })
+    .last()
+    .click();
+  await page.getByRole("menuitem", { name: "Remove" }).click();
+  await expect.poll(savedBanners).toMatchObject([[{ id: "top" }], [{ id: "top" }]]);
+  await page.getByRole("button", { name: /^\d+ changes?$/u }).click();
+  const changes = page.getByRole("dialog", { name: "Changed since it went online" });
+  await changes
+    .getByRole("button", { name: /^Put back/u })
+    .first()
+    .click();
+  await expect.poll(savedBanners).toMatchObject([bannersOf("Book now"), bannersOf("Réserver")]);
+});
+
+it("undoes an unacknowledged caption without losing a colleague's edit to the next banner", async ({
+  onTestFinished,
+}) => {
+  await publishHomepage();
+  const page = await openStudio();
+  onTestFinished(() => page.context().close());
+  await openPage(page, "Website", "Homepage");
+  const banners = page.getByRole("group", { name: "Banners" });
+  await banners
+    .getByRole("button", { name: /^Booking.*Book now/u, expanded: false })
+    .first()
+    .click();
+  const caption = banners.getByRole("textbox", { name: "Caption" });
+  let lost = false;
+  await page.route("**/staff/call", async (route) => {
+    if (lost || !route.request().postData()?.includes('"content.save_draft"'))
+      return route.fallback();
+    await route.fetch();
+    lost = true;
+    return route.abort();
+  });
+  await caption.fill("Visit us");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  const { state, languages } = await staff.call("content.open", homepage);
+  expect(languages[0]?.values["banners"]).toMatchObject([
+    { id: "top", caption: "Visit us" },
+    { id: "bottom", caption: "Book now" },
+  ]);
+  await staff.call("content.save_draft", {
+    ...homepage,
+    language: "en-GB",
+    revision: state?.revision ?? null,
+    seo: null,
+    values: {
+      banners: [
+        { id: "top", type: "booking", caption: "Visit us" },
+        { id: "bottom", type: "booking", caption: "Join us" },
+      ],
+    },
+  });
+  await caption.fill("Book now");
+  await expect.poll(savedBanners).toMatchObject([
+    [
+      { id: "top", caption: "Book now" },
+      { id: "bottom", caption: "Join us" },
+    ],
+    bannersOf("Réserver"),
+  ]);
+});
