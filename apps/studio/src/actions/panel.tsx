@@ -153,7 +153,6 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
         ])
       : new Map(),
     tries,
-    readOnly: false,
     days: daysIn(collection.fields, about),
   };
 

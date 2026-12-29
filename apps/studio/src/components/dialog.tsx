@@ -1,16 +1,12 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { useEnter } from "@repo/ui";
-import clsx from "clsx";
 import { useCallback, useEffect, useRef, type ReactNode, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
 
 import { useWords } from "../i18n/words.ts";
 import { Button } from "./button.tsx";
-import { Alert } from "./states.tsx";
 import { toasts } from "./toasts.tsx";
 import { words } from "./words.ts";
-
-const sizes = { medium: "sm:max-w-lg", large: "sm:max-w-2xl", wide: "sm:max-w-5xl" };
 
 interface DialogProps {
   open: boolean;
@@ -19,22 +15,10 @@ interface DialogProps {
   description?: ReactNode;
   /** Either one ignores a press outside the dialog, which would lose a choice or typed text. */
   modal?: "alert" | "form";
-  size?: keyof typeof sizes;
-  /** Where the focus goes on closing. `true` is what opened the dialog, `false` leaves it to the caller. */
-  finalFocus?: (() => HTMLElement | null | boolean) | undefined;
   children: ReactNode;
 }
 
-export function Dialog({
-  open,
-  onClose,
-  title,
-  description,
-  modal,
-  size = "medium",
-  finalFocus,
-  children,
-}: DialogProps) {
+export function Dialog({ open, onClose, title, description, modal, children }: DialogProps) {
   useEffect(() => {
     // On a phone, it would cover the buttons of the dialog.
     if (open) toasts.close();
@@ -56,11 +40,7 @@ export function Dialog({
         <BaseDialog.Viewport className="fixed inset-0 z-40 grid overflow-y-auto overscroll-contain sm:place-items-center sm:p-6">
           <BaseDialog.Popup
             role={modal === "alert" ? "alertdialog" : "dialog"}
-            finalFocus={finalFocus}
-            className={clsx(
-              "shadow-pop bg-paper mt-auto w-full max-w-full rounded-t-2xl p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] transition duration-200 ease-out data-ending-style:translate-y-3 data-ending-style:opacity-0 data-starting-style:translate-y-3 data-starting-style:opacity-0 sm:mt-0 sm:rounded-2xl sm:p-6",
-              sizes[size],
-            )}
+            className="shadow-pop bg-paper mt-auto w-full max-w-full rounded-t-2xl p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] transition duration-200 ease-out data-ending-style:translate-y-3 data-ending-style:opacity-0 data-starting-style:translate-y-3 data-starting-style:opacity-0 sm:mt-0 sm:max-w-lg sm:rounded-2xl sm:p-6"
           >
             <BaseDialog.Title className="text-xl">{title}</BaseDialog.Title>
             {description && (
@@ -84,13 +64,7 @@ interface FormDialogProps {
   title: string;
   description?: ReactNode;
   action: string;
-  /** What closes it, where "Cancel" could mean the action too. */
-  dismiss?: string;
   danger?: boolean;
-  pending: boolean;
-  /** Why the last attempt changed nothing. */
-  problem?: string | undefined;
-  finalFocus?: DialogProps["finalFocus"];
   onClose: () => void;
   /** Sends the form, or marks the fields that need attention. */
   onSubmit: () => void;
@@ -102,11 +76,7 @@ export function FormDialog({
   title,
   description,
   action,
-  dismiss,
   danger = false,
-  pending,
-  problem,
-  finalFocus,
   onClose,
   onSubmit,
   children,
@@ -125,7 +95,7 @@ export function FormDialog({
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (pending || (danger && leadsToButton(event.nativeEvent))) return;
+    if (danger && leadsToButton(event.nativeEvent)) return;
     flushSync(onSubmit);
     focusProblem(form.current);
   }
@@ -137,14 +107,12 @@ export function FormDialog({
       onClose={onClose}
       title={title}
       description={description}
-      finalFocus={finalFocus}
     >
       <form ref={hold} noValidate onSubmit={submit} className="mt-5 grid grid-cols-1 gap-5">
-        {problem && <Alert>{problem}</Alert>}
         {children}
         <DialogActions>
-          <Button onClick={onClose}>{dismiss ?? text.cancel}</Button>
-          <Button type="submit" variant={danger ? "danger" : "primary"} pending={pending}>
+          <Button onClick={onClose}>{text.cancel}</Button>
+          <Button type="submit" variant={danger ? "danger" : "primary"}>
             {action}
           </Button>
         </DialogActions>

@@ -11,7 +11,7 @@ import {
   type Values,
 } from "../fields/values.ts";
 
-export const Pressed = z.union([
+export const PreviewClick = z.union([
   z.object({ pakshi: z.literal("pressed"), field: z.array(z.string()) }),
   z.object({
     pakshi: z.literal("pressed"),
@@ -20,7 +20,7 @@ export const Pressed = z.union([
   }),
 ]);
 
-interface Target {
+interface FieldTarget {
   readonly path: string;
   readonly keys: readonly string[];
   readonly label: string;
@@ -42,8 +42,8 @@ function partsIn(value: Json): Values[] {
 }
 
 /** Studio displays positions, while a page identifies each item by its permanent ID. */
-export function targetsIn(fields: Fields, values: Values, parent?: Target): Target[] {
-  return Object.entries(fields).flatMap(([name, field]): Target[] => {
+export function fieldTargets(fields: Fields, values: Values, parent?: FieldTarget): FieldTarget[] {
+  return Object.entries(fields).flatMap(([name, field]): FieldTarget[] => {
     if (
       field.kind === "privateLink" ||
       field.kind === "json" ||
@@ -79,7 +79,7 @@ export function targetsIn(fields: Fields, values: Values, parent?: Target): Targ
             const type = readText(attrs.block);
             const id = readText(attrs.id);
             if (!type || !id) return [];
-            return targetsIn(
+            return fieldTargets(
               field.blocks?.[type] ?? {},
               readObject(attrs.values) ?? {},
               inside(id, index, blockLabelOf(field, type)),
@@ -90,7 +90,7 @@ export function targetsIn(fields: Fields, values: Values, parent?: Target): Targ
       case "image":
         return [{ ...target, image: readImage(value)?.id ?? "" }];
       case "group":
-        return targetsIn(field.fields, readObject(value) ?? {}, target);
+        return fieldTargets(field.fields, readObject(value) ?? {}, target);
       case "list":
       case "blocks": {
         const items = readItems(value);
@@ -99,7 +99,7 @@ export function targetsIn(fields: Fields, values: Values, parent?: Target): Targ
           const type = readText(item.type) ?? "";
           const fields = field.kind === "list" ? field.fields : field.types[type];
           const label = field.kind === "list" ? "" : blockLabelOf(field, type);
-          return targetsIn(fields ?? {}, item, inside(item.id, index, label));
+          return fieldTargets(fields ?? {}, item, inside(item.id, index, label));
         });
       }
       default:
@@ -108,20 +108,20 @@ export function targetsIn(fields: Fields, values: Values, parent?: Target): Targ
   });
 }
 
-const unique = (matches: readonly Target[]) =>
+const uniquePath = (matches: readonly FieldTarget[]) =>
   matches.length === 1 ? matches[0]?.path : undefined;
 
-export function placeOf(
-  pressed: z.infer<typeof Pressed>,
+export function fieldPathForClick(
+  click: z.infer<typeof PreviewClick>,
   fields: Fields,
   values: Values,
   entry: { id: string; language: string },
 ) {
-  const targets = targetsIn(fields, values);
-  if ("field" in pressed) {
-    const [id, language, ...keys] = pressed.field;
+  const targets = fieldTargets(fields, values);
+  if ("field" in click) {
+    const [id, language, ...keys] = click.field;
     if (id !== entry.id || language !== entry.language) return undefined;
-    return unique(
+    return uniquePath(
       targets.filter(
         (target) =>
           keys.length === target.keys.length &&
@@ -129,16 +129,16 @@ export function placeOf(
       ),
     );
   }
-  const { texts, image } = pressed;
+  const { texts, image } = click;
   if (image !== null)
-    return unique(targets.filter((leaf) => leaf.image && image.includes(leaf.image)));
-  const written = targets.filter(({ text }) => text && text.length >= 3);
+    return uniquePath(targets.filter((leaf) => leaf.image && image.includes(leaf.image)));
+  const textTargets = targets.filter(({ text }) => text && text.length >= 3);
   const lines = texts.map(plain).filter((text) => text.length >= 3);
   for (const line of lines) {
-    const exact = written.filter(({ text }) => text === line);
-    if (exact.length) return unique(exact);
-    const matches = written.filter(({ text }) => text?.includes(line));
-    if (matches.length) return unique(matches);
+    const exact = textTargets.filter(({ text }) => text === line);
+    if (exact.length) return uniquePath(exact);
+    const matches = textTargets.filter(({ text }) => text?.includes(line));
+    if (matches.length) return uniquePath(matches);
   }
-  return unique(written.filter(({ text }) => text && lines[0]?.includes(text)));
+  return uniquePath(textTargets.filter(({ text }) => text && lines[0]?.includes(text)));
 }

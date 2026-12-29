@@ -117,12 +117,10 @@ export const Described = createContext<Readonly<Record<string, Descriptions>>>({
 /** A picture with the words that stand in for it. */
 export function Picture({
   image,
-  readOnly,
   library,
   onChange,
 }: {
   image: StoredImage | undefined;
-  readOnly: boolean;
   /** Offers the library, whose descriptions are in this language. `null` for a private picture. */
   library: string | null;
   /** Gets how to make the picture from the one that is there by then. */
@@ -144,48 +142,45 @@ export function Picture({
       focus: { x: 0.5, y: 0.5 },
     })),
   );
-  if (!image && readOnly) return <p className="text-muted-foreground">{text.nothing}</p>;
   return (
     <div className="grid gap-4">
-      {!readOnly || image ? (
-        <Drop
-          accept="image/*"
-          action={image ? text.files.otherPicture : text.files.choosePicture}
-          hint={text.files.dropPicture}
-          icon={<ImagePlus aria-hidden />}
-          upload={upload}
-          library={
-            library !== null && (
-              <FromLibrary
-                wanted={{ kind: "picture" }}
-                onPick={({ id, url, width, height, focus, alt }) => {
-                  setPicked({ id, alt });
-                  onChange(() => ({ id, url, width, height, focus, alt: "" }));
-                }}
-              />
-            )
-          }
-          remove={
-            <Button
-              variant="quiet"
-              icon={<Trash2 aria-hidden />}
-              onClick={() => onChange(() => null)}
-            >
-              {text.files.removePicture}
-            </Button>
-          }
-        >
-          {image && (
-            <div className="relative w-fit max-w-full">
-              <img
-                src={image.url}
-                alt={image.alt || text.picture}
-                className="bg-wash max-h-60 max-w-full rounded-xl"
-              />
-            </div>
-          )}
-        </Drop>
-      ) : null}
+      <Drop
+        accept="image/*"
+        action={image ? text.files.otherPicture : text.files.choosePicture}
+        hint={text.files.dropPicture}
+        icon={<ImagePlus aria-hidden />}
+        upload={upload}
+        library={
+          library !== null && (
+            <FromLibrary
+              wanted={{ kind: "picture" }}
+              onPick={({ id, url, width, height, focus, alt }) => {
+                setPicked({ id, alt });
+                onChange(() => ({ id, url, width, height, focus, alt: "" }));
+              }}
+            />
+          )
+        }
+        remove={
+          <Button
+            variant="quiet"
+            icon={<Trash2 aria-hidden />}
+            onClick={() => onChange(() => null)}
+          >
+            {text.files.removePicture}
+          </Button>
+        }
+      >
+        {image && (
+          <div className="relative w-fit max-w-full">
+            <img
+              src={image.url}
+              alt={image.alt || text.picture}
+              className="bg-wash max-h-60 max-w-full rounded-xl"
+            />
+          </div>
+        )}
+      </Drop>
       {image && (
         <TextField
           label={text.files.alt}
@@ -200,7 +195,6 @@ export function Picture({
           }
           placeholder={said}
           value={image.alt}
-          readOnly={readOnly}
           onChange={({ target }) => onChange((now) => (now ? { ...now, alt: target.value } : null))}
         />
       )}
@@ -223,13 +217,11 @@ export function useLibraryIn({ field }: Pick<EditProps, "field">) {
 }
 
 export function ImageField(props: EditProps<"image">) {
-  const { readOnly } = useEditing();
   const library = useLibraryIn(props);
   return (
     <Group {...useFrame(props)}>
       <Picture
         image={readImage(props.value)}
-        readOnly={readOnly}
         library={library}
         onChange={(change) => props.onChange(changeImage(change))}
       />
@@ -239,7 +231,6 @@ export function ImageField(props: EditProps<"image">) {
 
 export function FileField(props: EditProps<"file">) {
   const text = useWords(words);
-  const { readOnly } = useEditing();
   const { locale } = useClock();
   const { types, maxMb } = props.field;
   const file = readFile(props.value);
@@ -287,11 +278,9 @@ export function FileField(props: EditProps<"file">) {
               {file.name}
             </a>
             <span className="text-muted-foreground text-sm">{formatBytes(file.bytes, locale)}</span>
-            {!readOnly && (
-              <Button variant="quiet" onClick={() => props.onChange(null)}>
-                {text.remove}
-              </Button>
-            )}
+            <Button variant="quiet" onClick={() => props.onChange(null)}>
+              {text.remove}
+            </Button>
           </div>
         )}
         {file && isRecording(file) && (

@@ -11,18 +11,13 @@ interface Decimal {
   write: (units: number) => string;
   /** Gets `null` for an empty text, and undefined for one that is no number. */
   onRead: (units: number | null | undefined) => void;
-  /**
-   * Whether somebody has tried to save, in a form with a button. What is wrong shows only then,
-   * because a line that appears when they leave the input moves the button away under their click.
-   */
-  tried?: boolean | undefined;
 }
 
 /**
  * For an input with a number. It keeps what somebody types until they leave it, or until the value is
  * another one, such as from the row for all.
  */
-export function useDecimal({ value, decimals, write, onRead, tried }: Decimal) {
+export function useDecimal({ value, decimals, write, onRead }: Decimal) {
   const text = useWords(words);
   const [typed, setTyped] = useState<string>();
   const [isTyping, setIsTyping] = useState(false);
@@ -30,7 +25,7 @@ export function useDecimal({ value, decimals, write, onRead, tried }: Decimal) {
     text.trim() === "" ? null : readDecimal(text.replaceAll(/\p{Sc}/gu, ""), decimals)?.units;
   const units = typed === undefined ? undefined : read(typed);
   const isOwn = typed !== undefined && (units ?? undefined) === value;
-  const isWrong = isOwn && units === undefined && (tried ?? !isTyping);
+  const isWrong = isOwn && units === undefined && !isTyping;
   return {
     problem: isWrong ? (decimals ? text.notDecimal : text.notWhole) : undefined,
     input: {

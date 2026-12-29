@@ -56,7 +56,6 @@ export function Sharing({ language, seo, fallback, onChange }: SharingProps) {
         <GroupField label={text.picture}>
           <Picture
             image={readImage(seo.image)}
-            readOnly={false}
             library={language}
             onChange={(change) =>
               onChange((now) => {

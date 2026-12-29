@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "rea
 import * as z from "zod/mini";
 
 import type { Values } from "../fields/values.ts";
-import { Pressed, targetsIn } from "./pressed.ts";
+import { PreviewClick, fieldTargets } from "./preview-target.ts";
 
 const Ready = z.object({
   pakshi: z.literal("preview"),
@@ -16,7 +16,7 @@ export interface LivePreview {
   values: Values;
   saved: Values;
   language: string;
-  onPress: (pressed: z.infer<typeof Pressed>) => void;
+  onPreviewClick: (click: z.infer<typeof PreviewClick>) => void;
 }
 
 interface Page extends LivePreview {
@@ -40,7 +40,7 @@ export function useLivePreview({
   fields,
   saved,
   values,
-  onPress,
+  onPreviewClick,
 }: Page) {
   const connected = useRef<Connected | null>(null);
   const scroll = useRef(new Map<string, number>());
@@ -48,7 +48,7 @@ export function useLivePreview({
   const otherLanguage = mismatch?.wanted === language ? mismatch.shown : undefined;
   const texts = (values: Values) =>
     new Map(
-      targetsIn(fields, values).flatMap(({ keys, direct }) =>
+      fieldTargets(fields, values).flatMap(({ keys, direct }) =>
         direct === undefined ? [] : [[JSON.stringify([id, language, ...keys]), direct] as const],
       ),
     );
@@ -88,10 +88,10 @@ export function useLivePreview({
       update();
       return;
     }
-    const pressed = z.safeParse(Pressed, event.data);
-    if (!pressed.success || (otherLanguage && !("field" in pressed.data))) return;
+    const click = z.safeParse(PreviewClick, event.data);
+    if (!click.success || (otherLanguage && !("field" in click.data))) return;
     if (document.fullscreenElement) document.exitFullscreen().catch(reportError);
-    onPress(pressed.data);
+    onPreviewClick(click.data);
   });
   useEffect(() => {
     if (!origin) return;

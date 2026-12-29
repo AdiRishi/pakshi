@@ -7,25 +7,19 @@ const popupClass =
 const optionClass =
   "flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5 outline-none select-none data-disabled:text-muted-foreground data-highlighted:bg-wash lg:min-h-9 [&_svg]:size-4.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
-type MenuProps = Pick<ComponentProps<typeof BaseMenu.Positioner>, "side" | "align"> & {
+type MenuProps = Pick<ComponentProps<typeof BaseMenu.Positioner>, "align"> & {
   trigger: ComponentProps<typeof BaseMenu.Trigger>["render"];
   /** `false` if what somebody chooses moves the focus itself. */
   finalFocus?: false;
   children: ReactNode;
 };
 
-export const Menu = ({
-  trigger,
-  side = "bottom",
-  align = "start",
-  finalFocus,
-  children,
-}: MenuProps) => (
+export const Menu = ({ trigger, align = "start", finalFocus, children }: MenuProps) => (
   <BaseMenu.Root>
     <BaseMenu.Trigger render={trigger} />
     <BaseMenu.Portal>
       <BaseMenu.Positioner
-        side={side}
+        side="bottom"
         align={align}
         sideOffset={6}
         collisionPadding={8}

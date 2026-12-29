@@ -573,7 +573,6 @@ function usePartPath({ editor, getPos }: NodeViewProps) {
 
 function PictureView(view: NodeViewProps) {
   const text = useWords(words);
-  const { readOnly } = useEditing();
   const library = useLibraryIn(use(Text));
   const error = useProblem(usePartPath(view));
   return (
@@ -581,7 +580,6 @@ function PictureView(view: NodeViewProps) {
       <div {...(error !== undefined && { "data-invalid": true, tabIndex: -1 })}>
         <Picture
           image={readImage(view.node.attrs.image)}
-          readOnly={readOnly}
           library={library}
           onChange={(change) => changeAttribute(view, "image", changeImage(change))}
         />
