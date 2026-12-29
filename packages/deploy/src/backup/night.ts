@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 import type { BackupCalls } from "../site/asking/runtime-client.ts";
 import { BackupFailed, type KnownError } from "./errors.ts";
 import { WantedFiles } from "./folder.ts";
-import { otherStatements, tableStatements } from "./tables.ts";
+import { indexStatements, tableStatements, viewsAndTriggers } from "./tables.ts";
 
 const Marker = Schema.Struct({ id: Schema.String, pages: Schema.Int });
 const Header = Schema.Struct({
@@ -88,8 +88,8 @@ export const takeNight = Effect.fnUntraced(
           new BackupFailed({ detail: `Page ${page + 1} of the database is unreadable.` }),
       });
     }
-    for (const type of ["index", "trigger"] as const)
-      for (const sql of otherStatements(header.schema, type)) db.exec(sql);
+    for (const sql of indexStatements(header.schema)) db.exec(sql);
+    for (const sql of viewsAndTriggers(header.schema)) db.exec(sql);
     db.exec("COMMIT; PRAGMA foreign_keys = ON");
     if (db.prepare("PRAGMA foreign_key_check").get())
       return yield* new BackupFailed({ detail: "Some records point to missing rows." });
