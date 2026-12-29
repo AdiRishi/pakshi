@@ -14,8 +14,8 @@ function Ticket() {
   const { name, number, arrived, concert } = Route.useLoaderData();
   return (
     <main className="page py-12">
-      <article className="bg-sun border-floor mx-auto max-w-md rounded-lg border-l-[1.5rem] p-6">
-        <p className="font-song text-floor text-2xl font-bold" lang="ta">
+      <article className="silk mx-auto max-w-xl py-8 pr-6">
+        <p className="font-song text-lac text-4xl leading-tight font-bold" lang="ta">
           {concert.tamil}
         </p>
         <h1 className="text-3xl!">{concert.title}</h1>
@@ -27,7 +27,7 @@ function Ticket() {
           {"\n"}
           {concert.address}
         </p>
-        <p className="border-ink/30 mt-6 border-t border-dashed pt-4">
+        <p className="border-ink/50 mt-6 border-t-2 border-dashed pt-4">
           Number {number}
           {arrived && ", used at the door"}
         </p>

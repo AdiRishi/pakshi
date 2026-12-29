@@ -2,9 +2,12 @@ import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { ActionForm } from "pakshi/react";
 
 import { book } from "../actions";
+import { Entrance } from "../components/Entrance";
 import { ComeIn, Problem, WhoComes } from "../components/forms";
-import { Day, Time, useTimeZone, WhoseTime } from "../components/time";
+import { Mats } from "../components/Mats";
+import { Time, useTimeZone, WhoseTime } from "../components/time";
 import { openClasses } from "../pages";
+import { dayIn } from "../when";
 
 export const Route = createFileRoute("/classes")({
   loader: () => openClasses(),
@@ -14,38 +17,51 @@ export const Route = createFileRoute("/classes")({
 
 function Classes() {
   const { classes, names, freeAMonth } = Route.useLoaderData();
+  const timeZone = useTimeZone();
+  const days = Map.groupBy(classes, ({ starts }) => dayIn(timeZone, starts));
   return (
-    <main className="page py-12">
-      <h1>Sing with others</h1>
-      <p className="mt-5 text-xl">
-        We meet on a video call, eight people at most, so I hear every one of you. Pay for one class
-        at a time. Members come to {freeAMonth} a month for free.
-      </p>
-      <p className="mt-3">
-        The link comes by email the day before, and again an hour before. Cancel at least 24 hours
-        before and you get back what you paid with.
-      </p>
-      {classes[0] ? (
-        <>
-          <p className="mt-10 font-semibold">
-            Times are in <WhoseTime at={classes[0].starts} />.
-          </p>
-          <ul className="border-ink/20 divide-ink/20 mt-3 divide-y border-y">
-            {classes.map((meeting) => (
-              <Meeting
-                key={`${meeting.classId}${meeting.starts.toISOString()}`}
-                meeting={meeting}
-                names={names}
-              />
-            ))}
-          </ul>
-        </>
-      ) : (
-        <p className="bg-wall mt-10 rounded-lg p-6">
-          No group classes in the next four weeks. <Link to="/lessons">Book a lesson alone</Link>,
-          or look again next week.
+    <main>
+      <Entrance title="Sing with others" picture="class">
+        <p>
+          We meet on a video call, eight people at most, so I hear every one of you. Pay for one
+          class at a time. Members come to {freeAMonth} a month for free.
         </p>
-      )}
+        <p className="text-lg">
+          The link comes by email the day before, and again an hour before. Cancel at least 24 hours
+          before and you get back what you paid with.
+        </p>
+      </Entrance>
+      <div className="page py-12">
+        {classes[0] ? (
+          <>
+            <p className="font-semibold">
+              Times are in <WhoseTime at={classes[0].starts} />.
+            </p>
+            {[...days].map(([day, meetings]) => (
+              <section
+                key={day}
+                className="border-lac mt-8 grid gap-x-12 border-t-2 pt-5 lg:grid-cols-[1fr_3fr]"
+              >
+                <h2 className="text-3xl!">{day}</h2>
+                <ul className="divide-slate/30 divide-y">
+                  {meetings.map((meeting) => (
+                    <Meeting
+                      key={`${meeting.classId}${meeting.starts.toISOString()}`}
+                      meeting={meeting}
+                      names={names}
+                    />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </>
+        ) : (
+          <p className="panel">
+            No group classes in the next four weeks. <Link to="/lessons">Book a lesson alone</Link>,
+            or look again next week.
+          </p>
+        )}
+      </div>
     </main>
   );
 }
@@ -64,34 +80,27 @@ function Meeting({
   const { signedIn } = door.useLoaderData();
   const timeZone = useTimeZone();
   return (
-    <li className="grid gap-x-10 gap-y-3 py-6 lg:grid-cols-[1fr_2fr]">
+    <li className="grid gap-x-10 gap-y-3 py-6 sm:grid-cols-[15rem_1fr] lg:first:pt-0">
       <p>
-        <span className="block font-semibold">
-          <Day at={starts} />
-        </span>
-        <span className="font-song text-4xl font-bold">
+        <span className="font-song text-lac block text-5xl leading-none font-bold tracking-tight whitespace-nowrap">
           <Time at={starts} />
         </span>
-        <span className="text-leaf"> for {minutes} minutes</span>
+        <span className="mt-2 block">for {minutes} minutes</span>
       </p>
-      <div>
-        <h2 className="text-2xl!">{title}</h2>
-        <p className="mt-1">{about}</p>
+      <div className="grid justify-items-start gap-3">
+        <h3 className="text-3xl!">{title}</h3>
+        <p>{about}</p>
         <Mats places={places} left={left} />
-        {left > 0 && !signedIn && (
-          <p className="mt-3">
-            <ComeIn backTo="/classes">Come in to book for {price}</ComeIn>
-          </p>
-        )}
+        {left > 0 && !signedIn && <ComeIn backTo="/classes">Come in to book for {price}</ComeIn>}
         {left > 0 && signedIn && (
-          <details className="mt-3">
+          <details>
             <summary className="button-quiet">
               {freePlaces ? "Take a free place" : `Book for ${price}`}
             </summary>
             <ActionForm
               action={book}
               values={{ classId, starts, timeZone }}
-              className="bg-wall mt-3 grid max-w-md gap-4 rounded-lg p-5"
+              className="panel mt-4 grid max-w-md gap-4"
             >
               {(form) => (
                 <>
@@ -119,18 +128,3 @@ function Meeting({
     </li>
   );
 }
-
-/** One mat for each place. The red ones are taken. */
-const Mats = ({ places, left }: { places: number; left: number }) => (
-  <p className="mt-3 flex items-center gap-3">
-    <span className="flex gap-1.5" aria-hidden>
-      {Array.from({ length: places }, (_, index) => (
-        <span
-          key={index}
-          className={`h-3.5 w-5 -skew-x-24 rounded-[2px] border-2 ${index < places - left ? "bg-floor border-floor" : "border-leaf"}`}
-        />
-      ))}
-    </span>
-    <span>{left ? `${left} of ${places} mats free` : "Full"}</span>
-  </p>
-);

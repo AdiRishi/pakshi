@@ -4,112 +4,218 @@
 @import "./blocks/sign-in.css" layer(components);
 @import "./blocks/account.css" layer(components);
 
+/* The colours of Kanchipuram silk. The blue is the one weavers named after M.S. Subbulakshmi. */
 @theme {
   --font-sans: "Anek Tamil Variable", system-ui, sans-serif;
   --font-song: "Arima Variable", "Anek Tamil Variable", serif;
 
   --color-*: initial;
-  --color-wall: #cfe2d3;
-  --color-daylight: #eef5ec;
-  --color-jasmine: #fdfefa;
-  --color-ink: #17322e;
-  --color-leaf: #3d5f55;
-  --color-floor: #8b2e22;
-  --color-floor-shade: #6f2219;
-  --color-sun: #ffdf7e;
-  --color-teak: #5a3520;
-  --color-brass: #c08a22;
+  --color-silk: #124a86;
+  --color-night: #0b2f5c;
+  --color-lac: #8e1f3a;
+  --color-lac-deep: #6b1230;
+  --color-mango: #f9b41d;
+  --color-leaf: #12694f;
+  --color-lotus: #b01e63;
+  --color-jasmine: #fdfdf5;
+  --color-dawn: #e9f0f6;
+  --color-mist: #d2e0ed;
+  --color-ink: #0b2545;
+  --color-slate: #3e5877;
 }
 
 @layer base {
   html {
     scroll-padding-top: 1rem;
-    background: var(--color-floor);
+    background: var(--color-lac);
   }
   body {
-    @apply bg-daylight text-ink flex min-h-dvh flex-col font-sans text-lg leading-relaxed;
+    @apply bg-dawn text-ink flex min-h-dvh flex-col font-sans text-lg leading-relaxed;
   }
   h1,
   h2,
   h3 {
-    @apply font-song leading-tight text-balance;
+    @apply font-song text-balance;
   }
   h1 {
-    @apply text-5xl font-bold sm:text-6xl;
+    @apply text-[2.7rem] leading-[1.05] font-bold tracking-tight sm:text-7xl;
   }
   h2 {
-    @apply text-3xl font-bold sm:text-4xl;
+    @apply text-4xl leading-[1.1] font-bold tracking-tight sm:text-5xl;
   }
   h3 {
-    @apply text-2xl font-semibold;
+    @apply text-2xl leading-tight font-bold;
   }
   p {
     @apply max-w-prose text-pretty;
   }
   p a:not(.button, .button-quiet) {
-    @apply text-floor decoration-floor/40 hover:decoration-floor underline underline-offset-4;
+    @apply font-medium underline decoration-2 underline-offset-4 hover:decoration-4;
   }
   :focus-visible {
-    outline: 3px solid var(--color-ink);
-    outline-offset: 3px;
+    outline: 3px solid var(--color-mango);
+    box-shadow: 0 0 0 6px var(--color-ink);
   }
   input:not([type="radio"], [type="checkbox"], [type="file"]),
   textarea {
-    @apply bg-jasmine border-ink/40 w-full rounded-md border px-3 py-2;
+    @apply bg-jasmine text-ink border-slate mt-1 w-full border-2 px-3 py-2;
   }
   summary {
     @apply cursor-pointer;
   }
+  audio {
+    @apply w-full;
+  }
   progress {
-    @apply bg-ink/15 mt-2 block h-2.5 w-full appearance-none overflow-hidden rounded-full;
+    @apply bg-mist mt-3 block h-3 w-full appearance-none overflow-hidden;
     &::-webkit-progress-bar {
       @apply bg-transparent;
     }
     &::-webkit-progress-value {
-      @apply bg-floor;
+      @apply bg-lac;
     }
     &::-moz-progress-bar {
-      @apply bg-floor;
+      @apply bg-lac;
     }
   }
 }
 
 @utility page {
-  @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
+  @apply mx-auto w-full max-w-[96rem] px-5 sm:px-10;
 }
 
+/* A thread of zari runs along the lower edge. */
 @utility button {
-  @apply bg-floor text-jasmine hover:bg-floor-shade inline-flex min-h-12 cursor-pointer items-center justify-center rounded-md px-5 py-2 text-center font-semibold;
+  @apply bg-lac text-jasmine hover:bg-lac-deep inline-flex min-h-13 cursor-pointer items-center justify-center px-6 pt-2 pb-3 text-center font-semibold;
+  background-image: linear-gradient(var(--color-mango) 0 0);
+  background-position: 0 calc(100% - 4px);
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
   &:disabled {
     @apply cursor-wait opacity-60;
   }
 }
 
-@utility button-quiet {
-  @apply border-ink/50 text-ink hover:bg-wall inline-flex min-h-12 cursor-pointer items-center justify-center rounded-md border px-5 py-2 text-center font-semibold;
+@utility button-mango {
+  @apply bg-mango text-ink hover:bg-jasmine;
+  background-image: linear-gradient(var(--color-lac) 0 0);
 }
 
-/* The window of the music room: seven bars, and seven strips of light on the floor. */
+@utility button-quiet {
+  @apply inline-flex min-h-13 cursor-pointer items-center justify-center border-2 border-current/50 px-6 py-2 text-center font-semibold hover:border-current hover:bg-current/10;
+}
+
+@utility panel {
+  @apply bg-jasmine border-lac border-t-8 p-6;
+}
+
+/* Two silks meet in temple points. The points take the colour of what comes next. */
+@utility hem {
+  background-image: conic-gradient(
+    from 162deg at 50% 0,
+    var(--next, var(--color-dawn)) 36deg,
+    #0000 0
+  );
+  background-position: 50% calc(100% + 1px);
+  background-size: 1rem 1.6rem;
+  background-repeat: repeat-x;
+}
+
+/* A length of silk with its woven end on the left. Set `--body` and `--border` for other colours. */
+@utility silk {
+  background:
+    linear-gradient(var(--color-mango) 0 0) 1rem 0 / 3px 100% no-repeat,
+    linear-gradient(var(--color-mango) 0 0) 1.5rem 0 / 3px 100% no-repeat,
+    linear-gradient(var(--border, var(--color-lac)) 0 0) 0 0 / 2.5rem 100% no-repeat,
+    conic-gradient(from 72deg at 0 50%, var(--border, var(--color-lac)) 36deg, #0000 0)
+      calc(2.5rem - 1px) 50% / 1.6rem 1rem repeat-y,
+    var(--body, var(--color-mango));
+  padding-left: 5rem;
+  @media (width >= 40rem) {
+    background-position:
+      2rem 0,
+      2.75rem 0,
+      0 0,
+      calc(4.5rem - 1px) 50%,
+      0 0;
+    background-size:
+      4px 100%,
+      4px 100%,
+      4.5rem 100%,
+      2.4rem 1rem,
+      auto;
+    padding-left: 9rem;
+  }
+}
+
 @layer components {
+  /* Folded silks on a shelf, never quite in line. */
+  .shelf > li {
+    &:nth-child(3n + 2) {
+      margin-inline: 1.25rem 0;
+      > .silk {
+        --body: var(--color-leaf);
+        --border: var(--color-lotus);
+        color: var(--color-jasmine);
+      }
+    }
+    &:nth-child(3n) {
+      margin-inline: 0.5rem 0.75rem;
+      > .silk {
+        --body: var(--color-lotus);
+        --border: var(--color-ink);
+        color: var(--color-jasmine);
+      }
+    }
+    &:nth-child(3n + 1) {
+      margin-inline: 0 1.25rem;
+    }
+  }
+  .shelf .silk {
+    border-radius: 0 1.75rem 1.75rem 0;
+    box-shadow: inset 0 -0.6rem rgb(0 0 0 / 0.14);
+    transition: translate 0.25s;
+    &:hover {
+      translate: 0.75rem 0;
+    }
+  }
+
+  /* Four beats, two and two: the bars of adi tala, as in Asha's notebook. */
+  .tala > * + * {
+    border-left: 2px solid var(--color-lac);
+  }
+  .tala > :last-child {
+    border-right: 8px double var(--color-lac);
+  }
+  @media (width < 64rem) {
+    .tala > * {
+      border: 0;
+      border-top: 2px solid var(--color-lac);
+    }
+    .tala > :last-child {
+      border-right: 0;
+      border-bottom: 8px double var(--color-lac);
+    }
+  }
+
+  /* The window of the music room: seven bars, and seven strips of light on the floor. */
   .room {
-    --floor-height: 11rem;
-    background: linear-gradient(
-      to top,
-      var(--color-floor) 0 var(--floor-height),
-      var(--color-teak) 0 calc(var(--floor-height) + 0.5rem),
-      var(--color-wall) 0
-    );
+    --floor: 9.5rem;
+    @media (width >= 64rem) {
+      background: linear-gradient(to top, var(--color-lac) var(--floor), var(--color-silk) 0);
+    }
   }
   .light {
     transform: skewX(-24deg);
     transform-origin: top;
-    background: linear-gradient(to bottom, var(--color-sun), transparent 115%);
+    background: linear-gradient(to bottom, var(--color-mango), transparent 120%);
     animation: morning 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
-    opacity: 0.72;
+    opacity: 0.8;
     transition: opacity 0.5s;
   }
   .light[data-sounding] {
     opacity: 1;
+    background: linear-gradient(to bottom, var(--color-jasmine), var(--color-mango) 160%);
     transition: none;
   }
   .bar[data-sounding] > span {
@@ -131,15 +237,13 @@
       transform: translateX(2px);
     }
   }
-  @media (width >= 64rem) {
-    .room {
-      --floor-height: 14rem;
-    }
-  }
   @media (prefers-reduced-motion: reduce) {
     .light,
     .bar[data-sounding] > span {
       animation: none;
+    }
+    .shelf .silk {
+      transition: none;
     }
   }
 }

@@ -21,16 +21,19 @@ function Course() {
   const { started, done, total, goOn, modules } = course;
   return (
     <main>
-      <div className="bg-wall">
-        <div className="page grid gap-x-12 gap-y-8 pt-10 pb-14 lg:grid-cols-[3fr_2fr]">
+      <div className="bg-silk text-jasmine hem">
+        <div className="page grid gap-x-16 gap-y-10 pt-8 pb-16 sm:pt-12 lg:grid-cols-[3fr_2fr] lg:pb-20">
           <div>
-            <h1>{title}</h1>
-            <p className="font-song text-floor mt-2 text-4xl font-bold sm:text-5xl" lang="ta">
+            <p
+              className="font-song text-mango text-5xl leading-tight font-bold wrap-anywhere sm:text-7xl"
+              lang="ta"
+            >
               {tamil}
             </p>
+            <h1 className="mt-3 text-4xl! sm:text-5xl!">{title}</h1>
             <p className="mt-6 text-xl">{summary}</p>
           </div>
-          <div className="grid gap-4 lg:self-end">
+          <div className="panel text-ink grid gap-4 self-end">
             {goOn && (open || started) && (
               <Link
                 to="/courses/$slug/$lessonId"
@@ -64,17 +67,17 @@ function Course() {
       <ol className="page mt-12 grid gap-12">
         {modules.map((part) => (
           <li key={part.id} className="grid gap-x-12 gap-y-3 lg:grid-cols-[1fr_2fr]">
-            <h2 className="text-3xl!">{part.title}</h2>
-            <ol className="border-ink/20 divide-ink/20 divide-y border-y">
+            <h2 className="text-3xl! sm:text-4xl!">{part.title}</h2>
+            <ol className="border-lac divide-slate/30 divide-y border-t-2">
               {part.lessons.map((lesson) => (
                 <li key={lesson.id}>
                   <Link
                     to="/courses/$slug/$lessonId"
                     params={{ slug, lessonId: lesson.id }}
-                    className="hover:bg-wall flex justify-between gap-4 px-2 py-4"
+                    className="hover:bg-mist flex justify-between gap-4 px-3 py-4 text-xl"
                   >
                     <span className="font-medium">{lesson.title}</span>
-                    <span className="text-leaf shrink-0">
+                    <span className="text-slate shrink-0 text-lg">
                       {lesson.done ? "Done" : !open && (lesson.free ? "Free" : "In the course")}
                     </span>
                   </Link>

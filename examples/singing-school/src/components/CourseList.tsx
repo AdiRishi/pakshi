@@ -4,26 +4,28 @@ import type { openCourses } from "../pages";
 
 type Courses = Awaited<ReturnType<typeof openCourses>>;
 
-/** Tamil on the left and English on the right, as in Asha's notebook. */
 export const CourseList = ({ courses }: { courses: Courses }) =>
   courses.length ? (
-    <ul className="border-ink/20 divide-ink/20 divide-y border-y">
+    <ul className="shelf grid gap-2">
       {courses.map(({ id, slug, title, tamil, summary, price, lessons, free }) => (
         <li key={id}>
           <Link
             to="/courses/$slug"
             params={{ slug }}
-            className="group grid gap-x-10 gap-y-2 py-7 lg:grid-cols-[1fr_2fr]"
+            className="silk group grid items-center gap-x-12 gap-y-4 py-9 pr-6 sm:pr-12 lg:grid-cols-[2fr_3fr] lg:py-12"
           >
-            <span className="font-song text-floor text-4xl leading-tight font-bold" lang="ta">
+            <span
+              className="font-song text-3xl leading-tight font-bold wrap-anywhere sm:text-5xl lg:text-4xl xl:text-5xl"
+              lang="ta"
+            >
               {tamil}
             </span>
             <span className="grid gap-2">
-              <span className="font-song text-3xl leading-tight font-semibold group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">
+              <span className="font-song text-3xl leading-tight font-bold group-hover:underline group-hover:decoration-2 group-hover:underline-offset-6">
                 {title}
               </span>
               <span className="max-w-prose">{summary}</span>
-              <span className="text-leaf">
+              <span className="font-semibold">
                 {lessons} {lessons === 1 ? "lesson" : "lessons"} for {price}
                 {free > 0 && `, and the first ${free === 1 ? "one is" : `${free} are`} free`}
               </span>
