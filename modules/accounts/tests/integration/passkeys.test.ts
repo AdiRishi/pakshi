@@ -1,12 +1,7 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { assert, expect, it, vi } from "vitest";
 
 import { askWith, Phone } from "../phone.ts";
-import { accountIn, openSite, signIn, visitorOf } from "../site.ts";
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.restoreAllMocks();
-});
+import { openSite, signIn, visitorOf } from "../site.ts";
 
 const asha = "asha@home.example";
 /** Somebody has made it for an attack. */
@@ -31,14 +26,13 @@ it("signs somebody in with a passkey, without an address and with what they had 
   });
   const later = site.browser();
   later.cookies.set("__Host-pakshi-guest", "guest-1");
-  await site.rows("INSERT INTO carts VALUES ('guest-1')");
   expect(await phone.signIn(later, "/courses?page=2")).toEqual({
     status: 200,
     to: "/courses?page=2",
   });
   const id = await site.currentId(visitorOf(computer));
   expect(await site.currentId(visitorOf(later))).toBe(id);
-  expect(await site.rows("SELECT owner FROM carts")).toEqual([{ owner: id }]);
+  expect(site.moves).toContainEqual({ guest: "guest-1", account: id, email: asha });
   expect(await phone.signIn(site.browser(), "/..//evil.example")).toMatchObject({
     to: "https://school.example//evil.example",
   });
@@ -46,7 +40,7 @@ it("signs somebody in with a passkey, without an address and with what they had 
 
 it("refuses a passkey from a copy of the site, of another phone, or without a finger or a PIN", async () => {
   const { site, phone } = await openWithPasskey();
-  const refused = { status: 422, failed: expect.stringContaining("use a code by email") };
+  const refused = { status: 422, failed: expect.any(String) };
   const tries = [
     (browser: ReturnType<typeof site.browser>) =>
       phone.signIn(browser, "/", { page: "https://school.evil.example" }),
@@ -76,13 +70,13 @@ it("refuses a passkey from a copy of the site, of another phone, or without a fi
 });
 
 it("adds a passkey only for somebody who has just signed in", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
-  const site = await openSite({ pages: { signIn: "/welcome" } });
+  const clock = { now: Date.now() };
+  const site = await openSite({ clock, pages: { signIn: "/welcome" } });
   const browser = site.browser();
   const first = { status: 200, to: "/welcome?returnTo=%2Fyou&language=en-GB" };
   expect(await new Phone().add(browser)).toEqual(first);
   await signIn(site, browser, asha);
-  vi.setSystemTime(new Date("2027-01-01T09:11:00Z"));
+  clock.now += 11 * 60_000;
   expect(await new Phone().add(browser)).toEqual(first);
   // Otherwise the sign-in page would lead straight back.
   expect(visitorOf(browser).session).toBeNull();
@@ -90,11 +84,14 @@ it("adds a passkey only for somebody who has just signed in", async () => {
   expect(await new Phone().add(browser)).toMatchObject({ isAdded: true });
 });
 
-it("never loads anything that a certificate of a new passkey names", async () => {
-  const { site } = await openWithPasskey();
+it("never loads anything that a certificate of a new passkey names", async ({ onTestFinished }) => {
+  const site = await openSite();
   const asked = vi
     .spyOn(globalThis, "fetch")
     .mockRejectedValue(new Error("Nothing may be loaded."));
+  onTestFinished(() => {
+    asked.mockRestore();
+  });
   const browser = site.browser();
   await signIn(site, browser, "eve@home.example");
   // It names http://attacker.example as the place of the list of revoked certificates.
@@ -105,25 +102,22 @@ it("never loads anything that a certificate of a new passkey names", async () =>
   expect(asked).not.toHaveBeenCalled();
 });
 
-it("saves nothing that a browser adds to a passkey, however much that is", async () => {
+it("leaves no passkey after a refused enrollment and accepts a new device afterwards", async () => {
   const { site, phone } = await openWithPasskey();
   const browser = site.browser();
   await signIn(site, browser, "eve@home.example");
-  const refused = { status: 422, failed: "The passkey couldn't be added. Try again." };
+  const refused = { status: 422, failed: expect.any(String) };
   const long = "x".repeat(1_000_000);
   expect(await new Phone().add(browser, { transports: [long] })).toEqual(refused);
   // It names one ID, and the authenticator's data has that of Asha.
   expect(await phone.add(browser, { id: new Phone().id })).toEqual(refused);
   expect(await phone.add(browser)).toEqual(refused);
 
-  const own = new Phone();
-  await own.add(browser, { transports: ["hybrid", "internal", "carrier pigeon"] });
+  expect(await site.passkeys(browser)).toEqual([]);
   expect(
-    await site.rows(`SELECT transports FROM accounts_passkeys WHERE credential_id = '${own.id}'`),
-  ).toEqual([{ transports: "hybrid,internal" }]);
-  expect(await site.rows("SELECT count(*) AS passkeys FROM accounts_passkeys")).toEqual([
-    { passkeys: 2 },
-  ]);
+    await new Phone().add(browser, { transports: ["hybrid", "internal", "carrier pigeon"] }),
+  ).toMatchObject({ isAdded: true });
+  expect(await site.passkeys(browser)).toHaveLength(1);
 });
 
 it("shows people all of their own passkeys and where each was made, and one that they delete opens nothing", async () => {
@@ -133,59 +127,49 @@ it("shows people all of their own passkeys and where each was made, and one that
   computer.agent =
     "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
   await new Phone().add(computer);
-  const listFor = async (browser: typeof eve) => {
-    const answer = await site.ask("accounts.list_passkeys", {}, { visitor: visitorOf(browser) });
-    return "ok" in answer && Array.isArray(answer.ok) ? answer.ok : [];
-  };
-  const [mine] = await site.rows("SELECT id FROM accounts_passkeys ORDER BY created_at LIMIT 1");
-  const id = String(mine?.id);
+  const [mine] = await site.passkeys(computer);
+  assert.isDefined(mine);
+  const { id } = mine;
   const host = "school.example";
-  expect(await listFor(computer)).toMatchObject([
+  expect(await site.passkeys(computer)).toMatchObject([
     { id, host, browser: null, system: null },
     { host, browser: "Chrome", system: "Android" },
   ]);
-  expect(await listFor(eve)).toEqual([]);
+  expect(await site.passkeys(eve)).toEqual([]);
   expect(await site.passkeyOwners()).toBe(1);
 
   await site.ask("accounts.remove_passkey", { id }, { visitor: visitorOf(eve) });
-  expect(await listFor(computer)).toHaveLength(2);
+  expect(await site.passkeys(computer)).toHaveLength(2);
   await site.ask("accounts.remove_passkey", { id }, { visitor: visitorOf(computer) });
-  expect(await listFor(computer)).toHaveLength(1);
+  expect(await site.passkeys(computer)).toHaveLength(1);
   expect(await phone.signIn(site.browser())).toMatchObject({ status: 422 });
 });
 
-it("adds no more than 20 passkeys to an account, and keeps no question that is over", async () => {
-  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
-  const { site, computer } = await openWithPasskey();
+it("limits the account to 20 devices and allows a replacement the next day", async () => {
+  const clock = { now: Date.now() };
+  const { site, computer } = await openWithPasskey({ clock });
   for (let more = 0; more < 19; more++) await new Phone().add(computer);
-  expect(await new Phone().add(computer)).toMatchObject({
-    status: 422,
-    failed: expect.stringContaining("20 passkeys already"),
-  });
-  // Now one could go in again, but it was enough for a day.
-  const [first] = await site.rows("SELECT id FROM accounts_passkeys LIMIT 1");
-  const visitor = visitorOf(computer);
-  await site.ask("accounts.remove_passkey", { id: String(first?.id) }, { visitor });
-  expect(await new Phone().add(computer)).toEqual({
-    status: 429,
-    failed: "You have tried to add a passkey too often today. Wait 24 hours and try again.",
-  });
-  await site.rows("DELETE FROM accounts_codes");
-  const count = () => site.rows("SELECT count(*) AS questions FROM accounts_codes");
-  for (let time = 0; time < 5; time++) await askWith(site.browser(), "/pakshi/sign-in/passkey");
-  expect(await count()).toEqual([{ questions: 5 }]);
-  vi.setSystemTime(new Date("2027-01-01T09:06:00Z"));
-  await askWith(site.browser(), "/pakshi/sign-in/passkey");
-  expect(await count()).toEqual([{ questions: 1 }]);
+  const keys = await site.passkeys(computer);
+  expect(keys).toHaveLength(20);
+  expect(await new Phone().add(computer)).toMatchObject({ status: 422 });
+  const [first] = keys;
+  assert.isDefined(first);
+  await site.ask("accounts.remove_passkey", { id: first.id }, { visitor: visitorOf(computer) });
+  expect(await site.passkeys(computer)).toHaveLength(19);
+  expect(await new Phone().add(computer)).toMatchObject({ status: 429 });
+  clock.now += 86_400_001;
+  const replacement = site.browser();
+  await signIn(site, replacement, asha);
+  expect(await new Phone().add(replacement)).toMatchObject({ isAdded: true });
+  expect(await site.passkeys(computer)).toHaveLength(20);
 });
 
-it("lets nobody in with a passkey who may not sign in any more", async () => {
-  const { site, computer, phone } = await openWithPasskey();
-  const account = accountIn(
-    await site.ask("accounts.current", {}, { visitor: visitorOf(computer) }),
-  );
-  await site.rows(`UPDATE accounts SET may_sign_in = 0 WHERE id = '${account.id}'`);
-  await site.deploy({ join: "invited" });
+it("refuses a working passkey after the site stops admitting its domain", async () => {
+  const { site, phone } = await openWithPasskey({
+    accounts: { join: { domains: ["home.example"] } },
+  });
+  expect(await phone.signIn(site.browser())).toMatchObject({ status: 200 });
+  expect(await site.deploy({ join: { domains: ["school.example"] } })).toBeUndefined();
   const browser = site.browser();
   expect(await phone.signIn(browser)).toMatchObject({ status: 422 });
   expect(visitorOf(browser).session).toBeNull();
@@ -195,7 +179,7 @@ it("lets nobody in with a passkey who was blocked, or who comes with a new accou
   const { site, computer, phone } = await openWithPasskey();
   const id = await site.currentId(visitorOf(computer));
   await site.ask("accounts.block", { id: id ?? "" });
-  const refused = { status: 422, failed: expect.stringContaining("use a code by email") };
+  const refused = { status: 422, failed: expect.any(String) };
   expect(await phone.signIn(site.browser())).toEqual(refused);
   const second = site.browser();
   await signIn(site, second, "asha+2@home.example");

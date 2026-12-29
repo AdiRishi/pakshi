@@ -9,8 +9,9 @@ import {
   simulatedEmailMigrations,
   simulatedEmails,
 } from "@repo/email/runtime";
+import { Files } from "@repo/files";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import type { InputOf } from "@repo/module/contract";
+import type { InputOf, OperationsOf } from "@repo/module/contract";
 import type { Answer } from "@repo/module/host";
 import {
   answerTo,
@@ -22,7 +23,6 @@ import {
   Settings,
   type Visitor,
 } from "@repo/module/runtime";
-import { html } from "@repo/pages";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -30,9 +30,8 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import type { Statement } from "effect/sql/Statement";
 
-import { accounts } from "../src/contract/index.ts";
+import { accounts, groups } from "../src/contract/index.ts";
 import { Accounts as Directory, CurrentAccount } from "../src/index.ts";
 import {
   accountPages,
@@ -40,6 +39,7 @@ import {
   Auth,
   countPasskeyOwners,
   groupsModule,
+  eraseAgain,
   linkForAccount,
   tokenIn,
   signedInLayer,
@@ -83,6 +83,7 @@ const definitionWith = (
 });
 
 interface Options {
+  readonly clock?: { now: number };
   readonly accounts?: Partial<Accounts>;
   readonly timeZone?: string;
   readonly pages?: SiteDefinition["pages"];
@@ -99,43 +100,13 @@ const refusing = (code: string) =>
     send: () => Promise.reject(Object.assign(new Error("No."), { code })),
   });
 
-const onCarts = (change: (sql: Database["Service"]["sql"]) => Statement<object>) =>
-  Effect.asVoid(Effect.flatMap(Database, ({ sql }) => change(sql)));
-
-/**
- * It stands for the other modules: a cart moves when somebody signs in, if it is of their browser or
- * for their address, and goes with the account.
- */
-const cartsModule: Module<Database> = {
-  id: "carts",
-  migrations: [["CREATE TABLE carts (owner TEXT NOT NULL) STRICT"]],
-  answers: [
-    answerTo(accounts, "moved", ({ guest, account, email }) =>
-      onCarts(
-        (sql) =>
-          sql`UPDATE carts SET owner = ${account} WHERE owner = ${guest} OR owner = ${email}`,
-      ),
-    ),
-    answerTo(accounts, "erased", ({ account }) =>
-      onCarts((sql) => sql`DELETE FROM carts WHERE owner = ${account}`),
-    ),
-    answerTo(accounts, "sets", () =>
-      Effect.succeed([
-        {
-          name: "buyers",
-          needs: "orders.read" as const,
-          isIn: "accounts.id IN (SELECT owner FROM carts)",
-        },
-      ]),
-    ),
-    answerTo(accounts, "section", () => Effect.succeed([html`<section>Payments</section>`])),
-  ],
-};
+type Move = NonNullable<typeof accounts.hooks>["moved"]["input"]["Type"];
 
 const secret = Redacted.make("secret");
 
 /** Starts the module. */
 export async function openSite({
+  clock,
   accounts: settings,
   timeZone = "Asia/Kolkata",
   pages: ownPages = {},
@@ -144,7 +115,29 @@ export async function openSite({
   refusesEmails,
   codesADay,
 }: Options = {}) {
+  const moves: Move[] = [];
+  const school: Module = {
+    id: "school",
+    migrations: [],
+    answers: [
+      answerTo(accounts, "moved", (move) =>
+        Effect.sync(() => {
+          moves.push(move);
+        }),
+      ),
+      answerTo(accounts, "sets", () =>
+        Effect.succeed([
+          {
+            name: "tutors",
+            needs: "staff.edit" as const,
+            isIn: "accounts.email LIKE '%@school.example'",
+          },
+        ]),
+      ),
+    ],
+  };
   const site = await openModules({
+    ...(clock && { clock }),
     definition: definitionWith(settings, { timeZone, pages: ownPages, languages, texts }),
     address: "https://school.example",
     modules: [
@@ -153,7 +146,7 @@ export async function openSite({
       accountsModule,
       groupsModule,
       { id: "email-simulation", migrations: simulatedEmailMigrations },
-      cartsModule,
+      school,
     ],
     ...(refusesEmails !== undefined && { onFailedJob: () => undefined }),
     layer: (storage) =>
@@ -191,12 +184,27 @@ export async function openSite({
   );
   const serve = site.serve(pages.handler);
 
-  const emails = async () => {
+  const call = site.asking<OperationsOf<typeof accounts | typeof groups>>();
+  const emails = async (skip = 0) => {
     await site.settle();
-    return during(simulatedEmails(0));
+    return during(simulatedEmails(skip));
   };
 
   return {
+    moves,
+    call,
+    describeFiles: (ids: readonly string[]) =>
+      during(Files.use(({ describe }) => describe(ids, { private: true }))),
+    passkeys: (browser: Browser) =>
+      call("accounts.list_passkeys", {}, { visitor: known(visitorOf(browser)) }),
+    async backUp() {
+      // A restore applies the current erasure record, even when the snapshot predates it.
+      const rewind = await site.backUp(["accounts_erased"]);
+      return async () => {
+        await rewind();
+        await during(eraseAgain);
+      };
+    },
     /** Deploys the site again with other accounts. It gives the reason if that can't be. */
     deploy: (next: Partial<Accounts>) =>
       site.release(definitionWith(next)).catch(({ message }: Error) => message),
