@@ -10,7 +10,7 @@ import {
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { Filter } from "./shared.ts";
+import { Filter, RecordControls } from "./shared.ts";
 
 const Collection = Schema.Struct({
   /** Its name in every call. That of an extension's collection is `<extension>/<name>`. */
@@ -46,7 +46,11 @@ const Collection = Schema.Struct({
   views: Schema.Array(RecordsViewSchema),
   /** Everybody reads its records once staff have approved them. */
   moderated: Schema.Boolean,
-  /** What this person may do with it. */
+  /** The reference that selects the assignment. Set it on creation and leave it fixed on edits. */
+  staffScope: Schema.optionalKey(Schema.String),
+  /** For navigation and bulk tools on scoped collections. Check each record's `can` before offering a change. */
+  canOnSome: Schema.optionalKey(RecordControls),
+  /** Collection-wide rights. For scoped creation, ask `records.choices` with `forCreate`. */
   can: Schema.Struct({
     create: Schema.Boolean,
     change: Schema.Boolean,
@@ -56,7 +60,7 @@ const Collection = Schema.Struct({
     /** Put it on the website, change it there and take it off. Of records, approve them or send them back. */
     publish: Schema.Boolean,
   }),
-  /** Those that this person may press. */
+  /** Button definitions. Each record lists the names this person may press on it. */
   actions: Schema.Array(
     Schema.Struct({
       name: Schema.String,

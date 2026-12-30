@@ -1,5 +1,6 @@
 import type { Json, WireDate, WireMoney } from "@repo/definition/wire";
 import type { Fields, Read } from "@repo/module/site";
+import type { RecordControls } from "@repo/staff-client";
 import type * as ui from "@repo/ui/studio";
 import type { ComponentType } from "react";
 
@@ -45,13 +46,16 @@ interface Report {
   readonly isCut: boolean;
 }
 
+type Listed<N extends Collection> = {
+  readonly id: string;
+  readonly title: string;
+  /** The fields in Studio's list. Content can have an unfinished draft. */
+  readonly values: Values<Data[N]["fields"]>;
+} & (N extends RecordCollection ? RecordControls : unknown);
+
 interface List<N extends Collection> {
-  readonly items: readonly {
-    readonly id: string;
-    readonly title: string;
-    /** The fields in Studio's list. Content can have an unfinished draft. */
-    readonly values: Values<Data[N]["fields"]>;
-  }[];
+  /** For records, check `actions` on this version and `can` for edits on scoped collections. */
+  readonly items: readonly Listed<N>[];
   readonly titles: Titles;
   readonly nextCursor: string | null;
   readonly total: number | null;

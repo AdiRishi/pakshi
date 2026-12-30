@@ -24,6 +24,7 @@ import {
   mayWork,
   seesAmounts,
   Site,
+  type StaffAccess,
   staffRefusal,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -36,7 +37,7 @@ import { titleOf } from "../titles/title.ts";
 import { isModerated } from "../writing/moderation.ts";
 import { neededToSeeAll } from "../writing/readers.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
-import { allowed, isForContent, isForStaff } from "./find.ts";
+import { allowed, canSetScope, isForContent, isForStaff } from "./find.ts";
 
 /** Everything that Studio needs to know about the site to draw its menu and its screens. */
 export const openStudio = Effect.fn("studio.open")(function* () {
@@ -119,7 +120,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         todo: definition.todo ?? null,
         views: definition.views ?? [],
         moderated: isModerated(collection),
-        can: canDo(collection, has),
+        ...canDo(collection, staff),
         actions: allowedActions(collection, handlers, staff).map(
           ({ name, label, confirm = null, needs, input }) => ({
             name,
@@ -216,17 +217,24 @@ export const openStudioPage = Effect.fn("studio.page")(function* ({ name }: { na
 });
 
 /** What the collection allows and their role as well. */
-function canDo(collection: Collection, has: (needs: Needs) => boolean) {
-  const { name } = collection;
+function canDo(collection: Collection, staff: StaffAccess | null) {
+  const { name, staffScope } = collection;
   const { create, change, delete: remove, changeQuestions } = allowed(collection);
-  const edits = !collection.staffScope && has(permissionOn(name, "edit"));
+  const edits = mayWork(staff, permissionOn(name, "edit"), staffScope?.directory);
   return {
-    create: create && edits,
-    change: change && edits,
-    delete: remove && edits,
-    changeQuestions: changeQuestions && edits,
-    publish:
-      (isForContent(collection) || isModerated(collection)) && has(permissionOn(name, "publish")),
+    ...(staffScope && {
+      staffScope: staffScope.name,
+      canOnSome: { change: change && edits, delete: remove && edits },
+    }),
+    can: {
+      create: create && edits && (!staffScope || canSetScope(collection, staff)),
+      change: !staffScope && change && edits,
+      delete: !staffScope && remove && edits,
+      changeQuestions: changeQuestions && edits,
+      publish:
+        (isForContent(collection) || isModerated(collection)) &&
+        mayDo(staff, permissionOn(name, "publish")),
+    },
   };
 }
 

@@ -2,7 +2,7 @@ import { StaffMoney } from "@repo/definition/schema";
 import { contract, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { acting, choosing, listing, Time, Titles, Values } from "./shared.ts";
+import { acting, choosing, listing, RecordControls, Time, Titles, Values } from "./shared.ts";
 
 const reading = { can: { collection: "read" } } as const;
 const editing = { can: { collection: "edit" } } as const;
@@ -48,6 +48,8 @@ export const SavedRecord = Schema.Struct({
   deletedAt: Schema.NullOr(Time),
   /** It fits `waiting` of the collection, so somebody has to do something about it. */
   isWaiting: Schema.Boolean,
+  /** On scoped records, use these rights in place of the collection's change and delete flags. */
+  can: Schema.optionalKey(RecordControls),
   /** The actions this member can run on this version of the record. */
   actions: Schema.Array(Schema.String),
   /** Only in a collection whose records staff approve. */
@@ -220,7 +222,12 @@ export const records = contract("records", {
     }),
     choices: operation({
       says: "The entries that a reference of this collection can point at, for whoever chooses one.",
-      ...choosing,
+      output: choosing.output,
+      input: {
+        ...choosing.input,
+        /** Only destinations for creating a scoped record. Default a sole result only with `search: null`. */
+        forCreate: Schema.optionalKey(Schema.Boolean),
+      },
       who: { staff: reading },
       reads: true,
     }),
