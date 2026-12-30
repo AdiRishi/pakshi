@@ -262,11 +262,16 @@ it("writes down what the code of a button changes, also in a workflow that it st
   ]);
 });
 
-it("checks the rehearsal grant again when a reviewer submits an open confirmation", async () => {
+it("checks the rehearsal grant again when a reviewer submits an open confirmation", async ({
+  onTestFinished,
+}) => {
   const visitor = await local.visitor();
   const { id } = await visitor.run(() => site.extensions.practice.book("Mira"));
   const collection = "rehearsals/bookings";
   const booking = { collection, id };
+  onTestFinished(async () => {
+    await owner.call("records.delete", { ...booking, forever: false });
+  });
   const role = { id: "conductor", label: "Conductor", can: ["rehearsals/bookings.read"] } as const;
   const approve = "rehearsals/bookings.approve";
   const { permissions, roles } = await owner.call("staff.roles", {});
