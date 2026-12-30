@@ -295,7 +295,10 @@ it("explains a skipped trial when the owner's deployment takes over and is refus
   ]);
   expect(await club.page()).toBe("one");
   const name = club.params.project;
-  expect(await club.visitor.run(() => keepCurrent({ name, build }))).toMatchObject({ ok: true });
+  const commit = (await club.status()).refused?.commit ?? null;
+  expect(await club.visitor.run(() => keepCurrent({ name, build, commit }))).toMatchObject({
+    ok: true,
+  });
   expect((await release(target))?.sites).toMatchObject([
     {
       current: cloud.engine.version,
