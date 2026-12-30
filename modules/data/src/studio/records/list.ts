@@ -1,9 +1,12 @@
 import { Call, checkLimit } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
 
+import { actionAccess, actionsOn } from "../../actions/actions.ts";
+import { conditionOf } from "../../conditions/sql.ts";
 import type { StaffInput } from "../../contract/staff.ts";
 import { readPageOf, rowsOf } from "../../reading/page.ts";
-import { staffSelection } from "../../reading/scope.ts";
+import { type Condition, staffSelection } from "../../reading/scope.ts";
 import type { ShownCollection } from "../../schema/layout.ts";
 import { findForRecords } from "../find.ts";
 import { namedIn } from "../named.ts";
@@ -56,14 +59,23 @@ export const readRecords = Effect.fnUntraced(function* (
 
 /** All that the list has, for whoever chooses many of them. */
 export const chooseRecords = Effect.fnUntraced(function* (input: StaffInput<"records.list">) {
-  const { seen: collection } = yield* findForRecords(input.collection);
+  const { seen: collection, whole } = yield* findForRecords(input.collection);
+  const { staff, release } = yield* Call;
+  const eligible = (operation: string, work: Schema.JsonObject): Condition => {
+    if (operation !== "records.run_action") return staffSelection(collection, "e", staff, "edit");
+    const action = actionsOn(whole, release.definition.handlers).find(
+      (one) => one.name === work.action,
+    );
+    if (!action) return { text: "0", values: [] };
+    const access = actionAccess(whole, action, staff);
+    const fits = action.when ? conditionOf(whole, action.when, "e") : "1";
+    return { text: `${access.text} AND (${fits})`, values: access.values };
+  };
   return {
     ...(yield* rowsOf(yield* findRecords(collection, input))),
     id: "e.id",
     version: "e.version",
-    ...(collection.staffScope && {
-      eligible: staffSelection(collection, "e", (yield* Call).staff, "edit"),
-    }),
+    ...(collection.staffScope && { eligible }),
     addedAt: input.show === "deleted" ? "e.deleted_at" : "e.created_at",
     changedAt: "e.updated_at",
     ...(collection.approved && { reads: wordsRead(collection.name) }),

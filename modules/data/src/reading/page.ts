@@ -33,7 +33,7 @@ export interface ListAsked {
 
 export interface PageAsked extends ListAsked, HowMuch {
   /** What to select from `e`, as SQL. */
-  readonly columns: string;
+  readonly columns: string | Condition;
 }
 
 /**

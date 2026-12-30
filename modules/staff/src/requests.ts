@@ -166,6 +166,7 @@ type OwnServices =
 const scopedOperations = new Set([
   "records.list",
   "records.open",
+  "records.run_action",
   "records.create",
   "records.change",
   "records.delete",

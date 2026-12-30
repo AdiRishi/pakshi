@@ -25,8 +25,8 @@ export const openRecord = Effect.fn("records.open")(function* (
     Effect.flatMap(recordColumns(collection, true), (columns) =>
       readSaved(
         sql.unsafe(
-          `SELECT ${columns} FROM ${identifier(table)} e WHERE e.id = ? AND e.held_until IS NULL AND ${access.text}${same}`,
-          [id, ...access.values, ...(afterWrite ? [written] : [])],
+          `SELECT ${columns.text} FROM ${identifier(table)} e WHERE e.id = ? AND e.held_until IS NULL AND ${access.text}${same}`,
+          [...columns.values, id, ...access.values, ...(afterWrite ? [written] : [])],
         ),
       ),
     );

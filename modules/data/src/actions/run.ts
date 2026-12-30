@@ -1,8 +1,11 @@
 import type { Said } from "@repo/definition/texts";
 import { handlerName, ownerOf } from "@repo/definition/wire";
 import { saidTo } from "@repo/fields";
+import { permissionsOf } from "@repo/module/contract";
 import {
+  asksForCode,
   Call,
+  checkSecondStep,
   checkRights,
   Database,
   Refusal,
@@ -21,7 +24,7 @@ import { type Collection, isContent } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { findForContent, findForRecords } from "../studio/find.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { actionsOn, fittingColumn, fittingIn } from "./actions.ts";
+import { actionAccess, actionsOn, fittingColumn, fittingIn } from "./actions.ts";
 import { fillIn } from "./fill-in.ts";
 import { staffForSite } from "./staff.ts";
 
@@ -47,7 +50,8 @@ const run = Effect.fnUntraced(function* (
   const action = actionsOn(collection, handlers).find((one) => one.name === name);
   if (!action || !staff) return yield* refuse("not_found", forStaff.said("button.gone"));
 
-  yield* checkRights(staff, action.needs);
+  if (!collection.staffScope) yield* checkRights(staff, action.needs);
+  const access = actionAccess(collection, action, staff);
 
   const language = yield* chooseLanguage(asked);
   const inLanguage = isContent(collection.definition) ? "e.language = ?" : "1";
@@ -56,8 +60,8 @@ const run = Effect.fnUntraced(function* (
       `SELECT ${columnsOf(collection, "e", true)}, ${fittingColumn(collection, [action], "e")} AS fitting,
         ${isContent(collection.definition) ? "(SELECT revision FROM pakshi_entries WHERE collection = ? AND id = e.id)" : "e.version"} AS seen
       FROM ${identifier(collection.table)} e
-      WHERE e.id = ? AND ${visible(collection, "e")} AND ${inLanguage}`,
-      isContent(collection.definition) ? [collection.name, id, language] : [id],
+      WHERE e.id = ? AND ${visible(collection, "e")} AND ${inLanguage} AND ${access.text}`,
+      isContent(collection.definition) ? [collection.name, id, language] : [id, ...access.values],
     ),
   );
   if (!row)
@@ -67,7 +71,9 @@ const run = Effect.fnUntraced(function* (
         ? forStaff.said("button.publishFirst")
         : forStaff.said("gone"),
     );
-  if (seen !== undefined && row.seen !== seen)
+  if (collection.staffScope && permissionsOf(action.needs).some(asksForCode))
+    yield* checkSecondStep(staff);
+  if ((collection.staffScope || seen !== undefined) && row.seen !== seen)
     return yield* refuse("condition", forStaff.said("record.changed"));
   if (!fittingIn(row.fitting).includes(name))
     return yield* refuse("condition", forStaff.said("button.doesNotFit", { button: action.label }));

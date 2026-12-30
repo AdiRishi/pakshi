@@ -15,7 +15,7 @@ export interface Chosen extends Pick<PageAsked, "from" | "where" | "order" | "se
   /** The ID of each, as SQL. */
   readonly id: string;
   /** Rows eligible for bulk work when the selection is saved. The list still counts every visible row. */
-  readonly eligible?: PageAsked["where"];
+  readonly eligible?: (operation: string, input: Schema.JsonObject) => PageAsked["where"];
   /** What changes whenever somebody changes it, as SQL. */
   readonly version?: string;
   /** When it came into this list, and when somebody last changed it, as SQL. */

@@ -20,7 +20,7 @@ const record = { collection: Schema.String, id: Schema.String };
  * with `condition` and nothing is saved.
  */
 const version = Schema.String;
-/** The same. Without it, a colleague's change doesn't matter. */
+/** Scoped records require the displayed version. Other collections can omit it. */
 const versionSeen = Schema.optionalKey(version);
 
 /** `deleted` has those of the last 30 days, and `for_review` what somebody has to approve first. */

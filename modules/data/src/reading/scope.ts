@@ -1,5 +1,5 @@
 import { CurrentAccount } from "@repo/accounts";
-import { permissionOn } from "@repo/definition";
+import { type Permission, permissionOn } from "@repo/definition";
 import type { Scalar } from "@repo/fields";
 import { assignedRoles, Call, Refusal, seesAmounts, type Staff } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -31,11 +31,15 @@ export function staffSelection(
   { name, staffScope }: Collection,
   row: string | { readonly target: string },
   staff: Staff | null,
-  verb: "read" | "edit" = "read",
+  needs: "read" | "edit" | readonly Permission[] = "read",
 ): Condition {
   if (!staffScope) return all;
   const { directory } = staffScope;
-  const roles = assignedRoles(staff, directory, permissionOn(name, verb));
+  const roles = assignedRoles(
+    staff,
+    directory,
+    typeof needs === "string" ? permissionOn(name, needs) : needs,
+  );
   const [first] = roles;
   if (!staff || !first) return none;
   const value = typeof row === "string" ? storedValue(staffScope, row) : "?";
