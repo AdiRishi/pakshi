@@ -51,6 +51,7 @@ export type {
   RenderedBlock,
   Read,
   Filled,
+  ReportRow,
   New,
   Changes,
   DraftValues,

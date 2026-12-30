@@ -392,7 +392,7 @@ interface FieldFunctions {
     options?: Common<O, P, S, V> & { default?: D },
   ): Field<"time", string, string, O, Has<D>, P, S, V>;
 
-  /** One of the options, or several with `many: true`. Staff see the options as you write them. */
+  /** New selections must be on this list. Saved values can include earlier choices. Use `many: true` for several. */
   select<
     const T extends string,
     O extends boolean = false,
@@ -411,7 +411,7 @@ interface FieldFunctions {
     },
   ): Field<
     "select",
-    M extends true ? readonly T[] : T,
+    M extends true ? readonly string[] : string,
     M extends true ? readonly T[] : T,
     O,
     Has<D>,

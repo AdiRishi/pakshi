@@ -119,7 +119,7 @@ type About<S extends SiteDefinition> = {
   /** In which language of the site they get their emails. */
   readonly language?: Language<S> | null;
 };
-type AccountWhere<S extends SiteDefinition> = Where<EveryAccount> & Where<AccountFields<S>>;
+type AccountWhere<S extends SiteDefinition> = Where<EveryAccount> & Where<AccountFields<S>, true>;
 export type Accounts<S extends SiteDefinition> =
   UsesApp<S> extends true ? Pick<VisitorAccounts<S>, "current" | "save"> : VisitorAccounts<S>;
 interface VisitorAccounts<S extends SiteDefinition> {

@@ -1,7 +1,7 @@
 import type { Problem } from "./advice.ts";
 import type { Collection, Collections, Made, Rule, Scalar } from "./collections.ts";
 import type { Without } from "./field-values.ts";
-import type { New, Ordered, Read, Simplify, Where } from "./field-values.ts";
+import type { Choice, Ordered, Read, Simplify, Where } from "./field-values.ts";
 import type { Field, Fields, ReferenceField } from "./fields.ts";
 import type { ImageValue } from "./values.ts";
 
@@ -144,7 +144,7 @@ type SystemWhere<M, O> = M extends "content" | "single"
 /** What a filter of one collection can have, without what its references point at. */
 type LineOf<C> =
   C extends Collection<infer M, infer F>
-    ? Where<F> & SystemWhere<M, C["owned"]> & CantFilter<F>
+    ? Where<F, true> & SystemWhere<M, C["owned"]> & CantFilter<F>
     : never;
 /** For whatever looks at one record alone, such as `if`. */
 export type WhereOf<C> = C extends Collection<Made, infer F> ? LineOf<C> & FilterById<F> : never;
@@ -309,15 +309,17 @@ type AnyKeyOf<C> =
       | RuleOf<C>
     : never;
 /** The keys of the `unique` rules. A private link finds a record, and never makes one. */
-type RuleOf<C> =
+type RuleOf<C, Saved extends boolean = true> =
   C extends Collection<Made, infer F, infer U, infer O>
     ? {
         [I in keyof U]: U[I] extends readonly string[]
-          ? KeyFields<F, O, U[I][number]>
-          : KeyFields<F, O, U[I] & string>;
+          ? KeyFields<F, O, U[I][number], Saved>
+          : KeyFields<F, O, U[I] & string, Saved>;
       }[number]
     : never;
-export type UpsertKey<C, A> = A extends "visitor" ? Without<RuleOf<C>, "accountId"> : RuleOf<C>;
+export type UpsertKey<C, A> = A extends "visitor"
+  ? Without<RuleOf<C, false>, "accountId">
+  : RuleOf<C, false>;
 /** The fields of one rule and nothing else. */
 export type ExactKey<K, Rule> = Rule extends unknown
   ? K extends Rule
@@ -330,9 +332,18 @@ export type ExactKey<K, Rule> = Rule extends unknown
         }
     : never
   : never;
-export type KeyFields<F extends Fields, O, Names extends string> = Simplify<
+export type KeyFields<
+  F extends Fields,
+  O,
+  Names extends string,
+  Saved extends boolean = true,
+> = Simplify<
   {
-    readonly [K in Names & keyof F]: NonNullable<New<Pick<F, K>>[K & keyof New<Pick<F, K>>]>;
+    readonly [K in Names & keyof F]: F[K] extends Field<infer Kind, unknown, infer Input>
+      ? Kind extends "select"
+        ? Choice<Input, Saved>
+        : Input
+      : never;
   } & ("accountId" extends Names
     ? O extends true
       ? { readonly accountId: string }
