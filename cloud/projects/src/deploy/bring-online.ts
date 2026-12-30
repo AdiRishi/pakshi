@@ -52,6 +52,11 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
     const status = yield* next.status;
     if (status.worker !== worker)
       return yield* new Later({ reason: "Waiting for the Runtime of the live release to answer." });
+    // A delayed script upload can land after a more recent deployment has gone live.
+    if (status.live !== null && status.live > site.release) {
+      yield* deployRelease(deployment, found);
+      continue;
+    }
     if (status.live !== site.release) {
       yield* activateSite(deployment, site, found.runtime, status.live, "wanted");
       continue;

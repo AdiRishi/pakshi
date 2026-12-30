@@ -221,7 +221,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
     release,
     format: manifest.definition.format,
     settings: siteSettings.settings,
-    ...(found.site && { previous: found.site }),
+    previous: found.site ?? null,
   };
   const { script, rules } = yield* siteScript(project, manifest, siteSettings, label);
   yield* step(

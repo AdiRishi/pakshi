@@ -68,7 +68,6 @@ export const activateSite = Effect.fn("activateSite")(function* (
   live: number | null,
   which: "previous" | "wanted",
 ) {
-  if (live !== null && live > site.release) return yield* waiting();
   const { project, step, open } = deployment;
   const activate = open().activate(site.release);
   const previous = which === "previous";
@@ -88,7 +87,7 @@ export const activateSite = Effect.fn("activateSite")(function* (
     return false;
   }
 
-  const canRestore = (site.previous?.release ?? null) === live;
+  const canRestore = site.previous === null || site.previous?.release === live;
   if (canRestore) yield* restoreSite(deployment, site, runtime, live);
   if (previous) return canRestore;
   const outcome = !canRestore
@@ -109,7 +108,8 @@ export const finishLast = Effect.fn("finishLast")(function* (
   runtime: RuntimeLabel,
 ) {
   const status = yield* askLive(deployment);
-  if (!status || status.live === site.release) return false;
+  if (!status || status.worker !== site.worker) return false;
+  if (status.live !== null && status.live >= site.release) return false;
   const theirs = status.releases.find(({ release }) => release === site.release);
   if (!theirs) return false;
   if (theirs.version && theirs.version !== deployment.runtime.version)

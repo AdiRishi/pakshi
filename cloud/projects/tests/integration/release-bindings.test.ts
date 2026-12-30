@@ -251,6 +251,10 @@ it("leaves an intervening site upload alone when the Runtime refuses activation"
   expect(await cloud.converge(walks.project, walks.record)).toMatchObject({ status: "later" });
   expect(await walks.page()).toMatchObject({ page: "delayed", release: 1 });
   expect(walks.activated()).toBe(2);
+
+  await walks.wantBuild(buildOf("repair"));
+  expect(await walks.converge()).toMatchObject({ status: "done" });
+  expect(await walks.page()).toMatchObject({ page: "repair", release: walks.activated() });
 });
 
 it("restores the live release if an unfinished deployment is refused and its replacement fails testing", async () => {
@@ -315,6 +319,40 @@ it.each(["refused without a recovery label", "unresponsive"])(
     expect(walks.activated()).toBe(3);
   },
 );
+
+it("keeps a paused site offline if its relaunch is refused", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("original"));
+  walks.want({ state: "offline", goesAt: null });
+  await walks.converge();
+  await walks.wantBuild(buildOf("tickets"));
+  expect(await refuseActivation(walks)).toMatchObject({ status: "refused" });
+  expect(walks.account.visit("walks").status).toBe(503);
+  expect(walks.activated()).toBe(1);
+});
+
+it("can replace an interrupted release after a failed repair updated its Runtime", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("original"));
+  await walks.wantBuild(buildOf("tickets"));
+  await leaveUnfinished(walks);
+  await walks.wantBuild(buildOf("broken page"), "second");
+  const silent = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/deploy/activate")) throw new TypeError("Connection reset");
+    return walks.account.fetch(request);
+  });
+  expect(await silent.converge(walks.project, walks.record)).toMatchObject({ status: "refused" });
+  await walks.wantBuild(buildOf("repair"), "second");
+  const cloud = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/deploy/activate") && (await walks.page())?.page === "tickets")
+      return Response.json({ refused: "Duplicate ticket code" }, { status: 422 });
+    return walks.account.fetch(request);
+  });
+  expect(await cloud.converge(walks.project, walks.record)).toMatchObject({ status: "done" });
+  expect(await walks.page()).toMatchObject({ page: "repair", release: walks.activated() });
+});
 
 it("takes a refused first launch offline until it can activate", async () => {
   const walks = await openWalks();

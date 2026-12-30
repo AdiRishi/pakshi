@@ -29,9 +29,11 @@ const SiteLabel = Schema.Struct({
   format: Schema.FiniteFromString,
   /** A hash of what the site is bound to, apart from its release. */
   settings: Schema.String,
-  /** A run can stop after switching visitors and before asking the Runtime to activate. */
+  /** Null means visitors saw the offline page. Older deployments may have no record. */
   previous: Schema.optionalKey(
-    Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(PreviousSite))),
+    Schema.StringFromBase64Url.pipe(
+      Schema.decodeTo(Schema.fromJsonString(Schema.NullOr(PreviousSite))),
+    ),
   ),
   /** The highest release visitors got if the Runtime refused it. */
   refused: Schema.optionalKey(Schema.FiniteFromString),
