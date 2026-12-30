@@ -4,7 +4,7 @@ import type { activity } from "@repo/kernel/contract";
 import type { InputOf } from "@repo/module/contract";
 import { createStaffClient } from "@repo/staff-client";
 import { codeFrom } from "@repo/testing/authenticator";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { jobVersions } from "../../src/modules.ts";
 import { inDatabase, rows } from "../support/database.ts";
@@ -12,6 +12,8 @@ import {
   advanceTo,
   askAsSite,
   handlersSeen,
+  listing,
+  onSite,
   openAsColleague,
   openAsOwner,
   openSite,
@@ -79,11 +81,13 @@ it("writes down who changed what, and what was there before", async () => {
   const { olga, version } = await openDesk();
   const values = { price: pounds(25) };
   await olga.call("records.change", { ...booking, version, values });
-  // Somebody else was faster, so nothing happened. Reading leaves nothing either, and a file does.
-  await expect(olga.call("records.change", { ...booking, version, values })).rejects.toMatchObject({
+  await expect(
+    olga.call("records.change", { ...booking, version, values: { price: pounds(30) } }),
+  ).rejects.toMatchObject({
     code: "condition",
   });
-  await olga.call("records.open", booking);
+  const { record } = await olga.call("records.open", booking);
+  expect(record.values).toMatchObject({ price: pounds(25) });
   await olga.call("records.export", {
     collection: "bookings",
     show: "all",
@@ -92,19 +96,20 @@ it("writes down who changed what, and what was there before", async () => {
     orderBy: [],
   });
   const thing = { kind: "entry", ...booking, name: "Asha" };
-  expect(await linesFor(olga)).toMatchObject([
-    { says: "Downloaded Bookings", thing: { kind: "collection", name: "Bookings" }, changes: [] },
+  expect(await linesFor(olga, { kinds: ["entry", "collection"] })).toMatchObject([
+    {
+      operation: "records.export",
+      by: { name: "Olga" },
+      thing: { kind: "collection", name: "Bookings" },
+      changes: [],
+    },
     {
       operation: "records.change",
-      says: "Changed Asha",
       by: { name: "Olga" },
       thing,
       changes: [{ label: "Price", before: pounds(20), after: pounds(25) }],
     },
     { operation: "records.create", thing, changes: [] },
-    { operation: "accounts.create", thing: { kind: "person", name: "Asha Rao" } },
-    // Whoever deploys made it on the command line.
-    { operation: "staff.link_for_owner", by: null },
   ]);
   const ofBooking = { thing: { kind: "entry", ...booking } };
   expect((await linesFor(olga, ofBooking)).map(({ operation }) => operation)).toEqual([
@@ -332,25 +337,61 @@ const failToSend = (id: string, to: string) =>
 const failed = async () =>
   inDatabase((sql) => sql.exec("SELECT id, payload FROM pakshi_jobs_failed").toArray());
 
-it("erases failed delivery details and cancels retries when staff delete a booking", async () => {
-  const { olga, accountId } = await openDesk();
-  const evening = { collection: "bookings", id: "evening" };
-  const values = { name: "Ravi Lee", price: pounds(20), guest: "ravi@home.example", accountId };
-  await olga.call("records.create", { ...evening, values });
-  await failToSend("letter", "Ravi@home.example");
-  const input = { collection: "bookings", record: { id: "evening", name: "Ravi Lee" } };
-  const payload = { handler: "job:broken", input };
-  await deliverJob({ id: "form", name: "site.run", payload });
-  expect(await failed()).toHaveLength(2);
+it("erases failed delivery details and stops retries when staff erase a booking", async () => {
+  const collection = "bookings";
+  const bookings = siteOf({
+    collections: {
+      bookings: {
+        made: "form",
+        fields: { name: { kind: "text" }, guest: { kind: "text", format: "email" } },
+      },
+    },
+    handlers: { ...site.handlers, events: [{ event: "form.submitted", name: "broken" }] },
+  });
+  await openSite(bookings);
+  const olga = await openAsOwner();
+  const body = new URLSearchParams({
+    name: "Ravi Lee",
+    guest: "ravi@home.example",
+    "pakshi.waited": "60000",
+  });
+  const response = await onSite("/pakshi/forms/bookings", {
+    method: "POST",
+    body,
+    headers: { Accept: "application/json" },
+  });
+  expect(await response.json()).toMatchObject({ sent: true });
+  const letter = { ...plain, to: "Ravi@home.example", subject: "Your table" };
+  expect((await askAsSite("email.send", letter, null)).ok).toBe(true);
+  // The site stops sending email while the letter is still queued.
+  const withoutEmail = { ...bookings };
+  delete withoutEmail.email;
+  await openSite(withoutEmail);
+  await settle();
+  expect(await olga.call("email.history", {})).toMatchObject([{ state: "skipped" }]);
+  const [booking] = (await olga.call("records.list", { ...listing, collection, show: "all" }))
+    .items;
+  assert.isDefined(booking);
+  const before = await failed();
+  expect(before).toHaveLength(2);
+  expect(JSON.stringify(before)).toContain("Ravi Lee");
+  expect(JSON.stringify(before)).toContain("Your table");
+  const handler = "event:form.submitted:broken";
+  const seen = await handlersSeen();
+  expect(seen).toContain(handler);
 
-  const erased = { ...evening, change: "delete", if: null, forever: true };
-  await askAsSite("data.write", { changes: [erased] }, null);
+  await olga.call("records.delete", { collection, id: booking.id, forever: true });
   await advanceTo(Date.now() + 60_000);
-  expect((await handlersSeen()).filter((name) => name === "job:broken")).toEqual(["job:broken"]);
-  expect(await failed()).toEqual([{ id: "form", payload: "{}" }]);
-  expect(await olga.call("attention.list", {})).toContainEqual(
-    expect.objectContaining({ title: "Something failed that was about somebody who is erased" }),
+  expect((await handlersSeen()).slice(seen.length)).not.toContain(handler);
+  const after = await failed();
+  expect(after).toHaveLength(1);
+  expect(JSON.stringify(after)).not.toContain(booking.id);
+  expect(JSON.stringify(after)).not.toMatch(/ravi|home\.example|Your table/iu);
+  const problems = (await olga.call("attention.list", {})).filter(
+    ({ section }) => section === "problem",
   );
+  expect(problems).toMatchObject([{ failedJobs: { canRunAgain: false } }]);
+  expect(JSON.stringify(problems)).not.toMatch(/ravi|home\.example/iu);
 });
 
 it("takes an email that failed at a former address together with the account", async () => {
@@ -396,10 +437,16 @@ it("shows an email that a button sent on the person who got it", async () => {
   // A job has no member of staff behind it.
   await askAsSite("email.send", { ...plain, to: "asha@home.example", subject: "News" }, null);
 
+  await settle();
+  const delivered = (await readEmails()).filter(({ to }) => to === "asha@home.example");
+  expect(delivered.map(({ subject }) => subject).toSorted()).toEqual(["News", "Tomorrow at six"]);
+
   const person = { kind: "person", collection: null, id: accountId };
   const [line, ...others] = await linesFor(olga, { thing: person });
   expect(line).toMatchObject({
-    says: 'Sent the email "Tomorrow at six", with the button "Remind everybody"',
+    operation: "email.send",
+    thing: { ...person, name: "Tomorrow at six" },
+    says: expect.stringContaining("Remind everybody"),
     by: { name: "Olga" },
     changes: [{ label: "To", after: "asha@home.example" }],
   });
@@ -522,12 +569,15 @@ it("shows nothing of any kind of thing to somebody who may only read the log", a
   );
   for (const line of lines)
     expect(line).toMatchObject({
-      says: "Changed something that your role doesn't show",
       isHidden: true,
       thing: { id: null, name: null },
       changes: [],
     });
-  expect(await linesFor(wim, { search: "secret" })).toEqual([]);
+  expect(JSON.stringify(lines)).not.toMatch(/secret|asha|merci|other\.example|main menu|wim@/iu);
+  for (const search of ["secret", "asha", "Main menu"]) {
+    expect(await linesFor(olga, { search })).not.toEqual([]);
+    expect(await linesFor(wim, { search })).toEqual([]);
+  }
   // Whoever did it is known, and can be chosen.
   expect(await wim.call("activity.people", {})).toMatchObject([{ name: "Olga" }]);
 });

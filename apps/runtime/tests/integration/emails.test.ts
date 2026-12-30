@@ -1,7 +1,8 @@
-import { exports } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { shopCollections } from "@repo/definition";
+import { assert, expect, it } from "vitest";
 
-import { openAsOwner, openSite, readEmails, settle, siteOf } from "../support/studio.ts";
+import { orderSongbook, payForSongbook, stockSongbooks } from "../support/orders.ts";
+import { onSite, openAsOwner, openSite, readEmails, settle, siteOf } from "../support/studio.ts";
 
 const languages = ["en", "fr", "hi", "mfe", "ar"] as const;
 const name = "The Harbour Choir & Orchestra of Port Louis and Grand Baie";
@@ -17,6 +18,27 @@ const open = () =>
       pages: { look: { accent: "#ffd233" } },
     }),
   );
+
+async function readEmail(html: string) {
+  const links: string[] = [];
+  let language: string | null = null;
+  let direction: string | null = null;
+  await new HTMLRewriter()
+    .on("html", {
+      element(root) {
+        language = root.getAttribute("lang");
+        direction = root.getAttribute("dir");
+      },
+    })
+    .on("a[href]", {
+      element(link) {
+        links.push(link.getAttribute("href") ?? "");
+      },
+    })
+    .transform(new Response(html))
+    .text();
+  return { language, direction, links };
+}
 
 it("says everything in both versions of each email, in every language", async () => {
   await open();
@@ -36,14 +58,31 @@ it("says everything in both versions of each email, in every language", async ()
     for (const language of languages) {
       const { subject, html, text } = await call("email.preview", { id, language });
       const direction = language === "ar" ? "rtl" : "ltr";
+      const email = await readEmail(html);
       const isRight = {
         "no value is missing": !/undefined|\[object|\{\w+\}/u.test(subject + text + html),
-        "it runs the right way": html.includes(`<html dir="${direction}" lang="${language}">`),
-        "it names the site": html.includes("The Harbour Choir &amp; Orchestra"),
-        // A path means nothing in an email.
-        "every address is whole": [...html.matchAll(/href="([^"]*)"/gu)].every(([, address = ""]) =>
-          /^https:\/\/(?:site|track)\.example/u.test(address),
+        "it runs the right way": email.direction === direction && email.language === language,
+        "it names the site":
+          html.includes("The Harbour Choir &amp; Orchestra") && text.includes(name),
+        "it links to the site": email.links.some((url) =>
+          /^https:\/\/site\.example\/?$/u.test(url),
         ),
+        "every address is whole": email.links.every((url) =>
+          /^https:\/\/(?:site|track)\.example(?:\/|$)/u.test(url),
+        ),
+        "both versions link to the order":
+          !id.startsWith("shop.") ||
+          id === "shop.draft" ||
+          email.links.some(
+            (url) => url.startsWith("https://site.example/pakshi/order/") && text.includes(url),
+          ),
+        "both versions link to payment":
+          id !== "shop.draft" ||
+          (email.links.includes("https://site.example/pay") &&
+            text.includes("https://site.example/pay")),
+        "both versions offer tracking":
+          id !== "shop.sent" ||
+          email.links.some((url) => url.startsWith("https://track.example/") && text.includes(url)),
         "the plain version has every amount": amounts.every((amount) => amount.test(text)),
         "the HTML version has every amount": amounts.every((amount) => amount.test(html)),
       };
@@ -71,17 +110,29 @@ it("gives each value of an email a name of its own that can stand between braces
   expect(mistakes).toEqual([]);
 });
 
-it("shows whoever builds the site every email, also those to staff", async () => {
+it("opens the French staff invitation as plain text from the email catalogue", async () => {
   await open();
-  const visit = (path: string) =>
-    exports
-      .default({ props: { door: "site" } })
-      .fetch(new Request(`https://site.example/pakshi/emails${path}`));
-  const list = await (await visit("?email=staff.invited&language=fr&show=text")).text();
-  const [, shown] = /src="\/pakshi\/emails([^"]*)"/u.exec(list) ?? [];
-  const invited = await (await visit(shown?.replaceAll("&amp;", "&") ?? "")).text();
-  expect(invited).toContain("Choisir un mot de passe\nhttps://studio.example/studio/");
-  expect((await visit("/shop.nothing")).status).toBe(404);
+  const path = "/pakshi/emails";
+  const list = await onSite(`${path}?email=staff.invited&language=fr&show=text`);
+  const previews: string[] = [];
+  await new HTMLRewriter()
+    .on("*", {
+      element(element) {
+        const address = element.getAttribute("src") ?? element.getAttribute("href");
+        if (address?.startsWith(`${path}/`)) previews.push(address.replaceAll("&amp;", "&"));
+      },
+    })
+    .transform(list)
+    .text();
+  const invitation = previews.find((url) => url.startsWith(`${path}/staff.invited?`));
+  assert.isDefined(invitation);
+  const preview = await onSite(invitation);
+  expect(preview.headers.get("Content-Type")).toMatch(/^text\/plain/u);
+  const text = await preview.text();
+  expect(text).toContain("Mira Lal");
+  expect(text).toContain("Choisir un mot de passe");
+  expect(text).toContain("https://studio.example/studio/");
+  expect((await onSite(`${path}/shop.nothing`)).status).toBe(404);
 });
 
 it("keeps renewal terms off a one-time receipt and uses the selected example for a test", async () => {
@@ -104,13 +155,37 @@ it("keeps renewal terms off a one-time receipt and uses the selected example for
   expect((await call("email.preview", receipt)).text).toBe(once.text);
 });
 
-it("offers fictional orders only when no real order can be shown", async () => {
-  await open();
-  const { call } = await openAsOwner();
+it("offers the latest order alongside the sample once it is ready to send", async () => {
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite(
+    siteOf({
+      shop,
+      collections: shopCollections(shop),
+      payments: { currencies: { GBP: "stripe" } },
+    }),
+  );
+  const owner = await openAsOwner();
+  const { call } = owner;
   const id = "shop.sent";
   const { examples } = await call("email.open", { id });
   expect(examples.map(({ id }) => id)).toEqual(["sample"]);
   await expect(
     call("email.preview", { id, language: "en", example: "latest" }),
   ).rejects.toMatchObject({ code: "not_found" });
+
+  await stockSongbooks(owner);
+  const order = await orderSongbook(owner, "Ines");
+  await expect(
+    call("email.preview", { id, language: "en", example: "latest" }),
+  ).rejects.toMatchObject({ code: "not_found" });
+  await payForSongbook(order.url);
+  const available = await call("email.open", { id });
+  expect(available.examples.map(({ id }) => id)).toEqual(["sample", "latest"]);
+  const latest = await call("email.preview", { id, language: "en", example: "latest" });
+  expect(latest.isReal).toBe(true);
+  expect(latest.text).toContain("Choir songbook");
+  expect(latest.html).toContain("Ines");
+  const sample = await call("email.preview", { id, language: "en", example: "sample" });
+  expect(sample.isReal).toBe(false);
+  expect(sample.text).not.toContain("Ines");
 });
