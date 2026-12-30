@@ -20,7 +20,7 @@ export const words = inLanguages({
     noTaxNumber: "none",
     numbersRule: "They go up by one and none is given twice.",
     rules: "Tax and keeping",
-    collectsNowhere: "Nowhere, so nothing it sells has tax",
+    collectsNowhere: "No shop registrations",
     hiddenLimit: "goods limit hidden",
     noAmounts:
       "Your role hides the goods limit. Ask someone who can see amounts to edit this business.",
@@ -112,15 +112,16 @@ export const words = inLanguages({
 
     collects: "Where it collects tax",
     collectsWhy:
-      "Each country where this business is registered for the tax. In the US, each state. Elsewhere it charges none, but a business in the EU charges its own rate in all of it.",
+      "List each country where the shop collects tax. If you only collect in certain states or regions, choose No and add them separately.",
+    collectsAtHome: (country: string) => `Do you collect tax nationwide (${country})?`,
     addPlace: "Add a place",
     oneStopShop: "We use the one-stop shop of the EU",
     oneStopShopHint:
-      "Use local rates in the other EU countries. The registrations listed above take priority.",
+      "Use local rates in other EU countries. Otherwise, your home rate applies there if you collect at home. The registrations above take priority.",
     onlyFederal:
       "This is only the tax of all of Canada: GST or HST. If you are also registered in British Columbia, Manitoba, Quebec or Saskatchewan, add that province as another place.",
     unknownRates: (country: string) =>
-      `Pakshi doesn't know the tax rates of ${country}. If your business is registered for a tax there, add it as a place and then write its rate in Settings, under Tax. Until then the shop charges none.`,
+      `Pakshi doesn't know the tax rates of ${country}. If you collect tax there, add the rates in Tax settings before taking orders.`,
     removePlace: "Remove",
     country: "Country",
     region: "State or region",
@@ -196,7 +197,7 @@ export const words = inLanguages({
     noTaxNumber: "aucun",
     numbersRule: "Ils augmentent de un et aucun n'est donné deux fois.",
     rules: "Taxe et conservation",
-    collectsNowhere: "Nulle part, donc rien de ce qu'elle vend n'a de taxe",
+    collectsNowhere: "Aucune inscription pour la boutique",
     hiddenLimit: "limite masquée",
     noAmounts:
       "Votre rôle masque la limite des articles. Demandez à une personne qui voit les montants de modifier cette entreprise.",
@@ -293,15 +294,16 @@ export const words = inLanguages({
 
     collects: "Où elle collecte la taxe",
     collectsWhy:
-      "Chaque pays où cette entreprise est enregistrée pour la taxe. Aux États-Unis, chaque État. Ailleurs, elle n'en facture pas, mais une entreprise de l'UE facture son propre taux dans toute l'UE.",
+      "Indiquez chaque pays où la boutique collecte la taxe. Si vous ne la collectez que dans certains États ou régions, choisissez Non et ajoutez-les séparément.",
+    collectsAtHome: (country) => `Collectez-vous la taxe dans tout le pays (${country}) ?`,
     addPlace: "Ajouter un lieu",
     oneStopShop: "Nous utilisons le guichet unique de l'UE",
     oneStopShopHint:
-      "Appliquer les taux locaux dans les autres pays de l'UE. Les enregistrements ci-dessus restent prioritaires.",
+      "Appliquer les taux locaux dans les autres pays de l'UE. Sinon, le taux de votre pays s'applique si vous y collectez la taxe. Les inscriptions ci-dessus restent prioritaires.",
     onlyFederal:
       "Ce n'est que la taxe de tout le Canada : TPS ou TVH. Si vous êtes aussi enregistré en Colombie-Britannique, au Manitoba, au Québec ou en Saskatchewan, ajoutez cette province comme autre lieu.",
     unknownRates: (country) =>
-      `Pakshi ne connaît pas les taux de taxe de ce pays : ${country}. Si votre entreprise y est enregistrée pour une taxe, ajoutez-le comme lieu, puis écrivez son taux dans les réglages, sous « Taxes ». D'ici là, la boutique n'en facture aucune.`,
+      `Pakshi ne connaît pas les taux de taxe de ce pays : ${country}. Si vous y collectez la taxe, ajoutez les taux dans les réglages des taxes avant de prendre des commandes.`,
     removePlace: "Retirer",
     country: "Pays",
     region: "État ou région",

@@ -74,6 +74,7 @@ export const aboutCountry = Effect.fnUntraced(function* ({ country }: Input<"cou
       name: taxNumber.name,
       example: taxNumber.example,
       isNeeded: taxNumber.isNeeded === true && (payments?.tax ?? shop) !== undefined,
+      neededForPayments: taxNumber.isNeeded === true && payments?.tax !== undefined,
     },
     otherNumbers: otherNumbers.map(({ name, example, isNeeded = false }) => ({
       name,

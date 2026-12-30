@@ -401,6 +401,31 @@ it("leaves no credit or pending work for a sale without an invoice", async () =>
   expect(await site.attention()).toEqual([]);
 });
 
+it("requires a GSTIN for taxed direct payments even when the shop collects nowhere", async () => {
+  const site = await openSite({
+    definition: {
+      ...definition,
+      payments: { currencies: { INR: "razorpay" }, tax: { name: "GST", percent: 18 } },
+    },
+  });
+  const law = await site.ask(
+    "invoices.country",
+    { country: "IN" },
+    {
+      staff: { ...site.asStaff.staff, permissions: ["settings.edit"] },
+    },
+  );
+  expect(law.taxNumber).toMatchObject({ name: "GSTIN", neededForPayments: true });
+  await expect(site.saveIssuer({ collects: [], taxNumber: "" })).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["taxNumber"],
+  });
+  await site.saveIssuer({ collects: [] });
+  expect((await site.ask("invoices.issuers", {}, site.asStaff)).issuers).toMatchObject([
+    { taxNumber: "08AABCR1234M1Z5", collects: [] },
+  ]);
+});
+
 it("identifies invalid Indian tax registrations and incomplete addresses", async () => {
   const tax = { name: "GST", percent: 18 };
   const site = await openSite({
