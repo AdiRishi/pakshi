@@ -26,9 +26,11 @@ export type { TurnedOff } from "@repo/module/site";
 export type { Account, Person } from "./features/accounts.ts";
 export type { OpenedSignIn, Passkey } from "./features/sign-in.ts";
 export type { MenuItem, MenuLink } from "./features/menus.ts";
+export type { BusinessBilling } from "./features/billing.ts";
 export type { Payment, Subscription } from "./features/payments.ts";
 export type {
   Cart,
+  CheckoutChoice,
   CheckoutTyped,
   OpenedCheckout,
   OpenedOrder,

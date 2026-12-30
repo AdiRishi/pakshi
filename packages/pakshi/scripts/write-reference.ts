@@ -318,7 +318,7 @@ export async function writeReference(output: string) {
     "methods",
     "Site methods",
     "Find visitor calls for records, payments, the cart and checkout.",
-    "The [example site](./permissions.md) sets the collection names and language. For business calls see [site.system](./system.md). For a shop, start with [the cart action](../cart.md). See [checkout](../checkout.md) for custom pages and [values](./values.md) for the fields of `CheckoutTyped` and `OpenedCheckout`.",
+    "The [example site](./permissions.md) sets the collection names and language. For business calls see [site.system](./system.md). For a shop, start with [the cart action](../cart.md). See [checkout](../checkout.md) for custom pages and [values](./values.md) for the fields of `CheckoutChoice`, `CheckoutTyped` and `OpenedCheckout`.",
   );
   await page(
     "system",

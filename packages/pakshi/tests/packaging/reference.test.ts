@@ -23,9 +23,10 @@ it("shows how to keep an owned journal out of Studio without hiding bookings", (
 it("gives the buyer's checkout calls, the stale quote input and the paid event", () => {
   const methods = page("methods.md");
   expect(methods).toContain("site.shop.checkout.start(");
-  expect(methods).toMatch(
-    /site\.shop\.checkout\.open\(.*previousSeen\?: string.*OpenedCheckout \| null/u,
-  );
+  expect(methods).toMatch(/site\.shop\.checkout\.open\(.*CheckoutChoice.*OpenedCheckout \| null/u);
+  const choice = result("CheckoutChoice");
+  expect(choice).toContain("previousSeen?: string");
+  expect(choice).toContain("billingCountry?: string");
   expect(methods).toMatch(/site\.shop\.checkout\.place\(.*seen: string/u);
   expect(page("system.md")).not.toContain("site.system.shop.checkout.");
   expect(page("events.md")).toMatch(/order\.paid.*\border\b/u);

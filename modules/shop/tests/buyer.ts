@@ -126,6 +126,8 @@ export function browserOf(
 
   return {
     visitor,
+    bankOn,
+    openOrder,
     orderAt,
     get,
     send,

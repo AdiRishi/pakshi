@@ -31,6 +31,7 @@ import {
   linesOf,
   type ReleasedOrder,
   presentAddress,
+  recipientOf,
   stillTheirs,
   toSendOf,
   withBuyer,
@@ -93,7 +94,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     ...orderLine(access, order, lines, funding, missing, flags(id), labels.get(id) ?? null),
     language: order.language,
     phone: access.contacts ? order.phone : null,
-    address: access.contacts ? presentAddress(order.address, order.name, locale) : null,
+    address: access.contacts ? presentAddress(order.address, recipientOf(order), locale) : null,
     accountId: access.contacts ? order.account_id : null,
     personId: access.contacts ? order.person_id : null,
     lines: itemsIn(current).map((line) => ({
@@ -217,7 +218,10 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
       things: readonly LineRow[],
       later: readonly LineRow[],
       collect: number | null,
-      destination: Pick<OrderRow, "address" | "name"> = order,
+      destination: Pick<OrderRow, "address" | "name"> = {
+        name: recipientOf(order),
+        address: order.address,
+      },
     ) => ({
       number: String(order.number),
       name: destination.name ?? "",

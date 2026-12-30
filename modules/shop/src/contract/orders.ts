@@ -603,7 +603,7 @@ export const orders = contract("orders", {
     }),
     ...revisionOperations,
     change_buyer: operation({
-      says: "Corrects who gets an order that waits, and where. The new address must stay within the accepted tax region and delivery route. Emails about the money go to the new address too.",
+      says: "Correct the buyer's contact details or delivery address while the order waits. Between deposit and balance, only the delivery address can change. Keep the accepted tax region and delivery route. Payment emails follow the buyer's email address.",
       input: {
         id: Schema.String,
         name: Schema.String,

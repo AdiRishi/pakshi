@@ -4,6 +4,7 @@ import { closeUnpaid, holdFor, isSettled } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 
 import { writeOptions } from "../catalogue/options.ts";
 import { carryOut } from "../orders/carry-out.ts";
@@ -14,6 +15,7 @@ import {
   orderById,
   type OrderRow,
   writeAddress,
+  writeBilling,
   writeLocation,
   writePostage,
   writeTaxes,
@@ -37,6 +39,8 @@ export interface Answers {
   readonly email: string;
   readonly name: string;
   readonly phone: string | null;
+  readonly recipient: string | null;
+  readonly billing: OrderRow["draft_billing"];
   /** `null` if they collect the order. */
   readonly address: Place | null;
   readonly delivery: Quote["deliveries"][number];
@@ -168,6 +172,8 @@ export const draftOf = Effect.fnUntraced(function* (
       name,
       phone,
       address: address && writeAddress(address),
+      recipient: answers.recipient,
+      draft_billing: writeBilling(answers.billing),
       country,
       delivery_id: delivery.id,
       delivery_location: delivery.location && writeLocation(delivery.location),
@@ -212,7 +218,9 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
     currency: quote.currency,
     came_from: yield* checkoutPath(order),
   };
-  const quoteChanged = order.quote_id !== null && order.quote_id !== delivery.seen;
+  const quoteChanged =
+    order.quote_id !== null &&
+    (order.quote_id !== delivery.seen || !Equal.equals(order.draft_billing, answers.billing));
   const payment = {
     ...(yield* paymentFor(buyer, delivery.deposit ?? delivery.total)),
     quoteChanged,
@@ -222,7 +230,10 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
     Effect.gen(function* () {
       const current = yield* orderById(order.id);
       if (current?.status !== "draft") return null;
-      if (current.quote_id !== order.quote_id && current.quote_id !== delivery.seen)
+      if (
+        (current.quote_id !== order.quote_id && current.quote_id !== delivery.seen) ||
+        !Equal.equals(current.draft_billing, order.draft_billing)
+      )
         return yield* tryAgain;
       yield* carryOut(yield* draftOf(order, quote, answers));
       return yield* openFunding(buyer, delivery.deposit, quoteChanged);

@@ -108,10 +108,10 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
     ...(yield* endHolds(id)),
     ...(yield* takeStock(piecesHere(lines), { reason: "ordered", order: id })),
     sql`INSERT INTO shop_order_sales (order_id, quote_id, quoted_at, market, currency,
-        promotion_id, code, promotion_discount, delivery_id, issuer_id, tax_terms, lines)
+        promotion_id, code, promotion_discount, delivery_id, issuer_id, tax_terms, billing, lines)
       SELECT id, quote_id, quoted_at, market, currency, promotion_id, code, promotion_discount,
-        delivery_id, issuer_id, tax_terms, ${writeSaleLines(lines)} FROM shop_orders WHERE id = ${id}`,
-    sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},
+        delivery_id, issuer_id, tax_terms, draft_billing, ${writeSaleLines(lines)} FROM shop_orders WHERE id = ${id}`,
+    sql`UPDATE shop_orders SET status = 'placed', draft_billing = NULL, number = ${number}, placed_at = ${now},
       person_id = ${person}, account_id = coalesce(account_id, ${account}), updated_at = ${now} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", phone, language }),
     // The order commits its items without moving anything off the shelves.

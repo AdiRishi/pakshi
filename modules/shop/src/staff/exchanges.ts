@@ -220,11 +220,12 @@ const createOrder = Effect.fnUntraced(function* (
   const page = yield* orderUrl({ link, language: order.language });
   const now = claim.at;
   yield* sql`INSERT INTO shop_orders (id,secret,link,status,staff_draft,updated_at,return_to,came_from,
-    account_id,guest,language,email,name,phone,address,country,market,currency,delivery_id,collects,
-    delivery_location,delivery_help,issuer_id,tax_terms,quote_id,quoted_at)
+    account_id,guest,language,email,name,phone,recipient,address,country,market,currency,delivery_id,collects,
+    delivery_location,delivery_help,issuer_id,tax_terms,quote_id,quoted_at,draft_billing)
     SELECT ${id},${newSecret(20)},${link},'draft',1,${now},${page.pathname + page.search},'/',
-      account_id,guest,language,email,name,phone,address,country,market,currency,delivery_id,collects,
-      delivery_location,delivery_help,${issuer},${writeTaxTerms(taxed.terms)},${seen},${now}
+      account_id,guest,language,email,name,phone,recipient,address,country,market,currency,delivery_id,collects,
+      delivery_location,delivery_help,${issuer},${writeTaxTerms(taxed.terms)},${seen},${now},
+      (SELECT billing FROM shop_order_sales WHERE order_id=${order.id})
     FROM shop_orders WHERE id=${order.id}`;
   const rows = yield* linesFor({ id, language: order.language }, selection, {
     delivery: { name: delivery, price: 0 },

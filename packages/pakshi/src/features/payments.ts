@@ -21,7 +21,7 @@ import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { collectionOf, languageOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
 import type { NonEmpty, Opens, WrittenOpens } from "./access.ts";
-import type { Calls } from "./commerce-calls.ts";
+import { type BusinessBilling, type WrittenAddress, placeOf, wireBilling } from "./billing.ts";
 
 type OpenedCollections = { readonly [collection: string]: readonly string[] };
 
@@ -452,10 +452,6 @@ export type WrittenSale = Cost<Currency, WrittenPrice> & {
   readonly once?: string;
   readonly language?: string;
 };
-type BusinessBuyer = Extract<
-  Calls["invoices.get"]["output"]["document"]["buyer"],
-  { kind: "business" }
->;
 
 interface WrittenBuyer {
   /** The contact who receives the receipt. */
@@ -464,32 +460,8 @@ interface WrittenBuyer {
   /** For an individual invoice and regional taxes. A country and state such as `{ country: "IN", region: "MH" }` are enough for Indian GST. */
   readonly address?: WrittenAddress;
   /** Bill a business for this purchase and its renewals. Use the number names from `site.system.invoices.country` for the billing address. */
-  readonly billing?: {
-    /** The legal name of the business. */
-    readonly name: string;
-    readonly address: WrittenAddress & { readonly line1: string };
-    readonly taxNumber?: NonNullable<BusinessBuyer["taxNumber"]>;
-    readonly otherNumbers?: BusinessBuyer["otherNumbers"];
-  };
+  readonly billing?: BusinessBilling;
 }
-
-interface WrittenAddress {
-  readonly country: string;
-  readonly region?: string;
-  readonly line1?: string;
-  readonly line2?: string;
-  readonly city?: string;
-  readonly postcode?: string;
-}
-const placeOf = ({ country, ...parts }: WrittenAddress) => ({
-  line1: "",
-  line2: "",
-  city: "",
-  region: "",
-  postcode: "",
-  ...parts,
-  country,
-});
 
 /** One record, such as `{ stays: stay.id }`. */
 export interface WrittenRecord {
@@ -550,15 +522,7 @@ export function paymentsClient(scope: Scope) {
           name: buyer.name ?? null,
           email: buyer.email ?? null,
           place: buyer.address ? placeOf(buyer.address) : null,
-          ...(buyer.billing && {
-            billing: {
-              kind: "business" as const,
-              name: buyer.billing.name,
-              place: placeOf(buyer.billing.address),
-              taxNumber: buyer.billing.taxNumber ?? null,
-              otherNumbers: buyer.billing.otherNumbers ?? [],
-            },
-          }),
+          ...(buyer.billing && { billing: wireBilling(buyer.billing) }),
         },
         metadata,
         creates: creates ? encodeNewRecords(creates, files) : null,

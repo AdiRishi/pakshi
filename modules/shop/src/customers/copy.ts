@@ -1,17 +1,20 @@
 import type { Subject } from "@repo/accounts/contract";
-import { Database, isOneOf, readCopyRows } from "@repo/module/runtime";
+import { Database, isOneOf, readCopyRows, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
 import { parcelsOf } from "../orders/parcels.ts";
-import { findOrders, linesOf, statusOf } from "../orders/rows.ts";
+import { BillingText, linesOf, OrderRow, statusOf } from "../orders/rows.ts";
 import { begunBy, cartsOf } from "./orders-of.ts";
+
+const readOrders = rowsOf(Schema.Struct({ ...OrderRow.fields, billing: BillingText }));
 
 export const copyOrders = Effect.fnUntraced(function* (who: Subject) {
   const { sql } = yield* Database;
-  const orders = yield* findOrders(
-    sql`person_id = ${who.account} OR (${begunBy(sql, who)}) ORDER BY updated_at`,
-  );
+  const orders = yield* readOrders(sql`SELECT o.*, s.billing
+    FROM shop_orders o LEFT JOIN shop_order_sales s ON s.order_id = o.id
+    WHERE person_id = ${who.account} OR (${begunBy(sql, who)}) ORDER BY updated_at`);
   const ids = orders.map(({ id }) => id);
   const lines = yield* linesOf(ids);
   const parcels = yield* parcelsOf(ids);
@@ -33,8 +36,10 @@ export const copyOrders = Effect.fnUntraced(function* (who: Subject) {
           cancelledAt: order.cancelled_at,
           status: statusOf(order),
           currency: order.currency,
-          ...((order.email === null || who.addresses.includes(order.email.toLowerCase())) &&
-            Struct.pick(order, ["name", "email", "phone", "address", "country"])),
+          ...((order.email === null || who.addresses.includes(order.email.toLowerCase())) && {
+            ...Struct.pick(order, ["name", "email", "phone", "recipient", "address", "country"]),
+            billing: order.billing ?? order.draft_billing,
+          }),
           code: order.code,
           lines: lines.get(order.id) ?? [],
           parcels: (parcels.get(order.id) ?? []).map(

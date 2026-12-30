@@ -25,7 +25,14 @@ import {
 } from "../orders/pieces.ts";
 import { fillReservations } from "../orders/replacements.ts";
 import { cameBack } from "../orders/returned.ts";
-import { hereOf, itemsIn, type LineRow, linesOf, writeAddress } from "../orders/rows.ts";
+import {
+  hereOf,
+  itemsIn,
+  type LineRow,
+  linesOf,
+  recipientOf,
+  writeAddress,
+} from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
 import { revertPick } from "../stock/levels.ts";
@@ -192,7 +199,7 @@ export const markSent = Effect.fn("orders.send")(function* ({
     sent_revision: order.revision,
     once: once ?? null,
     collect,
-    recipient: order.name,
+    recipient: recipientOf(order),
     address: order.address && writeAddress(order.address),
     ...delivery,
   } as const;

@@ -11,6 +11,7 @@ export const fields = [
   "email",
   "name",
   "phone",
+  "recipient",
   "country",
   "delivery",
   "payBy",
@@ -21,7 +22,7 @@ export const fields = [
   "postcode",
 ] as const;
 export type Field = (typeof fields)[number];
-export type Typed = Readonly<Record<Field, string>>;
+export type Typed = Readonly<Record<Field, string>> & Pick<Answers, "billing">;
 export type Mistakes = { readonly [Name in Field]?: string };
 
 const longest = 200;
@@ -37,6 +38,8 @@ export const completed = (typed: Partial<Typed>, known: Partial<Typed>): Typed =
   const read = (name: Field) => (typed[name] ?? known[name] ?? "").trim().slice(0, longest);
   return {
     email: read("email"),
+    recipient: read("recipient"),
+    billing: typed.billing === undefined ? (known.billing ?? null) : typed.billing,
     name: read("name"),
     phone: read("phone"),
     country: read("country"),
@@ -86,6 +89,8 @@ export function check(
       email,
       name,
       phone: phone || null,
+      recipient: isDelivered && typed.recipient ? typed.recipient : null,
+      billing: typed.billing,
       address: isDelivered ? place : null,
       delivery,
       payBy: payByOf(quote, delivery, typed.payBy),
