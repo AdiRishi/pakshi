@@ -101,7 +101,6 @@ function useSiteLink() {
 
 /** What waits for an administrator, and how much that is. */
 function useAttention() {
-  const { attempts } = useWords(sitesWords);
   const linkTo = useSiteLink();
   const repairs = useRepairs();
   const site = useWords(siteWords);
@@ -184,11 +183,7 @@ function useAttention() {
               title={name}
               link={linkTo(name)}
               detail={sayTrouble(trouble, site)}
-              state={
-                isWorking
-                  ? { tone: "waiting", label: attempts.working }
-                  : { tone: "bad", label: text.stuck }
-              }
+              state={{ tone: "bad", label: text.stuck }}
               actions={
                 isWorking
                   ? []
