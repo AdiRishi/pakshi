@@ -1,4 +1,6 @@
 import * as R2 from "@distilled.cloud/cloudflare/r2";
+import * as Provider from "alchemy/Provider";
+import { Resource } from "alchemy/Resource";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
@@ -6,36 +8,64 @@ import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
 import { call, ensure, orNull } from "./client.ts";
-
-export const findBucket = Effect.fn("findBucket")(function* (name: string) {
-  const { id } = yield* Account;
-  const found = yield* orNull(
-    call({
-      doing: `look for the bucket ${name}`,
-      permission: "Workers R2 Storage: Edit",
-      operation: R2.getBucket({ accountId: id, bucketName: name }),
-      answer: Schema.Struct({ name: Schema.String }),
-    }),
-  );
-  return found?.name ?? null;
-});
-
-export const createBucket = Effect.fn("createBucket")(function* (name: string) {
-  const { id } = yield* Account;
-  const create = call({
-    doing: `create the bucket ${name}`,
-    permission: "Workers R2 Storage: Edit",
-    operation: R2.createBucket({ accountId: id, name }),
-    answer: Schema.Struct({ name: Schema.String }),
-  });
-  yield* ensure(
-    Effect.map(create, (created) => created.name),
-    findBucket(name),
-    10004,
-  );
-});
+import { provision, removeResource } from "./provision.ts";
 
 const filePermission = "Workers R2 Storage: Edit";
+const BucketName = Schema.Struct({ name: Schema.String });
+
+const readBucket = Effect.fn("readBucket")(function* (name: string) {
+  const { id } = yield* Account;
+  return yield* orNull(
+    call({
+      doing: `look for the bucket ${name}`,
+      permission: filePermission,
+      operation: R2.getBucket({ accountId: id, bucketName: name }),
+      answer: BucketName,
+    }),
+  );
+});
+export const findBucket = (name: string) =>
+  Effect.map(readBucket(name), (found) => found?.name ?? null);
+
+// The standard R2 provider resets CORS, lifecycle rules and public access on reconcile.
+type Bucket = Resource<"Pakshi.Bucket", typeof BucketName.Type, typeof BucketName.Type>;
+const Bucket = Resource<Bucket>("Pakshi.Bucket");
+const provider = Provider.succeed(Bucket, {
+  read: Effect.fnUntraced(function* ({ olds: { name } }) {
+    return (yield* readBucket(name)) ?? undefined;
+  }),
+  reconcile: Effect.fnUntraced(function* ({ news: { name } }) {
+    const { id } = yield* Account;
+    const create = call({
+      doing: `create the bucket ${name}`,
+      permission: filePermission,
+      operation: R2.createBucket({ accountId: id, name }),
+      answer: BucketName,
+    });
+    return yield* ensure(create, readBucket(name), 10004);
+  }),
+  delete: Effect.fnUntraced(function* ({ output: { name } }) {
+    const { id } = yield* Account;
+    yield* orNull(
+      call({
+        doing: `delete the bucket ${name}`,
+        permission: filePermission,
+        operation: R2.deleteBucket({ accountId: id, bucketName: name }),
+        answer: Schema.Unknown,
+      }),
+    );
+  }),
+});
+
+export const createBucket = (name: string) =>
+  Effect.asVoid(
+    provision({
+      resource: Bucket("Files", { name }),
+      provider,
+      doing: `create the bucket ${name}`,
+    }),
+  );
+
 /** Puts an empty file into a bucket. */
 export const leaveFile = Effect.fn("leaveFile")(function* (bucket: string, key: string) {
   const { id } = yield* Account;
@@ -124,15 +154,11 @@ export const deleteBucket = Effect.fn("deleteBucket")(function* (
   name: string,
   patience: Duration.Input,
 ) {
-  const { id } = yield* Account;
   if (!(yield* deleteFiles(name, "", patience))) return false;
-  yield* orNull(
-    call({
-      doing: `delete the bucket ${name}`,
-      permission: "Workers R2 Storage: Edit",
-      operation: R2.deleteBucket({ accountId: id, bucketName: name }),
-      answer: Schema.Unknown,
-    }),
-  );
+  yield* removeResource({
+    resource: Bucket("Files", { name }),
+    provider,
+    doing: `delete the bucket ${name}`,
+  });
   return true;
 });

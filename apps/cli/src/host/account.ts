@@ -2,10 +2,17 @@ import { listKeys, listNamespaces } from "@distilled.cloud/cloudflare/kv";
 import { listNamespaces as listArtifactNamespaces } from "@distilled.cloud/cloudflare/unstable/artifacts";
 import { getLegacyScriptAndVersionSettings } from "@distilled.cloud/cloudflare/workers";
 import { listDispatchNamespaces } from "@distilled.cloud/cloudflare/workers-for-platforms";
-import { getWorkflow } from "@distilled.cloud/cloudflare/workflows";
 import { listZones } from "@distilled.cloud/cloudflare/zones";
 import { Installation } from "@repo/cloud-contract/installation";
-import { Account, AccountId, addressBinding, checkOwner, Hostname, lookAtSite } from "@repo/deploy";
+import {
+  Account,
+  AccountId,
+  addressBinding,
+  checkOwner,
+  findWorkflow,
+  Hostname,
+  lookAtSite,
+} from "@repo/deploy";
 import { call, findBucket, listSearchInstances, orNull, requestIn } from "@repo/deploy/shared";
 import { Prompt } from "effect/cli";
 import * as Config from "effect/Config";
@@ -117,25 +124,6 @@ export const checkWebsite = Effect.fnUntraced(function* (prefix: string, updatin
   };
 });
 
-const edgeWorkflow = Effect.fnUntraced(function* (
-  accountId: string,
-  workflowName: string,
-  edge: string,
-  className: string,
-) {
-  const workflow = yield* orNull(
-    call({
-      doing: `check the workflow ${workflowName}`,
-      permission: "Workers Scripts: Edit",
-      operation: getWorkflow({ accountId, workflowName }),
-      answer: Schema.Struct({ scriptName: Schema.String, className: Schema.String }),
-    }),
-  );
-  if (workflow && (workflow.scriptName !== edge || workflow.className !== className))
-    return yield* occupied(workflowName);
-  return workflow;
-});
-
 export const checkAccount = Effect.fnUntraced(function* (
   prefix: string,
   saved: Effect.Success<ReturnType<typeof installed>>,
@@ -153,8 +141,16 @@ export const checkAccount = Effect.fnUntraced(function* (
         answer: Schema.Array(Schema.Struct({ namespaceName: Schema.String })),
       }),
       bucket: findBucket(builds),
-      backups: edgeWorkflow(id, `${prefix}-backups`, edge, "NightlyBackup"),
-      workflows: edgeWorkflow(id, `${prefix}-workflows`, edge, "ProjectWorkflow"),
+      backups: findWorkflow({
+        workflowName: `${prefix}-backups`,
+        scriptName: edge,
+        className: "NightlyBackup",
+      }),
+      workflows: findWorkflow({
+        workflowName: `${prefix}-workflows`,
+        scriptName: edge,
+        className: "ProjectWorkflow",
+      }),
       directories: call({
         doing: "look for the directory of sites",
         permission: "Workers KV Storage: Edit",

@@ -104,10 +104,7 @@ export const addDomain = Effect.fn("addDomain")(function* (
   { main }: { readonly main: boolean },
 ) {
   const state = yield* lookAtLiveSite(name);
-  const connected = yield* listDomains(name);
-  const domain =
-    connected.find((known) => known.hostname === hostname) ??
-    (yield* connectDomain(hostname, name));
+  const domain = yield* connectDomain(hostname, name);
   yield* report(`Waiting for ${hostname} to show the site`);
   const servers = yield* findNameServers(domain.zone_name);
   const ready = yield* keepAsking(hostname, askAt(hostname, servers)).pipe(

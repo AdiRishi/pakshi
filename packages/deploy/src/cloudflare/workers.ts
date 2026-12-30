@@ -1,11 +1,15 @@
 import * as Workers from "@distilled.cloud/cloudflare/workers";
 import { observability } from "@repo/definition/hosting";
+import * as Provider from "alchemy/Provider";
+import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
 import { call, ensure, orNull } from "./client.ts";
+import { CloudflareError } from "./errors.ts";
+import { provision, removeResource } from "./provision.ts";
 
 const permission = "Workers Scripts: Edit";
 
@@ -151,42 +155,77 @@ export const findWorker = Effect.fn("findWorker")(function* (name: string) {
   );
 });
 
-export const createWorker = Effect.fn("createWorker")(function* (
+// The standard Worker provider also uploads code and switches versions.
+type Shell = Resource<"Pakshi.Worker", { name: string; mark: string; workersDev: boolean }, Worker>;
+const Shell = Resource<Shell>("Pakshi.Worker");
+
+const checked = (worker: Worker, mark: string) =>
+  worker.tags.includes(mark)
+    ? Effect.succeed(worker)
+    : Effect.fail(
+        new CloudflareError({
+          doing: `claim the Worker ${worker.name}`,
+          status: 409,
+          codes: [],
+          detail: "The Worker belongs to another site.",
+        }),
+      );
+
+const shellProvider = Provider.succeed(Shell, {
+  read: Effect.fnUntraced(function* ({ olds: { name, mark } }) {
+    const worker = yield* findWorker(name);
+    return worker ? yield* checked(worker, mark) : undefined;
+  }),
+  reconcile: Effect.fnUntraced(function* ({ news: { name, mark, workersDev } }) {
+    const { id } = yield* Account;
+    const create = call({
+      doing: `create the Worker ${name}`,
+      permission,
+      operation: Workers.createWorker({
+        accountId: id,
+        name,
+        tags: [mark],
+        subdomain: { enabled: workersDev, previewsEnabled: false },
+        observability: workerObservability,
+        logpush: false,
+        tailConsumers: [],
+      }),
+      answer: Worker,
+    });
+    return yield* checked(yield* ensure(create, findWorker(name), 10040), mark);
+  }),
+  delete: Effect.fnUntraced(function* ({ output: { name } }) {
+    const { id } = yield* Account;
+    yield* orNull(
+      call({
+        // The site and Runtime are bound to each other, so neither can go first without force.
+        doing: `delete the Worker ${name}`,
+        permission,
+        operation: Workers.deleteWorker({ accountId: id, workerId: name, force: true }),
+        answer: Schema.Unknown,
+      }),
+    );
+  }),
+});
+
+export const createWorker = (
   name: string,
   mark: string,
   { workersDev = true }: { readonly workersDev?: boolean } = {},
-) {
-  const { id } = yield* Account;
-  const create = call({
+) =>
+  provision({
     doing: `create the Worker ${name}`,
-    permission,
-    operation: Workers.createWorker({
-      accountId: id,
-      name,
-      tags: [mark],
-      subdomain: { enabled: workersDev, previewsEnabled: false },
-      observability: workerObservability,
-      logpush: false,
-      tailConsumers: [],
-    }),
-    answer: Worker,
+    resource: Shell("Worker", { name, mark, workersDev }),
+    provider: shellProvider,
   });
-  return yield* ensure(create, findWorker(name), 10040);
-});
 
 /** Also deletes its versions, its hostnames and its schedule. */
-export const deleteWorker = Effect.fn("deleteWorker")(function* (name: string) {
-  const { id } = yield* Account;
-  yield* orNull(
-    call({
-      // The site and Runtime are bound to each other, so neither can go first without force.
-      doing: `delete the Worker ${name}`,
-      permission,
-      operation: Workers.deleteWorker({ accountId: id, workerId: name, force: true }),
-      answer: Schema.Unknown,
-    }),
-  );
-});
+export const deleteWorker = (name: string, mark: string) =>
+  removeResource({
+    doing: `delete the Worker ${name}`,
+    resource: Shell("Worker", { name, mark, workersDev: true }),
+    provider: shellProvider,
+  });
 
 /**
  * Uploads a version that gets no visitors yet. `live` gives it all of them at once, which Cloudflare

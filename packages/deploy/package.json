@@ -15,6 +15,7 @@
   "dependencies": {
     "@distilled.cloud/cloudflare": "catalog:",
     "@repo/definition": "workspace:*",
+    "alchemy": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

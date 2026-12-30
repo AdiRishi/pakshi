@@ -9,6 +9,7 @@ import { deleteWorkflow } from "./cloudflare/workflows.ts";
 import { report } from "./progress.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
 import { type FoundSite, lookAtSite, refuseOwnTool } from "./site/finding/look.ts";
+import { backupWorkflow, siteWorkflow } from "./site/finding/names.ts";
 import { addressBinding } from "./site/versions/bindings.ts";
 import { readText } from "./site/versions/runtime-version.ts";
 
@@ -76,8 +77,10 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   backups,
 }: Effect.Success<ReturnType<typeof findOwned>>) {
   const webhooks = yield* disconnect({ runtime, bucket });
-  yield* Effect.forEach(searchIndexes, deleteSearchInstance, { discard: true });
-  if (backups) yield* deleteWorkflow(names.backups);
+  yield* Effect.forEach(searchIndexes, (name) => deleteSearchInstance(name, names.mark), {
+    discard: true,
+  });
+  if (backups) yield* deleteWorkflow(backupWorkflow(names));
   if (bucket !== null && !(yield* deleteBucket(names.bucket, "10 minutes")))
     return yield* new CloudflareError({
       doing: `delete the bucket ${names.bucket}`,
@@ -85,9 +88,9 @@ export const destroySite = Effect.fn("destroySite")(function* ({
       codes: [],
       detail: "It is still deleting the files.",
     });
-  if (workflows) yield* deleteWorkflow(names.workflows);
-  if (runtime) yield* deleteWorker(runtime.name);
-  if (site) yield* deleteWorker(site.name);
+  if (workflows) yield* deleteWorkflow(siteWorkflow(names));
+  if (runtime) yield* deleteWorker(runtime.name, names.mark);
+  if (site) yield* deleteWorker(site.name, names.mark);
   return {
     /** The webhooks that somebody has to delete by hand. `null` if the Runtime didn't answer. */
     webhooks,

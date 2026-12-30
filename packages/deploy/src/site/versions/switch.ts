@@ -1,10 +1,11 @@
 import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 
 import { type Version, versionHeader } from "../../cloudflare/workers.ts";
 import { report } from "../../progress.ts";
 import type { RuntimeClient } from "../asking/runtime-client.ts";
 import { openPage, testRelease, waitEverywhere } from "../asking/test-release.ts";
-import { NotActivated, SiteSwitchUnconfirmed } from "../errors.ts";
+import { NotActivated, SiteChanged, SiteSwitchUnconfirmed } from "../errors.ts";
 import type { ClaimedWorker } from "../finding/claim.ts";
 import { checkStillLive, replaceLive, testBesideLive } from "./replace-live.ts";
 
@@ -13,7 +14,14 @@ export const activateLive = Effect.fnUntraced(function* (
   { activate }: Pick<RuntimeClient, "activate">,
   release: number,
 ) {
-  yield* checkStillLive(site);
+  // The deployments list can still show the previous version immediately after a switch.
+  yield* checkStillLive(site).pipe(
+    Effect.retry({
+      while: (error) => error instanceof SiteChanged,
+      times: 2,
+      schedule: Schedule.spaced("500 millis"),
+    }),
+  );
   yield* activate(release).pipe(
     Effect.mapError((error) => {
       if (error._tag === "DefinitionRefused")

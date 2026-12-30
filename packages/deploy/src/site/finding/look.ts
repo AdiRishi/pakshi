@@ -13,7 +13,7 @@ import { NameTaken, NotDeployed, OwnTool } from "../errors.ts";
 import { studioAddressBinding } from "../versions/bindings.ts";
 import { readLabel, type Label } from "../versions/label.ts";
 import { readText } from "../versions/runtime-version.ts";
-import { namesOf, type Names } from "./names.ts";
+import { backupWorkflow, namesOf, type Names, siteWorkflow } from "./names.ts";
 
 export interface FoundWorker {
   readonly name: string;
@@ -63,8 +63,8 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
       site: lookAtWorker(names.site, names.mark),
       runtime: lookAtWorker(names.runtime, names.mark),
       bucket: findBucket(names.bucket),
-      workflows: findWorkflow(names.workflows),
-      backups: findWorkflow(names.backups),
+      workflows: findWorkflow(siteWorkflow(names)),
+      backups: findWorkflow(backupWorkflow(names)),
     },
     { concurrency: "unbounded" },
   );

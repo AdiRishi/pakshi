@@ -123,7 +123,7 @@ export const deleteProject = Effect.fn("deleteProject")(function* (
   if (indexes.length)
     yield* step(
       "Deleting the search",
-      Effect.forEach(indexes, deleteSearchInstance, { discard: true }),
+      Effect.forEach(indexes, (name) => deleteSearchInstance(name, names.mark), { discard: true }),
     );
   if ((yield* findBucket(names.bucket)) !== null)
     yield* step("Deleting the files", orLater(deleteBucket(names.bucket, patience)));
