@@ -23,11 +23,7 @@ const summaries = rowsOf(
   }),
 );
 
-/**
- * Give the authorized, non-overlapping intervals expected from each source, including missing days.
- * Read up to 400 daily intervals per call. A single daily interval also gives a restored producer its last accepted version.
- */
-export const readUsage = Effect.fn("readUsage")(function* (
+export const usageRows = Effect.fnUntraced(function* (
   meter: Meter,
   periods: readonly UsagePeriod[],
   freshSince: number = 0,
@@ -98,7 +94,7 @@ export const readUsage = Effect.fn("readUsage")(function* (
   if (definition.aggregation === "total") {
     const total = rows.reduce((sum, row) => sum + row.quantity, 0);
     if (!Number.isSafeInteger(total)) return yield* new UsageRangeInvalid({ reason: "overflow" });
-    return { ...common, ...definition, total: rows.length ? total : null };
+    return { rows, usage: { ...common, ...definition, total: rows.length ? total : null } };
   }
   const latest = rows.at(-1);
   let byteMilliseconds: bigint | null = coverage === "complete" ? 0n : null;
@@ -108,10 +104,25 @@ export const readUsage = Effect.fn("readUsage")(function* (
         ? null
         : byteMilliseconds + BigInt(row.byte_ms);
   return {
-    ...common,
-    ...definition,
-    current: latest?.quantity ?? null,
-    peak: rows.length ? Math.max(...rows.map((row) => row.peak ?? 0)) : null,
-    byteMilliseconds,
+    rows,
+    usage: {
+      ...common,
+      ...definition,
+      current: latest?.quantity ?? null,
+      peak: rows.length ? Math.max(...rows.map((row) => row.peak ?? 0)) : null,
+      byteMilliseconds,
+    },
   };
+});
+
+/**
+ * Give the authorized, non-overlapping intervals expected from each source, including missing days.
+ * Read up to 400 daily intervals per call. A single daily interval also gives a restored producer its last accepted version.
+ */
+export const readUsage = Effect.fn("readUsage")(function* (
+  meter: Meter,
+  periods: readonly UsagePeriod[],
+  freshSince: number = 0,
+) {
+  return (yield* usageRows(meter, periods, freshSince)).usage;
 });

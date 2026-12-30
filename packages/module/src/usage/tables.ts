@@ -18,9 +18,14 @@ export const usageModule: Module = {
         quantity INTEGER NOT NULL, peak INTEGER, byte_ms TEXT, failed_at INTEGER,
         PRIMARY KEY (installation, project, organization, ownership, preview, producer, meter, since)
       ) STRICT, WITHOUT ROWID`,
+      `CREATE TABLE pakshi_usage_prices (
+        meter TEXT NOT NULL, currency TEXT NOT NULL, effectiveAt INTEGER NOT NULL,
+        unit TEXT NOT NULL, version TEXT NOT NULL, perUnit TEXT,
+        PRIMARY KEY (meter, currency, effectiveAt), UNIQUE (meter, currency, version)
+      ) STRICT, WITHOUT ROWID`,
     ],
   ],
-  backup: { without: ["pakshi_usage"] },
+  backup: { without: ["pakshi_usage", "pakshi_usage_prices"] },
 };
 
 export const storedReading = {

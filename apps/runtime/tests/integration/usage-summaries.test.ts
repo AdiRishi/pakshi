@@ -2,6 +2,8 @@ import { siteObjectName } from "@repo/definition/hosting";
 import { migrate } from "@repo/module/host";
 import { Database } from "@repo/module/runtime";
 import {
+  estimateUsage,
+  recordPrice,
   hostedUsage,
   readUsage,
   recordUsage,
@@ -232,4 +234,91 @@ it("keeps late usage with its original owner and keeps retired previews apart fr
   expect(await report(preview)).toMatchObject({ total: 12 });
   const other = hostedUsage({ ...initial, installation: "other" }, retired);
   expect(await report(other)).toMatchObject({ total: null, coverage: "unavailable" });
+});
+
+const price = {
+  meter: "search.remote",
+  unit: "requests",
+  currency: "USD",
+  effectiveAt: midnight,
+  version: "winter",
+  perUnit: "0.00075",
+} as const;
+
+it("prices each day's corrected usage at the rate in effect that day", async () => {
+  await openSite(siteOf({}));
+  await run(recordUsage(first, search(3)));
+  await run(recordUsage(second, search(7, 1, second.until)));
+  expect(await run(recordPrice(price))).toBe("saved");
+  const later = { ...price, effectiveAt: tomorrow, version: "spring", perUnit: "0.001" };
+  expect(await run(recordPrice(later))).toBe("saved");
+  await restart(site());
+  expect(await run(recordPrice(price))).toBe("replay");
+  expect(await run(recordPrice({ ...price, perUnit: "0.99" }))).toBe("conflict");
+  expect(await run(recordPrice({ ...later, version: "other" }))).toBe("conflict");
+  await run(recordUsage(second, search(2, 2, second.until + 1)));
+  expect(await run(estimateUsage("search.remote", [both], "USD"))).toMatchObject({
+    usage: { total: 5, coverage: "complete" },
+    estimate: {
+      kind: "listPriceBeforeAllowances",
+      amount: "0.00425",
+      currency: "USD",
+      unit: "requests",
+      lines: [
+        { effectiveAt: midnight, version: "winter", perUnit: "0.00075", quantity: 3n },
+        { effectiveAt: tomorrow, version: "spring", perUnit: "0.001", quantity: 2n },
+      ],
+    },
+  });
+});
+
+it("keeps unknown usage and unpriced quantities distinct from zero", async () => {
+  await openSite(siteOf({}));
+  const estimate = () => run(estimateUsage("search.remote", [first], "USD"));
+  await run(recordPrice(price));
+  expect(await estimate()).toMatchObject({ usage: { coverage: "unavailable" }, estimate: null });
+  await run(recordUsage(first, search(0)));
+  expect(await estimate()).toMatchObject({ estimate: { amount: "0" } });
+  await run(recordUsage(first, search(5, 2)));
+  expect(await run(estimateUsage("search.remote", [first], "AUD"))).toMatchObject({
+    usage: { total: 5 },
+    estimate: null,
+  });
+  await run(refreshFailed(first, "search.remote", tomorrow + 5));
+  expect(await estimate()).toMatchObject({
+    usage: { observedAt: tomorrow },
+    estimate: { coverage: "stale", amount: "0.00375" },
+  });
+  await run(recordPrice({ ...price, version: "midday", effectiveAt: noon, perUnit: "0.01" }));
+  expect(await estimate()).toMatchObject({ usage: { total: 5 }, estimate: null });
+});
+
+it("prices only the covered storage integral, even beyond safe integer precision", async () => {
+  await openSite(siteOf({}));
+  const inventory = { ...first, producer: "inventory" } as const;
+  const sample = {
+    meter: "files.stored",
+    unit: "bytes",
+    current: 100_000_000,
+    peak: 200_000_000,
+    version: 1,
+    observedAt: tomorrow,
+    coverage: "complete",
+    byteMilliseconds: null,
+  } as const;
+  const estimate = () => run(estimateUsage("files.stored", [inventory], "USD"));
+  await run(
+    recordPrice({
+      ...price,
+      meter: "files.stored",
+      unit: "byteMilliseconds",
+      perUnit: "0.000000000000001",
+    }),
+  );
+  await run(recordUsage(inventory, sample));
+  expect((await estimate()).estimate).toBeNull();
+  await run(
+    recordUsage(inventory, { ...sample, version: 2, byteMilliseconds: 9_007_199_254_740_993n }),
+  );
+  expect((await estimate()).estimate).toMatchObject({ amount: "9.007199254740993" });
 });
