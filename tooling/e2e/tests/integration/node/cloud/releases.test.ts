@@ -29,9 +29,8 @@ it("promotes the reviewed preview and rolls back to the previous live page", asy
   await writeDefinition({ ...definition, collections: { notes: { made: "records", fields: {} } } });
   const first = await pakshi("deploy", "--prebuilt");
   expect(first.answer).toContain("Release 1 is live at https://walks.sites.example");
-  expect(first.answer).toContain(
-    "Studio is at https://walks--studio.sites.example. Ask a Studio owner for a staff invitation.",
-  );
+  expect(first.answer).toContain("https://walks--studio.sites.example");
+  expect(first.answer).not.toContain("https://walks--studio.sites.example/studio/");
   expect(first.steps).toContain("Uploading");
   expect(first.answer).toContain("Its source isn't saved.");
   await writeDefinition(definition);

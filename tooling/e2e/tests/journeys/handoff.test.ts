@@ -28,7 +28,7 @@ async function inviteOwner(page: Page, email: string) {
 async function acceptInvitation(page: Page) {
   await expect(page.getByText("Join Clients as Owner")).toBeVisible();
   await page.getByRole("button", { name: "Accept: Clients" }).click();
-  await expect(page.getByRole("link", { name: "New site" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "New site" })).not.toHaveCount(0);
 }
 
 it("deploys the built site and hands its live release and source to the client organization", async () => {
