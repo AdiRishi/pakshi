@@ -1,5 +1,5 @@
 import type { Needs, SiteLook } from "@repo/definition";
-import { checkDefinition } from "@repo/definition/check";
+import { checkDefinition, checkPermissions } from "@repo/definition/check";
 import type { TextFile } from "@repo/definition/texts";
 import { writeMoneyIn } from "@repo/module/site";
 
@@ -9,7 +9,7 @@ import { clientOf } from "./client.ts";
 import { modulePages } from "./definition/added-module.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
 import { partsOfCourier } from "./definition/courier.ts";
-import { checkEventNames, checkExtensions, partsOf } from "./definition/extension-parts.ts";
+import { checkEventNames, partsOf } from "./definition/extension-parts.ts";
 import type { Check, Missing, Whole, Written } from "./definition/mistakes.ts";
 import { ownProviders } from "./definition/payment-provider.ts";
 import type { SiteDefinition } from "./definition/site-definition.ts";
@@ -42,7 +42,6 @@ export function defineSite(written: Written): BuiltSite {
   const extensions = Object.entries(site.extensions ?? {}).map(
     ([key, extension]) => [key, partsOf(extension)] as const,
   );
-  checkExtensions(extensions.map(([, extension]) => extension));
   checkEventNames(
     Object.keys(site.events ?? {}),
     extensions.map(([key]) => key),
@@ -144,24 +143,24 @@ export function partsOfSite(
     Object.entries(files).map(([path, own]) => [languageOf(path), own]),
   );
   const isChanged = Object.keys(texts).length > 0;
-  return {
-    ...parts,
-    definition: {
-      ...definition,
-      handlers: {
-        ...registry.listed,
-        ...(registry.webhooks.size && { webhooks: [...registry.webhooks.keys()] }),
-        pages: [
-          ...registry.listed.pages,
-          ...Object.entries(studio).map(([file, { label, needs }]) => ({
-            name: file.replace(/^.*\/|\.[^.]+$/gu, ""),
-            label,
-            needs,
-          })),
-        ],
-      },
-      ...(isChanged && { texts }),
-      ...(Object.keys(look).length > 0 && { look }),
+  const built = {
+    ...definition,
+    handlers: {
+      ...registry.listed,
+      ...(registry.webhooks.size && { webhooks: [...registry.webhooks.keys()] }),
+      pages: [
+        ...registry.listed.pages,
+        ...Object.entries(studio).map(([file, { label, needs }]) => ({
+          name: file.replace(/^.*\/|\.[^.]+$/gu, ""),
+          label,
+          needs,
+        })),
+      ],
     },
+    ...(isChanged && { texts }),
+    ...(Object.keys(look).length > 0 && { look }),
   };
+  const problems = checkPermissions(built);
+  if (problems.length) throw new Error(problems.join("\n"));
+  return { ...parts, definition: built };
 }

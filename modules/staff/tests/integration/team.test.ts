@@ -475,3 +475,32 @@ it("remembers the Studio language on each colleague's devices", async () => {
   expect(await phone.get("staff.me")).toMatchObject({ name: "Mira", language: "fr" });
   expect(await owner.get("staff.me")).toMatchObject({ name: "Olga", language: "en" });
 });
+
+it("keeps an extension grant through a new label and retires it when the permission disappears", async () => {
+  const { owner, ownersCode, hire, release, site } = await openStudio();
+  const grant = "choir/bookings.approve";
+  const install = (label: string) =>
+    release({
+      ...site,
+      extensions: [{ id: "choir", permissions: { "bookings.approve": label } }],
+    });
+  await install("Approve bookings");
+  const role = { id: "guide", label: "Guide", can: ["sightings.read", grant] };
+  await owner.get("staff.save_role", role, await ownersCode());
+  const { browser } = await hire(role.id, "Ravi");
+  const permissions = async () => (await browser.get("staff.me")).permissions;
+  await install("Approve rehearsals");
+  expect(await permissions()).toContain(grant);
+  expect((await owner.get("staff.roles")).permissions).toContainEqual({
+    name: grant,
+    label: "Approve rehearsals",
+    comesWith: [],
+  });
+  await release(site);
+  expect(await permissions()).toEqual(["sightings.read"]);
+  expect((await owner.get("staff.roles")).roles.find(({ id }) => id === role.id)?.lost).toEqual([
+    grant,
+  ]);
+  await install("Approve rehearsals");
+  expect(await permissions()).toEqual(["sightings.read"]);
+});

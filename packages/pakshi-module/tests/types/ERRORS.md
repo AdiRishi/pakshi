@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 5 mistakes.
-- 4 answer with a sentence of Pakshi's in the first line.
+- 6 mistakes.
+- 5 answer with a sentence of Pakshi's in the first line.
 - 1 have the sentence in a later line.
 - 0 are TypeScript's own message.
 
@@ -56,4 +56,14 @@ defineSite({ ...basics, data: {}, payments: { currencies: { GBP: kitepay } } });
 
 ```text
 Property '"This provider doesn't collect GBP."' is missing in type 'PaymentProvider<"MUR">' but required in type 'Problem<"This provider doesn't collect GBP.">'.
+```
+
+## 171. A permission the extension never declared
+
+```ts
+needs: "tickets.approved",
+```
+
+```text
+Type '"tickets.approved"' is not assignable to type '"tickets.approved" & Problem<"\"tickets.approved\" isn't a permission of this site. A permission is \"<collection or part>.<verb>\", as in \"bookings.edit\" or \"payments.read\". \"any staff\" is for everybody in Studio.">'.
 ```

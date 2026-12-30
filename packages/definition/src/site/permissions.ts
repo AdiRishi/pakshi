@@ -94,8 +94,17 @@ const isContent = ({ made }: SiteDefinition["collections"][string]) =>
 
 type Described = Pick<
   SiteDefinition,
-  "collections" | "payments" | "shop" | "permissions" | "modules"
+  "collections" | "payments" | "shop" | "permissions" | "modules" | "extensions"
 >;
+
+/** Staff grants keep the same names when the site renames an extension. */
+export function extensionPermissions({ extensions = [] }: Pick<SiteDefinition, "extensions">) {
+  const grants = new Map<Permission, string>();
+  for (const { id, permissions } of extensions)
+    for (const [name, label] of Object.entries(permissions))
+      if (isPermissionName(name)) grants.set(`${id}/${name}`, label);
+  return grants;
+}
 
 /**
  * Everything that a role on this site can have, with what comes with each. Whoever edits the whole
@@ -107,6 +116,7 @@ export function permissionsIn({
   shop,
   permissions = {},
   modules = {},
+  extensions = [],
 }: Described): ReadonlyMap<Permission, readonly Permission[]> {
   const theirs = Object.entries(collections).filter(
     ([name, { staff }]) => !isOfShop(name) && staff !== "hidden",
@@ -156,6 +166,7 @@ export function permissionsIn({
       all.push([permissionOn(name, "publish"), [permissionOn(name, "edit")]]);
   }
   for (const name of Object.keys(permissions)) if (isPermissionName(name)) all.push([name, []]);
+  for (const name of extensionPermissions({ extensions }).keys()) all.push([name, []]);
   for (const { id, permissions: grants = {} } of Object.values(modules))
     for (const name of Object.keys(grants)) if (isModulePermission(id, name)) all.push([name, []]);
   return new Map(all);

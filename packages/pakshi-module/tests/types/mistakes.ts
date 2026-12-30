@@ -90,3 +90,57 @@ definePaymentProvider({
   // @ts-expect-error A paid answer must state the amount the company received.
   look: async () => ({ state: "paid", at: new Date(), reference: "1" }),
 });
+
+// 171. A permission the extension never declared
+const reviews = defineExtension({
+  id: "reviews",
+  permissions: { "tickets.approve": "Approve tickets" },
+  data: { tickets: records({ fields: { name: field.text() } }) },
+  setup(own) {
+    own.action("tickets", "approve", {
+      label: "Approve",
+      needs: ["tickets.read", "tickets.approve"],
+      run({ staff }) {
+        staff.can("tickets.approve");
+        // @ts-expect-error The extension uses its local names.
+        staff.can("reviews/tickets.approve");
+      },
+    });
+    own.tile("waiting", {
+      label: "Waiting",
+      // @ts-expect-error
+      needs: "tickets.approved",
+      run: () => ({ value: 0 }),
+    });
+    return {};
+  },
+});
+const boxOffice = defineSite({
+  ...basics,
+  data: {},
+  extensions: { desk: reviews({}) },
+  roles: { usher: { label: "Usher", can: ["reviews/tickets.read", "reviews/tickets.approve"] } },
+});
+boxOffice.tile("queue", {
+  label: "Queue",
+  needs: "reviews/tickets.approve",
+  run({ staff }) {
+    // @ts-expect-error The installation key is not the permanent ID.
+    staff.can("desk/tickets.approve");
+    return { value: Number(staff.can("reviews/tickets.approve")) };
+  },
+});
+
+defineExtension({
+  id: "reviews",
+  data: { tickets: records({ fields: { name: field.text() } }) },
+  permissions: {
+    // @ts-expect-error A generated permission already grants access to the collection.
+    "tickets.read": "See tickets",
+    // @ts-expect-error The staff editor belongs to Pakshi.
+    "staff.edit": "Manage colleagues",
+    // @ts-expect-error Another extension owns this key.
+    "other/tickets.approve": "Approve tickets",
+  },
+  setup: () => ({}),
+});

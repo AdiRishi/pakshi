@@ -9,14 +9,15 @@ export interface ExtensionParts<Own = never, Methods = unknown> {
   readonly id: string;
   readonly data: Collections;
   readonly needs: readonly string[];
+  readonly permissions?: Readonly<Record<string, string>>;
   readonly events: { readonly [event: string]: Fields };
   readonly setup: (own: Own) => Methods;
 }
 
 /** Turns the parts into what a site can put in `extensions`. */
-export const extensionFrom = <Own, Methods, Events, Needs extends string>(
+export const extensionFrom = <Own, Methods, Events, Needs extends string, Grants extends string>(
   parts: ExtensionParts<Own, Methods> & { readonly needs: readonly Needs[] },
-): Extension<Methods, Events, Needs> => parts;
+): Extension<Methods, Events, Needs, Grants> => parts;
 
 export const partsOf = (extension: Extension<unknown, unknown>) =>
   // SAFETY: Only `extensionFrom` makes one.
@@ -31,18 +32,4 @@ export function checkEventNames(events: readonly string[], keys: readonly string
         `Events that start with "${key}." come from the extension "${key}". Choose another first word than in "${name}".`,
       );
   }
-}
-
-export function checkExtensions(extensions: readonly ExtensionParts[]) {
-  const ids = extensions.map(({ id }) => id);
-  const twice = ids.find((id, place) => ids.indexOf(id) !== place);
-  if (twice !== undefined)
-    throw new Error(`The extension "${twice}" is there twice. A site can have it once.`);
-  // The products of a shop have this name in front.
-  if (ids.includes("shop")) throw new Error('"shop" can\'t be the id of an extension.');
-  const wrong = ids.find((id) => !/^[a-z0-9][a-z0-9-]*$/u.test(id));
-  if (wrong !== undefined)
-    throw new Error(
-      `"${wrong}" can't be the id of an extension. Use small letters, digits and hyphens.`,
-    );
 }

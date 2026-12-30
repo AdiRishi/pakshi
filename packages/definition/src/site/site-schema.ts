@@ -378,6 +378,10 @@ export const SiteDefinitionSchema = Schema.Struct({
   secrets: Names,
   /** The site's own sentences in place of Pakshi's, from `src/texts`. The build puts them here. */
   texts: optional(SiteTextsSchema),
+  /** Each extension declares its own local permission names under its permanent ID. */
+  extensions: optional(
+    Schema.Array(Schema.Struct({ id: Name, permissions: Schema.Record(Name, Name) })),
+  ),
   /** What staff may do beyond Pakshi's own permissions, each with the sentence that an owner reads. */
   permissions: optional(Schema.Record(Name, Name)),
   /** The site's own roles to start with. An owner changes them in Studio. */

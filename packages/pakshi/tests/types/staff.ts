@@ -113,3 +113,17 @@ defineSite({
     replace: [{ screen: "settings", page: "team" }],
   },
 });
+
+defineSite({
+  ...definition,
+  permissions: {
+    // @ts-expect-error Only the installed extension can declare this permission.
+    "reviews/tickets.approve": "Approve tickets",
+  },
+});
+school.tile("queue", {
+  label: "Queue",
+  // @ts-expect-error No extension with this permission is installed.
+  needs: "reviews/tickets.approve",
+  run: () => ({ value: 0 }),
+});

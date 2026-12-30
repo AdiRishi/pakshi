@@ -613,3 +613,37 @@ it("refuses two competing schemas for the same banner version", () => {
   });
   expect(checkDefinition(site)).toContainEqual(expect.stringContaining("pages.sections"));
 });
+
+it.each([
+  ["staff.edit", "Manage staff"],
+  ["bookings.read", "See bookings"],
+  ["bookings.edit", "Edit bookings"],
+  ["other/bookings.approve", "Approve bookings"],
+  ["bookings.approve", "  "],
+])("rejects an invalid extension declaration for %s in a built site", (name, label) => {
+  const definition = siteOf(
+    { "choir/bookings": records({ singer: text }) },
+    { extensions: [{ id: "choir", permissions: { [name]: label } }] },
+  );
+  const built = parseSiteDefinition(JSON.stringify(definition));
+  expect(checkDefinition(built)).toContainEqual(expect.stringContaining(name));
+});
+
+it("rejects a built tile that takes another extension's permission", () => {
+  const definition = siteOf(
+    {},
+    {
+      extensions: [
+        { id: "choir", permissions: { "bookings.approve": "Approve rehearsals" } },
+        { id: "opera", permissions: { "bookings.approve": "Approve auditions" } },
+      ],
+    },
+  );
+  const tiles = [{ name: "opera/pending", label: "Pending", needs: "choir/bookings.approve" }];
+  const built = parseSiteDefinition(
+    JSON.stringify({ ...definition, handlers: { ...definition.handlers, tiles } }),
+  );
+  expect(checkDefinition(built)).toContainEqual(
+    expect.stringMatching(/opera\/pending.*choir\/bookings.approve/u),
+  );
+});

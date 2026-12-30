@@ -102,6 +102,9 @@ export function baseDefinition(
     ...(shop && { shop }),
     ...(search && { search }),
     ...(menus && { menus }),
+    ...(extensions.length && {
+      extensions: extensions.map(([, { id, permissions = {} }]) => ({ id, permissions })),
+    }),
     ...(modules && { modules: modulesDefinition(modules) }),
     ...(studio && { studio }),
     ...(permissions && { permissions }),

@@ -1,4 +1,4 @@
-import type { Needs, Permission } from "@repo/definition";
+import { partPermissions, type Needs, type Permission } from "@repo/definition";
 import { nameWithOwner } from "@repo/definition/wire";
 
 import type { Scope } from "../scope.ts";
@@ -12,11 +12,15 @@ export interface StaffMember<P extends string = string> {
   can(permission: P): boolean;
 }
 
-/** An extension writes the names of its own collections, which stand under its ID for the site. */
+/** Collection and custom permissions belong to the extension. Built-in permissions stay global. */
 export function permissionIn({ definition, extension }: Scope, written: string): Permission {
-  const [collection = "", verb = ""] = written.split(".");
-  const full = nameWithOwner(collection, extension);
-  return `${full in definition.collections ? full : collection}.${verb}`;
+  const dot = written.indexOf(".");
+  if (dot < 0) throw new Error(`"${written}" isn't a permission. Write two words with a dot.`);
+  const part = written.slice(0, dot);
+  const full = nameWithOwner(part, extension);
+  const builtIn = partPermissions.find((one) => one === written);
+  if (builtIn && !(full in definition.collections)) return builtIn;
+  return `${full}.${written.slice(dot + 1)}`;
 }
 
 export const needsIn = (scope: Scope, needs: string | readonly string[]): Needs =>
