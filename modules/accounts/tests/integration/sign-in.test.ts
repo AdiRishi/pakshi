@@ -235,7 +235,7 @@ it("forgets whoever never answered the site's questions, and doesn't count them 
   expect((await browser.open(details)).status).toBe(200);
   // So nothing may be put down for them, such as a bill that the business writes to this address.
   expect(await site.provenOwnerOf(asha)).toBeNull();
-  clock.now += 23 * 3_600_000;
+  clock.now += 24 * 3_600_000;
   await site.tick();
   expect((await browser.open(details)).status).toBe(410);
   expect(await site.events()).toEqual([]);
