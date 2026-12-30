@@ -7,16 +7,26 @@ Each hosted site belongs to one organization on a [Pakshi Cloud installation](./
 
 ## Decide who can launch
 
-A **Member** can release any site in the organization. An **Owner** can also manage membership and transfer sites.
+A role covers the organization. An **Owner** manages membership, creates and transfers sites, and chooses permissions for each site. Neither a **Member** nor an **Owner** can work on a site until an owner gives them permissions for it. Administrators get none automatically either.
 
-If only owners may launch, keep draft authors out of both organization roles and the administrator role. Have an owner authorize **Build and preview** for one project in the author's separate workspace. This grant limits that session only. It leaves existing organization permissions intact.
+To let someone draft without launching, give them **Create previews** and leave out **Deploy to production**, **Publish previews to production**, **Roll back to an earlier release** and **Restore a backup**.
+
+## Choose site permissions
+
+1. As an owner, open the organization page and choose the site under **Site permissions**. You see every site of the organization there, even without permission to open it.
+2. Choose a person, including yourself.
+3. Select or clear each permission, then choose **Save permissions**. Each one stands alone. To open the site's pages in the console, a person needs **See the site and its status** as well as the permission for that page.
+
+If somebody else changed a permission meanwhile, the page names the one it couldn't save and shows the current permissions. You can still remove permissions from a person whose console account is blocked.
+
+These permissions cover hosting. They never give access to Studio, which has its own [staff roles](./roles.mdx).
 
 ## Create the project
 
 1. As an administrator, check **Installation** for the email domains allowed to sign in. Signing in does not add anyone to an organization.
 2. Open **Organizations**, choose **New organization**, enter a unique name and choose **Create organization**. A new installation starts with no organizations. You become the first owner of each organization you create. Organization ownership gives you no Studio account.
 3. On the organization page, choose **Invite somebody** and select a role. Only administrators can admit new accounts outside the allowed domains. Anyone who can deploy can run code that reads the site's private data.
-4. As an administrator or owner, open **Sites** and choose **New site**. Select the organization if you have a choice. Enter a site name unique across the installation, such as `tea-shop`, and choose where most visitors live. The name and database location stay fixed. Avoid `new`, which opens the creation form.
+4. As an administrator or owner, open **Sites** and choose **New site**. Select the organization if you have a choice. Enter a site name unique across the installation, such as `tea-shop`, and choose where most visitors live. The name and database location stay fixed. Avoid `new`, which opens the creation form. Then [choose your own permissions](#choose-site-permissions) for it.
 5. Give the agent the project's console link, such as `https://pakshi.acme-sites.com/sites/tea-shop`. A hosted preview works before the first deployment.
 
 ## Join an organization
@@ -50,8 +60,8 @@ Use a separate, trusted workspace for tasks that need your full account. Replace
 PAKSHI_CLOUD=https://pakshi.acme-sites.com npx pakshi login
 ```
 
-- Members can deploy and roll back, read source and logs, set secrets and import data on sites in their organizations.
-- Owners also manage membership, sites, domains, deploy keys, [backups](./backups.mdx) and [transfers](./move.mdx).
+- For each site, the commands can do what your site permissions allow.
+- Owners also manage membership, site permissions and [transfers](./move.mdx).
 - Administrators manage all organizations, console accounts and Pakshi versions.
 
 After launch, an organization owner can choose **Make a link for an owner** on the site's menu or use the [owner command](./deploy.mdx). Verify that the owner can sign in to the live Studio. Staff decide what content to publish.

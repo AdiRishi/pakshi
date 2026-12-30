@@ -11,7 +11,7 @@ import {
   useFormat,
 } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ArrowRightLeft, Pencil, Trash2, UserPlus, UserRound } from "lucide-react";
+import { ArrowRightLeft, Globe, Pencil, Trash2, UserPlus, UserRound } from "lucide-react";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
@@ -171,13 +171,29 @@ export function Organization() {
           </Rows>
         </Section>
       )}
-      <Section title={text.people} description={text.administratorsToo}>
+      <Section title={text.people} description={text.permissionsApart}>
         <Rows label={text.people}>
           {members.map((member) => (
             <MemberRow key={member.id} member={member} />
           ))}
         </Rows>
       </Section>
+      {managedSites.length > 0 && (
+        <Section title={text.sitePermissions} description={text.sitePermissionsWhy}>
+          <Rows label={text.sitePermissions}>
+            {managedSites.map(({ name: managed }) => (
+              <Row
+                key={managed}
+                icon={<Globe />}
+                title={managed}
+                link={
+                  <Link to="/organizations/$id/permissions/$name" params={{ id, name: managed }} />
+                }
+              />
+            ))}
+          </Rows>
+        </Section>
+      )}
       {isAdding && <Add onClose={() => setIsAdding(false)} />}
       <FormDialog
         form={nameForm}
@@ -232,11 +248,6 @@ function OrganizationSites() {
   const { title } = useWords(siteWords);
   return (
     <Section title={title}>
-      {managedSites
-        .filter(({ name }) => !sites.some((site) => site.name === name))
-        .map(({ name }) => (
-          <p key={name}>{name}</p>
-        ))}
       {sites.length ? (
         <LinkList
           label={title}
@@ -249,7 +260,7 @@ function OrganizationSites() {
         />
       ) : (
         <p className="text-muted-foreground">
-          {!managedSites.length && text.noSites}{" "}
+          {managedSites.length ? text.noneToOpen : text.noSites}{" "}
           {canManage && <TextLink link={<Link to="/sites/new" />}>{text.newSite}</TextLink>}
         </p>
       )}

@@ -176,7 +176,13 @@ export const words = inLanguages({
     offers: "Offered to this organization",
     offeredBy: (by: string, organization: string) =>
       `${by} offers this site to your organization. It stays in ${organization} until you decide.`,
-    administratorsToo: "Administrators can also work on this organization's sites.",
+    permissionsApart:
+      "A role covers the organization. Working on a site takes permissions that an owner chooses for each person.",
+    sitePermissions: "Site permissions",
+    sitePermissionsWhy:
+      "Choose a site to see and change what each person can do with it, including you.",
+    noneToOpen:
+      "You have no permission to open a site here. Choose your own under Site permissions.",
     invitations: "Organization invitations",
     invitation: (organization: string, role: string) => `Join ${organization} as ${role}`,
     invitationDetail: (by: string, when: string) =>
@@ -395,8 +401,13 @@ export const words = inLanguages({
     offers: "Proposés à cette organisation",
     offeredBy: (by, organization) =>
       `${by} propose ce site à votre organisation. Il reste dans ${organization} jusqu'à votre décision.`,
-    administratorsToo:
-      "Les administrateurs peuvent aussi travailler sur les sites de cette organisation.",
+    permissionsApart:
+      "Un rôle concerne l'organisation. Pour travailler sur un site, il faut des permissions qu'un propriétaire choisit pour chaque personne.",
+    sitePermissions: "Permissions par site",
+    sitePermissionsWhy:
+      "Choisissez un site pour voir et changer ce que chaque personne peut y faire, vous aussi.",
+    noneToOpen:
+      "Vous n'avez la permission d'ouvrir aucun site ici. Choisissez les vôtres sous Permissions par site.",
     invitations: "Invitations à l'organisation",
     invitation: (organization, role) => `Rejoindre ${organization} comme ${role}`,
     invitationDetail: (by, when) => `${by} vous invite. L'invitation expire le ${when}.`,
