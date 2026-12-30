@@ -31,8 +31,8 @@ async function inspectedShirts(count = 2) {
   return { ...original, select, confirm, variant };
 }
 
-async function returnedShirt(price: number) {
-  const original = await inspectedShirts(1);
+async function replacementShirts(price: number, count = 1) {
+  const original = await inspectedShirts(count);
   const { shop, buyer, shirts, confirm } = original;
   await shirts.changePrices({ L: price });
   const next = await shop.staff("orders.exchange", await confirm(), manager);
@@ -44,6 +44,12 @@ async function returnedShirt(price: number) {
     await shop.pay(bank);
     await buyer.comeBack(link.url);
   }
+  return { ...original, next };
+}
+
+async function returnedShirt(price: number) {
+  const original = await replacementShirts(price);
+  const { shop, next } = original;
   const receive = async ({ id }: { id: string }) => {
     await shop.staff("orders.send", { id, tracking: "next" });
     const { lines, revision, funding } = await shop.staff("orders.get", { order: id });
@@ -69,7 +75,7 @@ async function returnedShirt(price: number) {
   };
   const returned = await receive(next);
   const request = { ...next, for: returned.for };
-  return { ...original, next, returned, receive, request };
+  return { ...original, returned, receive, request };
 }
 
 it.each([
@@ -808,6 +814,116 @@ it("keeps the inspection open when fewer shirts are available than the buyer nee
   await expect(shop.staff("orders.exchange", request)).rejects.toMatchObject({ code: "full" });
   expect((await show()).returns).toMatchObject([{ resolution: null }]);
   expect(await shop.staff("orders.claims", { id })).toEqual([]);
+});
+
+it.each([
+  { price: 3000, state: "unsent", bank: [3000], refunded: 3000 },
+  { price: 3600, state: "lost", bank: [600, 3000], refunded: 3600 },
+  { price: 2400, state: "unsent", bank: [600, 2400], refunded: 3000 },
+])(
+  "refunds the $state replacement costing $price pence once",
+  async ({ price, state, bank, refunded }) => {
+    const { shop, next, id, deposit } = await replacementShirts(price);
+    if (state === "lost") {
+      await shop.staff("orders.send", { ...next, tracking: "missing" });
+      await shop.staff("orders.report", { ...next, parcel: 1, state: "lost" });
+    }
+    expect(await shop.staff("orders.prepare_cancel", next, manager)).toMatchObject({
+      left: pounds(price),
+    });
+    await shop.staff("orders.cancel", next, manager);
+    await shop.staff("orders.cancel", next, manager);
+    await shop.settle();
+    await shop.staff("orders.cancel", next, manager);
+    await shop.settle();
+    const { status, cancellationApproval } = await shop.staff("orders.get", { order: next.id });
+    expect(status).toBe("cancelled");
+    assert.isString(cancellationApproval);
+    expect((await shop.refunds()).map((row) => row.minorUnits).sort((a, b) => a - b)).toEqual(bank);
+    expect((await shop.staff("money.payment", { id: deposit })).approvals).toContainEqual(
+      expect.objectContaining({ id: cancellationApproval, amount: pounds(price) }),
+    );
+    await expect(
+      shop.staff(
+        "orders.review_refund",
+        { id, for: { kind: "goodwill", payment: deposit, amount: pounds(1) } },
+        manager,
+      ),
+    ).rejects.toMatchObject({ code: "invalid" });
+    expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
+      refunded: pounds(refunded),
+      credited: pounds(refunded),
+      retained: pounds(9000),
+      tax: pounds(1500),
+      goodwill: pounds(0),
+    });
+  },
+);
+
+it("credits the original invoice and paid upgrade separately before dispatch", async () => {
+  const { shop, next, id } = await replacementShirts(3600);
+  await shop.staff("orders.cancel", next, manager);
+  await shop.settle();
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
+    { kind: "invoice" },
+    { kind: "credit_note", gross: pounds(3000), net: pounds(2500) },
+  ]);
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: next.id })).toMatchObject([
+    { kind: "invoice" },
+    { kind: "credit_note", gross: pounds(600), net: pounds(500) },
+  ]);
+});
+
+it("keeps the delivered replacement's deposit for its return when staff cancel the other shirt", async () => {
+  const { shop, next, id, deposit, balance } = await replacementShirts(3000, 2);
+  const order = () => shop.staff("orders.get", { order: next.id });
+  const [first] = (await order()).lines;
+  assert.isDefined(first);
+  const item = { line: first.id, quantity: 1 };
+  await shop.staff("orders.send", { ...next, tracking: "first", items: [item] });
+  await shop.staff("orders.report", { ...next, parcel: 1, state: "delivered" });
+  expect(await shop.staff("orders.prepare_cancel", next, manager)).toMatchObject({
+    left: pounds(3000),
+  });
+  await shop.staff("orders.cancel", next, manager);
+  await shop.settle();
+  expect(await shop.staff("orders.refunds", next)).toMatchObject([
+    { amount: pounds(3000), tax: pounds(500), parts: [{ payment: balance }] },
+  ]);
+  await expect(
+    shop.staff(
+      "orders.review_refund",
+      { id, for: { kind: "goodwill", payment: deposit, amount: pounds(1) } },
+      manager,
+    ),
+  ).rejects.toMatchObject({ code: "invalid" });
+  const { id: inspection } = await shop.staff("orders.inspect_return", {
+    ...next,
+    revision: (await order()).revision,
+    once: "later",
+    from: "buyer",
+    parcel: 1,
+    things: [{ ...item, restock: true }],
+  });
+  const request = { ...next, for: { kind: "return", inspection } } as const;
+  const review = await shop.staff("orders.review_refund", request, manager);
+  expect(review).toMatchObject({
+    amount: pounds(3000),
+    tax: pounds(500),
+    parts: [{ payment: deposit }],
+  });
+  await shop.staff(
+    "orders.approve_refund",
+    { ...request, seen: review.seen, once: "return" },
+    manager,
+  );
+  await shop.settle();
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 3000 }, { minorUnits: 3000 }]);
+  expect(await shop.staff("shop.sales", { from: 0, until: shop.now() + 1 })).toMatchObject({
+    credited: pounds(6000),
+    retained: pounds(6000),
+    tax: pounds(1000),
+  });
 });
 
 it("refunds the original £30 once when staff cancel an unpaid £6 upgrade", async () => {

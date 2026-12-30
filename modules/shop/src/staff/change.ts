@@ -3,9 +3,8 @@ import { placeForm } from "@repo/addresses/world";
 import { isEmailAddress, newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { ask, Database, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
-import { approveOrderRefund, Books, prepareRefund } from "@repo/payments";
-import { orderMoney } from "@repo/payments/contract";
+import { staffReader, staffRefusal, transaction } from "@repo/module/runtime";
+import { Books } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
 import type { orders } from "../contract/orders.ts";
@@ -19,6 +18,7 @@ import { writeOrderTerms } from "../orders/terms.ts";
 import { reaches } from "../rules/zones.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
+import { prepareCancellation, reserveCancellation } from "./refunds.ts";
 import { onlyIf, releasedOrder, placedOrder, saveOnce } from "./refuse.ts";
 
 /** The address as the post writes it, or a sentence for each part that can't be right. */
@@ -107,28 +107,14 @@ export const replaceLink = Effect.fn("orders.newLink")(function* ({
   ]);
 });
 
-const cancellation = Effect.fnUntraced(function* (id: string) {
-  const payments = yield* ask(orderMoney, "of", { order: id });
-  return yield* Effect.forEach(
-    payments.filter((p) => p.state !== "closed" && !p.isMistaken && !p.isCancelled),
-    Effect.fnUntraced(function* (payment) {
-      const refund =
-        payment.state === "paid" ? yield* prepareRefund({ payment: payment.id, left: null }) : null;
-      return { payment: payment.id, refund };
-    }),
-  );
-});
-
 export const prepareCancel = Effect.fn("orders.prepareCancel")(function* ({
   id,
 }: InputOf<typeof orders, "prepare_cancel">) {
   const order = yield* placedOrder(id);
-  const refunds = (yield* cancellation(id)).flatMap(({ refund }) => refund ?? []);
+  const { amount, checks } = yield* prepareCancellation(order);
+  const refunds = [...checks.values()];
   return {
-    left: wireMoney(
-      refunds.reduce((amount, one) => amount + one.left.$money[0], 0),
-      order.currency,
-    ),
+    left: wireMoney(amount, order.currency),
     byHandAt: refunds.find((one) => one.byHandAt !== null)?.byHandAt ?? null,
     wasByHand: refunds.some((one) => one.wasByHand),
   };
@@ -140,7 +126,7 @@ export const cancelOrder = Effect.fn("orders.cancel")(function* ({
 }: InputOf<typeof orders, "cancel">) {
   const order = yield* placedOrder(id);
   if (order.status === "cancelled") return;
-  const targets = yield* cancellation(id);
+  const prepared = yield* prepareCancellation(order);
   yield* transaction(
     Effect.gen(function* () {
       const found = yield* describe(id);
@@ -148,18 +134,7 @@ export const cancelOrder = Effect.fn("orders.cancel")(function* ({
       if (found.order.revision !== order.revision)
         return yield* staffRefusal("condition", forStaff.said("order.changed"));
       if (order.pay_by === "cash") yield* refuseWhileOut(found.parcels);
-      const { sql } = yield* Database;
-      const approval = yield* approveOrderRefund();
-      yield* sql`UPDATE shop_orders SET cancellation_approval = ${approval.id} WHERE id = ${id}`;
-      for (const { payment, refund } of targets) {
-        yield* approval.reserve({
-          target: { payment },
-          amount: null,
-          keep: false,
-          once: null,
-          ...(refund && { seen: refund.seen }),
-        });
-      }
+      yield* reserveCancellation(found, prepared);
       // No outstanding payment, as on an uncollected cash order.
       if ((yield* placedOrder(id)).status === "placed") yield* endOrder(found, true);
     }),

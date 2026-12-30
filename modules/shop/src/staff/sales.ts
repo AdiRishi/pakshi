@@ -66,7 +66,8 @@ const reportFor = Effect.fnUntraced(function* ({
       SELECT r.order_id, r.at, 'goodwill', u.amount, 0, NULL
         FROM shop_refunds r JOIN shop_refund_parts p ON p.refund=r.id
           JOIN shop_funding_uses u ON u.request=p.request
-        WHERE r.inspection IS NULL AND u.invoice_line IS NOT NULL AND r.at >= ${from} AND r.at < ${until}
+        WHERE r.inspection IS NULL AND u.inherited IS NULL AND u.invoice_line IS NOT NULL
+          AND r.at >= ${from} AND r.at < ${until}
     ) e JOIN shop_orders ON shop_orders.id = e.id WHERE ${where}`;
   return { sql, currency, activity, movements, where, contacts, details, from, until };
 });

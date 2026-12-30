@@ -8,11 +8,11 @@ import * as Schema from "effect/Schema";
 import { add, drop, type Pool } from "../rules/books.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { outstandingCredit } from "./allocations.ts";
-import { pieceValue } from "./coverage.ts";
+import { coverageLeft, pieceValue } from "./coverage.ts";
 import { lateCreditParts, lateSource, saleOf, sold, soldPart } from "./invoice.ts";
 import { refundSources, splitCredit, surrender, usesFor } from "./refund-sources.ts";
 import { type ReturnedPiece } from "./returned.ts";
-import { findOrders, linesOf, type LineRow, type OrderRow } from "./rows.ts";
+import { findOrders, linesOf, type LineRow, type OrderRow, poolHere } from "./rows.ts";
 
 const readParts = rowsOf(
   Schema.Struct({
@@ -198,6 +198,28 @@ const inheritedCredits = Effect.fnUntraced(function* (parts: Uses["parts"], exch
     if (invoiced) notes.push(...(yield* notesFor(sourceId, credits)));
   }
   return { lines, notes };
+});
+
+// Cancellation already refunds the order's own receipts in full. Earlier sales
+// still fund the units that left, including any the buyer may return later.
+export const undeliveredTransfers = Effect.fnUntraced(function* (
+  order: OrderRow,
+  lines: readonly LineRow[],
+) {
+  if (!order.paid_once || order.status !== "placed") return null;
+  const pending = lines.filter((line) => line.exchange_value !== null && poolHere(line).units > 0);
+  if (!pending.length) return null;
+  const coverage = yield* coverageLeft(order.id, true);
+  const { available, recovered, takePiece } = yield* refundSources(order.id);
+  for (const line of pending) {
+    const { carried } = coverage(line, poolHere(line));
+    const piece = { line: line.id, value: 0, coverage: { charge: [], carried } };
+    takePiece(piece, pieceValue(piece));
+  }
+  const { parts } = usesFor(available, recovered, new Map(), order.issuer_id, null);
+  if (!parts.length) return null;
+  const credits = yield* inheritedCredits(parts, false);
+  return { parts, ...credits, ...refundTotals(parts, credits.lines) };
 });
 
 type Inspected = {

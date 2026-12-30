@@ -81,7 +81,8 @@ const cashCoverage = Effect.fnUntraced(function* (id: string, allocated: Allocat
       JOIN shop_funding_uses u ON u.allocation=a.id
       LEFT JOIN shop_return_pieces b ON b.id=u.piece
       WHERE a.order_id=p.order_id AND a.payment=p.cash_payment AND a.line=x.line_id
-        AND ${sql.literal(countsAsFundingUse)} AND (u.piece IS NULL OR b.parcel_id=p.id)) AS used
+        AND u.inherited IS NULL AND ${sql.literal(countsAsFundingUse)}
+        AND (u.piece IS NULL OR b.parcel_id=p.id)) AS used
     FROM shop_parcels p JOIN shop_parcel_lines x ON x.parcel_id=p.id
     WHERE p.order_id=${id} AND (p.cash_payment IS NOT NULL OR
       (p.collect=0 AND p.state IN ('sent','delivered'))) ORDER BY p.number`);
