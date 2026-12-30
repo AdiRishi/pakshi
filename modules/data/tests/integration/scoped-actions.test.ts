@@ -240,14 +240,14 @@ it("refuses an unversioned patch, transfer and other targets even in a batch", a
 });
 
 for (const phase of ["while the handler waits", "when a workflow resumes"] as const) {
-  it.each(races)(`refuses a new read or side effect after %s ${phase}`, async (race) => {
+  it.each(races)(`rechecks read and write authority after %s ${phase}`, async (race) => {
     const check = async (press: Press, run: string | null) => {
       await interfere(session, race);
       const { desk } = session;
       const { count, save, call, events } = returnToRuntime(desk, press, run);
-      const denied = await count(collection);
-      expect(denied).toMatchObject(missing);
-      expect(JSON.stringify(denied)).not.toContain("Melbourne");
+      const result = await count(collection);
+      expect(result).toMatchObject(race === "approval" ? { ok: 3 } : missing);
+      expect(JSON.stringify(result)).not.toContain("Melbourne");
       expect(await call("data.write", { changes: [], events })).toMatchObject(missing);
       expect(await save()).toMatchObject(missing);
     };
@@ -349,3 +349,31 @@ it.each(["removed", "new condition"])(
     expect(desk.events).toEqual([]);
   },
 );
+
+it("can read after its own approval until the original assignment is revoked", async () => {
+  const pending: Press[] = [];
+  const { desk, submit, assign } = await reviewer(async (press) => {
+    const { save, count } = returnToRuntime(desk, press);
+    expect(await save()).toMatchObject({ ok: [{ approved: true }] });
+    expect(await count("branches")).toEqual({ ok: 3 });
+    pending.push(press);
+  });
+  expect(await submit()).toHaveProperty("ok");
+  const [press] = pending;
+  assert.isDefined(press);
+  const { call, save } = returnToRuntime(desk, press, "review/read/1");
+  const read = () =>
+    call("data.get", {
+      collection,
+      by: { id: "art" },
+      language: null,
+      include: [],
+      withPrivate: false,
+    });
+  expect(await read()).toMatchObject({ ok: { id: "art", approved: true } });
+  expect(await save()).toMatchObject(missing);
+  await assign("ana", [perth]);
+  expect(await read()).toMatchObject(missing);
+  await desk.settle();
+  expect(desk.events).toMatchObject([{ name: "request.saved" }]);
+});

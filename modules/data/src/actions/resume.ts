@@ -18,7 +18,7 @@ import { Collections } from "../schema/collections.ts";
 import { storedValue } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { actionFits, actionsOn } from "./actions.ts";
+import { actionAccess, actionFits, actionsOn } from "./actions.ts";
 
 type RecordPressed = NonNullable<PressedBy["record"]>;
 
@@ -28,6 +28,7 @@ const gone = () => staffRefusal("not_found", forStaff.said("gone"));
 export const checkAction = Effect.fnUntraced(function* (
   record: RecordPressed,
   member: StaffAccess,
+  reads = false,
 ) {
   const collection = (yield* Collections.all).get(record.collection);
   if (!collection) return yield* gone();
@@ -49,12 +50,15 @@ export const checkAction = Effect.fnUntraced(function* (
     return yield* gone();
 
   const { sql } = yield* Database;
-  const fits = actionFits(collection, action, member);
+  // The action's own update can change both its version and whether the button still fits.
+  const access = reads
+    ? actionAccess(collection, action, member)
+    : actionFits(collection, action, member);
   const [found] = yield* sql.unsafe(
     `SELECT 1 FROM ${identifier(collection.table)} e
-      WHERE e.id = ? AND e.version = ? AND ${storedValue(staffScope, "e")} = ?
-        AND ${visible(collection, "e")} AND ${fits.text}`,
-    [record.id, scope.version, scope.target, ...fits.values],
+      WHERE e.id = ? AND ${storedValue(staffScope, "e")} = ?
+        AND ${visible(collection, "e")} AND ${access.text}${reads ? "" : " AND e.version = ?"}`,
+    [record.id, scope.target, ...access.values, ...(reads ? [] : [scope.version])],
   );
   if (!found) return yield* gone();
   if (permissionsOf(action.needs).some(asksForCode)) yield* checkSecondStep(member);
@@ -76,7 +80,7 @@ export const actionCaller = Effect.fnUntraced(function* (operation: string, read
     passedSecondStep: pressedBy.passedSecondStep,
     hasAuthenticator: pressedBy.hasAuthenticator,
   };
-  yield* checkAction(record, initiator);
+  yield* checkAction(record, initiator, reads);
   // A scoped action can commit durable intent with its conditional write.
   if (record.scope && !reads && operation !== "data.write")
     return yield* staffRefusal("not_allowed", forStaff.said("onlySite"));
