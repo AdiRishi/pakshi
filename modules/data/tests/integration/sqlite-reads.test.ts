@@ -27,6 +27,39 @@ const listing = {
   total: false,
 } as const;
 
+it("checks only the edited booking and keeps its retired venue when an older site corrects a name", async () => {
+  const reads = countReads();
+  const first = siteOf({ bookings: collection("records", { name: text }) });
+  const site = await openSite(first, reads.observe);
+  const bookings = (options: string[]) =>
+    siteOf({
+      bookings: collection("records", {
+        name: text,
+        venue: { kind: "select", options },
+        guests: { kind: "list", optional: true, fields: { venue: { kind: "select", options } } },
+      }),
+    });
+  await site.release(bookings(["Hall", "Garden"]));
+  const guests = [{ id: "one", venue: "Hall" }];
+  const { id } = await site.create("bookings", { name: "Asa", venue: "Hall", guests });
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_bookings (id, version, created_at, updated_at, "name:text", "venue:text")
+    SELECT 'old' || i, 'v', i, i, 'Other', 'Garden' FROM n`);
+  await site.release(bookings(["Garden"]));
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+    INSERT INTO pakshi_releases (definition, prepared_at, live_at)
+    SELECT definition, prepared_at - i, live_at - i FROM pakshi_releases, n WHERE number = 1`);
+
+  reads.rows = 0;
+  await site.write(
+    [{ change: "update", collection: "bookings", id, values: { name: "Asha" }, if: null }],
+    { release: 1 },
+  );
+  expect(reads.rows).toBeGreaterThan(0);
+  expect(reads.rows).toBeLessThan(100);
+  expect(await site.get("bookings", id)).toMatchObject({ name: "Asha", venue: "Hall", guests });
+});
+
 it("reads only a few rows to find a rare name or the cheapest prices", async () => {
   const reads = countReads();
   const site = await openSite(

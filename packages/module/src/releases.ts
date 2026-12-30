@@ -6,6 +6,7 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Database } from "./database/database.ts";
+import { rowsOf } from "./database/rows.ts";
 
 /**
  * For a check that trusts what an earlier release had. One that visitors never got proves nothing:
@@ -23,6 +24,30 @@ export const afterActivation = (sql: SqlClient, now: number) =>
 
 /** A site's definition, as a release keeps it. */
 export const StoredDefinition = Schema.fromJsonString(SiteDefinitionSchema);
+
+const readNames = rowsOf(Schema.Struct({ number: Schema.Int, prepared_at: Schema.Int }));
+const readStored = rowsOf(Schema.Struct({ number: Schema.Int, definition: StoredDefinition }));
+
+/** After a restore, another release may have the same number and a different preparation time. */
+export const releaseIdentity = Effect.fnUntraced(function* (number: number | "live") {
+  const { sql } = yield* Database;
+  const [found] = yield* readNames(
+    number === "live"
+      ? sql`SELECT number, prepared_at FROM pakshi_releases
+          WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1`
+      : sql`SELECT number, prepared_at FROM pakshi_releases WHERE number = ${number}`,
+  );
+  return found;
+});
+
+/** Reads the definition once the release is known to exist. */
+export const loadRelease = Effect.fnUntraced(function* (number: number) {
+  const { sql } = yield* Database;
+  const [release] = yield* readStored(
+    sql`SELECT number, definition FROM pakshi_releases WHERE number = ${number}`,
+  );
+  return release ?? (yield* Effect.die(new Error(`Release ${number} went away.`)));
+});
 
 /** Of all releases that can still go online again. */
 export const storedDefinitions = Effect.gen(function* () {

@@ -15,6 +15,7 @@ import { refuseWithoutAccount } from "../refusals.ts";
 import { type LeftApproved, leftApproved, type SiteCollections } from "../schema/collections.ts";
 import { selectEmails } from "../schema/emails.ts";
 import type { Collection } from "../schema/layout.ts";
+import { checkTouched } from "../schema/saved-entries.ts";
 import type { Change } from "./changes.ts";
 import {
   cascade,
@@ -144,6 +145,7 @@ export const partsFor = Effect.fnUntraced(function* (
     ...after.map(run),
     ...saved.filter(isModerated).map((collection) => ({ look: afterSaving(collection, now) })),
     ...(yield* erase),
+    { look: checkTouched(saved) },
     { look: finish(collections, people.cleared) },
   ];
   return parts;

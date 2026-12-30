@@ -2,7 +2,7 @@ import { type FieldDefinition, type Fields, isOptional } from "@repo/definition"
 import type { Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
-import { insideOf, itemsIn, storedOr } from "../stored/decode.ts";
+import { itemDetails, itemsIn, matchingItem, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { isNothing } from "../stored/scalars.ts";
 import type { Stored, Values } from "../stored/values.ts";
@@ -45,18 +45,19 @@ export function privateLeftOut(
 ): readonly LeftOut[] {
   return Object.entries(fields).flatMap(([name, field]) => {
     if (field.kind !== "group" && field.kind !== "list" && field.kind !== "blocks") return [];
-    const known = before && itemsIn(field, before[keyOf(name, field)] ?? null);
+    const known = before && matchingItem(itemsIn(field, before[keyOf(name, field)] ?? null));
     return givenIn(field, given[name]).flatMap(({ place, given: item }) => {
       const path = `${prefix}${name}${place}.`;
-      const old = known?.find(({ id }) => field.kind === "group" || id === item["id"]);
-      if (known && !old) return [];
-      const inside = insideOf(field, item);
+      const details = itemDetails(field, item);
+      const old = known?.(details);
+      const inside = details.fields;
+      if (!inside || (known && !old)) return [];
       const missing = Object.entries(inside).flatMap(([part, one]) => {
         const isPrivate = "private" in one && one.private === true;
-        if (!isPrivate || part in item || (old && !isLost(part, one, old.values))) return [];
+        if (!isPrivate || part in item || (old && !isLost(part, one, old))) return [];
         return [{ path: path + part, canBeEmpty: isOptional(one) }];
       });
-      return [...missing, ...privateLeftOut(inside, item, old?.values, path)];
+      return [...missing, ...privateLeftOut(inside, item, old, path)];
     });
   });
 }

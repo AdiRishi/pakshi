@@ -2,6 +2,7 @@ import type { Fields } from "@repo/definition";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
+import type { Row } from "../../src/contract/index.ts";
 import { dataModule } from "../../src/runtime.ts";
 import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
 
@@ -251,4 +252,165 @@ it("keeps a searchable group field until a prepared release that needs it expire
   expect(await site.get("schools", id)).toMatchObject({ details: { town: "Laval", note: null } });
   expect(await find("Montreal")).toEqual([]);
   expect(await find("Laval")).toEqual(["North"]);
+});
+
+it("allows a migrated article but refuses to bring back a retired block, even inside a quote", async () => {
+  const articles = (types: Readonly<Record<string, Fields>>) =>
+    siteOf({
+      articles: collection("records", {
+        sections: { kind: "blocks", types },
+        body: { kind: "richText", blocks: types },
+        metadata: { kind: "json" },
+      }),
+    });
+  const caption = { words: text };
+  const byline = { words: text };
+  const site = await openSite(articles({ caption, byline }));
+  const sections = (type: string) => [{ id: "first", type, words: "By the sea" }];
+  const body = (block: string) => ({
+    $text: {
+      document: {
+        type: "doc",
+        content: [
+          {
+            type: "blockquote",
+            content: [
+              {
+                type: "block",
+                attrs: { id: "one", block, values: { words: "Asha" } },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  const { id } = await site.create("articles", {
+    sections: sections("caption"),
+    body: body("caption"),
+    metadata: { $json: body("caption") },
+  });
+  const migrated = { sections: sections("byline"), body: body("byline") };
+  await site.update("articles", id, migrated);
+  await site.release(articles({ byline }));
+  const write = (values: Row) =>
+    site.write([{ change: "update", collection: "articles", id, values, if: null }], {
+      release: 1,
+    });
+  await write(migrated);
+  await expect(write({ sections: sections("caption") })).rejects.toMatchObject({
+    code: "invalid",
+    problems: [{ path: "sections.1" }],
+  });
+  await expect(write({ body: body("caption") })).rejects.toMatchObject({
+    code: "invalid",
+    problems: [{ path: "body.1" }],
+  });
+  expect(await site.get("articles", id)).toMatchObject(migrated);
+});
+
+it("keeps approved details with the same guest and party when an older writer reorders them", async () => {
+  const bookings = (extra: Fields) => {
+    const guest = { name: text, ...extra };
+    return siteOf({
+      bookings: collection(
+        "records",
+        {
+          parties: {
+            kind: "list",
+            fields: {
+              guests: { kind: "blocks", types: { speaker: guest, visitor: guest } },
+            },
+          },
+        },
+        { moderated: true },
+      ),
+    });
+  };
+  const site = await openSite(bookings({}));
+  const current = bookings({
+    venue: { kind: "select", options: ["Hall", "Garden"], optional: true },
+  });
+  await site.release(current);
+  const a = { id: "a", guests: [{ id: "one", type: "speaker", name: "Asha" }] };
+  const b = { id: "b", guests: [{ id: "one", type: "speaker", name: "Tom" }] };
+  const { id } = await site.create("bookings", {
+    parties: [
+      { id: "a", guests: [{ ...a.guests[0], venue: "Hall" }] },
+      { id: "b", guests: [{ ...b.guests[0], venue: "Garden" }] },
+    ],
+  });
+  const approve = (release: number) =>
+    site.staff("records.approve", { collection: "bookings", id }, { release });
+  await approve(2);
+  const replace = (parties: Row[]) =>
+    site.write([{ change: "update", collection: "bookings", id, values: { parties }, if: null }], {
+      release: 1,
+    });
+  for (const invalid of [
+    [a, a],
+    [{ ...a, id: "" }],
+    [{ ...a, guests: [...a.guests, ...b.guests] }],
+  ])
+    await expect(replace(invalid)).rejects.toMatchObject({ code: "invalid", fields: ["parties"] });
+  await replace([b, a]);
+  await approve(1);
+  const read = () => site.get("bookings", id, {}, signedInAs(null));
+  expect(await read()).toMatchObject({
+    parties: [
+      { id: "b", guests: [{ name: "Tom", venue: "Garden" }] },
+      { id: "a", guests: [{ name: "Asha", venue: "Hall" }] },
+    ],
+  });
+  await replace([
+    { id: "a", guests: [{ ...a.guests[0], type: "visitor" }] },
+    { ...b, id: "c" },
+  ]);
+  await approve(1);
+  expect(await read()).toMatchObject({
+    parties: [
+      { id: "a", guests: [{ type: "visitor", venue: null }] },
+      { id: "c", guests: [{ name: "Tom", venue: null }] },
+    ],
+  });
+});
+
+it("only carries a hidden amount into the same block of an older writer's text", async () => {
+  const ticket: Fields = { cost: { kind: "money", currency: "GBP" } };
+  const shows = (extra: Fields) =>
+    siteOf({
+      shows: collection("records", {
+        story: { kind: "richText", blocks: { ticket, pass: ticket } },
+        ...extra,
+      }),
+    });
+  const site = await openSite(shows({}));
+  const story = (id: string, block: string, cost: Row) => ({
+    $text: {
+      document: {
+        type: "doc",
+        content: [{ type: "block", attrs: { id, block, values: { cost } } }],
+      },
+    },
+  });
+  const original = story("one", "ticket", { $money: [2500, "GBP"] });
+  const { id } = await site.create("shows", { story: original });
+  await site.release(shows(note));
+  const write = (item: string, block: string) =>
+    site.write(
+      [
+        {
+          change: "update",
+          collection: "shows",
+          id,
+          if: null,
+          values: { story: story(item, block, { $money: null }) },
+        },
+      ],
+      { release: 1 },
+    );
+  await write("one", "ticket");
+  await expect(write("two", "ticket")).rejects.toMatchObject({ code: "not_allowed" });
+  await expect(write("one", "pass")).rejects.toMatchObject({ code: "not_allowed" });
+  expect(await site.get("shows", id)).toMatchObject({ story: original });
 });

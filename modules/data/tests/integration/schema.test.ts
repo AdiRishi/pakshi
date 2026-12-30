@@ -191,24 +191,31 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
     const old = random.chance(0.5) ? random.pick([...written.keys(), ""]) : "";
     const id = old || crypto.randomUUID();
     const change = { collection: "things", id, values };
-    const isIn = await site
-      .write([old ? { ...change, change: "update", if: null } : { ...change, change: "create" }], {
-        release,
-      })
-      .then(
-        () => true,
-        (error: Error) => {
-          if (error instanceof Refusal && error.code === "duplicate") return false;
-          throw error;
-        },
-      );
-    if (!isIn) return;
-    const record = written.get(id) ?? new Map<string, Json>();
+    const record = new Map(written.get(id));
     for (const [name, field] of Object.entries(definition.fields)) {
       const value = values[name] ?? (old ? undefined : emptyOf(field));
       if (value !== undefined) record.set(meaningOf(name, field), value);
     }
-    written.set(id, record);
+    const asLive = expected(live.fields, record);
+    const missing = Object.entries(live.fields).flatMap(([name, field]) => {
+      if ("optional" in field && field.optional) return [];
+      const value = asLive[name];
+      return value === null || (Array.isArray(value) && !value.length) ? [name] : [];
+    });
+    let refused: readonly string[] | undefined;
+    try {
+      await site.write(
+        [old ? { ...change, change: "update", if: null } : { ...change, change: "create" }],
+        { release },
+      );
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      if (error.code === "duplicate") return;
+      if (error.code !== "invalid" || !error.fields?.length) throw error;
+      refused = error.fields;
+    }
+    expect(refused).toEqual(missing.length ? missing : undefined);
+    if (!refused) written.set(id, record);
   };
   const compare = async (definition: CollectionDefinition, release: number) => {
     const { items } = await site.list("things", {}, { release });
@@ -621,5 +628,74 @@ it("turns saved addresses into small letters when a text becomes an email, or na
   await expect(site.prepareRelease(members("email"))).rejects.toMatchObject({
     code: "invalid",
     message: expect.stringContaining('"ANN@example.com" and "ann@example.com"'),
+  });
+});
+
+it("checks a missing group as the live reader would, including defaults at every level", async () => {
+  const site = await openSite(siteOf({ stays: collection("records", { name: text }) }));
+  const requireTown = (town: FieldDefinition) =>
+    site.release(
+      siteOf({
+        stays: collection("records", {
+          name: text,
+          details: {
+            kind: "group",
+            fields: {
+              address: { kind: "group", fields: { town } },
+              contact: { kind: "group", optional, fields: { phone: text } },
+              guests: { kind: "list", optional, fields: { name: text } },
+            },
+          },
+        }),
+      }),
+    );
+  const late = () => site.create("stays", { name: "Seaside" }, { release: 1 });
+  await requireTown(text);
+  await expect(late()).rejects.toMatchObject({
+    code: "invalid",
+    problems: [{ path: "details.address.town" }],
+  });
+  await requireTown({ kind: "text", default: "Leeds" });
+  const { id } = await late();
+  expect(await site.get("stays", id)).toMatchObject({
+    details: { address: { town: "Leeds" }, contact: null, guests: [] },
+  });
+});
+
+it("uses live storage keys and defaults for each guest of an older booking", async () => {
+  const bookings = (fields: Fields, optional: boolean) =>
+    siteOf({ bookings: collection("records", { guests: { kind: "list", fields, optional } }) });
+  const site = await openSite(
+    bookings(
+      {
+        venue: { kind: "select", options: ["Hall", "Garden"] },
+        seats: text,
+      },
+      true,
+    ),
+  );
+  const live = (seats: FieldDefinition) =>
+    bookings(
+      {
+        room: { kind: "select", renamedFrom: "venue", options: ["Garden"] },
+        seats,
+      },
+      false,
+    );
+  await site.release(live({ kind: "number" }));
+  const older = { release: 1 };
+  await expect(site.create("bookings", { guests: [] }, older)).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["guests"],
+  });
+  const guests = [{ id: "a", venue: "Garden", seats: "two" }];
+  await expect(site.create("bookings", { guests }, older)).rejects.toMatchObject({
+    code: "invalid",
+    problems: [{ path: "guests.1.seats" }],
+  });
+  await site.release(live({ kind: "number", default: 0 }));
+  const { id } = await site.create("bookings", { guests }, older);
+  expect(await site.get("bookings", id)).toMatchObject({
+    guests: [{ id: "a", room: "Garden", seats: 0 }],
   });
 });

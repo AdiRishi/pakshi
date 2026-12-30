@@ -2,22 +2,22 @@ import type { FieldDefinition, Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 
 import { amountsOf, keptAmounts, storedPrice } from "../money.ts";
-import { changeParts, partsIn } from "../text/rich-text.ts";
-import { insideOf, readItems, readText, storedOr } from "./decode.ts";
+import { changeParts } from "../text/rich-text.ts";
+import {
+  blockFields,
+  itemDetails,
+  itemsIn,
+  matchingItem,
+  readItems,
+  readText,
+  storedOr,
+} from "./decode.ts";
 import { keyOf } from "./keys.ts";
-import { textOf } from "./scalars.ts";
 import { storedInside, type Stored, type StoredValue } from "./values.ts";
 
 type Item = NonNullable<ReturnType<typeof readItems>>[number];
 /** What an item or a block has by itself: which one it is, and of which kind. */
 const nameOf = ({ id = "", type }: Item) => ({ id, ...(type !== undefined && { type }) });
-const isOther = (one: Item, other: Item) =>
-  one.id !== other.id || textOf(one.type) !== textOf(other.type);
-
-const blocksIn = (value: Json) =>
-  partsIn(readText(value)?.[0] ?? null).flatMap(({ type, attrs }) =>
-    type === "block" ? [attrs] : [],
-  );
 
 /**
  * What these fields read of some values, as it is stored. Another release may have saved more, and that
@@ -46,14 +46,11 @@ function valueAsRead(field: FieldDefinition, value: StoredValue, before: StoredV
   switch (field.kind) {
     case "list":
     case "blocks": {
-      const others = readItems(before) ?? [];
-      return (readItems(value) ?? []).map((item) => {
-        const same = others.find((other) => !isOther(item, other)) ?? {};
-        return {
-          ...nameOf(item),
-          ...asRead(insideOf(field, item), storedInside(item), storedInside(same)),
-        };
-      });
+      const previous = matchingItem(itemsIn(field, before));
+      return itemsIn(field, value).map((item) => ({
+        ...nameOf(item.values),
+        ...asRead(item.fields, item.values, previous(item)),
+      }));
     }
     case "group": {
       const [group = {}] = readItems(value) ?? [];
@@ -62,18 +59,13 @@ function valueAsRead(field: FieldDefinition, value: StoredValue, before: StoredV
     }
     case "richText": {
       const [document = null, plain = ""] = readText(value) ?? [];
-      const others = blocksIn(before);
+      const previous = matchingItem(itemsIn(field, before));
       const read = changeParts(document, ({ type, attrs }) => {
         if (type === "image") return attrs;
-        const same = others.find(({ id, block }) => id === attrs.id && block === attrs.block);
-        const values = storedInside(attrs.values);
+        const item = itemDetails(field, attrs);
         return {
           ...attrs,
-          values: asRead(
-            field.blocks?.[attrs.block] ?? {},
-            values,
-            storedInside(same?.values ?? {}),
-          ),
+          values: asRead(item.fields ?? {}, storedInside(attrs.values), previous(item)),
         };
       });
       return [read, plain];
@@ -108,9 +100,9 @@ function valueSaid(field: FieldDefinition, value: StoredValue): Json {
   switch (field.kind) {
     case "list":
     case "blocks":
-      return (readItems(value) ?? []).map((item) => [
-        nameOf(item),
-        saidIn(insideOf(field, item), storedInside(item)),
+      return itemsIn(field, value).map(({ fields, values }) => [
+        nameOf(values),
+        saidIn(fields, values),
       ]);
     case "group":
       return saidIn(field.fields, storedInside(readItems(value)?.[0] ?? {}));
@@ -121,7 +113,10 @@ function valueSaid(field: FieldDefinition, value: StoredValue): Json {
           : {
               id: attrs.id,
               block: attrs.block,
-              said: saidIn(field.blocks?.[attrs.block] ?? {}, storedInside(attrs.values)),
+              said: saidIn(
+                blockFields(field.blocks, attrs.block) ?? {},
+                storedInside(attrs.values),
+              ),
             },
       );
     case "price":

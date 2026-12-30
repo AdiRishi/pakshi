@@ -1,6 +1,6 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
 
-import { insideOf, readItems, readText } from "../stored/decode.ts";
+import { blockFields, itemsIn, readItems, readText } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { type Stored, storedInside, type StoredValue } from "../stored/values.ts";
 import { changeParts } from "../text/rich-text.ts";
@@ -29,8 +29,8 @@ function withoutParts(field: FieldDefinition, value: StoredValue): StoredValue {
   switch (field.kind) {
     case "list":
     case "blocks":
-      return (readItems(value) ?? [])
-        .map((item) => finishedItem(insideOf(field, item), item))
+      return itemsIn(field, value)
+        .map(({ fields, values }) => finishedItem(fields, values))
         .filter((item) => item !== undefined);
     case "group": {
       const [group] = readItems(value) ?? [];
@@ -41,7 +41,10 @@ function withoutParts(field: FieldDefinition, value: StoredValue): StoredValue {
       const [document = null, plain = ""] = readText(value) ?? [];
       const cleaned = changeParts(document, ({ type, attrs }) => {
         if (type === "image") return attrs.image === null ? undefined : attrs;
-        const values = finishedItem(field.blocks?.[attrs.block] ?? {}, storedInside(attrs.values));
+        const values = finishedItem(
+          blockFields(field.blocks, attrs.block) ?? {},
+          storedInside(attrs.values),
+        );
         return values && { ...attrs, values };
       });
       return [cleaned, plain];

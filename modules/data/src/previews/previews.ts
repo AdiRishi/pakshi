@@ -204,5 +204,5 @@ export const collectionsToRead = Effect.gen(function* () {
   }
   const seen = new Map(all).set(collection.name, withDraft(collection, browser));
   // A preview is for a page of the site, which never asks for what staff see.
-  return Collections.of({ all: Effect.succeed(seen), forStaff: collections.forStaff });
+  return Collections.of({ ...collections, all: Effect.succeed(seen) });
 });

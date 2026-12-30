@@ -1,16 +1,24 @@
 import type { FieldDefinition, SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
-import { adviceForMissing, isNothingInSql, keyOf, needsValue } from "@repo/fields";
+import {
+  adviceForMissing,
+  isNothingInSql,
+  keyOf,
+  shapeProblems,
+  needsValue,
+  refuseProblems,
+} from "@repo/fields";
 import { Database, Refusal, releasesThatWereLive, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
+import { readSaved, valuesIn } from "../reading/rows.ts";
 import { Collections, type SiteCollections } from "./collections.ts";
 import { contentsIn, type Objects } from "./contents.ts";
 import { isEmail, refuseSharedEmails } from "./emails.ts";
-import { isContent, type Collection } from "./layout.ts";
+import { fieldsOf, isContent, type Collection } from "./layout.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
 /** Counts the entries that stand in the way of a definition. */
@@ -49,6 +57,24 @@ export const refuseBrokenPromises = Effect.fnUntraced(function* (
     ]),
     ...[...changed.values()].flatMap((collection) => sharedValues(collection)),
   ]);
+});
+
+/** Check the final rows because the writer may not know every required field. */
+export const checkTouched = Effect.fnUntraced(function* (saved: readonly Collection[]) {
+  if (!saved.length) return;
+  const live = yield* Collections.liveForWrite;
+  if (!live) return;
+  const { sql } = yield* Database;
+  for (const { name, table } of saved) {
+    const collection = live.get(name);
+    if (collection?.table !== table) continue;
+    const rows = yield* readSaved(sql`SELECT e.* FROM
+      (SELECT DISTINCT id FROM pakshi_touched WHERE collection = ${name} AND change = 'saved') t
+      CROSS JOIN ${sql(table)} e ON e.id = t.id WHERE e.deleted_at IS NULL`);
+    const fields = fieldsOf(collection.definition);
+    for (const row of rows)
+      yield* refuseProblems(name, shapeProblems(fields, valuesIn(collection, row)));
+  }
 });
 
 // Writes can arrive after preparation. A rollback can skip preparation altogether.

@@ -4,7 +4,15 @@ import {
   sentByVisitors,
   type SiteDefinition,
 } from "@repo/definition";
-import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  loadRelease,
+  Refusal,
+  type Release,
+  releaseIdentity,
+  rowsOf,
+} from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -107,6 +115,8 @@ export class Collections extends Context.Service<
      * filter of the site and everything that its own code reads.
      */
     readonly all: Effect.Effect<SiteCollections, SqlError, Call>;
+    /** The live collections when a different release is writing. */
+    readonly liveForWrite: Effect.Effect<SiteCollections | undefined, SqlError, Call>;
     /**
      * The same for what a person on the staff reads: an answer to Studio, or an email to them. A
      * collection or a field with `staff: "hidden"` isn't in them, so no list, title, filter, search,
@@ -116,18 +126,17 @@ export class Collections extends Context.Service<
   }
 >()("@repo/data/Collections") {
   static readonly all = Collections.use(({ all }) => all);
+  static readonly liveForWrite = Collections.use(({ liveForWrite }) => liveForWrite);
   static readonly forStaff = Collections.use(({ forStaff }) => forStaff);
 
   static readonly layer = Layer.effect(
     Collections,
     Effect.gen(function* () {
       const database = yield* Database;
-      // A release never changes, and its values stay where they are while it is stored.
-      const known = new Map<number, SiteCollections>();
-      const shown = new Map<number, ShownCollections>();
-      const all = Effect.gen(function* () {
-        const { release } = yield* Call;
-        const opened = known.get(release.number);
+      const known = new WeakMap<SiteDefinition, SiteCollections>();
+      const shown = new WeakMap<SiteDefinition, ShownCollections>();
+      const open = Effect.fnUntraced(function* (release: Release) {
+        const opened = known.get(release.definition);
         if (opened) return opened;
         const places = yield* readPlaces;
         const collections = openCollections(release.definition, (table, key) => {
@@ -135,21 +144,34 @@ export class Collections extends Context.Service<
           if (!place) throw new Error(`Release ${release.number} was never prepared: ${key}`);
           return place;
         });
-        known.set(release.number, collections);
+        known.set(release.definition, collections);
         return collections;
-      }).pipe(Effect.provideService(Database, database));
+      });
+      const all = Effect.flatMap(Call, ({ release }) => open(release)).pipe(
+        Effect.provideService(Database, database),
+      );
+      let current: { number: number; preparedAt: number; collections: SiteCollections } | undefined;
       return Collections.of({
         all,
+        liveForWrite: Effect.gen(function* () {
+          const live = yield* releaseIdentity("live");
+          if (!live || live.number === (yield* Call).release.number) return undefined;
+          if (current?.number === live.number && current.preparedAt === live.prepared_at)
+            return current.collections;
+          const collections = yield* open(yield* loadRelease(live.number));
+          current = { number: live.number, preparedAt: live.prepared_at, collections };
+          return collections;
+        }).pipe(Effect.provideService(Database, database)),
         forStaff: Effect.gen(function* () {
           const { release } = yield* Call;
-          const opened = shown.get(release.number);
+          const opened = shown.get(release.definition);
           if (opened) return opened;
           const collections = new Map(
             [...(yield* all)].flatMap(([name, collection]) =>
               isForStaff(collection.definition) ? [[name, forStaffOf(collection)]] : [],
             ),
           );
-          shown.set(release.number, collections);
+          shown.set(release.definition, collections);
           return collections;
         }),
       });
