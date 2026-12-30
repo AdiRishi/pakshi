@@ -2,9 +2,9 @@ import { waitEverywhere } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { tellOnline } from "../account/directory.ts";
-import { checkLease } from "../lease.ts";
-import { Later, ProjectRefused } from "../outcome.ts";
+import { Later } from "../outcome.ts";
 import { type Project, siteAddress } from "../platform.ts";
+import { activateSite, finishLast } from "./activate.ts";
 import { deployRelease, uploadRuntime } from "./deploy-release.ts";
 import { type Found, lookAt } from "./look.ts";
 import { openDeployment } from "./open-deployment.ts";
@@ -41,30 +41,24 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
       site.settings === siteSettings.settings &&
       site.worker === worker;
     if (!site || !isDeployed) {
+      if (site && found.runtime && (yield* finishLast(deployment, site, found.runtime))) continue;
       yield* deployRelease(deployment, found);
       continue;
     }
-    if (!isUpload(found.runtime, runtimeSettings.label)) {
+    if (!found.runtime || !isUpload(found.runtime, runtimeSettings.label)) {
       yield* uploadRuntime(deployment, found);
       continue;
     }
     const status = yield* next.status;
     if (status.worker !== worker)
       return yield* new Later({ reason: "Waiting for the Runtime of the live release to answer." });
+    // A delayed script upload can land after a more recent deployment has gone live.
+    if (status.live !== null && status.live > site.release) {
+      yield* deployRelease(deployment, found);
+      continue;
+    }
     if (status.live !== site.release) {
-      yield* step(
-        "Making the release live",
-        Effect.andThen(checkLease(project), open().activate(site.release)),
-      ).pipe(
-        Effect.catchTags({
-          DefinitionRefused: (error) =>
-            new ProjectRefused({
-              isTried: true,
-              reason: `Visitors already get build ${site.build}. ${error.activationMessage}`,
-            }),
-          NoAnswer: () => new Later({ reason: "Waiting to confirm activation of the live build." }),
-        }),
-      );
+      yield* activateSite(deployment, site, found.runtime, status.live, "wanted");
       continue;
     }
     yield* step("Letting its workflows go on", tellOnline(project.name));

@@ -1,7 +1,7 @@
 import { offlineAnswer } from "@repo/cloud-edge/names";
 import { runtimeCompatibility } from "@repo/deploy/shared";
 
-import { type Script, uploadScript } from "../account/scripts.ts";
+import { type NewScript, type Script, uploadScript } from "../account/scripts.ts";
 import type { Project } from "../platform.ts";
 import { type SiteMark, writeSiteMark } from "./labels.ts";
 
@@ -18,21 +18,22 @@ export default class extends WorkerEntrypoint {
 }`;
 
 /** Keeps the name and the secrets of a script that has no code yet, or no longer. */
+export const placeholder = (mark: SiteMark): NewScript => ({
+  main: "placeholder.js",
+  modules: [
+    {
+      name: "placeholder.js",
+      type: "application/javascript+module",
+      bytes: new TextEncoder().encode(code),
+    },
+  ],
+  compatibility: runtimeCompatibility,
+  bindings: [],
+  tags: writeSiteMark(mark),
+});
+
 export const uploadPlaceholder = (
   { id: project }: Project,
   script: Script,
   mark: Omit<SiteMark, "project"> = {},
-) =>
-  uploadScript(script, {
-    main: "placeholder.js",
-    modules: [
-      {
-        name: "placeholder.js",
-        type: "application/javascript+module",
-        bytes: new TextEncoder().encode(code),
-      },
-    ],
-    compatibility: runtimeCompatibility,
-    bindings: [],
-    tags: writeSiteMark({ project, ...mark }),
-  });
+) => uploadScript(script, placeholder({ project, ...mark }));
