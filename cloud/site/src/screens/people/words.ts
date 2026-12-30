@@ -3,6 +3,11 @@ import { de, inLanguages } from "../../words";
 const inWords = (names: readonly string[], language: "en" | "fr") =>
   new Intl.ListFormat(language).format(names);
 
+const invitation = {
+  en: "They join the organization when they accept in Sites. An owner can then grant permissions for each site.",
+  fr: "La personne rejoint l'organisation en acceptant l'invitation dans Sites. Un propriétaire peut ensuite lui accorder des permissions pour chaque site.",
+};
+
 export const words = inLanguages({
   en: {
     people: "People",
@@ -77,7 +82,7 @@ export const words = inLanguages({
         : "They have no site permissions.",
     addTo: "Invite to an organization…",
     addToTitle: (who: string) => `Invite ${who} to an organization`,
-    addToWhy: "They can work on the organization's sites once they accept the invitation in Sites.",
+    addToWhy: invitation.en,
     andMore: (count: number) => `and ${count} more`,
     waysIn: "Computers and deploy keys",
     waysInWhy:
@@ -129,8 +134,7 @@ export const words = inLanguages({
       "They can manage the installation and remove people from it, including you. Access to individual sites is separate.",
     endAdministrator: "Remove administrator role",
     endAdministratorAsk: (who: string) => `Remove the administrator role from ${who}?`,
-    endAdministratorWhy:
-      "They keep their organization roles and see only those organizations' sites.",
+    endAdministratorWhy: "They keep their organization roles and existing site permissions.",
     knows: "What they may still know",
     knowsWhy:
       "You can't take these back. Replace any secrets listed here, and check who owns each Studio.",
@@ -192,10 +196,8 @@ export const words = inLanguages({
     decline: "Decline",
     resend: "Resend",
     revoke: "Revoke",
-    addWhy:
-      "They can work on the organization's sites once they accept the invitation in Sites. Only administrators can invite external people.",
-    addWhyAdministrator:
-      "They can work on the organization's sites once they accept the invitation in Sites. You can also add someone external.",
+    addWhy: `${invitation.en} Only administrators can invite external people.`,
+    addWhyAdministrator: `${invitation.en} You can also add someone external.`,
     addWho: "Who",
     addOther: "Somebody else",
 
@@ -300,8 +302,7 @@ export const words = inLanguages({
         : "Cette personne n'a aucune permission sur les sites.",
     addTo: "Inviter dans une organisation…",
     addToTitle: (who) => `Inviter ${who} dans une organisation`,
-    addToWhy:
-      "La personne peut travailler sur les sites de l'organisation après avoir accepté l'invitation dans Sites.",
+    addToWhy: invitation.fr,
     andMore: (count) => `et ${count} autres`,
     waysIn: "Ordinateurs et clés de déploiement",
     waysInWhy:
@@ -354,7 +355,7 @@ export const words = inLanguages({
     endAdministrator: "Retirer le rôle d'administrateur",
     endAdministratorAsk: (who) => `Retirer à ${who} le rôle d'administrateur ?`,
     endAdministratorWhy:
-      "La personne garde ses rôles d'organisation et ne voit que les sites de ces organisations.",
+      "La personne conserve ses rôles dans les organisations et ses permissions sur les sites.",
     knows: "Ce que la personne peut encore connaître",
     knowsWhy:
       "Vous ne pouvez pas reprendre ceci. Remplacez les secrets de cette liste, et vérifiez qui est propriétaire de chaque Studio.",
@@ -416,10 +417,8 @@ export const words = inLanguages({
     decline: "Décliner",
     resend: "Renvoyer",
     revoke: "Annuler",
-    addWhy:
-      "La personne peut travailler sur les sites de l'organisation après avoir accepté l'invitation dans Sites. Seuls les administrateurs peuvent inviter des personnes externes.",
-    addWhyAdministrator:
-      "La personne peut travailler sur les sites de l'organisation après avoir accepté l'invitation dans Sites. Vous pouvez aussi ajouter une personne externe.",
+    addWhy: `${invitation.fr} Seuls les administrateurs peuvent inviter des personnes externes.`,
+    addWhyAdministrator: `${invitation.fr} Vous pouvez aussi ajouter une personne externe.`,
     addWho: "Qui",
     addOther: "Quelqu'un d'autre",
 
