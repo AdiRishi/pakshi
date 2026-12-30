@@ -11,6 +11,7 @@ import {
   Database,
   doing,
   type ExplainJob,
+  type Settings,
   type Studio,
   nightly,
   answerTo,
@@ -118,7 +119,7 @@ const work = [
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
 export const shopModule: Module<
-  PaymentsServices | Collections | Couriers | Files | Email | Studio
+  PaymentsServices | Collections | Couriers | Files | Email | Studio | Settings
 > = {
   id: "shop",
   installWhen: (site) => !!site.shop,

@@ -32,6 +32,7 @@ export type TaxQuote = {
   readonly total: number;
   readonly lines: readonly {
     readonly id: string;
+    /** Count each combined rate's base once. The bases must add up to the discounted line value. */
     readonly taxes: readonly {
       readonly name: string;
       /** Component rate in parts per million. */

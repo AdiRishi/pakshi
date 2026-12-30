@@ -30,6 +30,7 @@ import {
   Database,
   defineModule,
   type Module,
+  Settings,
   type SiteStorage,
   type Staff,
   tell,
@@ -230,6 +231,10 @@ interface ShopOptions {
   readonly hear?: readonly string[];
   /** What another service hears, which the site's own code doesn't. */
   readonly tells?: readonly string[];
+  readonly tax?: {
+    readonly settings: Record<string, string>;
+    readonly send: (request: Request) => Promise<Response>;
+  };
   readonly courier?: Layer.Layer<Couriers>;
   readonly missingKeys?: readonly string[];
   readonly currencies?: readonly string[];
@@ -245,6 +250,7 @@ export async function openShop({
   hear = [],
   tells = [],
   courier,
+  tax,
   missingKeys = [],
   currencies = ["GBP"],
   deliverTo = ["GB", "IE"],
@@ -261,15 +267,18 @@ export async function openShop({
   };
   const definition = {
     ...plain,
-    ...(courier && {
-      shop: {
-        ...shop,
-        deliverTo,
+    shop: {
+      ...shop,
+      deliverTo,
+      ...(tax && {
+        taxProviders: { postcode: { title: "Postcode", secrets: { POSTCODE_KEY: "Under Keys." } } },
+      }),
+      ...(courier && {
         couriers: {
           post: { title: "Post", secrets: {}, cancels: true, notices: true, follows: true },
         },
-      },
-    }),
+      }),
+    },
     collections: { ...plain.collections, ...collections },
   };
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
@@ -316,6 +325,7 @@ export async function openShop({
     }),
   );
   const outside = Layer.mergeAll(
+    Settings.layer(tax?.settings ?? {}),
     courier ?? pretendCouriers,
     noFiles,
     pretendPrinter,
@@ -349,6 +359,7 @@ export async function openShop({
   );
   const site = await openModules({
     definition,
+    ...(tax && { site: { send: tax.send } }),
     address,
     clock,
     storage,

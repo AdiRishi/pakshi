@@ -91,11 +91,11 @@ const NotOffered = Schema.Literals([
   "too_much",
   /** The sender or the box of its courier is missing. */
   "courier_setup",
-  /** A courier only quotes for a whole address. */
+  /** A courier or tax provider only quotes for a whole address. */
   "whole_address",
   /** The courier didn't quote its service for this parcel in the currency of the market. */
   "no_quote",
-  /** The shop collects tax there and has no rate. */
+  /** The shop collects tax there but cannot calculate it. */
   "no_tax",
 ]);
 export type NotOffered = typeof NotOffered.Type;
@@ -130,6 +130,8 @@ export const deliverySettings = contract("shop", {
       input: {
         market: Schema.optionalKey(Schema.String),
         to: PlaceSchema,
+        /** Preview this installed tax provider for this request only. Omit for Pakshi rates. */
+        calculator: Schema.optionalKey(Schema.NonEmptyString),
         /** What the goods cost after a discount. */
         worth: WireMoney,
         /** `null` to count as each method counts a thing without a weight. */
@@ -153,6 +155,8 @@ export const deliverySettings = contract("shop", {
             ),
             /** How much of the goods and the delivery is tax. `null` if there is none. */
             tax: Schema.NullOr(WireMoney),
+            /** The provider's reference when it returned a quote. */
+            taxReference: Schema.optionalKey(Schema.NonEmptyString),
           }),
         ),
         others: Schema.Array(Schema.Struct({ id: Schema.String, why: NotOffered })),

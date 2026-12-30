@@ -1,4 +1,11 @@
-import { type Module, type Modules, type Database, defineModule } from "@repo/module/runtime";
+import {
+  type Settings,
+  type Site,
+  type Module,
+  type Modules,
+  type Database,
+  defineModule,
+} from "@repo/module/runtime";
 
 import { deliverySettings } from "../contract/staff/deliveries.ts";
 import type { Couriers } from "../couriers/service.ts";
@@ -27,7 +34,10 @@ const { operations } = defineModule(deliverySettings, {
   },
 });
 
-export const deliveries: Pick<Module<Database | Modules | Couriers>, "things" | "operations"> = {
+export const deliveries: Pick<
+  Module<Database | Modules | Couriers | Settings | Site>,
+  "things" | "operations"
+> = {
   operations,
   things: { delivery: deliveryThing, zone: zoneThing },
 };

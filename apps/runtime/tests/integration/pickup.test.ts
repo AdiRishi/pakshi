@@ -64,3 +64,37 @@ it("tells somebody who only has the settings whether buyers of any market can ch
   });
   expect(await offered()).toEqual([{ market: "ie", id: "collect" }]);
 });
+
+it("requires settings access to try a tax provider through the staff API", async () => {
+  await openSite(
+    siteOf({
+      payments: { currencies: { GBP: "stripe" } },
+      shop: { ...shop, taxProviders: { postcode: { title: "Postcode", secrets: {} } } },
+      collections: shopCollections(shop),
+      roles: {
+        keeper: { label: "Keeper", can: ["settings.edit"] },
+        dispatch: { label: "Dispatch", can: ["orders.read"] },
+      },
+    }),
+  );
+  const owner = await openAsOwner("Olga");
+  const keeper = await openAsColleague(owner, "Kit", "keeper");
+  const clerk = await openAsColleague(owner, "Lee", "dispatch");
+  const sample = {
+    calculator: "postcode",
+    grams: null,
+    worth: { $money: [12000, "GBP"] },
+    to: {
+      line1: "1 Mill Street",
+      line2: "",
+      city: "Leeds",
+      region: "",
+      postcode: "LS1 1AA",
+      country: "GB",
+    },
+  } as const;
+  await expect(clerk.call("shop.try_delivery", sample)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  expect(await keeper.call("shop.try_delivery", sample)).toEqual({ offered: [], others: [] });
+});
