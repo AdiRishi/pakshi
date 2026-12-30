@@ -20,7 +20,10 @@ async function wake() {
   const at = await alarm();
   if (at === null) throw new Error("The site has no alarm.");
   vi.setSystemTime(Math.max(Date.now(), at));
+  using waitUntil = await runInDurableObject(object(), (_, state) => vi.spyOn(state, "waitUntil"));
   expect(await runDurableObjectAlarm(object())).toBe(true);
+  // The alarm returns while jobs are running. Each job can append more work to this list.
+  for (const [work] of waitUntil.mock.calls) await work;
 }
 
 async function wakeBefore(until: number) {
@@ -45,13 +48,11 @@ const makeDue = (at: number) =>
 async function goLive(definition = often) {
   await openSite(definition);
   await wake();
-  await vi.waitFor(async () => {
-    expect(
-      await rows(
-        "SELECT id FROM pakshi_jobs WHERE state = 'running' OR (state = 'waiting' AND attempts = 0)",
-      ),
-    ).toEqual([]);
-  });
+  expect(
+    await rows(
+      "SELECT id FROM pakshi_jobs WHERE state = 'running' OR (state = 'waiting' AND attempts = 0)",
+    ),
+  ).toEqual([]);
 }
 
 it("runs a scheduled job when no one visits the site", async () => {
@@ -60,7 +61,7 @@ it("runs a scheduled job when no one visits the site", async () => {
   await visit();
   expect(await alarm()).toBe(Date.now() + 5_000);
   await wake();
-  await vi.waitFor(async () => expect(await handlersSeen()).toEqual(["job:often"]));
+  expect(await handlersSeen()).toEqual(["job:often"]);
 });
 
 it("keeps an idle site's housekeeping within one minute each night", async () => {
@@ -81,7 +82,7 @@ it("keeps an idle site's housekeeping within one minute each night", async () =>
   const night = Date.now();
   expect(night).toBeGreaterThanOrEqual(Date.parse("2040-01-04T00:00:00Z"));
   expect(night).toBeLessThan(Date.parse("2040-01-04T06:00:00Z"));
-  await vi.waitFor(() => expect(backupAt).toBe(night));
+  expect(backupAt).toBe(night);
   await wakeBefore(night + 60_000);
   expect(await alarm()).toBe(night + 86_400_000);
 });
@@ -94,9 +95,7 @@ it("delivers a restored job due at the epoch on the next alarm", async () => {
   expect((await post("/deploy/database", JSON.stringify({ batch: [{ sql: job }] }))).ok).toBe(true);
   expect(await alarm()).toBeLessThan(Date.now() + 60_000);
   await wake();
-  await vi.waitFor(async () =>
-    expect(await jobAttempts()).toEqual([{ handler: "job:often", run: "ever" }]),
-  );
+  expect(await jobAttempts()).toEqual([{ handler: "job:often", run: "ever" }]);
 });
 
 it("delivers every overdue job once even while visitors keep arriving", async () => {
@@ -117,9 +116,7 @@ it("delivers every overdue job once even while visitors keep arriving", async ()
     expect(await alarm()).toBe(next);
   }
   await wake();
-  await vi.waitFor(async () => {
-    expect((await jobAttempts()).map(({ run }) => run).sort()).toEqual(ids.toSorted());
-  });
+  expect((await jobAttempts()).map(({ run }) => run).sort()).toEqual(ids.toSorted());
 });
 
 it("retries an interrupted job after its lease and retry delay", async () => {
@@ -137,9 +134,7 @@ it("retries an interrupted job after its lease and retry delay", async () => {
   await wakeBefore(expires + 20_000);
   expect(await jobAttempts()).toEqual([]);
   await wakeBefore(expires + 60_000);
-  await vi.waitFor(async () =>
-    expect(await jobAttempts()).toEqual([{ handler: "job:often", run: "cut off" }]),
-  );
+  expect(await jobAttempts()).toEqual([{ handler: "job:often", run: "cut off" }]);
 });
 
 it("keeps serving pages during a scheduling outage and delivers when storage recovers", async () => {
@@ -152,7 +147,7 @@ it("keeps serving pages during a scheduling outage and delivers when storage rec
   expect((await page.fetch("https://site.example/pakshi/release")).status).toBe(200);
   await rows("ALTER TABLE away RENAME TO pakshi_schedules");
   await wake();
-  await vi.waitFor(async () => expect(await handlersSeen()).toEqual(["job:often"]));
+  expect(await handlersSeen()).toEqual(["job:often"]);
 });
 
 it("waits a minute before trying a schedule that could not save its job", async () => {
@@ -165,7 +160,7 @@ it("waits a minute before trying a schedule that could not save its job", async 
   expect(await handlersSeen()).toEqual([]);
   await rows("DROP TRIGGER full");
   await wake();
-  await vi.waitFor(async () => expect(await handlersSeen()).toEqual(["job:often"]));
+  expect(await handlersSeen()).toEqual(["job:often"]);
 });
 
 it("keeps visitors and jobs offline until the deployer completes a rewind", async () => {
@@ -203,5 +198,5 @@ it("holds scheduled jobs while offline and runs them after reactivation", async 
   expect(await alarm()).toBeNull();
   await openSite(often);
   await wake();
-  await vi.waitFor(async () => expect(await handlersSeen()).toEqual(["job:often"]));
+  expect(await handlersSeen()).toEqual(["job:often"]);
 });
