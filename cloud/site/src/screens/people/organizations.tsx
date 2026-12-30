@@ -40,15 +40,15 @@ export function Organizations() {
       {organizations.length ? (
         <LinkList
           label={text.organizations}
-          rows={organizations.map(({ id, name, role, people, sites, otherLeads }) => ({
+          rows={organizations.map(({ id, name, role, people, sites, otherOwners }) => ({
             id,
             label: name,
             link: <Link to="/organizations/$id" params={{ id }} />,
             detail:
-              role === "lead"
-                ? text.youLead(otherLeads)
-                : `${role === "developer" ? `${text.youDevelop} ` : ""}${
-                    otherLeads.length ? text.ledBy(otherLeads) : text.noLead
+              role === "owner"
+                ? text.youOwn(otherOwners)
+                : `${role === "member" ? `${text.youAreMember} ` : ""}${
+                    otherOwners.length ? text.ownedBy(otherOwners) : text.noOwner
                   }`,
             end: `${text.members(people)}, ${text.sites(sites)}`,
           }))}

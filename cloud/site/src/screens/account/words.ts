@@ -72,7 +72,7 @@ export const words = inLanguages({
     can: [
       "Deploy your organizations' sites and roll back releases",
       "Change site secrets, import content, and sign in to a site as a visitor",
-      "For organizations you lead: copy all data, change domains, create Studio owners, and delete sites",
+      "For organizations you own: copy all data, change domains, create Studio owners, and delete sites",
     ],
     ratherOneSite: "Is this for an agent that builds one site?",
     ratherOneSiteWhy:
@@ -222,7 +222,7 @@ export const words = inLanguages({
     can: [
       "Déployer les sites de vos organisations et revenir à une version précédente",
       "Changer les secrets d'un site, importer du contenu, et s'y connecter comme visiteur",
-      "Pour les organisations dont vous êtes responsable : copier toutes les données, changer les domaines, nommer des propriétaires dans Studio, et supprimer des sites",
+      "Pour les organisations dont vous êtes propriétaire : copier toutes les données, changer les domaines, nommer des propriétaires dans Studio, et supprimer des sites",
     ],
     ratherOneSite: "Est-ce pour un agent qui construit un seul site ?",
     ratherOneSiteWhy:

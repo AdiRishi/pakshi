@@ -43,9 +43,9 @@ it("lets a deploy key deploy its own project and read the status, and nothing el
   await expect(ci((cloud) => cloud.project.status({ params }))).rejects.toThrow(DeployKeyRefused);
 });
 
-it("ends a deploy key when whoever made it isn't a lead any more", async () => {
+it("ends a deploy key when whoever made it isn't an owner any more", async () => {
   const pia = await invite("pia");
-  const boss = await join(pia, "boss@example.com", "lead");
+  const boss = await join(pia, "boss@example.com", "owner");
   const { params, organizationId, accountId, visitor } = pia;
   const project = await pia.opened();
   const key = await visitor.run(() => addKey(project, "CI"));
@@ -55,14 +55,14 @@ it("ends a deploy key when whoever made it isn't a lead any more", async () => {
   const { members } = await boss.visitor.run(() => openOrganization({ id: organizationId }));
   const own = members.find((member) => member.accountId === accountId);
   expect.assert(own);
-  const change = (role: "developer" | "lead") =>
+  const change = (role: "member" | "owner") =>
     boss.visitor.run(() => setRole({ organization: organizationId, id: own.id, role }));
-  expect(await change("developer")).toMatchObject({ ok: true });
+  expect(await change("member")).toMatchObject({ ok: true });
   const isRefused = () =>
     expect(ci((cloud) => cloud.project.status({ params }))).rejects.toThrow(DeployKeyRefused);
   await isRefused();
   // Whoever comes back gets none of their old keys back.
-  expect(await change("lead")).toMatchObject({ ok: true });
+  expect(await change("owner")).toMatchObject({ ok: true });
   await isRefused();
 });
 

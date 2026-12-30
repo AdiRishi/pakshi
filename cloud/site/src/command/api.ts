@@ -9,7 +9,7 @@ import {
   FromCommand,
   type GitUse,
   isAllowed,
-  LeadNeeded,
+  OrganizationOwnerNeeded,
   LoginNeeded,
   NeedsRole,
   NoProject,
@@ -136,7 +136,7 @@ const onProject = Layer.succeed(
       if ("grant" in caller && caller.grant) {
         const { target } = caller.grant;
         if (target.name !== project) return yield* new NoProject({ project });
-        if (!isAllowed(target.role, needed)) return yield* new LeadNeeded();
+        if (!isAllowed(target.role, needed)) return yield* new OrganizationOwnerNeeded();
         return yield* Effect.provideService(call, CurrentProject, {
           ...target,
           credential: { login: caller.login, scoped: true },
@@ -145,7 +145,7 @@ const onProject = Layer.succeed(
       const found = yield* answer(
         () => openProjectFor("keyId" in caller ? caller : caller.account, project, needed),
         NoProject,
-        LeadNeeded,
+        OrganizationOwnerNeeded,
         DeployKeyRefused,
       );
       if ("keyId" in caller) yield* answer(() => noteUse(caller));

@@ -29,26 +29,28 @@ export const words = inLanguages({
     notYet: "Not signed in yet",
     waits: "Waiting for you",
     roles: {
-      developer: "Developer",
-      lead: "Lead",
+      member: "Member",
+      owner: "Owner",
       administrator: "Administrator",
       none: "No access yet",
     },
     roleIn: {
-      developer: (organization: string) => `Developer in ${organization}`,
-      lead: (organization: string) => `Lead of ${organization}`,
+      member: (organization: string) => `Member of ${organization}`,
+      owner: (organization: string) => `Owner of ${organization}`,
     },
     roleHints: {
-      developer:
+      member:
         "Can deploy sites, roll back releases and set secrets. Code they deploy can read and change all data of a site.",
-      lead: "Can do everything a developer can. Can also create, move and delete sites, change domains and deploy keys, and manage the organization.",
+      owner:
+        "Can do everything a member can. Can also create, move and delete sites, change domains and deploy keys, and manage the organization.",
       administrator:
         "Can work on every site of every organization, manage people and organizations, and manage Pakshi versions.",
       none: "Can sign in, but sees no sites until someone adds them to an organization.",
     },
     may: {
-      developer: "Can deploy, roll back releases and set secrets.",
-      lead: "Can deploy, roll back releases and set secrets, and manage sites, domains, deploy keys and the organization.",
+      member: "Can deploy, roll back releases and set secrets.",
+      owner:
+        "Can deploy, roll back releases and set secrets, and manage sites, domains, deploy keys and the organization.",
       administrator:
         "Can work on every site of every organization, manage people and organizations, and manage Pakshi versions.",
     },
@@ -118,7 +120,7 @@ export const words = inLanguages({
     noneRemovedWhy:
       "To remove someone, open their page under People. They then appear here, with anything that is still to do.",
     ownerless: "Sites without a Studio owner",
-    ownerlessWhy: "A lead can choose an owner on the site's page.",
+    ownerlessWhy: "An organization owner can choose a Studio owner on the site's page.",
 
     remove: (consoleName: string) => `Remove from ${consoleName}`,
     removeAsk: (who: string, consoleName: string) => `Remove ${who} from ${consoleName}?`,
@@ -163,19 +165,19 @@ export const words = inLanguages({
     organizationMade: "Create organization",
     organizationsWhy:
       "Each site belongs to one organization. People see only their own organizations' sites. Administrators see all of them.",
-    youDevelop: "You are a developer in this organization.",
-    youLead: (others: readonly string[]) =>
+    youAreMember: "You are a member of this organization.",
+    youOwn: (others: readonly string[]) =>
       others.length
-        ? `You lead this organization with ${inWords(others, "en")}.`
-        : "You lead this organization.",
-    ledBy: (names: readonly string[]) => `Led by ${inWords(names, "en")}.`,
-    noLead: "This organization has no lead. Administrators manage it.",
+        ? `You own this organization with ${inWords(others, "en")}.`
+        : "You own this organization.",
+    ownedBy: (names: readonly string[]) => `Owned by ${inWords(names, "en")}.`,
+    noOwner: "This organization has no owner. Administrators manage it.",
     firstOrganization: "Create an organization for your first site",
     firstOrganizationWhy:
       "Choose New organization and enter a name. You can then add people and create sites.",
     toOrganizations: "Open Organizations",
     inNoOrganization: "You aren't in an organization yet",
-    inNoOrganizationWhy: "Ask a lead or an administrator to add you.",
+    inNoOrganizationWhy: "Ask an owner or an administrator to add you.",
     members: (count: number) => (count === 1 ? "1 person" : `${count} people`),
     sites: (count: number) => (count === 1 ? "1 site" : `${count} sites`),
     allOfThem: (count: number) => (count === 1 ? "View in Sites" : `View all ${count} in Sites`),
@@ -195,15 +197,15 @@ export const words = inLanguages({
     added: "They get an email about it",
     add: "Add",
 
-    makeRole: { lead: "Make a lead", developer: "Make a developer" },
+    makeRole: { owner: "Make an owner", member: "Make a member" },
     makeRoleAsk: {
-      lead: (who: string, organization: string) => `Make ${who} a lead of ${organization}?`,
-      developer: (who: string, organization: string) =>
-        `Make ${who} a developer in ${organization}?`,
+      owner: (who: string, organization: string) => `Make ${who} an owner of ${organization}?`,
+      member: (who: string, organization: string) => `Make ${who} a member of ${organization}?`,
     },
     makeRoleWhy: {
-      lead: "They can then also create, move and delete sites, change domains and deploy keys, and manage the organization.",
-      developer:
+      owner:
+        "They can then also create, move and delete sites, change domains and deploy keys, and manage the organization.",
+      member:
         "They can still deploy, but can't manage sites, domains, deploy keys or the organization any more. Deploy keys they created for this organization's sites stop working.",
     },
     takeOut: "Remove from organization",
@@ -246,26 +248,28 @@ export const words = inLanguages({
     notYet: "Pas encore connectée",
     waits: "Vous attend",
     roles: {
-      developer: "Développeur",
-      lead: "Responsable",
+      member: "Membre",
+      owner: "Propriétaire",
       administrator: "Administrateur",
       none: "Pas encore d'accès",
     },
     roleIn: {
-      developer: (organization) => `Développeur dans ${organization}`,
-      lead: (organization) => `Responsable ${de(organization)}`,
+      member: (organization) => `Membre dans ${organization}`,
+      owner: (organization) => `Propriétaire ${de(organization)}`,
     },
     roleHints: {
-      developer:
+      member:
         "Peut déployer des sites, revenir à une version précédente et enregistrer des secrets. Le code déployé peut lire et changer toutes les données d'un site.",
-      lead: "Peut faire tout ce que fait un développeur. Peut aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'organisation.",
+      owner:
+        "Peut faire tout ce que fait un membre. Peut aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'organisation.",
       administrator:
         "Peut travailler sur tous les sites de toutes les organisations, gérer les personnes et les organisations, et gérer les versions de Pakshi.",
       none: "Peut se connecter, mais ne voit aucun site avant d'être ajouté à une organisation.",
     },
     may: {
-      developer: "Peut déployer, revenir à une version précédente et enregistrer des secrets.",
-      lead: "Peut déployer, revenir à une version précédente et enregistrer des secrets, et gérer les sites, les domaines, les clés de déploiement et l'organisation.",
+      member: "Peut déployer, revenir à une version précédente et enregistrer des secrets.",
+      owner:
+        "Peut déployer, revenir à une version précédente et enregistrer des secrets, et gérer les sites, les domaines, les clés de déploiement et l'organisation.",
       administrator:
         "Peut travailler sur tous les sites de toutes les organisations, gérer les personnes et les organisations, et gérer les versions de Pakshi.",
     },
@@ -337,7 +341,8 @@ export const words = inLanguages({
     noneRemovedWhy:
       "Pour retirer quelqu'un, ouvrez sa page sous Personnes. La personne apparaît ensuite ici, avec ce qui reste à faire.",
     ownerless: "Sites sans propriétaire dans Studio",
-    ownerlessWhy: "Un responsable peut choisir un propriétaire sur la page du site.",
+    ownerlessWhy:
+      "Un propriétaire de l'organisation peut choisir un propriétaire de Studio sur la page du site.",
 
     remove: (consoleName) => `Retirer ${de(consoleName)}`,
     removeAsk: (who, consoleName) => `Retirer ${who} ${de(consoleName)} ?`,
@@ -383,20 +388,20 @@ export const words = inLanguages({
     organizationMade: "Créer l'organisation",
     organizationsWhy:
       "Chaque site appartient à une organisation. On ne voit que les sites de ses organisations. Les administrateurs les voient tous.",
-    youDevelop: "Vous êtes développeur dans cette organisation.",
-    youLead: (others) =>
+    youAreMember: "Vous êtes membre dans cette organisation.",
+    youOwn: (others) =>
       others.length
-        ? `Vous êtes responsable de cette organisation, avec ${inWords(others, "fr")}.`
-        : "Vous êtes responsable de cette organisation.",
-    ledBy: (names) =>
-      `${names.length === 1 ? "Responsable" : "Responsables"} : ${inWords(names, "fr")}.`,
-    noLead: "Cette organisation n'a pas de responsable. Les administrateurs la gèrent.",
+        ? `Vous êtes propriétaire de cette organisation, avec ${inWords(others, "fr")}.`
+        : "Vous êtes propriétaire de cette organisation.",
+    ownedBy: (names) =>
+      `${names.length === 1 ? "Propriétaire" : "Propriétaires"} : ${inWords(names, "fr")}.`,
+    noOwner: "Cette organisation n'a pas de propriétaire. Les administrateurs la gèrent.",
     firstOrganization: "Créez une organisation pour votre premier site",
     firstOrganizationWhy:
       "Choisissez Nouvelle organisation et donnez-lui un nom. Vous pourrez ajouter des personnes et créer des sites sur la page de l'organisation.",
     toOrganizations: "Ouvrir les organisations",
     inNoOrganization: "Vous n'êtes pas encore dans une organisation",
-    inNoOrganizationWhy: "Demandez à un responsable ou à un administrateur de vous ajouter.",
+    inNoOrganizationWhy: "Demandez à un propriétaire ou à un administrateur de vous ajouter.",
     members: (count) => (count === 1 ? "1 personne" : `${count} personnes`),
     sites: (count) => (count === 1 ? "1 site" : `${count} sites`),
     allOfThem: (count) => (count === 1 ? "Le voir dans Sites" : `Voir les ${count} dans Sites`),
@@ -417,14 +422,15 @@ export const words = inLanguages({
     added: "La personne reçoit un e-mail",
     add: "Ajouter",
 
-    makeRole: { lead: "Nommer responsable", developer: "Nommer développeur" },
+    makeRole: { owner: "Nommer propriétaire", member: "Nommer membre" },
     makeRoleAsk: {
-      lead: (who, organization) => `Nommer ${who} responsable ${de(organization)} ?`,
-      developer: (who, organization) => `Nommer ${who} développeur dans ${organization} ?`,
+      owner: (who, organization) => `Nommer ${who} propriétaire ${de(organization)} ?`,
+      member: (who, organization) => `Nommer ${who} membre dans ${organization} ?`,
     },
     makeRoleWhy: {
-      lead: "Cette personne peut alors aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'organisation.",
-      developer:
+      owner:
+        "Cette personne peut alors aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'organisation.",
+      member:
         "Cette personne peut encore déployer, mais ne peut plus gérer les sites, les domaines, les clés de déploiement ni l'organisation. Les clés de déploiement qu'elle a créées pour les sites de cette organisation ne fonctionnent plus.",
     },
     takeOut: "Retirer de l'organisation",

@@ -55,7 +55,7 @@ export const openFrame = query({
       organizations: organizations.map(({ id, name, role }) => ({
         id,
         name,
-        isLead: role !== "developer",
+        canManage: role !== "member",
       })),
       waiting,
       /** Sites that an organization of theirs can accept or decline. */
@@ -89,10 +89,10 @@ export const openProjectConnection = query({
   input: { project: field.text() },
   run: async ({ account, input }) => {
     const { name, id, organizationId, ownership } = await orNotFound(
-      openProjectFor(account, input.project, "developer"),
+      openProjectFor(account, input.project, "member"),
     );
     const organization = await orNotFound(
-      openOrganizationFor(account.id, organizationId, "developer"),
+      openOrganizationFor(account.id, organizationId, "member"),
     );
     return {
       project: name,
@@ -122,7 +122,7 @@ export const connectProject = action({
       if (!asked) return refuse("refused", "This link isn’t complete. Copy the whole link again.");
       const { request, computer, project } = asked;
       const { projectId, organizationId, ownership, access } = input;
-      const found = await openProjectFor(account, project, "developer");
+      const found = await openProjectFor(account, project, "member");
       if (
         found.id !== projectId ||
         found.organizationId !== organizationId ||

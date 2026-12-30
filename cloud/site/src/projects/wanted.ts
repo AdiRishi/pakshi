@@ -9,7 +9,7 @@ import { asLongAsAllowed, endDeed, noteIn } from "../deeds/note";
 import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../installation/runtimes";
 import { lookAndWriteDown } from "../installation/write-down";
-import { listLeads } from "../people/members";
+import { listOwners } from "../people/members";
 import { type Asked, onlyForCaller } from "../people/people";
 import { hasChanged, save } from "../people/save";
 import { neverChecked } from "../people/studios";
@@ -223,7 +223,7 @@ export async function takeOffline(asked: Asked, why: string) {
     return { wasLive, endedDeed: endsDeployment ? (project?.wantedDeed ?? null) : null };
   });
   await endDeed(endedDeed, "failed");
-  for (const to of await listLeads(asked.organizationId))
+  for (const to of await listOwners(asked.organizationId))
     if (to !== email)
       await (wasLive ? emailOffline : emailPaused)({ to, by: email, project: asked.name, why });
 }

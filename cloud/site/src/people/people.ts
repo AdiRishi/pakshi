@@ -4,8 +4,9 @@ import {
   type DeployKey,
   DeployKeyRefused,
   isAllowed,
-  LeadNeeded,
+  OrganizationOwnerNeeded,
   NoProject,
+  type OrganizationRole,
   type Right,
   type Role,
 } from "@repo/cloud-contract";
@@ -86,7 +87,7 @@ async function checkKey(
   if (projectId !== project.id) return null;
   // Whoever made it may have kept a copy.
   const maker = await findStanding(madeBy, project.organizationId);
-  if (!maker || !isAllowed(maker.role, "lead")) throw new DeployKeyRefused({ reason: "ended" });
+  if (!maker || !isAllowed(maker.role, "owner")) throw new DeployKeyRefused({ reason: "ended" });
   const { right, actor } = maker;
   return { role: "deployer", right, actor: { ...actor, deployKey: name } } as const;
 }
@@ -104,7 +105,7 @@ export async function openProjectFor(
     (await (isKey ? checkKey(who, project) : findStanding(who.id, project.organizationId)));
   if (!project || !standing) throw new NoProject({ project: name });
   if (!isAllowed(standing.role, needed))
-    throw isKey ? new DeployKeyRefused({ reason: "only deploys" }) : new LeadNeeded();
+    throw isKey ? new DeployKeyRefused({ reason: "only deploys" }) : new OrganizationOwnerNeeded();
   return { ...project, ...standing };
 }
 
@@ -135,17 +136,13 @@ export class AdministratorNeeded extends Error {
   override readonly message = "Only an administrator can do this.";
 }
 
-export async function openOrganizationFor(
-  accountId: string,
-  id: string,
-  needed: "developer" | "lead",
-) {
+export async function openOrganizationFor(accountId: string, id: string, needed: OrganizationRole) {
   const [organization, standing] = await Promise.all([
     site.system.data.organizations.get({ id }),
     findStanding(accountId, id),
   ]);
   if (!organization || !standing) throw new NoOrganization();
-  if (!isAllowed(standing.role, needed)) throw new LeadNeeded();
+  if (!isAllowed(standing.role, needed)) throw new OrganizationOwnerNeeded();
   return { ...organization, ...standing };
 }
 

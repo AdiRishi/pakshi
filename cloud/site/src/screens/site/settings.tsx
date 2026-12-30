@@ -28,7 +28,7 @@ import { words as siteWords } from "./words";
 const route = getRouteApi("/_app/sites/$name/settings");
 
 export function Settings() {
-  const { state, isLead, canChange, live, deletedBy } = useSite();
+  const { state, canManage, canChange, live, deletedBy } = useSite();
   const { otherOrganizations } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
@@ -39,11 +39,11 @@ export function Settings() {
       <Section title={text.general}>
         <Rows>
           <Emails />
-          {isLead && canChange && otherOrganizations.length > 0 && <Move />}
-          {isLead && canChange && live && <SignOutAll />}
+          {canManage && canChange && otherOrganizations.length > 0 && <Move />}
+          {canManage && canChange && live && <SignOutAll />}
         </Rows>
       </Section>
-      {isLead && canChange ? (
+      {canManage && canChange ? (
         <Section title={text.ending}>
           <Rows>
             <GoOffline />
@@ -52,7 +52,7 @@ export function Settings() {
         </Section>
       ) : (
         <p className="text-muted-foreground">
-          {isLead ? (live ? text.afterItIsOnline : text.afterItIsAllowed) : text.onlyLeads}
+          {canManage ? (live ? text.afterItIsOnline : text.afterItIsAllowed) : text.onlyOwners}
         </p>
       )}
     </div>

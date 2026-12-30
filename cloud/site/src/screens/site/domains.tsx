@@ -29,7 +29,7 @@ type Domain = Extract<
 >["domains"][number];
 
 export function Domains() {
-  const { name, live, isLead, canChange, address, ownAddress } = useSite();
+  const { name, live, canManage, canChange, address, ownAddress } = useSite();
   const found = route.useLoaderData();
   const text = useWords(words);
   const [isAdding, setIsAdding] = useState(false);
@@ -52,7 +52,7 @@ export function Domains() {
         title={text.domains}
         description={text.domainsWhy}
         action={
-          isLead && canChange && live
+          canManage && canChange && live
             ? { label: text.addDomain, onAction: () => setIsAdding(true) }
             : undefined
         }
@@ -90,7 +90,7 @@ export function Domains() {
 }
 
 function DomainRow({ domain }: { readonly domain: Domain }) {
-  const { name, isLead, canChange } = useSite();
+  const { name, canManage, canChange } = useSite();
   const { hostname, main, state, problem, records } = domain;
   const text = useWords(words);
   const connecting = useAction(connectSiteDomain);
@@ -112,7 +112,7 @@ function DomainRow({ domain }: { readonly domain: Domain }) {
       confirm: text.removeDomain,
     },
   };
-  const mayChange = isLead && canChange;
+  const mayChange = canManage && canChange;
   return (
     <Row
       icon={<Globe />}

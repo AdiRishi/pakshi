@@ -96,13 +96,13 @@ export const words = inLanguages({
     restoredFrom: (from: string, until: string) =>
       `Its records are from ${from}. Changes made here after that, up to ${until}, are missing.`,
     restoredWithout: (until: string) => `Changes made here up to ${until} are missing.`,
-    tellAll: "Notify leads and administrators",
-    tellAllAsk: "Email all leads and administrators?",
+    tellAll: "Notify owners and administrators",
+    tellAllAsk: "Email all owners and administrators?",
     tellAllWhy:
       "The email says how old the records are, and asks them to check their people and deploy keys.",
     told: (count: number) =>
       count === 1 ? "1 person gets an email" : `${count} people get an email`,
-    toldAt: (when: string) => `The leads were told ${when}`,
+    toldAt: (when: string) => `The owners were told ${when}`,
 
     about: "About",
     addresses: "Site addresses",
@@ -237,13 +237,13 @@ export const words = inLanguages({
     restoredFrom: (from, until) =>
       `Ses données datent de ${from}. Les changements faits ici ensuite, jusqu'à ${until}, manquent.`,
     restoredWithout: (until) => `Les changements faits ici jusqu'à ${until} manquent.`,
-    tellAll: "Prévenir les responsables et les administrateurs",
-    tellAllAsk: "Envoyer un e-mail à tous les responsables et administrateurs ?",
+    tellAll: "Prévenir les propriétaires et les administrateurs",
+    tellAllAsk: "Envoyer un e-mail à tous les propriétaires et administrateurs ?",
     tellAllWhy:
       "L'e-mail dit de quand datent les données, et demande de vérifier les personnes et les clés de déploiement.",
     told: (count) =>
       count === 1 ? "1 personne reçoit un e-mail" : `${count} personnes reçoivent un e-mail`,
-    toldAt: (when) => `Les responsables ont été prévenus ${when}`,
+    toldAt: (when) => `Les propriétaires ont été prévenus ${when}`,
 
     about: "À propos",
     addresses: "Adresses des sites",

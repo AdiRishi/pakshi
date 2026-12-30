@@ -3,7 +3,7 @@ import type { RecordOf } from "pakshi";
 
 import { endKeysLeftIn, listKeys } from "../command/keys";
 import { noteIn } from "../deeds/note";
-import { listLeads } from "../people/members";
+import { listOwners } from "../people/members";
 import { type Asked, findStanding, onlyWith } from "../people/people";
 import { type By, hasChanged, save } from "../people/save";
 import { limitTo } from "../platform";
@@ -17,11 +17,11 @@ import { emailDeclined, emailMoved, emailOffer } from "./transfer-emails";
 /** The record of a project that no other organization can take over. */
 export const noOffer = { offeredToId: null, offerId: null } as const;
 
-/** Where a lead of the other organization takes a project over. */
+/** Where an owner of the other organization takes a project over. */
 const takeAddress = (name: string) => site.url(`/sites/${name}/take`);
 
 /**
- * Gives the project to another organization, if this person leads that one as well. Otherwise a lead there has
+ * Gives the project to another organization, if this person owns that one as well. Otherwise an owner there has
  * to accept it, and until then nothing changes.
  */
 export async function transferProject(project: Asked, name: string) {
@@ -34,7 +34,7 @@ export async function transferProject(project: Asked, name: string) {
   await limitTo(10, "transfer", project.id);
   const url = takeAddress(project.name);
   const there = await findStanding(actor.accountId, organization.id);
-  if (there && isAllowed(there.role, "lead")) {
+  if (there && isAllowed(there.role, "owner")) {
     await moveProject({ ...project, version }, organization, project.right, there);
     return { organization: organization.name, hasMoved: true, url };
   }
@@ -50,7 +50,7 @@ export async function transferProject(project: Asked, name: string) {
       { if: { organizationId, takenOffline: false, dataGoesAt: null } },
     );
   });
-  for (const to of await listLeads(organization.id))
+  for (const to of await listOwners(organization.id))
     await emailOffer({
       to,
       by: actor.email,
@@ -87,15 +87,15 @@ export async function findOffer(project: Offered) {
   ]);
   if (!from || !to || !deed?.person || deed.organization !== from.id) return null;
   const by = await findStanding(deed.person, from.id);
-  if (!by || !isAllowed(by.role, "lead")) return null;
+  if (!by || !isAllowed(by.role, "owner")) return null;
   return { id: offerId, from, to, by, at: deed.createdAt };
 }
 
-/** What other organizations want to give to those that somebody leads. */
+/** What other organizations want to give to those that somebody owns. */
 export async function listOffers(
   organizations: readonly { readonly id: string; readonly role: string }[],
 ) {
-  const led = organizations.filter(({ role }) => role !== "developer").map(({ id }) => id);
+  const led = organizations.filter(({ role }) => role !== "member").map(({ id }) => id);
   const offered = await site.system.data.projects.all({ where: { offeredToId: { in: led } } });
   const offers = await Promise.all(
     offered.map(async (project) => {
@@ -108,13 +108,13 @@ export async function listOffers(
   return offers.flatMap((offer) => offer ?? []);
 }
 
-/** The project with this name and its offer, for somebody who leads the organization that it is offered to. */
+/** The project with this name and its offer, for somebody who owns the organization that it is offered to. */
 export async function findOfferFor(accountId: string, name: string) {
   const project = await site.system.data.projects.get({ name });
   const offer = project && (await findOffer(project));
   if (!offer) return null;
   const standing = await findStanding(accountId, offer.to.id);
-  return standing && isAllowed(standing.role, "lead") ? { project, offer, standing } : null;
+  return standing && isAllowed(standing.role, "owner") ? { project, offer, standing } : null;
 }
 
 /** The site stays where it is, and whoever offered it hears of that. */
@@ -155,9 +155,9 @@ async function moveProject(
 ) {
   const { id, name, organizationId: from, version } = project;
   const { actor } = recipient;
-  const [keys, leads, previews] = await Promise.all([
+  const [keys, owners, previews] = await Promise.all([
     listKeys(id),
-    listLeads(from),
+    listOwners(from),
     retiringPreviews(project, version),
   ]);
   await save(recipient, (data) => {
@@ -169,7 +169,7 @@ async function moveProject(
   // One can have been made while the project moved.
   await endKeysLeftIn({ id, organizationId: organization.id });
   await previews.clear();
-  for (const to of new Set([...leads, ...(await listLeads(organization.id))]))
+  for (const to of new Set([...owners, ...(await listOwners(organization.id))]))
     if (to !== actor.email)
       await emailMoved({ to, by: actor.email, project: name, organization: organization.name });
 }

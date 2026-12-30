@@ -171,7 +171,7 @@ function Search({ places }: { readonly places: ReturnType<typeof usePlaces> }) {
               icon: <UserRound aria-hidden />,
               onAction: () => navigate({ to: "/account" }),
             },
-            ...(organizations.some(({ isLead }) => isLead)
+            ...(organizations.some(({ canManage }) => canManage)
               ? [
                   {
                     id: "new",

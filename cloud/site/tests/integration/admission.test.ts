@@ -37,7 +37,7 @@ it("keeps the only organization's site private until a colleague is added to the
     people: [],
   });
   const page = await draw(visitor, "/sites");
-  expect(page.text).toContain("Ask a lead or an administrator");
+  expect(page.text).toContain("Ask an owner or an administrator");
   expect(page.text).not.toContain(named);
   expect((await draw(visitor, "/sites/gallery")).text).toContain("This page isn&#x27;t here");
   const { ask } = await login(visitor, "a laptop");
@@ -46,7 +46,7 @@ it("keeps the only organization's site private until a colleague is added to the
   await expect(status()).rejects.toThrow(NoProject);
 
   expect(
-    await ada.run(() => addMember({ organization: organization.id, email, role: "developer" })),
+    await ada.run(() => addMember({ organization: organization.id, email, role: "member" })),
   ).toMatchObject({ ok: true });
   expect(await sitesOf(visitor)).toEqual(["gallery"]);
   expect(await status()).toMatchObject({ name: "gallery" });

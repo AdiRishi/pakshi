@@ -22,7 +22,7 @@ export function useRoleActions() {
   const changing = useAction(setRole);
   const leaving = useAction(takeOut);
   return ({ id, who, role, organization, isMe }: Membership) => {
-    const next = role === "lead" ? "developer" : "lead";
+    const next = role === "owner" ? "member" : "owner";
     const label = text.makeRole[next];
     const change: Action = {
       label,

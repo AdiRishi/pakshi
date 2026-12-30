@@ -82,11 +82,11 @@ it("lets a default login review and end builds only on its project without chang
   expect(await tea.page()).toBe("one");
 });
 
-it("lets a developer publish the approved project and disconnect just that computer", async () => {
+it("lets a member publish the approved project and disconnect just that computer", async () => {
   const tea = await invite("chamomile");
   const { params } = tea;
-  const developer = await join(tea, "bea@example.com", "developer");
-  const { visitor } = developer;
+  const colleague = await join(tea, "bea@example.com", "member");
+  const { visitor } = colleague;
   const { ask } = await connect(visitor, params.project, "production");
   const build = await upload(ask, params, "one");
   await ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
@@ -99,17 +99,17 @@ it("lets a developer publish the approved project and disconnect just that compu
   if (!scoped) throw new Error("Missing project login");
   await visitor.run(() => disconnectComputer({ id: scoped.id }));
   await expect(ask((cloud) => cloud.account.me())).rejects.toThrow(LoginNeeded);
-  expect(await developer.ask((cloud) => cloud.account.me())).toEqual({
+  expect(await colleague.ask((cloud) => cloud.account.me())).toEqual({
     email: "bea@example.com",
     grant: null,
   });
 });
 
-it("keeps the rest of a lead's work out of a production login", async () => {
+it("keeps the rest of an owner's work out of a production login", async () => {
   const tea = await invite("oolong");
   const other = await invite("coffee");
   const { params, visitor } = tea;
-  await join(other, "oolong@example.com", "lead");
+  await join(other, "oolong@example.com", "owner");
   expect(await tea.ask((cloud) => cloud.account.projects())).toEqual([
     { name: "coffee-site" },
     { name: "oolong-site" },
@@ -164,7 +164,7 @@ it("finishes a project request only for the name on its approval page", async ()
 it("ends outstanding approvals and logins even when a project moves back to the same organization", async () => {
   const { visitor, params, ask } = await invite("jasmine");
   const other = await invite("orchard");
-  await join(other, "jasmine@example.com", "lead");
+  await join(other, "jasmine@example.com", "owner");
   const review = await requestLogin(visitor, params.project);
   expect(review.organization).toBe("Organization of jasmine");
   const pending = await requestLogin(visitor, params.project);
@@ -189,27 +189,27 @@ it("does not restore a project login when a former member rejoins", async () => 
   const tea = await invite("verbena");
   const { visitor, organizationId: organization, params } = tea;
   const email = "sam@example.com";
-  const developer = await join(tea, email, "developer");
-  const login = await connect(developer.visitor, params.project);
+  const colleague = await join(tea, email, "member");
+  const login = await connect(colleague.visitor, params.project);
   const { members } = await visitor.run(() => openOrganization({ id: organization }));
   const member = members.find((one) => one.email === email);
   if (!member) throw new Error("Missing organization member");
   // Another role in the same organization ends no login, so the pages still show it.
-  for (const role of ["lead", "developer"] as const) {
+  for (const role of ["owner", "member"] as const) {
     await visitor.run(() => setRole({ organization, id: member.id, role }));
     expect(await login.ask((cloud) => cloud.account.me())).toMatchObject({ email });
-    expect(await computersOf(developer.visitor)).toEqual(only("Workshop", "a laptop"));
+    expect(await computersOf(colleague.visitor)).toEqual(only("Workshop", "a laptop"));
   }
   expect((await visitor.run(() => takeOut({ organization, id: member.id }))).ok).toBe(true);
   const me = () => login.ask((cloud) => cloud.account.me());
   await expect(me()).rejects.toThrow(LoginNeeded);
-  expect(await computersOf(developer.visitor)).toEqual(only("a laptop"));
-  expect((await visitor.run(() => addMember({ organization, email, role: "developer" }))).ok).toBe(
+  expect(await computersOf(colleague.visitor)).toEqual(only("a laptop"));
+  expect((await visitor.run(() => addMember({ organization, email, role: "member" }))).ok).toBe(
     true,
   );
   await expect(me()).rejects.toThrow(LoginNeeded);
-  expect(await computersOf(developer.visitor)).toEqual(only("a laptop"));
-  expect(await developer.ask((cloud) => cloud.account.projects())).toEqual([
+  expect(await computersOf(colleague.visitor)).toEqual(only("a laptop"));
+  expect(await colleague.ask((cloud) => cloud.account.projects())).toEqual([
     { name: "verbena-site" },
   ]);
 });

@@ -1,3 +1,4 @@
+import { organizationRoles, type OrganizationRole } from "@repo/cloud-contract/organization-roles";
 import {
   type Action,
   Facts,
@@ -27,7 +28,6 @@ import { Fragment, useState } from "react";
 
 import { useDeeds } from "../../deeds/words";
 import { addMember, chooseAdministrator, remind, removeFromAll } from "../../pages/people";
-import { organizationRoles } from "../../people/roles";
 import { translationOf, useWords } from "../../words";
 import { useGrantWords } from "../account/grants";
 import { useMe } from "../frame/frame";
@@ -242,14 +242,14 @@ function AddTo({ onClose }: { readonly onClose: () => void }) {
   const text = useWords(words);
   const { run } = useAction(addMember);
   const [only] = otherOrganizations;
-  const form = useForm<{ organization: string | null; role: "developer" | "lead" | null }>({
+  const form = useForm<{ organization: string | null; role: OrganizationRole | null }>({
     saved: {
       organization: otherOrganizations.length === 1 ? (only?.id ?? null) : null,
-      role: "developer",
+      role: "member",
     },
     required: ["organization", "role"],
     save: async ({ organization, role }) =>
-      orRefuseForm(run)({ organization: organization ?? "", email, role: role ?? "developer" }),
+      orRefuseForm(run)({ organization: organization ?? "", email, role: role ?? "member" }),
   });
   return (
     <FormDialog

@@ -16,7 +16,7 @@ export const openDomains = query({
   signedIn: true,
   input: one,
   run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const project = await orNotFound(openProjectFor(account, input.name, "member"));
     return answerOf(() => listDomains(project));
   },
 });
@@ -25,7 +25,7 @@ export const openKeys = query({
   signedIn: true,
   input: one,
   run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const project = await orNotFound(openProjectFor(account, input.name, "member"));
     return Promise.all(
       (await listKeys(project.id)).map(async ({ id, name, madeBy, usedAt }) => ({
         id,
@@ -41,18 +41,18 @@ export const openSettings = query({
   signedIn: true,
   input: one,
   run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const project = await orNotFound(openProjectFor(account, input.name, "member"));
     const [organizations, { organizations: own }, limits] = await Promise.all([
-      isAllowed(project.role, "lead")
+      isAllowed(project.role, "owner")
         ? site.system.data.organizations.all({ orderBy: { name: "asc" } })
         : [],
       listOrganizations(account.id),
       readLimits(),
     ]);
-    const led = new Set(own.filter(({ role }) => isAllowed(role, "lead")).map(({ id }) => id));
+    const led = new Set(own.filter(({ role }) => isAllowed(role, "owner")).map(({ id }) => id));
     return {
       emails: { own: project.emailsADay, forAll: limits.forAll },
-      /** The organizations to which it can move. One that this person doesn't lead has to accept it first. */
+      /** The organizations to which it can move. One that this person doesn't own has to accept it first. */
       otherOrganizations: organizations.flatMap(({ id, name }) =>
         id === project.organizationId ? [] : [{ name, isLed: led.has(id) }],
       ),
@@ -65,7 +65,7 @@ export const readSecrets = query({
   signedIn: true,
   input: one,
   run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const project = await orNotFound(openProjectFor(account, input.name, "member"));
     return answerOf(async () => {
       const { site, runtime, missing } = await listSecrets(project);
       return {
@@ -93,7 +93,7 @@ export const saveSecret = action({
   refusals,
   run: ({ input: { name, secrets }, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await saveSecrets(await openProjectFor(account, name, "developer"), secrets);
+      await saveSecrets(await openProjectFor(account, name, "member"), secrets);
     }),
 });
 
@@ -103,7 +103,7 @@ export const forgetSecret = action({
   refusals,
   run: ({ input: { name, secret }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      deleteSecret(await openProjectFor(account, name, "developer"), secret),
+      deleteSecret(await openProjectFor(account, name, "member"), secret),
     ),
 });
 
@@ -124,7 +124,7 @@ export const renewSiteKey = action({
   input: one,
   refusals,
   run: ({ input, account, refuse }) =>
-    orRefuse(refuse, async () => renewKey(await openProjectFor(account, input.name, "lead"))),
+    orRefuse(refuse, async () => renewKey(await openProjectFor(account, input.name, "owner"))),
 });
 
 const domain = { ...one, hostname: field.text({ maxLength: 253 }) };
@@ -137,7 +137,7 @@ export const connectSiteDomain = action({
   run: ({ input: { name, hostname, main }, account, refuse }) =>
     orRefuse(refuse, async () => {
       const found = await connectDomain(
-        await openProjectFor(account, name, "lead"),
+        await openProjectFor(account, name, "owner"),
         hostname,
         main,
       );
@@ -151,7 +151,7 @@ export const removeSiteDomain = action({
   refusals,
   run: ({ input: { name, hostname }, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await removeDomain(await openProjectFor(account, name, "lead"), hostname);
+      await removeDomain(await openProjectFor(account, name, "owner"), hostname);
     }),
 });
 
@@ -161,7 +161,7 @@ export const addDeployKey = action({
   input: { ...one, keyName: field.text({ maxLength: 60 }) },
   refusals,
   run: ({ input: { name, keyName }, account, refuse }) =>
-    orRefuse(refuse, async () => addKey(await openProjectFor(account, name, "lead"), keyName)),
+    orRefuse(refuse, async () => addKey(await openProjectFor(account, name, "owner"), keyName)),
 });
 
 export const stopKey = action({
@@ -169,5 +169,5 @@ export const stopKey = action({
   input: { ...one, id: field.text() },
   refusals,
   run: ({ input: { name, id }, account, refuse }) =>
-    orRefuse(refuse, async () => endKey(await openProjectFor(account, name, "lead"), id)),
+    orRefuse(refuse, async () => endKey(await openProjectFor(account, name, "owner"), id)),
 });

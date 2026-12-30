@@ -1,7 +1,6 @@
-import type { OrganizationRole } from "@repo/cloud-contract";
+import { organizationRoles, type OrganizationRole } from "@repo/cloud-contract/organization-roles";
 import { currentOption } from "pakshi/react";
 
-import { organizationRoles } from "../people/roles";
 import { inLanguages, useWords } from "../words";
 import { type DeedKind, deeds, deedStates } from "./kinds";
 
@@ -20,8 +19,8 @@ interface Words {
   readonly failed: (line: string) => string;
 }
 
-const enRoles = { developer: "a developer", lead: "a lead" };
-const frRoles = { developer: "développeur", lead: "responsable" };
+const enRoles = { member: "a member", owner: "an owner" };
+const frRoles = { member: "membre", owner: "propriétaire" };
 const enPlace = ({ organization, role }: More) =>
   `${organization && ` to ${organization}`}${role ? ` as ${enRoles[role]}` : ""}`;
 const frPlace = ({ organization, role }: More) =>
@@ -65,7 +64,7 @@ const words = inLanguages<Words>({
       "person.added": (_, about, more) => `Added ${about}${enPlace(more)}`,
       "person.removed": (_, about) => `Removed ${about}`,
       "person.role": (_, about, { organization, role }) =>
-        `Made ${about} ${enRoles[role ?? "developer"]} of ${organization}`,
+        `Made ${about} ${enRoles[role ?? "member"]} of ${organization}`,
       "person.left_organization": (_, about, { organization, isOwn }) =>
         isOwn ? `Left the organization ${organization}` : `Took ${about} out of ${organization}`,
       "administrator.made": (_, about) => `Made ${about} an administrator`,
@@ -146,7 +145,7 @@ const words = inLanguages<Words>({
       "person.added": (_, about, more) => `A ajouté ${about}${frPlace(more)}`,
       "person.removed": (_, about) => `A retiré ${about}`,
       "person.role": (_, about, { organization, role }) =>
-        `A nommé ${about} ${frRoles[role ?? "developer"]} de l'organisation ${organization}`,
+        `A nommé ${about} ${frRoles[role ?? "member"]} de l'organisation ${organization}`,
       "person.left_organization": (_, about, { organization, isOwn }) =>
         isOwn
           ? `A quitté l'organisation ${organization}`

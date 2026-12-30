@@ -11,7 +11,7 @@ import { words } from "./words";
 
 /** The way to a first release. Each step says from the records of the site whether it is done. */
 export function Launch() {
-  const { name, isLead, previews, refused, change } = useSite();
+  const { name, canManage, previews, refused, change } = useSite();
   const { address } = useMe();
   const text = useWords(words);
   const [isByHand, setIsByHand] = useState(false);
@@ -74,7 +74,7 @@ export function Launch() {
         <Row
           icon={<KeyRound />}
           title={text.ownerStep}
-          detail={isLead ? text.startOwner : text.ownerLater}
+          detail={canManage ? text.startOwner : text.ownerLater}
         />
       </Rows>
     </Section>

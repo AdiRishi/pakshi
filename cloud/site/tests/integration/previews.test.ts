@@ -86,7 +86,7 @@ it("keeps two reviews open before launch and publishes exactly the selected one"
 
 it("gives a signed-in member the selected Studio and inbox only while the review is open", async () => {
   const tea = await invite("reviewer-tea");
-  const { visitor } = await join(tea, "reviewer@example.com", "developer");
+  const { visitor } = await join(tea, "reviewer@example.com", "member");
   const other = await invite("another-shop");
   const { id, studio } = await showBuild(tea, "shop");
   const selection = { name: tea.params.project, id };
@@ -176,7 +176,7 @@ it("does not interrupt a deployment that started while a publish question was op
 
 it("accepts only one of two simultaneous approvals for the first launch", async () => {
   const tea = await invite("joint-launch");
-  const colleague = await join(tea, "other-reviewer@example.com", "developer");
+  const colleague = await join(tea, "other-reviewer@example.com", "member");
   const first = await showBuild(tea, "one");
   const second = await showBuild(tea, "two");
   const name = tea.params.project;
@@ -312,7 +312,7 @@ it("retries a handoff during provisioning without ending the new organization's 
   const tea = await invite("handoff");
   const next = await invite("new-owners");
   const { params, ask } = tea;
-  await join(next, "handoff@example.com", "lead");
+  await join(next, "handoff@example.com", "owner");
   await tea.deploy("one");
   const first = await showBuild(tea, "two");
   const build = await tea.upload("one");
@@ -373,7 +373,7 @@ it("reports a page that failed to load without losing its review", async () => {
 it("retires every affected review when organization removal stalls at the host", async () => {
   const school = await invite("school-organization");
   const { visitor, organizationId: organization } = school;
-  const tutor = await join(school, "tutor@example.com", "developer");
+  const tutor = await join(school, "tutor@example.com", "member");
   const { members } = await visitor.run(() => openOrganization({ id: organization }));
   const member = members.find(({ accountId }) => accountId === tutor.id);
   if (!member) throw new Error("Missing organization member");

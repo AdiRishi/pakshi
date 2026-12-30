@@ -1,4 +1,4 @@
-import { LeadNeeded, LoginNeeded, NoProject } from "@repo/cloud-contract";
+import { OrganizationOwnerNeeded, LoginNeeded, NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { checkCode } from "../../src/blocks/sign-in-actions";
@@ -45,10 +45,10 @@ it("names the first administrator once, and lets another one in later", async ()
   expect(await by()).toMatchObject({ actor: { email: named } });
 });
 
-it("lets a developer deploy, a lead do everything in the organization, and nobody else anything", async () => {
+it("lets a member deploy, an owner do everything in the organization, and nobody else anything", async () => {
   const [asha, jon] = [await invite("asha"), await invite("jon")];
   const { params } = asha;
-  const ravi = await join(asha, "ravi@example.com", "developer");
+  const ravi = await join(asha, "ravi@example.com", "member");
   const build = await asha.upload("one");
   await ravi.ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
   await local.advance("0 minutes");
@@ -61,8 +61,10 @@ it("lets a developer deploy, a lead do everything in the organization, and nobod
     ask((cloud) => cloud.project.ownerLink({ params, payload: { email: "me@example.com" } }));
 
   expect((await statusFor(ravi)).live?.release).toBe(1);
-  await expect(linkFor(ravi)).rejects.toThrow(LeadNeeded);
-  await expect(ravi.ask((cloud) => cloud.deletion.start({ params }))).rejects.toThrow(LeadNeeded);
+  await expect(linkFor(ravi)).rejects.toThrow(OrganizationOwnerNeeded);
+  await expect(ravi.ask((cloud) => cloud.deletion.start({ params }))).rejects.toThrow(
+    OrganizationOwnerNeeded,
+  );
   await expect(statusFor(jon)).rejects.toThrow(NoProject);
   for (const one of [asha, administrator])
     expect((await linkFor(one)).url).toMatch(/^https:\/\/asha-site--studio\.sites\.example\//u);
@@ -74,7 +76,7 @@ it("lets an outside colleague sign in only after an administrator invites them",
   const { visitor: ada } = await openInstallation();
   const email = "friend@elsewhere.example";
   const friend = await local.visitor();
-  const invitation = { email, organization: cara.organizationId, role: "developer" } as const;
+  const invitation = { email, organization: cara.organizationId, role: "member" } as const;
   expect(await cara.visitor.run(() => addMember(invitation))).toMatchObject({
     ok: false,
     code: "refused",
@@ -93,9 +95,9 @@ it("ends everything that somebody can do, in every project, and keeps them out",
   const { params, organizationId } = dora;
   await dora.deploy("one");
   await other.deploy("one");
-  const eve = await join(dora, "eve@example.com", "lead");
+  const eve = await join(dora, "eve@example.com", "owner");
   const project = await eve.visitor.run(() =>
-    openProjectFor({ id: eve.id }, params.project, "lead"),
+    openProjectFor({ id: eve.id }, params.project, "owner"),
   );
   const ci = commandOf(await local.visitor(), await eve.visitor.run(() => addKey(project, "CI")));
   const { url, headers } = await eve.ask((cloud) => cloud.data.openBackupDoor({ params }));
@@ -117,10 +119,10 @@ it("ends everything that somebody can do, in every project, and keeps them out",
   expect(ownerless).not.toContain("other-site");
   expect(await dora.status()).toMatchObject({ live: { release: 1 } });
 
-  // A lead can't bring back whom an administrator removed.
+  // An owner can't bring back whom an administrator removed.
   const again = dora.visitor.run(async () => {
-    const organization = await openOrganizationFor(dora.accountId, organizationId, "lead");
-    await addToOrganization(organization, organization, "eve@example.com", "developer");
+    const organization = await openOrganizationFor(dora.accountId, organizationId, "owner");
+    await addToOrganization(organization, organization, "eve@example.com", "member");
   });
   await expect(again).rejects.toThrow("An administrator removed eve@example.com");
 });
@@ -129,13 +131,13 @@ it("takes no deployment from somebody who is removed while their command sends i
   const finn = await invite("finn");
   const { params } = finn;
   await finn.deploy("one");
-  const gwen = await join(finn, "gwen@example.com", "developer");
+  const gwen = await join(finn, "gwen@example.com", "member");
   const { visitor, by } = await openInstallation();
   const actor = await by();
   const build = await finn.upload("two");
   // The website has looked at what she may do, and she is removed before it writes anything.
   const asked = await gwen.visitor.run(() =>
-    openProjectFor({ id: gwen.id }, params.project, "developer"),
+    openProjectFor({ id: gwen.id }, params.project, "member"),
   );
   await visitor.run(() => removePerson(actor, gwen.id));
   await expect(gwen.visitor.run(() => deploy(asked, { build }))).rejects.toThrow(NoProject);
@@ -151,7 +153,7 @@ it("stops a deployment that somebody began right before they were removed", asyn
   const lou = await invite("loulou");
   const { params } = lou;
   await lou.deploy("one");
-  const max = await join(lou, "max@example.com", "developer");
+  const max = await join(lou, "max@example.com", "member");
   const { visitor, by } = await openInstallation();
   const actor = await by();
   const build = await lou.upload("two");
@@ -165,7 +167,7 @@ it("stops a deployment that somebody began right before they were removed", asyn
 it("tries a project again that didn't answer, and says so until then", async () => {
   const hugo = await invite("henk");
   await hugo.deploy("one");
-  const iris = await join(hugo, "iris@example.com", "developer");
+  const iris = await join(hugo, "iris@example.com", "member");
   await hugo.setStaff("iris@example.com");
   const { visitor, by } = await openInstallation();
   const actor = await by();

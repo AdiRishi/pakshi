@@ -21,7 +21,7 @@ const lettersTo = async (email: string) =>
 it("calls somebody invited until they open the website, and again after a removal", async () => {
   const { organizationId } = await invite("pine");
   const email = "wren@elsewhere.example";
-  const invitation = { email, organization: organizationId, role: "developer" } as const;
+  const invitation = { email, organization: organizationId, role: "member" } as const;
   expect(await ada.run(() => inviteAnybody(invitation))).toMatchObject({ ok: true });
   const wren = await local.visitor({ email });
   const id = wren.accountId ?? "";
@@ -44,9 +44,9 @@ it("calls somebody invited until they open the website, and again after a remova
 
 it("shows which sites somebody can work on through each organization, before what a removal does", async () => {
   const [fern, moss] = [await invite("fern"), await invite("moss")];
-  const { id } = await join(fern, "robin@example.com", "developer");
+  const { id } = await join(fern, "robin@example.com", "member");
   const page = await draw(ada, `/people/${id}`);
-  expect(page.text).toMatch(/they can deploy 1 site.+Organization of fern.+fern-site.+Developer/u);
+  expect(page.text).toMatch(/they can deploy 1 site.+Organization of fern.+fern-site.+Member/u);
   expect(page.text).not.toMatch(/moss|Remove from/u);
   expect((await draw(fern.visitor, `/people/${id}`)).text).toContain("This page isn&#x27;t here");
   await expect(
@@ -57,7 +57,7 @@ it("shows which sites somebody can work on through each organization, before wha
 it("says what a removal still has to do until each Studio has answered", async () => {
   const elder = await invite("elder");
   await elder.deploy("one");
-  const { id } = await join(elder, "heron@example.com", "developer");
+  const { id } = await join(elder, "heron@example.com", "member");
   await elder.setStaff("heron@example.com", "owner@example.com");
   const recover = intercept(({ url }) =>
     url.includes("elder-site--studio.sites.example")
@@ -101,13 +101,13 @@ it("has one page of organizations, with all of them only for an administrator", 
   const guest = await local.visitor({ email: "guest@pakshi-installation.example" });
   expect(await guest.run(() => openDoor())).toMatchObject({ signedIn: true });
   expect(await guest.run(() => openOrganizations())).toEqual([]);
-  await join(rye, "oat@example.com", "developer");
+  await join(rye, "oat@example.com", "member");
   expect(await oat.visitor.run(() => openOrganizations())).toMatchObject([
-    { name: "Organization of oat", role: "lead", people: 1, sites: 1, otherLeads: [] },
-    { name: "Organization of rye", role: "developer", people: 2, otherLeads: ["rye"] },
+    { name: "Organization of oat", role: "owner", people: 1, sites: 1, otherOwners: [] },
+    { name: "Organization of rye", role: "member", people: 2, otherOwners: ["rye"] },
   ]);
   const own = await draw(oat.visitor, "/organizations");
-  expect(own.text).toContain("You lead this organization.");
+  expect(own.text).toContain("You own this organization.");
   expect(own.text).not.toContain("New organization");
   const all = await draw(ada, "/organizations");
   expect(all.text).toMatch(/Organization of oat .+Organization of rye /u);
@@ -116,7 +116,7 @@ it("has one page of organizations, with all of them only for an administrator", 
 
 it("finds what was done to somebody, and what happened in their organization", async () => {
   const teal = await invite("teal");
-  await join(teal, "finch@example.com", "lead");
+  await join(teal, "finch@example.com", "owner");
   const find = async (asked: {
     search?: string;
     organization?: string;

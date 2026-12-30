@@ -20,7 +20,7 @@ export const secrets = HttpApiGroup.make("secrets")
         runtime: Schema.Array(Schema.String),
       }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "developer"),
+    }).annotate(NeedsRole, "member"),
     /** Nobody can read the value again. */
     HttpApiEndpoint.put("set", "/secrets/:name", {
       params: secretParams,
@@ -28,16 +28,16 @@ export const secrets = HttpApiGroup.make("secrets")
       /** What a deployment that was refused still needs. With the last one, it goes on. */
       success: Schema.Struct({ missing: Schema.Array(Schema.String) }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "developer"),
+    }).annotate(NeedsRole, "member"),
     HttpApiEndpoint.delete("delete", "/secrets/:name", {
       params: secretParams,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "developer"),
+    }).annotate(NeedsRole, "member"),
     /** Gives the site another key for what it signs itself. Everybody has to sign in again. */
     HttpApiEndpoint.post("renewKey", "/key", {
       params,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "lead"),
+    }).annotate(NeedsRole, "owner"),
   )
   .prefix(projectPath)
   .middleware(OnProject)
@@ -79,20 +79,20 @@ export const domains = HttpApiGroup.make("domains")
         domains: Schema.Array(ProjectDomain),
       }),
       error: Refused,
-    }).annotate(NeedsRole, "developer"),
+    }).annotate(NeedsRole, "member"),
     /** Brings a domain one step further. The first one that is ready becomes the main one. */
     HttpApiEndpoint.put("connect", "/domains/:hostname", {
       params: domainParams,
       payload: Schema.Struct({ main: Schema.Boolean }),
       success: ProjectDomain,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "lead"),
+    }).annotate(NeedsRole, "owner"),
     HttpApiEndpoint.delete("remove", "/domains/:hostname", {
       params: domainParams,
       /** The main address from now on. */
       success: Schema.Struct({ main: Schema.String }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "lead"),
+    }).annotate(NeedsRole, "owner"),
   )
   .prefix(projectPath)
   .middleware(OnProject)
@@ -101,7 +101,7 @@ export const domains = HttpApiGroup.make("domains")
 export const transfer = HttpApiGroup.make("transfer")
   .add(
     /**
-     * Moves the project to another organization, or asks its leads if this person doesn't lead it. It replaces
+     * Moves the project to another organization, or asks its owners if this person doesn't own it. It replaces
      * an earlier question.
      */
     HttpApiEndpoint.put("start", "/organization", {
@@ -109,14 +109,14 @@ export const transfer = HttpApiGroup.make("transfer")
       payload: Schema.Struct({ organization: Schema.String }),
       success: Schema.Struct({
         organization: Schema.String,
-        /** `false` until a lead of the other organization accepts it. */
+        /** `false` until an owner of the other organization accepts it. */
         hasMoved: Schema.Boolean,
         /** Where they do that. */
         url: Schema.String,
       }),
       error: Refused,
-    }).annotate(NeedsRole, "lead"),
-    HttpApiEndpoint.delete("cancel", "/organization", { params }).annotate(NeedsRole, "lead"),
+    }).annotate(NeedsRole, "owner"),
+    HttpApiEndpoint.delete("cancel", "/organization", { params }).annotate(NeedsRole, "owner"),
   )
   .prefix(projectPath)
   .middleware(OnProject)
@@ -124,12 +124,12 @@ export const transfer = HttpApiGroup.make("transfer")
 
 export const deletion = HttpApiGroup.make("deletion")
   .add(
-    /** Takes the project offline now. Its data goes at `dataGoesAt`, unless a lead brings it back. */
+    /** Takes the project offline now. Its data goes at `dataGoesAt`, unless an owner brings it back. */
     HttpApiEndpoint.delete("start", "/", {
       params,
       success: Schema.Struct({ dataGoesAt: Schema.Date }),
       error: Refused,
-    }).annotate(NeedsRole, "lead"),
+    }).annotate(NeedsRole, "owner"),
   )
   .prefix(projectPath)
   .middleware(OnProject)

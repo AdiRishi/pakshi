@@ -2,15 +2,15 @@ import type { LeftWebhooks } from "@repo/cloud-projects";
 import { describeLeftWebhooks } from "@repo/cloud-projects/rules";
 
 import { endDeed } from "../deeds/note";
-import { listLeads } from "../people/members";
+import { listOwners } from "../people/members";
 import { mainAddressOf } from "../platform";
 import { site } from "../site";
 import type { Project } from "./projects";
 
-/** Whoever deleted it, or the leads if that person has left. */
+/** Whoever deleted it, or the owners if that person has left. */
 async function findReaders({ organizationId }: Project, deletedBy: string | null) {
   const account = deletedBy === null ? null : await site.system.accounts.get({ id: deletedBy });
-  return account ? [account.email] : listLeads(organizationId);
+  return account ? [account.email] : listOwners(organizationId);
 }
 
 /**

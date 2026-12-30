@@ -42,8 +42,8 @@ export const openSite = query({
   signedIn: true,
   input: one,
   run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
-    const isLead = isAllowed(project.role, "lead");
+    const project = await orNotFound(openProjectFor(account, input.name, "member"));
+    const canManage = isAllowed(project.role, "owner");
     const { refusedBuildId, refusedRuntime, skippedRuntime } = project;
     const [{ notices: _, refused, ...status }, offer, organization, reviews, domains, again] =
       await Promise.all([
@@ -101,7 +101,7 @@ export const openSite = query({
       change: changeOf(project),
       /** Nobody changes a site that was stopped on purpose. */
       canChange: !project.takenOffline && project.dataGoesAt === null,
-      isLead,
+      canManage,
       isAdministrator: project.role === "administrator",
       organization: { id: project.organizationId, name: organization?.name ?? "" },
       needsOwner: project.needsOwner,
@@ -117,7 +117,7 @@ export const readReleases = query({
   signedIn: true,
   input: { ...one, cursor: field.text({ optional: true }) },
   run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const project = await orNotFound(openProjectFor(account, input.name, "member"));
     const [found, isKept] = await Promise.all([
       listReleases(project.id, input.cursor),
       findKept(project),
@@ -149,7 +149,7 @@ export const compareReleases = query({
   signedIn: true,
   input: { ...one, cursor: field.text({ optional: true }) },
   run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const project = await orNotFound(openProjectFor(account, input.name, "member"));
     const { items } = await listReleases(project.id, input.cursor);
     await compareLeft(project, items);
   },
@@ -160,7 +160,7 @@ export const readSiteDeeds = query({
   signedIn: true,
   input: { ...one, cursor: field.text({ optional: true }) },
   run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const project = await orNotFound(openProjectFor(account, input.name, "member"));
     return listDeeds({ project: project.id }, input.cursor);
   },
 });
@@ -176,7 +176,7 @@ export const goBack = action({
   refusals,
   run: ({ input: { name, release, replaces }, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await rollBack(await openProjectFor(account, name, "developer"), release, { replaces });
+      await rollBack(await openProjectFor(account, name, "member"), release, { replaces });
     }),
 });
 
@@ -185,9 +185,7 @@ export const keepCurrent = action({
   input: { ...one, build: field.text() },
   refusals,
   run: ({ input: { name, build }, account, refuse }) =>
-    orRefuse(refuse, async () =>
-      dropRefused(await openProjectFor(account, name, "developer"), build),
-    ),
+    orRefuse(refuse, async () => dropRefused(await openProjectFor(account, name, "member"), build)),
 });
 
 const selection = { ...one, id: field.text() };
@@ -197,7 +195,7 @@ export const openPreviewLink = action({
   input: selection,
   refusals,
   run: ({ input: { name, id }, account, refuse }) =>
-    orRefuse(refuse, async () => previewLink(await openProjectFor(account, name, "developer"), id)),
+    orRefuse(refuse, async () => previewLink(await openProjectFor(account, name, "member"), id)),
 });
 
 export const readPreviewEmails = action({
@@ -206,7 +204,7 @@ export const readPreviewEmails = action({
   refusals,
   run: ({ input: { name, id, skip }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      previewEmails(await openProjectFor(account, name, "developer"), id, skip),
+      previewEmails(await openProjectFor(account, name, "member"), id, skip),
     ),
 });
 
@@ -215,7 +213,7 @@ export const stopPreview = action({
   input: selection,
   refusals,
   run: ({ input: { name, id }, account, refuse }) =>
-    orRefuse(refuse, async () => endPreview(await openProjectFor(account, name, "developer"), id)),
+    orRefuse(refuse, async () => endPreview(await openProjectFor(account, name, "member"), id)),
 });
 
 /** What production still needs for a preview, and what it would leave behind. */
@@ -223,7 +221,7 @@ export const planPreview = query({
   signedIn: true,
   input: selection,
   run: async ({ input: { name, id }, account }) => {
-    const project = await orNotFound(openProjectFor(account, name, "developer"));
+    const project = await orNotFound(openProjectFor(account, name, "member"));
     return answerOf(() => planPublication(project, id));
   },
 });
@@ -239,7 +237,7 @@ export const publishPreview = action({
   refusals,
   run: ({ input: { name, id, replaces, secrets }, account, refuse }) =>
     orRefuse(refuse, async () => {
-      const project = await openProjectFor(account, name, "developer");
+      const project = await openProjectFor(account, name, "member");
       await deploy(project, { preview: id, replaces, secrets: secrets ?? [] });
     }),
 });
@@ -251,18 +249,18 @@ export const openOwnerLink = action({
   refusals,
   run: ({ input: { name, email }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      linkForOwner(await openProjectFor(account, name, "lead"), email ?? account.email),
+      linkForOwner(await openProjectFor(account, name, "owner"), email ?? account.email),
     ),
 });
 
-/** Gives the site to another organization at once, or asks its leads. */
+/** Gives the site to another organization at once, or asks its owners. */
 export const moveToOrganization = action({
   signedIn: true,
   input: { ...one, organization: field.text() },
   refusals,
   run: ({ input: { name, organization }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      transferProject(await openProjectFor(account, name, "lead"), organization),
+      transferProject(await openProjectFor(account, name, "owner"), organization),
     ),
 });
 
@@ -274,11 +272,11 @@ export const keepInOrganization = action({
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () =>
-      cancelOffer(await openProjectFor(account, input.name, "lead"), input.offerId),
+      cancelOffer(await openProjectFor(account, input.name, "owner"), input.offerId),
     ),
 });
 
-/** What a lead reads before their organization takes a site over, or `null` for everybody else. */
+/** What an owner reads before their organization takes a site over, or `null` for everybody else. */
 export const openOffer = query({
   signedIn: true,
   input: one,
@@ -325,7 +323,7 @@ export const takeSiteOffline = action({
   refusals,
   run: ({ input: { name, why }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      takeOffline(await openProjectFor(account, name, "lead"), why ?? ""),
+      takeOffline(await openProjectFor(account, name, "owner"), why ?? ""),
     ),
 });
 
@@ -334,7 +332,7 @@ export const putSiteOnline = action({
   input: one,
   refusals,
   run: ({ input, account, refuse }) =>
-    orRefuse(refuse, async () => bringBack(await openProjectFor(account, input.name, "lead"))),
+    orRefuse(refuse, async () => bringBack(await openProjectFor(account, input.name, "owner"))),
 });
 
 export const startDeletion = action({
@@ -342,7 +340,7 @@ export const startDeletion = action({
   input: one,
   refusals,
   run: async ({ input: { name }, account, refuse }) => {
-    await orRefuse(refuse, async () => deleteProject(await openProjectFor(account, name, "lead")));
+    await orRefuse(refuse, async () => deleteProject(await openProjectFor(account, name, "owner")));
     return go(`/sites/${name}`);
   },
 });
@@ -352,7 +350,9 @@ export const undoDeletion = action({
   input: one,
   refusals,
   run: ({ input, account, refuse }) =>
-    orRefuse(refuse, async () => cancelDeletion(await openProjectFor(account, input.name, "lead"))),
+    orRefuse(refuse, async () =>
+      cancelDeletion(await openProjectFor(account, input.name, "owner")),
+    ),
 });
 
 /** Takes all records of the site back to a time of the last 30 days. */
@@ -362,6 +362,6 @@ export const rewindSite = action({
   refusals,
   run: ({ input: { name, to }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      rewind(await openProjectFor(account, name, "lead"), { id: crypto.randomUUID(), to }),
+      rewind(await openProjectFor(account, name, "owner"), { id: crypto.randomUUID(), to }),
     ),
 });

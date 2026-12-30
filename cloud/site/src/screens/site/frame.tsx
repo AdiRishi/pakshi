@@ -33,8 +33,18 @@ export const useSite = () => route.useLoaderData();
 /** What stands above every page of a site: what visitors get, whatever was tried last. */
 export function SiteFrame() {
   const site = useSite();
-  const { name, state, live, address, studio, isLead, canChange, working, change, organization } =
-    site;
+  const {
+    name,
+    state,
+    live,
+    address,
+    studio,
+    canManage,
+    canChange,
+    working,
+    change,
+    organization,
+  } = site;
   const { hasOrganizations } = useMe();
   const text = useWords(words);
   const { title: allSites } = useWords(listWords);
@@ -59,7 +69,7 @@ export function SiteFrame() {
       ]
     : [];
   const owner: readonly Action[] =
-    isLead && live
+    canManage && live
       ? [
           {
             label: text.becomeOwner,

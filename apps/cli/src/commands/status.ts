@@ -37,7 +37,7 @@ function describe({
     return `${name} isn't online yet. Run \`npx pakshi deploy\`.`;
   return [
     dataGoesAt
-      ? `${name} is deleted, so visitors find no site. Its data goes on ${day(dataGoesAt)} UTC. Until then, a lead of its organization can bring it back on the site's page.`
+      ? `${name} is deleted, so visitors find no site. Its data goes on ${day(dataGoesAt)} UTC. Until then, an owner of its organization can bring it back on the site's page.`
       : takenOffline
         ? `${takenOffline.by ?? "Somebody"} has ${live ? `taken ${name} offline, so visitors find no site. Its data is still there.` : `paused deployments of ${name}. It isn't online yet.`}${takenOffline.why ? ` The reason: ${takenOffline.why}` : ""}`
         : live

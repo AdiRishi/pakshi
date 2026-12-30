@@ -8,15 +8,15 @@ If the owner wants another organization on **the same Pakshi Cloud installation*
 ## Transfer a hosted project
 
 1. Confirm the receiving organization and the owner's approval. Check **Releases** for the live release, build and saved source. If source is unavailable, arrange access to the exact build inputs separately.
-2. As a lead of the current organization, use your [full login](./organizations.mdx) in the source folder. Run `npx pakshi status`. Match the project and live address before continuing.
+2. As an owner of the current organization, use your [full login](./organizations.mdx) in the source folder. Run `npx pakshi status`. Match the project and live address before continuing.
 3. Run `npx pakshi transfer "Client sites"` with the receiving organization's exact name. Check both organizations before typing the project name to confirm.
-4. If you lead both organizations, the transfer is immediate. Otherwise the receiving lead opens the offer in the console and chooses **Accept** or **Decline**. Until acceptance, the sender can withdraw the offer with `npx pakshi transfer --cancel`.
+4. If you own both organizations, the transfer is immediate. Otherwise the receiving owner opens the offer in the console and chooses **Accept** or **Decline**. Until acceptance, the sender can withdraw the offer with `npx pakshi transfer --cancel`.
 
 Once the project moves, check the organization on the project's page. The live site keeps its address, data, files, secrets, release history and saved source. Members of the previous organization lose access through that membership. Project logins, previews and deploy keys end. Replace deployment keys and authorize new project sessions. Review Studio staff separately. The transfer leaves them in place.
 
 ### Resume work on the live release
 
-As a developer in the receiving organization, use a full account login and Git. Outside an existing project, use Node 26 and the matching CLI. Substitute your console and project. Skip login if you're already connected to that console.
+As a member in the receiving organization, use a full account login and Git. Outside an existing project, use Node 26 and the matching CLI. Substitute your console and project. Skip login if you're already connected to that console.
 
 ```sh
 PAKSHI_CLOUD=https://pakshi.acme-sites.com npx @pakshi/cli login
@@ -31,10 +31,10 @@ Install with the project's lockfile in `tea-copy`. Check `pakshi.json` and run `
 
 **Restore launches the copy online.** Arrange access restrictions in advance if the copy must stay private. A backup omits code and secret values. Obtain the corresponding source, lockfile, modules and secret settings separately. Use a second project folder. Change only its destination settings in `pakshi.json`.
 
-- **Pakshi Cloud** requires a new, empty project and a lead's full login. For example, use `{ "cloud": "tea-new" }`. Replace direct Worker bindings with services the site can reach. Get [Runtime module approval](./host.mdx) if needed.
+- **Pakshi Cloud** requires a new, empty project and an owner's full login. For example, use `{ "cloud": "tea-new" }`. Replace direct Worker bindings with services the site can reach. Get [Runtime module approval](./host.mdx) if needed.
 - **Standalone** requires the owner's Cloudflare deployment access, a new site name and the [account and visitor region](./deploy.mdx).
 
-Keep access to the source in the same workspace. For a hosted source, use a lead's full login. For a standalone source, keep access to the original Cloudflare account. The CLI can use one hosted login at a time. It can't restore directly across two hosted installations when it must recheck the source.
+Keep access to the source in the same workspace. For a hosted source, use an owner's full login. For a standalone source, keep access to the original Cloudflare account. The CLI can use one hosted login at a time. It can't restore directly across two hosted installations when it must recheck the source.
 
 Once you've confirmed access to both sites, [sign in to the console](./organizations.mdx) for the hosted side and use `npx cf auth login` for standalone.
 

@@ -114,7 +114,7 @@ export const publisherOf = (
 
 /** What was stopped on purpose, and the way back. */
 function Stopped() {
-  const { name, isLead, state, takenOffline, dataGoesAt, deletedBy } = useSite();
+  const { name, canManage, state, takenOffline, dataGoesAt, deletedBy } = useSite();
   const text = useWords(words);
   const { momentInside } = useFormat();
   const online = useAction(putSiteOnline);
@@ -136,7 +136,7 @@ function Stopped() {
         <NextStep
           title={text.deletedNow(deletedBy)}
           action={
-            isLead
+            canManage
               ? allow(text.bringBack, text.bringBackAsk(name), text.bringBackWhy, () =>
                   orSay(undelete.run)({ name }),
                 )
@@ -150,7 +150,7 @@ function Stopped() {
         <NextStep
           title={stopped.now(takenOffline.by)}
           action={
-            isLead
+            canManage
               ? allow(stopped.end, stopped.endAsk(name), stopped.endWhy, () =>
                   orSay(online.run)({ name }),
                 )

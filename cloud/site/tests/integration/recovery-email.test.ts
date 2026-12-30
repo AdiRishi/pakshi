@@ -4,7 +4,7 @@ import { openInstallation as overview, tellAll } from "../../src/pages/installat
 import { site } from "../../src/site";
 import { invite, local, openInstallation } from "../cloud";
 
-it("notifies each lead once when an administrator repeats the restore notice", async () => {
+it("notifies each owner once when an administrator repeats the restore notice", async () => {
   const { visitor: ada } = await openInstallation();
   await invite("wanda");
   await local.advance("2 minutes");

@@ -1,5 +1,5 @@
 import { ignore } from "../data/refusals";
-import { listAllLeads } from "../people/members";
+import { listAllOwners } from "../people/members";
 import { openPlatform } from "../platform";
 import { noOffer } from "../projects/transfer";
 import { say } from "../say";
@@ -48,7 +48,7 @@ export async function lookForRestore() {
   for (const { id } of pending) await restores.update(id, { comparedAt, retryAt: null });
 }
 
-/** A lead can replace an offer while recovery is interrupted or while we read it. */
+/** An owner can replace an offer while recovery is interrupted or while we read it. */
 async function endOffers(before: Date) {
   for await (const { id, offer } of site.system.data.projects.all({
     where: { offeredToId: { not: null } },
@@ -61,8 +61,8 @@ async function endOffers(before: Date) {
   }
 }
 
-/** Tells every lead what they have to look at again. It is safe to repeat. */
-export async function tellLeads({
+/** Tells every owner what they have to look at again. It is safe to repeat. */
+export async function tellOwners({
   id,
   from,
   until,
@@ -71,7 +71,7 @@ export async function tellLeads({
   readonly from: Date | null;
   readonly until: Date;
 }) {
-  const emails = await listAllLeads();
+  const emails = await listAllOwners();
   const day = from ? `as it was on ${say(from)}` : "without its earlier records";
   for (const to of emails)
     await site.system.email.send({
