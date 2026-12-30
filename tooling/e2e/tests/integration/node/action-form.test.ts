@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { createStaffClient } from "@repo/staff-client";
 import { it, type TestContext } from "vitest";
 
-import { browserSite } from "./browser-site";
+import { browserSite, submitSlowly } from "./browser-site";
 
 const files = {
   "src/texts/en.json": JSON.stringify({ "browser.formMissing": "Reload to see the pottery form." }),
@@ -298,6 +298,53 @@ it("goes on in its own form with the photo and all that was typed, once somebody
   await expect(page.locator("li")).toHaveCount(2);
   await send(second, "Go");
   await page.waitForURL(`${address}/`);
+}, 60_000);
+
+it("thanks the visitor and keeps a photo chosen while the first pot was firing", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
+  await page.goto(`${address}/pots`, { waitUntil: "networkidle" });
+  await send(second, "Soot");
+  await signIn("ana@home.example");
+  await expect(second.getByRole("alert")).toHaveText("The kiln is off.");
+  const fire = second.getByRole("button", { name: "Fire it" });
+  const glaze = second.getByLabel("Glaze");
+  await glaze.fill("Ash");
+  const reply = await submitSlowly(fire);
+  await second.getByLabel("Photo").setInputFiles(photo);
+  await glaze.focus();
+  await reply();
+
+  await expect(second.getByRole("article")).toHaveText("Fired");
+  expect(await pots(page)).toEqual(["Ash in Kiln 2"]);
+  await expect(glaze).toBeFocused();
+  await expect(second.getByLabel("Large")).toBeChecked();
+  await expect(second.getByLabel("Photo")).toHaveValue(/pot\.png$/u);
+  await glaze.fill("Cobalt");
+  const next = await submitSlowly(fire);
+  await second.getByLabel("Small").check();
+  await second.getByLabel("Large").check();
+  await next();
+  await expect(fire).toHaveCount(0);
+  expect((await pots(page)).sort()).toEqual(["Ash in Kiln 2", "Cobalt in Kiln 2 with a photo"]);
+}, 60_000);
+
+it("shows a refusal without taking focus from a correction made while waiting", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
+  await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
+  await signIn("ana@home.example");
+  await expect(page.locator("output")).toHaveText("0");
+  const fire = second.getByRole("button", { name: "Fire it" });
+  const glaze = second.getByLabel("Glaze");
+  await glaze.fill("Soot");
+  const reply = await submitSlowly(fire);
+  await glaze.fill("Ash");
+  await reply();
+
+  await expect(second.getByRole("alert")).toHaveText("The kiln is off.");
+  await expect(glaze).toBeFocused();
+  await fire.click();
+  await expect(second.getByRole("article")).toHaveText("Fired");
+  expect(await pots(page)).toEqual(["Ash in Kiln 2"]);
 }, 60_000);
 
 it("lets a guest sign in without leaving a private draft or a photo behind", async (context) => {

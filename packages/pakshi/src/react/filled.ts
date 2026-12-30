@@ -7,6 +7,38 @@ export interface Filled {
 }
 type Inputs = readonly (readonly [string, string | File])[];
 
+/** FormData would omit inputs disabled while the action runs and invent a File for an empty picker. */
+function draftOf(form: HTMLFormElement): Inputs {
+  const draft: [string, string | File][] = [];
+  for (const input of form.elements) {
+    if (input instanceof HTMLSelectElement) {
+      for (const option of input.selectedOptions) draft.push([input.name, option.value]);
+    } else if (input instanceof HTMLTextAreaElement) {
+      draft.push([input.name, input.value]);
+    } else if (input instanceof HTMLInputElement && !input.name.startsWith("pakshi.")) {
+      if (input.files) {
+        for (const file of input.files) draft.push([input.name, file]);
+      } else if (input.type === "checkbox" || input.type === "radio") {
+        if (input.checked) draft.push([input.name, input.value]);
+      } else if (!["submit", "reset", "button"].includes(input.type)) {
+        draft.push([input.name, input.value]);
+      }
+    }
+  }
+  return draft;
+}
+
+export function watchDraft(form: HTMLFormElement) {
+  const sent = draftOf(form);
+  return () => {
+    const now = draftOf(form);
+    return (
+      now.length !== sent.length ||
+      now.some(([name, value], i) => name !== sent[i]?.[0] || value !== sent[i]?.[1])
+    );
+  };
+}
+
 export function formOf(inputs: Inputs) {
   const form = new FormData();
   for (const [name, value] of inputs) form.append(name, value);

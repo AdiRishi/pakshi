@@ -6,7 +6,7 @@ import { type BrowserContextOptions, expect } from "@playwright/test";
 import { createStaffClient } from "@repo/staff-client";
 import { it, type TestContext } from "vitest";
 
-import { browserSite } from "./browser-site";
+import { browserSite, submitSlowly } from "./browser-site";
 
 const shipped = join(dirname(fileURLToPath(import.meta.resolve("pakshi"))), "blocks");
 const blocks = await Promise.all(
@@ -262,7 +262,7 @@ it("signs somebody in on the site's own page, and does what they had begun", asy
   await page.goto(`${address}/you`, { waitUntil: "networkidle" });
   await page.getByLabel("Name").fill("Ana");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Your details are saved.");
+  await expect(page.getByRole("status")).toHaveText("We saved the details you sent.");
   await expect(page.getByLabel("Name")).toHaveValue("Ana");
   await expect(page.getByRole("button", { name: "Save" })).toBeFocused();
   await page.goto(`${address}/pots`, { waitUntil: "networkidle" });
@@ -270,6 +270,28 @@ it("signs somebody in on the site's own page, and does what they had begun", asy
   // Whoever is in already doesn't stay on the page for signing in.
   await page.getByRole("link", { name: "Come in" }).click();
   await page.waitForURL(`${address}/pots`);
+}, 60_000);
+
+it("keeps the name typed while the previous name was saving", async (context) => {
+  const { address, page, askForCode, type } = await openPottery(context);
+  await page.goto(`${address}/welcome?returnTo=/you`, { waitUntil: "networkidle" });
+  await type(await askForCode("ana@home.example"));
+  const name = page.getByLabel("Name");
+  const save = page.getByRole("button", { name: "Save" });
+  await name.fill("Ana");
+  const reply = await submitSlowly(save);
+  await name.fill("Ana Smith");
+  await reply();
+
+  await expect(page.getByRole("status")).toHaveText("We saved the details you sent.");
+  await expect(name).toHaveValue("Ana Smith");
+  await expect(name).toBeFocused();
+  const next = await submitSlowly(save);
+  await expect(page.getByRole("status")).toBeEmpty();
+  await next();
+  await expect(page.getByRole("status")).toHaveText("We saved the details you sent.");
+  await page.reload();
+  await expect(name).toHaveValue("Ana Smith");
 }, 60_000);
 
 it("signs in, keeps details and signs out without JavaScript", async (context) => {
@@ -289,7 +311,7 @@ it("signs in, keeps details and signs out without JavaScript", async (context) =
   await page.goto(`${address}/you`);
   await page.getByLabel("Name").fill("Ana");
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("status")).toHaveText("Your details are saved.");
+  await expect(page.getByRole("status")).toHaveText("We saved the details you sent.");
   await page.goto(`${address}/you`);
   await expect(page.getByLabel("Name")).toHaveValue("Ana");
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
