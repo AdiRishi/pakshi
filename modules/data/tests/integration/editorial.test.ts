@@ -1,5 +1,5 @@
 import type { JobMessage } from "@repo/module/host";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { collection, openSite, signedInAs, siteOf } from "../site.ts";
 
@@ -481,6 +481,74 @@ const editor = (name: string) =>
       language: "en",
     },
   }) as const;
+
+it("keeps both editors' words through two quick field restores without publishing", async () => {
+  const { staff, save, live, read } = await newsroom();
+  const first = await save(live.revision, "fr", "Vacances", "Travel");
+  const french = { ...article, language: "fr", seo: null };
+  const colleague = await staff(
+    "content.save_draft",
+    { ...french, revision: first.revision, values: { title: "Vacances scolaires" } },
+    editor("Anaïs"),
+  );
+  const putBack = (revision: string, title: string) =>
+    staff("content.save_draft", { ...french, revision, values: { title }, isRestore: true });
+  await expect(putBack(first.revision, "Été")).rejects.toMatchObject({ code: "condition" });
+  const current = await staff("content.open", article);
+  expect(current.state?.revision).toBe(colleague.revision);
+  const restored = await putBack(colleague.revision, "Été");
+  const again = await putBack(restored.revision, "Vacances");
+
+  const versions = await staff("content.versions", article);
+  expect(versions).toMatchObject([
+    { revision: restored.draftRevision, by: "Asha" },
+    { revision: colleague.draftRevision, by: "Anaïs" },
+    { revision: first.draftRevision, by: "Asha" },
+    { isPublished: true },
+  ]);
+  const frenchTitle = async (number: number) => {
+    const { languages } = await staff("content.open_version", { ...article, number });
+    return languages[1]?.values["title"];
+  };
+  expect(await frenchTitle(2)).toBe("Vacances");
+  expect(await frenchTitle(4)).toBe("Été");
+  const title = await frenchTitle(3);
+  assert(title === "Vacances scolaires");
+  await putBack(again.revision, title);
+  expect((await staff("content.open", article)).languages[1]?.values).toMatchObject({
+    title: "Vacances scolaires",
+    section: "Travel",
+  });
+  expect(await staff("content.versions", article)).toEqual(versions);
+  expect(await read("en")).toMatchObject({ title: "Summer", section: "News" });
+  expect(await read("fr")).toMatchObject({ title: "Été", section: "News" });
+});
+
+it("keeps the newest 50 drafts displaced by Put back for 30 days alongside published versions", async () => {
+  const { site, staff, save, live } = await newsroom();
+  let { revision } = live;
+  for (let issue = 1; issue <= 51; issue++) {
+    const draft = await save(revision, "en", `Issue ${issue}`);
+    ({ revision } = await staff("content.save_draft", {
+      ...article,
+      revision: draft.revision,
+      language: "en",
+      values: { title: "Summer" },
+      seo: null,
+      isRestore: true,
+    }));
+  }
+  const versions = await staff("content.versions", article);
+  expect(versions).toHaveLength(51);
+  expect(versions[0]?.title).toBe("Issue 51");
+  expect(versions[49]?.title).toBe("Issue 2");
+  expect(versions[50]).toMatchObject({ title: "Summer", isPublished: true });
+  site.clock.now += 31 * 86_400_000;
+  await site.runJob("data.tidy", {});
+  expect(await staff("content.versions", article)).toMatchObject([
+    { title: "Summer", isPublished: true },
+  ]);
+});
 
 it("keeps the winning draft when two editors save the same revision at once", async () => {
   const { staff, live, read } = await newsroom();
