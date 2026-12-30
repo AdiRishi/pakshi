@@ -88,6 +88,8 @@ Check the account and resource names, then run the printed `apply` command with 
 
 If setup stops, run the plan again and check what remains before confirming. If the CLI asks for a state upgrade, preview `basin upgrade` with the same arguments and confirm the printed command. Keep the stream name and bucket name for the next steps. Find the stream ID in Cloudflare Pipelines.
 
+If setup stops just after Cloudflare creates a stream, Pakshi may have no record of who created it. Check the stream name and creation time in Cloudflare. Only if you can confirm it belongs to this setup, has no connections and contains no data, delete that empty stream and run the plan again.
+
 ### Prepare the private Worker
 
 The starter includes `@pakshi/cli`. Its `node_modules/@pakshi/cli/visits/` folder contains both files you need.
@@ -126,4 +128,6 @@ Local and preview samples hold up to 10,000 events and disappear when the Runtim
 
 Disconnect the reporting Worker from every site that uses it. Remove the pipeline and sink and preserve the data you need before emptying the reporting bucket. For resources created by Pakshi, preview `npx pakshi basin destroy` with the original account and host or site arguments. Check the names before running the printed confirmation command.
 
-Deleting the stream discards buffered events. Pakshi leaves the state Worker and its two secrets in place for future use. Keep the account's shared Secrets Store intact.
+Deleting the stream discards buffered events. If the bucket still contains data, the stream can be gone while the bucket remains. Preserve the files you need, empty the bucket and preview `destroy` again.
+
+Pakshi leaves the state Worker and its two secrets in place for future use. Keep the account's shared Secrets Store intact.

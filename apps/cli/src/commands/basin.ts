@@ -29,7 +29,7 @@ const costs =
   "Requires Workers Paid. Workers, Durable Objects, Secrets Store, R2 and Basin usage can incur charges.";
 const errors = {
   occupied:
-    "A bucket or stream with this name already exists outside this installation. Pakshi won't take it over.",
+    "A bucket or stream with this name already exists. Pakshi cannot verify ownership and will not take it over.",
   unsafe:
     "The plan would replace a resource or touch resources outside this installation. Check its state before continuing.",
   notEmpty:
@@ -186,7 +186,7 @@ export const basin = Effect.fnUntraced(function* ({
         : "Only Worker bindings can ingest events. This does not connect sites or enable reporting.";
   const verbs = confirmed
     ? {
-        noop: "Kept",
+        noop: "No change to",
         keep: "Kept",
         create: "Created",
         update: "Updated",
@@ -194,7 +194,7 @@ export const basin = Effect.fnUntraced(function* ({
         delete: "Deleted",
       }
     : {
-        noop: "Keep",
+        noop: "No change to",
         keep: "Keep",
         create: "Create",
         update: "Update",
