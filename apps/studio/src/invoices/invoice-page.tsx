@@ -12,10 +12,12 @@ import { backToList, wayOf } from "../lists/way.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
+import { useSite } from "../shell/site.ts";
 import { CorrectInvoice } from "./correct.tsx";
 import { Credits } from "./credits.tsx";
 import { invoiceQuery, looksAgainAfter, standingOfInvoice, type Invoice } from "./data.ts";
 import { IssuedDocument } from "./issued-document.tsx";
+import { useLeft } from "./left.ts";
 import { IssuerTerms, Office, Sale, StoredCopy } from "./origins.tsx";
 import { Paper } from "./paper.tsx";
 import { StandingMark } from "./standing.tsx";
@@ -59,16 +61,24 @@ function OneInvoice({ invoice }: { invoice: Invoice }) {
   const [isCorrecting, setIsCorrecting] = useState(false);
   const { id, number, url, document, html, isReady, isReplaced } = invoice;
   const standing = standingOfInvoice(invoice);
+  const can = useCan();
+  const { shop } = useSite();
+  const isShopSale = invoice.source === "shop";
+  const mayCorrect = isShopSale
+    ? shop !== null && can("orders.edit")
+    : invoice.source === "payments" && can("payments.record");
+  const left = useLeft(invoice);
   // While a tax office may have it already, another one for the same sale could count twice.
   const canCorrect =
-    useCan()("payments.record") &&
+    mayCorrect &&
     document.kind === "invoice" &&
-    document.buyer.kind === "individual" &&
     !isReplaced &&
-    invoice.source === "payments" &&
+    left !== 0 &&
     (isReady || standing === "rejected");
+  // The buyer of an order stays as they are, so its invoice can only name a company instead.
+  const onlyToCompany = isShopSale && document.buyer.kind === "individual";
   const correct = {
-    label: text.correct,
+    label: onlyToCompany ? text.billCompany : text.correct,
     icon: <FilePen aria-hidden />,
     onAction: () => setIsCorrecting(true),
   };

@@ -30,6 +30,14 @@ export const looksAgainAfter = (all: readonly Standing[]) =>
 
 export const invoiceQuery = (id: string) => ask("invoices.get", { id });
 
+/** The invoice that counts now in place of this one. A replacement can have been wrong too. */
+export function replacementOf({ number, related }: Invoice) {
+  let latest: Listed | undefined;
+  for (const one of related)
+    if (one.kind === "invoice" && one.corrects.includes(latest?.number ?? number)) latest = one;
+  return latest;
+}
+
 export const invoicesQuery = (input: Question<"invoices.list">) =>
   queryOptions({
     queryKey: ["invoices.list", input],

@@ -61,7 +61,7 @@ export const words = inLanguages({
       `“${office}” got it ${moment}, and no answer has arrived. The connection asks again with the same reference. Don't register it by hand and don't issue another one, or it can count twice.`,
     rejectedTitle: "The tax office refused it",
     rejectedCorrect:
-      "The buyer can't open it, and its number stays used. If the buyer or their address is wrong, correct it. Otherwise ask your accountant.",
+      "The buyer can't open it, and its number stays used. If it names the wrong buyer or address, issue a new one. Otherwise ask your accountant.",
     rejectedAsk:
       "The buyer can't open it, and its number stays used. Give your accountant the number and this reason.",
     rejectedReplaced: "Check the replacement invoice to see whether the buyer can open it.",
@@ -139,10 +139,43 @@ export const words = inLanguages({
     reference: "Reference",
     replaced: "Replaced",
     correct: "Correct it",
+    billCompany: "Bill a company",
+    billCompanyTitle: (number: string) => `Which company is ${number} for?`,
     correctTitle: (number: string) => `What is right on ${number}?`,
     correctWhy:
       "A credit note takes this invoice back, and a new one takes its place, with the tax for the right place. The rate stays as it was. No money moves. Pakshi emails the documents when ready if the payment includes the buyer's email address. For subscriptions, future invoices also use the corrected buyer details.",
+    companyWhy: (number: string, left: string | undefined, source: "shop" | "payments") => {
+      const takesBack = `A credit note takes back ${left ? `the ${left}` : "all"} that still counts of ${number}, and a new invoice bills the company for it.`;
+      const stays = `${number} itself, the tax and the place of supply stay as they are. No money moves.`;
+      const others =
+        source === "shop"
+          ? "Nobody gets an email. The order page lists both documents when they are ready. The buyer's contact details, the delivery and the other invoices of the order don't change. If the order gets another invoice later, it uses the billing details from the checkout."
+          : "The buyer's contact details don't change. If the payment has an email address, Pakshi sends the new documents there when they are ready. If it is for a subscription, new renewals are billed to the company too.";
+      return `${takesBack} ${stays} ${others}`;
+    },
     correctConfirm: "Issue the new invoice",
+    billTo: "Who should it be billed to?",
+    toPerson: "A person",
+    toPersonHint: "Their address can change the tax.",
+    toCompany: "A company",
+    toCompanyHint: "The tax stays as it is.",
+    companyName: "Legal name",
+    companyAddress: "Billing address of the company",
+    numberHint: (example: string | null, isNeeded: boolean) =>
+      [example && `Such as ${example}.`, !isNeeded && "Leave it empty if they have none."]
+        .filter(Boolean)
+        .join(" "),
+    numberMistakes: {
+      wrong: (name: string) => `This isn't a valid ${name}. Check each character.`,
+      elsewhere: (name: string) => `This ${name} belongs to another region than the address.`,
+      unknown: (name: string) =>
+        `${name} can't go on a new invoice for this country. Clear it to go on.`,
+    },
+    sameCompany: "Nothing about the company is different yet. Change what was wrong.",
+    unansweredTitle: "No answer came back",
+    unansweredWhy: (number: string) =>
+      `The new invoice for ${number} may have been issued already. Try again to find out. Pakshi doesn't issue it twice.`,
+    tryAgain: "Try again",
     alreadyCorrected: (number: string) => `${number} has already been corrected`,
     openReplacement: (number: string) => `Open invoice ${number}`,
     corrected: (number: string) => `${number} is issued`,
@@ -154,7 +187,7 @@ export const words = inLanguages({
     address: "Address of the buyer",
     withheld: "Their address isn't known",
     reason: "What was wrong?",
-    reasonHint: "Only your team reads this.",
+    reasonHint: "It is kept with the new documents, but not printed on them.",
   },
   fr: {
     title: "Factures",
@@ -217,7 +250,7 @@ export const words = inLanguages({
       `« ${office} » l'a reçu ${moment}, et aucune réponse n'est arrivée. La connexion redemande avec la même référence. Ne l'enregistrez pas à la main et n'en émettez pas un autre, sinon il peut compter deux fois.`,
     rejectedTitle: "L'administration fiscale l'a refusé",
     rejectedCorrect:
-      "L'acheteur ne peut pas l'ouvrir, et son numéro reste utilisé. Si l'acheteur ou son adresse n'est pas juste, corrigez la facture. Sinon, demandez à votre comptable.",
+      "L'acheteur ne peut pas l'ouvrir, et son numéro reste utilisé. Si l'acheteur ou son adresse n'est pas juste, émettez une nouvelle facture. Sinon, demandez à votre comptable.",
     rejectedAsk:
       "L'acheteur ne peut pas l'ouvrir, et son numéro reste utilisé. Donnez le numéro et cette raison à votre comptable.",
     rejectedReplaced:
@@ -296,10 +329,43 @@ export const words = inLanguages({
     reference: "Référence",
     replaced: "Remplacée",
     correct: "La corriger",
+    billCompany: "Facturer une entreprise",
+    billCompanyTitle: (number) => `Pour quelle entreprise est ${number} ?`,
     correctTitle: (number: string) => `Qu'est-ce qui est juste sur ${number} ?`,
     correctWhy:
       "Un avoir annule cette facture, et une nouvelle la remplace, avec la taxe du bon endroit. Le taux ne change pas. Aucun argent ne bouge. Si le paiement indique l'adresse e-mail de l'acheteur, Pakshi lui envoie les documents dès qu'ils sont prêts. Pour un abonnement, les prochaines factures reprennent aussi les coordonnées corrigées de l'acheteur.",
+    companyWhy: (number, left, source) => {
+      const takesBack = `Un avoir annule ${left ? `les ${left} de ${number} qui comptent encore` : `tout ce qui compte encore de ${number}`}, et une nouvelle facture de ce montant est établie au nom de l'entreprise.`;
+      const stays = `${number} elle-même, la taxe et le lieu de livraison ne changent pas. Aucun argent ne bouge.`;
+      const others =
+        source === "shop"
+          ? "Personne ne reçoit d'e-mail. La page de la commande affiche les deux documents dès qu'ils sont prêts. Les coordonnées de l'acheteur, la livraison et les autres factures de la commande ne changent pas. Si la commande reçoit une autre facture plus tard, celle-ci reprend les coordonnées de facturation données au paiement."
+          : "Les coordonnées de l'acheteur ne changent pas. Si le paiement indique une adresse e-mail, Pakshi y envoie les nouveaux documents dès qu'ils sont prêts. S'il s'agit d'un abonnement, les nouveaux renouvellements sont aussi facturés à l'entreprise.";
+      return `${takesBack} ${stays} ${others}`;
+    },
     correctConfirm: "Émettre la nouvelle facture",
+    billTo: "À qui faut-il la facturer ?",
+    toPerson: "À un particulier",
+    toPersonHint: "Son adresse peut changer la taxe.",
+    toCompany: "À une entreprise",
+    toCompanyHint: "La taxe ne change pas.",
+    companyName: "Raison sociale",
+    companyAddress: "Adresse de facturation de l'entreprise",
+    numberHint: (example, isNeeded) =>
+      [example && `Par exemple ${example}.`, !isNeeded && "Laissez vide si elle n'en a pas."]
+        .filter(Boolean)
+        .join(" "),
+    numberMistakes: {
+      wrong: (name) => `Ce numéro (${name}) n'est pas valable. Vérifiez chaque caractère.`,
+      elsewhere: (name) => `Ce numéro (${name}) est celui d'une autre région que l'adresse.`,
+      unknown: (name) =>
+        `Une nouvelle facture pour ce pays ne peut pas porter de numéro ${name}. Videz ce champ pour continuer.`,
+    },
+    sameCompany: "Rien n'a changé pour l'entreprise. Corrigez ce qui n'était pas juste.",
+    unansweredTitle: "Aucune réponse n'est arrivée",
+    unansweredWhy: (number) =>
+      `La nouvelle facture qui remplace ${number} est peut-être déjà émise. Réessayez pour le savoir. Pakshi ne l'émet pas deux fois.`,
+    tryAgain: "Réessayer",
     alreadyCorrected: (number: string) => `La facture ${number} a déjà été corrigée`,
     openReplacement: (number: string) => `Ouvrir la facture ${number}`,
     corrected: (number: string) => `${number} est émise`,
@@ -311,6 +377,6 @@ export const words = inLanguages({
     address: "Adresse de l'acheteur",
     withheld: "Son adresse n'est pas connue",
     reason: "Qu'est-ce qui n'était pas juste ?",
-    reasonHint: "Seule votre équipe lit ceci.",
+    reasonHint: "Elle est conservée avec les nouveaux documents, sans y être imprimée.",
   },
 });
