@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { it } from "vitest";
 
-import { addJumper, openCheckout, staff } from "./studio/school";
+import { addJumper, millStreet, openCheckout, settle, staff } from "./studio/school";
 
 async function checkout(hasScripts = true) {
   const { small } = await addJumper("Checkout jumper", 20);
@@ -132,4 +132,72 @@ it("clears the US state and asks for an Indian PIN code without JavaScript", asy
   await pay(page).click();
   await expect(page.getByRole("alert").getByRole("link")).toHaveText(["PIN code"]);
   await expect(page.getByLabel("State")).toHaveValue("");
+});
+
+it("bills a company in another country without touching the delivery address", async () => {
+  await staff.call("invoices.save_issuer", {
+    id: null,
+    issuer: millStreet,
+    next: { invoice: null, credit_note: null },
+  });
+  const page = await checkout();
+  const company = page.getByRole("group", { name: "Company details" });
+  await fill(page, { "Email address": "emily@home.example", Name: "Emily Carter" });
+  await fill(page, { "Street and number": "14 Hill Road", "Town or city": "Leeds" });
+  await fill(page, { Postcode: "LS1 1AA" });
+  await page.getByLabel(/Recipient's name/u).fill("Sam Green");
+
+  const forCompany = page.getByRole("checkbox", { name: "I'm buying for a company" });
+  await forCompany.check();
+  await company.getByLabel("Legal name").fill("Lagoon Textiles Ltd");
+  await company.getByLabel("Street and number").fill("8 Royal Road");
+  await company.getByLabel("VAT").fill("GB123456789");
+  await company.getByLabel("Country").selectOption({ label: "Mauritius" });
+  await company.getByLabel("BRN").fill("C07012345");
+  await expect(company.getByLabel("VAT")).toHaveValue("");
+  await expect(company.getByLabel("Street and number")).toHaveValue("8 Royal Road");
+  await company.getByLabel("Town or city").fill("Port Louis");
+  await expect(country(page).first()).toHaveValue("GB");
+
+  await forCompany.uncheck();
+  await expect(company).toBeHidden();
+  await forCompany.check();
+  await expect(company.getByLabel("BRN")).toHaveValue("C07012345");
+  await pay(page).click();
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const [order] = (
+        await staff.call("orders.list", { show: "all", search: "Emily", cursor: null })
+      ).items;
+      if (!order) return null;
+      // A job writes the invoice.
+      await settle();
+      const about = { source: "shop", sourceId: order.id };
+      const [invoice] = await staff.call("invoices.about", about);
+      const { address } = await staff.call("orders.get", { order: order.id });
+      return (
+        invoice && {
+          lines: address?.lines,
+          buyer: (await staff.call("invoices.get", { id: invoice.id })).document.buyer,
+        }
+      );
+    })
+    .toEqual({
+      lines: ["Sam Green", "14 Hill Road", "Leeds", "LS1 1AA", "United Kingdom"],
+      buyer: {
+        kind: "business",
+        name: "Lagoon Textiles Ltd",
+        place: {
+          line1: "8 Royal Road",
+          line2: "",
+          city: "Port Louis",
+          region: "",
+          postcode: "",
+          country: "MU",
+        },
+        taxNumber: null,
+        otherNumbers: [{ name: "BRN", number: "C07012345" }],
+      },
+    });
 });

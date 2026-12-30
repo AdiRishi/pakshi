@@ -86,6 +86,9 @@ export const lookAt = Effect.fnUntraced(function* (
   const place = placeForm(country, reader);
   if (!place) throw new Error(`The site delivers to ${country}, and there is no such country.`);
   const typed = typedFor(country, fieldsOf ?? order.address?.country ?? country, all);
+  const { billing } = typed;
+  // Until they choose one, a company is where the order goes.
+  const billTo = billing && (placeForm(billing.place.country, reader) ?? place);
   const { place: to, mistakes } = readPlace(place, typed);
   const wrongPostcode = typed.postcode ? mistakes.postcode : undefined;
   // With a typing mistake, nobody knows yet whether something goes there.
@@ -98,8 +101,14 @@ export const lookAt = Effect.fnUntraced(function* (
     outsideMarket: !!asked.country && !deliverTo.includes(asked.country),
     countries: deliverTo,
     place,
-    // The postcode mostly says the state.
-    typed: typed.region ? typed : { ...typed, region: to.region },
+    billTo,
+    typed: {
+      ...typed,
+      // The postcode mostly says the state.
+      region: typed.region || to.region,
+      billing: billing &&
+        billTo && { ...billing, place: { ...billing.place, country: billTo.country } },
+    },
     /** What the buyer can already read about what they typed. */
     mistakes: wrongPostcode === undefined ? {} : { postcode: wrongPostcode },
     quote:

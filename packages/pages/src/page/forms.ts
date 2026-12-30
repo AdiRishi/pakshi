@@ -106,7 +106,7 @@ ${field.value}</textarea>`,
             })}> ${option}</label>`,
         )}${notes(field)}
       </fieldset>`,
-    checkbox: (field: Labelled & { readonly checked: boolean }) =>
+    checkbox: (field: Labelled & { readonly checked: boolean; readonly attributes?: Element }) =>
       html`<div class="field">
 <label class="check"><input${attributes({
         ...describe(field),
@@ -114,6 +114,7 @@ ${field.value}</textarea>`,
         value: "true",
         required: false,
         checked: field.checked,
+        ...field.attributes,
       })}> ${field.label}</label>${notes(field)}
 </div>`,
   };

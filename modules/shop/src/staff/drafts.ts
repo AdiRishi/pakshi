@@ -216,7 +216,7 @@ const priceDraft = Effect.fnUntraced(function* (input: Input) {
       message: yield* explainCode(quote.code.problem, quote.currency, reader),
       fields: ["code"],
     });
-  const checked = check(typed, quote, form, forVisitors.in(reader));
+  const checked = check(typed, quote, form, null, forVisitors.in(reader));
   if ("mistakes" in checked) {
     const fields = Object.keys(checked.mistakes);
     if (!fields.length) return yield* staffRefusal("condition", sayNone(quote, reader));

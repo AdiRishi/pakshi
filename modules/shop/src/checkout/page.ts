@@ -7,6 +7,7 @@ import { explainCode } from "../cart/explain-code.ts";
 import type { OrderRow } from "../orders/rows.ts";
 import { forVisitors } from "../texts/index.ts";
 import { fieldsOf, type Mistakes, typedIn } from "./answers.ts";
+import { billingFieldsOf } from "./billing.ts";
 import { type Draft, findCheckout, lookAt } from "./draft.ts";
 import { checkoutForm } from "./form.ts";
 import { displayQuote, needsReview } from "./quote.ts";
@@ -102,8 +103,13 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
   if ("response" in opened) return opened.response;
   const { visit, draft } = opened;
   const seen = yield* look(visit, draft, form);
-  if (form.get("looks") === "yes" || !seen.quote.things.length)
+  if (form.has("looks") || !seen.quote.things.length)
     return yield* showForm(visit, draft.order, seen);
+  // Without scripts, they have chosen a country whose fields the page didn't have.
+  if (form.has(billingFieldsOf) && seen.billTo && form.get(billingFieldsOf) !== seen.billTo.country)
+    return yield* showForm(visit, draft.order, seen, {
+      trouble: forVisitors.said("checkCompany"),
+    });
   const submitted = yield* submitCheckout(
     draft.order,
     seen,

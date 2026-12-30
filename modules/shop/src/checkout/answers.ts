@@ -1,8 +1,10 @@
 import { type PlaceForm, readPlace } from "@repo/addresses";
 import { isEmailAddress } from "@repo/definition/values";
+import { checkBusinessBuyer } from "@repo/invoices/rules";
 import { textIn } from "@repo/pages";
 
 import type { SayToBuyers } from "../texts/index.ts";
+import { billingIn, type BillingMistakes, billingMistakes, longest } from "./billing.ts";
 import type { Answers } from "./pay.ts";
 import { deliveryOf, payByOf, type Quote } from "./quote.ts";
 
@@ -23,15 +25,18 @@ export const fields = [
 ] as const;
 export type Field = (typeof fields)[number];
 export type Typed = Readonly<Record<Field, string>> & Pick<Answers, "billing">;
-export type Mistakes = { readonly [Name in Field]?: string };
-
-const longest = 200;
+export type Mistakes = { readonly [Name in Field]?: string } & BillingMistakes;
 
 /** What a form has of these fields. */
-export const typedIn = (form: FormData): Partial<Typed> =>
-  Object.fromEntries(
-    fields.filter((name) => form.has(name)).map((name) => [name, textIn(form, name)]),
-  );
+export function typedIn(form: FormData): Partial<Typed> {
+  const billing = billingIn(form);
+  return {
+    ...Object.fromEntries(
+      fields.filter((name) => form.has(name)).map((name) => [name, textIn(form, name)]),
+    ),
+    ...(billing !== undefined && { billing }),
+  };
+}
 
 /** What somebody typed, or what is known about them for what they didn't. */
 export const completed = (typed: Partial<Typed>, known: Partial<Typed>): Typed => {
@@ -71,16 +76,20 @@ export function check(
   typed: Typed,
   quote: Quote,
   form: PlaceForm,
+  /** The form of the billing address, for a company. */
+  billTo: PlaceForm | null,
   say: SayToBuyers,
 ): { readonly answers: Answers } | { readonly mistakes: Mistakes } {
   const delivery = deliveryOf(quote, typed.delivery);
   const isDelivered = delivery?.collects !== true;
   const { place, mistakes: inPlace } = readPlace(form, typed);
+  const company = typed.billing && billTo && checkBusinessBuyer(typed.billing, billTo);
   const mistakes: Mistakes = {
     ...(isDelivered && inPlace),
     ...(isDelivered && form.needsPhone && !typed.phone && { phone: form.mistakes.missing }),
     ...(!typed.name && { name: form.mistakes.missing }),
     ...(!isEmailAddress(typed.email) && { email: say("emailWrong") }),
+    ...(company && billTo && billingMistakes(company.mistakes, billTo, say)),
   };
   if (!delivery || Object.keys(mistakes).length > 0) return { mistakes };
   const { email, name, phone } = typed;
@@ -90,7 +99,7 @@ export function check(
       name,
       phone: phone || null,
       recipient: isDelivered && typed.recipient ? typed.recipient : null,
-      billing: typed.billing,
+      billing: company && company.buyer,
       address: isDelivered ? place : null,
       delivery,
       payBy: payByOf(quote, delivery, typed.payBy),
