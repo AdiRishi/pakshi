@@ -12,6 +12,7 @@ import {
   fillSite,
   openBackup,
 } from "@repo/deploy";
+import { deploymentCalls, runtimeAsker } from "@repo/deploy/shared";
 import { freePort, runtimeWorker, simulatedRuntime } from "@repo/local";
 import { connectToRuntime } from "@repo/local/runtime-client";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
@@ -115,7 +116,14 @@ async function openSchool(onTestFinished: OnFinish, definition = school) {
     headers: Effect.succeed({ Authorization: `Bearer ${await runtime.deployerKey()}` }),
   };
   return {
-    deploy: { ...backupCalls(door), ...databaseCalls(door) },
+    guest: createStaffClient({
+      send: (path, init) => fetch(new URL(path, url), { ...init, headers: { Origin: url } }),
+    }),
+    deploy: {
+      ...deploymentCalls(runtimeAsker(door)),
+      ...backupCalls(door),
+      ...databaseCalls(door),
+    },
     staff: createStaffClient({ send: runtime.askAsStaff }),
     activate: () => runtime.use(definition),
     runtime,
@@ -319,6 +327,54 @@ async function registeredSchool(onTestFinished: OnFinish, definition = school) {
   await run(source.deploy.askDatabase([{ sql: "INSERT INTO pakshi_backups (began) VALUES (0)" }]));
   return source;
 }
+
+it("blocks a pre-setup backup after acceptance and keeps setup closed on an ownerless copy", async ({
+  onTestFinished,
+}) => {
+  const source = await registeredSchool(onTestFinished);
+  const read = () => source.deploy.restoreSource;
+  const old = await downloadNight(onTestFinished, source, await source.night());
+  const check = await run(checkRestoreSource(old.about, read));
+  const email = "olga@school.example";
+  const nomination = { email, hosted: null, replace: null };
+  const sent = await run(source.deploy.inviteFirstOwner(nomination));
+  if (sent.status !== "handoff") throw new Error("Expected the first invitation");
+  await source.guest.signIn("sign_in.accept_invitation", {
+    token: new URL(sent.url).hash.slice(1),
+    name: "Olga",
+    password: "correct horse battery",
+    getsEmails: true,
+  });
+  expect(await run(source.deploy.removeStaff([email]))).toMatchObject({
+    hasOwner: false,
+    removed: [email],
+  });
+  await expect(run(check.recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  const fresh = await downloadNight(onTestFinished, source, await source.night());
+  const verified = await run(checkRestoreSource(fresh.about, read));
+  const copy = await openSchool(onTestFinished);
+  await run(fillSite(copy.deploy, fresh, verified.erased));
+  await run(verified.recheck);
+  await copy.activate();
+  expect(await run(copy.deploy.inviteFirstOwner(nomination))).toEqual({ status: "initialized" });
+});
+
+it("expires outstanding invitations on a restored site", async ({ onTestFinished }) => {
+  const source = await staffedSchool(onTestFinished);
+  const invitation = await source.staff.call("staff.invite", {
+    email: "mira@school.example",
+    role: "tutor",
+  });
+  const backup = await downloadNight(onTestFinished, source, await source.night());
+  const verified = await run(checkRestoreSource(backup.about, () => source.deploy.restoreSource));
+  const copy = await openSchool(onTestFinished);
+  await run(fillSite(copy.deploy, backup, verified.erased));
+  await run(verified.recheck);
+  await copy.activate();
+  await expect(
+    copy.guest.signIn("sign_in.read_invitation", { token: new URL(invitation.url).hash.slice(1) }),
+  ).rejects.toMatchObject({ code: "not_found" });
+});
 
 async function staffedSchool(onTestFinished: OnFinish) {
   const source = await registeredSchool(onTestFinished);

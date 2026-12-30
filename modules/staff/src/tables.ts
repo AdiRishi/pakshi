@@ -39,7 +39,7 @@ export const migrations: Migrations = [
       ownership INTEGER NOT NULL, initialized_at INTEGER) STRICT`,
     `INSERT INTO staff_setup VALUES (1, 0, NULL)`,
     `CREATE TABLE staff_invitations (
-      id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, email TEXT NOT NULL UNIQUE,
+      id TEXT PRIMARY KEY, token_hash TEXT UNIQUE, email TEXT NOT NULL UNIQUE,
       role TEXT NOT NULL, invited_by TEXT REFERENCES staff_users (id) ON DELETE CASCADE,
       setup_ownership INTEGER, setup_studio TEXT, expires_at INTEGER NOT NULL) STRICT`,
     `CREATE UNIQUE INDEX staff_first_owner ON staff_invitations ((1)) WHERE setup_ownership IS NOT NULL`,
