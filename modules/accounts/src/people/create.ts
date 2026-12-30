@@ -48,7 +48,7 @@ export const tellCreated = Effect.fnUntraced(function* (account: PersonRow) {
   const missing = missingDetails((yield* Call).release.definition, account);
   return yield* (yield* Events).save("account.created", {
     needsDetails: Object.keys(missing).length > 0,
-    account: yield* describeRow(account),
+    account: yield* describeRow(account, "event"),
   });
 });
 

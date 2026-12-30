@@ -3,7 +3,7 @@ import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { present } from "../reading/present.ts";
+import { present, sitePayload } from "../reading/present.ts";
 import { columnsOf, parseMore, readSaved, storedIn, type SavedRow } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
@@ -65,10 +65,11 @@ export const findRefusedRecord = Effect.fnUntraced(function* (
   const found = yield* rowsFor(collection, change, yield* Clock.currentTimeMillis);
   if (!found) return [];
   const { before, after } = found;
-  const [entry = {}, was = null] = yield* present(collection, before ? [after, before] : [after], {
-    withPrivate: true,
-    whole: true,
-  });
+  const [entry = {}, was = null] = yield* present(
+    collection,
+    before ? [after, before] : [after],
+    sitePayload,
+  );
   return yield* askSite(collection, [{ language, entry, before: was }]);
 });
 

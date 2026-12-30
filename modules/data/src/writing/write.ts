@@ -21,7 +21,7 @@ import { emit } from "../emit.ts";
 import { notifyAbout } from "../forms/notify.ts";
 import { currenciesFor } from "../reading/currencies.ts";
 import { rightsTo } from "../reading/opened.ts";
-import { present } from "../reading/present.ts";
+import { present, sitePayload } from "../reading/present.ts";
 import { checkLinks } from "../reading/references.ts";
 import { columnsOf, readSaved, type SavedRow } from "../reading/rows.ts";
 import { seenIn, staffSelection } from "../reading/scope.ts";
@@ -191,10 +191,7 @@ const submitted = Effect.fnUntraced(function* (
   record: NewRecord,
   now: number,
 ) {
-  const [shown] = yield* present(collection, [rowOf(collection, record, now)], {
-    withPrivate: true,
-    whole: true,
-  });
+  const [shown] = yield* present(collection, [rowOf(collection, record, now)], sitePayload);
   const { extension, name } = ownerOf(collection.name);
   const events = yield* (yield* Events).save(
     "form.submitted",

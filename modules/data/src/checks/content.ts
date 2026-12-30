@@ -8,7 +8,7 @@ import { chooseAddresses, withOthersOnline, withSlugs } from "../publishing/addr
 import type { Draft } from "../publishing/draft.ts";
 import { changesElsewhere, type Elsewhere } from "../publishing/elsewhere.ts";
 import { writeSeo } from "../reading/pages.ts";
-import { present } from "../reading/present.ts";
+import { present, sitePayload } from "../reading/present.ts";
 import { columnsOf, readSaved, type SavedRow, slugsInPath, storedIn } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { savedAs } from "../writing/saving.ts";
@@ -95,9 +95,8 @@ const findRefused = Effect.fnUntraced(function* (
       languages,
     };
   });
-  const shown = { withPrivate: true, whole: true };
-  const entries = yield* present(collection, rows, shown);
-  const before = yield* present(collection, online, shown);
+  const entries = yield* present(collection, rows, sitePayload);
+  const before = yield* present(collection, online, sitePayload);
   return yield* askSite(
     collection,
     rows.map(({ language }, at): ToCheck => ({

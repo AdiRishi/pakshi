@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
-import { present } from "../reading/present.ts";
+import { present, sitePayload } from "../reading/present.ts";
 import { slugsInPath, type SavedRow } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
@@ -93,7 +93,7 @@ export const tellSite = Effect.fnUntraced(function* (
         seo,
         languages: JSON.stringify([...own, ...others]),
       };
-      const [shown] = yield* present(collection, [row], { withPrivate: true, whole: true });
+      const [shown] = yield* present(collection, [row], sitePayload);
       const first = !before.some((one) => one.language === language);
       const payload = { collection: ownName, entry: shown ?? {}, language, first };
       return yield* events.save("content.published", payload, extension);

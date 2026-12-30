@@ -22,6 +22,7 @@ export class Accounts extends Context.Service<
     /** The people with these IDs, as the site sees them. Whoever is gone is left out. */
     readonly describe: (
       ids: readonly string[],
+      purpose?: "event",
     ) => Effect.Effect<ReadonlyMap<string, Person>, SqlError, Call>;
     /**
      * What to call these people in an answer to Studio: a name, or an address or a phone number for

@@ -11,11 +11,19 @@ const choices = { collection: "reminders", to: "requests", language: "en", searc
 const nested = [{ id: "next", requestId: "drama", note: "Call tomorrow" }];
 const mixed = { requestId: "drama", requestIds: ["art", "drama", "dance"], followUps: nested };
 
+const followUps = {
+  kind: "list",
+  fields: { requestId: { ...requestId, optional: true }, note: text },
+  optional: true,
+} as const;
+const requestIds = { ...requestId, many: true, optional: true } as const;
 const everywhere = [{ target: null, role: "reader" }];
 
-async function linkedDesk() {
-  const session = await openDesk(undefined, undefined, async () =>
-    Response.json({ ok: { message: "Sent" } }),
+async function linkedDesk(check?: (request: Request) => Promise<Response>) {
+  const session = await openDesk(
+    undefined,
+    undefined,
+    check ?? (async () => Response.json({ ok: { message: "Sent" } })),
   );
   const { desk, definition, assign, signInAs } = session;
   await desk.release({
@@ -32,15 +40,20 @@ async function linkedDesk() {
       ...definition.collections,
       reminders: collection("records", {
         requestId,
-        requestIds: { ...requestId, many: true, optional: true },
-        followUps: { kind: "list", fields: { requestId, note: text }, optional: true },
+        requestIds,
+        followUps,
         note: { kind: "text", optional: true },
       }),
-      pages: collection("content", { requestId }),
+      pages: collection("content", { requestId, requestIds, followUps }),
       enquiries: collection("form", { requestId }),
     },
     handlers: {
       ...definition.handlers,
+      ...(check && { checks: ["reminders", "pages"] }),
+      events: ["content.published", "access.started", "access.ended"].map((event) => ({
+        event,
+        name: "Hear it",
+      })),
       actions: [
         {
           name: "send",
@@ -474,4 +487,98 @@ it("requires an explicit All read assignment for a collection grant", async () =
   await assign("asha", everywhere);
   expect(await end()).toEqual({ ok: null });
   expect(await list()).toEqual({ ok: [] });
+});
+
+it("sends complete records to the save rule while keeping staff attribution and response visibility", async () => {
+  const checks: unknown[] = [];
+  const { desk, owner, ask } = await linkedDesk(async (request) => {
+    checks.push(await request.json());
+    return Response.json({ ok: [null] });
+  });
+  const { record } = await desk.staff("records.open", hidden, owner);
+  const result = await ask("records.change", {
+    ...hidden,
+    version: record.version,
+    values: { note: "Edited" },
+  });
+  expect(result).toMatchObject({ ok: { values: { requestId: null, note: "Edited" } } });
+  expect(checks).toMatchObject([
+    {
+      pressedBy: { id: "asha" },
+      input: { entries: [{ before: mixed, entry: { ...mixed, note: "Edited" } }] },
+    },
+  ]);
+});
+
+it("publishes complete links to the event and content rule without disclosing them in Studio", async () => {
+  const checks: unknown[] = [];
+  const { desk, ask } = await linkedDesk(async (request) => {
+    checks.push(await request.json());
+    return Response.json({ ok: [null] });
+  });
+  const page = { collection: "pages", id: "front" };
+  const { revision } = await desk.staff(
+    "content.save_draft",
+    { ...page, language: "en", seo: null, revision: null, values: mixed },
+    business,
+  );
+  const result = await ask("content.publish", { ...page, revision, languages: ["en"] });
+  expect(result).toHaveProperty("ok.revision");
+  expect(JSON.stringify(result)).not.toContain("drama");
+  await desk.settle();
+  expect(desk.events).toMatchObject([{ name: "content.published", event: { entry: mixed } }]);
+  expect(checks).toMatchObject([
+    { pressedBy: { id: "asha" }, input: { entries: [{ entry: mixed }] } },
+  ]);
+});
+
+it("keeps the account's links in access events", async () => {
+  const { desk, ask } = await linkedDesk();
+  const accountId = await desk.account("jo");
+  await desk.people(
+    "accounts.update",
+    { id: accountId, changes: { requestId: "drama" } },
+    business,
+  );
+  const opens = { requests: "art" };
+  expect(await ask("access.give", { accountId, opens, until: null })).toHaveProperty("ok");
+  await desk.settle();
+  expect(await ask("access.end", { accountId, opens })).toHaveProperty("ok");
+  await desk.settle();
+  const account = { id: accountId, requestId: "drama" };
+  expect(desk.events).toMatchObject([
+    { name: "access.started", event: { account } },
+    { name: "access.ended", event: { account } },
+  ]);
+});
+
+it("sends the stored account link to the site when staff invite a person without seeing it", async () => {
+  const { desk, definition, assign, ask, signInAs } = await openDesk();
+  await desk.release({
+    ...definition,
+    email: { from: "hello@school.example" },
+    accounts: {
+      join: "invited",
+      signInWith: ["email"],
+      fields: { requestId: { ...requestId, optional: true, visitor: "read" } },
+    },
+    handlers: { ...definition.handlers, events: [{ event: "account.created", name: "Welcome" }] },
+  });
+  await assign("asha", [perth]);
+  await signInAs("asha");
+  const { id, version } = await desk.people(
+    "accounts.create",
+    { person: { name: "Jo", requestId: "drama" }, invite: false },
+    business,
+  );
+  const email = "jo@school.example";
+  expect(await ask("accounts.change", { id, version, values: { email } })).toMatchObject({
+    ok: { values: { requestId: null } },
+  });
+  expect(await ask("accounts.invite", { id })).toHaveProperty("ok");
+  expect(desk.emails).toMatchObject([{ to: email }]);
+  await desk.settle();
+  expect(desk.events).toMatchObject([
+    { name: "account.created", event: { account: { id, requestId: "drama" } } },
+  ]);
 });

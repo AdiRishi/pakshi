@@ -200,19 +200,20 @@ const shownAs = <Row extends PersonRow>(row: Row, values: Values = {}) => {
   };
 };
 
-const valuesIn = Effect.fnUntraced(function* (rows: readonly PersonRow[]) {
+const valuesIn = Effect.fnUntraced(function* (rows: readonly PersonRow[], purpose?: "event") {
   const fields = accountFields((yield* Call).release.definition);
   return yield* showValues(
     fields,
     rows.map((row) => row.fields),
+    purpose,
   );
 });
 
 /** People as the site sees them. */
-export const describeRows = <Row extends PersonRow>(rows: readonly Row[]) =>
-  Effect.map(valuesIn(rows), (all) => rows.map((row, place) => shownAs(row, all[place])));
-export const describeRow = <Row extends PersonRow>(row: Row) =>
-  Effect.map(valuesIn([row]), ([values]) => shownAs(row, values));
+export const describeRows = <Row extends PersonRow>(rows: readonly Row[], purpose?: "event") =>
+  Effect.map(valuesIn(rows, purpose), (all) => rows.map((row, place) => shownAs(row, all[place])));
+export const describeRow = <Row extends PersonRow>(row: Row, purpose?: "event") =>
+  Effect.map(valuesIn([row], purpose), ([values]) => shownAs(row, values));
 
 /** Somebody as they see themselves on the site, without what `visitor: "hidden"` keeps from them. */
 export const describeOwn = Effect.fnUntraced(function* (row: PersonRow) {

@@ -15,7 +15,11 @@ import { readableLinks } from "./references.ts";
 import { moderationOf, parseAddresses, slugsInPath, storedIn, type SavedRow } from "./rows.ts";
 import type { Selected } from "./select.ts";
 
+/** The site checks and receives complete entries. Calls it makes still act for the initiator. */
+export const sitePayload = { withPrivate: true, whole: true, forSitePayload: true } as const;
+
 export interface Shown {
+  readonly forSitePayload?: boolean;
   readonly withPrivate: boolean;
   /**
    * Whether the reader may open an entry, by its ID. Then only those have their private fields, and
@@ -80,10 +84,12 @@ export const present = Effect.fnUntraced(function* (
     stored: storedIn(collection, row),
     seo: parseSeo(row.seo ?? "{}"),
   }));
-  const canReference = yield* readableLinks(
-    looked,
-    entries.map(({ stored }) => stored),
-  );
+  const canReference = shown.forSitePayload
+    ? undefined
+    : yield* readableLinks(
+        looked,
+        entries.map(({ stored }) => stored),
+      );
   const isTheirs = (row: SavedRow) => shown.byRight?.(textOf(row.id)) ?? false;
   const findFor = (byRight: boolean) =>
     findFiles(
