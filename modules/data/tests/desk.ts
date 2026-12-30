@@ -1,5 +1,6 @@
 import { accessModule } from "@repo/access/runtime";
 import { accountsModule } from "@repo/accounts/runtime";
+import type { SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { activityModule, attentionModule, findModule, notesModule } from "@repo/kernel";
 import type { InputOf, ManyAsked, OperationsOf } from "@repo/module/contract";
@@ -10,6 +11,7 @@ import { answerStaff, readStaff, signInDeveloper, staffModule } from "@repo/staf
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
+import * as Struct from "effect/Struct";
 import { assert, onTestFinished } from "vitest";
 
 import { dataModule } from "../src/runtime.ts";
@@ -84,6 +86,16 @@ export const asked = {
 export const listing = { ...asked, cursor: null, limit: 10, total: true };
 export const business = { staff: null };
 export const first = Date.parse("2027-01-01T00:00:00Z");
+
+export function withoutScope(site: SiteDefinition) {
+  const collections = Object.fromEntries(
+    Object.entries(site.collections).map(([name, collection]) => [
+      name,
+      Struct.omit(collection, ["staffScope"]),
+    ]),
+  );
+  return { ...site, collections };
+}
 
 export async function openDesk(
   storage?: Parameters<typeof openSite>[1],

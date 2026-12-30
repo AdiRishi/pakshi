@@ -56,6 +56,11 @@ const readCondition = Effect.fnUntraced(function* (collection: Collection, asked
 
 export type WriteSource = "site" | "studio" | "import";
 
+/** The deployer's import has an author for the activity log, but no Studio role. */
+export const isStaffWrite = (call: Call["Service"], source: WriteSource | "account") =>
+  isStaffWork(call) &&
+  (source !== "import" || call.staff?.role !== undefined || call.pressedBy !== null);
+
 /** `owner` is whom a record belongs to from now on. Only an import can give it to somebody else. */
 export type AskedChange = Asked & { readonly owner?: string | null };
 
@@ -93,11 +98,8 @@ export const readChange = Effect.fnUntraced(function* (
       return yield* staffRefusal("not_allowed", forStaff.said("onlySite"), { collection: name });
   } else if (
     collection.staffScope &&
-    isStaffWork(call) &&
-    (pressedBy ||
-      source === "site" ||
-      asked.change === "upsert" ||
-      (source === "import" && staff?.role !== undefined))
+    isStaffWrite(call, source) &&
+    (pressedBy || source !== "studio" || asked.change === "upsert")
   )
     return yield* staffRefusal("not_allowed", forStaff.said("onlySite"), { collection: name });
   const where = scoped

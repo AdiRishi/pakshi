@@ -1,8 +1,9 @@
 import type { Permission } from "@repo/definition";
-import { directoriesOf } from "@repo/fields";
+import { directoriesOf, scopeBindings } from "@repo/fields";
 import {
   Call,
   Database,
+  loadRelease,
   onlyRefusals,
   readerFor,
   releaseIdentity,
@@ -126,7 +127,16 @@ export const readMember = Effect.gen(function* () {
 /** A handler or a download can yield after it has read the last authorized row. */
 export const checkDelivery = Effect.fnUntraced(function* (member: Member["Service"]) {
   const { id, session, accessRevision, role } = member;
-  if (accessRevision === undefined) return;
+  if (accessRevision === undefined) {
+    const { release } = yield* Call;
+    const live = yield* releaseIdentity("live");
+    if (live && !scopeBindings(release.definition).size) {
+      if (live.number === release.number) return;
+      const current = yield* loadRelease(live.number);
+      if (!scopeBindings(current.definition).size) return;
+    }
+    return yield* staffRefusal("condition", forStaff.said("access.changed"));
+  }
   const { sql } = yield* Database;
   const sameRole = member.isLooking ? sql`1` : sql`u.role = ${role.id}`;
   const [current] = yield* sql`SELECT 1 FROM staff_setup

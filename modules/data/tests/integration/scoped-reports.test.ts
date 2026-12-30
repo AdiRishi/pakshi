@@ -7,7 +7,7 @@ import { assert, expect, it } from "vitest";
 
 import type { DataInput } from "../../src/contract/index.ts";
 import { actionCaller, dataModule } from "../../src/runtime.ts";
-import { business, openDesk, perth, sydney } from "../desk.ts";
+import { business, openDesk, perth, sydney, withoutScope } from "../desk.ts";
 import { creating, text } from "../site.ts";
 
 const readRequest = Schema.decodeUnknownSync(
@@ -361,3 +361,20 @@ it("shows labels from different assigned collections and refuses an unassigned l
   expect(await ask("reports.run", report)).toMatchObject(denied);
   expect(await ask("reports.export", report)).toMatchObject(denied);
 });
+
+it.each(["reports.run", "reports.export", "tiles.run"])(
+  "discards %s when the first restriction goes live while the site is answering",
+  async (operation) => {
+    const { ask, desk, definition, beforeReply, signInAs } = await school();
+    await desk.release(withoutScope(definition));
+    await signInAs("asha");
+    const me = await ask("staff.me", {});
+    expect(me).toHaveProperty("ok");
+    expect(me).not.toHaveProperty("ok.accessRevision");
+    const next = await desk.prepareRelease(definition);
+    beforeReply(() => desk.activate(next));
+    expect(await ask(operation, operation === "tiles.run" ? tile : report)).toMatchObject({
+      refused: { code: "condition" },
+    });
+  },
+);

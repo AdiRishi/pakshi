@@ -168,6 +168,7 @@ export const en = {
   "review.waits": "It waits for somebody who may publish it.",
   "review.sentBack": "{name} sent it back: {note}",
   "review.toApprove": "Waiting for approval",
+  "access.changed": "Staff access changed. Refresh and try again.",
   "record.changed": "Somebody else has changed this in the meantime. Open it again to see how.",
   "record.chooseOwner": "Choose who it belongs to.",
   "page.missing":

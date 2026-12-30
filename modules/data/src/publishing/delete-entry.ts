@@ -32,13 +32,8 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
   yield* findEntry(input);
   const now = yield* Clock.currentTimeMillis;
   const call = yield* Call;
-  const followed = cascade(
-    collections,
-    [name],
-    now,
-    yield* leftApproved(collections),
-    isStaffWork(call),
-  );
+  const forMember = isStaffWork(call);
+  const followed = cascade(collections, [name], now, yield* leftApproved(collections), forMember);
   const { names } = followed;
   const people = followPeople(call.release.definition, { names, stoppable: names, now });
   yield* savePublication(
@@ -50,7 +45,15 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
       ...[...followed.steps, ...people.steps].map(run),
       ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
       ...[...deletingRules(collections, followed, "record"), ...people.rules].map(run),
-      { look: checkTouched({ recheck: [...followed.cleared], stoppable: names, goes: "record" }) },
+      {
+        look: checkTouched({
+          recheck: [...followed.cleared],
+          forMember,
+          deleting: true,
+          stoppable: names,
+          goes: "record",
+        }),
+      },
       { look: finish(collections, people.cleared) },
     ],
   );
