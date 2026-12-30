@@ -174,3 +174,24 @@ it("refuses production owner setup in a preview", async () => {
     expect(result.status).toBe(422);
   }
 });
+
+it("opens a new restricted preview without granting its invited owner any branches", async () => {
+  await openSite(
+    siteOf({
+      collections: {
+        branches: { made: "records", fields: { name: { kind: "text" } } },
+        visits: {
+          made: "records",
+          fields: { branch: { kind: "reference", to: "branches" } },
+          staffScope: "branch",
+        },
+      },
+    }),
+  );
+  const owner = await openAsOwner();
+  const { id } = await owner.call("staff.me", {});
+  expect(await owner.call("staff.assignments", { id })).toMatchObject({
+    assignments: [],
+    directories: [{ directory: "branches", collections: ["visits"] }],
+  });
+});

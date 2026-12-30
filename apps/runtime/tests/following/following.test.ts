@@ -1,12 +1,13 @@
 import type { SiteDefinition } from "@repo/definition";
 import { sha256 } from "@repo/definition/values";
+import type { Json } from "@repo/definition/wire";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
 import { rows } from "../support/database.ts";
-import { handlersSeen, onSite, openAsOwner, siteOf } from "../support/studio.ts";
+import { handlersSeen, onSite, openAsOwner, siteOf, withApp } from "../support/studio.ts";
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2040-01-01T00:00:00Z") }));
 afterEach(() => vi.useRealTimers());
@@ -46,12 +47,12 @@ const startAgain = () =>
   );
 
 /** Asks as the code of one release of the site does, and brings its definition if that is wanted. */
-async function askAs(definition: SiteDefinition, collection: string) {
+async function callAs(definition: SiteDefinition, call: string, input: Json) {
   const site = exports.default({ props: { door: "site" } });
   const text = JSON.stringify(definition);
   const message = {
-    call: "data.count",
-    input: { collection, where: {}, language: null },
+    call,
+    input,
     visitor: null,
     extension: null,
     run: null,
@@ -74,6 +75,9 @@ async function askAs(definition: SiteDefinition, collection: string) {
   );
   return told.ok ? (await ask()).json() : told.json();
 }
+
+const askAs = (definition: SiteDefinition, collection: string) =>
+  callAs(definition, "data.count", { collection, where: {}, language: null });
 
 const live = async () => (await onSite("/pakshi/release")).json();
 const asked = async () => (await env.SITE.fetch("https://site/asked")).json<number>();
@@ -287,4 +291,48 @@ it("keeps standalone setup closed after removing the only owner", async () => {
   const removed = await post("/deploy/staff/remove", JSON.stringify({ emails: [email] }));
   expect(await removed.json()).toMatchObject({ removed: [email], hasOwner: false });
   expect(await ask()).toEqual({ status: "initialized" });
+});
+
+it("keeps the follower on the live release until staff approve and retries after a restart", async () => {
+  const branches = { made: "records", fields: { name: { kind: "text" } } } as const;
+  const visits = {
+    made: "records",
+    fields: { branch: { kind: "reference", to: "branches" } },
+  } as const;
+  const ordinary = siteOf({ collections: { branches, visits } });
+  const scoped = siteOf({ collections: { branches, visits: { ...visits, staffScope: "branch" } } });
+  await deploy(ordinary);
+  expect(await askAs(ordinary, "visits")).toEqual({ ok: 0 });
+  const owner = await openAsOwner();
+  await owner.call("records.create", {
+    collection: "branches",
+    id: "syd",
+    values: { name: "Sydney" },
+  });
+  await deploy(scoped);
+  expect(await askAs(scoped, "visits")).toMatchObject({
+    failed: expect.stringContaining("review"),
+  });
+  await rest(1);
+  expect(await live()).toEqual({ release: 1 });
+  const { release, revision } = await owner.call("staff.scope_review", { release: 2 });
+  const admin = await withApp(owner);
+  await admin.call("staff.approve_scope", { release, revision });
+  expect(await live()).toEqual({ release: 1 });
+  const booking = { change: "create", collection: "visits", id: "one", values: { branch: "syd" } };
+  expect(await callAs(scoped, "data.write", { changes: [booking] })).toMatchObject({
+    ok: [{ id: "one" }],
+  });
+  expect(await askAs(scoped, "visits")).toEqual({ ok: 1 });
+  await runInDurableObject(object(), (_, { storage }) =>
+    storage.kv.put("pakshi/releases", { listed: [], others: "previous-worker" }),
+  );
+  await startAgain();
+  expect(await askAs(scoped, "visits")).toEqual({ ok: 1 });
+  await rest(3);
+  expect(await live()).toEqual({ release: 2 });
+  await deploy(ordinary);
+  expect(await askAs(ordinary, "visits")).toEqual({ ok: 1 });
+  await rest(1);
+  expect(await live()).toEqual({ release: 2 });
 });
