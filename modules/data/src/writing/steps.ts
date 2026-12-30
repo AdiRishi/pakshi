@@ -1,8 +1,8 @@
 import { Refusal } from "@repo/module/runtime";
 
 import type { Condition } from "../reading/scope.ts";
-import type { Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
+import { isContent, type Collection } from "../schema/layout.ts";
+import { identifier, literal } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Target } from "./changes.ts";
 
@@ -15,6 +15,17 @@ export interface Step {
   /** With this, it is a query that must find nothing, and the batch is refused if it does. */
   readonly refusal?: Refusal;
 }
+
+/** System fields keep their names. A renamed site field keeps its storage key. */
+export const touchedKeys = ({ fields }: Collection, names: readonly string[]) =>
+  names.map((name) => fields.get(name)?.key ?? name);
+
+/** What the batch takes away, as a query for its IDs. */
+export const deletedOf = (name: string) =>
+  `(SELECT id FROM pakshi_touched WHERE collection = ${literal(name)} AND change = 'deleted')`;
+
+export const isThere = ({ definition }: Collection, alias: string) =>
+  isContent(definition) ? "1" : `${alias}.deleted_at IS NULL`;
 
 /** The records that a target means, as rows of `e`, also deleted ones. Held ones are nobody's yet. */
 export function everSaved({ where, account }: Target): Condition {

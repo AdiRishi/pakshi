@@ -101,16 +101,6 @@ export const checkRows = Effect.fnUntraced(function* (
   }
 });
 
-/** Approval copies only the fields the reviewer saw. The latest record can have more. */
-export const checkApproved = Effect.fnUntraced(function* (
-  collection: Collection,
-  ids: readonly string[],
-) {
-  const live = yield* Collections.liveForWrite;
-  const target = live ? live.collections.get(collection.name) : collection;
-  if (target?.approved) yield* checkRows(target.approved, live, ids);
-});
-
 // Writes can arrive after preparation. A rollback can skip preparation altogether.
 export const checkReleaseData = Effect.fnUntraced(
   function* (site: SiteDefinition, before: SiteDefinition | undefined) {

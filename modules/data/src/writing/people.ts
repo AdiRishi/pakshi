@@ -4,8 +4,7 @@ import { inEnglish } from "@repo/definition/texts";
 import { Refusal } from "@repo/module/runtime";
 
 import { forVisitors } from "../texts/index.ts";
-import { deletedOf } from "./deleting.ts";
-import type { Step } from "./steps.ts";
+import { deletedOf, type Step } from "./steps.ts";
 
 /**
  * Follows `whenDeleted` in the fields of people, such as the family that somebody belongs to. `names`

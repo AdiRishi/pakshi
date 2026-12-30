@@ -13,7 +13,7 @@ import { withoutPlan } from "../schema/tables.ts";
 import { identifier, literal } from "../schema/text.ts";
 import type { ChangeOf } from "./changes.ts";
 import { isModerated, type Moderated, withdraw, withdrawApproved } from "./moderation.ts";
-import { everSaved, held, mustExist, targeted, type Step } from "./steps.ts";
+import { deletedOf, everSaved, held, isThere, mustExist, targeted, type Step } from "./steps.ts";
 
 /** A field that points at entries of a collection, and what happens to its entry when they go. */
 export interface Pointer {
@@ -32,15 +32,9 @@ export const pointersOf = (collections: SiteCollections): readonly Pointer[] =>
     ),
   );
 
-/** What the batch takes away, as a query for its IDs. */
-export const deletedOf = (name: string) =>
-  `(SELECT id FROM pakshi_touched WHERE collection = ${literal(name)} AND change = 'deleted')`;
 /** What the batch takes out for good. */
 export const erasedOf = (name: string) =>
   `(SELECT id FROM pakshi_erased WHERE collection = ${literal(name)})`;
-
-const isThere = ({ definition }: Collection, alias: string) =>
-  isContent(definition) ? "1" : `${alias}.deleted_at IS NULL`;
 
 /** Finds the entries of `from` that point at one of these. */
 function pointingAt({ field }: Pointer, ids: string) {
@@ -290,8 +284,3 @@ export function eraseRecords(
     ];
   });
 }
-
-/** Finds an entry that names a deleted one inside a list, where only "refuse" is allowed. */
-export const usedInside = (from: Collection, to: string) =>
-  `SELECT 1 FROM ${identifier(from.table)} e, json_tree(e.more) inside
-    WHERE inside.atom IN ${deletedOf(to)} AND ${isThere(from, "e")}`;

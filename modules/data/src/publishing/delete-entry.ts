@@ -42,7 +42,7 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
       ...[...followed.steps, ...people.steps].map(run),
       ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
       ...[...deletingRules(collections, followed, "record"), ...people.rules].map(run),
-      { look: checkTouched([], [...followed.cleared]) },
+      { look: checkTouched({ recheck: [...followed.cleared], stoppable: names, goes: "record" }) },
       { look: finish(collections, people.cleared) },
     ],
   );

@@ -29,11 +29,12 @@ import {
 import { topLevel } from "./paths.ts";
 
 export type SiteCollections = ReadonlyMap<string, Collection>;
+export type ShownCollections = ReadonlyMap<string, ShownCollection>;
+
 export interface LiveLayout {
   readonly collections: SiteCollections;
   readonly languages: SiteDefinition["languages"];
 }
-export type ShownCollections = ReadonlyMap<string, ShownCollection>;
 
 const readKept = rowsOf(
   Schema.Struct({

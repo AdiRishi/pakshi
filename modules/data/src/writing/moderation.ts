@@ -13,9 +13,11 @@ import {
   storedValue,
   tableColumns,
 } from "../schema/layout.ts";
-import { checkApproved } from "../schema/saved-entries.ts";
+import { checkRows } from "../schema/saved-entries.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { useFiles } from "./files.ts";
+import { carryOut, toPart } from "./parts.ts";
+import { referenceRules } from "./rules.ts";
 import { divide } from "./saving.ts";
 import type { Step } from "./steps.ts";
 
@@ -195,7 +197,14 @@ export const approve = Effect.fnUntraced(function* (collection: Moderated, ids: 
     `m.id IN (SELECT value FROM json_each(${literal(JSON.stringify(ids))}))`,
     rules.approve,
   );
-  yield* checkApproved(collection, ids);
+  // Approval copies only the fields the reviewer saw. The latest record can have more.
+  const live = yield* Collections.liveForWrite;
+  const collections = live?.collections ?? (yield* Collections.all);
+  const approved = collections.get(collection.name)?.approved;
+  if (!approved) return;
+  yield* checkRows(approved, live, ids);
+  const run = yield* toPart;
+  yield* carryOut(referenceRules(collections, approved, ids).map(run));
 });
 
 /**
@@ -206,7 +215,7 @@ export const afterSaving = Effect.fnUntraced(function* (collection: Moderated, n
   const rules = yield* rulesFor(collection, now);
   // Clearing a reference assigns no fields for review. Only afterLosing handles it.
   const saved = `m.id IN (SELECT id FROM pakshi_touched
-    WHERE ${marksOf(collection)} AND change = 'saved' AND json_array_length(fields) > 0)`;
+    WHERE ${marksOf(collection)} AND change = 'saved' AND fields <> '[]')`;
   yield* forEach(
     collection,
     saved,

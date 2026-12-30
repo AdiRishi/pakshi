@@ -2,10 +2,8 @@
 "@pakshi/cli": patch
 ---
 
-Pakshi checks the live site's required fields and block types before it restores a deleted record, confirms a hold or shows readers an approved copy.
+Pakshi checks the live site's required fields, block types and references before restoring records, confirming holds or showing approved copies. Older releases can no longer assign duplicate values to live unique keys.
 
-Publishing checks every translation the live site can show, including those affected by a shared edit. Taking down one translation can no longer leave a page online only in a language the site no longer uses.
+Publishing checks every translation affected by a shared edit. Taking down a translation cannot leave a page online only in languages the live site no longer uses.
 
-Deleting an entry now fails if clearing its references would expose a missing required value or a block the site cannot display.
-
-An older site can no longer assign a duplicate value to a key that must be unique on the live site, even if the field was renamed or has a new default.
+Deleting an entry fails if clearing a reference would reveal a block the site cannot display. If a previous release cannot check a new reference without scanning a large collection, retry the deletion on the live site.
