@@ -134,11 +134,12 @@ import { breakPot, count, firePot, myPots } from "../pots";
 export const Route = createFileRoute("/pots")({ loader: () => myPots(), component: Pots });
 
 function Pots() {
+  const pots = Route.useLoaderData();
   const { data, error } = useQuery(count, { times: 2 });
   return (
     <main>
       <ul>
-        {Route.useLoaderData().map(({ id, words }) => (
+        {pots.map(({ id, words }) => (
           <li key={id}>
             <span>{words}</span>
             <ActionForm action={breakPot} values={{ id }} thanks="Broken">
@@ -147,6 +148,14 @@ function Pots() {
           </li>
         ))}
       </ul>
+      <ActionForm action={breakPot} thanks="Removed">
+        {(form) => <>
+          <select name="id" aria-label="Pot">
+            {pots.map(({ id, words }) => <option key={id} value={id}>{words}</option>)}
+          </select>
+          <button disabled={form.pending || !pots.length}>Remove selected</button>
+        </>}
+      </ActionForm>
       <output>{data}{error && " from before"}</output>
       {["Kiln 1", "Kiln 2"].map((kiln) => (
         <section key={kiln} aria-label={kiln}>
@@ -298,6 +307,22 @@ it("goes on in its own form with the photo and all that was typed, once somebody
   await expect(page.locator("li")).toHaveCount(2);
   await send(second, "Go");
   await page.waitForURL(`${address}/`);
+}, 60_000);
+
+it("finishes a submission when refreshing the choices removes the selected option", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
+  await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
+  await signIn("ana@home.example");
+  await expect(page.locator("output")).toHaveText("0");
+  await send(second, "Ash");
+  await expect(second.getByRole("article")).toBeVisible();
+  await send(page.getByRole("region", { name: "Kiln 1" }), "Cobalt");
+  await expect(page.getByLabel("Pot", { exact: true }).locator("option")).toHaveCount(2);
+  const remove = page.getByRole("button", { name: "Remove selected" });
+  await remove.click();
+  await expect(page.getByText("Removed", { exact: true })).toBeVisible();
+  await expect(page.locator("li")).toHaveCount(1);
+  await expect(remove).toHaveCount(0);
 }, 60_000);
 
 it("thanks the visitor and keeps a photo chosen while the first pot was firing", async (context) => {

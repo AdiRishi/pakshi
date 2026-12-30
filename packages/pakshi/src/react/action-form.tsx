@@ -172,17 +172,17 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
   const element = useRef<HTMLFormElement>(null);
   const pressed = useRef<HTMLElement>(null);
   const thanked = useRef<HTMLDivElement>(null);
-  const sending = useRef<{ hasEdits: () => boolean; goBack: () => void } | null>(null);
+  const sending = useRef<{ draft: ReturnType<typeof watchDraft>; goBack: () => void } | null>(null);
 
   const [show] = useState(() => async (ask: () => Promise<FormAnswer>, place?: HTMLElement) => {
     // Two clicks can come before the button is off.
     if (sending.current || !element.current) return;
-    const request = { hasEdits: watchDraft(element.current), goBack: rememberPlace(place ?? null) };
+    const request = { draft: watchDraft(element.current), goBack: rememberPlace(place ?? null) };
     sending.current = request;
     setPending(true);
     try {
       const came = await ask();
-      const edited = request.hasEdits();
+      const edited = request.draft.hasEdits();
       setResult({ answer: came, edited });
       if (came.ok && !edited) setFilled(null);
     } finally {
@@ -201,7 +201,8 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
       await show(async () => {
         await router.navigate({ href: formPage(location.href), replace: true });
         const { goesOn, message } = await comeBack(forWhom);
-        if (before.length && !sending.current?.hasEdits()) setFilled(filledWith(before, goesOn));
+        if (before.length && !sending.current?.draft.hasEdits())
+          setFilled(filledWith(before, goesOn));
         if (goesOn) return send(formOf(before), known);
         return { ok: false, code: "sign_in", message, fields: {} };
       });
@@ -212,7 +213,7 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
     if (!element.current || !filled) return;
     putFiles(element.current, filled.files);
     // Restoring a submission after sign-in isn't a new edit.
-    if (sending.current) sending.current.hasEdits = watchDraft(element.current);
+    sending.current?.draft.reset();
   }, [filled]);
   useLayoutEffect(() => {
     const form = element.current;
@@ -274,6 +275,14 @@ function OpenActionForm<I, V, C extends string, F extends Partial<I> = {}>({
       method="post"
       encType="multipart/form-data"
       onSubmit={submit}
+      onInputCapture={(event) => {
+        sending.current?.draft.touch();
+        props.onInputCapture?.(event);
+      }}
+      onClickCapture={(event) => {
+        sending.current?.draft.touch();
+        props.onClickCapture?.(event);
+      }}
       onFocusCapture={(event) => {
         if (sending.current) sending.current.goBack = rememberPlace(event.target);
         props.onFocusCapture?.(event);

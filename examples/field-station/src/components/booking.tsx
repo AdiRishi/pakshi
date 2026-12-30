@@ -153,7 +153,7 @@ export function Booking({
               </label>
               <output className="lettering text-pencil self-end text-2xl leading-tight sm:col-span-2 lg:col-span-1 lg:pb-2">
                 {length > 0 && `${count(plan.bunks, "bunk")} for ${count(length, "night")}`}
-                {form.done && !changed && (
+                {form.done && !form.pending && (
                   <span ref={bringIntoView}>Reserved. Your bunks are on the chart.</span>
                 )}
               </output>
