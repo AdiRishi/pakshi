@@ -60,7 +60,7 @@ export const openTeam = query({
 export const openTeams = query({
   signedIn: true,
   run: async ({ account }) => {
-    const teams = await listTeams(account.id);
+    const { teams } = await listTeams(account.id);
     return Promise.all(
       teams.map(async ({ id, name, role }) => {
         const [members, sites] = await Promise.all([

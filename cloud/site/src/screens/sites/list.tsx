@@ -1,6 +1,7 @@
 import {
   type Column,
   DataTable,
+  Empty,
   type Filter,
   Notice,
   type SavedView,
@@ -20,6 +21,7 @@ import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { chosenIn, toAddress, toView } from "../frame/list-view";
 import { Page } from "../frame/page";
+import { words as peopleWords } from "../people/words";
 import { words as siteWords } from "../site/words";
 import { LastAttempt, State } from "./state";
 import { words } from "./words";
@@ -33,7 +35,8 @@ export function Sites() {
   const describe = useDeeds();
   const { momentInside } = useFormat();
   const { teams, hasTeams, waiting, isAdministrator } = useMe();
-  const { leads, offers } = route.useLoaderData();
+  const people = useWords(peopleWords);
+  const { offers } = route.useLoaderData();
   const isLead = teams.some((team) => team.isLead);
 
   const views: readonly SavedView[] = [
@@ -152,7 +155,16 @@ export function Sites() {
   if (!teams.length)
     return (
       <Page title={text.title}>
-        <Notice title={text.noTeam}>{text.noTeamWhy(leads.join(", "))}</Notice>
+        {isAdministrator ? (
+          <Empty
+            title={people.firstTeam}
+            action={{ label: people.toTeams, link: <Link to="/teams" /> }}
+          >
+            {people.firstTeamWhy}
+          </Empty>
+        ) : (
+          <Empty title={people.inNoTeam}>{people.inNoTeamWhy}</Empty>
+        )}
       </Page>
     );
   return (

@@ -1,4 +1,4 @@
-import type { TeamRole } from "@repo/cloud-contract";
+import { hashOf, type TeamRole } from "@repo/cloud-contract";
 import { organization } from "@repo/cloud-contract/organization";
 
 import { site } from "../site";
@@ -26,6 +26,7 @@ export const emailInvitation = ({ email, role, team, by }: Invited) => {
   const what = by === null ? `You belong to ${place} now` : `${by} added you to ${place}`;
   return site.system.email.send({
     to: email,
+    ...(by === null && { once: `administrator:${hashOf(site.secrets.ADMINISTRATOR)}` }),
     subject: `${what} on Pakshi`,
     text: `${what}. Its websites run on Pakshi. ${role === null ? noAbility : abilities[role]}\n\nSign in here with this email address, ${email}. You then get a code by email, so you don't need a password:\n\n${site.url("/sites")}\n\nIf you didn't expect this email, you can ignore it.`,
   });

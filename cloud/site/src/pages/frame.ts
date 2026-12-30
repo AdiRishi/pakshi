@@ -37,9 +37,8 @@ export const openDoor = query(async () => {
 export const openFrame = query({
   signedIn: true,
   run: async ({ account }) => {
-    const teams = await listTeams(account.id);
-    const [administrator, known, waiting, offers] = await Promise.all([
-      site.system.data.administrators.get({ accountId: account.id }),
+    const { teams, isAdministrator } = await listTeams(account.id);
+    const [known, waiting, offers] = await Promise.all([
       site.system.data.teams.count(),
       countWaiting(teams),
       listOffers(teams),
@@ -51,9 +50,8 @@ export const openFrame = query({
       email: account.email,
       name: account.name,
       language: languageOf(account.language),
-      isAdministrator: administrator !== null,
-      /** With one team, nobody has to hear of teams. */
-      hasTeams: known > 1,
+      isAdministrator,
+      hasTeams: teams.length > 0 && known > 1,
       teams: teams.map(({ id, name, role }) => ({ id, name, isLead: role !== "developer" })),
       waiting,
       /** Sites that a team of theirs can accept or decline. */

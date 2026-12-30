@@ -166,8 +166,12 @@ export const words = inLanguages({
       others.length ? `You lead this team with ${inWords(others, "en")}.` : "You lead this team.",
     ledBy: (names: readonly string[]) => `Led by ${inWords(names, "en")}.`,
     noLead: "This team has no lead. Administrators manage it.",
+    firstTeam: "Create a team for your first site",
+    firstTeamWhy:
+      "Choose New team, then give the team a name. You can add people and create sites on the team page.",
+    toTeams: "Open Teams",
     inNoTeam: "You aren't in a team yet",
-    inNoTeamWhy: "Ask a lead or an administrator to add you. The Sites page lists who you can ask.",
+    inNoTeamWhy: "Ask a lead or an administrator to add you.",
     members: (count: number) => (count === 1 ? "1 person" : `${count} people`),
     sites: (count: number) => (count === 1 ? "1 site" : `${count} sites`),
     allOfThem: (count: number) => (count === 1 ? "View in Sites" : `View all ${count} in Sites`),
@@ -379,9 +383,12 @@ export const words = inLanguages({
     ledBy: (names) =>
       `${names.length === 1 ? "Responsable" : "Responsables"} : ${inWords(names, "fr")}.`,
     noLead: "Cette équipe n'a pas de responsable. Les administrateurs la gèrent.",
+    firstTeam: "Créez une équipe pour votre premier site",
+    firstTeamWhy:
+      "Choisissez Nouvelle équipe et donnez-lui un nom. Vous pourrez ajouter des personnes et créer des sites sur la page de l'équipe.",
+    toTeams: "Ouvrir les équipes",
     inNoTeam: "Vous n'êtes pas encore dans une équipe",
-    inNoTeamWhy:
-      "Demandez à un responsable ou à un administrateur de vous ajouter. La page Sites indique à qui demander.",
+    inNoTeamWhy: "Demandez à un responsable ou à un administrateur de vous ajouter.",
     members: (count) => (count === 1 ? "1 personne" : `${count} personnes`),
     sites: (count) => (count === 1 ? "1 site" : `${count} sites`),
     allOfThem: (count) => (count === 1 ? "Le voir dans Sites" : `Voir les ${count} dans Sites`),

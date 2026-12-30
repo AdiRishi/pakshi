@@ -140,16 +140,15 @@ export function People() {
 
 function Invite({ onClose }: { readonly onClose: () => void }) {
   const text = useWords(words);
-  const { hasTeams } = useMe();
   const { teams } = route.useLoaderData();
   const { run } = useAction(inviteAnybody);
-  const [only] = teams;
+  const roles = teams.length ? invitationRoles : (["none", "administrator"] as const);
   const form = useForm<{
     email: string;
     team: string | null;
-    role: "developer" | "lead" | "administrator" | "none" | null;
+    role: (typeof roles)[number] | null;
   }>({
-    saved: { email: "", team: hasTeams ? null : (only?.id ?? null), role: "developer" },
+    saved: { email: "", team: teams.length === 1 ? (teams[0]?.id ?? null) : null, role: roles[0] },
     required: ({ role }) => [
       "email",
       "role",
@@ -172,14 +171,14 @@ function Invite({ onClose }: { readonly onClose: () => void }) {
       <TextField label={text.address} type="email" {...form.field("email")} />
       <RadioField
         label={text.roleThere}
-        choices={invitationRoles.map((value) => ({
+        choices={roles.map((value) => ({
           value,
           label: text.roles[value],
           hint: text.roleHints[value],
         }))}
         {...form.field("role")}
       />
-      {hasTeams && (role === "developer" || role === "lead") && (
+      {teams.length > 1 && (role === "developer" || role === "lead") && (
         <SelectField
           label={text.team}
           choices={teams.map(({ id, name }) => ({ value: id, label: name }))}

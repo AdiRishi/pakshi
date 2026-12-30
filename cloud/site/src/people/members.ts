@@ -109,7 +109,7 @@ export async function invitePerson(by: By | null, { email, isAdministrator, team
       reason: `${email} can sign in already. Add them to a team on their page.`,
     });
   await save(by, (data) => {
-    if (isAdministrator && !known) data.administrators.create({ accountId, since: site.now() });
+    if (isAdministrator && !known) data.administrators.upsert({ accountId }, { since: site.now() });
     if (team) data.memberships.upsert({ accountId, teamId: team.id }, { role: team.role });
     if (!by) return;
     const place = found && team ? { team: found, role: team.role } : {};

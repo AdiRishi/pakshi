@@ -35,13 +35,7 @@ export async function renameTeam({ actor, right }: By, id: string, name: string)
 export async function deleteTeam(by: By, id: string) {
   const team = await site.system.data.teams.get({ id });
   if (!team) return;
-  const { items } = await site.system.data.teams.list({ where: { id: { not: id } }, limit: 1 });
-  const [other] = items;
-  if (!other)
-    throw new Refused({ reason: "There has to be a team. You can give this one another name." });
   await save(by, (data) => {
-    // An empty update checks existence at commit without overwriting a concurrent rename.
-    data.teams.update(other.id, {});
     data.teams.delete(id, { forever: true });
     noteIn(data, by.actor, { what: "team.deleted", team });
   }).catch(

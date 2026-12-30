@@ -6,7 +6,14 @@ import { it } from "vitest";
 
 import { installStarter } from "../../scripts/copy-site.ts";
 import { workspace } from "../integration/node/dev-server";
-import { choose, createProject, openPage, projectFolder, signIn } from "../integration/node/hosted";
+import {
+  choose,
+  createProject,
+  makeTeam,
+  openPage,
+  projectFolder,
+  signIn,
+} from "../integration/node/hosted";
 
 it("deploys the built site and hands its live release and source to the client team", async () => {
   const { browser, cloud, folder, page, write, pakshi } = await createProject("walks");
@@ -17,10 +24,7 @@ it("deploys the built site and hands its live release and source to the client t
   expect(await account.visit("walks", "/pakshi/release").json()).toEqual({ release: 1 });
   await openPage(page, "All sites");
   await openPage(page, "Teams");
-  await page.getByRole("button", { name: "New team" }).click();
-  await page.getByRole("dialog").getByLabel("Name").fill("Clients");
-  await page.getByRole("button", { name: "Create team" }).click();
-  await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
+  await makeTeam(page, "Clients");
   await page.goto(`${address}/people`);
   await page.getByRole("button", { name: "Invite somebody" }).click();
   await page.getByLabel("Email address").fill("ravi@elsewhere.example");

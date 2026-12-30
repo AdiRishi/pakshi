@@ -48,7 +48,7 @@ export async function addProject(
 
 /** Those of all teams that somebody is in. An administrator sees every one. */
 export async function listProjects(accountId: string) {
-  const teams = await listTeams(accountId);
+  const { teams } = await listTeams(accountId);
   return site.system.data.projects.all({
     where: { teamId: { in: teams.map(({ id }) => id) } },
     orderBy: { name: "asc" },

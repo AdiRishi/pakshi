@@ -42,7 +42,7 @@ export const openSettings = query({
   input: one,
   run: async ({ input, account }) => {
     const project = await orNotFound(openProjectFor(account, input.name, "developer"));
-    const [teams, own, limits] = await Promise.all([
+    const [teams, { teams: own }, limits] = await Promise.all([
       isAllowed(project.role, "lead")
         ? site.system.data.teams.all({ orderBy: { name: "asc" } })
         : [],

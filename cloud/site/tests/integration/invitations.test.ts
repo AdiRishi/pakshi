@@ -25,7 +25,6 @@ import {
 const { visitor: ada, by: asAdministrator, remove, findRemoved } = await openInstallation();
 
 it("keeps somebody out who comes with another address of their mailbox, or after their account was erased", async () => {
-  // As long as there is one team, a newcomer gets into it.
   const comesIn = async (email: string) => {
     const visitor = await local.visitor({ email });
     const { signedIn } = await visitor.run(() => openDoor());

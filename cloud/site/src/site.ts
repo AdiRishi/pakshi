@@ -33,7 +33,6 @@ export const site = defineSite({
     join: { domains: organization.domains },
     signInWith: organization.signInWith,
     fields: {
-      // As long as there is one team, whoever comes for the first time gets into it.
       hasArrived: field.boolean({ visitor: "hidden" }),
       /** Somebody let them in, and they haven't opened this website since. */
       invitedAt: field.datetime({ optional: true, visitor: "hidden" }),

@@ -90,6 +90,9 @@ it("puts a version that has stopped before everything else about the installatio
 
 it("has one page of teams, with all of them only for an administrator", async () => {
   const [oat, rye] = [await invite("oat"), await invite("rye")];
+  const guest = await local.visitor({ email: "guest@pakshi-organization.example" });
+  expect(await guest.run(() => openDoor())).toMatchObject({ signedIn: true });
+  expect(await guest.run(() => openTeams())).toEqual([]);
   await join(rye, "oat@example.com", "developer");
   expect(await oat.visitor.run(() => openTeams())).toMatchObject([
     { name: "Team of oat", role: "lead", people: 1, sites: 1, otherLeads: [] },

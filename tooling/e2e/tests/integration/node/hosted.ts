@@ -110,9 +110,20 @@ export async function signIn(page: Page, { see, printed }: CloudSite, email: str
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
+export async function makeTeam(page: Page, name: string) {
+  await page.getByRole("button", { name: "New team" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill(name);
+  await page.getByRole("button", { name: "Create team" }).click();
+  await expect(page.getByRole("heading", { name })).toBeVisible();
+}
+
 export async function makeSite(page: Page, address: string, name: string, visitors: string) {
   await page.goto(`${address}/sites/new`);
-  await page.getByLabel("Name").fill(name);
+  await fillSite(page, name, visitors);
+}
+
+async function fillSite(page: Page, name: string, visitors: string) {
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await choose(page, "Where are most of its visitors?", visitors);
   await page.getByRole("button", { name: "Make the site" }).click();
   await expect(page.getByText("Not online yet")).toBeVisible();
@@ -124,8 +135,10 @@ async function begin(browser: Browser, cloud: CloudSite, name: string) {
   const page = await person.newPage();
   await page.goto(`${cloud.address}/sites`);
   await signIn(page, cloud, "ada@acme.example");
-  await expect(page.getByText("No site here yet")).toBeVisible();
-  await makeSite(page, cloud.address, name, "Africa");
+  await page.getByRole("link", { name: "Open Teams" }).click();
+  await makeTeam(page, "Design");
+  await page.getByRole("link", { name: "Create one" }).click();
+  await fillSite(page, name, "Africa");
   return { person, page };
 }
 
