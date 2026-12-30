@@ -21,12 +21,15 @@ const readAllocations = rowsOf(
 export const allocationsFor = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
   const selected = isOneOf(sql, "order_id", orders);
+  // A descendant refund reduces the outstanding transfer. Payments has already
+  // deducted that same refund from the receipt balance.
   const rows = yield* readAllocations(sql`WITH latest AS (
     SELECT order_id, payment, max(revision) AS revision FROM shop_order_allocations
       WHERE ${selected} GROUP BY order_id,payment
   ), used AS (
-    SELECT a.order_id,a.payment,a.line,sum(u.amount) AS amount,
-      sum(u.amount) FILTER (WHERE u.destination IS NOT NULL) AS transferred
+    SELECT a.order_id,a.payment,a.line,sum(u.amount) FILTER (WHERE u.inherited IS NULL) AS amount,
+      sum(CASE WHEN u.inherited IS NULL AND u.destination IS NOT NULL THEN u.amount
+               WHEN u.inherited IS NOT NULL AND u.request IS NOT NULL THEN -u.amount ELSE 0 END) AS transferred
     FROM shop_order_allocations a JOIN shop_funding_uses u ON u.allocation=a.id
     WHERE ${selected} AND ${sql.literal(countsAsFundingUse)} GROUP BY a.order_id,a.payment,a.line
   )

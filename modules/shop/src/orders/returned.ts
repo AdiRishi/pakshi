@@ -8,7 +8,7 @@ import { Origin, Resolution } from "../contract/returns.ts";
 import { drop, take, type Pool } from "../rules/books.ts";
 import { parcelStates } from "../rules/order.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { Coverage, portionOf } from "./coverage.ts";
+import { Coverage, portionOfParcel } from "./coverage.ts";
 import { isStranded, type ParcelRow } from "./parcels.ts";
 import { hereOf, type LineRow, Taxes } from "./rows.ts";
 
@@ -190,7 +190,7 @@ export const returnedPieces = Effect.fnUntraced(function* (
         line,
         parcel_id: item.parcel_id,
         ...gone,
-        coverage: portionOf(item.coverage, item.value - left.value, gone.value),
+        coverage: portionOfParcel(item, left, gone),
       });
       units -= gone.units;
       if (!units) return pieces;

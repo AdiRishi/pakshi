@@ -1,13 +1,14 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { ask, checkPerson, Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
+import { checkPerson, Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
 import { approveOrderRefund, prepareRefund, refundActions, refundOutcomes } from "@repo/payments";
-import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 
 import type { orders } from "../contract/orders.ts";
+import { pieceValue } from "../orders/coverage.ts";
 import { issueOrderCredit, issuingOrderCredit } from "../orders/invoice.ts";
+import { refundSources } from "../orders/refund-sources.ts";
 import {
   creditsFor,
   showCredit,
@@ -110,7 +111,7 @@ const reviewOrder = Effect.fnUntraced(function* ({ id, for: target }: Review) {
     kind: "return",
     inspection: row.id,
     pieces,
-    amount: pieces.reduce((sum, piece) => sum + piece.value, 0),
+    amount: pieces.reduce((sum, piece) => sum + pieceValue(piece), 0),
   } as const;
   return yield* reviewPlan(order, reason, yield* refundPlan(order, reason));
 });
@@ -167,9 +168,10 @@ const reserve = Effect.fnUntraced(function* (
   })}`;
   for (const [position, { request, uses }] of parts.entries()) {
     yield* sql`INSERT INTO shop_refund_parts ${sql.insert({ refund: once, position, request })}`;
-    for (const { allocation, amount, piece, source } of uses)
+    for (const { allocation, inherited, amount, piece, source } of uses)
       yield* sql`INSERT INTO shop_funding_uses ${sql.insert({
         allocation,
+        inherited,
         piece,
         request,
         amount,
@@ -186,7 +188,12 @@ const reserve = Effect.fnUntraced(function* (
       amount: note.amount,
       tax: note.tax,
     })}`;
-    yield* issueOrderCredit(order, key, approval.at, note.lines);
+    yield* issueOrderCredit(
+      note.source === id ? order : yield* placedOrder(note.source),
+      key,
+      approval.at,
+      note.lines,
+    );
   }
 });
 
@@ -241,9 +248,9 @@ export const reserveExchangeRefund = Effect.fnUntraced(function* (
 });
 
 export const prepareCombined = Effect.fnUntraced(function* (id: string) {
-  const payments = yield* ask(orderMoney, "of", { order: id });
+  const { available } = yield* refundSources(id);
   return yield* prepare(
-    payments.filter((p) => p.state === "paid" && !p.isMistaken && !p.isCancelled).map((p) => p.id),
+    available.filter((receipt) => receipt.left > 0).map((receipt) => receipt.payment),
   );
 });
 

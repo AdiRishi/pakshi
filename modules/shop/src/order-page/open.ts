@@ -18,7 +18,7 @@ import { placeOf } from "../orders/emails.ts";
 import { funding } from "../orders/funding.ts";
 import { hasLeft, isOut, isStranded, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { presentOrder } from "../orders/present.ts";
-import { creditsFor } from "../orders/refunds.ts";
+import { creditsOn } from "../orders/refunds.ts";
 import { costOf, findOrders, linesOf, type OrderRow } from "../orders/rows.ts";
 import { paymentPurpose } from "../rules/settlement.ts";
 import { shopOfSite } from "../site.ts";
@@ -103,9 +103,10 @@ const exchangesOf = Effect.fnUntraced(function* (order: OrderRow) {
 
 const documentsOf = Effect.fnUntraced(function* ({ id, currency }: OrderRow) {
   const documents = yield* ask(invoices, "available", { source: "shop", sourceId: id });
-  const notes = documents.some(({ kind }) => kind === "credit_note")
-    ? (yield* creditsFor([id])).notes
-    : [];
+  const credits = documents.flatMap((document) =>
+    document.kind === "credit_note" ? [document.id] : [],
+  );
+  const notes = credits.length ? yield* creditsOn(credits) : [];
   return documents.map((document) => {
     const note = notes.find((item) => item.document === document.id);
     const credit = note

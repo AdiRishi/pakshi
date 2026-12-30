@@ -1,20 +1,23 @@
-import type { DocumentLine } from "@repo/invoices/contract";
-import { ask, Database, rowsOf } from "@repo/module/runtime";
-import { orderMoney } from "@repo/payments/contract";
+import { DocumentLine } from "@repo/invoices/contract";
+import { creditPart, lessCredit, partOf } from "@repo/invoices/rules";
+import { Database, rowsOf, staffRefusal } from "@repo/module/runtime";
+import { paymentsByOrder } from "@repo/payments";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { forStaff } from "../texts/staff/index.ts";
 import { allocationsFor, creditOn, type Allocations } from "./allocations.ts";
-import { coveredBy } from "./coverage.ts";
+import { pieceValue } from "./coverage.ts";
 import { lateCreditParts } from "./invoice.ts";
 import type { ReturnedPiece } from "./returned.ts";
 import type { OrderRow } from "./rows.ts";
 import { countsAsFundingUse } from "./sales.ts";
 
-type Purpose = "refunds" | "transfers";
-
 type FundingUse = {
   readonly allocation: number;
+  readonly inherited: number | null;
+  readonly sale: string;
+  readonly credit: DocumentLine | null;
   readonly piece: number | null;
   readonly parcel: number | null;
   readonly line: string | null;
@@ -117,77 +120,161 @@ const cashCoverage = Effect.fnUntraced(function* (id: string, allocated: Allocat
   return { coverage, late };
 });
 
+const readTransfers = rowsOf(
+  Schema.Struct({
+    inherited: Schema.Int,
+    allocation: Schema.Int,
+    sale: Schema.String,
+    payment: Schema.String,
+    line: Schema.String,
+    amount: Schema.Int,
+    remaining: Schema.Int,
+    credit: Schema.NullOr(Schema.fromJsonString(DocumentLine)),
+  }),
+);
+
+// The destination spends the transfer. The original allocation is debited only on the first move.
+const transfersTo = Effect.fnUntraced(function* (order: string) {
+  const { sql } = yield* Database;
+  return yield* readTransfers(sql`SELECT u.id AS inherited,u.allocation,a.order_id AS sale,a.payment,
+    u.destination AS line,u.amount,u.credit,u.amount-coalesce(sum(child.amount),0) AS remaining
+    FROM shop_order_lines l JOIN shop_funding_uses u ON u.destination=l.id
+    JOIN shop_order_allocations a ON a.id=u.allocation
+    LEFT JOIN shop_funding_uses child ON child.inherited=u.id
+    WHERE l.order_id=${order} GROUP BY u.id ORDER BY u.id`);
+});
+
+export function splitCredit(line: DocumentLine, value: number) {
+  const amount = Math.min(value, line.gross);
+  const portion = creditPart(line, amount);
+  const quantity = partOf(line.quantity, amount, line.gross);
+  const taken = {
+    ...portion,
+    quantity,
+    discount: partOf(line.discount, amount, line.gross),
+    grossDiscount: partOf(line.grossDiscount ?? 0, amount, line.gross),
+  };
+  const left = {
+    ...lessCredit(line, taken),
+    discount: line.discount - taken.discount,
+    grossDiscount: (line.grossDiscount ?? 0) - taken.grossDiscount,
+  };
+  return { taken, left };
+}
+
+// Subtract cumulative shares so that rounding follows the parcel, even out of order.
+function sliceCredit(line: DocumentLine, start: number, amount: number) {
+  if (start >= line.gross) return null;
+  const end = splitCredit(line, start + amount).taken;
+  if (!start) return end;
+  const before = splitCredit(line, start).taken;
+  return {
+    ...lessCredit(end, before),
+    discount: end.discount - before.discount,
+    grossDiscount: end.grossDiscount - before.grossDiscount,
+  };
+}
+
+function ranges() {
+  const offsets = new Map<string | null, number>();
+  return <T extends { line: string | null; amount: number; remaining: number }>(share: T) => {
+    const start = offsets.get(share.line) ?? 0;
+    const end = start + share.amount;
+    offsets.set(share.line, end);
+    return { ...share, start, end, left: share.remaining };
+  };
+}
+
 export const refundSources = Effect.fnUntraced(function* (id: string, byCash = false) {
   const allocated = yield* allocationsFor([id]);
-  const receipts = yield* ask(orderMoney, "of", { order: id });
+  const carried = yield* transfersTo(id);
+  const payments = yield* paymentsByOrder([...new Set([id, ...carried.map((use) => use.sale)])]);
+  const receipts = payments.get(id) ?? [];
   const cash = byCash ? yield* cashCoverage(id, allocated) : null;
-  const offsets = new Map<string, number>();
-  const available = receipts
+  const inherited = carried.map(ranges());
+  const direct = ranges();
+  const byPayment = Map.groupBy(inherited, (use) => use.payment);
+  const sources = new Map([...payments.values()].flat().map((p) => [p.id, p]));
+  // Apply a downgrade to the carried receipts in transfer order, then to the new charge.
+  const eligible = [...byPayment.keys()].flatMap((payment) => sources.get(payment) ?? []);
+  const available = [...eligible, ...receipts]
     .filter((p) => p.state === "paid" && !p.isMistaken && !p.isCancelled)
     .map((p) => {
       const credit = creditOn(p, allocated);
       const parts = allocated.get(p.id) ?? [];
-      const shares = parts.map(({ id, line, amount, remaining }) => {
-        const start = line === null ? 0 : (offsets.get(line) ?? 0);
-        if (line !== null) offsets.set(line, start + amount);
-        return { id, line, start, end: start + amount, left: line === null ? credit : remaining };
-      });
+      const shares = parts.map(({ id: allocation, line, amount, remaining }) =>
+        direct({
+          allocation,
+          inherited: null,
+          sale: id,
+          credit: null,
+          line,
+          amount,
+          remaining: line === null ? credit : remaining,
+        }),
+      );
+      const transfers = byPayment.get(p.id) ?? [];
       const transferred = parts.reduce((sum, part) => sum + part.transferred, 0);
       return {
         payment: p.id,
+        byLine: Map.groupBy([...transfers, ...shares], (share) => share.line),
+        disputed: p.disputed,
         credit,
         left: p.amount - p.refunded - transferred,
         shares: new Map(shares.map((share) => [share.line, share])),
         refunds: new Array<FundingUse>(),
-        transfers: new Array<FundingUse>(),
       };
     });
   type Receipt = (typeof available)[number];
-  const take = (
-    receipt: Receipt,
-    line: string | null,
-    limit: number,
-    piece?: Portion,
-    purpose: Purpose = "refunds",
-  ) => {
-    const share = receipt.shares.get(line);
-    if (!share) return 0;
+  type Share = Pick<FundingUse, "allocation" | "sale" | "line" | "inherited" | "credit"> & {
+    left: number;
+  };
+  function spend(receipt: Receipt, share: Share, limit: number, piece?: Portion, start = 0) {
     const amount = Math.min(limit, receipt.left, share.left);
     if (amount <= 0) return 0;
     receipt.left -= amount;
     share.left -= amount;
-    receipt[purpose].push({
-      allocation: share.id,
+    receipt.refunds.push({
+      allocation: share.allocation,
+      sale: share.sale,
+      inherited: share.inherited,
+      credit: share.credit && sliceCredit(share.credit, start, amount),
       piece: piece?.id ?? null,
       parcel: piece?.parcel ?? null,
-      line,
+      line: share.line,
       amount,
     });
     return amount;
-  };
+  }
+  // Goodwill and unapplied credit belong only to the order that collected the payment.
+  function take(receipt: Receipt, line: string | null, limit: number) {
+    const share = receipt.shares.get(line);
+    return share ? spend(receipt, share, limit) : 0;
+  }
   // Online tenders cover consecutive amounts of a line in dispatch order. A courier
   // collects against a particular parcel even when the parcels arrive out of order.
-  function takePiece(piece: Portion, limit: number, purpose: Purpose = "refunds") {
+  function takePiece(piece: Portion, limit: number) {
     let left = limit;
     for (const receipt of available) {
-      const share = receipt.shares.get(piece.line);
-      if (!share) continue;
-      const range = cash && piece.parcel ? cash.coverage.get(share.id)?.get(piece.parcel) : share;
-      if (!range) continue;
-      const overlap = coveredBy(piece.coverage, range);
-      const reserved =
-        purpose === "transfers"
-          ? (receipt.refunds.find((use) => use.piece === piece.id)?.amount ?? 0)
-          : 0;
-      const used = take(
-        receipt,
-        piece.line,
-        Math.min(left, overlap - reserved, range.left),
-        piece,
-        purpose,
-      );
-      if (range !== share) range.left -= used;
-      left -= used;
+      for (const share of receipt.byLine.get(piece.line) ?? []) {
+        const range =
+          cash && piece.parcel ? cash.coverage.get(share.allocation)?.get(piece.parcel) : share;
+        if (!range) continue;
+        const coverage = share.inherited === null ? piece.coverage.charge : piece.coverage.carried;
+        for (const [from, to] of coverage) {
+          const start = Math.max(from, range.start);
+          const overlap = Math.min(to, range.end) - start;
+          const used = spend(
+            receipt,
+            share,
+            Math.min(left, overlap, range.left),
+            piece,
+            start - range.start,
+          );
+          if (range !== share) range.left -= used;
+          left -= used;
+        }
+      }
     }
     return limit - left;
   }
@@ -201,12 +288,28 @@ export const refundSources = Effect.fnUntraced(function* (id: string, byCash = f
   };
 });
 
-export const refundableUnsent = Effect.fnUntraced(function* (
+export const surrender = Effect.fnUntraced(function* (
+  order: OrderRow,
+  pieces: readonly ReturnedPiece[],
+) {
+  const sources = yield* refundSources(order.id, order.pay_by === "cash");
+  const values = new Map<string, number>();
+  for (const piece of pieces) {
+    const value = sources.takePiece(piece, pieceValue(piece));
+    values.set(piece.line, (values.get(piece.line) ?? 0) + value);
+  }
+  for (const receipt of sources.available)
+    if (receipt.disputed && pieces.some((piece) => receipt.byLine.has(piece.line)))
+      return yield* staffRefusal("condition", forStaff.said("order.claimDisputed"));
+  return { sources, values };
+});
+
+export const refundablePieces = Effect.fnUntraced(function* (
   id: string,
   pieces: readonly Portion[],
 ) {
   const { takePiece } = yield* refundSources(id);
-  return pieces.reduce((sum, piece) => sum + takePiece(piece, piece.value), 0);
+  return pieces.reduce((sum, piece) => sum + takePiece(piece, pieceValue(piece)), 0);
 });
 
 export function usesFor(
@@ -214,33 +317,60 @@ export function usesFor(
   recovered: ReadonlyMap<number, string>,
   bySource: ReadonlyMap<string, DocumentLine>,
   issuer: OrderRow["issuer_id"],
+  limits: readonly { line: string; value: number }[] | null,
 ) {
   const late = new Set(recovered.values());
   const parts = [];
   const transfers = [];
-  for (const { payment, refunds, transfers: carried } of available) {
-    const amount = refunds.reduce((sum, use) => sum + use.amount, 0);
-    const lateCash = late.has(payment) && issuer;
-    const split = (uses: readonly FundingUse[], balances: ReadonlyMap<string, DocumentLine>) => {
-      const ordinary = [];
-      const lateItems = [];
-      for (const use of uses) {
-        if (lateCash && (use.parcel === null || recovered.get(use.parcel) === payment))
-          lateItems.push(use);
-        else ordinary.push({ ...use, source: use.line });
-      }
-      return lateItems.length ? [...ordinary, ...lateUses(payment, lateItems, balances)] : ordinary;
-    };
-    const uses = split(refunds, bySource);
-    if (amount) parts.push({ payment, uses, amount });
-    if (!carried.length) continue;
-    // Only the balance after the downgrade can travel with the replacement.
-    const remaining = new Map<string, DocumentLine>(bySource);
-    for (const use of uses) {
-      const line = use.source && remaining.get(use.source);
-      if (line) remaining.set(line.source, { ...line, gross: line.gross - use.amount });
+  const due = limits && new Map(limits.map(({ line, value }) => [line, value]));
+  for (const { payment, refunds } of available) {
+    const ordinary = [];
+    const lateItems = [];
+    for (const use of refunds) {
+      if (
+        late.has(payment) &&
+        issuer &&
+        (use.parcel === null || recovered.get(use.parcel) === payment)
+      )
+        lateItems.push(use);
+      else
+        ordinary.push({
+          ...use,
+          source: use.inherited === null ? use.line : (use.credit?.source ?? null),
+        });
     }
-    transfers.push(...split(carried, remaining));
+    const selected = lateItems.length
+      ? [...ordinary, ...lateUses(payment, lateItems, bySource)]
+      : ordinary;
+    const uses = [];
+    let amount = 0;
+    for (const use of selected) {
+      if (!due || use.line === null) {
+        uses.push(use);
+        amount += use.amount;
+        continue;
+      }
+      const remaining = due.get(use.line) ?? 0;
+      const back = Math.min(use.amount, remaining);
+      if (!back) {
+        transfers.push(use);
+        continue;
+      }
+      due.set(use.line, remaining - back);
+      amount += back;
+      const credit = use.credit && creditPart(use.credit, Math.min(use.credit.gross, back));
+      uses.push({ ...use, amount: back, credit });
+      if (back < use.amount)
+        transfers.push({
+          ...use,
+          amount: use.amount - back,
+          credit:
+            use.credit && credit && credit.gross < use.credit.gross
+              ? lessCredit(use.credit, credit)
+              : null,
+        });
+    }
+    if (amount) parts.push({ payment, amount, uses });
   }
   return { parts, transfers };
 }

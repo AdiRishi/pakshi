@@ -614,7 +614,7 @@ async function paidPair() {
   const shop = await openShop();
   await addDeliveries(shop);
   await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 5000 });
-  const shirt = await addProduct(shop, { sizes: { S: [6003, 2] } });
+  const shirt = await addProduct(shop, { sizes: { S: [6003, 2], L: [6003, 2] } });
   const buyer = browserOf(shop, "sophie");
   await buyer.add(shirt.ids["S"] ?? "", 2);
   const id = await buyer.buy({ delivery: "post" });
@@ -633,7 +633,7 @@ async function paidPair() {
   const [item] = lines;
   assert.isDefined(item);
   const pieces = { line: item.id, quantity: 1 };
-  return { shop, id, show, pieces, deposit, balance };
+  return { shop, id, show, pieces, deposit, balance, shirt };
 }
 
 it("leaves the balance for the shipped shirt after refunding the other one from the shelf", async () => {
@@ -760,6 +760,62 @@ it("credits the receipt and tax that shipped with each shirt even when the secon
   }
   const docs = await shop.staff("invoices.about", { source: "shop", sourceId: id });
   expect(docs).toMatchObject([
+    { net: pounds(10005) },
+    { net: pounds(5003) },
+    { net: pounds(5002) },
+  ]);
+});
+
+it("keeps the receipt and tax penny with each sibling exchange", async () => {
+  const { shop, id, show, pieces, deposit, balance, shirt } = await paidPair();
+  await shop.staff("orders.send", { id, tracking: "first", items: [pieces] });
+  await shop.staff("orders.send", { id, tracking: "second" });
+  const exchange = async (parcel: number) => {
+    const { id: inspection } = await shop.staff("orders.inspect_return", {
+      id,
+      revision: (await show()).revision,
+      once: "shirt-" + parcel,
+      from: "buyer",
+      parcel,
+      things: [{ ...pieces, restock: true }],
+    });
+    const input = { id, inspection, items: [{ line: pieces.line, variant: shirt.ids["L"] ?? "" }] };
+    const { seen } = await shop.staff("orders.review_exchange", input, verified);
+    const next = await shop.staff(
+      "orders.exchange",
+      { ...input, once: "exchange-" + parcel, seen },
+      verified,
+    );
+    await shop.staff("orders.send", { ...next, tracking: "large" });
+    const { lines, revision } = await shop.staff("orders.get", { order: next.id });
+    const [line] = lines;
+    assert.isDefined(line);
+    const received = await shop.staff("orders.inspect_return", {
+      ...next,
+      revision,
+      once: "large-" + parcel,
+      from: "buyer",
+      parcel: 1,
+      things: [{ line: line.id, quantity: 1, restock: true }],
+    });
+    return { ...next, for: { kind: "return", inspection: received.id } } as const;
+  };
+  const first = await exchange(1);
+  const second = await exchange(2);
+  for (const [request, payment, tax] of [
+    [second, balance.id, 1000],
+    [first, deposit.id, 1001],
+  ] as const) {
+    const review = await shop.staff("orders.review_refund", request, verified);
+    expect(review).toMatchObject({ parts: [{ payment, amount: pounds(6003) }], tax: pounds(tax) });
+    await shop.staff(
+      "orders.approve_refund",
+      { ...request, once: "refund-" + payment, seen: review.seen },
+      verified,
+    );
+    await shop.settle();
+  }
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
     { net: pounds(10005) },
     { net: pounds(5003) },
     { net: pounds(5002) },

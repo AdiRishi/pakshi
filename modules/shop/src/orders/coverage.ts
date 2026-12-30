@@ -1,17 +1,22 @@
+import { partOf } from "@repo/invoices/rules";
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import type { Pool } from "../rules/books.ts";
 import type { LineRow } from "./rows.ts";
 
-// Half-open amounts in the sale line's currency. A resend can fill gaps between
-// other parcels without moving those parcels onto different receipts.
-export const Coverage = Schema.fromJsonString(Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])));
+// A replacement carries the original payments and can have a separate charge of its own.
+// Half-open ranges keep both tied to the same units through split dispatches and resends.
+const Ranges = Schema.Array(Schema.Tuple([Schema.Int, Schema.Int]));
+type Ranges = typeof Ranges.Type;
+export const Coverage = Schema.fromJsonString(Schema.Struct({ charge: Ranges, carried: Ranges }));
 type Coverage = typeof Coverage.Type;
 export const writeCoverage = Schema.encodeSync(Coverage);
+export const chargeOnly = (value: number): Coverage => ({ charge: [[0, value]], carried: [] });
 
-export function portionOf(ranges: Coverage, skip: number, value: number) {
-  const result: Coverage[number][] = [];
+function portionOf(ranges: Ranges, skip: number, value: number) {
+  const result: Ranges[number][] = [];
   for (const [start, end] of ranges) {
     if (!value) break;
     const from = Math.min(end, start + skip);
@@ -23,37 +28,64 @@ export function portionOf(ranges: Coverage, skip: number, value: number) {
   return result;
 }
 
-const readCoverage = rowsOf(Schema.Struct({ line: Schema.String, coverage: Coverage }));
+const total = (ranges: Ranges) => ranges.reduce((sum, [start, end]) => sum + end - start, 0);
 
-export function coveredBy(ranges: Coverage, share: { start: number; end: number }) {
-  return ranges.reduce(
-    (sum, [start, end]) =>
-      sum + Math.max(0, Math.min(share.end, end) - Math.max(share.start, start)),
-    0,
-  );
+export const pieceValue = ({ value, coverage }: { value: number; coverage: Coverage }) =>
+  value + total(coverage.carried);
+
+export function portionOfParcel(
+  { coverage, units, value }: Pool & { coverage: Coverage },
+  left: Pool,
+  gone: Pool,
+) {
+  const carried = total(coverage.carried);
+  const used = units - left.units;
+  const start = partOf(carried, used, units);
+  return {
+    charge: portionOf(coverage.charge, value - left.value, gone.value),
+    carried: portionOf(coverage.carried, start, partOf(carried, used + gone.units, units) - start),
+  };
+}
+
+const readCoverage = rowsOf(
+  Schema.Struct({ line: Schema.String, units: Schema.Int, coverage: Coverage }),
+);
+
+function uncovered(taken: Ranges, amount: number) {
+  const free: Ranges[number][] = [];
+  let next = 0;
+  for (const [start, end] of taken.toSorted(([a], [b]) => a - b)) {
+    if (start > next) free.push([next, start]);
+    next = end;
+  }
+  if (next < amount) free.push([next, amount]);
+  return free;
 }
 
 export const coverageLeft = Effect.fnUntraced(function* (order: string, includeStranded = false) {
   const { sql } = yield* Database;
-  const rows = yield* readCoverage(sql`SELECT x.line_id AS line,x.coverage
+  const rows = yield* readCoverage(sql`SELECT x.line_id AS line,x.units,x.coverage
     FROM shop_parcels p JOIN shop_parcel_lines x ON x.parcel_id=p.id
     WHERE p.order_id=${order} AND p.decided IS NOT 'again'
       AND NOT (${Number(includeStranded)} AND p.state IN ('back','lost') AND p.decided IS NULL)
     UNION ALL
-    SELECT x.line,x.coverage FROM shop_returns r JOIN shop_return_pieces x ON x.inspection=r.id
+    SELECT x.line,x.units,x.coverage FROM shop_returns r JOIN shop_return_pieces x ON x.inspection=r.id
     WHERE r.order_id=${order} AND r.origin='shelf'`);
   const byLine = Map.groupBy(rows, (row) => row.line);
-  return (line: LineRow, value: number) => {
-    const taken = (byLine.get(line.id) ?? [])
-      .flatMap((row) => row.coverage)
-      .sort(([a], [b]) => a - b);
-    const free: Coverage[number][] = [];
-    let next = 0;
-    for (const [start, end] of taken) {
-      if (start > next) free.push([next, start]);
-      next = end;
-    }
-    if (next < line.value) free.push([next, line.value]);
-    return portionOf(free, 0, value);
+  return (line: LineRow, { units, value }: Pool) => {
+    const taken = byLine.get(line.id) ?? [];
+    const charge = uncovered(
+      taken.flatMap((row) => row.coverage.charge),
+      line.value,
+    );
+    const carried = uncovered(
+      taken.flatMap((row) => row.coverage.carried),
+      (line.exchange_value ?? line.value) - line.value,
+    );
+    const left = taken.reduce((count, row) => count - row.units, line.quantity);
+    return {
+      charge: portionOf(charge, 0, value),
+      carried: portionOf(carried, 0, partOf(total(carried), units, left)),
+    };
   };
 });
