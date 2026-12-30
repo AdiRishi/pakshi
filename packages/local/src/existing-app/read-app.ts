@@ -169,6 +169,8 @@ async function fromCloudflareConfig(root: string, file: string): Promise<AppWork
 
 const files = ["cloudflare.config.ts", "wrangler.jsonc", "wrangler.json", "wrangler.toml"] as const;
 
+export const workerFile = (root: string) => files.find((one) => existsSync(join(root, one)));
+
 const elsewhere =
   "Pakshi runs in apps on Cloudflare Workers only, and this folder has neither cloudflare.config.ts nor a file of Wrangler. Nothing was changed. If the app runs on Cloudflare, go to the folder with that file. An app on another host can't have Pakshi. A new website next to it can: `npm create pakshi`.";
 const onPages =
@@ -178,7 +180,7 @@ const withAlchemy =
 
 /** The Worker of the app in this folder. It refuses an app in which Pakshi can't run. */
 export async function readApp(root: string): Promise<AppWorker> {
-  const file = files.find((one) => existsSync(join(root, one)));
+  const file = workerFile(root);
   if (file === undefined)
     throw new Error(existsSync(join(root, "alchemy.run.ts")) ? withAlchemy : elsewhere);
   const app = await (file === "cloudflare.config.ts" ? fromCloudflareConfig : fromWrangler)(

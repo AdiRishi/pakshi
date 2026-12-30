@@ -137,6 +137,55 @@ const command = (site: string, ...args: readonly string[]) =>
     env,
   });
 
+it("discovers the installed site from the current configuration without building or signing in", async ({
+  onTestFinished,
+}) => {
+  const site = await newSite(onTestFinished);
+  await writeFile(join(site, "pakshi.json"), JSON.stringify({ cloud: "my-club" }));
+  await writeFile(
+    join(site, "src/features.ts"),
+    `
+    import { siteModule } from "@pakshi/module";
+    export const features = {
+      accounts: { join: "anyone" },
+      modules: {
+        kits: siteModule({ id: "kiln-pickups", package: "@kiln/pickups", options: { key: "${canary}" } }),
+      },
+    };
+  `,
+  );
+  await writeFile(
+    join(site, "src/site.ts"),
+    `
+    import { defineSite } from "pakshi";
+    import { features } from "./features";
+    console.log("${canary}");
+    export const site = defineSite({
+      name: "My club", timeZone: "Europe/London", languages: ["en-GB"], data: {},
+      email: { from: "hello@club.example" }, secrets: ["WEATHER_KEY"], ...features,
+    });
+  `,
+  );
+  const before = await readdir(site);
+  const { stdout, stderr } = await command(site, "info", "--json");
+  expect(stderr).toBe("");
+  expect(stdout).not.toContain(canary);
+  expect(stdout).not.toContain("WEATHER_KEY");
+  expect(JSON.parse(stdout)).toMatchObject({
+    framework: "TanStack Start",
+    hosting: "cloud",
+    release: "team",
+    modules: ["accounts", "email", "kiln-pickups"],
+    guides: expect.arrayContaining([
+      "node_modules/pakshi/docs/accounts.md",
+      "node_modules/pakshi/docs/teams.md",
+      "node_modules/pakshi/docs/install-module.md",
+    ]),
+    issues: [],
+  });
+  expect(await readdir(site)).toEqual(before);
+});
+
 it("checks, builds and serves the homepage of a freshly installed site", async ({
   onTestFinished,
 }) => {

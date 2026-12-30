@@ -7,6 +7,7 @@ export { freePort } from "./free-port.ts";
 export { simulatedRuntime, startLocalRuntime, type LocalRuntime } from "./runtime.ts";
 export type { Terminal } from "./beside.ts";
 export { buildAddedModules, definitionOf } from "./added-modules.ts";
+export { inspectFramework } from "./existing-app/check-build.ts";
 export { findProblems, type Problem } from "./existing-app/find-problems.ts";
 export { hasSiteFile } from "./site-files.ts";
 export type { Generated } from "./register.ts";
