@@ -264,9 +264,6 @@ const oneApp = createRoute({
 const team = createRoute({
   getParentRoute: () => root,
   path: "team",
-  // Somebody invites a colleague, which they can begin from anywhere.
-  validateSearch: z.object({ invites: z.catch(z.optional(z.literal(true)), undefined) }),
-  component: lazyPage(() => import("./team/team-page.tsx"), "TeamPage"),
   staticData: {
     isHere: isPageHere.team,
     beginnings: ({ names }) => [
@@ -278,6 +275,20 @@ const team = createRoute({
       },
     ],
   },
+});
+
+const everybody = createRoute({
+  getParentRoute: () => team,
+  path: "/",
+  // Somebody invites a colleague, which they can begin from anywhere.
+  validateSearch: z.object({ invites: z.catch(z.optional(z.literal(true)), undefined) }),
+  component: lazyPage(() => import("./team/team-page.tsx"), "TeamPage"),
+});
+
+const releaseReview = createRoute({
+  getParentRoute: () => team,
+  path: "releases/$release",
+  component: lazyPage(() => import("./team/release/review-page.tsx"), "ReleaseReview"),
 });
 
 const roles = createRoute({
@@ -337,7 +348,7 @@ export const settingsRoute = root.addChildren([
   markets.addChildren([allMarkets, newMarket, oneMarket]),
   delivery.addChildren([deliveries, newDelivery, courier, newZone, oneZone, oneDelivery]),
   apps.addChildren([allApps, oneApp]),
-  team,
+  team.addChildren([everybody, releaseReview]),
   roles.addChildren([allRoles, newRole, oneRole]),
   website,
   activity,
