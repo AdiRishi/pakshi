@@ -6,7 +6,7 @@ import {
   type Fields,
 } from "@repo/definition";
 import { forDeveloper, keyOf, needsValue, shapeProblems, textOf, type Problem } from "@repo/fields";
-import { Database, letOthersIn, Refusal, rowsOf, transaction } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
@@ -125,15 +125,16 @@ export function shapeCheck(
   return checks;
 }
 
-const pageSize = 64;
+export const pageSize = 64;
 const pageBytes = 512 * 1024;
 const readSizes = rowsOf(Schema.Struct({ bytes: Schema.Int }));
-interface Cursor {
-  readonly id: string;
-  readonly language: string;
-  readonly published: number;
-  readonly limit: number;
-}
+export const Cursor = Schema.Struct({
+  id: Schema.String,
+  language: Schema.String,
+  published: Schema.Int,
+  limit: Schema.Int,
+});
+type Cursor = typeof Cursor.Type;
 
 function projection(
   { collection, resumesModeration }: ShapeCheck,
@@ -171,12 +172,19 @@ const readNext = Effect.fnUntraced(function* (
   { collection, onlyLanguage }: ShapeCheck,
   { select, bytes }: ReturnType<typeof projection>,
   after: Cursor | undefined,
+  ids: readonly string[] | undefined,
 ) {
   const { sql } = yield* Database;
   const content = isContent(collection.definition);
   const order = onlyLanguage ? "published_at, id" : content ? "id, language" : "id";
   let seek = sql``;
-  if (onlyLanguage) {
+  if (ids) {
+    if (content) {
+      seek = sql`WHERE id = ${ids[0]}`;
+      if (onlyLanguage) seek = sql`${seek} AND language = ${onlyLanguage}`;
+      if (after) seek = sql`${seek} AND language > ${after.language}`;
+    } else seek = sql`WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
+  } else if (onlyLanguage) {
     seek = sql`WHERE language = ${onlyLanguage}`;
     if (after) seek = sql`${seek} AND (published_at, id) > (${after.published}, ${after.id})`;
   } else if (after)
@@ -218,7 +226,7 @@ interface Count {
   entries: number;
 }
 
-const checkTable = Effect.fnUntraced(function* (
+export function pagesOf(
   check: ShapeCheck,
   collections: SiteCollections,
   tables: ReadonlySet<string>,
@@ -230,9 +238,8 @@ const checkTable = Effect.fnUntraced(function* (
   const pointers = Object.entries(fields).filter(([name, field]) =>
     pointsInto({ [name]: field }, (to) => collections.has(to)),
   );
-  let cursor: Cursor | undefined;
-  for (;;) {
-    const { rows, next } = yield* transaction(readNext(check, columns, cursor));
+  const checkPage = Effect.fnUntraced(function* (after?: Cursor, ids?: readonly string[]) {
+    const { rows, next } = yield* readNext(check, columns, after, ids);
     const references: SavedReference[] = [];
     for (const row of rows) {
       if (row.deleted_at != null || row.replaced === 1) continue;
@@ -254,25 +261,15 @@ const checkTable = Effect.fnUntraced(function* (
       }
     }
     if (references.length) yield* checkReferences(collection, references, collections, tables);
-    if (!next) break;
-    cursor = next;
-    yield* letOthersIn;
-  }
-  const { name } = collection;
-  return [...counts.values()].map(({ problem: { path, reason }, entries }) => {
-    const howMany = entries === 1 ? "1 entry" : `${entries} entries`;
-    return reason.is === "required"
-      ? `${name}.${path} is required, but ${howMany} of ${name} ${entries === 1 ? "has" : "have"} no value for it. Fill it in first or make it optional.`
-      : `${name}.${path} ${forDeveloper(reason)} Check ${howMany} of ${name}.`;
+    return next;
   });
-});
-
-export const checkShapes = Effect.fnUntraced(function* (
-  checks: readonly ShapeCheck[],
-  collections: SiteCollections,
-  tables: ReadonlySet<string>,
-) {
-  const problems = yield* Effect.forEach(checks, (check) => checkTable(check, collections, tables));
-  const message = problems.flat().join("\n");
-  if (message) return yield* new Refusal({ code: "invalid", message });
-});
+  const { name } = collection;
+  const problems = () =>
+    [...counts.values()].map(({ problem: { path, reason }, entries }) => {
+      const howMany = entries === 1 ? "1 entry" : `${entries} entries`;
+      return reason.is === "required"
+        ? `${name}.${path} is required, but ${howMany} of ${name} ${entries === 1 ? "has" : "have"} no value for it. Fill it in first or make it optional.`
+        : `${name}.${path} ${forDeveloper(reason)} Check ${howMany} of ${name}.`;
+    });
+  return { checkPage, problems, content: isContent(collection.definition) };
+}

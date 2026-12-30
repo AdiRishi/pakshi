@@ -186,7 +186,14 @@ export const OnPublish = Context.Reference<() => void>("@repo/data/OnPublish", {
 export const dataModule: Module<Services> = {
   id: "data",
   migrations: dataMigrations,
-  backup: { without: ["pakshi_previews"] },
+  backup: {
+    without: [
+      "pakshi_previews",
+      "pakshi_shape_check",
+      "pakshi_shape_watches",
+      "pakshi_shape_changes",
+    ],
+  },
   operations: [...siteModules, ...staffModules, recordsModule, publishedModule].flatMap(
     (one): NonNullable<Module<Services>["operations"]> => one.operations,
   ),

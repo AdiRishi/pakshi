@@ -44,7 +44,8 @@ import {
 } from "./layout.ts";
 import { childrenOf, isNestedKey, storageKeys } from "./paths.ts";
 import { checksFor, refuseBrokenPromises } from "./saved-entries.ts";
-import { checkShapes } from "./shape-checks.ts";
+import { beginChecking, scan, finishChecking } from "./shape-progress.ts";
+import { shapeTriggers } from "./tables.ts";
 import { identifier } from "./text.ts";
 
 const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
@@ -58,13 +59,23 @@ export const prepare = Effect.fn("data.prepare")(
     const plan = yield* transaction(
       Effect.gen(function* () {
         const plan = yield* start(next);
-        if (plan.checks.shapes.length) return plan;
+        if (plan.checks.shapes.length) {
+          const progress = yield* beginChecking(
+            plan.base.live,
+            next,
+            plan.checks.shapes,
+            plan.current,
+            plan.base.tables,
+          );
+          return { ...plan, progress };
+        }
         yield* fit(next, plan);
       }),
     );
     if (!plan) return;
-    yield* checkShapes(plan.checks.shapes, plan.current, plan.base.tables);
-    yield* transaction(
+    yield* scan(plan.progress);
+    yield* finishChecking(
+      plan.progress,
       Effect.gen(function* () {
         if (!Equal.equals(plan.base, yield* layout))
           return yield* new Refusal({
@@ -140,7 +151,7 @@ const fit = Effect.fnUntraced(function* (
     );
     const make = tables.has(table)
       ? columns.map((column) => `ALTER TABLE ${identifier(table)} ADD COLUMN ${column}`)
-      : [createTable(collection, columns), ...textIndex(table)];
+      : [createTable(collection, columns), ...textIndex(table), ...shapeTriggers(table)];
     // An approved copy has the link of its record.
     const links = fresh.filter(
       ({ field }) => field.kind === "privateLink" && !table.startsWith("approved_"),

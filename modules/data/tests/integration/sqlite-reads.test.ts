@@ -368,3 +368,32 @@ it("checks only the returning language when a translation becomes readable again
   );
   expect(reads.rows).toBeLessThan(700);
 });
+
+it("resumes a long preparation and revisits a booking changed behind the cursor", async () => {
+  const bookings = (optional: boolean) =>
+    siteOf({ bookings: collection("records", { venue: { kind: "text", optional } }) });
+  let read = 0;
+  let stop = false;
+  const site = await openSite(bookings(true), (storage) =>
+    watched(storage, {
+      after: ({ rowsRead }) => {
+        read += rowsRead;
+        if (stop && read > 1800) throw new Error("Site interrupted");
+      },
+    }),
+  );
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1200)
+    INSERT INTO records_bookings (id, version, created_at, updated_at, "venue:text")
+    SELECT printf('%04d', i), 'v', i, i, 'Hall' FROM n`);
+  read = 0;
+  stop = true;
+  await expect(site.prepareRelease(bookings(false))).rejects.toThrow("Site interrupted");
+  stop = false;
+  await site.update("bookings", "0001", { venue: null });
+  read = 0;
+  await expect(site.prepareRelease(bookings(false))).rejects.toThrow("bookings.venue");
+  expect(read).toBeLessThan(1600);
+  await site.update("bookings", "0001", { venue: "Garden" });
+  await site.release(bookings(false));
+  expect(await site.get("bookings", "0001")).toMatchObject({ venue: "Garden" });
+});
