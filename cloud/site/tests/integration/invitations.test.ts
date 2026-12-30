@@ -30,10 +30,10 @@ it("keeps somebody out who comes with another address of their mailbox, or after
     const { signedIn } = await visitor.run(() => openDoor());
     return { id: visitor.accountId ?? "", signedIn };
   };
-  const zoe = await comesIn("zoe@pakshi-organization.example");
+  const zoe = await comesIn("zoe@pakshi-installation.example");
   expect(zoe.signedIn).toBe(true);
   await remove(zoe.id);
-  await expect(local.visitor({ email: "zoe+site@pakshi-organization.example" })).rejects.toThrow(
+  await expect(local.visitor({ email: "zoe+site@pakshi-installation.example" })).rejects.toThrow(
     "blocked",
   );
 
@@ -41,15 +41,15 @@ it("keeps somebody out who comes with another address of their mailbox, or after
     site.system.data.removals.create({
       person: "erased",
       name: null,
-      addresses: [{ email: "yan@pakshi-organization.example" }],
+      addresses: [{ email: "yan@pakshi-installation.example" }],
       accounts: [{ account: "erased" }],
       isEverywhere: false,
       by: "ada@acme.example",
       at: site.now(),
     }),
   );
-  expect(await comesIn("Yan+2@pakshi-organization.example")).toMatchObject({ signedIn: false });
-  await expect(local.visitor({ email: "yan@pakshi-organization.example" })).rejects.toThrow(
+  expect(await comesIn("Yan+2@pakshi-installation.example")).toMatchObject({ signedIn: false });
+  await expect(local.visitor({ email: "yan@pakshi-installation.example" })).rejects.toThrow(
     "blocked",
   );
 });

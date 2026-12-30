@@ -69,7 +69,7 @@ const host = Command.make(
   },
   answerWith(() => import("./commands/host.ts").then(({ host }) => host)),
 ).pipe(
-  Command.withDescription("Install or update Pakshi for an organization in its Cloudflare account"),
+  Command.withDescription("Install or update Pakshi Cloud in your Cloudflare account"),
   Command.withSubcommands([
     Command.make(
       "token",

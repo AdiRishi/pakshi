@@ -119,8 +119,8 @@ export const words = inLanguages({
     ownerless: "Sites without a Studio owner",
     ownerlessWhy: "A lead can choose an owner on the site's page.",
 
-    remove: (organization: string) => `Remove from ${organization}`,
-    removeAsk: (who: string, organization: string) => `Remove ${who} from ${organization}?`,
+    remove: (consoleName: string) => `Remove from ${consoleName}`,
+    removeAsk: (who: string, consoleName: string) => `Remove ${who} from ${consoleName}?`,
     removeFirst:
       "First close their mailbox and its aliases. Otherwise they can use one to come back.",
     removeWhy:
@@ -206,14 +206,14 @@ export const words = inLanguages({
     takeOutAsk: (who: string, team: string) => `Remove ${who} from ${team}?`,
     leaveAsk: (team: string) => `Leave ${team}?`,
     takeOutWhy:
-      "They lose the access they have through this team. Deploy keys they created for its sites stop working, and the team's previews end. They stay in the organization.",
+      "They lose the access they have through this team. Deploy keys they created for its sites stop working, and the team's previews end. They keep their console account.",
     leaveWhy:
       "You lose the access you have through this team. Deploy keys you created for its sites stop working, and the team's previews end.",
     rename: "Rename",
     renamed: "Saved",
     deleteTeam: "Delete team",
     deleteTeamAsk: (team: string) => `Delete the team ${team}?`,
-    deleteTeamWhy: "Its people stay in the organization and in their other teams.",
+    deleteTeamWhy: "Members keep their console accounts and stay in their other teams.",
     noMembers: "No one is in this team yet.",
   },
   fr: {
@@ -332,8 +332,8 @@ export const words = inLanguages({
     ownerless: "Sites sans propriétaire dans Studio",
     ownerlessWhy: "Un responsable peut choisir un propriétaire sur la page du site.",
 
-    remove: (organization) => `Retirer ${de(organization)}`,
-    removeAsk: (who, organization) => `Retirer ${who} ${de(organization)} ?`,
+    remove: (consoleName) => `Retirer ${de(consoleName)}`,
+    removeAsk: (who, consoleName) => `Retirer ${who} ${de(consoleName)} ?`,
     removeFirst:
       "Fermez d'abord sa boîte e-mail et ses alias. Sinon, la personne peut revenir avec l'un d'eux.",
     removeWhy:
@@ -424,14 +424,15 @@ export const words = inLanguages({
     takeOutAsk: (who, team) => `Retirer ${who} ${de(team)} ?`,
     leaveAsk: (team) => `Quitter ${team} ?`,
     takeOutWhy:
-      "La personne perd l'accès qu'elle a par cette équipe. Les clés de déploiement qu'elle a créées pour ses sites ne fonctionnent plus, et les aperçus de l'équipe prennent fin. Elle reste dans l'organisation.",
+      "La personne perd l'accès qu'elle a par cette équipe. Les clés de déploiement qu'elle a créées pour ses sites ne fonctionnent plus, et les aperçus de l'équipe prennent fin. Elle garde son compte sur la console.",
     leaveWhy:
       "Vous perdez l'accès que vous avez par cette équipe. Les clés de déploiement que vous avez créées pour ses sites ne fonctionnent plus, et les aperçus de l'équipe prennent fin.",
     rename: "Renommer",
     renamed: "Enregistré",
     deleteTeam: "Supprimer l'équipe",
     deleteTeamAsk: (team) => `Supprimer l'équipe ${team} ?`,
-    deleteTeamWhy: "Ses membres restent dans l'organisation et dans leurs autres équipes.",
+    deleteTeamWhy:
+      "Les membres gardent leur compte sur la console et restent dans leurs autres équipes.",
     noMembers: "Il n'y a encore personne dans cette équipe.",
   },
 });

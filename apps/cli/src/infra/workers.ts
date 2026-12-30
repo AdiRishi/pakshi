@@ -3,7 +3,7 @@ import type { Installation } from "@repo/cloud-contract/installation";
 import { workerCompatibility } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
-import { type HostedInput, outboundName } from "../hosted-workers.ts";
+import { type HostedInput, installationSettingsBinding, outboundName } from "../hosted-workers.ts";
 
 const { DispatchNamespace, Get } = Cloudflare.WorkersForPlatforms;
 
@@ -36,14 +36,14 @@ export const buildEngine = Effect.fnUntraced(function* (input: typeof HostedInpu
       ...bindings(input.installation),
       ACCOUNT: input.account,
       INSTALLATION: input.installation,
-      ORGANIZATION: input.organization,
+      [installationSettingsBinding]: input.installationSettings,
     },
   });
 });
 
 export const buildEdge = Effect.fnUntraced(function* (input: typeof HostedInput.Type) {
   const { prefix, edge, sitesDomain, previews } = input.installation;
-  const { email } = input.organization;
+  const { email } = input.installationSettings;
   yield* Cloudflare.Worker("Edge", {
     ...common,
     name: edge,

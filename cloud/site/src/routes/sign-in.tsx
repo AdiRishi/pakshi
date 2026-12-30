@@ -17,20 +17,20 @@ const root = getRouteApi("__root__");
 
 const words = inLanguages({
   en: {
-    title: (organization: string) => `The sites of ${organization}`,
-    who: "Sign in with your address there, or with the one that got the invitation.",
+    title: (consoleName: string) => `Sign in to ${consoleName}`,
+    who: "Use an address from an allowed domain or the one that received the invitation.",
   },
   fr: {
-    title: (organization) => `Les sites de ${organization}`,
-    who: "Connectez-vous avec votre adresse là-bas, ou avec celle qui a reçu une invitation.",
+    title: (consoleName) => `Connexion à ${consoleName}`,
+    who: "Utilisez une adresse d'un domaine autorisé ou celle qui a reçu l'invitation.",
   },
 });
 
 function SignInPage() {
-  const { organization, language } = root.useLoaderData();
+  const { consoleName, language } = root.useLoaderData();
   const text = words[language];
   return (
-    <Door title={text.title(organization)} about={text.who}>
+    <Door title={text.title(consoleName)} about={text.who}>
       <SignIn signIn={Route.useLoaderData()} language={language} />
     </Door>
   );

@@ -2,7 +2,7 @@ import { inLanguages } from "../../words";
 
 export const words = inLanguages({
   en: {
-    of: (organization: string) => `Pakshi at ${organization}`,
+    of: (consoleName: string) => `Pakshi at ${consoleName}`,
     sites: "Sites",
     people: "People",
     teams: "Teams",
@@ -35,7 +35,7 @@ export const words = inLanguages({
     failed: "That didn't work. Try again in a minute.",
   },
   fr: {
-    of: (organization) => `Pakshi chez ${organization}`,
+    of: (consoleName) => `Pakshi chez ${consoleName}`,
     sites: "Sites",
     people: "Personnes",
     teams: "Équipes",

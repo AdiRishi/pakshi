@@ -200,7 +200,7 @@ function rotation(sitesDomain = "club.example", domainsZone: string | null = zon
     visitsWorker: null,
     approvedRuntimeAdditions: [],
   };
-  const organization = {
+  const installationSettings = {
     name: "Lake House",
     domains: ["example.org"],
     email: `pakshi@mail.${sitesDomain}`,
@@ -222,7 +222,7 @@ function rotation(sitesDomain = "club.example", domainsZone: string | null = zon
           bindings: [
             { name: "ACCOUNT", type: "plain_text", text: account },
             { name: "INSTALLATION", type: "json", json: installation },
-            { name: "ORGANIZATION", type: "json", json: organization },
+            { name: "ORGANIZATION", type: "json", json: installationSettings },
             { name: "TOKEN", type: "secret_text" },
           ],
         });

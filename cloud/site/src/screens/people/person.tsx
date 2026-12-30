@@ -45,7 +45,7 @@ const useName = () => route.useLoaderData({ select: ({ name, email }) => name ??
 export function Person() {
   const person = route.useLoaderData();
   const { id, email, isMe, isAdministrator, invited, removed } = person;
-  const { organization } = useMe();
+  const { consoleName } = useMe();
   const text = useWords(words);
   const choosing = useAction(chooseAdministrator);
   const name = useName();
@@ -93,7 +93,7 @@ export function Person() {
         canChange
           ? [
               {
-                label: `${text.remove(organization)}…`,
+                label: `${text.remove(consoleName)}…`,
                 icon: <UserMinus aria-hidden />,
                 onAction: () => setIsRemoving(true),
               },
@@ -405,7 +405,7 @@ function Others() {
 
 function Remove({ onClose }: { readonly onClose: () => void }) {
   const { id, teams, isAdministrator, computers, keys, known } = route.useLoaderData();
-  const { organization } = useMe();
+  const { consoleName } = useMe();
   const text = useWords(words);
   const describe = useDeeds();
   const { run } = useAction(removeFromAll);
@@ -422,9 +422,9 @@ function Remove({ onClose }: { readonly onClose: () => void }) {
   return (
     <FormDialog
       form={form}
-      title={text.removeAsk(name, organization)}
+      title={text.removeAsk(name, consoleName)}
       description={text.removeFirst}
-      submit={text.remove(organization)}
+      submit={text.remove(consoleName)}
       done={text.removeDone(name)}
       isOpen
       onOpenChange={onClose}

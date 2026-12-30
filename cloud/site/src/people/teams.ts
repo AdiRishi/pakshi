@@ -31,7 +31,7 @@ export async function renameTeam({ actor, right }: By, id: string, name: string)
     .catch(failWith(() => isTaken(name), "duplicate"));
 }
 
-/** Its people stay in the organization. The database refuses it for a team that still has a project. */
+/** Members keep their console accounts. The database refuses it for a team that still has a project. */
 export async function deleteTeam(by: By, id: string) {
   const team = await site.system.data.teams.get({ id });
   if (!team) return;

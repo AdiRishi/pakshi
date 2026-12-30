@@ -40,4 +40,4 @@ This query answers a question on a page. To change the delivery choices at check
 
 - For a shared calculation, export a TypeScript function. Keep the query in the site.
 - For a package with its own records, jobs, or events in site code, use `defineExtension` from `@pakshi/module`. Register it under `extensions` in `defineSite`. Its `setup` receives a client scoped to its own collections. The site calls the returned methods through `site.extensions`.
-- For custom SQL migrations or a package that supplies its own staff action, [write a trusted Runtime module](./module-actions.mdx). The hosting organization must approve the Runtime code. A standalone owner controls that decision.
+- For custom SQL migrations or a package that supplies its own staff action, [write a trusted Runtime module](./module-actions.mdx). The installation operator must approve the Runtime code. A standalone owner controls that decision.

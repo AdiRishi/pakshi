@@ -19,7 +19,7 @@ import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { namesFor, Organization } from "../hosted-workers.ts";
+import { InstallationSettings, installationSettingsBinding, namesFor } from "../hosted-workers.ts";
 import { HostError } from "./questions.ts";
 
 const Zone = Schema.Struct({
@@ -104,11 +104,15 @@ export const installed = Effect.fnUntraced(function* (prefix: string) {
   ).pipe(Effect.mapError(() => occupied(worker)));
   if (saved.prefix !== prefix || saved.edge !== namesFor(prefix).edge)
     return yield* occupied(worker);
-  const values = yield* Schema.decodeUnknownEffect(Organization)(
-    bindings.get("ORGANIZATION")?.json,
+  const installationSettings = yield* Schema.decodeUnknownEffect(InstallationSettings)(
+    bindings.get(installationSettingsBinding)?.json,
   ).pipe(Effect.mapError(() => occupied(worker)));
   if (bindings.get("ACCOUNT")?.text !== (yield* Account).id) return yield* occupied(worker);
-  return { ...saved, values, hasToken: bindings.get("TOKEN")?.type === "secret_text" };
+  return {
+    ...saved,
+    installationSettings,
+    hasToken: bindings.get("TOKEN")?.type === "secret_text",
+  };
 });
 
 const Directory = Schema.Struct({ id: Schema.String, title: Schema.String });

@@ -3,16 +3,19 @@ import * as Schema from "effect/Schema";
 
 export const InstallationName = Schema.String.check(Schema.isPattern(/^[a-z0-9]{1,17}$/u));
 
+// Keep the binding name used by installed engines so the CLI can read their settings.
+export const installationSettingsBinding = "ORGANIZATION";
+
 const color = Schema.TemplateLiteral(["#", Schema.String]).check(
   Schema.isPattern(/^#[0-9a-f]{6}$/iu),
 );
-export const Organization = Schema.Struct({
+export const InstallationSettings = Schema.Struct({
   name: Schema.NonEmptyString.check(Schema.isMaxLength(60), Schema.isPattern(/^[^<>\r\n]+$/u)),
   domains: Schema.NonEmptyArray(Schema.String),
   email: Schema.String,
   look: Schema.Struct({ accent: color, background: color, text: color }),
 });
-export type Organization = typeof Organization.Type;
+export type InstallationSettings = typeof InstallationSettings.Type;
 
 export const outboundName = (prefix: string) => `${prefix}-outbound`;
 
@@ -48,7 +51,7 @@ export function networkNames(
 export const HostedInput = Schema.Struct({
   account: Schema.String,
   installation: Installation,
-  organization: Organization,
+  installationSettings: InstallationSettings,
   engine: Schema.String,
   edge: Schema.String,
   assets: Schema.String,

@@ -33,7 +33,7 @@ export const openPlatform = (): Engine =>
 
 /**
  * All projects share the requests that Cloudflare takes, so nobody may use up those of the others.
- * `id` is the project or the organization for which somebody asks. With `NotNow`, a command that is
+ * `id` is the project or the installation for which somebody asks. With `NotNow`, a command that is
  * in the middle of something waits and asks again.
  */
 export async function limitTo(

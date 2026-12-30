@@ -13,7 +13,7 @@ export const cloudAddress = Config.NonEmptyString("PAKSHI_CLOUD").pipe(
       ({
         _tag: "CloudAddressNeeded",
         message:
-          "Set PAKSHI_CLOUD to the address of your organization's Pakshi website. You can copy the login command from your account page there.",
+          "Set PAKSHI_CLOUD to the address of your Pakshi Cloud console. You can copy the login command from your account page there.",
       }) as const,
   ),
 );

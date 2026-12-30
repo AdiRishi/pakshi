@@ -3,11 +3,11 @@ import { join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { Installation } from "@repo/cloud-contract/installation";
-import { organization } from "@repo/cloud-contract/organization";
+import { installationSettings as template } from "@repo/cloud-contract/installation-settings";
 import { packRuntime } from "@repo/cloud-contract/runtime";
 import * as Effect from "effect/Effect";
 
-import { HostedInput, namesFor, type Organization } from "./hosted-workers.ts";
+import { HostedInput, namesFor, type InstallationSettings } from "./hosted-workers.ts";
 import { readRuntime } from "./runtime.ts";
 
 // A mark can be inside JSON, a quoted string or a template literal in the built Worker.
@@ -18,18 +18,18 @@ const insideString = (value: string) =>
     .replaceAll("`", "\\u0060")
     .replaceAll("$", "\\u0024");
 
-async function fillWebsite(site: string, values: Organization) {
+async function fillWebsite(site: string, installationSettings: InstallationSettings) {
   const marks = new Map([
-    [organization.name, insideString(values.name)],
-    [organization.email, insideString(values.email)],
-    [organization.look.accent, insideString(values.look.accent)],
-    [organization.look.background, insideString(values.look.background)],
-    [organization.look.text, insideString(values.look.text)],
+    [template.name, insideString(installationSettings.name)],
+    [template.email, insideString(installationSettings.email)],
+    [template.look.accent, insideString(installationSettings.look.accent)],
+    [template.look.background, insideString(installationSettings.look.background)],
+    [template.look.text, insideString(installationSettings.look.text)],
     ...['"', "'", "`"].map(
       (quote) =>
         [
-          quote + organization.domains[0] + quote,
-          JSON.stringify(values.domains).slice(1, -1),
+          quote + template.domains[0] + quote,
+          JSON.stringify(installationSettings.domains).slice(1, -1),
         ] as const,
     ),
   ]);
@@ -43,20 +43,20 @@ async function fillWebsite(site: string, values: Organization) {
   }
 }
 
-type Settings = Omit<Installation, keyof ReturnType<typeof namesFor>> & {
+type Resources = Omit<Installation, keyof ReturnType<typeof namesFor>> & {
   readonly account: string;
 };
 
 /** Only the website and runtime assets need a private copy for each installation. */
 export async function prepareHosted(
   folder: string,
-  values: Organization,
-  { account, ...settings }: Settings,
+  installationSettings: InstallationSettings,
+  { account, ...resources }: Resources,
 ) {
   const source = join(import.meta.dirname, "hosted");
   const site = join(folder, "site");
   await cp(join(source, "site"), site, { recursive: true });
-  await fillWebsite(site, values);
+  await fillWebsite(site, installationSettings);
   const assets = join(folder, "assets");
   await mkdir(assets, { recursive: true });
   const runtime = await Effect.runPromise(Effect.provide(readRuntime, NodeServices.layer));
@@ -69,10 +69,10 @@ export async function prepareHosted(
     installation: {
       approvedRuntimeAdditions: [],
       visitsWorker: null,
-      ...settings,
-      ...namesFor(settings.prefix),
+      ...resources,
+      ...namesFor(resources.prefix),
     },
-    organization: values,
+    installationSettings,
     engine: join(source, "engine/bundle/index.js"),
     edge: join(source, "edge/bundle/index.js"),
     assets,

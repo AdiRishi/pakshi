@@ -1,4 +1,4 @@
-import { organization } from "@repo/cloud-contract/organization";
+import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { action, field, go, query } from "pakshi";
 
 import { orNotFound, orRefuse, refusals } from "../command/answers";
@@ -43,7 +43,7 @@ export const openTeam = query({
       isLead,
       isAdministrator: team.role === "administrator",
       members,
-      /** People of the organization who are in no team yet. */
+      /** Console accounts without a team. */
       newcomers,
       /** Those that changed last, and how many there are. */
       sites: items
@@ -136,8 +136,8 @@ export const openPeople = query({
       site.system.data.teams.all({ orderBy: { name: "asc" } }),
     ]);
     return {
-      domains: organization.domains,
-      hasGoogle: organization.signInWith.some((way) => way !== "email"),
+      domains: installationSettings.domains,
+      hasGoogle: installationSettings.signInWith.some((way) => way !== "email"),
       people,
       removed,
       teams: teams.map(({ id, name }) => ({ id, name })),

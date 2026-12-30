@@ -14,7 +14,7 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { name: "robots", content: "noindex" },
-      { title: `Pakshi at ${loaderData?.organization ?? ""}` },
+      { title: `Pakshi at ${loaderData?.consoleName ?? ""}` },
     ],
     links: [
       { rel: "stylesheet", href: css },
