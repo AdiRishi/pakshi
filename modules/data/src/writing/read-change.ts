@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import type { Change as Asked, Row } from "../contract/index.ts";
 import { filterFor } from "../reading/filter.ts";
 import { keyCondition } from "../reading/get.ts";
-import { readableLinks } from "../reading/references.ts";
+import { replaceableLinks } from "../reading/references.ts";
 import { isStaffWork, namesOnlyOf, ownerToWrite } from "../reading/scope.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -140,8 +140,8 @@ export const readChange = Effect.fnUntraced(function* (
       const before = staff
         ? yield* readStored(collection, target, scoped ? textOf(asked.if?.version) : undefined)
         : {};
-      const canReference = source === "studio" ? yield* readableLinks(fields, [before]) : undefined;
-      const values = yield* withHiddenValues(fields, asked.values, before, canReference);
+      const canReplace = source === "studio" ? yield* replaceableLinks(fields, before) : undefined;
+      const values = yield* withHiddenValues(fields, asked.values, before, canReplace);
       const { edit: read, recheck } = yield* readEdit(collection, values, account);
       const { owner } = asked;
       const edit: Edit =

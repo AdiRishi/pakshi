@@ -1,5 +1,6 @@
 import { assert, expect, it } from "vitest";
 
+import type { Row } from "../../src/contract/index.ts";
 import { asked, business, listing, openDesk, perth, sydney } from "../desk.ts";
 import { collection, creating, text } from "../site.ts";
 
@@ -706,4 +707,86 @@ it("sends the stored account link to the site when staff invite a person without
   expect(desk.events).toMatchObject([
     { name: "account.created", event: { account: { id, requestId: "drama" } } },
   ]);
+});
+
+async function draftWithDeletedTarget(values: Row) {
+  const { desk, ask, assign, signInAs } = await linkedDesk();
+  await assign("asha", [{ target: null, role: "editor" }]);
+  const owner = await signInAs("asha");
+  const page = { collection: "pages", id: "front" };
+  const draft = { ...page, language: "en", seo: null };
+  const { revision } = await desk.staff(
+    "content.save_draft",
+    { ...draft, revision: null, values },
+    owner,
+  );
+  const target = { collection: "requests", id: "music" };
+  const { record } = await desk.staff("records.open", target, owner);
+  expect(
+    await ask("records.delete", { ...target, version: record.version, forever: false }),
+  ).toHaveProperty("ok");
+  const save = (values: Row) => ask("content.save_draft", { ...draft, revision, values });
+  return { desk, ask, assign, signInAs, owner, page, revision, save };
+}
+
+it("lets staff replace a deleted draft link and publish the repaired page", async () => {
+  const { desk, ask, owner, page, revision, save } = await draftWithDeletedTarget({
+    requestId: "music",
+  });
+  const publish = (revision: string) =>
+    ask("content.publish", { ...page, revision, languages: ["en"] });
+  expect(await ask("content.open", page)).toMatchObject({
+    ok: { languages: [{ values: { requestId: null } }] },
+  });
+  expect(await publish(revision)).toHaveProperty("refused");
+  expect(await save({ requestId: "missing" })).toHaveProperty("refused");
+  expect(await save({ requestId: "art" })).toHaveProperty("ok.revision");
+  const { state } = await desk.staff("content.open", page, owner);
+  assert(state);
+  expect(await publish(state.revision)).toHaveProperty("ok");
+  expect(await desk.get("pages", "front", {}, business)).toMatchObject({ requestId: "art" });
+});
+
+it("lets staff remove a draft row with a deleted link while preserving a hidden live link", async () => {
+  const deleted = { id: "old", requestId: "music", note: "Old" };
+  const { ask, assign, page, save } = await draftWithDeletedTarget({
+    requestId: "art",
+    followUps: [deleted, ...nested],
+  });
+  await assign("asha", [sydney, perth]);
+  const kept = { id: "next", requestId: null, note: "Later" };
+  expect(await save({ followUps: [] })).toHaveProperty("refused");
+  for (const requestId of ["music", "drama", "missing"]) {
+    expect(await save({ followUps: [kept, { id: "new", requestId, note: "New" }] })).toMatchObject({
+      refused: { code: "invalid" },
+    });
+  }
+  expect(await save({ followUps: [kept] })).toHaveProperty("ok.revision");
+  await assign("asha", everywhere);
+  expect(await ask("content.open", page)).toMatchObject({
+    ok: {
+      languages: [{ values: { followUps: [{ id: "next", requestId: "drama", note: "Later" }] } }],
+    },
+  });
+});
+
+it("drops deleted choices but keeps unassigned choices when a draft list is edited", async () => {
+  const { desk, ask, assign, signInAs, page, save } = await draftWithDeletedTarget({
+    requestId: "art",
+    requestIds: ["music", "drama", "art"],
+  });
+  await assign("asha", [sydney, perth]);
+  expect(await ask("content.open", page)).toMatchObject({
+    ok: { languages: [{ values: { requestIds: ["art"] } }] },
+  });
+  expect(await save({ requestIds: ["dance"] })).toHaveProperty("ok.revision");
+  await assign("asha", everywhere);
+  const { state } = await desk.staff("content.open", page, await signInAs("asha"));
+  assert(state);
+  expect(
+    await ask("content.publish", { ...page, revision: state.revision, languages: ["en"] }),
+  ).toHaveProperty("ok");
+  expect(await desk.get("pages", "front", {}, business)).toMatchObject({
+    requestIds: ["dance", "drama"],
+  });
 });

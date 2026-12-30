@@ -10,7 +10,7 @@ import * as Schema from "effect/Schema";
 import type { Row } from "../contract/index.ts";
 import { readTyped } from "../reading/links.ts";
 import { Seo } from "../reading/pages.ts";
-import { checkLinkChanges, readableLinks } from "../reading/references.ts";
+import { checkLinkChanges, replaceableLinks } from "../reading/references.ts";
 import { chooseLanguage, isStaffWork } from "../reading/scope.ts";
 import { findCollection } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
@@ -246,7 +246,7 @@ export const writeInto = Effect.fnUntraced(function* (
     fields,
     withKnown(fields, written.values, was, same, aligned),
     was,
-    importing ? undefined : yield* readableLinks(fields, [was]),
+    importing ? undefined : yield* replaceableLinks(fields, was),
     others,
   );
   const { stored, problems } = yield* encode(fields, values, { aligned, generated });

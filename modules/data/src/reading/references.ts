@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import type { SiteCollections } from "../schema/collections.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { pointsInto, referencesIn } from "../titles/references.ts";
-import { findMissing } from "./missing.ts";
+import { findTargets } from "./missing.ts";
 import { isStaffWork, linkedIds } from "./scope.ts";
 
 export function visibleLinks(
@@ -23,15 +23,19 @@ const protectedLinks = Effect.fnUntraced(function* (fields: Fields, rows: readon
   const scoped = (to: string) => !!call.release.definition.collections[to]?.staffScope;
   if (!pointsInto(fields, scoped)) return;
   const references = rows.flatMap((stored) => referencesIn(fields, stored, scoped));
-  const missing = yield* findMissing(references, call);
+  const status = yield* findTargets(references, call);
   return {
     references,
-    canReference: (to: string, id: string) => !scoped(to) || !missing({ to, id }),
+    canReference: (to: string, id: string) => !scoped(to) || status({ to, id }) === "readable",
+    canReplace: (to: string, id: string) => !scoped(to) || status({ to, id }) !== "hidden",
   };
 });
 
 export const readableLinks = (fields: Fields, rows: readonly Stored[]) =>
   Effect.map(protectedLinks(fields, rows), (links) => links?.canReference);
+
+export const replaceableLinks = (fields: Fields, before: Stored) =>
+  Effect.map(protectedLinks(fields, [before]), (links) => links?.canReplace);
 
 export const checkLinks = Effect.fnUntraced(function* (fields: Fields, ...rows: readonly Stored[]) {
   const links = yield* protectedLinks(fields, rows);
@@ -43,13 +47,13 @@ export const checkLinkChanges = Effect.fnUntraced(function* (
   fields: Fields,
   changes: readonly { readonly before: Stored; readonly after: Stored }[],
 ) {
-  const canReference = yield* readableLinks(
+  const links = yield* protectedLinks(
     fields,
     changes.flatMap(({ before, after }) => [before, after]),
   );
   if (
-    canReference &&
-    changes.some(({ before, after }) => changesHiddenLinks(fields, before, after, canReference))
+    links &&
+    changes.some(({ before, after }) => changesHiddenLinks(fields, before, after, links))
   )
     return yield* staffRefusal("invalid", forStaff.said("gone"));
 });

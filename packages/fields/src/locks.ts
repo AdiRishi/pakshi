@@ -10,6 +10,7 @@ import {
   seesAmounts,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -36,7 +37,7 @@ const readAmount = Schema.decodeUnknownOption(
 const isHidden = (value: Json | undefined) =>
   Option.exists(readAmount(value), ({ $money }) => $money === null);
 
-type CanReference = (collection: string, id: string) => boolean;
+type LinkTest = (collection: string, id: string) => boolean;
 
 /** The stored item with the same ID owns the hidden values, even after a reorder. */
 interface Asked {
@@ -55,7 +56,7 @@ export const withHiddenValues = Effect.fnUntraced(function* (
   fields: Fields,
   given: Values,
   before: Stored,
-  canReference?: CanReference,
+  canReplace?: LinkTest,
   elsewhere: readonly Stored[] = [],
 ) {
   const seesMoney = seesAmounts(yield* Call);
@@ -99,15 +100,15 @@ export const withHiddenValues = Effect.fnUntraced(function* (
         const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
         return [
           name,
-          field && (canReference || holdsMoney(field)) ? fillIn(name, field, value, known) : value,
+          field && (canReplace || holdsMoney(field)) ? fillIn(name, field, value, known) : value,
         ];
       }),
     );
 
   function fillIn(name: string, field: FieldDefinition, value: Json, known: Asked["known"]): Json {
-    if (field.kind === "reference" && canReference) {
+    if (field.kind === "reference" && canReplace) {
       const was = storedOr(name, field, known[0] ?? {});
-      const hidden = (id: Json) => typeof id === "string" && !canReference(field.to, id);
+      const hidden = (id: Json) => typeof id === "string" && !canReplace(field.to, id);
       if (!Array.isArray(was)) {
         if (!hidden(was)) return value;
         if (value !== null) refusals.push(fieldIsLocked(name, labelOf(name, field)));
@@ -196,18 +197,18 @@ function findLocked(
   return undefined;
 }
 
-/** An inaccessible link cannot be added, removed or moved to another field or item. */
+/** Existing hidden links must stay in their item. A deleted target can be removed but never selected. */
 export const changesHiddenLinks = (
   fields: Fields,
   before: Stored,
   after: Stored,
-  canReference: CanReference,
+  { canReplace, canReference }: { readonly canReplace: LinkTest; readonly canReference: LinkTest },
 ) =>
   !!findLocked(fields, before, after, (field, was, is) => {
-    if (field.kind !== "reference") return false;
-    const hidden = (value: Json) =>
-      [value].flat().filter((id) => typeof id === "string" && !canReference(field.to, id));
-    return JSON.stringify(hidden(was)) !== JSON.stringify(hidden(is));
+    if (field.kind !== "reference" || Equal.equals(was, is)) return false;
+    const denied = (value: Json, allowed: LinkTest) =>
+      [value].flat().filter((id) => typeof id === "string" && !allowed(field.to, id));
+    return !Equal.equals(denied(was, canReplace), denied(is, canReference));
   });
 
 /**
