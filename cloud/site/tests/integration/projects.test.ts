@@ -82,10 +82,10 @@ it("deploys only what was uploaded for the same project", async () => {
   expect(await petr.status()).toMatchObject({ working: null, refused: null });
 });
 
-it("gives a name once, in any team", async () => {
+it("gives a name once, in any organization", async () => {
   const [paul, rita] = [await invite("paul"), await invite("rita")];
-  const make = ({ visitor, teamId }: typeof paul, name: string) =>
-    visitor.run(() => createSite({ team: teamId, name, visitors: "asia" }));
+  const make = ({ visitor, organizationId }: typeof paul, name: string) =>
+    visitor.run(() => createSite({ organization: organizationId, name, visitors: "asia" }));
   expect(await make(rita, "Paul-Site")).toMatchObject({ ok: false, code: "refused" });
   for (const name of [
     "admin",

@@ -174,11 +174,11 @@ it("discovers the installed site from the current configuration without building
   expect(JSON.parse(stdout)).toMatchObject({
     framework: "TanStack Start",
     hosting: "cloud",
-    release: "team",
+    release: "organization",
     modules: ["accounts", "email", "kiln-pickups"],
     guides: expect.arrayContaining([
       "node_modules/pakshi/docs/accounts.md",
-      "node_modules/pakshi/docs/teams.md",
+      "node_modules/pakshi/docs/organizations.md",
       "node_modules/pakshi/docs/install-module.md",
     ]),
     issues: [],

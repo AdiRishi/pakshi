@@ -60,10 +60,10 @@ export function Frame({ children }: { readonly children: ReactNode }) {
 
 /** Where somebody can go from everywhere. */
 function usePlaces(): readonly (Place & { readonly to: string })[] {
-  const { isAdministrator, hasTeams, teams, waiting, offers } = useMe();
+  const { isAdministrator, hasOrganizations, organizations, waiting, offers } = useMe();
   const text = useWords(words);
   const { pathname } = useLocation();
-  const [only] = teams;
+  const [only] = organizations;
   const place = (to: string, one: Omit<Place, "isHere">) => ({
     to,
     isHere: pathname.startsWith(to),
@@ -85,19 +85,19 @@ function usePlaces(): readonly (Place & { readonly to: string })[] {
           }),
         ]
       : []),
-    ...(isAdministrator || hasTeams
+    ...(isAdministrator || hasOrganizations
       ? [
-          place("/teams", {
-            label: text.teams,
-            link: <Link to="/teams" />,
+          place("/organizations", {
+            label: text.organizations,
+            link: <Link to="/organizations" />,
             icon: <UsersRound aria-hidden />,
           }),
         ]
       : only
         ? [
-            place(`/teams/${only.id}`, {
+            place(`/organizations/${only.id}`, {
               label: text.people,
-              link: <Link to="/teams/$id" params={{ id: only.id }} />,
+              link: <Link to="/organizations/$id" params={{ id: only.id }} />,
               icon: <Users aria-hidden />,
             }),
           ]
@@ -143,15 +143,15 @@ function useSitePlaces(): readonly MenuPart[] | null {
 function Search({ places }: { readonly places: ReturnType<typeof usePlaces> }) {
   const text = useWords(words);
   const navigate = useNavigate();
-  const { teams, hasTeams } = useMe();
-  const inTeams = (typed: string): readonly PaletteItem[] =>
-    teams
-      .filter(({ name }) => hasTeams && name.toLowerCase().includes(typed.toLowerCase()))
+  const { organizations, hasOrganizations } = useMe();
+  const inOrganizations = (typed: string): readonly PaletteItem[] =>
+    organizations
+      .filter(({ name }) => hasOrganizations && name.toLowerCase().includes(typed.toLowerCase()))
       .slice(0, 5)
       .map(({ id, name }) => ({
-        id: `team ${id}`,
+        id: `organization ${id}`,
         label: name,
-        onAction: () => navigate({ to: "/teams/$id", params: { id } }),
+        onAction: () => navigate({ to: "/organizations/$id", params: { id } }),
       }));
   return (
     <CommandPalette
@@ -171,7 +171,7 @@ function Search({ places }: { readonly places: ReturnType<typeof usePlaces> }) {
               icon: <UserRound aria-hidden />,
               onAction: () => navigate({ to: "/account" }),
             },
-            ...(teams.some(({ isLead }) => isLead)
+            ...(organizations.some(({ isLead }) => isLead)
               ? [
                   {
                     id: "new",
@@ -191,14 +191,14 @@ function Search({ places }: { readonly places: ReturnType<typeof usePlaces> }) {
         return [
           {
             label: text.sites,
-            items: sites.map(({ name, team }) => ({
+            items: sites.map(({ name, organization }) => ({
               id: `site ${name}`,
               label: name,
-              hint: team,
+              hint: organization,
               onAction: () => navigate({ to: "/sites/$name", params: { name } }),
             })),
           },
-          { label: text.teams, items: inTeams(search) },
+          { label: text.organizations, items: inOrganizations(search) },
           {
             label: text.people,
             items: people.map(({ id, name, email }) => ({

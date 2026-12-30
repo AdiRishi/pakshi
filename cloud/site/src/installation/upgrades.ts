@@ -142,7 +142,7 @@ async function skip(
   });
   if (format == null || format >= oldestFormat) return;
   const { id, name } = project;
-  for (const to of await listLeads(project.teamId))
+  for (const to of await listLeads(project.organizationId))
     await site.system.email.send({
       to,
       subject: `${name} needs a newer version of Pakshi`,

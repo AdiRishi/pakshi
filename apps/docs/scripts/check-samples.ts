@@ -82,7 +82,7 @@ const withoutProject = new Set([
   "reference",
   "returns",
   "staff-orders",
-  "teams",
+  "organizations",
   "what-to-use",
 ]);
 

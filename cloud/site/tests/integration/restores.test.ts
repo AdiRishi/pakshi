@@ -135,7 +135,9 @@ it("finishes an interrupted restore without cancelling a replacement transfer", 
   const { visitor: ada } = await openInstallation();
   const [tea, coffee, lead] = [await invite("tea"), await invite("coffee"), await invite("lead")];
   const offer = ({ ask, params }: Invited) =>
-    ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of lead" } }));
+    ask((cloud) =>
+      cloud.transfer.start({ params, payload: { organization: "Organization of lead" } }),
+    );
   await tea.deploy("one");
   const old = await recordOf(tea);
   await offer(tea);
@@ -230,7 +232,9 @@ it("recovers a missing site and a newer release after an installation restore", 
   expect(await ada.run(() => repairAll())).toMatchObject({ ok: true });
   expect(await vikram.status()).toMatchObject({ live: { release: 2 } });
   expect(
-    await ada.run(() => adoptSite({ team: wanda.teamId, name: "wanda-site", id: projectId })),
+    await ada.run(() =>
+      adoptSite({ organization: wanda.organizationId, name: "wanda-site", id: projectId }),
+    ),
   ).toMatchObject({ ok: true });
   expect(await wanda.status()).toMatchObject({ live: { release: 1 } });
   await wanda.deploy("two");
@@ -360,7 +364,9 @@ it("ends stale previews and offers without mistaking a matching Git tip for live
   const build = await hugo.deploy("two");
   const { address } = await ask((cloud) => cloud.project.preview({ params, payload: { build } }));
   await invite("inka");
-  await ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of inka" } }));
+  await ask((cloud) =>
+    cloud.transfer.start({ params, payload: { organization: "Organization of inka" } }),
+  );
   await goBackTo(hugo, old);
   await visitor.run(async () => {
     // The builds that came later aren't in the backup.

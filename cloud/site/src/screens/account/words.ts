@@ -49,7 +49,7 @@ export const words = inLanguages({
     everywhereWhy: "This doesn't disconnect your computers. Disconnect them above.",
     signOutEverywhere: "Sign out everywhere",
     delete: "Delete your account",
-    deleteWhy: "Your sites and releases stay with their teams.",
+    deleteWhy: "Your sites and releases stay with their organizations.",
     toDelete: "Delete…",
     administrator:
       "You are an administrator. Another administrator has to remove that role before you can delete your account.",
@@ -58,7 +58,7 @@ export const words = inLanguages({
     computer: "Computer",
     site: "Site",
     allSites: "All your sites",
-    team: "Team",
+    organization: "Organization",
     signedInAs: "Signed in as",
     itCan: "It can",
     itCannot: "It can't",
@@ -70,9 +70,9 @@ export const words = inLanguages({
     access: "Access",
     asYou: "The pakshi command on this computer will have the same access as you.",
     can: [
-      "Deploy your teams' sites and roll back releases",
+      "Deploy your organizations' sites and roll back releases",
       "Change site secrets, import content, and sign in to a site as a visitor",
-      "For teams you lead: copy all data, change domains, create Studio owners, and delete sites",
+      "For organizations you lead: copy all data, change domains, create Studio owners, and delete sites",
     ],
     ratherOneSite: "Is this for an agent that builds one site?",
     ratherOneSiteWhy:
@@ -101,11 +101,11 @@ export const words = inLanguages({
     never: {
       preview: [
         "Deploy to production or roll back releases",
-        "Publish content, create Studio owners, or change secrets, domains or the team",
+        "Publish content, create Studio owners, or change secrets, domains or the organization",
       ],
       production: [
         "Roll back releases",
-        "Publish content, create Studio owners, or change secrets, domains or the team",
+        "Publish content, create Studio owners, or change secrets, domains or the organization",
       ],
     },
     allowTo: {
@@ -144,7 +144,7 @@ export const words = inLanguages({
     noSite: "You can't open this site",
     noSiteWhy: (site: string, email: string) => `${email} has no access to ${site}`,
     noSiteHelp:
-      "The site may not exist, or you may not be in its team. Check the link, or sign in with a different address.",
+      "The site may not exist, or you may not be in its organization. Check the link, or sign in with a different address.",
     incomplete: "This link is incomplete",
     incompleteWhy: "Copy the whole link that the command printed",
     incompleteHelp: "If you can't find it, run the command again to get a new link.",
@@ -199,7 +199,7 @@ export const words = inLanguages({
     everywhereWhy: "Ceci ne déconnecte pas vos ordinateurs. Déconnectez-les plus haut.",
     signOutEverywhere: "Se déconnecter partout",
     delete: "Supprimer votre compte",
-    deleteWhy: "Vos sites et leurs versions restent dans leurs équipes.",
+    deleteWhy: "Vos sites et leurs versions restent dans leurs organisations.",
     toDelete: "Supprimer…",
     administrator:
       "Vous êtes administrateur. Un autre administrateur doit retirer ce rôle avant que vous puissiez supprimer votre compte.",
@@ -208,7 +208,7 @@ export const words = inLanguages({
     computer: "Ordinateur",
     site: "Site",
     allSites: "Tous vos sites",
-    team: "Équipe",
+    organization: "Organisation",
     signedInAs: "Connecté avec",
     itCan: "Il peut",
     itCannot: "Il ne peut pas",
@@ -220,9 +220,9 @@ export const words = inLanguages({
     access: "Accès",
     asYou: "La commande pakshi sur cet ordinateur aura le même accès que vous.",
     can: [
-      "Déployer les sites de vos équipes et revenir à une version précédente",
+      "Déployer les sites de vos organisations et revenir à une version précédente",
       "Changer les secrets d'un site, importer du contenu, et s'y connecter comme visiteur",
-      "Pour les équipes dont vous êtes responsable : copier toutes les données, changer les domaines, nommer des propriétaires dans Studio, et supprimer des sites",
+      "Pour les organisations dont vous êtes responsable : copier toutes les données, changer les domaines, nommer des propriétaires dans Studio, et supprimer des sites",
     ],
     ratherOneSite: "Est-ce pour un agent qui construit un seul site ?",
     ratherOneSiteWhy:
@@ -253,11 +253,11 @@ export const words = inLanguages({
     never: {
       preview: [
         "Mettre en production ou revenir à une version précédente",
-        "Publier du contenu, nommer des propriétaires dans Studio, ou changer les secrets, les domaines ou l'équipe",
+        "Publier du contenu, nommer des propriétaires dans Studio, ou changer les secrets, les domaines ou l'organisation",
       ],
       production: [
         "Revenir à une version précédente",
-        "Publier du contenu, nommer des propriétaires dans Studio, ou changer les secrets, les domaines ou l'équipe",
+        "Publier du contenu, nommer des propriétaires dans Studio, ou changer les secrets, les domaines ou l'organisation",
       ],
     },
     allowTo: {
@@ -295,7 +295,7 @@ export const words = inLanguages({
     noSite: "Vous ne pouvez pas ouvrir ce site",
     noSiteWhy: (site, email) => `${email} n'a pas accès à ${site}`,
     noSiteHelp:
-      "Le site n'existe peut-être pas, ou vous n'êtes pas dans son équipe. Vérifiez le lien, ou connectez-vous avec une autre adresse.",
+      "Le site n'existe peut-être pas, ou vous n'êtes pas dans son organisation. Vérifiez le lien, ou connectez-vous avec une autre adresse.",
     incomplete: "Ce lien est incomplet",
     incompleteWhy: "Copiez tout le lien que la commande a affiché",
     incompleteHelp:

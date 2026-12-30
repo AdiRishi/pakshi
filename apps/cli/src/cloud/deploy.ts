@@ -83,7 +83,7 @@ const openStudio = ({ cloud, params }: CloudProject, studio: string) =>
     // The site is live whatever happens here, and the command that is named says what is wrong.
     Effect.catch(({ _tag }) =>
       Effect.succeed({
-        text: `Studio is at ${studio}. ${_tag === "LeadNeeded" || _tag === "DeployKeyRefused" ? "For a lead of the team, " : ""}\`npx pakshi owner <email>\` makes the link with which somebody becomes its owner.`,
+        text: `Studio is at ${studio}. ${_tag === "LeadNeeded" || _tag === "DeployKeyRefused" ? "For a lead of the organization, " : ""}\`npx pakshi owner <email>\` makes the link with which somebody becomes its owner.`,
         ownerLink: null,
       }),
     ),

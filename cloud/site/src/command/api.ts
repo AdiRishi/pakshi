@@ -282,7 +282,7 @@ const domains = HttpApiBuilder.group(CloudApi, "domains", (calls) =>
 const transfer = HttpApiBuilder.group(CloudApi, "transfer", (calls) =>
   calls
     .handle("start", ({ payload }) =>
-      forProject((project) => transferProject(project, payload.team), Refused),
+      forProject((project) => transferProject(project, payload.organization), Refused),
     )
     .handle("cancel", () =>
       forProject((project) => cancelOffer(project, project.offerId), Refused),

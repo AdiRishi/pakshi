@@ -61,15 +61,15 @@ export async function endKey(project: Asked, id: string) {
 }
 
 /** Whether deploy keys that somebody made go on. */
-const maySend = async (accountId: string, teamId: string) => {
-  const standing = await findStanding(accountId, teamId);
+const maySend = async (accountId: string, organizationId: string) => {
+  const standing = await findStanding(accountId, organizationId);
   return standing !== null && isAllowed(standing.role, "lead");
 };
 
-/** Ends those of a project whose maker doesn't lead its team any more. */
-export async function endKeysLeftIn(project: Pick<Project, "id" | "teamId">) {
+/** Ends those of a project whose maker doesn't lead its organization any more. */
+export async function endKeysLeftIn(project: Pick<Project, "id" | "organizationId">) {
   for (const { id, madeBy } of await listKeys(project.id))
-    if (!(await maySend(madeBy, project.teamId)))
+    if (!(await maySend(madeBy, project.organizationId)))
       await site.system.data.deployKeys.delete(id, { forever: true });
 }
 
@@ -83,7 +83,7 @@ export async function endKeysOf(accountId: string) {
     include: { project: true },
   });
   for await (const { id, project } of keys)
-    if (!project || !(await maySend(accountId, project.teamId)))
+    if (!project || !(await maySend(accountId, project.organizationId)))
       await site.system.data.deployKeys.delete(id, { forever: true });
 }
 

@@ -11,7 +11,7 @@ import { words } from "./words";
 
 const route = getRouteApi("/_app/sites/$name_/take");
 
-/** Where a lead decides whether their team takes over a site of another one. */
+/** Where a lead decides whether their organization takes over a site of another one. */
 export function Take() {
   const { name } = route.useParams();
   const offer = route.useLoaderData();
@@ -27,15 +27,15 @@ export function Take() {
         <Empty title={text.noOffer}>{text.noOfferWhy}</Empty>
       </Page>
     );
-  const { id: offerId, by, at, from, team, isOnline, host } = offer;
+  const { id: offerId, by, at, from, organization, isOnline, host } = offer;
   return (
-    <Page title={text.takeTitle(name, team)} back={back}>
+    <Page title={text.takeTitle(name, organization)} back={back}>
       <div className="grid max-w-2xl gap-4">
         <Section title={text.offer}>
           <Facts
             items={[
               [text.takeFrom, from],
-              [text.takeTo, team],
+              [text.takeTo, organization],
               [text.takeBy, by],
               [text.takeWhen, momentInside(at.getTime())],
             ]}

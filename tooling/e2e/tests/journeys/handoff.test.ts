@@ -5,17 +5,11 @@ import { expect } from "@playwright/test";
 import { it } from "vitest";
 
 import { installStarter } from "../../scripts/copy-site.ts";
+import { createOrganization } from "../../scripts/organization.ts";
 import { workspace } from "../integration/node/dev-server";
-import {
-  choose,
-  createProject,
-  makeTeam,
-  openPage,
-  projectFolder,
-  signIn,
-} from "../integration/node/hosted";
+import { choose, createProject, openPage, projectFolder, signIn } from "../integration/node/hosted";
 
-it("deploys the built site and hands its live release and source to the client team", async () => {
+it("deploys the built site and hands its live release and source to the client organization", async () => {
   const { browser, cloud, folder, page, write, pakshi } = await createProject("walks");
   const { address, see, account } = cloud;
   await installStarter(workspace, folder);
@@ -23,17 +17,17 @@ it("deploys the built site and hands its live release and source to the client t
   await pakshi("deploy");
   expect(await account.visit("walks", "/pakshi/release").json()).toEqual({ release: 1 });
   await openPage(page, "All sites");
-  await openPage(page, "Teams");
-  await makeTeam(page, "Clients");
+  await openPage(page, "Organizations");
+  await createOrganization(page, "Clients");
   await page.goto(`${address}/people`);
   await page.getByRole("button", { name: "Invite somebody" }).click();
   await page.getByLabel("Email address").fill("ravi@elsewhere.example");
-  await choose(page, "Team", "Clients");
+  await choose(page, "Organization", "Clients");
   await page.getByRole("dialog").getByRole("button", { name: "Invite" }).click();
-  await see(/Email to ravi@elsewhere\.example[\s\S]+added you to the team Clients/u);
+  await see(/Email to ravi@elsewhere\.example[\s\S]+added you to the organization Clients/u);
 
   const { answer: moved } = await pakshi("transfer", "Clients", "--confirm", "walks");
-  expect(moved).toContain("walks is in the team Clients now");
+  expect(moved).toContain("walks now belongs to Clients");
   const ravi = await (await browser.newContext()).newPage();
   await ravi.goto(`${address}/sites/walks`);
   await signIn(ravi, cloud, "ravi@elsewhere.example");

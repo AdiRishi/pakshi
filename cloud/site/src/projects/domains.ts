@@ -205,7 +205,7 @@ async function lookAtMain(project: Project, main: Domain) {
   const next = await findNextMain(project.id, main.hostname);
   await useAsMain(project.id, next, { stopped: main.hostname });
   const address = mainAddressOf(project.name, next);
-  for (const to of await listLeads(project.teamId))
+  for (const to of await listLeads(project.organizationId))
     await site.system.email.send({
       to,
       subject: `${main.hostname} doesn't show ${project.name} any more`,

@@ -19,11 +19,11 @@ const ended = () =>
 
 function authorize(data: BatchOf<typeof site.system>, asked: Asked) {
   onlyForCaller(data, asked);
-  const { teamId, ownership } = asked;
+  const { organizationId, ownership } = asked;
   data.projects.update(
     asked.id,
-    { teamId },
-    { if: { teamId, ownership, takenOffline: false, dataGoesAt: null } },
+    { organizationId },
+    { if: { organizationId, ownership, takenOffline: false, dataGoesAt: null } },
   );
 }
 
@@ -223,7 +223,12 @@ export async function endOldPreviews() {
 
 /** A claim also writes the project, so the version check covers the whole set of reviews. */
 export async function retiringPreviews(
-  { id, name, teamId, ownership }: Pick<Asked, "id" | "name" | "teamId" | "ownership">,
+  {
+    id,
+    name,
+    organizationId,
+    ownership,
+  }: Pick<Asked, "id" | "name" | "organizationId" | "ownership">,
   expectedVersion?: string,
 ) {
   const version = expectedVersion ?? (await site.system.data.projects.get({ id }))?.version;
@@ -232,9 +237,9 @@ export async function retiringPreviews(
   return {
     save(
       data: BatchOf<typeof site.system>,
-      changes: ChangesOf<typeof site.system.data.projects> = { teamId },
+      changes: ChangesOf<typeof site.system.data.projects> = { organizationId },
     ) {
-      data.projects.update(id, changes, { if: { version, teamId, ownership } });
+      data.projects.update(id, changes, { if: { version, organizationId, ownership } });
       for (const row of rows) data.previews.update(row.id, { until: site.now() });
     },
     async clear() {
@@ -243,21 +248,23 @@ export async function retiringPreviews(
   };
 }
 
-async function madeBeforeRemoval(teams: readonly string[] | null, at: Date) {
+async function madeBeforeRemoval(organizations: readonly string[] | null, at: Date) {
   const rows = await site.system.data.previews.all({
     where: { createdAt: { lte: at } },
     include: { project: true },
   });
   return rows.flatMap(({ id, project }) =>
-    project && (!teams || teams.includes(project.teamId)) ? [{ id, project }] : [],
+    project && (!organizations || organizations.includes(project.organizationId))
+      ? [{ id, project }]
+      : [],
   );
 }
 
 /** The Runtime accepts at most 100 changes in a batch. */
 const changesPerBatch = 100;
 
-export async function closePreviews(teams: readonly string[] | null, at = site.now()) {
-  const reviews = await madeBeforeRemoval(teams, at);
+export async function closePreviews(organizations: readonly string[] | null, at = site.now()) {
+  const reviews = await madeBeforeRemoval(organizations, at);
   const until = site.now();
   // Make every withdrawal recoverable before waiting for the host.
   for (const batch of Arr.chunksOf(reviews, changesPerBatch)) {
@@ -274,7 +281,7 @@ export async function closePreviews(teams: readonly string[] | null, at = site.n
   for (const { id, project } of reviews) await tryClear(project, id);
 }
 
-export async function listOpenPreviews(teams: readonly string[] | null, at: Date) {
-  const rows = await madeBeforeRemoval(teams, at);
+export async function listOpenPreviews(organizations: readonly string[] | null, at: Date) {
+  const rows = await madeBeforeRemoval(organizations, at);
   return [...new Set(rows.map(({ project }) => project.name))].sort();
 }

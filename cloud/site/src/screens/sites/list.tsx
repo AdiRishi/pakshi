@@ -34,10 +34,10 @@ export function Sites() {
   const site = useWords(siteWords);
   const describe = useDeeds();
   const { momentInside } = useFormat();
-  const { teams, hasTeams, waiting, isAdministrator } = useMe();
+  const { organizations, hasOrganizations, waiting, isAdministrator } = useMe();
   const people = useWords(peopleWords);
   const { offers } = route.useLoaderData();
-  const isLead = teams.some((team) => team.isLead);
+  const isLead = organizations.some((organization) => organization.isLead);
 
   const views: readonly SavedView[] = [
     {
@@ -58,7 +58,7 @@ export function Sites() {
   const { data, pending, error } = useQuery(readSites, {
     isWaiting: view.id === "waiting",
     search: view.search.trim() || null,
-    team: chosenIn(view, "team"),
+    organization: chosenIn(view, "organization"),
     state: siteStates.find((one) => one === state) ?? null,
     cursor,
   });
@@ -105,13 +105,13 @@ export function Sites() {
       onPhone: "below",
       cell: ({ host }) => <span className="text-muted-foreground">{host}</span>,
     },
-    ...(hasTeams
+    ...(hasOrganizations
       ? [
           {
-            name: "team",
-            label: text.team,
+            name: "organization",
+            label: text.organization,
             onPhone: "hidden" as const,
-            cell: ({ team }: Row) => team,
+            cell: ({ organization }: Row) => organization,
           },
         ]
       : []),
@@ -139,41 +139,41 @@ export function Sites() {
       takesOne: true,
       choices: siteStates.map((value) => ({ value, label: text.states[value] })),
     },
-    ...(hasTeams
+    ...(hasOrganizations
       ? [
           {
-            name: "team",
-            label: text.team,
+            name: "organization",
+            label: text.organization,
             kind: "choice",
             takesOne: true,
-            choices: teams.map(({ id, name }) => ({ value: id, label: name })),
+            choices: organizations.map(({ id, name }) => ({ value: id, label: name })),
           } as const,
         ]
       : []),
   ];
   const add = { label: text.new, icon: <Plus aria-hidden />, link: <Link to="/sites/new" /> };
-  if (!teams.length)
+  if (!organizations.length)
     return (
       <Page title={text.title}>
         {isAdministrator ? (
           <Empty
-            title={people.firstTeam}
-            action={{ label: people.toTeams, link: <Link to="/teams" /> }}
+            title={people.firstOrganization}
+            action={{ label: people.toOrganizations, link: <Link to="/organizations" /> }}
           >
-            {people.firstTeamWhy}
+            {people.firstOrganizationWhy}
           </Empty>
         ) : (
-          <Empty title={people.inNoTeam}>{people.inNoTeamWhy}</Empty>
+          <Empty title={people.inNoOrganization}>{people.inNoOrganizationWhy}</Empty>
         )}
       </Page>
     );
   return (
     <Page title={text.title} {...(isLead && { mainAction: add })}>
-      {offers.map(({ name, from, team, by }) => (
+      {offers.map(({ name, from, organization, by }) => (
         <Notice
           key={name}
           tone="waiting"
-          title={text.offer(name, team)}
+          title={text.offer(name, organization)}
           actions={[{ label: text.look, link: <Link to="/sites/$name/take" params={{ name }} /> }]}
         >
           {text.offerWhy(by, from)}

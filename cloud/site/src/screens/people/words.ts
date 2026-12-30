@@ -6,14 +6,14 @@ const inWords = (names: readonly string[], language: "en" | "fr") =>
 export const words = inLanguages({
   en: {
     people: "People",
-    teams: "Teams",
+    organizations: "Organizations",
     present: "Can sign in",
     removed: "Removed",
     all: "All",
     invitedOnes: "Invited",
     invitedOnesEmpty: "Everyone who was invited has signed in",
-    newOnes: "No team",
-    newOnesEmpty: "Everyone is in a team",
+    newOnes: "No organization",
+    newOnesEmpty: "Everyone is in an organization",
     outsiders: "External",
     outsidersEmpty: "There are no external people",
     nobody: "No one matches this name or address",
@@ -35,24 +35,24 @@ export const words = inLanguages({
       none: "No access yet",
     },
     roleIn: {
-      developer: (team: string) => `Developer in ${team}`,
-      lead: (team: string) => `Lead of ${team}`,
+      developer: (organization: string) => `Developer in ${organization}`,
+      lead: (organization: string) => `Lead of ${organization}`,
     },
     roleHints: {
       developer:
         "Can deploy sites, roll back releases and set secrets. Code they deploy can read and change all data of a site.",
-      lead: "Can do everything a developer can. Can also create, move and delete sites, change domains and deploy keys, and manage the team.",
+      lead: "Can do everything a developer can. Can also create, move and delete sites, change domains and deploy keys, and manage the organization.",
       administrator:
-        "Can work on every site of every team, manage people and teams, and manage Pakshi versions.",
-      none: "Can sign in, but sees no sites until someone adds them to a team.",
+        "Can work on every site of every organization, manage people and organizations, and manage Pakshi versions.",
+      none: "Can sign in, but sees no sites until someone adds them to an organization.",
     },
     may: {
       developer: "Can deploy, roll back releases and set secrets.",
-      lead: "Can deploy, roll back releases and set secrets, and manage sites, domains, deploy keys and the team.",
+      lead: "Can deploy, roll back releases and set secrets, and manage sites, domains, deploy keys and the organization.",
       administrator:
-        "Can work on every site of every team, manage people and teams, and manage Pakshi versions.",
+        "Can work on every site of every organization, manage people and organizations, and manage Pakshi versions.",
     },
-    noTeam: "No team yet",
+    noOrganization: "No organization yet",
     outsider: "External",
     you: "you",
     activity: "Activity",
@@ -61,7 +61,7 @@ export const words = inLanguages({
     invite: "Invite somebody",
     inviteWhy: "They get an email that explains how to sign in.",
     address: "Email address",
-    team: "Team",
+    organization: "Organization",
     roleThere: "Role",
     invited: "The invitation is on its way",
     send: "Invite",
@@ -80,11 +80,12 @@ export const words = inLanguages({
       sites === 0
         ? "They have a role, but there are no sites yet."
         : `Once they sign in, they can deploy ${sites === 1 ? "1 site" : `${sites} sites`}. Code they deploy can read and change all data of a site.`,
-    canReachNothing: "They can sign in, but see no sites until someone adds them to a team.",
+    canReachNothing:
+      "They can sign in, but see no sites until someone adds them to an organization.",
     everySite: "All sites",
-    addTo: "Add to a team…",
-    addToTitle: (who: string) => `Add ${who} to a team`,
-    addToWhy: "They get an email about it and can work on the team's sites right away.",
+    addTo: "Add to an organization…",
+    addToTitle: (who: string) => `Add ${who} to an organization`,
+    addToWhy: "They get an email about it and can work on the organization's sites right away.",
     andMore: (count: number) => `and ${count} more`,
     waysIn: "Computers and deploy keys",
     waysInWhy:
@@ -124,10 +125,10 @@ export const words = inLanguages({
     removeFirst:
       "First close their mailbox and its aliases. Otherwise they can use one to come back.",
     removeWhy:
-      "They are signed out immediately. They lose access to each Studio within a minute, or once the site responds. A deployment they started stops if it isn't live yet, and the previews of their teams end. Sites and releases stay.",
+      "They are signed out immediately. They lose access to each Studio within a minute, or once the site responds. A deployment they started stops if it isn't live yet, and the previews of their organizations end. Sites and releases stay.",
     removeDone: (who: string) => `${who} is removed`,
     ends: "What ends",
-    endsNothing: "They have no team, computer or deploy key.",
+    endsNothing: "They have no organization, computer or deploy key.",
     computerOf: (computer: string) => `Access from ${computer}`,
     keyCalled: (key: string, site: string) => `Deploy key ${key} for ${site}`,
     makeAdministrator: "Make an administrator",
@@ -136,7 +137,8 @@ export const words = inLanguages({
       "They can then work on every site, and invite or remove anyone, including you.",
     endAdministrator: "Remove administrator role",
     endAdministratorAsk: (who: string) => `Remove the administrator role from ${who}?`,
-    endAdministratorWhy: "They keep their team roles and see only those teams' sites.",
+    endAdministratorWhy:
+      "They keep their organization roles and see only those organizations' sites.",
     knows: "What they may still know",
     knowsWhy:
       "You can't take these back. Replace any secrets listed here, and check who owns each Studio.",
@@ -155,37 +157,39 @@ export const words = inLanguages({
       "Use this for someone who isn't in the list, for example because they deleted their own account. No one can sign in with the address any more, and it is removed from the Studio of every site.",
     removedAddress: "The address is removed",
 
-    newTeam: "New team",
-    newTeamWhy: "You can then add people, and create or move sites.",
-    teamName: "Name",
-    teamMade: "Create team",
-    teamsWhy:
-      "Each site belongs to one team. People see only their own teams' sites. Administrators see all of them.",
-    youDevelop: "You are a developer in this team.",
+    newOrganization: "New organization",
+    newOrganizationWhy: "You can then add people, and create or move sites.",
+    organizationName: "Name",
+    organizationMade: "Create organization",
+    organizationsWhy:
+      "Each site belongs to one organization. People see only their own organizations' sites. Administrators see all of them.",
+    youDevelop: "You are a developer in this organization.",
     youLead: (others: readonly string[]) =>
-      others.length ? `You lead this team with ${inWords(others, "en")}.` : "You lead this team.",
+      others.length
+        ? `You lead this organization with ${inWords(others, "en")}.`
+        : "You lead this organization.",
     ledBy: (names: readonly string[]) => `Led by ${inWords(names, "en")}.`,
-    noLead: "This team has no lead. Administrators manage it.",
-    firstTeam: "Create a team for your first site",
-    firstTeamWhy:
-      "Choose New team, then give the team a name. You can add people and create sites on the team page.",
-    toTeams: "Open Teams",
-    inNoTeam: "You aren't in a team yet",
-    inNoTeamWhy: "Ask a lead or an administrator to add you.",
+    noLead: "This organization has no lead. Administrators manage it.",
+    firstOrganization: "Create an organization for your first site",
+    firstOrganizationWhy:
+      "Choose New organization and enter a name. You can then add people and create sites.",
+    toOrganizations: "Open Organizations",
+    inNoOrganization: "You aren't in an organization yet",
+    inNoOrganizationWhy: "Ask a lead or an administrator to add you.",
     members: (count: number) => (count === 1 ? "1 person" : `${count} people`),
     sites: (count: number) => (count === 1 ? "1 site" : `${count} sites`),
     allOfThem: (count: number) => (count === 1 ? "View in Sites" : `View all ${count} in Sites`),
     noSites: "No sites yet.",
     newSite: "Create one",
-    offers: "Offered to this team",
-    offeredBy: (by: string, team: string) =>
-      `${by} offers this site to your team. It stays in ${team} until you decide.`,
-    administratorsToo: "Administrators can also work on this team's sites.",
-    addToTeam: "Add somebody",
+    offers: "Offered to this organization",
+    offeredBy: (by: string, organization: string) =>
+      `${by} offers this site to your organization. It stays in ${organization} until you decide.`,
+    administratorsToo: "Administrators can also work on this organization's sites.",
+    addToOrganization: "Add somebody",
     addWhy:
-      "They get an email about it and can work on the team's sites right away. Only administrators can invite external people.",
+      "They get an email about it and can work on the organization's sites right away. Only administrators can invite external people.",
     addWhyAdministrator:
-      "They get an email about it and can work on the team's sites right away. You can also add someone external.",
+      "They get an email about it and can work on the organization's sites right away. You can also add someone external.",
     addWho: "Who",
     addOther: "Somebody else",
     added: "They get an email about it",
@@ -193,39 +197,41 @@ export const words = inLanguages({
 
     makeRole: { lead: "Make a lead", developer: "Make a developer" },
     makeRoleAsk: {
-      lead: (who: string, team: string) => `Make ${who} a lead of ${team}?`,
-      developer: (who: string, team: string) => `Make ${who} a developer in ${team}?`,
+      lead: (who: string, organization: string) => `Make ${who} a lead of ${organization}?`,
+      developer: (who: string, organization: string) =>
+        `Make ${who} a developer in ${organization}?`,
     },
     makeRoleWhy: {
-      lead: "They can then also create, move and delete sites, change domains and deploy keys, and manage the team.",
+      lead: "They can then also create, move and delete sites, change domains and deploy keys, and manage the organization.",
       developer:
-        "They can still deploy, but can't manage sites, domains, deploy keys or the team any more. Deploy keys they created for this team's sites stop working.",
+        "They can still deploy, but can't manage sites, domains, deploy keys or the organization any more. Deploy keys they created for this organization's sites stop working.",
     },
-    takeOut: "Remove from team",
-    leave: "Leave team",
-    takeOutAsk: (who: string, team: string) => `Remove ${who} from ${team}?`,
-    leaveAsk: (team: string) => `Leave ${team}?`,
+    takeOut: "Remove from organization",
+    leave: "Leave organization",
+    takeOutAsk: (who: string, organization: string) => `Remove ${who} from ${organization}?`,
+    leaveAsk: (organization: string) => `Leave ${organization}?`,
     takeOutWhy:
-      "They lose the access they have through this team. Deploy keys they created for its sites stop working, and the team's previews end. They keep their console account.",
+      "They lose the access they have through this organization. Deploy keys they created for its sites stop working, and the organization's previews end. They keep their console account.",
     leaveWhy:
-      "You lose the access you have through this team. Deploy keys you created for its sites stop working, and the team's previews end.",
+      "You lose the access you have through this organization. Deploy keys you created for its sites stop working, and the organization's previews end.",
     rename: "Rename",
     renamed: "Saved",
-    deleteTeam: "Delete team",
-    deleteTeamAsk: (team: string) => `Delete the team ${team}?`,
-    deleteTeamWhy: "Members keep their console accounts and stay in their other teams.",
-    noMembers: "No one is in this team yet.",
+    deleteOrganization: "Delete organization",
+    deleteOrganizationAsk: (organization: string) => `Delete the organization ${organization}?`,
+    deleteOrganizationWhy:
+      "Members keep their console accounts and stay in their other organizations.",
+    noMembers: "No one is in this organization yet.",
   },
   fr: {
     people: "Personnes",
-    teams: "Équipes",
+    organizations: "Organisations",
     present: "Peuvent se connecter",
     removed: "Retirées",
     all: "Toutes",
     invitedOnes: "Invitées",
     invitedOnesEmpty: "Toutes les personnes invitées se sont connectées",
-    newOnes: "Sans équipe",
-    newOnesEmpty: "Tout le monde est dans une équipe",
+    newOnes: "Sans organisation",
+    newOnesEmpty: "Tout le monde est dans une organisation",
     outsiders: "Externes",
     outsidersEmpty: "Il n'y a personne d'externe",
     nobody: "Aucune personne ne correspond à ce nom ou à cette adresse",
@@ -246,24 +252,24 @@ export const words = inLanguages({
       none: "Pas encore d'accès",
     },
     roleIn: {
-      developer: (team) => `Développeur dans ${team}`,
-      lead: (team) => `Responsable ${de(team)}`,
+      developer: (organization) => `Développeur dans ${organization}`,
+      lead: (organization) => `Responsable ${de(organization)}`,
     },
     roleHints: {
       developer:
         "Peut déployer des sites, revenir à une version précédente et enregistrer des secrets. Le code déployé peut lire et changer toutes les données d'un site.",
-      lead: "Peut faire tout ce que fait un développeur. Peut aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'équipe.",
+      lead: "Peut faire tout ce que fait un développeur. Peut aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'organisation.",
       administrator:
-        "Peut travailler sur tous les sites de toutes les équipes, gérer les personnes et les équipes, et gérer les versions de Pakshi.",
-      none: "Peut se connecter, mais ne voit aucun site avant d'être ajouté à une équipe.",
+        "Peut travailler sur tous les sites de toutes les organisations, gérer les personnes et les organisations, et gérer les versions de Pakshi.",
+      none: "Peut se connecter, mais ne voit aucun site avant d'être ajouté à une organisation.",
     },
     may: {
       developer: "Peut déployer, revenir à une version précédente et enregistrer des secrets.",
-      lead: "Peut déployer, revenir à une version précédente et enregistrer des secrets, et gérer les sites, les domaines, les clés de déploiement et l'équipe.",
+      lead: "Peut déployer, revenir à une version précédente et enregistrer des secrets, et gérer les sites, les domaines, les clés de déploiement et l'organisation.",
       administrator:
-        "Peut travailler sur tous les sites de toutes les équipes, gérer les personnes et les équipes, et gérer les versions de Pakshi.",
+        "Peut travailler sur tous les sites de toutes les organisations, gérer les personnes et les organisations, et gérer les versions de Pakshi.",
     },
-    noTeam: "Pas encore d'équipe",
+    noOrganization: "Pas encore d'organisation",
     outsider: "Externe",
     you: "vous",
     activity: "Activité",
@@ -272,7 +278,7 @@ export const words = inLanguages({
     invite: "Inviter quelqu'un",
     inviteWhy: "La personne reçoit un e-mail qui explique comment se connecter.",
     address: "Adresse e-mail",
-    team: "Équipe",
+    organization: "Organisation",
     roleThere: "Rôle",
     invited: "L'invitation est en route",
     send: "Inviter",
@@ -293,11 +299,12 @@ export const words = inLanguages({
         ? "La personne a un rôle, mais il n'y a pas encore de site."
         : `Une fois connectée, la personne peut déployer ${sites === 1 ? "1 site" : `${sites} sites`}. Le code qu'elle déploie peut lire et changer toutes les données d'un site.`,
     canReachNothing:
-      "La personne peut se connecter, mais ne voit aucun site avant d'être ajoutée à une équipe.",
+      "La personne peut se connecter, mais ne voit aucun site avant d'être ajoutée à une organisation.",
     everySite: "Tous les sites",
-    addTo: "Ajouter à une équipe…",
-    addToTitle: (who) => `Ajouter ${who} à une équipe`,
-    addToWhy: "La personne reçoit un e-mail et peut aussitôt travailler sur les sites de l'équipe.",
+    addTo: "Ajouter à une organisation…",
+    addToTitle: (who) => `Ajouter ${who} à une organisation`,
+    addToWhy:
+      "La personne reçoit un e-mail et peut aussitôt travailler sur les sites de l'organisation.",
     andMore: (count) => `et ${count} autres`,
     waysIn: "Ordinateurs et clés de déploiement",
     waysInWhy:
@@ -337,10 +344,10 @@ export const words = inLanguages({
     removeFirst:
       "Fermez d'abord sa boîte e-mail et ses alias. Sinon, la personne peut revenir avec l'un d'eux.",
     removeWhy:
-      "La personne est aussitôt déconnectée. Elle perd l'accès à chaque Studio en moins d'une minute, ou dès que le site répond. Un déploiement qu'elle a commencé s'arrête s'il n'est pas encore en ligne, et les aperçus de ses équipes prennent fin. Les sites et les versions restent.",
+      "La personne est aussitôt déconnectée. Elle perd l'accès à chaque Studio en moins d'une minute, ou dès que le site répond. Un déploiement qu'elle a commencé s'arrête s'il n'est pas encore en ligne, et les aperçus de ses organisations prennent fin. Les sites et les versions restent.",
     removeDone: (who) => `${who} est retiré`,
     ends: "Ce qui prend fin",
-    endsNothing: "Aucune équipe, aucun ordinateur et aucune clé.",
+    endsNothing: "Aucune organisation, aucun ordinateur et aucune clé.",
     computerOf: (computer) => `L'accès depuis ${computer}`,
     keyCalled: (key, site) => `La clé de déploiement ${key} pour ${site}`,
     makeAdministrator: "Nommer administrateur",
@@ -350,7 +357,7 @@ export const words = inLanguages({
     endAdministrator: "Retirer le rôle d'administrateur",
     endAdministratorAsk: (who) => `Retirer à ${who} le rôle d'administrateur ?`,
     endAdministratorWhy:
-      "La personne garde ses rôles d'équipe et ne voit que les sites de ces équipes.",
+      "La personne garde ses rôles d'organisation et ne voit que les sites de ces organisations.",
     knows: "Ce que la personne peut encore connaître",
     knowsWhy:
       "Vous ne pouvez pas reprendre ceci. Remplacez les secrets de cette liste, et vérifiez qui est propriétaire de chaque Studio.",
@@ -369,41 +376,42 @@ export const words = inLanguages({
       "Pour quelqu'un qui n'est pas dans la liste, par exemple parce qu'il a supprimé son propre compte. Personne ne peut plus se connecter avec cette adresse, et elle est retirée du Studio de chaque site.",
     removedAddress: "L'adresse est retirée",
 
-    newTeam: "Nouvelle équipe",
-    newTeamWhy: "Vous pouvez ensuite ajouter des personnes, et créer ou déplacer des sites.",
-    teamName: "Nom",
-    teamMade: "Créer l'équipe",
-    teamsWhy:
-      "Chaque site appartient à une équipe. On ne voit que les sites de ses équipes. Les administrateurs les voient tous.",
-    youDevelop: "Vous êtes développeur dans cette équipe.",
+    newOrganization: "Nouvelle organisation",
+    newOrganizationWhy:
+      "Vous pouvez ensuite ajouter des personnes, et créer ou déplacer des sites.",
+    organizationName: "Nom",
+    organizationMade: "Créer l'organisation",
+    organizationsWhy:
+      "Chaque site appartient à une organisation. On ne voit que les sites de ses organisations. Les administrateurs les voient tous.",
+    youDevelop: "Vous êtes développeur dans cette organisation.",
     youLead: (others) =>
       others.length
-        ? `Vous êtes responsable de cette équipe, avec ${inWords(others, "fr")}.`
-        : "Vous êtes responsable de cette équipe.",
+        ? `Vous êtes responsable de cette organisation, avec ${inWords(others, "fr")}.`
+        : "Vous êtes responsable de cette organisation.",
     ledBy: (names) =>
       `${names.length === 1 ? "Responsable" : "Responsables"} : ${inWords(names, "fr")}.`,
-    noLead: "Cette équipe n'a pas de responsable. Les administrateurs la gèrent.",
-    firstTeam: "Créez une équipe pour votre premier site",
-    firstTeamWhy:
-      "Choisissez Nouvelle équipe et donnez-lui un nom. Vous pourrez ajouter des personnes et créer des sites sur la page de l'équipe.",
-    toTeams: "Ouvrir les équipes",
-    inNoTeam: "Vous n'êtes pas encore dans une équipe",
-    inNoTeamWhy: "Demandez à un responsable ou à un administrateur de vous ajouter.",
+    noLead: "Cette organisation n'a pas de responsable. Les administrateurs la gèrent.",
+    firstOrganization: "Créez une organisation pour votre premier site",
+    firstOrganizationWhy:
+      "Choisissez Nouvelle organisation et donnez-lui un nom. Vous pourrez ajouter des personnes et créer des sites sur la page de l'organisation.",
+    toOrganizations: "Ouvrir les organisations",
+    inNoOrganization: "Vous n'êtes pas encore dans une organisation",
+    inNoOrganizationWhy: "Demandez à un responsable ou à un administrateur de vous ajouter.",
     members: (count) => (count === 1 ? "1 personne" : `${count} personnes`),
     sites: (count) => (count === 1 ? "1 site" : `${count} sites`),
     allOfThem: (count) => (count === 1 ? "Le voir dans Sites" : `Voir les ${count} dans Sites`),
     noSites: "Pas encore de site.",
     newSite: "En créer un",
-    offers: "Proposés à cette équipe",
-    offeredBy: (by, team) =>
-      `${by} propose ce site à votre équipe. Il reste dans ${team} jusqu'à votre décision.`,
+    offers: "Proposés à cette organisation",
+    offeredBy: (by, organization) =>
+      `${by} propose ce site à votre organisation. Il reste dans ${organization} jusqu'à votre décision.`,
     administratorsToo:
-      "Les administrateurs peuvent aussi travailler sur les sites de cette équipe.",
-    addToTeam: "Ajouter quelqu'un",
+      "Les administrateurs peuvent aussi travailler sur les sites de cette organisation.",
+    addToOrganization: "Ajouter quelqu'un",
     addWhy:
-      "La personne reçoit un e-mail et peut aussitôt travailler sur les sites de l'équipe. Seuls les administrateurs peuvent inviter des personnes externes.",
+      "La personne reçoit un e-mail et peut aussitôt travailler sur les sites de l'organisation. Seuls les administrateurs peuvent inviter des personnes externes.",
     addWhyAdministrator:
-      "La personne reçoit un e-mail et peut aussitôt travailler sur les sites de l'équipe. Vous pouvez aussi ajouter une personne externe.",
+      "La personne reçoit un e-mail et peut aussitôt travailler sur les sites de l'organisation. Vous pouvez aussi ajouter une personne externe.",
     addWho: "Qui",
     addOther: "Quelqu'un d'autre",
     added: "La personne reçoit un e-mail",
@@ -411,28 +419,28 @@ export const words = inLanguages({
 
     makeRole: { lead: "Nommer responsable", developer: "Nommer développeur" },
     makeRoleAsk: {
-      lead: (who, team) => `Nommer ${who} responsable ${de(team)} ?`,
-      developer: (who, team) => `Nommer ${who} développeur dans ${team} ?`,
+      lead: (who, organization) => `Nommer ${who} responsable ${de(organization)} ?`,
+      developer: (who, organization) => `Nommer ${who} développeur dans ${organization} ?`,
     },
     makeRoleWhy: {
-      lead: "Cette personne peut alors aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'équipe.",
+      lead: "Cette personne peut alors aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'organisation.",
       developer:
-        "Cette personne peut encore déployer, mais ne peut plus gérer les sites, les domaines, les clés de déploiement ni l'équipe. Les clés de déploiement qu'elle a créées pour les sites de cette équipe ne fonctionnent plus.",
+        "Cette personne peut encore déployer, mais ne peut plus gérer les sites, les domaines, les clés de déploiement ni l'organisation. Les clés de déploiement qu'elle a créées pour les sites de cette organisation ne fonctionnent plus.",
     },
-    takeOut: "Retirer de l'équipe",
-    leave: "Quitter l'équipe",
-    takeOutAsk: (who, team) => `Retirer ${who} ${de(team)} ?`,
-    leaveAsk: (team) => `Quitter ${team} ?`,
+    takeOut: "Retirer de l'organisation",
+    leave: "Quitter l'organisation",
+    takeOutAsk: (who, organization) => `Retirer ${who} ${de(organization)} ?`,
+    leaveAsk: (organization) => `Quitter ${organization} ?`,
     takeOutWhy:
-      "La personne perd l'accès qu'elle a par cette équipe. Les clés de déploiement qu'elle a créées pour ses sites ne fonctionnent plus, et les aperçus de l'équipe prennent fin. Elle garde son compte sur la console.",
+      "La personne perd l'accès qu'elle a par cette organisation. Les clés de déploiement qu'elle a créées pour ses sites ne fonctionnent plus, et les aperçus de l'organisation prennent fin. Elle garde son compte sur la console.",
     leaveWhy:
-      "Vous perdez l'accès que vous avez par cette équipe. Les clés de déploiement que vous avez créées pour ses sites ne fonctionnent plus, et les aperçus de l'équipe prennent fin.",
+      "Vous perdez l'accès que vous avez par cette organisation. Les clés de déploiement que vous avez créées pour ses sites ne fonctionnent plus, et les aperçus de l'organisation prennent fin.",
     rename: "Renommer",
     renamed: "Enregistré",
-    deleteTeam: "Supprimer l'équipe",
-    deleteTeamAsk: (team) => `Supprimer l'équipe ${team} ?`,
-    deleteTeamWhy:
-      "Les membres gardent leur compte sur la console et restent dans leurs autres équipes.",
-    noMembers: "Il n'y a encore personne dans cette équipe.",
+    deleteOrganization: "Supprimer l'organisation",
+    deleteOrganizationAsk: (organization) => `Supprimer l'organisation ${organization} ?`,
+    deleteOrganizationWhy:
+      "Les membres gardent leur compte sur la console et restent dans leurs autres organisations.",
+    noMembers: "Il n'y a encore personne dans cette organisation.",
   },
 });

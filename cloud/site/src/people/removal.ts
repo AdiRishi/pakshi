@@ -34,7 +34,7 @@ export async function isRemoved(accountId: string) {
   return removals.some(({ accounts }) => accounts.some(({ account }) => account === accountId));
 }
 
-/** Below what one batch takes. Whoever is in more teams loses the others right after it. */
+/** Below what one batch takes. Whoever is in more organizations loses the others right after it. */
 const mostInBatch = 90;
 
 /**
@@ -50,7 +50,7 @@ export async function removePerson(by: By, person: string) {
   }
   const account = await site.system.accounts.get({ id: person });
   if (!account) throw hasChanged();
-  return remove(by, account, { accounts: [], teams: [] });
+  return remove(by, account, { accounts: [], organizations: [] });
 }
 
 /** The same for an address, also of somebody who has deleted their own account here. */
@@ -67,7 +67,7 @@ export async function removeAddress(by: By, email: string) {
   return remove(by, account, before);
 }
 
-/** The accounts that somebody has deleted, as far as they did something here, and their teams. */
+/** The accounts that somebody has deleted, as far as they did something here, and their organizations. */
 async function findDeleted(email: string) {
   const { items } = await site.system.data.deeds.list({
     where: { by: email },
@@ -79,7 +79,10 @@ async function findDeleted(email: string) {
     // Whoever has another address by now is somebody else than the one who is removed.
     if (!(await site.system.accounts.get({ id }))) accounts.push(id);
   const theirs = items.filter(({ person }) => person !== null && accounts.includes(person));
-  return { accounts, teams: [...new Set(theirs.flatMap(({ team }) => team ?? []))] };
+  return {
+    accounts,
+    organizations: [...new Set(theirs.flatMap(({ organization }) => organization ?? []))],
+  };
 }
 
 async function remove(
@@ -89,7 +92,7 @@ async function remove(
     email,
     name,
   }: { readonly id: string; readonly email: string; readonly name: string | null },
-  before: { readonly accounts: readonly string[]; readonly teams: readonly string[] },
+  before: { readonly accounts: readonly string[]; readonly organizations: readonly string[] },
 ) {
   if (accountId === by.actor.accountId)
     throw new Refused({ reason: "You can't remove yourself. Ask another administrator." });
@@ -107,8 +110,11 @@ async function remove(
         name,
         addresses: [{ email }],
         accounts: [accountId, ...before.accounts].map((account) => ({ account })),
-        teams: [...memberships.map(({ teamId }) => teamId), ...before.teams].map((team) => ({
-          team,
+        organizations: [
+          ...memberships.map(({ organizationId }) => organizationId),
+          ...before.organizations,
+        ].map((organization) => ({
+          organization,
         })),
         isEverywhere: administrator !== null,
         by: by.actor.email,
@@ -135,8 +141,8 @@ async function tryFinishRemoval(id: string) {
 }
 
 /** Those whose previews end, or `null` for all. */
-export const teamsOf = ({ teams, isEverywhere }: Removal) =>
-  isEverywhere ? null : (teams ?? []).map(({ team }) => team);
+export const organizationsOf = ({ organizations, isEverywhere }: Removal) =>
+  isEverywhere ? null : (organizations ?? []).map(({ organization }) => organization);
 
 /** Does all that a removal still has to do on this site. It is safe to repeat. */
 async function finishRemoval(id: string) {
@@ -144,11 +150,11 @@ async function finishRemoval(id: string) {
   if (!removal) return;
   const { accounts } = removal.blockedAt ? removal : await closeAccounts(removal);
   if (removal.stoppedAt) return;
-  const teams = teamsOf(removal);
+  const organizations = organizationsOf(removal);
   const theirs = accounts.map(({ account }) => account);
   const isStopped = (await stopDeploymentsOf(theirs)) && (await dropRewindsOf(theirs));
-  await closePreviews(teams, removal.at);
-  if (isStopped && !(await listOpenPreviews(teams, removal.at)).length)
+  await closePreviews(organizations, removal.at);
+  if (isStopped && !(await listOpenPreviews(organizations, removal.at)).length)
     await site.system.data.removals.update(id, { stoppedAt: site.now() });
 }
 

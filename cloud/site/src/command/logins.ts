@@ -54,14 +54,14 @@ async function identify({ accountId, grant }: { accountId: string; grant: Grant 
     return account && { account: { id: accountId, email: account.email }, grant: null };
   }
 
-  const { project, projectId: id, teamId, ownership, rightId, access } = grant;
+  const { project, projectId: id, organizationId, ownership, rightId, access } = grant;
   const [found, standing] = await Promise.all([
     site.system.data.projects.get({ id }),
-    findStanding(accountId, teamId),
+    findStanding(accountId, organizationId),
   ]);
   if (
     found?.name !== project ||
-    found.teamId !== teamId ||
+    found.organizationId !== organizationId ||
     found.ownership !== ownership ||
     found.dataGoesAt ||
     standing?.right.id !== rightId
@@ -129,8 +129,12 @@ export async function finishLogin({
     .batch((data) => {
       if (target) {
         onlyWith(data, target.right);
-        const { id, teamId, ownership } = target;
-        data.projects.update(id, { teamId }, { if: { teamId, ownership, dataGoesAt: null } });
+        const { id, organizationId, ownership } = target;
+        data.projects.update(
+          id,
+          { organizationId },
+          { if: { organizationId, ownership, dataGoesAt: null } },
+        );
       }
       data.loginRequests.delete(asked.id, { forever: true });
       data.logins.create({
@@ -150,7 +154,7 @@ export async function finishLogin({
       : "build and preview";
   const scope = grant
     ? `It can ${permission} for ${grant.project} only.`
-    : "It can deploy the websites of your teams, and where you are a lead also change their domains and delete them.";
+    : "It can deploy your organizations' sites. In organizations you lead, it can also change domains and delete sites.";
   await site.system.email.send({
     to: email,
     subject: grant

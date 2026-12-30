@@ -1,18 +1,27 @@
 import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
 import { expect, it, vi } from "vitest";
 
-import { addMember, openTeam, setRole } from "../../src/pages/people";
+import { readDeeds } from "../../src/pages/installation";
+import { addMember, openOrganization, rename, setRole } from "../../src/pages/people";
 import { addDeployKey } from "../../src/pages/settings";
-import { declineSite, keepInTeam, openOffer, openSite, takeSite } from "../../src/pages/site";
+import {
+  declineSite,
+  keepInOrganization,
+  openOffer,
+  openSite,
+  takeSite,
+} from "../../src/pages/site";
 import { site } from "../../src/site";
-import { commandOf, invite, type Invited, local, reviewOffer } from "../cloud";
+import { commandOf, invite, type Invited, local, openInstallation, reviewOffer } from "../cloud";
 
 const moveTo = ({ ask, params }: Invited, name: string) =>
-  ask((cloud) => cloud.transfer.start({ params, payload: { team: `Team of ${name}` } }));
+  ask((cloud) =>
+    cloud.transfer.start({ params, payload: { organization: `Organization of ${name}` } }),
+  );
 const status = ({ ask }: Pick<Invited, "ask">, { params }: Invited) =>
   ask((cloud) => cloud.project.status({ params }));
 
-it("keeps the live site and ends the old team's access when the receiving lead accepts", async () => {
+it("keeps the live site and ends the old organization's access when the receiving lead accepts", async () => {
   const [carl, emma, ben] = [await invite("carl"), await invite("emma"), await invite("ben")];
   await carl.deploy("one");
   const build = await carl.upload("two");
@@ -45,27 +54,56 @@ it("keeps the live site and ends the old team's access when the receiving lead a
   expect(await carl.page()).toBe("one");
   await local.advance("0 minutes");
   const told = (await local.emails()).findLast(({ to }) => to === "carl@example.com");
-  expect(told?.text).toContain("to the team Team of emma");
+  expect(told?.text).toContain("to Organization of emma");
 });
 
-it("moves a project at once for whoever leads both teams", async () => {
+it("keeps an offer with its recipient when another organization takes its old name", async () => {
+  const { visitor: admin } = await openInstallation();
+  const sender = await invite("mira");
+  const recipient = await invite("river");
+  const other = await invite("lake");
+  const original = "Organization of river";
+  expect(await moveTo(sender, "river")).toMatchObject({ organization: original, hasMoved: false });
+  const offer = await reviewOffer(recipient, sender);
+  const changeName = ({ organizationId: id }: Invited, name: string) =>
+    admin.run(() => rename({ id, name }));
+  expect(await changeName(other, original)).toMatchObject({ ok: false });
+  expect(await changeName(recipient, "River Arts")).toMatchObject({ ok: true });
+  expect(await changeName(other, original)).toMatchObject({ ok: true });
+
+  expect(await other.visitor.run(() => takeSite(offer))).toMatchObject({ ok: false });
+  expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
+  expect(await recipient.visitor.run(() => openSite({ name: offer.name }))).toMatchObject({
+    organization: { id: recipient.organizationId, name: "River Arts" },
+  });
+  const { items } = await admin.run(() => readDeeds({ organization: sender.organizationId }));
+  expect(items).toContainEqual(
+    expect.objectContaining({
+      what: "site.offered",
+      project: "mira-site",
+      about: original,
+    }),
+  );
+});
+
+it("moves a project at once for whoever leads both organizations", async () => {
   const [fay, gus] = [await invite("fay"), await invite("gus")];
   await gus.visitor.run(() =>
-    addMember({ team: gus.teamId, email: "fay@example.com", role: "lead" }),
+    addMember({ organization: gus.organizationId, email: "fay@example.com", role: "lead" }),
   );
   expect(await moveTo(fay, "gus")).toMatchObject({ hasMoved: true });
   expect(await status(gus, fay)).toMatchObject({ name: "fay-site" });
-  await expect(moveTo(fay, "nobody")).rejects.toThrow("no team called");
+  await expect(moveTo(fay, "nobody")).rejects.toThrow("no organization called");
 });
 
-it("rejects a withdrawn offer even when the same lead offers it to the same team again", async () => {
+it("rejects a withdrawn offer even when the same lead offers it to the same organization again", async () => {
   const [hal, ivy] = [await invite("hal"), await invite("ivy")];
   await moveTo(hal, "ivy");
   const original = await reviewOffer(ivy, hal);
   const { offer } = await hal.visitor.run(() => openSite({ name: original.name }));
   if (!offer) throw new Error("No offer to withdraw.");
   const withdraw = () =>
-    hal.visitor.run(() => keepInTeam({ name: original.name, offerId: offer.id }));
+    hal.visitor.run(() => keepInOrganization({ name: original.name, offerId: offer.id }));
   expect(await withdraw()).toMatchObject({ ok: true });
 
   await moveTo(hal, "ivy");
@@ -76,14 +114,15 @@ it("rejects a withdrawn offer even when the same lead offers it to the same team
   expect(await status(ivy, hal)).toMatchObject({ name: "hal-site" });
 });
 
-it("leaves the site with its team when the receiving lead declines, and tells the sender", async () => {
+it("leaves the site with its organization when the receiving lead declines, and tells the sender", async () => {
   const [ida, leo, zed] = [await invite("ida"), await invite("leo"), await invite("zed")];
   await moveTo(ida, "leo");
-  const { by, from, team } = (await leo.visitor.run(() => openOffer({ name: "ida-site" }))) ?? {};
-  expect({ by, from, team }).toEqual({
+  const { by, from, organization } =
+    (await leo.visitor.run(() => openOffer({ name: "ida-site" }))) ?? {};
+  expect({ by, from, organization }).toEqual({
     by: "ida@example.com",
-    from: "Team of ida",
-    team: "Team of leo",
+    from: "Organization of ida",
+    organization: "Organization of leo",
   });
   const reviewed = await reviewOffer(leo, ida);
   expect(await zed.visitor.run(() => declineSite(reviewed))).toMatchObject({ ok: false });
@@ -92,10 +131,10 @@ it("leaves the site with its team when the receiving lead declines, and tells th
   expect(await status(ida, ida)).toMatchObject({ name: "ida-site" });
   await local.advance("0 minutes");
   const told = (await local.emails()).findLast(({ to }) => to === "ida@example.com");
-  expect(told?.subject).toBe("Team of leo declined ida-site");
+  expect(told?.subject).toBe("Organization of leo declined ida-site");
 });
 
-it("lets a lead replace the receiving team and withdraw the replacement by command", async () => {
+it("lets a lead replace the receiving organization and withdraw the replacement by command", async () => {
   const [raj, eva, mei] = [await invite("raj"), await invite("eva"), await invite("mei")];
   await moveTo(raj, "eva");
   const first = await reviewOffer(eva, raj);
@@ -108,14 +147,14 @@ it("lets a lead replace the receiving team and withdraw the replacement by comma
 });
 
 it.each(["sender", "recipient"] as const)(
-  "keeps the site with its team if the %s loses the lead role during acceptance",
+  "keeps the site with its organization if the %s loses the lead role during acceptance",
   async (side) => {
     const sender = await invite(`from-${side}`);
     const recipient = await invite(`to-${side}`);
     await moveTo(sender, `to-${side}`);
     const reviewed = await reviewOffer(recipient, sender);
-    const { visitor, teamId } = side === "sender" ? sender : recipient;
-    const { members } = await visitor.run(() => openTeam({ id: teamId }));
+    const { visitor, organizationId } = side === "sender" ? sender : recipient;
+    const { members } = await visitor.run(() => openOrganization({ id: organizationId }));
     const [lead] = members;
     if (!lead) throw new Error("No lead to demote.");
 
@@ -123,7 +162,7 @@ it.each(["sender", "recipient"] as const)(
     using pending = vi.spyOn(site.system, "batch");
     pending.mockImplementationOnce(async (write) => {
       const demoted = await visitor.run(() =>
-        setRole({ team: teamId, id: lead.id, role: "developer" }),
+        setRole({ organization: organizationId, id: lead.id, role: "developer" }),
       );
       expect(demoted).toMatchObject({ ok: true });
       return batch(write);

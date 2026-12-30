@@ -88,15 +88,20 @@ it("lets the remaining lead transfer the school after the departing lead's offer
   await school.deploy("one");
   const eve = await join(school, "eve.school@example.com", "lead");
   const offer = ({ ask }: Pick<Invited, "ask">) =>
-    ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of potters" } }));
+    ask((cloud) =>
+      cloud.transfer.start({ params, payload: { organization: "Organization of potters" } }),
+    );
 
   expect(await offer(eve)).toMatchObject({ hasMoved: false });
   const original = await reviewOffer(next, school);
   const overview = () => school.visitor.run(() => openSite({ name: params.project }));
-  expect((await overview()).offer?.team).toBe("Team of potters");
+  expect((await overview()).offer?.organization).toBe("Organization of potters");
   await remove(eve.id);
   expect(await next.visitor.run(() => takeSite(original))).toMatchObject({ ok: false });
-  expect(await overview()).toMatchObject({ team: { id: school.teamId }, offer: null });
+  expect(await overview()).toMatchObject({
+    organization: { id: school.organizationId },
+    offer: null,
+  });
 
   await offer(school);
   const replacement = await reviewOffer(next, school);
@@ -169,7 +174,7 @@ it("cancels a departing lead's pending rewind even when the site comes back", as
   );
 });
 
-it("ends previews across teams on administrator removal but leaves them live for a wrong address", async () => {
+it("ends previews across organizations on administrator removal but leaves them live for a wrong address", async () => {
   const preview = async (name: string) => {
     const lead = await invite(name);
     await lead.deploy("one");

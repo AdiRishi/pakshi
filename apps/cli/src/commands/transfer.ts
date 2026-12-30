@@ -4,41 +4,45 @@ import * as Schema from "effect/Schema";
 import { confirmWith } from "../confirm.ts";
 import { withProject } from "../with-site.ts";
 
-class NoTeamNamed extends Schema.TaggedError<NoTeamNamed, { readonly brand: unique symbol }>(
-  "@pakshi/cli/NoTeamNamed",
-)("NoTeamNamed", {}) {
+class NoOrganizationNamed extends Schema.TaggedError<
+  NoOrganizationNamed,
+  { readonly brand: unique symbol }
+>("@pakshi/cli/NoOrganizationNamed")("NoOrganizationNamed", {}) {
   override get message() {
-    return 'Name the team that gets the project: `npx pakshi transfer "Client sites"`. `npx pakshi transfer --cancel` keeps it in its own.';
+    return 'Run `npx pakshi transfer "Client sites"` with the receiving organization\'s name. Use `npx pakshi transfer --cancel` to withdraw an offer.';
   }
 }
 
 export const transfer = ({
-  team,
+  organization,
   cancel,
   confirm,
 }: {
-  readonly team: string | null;
+  readonly organization: string | null;
   readonly cancel: boolean;
   readonly confirm: string | null;
 }) =>
   withProject(
-    "This moves a project on Pakshi Cloud to another team. This site is in its owner's Cloudflare account. `npx pakshi backup` and `npx pakshi restore` bring it into another one.",
+    "This moves a project on Pakshi Cloud to another organization. This site is in its owner's Cloudflare account. `npx pakshi backup` and `npx pakshi restore` bring it into another one.",
     Effect.fnUntraced(function* ({ cloud, name, params }) {
       if (cancel) {
         yield* cloud.transfer.cancel({ params });
-        return { text: `${name} stays in its team.`, data: { team: null, hasMoved: false } };
+        return {
+          text: `${name} stays in its organization.`,
+          data: { organization: null, hasMoved: false },
+        };
       }
-      if (team === null) return yield* new NoTeamNamed();
+      if (organization === null) return yield* new NoOrganizationNamed();
       yield* confirmWith(confirm, {
         site: name,
-        command: `npx pakshi transfer ${JSON.stringify(team)}`,
-        what: `give ${name} to the team ${team}, with its data, secrets and source. Whoever isn't in that team can't open it any more, and its deploy keys end`,
+        command: `npx pakshi transfer ${JSON.stringify(organization)}`,
+        what: `transfer ${name} to ${organization} with its data, secrets and source. Once the site moves, the previous organization loses access and the deploy keys stop working`,
       });
-      const moved = yield* cloud.transfer.start({ params, payload: { team } });
+      const moved = yield* cloud.transfer.start({ params, payload: { organization } });
       return {
         text: moved.hasMoved
-          ? `${name} is in the team ${moved.team} now. Its site goes on as it was.`
-          : `A lead of ${moved.team} can take ${name} over at ${moved.url}, and has an email about it. Until then, nothing changes. \`npx pakshi transfer --cancel\` takes that back.`,
+          ? `${name} now belongs to ${moved.organization}. Its address and data stay the same.`
+          : `Pakshi emailed the leads of ${moved.organization}. A lead can accept ${name} at ${moved.url}. Until then, nothing changes. \`npx pakshi transfer --cancel\` takes that back.`,
         data: moved,
       };
     }),

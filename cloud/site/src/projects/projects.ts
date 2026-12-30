@@ -9,7 +9,7 @@ import { failWith } from "../data/refusals";
 import { readLastRewind } from "../data/rewinds";
 import { noted, noteIn } from "../deeds/note";
 import { runtimeFor } from "../installation/runtimes";
-import { handOut, listTeams, onlyWith, type Asked } from "../people/people";
+import { handOut, listOrganizations, onlyWith, type Asked } from "../people/people";
 import type { By } from "../people/save";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
@@ -17,40 +17,48 @@ import { listPreviews } from "./previews";
 import { isOffline } from "./record";
 import { findKept, listNeededBuilds, listReleases } from "./releases";
 
-export type Project = Pick<RecordOf<typeof site.system.data.projects>, "id" | "name" | "teamId">;
+export type Project = Pick<
+  RecordOf<typeof site.system.data.projects>,
+  "id" | "name" | "organizationId"
+>;
 
 const isTaken = (name: string) =>
   new Refused({
     reason: `The name "${name}" is taken, or a deleted project had it. Choose another one.`,
   });
 
-/** The caller has checked that this person leads the team. */
+/** The caller has checked that this person leads the organization. */
 export async function addProject(
-  { id: teamId, actor, right }: { readonly id: string } & By,
+  { id: organizationId, actor, right }: { readonly id: string } & By,
   name: string,
   visitors: Place | null,
 ) {
   const reason = refuseProjectName(name);
   if (reason !== null) throw new Refused({ reason });
-  await limitTo(20, "new-project", teamId);
+  await limitTo(20, "new-project", organizationId);
   // After a restore of this site, Cloudflare knows names that aren't in its records.
   if (foundIn(await openPlatform().isNameTaken(name)).isTaken) throw isTaken(name);
   return await site.system
     .batch((data) => {
       onlyWith(data, right);
-      const id = data.projects.create({ teamId, name, visitors, staffCheckedAt: site.now() });
-      noteIn(data, actor, { what: "site.made", project: { id, name, teamId } });
+      const id = data.projects.create({
+        organizationId,
+        name,
+        visitors,
+        staffCheckedAt: site.now(),
+      });
+      noteIn(data, actor, { what: "site.made", project: { id, name, organizationId } });
       return id;
     })
     .catch(failWith(() => isTaken(name), "duplicate"))
     .catch(failWith(() => new LeadNeeded(), "condition", "not_found"));
 }
 
-/** Those of all teams that somebody is in. An administrator sees every one. */
+/** Those of all organizations that somebody is in. An administrator sees every one. */
 export async function listProjects(accountId: string) {
-  const { teams } = await listTeams(accountId);
+  const { organizations } = await listOrganizations(accountId);
   return site.system.data.projects.all({
-    where: { teamId: { in: teams.map(({ id }) => id) } },
+    where: { organizationId: { in: organizations.map(({ id }) => id) } },
     orderBy: { name: "asc" },
   });
 }

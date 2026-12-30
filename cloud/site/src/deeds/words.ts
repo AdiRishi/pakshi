@@ -1,13 +1,13 @@
-import type { TeamRole } from "@repo/cloud-contract";
+import type { OrganizationRole } from "@repo/cloud-contract";
 import { currentOption } from "pakshi/react";
 
-import { teamRoles } from "../people/roles";
+import { organizationRoles } from "../people/roles";
 import { inLanguages, useWords } from "../words";
 import { type DeedKind, deeds, deedStates } from "./kinds";
 
 interface More {
-  readonly team: string;
-  readonly role: TeamRole | null;
+  readonly organization: string;
+  readonly role: OrganizationRole | null;
   /** Somebody did it to themselves. */
   readonly isOwn: boolean;
 }
@@ -22,10 +22,10 @@ interface Words {
 
 const enRoles = { developer: "a developer", lead: "a lead" };
 const frRoles = { developer: "développeur", lead: "responsable" };
-const enPlace = ({ team, role }: More) =>
-  `${team && ` to ${team}`}${role ? ` as ${enRoles[role]}` : ""}`;
-const frPlace = ({ team, role }: More) =>
-  `${team && ` dans l'équipe ${team}`}${role ? ` comme ${frRoles[role]}` : ""}`;
+const enPlace = ({ organization, role }: More) =>
+  `${organization && ` to ${organization}`}${role ? ` as ${enRoles[role]}` : ""}`;
+const frPlace = ({ organization, role }: More) =>
+  `${organization && ` dans l'organisation ${organization}`}${role ? ` comme ${frRoles[role]}` : ""}`;
 
 const words = inLanguages<Words>({
   en: {
@@ -40,10 +40,10 @@ const words = inLanguages<Words>({
       "site.resumed": (site) => `Allowed deployments of ${site} again`,
       "site.deleted": (site) => `Deleted ${site}`,
       "site.kept": (site) => `Brought ${site} back after it was deleted`,
-      "site.moved": (site, about) => `Moved ${site} to the team ${about}`,
-      "site.offered": (site, about) => `Offered ${site} to the team ${about}`,
-      "site.offer_ended": (site) => `Took back the offer of ${site} to another team`,
-      "site.offer_declined": (site, about) => `Declined ${site} for the team ${about}`,
+      "site.moved": (site, about) => `Moved ${site} to the organization ${about}`,
+      "site.offered": (site, about) => `Offered ${site} to the organization ${about}`,
+      "site.offer_ended": (site) => `Took back the offer of ${site} to another organization`,
+      "site.offer_declined": (site, about) => `Declined ${site} for the organization ${about}`,
       "preview.made": (site) => `Made a preview of ${site}`,
       "secret.set": (site, about) => `Set the secret ${about} of ${site}`,
       "secret.deleted": (site, about) => `Deleted the secret ${about} of ${site}`,
@@ -64,15 +64,17 @@ const words = inLanguages<Words>({
       "person.invited": (_, about, more) => `Invited ${about}${enPlace(more)}`,
       "person.added": (_, about, more) => `Added ${about}${enPlace(more)}`,
       "person.removed": (_, about) => `Removed ${about}`,
-      "person.role": (_, about, { team, role }) =>
-        `Made ${about} ${enRoles[role ?? "developer"]} of ${team}`,
-      "person.left_team": (_, about, { team, isOwn }) =>
-        isOwn ? `Left the team ${team}` : `Took ${about} out of ${team}`,
+      "person.role": (_, about, { organization, role }) =>
+        `Made ${about} ${enRoles[role ?? "developer"]} of ${organization}`,
+      "person.left_organization": (_, about, { organization, isOwn }) =>
+        isOwn ? `Left the organization ${organization}` : `Took ${about} out of ${organization}`,
       "administrator.made": (_, about) => `Made ${about} an administrator`,
       "administrator.ended": (_, about) => `Ended the administrator role of ${about}`,
-      "team.made": (_, __, { team }) => `Made the team ${team}`,
-      "team.renamed": (_, __, { team }) => `Renamed a team to ${team}`,
-      "team.deleted": (_, __, { team }) => `Deleted the team ${team}`,
+      "organization.made": (_, __, { organization }) => `Made the organization ${organization}`,
+      "organization.renamed": (_, __, { organization }) =>
+        `Renamed an organization to ${organization}`,
+      "organization.deleted": (_, __, { organization }) =>
+        `Deleted the organization ${organization}`,
       "pakshi.tried": (site, about) => `Tried version ${about} of Pakshi on ${site}`,
       "pakshi.given": (_, about) => `Rolled out version ${about} of Pakshi to all sites`,
       "limits.emails": (site, about) =>
@@ -118,10 +120,10 @@ const words = inLanguages<Words>({
       "site.resumed": (site) => `A de nouveau autorisé les déploiements de ${site}`,
       "site.deleted": (site) => `A supprimé ${site}`,
       "site.kept": (site) => `A fait revenir ${site} après sa suppression`,
-      "site.moved": (site, about) => `A donné ${site} à l'équipe ${about}`,
-      "site.offered": (site, about) => `A proposé ${site} à l'équipe ${about}`,
-      "site.offer_ended": (site) => `A retiré l'offre de ${site} à une autre équipe`,
-      "site.offer_declined": (site, about) => `A refusé ${site} pour l'équipe ${about}`,
+      "site.moved": (site, about) => `A donné ${site} à l'organisation ${about}`,
+      "site.offered": (site, about) => `A proposé ${site} à l'organisation ${about}`,
+      "site.offer_ended": (site) => `A retiré l'offre de ${site} à une autre organisation`,
+      "site.offer_declined": (site, about) => `A refusé ${site} pour l'organisation ${about}`,
       "preview.made": (site) => `A créé un aperçu de ${site}`,
       "secret.set": (site, about) => `A enregistré le secret ${about} de ${site}`,
       "secret.deleted": (site, about) => `A supprimé le secret ${about} de ${site}`,
@@ -143,15 +145,19 @@ const words = inLanguages<Words>({
       "person.invited": (_, about, more) => `A invité ${about}${frPlace(more)}`,
       "person.added": (_, about, more) => `A ajouté ${about}${frPlace(more)}`,
       "person.removed": (_, about) => `A retiré ${about}`,
-      "person.role": (_, about, { team, role }) =>
-        `A nommé ${about} ${frRoles[role ?? "developer"]} de l'équipe ${team}`,
-      "person.left_team": (_, about, { team, isOwn }) =>
-        isOwn ? `A quitté l'équipe ${team}` : `A sorti ${about} de l'équipe ${team}`,
+      "person.role": (_, about, { organization, role }) =>
+        `A nommé ${about} ${frRoles[role ?? "developer"]} de l'organisation ${organization}`,
+      "person.left_organization": (_, about, { organization, isOwn }) =>
+        isOwn
+          ? `A quitté l'organisation ${organization}`
+          : `A sorti ${about} de l'organisation ${organization}`,
       "administrator.made": (_, about) => `A nommé ${about} administrateur`,
       "administrator.ended": (_, about) => `A mis fin au rôle d'administrateur de ${about}`,
-      "team.made": (_, __, { team }) => `A créé l'équipe ${team}`,
-      "team.renamed": (_, __, { team }) => `A renommé une équipe en ${team}`,
-      "team.deleted": (_, __, { team }) => `A supprimé l'équipe ${team}`,
+      "organization.made": (_, __, { organization }) => `A créé l'organisation ${organization}`,
+      "organization.renamed": (_, __, { organization }) =>
+        `A renommé une organisation en ${organization}`,
+      "organization.deleted": (_, __, { organization }) =>
+        `A supprimé l'organisation ${organization}`,
       "pakshi.tried": (site, about) => `A essayé la version ${about} de Pakshi sur ${site}`,
       "pakshi.given": (_, about) => `A déployé la version ${about} de Pakshi sur tous les sites`,
       "limits.emails": (site, about) =>
@@ -191,7 +197,7 @@ interface Told {
   readonly what: string;
   readonly project: string | null;
   readonly about: string | null;
-  readonly teamName: string | null;
+  readonly organizationName: string | null;
   readonly role: string | null;
   /** Address of who did it. */
   readonly by?: string;
@@ -200,13 +206,15 @@ interface Told {
 
 /** A line of what was done. Who did it and when stand beside it. */
 function describeDeed(deed: Told, say: Words) {
-  const { project, about, teamName, by, state } = deed;
+  const { project, about, organizationName, by, state } = deed;
   const what = currentOption(deeds, deed.what);
-  const role = currentOption(teamRoles, deed.role);
+  const role = currentOption(organizationRoles, deed.role);
   if (!what || !currentOption(deedStates, state) || (deed.role && !role))
-    return [deed.what, project, about, teamName, deed.role, state].filter(Boolean).join(" · ");
+    return [deed.what, project, about, organizationName, deed.role, state]
+      .filter(Boolean)
+      .join(" · ");
   const more = {
-    team: teamName ?? "",
+    organization: organizationName ?? "",
     role: role ?? null,
     isOwn: by !== undefined && by === about,
   };

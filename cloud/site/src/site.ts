@@ -7,7 +7,7 @@ import { defineSite, field, records } from "pakshi";
 
 import { beforeRequest } from "./before-request";
 import { deedStates, deeds } from "./deeds/kinds";
-import { teamRoles } from "./people/roles";
+import { organizationRoles } from "./people/roles";
 
 export const longestName = 60;
 export const consoleTitle = `Pakshi at ${installationSettings.name}`;
@@ -17,7 +17,7 @@ const grant = field.group({
   fields: {
     project: field.text(),
     projectId: field.text(),
-    teamId: field.text(),
+    organizationId: field.text(),
     ownership: field.number(),
     rightId: field.text(),
     access: field.select({ options: projectAccess }),
@@ -54,7 +54,7 @@ export const site = defineSite({
     "SITES_DOMAIN",
   ],
   data: {
-    teams: records({
+    organizations: records({
       staff: "hidden",
       fields: { name: field.text({ maxLength: longestName }) },
       unique: ["name"],
@@ -64,13 +64,13 @@ export const site = defineSite({
       owned: true,
       whenAccountDeleted: "delete",
       fields: {
-        teamId: field.reference({ to: "teams", whenDeleted: "delete" }),
-        role: field.select({ options: teamRoles }),
+        organizationId: field.reference({ to: "organizations", whenDeleted: "delete" }),
+        role: field.select({ options: organizationRoles }),
       },
-      unique: [["accountId", "teamId"]],
-      indexes: ["teamId"],
+      unique: [["accountId", "organizationId"]],
+      indexes: ["organizationId"],
     }),
-    /** They look after the installation, and may do in each team what its leads do. */
+    /** They look after the installation, and may do in each organization what its leads do. */
     administrators: records({
       staff: "hidden",
       owned: true,
@@ -93,9 +93,9 @@ export const site = defineSite({
         addresses: field.list({ fields: { email: field.text() } }),
         /** Theirs, and those that they had before and have deleted. */
         accounts: field.list({ fields: { account: field.text() } }),
-        /** The teams that they were in. */
-        teams: field.list({ optional: true, fields: { team: field.text() } }),
-        /** An administrator, who could see the previews of all teams. */
+        /** The organizations that they were in. */
+        organizations: field.list({ optional: true, fields: { organization: field.text() } }),
+        /** An administrator, who could see the previews of all organizations. */
         isEverywhere: field.boolean(),
         /** Who removed them. */
         by: field.text(),
@@ -114,22 +114,22 @@ export const site = defineSite({
       staff: "hidden",
       fields: {
         what: field.select({ options: deeds }),
-        // No references, so that a line stays when a person, a project or a team goes.
+        // No references, so that a line stays when a person, a project or an organization goes.
         person: field.text({ optional: true }),
         /** Address of who did it. */
         by: field.text(),
         deployKey: field.text({ optional: true }),
         project: field.text({ optional: true }),
         projectName: field.text({ optional: true }),
-        /** Team that had the project then, or that somebody came into or left. */
-        team: field.text({ optional: true }),
-        teamName: field.text({ optional: true }),
-        /** What somebody may do in that team since. */
-        role: field.select({ options: teamRoles, optional: true }),
+        /** Organization that had the project then, or that somebody came into or left. */
+        organization: field.text({ optional: true }),
+        organizationName: field.text({ optional: true }),
+        /** What somebody may do in that organization since. */
+        role: field.select({ options: organizationRoles, optional: true }),
         about: field.text({ optional: true }),
         state: field.select({ options: deedStates, default: "done" }),
       },
-      indexes: ["project", "person", "by", "team"],
+      indexes: ["project", "person", "by", "organization"],
     }),
     /** One record: the address in the secret ADMINISTRATOR that has become an administrator. */
     beginnings: records({ staff: "hidden", fields: { administrator: field.text() } }),
@@ -137,8 +137,8 @@ export const site = defineSite({
       staff: "hidden",
       fields: {
         name: field.text(),
-        teamId: field.reference({ to: "teams" }),
-        /** A move back to the same team must not revive an earlier login. */
+        organizationId: field.reference({ to: "organizations" }),
+        /** A move back to the same organization must not revive an earlier login. */
         ownership: field.number({ default: 0 }),
         /** Its database was made near there, and stays there. */
         visitors: field.select({
@@ -155,13 +155,13 @@ export const site = defineSite({
         dataGoesAt: field.datetime({ optional: true }),
         /** Account of who deleted it. */
         deletedBy: field.text({ optional: true }),
-        /** Team that can take it over. */
+        /** Organization that can take it over. */
         offeredToId: field.reference({
-          to: "teams",
+          to: "organizations",
           optional: true,
           whenDeleted: "clear",
         }),
-        /** The site.offered deed records who offered it and which team owned it. */
+        /** The site.offered deed records who offered it and which organization owned it. */
         offerId: field.reference({ to: "deeds", optional: true }),
         /** Nobody who was removed before that is in its Studio. */
         staffCheckedAt: field.datetime(),
@@ -243,10 +243,10 @@ export const site = defineSite({
       },
       unique: ["name"],
       indexes: [
-        ["teamId", "name"],
+        ["organizationId", "name"],
         "wantedBy",
         "offeredToId",
-        ["teamId", "changedAt"],
+        ["organizationId", "changedAt"],
         "changedAt",
         "staffCheckedAt",
         "progressAt",
@@ -430,7 +430,7 @@ export const site = defineSite({
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         name: field.text({ maxLength: 60 }),
         hash: field.text(),
-        // It works as long as this person leads the team.
+        // It works as long as this person leads the organization.
         madeBy: field.text(),
         usedAt: field.datetime({ optional: true }),
       },

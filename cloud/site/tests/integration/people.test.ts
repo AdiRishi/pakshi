@@ -7,8 +7,8 @@ import { openDoor } from "../../src/data/data";
 import { addMember, inviteAnybody } from "../../src/pages/people";
 import { begin } from "../../src/people/beginning";
 import { listRemoved } from "../../src/people/list";
-import { addToTeam, setAdministrator } from "../../src/people/members";
-import { openAsAdministrator, openProjectFor, openTeamFor } from "../../src/people/people";
+import { addToOrganization, setAdministrator } from "../../src/people/members";
+import { openAsAdministrator, openProjectFor, openOrganizationFor } from "../../src/people/people";
 import { removePerson } from "../../src/people/removal";
 import { putPreview } from "../../src/projects/previews";
 import { deleteProject, deploy } from "../../src/projects/wanted";
@@ -45,7 +45,7 @@ it("names the first administrator once, and lets another one in later", async ()
   expect(await by()).toMatchObject({ actor: { email: named } });
 });
 
-it("lets a developer deploy, a lead do everything in the team, and nobody else anything", async () => {
+it("lets a developer deploy, a lead do everything in the organization, and nobody else anything", async () => {
   const [asha, jon] = [await invite("asha"), await invite("jon")];
   const { params } = asha;
   const ravi = await join(asha, "ravi@example.com", "developer");
@@ -74,7 +74,7 @@ it("lets an outside colleague sign in only after an administrator invites them",
   const { visitor: ada } = await openInstallation();
   const email = "friend@elsewhere.example";
   const friend = await local.visitor();
-  const invitation = { email, team: cara.teamId, role: "developer" } as const;
+  const invitation = { email, organization: cara.organizationId, role: "developer" } as const;
   expect(await cara.visitor.run(() => addMember(invitation))).toMatchObject({
     ok: false,
     code: "refused",
@@ -90,7 +90,7 @@ it("lets an outside colleague sign in only after an administrator invites them",
 
 it("ends everything that somebody can do, in every project, and keeps them out", async () => {
   const [dora, other] = [await invite("dora"), await invite("other")];
-  const { params, teamId } = dora;
+  const { params, organizationId } = dora;
   await dora.deploy("one");
   await other.deploy("one");
   const eve = await join(dora, "eve@example.com", "lead");
@@ -119,8 +119,8 @@ it("ends everything that somebody can do, in every project, and keeps them out",
 
   // A lead can't bring back whom an administrator removed.
   const again = dora.visitor.run(async () => {
-    const team = await openTeamFor(dora.accountId, teamId, "lead");
-    await addToTeam(team, team, "eve@example.com", "developer");
+    const organization = await openOrganizationFor(dora.accountId, organizationId, "lead");
+    await addToOrganization(organization, organization, "eve@example.com", "developer");
   });
   await expect(again).rejects.toThrow("An administrator removed eve@example.com");
 });

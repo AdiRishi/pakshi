@@ -83,7 +83,7 @@ it("keeps production apart from a refused build, and forgets that build when ask
   expect((await draw(elm.visitor, address)).text).not.toContain("Refused");
 });
 
-it("finds the sites of somebody's own teams, and people only for an administrator", async () => {
+it("finds the sites of somebody's own organizations, and people only for an administrator", async () => {
   const [ash, yew] = [await invite("ash"), await invite("yew")];
   const found = ({ visitor }: Pick<Invited, "visitor">) =>
     visitor.run(() => findAnything({ search: "yew" }));
@@ -91,7 +91,7 @@ it("finds the sites of somebody's own teams, and people only for an administrato
   expect(await found(yew)).toMatchObject({ sites: [{ name: "yew-site" }], people: [] });
   const { visitor: ada } = await openInstallation();
   expect(await found({ visitor: ada })).toMatchObject({
-    sites: [{ name: "yew-site", team: "Team of yew" }],
+    sites: [{ name: "yew-site", organization: "Organization of yew" }],
     people: [{ email: "yew@example.com" }],
   });
 });

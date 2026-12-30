@@ -28,7 +28,9 @@ function linkFor(project?: string, hostname = "Workshop") {
 async function allow(visitor: TestVisitor, project: string, access: ProjectGrant["access"]) {
   const { secret, searchParams } = linkFor(project);
   const asked = projectConnection.parse(Object.fromEntries(searchParams));
-  const { team: _, ...target } = await visitor.run(() => openProjectConnection({ project }));
+  const { organization: _, ...target } = await visitor.run(() =>
+    openProjectConnection({ project }),
+  );
   const code = await visitor.run(() => connectProject({ ...asked, ...target, access }));
   if (!code.ok) throw new Error(code.message);
   await commandOf(await local.visitor())((cloud) =>
@@ -36,12 +38,12 @@ async function allow(visitor: TestVisitor, project: string, access: ProjectGrant
   );
 }
 
-it("asks about one site with the team that has it, and leaves production to a choice", async () => {
+it("asks about one site with the organization that has it, and leaves production to a choice", async () => {
   const mint = await invite("mint");
   await join(await invite("cocoa"), "mint@example.com", "lead");
   const { text, chosen, canAllow } = await open(mint.visitor, linkFor("mint-site").address());
   expect(text).toContain("Let Workshop access mint-site?");
-  expect(text).toContain("Team of mint");
+  expect(text).toContain("Organization of mint");
   expect(text).not.toContain("cocoa");
   expect(chosen).toBe("preview");
   expect(canAllow).toBe(true);
@@ -71,12 +73,12 @@ it("never shows a link for one site as one for all sites", async () => {
   expect(canAllow).toBe(false);
 });
 
-it("gives somebody outside of the team nothing to allow", async () => {
+it("gives somebody outside of the organization nothing to allow", async () => {
   await invite("thyme");
   const { visitor } = await invite("clove");
   const { text, canAllow } = await open(visitor, linkFor("thyme-site").address());
   expect(text).toContain("thyme-site");
-  expect(text).not.toContain("Team of thyme");
+  expect(text).not.toContain("Organization of thyme");
   expect(canAllow).toBe(false);
 });
 

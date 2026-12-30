@@ -4,8 +4,12 @@ import { addressesOf, mainAddressOf } from "../platform";
 import { site } from "../site";
 import type { Attempt, Change, SiteState } from "./states";
 
-/** The teams that somebody is in, as `listTeams` gives them. */
-type Teams = readonly { readonly id: string; readonly name: string; readonly role: string }[];
+/** The organizations that somebody is in, as `listOrganizations` gives them. */
+type Organizations = readonly {
+  readonly id: string;
+  readonly name: string;
+  readonly role: string;
+}[];
 
 type Project = RecordOf<typeof site.system.data.projects>;
 export function stateOf({
@@ -87,35 +91,42 @@ const inState = {
   deleted: { dataGoesAt: { not: null } },
 } as const;
 
-const idsOf = (teams: Teams) => teams.map(({ id }) => id);
+const idsOf = (organizations: Organizations) => organizations.map(({ id }) => id);
 
-export const countWaiting = (teams: Teams) =>
-  site.system.data.projects.count({ where: { teamId: { in: idsOf(teams) }, ...needsSomebody } });
+export const countWaiting = (organizations: Organizations) =>
+  site.system.data.projects.count({
+    where: { organizationId: { in: idsOf(organizations) }, ...needsSomebody },
+  });
 
 const pageSize = 50;
 
-/** The sites of these teams, whichever changed last is first. */
+/** The sites of these organizations, whichever changed last is first. */
 export async function listSites(
-  teams: Teams,
+  organizations: Organizations,
   {
     isWaiting,
     search,
-    team,
+    organization,
     state,
     cursor,
   }: {
     readonly isWaiting: boolean;
     readonly search: string | null;
-    readonly team: string | null;
+    readonly organization: string | null;
     readonly state: SiteState | null;
     readonly cursor: string | null;
   },
 ) {
-  const names = new Map(teams.map(({ id, name }) => [id, name]));
-  const looksAfterAll = teams.some(({ role }) => role === "administrator");
+  const names = new Map(organizations.map(({ id, name }) => [id, name]));
+  const looksAfterAll = organizations.some(({ role }) => role === "administrator");
   const { items, nextCursor, total } = await site.system.data.projects.list({
     where: {
-      teamId: { in: team === null ? idsOf(teams) : idsOf(teams).filter((id) => id === team) },
+      organizationId: {
+        in:
+          organization === null
+            ? idsOf(organizations)
+            : idsOf(organizations).filter((id) => id === organization),
+      },
       ...(isWaiting && needsSomebody),
       ...(state && inState[state]),
       ...(search !== null && { name: { contains: search.trim().toLowerCase() } }),
@@ -140,7 +151,7 @@ export async function listSites(
       ...remarksOn(project),
       /** Why it is refused or in trouble. Only an administrator can do something about the second. */
       why: project.refusedBuild?.problem ?? (looksAfterAll ? project.trouble : null),
-      team: names.get(project.teamId) ?? "",
+      organization: names.get(project.organizationId) ?? "",
       host: new URL(mainAddressOf(project.name, project.mainDomain)).host,
       studio: addressesOf(project.name).studio,
       last: project.lastDeed && {

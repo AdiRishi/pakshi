@@ -45,11 +45,11 @@ export const openSite = query({
     const project = await orNotFound(openProjectFor(account, input.name, "developer"));
     const isLead = isAllowed(project.role, "lead");
     const { refusedBuildId, refusedRuntime, skippedRuntime } = project;
-    const [{ notices: _, refused, ...status }, offer, team, reviews, domains, again] =
+    const [{ notices: _, refused, ...status }, offer, organization, reviews, domains, again] =
       await Promise.all([
         readState(project),
         findOffer(project),
-        site.system.data.teams.get({ id: project.teamId }),
+        site.system.data.organizations.get({ id: project.organizationId }),
         activeReviews(project),
         site.system.data.domains.all({
           where: { projectId: project.id, state: { not: "ready" } },
@@ -103,9 +103,9 @@ export const openSite = query({
       canChange: !project.takenOffline && project.dataGoesAt === null,
       isLead,
       isAdministrator: project.role === "administrator",
-      team: { id: project.teamId, name: team?.name ?? "" },
+      organization: { id: project.organizationId, name: organization?.name ?? "" },
       needsOwner: project.needsOwner,
-      offer: offer && { id: offer.id, team: offer.to.name },
+      offer: offer && { id: offer.id, organization: offer.to.name },
       deletedBy: deleter?.email ?? null,
       trouble: project.trouble,
       runtime: project.liveRuntime,
@@ -255,20 +255,20 @@ export const openOwnerLink = action({
     ),
 });
 
-/** Gives the site to another team at once, or asks its leads. */
-export const moveToTeam = action({
+/** Gives the site to another organization at once, or asks its leads. */
+export const moveToOrganization = action({
   signedIn: true,
-  input: { ...one, team: field.text() },
+  input: { ...one, organization: field.text() },
   refusals,
-  run: ({ input: { name, team }, account, refuse }) =>
+  run: ({ input: { name, organization }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      transferProject(await openProjectFor(account, name, "lead"), team),
+      transferProject(await openProjectFor(account, name, "lead"), organization),
     ),
 });
 
 const reviewedOffer = { ...one, offerId: field.text() };
 
-export const keepInTeam = action({
+export const keepInOrganization = action({
   signedIn: true,
   input: reviewedOffer,
   refusals,
@@ -278,7 +278,7 @@ export const keepInTeam = action({
     ),
 });
 
-/** What a lead reads before their team takes a site over, or `null` for everybody else. */
+/** What a lead reads before their organization takes a site over, or `null` for everybody else. */
 export const openOffer = query({
   signedIn: true,
   input: one,
@@ -292,7 +292,7 @@ export const openOffer = query({
       by: offer.by.actor.email,
       at: offer.at,
       from: offer.from.name,
-      team: offer.to.name,
+      organization: offer.to.name,
       isOnline: live !== null,
       host: new URL(address).host,
     };

@@ -9,7 +9,7 @@ Pakshi runs TypeScript sites on Cloudflare Workers. Staff use Studio to manage t
 
 Run this command only in a project you trust. It loads the build configuration and `src/site.ts` in a separate process. The process can read local files and load native dependencies used by build plugins. It lists configured modules and the IDs of modules the site adds. A `null` value means Pakshi couldn't verify that setting. An empty module list means the site configured none.
 
-Check `release` before planning a launch. A team developer publishes on Pakshi Cloud when `release` is `team`. For `owner`, the owner or a delegate uses Pakshi in the owner's Cloudflare account. For `app`, keep the app's own release and rollback process. Confirm the destination and permission with the owner. Only [check the live release](./deploy.mdx#verify-the-release-and-give-staff-access) with production access.
+Check `release` before planning a launch. For `organization`, a member with release access deploys the site on Pakshi Cloud. For `owner`, the owner or a delegate uses Pakshi in the owner's Cloudflare account. For `app`, keep the app's own release and rollback process. Confirm the destination and permission with the owner. Only [check the live release](./deploy.mdx#verify-the-release-and-give-staff-access) with production access.
 
 [Start a new project](#start-a-new-project) if you need a separate site. To connect an app or finish a partial installation, [work on the existing project](#work-on-an-existing-project).
 
@@ -47,4 +47,4 @@ Open the website and Studio at the two addresses in the terminal. Continue with 
 ## Other starting points
 
 - [Install a module](./install-module.mdx), [write one for other sites](./module-actions.mdx) or [add a rule to this site](./modules.mdx).
-- [Connect to a team's project](./teams.mdx) or [install Pakshi Cloud](./host.mdx) to host several teams.
+- [Connect to an organization's project](./organizations.mdx) or [install Pakshi Cloud](./host.mdx) to host sites for several organizations.

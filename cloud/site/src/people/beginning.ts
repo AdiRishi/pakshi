@@ -15,7 +15,7 @@ export async function begin() {
   await invitePerson(null, {
     email: named.split("\n")[0] ?? "",
     isAdministrator: true,
-    team: null,
+    organization: null,
   });
   // The first request and the scheduled job can finish the same appointment together.
   if (done) await site.system.data.beginnings.update(only, { administrator: named });

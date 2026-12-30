@@ -13,12 +13,12 @@ export const deeds = [
   "site.resumed",
   "site.deleted",
   "site.kept",
-  /** The team that has it now. */
+  /** The organization that has it now. */
   "site.moved",
-  /** The team that can take it over. */
+  /** The organization that can take it over. */
   "site.offered",
   "site.offer_ended",
-  /** The team that didn't want it. */
+  /** The organization that didn't want it. */
   "site.offer_declined",
   "preview.made",
   /** The name, and never the value. */
@@ -42,19 +42,19 @@ export const deeds = [
   /** The address of the account. */
   "site.sign_in_link",
   "computer.connected",
-  /** An address, here and below. The line also names the team and the role. */
+  /** An address, here and below. The line also names the organization and the role. */
   "person.invited",
   /** The same for somebody who was here before. */
   "person.added",
   "person.removed",
   "person.role",
-  "person.left_team",
+  "person.left_organization",
   "administrator.made",
   "administrator.ended",
-  /** The name of the team. */
-  "team.made",
-  "team.renamed",
-  "team.deleted",
+  /** The name of the organization. */
+  "organization.made",
+  "organization.renamed",
+  "organization.deleted",
   /** A version of Pakshi, here and below. */
   "pakshi.tried",
   "pakshi.given",
@@ -103,12 +103,12 @@ const areaOf: Record<DeedKind, DeedArea> = {
   "person.added": "people",
   "person.removed": "people",
   "person.role": "people",
-  "person.left_team": "people",
+  "person.left_organization": "people",
   "administrator.made": "people",
   "administrator.ended": "people",
-  "team.made": "people",
-  "team.renamed": "people",
-  "team.deleted": "people",
+  "organization.made": "people",
+  "organization.renamed": "people",
+  "organization.deleted": "people",
   "pakshi.tried": "installation",
   "pakshi.given": "installation",
   "limits.emails": "installation",

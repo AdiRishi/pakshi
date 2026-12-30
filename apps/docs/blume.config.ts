@@ -66,7 +66,7 @@ export default defineConfig({
         items: ["/email", "/events-and-jobs", "/webhooks-in", "/webhooks-out"],
       },
       { label: "Modules", items: ["/modules", "/module-actions", "/install-module"] },
-      { label: "Running Pakshi Cloud", items: ["/host", "/teams"] },
+      { label: "Running Pakshi Cloud", items: ["/host", "/organizations"] },
       {
         label: "Launch and support",
         items: ["/testing", "/deploy", "/backups", "/move", "/visits", "/faults", "/errors"],

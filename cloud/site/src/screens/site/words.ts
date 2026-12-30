@@ -29,7 +29,7 @@ export const words = inLanguages({
 
     address: "Address",
     studio: "Studio",
-    team: "Team",
+    organization: "Organization",
     place: "Data near",
     version: "Version of Pakshi",
     nobody: "Publisher unknown",
@@ -50,7 +50,7 @@ export const words = inLanguages({
       why: "Nobody can preview or deploy this site until a lead allows it. The site isn't online.",
       end: "Allow deployments",
       endAsk: (site: string) => `Allow deployments of ${site} again?`,
-      endWhy: "The team can preview and deploy it again. This doesn't put anything online.",
+      endWhy: "The organization can preview and deploy it again. This doesn't put anything online.",
     },
     deletedNow: (by: string | null) => (by ? `${by} deleted this site` : "This site was deleted"),
     deletedWhy: (day: string) => `Visitors can't open the site. Its data will be deleted ${day}.`,
@@ -98,7 +98,8 @@ export const words = inLanguages({
     needsOwner: "Studio needs an owner",
     needsOwnerWhy:
       "Visitors can use the site, but nobody can change its content. This message stays until somebody opens the owner link.",
-    needsOwnerFor: "Nobody can change its content. Ask a lead of the team to choose an owner.",
+    needsOwnerFor:
+      "Nobody can change its content. Ask a lead of the organization to choose an owner.",
     domainWaits: (domain: string) => `${domain} isn't ready yet`,
     domainWaitsWhy:
       "Its DNS records or its certificate aren't ready. Visitors can't open the site there yet.",
@@ -108,7 +109,7 @@ export const words = inLanguages({
     stoppedWhy: (host: string) =>
       `Its emails and payments now lead to ${host}, where the site works. The Domains page shows what to fix.`,
     toDomains: "Check the domain",
-    offered: (team: string) => `Offered to ${team}`,
+    offered: (organization: string) => `Offered to ${organization}`,
     offeredWhy: (to: string, from: string) =>
       `A lead of ${to} can accept or decline it. Until then it stays in ${from}, and you can withdraw the offer.`,
     keepIt: "Withdraw the offer",
@@ -205,7 +206,7 @@ export const words = inLanguages({
     noReleases: "No release yet",
     noReleasesWhy: "Every release appears here, with what changed and a way to roll back to it.",
 
-    takeTitle: (site: string, team: string) => `Move ${site} to ${team}?`,
+    takeTitle: (site: string, organization: string) => `Move ${site} to ${organization}?`,
     offer: "The offer",
     takeFrom: "From",
     takeTo: "To",
@@ -215,20 +216,20 @@ export const words = inLanguages({
     takeOnline: (host: string) =>
       `The site stays online at ${host}, with its data, files, domains and secrets.`,
     takeOffline: "It isn't online now. Its data, files, domains and secrets stay.",
-    takeSource: "Your team can get the source of its releases and deploy it.",
+    takeSource: "Your organization can get the source of its releases and deploy it.",
     takeStudio:
       "The staff in its Studio stay. Moving the site doesn't add or remove anybody there.",
     takeEnds: "What ends",
-    takeAccess: (team: string) => `${team} can't open or deploy it here any more.`,
+    takeAccess: (organization: string) => `${organization} can't open or deploy it here any more.`,
     takeKeys: "Its deploy keys and its previews.",
     take: "Accept",
     decline: "Decline",
     declineAsk: (site: string) => `Decline ${site}?`,
-    declineWhy: (team: string, by: string) =>
-      `It stays in ${team} as it is. ${by} gets an email about it.`,
+    declineWhy: (organization: string, by: string) =>
+      `It stays in ${organization} as it is. ${by} gets an email about it.`,
     noOffer: "Nobody offers you this site",
     noOfferWhy:
-      "Only a lead of the team that gets it can accept it. The offer is also gone once somebody accepted it, declined it or took it back.",
+      "Only a lead of the organization that gets it can accept it. The offer is also gone once somebody accepted it, declined it or took it back.",
   },
   fr: {
     production: "Production",
@@ -258,7 +259,7 @@ export const words = inLanguages({
 
     address: "Adresse",
     studio: "Studio",
-    team: "Équipe",
+    organization: "Organisation",
     place: "Données près de",
     version: "Version de Pakshi",
     nobody: "Auteur inconnu",
@@ -279,7 +280,7 @@ export const words = inLanguages({
       end: "Autoriser les déploiements",
       endAsk: (site) => `Autoriser de nouveau les déploiements de ${site} ?`,
       endWhy:
-        "L'équipe peut de nouveau le prévisualiser et le déployer. Ceci ne met rien en ligne.",
+        "L'organisation peut de nouveau le prévisualiser et le déployer. Ceci ne met rien en ligne.",
     },
     deletedNow: (by) => (by ? `${by} a supprimé ce site` : "Ce site est supprimé"),
     deletedWhy: (day) =>
@@ -331,7 +332,7 @@ export const words = inLanguages({
     needsOwnerWhy:
       "Les visiteurs peuvent utiliser le site, mais personne ne peut changer son contenu. Ceci reste ici tant que personne n'a ouvert le lien.",
     needsOwnerFor:
-      "Personne ne peut changer son contenu. Demandez à un responsable de l'équipe de choisir un propriétaire.",
+      "Personne ne peut changer son contenu. Demandez à un responsable de l'organisation de choisir un propriétaire.",
     domainWaits: (domain) => `${domain} n'est pas encore prêt`,
     domainWaitsWhy:
       "Ses enregistrements DNS ou son certificat manquent. Les visiteurs n'y trouvent pas le site.",
@@ -341,7 +342,7 @@ export const words = inLanguages({
     stoppedWhy: (host) =>
       `Ses e-mails et ses paiements mènent maintenant à ${host}, où le site fonctionne. La page Domaines montre ce qu'il faut corriger.`,
     toDomains: "Voir le domaine",
-    offered: (team) => `Proposé à ${team}`,
+    offered: (organization) => `Proposé à ${organization}`,
     offeredWhy: (to, from) =>
       `Un responsable de ${to} peut l'accepter ou le refuser. D'ici là, il reste dans ${from}, et vous pouvez retirer l'offre.`,
     keepIt: "Retirer l'offre",
@@ -438,7 +439,7 @@ export const words = inLanguages({
     noReleasesWhy:
       "Chaque build que les visiteurs reçoivent est ici, avec ce qui a changé et un moyen d'y revenir.",
 
-    takeTitle: (site, team) => `Donner ${site} à ${team} ?`,
+    takeTitle: (site, organization) => `Donner ${site} à ${organization} ?`,
     offer: "L'offre",
     takeFrom: "De",
     takeTo: "À",
@@ -449,17 +450,18 @@ export const words = inLanguages({
       `Le site reste en ligne à ${host}, avec ses données, ses fichiers, ses domaines et ses secrets.`,
     takeOffline:
       "Il n'est pas en ligne maintenant. Ses données, ses fichiers, ses domaines et ses secrets restent.",
-    takeSource: "Votre équipe peut obtenir le code source de ses versions et le déployer.",
+    takeSource: "Votre organisation peut obtenir le code source de ses versions et le déployer.",
     takeStudio: "L'équipe de son Studio reste. Donner le site n'y ajoute et n'y retire personne.",
     takeEnds: "Ce qui prend fin",
-    takeAccess: (team) => `${team} ne peut plus l'ouvrir ni le déployer ici.`,
+    takeAccess: (organization) => `${organization} ne peut plus l'ouvrir ni le déployer ici.`,
     takeKeys: "Ses clés de déploiement et ses aperçus.",
     take: "Accepter",
     decline: "Refuser",
     declineAsk: (site) => `Refuser ${site} ?`,
-    declineWhy: (team, by) => `Il reste dans ${team} comme il est. ${by} reçoit un e-mail.`,
+    declineWhy: (organization, by) =>
+      `Il reste dans ${organization} comme il est. ${by} reçoit un e-mail.`,
     noOffer: "Personne ne vous propose ce site",
     noOfferWhy:
-      "Seul un responsable de l'équipe qui le reçoit peut l'accepter. La proposition disparaît aussi quand quelqu'un l'a acceptée, refusée ou retirée.",
+      "Seul un responsable de l'organisation qui le reçoit peut l'accepter. La proposition disparaît aussi quand quelqu'un l'a acceptée, refusée ou retirée.",
   },
 });

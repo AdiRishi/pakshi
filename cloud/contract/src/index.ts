@@ -27,6 +27,6 @@ export {
   Refused,
 } from "./errors.ts";
 export { connectAddress, hashOf, loginRequest } from "./login.ts";
-export { isAllowed, NeedsRole, type Role, type TeamRole } from "./roles.ts";
+export { isAllowed, NeedsRole, type Role, type OrganizationRole } from "./roles.ts";
 export { ProjectDomain } from "./settings.ts";
 export { Commit, type GitUse, sourceAddress, commitMessageOf, textOfCommit } from "./source.ts";

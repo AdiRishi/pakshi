@@ -19,7 +19,7 @@ export function Activity() {
   const describe = useDeeds();
   const { momentInside } = useFormat();
   const all = { id: "all", name: text.everything, view: {} };
-  const { teams, hasTeams } = useMe();
+  const { organizations, hasOrganizations } = useMe();
   const navigate = route.useNavigate();
   const view = toView(route.useSearch(), all.id);
   const { cursor, pages } = useCursorPages(view);
@@ -27,7 +27,7 @@ export function Activity() {
   const { data, pending, error } = useQuery(readDeeds, {
     search: view.search.trim() || null,
     area: deedAreas.find((one) => one === area) ?? null,
-    team: chosenIn(view, "team"),
+    organization: chosenIn(view, "organization"),
     cursor,
   });
   const columns: readonly Column<Line>[] = [
@@ -76,14 +76,14 @@ export function Activity() {
               takesOne: true,
               choices: deedAreas.map((value) => ({ value, label: text.areas[value] })),
             },
-            ...(hasTeams
+            ...(hasOrganizations
               ? [
                   {
-                    name: "team",
-                    label: text.team,
+                    name: "organization",
+                    label: text.organization,
                     kind: "choice",
                     takesOne: true,
-                    choices: teams.map(({ id, name }) => ({ value: id, label: name })),
+                    choices: organizations.map(({ id, name }) => ({ value: id, label: name })),
                   } as const,
                 ]
               : []),

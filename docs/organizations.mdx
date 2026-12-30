@@ -1,22 +1,22 @@
 ---
-title: "Give a team its own site"
+title: "Create a site for an organization"
 description: "Create a project, grant an agent preview access to that site, and give the owner access to Studio."
 ---
 
-Use your [Pakshi Cloud installation](./host.mdx). For a site in the owner's Cloudflare account, [deploy standalone](./deploy.mdx) instead. Editors who only work in Studio need [staff roles](./roles.mdx).
+Each hosted site belongs to one organization on a [Pakshi Cloud installation](./host.mdx). A person can belong to several organizations. For a site in the owner's Cloudflare account, [deploy standalone](./deploy.mdx) instead. Editors who only work in Studio need [staff roles](./roles.mdx).
 
 ## Decide who can launch
 
-Both team roles can deploy. A **Developer** can release any site on the team. A **Lead** can also manage membership and transfer sites.
+A **Developer** can release any site in the organization. A **Lead** can also manage membership and transfer sites.
 
-If only leads may launch, keep draft authors out of both team roles and the administrator role. Have a lead authorize **Build and preview** for one project in the author's separate workspace. This grant limits that session only. It leaves existing team permissions intact.
+If only leads may launch, keep draft authors out of both organization roles and the administrator role. Have a lead authorize **Build and preview** for one project in the author's separate workspace. This grant limits that session only. It leaves existing organization permissions intact.
 
 ## Create the project
 
-1. As an administrator, check **Installation** for the email domains allowed to sign in. Signing in gives people no team membership, even when there is only one team.
-2. Open **Teams**, choose **New team**, enter a name and choose **Create team**. A new installation starts with no teams.
-3. On the team page, choose **Add somebody** for each person who may deploy. Access starts immediately. Anyone who can deploy can run code that reads the site's private data. Only administrators can invite people outside the allowed domains.
-4. As an administrator or lead, open **Sites** and choose **New site**. Select the team if you have a choice, a name such as `tea-shop`, and where most visitors live. The name and database location stay fixed. Avoid `new`, which opens the creation form.
+1. As an administrator, check **Installation** for the email domains allowed to sign in. Signing in does not add anyone to an organization.
+2. Open **Organizations**, choose **New organization**, enter a unique name and choose **Create organization**. A new installation starts with no organizations.
+3. On the organization page, choose **Add somebody** for each person who may deploy. Access starts immediately. Anyone who can deploy can run code that reads the site's private data. Only administrators can invite people outside the allowed domains.
+4. As an administrator or lead, open **Sites** and choose **New site**. Select the organization if you have a choice. Enter a site name unique across the installation, such as `tea-shop`, and choose where most visitors live. The name and database location stay fixed. Avoid `new`, which opens the creation form.
 5. Give the agent the project's console link, such as `https://pakshi.acme-sites.com/sites/tea-shop`. A hosted preview works before the first deployment.
 
 ## Let an agent preview one site
@@ -29,14 +29,14 @@ In the site folder with `@pakshi/cli` installed, use the actual project link.
 npx pakshi login --project https://pakshi.acme-sites.com/sites/tea-shop
 ```
 
-1. Have a team member who can deploy open the printed approval link. Check the computer, console address and site. Keep **Build and preview** for review only. **Build, preview and deploy to production** lets this session release code without further approval.
+1. Have someone who can deploy the site open the printed approval link. Check the computer, console address and site. Keep **Build and preview** for review only. **Build, preview and deploy to production** lets this session release code without further approval.
 2. Enter the one-time code in the requesting terminal within ten minutes. If the command exited, run `npx pakshi login CODE` there with the displayed code.
 3. Check the reported site and grant. For this example, create `pakshi.json` with `{ "cloud": "tea-shop" }`. If the file already names a different site, stop and confirm the destination. [Create and review the preview](./deploy.mdx).
 4. When access should end, choose **Disconnect** for that computer under **Your account**, or run `npx pakshi logout` in its workspace. If logout couldn't reach the console, disconnect there too.
 
 Preview access lets the agent upload builds and create, list and end previews. Production access adds `status`, deployment plans and deployment. Neither project login can roll back, pull source, read failure logs, change secrets, import data or create a Studio owner.
 
-## Work as a team member
+## Work with your full account
 
 Use a separate, trusted workspace for tasks that need your full account. Replace the example address with the address of your console. Open the link and enter the code in the terminal.
 
@@ -44,9 +44,9 @@ Use a separate, trusted workspace for tasks that need your full account. Replace
 PAKSHI_CLOUD=https://pakshi.acme-sites.com npx pakshi login
 ```
 
-- Developers can deploy and roll back, read source and logs, set secrets and import data on their teams' sites.
+- Developers can deploy and roll back, read source and logs, set secrets and import data on sites in their organizations.
 - Leads also manage membership, sites, domains, deploy keys, [backups](./backups.mdx) and [transfers](./move.mdx).
-- Administrators manage every team, people and Pakshi versions.
+- Administrators manage all organizations, console accounts and Pakshi versions.
 
 After launch, a lead can choose **Make a link for an owner** on the site's menu or use the [owner command](./deploy.mdx). Verify that the owner can sign in to the live Studio. Staff decide what content to publish.
 
@@ -56,4 +56,4 @@ As a lead, open the site's **Deploy keys** page and choose **Make a key**. Save 
 
 ## Remove access
 
-Removing someone from one team leaves their other memberships intact. To revoke access across the installation, open their entry in **People** and choose **Remove from** followed by the console name. Check **Removed** for Studios still waiting to confirm removal and sites that need a new owner. Replace affected deploy keys.
+Removing someone from one organization leaves their other memberships intact. To revoke access across the installation, open their entry in **People** and choose **Remove from** followed by the console name. Check **Removed** for Studios still waiting to confirm removal and sites that need a new owner. Replace affected deploy keys.

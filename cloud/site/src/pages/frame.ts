@@ -7,7 +7,7 @@ import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { accountConnection, projectConnection } from "../command/connection";
 import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "../command/logins";
 import { begin } from "../people/beginning";
-import { arrive, listTeams, openProjectFor, openTeamFor } from "../people/people";
+import { arrive, listOrganizations, openProjectFor, openOrganizationFor } from "../people/people";
 import { countWaiting } from "../projects/list";
 import { listOffers } from "../projects/transfer";
 import { site } from "../site";
@@ -37,11 +37,11 @@ export const openDoor = query(async () => {
 export const openFrame = query({
   signedIn: true,
   run: async ({ account }) => {
-    const { teams, isAdministrator } = await listTeams(account.id);
+    const { organizations, isAdministrator } = await listOrganizations(account.id);
     const [known, waiting, offers] = await Promise.all([
-      site.system.data.teams.count(),
-      countWaiting(teams),
-      listOffers(teams),
+      site.system.data.organizations.count(),
+      countWaiting(organizations),
+      listOffers(organizations),
     ]);
     return {
       consoleName: installationSettings.name,
@@ -51,10 +51,14 @@ export const openFrame = query({
       name: account.name,
       language: languageOf(account.language),
       isAdministrator,
-      hasTeams: teams.length > 0 && known > 1,
-      teams: teams.map(({ id, name, role }) => ({ id, name, isLead: role !== "developer" })),
+      hasOrganizations: organizations.length > 0 && known > 1,
+      organizations: organizations.map(({ id, name, role }) => ({
+        id,
+        name,
+        isLead: role !== "developer",
+      })),
       waiting,
-      /** Sites that a team of theirs can accept or decline. */
+      /** Sites that an organization of theirs can accept or decline. */
       offers: offers.length,
     };
   },
@@ -84,11 +88,19 @@ export const openProjectConnection = query({
   signedIn: true,
   input: { project: field.text() },
   run: async ({ account, input }) => {
-    const { name, id, teamId, ownership } = await orNotFound(
+    const { name, id, organizationId, ownership } = await orNotFound(
       openProjectFor(account, input.project, "developer"),
     );
-    const team = await orNotFound(openTeamFor(account.id, teamId, "developer"));
-    return { project: name, projectId: id, teamId, ownership, team: team.name };
+    const organization = await orNotFound(
+      openOrganizationFor(account.id, organizationId, "developer"),
+    );
+    return {
+      project: name,
+      projectId: id,
+      organizationId,
+      ownership,
+      organization: organization.name,
+    };
   },
 });
 
@@ -99,7 +111,7 @@ export const connectProject = action({
     computer: field.text(),
     project: field.text(),
     projectId: field.text(),
-    teamId: field.text(),
+    organizationId: field.text(),
     ownership: field.number(),
     access: field.select({ options: projectAccess, default: "preview" }),
   },
@@ -109,11 +121,11 @@ export const connectProject = action({
       const { data: asked } = projectConnection.safeParse(input);
       if (!asked) return refuse("refused", "This link isn’t complete. Copy the whole link again.");
       const { request, computer, project } = asked;
-      const { projectId, teamId, ownership, access } = input;
+      const { projectId, organizationId, ownership, access } = input;
       const found = await openProjectFor(account, project, "developer");
       if (
         found.id !== projectId ||
-        found.teamId !== teamId ||
+        found.organizationId !== organizationId ||
         found.ownership !== ownership ||
         found.dataGoesAt
       )
@@ -121,7 +133,7 @@ export const connectProject = action({
       return allowComputer({
         request,
         computer,
-        grant: { project, projectId, teamId, ownership, access, rightId: found.right.id },
+        grant: { project, projectId, organizationId, ownership, access, rightId: found.right.id },
       });
     }),
 });

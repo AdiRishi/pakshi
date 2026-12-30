@@ -47,7 +47,7 @@ export async function start(
       | { readonly restoring: string; readonly wantedBuildId: string | null }
       | { readonly refusedBuildId: string; readonly reviewedRuntime: string | null }
       | {
-          readonly teamId: string;
+          readonly organizationId: string;
           readonly ownership: number;
           readonly takenOffline: false;
           readonly dataGoesAt: null;
@@ -223,7 +223,7 @@ export async function takeOffline(asked: Asked, why: string) {
     return { wasLive, endedDeed: endsDeployment ? (project?.wantedDeed ?? null) : null };
   });
   await endDeed(endedDeed, "failed");
-  for (const to of await listLeads(asked.teamId))
+  for (const to of await listLeads(asked.organizationId))
     if (to !== email)
       await (wasLive ? emailOffline : emailPaused)({ to, by: email, project: asked.name, why });
 }
@@ -401,7 +401,7 @@ interface PreviewApproval {
 }
 
 const isRecovering = ({ name }: Project) =>
-  new Refused({ reason: `Wait until the team finishes recovering ${name} before deploying.` });
+  new Refused({ reason: `Wait for recovery of ${name} to finish before deploying.` });
 
 /** Somebody decided about the release that was live then, so nothing may have come between. */
 async function checkApproval({ id, name, run, liveBuildId }: OpenProject, replaces: number | null) {
@@ -421,7 +421,7 @@ async function checkApproval({ id, name, run, liveBuildId }: OpenProject, replac
 
 /** The same, for the moment in which the decision is saved. */
 const asReviewed = (asked: Asked, project: OpenProject): AsLooked => ({
-  teamId: asked.teamId,
+  organizationId: asked.organizationId,
   ownership: asked.ownership,
   takenOffline: false,
   dataGoesAt: null,
@@ -458,7 +458,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
   const allowed: AsLooked = reviewing
     ? asReviewed(asked, project)
     : {
-        teamId: asked.teamId,
+        organizationId: asked.organizationId,
         ownership: asked.ownership,
         takenOffline: false,
         dataGoesAt: null,

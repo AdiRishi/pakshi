@@ -16,7 +16,7 @@ import { useAction } from "pakshi/react";
 import { useState } from "react";
 
 import { limitEmails, renewSiteKey } from "../../pages/settings";
-import { moveToTeam, startDeletion, takeSiteOffline } from "../../pages/site";
+import { moveToOrganization, startDeletion, takeSiteOffline } from "../../pages/site";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Row, Rows } from "../frame/rows";
@@ -29,7 +29,7 @@ const route = getRouteApi("/_app/sites/$name/settings");
 
 export function Settings() {
   const { state, isLead, canChange, live, deletedBy } = useSite();
-  const { otherTeams } = route.useLoaderData();
+  const { otherOrganizations } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
   if (state === "deleted")
@@ -39,7 +39,7 @@ export function Settings() {
       <Section title={text.general}>
         <Rows>
           <Emails />
-          {isLead && canChange && otherTeams.length > 0 && <Move />}
+          {isLead && canChange && otherOrganizations.length > 0 && <Move />}
           {isLead && canChange && live && <SignOutAll />}
         </Rows>
       </Section>
@@ -132,29 +132,32 @@ function SignOutAll() {
 }
 
 function Move() {
-  const { name, team: from } = useSite();
-  const { hasTeams } = useMe();
-  const { otherTeams: teams } = route.useLoaderData();
+  const { name, organization: from } = useSite();
+  const { hasOrganizations } = useMe();
+  const { otherOrganizations: organizations } = route.useLoaderData();
   const text = useWords(words);
-  const { run } = useAction(moveToTeam);
+  const { run } = useAction(moveToOrganization);
   const [isOpen, setIsOpen] = useState(false);
-  const form = useForm<{ team: string | null }>({
-    saved: { team: null },
-    required: ["team"],
-    save: async ({ team }) => {
-      const { hasMoved, team: to } = await orSay(run)({ name, team: team ?? "" });
+  const form = useForm<{ organization: string | null }>({
+    saved: { organization: null },
+    required: ["organization"],
+    save: async ({ organization }) => {
+      const { hasMoved, organization: to } = await orSay(run)({
+        name,
+        organization: organization ?? "",
+      });
       toast.success(hasMoved ? text.moved(to) : text.movesLater(to));
       setIsOpen(false);
     },
   });
-  const chosen = teams.find(({ name }) => name === form.values.team);
+  const chosen = organizations.find(({ name }) => name === form.values.organization);
   const needsAccepting = chosen !== undefined && !chosen.isLed;
   return (
     <>
       <Row
         icon={<ArrowRightLeft />}
         title={text.move}
-        detail={hasTeams ? text.moveShort(from.name) : undefined}
+        detail={hasOrganizations ? text.moveShort(from.name) : undefined}
         actions={[{ label: text.moveChoose, onAction: () => setIsOpen(true) }]}
       />
       <FormDialog
@@ -170,8 +173,8 @@ function Move() {
       >
         <SelectField
           label={text.moveTo}
-          choices={teams.map(({ name }) => ({ value: name, label: name }))}
-          {...form.field("team")}
+          choices={organizations.map(({ name }) => ({ value: name, label: name }))}
+          {...form.field("organization")}
         />
       </FormDialog>
     </>
