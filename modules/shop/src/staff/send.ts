@@ -7,7 +7,6 @@ import type { orders } from "../contract/orders.ts";
 import { bookingById, markOf, refused, waitingLabels } from "../couriers/rows.ts";
 import { aboutCourier } from "../couriers/show.ts";
 import { cashFor, ridesAlong } from "../orders/cash.ts";
-import { coverageLeft, writeCoverage } from "../orders/coverage.ts";
 import {
   countParcels,
   hasLeft,
@@ -17,23 +16,17 @@ import {
   parcelsOf,
 } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
-import { checkChosen, packableFor, samePieces, unitsOf } from "../orders/pieces.ts";
+import {
+  assignParcelLines,
+  checkChosen,
+  packableFor,
+  samePieces,
+  unitsOf,
+} from "../orders/pieces.ts";
 import { fillReservations } from "../orders/replacements.ts";
 import { cameBack } from "../orders/returned.ts";
-import {
-  hereOf,
-  itemsIn,
-  type LineRow,
-  linesOf,
-  poolHere,
-  poolOut,
-  writeAddress,
-  writeHere,
-  writeOut,
-  writeTaxes,
-} from "../orders/rows.ts";
+import { hereOf, itemsIn, type LineRow, linesOf, writeAddress } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
-import { add, drop } from "../rules/books.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
 import { revertPick } from "../stock/levels.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -84,9 +77,6 @@ type Pieces = readonly { readonly line: string; readonly quantity: number }[];
 // A colleague can dispatch the same units before this batch runs.
 const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, pieces: Pieces) {
   const lines = yield* linesOfOrder(order);
-  // The first parcel carries the delivery, which is on nobody's shelf.
-  const rides = pieces.length ? lines.filter(ridesAlong) : [];
-  const coverage = change.collect == null ? yield* coverageLeft(order) : null;
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
   const all = (yield* parcelsOf([order])).get(order) ?? [];
@@ -107,25 +97,11 @@ const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, p
     ),
     sql<object>`INSERT INTO shop_parcels ${sql.insert({ id, order_id: order, number, ...change })}
       ON CONFLICT (id) DO UPDATE SET ${sql.update({ ...change })}`,
-    ...lines.flatMap((line) => {
-      const units = rides.includes(line) ? line.quantity : unitsOf(pieces, line.id);
-      if (units === 0 || units > hereOf(line)) return [];
-      const { gone, left } = drop(poolHere(line), units);
-      const { value } = gone;
-      const row = {
-        parcel_id: id,
-        line_id: line.id,
-        units,
-        coverage: writeCoverage(coverage ? coverage(line, value) : [[0, value]]),
-        value,
-        taxes: writeTaxes(gone.taxes),
-      };
-      const now = { ...writeHere(left), ...writeOut(add(poolOut(line), gone)) };
-      return [
-        sql<object>`INSERT INTO shop_parcel_lines ${sql.insert(row)}`,
-        sql<object>`UPDATE shop_order_lines SET ${sql.update(now)} WHERE id = ${line.id}`,
-      ];
-    }),
+    ...(yield* assignParcelLines(
+      { id, order_id: order, collect: change.collect ?? null },
+      lines,
+      pieces,
+    )),
     ...countParcels(sql, order, change.state === "packed" ? undefined : id),
   ];
   return { id, number, statements };

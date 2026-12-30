@@ -689,6 +689,44 @@ it("uses the first shirt's deposit when the courier has to send it again", async
   expect(review.parts).toMatchObject([{ payment: deposit.id, amount: pounds(6003) }]);
 });
 
+it.each([1, 2])(
+  "refunds both shirts when the lost original arrives late and parcel %i comes back first",
+  async (first) => {
+    const { shop, id, show, pieces, deposit, balance } = await paidPair();
+    await shop.staff("orders.send", { id, tracking: "original", items: [pieces] });
+    await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
+    await shop.staff("orders.send_again", { id, parcel: 1 });
+    await shop.staff("orders.send", { id, tracking: "resend", items: [pieces] });
+
+    for (const parcel of first === 1 ? [1, 2] : [2, 1]) {
+      if (parcel === 1) {
+        const late = { id, parcel, state: "delivered", at: shop.now() } as const;
+        await shop.staff("orders.report", late);
+        await shop.staff("orders.report", late);
+      }
+      const { id: inspection } = await shop.staff("orders.inspect_return", {
+        id,
+        revision: (await show()).revision,
+        once: "shirt-" + parcel,
+        parcel,
+        from: "buyer",
+        things: [{ ...pieces, restock: true }],
+      });
+      const input = { id, for: { kind: "return", inspection } } as const;
+      const review = await shop.staff("orders.review_refund", input, verified);
+      expect(review).toMatchObject({
+        parts: [{ payment: parcel === 1 ? balance.id : deposit.id, amount: pounds(6003) }],
+        tax: pounds(parcel === 1 ? 1000 : 1001),
+      });
+      const approval = { ...input, seen: review.seen, once: "refund-" + parcel };
+      await shop.staff("orders.approve_refund", approval, verified);
+      await shop.settle();
+      await shop.staff("orders.approve_refund", approval, verified);
+    }
+    expect((await show()).funding).toMatchObject({ refunded: pounds(12006), retained: pounds(0) });
+  },
+);
+
 it("credits the receipt and tax that shipped with each shirt even when the second comes back first", async () => {
   const { shop, id, show, pieces, deposit, balance } = await paidPair();
   await shop.staff("orders.send", { id, tracking: "first", items: [pieces] });

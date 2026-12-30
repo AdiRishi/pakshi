@@ -7,6 +7,7 @@ import { giveBack } from "../stock/change.ts";
 import { carryOut } from "./carry-out.ts";
 import { invoiceLateCash } from "./invoice.ts";
 import { countLines, countParcels, moves, moveValues, type ParcelRow } from "./parcels.ts";
+import { assignParcelLines } from "./pieces.ts";
 import { lateUnits, paidOriginals } from "./returned.ts";
 import { hereOf, type LineRow, linesOf, type OrderRow } from "./rows.ts";
 
@@ -55,8 +56,7 @@ export const promoteOriginal = Effect.fnUntraced(function* (
       })),
     ];
   }
-  const recovered = new Map(units.map((item) => [item.line, item.recovered]));
-  return [
+  const promotion = [
     yield* ifStill(parcel),
     ...(yield* giveBack(
       units.map((item) => ({
@@ -65,12 +65,24 @@ export const promoteOriginal = Effect.fnUntraced(function* (
       })),
       { reason: "parcel", order: parcel.order_id },
     )),
+    sql`UPDATE shop_parcels SET state = 'delivered', decided = NULL WHERE id = ${parcel.id}`,
+  ];
+  // A resend may already have used the original's share. Cash still belongs to its courier receipt.
+  if (parcel.collect === null)
+    return [
+      ...promotion,
+      sql`DELETE FROM shop_parcel_lines WHERE parcel_id = ${parcel.id}`,
+      ...(yield* assignParcelLines(parcel, lines, parcel.things)),
+    ];
+
+  const recovered = new Map(units.map((item) => [item.line, item.recovered]));
+  return [
+    ...promotion,
     sql`UPDATE shop_parcel_lines AS x SET assigned = 0, unfit = 0, recovered = coalesce(
       (SELECT value->>'recovered' FROM json_each(${JSON.stringify(units)}) WHERE value->>'line' = x.line_id), 0)
       WHERE parcel_id = ${parcel.id}`,
     sql`UPDATE shop_order_lines SET cancelled = cancelled - x.recovered FROM shop_parcel_lines x
       WHERE x.parcel_id = ${parcel.id} AND x.line_id = shop_order_lines.id AND x.recovered > 0`,
-    sql`UPDATE shop_parcels SET state = 'delivered', decided = NULL WHERE id = ${parcel.id}`,
     ...(yield* moveValues(parcel, lines, (line, piece) => {
       const rest = drop(piece, parcel.assigned[line.id] ?? 0).left;
       const { gone, left } = drop(rest, recovered.get(line.id) ?? 0);
