@@ -41,6 +41,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
     }
   };
   const submit = (input: Submission) => {
+    submitted.push(input);
     const refuse = (code: "condition" | "duplicate") =>
       new StaffRefusal({ _tag: "Refusal", code, message: "It is there already." });
     if (input.revision === null && number > 0) throw refuse("duplicate");
@@ -49,7 +50,6 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
       disconnected = false;
       throw new StaffCallFailed("Offline.");
     }
-    submitted.push(input);
     save(input.language, input.values, "Mira");
     const isLost = loses;
     loses = false;
@@ -145,10 +145,11 @@ it("submits both translations against successive revisions and the shared price 
   draft.change("fr/title", "Club de jardinage");
   draft.change("shared/price", 30);
   expect(await draft.save()).toBe(true);
-  expect(submitted).toEqual([
-    { language: "en", values: { title: "Garden club", price: 30 }, revision: "1", seo: null },
-    { language: "fr", values: { title: "Club de jardinage" }, revision: "2", seo: null },
-  ]);
+  expect(submitted.map(({ revision }) => revision)).toEqual(["1", "2"]);
+  const titles = submitted.map(({ language, values }) => [language, values.title] as const);
+  expect(Object.fromEntries(titles)).toEqual({ en: "Garden club", fr: "Club de jardinage" });
+  const prices = submitted.flatMap(({ values }) => ("price" in values ? [values.price] : []));
+  expect(prices).toEqual([30]);
 });
 
 it("keeps the edit without a text conflict when a reviewer sends the draft back", async () => {

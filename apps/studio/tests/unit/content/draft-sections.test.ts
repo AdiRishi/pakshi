@@ -57,7 +57,7 @@ function edit() {
   };
 }
 
-it("adds a shared section with French captions without overwriting English", async () => {
+it("submits the new section and revised headings together in French", async () => {
   const { draft, submitted } = edit();
   draft.write("sections", "fr", [
     { id: "visit", year: 2028, heading: "Venir" },

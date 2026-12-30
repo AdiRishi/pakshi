@@ -25,9 +25,13 @@ function reviews(publish: boolean): Collection {
   };
 }
 
-function review(title: string, approved: boolean): Answer<"records.list">["items"][number] {
+function review(
+  id: string,
+  title: string,
+  approved: boolean,
+): Answer<"records.list">["items"][number] {
   return {
-    id: title,
+    id,
     title,
     values: { title },
     version: "v1",
@@ -44,14 +48,25 @@ function review(title: string, approved: boolean): Answer<"records.list">["items
   };
 }
 
-type Operation = "staff.me" | "studio.open" | "attention.waiting" | "staff.views" | "records.list";
+type Operation =
+  | "staff.me"
+  | "studio.open"
+  | "attention.waiting"
+  | "staff.views"
+  | "records.list"
+  | "records.approve";
 
 async function openQueue(publish: boolean) {
   const permissions = ["reviews.read", "reviews.edit"];
   if (publish) permissions.push("reviews.publish");
-  const rows = [review("Art class", false), review("Art fair", true), review("Music day", false)];
-  const answer = ({ call, input }: StaffRequest<Operation>) => {
-    switch (call) {
+  const rows = [
+    review("class", "Art class", false),
+    review("fair", "Art fair", true),
+    review("concert", "Music day", false),
+  ];
+  const approval = Promise.withResolvers<StaffRequest<"records.approve">>();
+  const answer = (request: StaffRequest<Operation>) => {
+    switch (request.call) {
       case "staff.me":
         return { ...member, permissions };
       case "studio.open":
@@ -75,7 +90,11 @@ async function openQueue(publish: boolean) {
             view: { list: "for_review", q: "Art" },
           },
         ] satisfies Answer<"staff.views">;
+      case "records.approve":
+        approval.resolve(request);
+        return { done: 1, left: 0, added: 0, refused: [] };
       case "records.list": {
+        const { input } = request;
         const matches = rows.filter(
           (row) =>
             input.show !== "deleted" &&
@@ -99,13 +118,25 @@ async function openQueue(publish: boolean) {
   fireEvent.click(saved);
   await screen.findByRole("link", { name: "Art class" });
   fireEvent.click(screen.getByRole("checkbox", { name: "Select all on this page" }));
+  return { approval: approval.promise };
 }
 
-it("lets a moderator approve only pending matches in a saved review queue", async () => {
-  await openQueue(true);
+it("submits only pending matches in a saved review queue for approval", async () => {
+  const { approval } = await openQueue(true);
   expect(screen.queryByRole("link", { name: "Art fair" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Music day" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Approve" })).toBeDefined();
+  fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Approve 1" }));
+  expect(await approval).toMatchObject({
+    input: { collection: "reviews" },
+    many: {
+      selection: {
+        list: { collection: "reviews", show: "for_review", search: "Art" },
+        ids: ["class"],
+        seen: "read",
+      },
+    },
+  });
 });
 
 it("keeps approval out of the same queue for staff who can only edit", async () => {

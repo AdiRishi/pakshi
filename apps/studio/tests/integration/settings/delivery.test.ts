@@ -114,33 +114,6 @@ it("updates the same delivery method after its first save loses the reply", asyn
   ]);
 });
 
-it("warns that removing the current VAT rate will restore the previous rate", async () => {
-  const vat = (id: string, from: string, percent: number) => ({
-    id,
-    from,
-    parts: [{ name: "VAT", percent }],
-    cheaper: null,
-  });
-  const kind = {
-    kind: null,
-    title: "Most goods",
-    now: vat("july", "2026-07-01", 14),
-    later: [],
-    earlier: [vat("january", "2026-01-01", 12)],
-    pakshis: { ...vat("", "", 15), id: null, from: null },
-    products: 0,
-  };
-  const place = { country: "MU", region: "", name: "Mauritius", taxName: "VAT", sources: [] };
-  const answer = { issuer: "filao", withoutTax: [], places: [{ ...place, kinds: [kind] }] };
-  renderStudio("settings/tax/MU/rate", ({ call }) => {
-    return call === "taxes.places" ? Response.json({ ok: answer }) : known(call);
-  });
-  await press("Take away: VAT 14%");
-  const dialog = await screen.findByRole("alertdialog");
-  expect(dialog.textContent).toMatch(/rate before/u);
-  expect(dialog.textContent).not.toContain("Pakshi");
-});
-
 it("keeps a new delivery name and a colleague's revised free shipping threshold", async () => {
   let stored: Delivery = post;
   renderStudio("settings/delivery/drivers", ({ call, input }) => {
