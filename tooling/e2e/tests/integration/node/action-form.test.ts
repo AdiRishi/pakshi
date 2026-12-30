@@ -340,7 +340,7 @@ it("thanks the visitor and keeps a photo chosen while the first pot was firing",
   await reply();
 
   await expect(second.getByRole("article")).toHaveText("Fired");
-  expect(await pots(page)).toEqual(["Ash in Kiln 2"]);
+  await expect.poll(() => pots(page)).toEqual(["Ash in Kiln 2"]);
   await expect(glaze).toBeFocused();
   await expect(second.getByLabel("Large")).toBeChecked();
   await expect(second.getByLabel("Photo")).toHaveValue(/pot\.png$/u);
@@ -349,8 +349,11 @@ it("thanks the visitor and keeps a photo chosen while the first pot was firing",
   await second.getByLabel("Small").check();
   await second.getByLabel("Large").check();
   await next();
+  await expect(second.getByRole("article")).toHaveText("Fired");
   await expect(fire).toHaveCount(0);
-  expect((await pots(page)).sort()).toEqual(["Ash in Kiln 2", "Cobalt in Kiln 2 with a photo"]);
+  await expect
+    .poll(async () => (await pots(page)).sort())
+    .toEqual(["Ash in Kiln 2", "Cobalt in Kiln 2 with a photo"]);
 }, 60_000);
 
 it("shows a refusal without taking focus from a correction made while waiting", async (context) => {
