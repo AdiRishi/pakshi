@@ -8,7 +8,7 @@ import { createSite, findAnything } from "../../src/pages/sites";
 import { accept, local, login, named, openInstallation, signInCode, sitesOf } from "../cloud";
 import { draw } from "../draw";
 
-it("keeps the only organization's site private until a colleague accepts the invitation", async () => {
+it("keeps the only organization's site private after a colleague accepts the invitation", async () => {
   const { visitor: ada } = await openInstallation();
   await ada.run(() => newOrganization({ name: "Design" }));
   const organizations = await ada.run(() => openOrganizations());
@@ -51,6 +51,6 @@ it("keeps the only organization's site private until a colleague accepts the inv
   expect(await ask((cloud) => cloud.account.projects())).toEqual([]);
   await expect(status()).rejects.toThrow(NoProject);
   await accept(visitor, organization.id);
-  expect(await sitesOf(visitor)).toEqual(["gallery"]);
-  expect(await status()).toMatchObject({ name: "gallery" });
+  expect(await sitesOf(visitor)).toEqual([]);
+  await expect(status()).rejects.toThrow(NoProject);
 });

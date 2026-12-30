@@ -1,5 +1,5 @@
 import type { Place } from "@repo/ui";
-import { Link, useLocation } from "@tanstack/react-router";
+import { Link, useMatches } from "@tanstack/react-router";
 import {
   Boxes,
   Database,
@@ -12,72 +12,81 @@ import {
   TriangleAlert,
 } from "lucide-react";
 
+import type { openSite } from "../../pages/site";
 import { useWords } from "../../words";
 import { words } from "./words";
 
 /** The pages of a site, for the menu, and for the tabs of a phone. */
-export function useSitePages(name: string): readonly Place[] {
+export function useSitePages(
+  site: Awaited<ReturnType<typeof openSite>> | undefined,
+): readonly Place[] {
   const text = useWords(words);
-  const { pathname } = useLocation();
+  const here = useMatches({ select: (matches) => matches.at(-1)?.routeId });
+  if (!site) return [];
+  const { name, permissions } = site;
   const params = { name };
   const pages = [
     {
       label: text.overview,
-      link: <Link to="/sites/$name" params={params} activeOptions={{ exact: true }} />,
+      to: "/sites/$name",
       icon: <LayoutDashboard aria-hidden />,
-      path: "",
+      allowed: true,
     },
     {
       label: text.previews,
-      link: <Link to="/sites/$name/previews" params={params} />,
+      to: "/sites/$name/previews",
       icon: <Eye aria-hidden />,
-      path: "/previews",
+      allowed: permissions.includes("previews.read"),
     },
     {
       label: text.releases,
-      link: <Link to="/sites/$name/releases" params={params} />,
+      to: "/sites/$name/releases",
       icon: <Boxes aria-hidden />,
-      path: "/releases",
+      allowed: permissions.includes("releases.read"),
     },
     {
       label: text.problems,
-      link: <Link to="/sites/$name/failures" params={params} />,
+      to: "/sites/$name/failures",
       icon: <TriangleAlert aria-hidden />,
-      path: "/failures",
+      allowed: permissions.includes("failures.read"),
     },
     {
       label: text.domains,
-      link: <Link to="/sites/$name/domains" params={params} />,
+      to: "/sites/$name/domains",
       icon: <Globe aria-hidden />,
-      path: "/domains",
+      allowed: permissions.includes("domains.read"),
     },
     {
       label: text.secrets,
-      link: <Link to="/sites/$name/secrets" params={params} />,
+      to: "/sites/$name/secrets",
       icon: <LockKeyhole aria-hidden />,
-      path: "/secrets",
+      allowed: permissions.includes("secrets.read"),
     },
     {
       label: text.keys,
-      link: <Link to="/sites/$name/keys" params={params} />,
+      to: "/sites/$name/keys",
       icon: <KeyRound aria-hidden />,
-      path: "/keys",
+      allowed: permissions.includes("deployKeys.manage"),
     },
     {
       label: text.records,
-      link: <Link to="/sites/$name/records" params={params} />,
+      to: "/sites/$name/records",
       icon: <Database aria-hidden />,
-      path: "/records",
+      allowed: permissions.includes("data.export") || permissions.includes("data.rewind"),
     },
     {
       label: text.settings,
-      link: <Link to="/sites/$name/settings" params={params} />,
+      to: "/sites/$name/settings",
       icon: <Settings aria-hidden />,
-      path: "/settings",
+      allowed: true,
     },
-  ];
-  return pages.map(({ path, ...page }) => ({
-    ...page,
-    isHere: pathname === `/sites/${name}${path}`,
-  }));
+  ] as const;
+  return pages
+    .filter(({ allowed }) => allowed)
+    .map(({ label, icon, to }) => ({
+      label,
+      icon,
+      link: <Link to={to} params={params} activeOptions={{ exact: true }} />,
+      isHere: here === `/_app${to}${to === "/sites/$name" ? "/" : ""}`,
+    }));
 }

@@ -127,7 +127,7 @@ const askForCloudProject = Effect.gen(function* () {
   const projects = yield* talkingToCloud(cloud.account.projects());
   if (!projects.length)
     return yield* new ProjectIncomplete({
-      reason: `You have no site on Pakshi Cloud yet. Open ${new URL("/sites", site).href} to create a site if you have permission. Otherwise, ask an owner or administrator to invite you to an organization.`,
+      reason: `You have no site on Pakshi Cloud yet. Open ${new URL("/sites", site).href} to create a site if you have permission. For an existing site, ask an organization owner for site permissions.`,
     });
   if (!(yield* canAsk))
     return yield* new ProjectIncomplete({

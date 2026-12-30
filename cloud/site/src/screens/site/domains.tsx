@@ -29,7 +29,7 @@ type Domain = Extract<
 >["domains"][number];
 
 export function Domains() {
-  const { name, live, canManage, canChange, address, ownAddress } = useSite();
+  const { name, live, permissions, canChange, address, ownAddress } = useSite();
   const found = route.useLoaderData();
   const text = useWords(words);
   const [isAdding, setIsAdding] = useState(false);
@@ -52,7 +52,7 @@ export function Domains() {
         title={text.domains}
         description={text.domainsWhy}
         action={
-          canManage && canChange && live
+          permissions.includes("domains.manage") && canChange && live
             ? { label: text.addDomain, onAction: () => setIsAdding(true) }
             : undefined
         }
@@ -75,7 +75,7 @@ export function Domains() {
         title={text.addDomain}
         submit={text.addDomain}
         done={text.domainAdded}
-        isOpen={isAdding}
+        isOpen={isAdding && permissions.includes("domains.manage") && canChange}
         onOpenChange={setIsAdding}
       >
         <TextField
@@ -90,7 +90,7 @@ export function Domains() {
 }
 
 function DomainRow({ domain }: { readonly domain: Domain }) {
-  const { name, canManage, canChange } = useSite();
+  const { name, permissions, canChange } = useSite();
   const { hostname, main, state, problem, records } = domain;
   const text = useWords(words);
   const connecting = useAction(connectSiteDomain);
@@ -112,7 +112,7 @@ function DomainRow({ domain }: { readonly domain: Domain }) {
       confirm: text.removeDomain,
     },
   };
-  const mayChange = canManage && canChange;
+  const mayChange = permissions.includes("domains.manage") && canChange;
   return (
     <Row
       icon={<Globe />}

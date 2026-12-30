@@ -1,5 +1,6 @@
 import type { RecordOf } from "pakshi";
 
+import { visibleSites } from "../people/people";
 import { addressesOf, mainAddressOf } from "../platform";
 import { site } from "../site";
 import type { Attempt, Change, SiteState } from "./states";
@@ -93,15 +94,26 @@ const inState = {
 
 const idsOf = (organizations: Organizations) => organizations.map(({ id }) => id);
 
-export const countWaiting = (organizations: Organizations) =>
-  site.system.data.projects.count({
-    where: { organizationId: { in: idsOf(organizations) }, ...needsSomebody },
-  });
+export async function readableSites(accountId: string) {
+  const visible = await visibleSites(accountId);
+  const ids = [...visible].flatMap(([id, actions]) => (actions.has("site.read") ? [id] : []));
+  return { visible, ids };
+}
+
+export async function siteNavigation(accountId: string, isAdministrator: boolean) {
+  const { ids } = await readableSites(accountId);
+  const [waiting, readable] = await Promise.all([
+    site.system.data.projects.count({ where: { id: { in: ids }, ...needsSomebody } }),
+    isAdministrator ? site.system.data.projects.all({ where: { id: { in: ids } } }) : [],
+  ]);
+  return { waiting, readable: readable.map(({ name }) => name) };
+}
 
 const pageSize = 50;
 
 /** The sites of these organizations, whichever changed last is first. */
 export async function listSites(
+  accountId: string,
   organizations: Organizations,
   {
     isWaiting,
@@ -117,10 +129,12 @@ export async function listSites(
     readonly cursor: string | null;
   },
 ) {
+  const { visible, ids } = await readableSites(accountId);
   const names = new Map(organizations.map(({ id, name }) => [id, name]));
   const looksAfterAll = organizations.some(({ role }) => role === "administrator");
   const { items, nextCursor, total } = await site.system.data.projects.list({
     where: {
+      id: { in: ids },
       organizationId: {
         in:
           organization === null
@@ -154,11 +168,15 @@ export async function listSites(
       organization: names.get(project.organizationId) ?? "",
       host: new URL(mainAddressOf(project.name, project.mainDomain)).host,
       studio: addressesOf(project.name).studio,
-      last: project.lastDeed && {
-        ...project.lastDeed,
-        by: nameOf.get(project.lastDeed.by) ?? project.lastDeed.by,
-        project: project.name,
-      },
+      stoppedDomain: visible.get(project.id)?.has("domains.read") ? project.stoppedDomain : null,
+      last:
+        visible.get(project.id)?.has("activity.read") && project.lastDeed
+          ? {
+              ...project.lastDeed,
+              by: nameOf.get(project.lastDeed.by) ?? project.lastDeed.by,
+              project: project.name,
+            }
+          : null,
     })),
     nextCursor,
     total,

@@ -12,7 +12,7 @@ import { words } from "./settings-words";
 
 /** What brings back data. To go back to earlier code is on the page of the releases. */
 export function Records() {
-  const { name, live, canManage, canChange } = useSite();
+  const { name, live, permissions, canChange } = useSite();
   const text = useWords(words);
   const { run } = useAction(rewindSite);
   const [isOpen, setIsOpen] = useState(false);
@@ -30,35 +30,35 @@ export function Records() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <Section title={text.data} description={text.dataWhy}>
         <Rows label={text.data}>
-          <Row
-            icon={<History />}
-            title={text.rewind}
-            detail={
-              canManage ? (canChange ? text.rewindShort : text.afterItIsOnline) : text.onlyOwners
-            }
-            actions={
-              canManage && canChange
-                ? [{ label: text.rewindChoose, onAction: () => setIsOpen(true) }]
-                : []
-            }
-          />
-          <Row icon={<DatabaseBackup />} title={text.backup} detail={text.backupWhy}>
-            {canManage && (
+          {permissions.includes("data.rewind") && (
+            <Row
+              icon={<History />}
+              title={text.rewind}
+              detail={canChange ? text.rewindShort : text.afterItIsOnline}
+              actions={
+                canChange ? [{ label: text.rewindChoose, onAction: () => setIsOpen(true) }] : []
+              }
+            />
+          )}
+          {permissions.includes("data.export") && (
+            <Row icon={<DatabaseBackup />} title={text.backup} detail={text.backupWhy}>
               <CopyText text={`npx pakshi backup ../${name}-backup`} label={text.copyCommand} />
-            )}
-          </Row>
+            </Row>
+          )}
         </Rows>
       </Section>
-      <FormDialog
-        form={form}
-        title={text.rewindAsk}
-        submit={text.rewindYes}
-        isOpen={isOpen}
-        onOpenChange={setIsOpen}
-        needsPerson={{ kind: "delete", consequence: text.rewindWhy }}
-      >
-        <MomentField label={text.rewindTo} hint={text.rewindHint} {...form.field("to")} />
-      </FormDialog>
+      {permissions.includes("data.rewind") && canChange && (
+        <FormDialog
+          form={form}
+          title={text.rewindAsk}
+          submit={text.rewindYes}
+          isOpen={isOpen}
+          onOpenChange={setIsOpen}
+          needsPerson={{ kind: "delete", consequence: text.rewindWhy }}
+        >
+          <MomentField label={text.rewindTo} hint={text.rewindHint} {...form.field("to")} />
+        </FormDialog>
+      )}
     </div>
   );
 }

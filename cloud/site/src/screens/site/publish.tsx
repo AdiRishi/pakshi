@@ -27,7 +27,7 @@ interface Review {
  * refreshing, so the dialog belongs to the page and not to a line, which can go while somebody reads.
  */
 export function usePublish() {
-  const { name } = useSite();
+  const { name, permissions } = useSite();
   const text = useWords(words);
   const [review, setReview] = useState<Review | null>(null);
   return {
@@ -38,9 +38,16 @@ export function usePublish() {
       if (site.working !== null) throw new SaysNo(text.busy(name));
       // Without the plan, nobody could say which secrets are missing.
       if ("problem" in plan) throw new SaysNo(text.notChecked(plan.problem));
+      if (
+        plan.missing.some(({ company }) => company === null) &&
+        !site.permissions.includes("secrets.set")
+      )
+        throw new SaysNo(text.needsSetter);
       setReview({ site, preview: chosen, plan });
     },
-    dialog: review && <PublishReview {...review} onClose={() => setReview(null)} />,
+    dialog: permissions.includes("releases.publish") && review && (
+      <PublishReview {...review} onClose={() => setReview(null)} />
+    ),
   };
 }
 

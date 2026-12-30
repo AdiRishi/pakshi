@@ -8,7 +8,7 @@ import {
 import type { BatchOf } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
-import { type Asked, onlyWith } from "../people/people";
+import { type Asked, saveForCaller } from "../people/people";
 import { site } from "../site";
 import type { DeedKind, deedStates } from "./kinds";
 
@@ -62,7 +62,7 @@ export async function endDeed(
   await site.system.data.deeds.update(id, { state }).catch(ignore("not_found"));
 }
 
-/** Lets nobody change something whose role has just ended. */
+/** Lets nobody change something whose permission has just ended. */
 export async function asLongAsAllowed<Saved>(
   { name }: Pick<Asked, "name">,
   work: () => Promise<Saved>,
@@ -74,7 +74,7 @@ export async function asLongAsAllowed<Saved>(
 
 /**
  * For what somebody does with a project outside of our records. The line is there first, so that nothing
- * happens without one, and only while they still have the role. It goes if nothing happened, and it
+ * happens without one, and only while they still have permission. It goes if nothing happened, and it
  * keeps saying that this began if nobody can know.
  */
 export async function noted<Done>(
@@ -84,8 +84,7 @@ export async function noted<Done>(
 ) {
   const id = crypto.randomUUID();
   await asLongAsAllowed(project, () =>
-    site.system.batch((data) => {
-      onlyWith(data, project.right);
+    saveForCaller(project, (data) => {
       const line = { what, project, state: "began", id } as const;
       noteIn(data, project.actor, about === undefined ? line : { ...line, about });
     }),

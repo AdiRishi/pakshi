@@ -3,7 +3,9 @@ import type { Account } from "pakshi";
 
 import { ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
+import { foundIn, openPlatform } from "../platform";
 import { changesPerBatch, site } from "../site";
+import { listMembers } from "./members";
 import { onlyWhileOwner } from "./ownership";
 import type { Asked } from "./people";
 import { hasCurrentPermission } from "./roles";
@@ -22,10 +24,20 @@ export async function listSiteGrants(accountId: string, name: string) {
     throw new NoProject({ project: name });
   const { id: projectId, ownership, organizationId } = project;
   const grants = await site.system.data.siteGrants.all({ where: { projectId, ownership } });
+  const members = await listMembers(organizationId);
+  // The directory leaves out blocked accounts.
+  const active = await Array.fromAsync(
+    site.system.accounts.all({ where: { id: { in: members.map((one) => one.accountId) } } }),
+    ({ id }) => id,
+  );
   return {
     projectId,
     ownership,
     organizationId,
+    members: members.map((member) => ({
+      ...member,
+      isBlocked: !active.includes(member.accountId),
+    })),
     grants: grants.filter(hasCurrentPermission).map(({ id, membershipId, permission }) => ({
       id,
       membershipId,
@@ -79,6 +91,8 @@ export async function changeSiteGrant(account: Caller, change: Change) {
         "grantId" in change ? [{ id: account.id }] : [{ id: account.id }, { id: member.accountId }],
     },
   );
+  if ("grantId" in change && ["data.export", "data.import", "data.restore"].includes(permission))
+    foundIn(await openPlatform().closeDoors(project, change.grantId));
 }
 
 /** A transfer has already invalidated this generation. Membership removal can also delete these rows. */

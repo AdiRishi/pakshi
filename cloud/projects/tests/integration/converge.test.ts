@@ -159,7 +159,7 @@ it("tells the Runtime the project's own domain", async () => {
 it("opens backup access only for a deployed project with an authorized request", async () => {
   const walks = await openWalks();
   const open = (purpose: "import" | "backup") =>
-    walks.cloud.openDoor(walks.project, purpose, "ann");
+    walks.cloud.openDoor(walks.project, purpose, ["ann"]);
   expect(await open("backup")).toMatchObject({ status: "refused" });
   await walks.deploy(buildOf("one"));
   const { url, headers } = foundBy(await open("backup"));
@@ -411,7 +411,6 @@ it("leaves the last requests of Cloudflare's limit to others, whatever is asked"
     cloud.setSecret(project, { name: "CRM_KEY", value: "a", reader: "site" }),
     cloud.isNameTaken("songs"),
     cloud.listSecrets(project),
-    cloud.linkForOwner(project, { email: "ada@walks.example", askedBy: "tom@walks.example" }),
     cloud.reconcile([]),
   ]);
   expect(new Set(answers.map(({ status }) => status))).toEqual(new Set(["later"]));

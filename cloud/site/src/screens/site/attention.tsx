@@ -13,14 +13,14 @@ import {
 import { useAction } from "pakshi/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
-import { bringInLine, keepLive } from "../../pages/installation";
-import { keepCurrent, keepInOrganization, openOwnerLink, rewindSite } from "../../pages/site";
+import { keepCurrent, keepInOrganization, rewindSite } from "../../pages/site";
 import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
-import { orSay, SaysNo } from "../use-do";
+import { orSay } from "../use-do";
 import { useSite } from "./frame";
 import { useRollBack } from "./roll-back";
+import { useRepairs } from "./use-repairs";
 import { useSecrets } from "./use-secrets";
 import { words } from "./words";
 
@@ -55,26 +55,15 @@ type Item = ComponentProps<typeof Row> & { readonly key: string };
 
 function useItems(): readonly Item[] {
   const site = useSite();
-  const { name, canManage, isAdministrator, live, offer, rewind, canChange, upgrade } = site;
+  const { name, permissions, canManage, isAdministrator, live, offer, rewind, canChange, upgrade } =
+    site;
   const text = useWords(words);
   const { momentInside } = useFormat();
   const inside = (date: Date) => momentInside(date.getTime());
   const keeping = useAction(keepInOrganization);
-  const keepingLive = useAction(keepLive);
-  const making = useAction(bringInLine);
+  const repairs = useRepairs()(name);
   const rewinding = useAction(rewindSite);
-  const owning = useAction(openOwnerLink);
   const params = { name };
-  const allow = (
-    label: string,
-    question: string,
-    consequence: string,
-    onAction: () => Promise<void>,
-  ): Action => ({
-    label,
-    onAction,
-    asks: { kind: "publish", question, consequence, confirm: label },
-  });
   const item = (
     key: string,
     icon: ReactNode,
@@ -99,20 +88,7 @@ function useItems(): readonly Item[] {
         text.trouble,
         isAdministrator ? sayTrouble(site.trouble, text) : text.troubleFor,
         "bad",
-        isAdministrator && site.working === null
-          ? [
-              allow(text.keepLive, text.keepLiveAsk(name), text.keepLiveWhy, async () => {
-                const answer = await keepingLive.run({ name });
-                if (answer.ok) return;
-                throw new SaysNo(
-                  answer.code === "runtime_differs" ? text.runtimeDiffers : answer.message,
-                );
-              }),
-              allow(text.makeAgain, text.makeAgainAsk(name), text.makeAgainWhy, () =>
-                orSay(making.run)({ name }),
-              ),
-            ]
-          : [],
+        isAdministrator && site.working === null ? [repairs.keepLive, repairs.makeAgain] : [],
       ),
     site.stoppedDomain !== null &&
       canChange &&
@@ -127,7 +103,9 @@ function useItems(): readonly Item[] {
     site.restoring &&
       canChange && {
         ...item("restoring", <History />, text.restoring, text.restoringWhy, "waiting"),
-        children: <CopyText text="npx pakshi restore <folder>" label={text.copyCommand} />,
+        children: permissions.includes("data.restore") && (
+          <CopyText text="npx pakshi restore <folder>" label={text.copyCommand} />
+        ),
       },
     site.missingKeys.length > 0 &&
       live !== null &&
@@ -141,28 +119,13 @@ function useItems(): readonly Item[] {
           [...new Set(site.missingKeys.map(({ company }) => company))].join(", "),
         ),
         "waiting",
-        [see(text.setThem, <Link to="/sites/$name/secrets" params={params} />)],
+        permissions.includes("secrets.set")
+          ? [see(text.setThem, <Link to="/sites/$name/secrets" params={params} />)]
+          : [],
       ),
     site.needsOwner &&
       canChange &&
-      item(
-        "owner",
-        <KeyRound />,
-        text.needsOwner,
-        canManage ? text.needsOwnerWhy : text.needsOwnerFor,
-        "waiting",
-        canManage
-          ? [
-              {
-                label: text.becomeOwner,
-                onAction: async () => {
-                  const { url } = await orSay(owning.run)({ name, email: null });
-                  window.location.assign(url);
-                },
-              },
-            ]
-          : [],
-      ),
+      item("owner", <KeyRound />, text.needsOwner, text.needsOwnerFor, "waiting", []),
     ...site.waitingDomains.map((domain) =>
       canChange
         ? item(
@@ -233,7 +196,7 @@ function useItems(): readonly Item[] {
           text.rewound,
           text.rewoundWhy(inside(rewind.doneAt), inside(rewind.to)),
           "waiting",
-          canManage ? [undoOf(rewind.undo)] : [],
+          [undoOf(rewind.undo)],
         ),
         state: undefined,
       },
@@ -265,7 +228,7 @@ export function RefusedRow({
   /** The page has the dialog, because this line can go while somebody reads it. */
   readonly onRollBack: ReturnType<typeof useRollBack>["open"];
 }) {
-  const { name, live, refused, working } = useSite();
+  const { name, live, refused, working, permissions } = useSite();
   const text = useWords(words);
   const secrets = useSecrets();
   const keeping = useAction(keepCurrent);
@@ -278,6 +241,26 @@ export function RefusedRow({
   const isWaiting = missing.length > 0;
   const what = release === null ? text.buildOf(build.slice(0, 8)) : text.release(release);
   const still = live ? text.stillGet(live.release) : text.stillNothing;
+  const actions: Action[] = [];
+  if (isWaiting && permissions.includes("secrets.set"))
+    actions.push({
+      label: text.addSecrets(missing.length),
+      link: <Link to="/sites/$name/secrets" params={{ name }} />,
+    });
+  if (!isWaiting && release !== null && permissions.includes("releases.rollback"))
+    actions.push({
+      label: text.tryAgain,
+      isDisabled: working !== null,
+      onAction: () => onRollBack({ number: release, build }),
+    });
+  if (permissions.includes("releases.discard"))
+    actions.push({
+      label: live ? text.keepRelease(live.release) : text.dontPublish,
+      isDisabled: working !== null,
+      onAction: async () => {
+        await orSay(keeping.run)({ name, build });
+      },
+    });
   return (
     <Row
       icon={<Boxes />}
@@ -292,31 +275,7 @@ export function RefusedRow({
       state={
         isWaiting ? { tone: "waiting", label: text.waits } : { tone: "bad", label: text.refused }
       }
-      actions={[
-        ...(isWaiting
-          ? [
-              {
-                label: text.addSecrets(missing.length),
-                link: <Link to="/sites/$name/secrets" params={{ name }} />,
-              },
-            ]
-          : release !== null
-            ? [
-                {
-                  label: text.tryAgain,
-                  isDisabled: working !== null,
-                  onAction: () => onRollBack({ number: release, build }),
-                },
-              ]
-            : []),
-        {
-          label: live ? text.keepRelease(live.release) : text.dontPublish,
-          isDisabled: working !== null,
-          onAction: async () => {
-            await orSay(keeping.run)({ name, build });
-          },
-        },
-      ]}
+      actions={actions}
     >
       {secrets === undefined ? (
         <Loading lines={1} />

@@ -19,7 +19,16 @@ it("recovers an offline site and restores its earlier records in another project
     write,
     pakshi,
     cloud: { address, account },
-  } = await prebuiltProject();
+  } = await prebuiltProject([
+    "See the names of secrets",
+    "Save and replace secrets",
+    "See domains",
+    "Add, change and remove domains",
+    "Delete the site and bring it back",
+    "Sign everybody out of the site",
+    "Take the records back to an earlier time",
+    "Copy all data",
+  ]);
   await pakshi("deploy", "--prebuilt");
   const comeBack = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await comeBack();
@@ -87,7 +96,12 @@ it("recovers an offline site and restores its earlier records in another project
 
   const copy = join(folder, "copy");
   expect((await pakshi("backup", copy)).answer).toContain("has the records of walks");
-  await makeSite(page, address, "hills", "The United Kingdom, and the rest of Western Europe");
+  await page.goto(`${address}/sites/new`);
+  await makeSite(page, "hills", "The United Kingdom, and the rest of Western Europe", [
+    "Deploy to production",
+    "Restore a backup",
+    "Download the source code",
+  ]);
   await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
   expect((await pakshi("deploy", "--dry-run")).answer).toContain("- Put hills online");
   await installStarter(workspace, folder);

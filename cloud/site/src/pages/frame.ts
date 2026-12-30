@@ -7,8 +7,16 @@ import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { accountConnection, projectConnection } from "../command/connection";
 import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "../command/logins";
 import { begin } from "../people/beginning";
-import { arrive, listOrganizations, openProjectFor, openOrganizationFor } from "../people/people";
-import { countWaiting } from "../projects/list";
+import {
+  arrive,
+  can,
+  delegated,
+  loginPermission,
+  listOrganizations,
+  openProjectFor,
+  openOrganizationFor,
+} from "../people/people";
+import { siteNavigation } from "../projects/list";
 import { listOffers } from "../projects/transfer";
 import { site } from "../site";
 
@@ -37,11 +45,10 @@ export const openDoor = query(async () => {
 export const openFrame = query({
   signedIn: true,
   run: async ({ account }) => {
-    const { organizations, isAdministrator } = await listOrganizations(account.id);
-    const [known, waiting, offers] = await Promise.all([
-      site.system.data.organizations.count(),
-      countWaiting(organizations),
-      listOffers(organizations),
+    const { organizations, owned, isAdministrator } = await listOrganizations(account.id);
+    const [navigation, offers] = await Promise.all([
+      siteNavigation(account.id, isAdministrator),
+      listOffers(account.id),
     ]);
     return {
       consoleName: installationSettings.name,
@@ -51,13 +58,14 @@ export const openFrame = query({
       name: account.name,
       language: languageOf(account.language),
       isAdministrator,
-      hasOrganizations: organizations.length > 0 && known > 1,
-      organizations: organizations.map(({ id, name, role }) => ({
+      hasOrganizations: organizations.length > 0,
+      canCreateSite: owned.size > 0,
+      organizations: organizations.map(({ id, name }) => ({
         id,
         name,
-        canManage: role !== "member",
+        isOwner: owned.has(id),
       })),
-      waiting,
+      ...navigation,
       /** Sites that an organization of theirs can accept or decline. */
       offers: offers.length,
     };
@@ -88,18 +96,24 @@ export const openProjectConnection = query({
   signedIn: true,
   input: { project: field.text() },
   run: async ({ account, input }) => {
-    const { name, id, organizationId, ownership } = await orNotFound(
-      openProjectFor(account, input.project, "member"),
-    );
+    const project = await orNotFound(openProjectFor(account, input.project, "build"));
+    const { name, id, organizationId, ownership } = project;
     const organization = await orNotFound(
       openOrganizationFor(account.id, organizationId, "member"),
     );
+    const options = projectAccess.flatMap((access) => {
+      if (project.dataGoesAt || !can(project, loginPermission(access))) return [];
+      const grants = delegated(project, access);
+      const permissions = project.permissions.flatMap(({ permission, id }) =>
+        grants.some(({ grantId }) => grantId === id) ? [permission] : [],
+      );
+      return [{ access, permissions }];
+    });
     return {
-      project: name,
-      projectId: id,
-      organizationId,
-      ownership,
+      site: { project: name, projectId: id, organizationId, ownership },
       organization: organization.name,
+      canRead: can(project, "site.read"),
+      options,
     };
   },
 });
@@ -122,7 +136,7 @@ export const connectProject = action({
       if (!asked) return refuse("refused", "This link isn’t complete. Copy the whole link again.");
       const { request, computer, project } = asked;
       const { projectId, organizationId, ownership, access } = input;
-      const found = await openProjectFor(account, project, "member");
+      const found = await openProjectFor(account, project, loginPermission(access));
       if (
         found.id !== projectId ||
         found.organizationId !== organizationId ||
@@ -133,7 +147,14 @@ export const connectProject = action({
       return allowComputer({
         request,
         computer,
-        grant: { project, projectId, organizationId, ownership, access, rightId: found.right.id },
+        grant: {
+          project,
+          projectId,
+          organizationId,
+          ownership,
+          access,
+          permissions: delegated(found, access),
+        },
       });
     }),
 });

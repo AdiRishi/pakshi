@@ -2,16 +2,16 @@ import { linkForOwner } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
 import type { Answer } from "../output.ts";
-import { withSiteOrProject } from "../with-site.ts";
+import { withOwnSite } from "../with-site.ts";
 
 export const owner = ({ email }: { readonly email: string }) =>
-  withSiteOrProject(
+  withOwnSite(
     ({ name }) =>
       Effect.map(linkForOwner(name, email), ({ url, expiresAt }) => ({
         url,
         expiresAt: new Date(expiresAt),
       })),
-    ({ cloud, params }) => cloud.project.ownerLink({ params, payload: { email } }),
+    "Hosting access does not grant Studio access. Ask a Studio owner for an invitation.",
   ).pipe(
     Effect.map(({ url, expiresAt }): Answer => {
       const until = expiresAt.toISOString();

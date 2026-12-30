@@ -18,7 +18,7 @@ import { addOrganization, deleteOrganization, renameOrganization } from "../peop
 import { listOrganizations, openAsAdministrator, openOrganizationFor } from "../people/people";
 import { removeAddress, removePerson } from "../people/removal";
 import { invitationRoles } from "../people/roles";
-import { listSites } from "../projects/list";
+import { readableSites, listSites } from "../projects/list";
 import { listOffers } from "../projects/transfer";
 import { longestName, site } from "../site";
 
@@ -32,12 +32,23 @@ export const openOrganization = query({
   run: async ({ input, account }) => {
     const organization = await orNotFound(openOrganizationFor(account.id, input.id, "member"));
     const canManage = organization.role !== "member";
+    const own = await site.system.data.memberships.get({
+      accountId: account.id,
+      organizationId: input.id,
+    });
+    const managedSites =
+      own?.role === "owner"
+        ? await site.system.data.projects.all({
+            where: { organizationId: input.id },
+            orderBy: { name: "asc" },
+          })
+        : [];
     const all = { isWaiting: false, search: null, organization: null, state: null, cursor: null };
     const [members, { newcomers }, { items, total }, offers, invitations] = await Promise.all([
       listMembers(organization.id),
-      canManage ? listPeople() : { newcomers: [] },
-      listSites([organization], all),
-      listOffers([organization]),
+      organization.role === "administrator" ? listPeople() : { newcomers: [] },
+      listSites(account.id, [organization], all),
+      listOffers(account.id, organization.id),
       canManage ? sentInvitations(organization.id) : [],
     ]);
     return {
@@ -54,6 +65,7 @@ export const openOrganization = query({
         .slice(0, mostSites)
         .map(({ name, state, attempt }) => ({ name, state, attempt })),
       allSites: total,
+      managedSites: managedSites.map(({ name }) => ({ name })),
       /** Sites of other organizations that this one can take over. */
       offers,
     };
@@ -65,11 +77,12 @@ export const openOrganizations = query({
   signedIn: true,
   run: async ({ account }) => {
     const { organizations } = await listOrganizations(account.id);
+    const { ids } = await readableSites(account.id);
     return Promise.all(
       organizations.map(async ({ id, name, role }) => {
         const [members, sites] = await Promise.all([
           listMembers(id),
-          site.system.data.projects.count({ where: { organizationId: id } }),
+          site.system.data.projects.count({ where: { organizationId: id, id: { in: ids } } }),
         ]);
         return {
           id,

@@ -10,10 +10,12 @@ import { words } from "./settings-words";
  * them, and only so often. `useQuery` would ask with each refresh of the page.
  */
 export function useSecrets(changes = 0) {
-  const { name, refused } = useSite();
+  const { name, refused, permissions } = useSite();
+  const canRead = permissions.includes("secrets.read");
   const { secretsNotRead } = useWords(words);
   const [data, setData] = useState<Awaited<ReturnType<typeof readSecrets>>>();
   useEffect(() => {
+    if (!canRead) return;
     let isOver = false;
     readSecrets({ name }).then(
       (found) => !isOver && setData(found),
@@ -22,6 +24,6 @@ export function useSecrets(changes = 0) {
     return () => {
       isOver = true;
     };
-  }, [name, refused?.build, changes, secretsNotRead]);
-  return data;
+  }, [canRead, name, refused?.build, changes, secretsNotRead]);
+  return canRead ? data : null;
 }

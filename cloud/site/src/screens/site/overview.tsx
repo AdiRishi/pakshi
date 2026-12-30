@@ -31,7 +31,7 @@ const shownPreviews = 3;
 
 export function Overview() {
   const site = useSite();
-  const { name, live, visitors, runtime, canChange, restoring } = site;
+  const { name, live, visitors, runtime, canChange, restoring, permissions } = site;
   const text = useWords(words);
   const { previews } = useWords(frameWords);
   const placeText = useWords(places);
@@ -41,11 +41,20 @@ export function Overview() {
         <Stopped />
         {live && canChange && <Production />}
         <Attention />
-        {!live && canChange && !restoring && <Launch />}
-        {canChange && <PreviewList key={name} most={shownPreviews} title={previews} />}
-        <Section title={text.happened}>
-          <Happened />
-        </Section>
+        {!live &&
+          canChange &&
+          !restoring &&
+          (permissions.includes("previews.create") || permissions.includes("releases.deploy")) && (
+            <Launch />
+          )}
+        {canChange && permissions.includes("previews.read") && (
+          <PreviewList key={name} most={shownPreviews} title={previews} />
+        )}
+        {permissions.includes("activity.read") && (
+          <Section title={text.happened}>
+            <Happened />
+          </Section>
+        )}
       </div>
       <aside className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
         <Section title={text.details}>
@@ -56,7 +65,7 @@ export function Overview() {
             ]}
           />
         </Section>
-        {live?.hasSource && canChange && (
+        {live?.hasSource && canChange && permissions.includes("source.read") && (
           <Section title={text.elsewhere} description={text.elsewhereWhy}>
             <CopyText text={`npx @pakshi/cli pull ${name}`} label={text.copyCommand} />
           </Section>
@@ -68,17 +77,21 @@ export function Overview() {
 
 /** What visitors get, and since when. */
 function Production() {
-  const { name, live, address, published, isSpreading } = useSite();
+  const { name, live, address, published, isSpreading, permissions } = useSite();
   const text = useWords(words);
   const { moment } = useFormat();
   if (!live) return null;
   return (
     <Section
       title={text.production}
-      action={{
-        label: text.allReleases,
-        link: <Link to="/sites/$name/releases" params={{ name }} />,
-      }}
+      action={
+        permissions.includes("releases.read")
+          ? {
+              label: text.allReleases,
+              link: <Link to="/sites/$name/releases" params={{ name }} />,
+            }
+          : undefined
+      }
     >
       <p className="text-lg font-semibold">
         <TextLink link={<Outside href={address} />}>{new URL(address).host}</TextLink>
@@ -89,7 +102,9 @@ function Production() {
         <Cell label={text.build}>
           <code className="bg-transparent p-0">{live.build.slice(0, 8)}</code>
         </Cell>
-        <Cell label={text.publishedBy}>{publisherOf(published, text)}</Cell>
+        {permissions.includes("releases.read") && (
+          <Cell label={text.publishedBy}>{publisherOf(published, text)}</Cell>
+        )}
         <Cell label={text.publishedAt}>{moment(live.since.getTime())}</Cell>
       </dl>
     </Section>
@@ -114,7 +129,7 @@ export const publisherOf = (
 
 /** What was stopped on purpose, and the way back. */
 function Stopped() {
-  const { name, canManage, state, takenOffline, dataGoesAt, deletedBy } = useSite();
+  const { name, permissions, state, takenOffline, dataGoesAt, deletedBy } = useSite();
   const text = useWords(words);
   const { momentInside } = useFormat();
   const online = useAction(putSiteOnline);
@@ -136,7 +151,7 @@ function Stopped() {
         <NextStep
           title={text.deletedNow(deletedBy)}
           action={
-            canManage
+            permissions.includes("site.delete")
               ? allow(text.bringBack, text.bringBackAsk(name), text.bringBackWhy, () =>
                   orSay(undelete.run)({ name }),
                 )
@@ -150,7 +165,7 @@ function Stopped() {
         <NextStep
           title={stopped.now(takenOffline.by)}
           action={
-            canManage
+            permissions.includes("site.availability")
               ? allow(stopped.end, stopped.endAsk(name), stopped.endWhy, () =>
                   orSay(online.run)({ name }),
                 )

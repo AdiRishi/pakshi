@@ -14,7 +14,7 @@ export const emailInvitation = ({ email, role, organization, by }: Invitation) =
   return site.system.email.send({
     to: email,
     subject,
-    text: `${subject} as ${role === "owner" ? "an owner" : "a member"}. Sign in as ${email} and accept or decline the invitation in Sites within seven days. Access starts when you accept.\n\n${site.url("/sites")}`,
+    text: `${subject} as ${role === "owner" ? "an owner" : "a member"}. Sign in as ${email} and accept or decline the invitation in Sites within seven days. An organization owner grants permissions for each site separately.\n\n${site.url("/sites")}`,
   });
 };
 
@@ -29,7 +29,7 @@ export const emailAdmission = ({ email, isAdministrator, by }: Admission) => {
     by === null ? `You can now sign in to ${consoleTitle}` : `${by} added you to ${consoleTitle}`;
   const access = isAdministrator
     ? "As an administrator, you manage people, organizations, websites and Pakshi versions."
-    : "You can see sites once you accept an invitation to an organization.";
+    : "After you join an organization, an owner can grant you access to its sites.";
   return site.system.email.send({
     to: email,
     ...(by === null && { once: `administrator:${hashOf(site.secrets.ADMINISTRATOR)}` }),

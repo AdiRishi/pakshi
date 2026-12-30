@@ -17,15 +17,6 @@ export const words = inLanguages({
 
     openSite: "Open the site",
     openStudio: "Open Studio",
-    becomeOwner: "Become an owner in Studio",
-    ownerLink: "Make a link for an owner…",
-    ownerTitle: "A link for an owner",
-    ownerWhy:
-      "With it, somebody becomes an owner in the site's Studio, or chooses a new password there. It works once. The owners who are there already get an email about it.",
-    ownerEmail: "Their email address",
-    ownerMake: "Make the link",
-    ownerDone: "Give this link only to them",
-    copyLink: "Copy the link",
 
     address: "Address",
     studio: "Studio",
@@ -47,10 +38,11 @@ export const words = inLanguages({
     paused: {
       now: (by: string | null) =>
         by ? `${by} paused deployments` : "Deployments of this site are paused",
-      why: "Nobody can preview or deploy this site until an owner allows it. The site isn't online.",
+      why: "Nobody can preview or deploy this site while deployments are paused. The site isn't online.",
       end: "Allow deployments",
       endAsk: (site: string) => `Allow deployments of ${site} again?`,
-      endWhy: "The organization can preview and deploy it again. This doesn't put anything online.",
+      endWhy:
+        "People with permission can preview or deploy it again. This doesn't put anything online.",
     },
     deletedNow: (by: string | null) => (by ? `${by} deleted this site` : "This site was deleted"),
     deletedWhy: (day: string) => `Visitors can't open the site. Its data will be deleted ${day}.`,
@@ -96,8 +88,6 @@ export const words = inLanguages({
     makeAgainWhy:
       "The recorded release replaces any newer one. If the record says offline or has no release, the site goes offline. If it says deleted, the site goes offline and Pakshi schedules its data for permanent deletion. Pakshi recreates missing resources on Cloudflare but cannot recover lost data.",
     needsOwner: "Studio needs an owner",
-    needsOwnerWhy:
-      "Visitors can use the site, but nobody can change its content. This message stays until somebody opens the owner link.",
     needsOwnerFor:
       "Nobody can change its content. Ask an organization owner to choose a Studio owner.",
     domainWaits: (domain: string) => `${domain} isn't ready yet`,
@@ -115,7 +105,7 @@ export const words = inLanguages({
     keepIt: "Withdraw the offer",
     restoring: "This site is waiting for the rest of a backup",
     restoringWhy:
-      "Nobody can open the site or its Studio until all the data is restored. If the restore stopped, run this command again with the same folder. It continues where it stopped.",
+      "Nobody can open the site or its Studio until all the data is restored. Someone with permission to restore a backup can resume it with the same folder.",
     copyCommand: "Copy the command",
     rewindWaits: "The records haven't been taken back yet",
     rewindWaitsWhy: (moment: string) =>
@@ -143,8 +133,7 @@ export const words = inLanguages({
     agentWhy:
       "The agent runs this in the folder of the website. Give it a workspace with a home directory of its own, without another login or a deploy key.",
     agentAccess:
-      "The command prints a link for your browser. There you choose whether the agent may only build and preview this site, or also deploy it to production. Each build that it previews comes to this page, with a link of its own.",
-    ownerLater: "After the first release, an owner can make the link for the owner of Studio here.",
+      "Open the link in your browser to review which of your permissions the agent can use on this site.",
     start: "Deploy it yourself",
     startSummary: "From a terminal, in the folder of the website",
     reviewStep: "Review a preview",
@@ -152,13 +141,10 @@ export const words = inLanguages({
       "Each preview has its own link, data, Studio and test inbox. Try the site there before visitors get it.",
     publishStep: "Publish the build that you reviewed",
     publishStepWhy:
-      "Visitors get exactly the files of that preview. Missing secrets are asked for first.",
-    ownerStep: "Take over its Studio",
+      "Visitors get exactly the files of that preview. Saving missing secrets requires separate permission.",
     startLogin: "Let this computer work on all your sites. You need this once.",
     startDeploy: (site: string) =>
       `Deploy. When it asks where the site should run, choose Pakshi Cloud and ${site}.`,
-    startOwner:
-      "After the first release, you become the owner of Studio with a link on this page. A deployment from your terminal ends with the same link.",
     elsewhere: "Go on with it on another computer",
     elsewhereWhy: "This gets the source of the live release, without secrets.",
 
@@ -204,7 +190,7 @@ export const words = inLanguages({
     more: (count: number) => `and ${count} more`,
     changes: { added: "New", changed: "Changed", deleted: "Deleted" },
     noReleases: "No release yet",
-    noReleasesWhy: "Every release appears here, with what changed and a way to roll back to it.",
+    noReleasesWhy: "Every release appears here with what changed.",
 
     takeTitle: (site: string, organization: string) => `Move ${site} to ${organization}?`,
     offer: "The offer",
@@ -216,7 +202,8 @@ export const words = inLanguages({
     takeOnline: (host: string) =>
       `The site stays online at ${host}, with its data, files, domains and secrets.`,
     takeOffline: "It isn't online now. Its data, files, domains and secrets stay.",
-    takeSource: "Your organization can get the source of its releases and deploy it.",
+    takeSource:
+      "The source stays with the site. An owner must grant permission to download it or deploy a release.",
     takeStudio:
       "The staff in its Studio stay. Moving the site doesn't add or remove anybody there.",
     takeEnds: "What ends",
@@ -247,15 +234,6 @@ export const words = inLanguages({
 
     openSite: "Ouvrir le site",
     openStudio: "Ouvrir Studio",
-    becomeOwner: "Devenir propriétaire dans Studio",
-    ownerLink: "Créer un lien pour un propriétaire…",
-    ownerTitle: "Un lien pour un propriétaire",
-    ownerWhy:
-      "Avec ce lien, quelqu'un devient propriétaire dans le Studio du site, ou y choisit un nouveau mot de passe. Il fonctionne une fois. Les propriétaires déjà présents reçoivent un e-mail.",
-    ownerEmail: "Son adresse e-mail",
-    ownerMake: "Créer le lien",
-    ownerDone: "Ne donnez ce lien qu'à cette personne",
-    copyLink: "Copier le lien",
 
     address: "Adresse",
     studio: "Studio",
@@ -276,11 +254,11 @@ export const words = inLanguages({
     paused: {
       now: (by) =>
         by ? `${by} a mis les déploiements en pause` : "Les déploiements de ce site sont en pause",
-      why: "Personne ne peut prévisualiser ni déployer ce site tant qu'un propriétaire ne l'autorise pas. Le site n'est pas en ligne.",
+      why: "Personne ne peut prévisualiser ni déployer ce site pendant la pause. Le site n'est pas en ligne.",
       end: "Autoriser les déploiements",
       endAsk: (site) => `Autoriser de nouveau les déploiements de ${site} ?`,
       endWhy:
-        "L'organisation peut de nouveau le prévisualiser et le déployer. Ceci ne met rien en ligne.",
+        "Les personnes autorisées peuvent de nouveau le prévisualiser ou le déployer. Ceci ne met rien en ligne.",
     },
     deletedNow: (by) => (by ? `${by} a supprimé ce site` : "Ce site est supprimé"),
     deletedWhy: (day) =>
@@ -329,8 +307,6 @@ export const words = inLanguages({
     makeAgainWhy:
       "La version de la fiche remplace toute version plus récente. Si la fiche indique que le site est hors ligne ou ne contient aucune version, le site est mis hors ligne. Si elle indique que le site a été supprimé, Pakshi le met hors ligne et programme la suppression définitive de ses données. Pakshi recrée les ressources manquantes chez Cloudflare sans récupérer les données perdues.",
     needsOwner: "Studio a besoin d'un propriétaire",
-    needsOwnerWhy:
-      "Les visiteurs peuvent utiliser le site, mais personne ne peut changer son contenu. Ceci reste ici tant que personne n'a ouvert le lien.",
     needsOwnerFor:
       "Personne ne peut changer son contenu. Demandez à un propriétaire de l'organisation de choisir un propriétaire de Studio.",
     domainWaits: (domain) => `${domain} n'est pas encore prêt`,
@@ -348,7 +324,7 @@ export const words = inLanguages({
     keepIt: "Retirer l'offre",
     restoring: "Ce site attend le reste d'une sauvegarde",
     restoringWhy:
-      "Tant que toutes les données ne sont pas là, personne ne peut ouvrir le site ni son Studio. Si la restauration s'est arrêtée, relancez-la avec le même dossier, et elle continue.",
+      "Tant que toutes les données ne sont pas là, personne ne peut ouvrir le site ni son Studio. Une personne autorisée à restaurer une sauvegarde peut reprendre la restauration avec le même dossier.",
     copyCommand: "Copier la commande",
     rewindWaits: "Les données ne sont pas encore revenues en arrière",
     rewindWaitsWhy: (moment) =>
@@ -375,9 +351,7 @@ export const words = inLanguages({
     agentWhy:
       "L'agent lance ceci dans le dossier du site. Donnez-lui un espace de travail avec son propre dossier personnel, sans autre connexion ni clé de déploiement.",
     agentAccess:
-      "La commande affiche un lien pour votre navigateur. Vous y choisissez si l'agent peut seulement construire et prévisualiser ce site, ou aussi le mettre en production. Chaque build qu'il prévisualise arrive sur cette page, avec son propre lien.",
-    ownerLater:
-      "Après la première version, un propriétaire peut créer ici le lien pour le propriétaire de Studio.",
+      "Ouvrez le lien dans votre navigateur pour vérifier lesquelles de vos permissions l'agent peut utiliser sur ce site.",
     start: "Le déployer vous-même",
     startSummary: "Depuis un terminal, dans le dossier du site",
     reviewStep: "Examiner un aperçu",
@@ -385,13 +359,10 @@ export const words = inLanguages({
       "Chaque aperçu a son lien, ses données, son Studio et sa boîte de test. Essayez-y le site avant les visiteurs.",
     publishStep: "Publier le build que vous avez examiné",
     publishStepWhy:
-      "Les visiteurs reçoivent exactement les fichiers de cet aperçu. Les secrets manquants sont demandés d'abord.",
-    ownerStep: "Reprendre son Studio",
+      "Les visiteurs reçoivent exactement les fichiers de cet aperçu. L'enregistrement des secrets manquants nécessite une permission distincte.",
     startLogin: "Autorisez cet ordinateur à travailler sur tous vos sites. Une seule fois suffit.",
     startDeploy: (site) =>
       `Déployez. Quand la commande demande où mettre le site, choisissez Pakshi Cloud et ${site}.`,
-    startOwner:
-      "Après la première version, vous devenez propriétaire de Studio avec un lien sur cette page. Un déploiement depuis votre terminal se termine par le même lien.",
     elsewhere: "Continuer sur un autre ordinateur",
     elsewhereWhy: "Ceci donne le code source de la version en ligne, sans les secrets.",
 
@@ -436,8 +407,7 @@ export const words = inLanguages({
     more: (count) => `et ${count} de plus`,
     changes: { added: "Nouveau", changed: "Modifié", deleted: "Supprimé" },
     noReleases: "Aucune version pour l'instant",
-    noReleasesWhy:
-      "Chaque build que les visiteurs reçoivent est ici, avec ce qui a changé et un moyen d'y revenir.",
+    noReleasesWhy: "Chaque version apparaît ici avec ce qui a changé.",
 
     takeTitle: (site, organization) => `Donner ${site} à ${organization} ?`,
     offer: "L'offre",
@@ -450,7 +420,8 @@ export const words = inLanguages({
       `Le site reste en ligne à ${host}, avec ses données, ses fichiers, ses domaines et ses secrets.`,
     takeOffline:
       "Il n'est pas en ligne maintenant. Ses données, ses fichiers, ses domaines et ses secrets restent.",
-    takeSource: "Votre organisation peut obtenir le code source de ses versions et le déployer.",
+    takeSource:
+      "Le code source reste avec le site. Un propriétaire doit accorder la permission de le télécharger ou de déployer une version.",
     takeStudio: "L'équipe de son Studio reste. Donner le site n'y ajoute et n'y retire personne.",
     takeEnds: "Ce qui prend fin",
     takeAccess: (organization) => `${organization} ne peut plus l'ouvrir ni le déployer ici.`,

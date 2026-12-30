@@ -15,7 +15,7 @@ import { failWith } from "../data/refusals";
 import { readLastRewind } from "../data/rewinds";
 import { noted, noteIn } from "../deeds/note";
 import { runtimeFor } from "../installation/runtimes";
-import { handOut, listOrganizations, onlyWith, type Asked } from "../people/people";
+import { can, handOut, visibleSites, onlyWith, type Asked } from "../people/people";
 import type { By } from "../people/save";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
@@ -45,28 +45,31 @@ export async function addProject(
   // After a restore of this site, Cloudflare knows names that aren't in its records.
   if (foundIn(await openPlatform().isNameTaken(name)).isTaken) throw isTaken(name);
   return await site.system
-    .batch((data) => {
-      onlyWith(data, right);
-      const id = data.projects.create({
-        organizationId,
-        name,
-        visitors,
-        staffCheckedAt: site.now(),
-      });
-      noteIn(data, actor, { what: "site.made", project: { id, name, organizationId } });
-      return id;
-    })
+    .batch(
+      (data) => {
+        onlyWith(data, right);
+        const id = data.projects.create({
+          organizationId,
+          name,
+          visitors,
+          staffCheckedAt: site.now(),
+        });
+        noteIn(data, actor, { what: "site.made", project: { id, name, organizationId } });
+        return id;
+      },
+      { ifAccountsActive: [{ id: actor.accountId }] },
+    )
     .catch(failWith(() => isTaken(name), "duplicate"))
     .catch(failWith(() => new OrganizationOwnerNeeded(), "condition", "not_found"));
 }
 
-/** Those of all organizations that somebody is in. An administrator sees every one. */
 export async function listProjects(accountId: string) {
-  const { organizations } = await listOrganizations(accountId);
-  return site.system.data.projects.all({
-    where: { organizationId: { in: organizations.map(({ id }) => id) } },
+  const sites = await visibleSites(accountId);
+  const projects = site.system.data.projects.all({
+    where: { id: { in: [...sites.keys()] } },
     orderBy: { name: "asc" },
   });
+  return Array.fromAsync(projects, ({ name }) => ({ name }));
 }
 
 /** So many earlier ones does the command show. */
@@ -75,7 +78,10 @@ const shownReleases = 10;
 /** What `pakshi status` says. The page of a site has its releases elsewhere. */
 export async function readStatus(project: Asked): Promise<ProjectStatus> {
   if (project.credential && "login" in project.credential && project.credential.scoped) {
-    const [status, previews] = await Promise.all([readState(project), listPreviews(project)]);
+    const [status, previews] = await Promise.all([
+      siteStatus(project),
+      can(project, "previews.read") ? listPreviews(project) : [],
+    ]);
     return {
       name: status.name,
       address: status.address,
@@ -95,9 +101,9 @@ export async function readStatus(project: Asked): Promise<ProjectStatus> {
     };
   }
   const [status, previews, { items }, isKept] = await Promise.all([
-    readState(project),
-    listPreviews(project),
-    listReleases(project.id),
+    siteStatus(project),
+    can(project, "previews.read") ? listPreviews(project) : [],
+    can(project, "releases.read") ? listReleases(project.id) : { items: [] },
     findKept(project),
   ]);
   return {
@@ -114,10 +120,21 @@ export async function readStatus(project: Asked): Promise<ProjectStatus> {
   };
 }
 
-export async function readState({ id, name }: Pick<Project, "id" | "name">) {
+export async function siteStatus(project: Asked) {
+  const status = await readState(project, can(project, "data.rewind"));
+  return {
+    ...status,
+    missingKeys: can(project, "secrets.read") ? status.missingKeys : [],
+    takenOffline: can(project, "activity.read")
+      ? status.takenOffline
+      : status.takenOffline && { by: null, why: null },
+  };
+}
+
+export async function readState({ id, name }: Pick<Project, "id" | "name">, showRewind = false) {
   const [project, rewind, { items: releases }] = await Promise.all([
     site.system.data.projects.get({ id }, { include: { refusedBuild: true, mainDomain: true } }),
-    readLastRewind(id),
+    showRewind ? readLastRewind(id) : null,
     listReleases(id),
   ]);
   if (!project) throw new NoProject({ project: name });
@@ -160,14 +177,14 @@ export async function openToChange({ id, name }: Project) {
   if (!project) throw new NoProject({ project: name });
   if (project.dataGoesAt)
     throw new Refused({
-      reason: `${name} is deleted, and its data goes soon. An owner can bring it back at ${site.url(`/sites/${name}`)}.`,
+      reason: `${name} is deleted, and its data goes soon. Someone with permission to delete the site can restore it at ${site.url(`/sites/${name}`)}.`,
     });
   if (project.takenOffline)
     throw new Refused({
       reason:
         project.liveBuildId === null
-          ? `Deployments of ${name} are paused, so nothing in it can be changed. An owner can allow them again at ${site.url(`/sites/${name}`)}.`
-          : `${name} was taken offline, so nothing in it can be changed. An owner can put it online again at ${site.url(`/sites/${name}`)}.`,
+          ? `Deployments of ${name} are paused, so nothing in it can be changed. Someone with permission to manage availability can resume them at ${site.url(`/sites/${name}`)}.`
+          : `${name} was taken offline, so nothing in it can be changed. Someone with permission to manage availability can put it online again at ${site.url(`/sites/${name}`)}.`,
     });
   return project;
 }
@@ -242,18 +259,6 @@ export async function findProblems(project: Project) {
     if (error instanceof Refused || error instanceof NotNow) return { problems: null };
     throw error;
   }
-}
-
-/** For whoever becomes an owner in the project's Studio. The link ends if whoever asked is removed. */
-export async function linkForOwner(project: Asked, email: string) {
-  await limitTo(20, "owner-link", project.id);
-  const { actor } = project;
-  const { url, expiresAt } = await noted(project, { what: "studio.owner_link", about: email }, () =>
-    handOut(project, async () =>
-      foundIn(await openPlatform().linkForOwner(project, { email, askedBy: actor.email })),
-    ),
-  );
-  return { url, expiresAt: new Date(expiresAt) };
 }
 
 /** For somebody who tries the project's site with an account, before its emails can bring a code. */

@@ -87,6 +87,7 @@ it("binds the browser's choice to the project link across separate CLI invocatio
   const result = await finish();
   expect(result.data).toEqual({ email, grant: preview });
   expect(result.text).toContain("tea-shop");
+  expect(result.text).toContain("npx pakshi preview");
   expect(result.text).not.toContain("issued");
   await expect(disconnect()).resolves.toMatchObject({ data: { hasEnded: true } });
 });
@@ -117,6 +118,7 @@ it("refuses to switch consoles or sites while completing the code", async ({ onT
   const result = await finish(link + "/");
   expect(result.data).toEqual({ email, grant: { project: "tea-shop", access: "production" } });
   expect(result.text).toContain("production");
+  expect(result.text).not.toContain("preview");
   await expect(start(null)).rejects.toMatchObject({ _tag: "Refused" });
 });
 

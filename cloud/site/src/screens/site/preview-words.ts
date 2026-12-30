@@ -9,7 +9,7 @@ export const words = inLanguages({
     toReview: "To review",
     stopped: "Nobody can make a preview now",
     stoppedWhy:
-      "The previews ended when the site was stopped. New ones are possible once an owner allows it again on the overview.",
+      "The previews ended when the site was stopped. New previews are possible when deployments resume.",
     why: "Each preview keeps its build and has its own data, Studio and test inbox. Payments are simulated, and emails go to that inbox instead of people. Anybody with the link can open it.",
     noneWhy:
       "This command, in the folder of the website, makes one with a link, data, Studio and test inbox of its own. The site itself stays as it is.",
@@ -55,11 +55,13 @@ export const words = inLanguages({
     staysBehindWhat: "Its content, orders, staff and test emails",
     needs: (count: number) =>
       count === 1 ? "It needs a secret first" : `It needs ${count} secrets first`,
+    needsSetter:
+      "This build needs secrets. Ask someone with permission to save them before you publish.",
     needsWhy:
       "A preview runs without secrets. Give the values for the live site. Nobody can read them again.",
     noPayments: "Nobody can pay at first",
     noPaymentsWhy: (names: string) =>
-      `The site goes online without ${names}. Add them under Secrets, and people can pay without another deployment.`,
+      `The site goes online without ${names}. Payments will work once someone saves the secrets.`,
     leavesTitle: "Review changes to saved data",
     publishAsk: (build: string, site: string) => `Publish build ${build} of ${site}?`,
     publishFirst: "This is the first release. The live site starts with data of its own.",
@@ -94,7 +96,7 @@ export const words = inLanguages({
     toReview: "À examiner",
     stopped: "Personne ne peut créer d'aperçu maintenant",
     stoppedWhy:
-      "Les aperçus ont pris fin quand le site a été arrêté. De nouveaux seront possibles quand un propriétaire l'autorise sur la page de résumé.",
+      "Les aperçus ont pris fin quand le site a été arrêté. Vous pourrez en voir de nouveaux à la reprise des déploiements.",
     why: "Chaque aperçu garde son build et a ses propres données, son Studio et sa boîte de test. Les paiements sont simulés, et les e-mails vont dans cette boîte et à personne d'autre. Toute personne qui a le lien peut l'ouvrir.",
     noneWhy:
       "Cette commande, dans le dossier du site, en crée un avec son propre lien, ses données, son Studio et sa boîte de test. Le site lui-même ne change pas.",
@@ -142,11 +144,13 @@ export const words = inLanguages({
     staysBehindWhat: "Son contenu, ses commandes, son équipe et ses e-mails de test",
     needs: (count) =>
       count === 1 ? "Il lui faut d'abord un secret" : `Il lui faut d'abord ${count} secrets`,
+    needsSetter:
+      "Ce build nécessite des secrets. Demandez à une personne autorisée de les enregistrer avant de publier.",
     needsWhy:
       "Un aperçu fonctionne sans secrets. Donnez les valeurs du site en ligne. Personne ne pourra les relire.",
     noPayments: "Personne ne peut payer au début",
     noPaymentsWhy: (names) =>
-      `Le site est mis en ligne sans ${names}. Ajoutez-les sous Secrets, et on peut payer sans déployer à nouveau.`,
+      `Le site est mis en ligne sans ${names}. Les paiements fonctionneront dès que quelqu'un aura enregistré les secrets.`,
     leavesTitle: "Vérifiez les modifications des données enregistrées",
     publishAsk: (build, site) => `Publier le build ${build} de ${site} ?`,
     publishFirst: "C'est la première version. Le site en ligne commence avec ses propres données.",

@@ -28,9 +28,7 @@ function linkFor(project?: string, hostname = "Workshop") {
 async function allow(visitor: TestVisitor, project: string, access: ProjectGrant["access"]) {
   const { secret, searchParams } = linkFor(project);
   const asked = projectConnection.parse(Object.fromEntries(searchParams));
-  const { organization: _, ...target } = await visitor.run(() =>
-    openProjectConnection({ project }),
-  );
+  const { site: target } = await visitor.run(() => openProjectConnection({ project }));
   const code = await visitor.run(() => connectProject({ ...asked, ...target, access }));
   if (!code.ok) throw new Error(code.message);
   await commandOf(await local.visitor())((cloud) =>
@@ -40,7 +38,7 @@ async function allow(visitor: TestVisitor, project: string, access: ProjectGrant
 
 it("asks about one site with the organization that has it, and leaves production to a choice", async () => {
   const mint = await invite("mint");
-  await join(await invite("cocoa"), "mint@example.com", "owner");
+  await join(await invite("cocoa"), "mint@example.com", "owner", ["previews.create"]);
   const { text, chosen, canAllow } = await open(mint.visitor, linkFor("mint-site").address());
   expect(text).toContain("Let Workshop access mint-site?");
   expect(text).toContain("Organization of mint");
@@ -89,7 +87,7 @@ it("shows on the account what each computer may do, and where", async () => {
   const { text } = await open(visitor, "/account");
   expect(text).toMatch(/Workshop Can create previews of anise-site\. .+? Previews only/u);
   expect(text).toMatch(
-    /Workshop Can create previews of anise-site and deploy .+?t roll back releases\. .+? Can deploy/u,
+    /Workshop Can deploy anise-site to production\. .+?t roll back releases\. .+? Can deploy/u,
   );
   expect(text).toMatch(
     /anise&#x27;s laptop Has the same access to your sites as you\. .+? All sites/u,
@@ -104,12 +102,29 @@ it("gives the agent of a new site a command for that site, on the page of the si
   expect((await open(visitor, new URL(link).pathname)).text).toContain(link);
 });
 
-it("promises a way into Studio only to whoever the first deployment gives one", async () => {
+it("directs a hosting owner to Studio sign-in without offering ownership", async () => {
   const cumin = await invite("cumin");
-  const { visitor: colleague } = await join(cumin, "dill@example.com", "member");
-  const promise = "you become the owner of Studio";
-  expect((await open(cumin.visitor, "/sites/cumin-site")).text).toContain(promise);
-  const { text } = await open(colleague, "/sites/cumin-site");
-  expect(text).toContain("an owner can make the link");
-  expect(text).not.toContain(promise);
+  await cumin.deploy("one");
+  const { text } = await open(cumin.visitor, "/sites/cumin-site");
+  expect(text).toContain("Open Studio");
+  expect(text).not.toContain("Become an owner");
+});
+
+it("offers only the allowed connection and no site link to a builder without status access", async () => {
+  const { visitor, params } = await invite("nightshade", ["previews.create"]);
+  const { text, html } = await draw(visitor, linkFor(params.project).address());
+  expect(text).toContain("Allow previews and show the code");
+  expect(html).not.toContain('value="production"');
+  expect(html).not.toContain('href="/sites/nightshade-site"');
+  expect(text).toContain("Create previews");
+  expect(text).not.toContain("End previews");
+});
+
+it("lets a production builder connect without promising preview access", async () => {
+  const { visitor, params } = await invite("parsley", ["site.read", "releases.deploy"]);
+  const { text, html } = await draw(visitor, linkFor(params.project).address());
+  expect(text).toContain("Allow deployment and show the code");
+  expect(html).not.toContain('value="preview"');
+  expect(html).toContain('href="/sites/parsley-site"');
+  expect(text).not.toContain("Create previews");
 });

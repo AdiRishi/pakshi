@@ -1,9 +1,7 @@
-import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import {
   FormDialog,
   LongTextField,
   Notice,
-  NumberField,
   Section,
   SelectField,
   toast,
@@ -15,12 +13,13 @@ import { ArrowRightLeft, CirclePause, LogOut, Mail, Trash2 } from "lucide-react"
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
-import { limitEmails, renewSiteKey } from "../../pages/settings";
+import { renewSiteKey } from "../../pages/settings";
 import { moveToOrganization, startDeletion, takeSiteOffline } from "../../pages/site";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Row, Rows } from "../frame/rows";
 import { orRefuseForm, orSay } from "../use-do";
+import { EmailLimit } from "./email-limit";
 import { useSite } from "./frame";
 import { words } from "./settings-words";
 import { words as siteWords } from "./words";
@@ -28,7 +27,7 @@ import { words as siteWords } from "./words";
 const route = getRouteApi("/_app/sites/$name/settings");
 
 export function Settings() {
-  const { state, canManage, canChange, live, deletedBy } = useSite();
+  const { state, canManage, permissions, canChange, live, deletedBy } = useSite();
   const { otherOrganizations } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
@@ -40,21 +39,18 @@ export function Settings() {
         <Rows>
           <Emails />
           {canManage && canChange && otherOrganizations.length > 0 && <Move />}
-          {canManage && canChange && live && <SignOutAll />}
+          {permissions.includes("site.renewKey") && canChange && live && <SignOutAll />}
         </Rows>
       </Section>
-      {canManage && canChange ? (
-        <Section title={text.ending}>
-          <Rows>
-            <GoOffline />
-            <Delete />
-          </Rows>
-        </Section>
-      ) : (
-        <p className="text-muted-foreground">
-          {canManage ? (live ? text.afterItIsOnline : text.afterItIsAllowed) : text.onlyOwners}
-        </p>
-      )}
+      {canChange &&
+        (permissions.includes("site.availability") || permissions.includes("site.delete")) && (
+          <Section title={text.ending}>
+            <Rows>
+              {permissions.includes("site.availability") && <GoOffline />}
+              {permissions.includes("site.delete") && <Delete />}
+            </Rows>
+          </Section>
+        )}
     </div>
   );
 }
@@ -66,12 +62,7 @@ function Emails() {
   } = route.useLoaderData();
   const text = useWords(words);
   const { number } = useFormat();
-  const { run } = useAction(limitEmails);
   const [isOpen, setIsOpen] = useState(false);
-  const form = useForm<{ emailsADay: number | null }>({
-    saved: { emailsADay: own },
-    save: async ({ emailsADay }) => orRefuseForm(run)({ name, emailsADay }),
-  });
   const most = own ?? forAll;
   return (
     <>
@@ -83,22 +74,14 @@ function Emails() {
           isAdministrator ? [{ label: text.changeEmails, onAction: () => setIsOpen(true) }] : []
         }
       />
-      <FormDialog
-        form={form}
+      <EmailLimit
+        name={name}
+        own={own}
+        forAll={forAll}
         title={text.emails}
-        submit={text.changeEmails}
-        done={text.emailsSaved}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
-      >
-        <NumberField
-          label={text.notices}
-          hint={text.noticesHint(number(forAll))}
-          min={1}
-          max={mostEmailsADay}
-          {...form.field("emailsADay")}
-        />
-      </FormDialog>
+      />
     </>
   );
 }

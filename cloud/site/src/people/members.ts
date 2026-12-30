@@ -1,8 +1,8 @@
 import { Refused, type OrganizationRole } from "@repo/cloud-contract";
 import type { RecordOf } from "pakshi";
 
-import { endKeysOf } from "../command/keys";
 import { noteIn } from "../deeds/note";
+import { foundIn, openPlatform } from "../platform";
 import { closePreviews } from "../projects/previews";
 import { site } from "../site";
 import { keepOwner, membershipChange } from "./ownership";
@@ -79,13 +79,12 @@ export async function changeRole(
       role,
     });
   });
-  if (role !== "owner") await endKeysOf(accountId);
 }
 
 /** Takes somebody out of one organization. They keep their console account and other organizations. */
 export async function leaveOrganization(by: By, organization: Organization, id: string) {
   const member = await findMember(organization.id, id);
-  const { accountId, account, role } = member;
+  const { account, role } = member;
   const keep = await keepOwner(member);
   await save(by, (data) => {
     keep?.(data);
@@ -96,8 +95,9 @@ export async function leaveOrganization(by: By, organization: Organization, id: 
       organization,
     });
   });
-  await endKeysOf(accountId);
   await closePreviews([organization.id]);
+  const projects = site.system.data.projects.all({ where: { organizationId: organization.id } });
+  for await (const project of projects) foundIn(await openPlatform().closeDoors(project, id));
 }
 
 /** Makes somebody an administrator, or ends that. Nobody ends it for themselves, so one always stays. */
@@ -118,9 +118,6 @@ export async function setAdministrator(by: By, accountId: string, isOne: boolean
     const what = known ? "administrator.ended" : "administrator.made";
     noteIn(data, by.actor, { what, about: account.email });
   });
-  if (!known) return;
-  await endKeysOf(accountId);
-  await closePreviews(null);
 }
 
 /** Everybody who can change something about a project of an organization. */

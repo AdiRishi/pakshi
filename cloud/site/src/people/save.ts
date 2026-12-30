@@ -3,7 +3,7 @@ import type { BatchOf } from "pakshi";
 
 import { failWith } from "../data/refusals";
 import { site } from "../site";
-import { onlyWith } from "./people";
+import { type Asked, onlyForCaller, onlyWith } from "./people";
 
 /** Whoever does something here. The callers have checked that they may. */
 export interface By {
@@ -16,7 +16,7 @@ export const hasChanged = () =>
 
 /** Saves something as long as whoever asks still may. What the database refuses becomes what they read. */
 export async function save(
-  by: By | null,
+  by: By | Asked | null,
   write: (data: BatchOf<typeof site.system>) => void,
   {
     isThere = hasChanged,
@@ -26,10 +26,14 @@ export async function save(
   } = {},
 ) {
   await site.system
-    .batch((data) => {
-      if (by) onlyWith(data, by.right);
-      write(data);
-    }, options)
+    .batch(
+      (data) => {
+        if (by && "required" in by) onlyForCaller(data, by);
+        else if (by) onlyWith(data, by.right);
+        write(data);
+      },
+      by ? { ifAccountsActive: [{ id: by.actor.accountId }], ...options } : options,
+    )
     .catch(failWith(isThere, "duplicate"))
     .catch(failWith(hasChanged, "condition", "not_found"));
 }

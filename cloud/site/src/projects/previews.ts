@@ -5,7 +5,7 @@ import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
 import { asLongAsAllowed, noted } from "../deeds/note";
-import { handOut, onlyForCaller, type Asked } from "../people/people";
+import { handOut, saveForCaller, type Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { changesPerBatch, site } from "../site";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
@@ -18,12 +18,11 @@ const ended = () =>
   new Refused({ reason: "This preview has ended. Make another one to review it." });
 
 function authorize(data: BatchOf<typeof site.system>, asked: Asked) {
-  onlyForCaller(data, asked);
-  const { organizationId, ownership } = asked;
+  const { organizationId } = asked;
   data.projects.update(
     asked.id,
     { organizationId },
-    { if: { organizationId, ownership, takenOffline: false, dataGoesAt: null } },
+    { if: { takenOffline: false, dataGoesAt: null } },
   );
 }
 
@@ -47,7 +46,7 @@ async function makePreview(asked: Asked, taken: BuildTaken) {
         {
           async claim(id) {
             await asLongAsAllowed(asked, () =>
-              site.system.batch((data) => {
+              saveForCaller(asked, (data) => {
                 authorize(data, asked);
                 data.previews.create(
                   {
@@ -66,16 +65,14 @@ async function makePreview(asked: Asked, taken: BuildTaken) {
           },
           async note({ id, address, studio, release }) {
             if (id !== claimed) throw ended();
-            await site.system
-              .batch((data) => {
-                authorize(data, asked);
-                data.previews.update(
-                  id,
-                  { until, ready: { address, studio, release } },
-                  { if: { projectId, buildId, until: { gt: site.now() } } },
-                );
-              })
-              .catch(failWith(ended, "condition", "not_found"));
+            await saveForCaller(asked, (data) => {
+              authorize(data, asked);
+              data.previews.update(
+                id,
+                { until, ready: { address, studio, release } },
+                { if: { projectId, buildId, until: { gt: site.now() } } },
+              );
+            }).catch(failWith(ended, "condition", "not_found"));
           },
         },
       ),
@@ -176,14 +173,14 @@ export async function previewEmails(asked: Asked, id: string, skip: number) {
 export const endPreview = (asked: Asked, id: string) =>
   asLongAsAllowed(asked, async () => {
     try {
-      await site.system.batch((data) => {
+      await saveForCaller(asked, (data) => {
         authorize(data, asked);
         data.previews.update(id, { until: site.now() }, { if: { projectId: asked.id } });
       });
     } catch (error) {
       if (!refused(error, "not_found")) throw error;
       // A retry can find the review gone. The same error can mean the caller lost access.
-      await site.system.batch((data) => authorize(data, asked));
+      await saveForCaller(asked, (data) => authorize(data, asked));
       return { pending: false };
     }
     return tryClear(asked, id);

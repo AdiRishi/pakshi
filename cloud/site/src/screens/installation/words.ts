@@ -52,7 +52,7 @@ export const words = inLanguages({
       "If you lose access to your email, another administrator can still manage everything. Without one, you need the Cloudflare account and the command npx @pakshi/cli host admin.",
     toPeople: "Open People",
     firstSite: "First site",
-    firstSiteWhy: "Create a site to get the command your developer needs.",
+    firstSiteWhy: "After creating a site, grant your developer access under Site permissions.",
     toNewSite: "New site",
 
     sending: "Email limits per site",
@@ -65,6 +65,8 @@ export const words = inLanguages({
     noticesHint: "The limit for letters is twice as high. A change can take a minute to apply.",
     sendingSaved: "Saved",
     ownSending: "Sites with their own limit",
+    ownSendingOf: (site: string) => `Email limit for ${site}`,
+    limitOne: "Set a limit for one site…",
     inADay: (notices: string) => `${notices} a day`,
 
     records: "Compare with Cloudflare",
@@ -191,7 +193,8 @@ export const words = inLanguages({
       "Si vous perdez l'accès à votre boîte e-mail, un autre administrateur peut encore tout gérer. Sans lui, il vous faut le compte Cloudflare et la commande npx @pakshi/cli host admin.",
     toPeople: "Ouvrir Personnes",
     firstSite: "Premier site",
-    firstSiteWhy: "Créez un site pour obtenir la commande dont votre développeur a besoin.",
+    firstSiteWhy:
+      "Après avoir créé un site, donnez accès à votre développeur sous Permissions par site.",
     toNewSite: "Nouveau site",
 
     sending: "Limites des e-mails par site",
@@ -205,6 +208,8 @@ export const words = inLanguages({
       "La limite des lettres est deux fois plus haute. Un changement peut prendre une minute.",
     sendingSaved: "Enregistré",
     ownSending: "Sites avec leur propre limite",
+    ownSendingOf: (site) => `Limite des e-mails pour ${site}`,
+    limitOne: "Fixer une limite pour un site…",
     inADay: (notices) => `${notices} par jour`,
 
     records: "Comparer avec Cloudflare",

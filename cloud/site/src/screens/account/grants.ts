@@ -10,8 +10,7 @@ const words = inLanguages({
     production: "Can deploy",
     all: "All sites",
     makes: (site: string) => `Can create previews of ${site}. Can't deploy to production.`,
-    deploys: (site: string) =>
-      `Can create previews of ${site} and deploy it to production. Can't roll back releases.`,
+    deploys: (site: string) => `Can deploy ${site} to production. Can't roll back releases.`,
     yours: "Has the same access to your sites as you.",
     theirs: "Has the same access to sites as this person.",
   },
@@ -21,7 +20,7 @@ const words = inLanguages({
     all: "Tous les sites",
     makes: (site) => `Peut créer des aperçus de ${site}. Ne peut pas mettre en production.`,
     deploys: (site) =>
-      `Peut créer des aperçus de ${site} et le mettre en production. Ne peut pas revenir à une version précédente.`,
+      `Peut mettre ${site} en production. Ne peut pas revenir à une version précédente.`,
     yours: "A le même accès à vos sites que vous.",
     theirs: "A le même accès aux sites que cette personne.",
   },

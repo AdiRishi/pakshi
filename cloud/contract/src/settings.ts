@@ -2,9 +2,8 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 
-import { OnProject, params, projectPath, WithLogin } from "./access.ts";
+import { NeedsPermission, OnProject, params, projectPath, WithLogin } from "./access.ts";
 import { NotNow, Refused } from "./errors.ts";
-import { NeedsRole } from "./roles.ts";
 
 /** The site's own code reads the names in its definition's `secrets`, and Pakshi's Runtime all others. */
 const SecretReader = Schema.Literals(["site", "runtime"]);
@@ -20,7 +19,7 @@ export const secrets = HttpApiGroup.make("secrets")
         runtime: Schema.Array(Schema.String),
       }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "member"),
+    }).annotate(NeedsPermission, "secrets.read"),
     /** Nobody can read the value again. */
     HttpApiEndpoint.put("set", "/secrets/:name", {
       params: secretParams,
@@ -28,16 +27,16 @@ export const secrets = HttpApiGroup.make("secrets")
       /** What a deployment that was refused still needs. With the last one, it goes on. */
       success: Schema.Struct({ missing: Schema.Array(Schema.String) }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "member"),
+    }).annotate(NeedsPermission, "secrets.set"),
     HttpApiEndpoint.delete("delete", "/secrets/:name", {
       params: secretParams,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "member"),
+    }).annotate(NeedsPermission, "secrets.delete"),
     /** Gives the site another key for what it signs itself. Everybody has to sign in again. */
     HttpApiEndpoint.post("renewKey", "/key", {
       params,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "owner"),
+    }).annotate(NeedsPermission, "site.renewKey"),
   )
   .prefix(projectPath)
   .middleware(OnProject)
@@ -79,20 +78,23 @@ export const domains = HttpApiGroup.make("domains")
         domains: Schema.Array(ProjectDomain),
       }),
       error: Refused,
-    }).annotate(NeedsRole, "member"),
+    }).annotate(NeedsPermission, "domains.read"),
     /** Brings a domain one step further. The first one that is ready becomes the main one. */
     HttpApiEndpoint.put("connect", "/domains/:hostname", {
       params: domainParams,
       payload: Schema.Struct({ main: Schema.Boolean }),
-      success: ProjectDomain,
+      success: Schema.Struct({
+        ...ProjectDomain.fields,
+        mainAddress: Schema.String,
+      }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "owner"),
+    }).annotate(NeedsPermission, "domains.manage"),
     HttpApiEndpoint.delete("remove", "/domains/:hostname", {
       params: domainParams,
       /** The main address from now on. */
       success: Schema.Struct({ main: Schema.String }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "owner"),
+    }).annotate(NeedsPermission, "domains.manage"),
   )
   .prefix(projectPath)
   .middleware(OnProject)
@@ -115,8 +117,11 @@ export const transfer = HttpApiGroup.make("transfer")
         url: Schema.String,
       }),
       error: Refused,
-    }).annotate(NeedsRole, "owner"),
-    HttpApiEndpoint.delete("cancel", "/organization", { params }).annotate(NeedsRole, "owner"),
+    }).annotate(NeedsPermission, "transfer"),
+    HttpApiEndpoint.delete("cancel", "/organization", { params }).annotate(
+      NeedsPermission,
+      "transfer",
+    ),
   )
   .prefix(projectPath)
   .middleware(OnProject)
@@ -129,7 +134,7 @@ export const deletion = HttpApiGroup.make("deletion")
       params,
       success: Schema.Struct({ dataGoesAt: Schema.Date }),
       error: Refused,
-    }).annotate(NeedsRole, "owner"),
+    }).annotate(NeedsPermission, "site.delete"),
   )
   .prefix(projectPath)
   .middleware(OnProject)

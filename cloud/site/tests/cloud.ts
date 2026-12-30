@@ -1,4 +1,10 @@
-import { hashOf, openCloudSite, type CloudSite } from "@repo/cloud-contract";
+import {
+  type SitePermission,
+  sitePermissions,
+  hashOf,
+  openCloudSite,
+  type CloudSite,
+} from "@repo/cloud-contract";
 import { standIn } from "@repo/cloud-engine/testing";
 import { bringAlong } from "@repo/cloud-projects/testing/bindings";
 import { passOn } from "@repo/cloud-projects/testing/pass-on";
@@ -22,7 +28,15 @@ import { findNewRuntimes } from "../src/installation/runtimes";
 import { tryRuntime } from "../src/installation/upgrades";
 import { lookAndWriteDown } from "../src/installation/write-down";
 import { openDoor } from "../src/pages/frame";
-import { addMember, openOrganization, respond, takeOut } from "../src/pages/people";
+import {
+  grantSitePermission,
+  openSiteGrants,
+  revokeSitePermission,
+  addMember,
+  openOrganization,
+  respond,
+  takeOut,
+} from "../src/pages/people";
 import { openOffer, readReleases, readSiteDeeds } from "../src/pages/site";
 import { openSites, readSites } from "../src/pages/sites";
 import { begin } from "../src/people/beginning";
@@ -150,7 +164,10 @@ export async function login(visitor: TestVisitor, computer: string) {
 }
 
 /** The owner of an organization of their own, with a project and the login of their command. */
-export async function invite(name: string) {
+export async function invite(
+  name: string,
+  permissions: readonly SitePermission[] = sitePermissions,
+) {
   const { visitor: ada, by, id } = await openInstallation();
   const administrator = await by();
   const organizationId = await ada.run(() =>
@@ -174,12 +191,13 @@ export async function invite(name: string) {
     const organization = await openOrganizationFor(accountId, organizationId, "owner");
     return addProject(organization, `${name}-site`, "asia");
   });
+  await give(visitor, `${name}-site`, permissions);
   const { token, ask } = await login(visitor, `${name}'s laptop`);
   const params = { project: `${name}-site` };
   const want = (build: string) =>
     ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
-  const openAs = () =>
-    visitor.run(async () => openProjectFor({ id: accountId }, params.project, "owner"));
+  const openAs = (permission: SitePermission = "site.availability") =>
+    visitor.run(async () => openProjectFor({ id: accountId }, params.project, permission));
   return {
     visitor,
     accountId,
@@ -400,9 +418,10 @@ export async function changeAddress(visitor: TestVisitor, email: string) {
 
 /** Puts somebody new into the organization of somebody else, and connects their computer. */
 export async function join(
-  { visitor, organizationId }: Invited,
+  { visitor, organizationId, params }: Invited,
   email: string,
   role: "member" | "owner",
+  permissions: readonly SitePermission[] = [],
 ) {
   const newcomer = await local.visitor({ email });
   await newcomer.run(() => openDoor());
@@ -410,6 +429,7 @@ export async function join(
     await visitor.run(() => addMember({ organization: organizationId, email, role })),
   ).toMatchObject({ ok: true });
   await accept(newcomer, organizationId);
+  await give(newcomer, params.project, permissions);
   return {
     visitor: newcomer,
     id: newcomer.accountId ?? "",
@@ -424,4 +444,55 @@ export async function accept(visitor: TestVisitor, organizationId: string) {
   expect(await visitor.run(() => respond({ id: invitation.id, choice: "accept" }))).toMatchObject({
     ok: true,
   });
+}
+
+/** Seed a fixture in one batch. Authorization tests grant through the console instead. */
+export async function give(
+  visitor: TestVisitor,
+  name: string,
+  permissions: readonly SitePermission[],
+) {
+  if (!permissions.length) return;
+  await visitor.run(async () => {
+    const project = await site.system.data.projects.get({ name });
+    expect.assert(project);
+    const member = await site.system.data.memberships.get({
+      accountId: visitor.accountId ?? "",
+      organizationId: project.organizationId,
+    });
+    expect.assert(member);
+    await site.system.batch((data) => {
+      for (const permission of permissions)
+        data.siteGrants.create({
+          membershipId: member.id,
+          projectId: project.id,
+          ownership: project.ownership,
+          permission,
+        });
+    });
+  });
+}
+
+export async function grant(owner: Invited, account: string, permission: SitePermission) {
+  const {
+    visitor,
+    organizationId: id,
+    params: { project: name },
+  } = owner;
+  const { members } = await visitor.run(() => openOrganization({ id }));
+  const member = members.find(({ accountId }) => accountId === account);
+  expect.assert(member);
+  const open = () => visitor.run(() => openSiteGrants({ name }));
+  const { projectId, ownership } = await open();
+  const input = { projectId, ownership, permission, membershipId: member.id };
+  expect(await visitor.run(() => grantSitePermission(input))).toMatchObject({ ok: true });
+  const issued = (await open()).grants.find(
+    (one) => one.permission === permission && one.membershipId === member.id,
+  );
+  expect.assert(issued);
+  return async () => {
+    expect(
+      await visitor.run(() => revokeSitePermission({ projectId, ownership, grantId: issued.id })),
+    ).toMatchObject({ ok: true });
+  };
 }

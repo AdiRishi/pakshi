@@ -3,7 +3,7 @@ import type { DoorPurpose } from "@repo/cloud-projects";
 
 import { noted } from "../deeds/note";
 import { clearStudios } from "../handlers/clear-studios";
-import { handOut, type Asked } from "../people/people";
+import { decisionOf, handOut, type Asked } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { openToChange, type Project } from "../projects/projects";
@@ -32,10 +32,14 @@ export async function openDoor(asked: Asked, purpose: DoorPurpose) {
   await limitTo(5, `open-${purpose}`, asked.id, "minute");
   await limitTo(60, `open-${purpose}`, asked.id);
   // Whoever is removed in this moment gets no key, because the removal looks for theirs only once.
+  const holders = [
+    asked.actor.accountId,
+    asked.right.id,
+    decisionOf(asked).grantId,
+    String(asked.ownership),
+  ];
   const open = () =>
-    handOut(asked, async () =>
-      foundIn(await openPlatform().openDoor(asked, purpose, asked.actor.accountId)),
-    );
+    handOut(asked, async () => foundIn(await openPlatform().openDoor(asked, purpose, holders)));
   if (purpose === "backup") return noted(asked, { what: "data.exported" }, open);
   return purpose === "import" ? noted(asked, { what: "data.imported" }, open) : open();
 }
@@ -81,7 +85,7 @@ export async function startRestore(asked: Asked, { build, commit, backup }: Rest
   return { site, runtime };
 }
 
-export async function finishRestore(asked: Project, { backup, build, commit }: Restore) {
+export async function finishRestore(asked: Asked, { backup, build, commit }: Restore) {
   const { restoring, wantedBuildId } = await openToChange(asked);
   // The answer to the same call can have been lost.
   if (restoring === null) return;
@@ -97,9 +101,21 @@ export async function finishRestore(asked: Project, { backup, build, commit }: R
     });
   // The backup can have somebody on the staff who was removed since.
   await start(
-    asked.id,
-    { restoring: null, restoredBackup: restoring, staffCheckedAt: neverChecked },
+    asked,
+    {
+      restoring: null,
+      restoredBackup: restoring,
+      staffCheckedAt: neverChecked,
+      wantedBy: asked.actor.accountId,
+      decision: decisionOf(asked),
+    },
     { if: { restoring, wantedBuildId } },
-  ).catch(failWith("The project changed. Check its status and retry the restore.", "condition"));
+  ).catch(
+    failWith(
+      "The project changed. Check its status and retry the restore.",
+      "condition",
+      "not_found",
+    ),
+  );
   await clearStudios.start({}, { id: crypto.randomUUID() });
 }

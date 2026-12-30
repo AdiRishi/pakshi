@@ -5,7 +5,7 @@ import { refusedOnPage } from "../command/on-page";
 import { failWith } from "../data/refusals";
 import { asLongAsAllowed, noted } from "../deeds/note";
 import { listOwners } from "../people/members";
-import type { Asked } from "../people/people";
+import { checkCaller, saveForCaller, type Asked } from "../people/people";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
 import { openToChange, type Project } from "./projects";
@@ -55,6 +55,9 @@ export async function listDomains(project: Project) {
   };
 }
 
+const currentMain = (id: string | null) =>
+  id === null ? null : site.system.data.domains.get({ id });
+
 /** What to use as the main domain without this one. `null` is the address that every project has. */
 async function findNextMain(projectId: string, without: string) {
   const { items } = await site.system.data.domains.list({
@@ -66,7 +69,7 @@ async function findNextMain(projectId: string, without: string) {
 }
 
 const useAsMain = (
-  projectId: string,
+  project: string | Asked,
   main: Pick<Domain, "id"> | null,
   {
     stopped = null,
@@ -77,7 +80,7 @@ const useAsMain = (
   } = {},
 ) =>
   start(
-    projectId,
+    project,
     { mainDomainId: main?.id ?? null, mainSeenAt: site.now(), stoppedDomain: stopped },
     options,
   );
@@ -104,8 +107,9 @@ async function addDomain(project: Asked, hostname: string) {
   const proof = crypto.randomUUID().replaceAll("-", "");
   // Refuses a name that can't be a domain.
   foundIn(await openPlatform().domainRecords(project, { hostname, proof }));
-  await site.system.data.domains
-    .create({ ...key, proof, state: "unproven" })
+  await saveForCaller(project, (data) => {
+    data.domains.create({ ...key, proof, state: "unproven" });
+  })
     .catch(failWith("Somebody else has just added it.", "duplicate"))
     .catch(
       failWith(
@@ -131,30 +135,36 @@ export async function connectDomain(project: Asked, typed: string, asMain: boole
   const connect = async () => {
     const added = await addDomain(project, hostname);
     try {
+      await checkCaller(project);
       return await look(project, added);
     } catch (error) {
       await site.system.data.domains.delete(added.id, { forever: true });
       throw error;
     }
   };
+  await checkCaller(project);
   const domain = known
     ? await look(project, known)
     : await noted(project, { what: "domain.connected", about: hostname }, connect);
   const isMain = domain.id === mainDomainId;
   const isReady = domain.state === "ready";
+  const connected = async (main: Domain | null) => ({
+    ...(await describe(project, domain, main?.id ?? null)),
+    mainAddress: mainAddressOf(project.name, main),
+  });
   if (isReady) await forgetStopped(project, hostname);
   if (isMain === isReady || (isReady && !asMain && mainDomainId !== null))
-    return describe(project, domain, mainDomainId);
+    return connected(isMain ? domain : await currentMain(mainDomainId));
   const main = isReady ? domain : await findNextMain(project.id, domain.hostname);
   await asLongAsAllowed(project, () =>
-    useAsMain(project.id, main, {
+    useAsMain(project, main, {
       stopped: isReady ? null : hostname,
       alsoSave: by(project, "domain.main", {
         about: main?.hostname ?? new URL(addressesOf(project.name).address).hostname,
       }),
     }),
   );
-  return describe(project, domain, main?.id ?? null);
+  return connected(main);
 }
 
 /** Gives the main address from now on. */
@@ -174,13 +184,10 @@ export async function removeDomain(project: Asked, typed: string) {
   await forgetStopped(project, hostname);
   if (domain.id === mainDomainId) {
     const next = await findNextMain(project.id, hostname);
-    await useAsMain(project.id, next);
+    await useAsMain(project, next);
     return mainAddressOf(project.name, next);
   }
-  return mainAddressOf(
-    project.name,
-    mainDomainId === null ? null : await site.system.data.domains.get({ id: mainDomainId }),
-  );
+  return mainAddressOf(project.name, await currentMain(mainDomainId));
 }
 
 const day = 24 * 60 * 60 * 1000;

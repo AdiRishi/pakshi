@@ -20,6 +20,7 @@ import { site } from "../../src/site";
 import {
   before,
   commandOf,
+  give,
   invite,
   readSecrets,
   showBuild,
@@ -86,7 +87,11 @@ it("keeps two reviews open before launch and publishes exactly the selected one"
 
 it("gives a signed-in member the selected Studio and inbox only while the review is open", async () => {
   const tea = await invite("reviewer-tea");
-  const { visitor } = await join(tea, "reviewer@example.com", "member");
+  const { visitor } = await join(tea, "reviewer@example.com", "member", [
+    "previews.review",
+    "previews.inbox",
+    "previews.end",
+  ]);
   const other = await invite("another-shop");
   const { id, studio } = await showBuild(tea, "shop");
   const selection = { name: tea.params.project, id };
@@ -176,7 +181,7 @@ it("does not interrupt a deployment that started while a publish question was op
 
 it("accepts only one of two simultaneous approvals for the first launch", async () => {
   const tea = await invite("joint-launch");
-  const colleague = await join(tea, "other-reviewer@example.com", "member");
+  const colleague = await join(tea, "other-reviewer@example.com", "member", ["releases.publish"]);
   const first = await showBuild(tea, "one");
   const second = await showBuild(tea, "two");
   const name = tea.params.project;
@@ -324,6 +329,12 @@ it("retries a handoff during provisioning without ending the new organization's 
   await expect(
     ask((cloud) => cloud.project.preview({ params, payload: { build } })),
   ).rejects.toThrow(Refused);
+  await give(next.visitor, params.project, [
+    "previews.create",
+    "previews.read",
+    "previews.review",
+    "releases.publish",
+  ]);
   const old = { name: params.project, id: first.id };
   expect(await next.visitor.run(() => publishPreview({ ...old, replaces: 1 }))).toMatchObject({
     ok: false,

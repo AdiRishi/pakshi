@@ -78,7 +78,7 @@ it("accepts once and declines another organization's invitation independently", 
     ok: false,
   });
   expect((await recipient.run(() => openSites())).invitations).toEqual([]);
-  expect(await sitesOf(recipient)).toEqual(["music-site"]);
+  expect(await sitesOf(recipient)).toEqual([]);
   const { items } = await ada.run(() => readDeeds({ search: email, area: "people" }));
   expect(items.filter(({ by }) => by === email)).toEqual(
     expect.arrayContaining([
@@ -161,7 +161,7 @@ it("never revives an invitation when the inviter becomes an owner again", async 
     ),
   ).toMatchObject({ ok: true });
   await accept(recipient, organization);
-  expect(await sitesOf(recipient)).toEqual(["dance-site"]);
+  expect(await sitesOf(recipient)).toEqual([]);
 });
 
 it("binds an outstanding invitation to both the account and its original address", async () => {

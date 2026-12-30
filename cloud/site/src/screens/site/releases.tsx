@@ -28,7 +28,7 @@ type Release = Awaited<ReturnType<typeof readReleases>>["items"][number];
 const shownFiles = 4;
 
 export function Releases() {
-  const { name, live, working, canChange, refused } = useSite();
+  const { name, live, working, canChange, refused, permissions } = useSite();
   const text = useWords(words);
   const { moment } = useFormat();
   const [cursor, setCursor] = useState<string | null>(null);
@@ -81,7 +81,9 @@ export function Releases() {
                     : undefined
                 }
                 actions={[
-                  ...(release.canComeBack && canChange ? [back(release)] : []),
+                  ...(release.canComeBack && canChange && permissions.includes("releases.rollback")
+                    ? [back(release)]
+                    : []),
                   {
                     label: text.details,
                     about: text.release(release.number),
@@ -116,7 +118,7 @@ export function Releases() {
 }
 
 function Details({ release }: { readonly release: Release }) {
-  const { name } = useSite();
+  const { name, permissions } = useSite();
   const text = useWords(words);
   const { moment } = useFormat();
   const { number, build, commit, at, files, changed } = release;
@@ -130,7 +132,7 @@ function Details({ release }: { readonly release: Release }) {
           [text.source, commit === null ? text.noSource : <Code key="commit">{commit}</Code>],
         ]}
       />
-      {commit !== null && (
+      {commit !== null && permissions.includes("source.read") && (
         <div className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
           <h3 className="font-semibold">{text.getSource}</h3>
           <CopyText

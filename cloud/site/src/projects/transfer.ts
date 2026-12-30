@@ -1,13 +1,13 @@
-import { isAllowed, Refused, type Right } from "@repo/cloud-contract";
+import { Refused } from "@repo/cloud-contract";
 import type { RecordOf } from "pakshi";
 
-import { endKeysLeftIn, listKeys } from "../command/keys";
+import { listKeys } from "../command/keys";
 import { noteIn } from "../deeds/note";
 import { clearSiteGrants } from "../people/grants";
 import { listOwners } from "../people/members";
-import { type Asked, findStanding, onlyWith } from "../people/people";
+import { type Asked, findStanding, onlyWhileConnected, onlyWith } from "../people/people";
 import { type By, hasChanged, save } from "../people/save";
-import { limitTo } from "../platform";
+import { foundIn, openPlatform, limitTo } from "../platform";
 import { site } from "../site";
 import { retiringPreviews } from "./previews";
 import { openToChange } from "./projects";
@@ -16,7 +16,12 @@ import { emailDeclined, emailMoved, emailOffer } from "./transfer-emails";
 // A transfer changes the project record. The site keeps its data, secrets, domains and Studio.
 
 /** The record of a project that no other organization can take over. */
-export const noOffer = { offeredToId: null, offerId: null } as const;
+export const noOffer = {
+  offeredToId: null,
+  offerId: null,
+  offeredBy: null,
+  offeredTerm: null,
+} as const;
 
 /** Where an owner of the other organization takes a project over. */
 const takeAddress = (name: string) => site.url(`/sites/${name}/take`);
@@ -27,7 +32,8 @@ const takeAddress = (name: string) => site.url(`/sites/${name}/take`);
  */
 export async function transferProject(project: Asked, name: string) {
   const { version } = await openToChange(project);
-  const { actor, organizationId } = project;
+  const { actor, organizationId, right } = project;
+  if (right.from !== "memberships" || right.role !== "owner") throw hasChanged();
   const organization = await site.system.data.organizations.get({ name: name.trim() });
   if (!organization) throw new Refused({ reason: `There is no organization called "${name}".` });
   if (organization.id === organizationId)
@@ -35,8 +41,8 @@ export async function transferProject(project: Asked, name: string) {
   await limitTo(10, "transfer", project.id);
   const url = takeAddress(project.name);
   const there = await findStanding(actor.accountId, organization.id);
-  if (there && isAllowed(there.role, "owner")) {
-    await moveProject({ ...project, version }, organization, project.right, there);
+  if (there && there.role === "owner") {
+    await moveProject({ ...project, version }, organization, project, there);
     return { organization: organization.name, hasMoved: true, url };
   }
   await save(project, (data) => {
@@ -47,7 +53,7 @@ export async function transferProject(project: Asked, name: string) {
     });
     data.projects.update(
       project.id,
-      { offeredToId: organization.id, offerId },
+      { offeredToId: organization.id, offerId, offeredBy: right.id, offeredTerm: right.ownerTerm },
       { if: { organizationId, takenOffline: false, dataGoesAt: null } },
     );
   });
@@ -75,8 +81,7 @@ export async function cancelOffer(project: Asked, offerId: string | null) {
 type Offered = RecordOf<typeof site.system.data.projects>;
 
 /**
- * The offer that the other organization can accept now, or `null`. It ends with the role of whoever made it, as
- * their deploy keys do. Otherwise a project could still leave with a friend of theirs.
+ * An offer is valid only during the membership and owner term that made it.
  */
 export async function findOffer(project: Offered) {
   const { offeredToId, offerId, takenOffline, dataGoesAt } = project;
@@ -88,15 +93,22 @@ export async function findOffer(project: Offered) {
   ]);
   if (!from || !to || !deed?.person || deed.organization !== from.id) return null;
   const by = await findStanding(deed.person, from.id);
-  if (!by || !isAllowed(by.role, "owner")) return null;
+  if (
+    !by ||
+    by.role !== "owner" ||
+    by.right.id !== project.offeredBy ||
+    by.right.ownerTerm !== project.offeredTerm
+  )
+    return null;
   return { id: offerId, from, to, by, at: deed.createdAt };
 }
 
 /** What other organizations want to give to those that somebody owns. */
-export async function listOffers(
-  organizations: readonly { readonly id: string; readonly role: string }[],
-) {
-  const led = organizations.filter(({ role }) => role !== "member").map(({ id }) => id);
+export async function listOffers(accountId: string, organizationId?: string) {
+  const owners = await site.system.data.memberships.all({
+    where: { accountId, role: "owner", ...(organizationId && { organizationId }) },
+  });
+  const led = owners.map((owner) => owner.organizationId);
   const offered = await site.system.data.projects.all({ where: { offeredToId: { in: led } } });
   const offers = await Promise.all(
     offered.map(async (project) => {
@@ -115,7 +127,7 @@ export async function findOfferFor(accountId: string, name: string) {
   const offer = project && (await findOffer(project));
   if (!offer) return null;
   const standing = await findStanding(accountId, offer.to.id);
-  return standing && isAllowed(standing.role, "owner") ? { project, offer, standing } : null;
+  return standing && standing.role === "owner" ? { project, offer, standing } : null;
 }
 
 /** The site stays where it is, and whoever offered it hears of that. */
@@ -142,7 +154,8 @@ export async function takeOver(accountId: string, name: string, offerId: string)
   const found = await findOfferFor(accountId, name);
   if (found?.offer.id !== offerId) throw hasChanged();
   const { project, offer, standing } = found;
-  await moveProject(project, offer.to, offer.by.right, standing);
+  await moveProject(project, offer.to, offer.by, standing);
+  return offer.to.id;
 }
 
 /**
@@ -151,7 +164,7 @@ export async function takeOver(accountId: string, name: string, offerId: string)
 async function moveProject(
   project: Pick<Offered, "id" | "name" | "organizationId" | "version" | "offerId" | "ownership">,
   organization: { readonly id: string; readonly name: string },
-  senderRight: Right,
+  sender: By | Asked,
   recipient: By,
 ) {
   const { id, name, organizationId: from, version } = project;
@@ -161,14 +174,18 @@ async function moveProject(
     listOwners(from),
     retiringPreviews(project, version),
   ]);
-  await save(recipient, (data) => {
-    onlyWith(data, senderRight);
-    previews.save(data, { organizationId: organization.id, ownership: { add: 1 }, ...noOffer });
-    for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
-    noteIn(data, actor, { what: "site.moved", project, about: organization.name });
-  });
-  // One can have been made while the project moved.
-  await endKeysLeftIn({ id, organizationId: organization.id });
+  await save(
+    recipient,
+    (data) => {
+      onlyWith(data, sender.right);
+      if ("credential" in sender) onlyWhileConnected(data, sender.credential);
+      previews.save(data, { organizationId: organization.id, ownership: { add: 1 }, ...noOffer });
+      for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
+      noteIn(data, actor, { what: "site.moved", project, about: organization.name });
+    },
+    { ifAccountsActive: [{ id: sender.actor.accountId }, { id: recipient.actor.accountId }] },
+  );
+  foundIn(await openPlatform().closeDoors(project, String(project.ownership)));
   await previews.clear();
   await clearSiteGrants(project);
   for (const to of new Set([...owners, ...(await listOwners(organization.id))]))

@@ -11,7 +11,7 @@ import {
   useFormat,
 } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { ArrowRightLeft, Pencil, Trash2, UserPlus, UserRound } from "lucide-react";
+import { ArrowRightLeft, Globe, Pencil, Trash2, UserPlus, UserRound } from "lucide-react";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
@@ -38,8 +38,17 @@ type Member = Awaited<ReturnType<typeof openOrganization>>["members"][number];
 const other = "other";
 
 export function Organization() {
-  const { id, name, canManage, isAdministrator, members, offers, invitations, allSites } =
-    route.useLoaderData();
+  const {
+    id,
+    name,
+    canManage,
+    isAdministrator,
+    members,
+    offers,
+    invitations,
+    allSites,
+    managedSites,
+  } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
   const { hasOrganizations } = useMe();
@@ -87,7 +96,7 @@ export function Organization() {
   return (
     <Page
       title={name}
-      facts={`${text.members(members.length)}, ${text.sites(allSites)}`}
+      facts={`${text.members(members.length)}, ${text.sites(managedSites.length || allSites)}`}
       {...((isAdministrator || hasOrganizations) && {
         back: { label: text.organizations, link: <Link to="/organizations" /> },
       })}
@@ -162,13 +171,29 @@ export function Organization() {
           </Rows>
         </Section>
       )}
-      <Section title={text.people} description={text.administratorsToo}>
+      <Section title={text.people} description={text.permissionsApart}>
         <Rows label={text.people}>
           {members.map((member) => (
             <MemberRow key={member.id} member={member} />
           ))}
         </Rows>
       </Section>
+      {managedSites.length > 0 && (
+        <Section title={text.sitePermissions} description={text.sitePermissionsWhy}>
+          <Rows label={text.sitePermissions}>
+            {managedSites.map(({ name: managed }) => (
+              <Row
+                key={managed}
+                icon={<Globe />}
+                title={managed}
+                link={
+                  <Link to="/organizations/$id/permissions/$name" params={{ id, name: managed }} />
+                }
+              />
+            ))}
+          </Rows>
+        </Section>
+      )}
       {isAdding && <Add onClose={() => setIsAdding(false)} />}
       <FormDialog
         form={nameForm}
@@ -218,7 +243,9 @@ function MemberRow({ member }: { readonly member: Member }) {
 
 /** What the organization works on, whichever changed last is first. */
 function OrganizationSites() {
-  const { id, sites, allSites, canManage } = route.useLoaderData();
+  const { id, sites, allSites, managedSites } = route.useLoaderData();
+  const { organizations } = useMe();
+  const isOwner = organizations.some((org) => org.id === id && org.isOwner);
   const text = useWords(words);
   const { title } = useWords(siteWords);
   return (
@@ -235,8 +262,8 @@ function OrganizationSites() {
         />
       ) : (
         <p className="text-muted-foreground">
-          {text.noSites}{" "}
-          {canManage && <TextLink link={<Link to="/sites/new" />}>{text.newSite}</TextLink>}
+          {managedSites.length ? text.noneToOpen : text.noSites}{" "}
+          {isOwner && <TextLink link={<Link to="/sites/new" />}>{text.newSite}</TextLink>}
         </p>
       )}
       {sites.length > 0 && (

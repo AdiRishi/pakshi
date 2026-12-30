@@ -1,12 +1,12 @@
 import { type Column, DataTable, TextLink, useCursorPages, useFormat } from "@repo/ui";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi } from "@tanstack/react-router";
 import { useQuery } from "pakshi/react";
 
 import { deedAreas } from "../../deeds/kinds";
 import { useDeeds } from "../../deeds/words";
 import { readDeeds } from "../../pages/installation";
 import { useWords } from "../../words";
-import { useMe } from "../frame/frame";
+import { useMe, useSiteLink } from "../frame/frame";
 import { chosenIn, toAddress, toView } from "../frame/list-view";
 import { Page } from "../frame/page";
 import { words } from "./words";
@@ -16,6 +16,7 @@ type Line = Awaited<ReturnType<typeof readDeeds>>["items"][number];
 
 export function Activity() {
   const text = useWords(words);
+  const linkTo = useSiteLink();
   const describe = useDeeds();
   const { momentInside } = useFormat();
   const all = { id: "all", name: text.everything, view: {} };
@@ -41,12 +42,11 @@ export function Activity() {
       name: "site",
       label: text.site,
       onPhone: "hidden",
-      cell: ({ project }) =>
-        project !== null && (
-          <TextLink link={<Link to="/sites/$name" params={{ name: project }} />}>
-            {project}
-          </TextLink>
-        ),
+      cell: ({ project }) => {
+        if (project === null) return null;
+        const link = linkTo(project);
+        return link ? <TextLink link={link}>{project}</TextLink> : project;
+      },
     },
     {
       name: "when",

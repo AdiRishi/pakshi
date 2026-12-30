@@ -86,11 +86,16 @@ Review the target, resources and [production settings](#check-production-setting
 
 ## Connect the domain
 
-Use a hosted organization owner's account on an installation with customer domains, or a standalone zone in the site's account. Replace the example hostname.
+On Pakshi Cloud, check that the installation supports customer domains. [Sign in with your full account](./organizations.mdx#work-with-your-full-account). Ask an owner for **Add, change and remove domains** to run `domain add` and `domain remove`. Neither command needs access to site status or the domain list.
+
+For a standalone site, use a zone in the site's account. Replace the example hostname.
 
 ```sh
 npx pakshi domain add www.tea.example
-npx pakshi domain list
 ```
 
 On Pakshi Cloud, add the printed DNS records at your provider. Repeat the add command to check them. Wait for the certificate and verify the site at the new address. The first ready domain becomes the main address for email links and payment returns. To choose another, add it with `--main`. Check provider callbacks again. Passkeys belong to the address where people made them.
+
+Run `npx pakshi domain list` to check all the site's domains. On Pakshi Cloud, this requires **See domains**.
+
+Hosted commands report the saved main address while Pakshi Cloud applies the change.

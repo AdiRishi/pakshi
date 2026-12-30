@@ -58,7 +58,9 @@ export async function saveSecrets(project: Asked, secrets: readonly GivenSecret[
   }
   const missing = required.filter((name) => !saved.has(name));
   if (refusedBuild && required.length && !missing.length)
-    await resumeDeployment(opened, refusedBuild.id).catch(ignore("condition"));
+    await resumeDeployment(opened, refusedBuild.id)
+      .catch(ignore("condition"))
+      .catch(ignore("not_found"));
   else if (isForRuntime) await startRuntimeAgain(project.id, liveBuildId !== null);
   return { missing };
 }

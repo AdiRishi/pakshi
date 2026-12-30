@@ -3,7 +3,6 @@ import * as Site from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { waitUntilDone } from "../cloud/wait.ts";
 import { withSiteOrProject } from "../with-site.ts";
 
 export class HostnameRefused extends Schema.TaggedError<
@@ -61,8 +60,7 @@ export const addDomain = Effect.fnUntraced(function* (input: {
         params: { ...project.params, hostname },
         payload: { main: input.main },
       });
-      const { address: main } = yield* waitUntilDone(project);
-      const { state, problem, records } = domain;
+      const { mainAddress: main, state, problem, records } = domain;
       const ready = state === "ready";
       return {
         text: ready ? isReady(main) : describeRecords(domain),
@@ -76,10 +74,7 @@ export const removeDomain = Effect.fnUntraced(function* (input: { readonly hostn
   const hostname = yield* checkHostname(input.hostname);
   const { main } = yield* withSiteOrProject(
     ({ name }) => Site.removeDomain(name, hostname),
-    (project) =>
-      project.cloud.domains
-        .remove({ params: { ...project.params, hostname } })
-        .pipe(Effect.tap(waitUntilDone(project))),
+    ({ cloud, params }) => cloud.domains.remove({ params: { ...params, hostname } }),
   );
   return {
     text: `${hostname} is disconnected. The main address is ${main}.`,

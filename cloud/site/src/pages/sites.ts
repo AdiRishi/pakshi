@@ -1,10 +1,11 @@
+import { OrganizationOwnerNeeded } from "@repo/cloud-contract";
 import { placeNames } from "@repo/definition/hosting";
 import { action, field, query } from "pakshi";
 
 import { orRefuse, refusals } from "../command/answers";
 import { receivedInvitations } from "../people/invitations";
 import { listPeople } from "../people/list";
-import { listOrganizations, openOrganizationFor } from "../people/people";
+import { findStanding, listOrganizations, ownedOrganizations } from "../people/people";
 import { sitesDomain } from "../platform";
 import { guessPlace } from "../projects/guess-place";
 import { listSites } from "../projects/list";
@@ -22,7 +23,7 @@ export const readSites = query({
     cursor: field.text({ optional: true }),
   },
   run: async ({ input, account }) =>
-    listSites((await listOrganizations(account.id)).organizations, input),
+    listSites(account.id, (await listOrganizations(account.id)).organizations, input),
 });
 
 const mostFound = 8;
@@ -35,7 +36,7 @@ export const findAnything = query({
     const { organizations, isAdministrator } = await listOrganizations(account.id);
     const all = { isWaiting: false, organization: null, state: null, cursor: null };
     const [{ items }, { people }] = await Promise.all([
-      listSites(organizations, { ...all, search }),
+      listSites(account.id, organizations, { ...all, search }),
       isAdministrator ? listPeople() : { people: [] },
     ]);
     const typed = search.trim().toLowerCase();
@@ -54,7 +55,7 @@ export const openSites = query({
   signedIn: true,
   run: async ({ account }) => {
     const [offers, invitations] = await Promise.all([
-      listOrganizations(account.id).then(({ organizations }) => listOffers(organizations)),
+      listOffers(account.id),
       receivedInvitations(account),
     ]);
     return { offers, invitations };
@@ -64,9 +65,8 @@ export const openSites = query({
 export const openNewSite = query({
   signedIn: true,
   run: async ({ account }) => {
-    const { organizations } = await listOrganizations(account.id);
     return {
-      organizations: organizations.filter(({ role }) => role !== "member"),
+      organizations: await ownedOrganizations(account.id),
       sitesDomain: sitesDomain(),
       /** `null` if nobody knows. Then they choose one themselves. */
       place: guessPlace(),
@@ -84,13 +84,11 @@ export const createSite = action({
   refusals,
   run: async ({ input, account, refuse }) => {
     const name = input.name.toLowerCase();
-    await orRefuse(refuse, async () =>
-      addProject(
-        await openOrganizationFor(account.id, input.organization, "owner"),
-        name,
-        input.visitors,
-      ),
-    );
+    await orRefuse(refuse, async () => {
+      const standing = await findStanding(account.id, input.organization);
+      if (standing?.role !== "owner") throw new OrganizationOwnerNeeded();
+      await addProject({ ...standing, id: input.organization }, name, input.visitors);
+    });
     return { name };
   },
 });

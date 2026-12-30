@@ -8,6 +8,7 @@ import {
   activity,
   before,
   changeAddress,
+  grant,
   invite,
   type Invited,
   join,
@@ -37,7 +38,7 @@ it.each(["before", "during"] as const)(
     const { params } = owner;
     await owner.deploy("one");
     const email = `max-${when}@example.com`;
-    const max = await join(owner, email, "member");
+    const max = await join(owner, email, "member", ["previews.create", "releases.deploy"]);
     const preview = await owner.upload("shop");
     const { address } = await max.ask((cloud) =>
       cloud.project.preview({ params, payload: { build: preview } }),
@@ -158,7 +159,7 @@ it("keeps removal open until the rewind finishes and removes the restored Studio
 
 it("cancels a departing owner's pending rewind even when the site comes back", async () => {
   const owner = await invite("waits");
-  const eve = await join(owner, "eve.w@example.com", "owner");
+  const eve = await join(owner, "eve.w@example.com", "owner", ["data.rewind"]);
   const id = await pendingRewind(owner, eve);
   try {
     await remove(eve.id);
@@ -176,6 +177,22 @@ it("cancels a departing owner's pending rewind even when the site comes back", a
   expect(await activity(owner)).toContainEqual(
     expect.objectContaining({ what: "data.rewound", state: "failed", by: "eve.w@example.com" }),
   );
+});
+
+it("cancels an unstarted rewind after its permission is replaced", async () => {
+  const owner = await invite("delayed-rewind");
+  const member = await join(owner, "delay@example.com", "member");
+  const revoke = await grant(owner, member.id, "data.rewind");
+  const id = await pendingRewind(owner, member);
+  await revoke();
+  await grant(owner, member.id, "data.rewind");
+  await keepProject(owner);
+  expect((await owner.status()).rewind).toMatchObject({
+    id,
+    doneAt: expect.any(Date),
+    undo: null,
+    problem: expect.any(String),
+  });
 });
 
 it("ends previews across organizations on administrator removal but leaves them live for a wrong address", async () => {
@@ -207,7 +224,7 @@ it("revokes a departing owner's restore key and rechecks former staff when a dep
   const { params } = owner;
   const former = await join(owner, "former.staff@example.com", "member");
   await remove(former.id);
-  const eve = await join(owner, "eve.k@example.com", "owner");
+  const eve = await join(owner, "eve.k@example.com", "owner", ["data.restore"]);
   const build = await owner.upload("one");
   await eve.ask((cloud) =>
     cloud.data.startRestore({ params, payload: { build, backup: crypto.randomUUID() } }),
@@ -244,8 +261,8 @@ it("keeps the live builds after departing developers' deployments are unblocked"
   const refused = await invite("refused");
   const offline = await invite("offline");
   for (const owner of [refused, offline]) await owner.deploy("one");
-  const ann = await join(refused, "ann.l@example.com", "member");
-  const ben = await join(offline, "ben.l@example.com", "member");
+  const ann = await join(refused, "ann.l@example.com", "member", ["releases.deploy"]);
+  const ben = await join(offline, "ben.l@example.com", "member", ["releases.deploy"]);
   const shop = await refused.upload("shop");
   await ann.ask((cloud) =>
     cloud.project.deploy({ params: refused.params, payload: { build: shop } }),

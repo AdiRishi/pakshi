@@ -16,7 +16,7 @@ const route = getRouteApi("/_app/sites/$name/keys");
 
 export function Keys() {
   const { address } = useMe();
-  const { name, canManage, canChange } = useSite();
+  const { name, canChange } = useSite();
   const keys = route.useLoaderData();
   const text = useWords(words);
   const { momentInside } = useFormat();
@@ -37,11 +37,7 @@ export function Keys() {
       <Section
         title={text.keys}
         description={text.keysWhy}
-        action={
-          canManage && canChange
-            ? { label: text.newKey, onAction: () => setIsMaking(true) }
-            : undefined
-        }
+        action={canChange ? { label: text.newKey, onAction: () => setIsMaking(true) } : undefined}
       >
         {keys.length ? (
           <Rows label={text.keys}>
@@ -53,32 +49,26 @@ export function Keys() {
                 detail={madeBy === null ? text.keyDead : text.madeBy(madeBy)}
                 end={usedAt ? text.usedAt(momentInside(usedAt.getTime())) : text.neverUsed}
                 state={madeBy === null ? { tone: "bad", label: text.keyEnded } : undefined}
-                actions={
-                  canManage
-                    ? [
-                        {
-                          label: text.endKey,
-                          about: keyName,
-                          onAction: async () => {
-                            await orSay(ending.run)({ name, id });
-                          },
-                          asks: {
-                            kind: "delete",
-                            question: text.endKeyAsk(keyName),
-                            consequence: text.endKeyWhy,
-                            confirm: text.endKey,
-                          },
-                        },
-                      ]
-                    : []
-                }
+                actions={[
+                  {
+                    label: text.endKey,
+                    about: keyName,
+                    onAction: async () => {
+                      await orSay(ending.run)({ name, id });
+                    },
+                    asks: {
+                      kind: "delete",
+                      question: text.endKeyAsk(keyName),
+                      consequence: text.endKeyWhy,
+                      confirm: text.endKey,
+                    },
+                  },
+                ]}
               />
             ))}
           </Rows>
         ) : (
-          <p className="text-muted-foreground">
-            {canManage ? text.noKeys : `${text.noKeys} ${text.onlyOwners}`}
-          </p>
+          <p className="text-muted-foreground">{text.noKeys}</p>
         )}
       </Section>
       <FormDialog

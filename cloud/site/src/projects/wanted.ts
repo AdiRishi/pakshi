@@ -1,5 +1,5 @@
 import { NotNow, NoProject, Refused } from "@repo/cloud-contract";
-import { type BatchOf, type ChangesOf, refused } from "pakshi";
+import { type BatchOf, type ChangesOf, type RecordOf, refused } from "pakshi";
 
 import { refusedOnPage } from "../command/on-page";
 import { failWith, ignore } from "../data/refusals";
@@ -10,7 +10,7 @@ import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../installation/runtimes";
 import { lookAndWriteDown } from "../installation/write-down";
 import { listOwners } from "../people/members";
-import { type Asked, onlyForCaller } from "../people/people";
+import { type Asked, decisionOf, pendingCaller, saveForCaller } from "../people/people";
 import { hasChanged, save } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
@@ -35,7 +35,7 @@ import { noOffer } from "./transfer";
  * itself, because the record doesn't name it any more.
  */
 export async function start(
-  projectId: string,
+  target: string | Asked,
   changes: ChangesOf<typeof site.system.data.projects> = {},
   {
     alsoSave,
@@ -58,21 +58,28 @@ export async function start(
           readonly liveRuntime?: string | null;
           readonly newestRelease?: number;
         }
-      | { readonly run: string | null; readonly wantedBy: string }
+      | {
+          readonly run: string | null;
+          readonly wantedBy: string;
+          readonly wantedDeed: string | null;
+        }
       | typeof atRest;
     /** Saved in one step with the project. */
     readonly alsoSave?: (data: BatchOf<typeof site.system>) => void;
   } = {},
 ) {
   const run = crypto.randomUUID();
-  await site.system.batch((data) => {
+  const projectId = typeof target === "string" ? target : target.id;
+  const write = (data: BatchOf<typeof site.system>) => {
     alsoSave?.(data);
     data.projects.update(
       projectId,
       { ...changes, run, step: null, progressAt: site.now() },
       condition,
     );
-  });
+  };
+  if (typeof target === "string") await site.system.batch(write);
+  else await saveForCaller(target, write);
   try {
     await bringAbout.start({ projectId, run }, { id: run });
   } catch (error) {
@@ -91,13 +98,11 @@ export async function start(
 }
 
 /**
- * What somebody does, saved in one step with the change: the line about it, and that they still have
- * the role for it. Somebody can have removed them in the moment since they asked.
+ * The activity entry saved alongside the requested change.
  */
 export const by =
   (project: Asked, what: DeedKind, deed: { about?: string; state?: "began"; id?: string } = {}) =>
   (data: BatchOf<typeof site.system>) => {
-    onlyForCaller(data, project);
     noteIn(data, project.actor, { what, project, ...deed });
   };
 type Saving = NonNullable<Parameters<typeof start>[2]>;
@@ -110,15 +115,19 @@ function wantedFrom(project: Asked, what: DeedKind, about?: string) {
   const deed = { state: "began", id, ...(about !== undefined && { about }) } as const;
   return {
     wantedBy: project.actor.accountId,
+    decision: decisionOf(project),
     wantedDeed: id,
     alsoSave: by(project, what, deed),
   };
 }
-type WantedFrom = Pick<ChangesOf<typeof site.system.data.projects>, "wantedBy" | "wantedDeed">;
+type WantedFrom = Pick<
+  ChangesOf<typeof site.system.data.projects>,
+  "wantedBy" | "wantedDeed" | "decision"
+>;
 
 /** Writes down what is wanted for a project from now on. */
 const want = (
-  projectId: string,
+  target: Asked,
   wish:
     | {
         readonly takenOffline: true;
@@ -141,10 +150,10 @@ const want = (
         readonly skippedRuntimeWhy: null;
       } & WantedFrom),
   saving?: Saving,
-) => start(projectId, { ...wish, trouble: null, refusedBuildId: null }, saving);
+) => start(target, { ...wish, trouble: null, refusedBuildId: null }, saving);
 
 const wantRelease = (
-  projectId: string,
+  target: Asked,
   release: {
     readonly wantedBuildId: string;
     readonly wantedRuntime: string;
@@ -155,7 +164,7 @@ const wantRelease = (
   saving?: Saving,
 ) =>
   want(
-    projectId,
+    target,
     {
       restoring: null,
       restoredBackup: null,
@@ -170,7 +179,7 @@ const wantRelease = (
 /**
  * A change that withdraws the previews is only saved if nobody wrote to the project since it was read,
  * and a look at its domain can do that in the same moment. So it reads everything once more. Whoever has
- * lost their role is refused again.
+ * lost permission is refused again.
  */
 async function onceMoreIfChanged<Saved>(work: () => Promise<Saved>) {
   try {
@@ -205,7 +214,7 @@ export async function takeOffline(asked: Asked, why: string) {
     const previews = await retiringPreviews(asked, project?.version);
     await asLongAsAllowed(asked, () =>
       want(
-        asked.id,
+        asked,
         {
           takenOffline: true,
           offlineBy: email,
@@ -234,7 +243,7 @@ export async function bringBack(asked: Asked) {
   const what = liveBuildId === null ? "site.resumed" : "site.online";
   await asLongAsAllowed(asked, () =>
     want(
-      asked.id,
+      asked,
       { takenOffline: false, offlineBy: null, offlineWhy: null },
       { alsoSave: by(asked, what) },
     ),
@@ -253,7 +262,7 @@ export async function followRecord(asked: Asked) {
   const isStaying = !project || isOffline(project);
   const deed = crypto.randomUUID();
   await start(
-    id,
+    asked,
     {
       newestRelease: known,
       trouble: null,
@@ -276,7 +285,7 @@ export async function deleteProject(asked: Asked) {
     const previews = await retiringPreviews(asked);
     await asLongAsAllowed(asked, () =>
       start(
-        id,
+        asked,
         { ...gone, ...noOffer },
         {
           alsoSave(data) {
@@ -295,16 +304,17 @@ export async function cancelDeletion(asked: Asked) {
   await limitTo(10, "deletion", id);
   try {
     await start(
-      id,
+      asked,
       { dataGoesAt: null, deletedBy: null, trouble: null },
       { if: { dataGoesAt: { gt: site.now() } }, alsoSave: by(asked, "site.kept") },
     );
   } catch (error) {
+    if (refused(error, "not_found")) throw new NoProject({ project: name });
     if (!refused(error, "condition")) throw error;
     const { dataGoesAt } = (await site.system.data.projects.get({ id })) ?? {};
     // Somebody else has just brought it back.
     if (dataGoesAt === null) return;
-    // Then it was the role of whoever asks that has ended.
+    // Then it was the permission of whoever asks that has ended.
     if (dataGoesAt && dataGoesAt > site.now()) throw new NoProject({ project: name });
     throw new Refused({ reason: `The data of ${name} is gone, so it can't come back.` });
   }
@@ -339,6 +349,7 @@ async function productionRuntime(project: OpenProject, reviewed: string | null) 
  * refused stays that of whoever began it.
  */
 async function wantBuild(
+  caller: Asked,
   project: OpenProject,
   buildId: string,
   {
@@ -352,7 +363,7 @@ async function wantBuild(
 ) {
   const wantedRuntime = await productionRuntime(project, from.reviewedRuntime);
   await wantRelease(
-    project.id,
+    caller,
     {
       wantedBuildId: buildId,
       wantedRuntime,
@@ -366,10 +377,15 @@ async function wantBuild(
 }
 
 export async function resumeDeployment(project: OpenProject, refusedBuildId: string) {
-  const { reviewedRuntime } = project;
+  const { reviewedRuntime, wantedBy, decision } = project;
+  const caller = decision && wantedBy ? await pendingCaller(project, wantedBy, decision) : null;
+  if (!caller) {
+    await stopDeployment(project);
+    return;
+  }
   const condition = { refusedBuildId, reviewedRuntime };
   try {
-    await wantBuild(project, refusedBuildId, { reviewedRuntime }, condition);
+    await wantBuild(caller, project, refusedBuildId, { reviewedRuntime }, condition);
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
     await site.system.batch((data) => {
@@ -475,6 +491,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
   };
   const submit = (onlyIf: AsLooked) =>
     wantBuild(
+      asked,
       project,
       build.id,
       {
@@ -505,8 +522,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
   // approval can save its values or begin a release until it is done.
   const claim = crypto.randomUUID();
   await orChanged(project, () =>
-    site.system.batch((data) => {
-      onlyForCaller(data, asked);
+    saveForCaller(asked, (data) => {
       withReview(data);
       data.projects.update(
         project.id,
@@ -542,29 +558,38 @@ export const deploy = (asked: Asked, taken: BuildTaken | PreviewApproval) =>
 export async function stopDeploymentsOf(accounts: readonly string[]) {
   let isDone = true;
   const theirs = site.system.data.projects.all({ where: { wantedBy: { in: accounts } } });
-  for await (const project of theirs) {
-    const { id, run, wantedBy, wantedBuildId, wantedDeed, refusedBuildId } = project;
-    const { liveBuildId, liveRuntime, restoring } = project;
-    const isOnline = wantedBuildId === liveBuildId;
-    // A restore only goes on with the command of whoever began it.
-    if (wantedBy === null || restoring !== null || (isOnline && refusedBuildId === null)) continue;
-    const nothing = { refusedBuildId: null, wantedBy: null, wantedDeed: null };
-    const asBefore = { if: { run, wantedBy } };
-    try {
-      if (isOnline) await site.system.data.projects.update(id, nothing, asBefore);
-      else
-        await start(
-          id,
-          { wantedBuildId: liveBuildId, wantedRuntime: liveRuntime, ...nothing },
-          asBefore,
-        );
-      await endDeed(wantedDeed, "failed");
-    } catch (error) {
-      if (!refused(error, "condition")) throw error;
-      isDone = false;
-    }
-  }
+  for await (const project of theirs) isDone = (await stopDeployment(project)) && isDone;
   return isDone;
+}
+
+export async function stopDeployment(project: RecordOf<typeof site.system.data.projects>) {
+  const { id, run, wantedBy, wantedBuildId, wantedDeed, refusedBuildId } = project;
+  const { liveBuildId, liveRuntime, restoring } = project;
+  const isOnline = wantedBuildId === liveBuildId;
+  // A restore only goes on with the command of whoever began it.
+  if (wantedBy === null || restoring !== null || (isOnline && refusedBuildId === null)) return true;
+  const nothing = {
+    refusedBuildId: null,
+    wantedBy: null,
+    wantedDeed: null,
+    decision: null,
+    reviewedRuntime: null,
+  };
+  const asBefore = { if: { run, wantedBy, wantedDeed } };
+  try {
+    if (isOnline) await site.system.data.projects.update(id, nothing, asBefore);
+    else
+      await start(
+        id,
+        { wantedBuildId: liveBuildId, wantedRuntime: liveRuntime, ...nothing },
+        asBefore,
+      );
+    await endDeed(wantedDeed, "failed");
+  } catch (error) {
+    if (!refused(error, "condition")) throw error;
+    return false;
+  }
+  return true;
 }
 
 /** Makes the project ready for a backup, whose site this build is. */
@@ -618,9 +643,9 @@ export async function rollBack(
   };
   if (reviewed)
     await orChanged(project, () =>
-      wantRelease(project.id, wanted, { alsoSave, if: asReviewed(project, opened) }),
+      wantRelease(project, wanted, { alsoSave, if: asReviewed(project, opened) }),
     );
-  else await asLongAsAllowed(project, () => wantRelease(project.id, wanted, { alsoSave }));
+  else await asLongAsAllowed(project, () => wantRelease(project, wanted, { alsoSave }));
   await endDeed(opened.wantedDeed, "failed");
   return {
     build: target.build.hash,
@@ -648,11 +673,12 @@ export async function rewind(asked: Asked, { id, to }: { readonly id: string; re
     to,
     bookmark: await findBookmark(asked, to),
     askedBy: asked.actor.accountId,
+    decision: decisionOf(asked),
     askedAt: site.now(),
   };
   try {
     await start(
-      asked.id,
+      asked,
       { rewindId: id, trouble: null },
       {
         if: { rewindId: null },
@@ -666,6 +692,7 @@ export async function rewind(asked: Asked, { id, to }: { readonly id: string; re
   } catch (error) {
     // The same call has come a second time in this moment.
     if (refused(error, "duplicate")) return;
+    if (refused(error, "not_found")) throw new NoProject({ project: asked.name });
     throw refused(error, "condition") ? isTakenBack(asked) : error;
   }
 }

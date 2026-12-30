@@ -16,8 +16,8 @@ export const definition: SiteDefinition = {
 };
 
 const build = ".cloudflare/output/v1";
-export async function prebuiltProject() {
-  const site = await createProject("walks");
+export async function prebuiltProject(permissions: readonly string[]) {
+  const site = await createProject("walks", ["Deploy to production", ...permissions]);
   const { write } = site;
   await write(
     "package.json",

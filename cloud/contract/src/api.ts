@@ -14,6 +14,7 @@ import {
   apiPath,
   FromCommand,
   OnlyPeople,
+  NeedsPermission,
   OnProject,
   params,
   projectPath,
@@ -21,7 +22,6 @@ import {
 } from "./access.ts";
 import { data } from "./data.ts";
 import { NotNow, Refused } from "./errors.ts";
-import { NeedsRole } from "./roles.ts";
 import { deletion, domains, secrets, transfer } from "./settings.ts";
 import { Commit, source } from "./source.ts";
 
@@ -135,7 +135,7 @@ const account = HttpApiGroup.make("account")
 const project = HttpApiGroup.make("project")
   .add(
     HttpApiEndpoint.get("status", "/", { params, success: ProjectStatus })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "site.read")
       .annotate(AllowsProjectLogin, "production"),
     /**
      * What Pakshi has given up in the live site, or `null` if its Runtime couldn't say. It isn't in
@@ -145,20 +145,20 @@ const project = HttpApiGroup.make("project")
       params,
       success: Schema.Struct({ problems: Schema.NullOr(Schema.Array(GivenUp)) }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "deployer"),
+    }).annotate(NeedsPermission, "failures.read"),
     /** What broke in the live site in the last seven days, the newest first. */
     HttpApiEndpoint.get("failures", "/failures", {
       params,
       query: { limit: Schema.FiniteFromString },
       success: Failures,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "member"),
+    }).annotate(NeedsPermission, "failures.read"),
     /** All lines of the log about one request or one job, the first one first. */
     HttpApiEndpoint.get("request", "/failures/:request", {
       params: { ...params, request: Schema.String },
       success: Schema.Struct({ lines: Schema.Array(LogLine) }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "member"),
+    }).annotate(NeedsPermission, "failures.read"),
     /** `offerBuild` in `cloud/projects`. */
     HttpApiEndpoint.post("offer", "/builds", {
       params,
@@ -170,7 +170,7 @@ const project = HttpApiGroup.make("project")
       }),
       error: [Refused, NotNow],
     })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "build")
       .annotate(AllowsProjectLogin, "preview"),
     /** Takes a file of a build that was offered. */
     HttpApiEndpoint.put("upload", "/builds/:build/files/:hash", {
@@ -178,7 +178,7 @@ const project = HttpApiGroup.make("project")
       payload: HttpApiSchema.StreamUint8Array(),
       error: [Refused, NotNow],
     })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "build")
       .annotate(AllowsProjectLogin, "preview"),
     /** What a deployment of this build would do. Nothing is changed or kept. */
     HttpApiEndpoint.post("plan", "/plan", {
@@ -200,7 +200,7 @@ const project = HttpApiGroup.make("project")
       }),
       error: [Refused, NotNow],
     })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "releases.deploy")
       .annotate(AllowsProjectLogin, "production"),
     /** Takes a build of which `offer` missed nothing. It returns at once, and `status` says how far it is. */
     HttpApiEndpoint.post("deploy", "/deploy", {
@@ -208,7 +208,7 @@ const project = HttpApiGroup.make("project")
       payload: OfferedBuild,
       error: Refused,
     })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "releases.deploy")
       .annotate(AllowsProjectLogin, "production"),
     /** The same for an earlier build: that of a release, or the one before the live one. */
     HttpApiEndpoint.post("rollBack", "/rollback", {
@@ -222,7 +222,7 @@ const project = HttpApiGroup.make("project")
         hasSource: Schema.Boolean,
       }),
       error: Refused,
-    }).annotate(NeedsRole, "deployer"),
+    }).annotate(NeedsPermission, "releases.rollback"),
     /** Each submission starts a separate review with its own data, even before launch. */
     HttpApiEndpoint.put("preview", "/preview", {
       params,
@@ -230,24 +230,17 @@ const project = HttpApiGroup.make("project")
       success: Schema.Struct({ ...Preview.fields, problem: Schema.NullOr(Schema.String) }),
       error: [Refused, NotNow],
     })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "previews.create")
       .annotate(AllowsProjectLogin, "preview"),
     HttpApiEndpoint.get("previews", "/previews", { params, success: Schema.Array(Preview) })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "previews.read")
       .annotate(AllowsProjectLogin, "preview"),
     HttpApiEndpoint.delete("endPreview", "/previews/:preview", {
       params: previewParams,
       error: [Refused, NotNow],
     })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "previews.end")
       .annotate(AllowsProjectLogin, "preview"),
-    /** A link with which somebody becomes an owner in Studio, or gets a new password. */
-    HttpApiEndpoint.post("ownerLink", "/owner", {
-      params,
-      payload: Schema.Struct({ email: Schema.String }),
-      success: Schema.Struct({ url: Schema.String, expiresAt: Schema.Date }),
-      error: [Refused, NotNow],
-    }).annotate(NeedsRole, "owner"),
   )
   .prefix(projectPath)
   .middleware(OnProject)

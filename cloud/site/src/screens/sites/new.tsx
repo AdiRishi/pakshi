@@ -31,7 +31,11 @@ export function NewSite() {
       const made = await run({ name: name.trim(), visitors, organization });
       if (!made.ok) return refusedForm(made);
       // The form still counts as one with changes.
-      await navigate({ to: "/sites/$name", params: made.value, ignoreBlocker: true });
+      await navigate({
+        to: "/organizations/$id",
+        params: { id: organization },
+        ignoreBlocker: true,
+      });
       return undefined;
     },
   });

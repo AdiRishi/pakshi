@@ -13,9 +13,11 @@ import {
 import { moveToOrganization, takeSite } from "../../src/pages/site";
 import { createSite } from "../../src/pages/sites";
 import { site } from "../../src/site";
-import { invite, type Invited, join, openInstallation, reviewOffer } from "../cloud";
+import { invite as createOwner, type Invited, join, openInstallation, reviewOffer } from "../cloud";
 
 const { visitor: operator } = await openInstallation();
+
+const invite = (name: string) => createOwner(name, []);
 
 async function membershipOf({ visitor, organizationId: id }: Invited, account: string) {
   const { members } = await visitor.run(() => openOrganization({ id }));
