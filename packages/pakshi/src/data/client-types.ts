@@ -21,9 +21,9 @@ import type {
   UpsertKey,
   WhereOf,
   Changes,
+  DraftRead,
   DraftValues,
   New,
-  Read,
   Simplify,
   Fields,
 } from "@repo/module/site";
@@ -47,9 +47,9 @@ import type {
 
 type LeftOf<C> = C extends Collection ? Left<C["fields"], C["capacity"], C["owned"]> : never;
 
-/** What somebody has written so far. A field that nobody has filled in is `null`. */
+/** What somebody has written so far. Unfinished fields are `null`. Lists and blocks can be empty. */
 type Draft<F extends Fields, P extends boolean> = Simplify<
-  { readonly id: string } & { readonly [K in keyof Read<F, P>]: Read<F, P>[K] | null }
+  { readonly id: string } & DraftRead<F, P>
 >;
 
 /**

@@ -59,6 +59,7 @@ export type {
   ReportRow,
   New,
   Changes,
+  DraftRead,
   DraftValues,
   Filter,
   Where,

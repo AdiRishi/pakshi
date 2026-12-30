@@ -11,7 +11,7 @@ type InputKinds = {
   workflow: "price" | "select" | "address";
 };
 
-type Source = keyof InputKinds | "event" | "snapshot";
+type Source = keyof InputKinds | "draft" | "event" | "snapshot";
 
 type Historical<X, V, From extends Source> = X extends { kind: "price" }
   ? From extends "event"
@@ -23,9 +23,16 @@ type Historical<X, V, From extends Source> = X extends { kind: "price" }
       ? [Name] extends [never]
         ? V
         : V | null
-      : X extends { kind: "richText"; blocks: infer B extends Record<string, Fields> }
-        ? RichTextValue<BlockValues<B, From>>
-        : V;
+      : V;
+
+type SavedValue<X, V, From extends Source> = X extends {
+  kind: "richText";
+  blocks: infer B extends Record<string, Fields>;
+}
+  ? RichTextValue<BlockValues<B, From>>
+  : From extends "draft"
+    ? V
+    : Historical<X, V, From>;
 
 type ValueOf<X, P extends boolean, From extends Source> =
   X extends ListField<infer F>
@@ -43,7 +50,7 @@ type ValueOf<X, P extends boolean, From extends Source> =
             ? Kind extends InputKinds[From]
               ? Input
               : V
-            : Historical<X, V, From>
+            : SavedValue<X, V, From>
           : never;
 
 /** What a page gets for each part inside a text. Plain values, so that it can go to the browser. */
@@ -63,6 +70,8 @@ export type Read<F extends Fields, P extends boolean, Whole extends boolean = tr
   "saved",
   Whole
 >;
+/** A draft can be unfinished inside a group, a list item or a block. */
+export type DraftRead<F extends Fields, P extends boolean> = Values<F, P, "draft">;
 /** Custom events keep the entire price map. A record in a built-in event has one amount. */
 export type EventFields<F extends Fields> = Values<F, true, "event">;
 export type Snapshot<F extends Fields, P extends boolean> = Values<F, P, "snapshot">;
@@ -84,10 +93,26 @@ type Values<
         ? Long<F[K], Whole, K>
         : never
       : Long<F[K], Whole, K>
-  ]: ValueOf<F[K], P, From> | (F[K] extends { optional: true } ? Empty<F[K]> : never);
+  ]: ValueOf<F[K], P, From> | Empty<F[K], From>;
 }>;
-/** A list without items is an empty list, so only other fields can be `null`. */
-type Empty<X> = X extends { kind: "list" | "blocks" } ? never : null;
+
+/** A draft has no generated slug yet. Required groups and multiple choices have empty values. */
+type DraftEmpty<X> = X extends { kind: "slug" }
+  ? null
+  : X extends
+        | { kind: "group" }
+        | { hasDefault: true }
+        | Field<"select" | "reference", readonly string[], unknown>
+    ? never
+    : null;
+
+type Empty<X, From extends Source> = X extends { kind: "list" | "blocks" }
+  ? never
+  : X extends { optional: true }
+    ? null
+    : From extends "draft"
+      ? DraftEmpty<X>
+      : never;
 
 type Use = "write" | "test" | "report" | "edit";
 type EditInput<Kind, Input> = Kind extends "amount"
