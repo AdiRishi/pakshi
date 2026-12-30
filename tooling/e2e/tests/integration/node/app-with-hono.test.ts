@@ -114,6 +114,20 @@ export default { plugins: [pakshi(), cloudflare()], resolve: { alias: { "@": imp
   expect(stderr).toContain("Radio settings");
   expect(JSON.parse(stdout)).toMatchObject({ problems: [], mode: "vite", smokeTested: false });
 
+  await writeFile(
+    join(app, "src/worker.ts"),
+    `
+import { withPakshi as connect } from "@/pakshi.gen";
+const worker = { fetch: () => new Response("radio") };
+const wrapped = connect(worker);
+export default worker;
+`,
+  );
+  await expect(command("check", "--json")).rejects.toMatchObject({
+    code: 1,
+    stdout: expect.stringContaining("Export the wrapped Worker as the default export"),
+  });
+
   await writeFile(join(app, "src/worker.ts"), files["src/worker.ts"]);
   await rm(join(app, "src/site.ts"));
   await expect(command("check", "--json")).rejects.toMatchObject({

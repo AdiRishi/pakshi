@@ -49,6 +49,14 @@ export const Route = createFileRoute("/stream")({
 });
 `;
 
+it("builds a site after a formatter changes the generated registration", async () => {
+  const { site, save } = await makeSite({});
+  const original = await readFile(join(site, "src/pakshi.gen.ts"), "utf8");
+  await save("pakshi.gen.ts", original.replaceAll('"', "'").replaceAll(";", ""));
+  await build(site);
+  expect(await readFile(join(site, "src/pakshi.gen.ts"), "utf8")).toBe(original);
+});
+
 it("keeps site links on Vite's host and fallback port and picks up edits", async () => {
   const busy = createServer().listen(0);
   onTestFinished(() => void busy.close());

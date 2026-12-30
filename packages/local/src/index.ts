@@ -9,5 +9,6 @@ export type { Terminal } from "./beside.ts";
 export { buildAddedModules, definitionOf } from "./added-modules.ts";
 export { findProblems, type Problem } from "./existing-app/find-problems.ts";
 export { hasSiteFile } from "./site-files.ts";
+export type { Generated } from "./register.ts";
 export { isJoined, joinFiles } from "./existing-app/join-app.ts";
 export { readApp } from "./existing-app/read-app.ts";

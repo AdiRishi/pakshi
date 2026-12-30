@@ -2,7 +2,14 @@ import { listAccounts } from "@repo/deploy";
 import { joinFiles } from "@repo/local";
 import * as Effect from "effect/Effect";
 
-import { AppRefused, describeProblems, inApp, readProblems, readWorker } from "../existing-app.ts";
+import {
+  AppRefused,
+  describeGenerated,
+  describeProblems,
+  inApp,
+  readProblems,
+  readWorker,
+} from "../existing-app.ts";
 import type { Answer } from "../output.ts";
 import { readManifest } from "../project.ts";
 import { forCommand } from "../with-site.ts";
@@ -13,7 +20,7 @@ const onlyAccount = forCommand(listAccounts).pipe(
   Effect.orElseSucceed(() => null),
 );
 
-/** Adds Pakshi to the app in this folder. It writes new files, and says what to change in the others. */
+/** Adds Pakshi to the app in this folder. Lists file changes and the remaining setup steps. */
 export const join = Effect.gen(function* () {
   yield* readManifest.pipe(
     Effect.mapError(
@@ -26,12 +33,12 @@ export const join = Effect.gen(function* () {
   );
   const app = yield* readWorker;
   const account = app.account ?? (yield* onlyAccount);
-  const written = yield* inApp((root) => joinFiles(root, app, account));
+  const { created, generated } = yield* inApp((root) => joinFiles(root, app, account));
   const { problems, howToStart } = yield* readProblems(app);
+  const written = generated.status === "unchanged" ? created : [...created, generated.file];
   const text = [
-    written.length
-      ? `Wrote ${written.join(", ")}. No file of yours was changed.`
-      : "Every file that Pakshi writes is there already.",
+    ...(created.length ? [`Created ${created.join(", ")}.`] : []),
+    describeGenerated(generated),
     ...(account === null
       ? [
           'Write the ID of the Cloudflare account into pakshi.json before you go online, as "account": "...". `npx cf auth whoami` shows it.',
@@ -45,6 +52,10 @@ export const join = Effect.gen(function* () {
   ].join("\n\n");
   return {
     text,
-    data: { written: [...written], problems: problems.map((problem) => ({ ...problem })) },
+    data: {
+      written,
+      generated: { ...generated },
+      problems: problems.map((problem) => ({ ...problem })),
+    },
   } satisfies Answer;
 });
