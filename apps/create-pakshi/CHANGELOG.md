@@ -1,5 +1,11 @@
 # create-pakshi
 
+## 0.1.0-alpha.4
+
+### Patch Changes
+
+- Run `pakshi info` or `pakshi info --json` to see the installed versions, framework, configured modules, release responsibility and local guides. The report flags missing settings and version mismatches without signing in or deploying. ([#799](https://github.com/AdiRishi/pakshi/pull/799))
+
 ## 0.1.0-alpha.3
 
 No changes in this release.
