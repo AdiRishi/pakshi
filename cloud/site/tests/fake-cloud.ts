@@ -32,6 +32,7 @@ export default async function start(project: TestProject) {
   project.provide("accounts", server.address);
   project.provide("builds", {
     one: packedBuild("one"),
+    mail: packedBuild("mail", { email: { from: "Walks <walks@example.org>" } }),
     two: packedBuild("two"),
     broken: packedBuild("broken page"),
     shop: packedBuild("shop", {
