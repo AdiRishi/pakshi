@@ -1,3 +1,4 @@
+import type { Clock } from "@repo/definition/values";
 import { Preferences } from "@ui-sdk/react/preferences";
 import {
   Toast,
@@ -12,7 +13,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { Questions } from "../actions/question.tsx";
 import { colorScheme } from "./color-scheme.ts";
-import { UiContext, type UiSettings } from "./context.ts";
+import { UiContext, useUi, type UiSettings } from "./context.ts";
 import { inBackground } from "./in-background.ts";
 import { useIsWide } from "./use-is-wide.ts";
 
@@ -62,6 +63,15 @@ export function UiProvider({ children, ...settings }: UiSettings & { children: R
           )}
         </ToastRegion>
       </Preferences>
+    </UiContext>
+  );
+}
+
+/** Formats dates and amounts for a site while sharing the app's messages and questions. */
+export function UiClock({ clock, children }: { clock: Clock; children: ReactNode }) {
+  return (
+    <UiContext value={{ ...useUi(), language: clock.locale, timeZone: clock.timeZone }}>
+      {children}
     </UiContext>
   );
 }

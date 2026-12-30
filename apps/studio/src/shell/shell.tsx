@@ -1,4 +1,4 @@
-import { Button, Loading, Shell as Frame } from "@repo/ui";
+import { Button, Loading, Shell as Frame, UiClock } from "@repo/ui";
 import { useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { Link, Outlet } from "@tanstack/react-router";
 import { ExternalLink } from "lucide-react";
@@ -20,7 +20,7 @@ import { NotFound } from "./not-found.tsx";
 import { lazyPage, loadPart } from "./part.ts";
 import { homeLink } from "./places.ts";
 import { Search } from "./search.tsx";
-import { SiteProvider, siteQuery, useSite } from "./site.ts";
+import { SiteProvider, siteQuery, useClock, useSite } from "./site.ts";
 import { Unreachable } from "./unreachable.tsx";
 import { words } from "./words.ts";
 
@@ -44,11 +44,7 @@ export function Shell() {
     return (
       <>
         <MeProvider value={known}>
-          {isOpen && (
-            <ManyProvider key={known.id}>
-              <Studio />
-            </ManyProvider>
-          )}
+          {isOpen && <Studio key={known.id} />}
           {me.data && <ConnectFirst isNeeded={known.mustConnect} />}
         </MeProvider>
         <Suspense>{me.data === null && <SignInAgain member={known} />}</Suspense>
@@ -100,6 +96,16 @@ function Studio() {
 }
 
 function Opened() {
+  return (
+    <UiClock clock={useClock()}>
+      <ManyProvider>
+        <Layout />
+      </ManyProvider>
+    </UiClock>
+  );
+}
+
+function Layout() {
   const site = useSite();
   const { openWebsite } = useWords(words);
   const { menu, replacement } = useMenu();
