@@ -1,7 +1,7 @@
 import type { Fields, SiteDefinition } from "@repo/definition";
 import type { Call } from "@repo/module/runtime";
 
-import { selectionFor } from "../reading/scope.ts";
+import { staffCondition } from "../reading/scope.ts";
 import type { ShownCollections } from "../schema/collections.ts";
 import { isContent, type ShownCollection } from "../schema/layout.ts";
 import { pointsInto } from "../titles/references.ts";
@@ -33,13 +33,12 @@ export function activityRecords(collections: ShownCollections, site: SiteDefinit
     if (collection.staffScope) scoped.push(collection);
   }
   return {
-    selections: (call: Call["Service"]) =>
+    selections: (call: Call["Service"], bind: (value: string) => string) =>
       scoped.map((collection) => {
-        const access = selectionFor(collection, "e", call);
+        const access = staffCondition(collection, { record: "e" }, call.staff, "read", bind);
         return {
           collection: collection.name,
-          text: `SELECT e.id, e.deleted_at FROM ${collection.source} e WHERE e.held_until IS NULL AND ${access.text}`,
-          values: access.values,
+          text: `SELECT e.id, e.deleted_at FROM ${collection.source} e WHERE e.held_until IS NULL AND ${access}`,
         };
       }),
     inherited: [...inherited],

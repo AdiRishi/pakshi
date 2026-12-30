@@ -10,7 +10,12 @@ const page = { cursor: null, search: null, total: true };
 const entries = { ...page, kinds: ["entry"] };
 const withId = Schema.Struct({ id: Schema.String });
 const readPage = Schema.decodeUnknownSync(
-  Schema.Struct({ ok: Schema.Struct({ items: Schema.NonEmptyArray(withId) }) }),
+  Schema.Struct({
+    ok: Schema.Struct({
+      items: Schema.NonEmptyArray(withId),
+      nextCursor: Schema.NullOr(Schema.String),
+    }),
+  }),
 );
 const readNotes = Schema.decodeUnknownSync(Schema.Struct({ ok: Schema.NonEmptyArray(withId) }));
 const editor = { role: "editor", target: null };
@@ -139,4 +144,61 @@ it("lets a reader take notes and protects even their own note after revocation",
   expect(await ask("notes.list", { about })).toMatchObject({ ok: [{ text: "Call today" }] });
   expect(await ask("notes.delete", { about, id })).toEqual({ ok: null });
   expect(await ask("notes.list", { about })).toEqual({ ok: [] });
+});
+
+it("filters activity and staff names across a large set of scoped collections", async () => {
+  const { desk, definition, ask, assign, signInAs } = await openDesk();
+  const names = Array.from({ length: 26 }, (_, index) => `queue${index}`);
+  const queue = {
+    made: "records",
+    fields: { subject: { kind: "text" }, branchId: { kind: "reference", to: "branches" } },
+    staffScope: "branchId",
+  } as const;
+  await desk.release({
+    ...definition,
+    collections: {
+      ...definition.collections,
+      ...Object.fromEntries(names.map((name) => [name, queue])),
+    },
+    roles: {
+      ...definition.roles,
+      desk: { label: "Desk", can: ["activity.read"] },
+      lead: { label: "Lead", can: names.map((name) => `${name}.edit` as const) },
+    },
+  });
+  await assign("asha", [{ target: null, role: "lead" }]);
+  await assign("ben", [{ target: "per", role: "lead" }]);
+  await assign("ana", [{ target: "syd", role: "lead" }]);
+  const add = async (collection: string, branchId: string, subject: string) => {
+    const values = { branchId, subject };
+    expect(await ask("records.create", { collection, id: "one", values })).toHaveProperty("ok");
+  };
+  await signInAs("asha");
+  await add("queue0", "syd", "Design review");
+  await add("queue25", "syd", "Design study");
+  await signInAs("ben");
+  await add("queue12", "per", "Design meeting");
+  await signInAs("ana");
+  expect(await ask("activity.people", {})).toMatchObject({ ok: [{ name: "Asha" }] });
+  const query = { ...entries, search: "Design", limit: 1 };
+  const first = await ask("activity.list", query);
+  expect(first).toMatchObject({
+    ok: { total: 2, items: [{ thing: { collection: "queue25", name: "Design study" } }] },
+  });
+  const { nextCursor } = readPage(first).ok;
+  expect(await ask("activity.list", { ...query, cursor: nextCursor })).toMatchObject({
+    ok: {
+      total: 2,
+      items: [{ thing: { collection: "queue0", name: "Design review" } }],
+      nextCursor: null,
+    },
+  });
+  expect(await ask("activity.list", { ...entries, search: "meeting" })).toMatchObject({
+    ok: { total: 0, items: [] },
+  });
+  await assign("ana", [{ target: "per", role: "lead" }]);
+  expect(await ask("activity.list", entries)).toMatchObject({
+    ok: { total: 1, items: [{ thing: { collection: "queue12" } }] },
+  });
+  expect(await ask("activity.people", {})).toMatchObject({ ok: [{ name: "Ben" }] });
 });

@@ -7,10 +7,12 @@ import { Call } from "../calls/call.ts";
 import type { Thing } from "./thing.ts";
 
 interface RecordHistory {
-  readonly selections: (call: Call["Service"]) => readonly {
+  readonly selections: (
+    call: Call["Service"],
+    bind: (value: string) => string,
+  ) => readonly {
     readonly collection: string;
     readonly text: string;
-    readonly values: readonly (string | number)[];
   }[];
   readonly inherited: readonly string[];
   readonly omitChange: (kind: string | null, name: string, collection: string | null) => boolean;
