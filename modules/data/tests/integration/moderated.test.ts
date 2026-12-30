@@ -319,7 +319,7 @@ it("keeps a required reference on the approved copy when only it still names the
   expect(await site.get("articles", first.id)).toEqual(first);
 });
 
-it("keeps a review private when the venue it names has no live page", async () => {
+it("protects the venue a waiting review still needs before staff approve it", async () => {
   const reviews = collection(
     "records",
     { venueId: { kind: "reference", to: "venues" } },
@@ -328,13 +328,15 @@ it("keeps a review private when the venue it names has no live page", async () =
   const site = await openSite(siteOf({ reviews, venues: collection("records", { name: text }) }));
   const venue = await site.create("venues", { name: "Hall" });
   const { id } = await site.create("reviews", { venueId: venue.id });
-  await site.release(siteOf({ reviews, venues: collection("content", { name: text }) }));
-  const review = { collection: "reviews", id };
-  await expect(site.staff("records.approve", review, { release: 1 })).rejects.toMatchObject({
+  const pages = siteOf({ reviews, venues: collection("content", { name: text }) });
+  await expect(site.prepareRelease(pages)).rejects.toMatchObject({
     code: "invalid",
+    collection: "reviews",
     fields: ["venueId"],
   });
   expect(await site.get("reviews", id, {}, nobody)).toBeNull();
+  await site.staff("records.approve", { collection: "reviews", id });
+  expect(await site.get("reviews", id, {}, nobody)).toMatchObject({ venueId: venue.id });
 });
 
 it("keeps a renderer that only the approved review still uses", async () => {
