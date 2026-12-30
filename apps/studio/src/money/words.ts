@@ -237,6 +237,7 @@ export const words = inLanguages({
     stopTitle: (title: string) => `End “${title}”?`,
     stopWhy: "No money goes back. You can refund the last payment on its own page.",
     stopConfirm: "End it",
+    endSubscription: "End subscription",
     endLater: "End after the last paid day",
     endLaterTitle: (count: string) => `End ${count} after their last paid day?`,
     endLaterWhy: "None of them renews. They keep everything until then.",
@@ -249,10 +250,11 @@ export const words = inLanguages({
     atEndHint: (when: string) => `${when}. Nothing more is charged, and they keep it until then.`,
     now: "Now",
     nowHint: "They lose it at once.",
-    nowHintRecord: (title: string, list: string) =>
-      `They lose it at once, and “${title}” in ${list} is deleted.`,
-    stopped: (when: string) => `It ends: ${when}`,
-    ended: "It has ended",
+    endsNow: "The subscription ends now.",
+    alreadyClosed: (when: string | null) =>
+      when === null ? "Access has already ended." : `Access ended on ${when}.`,
+    deleteRecord: (title: string, list: string) => `“${title}” in ${list} is deleted.`,
+    stopped: (when: string | null) => (when === null ? "It has ended" : `It ends: ${when}`),
 
     onlyTest: "This is a test. Your website has test keys, so no real money moves yet.",
     cannotPay: (provider: string) => `Nobody can pay with ${provider} at the moment.`,
@@ -506,6 +508,7 @@ export const words = inLanguages({
     stopTitle: (title) => `Mettre fin à « ${title} » ?`,
     stopWhy: "Rien n'est remboursé. Vous pouvez rembourser le dernier paiement sur sa propre page.",
     stopConfirm: "Mettre fin",
+    endSubscription: "Mettre fin à l'abonnement",
     endLater: "Mettre fin à l'échéance",
     endLaterTitle: (count) => `Mettre fin à ${count} à la fin de ce qui est payé ?`,
     endLaterWhy: "Aucun n'est renouvelé. L'accès reste jusque-là.",
@@ -518,10 +521,11 @@ export const words = inLanguages({
     atEndHint: (when) => `${when}. Rien d'autre n'est débité, et l'accès reste jusque-là.`,
     now: "Maintenant",
     nowHint: "L'accès s'arrête tout de suite.",
-    nowHintRecord: (title, list) =>
-      `L'accès s'arrête tout de suite, et « ${title} » dans ${list} est supprimé.`,
-    stopped: (when) => `Fin : ${when}`,
-    ended: "L'abonnement est terminé",
+    endsNow: "L'abonnement prend fin maintenant.",
+    alreadyClosed: (when) =>
+      when === null ? "L'accès a déjà pris fin." : `L'accès a pris fin le ${when}.`,
+    deleteRecord: (title, list) => `« ${title} » dans ${list} est supprimé.`,
+    stopped: (when) => (when === null ? "L'abonnement est terminé" : `Fin : ${when}`),
 
     onlyTest:
       "Ceci est un essai. Votre site a des clés d'essai : aucun argent réel ne circule encore.",

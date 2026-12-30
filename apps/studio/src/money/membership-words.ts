@@ -57,7 +57,7 @@ export const words = inLanguages<{
   readonly allowed: string;
   readonly allowedUpTo: (amount: string, day: string) => string;
   readonly providerEnds: (provider: string) => string;
-  readonly asked: (provider: string, when: string) => string;
+  readonly asked: (provider: string, when: string | null) => string;
 }>({
   en: {
     buyer: "Buyer",
@@ -192,8 +192,11 @@ export const words = inLanguages<{
     allowed: "The buyer allowed",
     allowedUpTo: (amount, day) => `Up to ${amount} each time, on ${day}`,
     providerEnds: (provider) =>
-      `${provider} has to confirm the end, and a later charge goes back. What is paid already isn't refunded. You can refund the last payment on its own page.`,
-    asked: (provider, when) => `${provider} is asked to stop. It ends: ${when}`,
+      `${provider} has to confirm that billing has stopped. Any later charge goes back. What is paid already isn't refunded. You can refund the last payment on its own page.`,
+    asked: (provider, when) =>
+      when === null
+        ? `The subscription has ended in Pakshi. ${provider} still has to confirm that billing has stopped.`
+        : `${provider} is asked to stop. It ends: ${when}`,
   },
   fr: {
     buyer: "Acheteur",
@@ -328,7 +331,10 @@ export const words = inLanguages<{
     allowed: "Autorisé par l'acheteur",
     allowedUpTo: (amount, day) => `Jusqu'à ${amount} à la fois, le ${day}`,
     providerEnds: (provider) =>
-      `${provider} doit confirmer la fin, et un débit plus tard est rendu. Ce qui est déjà payé n'est pas remboursé. Vous pouvez rembourser le dernier paiement sur sa propre page.`,
-    asked: (provider, when) => `L'arrêt est demandé à ${provider}. Fin : ${when}`,
+      `${provider} doit confirmer l'arrêt des prélèvements. Tout prélèvement ultérieur est remboursé. Ce qui est déjà payé n'est pas remboursé. Vous pouvez rembourser le dernier paiement sur sa propre page.`,
+    asked: (provider, when) =>
+      when === null
+        ? `L'abonnement a pris fin dans Pakshi. ${provider} doit encore confirmer l'arrêt des prélèvements.`
+        : `L'arrêt est demandé à ${provider}. Fin : ${when}`,
   },
 });
