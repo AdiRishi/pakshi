@@ -279,3 +279,42 @@ it("leaves a review waiting when an older approval would omit its required title
     words: "Warm",
   });
 });
+
+it("keeps a required reference on the approved copy when only it still names the article", async () => {
+  const shop = (optional: boolean) =>
+    siteOf({
+      articles: collection("records", { name: text }),
+      reviews: collection(
+        "records",
+        {
+          articleId: {
+            kind: "reference",
+            to: "articles",
+            optional,
+            whenDeleted: optional ? "clear" : "refuse",
+          },
+        },
+        { moderated: true },
+      ),
+    });
+  const site = await openSite(shop(true));
+  const first = await site.create("articles", { name: "Scarf" });
+  const second = await site.create("articles", { name: "Shawl" });
+  const { id } = await site.create("reviews", { articleId: first.id });
+  await site.staff("records.approve", { collection: "reviews", id });
+  await site.update("reviews", id, { articleId: second.id });
+  await site.release(shop(false));
+  await expect(
+    site.write(
+      [{ change: "delete", collection: "articles", id: first.id, forever: false, if: null }],
+      { release: 1 },
+    ),
+  ).rejects.toMatchObject({
+    code: "invalid",
+    collection: "reviews",
+    fields: ["articleId"],
+  });
+  expect(await site.get("reviews", id, {}, nobody)).toMatchObject({ articleId: first.id });
+  expect(await site.get("reviews", id, { latest: true })).toMatchObject({ articleId: second.id });
+  expect(await site.get("articles", first.id)).toEqual(first);
+});

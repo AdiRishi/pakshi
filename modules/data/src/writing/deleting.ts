@@ -150,7 +150,7 @@ function followOwn({ from, field, to }: Pointer): Step {
   };
 }
 
-function clear(pointer: Pointer, now: number): Step {
+function clear(pointer: Pointer, now: number): readonly Step[] {
   const { from, field, to } = pointer;
   const remaining = isOptional(field.field)
     ? "nullif(json_group_array(value), '[]')"
@@ -162,10 +162,19 @@ function clear(pointer: Pointer, now: number): Step {
   const saved = isContent(from.definition)
     ? ""
     : `, version = lower(hex(randomblob(16))), updated_at = ${now}`;
-  return {
-    text: `UPDATE ${identifier(from.table)} AS e SET ${assignment(field, value)}${saved}
-      WHERE ${pointing(pointer)}`,
-  };
+  const table = identifier(from.table);
+  const name = literal(from.name);
+  return [
+    {
+      text: `INSERT INTO pakshi_touched (collection, id, change)
+        SELECT ${name}, e.id, 'saved' FROM ${table} e WHERE ${pointing(pointer)}`,
+    },
+    {
+      text: `UPDATE ${table} AS e SET ${assignment(field, value)}${saved}
+        WHERE e.id IN (SELECT id FROM pakshi_touched WHERE collection = ${name} AND change = 'saved')
+          AND ${pointing(pointer)}`,
+    },
+  ];
 }
 
 /** Without what it points at, nobody reads the approved version any more, and the latest one waits. */
@@ -201,6 +210,9 @@ export function cascade(
   const approved = pointers.flatMap(({ from, ...pointer }) =>
     isModerated(from) ? [{ ...pointer, from: from.approved, latest: from }] : [],
   );
+  const clearing = pointers.filter(
+    ({ whenDeleted, to }) => whenDeleted === "clear" && order.includes(to),
+  );
   const steps = order.flatMap((name): readonly Step[] => {
     const collection = collections.get(name);
     if (!collection) return [];
@@ -215,13 +227,11 @@ export function cascade(
       })),
       ...(own ?? []).map(followOwn),
       ...remove(collection, now, left),
-      ...pointers
-        .filter(({ whenDeleted, to }) => whenDeleted === "clear" && to === name)
-        .map((pointer) => clear(pointer, now)),
+      ...clearing.filter(({ to }) => to === name).flatMap((pointer) => clear(pointer, now)),
       ...approved
         .filter(({ to }) => to === name)
         .flatMap((pointer) =>
-          pointer.whenDeleted === "clear" ? [clear(pointer, now)] : lose(pointer, now),
+          pointer.whenDeleted === "clear" ? clear(pointer, now) : lose(pointer, now),
         ),
     ];
   });
@@ -236,6 +246,7 @@ export function cascade(
       text: `SELECT 1 FROM ${identifier(pointer.from.table)} e WHERE ${pointing(pointer)}`,
     })),
     names: order,
+    cleared: new Set(clearing.map(({ from }) => from)),
     /** The collections in which something may say less now. `afterLosing` looks at them. */
     changed: new Set(approved.flatMap(({ to, latest }) => (order.includes(to) ? [latest] : []))),
   };

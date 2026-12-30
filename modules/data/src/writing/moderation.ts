@@ -204,8 +204,9 @@ export const approve = Effect.fnUntraced(function* (collection: Moderated, ids: 
  */
 export const afterSaving = Effect.fnUntraced(function* (collection: Moderated, now: number) {
   const rules = yield* rulesFor(collection, now);
+  // Clearing a reference assigns no fields for review. Only afterLosing handles it.
   const saved = `m.id IN (SELECT id FROM pakshi_touched
-    WHERE ${marksOf(collection)} AND change = 'saved')`;
+    WHERE ${marksOf(collection)} AND change = 'saved' AND json_array_length(fields) > 0)`;
   yield* forEach(
     collection,
     saved,

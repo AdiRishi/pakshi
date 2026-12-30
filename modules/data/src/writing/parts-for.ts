@@ -148,7 +148,7 @@ export const partsFor = Effect.fnUntraced(function* (
     ...after.map(run),
     ...saved.filter(isModerated).map((collection) => ({ look: afterSaving(collection, now) })),
     ...(yield* erase),
-    { look: checkTouched(saved, returning) },
+    { look: checkTouched(saved, [...returning, ...followed.cleared]) },
     { look: finish(collections, people.cleared) },
   ];
   return parts;
