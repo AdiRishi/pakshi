@@ -71,6 +71,9 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkEmails(site),
     ...checkEvents(site),
     ...checkWebhooks(site),
+    ...(site.handlers?.actions ?? []).flatMap(({ collection, name, input }) =>
+      checkFields(`${collection}.${name}.input`, input, site, "action"),
+    ),
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];
 }

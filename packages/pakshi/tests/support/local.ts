@@ -23,5 +23,6 @@ export const test = base.extend("local", async () => {
   };
 });
 
-// Vitest charges lazy fixture setup to the first hook or test that requests it.
-test.aroundEach((run, { local }) => run().finally(local.stop));
+// Request the Runtime during setup so startup does not count against the test timeout.
+// Vitest also runs this hook for ordinary tests in the file, which have no local fixture.
+test.aroundEach((run, { local }) => run().finally(local?.stop));

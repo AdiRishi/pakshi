@@ -1,6 +1,6 @@
 import { isOptional, storedName, type FieldDefinition, type Fields } from "../fields/fields.ts";
 import { isTranslated } from "../fields/own-words.ts";
-import { decimalPlaces } from "../fields/plain-rules.ts";
+import { decimalPlaces, defaultSelection, isBlankText } from "../fields/plain-rules.ts";
 import { defaultsOf } from "../fields/translated.ts";
 import { productsCollection } from "../site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
@@ -9,8 +9,7 @@ import { findTwice } from "./find.ts";
 import { isName } from "./names.ts";
 
 /**
- * Checks the fields of a collection, or with `made: null` those that a site adds to its accounts and
- * products.
+ * Checks fields in collections, accounts and products. Actions only share the selection defaults.
  */
 export function checkFields(
   name: string,
@@ -20,7 +19,7 @@ export function checkFields(
     languages,
     accounts,
   }: Pick<SiteDefinition, "collections" | "languages" | "accounts">,
-  made: CollectionDefinition["made"] | null,
+  made: CollectionDefinition["made"] | "action" | null,
 ) {
   /**
    * `where` is set for a field that isn't one of the collection's own. `parted` is the field around
@@ -39,8 +38,17 @@ export function checkFields(
         Object.entries(blocks).flatMap(([block, inside]) =>
           visit(inside, `${place}.${block}`, inner, around),
         );
+      const nested = [
+        ...(field.kind === "list" ? visit(field.fields, place, "inside a list", around) : []),
+        ...(field.kind === "group" ? visit(field.fields, place, "inside a group", around) : []),
+        ...(field.kind === "blocks" ? visitEach(field.types, "inside a list") : []),
+        ...(field.kind === "richText" ? visitEach(field.blocks ?? {}, "inside a text") : []),
+      ];
+      const defaults = field.kind === "select" ? checkSelectionDefault(place, field) : [];
+      if (made === "action") return [...defaults, ...nested];
       return [
         ...checkField(place, field, fields, collections, made),
+        ...defaults,
         ...checkRenamed(path, key, field, fields),
         ...checkLanguagesOf(place, field, languages, made, parted),
         ...(where ? checkNested(place, field, where, name === "accounts" && made === null) : []),
@@ -53,10 +61,7 @@ export function checkFields(
               `${place} names a person with an account, and the site has no accounts. Add accounts: { join: "anyone" } or "invited".`,
             ]
           : []),
-        ...(field.kind === "list" ? visit(field.fields, place, "inside a list", around) : []),
-        ...(field.kind === "group" ? visit(field.fields, place, "inside a group", around) : []),
-        ...(field.kind === "blocks" ? visitEach(field.types, "inside a list") : []),
-        ...(field.kind === "richText" ? visitEach(field.blocks ?? {}, "inside a text") : []),
+        ...nested,
       ];
     });
   return visit(all, name, made === null ? "outside a collection" : null);
@@ -73,6 +78,23 @@ const ownerOf = (name: string, made: CollectionDefinition["made"] | null) =>
     : made === "content" || made === "single"
       ? "staff"
       : "site";
+
+function checkSelectionDefault(place: string, field: Extract<FieldDefinition, { kind: "select" }>) {
+  if (field.default === undefined) return [];
+  const value = defaultSelection(field);
+  const start = `The default of ${place}`;
+  if (value === undefined)
+    return [`${start} needs ${field.many ? "a list of choices" : "a single choice"}.`];
+  const choices = typeof value === "string" ? [value] : value;
+  if (!field.optional && (!choices.length || (typeof value === "string" && isBlankText(value))))
+    return [`${start} needs at least one choice.`];
+  if (field.max !== undefined && choices.length > field.max)
+    return [`${start} has ${choices.length} choices. Choose at most ${field.max}.`];
+  const unknown = choices.find((choice) => !field.options.includes(choice));
+  return unknown === undefined
+    ? []
+    : [`${start} can't be "${unknown}". Choose from ${field.options.join(", ")}.`];
+}
 
 function checkField(
   place: string,

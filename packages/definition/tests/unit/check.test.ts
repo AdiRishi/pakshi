@@ -88,6 +88,48 @@ it.each([0, 2, 100])("accepts number fields with %s decimal places", (decimals) 
   expect(checkDefinition(site)).toEqual([]);
 });
 
+const venues = { kind: "select", options: ["Hall", "Garden"] } as const;
+
+it.each([
+  { default: "Pier" },
+  { default: ["Hall"] },
+  { many: true, default: "Hall" },
+  { many: true, default: [] },
+  { many: true, default: ["Hall", "Pier"] },
+  { many: true, default: ["Hall", "Garden"], max: 1 },
+])("rejects an invalid venue default inside a guest list, %j", (options) => {
+  const guests = { kind: "list", fields: { venue: { ...venues, ...options } } } as const;
+  expect(checkDefinition(siteOf({ bookings: records({ guests }) }))).toEqual([
+    expect.stringMatching(/default.*bookings\.guests\.venue/u),
+  ]);
+});
+
+it("checks the default destination of a staff action", () => {
+  const site = siteOf({ bookings: records({ name: text }) });
+  const input = {
+    destination: { kind: "group", fields: { venue: { ...venues, default: "Pier" } } },
+  } as const;
+  const move = {
+    collection: "bookings",
+    name: "move",
+    label: "Move",
+    needs: "any staff",
+    input,
+  } as const;
+  expect(checkDefinition({ ...site, handlers: { ...site.handlers, actions: [move] } })).toEqual([
+    expect.stringMatching(/default.*bookings\.move.*destination\.venue.*Pier/u),
+  ]);
+});
+
+it("allows a form to start with current venues or no optional choices", () => {
+  const fields = {
+    venue: { ...venues, default: "Garden" },
+    alternatives: { ...venues, many: true, max: 1, default: ["Hall"] },
+    visits: { ...venues, many: true, optional: true, default: [] },
+  };
+  expect(checkDefinition(siteOf({ bookings: { made: "form", fields } }))).toEqual([]);
+});
+
 it.each<[string, SiteDefinition, [string, ...string[]]]>([
   [
     "a menu link to a collection instead of a single page",
