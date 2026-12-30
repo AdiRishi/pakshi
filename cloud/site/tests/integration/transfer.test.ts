@@ -12,7 +12,15 @@ import {
   takeSite,
 } from "../../src/pages/site";
 import { site } from "../../src/site";
-import { commandOf, invite, type Invited, local, openInstallation, reviewOffer } from "../cloud";
+import {
+  commandOf,
+  invite,
+  type Invited,
+  join,
+  local,
+  openInstallation,
+  reviewOffer,
+} from "../cloud";
 
 const moveTo = ({ ask, params }: Invited, name: string) =>
   ask((cloud) =>
@@ -153,9 +161,11 @@ it.each(["sender", "recipient"] as const)(
     const recipient = await invite(`to-${side}`);
     await moveTo(sender, `to-${side}`);
     const reviewed = await reviewOffer(recipient, sender);
-    const { visitor, organizationId } = side === "sender" ? sender : recipient;
+    const departing = side === "sender" ? sender : recipient;
+    await join(departing, `remaining-${side}@example.com`, "owner");
+    const { visitor, organizationId } = departing;
     const { members } = await visitor.run(() => openOrganization({ id: organizationId }));
-    const [owner] = members;
+    const owner = members.find(({ accountId }) => accountId === departing.accountId);
     if (!owner) throw new Error("No owner to demote.");
 
     const batch = site.system.batch.bind(site.system);

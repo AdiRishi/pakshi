@@ -160,7 +160,8 @@ export const words = inLanguages({
     removedAddress: "The address is removed",
 
     newOrganization: "New organization",
-    newOrganizationWhy: "You can then add people, and create or move sites.",
+    newOrganizationWhy:
+      "You become the first owner. You can add other owners and members, and create or move sites.",
     organizationName: "Name",
     organizationMade: "Create organization",
     organizationsWhy:
@@ -171,7 +172,6 @@ export const words = inLanguages({
         ? `You own this organization with ${inWords(others, "en")}.`
         : "You own this organization.",
     ownedBy: (names: readonly string[]) => `Owned by ${inWords(names, "en")}.`,
-    noOwner: "This organization has no owner. Administrators manage it.",
     firstOrganization: "Create an organization for your first site",
     firstOrganizationWhy:
       "Choose New organization and enter a name. You can then add people and create sites.",
@@ -222,7 +222,6 @@ export const words = inLanguages({
     deleteOrganizationAsk: (organization: string) => `Delete the organization ${organization}?`,
     deleteOrganizationWhy:
       "Members keep their console accounts and stay in their other organizations.",
-    noMembers: "No one is in this organization yet.",
   },
   fr: {
     people: "Personnes",
@@ -383,7 +382,7 @@ export const words = inLanguages({
 
     newOrganization: "Nouvelle organisation",
     newOrganizationWhy:
-      "Vous pouvez ensuite ajouter des personnes, et créer ou déplacer des sites.",
+      "Vous devenez le premier propriétaire. Vous pouvez ajouter d'autres propriétaires et des membres, et créer ou déplacer des sites.",
     organizationName: "Nom",
     organizationMade: "Créer l'organisation",
     organizationsWhy:
@@ -395,7 +394,6 @@ export const words = inLanguages({
         : "Vous êtes propriétaire de cette organisation.",
     ownedBy: (names) =>
       `${names.length === 1 ? "Propriétaire" : "Propriétaires"} : ${inWords(names, "fr")}.`,
-    noOwner: "Cette organisation n'a pas de propriétaire. Les administrateurs la gèrent.",
     firstOrganization: "Créez une organisation pour votre premier site",
     firstOrganizationWhy:
       "Choisissez Nouvelle organisation et donnez-lui un nom. Vous pourrez ajouter des personnes et créer des sites sur la page de l'organisation.",
@@ -447,6 +445,5 @@ export const words = inLanguages({
     deleteOrganizationAsk: (organization) => `Supprimer l'organisation ${organization} ?`,
     deleteOrganizationWhy:
       "Les membres gardent leur compte sur la console et restent dans leurs autres organisations.",
-    noMembers: "Il n'y a encore personne dans cette organisation.",
   },
 });

@@ -227,7 +227,12 @@ function Language() {
 
 function Leaving() {
   const text = useWords(words);
-  const { isAdministrator } = useMe();
+  const { isAdministrator, organizations } = useMe();
+  const beforeDeletion = isAdministrator
+    ? text.administrator
+    : organizations.length
+      ? text.leaveFirst
+      : null;
   const { run } = useAction(signOut);
   return (
     <Section title={text.leaving}>
@@ -260,9 +265,9 @@ function Leaving() {
         <Row
           icon={<Trash2 />}
           title={text.delete}
-          detail={isAdministrator ? text.administrator : text.deleteWhy}
+          detail={beforeDeletion ?? text.deleteWhy}
           actions={
-            isAdministrator
+            beforeDeletion
               ? []
               : [{ label: text.toDelete, link: <Anchor href="/pakshi/account/delete" /> }]
           }

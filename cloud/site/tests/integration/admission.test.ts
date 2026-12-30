@@ -12,7 +12,7 @@ it("keeps the only organization's site private until a colleague is added to the
   const { visitor: ada } = await openInstallation();
   await ada.run(() => newOrganization({ name: "Design" }));
   const organizations = await ada.run(() => openOrganizations());
-  expect(organizations).toMatchObject([{ name: "Design", people: 0 }]);
+  expect(organizations).toMatchObject([{ name: "Design", people: 1 }]);
   const [organization] = organizations;
   expect.assert(organization);
   const project = "gallery";

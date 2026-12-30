@@ -21,6 +21,7 @@ import { allowComputer } from "../src/command/logins";
 import { findNewRuntimes } from "../src/installation/runtimes";
 import { tryRuntime } from "../src/installation/upgrades";
 import { lookAndWriteDown } from "../src/installation/write-down";
+import { openDoor } from "../src/pages/frame";
 import { openOffer, readReleases, readSiteDeeds } from "../src/pages/site";
 import { readSites } from "../src/pages/sites";
 import { begin } from "../src/people/beginning";
@@ -391,6 +392,7 @@ export async function join(
   role: "member" | "owner",
 ) {
   const newcomer = await local.visitor({ email });
+  await newcomer.run(() => openDoor());
   await visitor.run(async () => {
     const organization = await openOrganizationFor(accountId, organizationId, "owner");
     await addToOrganization(organization, organization, email, role);

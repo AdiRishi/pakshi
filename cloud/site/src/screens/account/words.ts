@@ -50,6 +50,8 @@ export const words = inLanguages({
     signOutEverywhere: "Sign out everywhere",
     delete: "Delete your account",
     deleteWhy: "Your sites and releases stay with their organizations.",
+    leaveFirst:
+      "Leave each organization before deleting your account. If you are the only owner, make another member an owner first.",
     toDelete: "Delete…",
     administrator:
       "You are an administrator. Another administrator has to remove that role before you can delete your account.",
@@ -200,6 +202,8 @@ export const words = inLanguages({
     signOutEverywhere: "Se déconnecter partout",
     delete: "Supprimer votre compte",
     deleteWhy: "Vos sites et leurs versions restent dans leurs organisations.",
+    leaveFirst:
+      "Quittez chaque organisation avant de supprimer votre compte. Si vous en êtes le seul propriétaire, nommez d’abord un autre membre propriétaire.",
     toDelete: "Supprimer…",
     administrator:
       "Vous êtes administrateur. Un autre administrateur doit retirer ce rôle avant que vous puissiez supprimer votre compte.",

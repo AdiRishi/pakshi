@@ -114,15 +114,11 @@ export function Organization() {
         </Section>
       )}
       <Section title={text.people} description={text.administratorsToo}>
-        {members.length ? (
-          <Rows label={text.people}>
-            {members.map((member) => (
-              <MemberRow key={member.id} member={member} />
-            ))}
-          </Rows>
-        ) : (
-          <p className="text-muted-foreground">{text.noMembers}</p>
-        )}
+        <Rows label={text.people}>
+          {members.map((member) => (
+            <MemberRow key={member.id} member={member} />
+          ))}
+        </Rows>
       </Section>
       {isAdding && <Add onClose={() => setIsAdding(false)} />}
       <FormDialog

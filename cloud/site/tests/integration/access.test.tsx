@@ -44,7 +44,14 @@ it("calls somebody invited until they open the website, and again after a remova
 
 it("shows which sites somebody can work on through each organization, before what a removal does", async () => {
   const [fern, moss] = [await invite("fern"), await invite("moss")];
-  const { id } = await join(fern, "robin@example.com", "member");
+  const invitation = {
+    email: "robin@example.com",
+    organization: fern.organizationId,
+    role: "member",
+  } as const;
+  expect(await ada.run(() => inviteAnybody(invitation))).toMatchObject({ ok: true });
+  const { accountId: id } = await local.visitor({ email: invitation.email });
+  expect.assert(id);
   const page = await draw(ada, `/people/${id}`);
   expect(page.text).toMatch(/they can deploy 1 site.+Organization of fern.+fern-site.+Member/u);
   expect(page.text).not.toMatch(/moss|Remove from/u);
@@ -116,7 +123,12 @@ it("has one page of organizations, with all of them only for an administrator", 
 
 it("finds what was done to somebody, and what happened in their organization", async () => {
   const teal = await invite("teal");
-  await join(teal, "finch@example.com", "owner");
+  const invitation = {
+    email: "finch@example.com",
+    organization: teal.organizationId,
+    role: "owner",
+  } as const;
+  expect(await ada.run(() => inviteAnybody(invitation))).toMatchObject({ ok: true });
   const find = async (asked: {
     search?: string;
     organization?: string;

@@ -9,6 +9,7 @@ import { closePreviews } from "../projects/previews";
 import { site } from "../site";
 import { emailInvitation } from "./emails";
 import { invitation, isExpected } from "./invitations";
+import { keepOwner, membershipChange } from "./ownership";
 import { AdministratorNeeded, holds, NoOrganization } from "./people";
 import { block, endRemoval, findOwnRemoval, giveAway, isKeptOut, type Removal } from "./removal";
 import { hasOrganizationRole } from "./roles";
@@ -112,13 +113,27 @@ export async function invitePerson(
     throw new Refused({
       reason: `${email} can sign in already. Add them to an organization on their page.`,
     });
+  const keep =
+    membership && organization?.role !== membership.role ? await keepOwner(membership) : null;
+  const change = organization ? await membershipChange(accountId, removal?.id) : null;
   await save(by, (data) => {
     if (isAdministrator && !known) data.administrators.upsert({ accountId }, { since: site.now() });
-    if (organization)
-      data.memberships.upsert(
-        { accountId, organizationId: organization.id },
-        { role: organization.role },
-      );
+    if (organization) {
+      keep?.(data);
+      change?.(data);
+      if (membership)
+        data.memberships.update(
+          membership.id,
+          { role: organization.role },
+          { if: { role: membership.role } },
+        );
+      else
+        data.memberships.create({
+          accountId,
+          organizationId: organization.id,
+          role: organization.role,
+        });
+    }
     if (!by) return;
     const place = found && organization ? { organization: found, role: organization.role } : {};
     if (organization && before !== undefined && before !== organization.role)
@@ -193,9 +208,11 @@ export async function addToOrganization(
     });
   const isNew = !known || isExpected(known);
   const { id: accountId } = known ?? (await site.system.accounts.add({ email }));
+  const change = await membershipChange(accountId);
   await save(
     by,
     (data) => {
+      change(data);
       data.memberships.create({ accountId, organizationId: organization.id, role });
       const what = isNew ? "person.invited" : "person.added";
       noteIn(data, by.actor, { what, about: email, organization, role });
@@ -223,9 +240,14 @@ export async function changeRole(
   id: string,
   role: OrganizationRole,
 ) {
-  const { accountId, account, role: before } = await findMember(organization.id, id);
+  const member = await findMember(organization.id, id);
+  const { accountId, account, role: before } = member;
   if (role === before) return;
+  const keep = await keepOwner(member);
+  const change = role === "owner" ? await membershipChange(accountId) : null;
   await save(by, (data) => {
+    keep?.(data);
+    change?.(data);
     data.memberships.update(id, { role }, { if: { role: before } });
     noteIn(data, by.actor, {
       what: "person.role",
@@ -239,9 +261,12 @@ export async function changeRole(
 
 /** Takes somebody out of one organization. They keep their console account and other organizations. */
 export async function leaveOrganization(by: By, organization: Organization, id: string) {
-  const { accountId, account } = await findMember(organization.id, id);
+  const member = await findMember(organization.id, id);
+  const { accountId, account, role } = member;
+  const keep = await keepOwner(member);
   await save(by, (data) => {
-    data.memberships.delete(id, { forever: true });
+    keep?.(data);
+    data.memberships.delete(id, { forever: true, if: { role } });
     noteIn(data, by.actor, {
       what: "person.left_organization",
       about: account?.email ?? "",

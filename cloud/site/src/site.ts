@@ -62,7 +62,7 @@ export const site = defineSite({
     memberships: records({
       staff: "hidden",
       owned: true,
-      whenAccountDeleted: "delete",
+      whenAccountDeleted: "refuse",
       fields: {
         organizationId: field.reference({ to: "organizations", whenDeleted: "delete" }),
         role: field.select({ options: organizationRoles }),
@@ -70,12 +70,22 @@ export const site = defineSite({
       unique: [["accountId", "organizationId"]],
       indexes: ["organizationId"],
     }),
+    membershipRevisions: records({
+      staff: "hidden",
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: {
+        revision: field.text(),
+        removalId: field.reference({ to: "removals", optional: true, whenDeleted: "delete" }),
+      },
+      unique: ["accountId"],
+    }),
     /** They look after the installation, and may do in each organization what its owners do. */
     administrators: records({
       staff: "hidden",
       owned: true,
       // Only another one can take this away, so there always is one.
-      whenAccountDeleted: "refuseIfUsed",
+      whenAccountDeleted: "refuse",
       fields: { since: field.datetime() },
       unique: ["accountId"],
     }),

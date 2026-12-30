@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 
 import { openDoor } from "../../src/pages/frame";
 import { readDeeds } from "../../src/pages/installation";
+import { openOrganization, takeOut } from "../../src/pages/people";
 import { openPerson } from "../../src/people/list";
 import { invitePerson, setAdministrator } from "../../src/people/members";
 import { openAsAdministrator, openProjectFor } from "../../src/people/people";
@@ -60,11 +61,21 @@ it("removes an address whose owner has deleted their account", async () => {
   const mia = await join(owner, "mia@example.com", "member");
   await owner.setStaff("mia@example.com", "owner@example.com");
   const origin = await mia.visitor.run(async () => new URL(site.url("/")).origin);
-  await mia.visitor.fetch("/pakshi/account/delete", {
-    method: "POST",
-    body: new URLSearchParams(),
-    headers: { Origin: origin },
+  const erase = () =>
+    mia.visitor.fetch("/pakshi/account/delete", {
+      method: "POST",
+      body: new URLSearchParams(),
+      headers: { Origin: origin },
+    });
+  expect((await erase()).status).toBe(409);
+  const organization = owner.organizationId;
+  const { members } = await mia.visitor.run(() => openOrganization({ id: organization }));
+  const miaMember = members.find(({ accountId }) => accountId === mia.id);
+  expect.assert(miaMember);
+  expect(await mia.visitor.run(() => takeOut({ organization, id: miaMember.id }))).toMatchObject({
+    ok: true,
   });
+  expect((await erase()).status).toBe(303);
   expect(await ada.run(() => site.system.accounts.get({ id: mia.id }))).toBeNull();
   const by = await asAdministrator();
   await ada.run(() => removeAddress(by, "mia@example.com"));

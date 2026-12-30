@@ -47,9 +47,7 @@ export function Organizations() {
             detail:
               role === "owner"
                 ? text.youOwn(otherOwners)
-                : `${role === "member" ? `${text.youAreMember} ` : ""}${
-                    otherOwners.length ? text.ownedBy(otherOwners) : text.noOwner
-                  }`,
+                : `${role === "member" ? `${text.youAreMember} ` : ""}${text.ownedBy(otherOwners)}`,
             end: `${text.members(people)}, ${text.sites(sites)}`,
           }))}
         />
