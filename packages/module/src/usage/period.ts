@@ -1,4 +1,5 @@
 import type { measurements, Meter } from "./catalog.ts";
+import { nonnegative } from "./values.ts";
 
 interface HostedScope {
   readonly installation: string;
@@ -48,14 +49,7 @@ const day = 86_400_000;
 export const midnightAfter = (time: number) => time - (time % day) + day;
 
 export function sourceOf({ scope, producer, since, until }: UsagePeriod) {
-  if (
-    !scope ||
-    !Number.isSafeInteger(since) ||
-    !Number.isSafeInteger(until) ||
-    since < 0 ||
-    since >= until
-  )
-    return null;
+  if (!scope || !nonnegative(since) || !nonnegative(until) || since >= until) return null;
   if (scope === "local")
     return { installation: "", project: "", organization: "", ownership: 0, preview: "", producer };
   return {

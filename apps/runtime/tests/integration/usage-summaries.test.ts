@@ -1,35 +1,20 @@
-import { siteObjectName } from "@repo/definition/hosting";
 import { migrate } from "@repo/module/host";
-import { Database } from "@repo/module/runtime";
 import {
   estimateUsage,
-  recordPrice,
   hostedUsage,
   readUsage,
+  recordPrice,
   recordUsage,
   refreshFailed,
   usageModule,
   type UsagePeriod,
 } from "@repo/module/usage";
-import { runInDurableObject } from "cloudflare:test";
-import { env } from "cloudflare:workers";
-import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
 import { openSite, siteOf } from "../support/studio.ts";
+import { host, installation, restart, run, site } from "../support/usage.ts";
 import { backupInfo } from "./deployer.ts";
-
-const site = () => env.OBJECT.getByName(siteObjectName);
-const installation = () => env.OBJECT.getByName("installation");
-const restart = (object: ReturnType<typeof site>) =>
-  expect(runInDurableObject(object, (_, state) => state.abort("Restart"))).rejects.toThrow(
-    "Restart",
-  );
-const run = <A, E>(work: Effect.Effect<A, E, Database>, object = site()) =>
-  runInDurableObject(object, (_, { storage }) =>
-    Effect.runPromise(Effect.provide(work, Database.layer(storage))),
-  );
 
 const midnight = Date.UTC(2026, 11, 26);
 const day = 86_400_000;
@@ -197,7 +182,6 @@ it("leaves a restore gap until a fresh local reading supersedes the last accepte
 });
 
 it("keeps late usage with its original owner and keeps retired previews apart from live work", async () => {
-  const host = <A, E>(work: Effect.Effect<A, E, Database>) => run(work, installation());
   await host(migrate([usageModule], null));
   const scope = {
     installation: "public",

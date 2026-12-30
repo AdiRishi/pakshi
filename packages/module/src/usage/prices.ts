@@ -5,9 +5,9 @@ import * as Schema from "effect/Schema";
 import { Database, transaction } from "../database/database.ts";
 import { rowsOf } from "../database/rows.ts";
 import { measurements, type Catalog, type Meter } from "./catalog.ts";
-import { currencyCode, decimal } from "./money.ts";
 import type { UsagePeriod } from "./period.ts";
 import { usageRows } from "./read.ts";
+import { currencyCode, decimal, nonnegative } from "./values.ts";
 
 export type ListPrice = {
   [M in Meter]: {
@@ -43,8 +43,7 @@ export const recordPrice = Effect.fn("recordPrice")(function* (price: ListPrice)
     unit !== pricedUnit(meter) ||
     !currencyCode(currency) ||
     !version ||
-    !Number.isSafeInteger(effectiveAt) ||
-    effectiveAt < 0 ||
+    !nonnegative(effectiveAt) ||
     (perUnit !== null && !decimal(perUnit))
   )
     return "invalid" as const;
