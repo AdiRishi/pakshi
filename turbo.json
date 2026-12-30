@@ -42,6 +42,7 @@
       "outputLogs": "errors-only"
     },
     "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/package.json"],
       "dependsOn": ["compile"],
       "outputLogs": "errors-only"
     },

@@ -43,6 +43,8 @@ pnpm check:tests
 pnpm test
 ```
 
+`pnpm typecheck` runs TSRS through the pinned Effect toolchain. Keep `tsc` for builds, the starter and checks against packed packages. Installing `tsrs` directly also changes the lint engine that Oxlint selects in editors.
+
 Run `pnpm lint:fix` to apply lint fixes and format the code. To regenerate the compiler messages in `ERRORS.md`, run `node tests/types/check.ts --write` in `packages/pakshi` or `packages/pakshi-module`.
 
 ### Choose tests

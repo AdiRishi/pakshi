@@ -2,6 +2,6 @@
   "extends": ["//"],
   "tasks": {
     "test": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/ui/tests/setup.ts"] },
-    "typecheck": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/packages/ui/tests/setup.ts"] }
+    "typecheck": { "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/ui/tests/setup.ts"] }
   }
 }

@@ -39,7 +39,7 @@
     "compile": "build-package marked parse5",
     "compile:assets": "node scripts/write-blocks.ts && node scripts/write-docs.ts",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
-    "typecheck": "tsc --noEmit && tsc -p blocks && tsc -p tests && tsc -p scripts && node tests/types/check.ts"
+    "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p blocks && effect-tsgo tsrs -p tests && effect-tsgo tsrs -p scripts && node tests/types/check.ts"
   },
   "dependencies": {
     "@tanstack/start-storage-context": "1.167.42"

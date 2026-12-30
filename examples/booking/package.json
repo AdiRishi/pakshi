@@ -15,7 +15,7 @@
   },
   "scripts": {
     "compile": "tsc",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "devDependencies": {
     "pakshi": "workspace:*",

@@ -10,7 +10,7 @@
     "./packed-copy": "./src/packed-copy.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
     "tsdown": "catalog:"

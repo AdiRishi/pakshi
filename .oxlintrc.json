@@ -38,8 +38,7 @@
     "correctness": "error"
   },
   "options": {
-    // `tsc` remains the authoritative typecheck. This enables the semantic
-    // information needed by type-aware lint rules without duplicating it.
+    // Type-aware lint rules need semantic information. The workspace checks types separately.
     "typeAware": true
   },
   "env": {

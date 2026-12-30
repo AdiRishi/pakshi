@@ -7,7 +7,7 @@
     "build": "vite build",
     "dev": "vite dev",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
     "@repo/cloud-contract": "workspace:*",
