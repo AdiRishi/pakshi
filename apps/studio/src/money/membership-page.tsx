@@ -36,7 +36,7 @@ import type { Membership } from "./data.ts";
 import { MembershipMark, PaymentMark } from "./marks.tsx";
 import { MayBePaid } from "./may-be-paid.tsx";
 import { words as ofMemberships } from "./membership-words.ts";
-import { useBuyerName, useMoney, useNames } from "./names.ts";
+import { useBuyerName, useDays, useMoney, useNames } from "./names.ts";
 import { usePausing } from "./pausing/use-pausing.tsx";
 import { StopMembership } from "./stop.tsx";
 import { Story } from "./story.tsx";
@@ -173,12 +173,6 @@ function OneMembership({ membership }: { membership: Membership }) {
       )}
     </Page>
   );
-}
-
-/** Writes a day without its weekday, on the clock of the site. */
-function useDays() {
-  const { locale, timeZone } = useClock();
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone });
 }
 
 /** What happens from here, and whose turn it is. */

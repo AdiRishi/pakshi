@@ -6,6 +6,12 @@ import { everything, useTitles } from "../people/data.ts";
 import { useClock, useSite } from "../shell/site.ts";
 import { words } from "./words.ts";
 
+/** Writes a day without its weekday, on the clock of the site. */
+export function useDays() {
+  const { locale, timeZone } = useClock();
+  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone });
+}
+
 /**
  * Gives a function that writes an amount as this reader does, such as "£12.50". One that they may not
  * see is empty.
