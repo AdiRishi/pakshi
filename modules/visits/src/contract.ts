@@ -37,8 +37,10 @@ export const visits = contract("visits", {
         mixedTimeZones: Schema.Boolean,
         /** Last event or collection check seen in the reporting window, in epoch milliseconds. */
         latestAt: Schema.NullOr(Schema.Int),
-        /** When the report was read, including when served from cache. */
-        refreshedAt: Schema.Int,
+        /** Last successful read, unchanged on a cache hit or failed refresh. */
+        refreshedAt: Schema.NullOr(Schema.Int),
+        /** The latest read failed and this is the last good report for the same period. */
+        stale: Schema.Boolean,
         first: Schema.String,
         last: Schema.String,
         now: Schema.NullOr(totals),
@@ -54,8 +56,8 @@ export const visits = contract("visits", {
         pages: list,
         websites: list,
         countries: list,
-        unknownCountry: Schema.Int,
-        direct: Schema.Int,
+        unknownCountry: Schema.NullOr(Schema.Int),
+        direct: Schema.NullOr(Schema.Int),
       }),
       who: { staff: { can: "any staff" } },
       reads: true,

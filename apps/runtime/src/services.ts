@@ -82,7 +82,7 @@ const kernelOf = ({ bound, storage, key, begin }: Options) => {
     FetchHttpClient.layer,
     Layer.succeed(Bucket, bound.FILES),
     mode === "live" ? printer(bound) : pretendPrinter,
-    mode === "live" ? liveVisits(bound.VISITS) : simulatedVisits,
+    mode === "live" ? liveVisits(bound.VISITS_SITE, bound.VISITS) : simulatedVisits,
     Layer.succeed(CodesADay, {
       most: bound.CODES_A_DAY === undefined ? null : Number(bound.CODES_A_DAY),
     }),

@@ -79,6 +79,8 @@ interface Options<Services, E> {
   readonly caller?: Omit<Caller, "release">;
   /** A clock that the test moves. */
   readonly clock?: { now: number };
+  /** Reuse a site object when restarting its services. */
+  readonly inObject?: ReturnType<typeof openObject>;
   /** Stands between the modules and the database, to watch it or to cut it off. */
   readonly storage?: (real: SiteStorage) => SiteStorage;
   /** Return false to leave due jobs for the scheduler. A simulated interruption also keeps them. */
@@ -113,7 +115,7 @@ const readSaved = Schema.decodeUnknownSync(
 export async function openModules<Services, E>(options: Options<Services, E>) {
   const test = currentTest.getStore();
   if (!test) throw new Error("Open a site inside a test.");
-  const inObject = openObject();
+  const inObject = options.inObject ?? openObject();
   const scope = Scope.makeUnsafe();
   let closing: Promise<void> | undefined;
   const close = (exit: Exit.Exit<void, unknown>) =>

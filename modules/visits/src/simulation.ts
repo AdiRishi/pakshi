@@ -1,6 +1,4 @@
-import * as DateTime from "effect/DateTime";
-
-import { type Day, type Dimension, type Event, reportOf, type Window } from "./report.ts";
+import { type Day, type Dimension, type Event, keepFrom, reportOf, type Window } from "./report.ts";
 
 /** A local or preview Runtime owns its sample until it stops or reaches the sample limit. */
 export function simulation() {
@@ -10,9 +8,7 @@ export function simulation() {
   function send(event: Event) {
     if (event.local_day !== oldest) {
       oldest = event.local_day;
-      const floor = DateTime.formatIsoDateUtc(
-        DateTime.subtract(DateTime.startOf(DateTime.makeUnsafe(oldest), "month"), { months: 25 }),
-      );
+      const floor = keepFrom(oldest);
       events = events.filter((row) => row.local_day >= floor);
     }
     if (events.length >= 10_000) {

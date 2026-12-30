@@ -32,25 +32,10 @@ type VisitPeriod = (typeof visitPeriods)[number];
 
 const route = getRouteApi("/studio/visits");
 
-const isAbout = (shown: Visits, next: Visits) =>
-  shown.first === next.first && shown.last === next.last && shown.timeZone === next.timeZone;
-
-/**
- * The visits of a period. The Runtime also answers when it couldn't read them, and then the last report
- * of the same days stays.
- */
 const visitsQuery = (period: VisitPeriod) =>
   queryOptions({
     queryKey: ["visits.report", period],
-    queryFn: async ({ client, queryKey }) => {
-      const next = await api.call("visits.look", { period });
-      const shown = client.getQueryData<{ visits: Visits }>(queryKey)?.visits;
-      const isKept =
-        next.status === "unavailable" &&
-        (shown?.status === "ready" || shown?.status === "partial") &&
-        isAbout(shown, next);
-      return { visits: isKept ? shown : next, isKept };
-    },
+    queryFn: () => api.call("visits.look", { period }),
     refetchInterval: period === "today" ? 60_000 : false,
   });
 
@@ -60,7 +45,9 @@ function useIsCurrent(period: VisitPeriod) {
   const now = useNow();
   const daysFrom = (at: number) => dayOf(at, timeZone).slice(0, period === "year" ? 7 : 10);
   return (visits: Visits) =>
-    visits.timeZone === timeZone && daysFrom(visits.refreshedAt) === daysFrom(now);
+    visits.timeZone === timeZone &&
+    visits.refreshedAt !== null &&
+    daysFrom(visits.refreshedAt) === daysFrom(now);
 }
 
 export function VisitsPage() {
@@ -71,14 +58,20 @@ export function VisitsPage() {
   const navigate = route.useNavigate();
   const isCurrent = useIsCurrent(period);
   const { data, error, refetch } = useQuery(visitsQuery(period));
-  const visits = data && (!error || isCurrent(data.visits)) ? data.visits : undefined;
+  const visits = data && (!error || isCurrent(data)) ? data : undefined;
   const refresh = useRefresh(async () => {
     const { data: next, error: failed } = await refetch();
     // The Runtime keeps a report for a while, and then nothing on the page would change.
-    if (!failed && !next?.isKept && next?.visits.refreshedAt === visits?.refreshedAt)
+    if (
+      !failed &&
+      next &&
+      !next.stale &&
+      next.refreshedAt !== null &&
+      next.refreshedAt === visits?.refreshedAt
+    )
       toast.success(text.isNewest);
   });
-  const problem = error ? explain(error) : data?.isKept && text.notAnswered;
+  const problem = error ? explain(error) : visits?.stale && text.notAnswered;
   return (
     <Page
       title={usePageNames().visits}
@@ -94,7 +87,9 @@ export function VisitsPage() {
           navigate({ search: { period: next }, replace: true }).catch(reportError);
         }}
       />
-      {visits && problem && <NotRefreshed why={problem} since={momentInside(visits.refreshedAt)} />}
+      {visits && visits.refreshedAt !== null && problem && (
+        <NotRefreshed why={problem} since={momentInside(visits.refreshedAt)} />
+      )}
       <Loaded from={{ data: visits, error, refetch }}>
         {(shown) => <Report data={shown} period={period} />}
       </Loaded>
@@ -102,14 +97,16 @@ export function VisitsPage() {
   );
 }
 
-function Freshness({ data: { status, latestAt, refreshedAt, timeZone } }: { data: Visits }) {
+function Freshness({ data: { latestAt, refreshedAt, timeZone } }: { data: Visits }) {
   const text = useWords(words);
   const { momentInside } = useFormat();
-  const isRead = status === "ready" || status === "partial";
+
   return (
     <p>
-      {isRead && (latestAt === null ? text.noLatest : text.latest(momentInside(latestAt)))}{" "}
-      {isRead && text.refreshed(momentInside(refreshedAt))} {text.clock(zoneName(timeZone))}
+      {refreshedAt !== null &&
+        (latestAt === null ? text.noLatest : text.latest(momentInside(latestAt)))}{" "}
+      {refreshedAt !== null && text.refreshed(momentInside(refreshedAt))}{" "}
+      {text.clock(zoneName(timeZone))}
     </p>
   );
 }
@@ -173,10 +170,11 @@ interface NumbersProps {
 type Ranking = Visits["pages"];
 
 /** Puts those without a name where their number belongs. The rest of a long list stays at its end. */
-const withNameless = (items: Ranking, label: string, count: number) => [
-  ...[...items.filter(({ name }) => name), ...(count > 0 ? [{ name: label, count }] : [])].toSorted(
-    (a, b) => b.count - a.count,
-  ),
+const withNameless = (items: Ranking, label: string, count: number | null) => [
+  ...[
+    ...items.filter(({ name }) => name),
+    ...(count !== null && count > 0 ? [{ name: label, count }] : []),
+  ].toSorted((a, b) => b.count - a.count),
   ...items.filter(({ name }) => !name),
 ];
 
