@@ -70,7 +70,7 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       collection: name,
     });
   const account = yield* ownerToWrite(collection);
-  const target: Target = { where: byId(asked.id), account };
+  const target = { id: asked.id, where: byId(asked.id), account };
   const fields = fieldsOf(definition);
 
   switch (asked.change) {

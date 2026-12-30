@@ -48,7 +48,7 @@ export type Change = { readonly collection: Collection } & (
   | {
       readonly change: "update";
       readonly files: readonly Statement<object>[];
-      readonly target: Target;
+      readonly target: Target & { readonly id: string };
       readonly condition: Condition | null;
       readonly edit: Edit;
       readonly recheck: ((before: Stored) => readonly Problem[]) | undefined;

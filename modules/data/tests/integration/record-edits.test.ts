@@ -231,6 +231,36 @@ it("retains only the exact amount in a withdrawn currency inside a replacement g
   await expect(site.create("trips", { lunch })).rejects.toMatchObject({ code: "invalid" });
 });
 
+it("retains earlier lengths and ranges without exempting arithmetic on another booking", async () => {
+  const trips = (max: number) =>
+    siteOf({
+      trips: collection("records", {
+        name: { kind: "text", maxLength: max },
+        seats: { kind: "number", max },
+      }),
+    });
+  const site = await openSite(trips(20));
+  const group = { name: "School", seats: 12 };
+  const { id } = await site.create("trips", group);
+  const other = await site.create("trips", { name: "Jay", seats: 1 });
+  await site.release(trips(4));
+  const add = { change: "update", collection: "trips", id: other.id, if: null } as const;
+  await site.write([
+    { ...add, id, values: group },
+    { ...add, values: { seats: { add: 1 } } },
+  ]);
+  expect(await site.get("trips", other.id)).toMatchObject({ seats: 2 });
+  await expect(site.update("trips", id, { seats: 11 })).rejects.toMatchObject({
+    code: "out_of_range",
+  });
+  await expect(site.update("trips", id, { seats: { add: -1 } })).rejects.toMatchObject({
+    code: "out_of_range",
+  });
+  await expect(site.update("trips", id, { name: "Class" })).rejects.toMatchObject({
+    code: "invalid",
+  });
+});
+
 it("checks a rich text block in a quote by its own ID", async () => {
   const pages = (options: string[]) =>
     siteOf({

@@ -144,9 +144,7 @@ export const partsFor = Effect.fnUntraced(function* (
       ...[...followed.steps, ...people.steps].map(run),
       ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
       ...(since.length ? [{ look: refuseNeeded(collections, Math.min(...since)) }] : []),
-      ...saved.flatMap((collection) =>
-        savingRules(collection, addedTo(collection, changes)).map(run),
-      ),
+      ...saved.flatMap((collection) => savingRules(collection, changes).map(run)),
     ]),
     ...after.map(run),
     {
@@ -186,16 +184,6 @@ const collectionsOf = (changes: readonly Change[]): readonly Collection[] => [
 ];
 
 const isSaving = ({ change }: Change) => change !== "delete" && change !== "release";
-
-/** The number fields of a collection that somebody adds to, whose limits only the database knows. */
-const addedTo = (collection: Collection, changes: readonly Change[]) =>
-  new Set(
-    changes.flatMap((change) =>
-      change.change === "update" && change.collection === collection
-        ? [...change.edit.add.keys()]
-        : [],
-    ),
-  );
 
 interface Named {
   readonly id: string;
