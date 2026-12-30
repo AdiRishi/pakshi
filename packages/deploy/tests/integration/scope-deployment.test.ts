@@ -127,26 +127,27 @@ it("recovers and repairs an ordinary site while its live Runtime cannot report s
   expect(await shop.page()).toMatchObject({ page: "new" });
 });
 
-it.each([5, 6])(
-  "checks an older installation without Runtime metadata at format %i",
-  async (format) => {
-    const shop = openShop();
-    const { account } = shop;
-    await shop.deploy(buildOf("original", { format }), "old");
-    const worker = account.liveVersion("shop-runtime");
-    if (!worker) throw new Error("Missing Runtime");
-    Object.assign(worker, { annotations: { "workers/tag": "build=old secrets=0" } });
-    const busy = withoutLiveStatus(account);
-    const deploy = busy.deploy(buildOf("new"), "fixed");
-    if (format === 5) {
-      await deploy;
-      expect(await shop.page()).toMatchObject({ page: "new" });
-    } else {
-      await expect(deploy).rejects.toThrow(/staffScope/u);
-      expect(account.liveVersion("shop-runtime")?.id).toBe(worker.id);
-    }
-  },
-);
+async function legacyShop(format: number) {
+  const shop = openShop();
+  const { account } = shop;
+  await shop.deploy(buildOf("original", { format }), "old");
+  const worker = account.liveVersion("shop-runtime");
+  if (!worker) throw new Error("Missing Runtime");
+  Object.assign(worker, { annotations: { "workers/tag": "build=old secrets=0" } });
+  return { shop, busy: withoutLiveStatus(account), worker };
+}
+
+it("repairs a silent pre-scope installation without Runtime metadata", async () => {
+  const { shop, busy } = await legacyShop(5);
+  await busy.deploy(buildOf("new"), "fixed");
+  expect(await shop.page()).toMatchObject({ page: "new" });
+});
+
+it("refuses an unknown format 6 installation without status or Runtime metadata", async () => {
+  const { shop, busy, worker } = await legacyShop(6);
+  await expect(busy.deploy(buildOf("new"), "fixed")).rejects.toThrow(/staffScope/u);
+  expect(shop.account.liveVersion("shop-runtime")?.id).toBe(worker.id);
+});
 
 it("requires an unscoped Runtime upgrade before adding the first staff restriction", async () => {
   const shop = openShop();
@@ -169,4 +170,17 @@ it("checks the live Runtime before an owner packages the first restriction", asy
   await expect(shop.checkRuntime(buildOf("protected", scoped), "capable")).rejects.toThrow(
     /current unscoped definition/u,
   );
+});
+
+it("requires the capable version to be live even if it is already installed", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("ordinary"), "old");
+  const invalid = buildOf("invalid", { payments: { currencies: { GBP: "strype" } } });
+  await expect(shop.deploy(invalid, "capable")).rejects.toThrow("strype");
+  const worker = shop.account.liveVersion("shop-runtime")?.id;
+  await expect(shop.deploy(buildOf("new", scoped), "capable upgrade")).rejects.toThrow(
+    /current unscoped definition/u,
+  );
+  expect(shop.account.liveVersion("shop-runtime")?.id).toBe(worker);
+  expect(await shop.page()).toMatchObject({ page: "ordinary", release: 1 });
 });
