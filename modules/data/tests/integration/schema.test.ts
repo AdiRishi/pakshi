@@ -767,3 +767,46 @@ it("checks the changed field even if an unrelated live requirement still needs r
   await site.update("stays", id, { town: "" });
   await expect(site.prepareRelease(stays(text))).rejects.toThrow("stays.town is required");
 });
+
+it("refuses a change of storage family that would strand a nested reference", async () => {
+  const halls = (made: "records" | "content") =>
+    siteOf({
+      rooms: collection(made, { name: text }),
+      bookings: collection("records", {
+        groups: {
+          kind: "list",
+          fields: { roomId: { kind: "reference", to: "rooms", optional: true } },
+        },
+      }),
+    });
+  const site = await openSite(halls("records"));
+  const room = await site.create("rooms", { name: "Garden" });
+  const { id } = await site.create("bookings", { groups: [{ id: "a", roomId: room.id }] });
+  await expect(site.prepareRelease(halls("content"))).rejects.toThrow("bookings.groups");
+  await site.update("bookings", id, { groups: [{ id: "a", roomId: null }] });
+  await site.release(halls("content"));
+  expect(await site.get("bookings", id)).toMatchObject({ groups: [{ roomId: null }] });
+});
+
+it("checks a reintroduced reference after its former target was deleted", async () => {
+  const rooms = collection("records", { name: text });
+  const original = siteOf({
+    rooms,
+    stays: collection("records", {
+      name: text,
+      roomId: { kind: "reference", to: "rooms", optional: true },
+    }),
+  });
+  const site = await openSite(original);
+  const room = await site.create("rooms", { name: "Small" });
+  const stay = await site.create("stays", { name: "Asha", roomId: room.id });
+  await site.release(siteOf({ rooms, stays: collection("records", { name: text }) }));
+  await site.delete("rooms", room.id);
+  await expect(site.prepareRelease(original)).rejects.toThrow("stays.roomId");
+  await site.write(
+    [{ change: "update", collection: "stays", id: stay.id, values: { roomId: null }, if: null }],
+    { release: 1 },
+  );
+  await site.release(original);
+  expect(await site.get("stays", stay.id)).toMatchObject({ roomId: null });
+});

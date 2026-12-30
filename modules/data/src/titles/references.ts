@@ -35,10 +35,10 @@ export const namedBy = (fields: Fields, stored: Stored): readonly Reference[] =>
   }),
 ];
 
-/** Whether one of these fields can point at that collection. */
-export const pointsInto = (fields: Fields, to: string): boolean =>
+/** Whether one of these fields can point at a matching collection. */
+export const pointsInto = (fields: Fields, to: string | ((name: string) => boolean)): boolean =>
   Object.values(fields).some(
     (field) =>
-      (field.kind === "reference" && field.to === to) ||
+      (field.kind === "reference" && (typeof to === "string" ? field.to === to : to(field.to))) ||
       fieldsWithin(field).some((inside) => pointsInto(inside, to)),
   );

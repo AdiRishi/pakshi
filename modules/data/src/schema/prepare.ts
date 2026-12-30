@@ -63,7 +63,7 @@ export const prepare = Effect.fn("data.prepare")(
       }),
     );
     if (!plan) return;
-    yield* checkShapes(plan.checks.shapes);
+    yield* checkShapes(plan.checks.shapes, plan.current, plan.base.tables);
     yield* transaction(
       Effect.gen(function* () {
         if (!Equal.equals(plan.base, yield* layout))

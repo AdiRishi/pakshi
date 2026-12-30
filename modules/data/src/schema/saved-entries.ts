@@ -35,9 +35,12 @@ export function checksFor(
   const added = site.languages.filter((language) => !before?.languages.includes(language));
   const removed = before?.languages.filter((language) => !site.languages.includes(language)) ?? [];
   const existing = [...collections.values()].filter(({ table }) => !tables || tables.has(table));
+  const moved = new Set(
+    [...collections.values()].filter(({ table }) => !prior.has(table)).map(({ name }) => name),
+  );
   const shapes = tablesOf(existing).flatMap((collection) =>
     !tables || tables.has(collection.table)
-      ? shapeCheck(collection, prior.get(collection.table), site.languages, added)
+      ? shapeCheck(collection, prior.get(collection.table), site.languages, added, moved)
       : [],
   );
   const unique = new Map<string, Collection>();

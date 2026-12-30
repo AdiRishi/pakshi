@@ -17,6 +17,7 @@ import {
   type Collection,
   type StoredField,
 } from "../schema/layout.ts";
+import { pointable } from "../schema/pointable.ts";
 import { allOf, identifier, literal } from "../schema/text.ts";
 import { forVisitors } from "../texts/index.ts";
 import { pointsInto } from "../titles/references.ts";
@@ -261,18 +262,6 @@ export function referenceRules(
         },
       ];
     });
-}
-
-/** What a reference may point at. Staff can point at an entry that isn't published yet. */
-function pointable(from: Collection, target: Collection) {
-  const table = identifier(target.table);
-  if (isContent(target.definition))
-    return isContent(from.definition)
-      ? `pakshi_entries o WHERE o.collection = ${literal(target.name)} AND o.deleted_at IS NULL`
-      : `${table} o WHERE 1`;
-  // Records that one payment holds can point at each other.
-  const isMine = isContent(from.definition) ? "" : " OR me.held_until IS NOT NULL";
-  return `${table} o WHERE o.deleted_at IS NULL AND (o.held_until IS NULL${isMine})`;
 }
 
 /** What must be true before an account and all that it owns can go. */

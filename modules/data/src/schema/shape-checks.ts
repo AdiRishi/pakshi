@@ -14,8 +14,11 @@ import * as Schema from "effect/Schema";
 import { conditionOf } from "../conditions/sql.ts";
 import { showIfOf } from "../conditions/tests.ts";
 import { readSaved, storedIn } from "../reading/rows.ts";
-import { isContent, type Collection } from "./layout.ts";
+import { pointsInto, referencesIn } from "../titles/references.ts";
+import type { SiteCollections } from "./collections.ts";
+import { collectionOf, isContent, type Collection } from "./layout.ts";
 import { childrenOf } from "./paths.ts";
+import { checkReferences, deadReferences, type SavedReference } from "./pointable.ts";
 import { identifier, literal } from "./text.ts";
 
 const definedDefault = (field: FieldDefinition) => ("default" in field ? field.default : undefined);
@@ -56,6 +59,7 @@ export interface ShapeCheck {
   readonly fields: Fields;
   readonly languages: readonly string[];
   readonly onlyLanguage?: string;
+  readonly resumesModeration?: boolean;
 }
 
 /** A change inside a list needs the whole list, but never a neighbouring field or its history. */
@@ -64,6 +68,7 @@ export function shapeCheck(
   prior: Collection | undefined,
   languages: readonly string[],
   addedLanguages: readonly string[],
+  moved: ReadonlySet<string>,
 ): ShapeCheck[] {
   const content = isContent(collection.definition);
   const previous = new Map([...(prior?.fields.values() ?? [])].map((field) => [field.key, field]));
@@ -76,6 +81,7 @@ export function shapeCheck(
       !prior ||
       old.place !== place ||
       !sameShape(old.field, field) ||
+      (moved.size > 0 && pointsInto({ [name]: field }, (to) => moved.has(to))) ||
       visibility(collection, name) !== visibility(prior, old.name)
     );
   });
@@ -97,6 +103,7 @@ export function shapeCheck(
       collection: { ...collection, fields: selected },
       fields,
       languages: content ? kept : [],
+      resumesModeration: !prior && collectionOf(collection.table).isApproved,
     });
   for (const language of added)
     checks.push({
@@ -118,7 +125,12 @@ interface Cursor {
   readonly limit: number;
 }
 
-function projection({ fields, definition }: Collection) {
+function projection(
+  { collection, resumesModeration }: ShapeCheck,
+  collections: SiteCollections,
+  tables: ReadonlySet<string>,
+) {
+  const { fields, definition } = collection;
   const columns = [...fields.values()].flatMap(({ key, place }) =>
     place === "column" ? [identifier(key)] : [],
   );
@@ -128,10 +140,18 @@ function projection({ fields, definition }: Collection) {
     keys.length > 40
       ? "more"
       : `json_object(${keys.map((key) => `${literal(key)}, more -> ${literal(`$."${key}"`)}`).join(", ")}) AS more`;
-  const system = isContent(definition) ? ["id", "language", "published_at"] : ["id", "deleted_at"];
+  const system = isContent(definition)
+    ? ["id", "language", "published_at"]
+    : ["id", "deleted_at", "held_until"];
   const sizes = [...system, ...columns, ...(keys.length ? ["more"] : [])];
+  const select = [...system, ...columns, ...(keys.length ? [more] : [])];
+  if (resumesModeration) {
+    const dead = deadReferences(collections, collection, tables);
+    const waiting = `EXISTS (SELECT 1 FROM pakshi_moderated m WHERE m.collection = ${literal(collection.name)} AND m.id = e.id)`;
+    select.push(`(NOT ${waiting}${dead.length ? ` OR ${dead.join(" OR ")}` : ""}) AS replaced`);
+  }
   return {
-    select: [...system, ...columns, ...(keys.length ? [more] : [])].join(", "),
+    select: select.join(", "),
     bytes: sizes.map((column) => `coalesce(octet_length(${column}), 0)`).join(" + "),
   };
 }
@@ -153,7 +173,7 @@ const readNext = Effect.fnUntraced(function* (
     seek = content
       ? sql`WHERE (id, language) > (${after.id}, ${after.language})`
       : sql`WHERE id > ${after.id}`;
-  const source = sql`FROM ${sql(collection.table)} ${seek} ORDER BY ${sql.literal(order)}`;
+  const source = sql`FROM ${sql(collection.table)} e ${seek} ORDER BY ${sql.literal(order)}`;
   const probe = after?.limit ?? pageSize;
   const sizes = yield* readSizes(
     sql`SELECT ${sql.literal(bytes)} AS bytes ${source} LIMIT ${probe}`,
@@ -188,20 +208,32 @@ interface Count {
   entries: number;
 }
 
-const checkTable = Effect.fnUntraced(function* (check: ShapeCheck) {
+const checkTable = Effect.fnUntraced(function* (
+  check: ShapeCheck,
+  collections: SiteCollections,
+  tables: ReadonlySet<string>,
+) {
   const { collection, fields, languages } = check;
-  const columns = projection(collection);
+  const columns = projection(check, collections, tables);
   const counts = new Map<string, Count>();
   const translated = new Map(languages.map((language) => [language, fieldsIn(fields, language)]));
+  const pointers = Object.entries(fields).filter(([name, field]) =>
+    pointsInto({ [name]: field }, (to) => collections.has(to)),
+  );
   let cursor: Cursor | undefined;
   for (;;) {
     const { rows, next } = yield* transaction(readNext(check, columns, cursor));
+    const references: SavedReference[] = [];
     for (const row of rows) {
-      if (row.deleted_at != null) continue;
+      if (row.deleted_at != null || row.replaced === 1) continue;
       const active = row.language === undefined ? fields : translated.get(textOf(row.language));
       if (!active) continue;
       const id = textOf(row.id);
-      for (const problem of shapeProblems(active, storedIn(collection, row), "definition")) {
+      const stored = storedIn(collection, row);
+      for (const [name, field] of pointers)
+        for (const ref of referencesIn({ [name]: field }, stored))
+          references.push({ ...ref, field: name, held: row.held_until != null });
+      for (const problem of shapeProblems(active, stored, "definition")) {
         const key = `${problem.path} ${forDeveloper(problem.reason)}`;
         const count = counts.get(key);
         if (!count) counts.set(key, { problem, last: id, entries: 1 });
@@ -211,6 +243,7 @@ const checkTable = Effect.fnUntraced(function* (check: ShapeCheck) {
         }
       }
     }
+    if (references.length) yield* checkReferences(collection, references, collections, tables);
     if (!next) break;
     cursor = next;
     yield* letOthersIn;
@@ -224,8 +257,12 @@ const checkTable = Effect.fnUntraced(function* (check: ShapeCheck) {
   });
 });
 
-export const checkShapes = Effect.fnUntraced(function* (checks: readonly ShapeCheck[]) {
-  const problems = yield* Effect.forEach(checks, checkTable);
+export const checkShapes = Effect.fnUntraced(function* (
+  checks: readonly ShapeCheck[],
+  collections: SiteCollections,
+  tables: ReadonlySet<string>,
+) {
+  const problems = yield* Effect.forEach(checks, (check) => checkTable(check, collections, tables));
   const message = problems.flat().join("\n");
   if (message) return yield* new Refusal({ code: "invalid", message });
 });
