@@ -151,17 +151,19 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
       );
       const record = yield* readNew(collection, { id: asked.id, values: rest, accountId }, account);
       const edit = editOf(collection, record, Object.keys(asked.values));
+      const saved = { ...target };
       return {
         change: {
           change: "upsert",
           keyFields: Object.keys(asked.key),
           collection,
           target: found,
+          saved,
           record,
           edit,
           given: asked.values,
         } satisfies Change,
-        saved: found,
+        saved,
       };
     }
     case "delete": {

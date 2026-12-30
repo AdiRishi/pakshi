@@ -465,3 +465,33 @@ it("adds an optional contact field without reading every booking at activation",
   expect(reads.rows).toBeLessThan(800);
   expect(await site.get("bookings", "0001")).toMatchObject({ name: "Guest 1", phone: null });
 });
+
+it("folds an older site's email edit without reading the other members", async () => {
+  const reads = countReads();
+  const site = await openSite(
+    siteOf({ members: collection("records", { email: text }) }),
+    reads.observe,
+  );
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_members (id, version, created_at, updated_at, "email:text")
+    SELECT printf('%04d', i), 'v', i, i, i || '@example.com' FROM n`);
+  await site.release(
+    siteOf({ members: collection("records", { email: { kind: "text", format: "email" } }) }),
+  );
+  reads.rows = 0;
+  await site.write(
+    [
+      {
+        change: "update",
+        collection: "members",
+        id: "0123",
+        values: { email: "Tom@Example.com" },
+        if: null,
+      },
+    ],
+    { release: 1 },
+  );
+  expect(reads.rows).toBeGreaterThan(0);
+  expect(reads.rows).toBeLessThan(100);
+  expect(await site.get("members", "0123")).toMatchObject({ email: "tom@example.com" });
+});

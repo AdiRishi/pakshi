@@ -21,14 +21,12 @@ export const isEmail = (field: FieldDefinition | undefined) =>
  * Only for records and forms, because content keeps what staff typed until they save again. SQLite
  * knows the capitals from A to Z and no others.
  */
-const emailsIn = (collections: SiteCollections) =>
-  [...collections.values()].flatMap((collection) =>
-    isContent(collection.definition)
-      ? []
-      : [...collection.fields.values()].flatMap((stored) =>
-          isEmail(stored.field) && stored.place !== "nowhere" ? [{ collection, stored }] : [],
-        ),
-  );
+const emailsIn = (collection: Collection) =>
+  isContent(collection.definition)
+    ? []
+    : [...collection.fields.values()].flatMap((stored) =>
+        isEmail(stored.field) && stored.place !== "nowhere" ? [{ collection, stored }] : [],
+      );
 
 /** Selects those that stand inside a field: in lists, groups and page parts, however deep. */
 const emailsWithin = (field: FieldDefinition, objects: Objects, key: string): readonly string[] =>
@@ -65,7 +63,7 @@ const readTwice = rowsOf(Schema.Struct({ first: Schema.String, second: Schema.St
  */
 export const refuseSharedEmails = Effect.fnUntraced(function* (collections: SiteCollections) {
   const { sql } = yield* Database;
-  for (const { collection, stored } of emailsIn(collections)) {
+  for (const { collection, stored } of [...collections.values()].flatMap(emailsIn)) {
     const { name, table, definition } = collection;
     const value = storedValue(stored, "e");
     for (const rule of definition.unique ?? []) {
@@ -91,25 +89,34 @@ export const refuseSharedEmails = Effect.fnUntraced(function* (collections: Site
   }
 });
 
+/** A different release can still save plain text after this field becomes an email. */
+export const foldEmailsIn = Effect.fnUntraced(function* (
+  collection: Collection,
+  before: Collection | undefined,
+  scope: "saved" | "all",
+) {
+  const { sql } = yield* Database;
+  const { name, table } = collection;
+  const folded = new Set(before && emailsIn(before).map(({ stored }) => stored.key));
+  const saved =
+    scope === "saved"
+      ? `id IN (SELECT id FROM pakshi_touched WHERE collection = ${literal(name)} AND change = 'saved') AND`
+      : "";
+  for (const { stored } of emailsIn(collection)) {
+    if (folded.has(stored.key)) continue;
+    const value = storedValue(stored, identifier(table));
+    yield* sql.unsafe<object>(
+      `UPDATE ${identifier(table)} SET ${assignment(stored, `lower(${value})`)}
+        WHERE ${saved} ${value} <> lower(${value})`,
+    );
+  }
+});
+
 /** Turns them into small letters in the moment in which a release begins to look for those. */
 export const foldEmails = Effect.fnUntraced(function* (before: SiteDefinition | undefined) {
-  const { sql } = yield* Database;
-  const collections = yield* Effect.orDie(Collections.all);
+  const collections = yield* Collections.all;
   const previous = before && openCollections(before, () => "column");
-  const folded = new Set(
-    emailsIn(previous ?? new Map()).flatMap(({ collection, stored }) =>
-      tablesOf([collection]).map(({ table }) => `${table} ${stored.key}`),
-    ),
-  );
-  const statements = emailsIn(collections).flatMap(({ collection, stored }) =>
-    tablesOf([collection]).flatMap(({ table }) => {
-      if (folded.has(`${table} ${stored.key}`)) return [];
-      const value = storedValue(stored, identifier(table));
-      return sql.unsafe<object>(
-        `UPDATE ${identifier(table)} SET ${assignment(stored, `lower(${value})`)}
-          WHERE ${value} <> lower(${value})`,
-      );
-    }),
-  );
-  yield* Effect.orDie(Effect.all(statements, { discard: true }));
-});
+  const prior = new Map(tablesOf(previous?.values() ?? []).map((one) => [one.table, one]));
+  for (const collection of tablesOf(collections.values()))
+    yield* foldEmailsIn(collection, prior.get(collection.table), "all");
+}, Effect.orDie);

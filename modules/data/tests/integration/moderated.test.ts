@@ -392,3 +392,37 @@ it("keeps a waiting review when its reference was added while moderation was off
     words: "Itchy",
   });
 });
+
+it("updates the approved email from an older site without publishing unapproved words", async () => {
+  const reviews = (email: FieldDefinition) =>
+    siteOf({
+      reviews: collection("records", { words: text, email }, { moderated: { except: ["email"] } }),
+    });
+  const site = await openSite(reviews(text));
+  const { id } = await site.create("reviews", { words: "Soft", email: "ann@example.com" });
+  await site.staff("records.approve", { collection: "reviews", id });
+  await site.release(reviews({ kind: "text", format: "email" }));
+  await site.write([change(id, { words: "Rough", email: "Tom@Example.com" })], { release: 1 });
+  expect(await site.get("reviews", id, {}, nobody)).toMatchObject({
+    words: "Soft",
+    email: "tom@example.com",
+  });
+  expect(await site.get("reviews", id, { latest: true })).toMatchObject({
+    words: "Rough",
+    email: "tom@example.com",
+  });
+});
+
+it("keeps an email approved when an older site changes only its case", async () => {
+  const reviews = (email: FieldDefinition) =>
+    siteOf({ reviews: collection("records", { email }, { moderated: true }) });
+  const site = await openSite(reviews(text));
+  const { id } = await site.create("reviews", { email: "ann@example.com" });
+  await site.staff("records.approve", { collection: "reviews", id });
+  await site.release(reviews({ kind: "text", format: "email" }));
+  await site.write([change(id, { email: "Ann@Example.com" })], { release: 1 });
+  expect(await site.get("reviews", id, { latest: true })).toMatchObject({
+    email: "ann@example.com",
+    moderation: { state: "approved" },
+  });
+});
