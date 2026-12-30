@@ -34,13 +34,13 @@ Run `pnpm changeset` for a change that ships to users. Pick the package that del
 
 All four packages share a version. Internal changes that don't affect the published packages need no changeset.
 
-After a merge to `main`, [the release workflow](.github/workflows/release.yml) opens or updates one version PR. The Changesets Release App creates the PR so CI starts automatically. Merge that PR when ready to release.
+After a merge to `main`, [the release workflow](.github/workflows/release.yml) runs CI. If CI passes, it deploys the docs and starts [the package jobs](.github/workflows/packages.yml), which open or update one version PR. The Changesets Release App creates the PR so CI starts automatically. Merge that PR when ready to release.
 
-The workflow publishes prerelease versions such as `0.1.0-alpha.1` under `alpha`. npm scans each new version before anyone can install it, so the workflow waits up to an hour for all four packages before it moves `latest` to that version. New sites pin the SDK and CLI versions. The last job publishes one [GitHub release](https://github.com/AdiRishi/pakshi/releases) with the changes grouped by the packages they affect. To resume a partial release, re-run the failed jobs of that release's run. Changesets skips versions already on npm. A new run doesn't resume it if another changeset has merged since.
+The package jobs publish prerelease versions such as `0.1.0-alpha.1` under `alpha`. npm scans each new version before anyone can install it, so the last job waits up to an hour for all four packages before it moves `latest` to that version. New sites pin the SDK and CLI versions. It then publishes one [GitHub release](https://github.com/AdiRishi/pakshi/releases) with the changes grouped by the packages they affect. To resume a partial release, re-run the failed jobs of that release's run. Changesets skips versions already on npm.
 
 The version job uses the `changesets` environment, which only allows runs on `main`. Keep the app's client ID in the `CHANGESETS_RELEASE_CLIENT_ID` variable and its private key in the `CHANGESETS_RELEASE_PRIVATE_KEY` secret. The job requests a short-lived token for this repository with write access to contents and pull requests.
 
-Each package trusts `AdiRishi/pakshi`, workflow `release.yml`, environment `npm`. Enable both **Allow npm publish** and **Allow npm dist-tag** in each package’s trusted publisher settings. Only `main` can deploy to that environment. GitHub supplies a short-lived identity for the publish job. No npm token is needed.
+Each package trusts `AdiRishi/pakshi`, workflow `release.yml`, environment `npm`. npm checks the workflow that starts the run, so keep the name `release.yml` even though the publish job is in `packages.yml`. Enable both **Allow npm publish** and **Allow npm dist-tag** in each package’s trusted publisher settings. Only `main` can deploy to that environment. GitHub supplies a short-lived identity for the publish job. No npm token is needed.
 
 Changesets stays in [prerelease mode](https://changesets.dev/guide/prereleases) until someone runs `pnpm changeset pre exit`. A stable release also requires changing the workflow's alpha checks and tag policy.
 
