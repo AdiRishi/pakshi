@@ -1,0 +1,22 @@
+diff --git a/dist/esm/start-compiler/compiler.js b/dist/esm/start-compiler/compiler.js
+index d847dec7793c98eac252989a7741a1eea19046b9..0d007f3b1ed19ee92b31c0ce6d928106f07a9085 100644
+--- a/dist/esm/start-compiler/compiler.js
++++ b/dist/esm/start-compiler/compiler.js
+@@ -530,7 +530,16 @@ var StartCompiler = class {
+ 		}
+ 		return discoveredImporters;
+ 	}
+-	async compile({ code, id, parserFilename, detectedKinds, warn }) {
++	activeCompiles = 0;
++	async compile(options) {
++		this.activeCompiles++;
++		try {
++			return await this.compileModule(options);
++		} finally {
++			if (--this.activeCompiles === 0) babel.traverse.cache.clear();
++		}
++	}
++	async compileModule({ code, id, parserFilename, detectedKinds, warn }) {
+ 		if (!this.initialized) await this.init();
+ 		const fileKinds = detectedKinds ? new Set([...detectedKinds].filter((k) => this.validLookupKinds.has(k))) : this.validLookupKinds;
+ 		const astTransformPlugins = this.getAstTransformPluginsForCode(code);

@@ -125,3 +125,6 @@ overrides:
 
 patchedDependencies:
   "@distilled.cloud/cloudflare@1.0.0-rc.25": patches/@distilled.cloud__cloudflare@1.0.0-rc.25.patch
+  # Start retains entire syntax trees through Babel's path cache. Remove when
+  # its compiler releases them after concurrent transforms finish.
+  "@tanstack/start-plugin-core@1.173.1": patches/@tanstack__start-plugin-core@1.173.1.patch
