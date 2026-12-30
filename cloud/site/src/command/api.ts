@@ -8,10 +8,8 @@ import {
   DeployKeyRefused,
   FromCommand,
   type GitUse,
-  isAllowed,
-  OrganizationOwnerNeeded,
   LoginNeeded,
-  NeedsRole,
+  NeedsPermission,
   NoProject,
   NotNow,
   OnlyPeople,
@@ -36,7 +34,7 @@ import * as Scheduler from "effect/Scheduler";
 import * as Stream from "effect/Stream";
 
 import { exportDatabase, finishRestore, openDoor, planBackup, startRestore } from "../data/data";
-import { openProjectFor } from "../people/people";
+import { checkCaller, openProjectFor } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import { readFailures, readRequest } from "../projects/failures";
 import { endPreview, listPreviews, putPreview } from "../projects/previews";
@@ -131,26 +129,17 @@ const onProject = Layer.succeed(
     Effect.fnUntraced(function* (call, { endpoint }) {
       const caller = yield* CurrentCaller;
       const { project = "" } = yield* HttpRouter.params;
-      const needed = Context.get(endpoint.annotations, NeedsRole);
-      if ("grant" in caller && caller.grant) {
-        const { target } = caller.grant;
-        if (target.name !== project) return yield* new NoProject({ project });
-        if (!isAllowed(target.role, needed)) return yield* new OrganizationOwnerNeeded();
-        return yield* Effect.provideService(call, CurrentProject, {
-          ...target,
-          credential: { login: caller.login, scoped: true },
-        });
-      }
+      const needed = Context.get(endpoint.annotations, NeedsPermission);
+      if (!needed) return yield* new NoProject({ project });
       const found = yield* answer(
-        () => openProjectFor("keyId" in caller ? caller : caller.account, project, needed),
+        () => openProjectFor(caller, project, needed),
         NoProject,
-        OrganizationOwnerNeeded,
         DeployKeyRefused,
       );
       if ("keyId" in caller) yield* answer(() => noteUse(caller));
-      const credential =
-        "keyId" in caller ? { keyId: caller.keyId } : { login: caller.login, scoped: false };
-      return yield* Effect.provideService(call, CurrentProject, { ...found, credential });
+      const result = yield* Effect.provideService(call, CurrentProject, found);
+      if (needed !== "transfer") yield* answer(() => checkCaller(found), NoProject);
+      return result;
     }),
   ),
 );

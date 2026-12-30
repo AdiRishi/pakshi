@@ -19,11 +19,11 @@ const ended = () =>
 
 function authorize(data: BatchOf<typeof site.system>, asked: Asked) {
   onlyForCaller(data, asked);
-  const { organizationId, ownership } = asked;
+  const { organizationId } = asked;
   data.projects.update(
     asked.id,
     { organizationId },
-    { if: { organizationId, ownership, takenOffline: false, dataGoesAt: null } },
+    { if: { takenOffline: false, dataGoesAt: null } },
   );
 }
 

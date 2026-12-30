@@ -3,7 +3,7 @@ import type { DoorPurpose } from "@repo/cloud-projects";
 
 import { noted } from "../deeds/note";
 import { clearStudios } from "../handlers/clear-studios";
-import { handOut, type Asked } from "../people/people";
+import { decisionOf, onlyForCaller, handOut, type Asked } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { openToChange, type Project } from "../projects/projects";
@@ -81,7 +81,7 @@ export async function startRestore(asked: Asked, { build, commit, backup }: Rest
   return { site, runtime };
 }
 
-export async function finishRestore(asked: Project, { backup, build, commit }: Restore) {
+export async function finishRestore(asked: Asked, { backup, build, commit }: Restore) {
   const { restoring, wantedBuildId } = await openToChange(asked);
   // The answer to the same call can have been lost.
   if (restoring === null) return;
@@ -98,8 +98,14 @@ export async function finishRestore(asked: Project, { backup, build, commit }: R
   // The backup can have somebody on the staff who was removed since.
   await start(
     asked.id,
-    { restoring: null, restoredBackup: restoring, staffCheckedAt: neverChecked },
-    { if: { restoring, wantedBuildId } },
+    {
+      restoring: null,
+      restoredBackup: restoring,
+      staffCheckedAt: neverChecked,
+      wantedBy: asked.actor.accountId,
+      decision: decisionOf(asked),
+    },
+    { if: { restoring, wantedBuildId }, alsoSave: (data) => onlyForCaller(data, asked) },
   ).catch(failWith("The project changed. Check its status and retry the restore.", "condition"));
   await clearStudios.start({}, { id: crypto.randomUUID() });
 }

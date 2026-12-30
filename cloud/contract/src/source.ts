@@ -5,13 +5,13 @@ import * as Schema from "effect/Schema";
 import {
   AllowsProjectLogin,
   apiPath,
+  NeedsPermission,
   OnProject,
   params,
   projectPath,
   WithLogin,
 } from "./access.ts";
 import { NotNow, Refused } from "./errors.ts";
-import { NeedsRole } from "./roles.ts";
 
 export const Commit = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u));
 
@@ -68,7 +68,7 @@ export const source = HttpApiGroup.make("source")
       }),
       error,
     })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "build")
       .annotate(AllowsProjectLogin, "preview"),
     /** What a release was built from, or for `null` the live one. */
     HttpApiEndpoint.post("find", "/source/find", {
@@ -76,20 +76,20 @@ export const source = HttpApiGroup.make("source")
       payload: Schema.Struct({ release: Schema.NullOr(Schema.Int) }),
       success: Schema.Struct({ release: Schema.Int, isLive: Schema.Boolean, commit: Commit }),
       error,
-    }).annotate(NeedsRole, "member"),
+    }).annotate(NeedsPermission, "source.read"),
     HttpApiEndpoint.get("startSaving", `${gitPath("save")}/info/refs`, { params, error })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "build")
       .annotate(AllowsProjectLogin, "preview"),
     HttpApiEndpoint.post("save", `${gitPath("save")}/git-receive-pack`, { params, error })
-      .annotate(NeedsRole, "deployer")
+      .annotate(NeedsPermission, "build")
       .annotate(AllowsProjectLogin, "preview"),
     HttpApiEndpoint.get("startReading", `${gitPath("read")}/info/refs`, { params, error }).annotate(
-      NeedsRole,
-      "member",
+      NeedsPermission,
+      "source.read",
     ),
     HttpApiEndpoint.post("read", `${gitPath("read")}/git-upload-pack`, { params, error }).annotate(
-      NeedsRole,
-      "member",
+      NeedsPermission,
+      "source.read",
     ),
   )
   .prefix(projectPath)

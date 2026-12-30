@@ -2,7 +2,6 @@ import { Refused } from "@repo/cloud-contract";
 import { inboxOf } from "@repo/definition/values";
 import { type RecordOf, refused } from "pakshi";
 
-import { endKeysOf } from "../command/keys";
 import { ignore } from "../data/refusals";
 import { dropRewindsOf } from "../data/rewinds";
 import { noteIn } from "../deeds/note";
@@ -28,12 +27,6 @@ async function findRemovals(email: string) {
 
 /** Whether a new account with this address would be the way back of somebody who was removed. */
 export const isKeptOut = async (email: string) => (await findRemovals(email)).length > 0;
-
-/** Whether what somebody began must not go on, because they were removed since. */
-export async function isRemoved(accountId: string) {
-  const removals = await site.system.data.removals.all();
-  return removals.some(({ accounts }) => accounts.some(({ account }) => account === accountId));
-}
 
 // Reserve five writes for both administrators, the revision, the removal and its deed.
 const membershipWrites = changesPerBatch - 5;
@@ -221,7 +214,6 @@ async function endAll(accountId: string) {
   for (const { id } of await admissions.all(theirs)) await admissions.delete(id, forGood);
   for await (const { id } of logins.all(theirs)) await logins.delete(id, forGood);
   for await (const { id } of loginRequests.all(theirs)) await loginRequests.delete(id, forGood);
-  await endKeysOf(accountId);
 }
 
 /**

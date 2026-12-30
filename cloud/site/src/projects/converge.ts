@@ -1,7 +1,7 @@
 import { takeBack } from "../data/rewinds";
 import { endDeed } from "../deeds/note";
 import { lookForOwner } from "../people/owners";
-import { isRemoved } from "../people/removal";
+import { pendingCaller } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { openPlatform } from "../platform";
 import { site } from "../site";
@@ -16,7 +16,7 @@ import {
   wantedOf,
 } from "./record";
 import { recordDiffers } from "./trouble";
-import { stopDeploymentsOf } from "./wanted";
+import { stopDeployment } from "./wanted";
 
 /** The operator gives it another Runtime. Visitors have the same build already, and nobody deployed. */
 const isUpgrade = ({ wantedBuild, wantedRuntime, liveBuildId, liveRuntime }: RunningProject) =>
@@ -57,14 +57,15 @@ const noteRelease =
 async function openAllowed(run: Run) {
   const project = await openRun(run);
   if (!project) return null;
-  const { wantedBy, wantedBuildId, liveBuildId, restoring } = project;
+  const { wantedBy, wantedBuildId, liveBuildId, restoring, decision } = project;
   const isAllowed =
     wantedBy === null ||
     wantedBuildId === liveBuildId ||
     restoring !== null ||
-    !(await isRemoved(wantedBy));
+    !decision ||
+    (await pendingCaller(project, wantedBy, decision));
   if (isAllowed) return project;
-  await stopDeploymentsOf([wantedBy]);
+  await stopDeployment(project);
   return null;
 }
 
@@ -140,7 +141,7 @@ async function finish(run: Run, project: RunningProject, outcome: Done) {
     missingKeys,
     restoredBackup: null,
     cantPay: missingKeys.length > 0,
-    ...(isTheirs && { wantedDeed: null }),
+    ...(isTheirs && { wantedDeed: null, decision: null, wantedBy: null }),
   });
   if (isTheirs) await endDeed(project.wantedDeed, "done");
   if (project.liveBuildId === null) await lookForOwner(project);

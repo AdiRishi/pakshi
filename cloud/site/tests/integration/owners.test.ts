@@ -126,8 +126,8 @@ it("hands over one organization without removing the departing owner from anothe
   const other = await invite("press");
   const organization = first.organizationId;
   const email = "partner@example.com";
-  const partner = await join(first, email, "member");
-  await join(other, "design@example.com", "member");
+  const partner = await join(first, email, "member", ["site.read"]);
+  await join(other, "design@example.com", "member", ["site.read"]);
   expect(await partner.visitor.run(() => newOrganization({ name: "Private" }))).toMatchObject({
     ok: false,
     code: "refused",

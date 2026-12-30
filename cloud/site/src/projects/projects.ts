@@ -15,7 +15,7 @@ import { failWith } from "../data/refusals";
 import { readLastRewind } from "../data/rewinds";
 import { noted, noteIn } from "../deeds/note";
 import { runtimeFor } from "../installation/runtimes";
-import { handOut, listOrganizations, onlyWith, type Asked } from "../people/people";
+import { can, handOut, visibleSites, onlyWith, type Asked } from "../people/people";
 import type { By } from "../people/save";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
@@ -60,11 +60,10 @@ export async function addProject(
     .catch(failWith(() => new OrganizationOwnerNeeded(), "condition", "not_found"));
 }
 
-/** Those of all organizations that somebody is in. An administrator sees every one. */
 export async function listProjects(accountId: string) {
-  const { organizations } = await listOrganizations(accountId);
+  const sites = await visibleSites(accountId);
   return site.system.data.projects.all({
-    where: { organizationId: { in: organizations.map(({ id }) => id) } },
+    where: { id: { in: [...sites.keys()] } },
     orderBy: { name: "asc" },
   });
 }
@@ -75,7 +74,10 @@ const shownReleases = 10;
 /** What `pakshi status` says. The page of a site has its releases elsewhere. */
 export async function readStatus(project: Asked): Promise<ProjectStatus> {
   if (project.credential && "login" in project.credential && project.credential.scoped) {
-    const [status, previews] = await Promise.all([readState(project), listPreviews(project)]);
+    const [status, previews] = await Promise.all([
+      siteStatus(project),
+      can(project, "previews.read") ? listPreviews(project) : [],
+    ]);
     return {
       name: status.name,
       address: status.address,
@@ -95,9 +97,9 @@ export async function readStatus(project: Asked): Promise<ProjectStatus> {
     };
   }
   const [status, previews, { items }, isKept] = await Promise.all([
-    readState(project),
-    listPreviews(project),
-    listReleases(project.id),
+    siteStatus(project),
+    can(project, "previews.read") ? listPreviews(project) : [],
+    can(project, "releases.read") ? listReleases(project.id) : { items: [] },
     findKept(project),
   ]);
   return {
@@ -111,6 +113,18 @@ export async function readStatus(project: Asked): Promise<ProjectStatus> {
         since: at,
         by: deployKey === null ? by : `deploy key ${deployKey}`,
       })),
+  };
+}
+
+export async function siteStatus(project: Asked) {
+  const status = await readState(project);
+  return {
+    ...status,
+    missingKeys: can(project, "secrets.read") ? status.missingKeys : [],
+    rewind: can(project, "data.rewind") ? status.rewind : null,
+    takenOffline: can(project, "activity.read")
+      ? status.takenOffline
+      : status.takenOffline && { by: null, why: null },
   };
 }
 

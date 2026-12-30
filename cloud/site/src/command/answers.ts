@@ -1,7 +1,13 @@
-import { OrganizationOwnerNeeded, NoProject, NotNow, Refused } from "@repo/cloud-contract";
+import {
+  type SitePermission,
+  OrganizationOwnerNeeded,
+  NoProject,
+  NotNow,
+  Refused,
+} from "@repo/cloud-contract";
 import { notFound } from "@tanstack/react-router";
 
-import { AdministratorNeeded, NoOrganization } from "../people/people";
+import { AdministratorNeeded, NoOrganization, handOut, openProjectFor } from "../people/people";
 import { sentenceOnPage } from "./on-page";
 
 /** Whether it says no to whoever asked. Everything else is our mistake. */
@@ -17,7 +23,8 @@ const saysNo = <Thrown>(error: Thrown) =>
 export const refusals = { refused: "This doesn't work now." };
 /** Its words for a page. Whoever reads a page may have no terminal. */
 function wordsOf(error: Error) {
-  if (error instanceof NoProject) return "This site isn't here any more, or your role has changed.";
+  if (error instanceof NoProject)
+    return "This site isn't here any more, or your permissions have changed.";
   return sentenceOnPage(error) ?? error.message;
 }
 type Refuse = (code: "refused", sentence: string) => never;
@@ -53,4 +60,17 @@ export async function orNotFound<Shown>(work: Promise<Shown>) {
       ? notFound()
       : error;
   }
+}
+
+export function readProject<A>(
+  account: { readonly id: string },
+  name: string,
+  permission: SitePermission,
+  read: (project: Awaited<ReturnType<typeof openProjectFor>>) => Promise<A>,
+) {
+  return orNotFound(
+    openProjectFor(account, name, permission).then((project) =>
+      handOut(project, () => read(project)),
+    ),
+  );
 }

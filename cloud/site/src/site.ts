@@ -14,6 +14,16 @@ export const changesPerBatch = 100;
 export const longestName = 60;
 export const consoleTitle = `Pakshi at ${installationSettings.name}`;
 
+const permissions = field.list({
+  fields: { grantId: field.text() },
+});
+
+const decision = {
+  grantId: field.text(),
+  loginId: field.text({ optional: true }),
+  keyId: field.text({ optional: true }),
+};
+
 const grant = field.group({
   optional: true,
   fields: {
@@ -21,7 +31,7 @@ const grant = field.group({
     projectId: field.text(),
     organizationId: field.text(),
     ownership: field.number(),
-    rightId: field.text(),
+    permissions,
     access: field.select({ options: projectAccess }),
   },
 });
@@ -214,6 +224,8 @@ export const site = defineSite({
         }),
         /** The site.offered deed records who offered it and which organization owned it. */
         offerId: field.reference({ to: "deeds", optional: true }),
+        offeredBy: field.text({ optional: true }),
+        offeredTerm: field.number({ optional: true }),
         /** Nobody who was removed before that is in its Studio. */
         staffCheckedAt: field.datetime(),
         /** Nobody is an owner in its Studio. */
@@ -242,6 +254,7 @@ export const site = defineSite({
         reviewedRuntime: field.text({ optional: true }),
         /** The account of who began to deploy it. */
         wantedBy: field.text({ optional: true }),
+        decision: field.group({ optional: true, fields: decision }),
         /** The line in `deeds` that says so. */
         wantedDeed: field.text({ optional: true }),
         /**
@@ -393,6 +406,7 @@ export const site = defineSite({
         to: field.datetime(),
         // Not a reference, so that it stays when somebody leaves.
         askedBy: field.text(),
+        decision: field.group({ fields: decision }),
         askedAt: field.datetime(),
         /** What Cloudflare calls the state at that time. */
         bookmark: field.text(),
@@ -481,7 +495,8 @@ export const site = defineSite({
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         name: field.text({ maxLength: 60 }),
         hash: field.text(),
-        // It works as long as this person owns the organization.
+        grantId: field.reference({ to: "siteGrants", whenDeleted: "delete" }),
+        permissions,
         madeBy: field.text(),
         usedAt: field.datetime({ optional: true }),
       },

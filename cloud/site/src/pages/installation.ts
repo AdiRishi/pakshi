@@ -10,7 +10,7 @@ import { findDifferences, writeDownAll } from "../installation/reconcile";
 import { tellOwners } from "../installation/restores";
 import { giveRuntime, tryRuntime } from "../installation/upgrades";
 import { addFromCloudflare, writeDown } from "../installation/write-down";
-import { openAsAdministrator, openProjectFor } from "../people/people";
+import { openAsAdministrator, openForMaintenance } from "../people/people";
 import { foundIn, openPlatform, sitesDomain } from "../platform";
 import { followRecord } from "../projects/wanted";
 import { site } from "../site";
@@ -150,7 +150,7 @@ export const keepLive = action({
   refusals: { ...refusals, runtime_differs: "The Runtime doesn't match the live release." },
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
-      const { id, name } = await openProjectFor(account, input.name, "administrator");
+      const { id, name } = await openForMaintenance(account, input.name);
       const seen = foundIn(await openPlatform().findLive({ id, name }));
       if (seen.mismatched) return refuse("runtime_differs");
       await writeDown({ id, name }, seen);
@@ -163,9 +163,7 @@ export const bringInLine = action({
   input: one,
   refusals,
   run: ({ input, account, refuse }) =>
-    orRefuse(refuse, async () =>
-      followRecord(await openProjectFor(account, input.name, "administrator")),
-    ),
+    orRefuse(refuse, async () => followRecord(await openForMaintenance(account, input.name))),
 });
 
 export const readDeeds = query({

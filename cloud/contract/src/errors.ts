@@ -40,7 +40,7 @@ export class NoProject extends Schema.TaggedError<NoProject, { readonly brand: u
   "@repo/cloud-contract/NoProject",
 )("NoProject", { project: Schema.String }, { httpApiStatus: 404 }) {
   override get message() {
-    return `You have no project "${this.project}" on Pakshi Cloud. Make it on the website first, or correct the name in pakshi.json.`;
+    return `You have no project "${this.project}" with permission for this action. Check the name in pakshi.json or ask an organization owner for access.`;
   }
 }
 
@@ -68,7 +68,7 @@ export class DeployKeyRefused extends Schema.TaggedError<
 ) {
   override get message() {
     return this.reason === "ended"
-      ? "This deploy key doesn't work any more. Somebody ended it, or whoever made it doesn't own the organization any more. An owner makes a new one on the project's page."
+      ? "This deploy key doesn't work any more. Ask someone with permission to manage deploy keys to create a new one."
       : "A deploy key can only deploy, which also saves the source, make a preview, roll back and read the status. Run this on a computer with `npx pakshi login`.";
   }
 }

@@ -37,7 +37,11 @@ it.each(["before", "during"] as const)(
     const { params } = owner;
     await owner.deploy("one");
     const email = `max-${when}@example.com`;
-    const max = await join(owner, email, "member");
+    const max = await join(owner, email, "member", [
+      "previews.create",
+      "releases.deploy",
+      "data.rewind",
+    ]);
     const preview = await owner.upload("shop");
     const { address } = await max.ask((cloud) =>
       cloud.project.preview({ params, payload: { build: preview } }),
@@ -129,7 +133,11 @@ async function keepProject(owner: Invited) {
 it("keeps removal open until the rewind finishes and removes the restored Studio account", async () => {
   const owner = await invite("rewinds");
   const email = "eve.r@example.com";
-  const eve = await join(owner, email, "owner");
+  const eve = await join(owner, email, "owner", [
+    "previews.create",
+    "releases.deploy",
+    "data.rewind",
+  ]);
   const id = await pendingRewind(owner);
   try {
     await local.advance("3 minutes");
@@ -158,7 +166,7 @@ it("keeps removal open until the rewind finishes and removes the restored Studio
 
 it("cancels a departing owner's pending rewind even when the site comes back", async () => {
   const owner = await invite("waits");
-  const eve = await join(owner, "eve.w@example.com", "owner");
+  const eve = await join(owner, "eve.w@example.com", "owner", ["data.rewind"]);
   const id = await pendingRewind(owner, eve);
   try {
     await remove(eve.id);
@@ -207,7 +215,7 @@ it("revokes a departing owner's restore key and rechecks former staff when a dep
   const { params } = owner;
   const former = await join(owner, "former.staff@example.com", "member");
   await remove(former.id);
-  const eve = await join(owner, "eve.k@example.com", "owner");
+  const eve = await join(owner, "eve.k@example.com", "owner", ["data.restore"]);
   const build = await owner.upload("one");
   await eve.ask((cloud) =>
     cloud.data.startRestore({ params, payload: { build, backup: crypto.randomUUID() } }),
@@ -244,8 +252,8 @@ it("keeps the live builds after departing developers' deployments are unblocked"
   const refused = await invite("refused");
   const offline = await invite("offline");
   for (const owner of [refused, offline]) await owner.deploy("one");
-  const ann = await join(refused, "ann.l@example.com", "member");
-  const ben = await join(offline, "ben.l@example.com", "member");
+  const ann = await join(refused, "ann.l@example.com", "member", ["releases.deploy"]);
+  const ben = await join(offline, "ben.l@example.com", "member", ["releases.deploy"]);
   const shop = await refused.upload("shop");
   await ann.ask((cloud) =>
     cloud.project.deploy({ params: refused.params, payload: { build: shop } }),

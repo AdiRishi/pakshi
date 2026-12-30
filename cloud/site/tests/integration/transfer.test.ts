@@ -15,6 +15,7 @@ import { site } from "../../src/site";
 import {
   accept,
   commandOf,
+  give,
   invite,
   type Invited,
   join,
@@ -53,6 +54,8 @@ it("keeps the live site and ends the old organization's access when the receivin
   const ci = commandOf(await local.visitor(), key.value);
   expect(await status({ ask: ci }, carl)).toMatchObject({ name: "carl-site" });
   expect(await emma.visitor.run(() => takeSite(reviewed))).toMatchObject({ ok: true });
+  await expect(status(emma, carl)).rejects.toThrow(NoProject);
+  await give(emma.visitor, params.project, ["site.read"]);
   expect(await status(emma, carl)).toMatchObject({ live: { release: 1 } });
   await expect(status(carl, carl)).rejects.toThrow(NoProject);
   await expect(status({ ask: ci }, carl)).rejects.toThrow(DeployKeyRefused);
@@ -82,6 +85,7 @@ it("keeps an offer with its recipient when another organization takes its old na
 
   expect(await other.visitor.run(() => takeSite(offer))).toMatchObject({ ok: false });
   expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
+  await give(recipient.visitor, offer.name, ["site.read"]);
   expect(await recipient.visitor.run(() => openSite({ name: offer.name }))).toMatchObject({
     organization: { id: recipient.organizationId, name: "River Arts" },
   });
@@ -102,7 +106,7 @@ it("moves a project at once for whoever owns both organizations", async () => {
   );
   await accept(fay.visitor, gus.organizationId);
   expect(await moveTo(fay, "gus")).toMatchObject({ hasMoved: true });
-  expect(await status(gus, fay)).toMatchObject({ name: "fay-site" });
+  await expect(status(gus, fay)).rejects.toThrow(NoProject);
   await expect(moveTo(fay, "nobody")).rejects.toThrow("no organization called");
 });
 
@@ -121,7 +125,7 @@ it("rejects a withdrawn offer even when the same owner offers it to the same org
   expect(await withdraw()).toMatchObject({ ok: false });
   expect(await ivy.visitor.run(() => takeSite(original))).toMatchObject({ ok: false });
   expect(await ivy.visitor.run(() => takeSite(replacement))).toMatchObject({ ok: true });
-  expect(await status(ivy, hal)).toMatchObject({ name: "hal-site" });
+  await expect(status(ivy, hal)).rejects.toThrow(NoProject);
 });
 
 it("leaves the site with its organization when the receiving owner declines, and tells the sender", async () => {

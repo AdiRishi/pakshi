@@ -172,7 +172,9 @@ it("resumes a Runtime upgrade if the engine stops before answering", async () =>
 });
 
 it("leaves a project as it was if a Runtime doesn't work, and stops after some failures", async () => {
-  const people = await Array.fromAsync(["luca", "kofi", "jana", "ines", "hiro"], invite);
+  const people = await Array.fromAsync(["luca", "kofi", "jana", "ines", "hiro"], (name) =>
+    invite(name),
+  );
   const [luca] = people;
   if (!luca) throw new Error("Nobody came.");
   for (const person of people) await person.deploy("one");
@@ -229,7 +231,9 @@ it("gives no new Runtime to a project that is offline, and to it once it comes b
 });
 
 it("skips projects whose release is too old for a version, and tells their owners once", async () => {
-  const people = await Array.fromAsync(["edith", "bruno", "clara", "dario"], invite);
+  const people = await Array.fromAsync(["edith", "bruno", "clara", "dario"], (name) =>
+    invite(name),
+  );
   const [edith] = people;
   if (!edith) throw new Error("Nobody came.");
   for (const person of people) await person.deploy("one");

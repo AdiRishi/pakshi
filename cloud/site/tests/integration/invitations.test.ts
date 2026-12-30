@@ -125,7 +125,7 @@ it("requires separate administrator readmission before a removed recipient can j
   const back = await local.visitor({ email: "ivy@example.com" });
   expect(await sitesOf(back)).toEqual([]);
   await accept(back, owner.organizationId);
-  expect(await sitesOf(back)).toEqual(["invites-site"]);
+  expect(await sitesOf(back)).toEqual([]);
 });
 
 it("invites whoever has the address now, and leaves a removed person out who had it before", async () => {
@@ -147,7 +147,7 @@ it("invites whoever has the address now, and leaves a removed person out who had
   const nia = await local.visitor({ email: "web@example.com" });
   expect(nia.accountId).not.toBe(max.id);
   await accept(nia, owner.organizationId);
-  expect(await sitesOf(nia)).toEqual(["desk-site"]);
+  expect(await sitesOf(nia)).toEqual([]);
   await expect(local.visitor({ email: "max.b@home.example" })).rejects.toThrow("blocked");
   expect(await findRemoved("max.b@home.example")).toBeDefined();
   // Her account in a Studio stays when everything about him is looked at once more.
@@ -161,7 +161,7 @@ it("removes one of two people who share a mailbox, and names the other", async (
   const owner = await invite("shares");
   const [ann, ben] = [
     await join(owner, "office+ann@example.com", "member"),
-    await join(owner, "office+ben@example.com", "member"),
+    await join(owner, "office+ben@example.com", "member", ["site.read"]),
   ];
   const others = async () => (await ada.run(() => openPerson(ann.id))).sameMailbox;
   expect(await others()).toEqual([{ id: ben.id, name: "office+ben@example.com" }]);
@@ -186,7 +186,7 @@ it("lets in whoever was in the mailbox before, also if they open the website lat
   await remove(ann.id);
   expect(await ben.run(() => openDoor())).toMatchObject({ signedIn: true });
   await accept(ben, owner.organizationId);
-  expect(await sitesOf(ben)).toEqual(["shared-site"]);
+  expect(await sitesOf(ben)).toEqual([]);
   expect((await findRemoved("counter+ann@example.com"))?.id).toBe(ann.id);
 });
 
@@ -223,7 +223,7 @@ it("gives an address to nobody else while the earlier account can still open a S
 it("doesn't go on with a deployment that was stopped while a colleague set its secret", async () => {
   const owner = await invite("while");
   await owner.deploy("one");
-  const ann = await join(owner, "ann.s@example.com", "member");
+  const ann = await join(owner, "ann.s@example.com", "member", ["releases.deploy"]);
   const build = await owner.upload("shop");
   await ann.ask((cloud) => cloud.project.deploy({ params: owner.params, payload: { build } }));
   await local.advance("0 minutes");
@@ -238,9 +238,9 @@ it("doesn't go on with a deployment that was stopped while a colleague set its s
 it("stops after the first secret when the owner loses access during a settings change", async () => {
   const owner = await invite("moment");
   await owner.deploy("one");
-  const tom = await join(owner, "tom.m@example.com", "owner");
+  const tom = await join(owner, "tom.m@example.com", "owner", ["secrets.set"]);
   const asked = await tom.visitor.run(() =>
-    openProjectFor({ id: tom.id }, owner.params.project, "owner"),
+    openProjectFor({ id: tom.id }, owner.params.project, "secrets.set"),
   );
   before("/secrets", () => remove(tom.id));
   const secrets = ["ONE_KEY", "TWO_KEY"].map(
@@ -303,7 +303,7 @@ it("records a role change separately from the original invitation and administra
 it("names what a removal can't end", async () => {
   const owner = await invite("knows");
   await owner.deploy("one");
-  const una = await join(owner, "una@example.com", "member");
+  const una = await join(owner, "una@example.com", "member", ["accounts.signInLink"]);
   await una.ask((cloud) =>
     cloud.data.signInLink({ params: owner.params, payload: { email: "client@home.example" } }),
   );

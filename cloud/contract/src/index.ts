@@ -8,6 +8,9 @@ export {
   CurrentProject,
   type DeployKey,
   FromCommand,
+  NeedsPermission,
+  type ProjectTask,
+  type SiteGrant,
   OnlyPeople,
   OnProject,
   type Person,
@@ -28,7 +31,6 @@ export {
 } from "./errors.ts";
 export { connectAddress, hashOf, loginRequest } from "./login.ts";
 export type { OrganizationRole } from "./organization-roles.ts";
-export { isAllowed, NeedsRole, type Role } from "./roles.ts";
 export { ProjectDomain } from "./settings.ts";
 export { sitePermissions, type SitePermission } from "./site-permissions.ts";
 export { Commit, type GitUse, sourceAddress, commitMessageOf, textOfCommit } from "./source.ts";

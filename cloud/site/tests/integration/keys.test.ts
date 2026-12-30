@@ -9,7 +9,7 @@ import { commandOf, invite, join, local, upload } from "../cloud";
 it("lets a deploy key deploy its own project and read the status, and nothing else", async () => {
   const [kim, lou] = [await invite("kim"), await invite("lou")];
   const { params, projectId, visitor } = kim;
-  const project = await kim.opened();
+  const project = await kim.opened("deployKeys.manage");
   const key = await visitor.run(() => addKey(project, "GitHub Actions"));
   const ci = commandOf(await local.visitor(), key);
 
@@ -43,11 +43,11 @@ it("lets a deploy key deploy its own project and read the status, and nothing el
   await expect(ci((cloud) => cloud.project.status({ params }))).rejects.toThrow(DeployKeyRefused);
 });
 
-it("ends a deploy key when whoever made it isn't an owner any more", async () => {
+it("keeps a deploy key while its maker retains the grants across role changes", async () => {
   const pia = await invite("pia");
   const boss = await join(pia, "boss@example.com", "owner");
   const { params, organizationId, accountId, visitor } = pia;
-  const project = await pia.opened();
+  const project = await pia.opened("deployKeys.manage");
   const key = await visitor.run(() => addKey(project, "CI"));
   const ci = commandOf(await local.visitor(), key);
   expect(await ci((cloud) => cloud.project.status({ params }))).toMatchObject({ name: "pia-site" });
@@ -58,18 +58,19 @@ it("ends a deploy key when whoever made it isn't an owner any more", async () =>
   const change = (role: "member" | "owner") =>
     boss.visitor.run(() => setRole({ organization: organizationId, id: own.id, role }));
   expect(await change("member")).toMatchObject({ ok: true });
-  const isRefused = () =>
-    expect(ci((cloud) => cloud.project.status({ params }))).rejects.toThrow(DeployKeyRefused);
-  await isRefused();
-  // Whoever comes back gets none of their old keys back.
+  expect(await ci((cloud) => cloud.project.status({ params }))).toMatchObject({
+    name: params.project,
+  });
   expect(await change("owner")).toMatchObject({ ok: true });
-  await isRefused();
+  expect(await ci((cloud) => cloud.project.status({ params }))).toMatchObject({
+    name: params.project,
+  });
 });
 
 it("lets a deploy key save the source and never read it", async () => {
   const nora = await invite("nora");
   const { params, visitor } = nora;
-  const project = await nora.opened();
+  const project = await nora.opened("deployKeys.manage");
   const key = await visitor.run(() => addKey(project, "CI"));
   const ci = commandOf(await local.visitor(), key);
   const stranger = await invite("orla");

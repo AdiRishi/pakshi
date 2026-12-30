@@ -1,11 +1,10 @@
-import { isAllowed } from "@repo/cloud-contract";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { action, field, query } from "pakshi";
 
-import { answerOf, orNotFound, orRefuse, refusals } from "../command/answers";
+import { answerOf, readProject, orRefuse, refusals } from "../command/answers";
 import { addKey, endKey, listKeys } from "../command/keys";
 import { limitOne, readLimits } from "../installation/limits";
-import { listOrganizations, openProjectFor } from "../people/people";
+import { openForMaintenance, openProjectFor, ownedOrganizations } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import { deleteSecret, listSecrets, renewKey, saveSecrets } from "../projects/secrets";
 import { site } from "../site";
@@ -15,68 +14,66 @@ const one = { name: field.text() };
 export const openDomains = query({
   signedIn: true,
   input: one,
-  run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "member"));
-    return answerOf(() => listDomains(project));
-  },
+  run: ({ input, account }) =>
+    readProject(account, input.name, "domains.read", async (project) => {
+      return answerOf(() => listDomains(project));
+    }),
 });
 
 export const openKeys = query({
   signedIn: true,
   input: one,
-  run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "member"));
-    return Promise.all(
-      (await listKeys(project.id)).map(async ({ id, name, madeBy, usedAt }) => ({
-        id,
-        name,
-        madeBy: (await site.system.accounts.get({ id: madeBy }))?.email ?? null,
-        usedAt,
-      })),
-    );
-  },
+  run: ({ input, account }) =>
+    readProject(account, input.name, "deployKeys.manage", async (project) => {
+      return Promise.all(
+        (await listKeys(project.id)).map(async ({ id, name, madeBy, usedAt }) => ({
+          id,
+          name,
+          madeBy: (await site.system.accounts.get({ id: madeBy }))?.email ?? null,
+          usedAt,
+        })),
+      );
+    }),
 });
 
 export const openSettings = query({
   signedIn: true,
   input: one,
-  run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "member"));
-    const [organizations, { organizations: own }, limits] = await Promise.all([
-      isAllowed(project.role, "owner")
-        ? site.system.data.organizations.all({ orderBy: { name: "asc" } })
-        : [],
-      listOrganizations(account.id),
-      readLimits(),
-    ]);
-    const led = new Set(own.filter(({ role }) => isAllowed(role, "owner")).map(({ id }) => id));
-    return {
-      emails: { own: project.emailsADay, forAll: limits.forAll },
-      /** The organizations to which it can move. One that this person doesn't own has to accept it first. */
-      otherOrganizations: organizations.flatMap(({ id, name }) =>
-        id === project.organizationId ? [] : [{ name, isLed: led.has(id) }],
-      ),
-    };
-  },
+  run: ({ input, account }) =>
+    readProject(account, input.name, "site.read", async (project) => {
+      const [memberships, limits] = await Promise.all([
+        project.role === "owner" ? ownedOrganizations(account.id) : [],
+        readLimits(),
+      ]);
+      return {
+        emails: { own: project.emailsADay, forAll: limits.forAll },
+        /** Other organizations this person owns. */
+        otherOrganizations: memberships.flatMap((organization) =>
+          organization.id !== project.organizationId
+            ? [{ name: organization.name, isLed: true }]
+            : [],
+        ),
+      };
+    }),
 });
 
 /** It asks Cloudflare, so it comes a moment after the rest of the page. */
 export const readSecrets = query({
   signedIn: true,
   input: one,
-  run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "member"));
-    return answerOf(async () => {
-      const { site, runtime, missing } = await listSecrets(project);
-      return {
-        saved: [
-          ...site.map((name) => ({ name, reader: "site" as const })),
-          ...runtime.map((name) => ({ name, reader: "runtime" as const })),
-        ],
-        missing,
-      };
-    });
-  },
+  run: ({ input, account }) =>
+    readProject(account, input.name, "secrets.read", async (project) => {
+      return answerOf(async () => {
+        const { site, runtime, missing } = await listSecrets(project);
+        return {
+          saved: [
+            ...site.map((name) => ({ name, reader: "site" as const })),
+            ...runtime.map((name) => ({ name, reader: "runtime" as const })),
+          ],
+          missing,
+        };
+      });
+    }),
 });
 
 /** With a value that nobody can read again. */
@@ -93,7 +90,7 @@ export const saveSecret = action({
   refusals,
   run: ({ input: { name, secrets }, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await saveSecrets(await openProjectFor(account, name, "member"), secrets);
+      await saveSecrets(await openProjectFor(account, name, "secrets.set"), secrets);
     }),
 });
 
@@ -103,7 +100,7 @@ export const forgetSecret = action({
   refusals,
   run: ({ input: { name, secret }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      deleteSecret(await openProjectFor(account, name, "member"), secret),
+      deleteSecret(await openProjectFor(account, name, "secrets.delete"), secret),
     ),
 });
 
@@ -113,9 +110,7 @@ export const limitEmails = action({
   input: { ...one, emailsADay: field.number({ optional: true, min: 1, max: mostEmailsADay }) },
   refusals,
   run: ({ input: { name, emailsADay }, account, refuse }) =>
-    orRefuse(refuse, async () =>
-      limitOne(await openProjectFor(account, name, "administrator"), emailsADay),
-    ),
+    orRefuse(refuse, async () => limitOne(await openForMaintenance(account, name), emailsADay)),
 });
 
 /** Another key for what the site signs, which signs everybody out there. */
@@ -124,7 +119,9 @@ export const renewSiteKey = action({
   input: one,
   refusals,
   run: ({ input, account, refuse }) =>
-    orRefuse(refuse, async () => renewKey(await openProjectFor(account, input.name, "owner"))),
+    orRefuse(refuse, async () =>
+      renewKey(await openProjectFor(account, input.name, "site.renewKey")),
+    ),
 });
 
 const domain = { ...one, hostname: field.text({ maxLength: 253 }) };
@@ -137,7 +134,7 @@ export const connectSiteDomain = action({
   run: ({ input: { name, hostname, main }, account, refuse }) =>
     orRefuse(refuse, async () => {
       const found = await connectDomain(
-        await openProjectFor(account, name, "owner"),
+        await openProjectFor(account, name, "domains.manage"),
         hostname,
         main,
       );
@@ -151,7 +148,7 @@ export const removeSiteDomain = action({
   refusals,
   run: ({ input: { name, hostname }, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await removeDomain(await openProjectFor(account, name, "owner"), hostname);
+      await removeDomain(await openProjectFor(account, name, "domains.manage"), hostname);
     }),
 });
 
@@ -161,7 +158,9 @@ export const addDeployKey = action({
   input: { ...one, keyName: field.text({ maxLength: 60 }) },
   refusals,
   run: ({ input: { name, keyName }, account, refuse }) =>
-    orRefuse(refuse, async () => addKey(await openProjectFor(account, name, "owner"), keyName)),
+    orRefuse(refuse, async () =>
+      addKey(await openProjectFor(account, name, "deployKeys.manage"), keyName),
+    ),
 });
 
 export const stopKey = action({
@@ -169,5 +168,7 @@ export const stopKey = action({
   input: { ...one, id: field.text() },
   refusals,
   run: ({ input: { name, id }, account, refuse }) =>
-    orRefuse(refuse, async () => endKey(await openProjectFor(account, name, "owner"), id)),
+    orRefuse(refuse, async () =>
+      endKey(await openProjectFor(account, name, "deployKeys.manage"), id),
+    ),
 });

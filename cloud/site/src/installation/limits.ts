@@ -2,7 +2,7 @@ import { NotNow, Refused } from "@repo/cloud-contract";
 import { type Limits, usualEmailsADay } from "@repo/cloud-contract/limits";
 
 import { noteIn } from "../deeds/note";
-import type { OpenedProject } from "../people/people";
+import type { Asked } from "../people/people";
 import { type By, save } from "../people/save";
 import { foundIn, openPlatform } from "../platform";
 import { site } from "../site";
@@ -53,7 +53,7 @@ export async function limitAll(by: By, emailsADay: number) {
 }
 
 /** With `null`, the project has the number for all again. */
-export async function limitOne(project: OpenedProject, emailsADay: number | null) {
+export async function limitOne(project: Asked, emailsADay: number | null) {
   await save(project, (data) => {
     data.projects.update(project.id, { emailsADay });
     noteIn(data, project.actor, {

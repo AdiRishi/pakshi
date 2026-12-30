@@ -40,7 +40,7 @@ async function allow(visitor: TestVisitor, project: string, access: ProjectGrant
 
 it("asks about one site with the organization that has it, and leaves production to a choice", async () => {
   const mint = await invite("mint");
-  await join(await invite("cocoa"), "mint@example.com", "owner");
+  await join(await invite("cocoa"), "mint@example.com", "owner", ["previews.create"]);
   const { text, chosen, canAllow } = await open(mint.visitor, linkFor("mint-site").address());
   expect(text).toContain("Let Workshop access mint-site?");
   expect(text).toContain("Organization of mint");
@@ -104,12 +104,10 @@ it("gives the agent of a new site a command for that site, on the page of the si
   expect((await open(visitor, new URL(link).pathname)).text).toContain(link);
 });
 
-it("promises a way into Studio only to whoever the first deployment gives one", async () => {
+it("directs a hosting owner to Studio sign-in without offering ownership", async () => {
   const cumin = await invite("cumin");
-  const { visitor: colleague } = await join(cumin, "dill@example.com", "member");
-  const promise = "you become the owner of Studio";
-  expect((await open(cumin.visitor, "/sites/cumin-site")).text).toContain(promise);
-  const { text } = await open(colleague, "/sites/cumin-site");
-  expect(text).toContain("an owner can make the link");
-  expect(text).not.toContain(promise);
+  await cumin.deploy("one");
+  const { text } = await open(cumin.visitor, "/sites/cumin-site");
+  expect(text).toContain("Open Studio");
+  expect(text).not.toContain("Become an owner");
 });

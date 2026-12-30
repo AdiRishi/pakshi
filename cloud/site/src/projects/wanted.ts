@@ -1,5 +1,5 @@
 import { NotNow, NoProject, Refused } from "@repo/cloud-contract";
-import { type BatchOf, type ChangesOf, refused } from "pakshi";
+import { type BatchOf, type ChangesOf, type RecordOf, refused } from "pakshi";
 
 import { refusedOnPage } from "../command/on-page";
 import { failWith, ignore } from "../data/refusals";
@@ -10,7 +10,7 @@ import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../installation/runtimes";
 import { lookAndWriteDown } from "../installation/write-down";
 import { listOwners } from "../people/members";
-import { type Asked, onlyForCaller } from "../people/people";
+import { type Asked, decisionOf, pendingCaller, onlyForCaller } from "../people/people";
 import { hasChanged, save } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
@@ -58,7 +58,11 @@ export async function start(
           readonly liveRuntime?: string | null;
           readonly newestRelease?: number;
         }
-      | { readonly run: string | null; readonly wantedBy: string }
+      | {
+          readonly run: string | null;
+          readonly wantedBy: string;
+          readonly wantedDeed: string | null;
+        }
       | typeof atRest;
     /** Saved in one step with the project. */
     readonly alsoSave?: (data: BatchOf<typeof site.system>) => void;
@@ -110,11 +114,15 @@ function wantedFrom(project: Asked, what: DeedKind, about?: string) {
   const deed = { state: "began", id, ...(about !== undefined && { about }) } as const;
   return {
     wantedBy: project.actor.accountId,
+    decision: decisionOf(project),
     wantedDeed: id,
     alsoSave: by(project, what, deed),
   };
 }
-type WantedFrom = Pick<ChangesOf<typeof site.system.data.projects>, "wantedBy" | "wantedDeed">;
+type WantedFrom = Pick<
+  ChangesOf<typeof site.system.data.projects>,
+  "wantedBy" | "wantedDeed" | "decision"
+>;
 
 /** Writes down what is wanted for a project from now on. */
 const want = (
@@ -366,7 +374,11 @@ async function wantBuild(
 }
 
 export async function resumeDeployment(project: OpenProject, refusedBuildId: string) {
-  const { reviewedRuntime } = project;
+  const { reviewedRuntime, wantedBy, decision } = project;
+  if (decision && wantedBy && !(await pendingCaller(project, wantedBy, decision))) {
+    await stopDeployment(project);
+    return;
+  }
   const condition = { refusedBuildId, reviewedRuntime };
   try {
     await wantBuild(project, refusedBuildId, { reviewedRuntime }, condition);
@@ -542,29 +554,38 @@ export const deploy = (asked: Asked, taken: BuildTaken | PreviewApproval) =>
 export async function stopDeploymentsOf(accounts: readonly string[]) {
   let isDone = true;
   const theirs = site.system.data.projects.all({ where: { wantedBy: { in: accounts } } });
-  for await (const project of theirs) {
-    const { id, run, wantedBy, wantedBuildId, wantedDeed, refusedBuildId } = project;
-    const { liveBuildId, liveRuntime, restoring } = project;
-    const isOnline = wantedBuildId === liveBuildId;
-    // A restore only goes on with the command of whoever began it.
-    if (wantedBy === null || restoring !== null || (isOnline && refusedBuildId === null)) continue;
-    const nothing = { refusedBuildId: null, wantedBy: null, wantedDeed: null };
-    const asBefore = { if: { run, wantedBy } };
-    try {
-      if (isOnline) await site.system.data.projects.update(id, nothing, asBefore);
-      else
-        await start(
-          id,
-          { wantedBuildId: liveBuildId, wantedRuntime: liveRuntime, ...nothing },
-          asBefore,
-        );
-      await endDeed(wantedDeed, "failed");
-    } catch (error) {
-      if (!refused(error, "condition")) throw error;
-      isDone = false;
-    }
-  }
+  for await (const project of theirs) isDone = (await stopDeployment(project)) && isDone;
   return isDone;
+}
+
+export async function stopDeployment(project: RecordOf<typeof site.system.data.projects>) {
+  const { id, run, wantedBy, wantedBuildId, wantedDeed, refusedBuildId } = project;
+  const { liveBuildId, liveRuntime, restoring } = project;
+  const isOnline = wantedBuildId === liveBuildId;
+  // A restore only goes on with the command of whoever began it.
+  if (wantedBy === null || restoring !== null || (isOnline && refusedBuildId === null)) return true;
+  const nothing = {
+    refusedBuildId: null,
+    wantedBy: null,
+    wantedDeed: null,
+    decision: null,
+    reviewedRuntime: null,
+  };
+  const asBefore = { if: { run, wantedBy, wantedDeed } };
+  try {
+    if (isOnline) await site.system.data.projects.update(id, nothing, asBefore);
+    else
+      await start(
+        id,
+        { wantedBuildId: liveBuildId, wantedRuntime: liveRuntime, ...nothing },
+        asBefore,
+      );
+    await endDeed(wantedDeed, "failed");
+  } catch (error) {
+    if (!refused(error, "condition")) throw error;
+    return false;
+  }
+  return true;
 }
 
 /** Makes the project ready for a backup, whose site this build is. */
@@ -648,6 +669,7 @@ export async function rewind(asked: Asked, { id, to }: { readonly id: string; re
     to,
     bookmark: await findBookmark(asked, to),
     askedBy: asked.actor.accountId,
+    decision: decisionOf(asked),
     askedAt: site.now(),
   };
   try {

@@ -3,12 +3,14 @@ import {
   type CurrentProject,
   type DeployKey,
   DeployKeyRefused,
-  isAllowed,
   OrganizationOwnerNeeded,
   NoProject,
   type OrganizationRole,
+  type Person,
+  type ProjectTask,
   type Right,
-  type Role,
+  type SiteGrant,
+  type SitePermission,
 } from "@repo/cloud-contract";
 import type { BatchOf, RecordOf } from "pakshi";
 
@@ -18,114 +20,259 @@ import { keepOut } from "./removal";
 import { hasOrganizationRole } from "./roles";
 
 type Batch = BatchOf<typeof site.system>;
+export type Asked = typeof CurrentProject.Service;
 
-interface Standing {
-  readonly role: Exclude<Role, "deployer">;
-  readonly right: Right;
-  readonly actor: Actor;
-}
-
-/**
- * What somebody may do with what an organization has, or `null` for nothing. It asks for their account and their
- * roles each time, so whoever is removed can do nothing from that moment on.
- */
-export async function findStanding(
-  accountId: string,
-  organizationId: string,
-): Promise<Standing | null> {
-  const [account, administrator, membership] = await Promise.all([
+export async function findStanding(accountId: string, organizationId: string) {
+  const [account, membership] = await Promise.all([
     site.system.accounts.get({ id: accountId }),
-    site.system.data.administrators.get({ accountId }),
     site.system.data.memberships.get({ accountId, organizationId }),
   ]);
-  if (!account) return null;
-  const actor = { accountId, email: account.email, deployKey: null };
-  if (administrator) {
-    const { id, since } = administrator;
-    return { actor, role: "administrator", right: { from: "administrators", id, since } };
-  }
-  if (!membership || !hasOrganizationRole(membership)) return null;
-  const { id, role } = membership;
-  return { actor, role, right: { from: "memberships", id, role } };
+  if (!account || !membership || !hasOrganizationRole(membership)) return null;
+  const { id, role, ownerTerm } = membership;
+  const actor: Actor = { accountId, email: account.email, deployKey: null };
+  return { actor, role, right: { from: "memberships", id, role, ownerTerm } } as const;
 }
 
-/**
- * Lets a batch be saved only while somebody still has the role with which they asked. Somebody can
- * remove them in the moment between. The batch is refused with `not_found` or `condition`.
- */
 export function onlyWith(data: Batch, right: Right) {
   if (right.from === "administrators") data.administrators.update(right.id, { since: right.since });
-  else data.memberships.update(right.id, { role: right.role }, { if: { role: right.role } });
+  else {
+    const { role, ownerTerm } = right;
+    data.memberships.update(right.id, { role }, { if: { role, ownerTerm } });
+  }
 }
 
-/** The same for what no batch saves, right before it happens. */
 export async function holds(right: Right) {
   if (right.from === "administrators")
     return (await site.system.data.administrators.get({ id: right.id })) !== null;
-  return (await site.system.data.memberships.get({ id: right.id }))?.role === right.role;
+  const member = await site.system.data.memberships.get({ id: right.id });
+  return member?.role === right.role && member.ownerTerm === right.ownerTerm;
 }
 
-/** A project, for whoever may do with it what they ask. */
-export type Asked = typeof CurrentProject.Service;
-
-export function onlyForCaller(data: Batch, { right, credential }: Asked) {
-  onlyWith(data, right);
+export function onlyForCaller(data: Batch, project: Asked) {
+  const { id, organizationId, ownership, right, credential, required } = project;
+  data.projects.update(id, { organizationId }, { if: { organizationId, ownership } });
+  if (!required.length) onlyWith(data, right);
+  for (const grant of required)
+    data.siteGrants.update(
+      grant.id,
+      { ownership },
+      { if: { projectId: id, ownership, membershipId: right.id } },
+    );
   if (!credential) return;
   if ("keyId" in credential) data.deployKeys.update(credential.keyId, { usedAt: site.now() });
   else data.logins.update(credential.login, { usedAt: site.now() });
 }
 
-export interface OpenedProject extends RecordOf<typeof site.system.data.projects> {
-  readonly role: Role;
-  readonly right: Right;
-  readonly actor: Actor;
+export function decisionOf({ required, credential }: Asked) {
+  const [grant] = required;
+  if (!grant) throw new Error("A deployment or rewind needs a site grant.");
+  return {
+    grantId: grant.id,
+    loginId: credential && "login" in credential ? credential.login : null,
+    keyId: credential && "keyId" in credential ? credential.keyId : null,
+  };
 }
 
-async function checkKey(
-  { projectId, madeBy, name }: DeployKey,
-  project: RecordOf<typeof site.system.data.projects>,
+type Project = RecordOf<typeof site.system.data.projects>;
+
+/** A queued decision belongs to one grant even if the same member gets that permission again. */
+export async function pendingCaller(
+  project: Project,
+  accountId: string,
+  decision: NonNullable<Project["decision"]>,
 ) {
-  if (projectId !== project.id) return null;
-  // Whoever made it may have kept a copy.
-  const maker = await findStanding(madeBy, project.organizationId);
-  if (!maker || !isAllowed(maker.role, "owner")) throw new DeployKeyRefused({ reason: "ended" });
-  const { right, actor } = maker;
-  return { role: "deployer", right, actor: { ...actor, deployKey: name } } as const;
+  const { grantId, loginId, keyId } = decision;
+  const [grant, standing, connected] = await Promise.all([
+    site.system.data.siteGrants.get({ id: grantId }),
+    findStanding(accountId, project.organizationId),
+    loginId
+      ? site.system.data.logins.get({ id: loginId })
+      : keyId
+        ? site.system.data.deployKeys.get({ id: keyId })
+        : true,
+  ]);
+  if (
+    !connected ||
+    !standing ||
+    grant?.projectId !== project.id ||
+    grant.ownership !== project.ownership ||
+    grant.membershipId !== standing.right.id
+  )
+    return null;
+  const credential = loginId ? { login: loginId, scoped: false } : keyId ? { keyId } : undefined;
+  return {
+    ...project,
+    ...standing,
+    required: [grant],
+    permissions: [grant],
+    ...(credential && { credential }),
+  };
 }
 
-/** The project with this name, if the account or the key may do with it what `needed` stands for. */
-export async function openProjectFor(
-  who: { readonly id: string } | DeployKey,
-  name: string,
-  needed: Role,
-): Promise<OpenedProject> {
+export async function openForMaintenance(account: { readonly id: string }, name: string) {
+  const administrator = await openAsAdministrator(account);
   const project = await site.system.data.projects.get({ name });
-  const isKey = "keyId" in who;
-  const standing =
-    project &&
-    (await (isKey ? checkKey(who, project) : findStanding(who.id, project.organizationId)));
-  if (!project || !standing) throw new NoProject({ project: name });
-  if (!isAllowed(standing.role, needed))
-    throw isKey ? new DeployKeyRefused({ reason: "only deploys" }) : new OrganizationOwnerNeeded();
-  return { ...project, ...standing };
+  if (!project) throw new NoProject({ project: name });
+  return { ...project, ...administrator, permissions: [], required: [] };
 }
 
-/**
- * Gives what `work` made, such as a key or a link, only to somebody who still may have it. Making it
- * can take seconds, and they can have been removed meanwhile.
- */
-export async function handOut<Made>(
-  { name, organizationId, actor, right }: Asked,
-  work: () => Promise<Made>,
+const previewTasks: readonly SitePermission[] = [
+  "previews.create",
+  "previews.read",
+  "previews.end",
+];
+const productionTasks: readonly SitePermission[] = [
+  ...previewTasks,
+  "site.read",
+  "releases.deploy",
+];
+const keyTasks: readonly SitePermission[] = [
+  ...productionTasks,
+  "releases.read",
+  "releases.rollback",
+];
+
+export function delegated(project: Asked, access: "preview" | "production" | "key") {
+  const allowed =
+    access === "key" ? keyTasks : access === "production" ? productionTasks : previewTasks;
+  return project.permissions
+    .filter(({ permission }) => allowed.includes(permission))
+    .map(({ id }) => ({ grantId: id }));
+}
+
+export const can = (project: Asked, task: SitePermission) =>
+  project.permissions.some(({ permission }) => permission === task);
+
+export function requireGrant(project: Asked, permission: SitePermission) {
+  const grant = project.permissions.find((one) => one.permission === permission);
+  if (!grant) throw new NoProject({ project: project.name });
+  return grant;
+}
+
+export async function openProjectFor(
+  who: { readonly id: string } | DeployKey | Person,
+  name: string,
+  needed: ProjectTask,
 ) {
+  const key = "keyId" in who ? who : null;
+  const login = "grant" in who ? who.grant : null;
+  const accountId = "id" in who ? who.id : "account" in who ? who.account.id : who.madeBy;
+  const project = await site.system.data.projects.get({ name });
+  const missing = new NoProject({ project: name });
+  const limit = key ?? login;
+  if (!project || (limit && limit.projectId !== project.id)) throw missing;
+  const standing = await findStanding(accountId, project.organizationId);
+  if (!standing) throw key ? new DeployKeyRefused({ reason: "ended" }) : missing;
+  const { right, actor } = standing;
+  const grants = await site.system.data.siteGrants.all({
+    where: { projectId: project.id, ownership: project.ownership, membershipId: right.id },
+  });
+  const permissions = grants.flatMap(({ id, permission }) =>
+    !limit || limit.permissions.some((one) => one.grantId === id) ? [{ id, permission }] : [],
+  );
+  const required: SiteGrant[] = [];
+  if (needed === "transfer") {
+    if (limit || standing.role !== "owner") throw missing;
+  } else {
+    const allowed: readonly SitePermission[] =
+      needed === "build" ? ["previews.create", "releases.deploy"] : [needed];
+    const grant = permissions.find(({ permission }) => allowed.includes(permission));
+    if (!grant) throw key ? new DeployKeyRefused({ reason: "only deploys" }) : missing;
+    required.push(grant);
+  }
+  if (needed === "site.read") {
+    for (const grant of permissions)
+      if (
+        [
+          "activity.read",
+          "releases.read",
+          "previews.read",
+          "domains.read",
+          "secrets.read",
+          "data.rewind",
+        ].includes(grant.permission)
+      )
+        required.push(grant);
+  }
+  if (key) {
+    const issuer = grants.find(({ id }) => id === key.grantId);
+    if (!issuer) throw new DeployKeyRefused({ reason: "ended" });
+    required.push(issuer);
+  }
+  const credential =
+    "keyId" in who
+      ? { keyId: who.keyId }
+      : "login" in who
+        ? { login: who.login, scoped: !!login }
+        : undefined;
+  return {
+    ...project,
+    right,
+    role: standing.role,
+    actor: { ...actor, deployKey: key?.name ?? null },
+    permissions,
+    required,
+    ...(credential && { credential }),
+  };
+}
+
+export async function checkCaller(asked: Asked) {
+  const { id, name, ownership, organizationId, right, required, credential, actor } = asked;
+  const [project, account, connected, valid] = await Promise.all([
+    site.system.data.projects.get({ id }),
+    site.system.accounts.get({ id: actor.accountId }),
+    !credential
+      ? true
+      : "keyId" in credential
+        ? site.system.data.deployKeys.get({ id: credential.keyId })
+        : site.system.data.logins.get({ id: credential.login }),
+    required.length
+      ? site.system.data.siteGrants
+          .count({ where: { id: { in: required.map((grant) => grant.id) } } })
+          .then((count) => count === required.length)
+      : holds(right),
+  ]);
+  if (
+    project?.ownership !== ownership ||
+    project.organizationId !== organizationId ||
+    !account ||
+    !connected ||
+    !valid
+  )
+    throw new NoProject({ project: name });
+}
+
+export async function handOut<Made>(project: Asked, work: () => Promise<Made>) {
   const made = await work();
-  const now = await findStanding(actor.accountId, organizationId);
-  const isSame =
-    now?.right.id === right.id &&
-    (right.from === "administrators" ||
-      (now.right.from === "memberships" && now.right.role === right.role));
-  if (!isSame) throw new NoProject({ project: name });
+  await checkCaller(project);
   return made;
+}
+
+/** Filter by the current generation before the caller applies search, counts or pagination. */
+export async function visibleSites(accountId: string) {
+  const [account, memberships] = await Promise.all([
+    site.system.accounts.get({ id: accountId }),
+    site.system.data.memberships.all({ where: { accountId } }),
+  ]);
+  const visible = new Map<string, Set<SitePermission>>();
+  if (!account) return visible;
+  const organizations = new Map(memberships.map(({ id, organizationId }) => [id, organizationId]));
+  const grants = site.system.data.siteGrants.all({
+    where: { membershipId: { in: [...organizations.keys()] } },
+    include: { project: true },
+  });
+  for await (const { project, membershipId, ownership, permission } of grants) {
+    if (
+      !project ||
+      project.organizationId !== organizations.get(membershipId) ||
+      project.ownership !== ownership
+    )
+      continue;
+    const permissions = visible.get(project.id) ?? new Set<SitePermission>();
+    permissions.add(permission);
+    visible.set(project.id, permissions);
+  }
+  return visible;
 }
 
 /** It sounds the same for an organization that doesn't exist. */
@@ -138,12 +285,19 @@ export class AdministratorNeeded extends Error {
 }
 
 export async function openOrganizationFor(accountId: string, id: string, needed: OrganizationRole) {
-  const [organization, standing] = await Promise.all([
+  const [organization, standing, administrator] = await Promise.all([
     site.system.data.organizations.get({ id }),
     findStanding(accountId, id),
+    site.system.data.administrators.get({ accountId }),
   ]);
+  if (organization && administrator)
+    return {
+      ...organization,
+      ...(await openAsAdministrator({ id: accountId })),
+      role: "administrator" as const,
+    };
   if (!organization || !standing) throw new NoOrganization();
-  if (!isAllowed(standing.role, needed)) throw new OrganizationOwnerNeeded();
+  if (needed === "owner" && standing.role !== "owner") throw new OrganizationOwnerNeeded();
   return { ...organization, ...standing };
 }
 
@@ -161,6 +315,18 @@ export async function openAsAdministrator({ id }: { readonly id: string }) {
     since: administrator.since,
   };
   return { actor, right };
+}
+
+export async function ownedOrganizations(accountId: string) {
+  const memberships = await site.system.data.memberships.all({
+    where: { accountId, role: "owner" },
+    include: { organization: true },
+  });
+  return memberships
+    .flatMap(({ organization }) =>
+      organization ? [{ id: organization.id, name: organization.name }] : [],
+    )
+    .toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The organizations that somebody is in, or all of them for an administrator, each with their role. */

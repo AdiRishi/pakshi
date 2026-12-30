@@ -2,7 +2,7 @@ import { refused } from "pakshi";
 
 import { endDeed } from "../deeds/note";
 import { clearStudios } from "../handlers/clear-studios";
-import { isRemoved } from "../people/removal";
+import { pendingCaller, onlyForCaller } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, openPlatform } from "../platform";
 import type { Project } from "../projects/projects";
@@ -50,10 +50,14 @@ export async function takeBack(project: RunningProject, report: (step: string) =
   const { rewind } = project;
   if (!rewind || wantedOf(project).state === "deleted") return null;
   const { id, to, bookmark, wayBack, askedBy } = rewind;
+  const caller = wayBack === null ? await pendingCaller(project, askedBy, rewind.decision) : null;
   if (wayBack === null) {
     if (isOffline(project)) return null;
     // The removal ends it too, and can have stopped halfway.
-    if ((await isRemoved(askedBy)) && (await drop({ id: project.id, rewindId: id }))) return null;
+    if (!caller) {
+      await drop({ id: project.id, rewindId: id });
+      return null;
+    }
   }
   const outcome = await openPlatform().rewind(project, {
     id,
@@ -61,11 +65,17 @@ export async function takeBack(project: RunningProject, report: (step: string) =
     bookmark,
     report,
     async note(before) {
-      if (wayBack === null)
-        await site.system.data.rewinds.update(
-          id,
-          { wayBack: before, startedAt: site.now() },
-          { if: { doneAt: null } },
+      if (caller)
+        await site.system.batch(
+          (data) => {
+            onlyForCaller(data, caller);
+            data.rewinds.update(
+              id,
+              { wayBack: before, startedAt: site.now() },
+              { if: { doneAt: null } },
+            );
+          },
+          { ifAccountsActive: [{ id: askedBy }] },
         );
     },
   });

@@ -1,18 +1,11 @@
 import { randomBytes } from "node:crypto";
 
-import {
-  type DeployKey,
-  DeployKeyRefused,
-  hashOf,
-  isAllowed,
-  type Person,
-} from "@repo/cloud-contract";
+import { type DeployKey, DeployKeyRefused, hashOf, type Person } from "@repo/cloud-contract";
 
 import { failWith } from "../data/refusals";
 import { asLongAsAllowed, noteIn } from "../deeds/note";
-import { findStanding, onlyWith, type Asked } from "../people/people";
+import { delegated, onlyForCaller, requireGrant, checkCaller, type Asked } from "../people/people";
 import { retiringPreviews } from "../projects/previews";
-import type { Project } from "../projects/projects";
 import { site } from "../site";
 import { openLogin } from "./logins";
 import { isNewUse } from "./uses";
@@ -25,16 +18,19 @@ export async function addKey(project: Asked, name: string) {
   const key = `${start}${randomBytes(32).toString("base64url")}`;
   await asLongAsAllowed(project, () =>
     site.system.batch((data) => {
-      onlyWith(data, project.right);
+      onlyForCaller(data, project);
       data.deployKeys.create({
         projectId: project.id,
         name,
         hash: hashOf(key),
         madeBy: project.actor.accountId,
+        grantId: requireGrant(project, "deployKeys.manage").id,
+        permissions: delegated(project, "key"),
       });
       noteIn(data, project.actor, { what: "deploy_key.made", project, about: name });
     }),
   ).catch(failWith("A site has at most 10 deploy keys. End one first.", "full"));
+  await checkCaller(project);
   return key;
 }
 
@@ -51,8 +47,8 @@ export async function endKey(project: Asked, id: string) {
   const previews = await retiringPreviews(project);
   await asLongAsAllowed(project, () =>
     site.system.batch((data) => {
-      onlyWith(data, project.right);
       previews.save(data);
+      onlyForCaller(data, project);
       data.deployKeys.delete(id, { forever: true });
       noteIn(data, project.actor, { what: "deploy_key.ended", project, about: key.name });
     }),
@@ -60,38 +56,11 @@ export async function endKey(project: Asked, id: string) {
   await previews.clear();
 }
 
-/** Whether deploy keys that somebody made go on. */
-const maySend = async (accountId: string, organizationId: string) => {
-  const standing = await findStanding(accountId, organizationId);
-  return standing !== null && isAllowed(standing.role, "owner");
-};
-
-/** Ends those of a project whose maker doesn't own its organization any more. */
-export async function endKeysLeftIn(project: Pick<Project, "id" | "organizationId">) {
-  for (const { id, madeBy } of await listKeys(project.id))
-    if (!(await maySend(madeBy, project.organizationId)))
-      await site.system.data.deployKeys.delete(id, { forever: true });
-}
-
-/**
- * For somebody who may not be an owner any more. Whoever becomes one again gets none of their old
- * keys back.
- */
-export async function endKeysOf(accountId: string) {
-  const keys = site.system.data.deployKeys.all({
-    where: { madeBy: accountId },
-    include: { project: true },
-  });
-  for await (const { id, project } of keys)
-    if (!project || !(await maySend(accountId, project.organizationId)))
-      await site.system.data.deployKeys.delete(id, { forever: true });
-}
-
 async function openKey(token: string): Promise<DeployKey> {
   const key = await site.system.data.deployKeys.get({ hash: hashOf(token) });
   if (!key) throw new DeployKeyRefused({ reason: "ended" });
-  const { id: keyId, name, projectId, madeBy, usedAt } = key;
-  return { keyId, name, projectId, madeBy, usedAt };
+  const { id: keyId, name, projectId, madeBy, usedAt, permissions, grantId } = key;
+  return { keyId, name, projectId, madeBy, usedAt, permissions, grantId };
 }
 
 /** Once it is known that the key could do what somebody asked. */

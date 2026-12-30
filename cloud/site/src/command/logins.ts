@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from "node:crypto";
 
 import {
   hashOf,
+  NoProject,
   LoginNeeded,
   loginRequest,
   type Person,
@@ -13,7 +14,7 @@ import { currentOption, type ChangesOf, type RecordOf } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
-import { findStanding, onlyWith } from "../people/people";
+import { openProjectFor, onlyForCaller } from "../people/people";
 import { site } from "../site";
 import { isNewUse } from "./uses";
 
@@ -54,23 +55,30 @@ async function identify({ accountId, grant }: { accountId: string; grant: Grant 
     return account && { account: { id: accountId, email: account.email }, grant: null };
   }
 
-  const { project, projectId: id, organizationId, ownership, rightId, access } = grant;
-  const [found, standing] = await Promise.all([
-    site.system.data.projects.get({ id }),
-    findStanding(accountId, organizationId),
-  ]);
-  if (
-    found?.name !== project ||
-    found.organizationId !== organizationId ||
-    found.ownership !== ownership ||
-    found.dataGoesAt ||
-    standing?.right.id !== rightId
-  )
-    return null;
-  return {
-    account: { id: accountId, email: standing.actor.email },
-    grant: { project, access, target: { ...found, ...standing } },
-  };
+  const { project, projectId, organizationId, ownership, access, permissions } = grant;
+  try {
+    const target = await openProjectFor(
+      { id: accountId },
+      project,
+      access === "preview" ? "previews.create" : "releases.deploy",
+    );
+    if (
+      target.id !== projectId ||
+      target.organizationId !== organizationId ||
+      target.ownership !== ownership ||
+      target.dataGoesAt ||
+      !permissions.some(({ grantId }) => grantId === target.required[0]?.id)
+    )
+      return null;
+    return {
+      account: { id: accountId, email: target.actor.email },
+      grant: { project, projectId, access, permissions },
+      target,
+    };
+  } catch (error) {
+    if (error instanceof NoProject) return null;
+    throw error;
+  }
 }
 
 /** The visitor lets a computer act for them, and gets the code that proves it to that computer. */
@@ -124,11 +132,11 @@ export async function finishLogin({
   const person = await identify({ accountId, grant });
   if (!person) throw over();
   const { email } = person.account;
-  const target = person.grant?.target;
+  const target = person.grant && person.target;
   await site.system
     .batch((data) => {
       if (target) {
-        onlyWith(data, target.right);
+        onlyForCaller(data, target);
         const { id, organizationId, ownership } = target;
         data.projects.update(
           id,
@@ -154,7 +162,7 @@ export async function finishLogin({
       : "build and preview";
   const scope = grant
     ? `It can ${permission} for ${grant.project} only.`
-    : "It can deploy your organizations' sites. In organizations you own, it can also change domains and delete sites.";
+    : "It can use the site permissions you have on this installation.";
   await site.system.email.send({
     to: email,
     subject: grant
@@ -176,7 +184,7 @@ const openStored = async ({
   isOver(usedAt) || !validGrant(grant) ? null : identify({ accountId, grant });
 
 /**
- * The logins that still work. One ends with its role or when its site moves, and its record stays
+ * The logins that still work. One ends with its grant or when its site moves, and its record stays
  * until `forgetOldLogins`.
  */
 export async function onlyWorking(logins: readonly Login[]) {

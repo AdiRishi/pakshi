@@ -20,7 +20,7 @@ import {
 import { addMember, openOrganization, setRole, takeOut } from "../../src/pages/people";
 import { openPerson } from "../../src/people/list";
 import { site } from "../../src/site";
-import { accept, commandOf, invite, join, local, upload } from "../cloud";
+import { accept, grant, give, commandOf, invite, join, local, upload } from "../cloud";
 
 async function requestLogin(visitor: TestVisitor, project: string) {
   const secret = crypto.randomUUID();
@@ -85,7 +85,7 @@ it("lets a default login review and end builds only on its project without chang
 it("lets a member publish the approved project and disconnect just that computer", async () => {
   const tea = await invite("chamomile");
   const { params } = tea;
-  const colleague = await join(tea, "bea@example.com", "member");
+  const colleague = await join(tea, "bea@example.com", "member", ["site.read", "releases.deploy"]);
   const { visitor } = colleague;
   const { ask } = await connect(visitor, params.project, "production");
   const build = await upload(ask, params, "one");
@@ -109,7 +109,7 @@ it("keeps the rest of an owner's work out of a production login", async () => {
   const tea = await invite("oolong");
   const other = await invite("coffee");
   const { params, visitor } = tea;
-  await join(other, "oolong@example.com", "owner");
+  await join(other, "oolong@example.com", "owner", ["site.read"]);
   expect(await tea.ask((cloud) => cloud.account.projects())).toEqual([
     { name: "coffee-site" },
     { name: "oolong-site" },
@@ -179,6 +179,7 @@ it("ends outstanding approvals and logins even when a project moves back to the 
   expect((await review.approve()).ok).toBe(false);
   await expect(pending.finish(code.value, params.project)).rejects.toThrow(Refused);
   await expect(login.ask((cloud) => cloud.account.projects())).rejects.toThrow(LoginNeeded);
+  await give(visitor, params.project, ["previews.create"]);
   expect((await connect(visitor, params.project)).grant?.project).toBe("jasmine-site");
 });
 
@@ -186,7 +187,7 @@ it("does not restore a project login when a former member rejoins", async () => 
   const tea = await invite("verbena");
   const { visitor, organizationId: organization, params } = tea;
   const email = "sam@example.com";
-  const colleague = await join(tea, email, "member");
+  const colleague = await join(tea, email, "member", ["previews.create"]);
   const login = await connect(colleague.visitor, params.project);
   const { members } = await visitor.run(() => openOrganization({ id: organization }));
   const member = members.find((one) => one.email === email);
@@ -207,9 +208,7 @@ it("does not restore a project login when a former member rejoins", async () => 
   await accept(colleague.visitor, organization);
   await expect(me()).rejects.toThrow(LoginNeeded);
   expect(await computersOf(colleague.visitor)).toEqual(only("a laptop"));
-  expect(await colleague.ask((cloud) => cloud.account.projects())).toEqual([
-    { name: "verbena-site" },
-  ]);
+  expect(await colleague.ask((cloud) => cloud.account.projects())).toEqual([]);
 });
 
 it("keeps an operator's pending restore in place when a project login asks to deploy", async () => {
@@ -276,4 +275,21 @@ it("disconnects a computer immediately when its owner logs out", async () => {
   await maya.ask((cloud) => cloud.account.logout());
   await expect(maya.ask((cloud) => cloud.account.projects())).rejects.toThrow(LoginNeeded);
   expect(await maya.visitor.run(listComputers)).toEqual([]);
+});
+
+it("does not expand an approved login or revive its code when a permission is reissued", async () => {
+  const owner = await invite("maple", []);
+  const { visitor, params, accountId } = owner;
+  const revoke = await grant(owner, accountId, "previews.create");
+  const request = await requestLogin(visitor, params.project);
+  const code = await request.approve();
+  if (!code.ok) throw new Error(code.message);
+  const login = await connect(visitor, params.project);
+  await grant(owner, accountId, "previews.read");
+  expect(await owner.ask((cloud) => cloud.project.previews({ params }))).toEqual([]);
+  await expect(login.ask((cloud) => cloud.project.previews({ params }))).rejects.toThrow(NoProject);
+  await revoke();
+  await grant(owner, accountId, "previews.create");
+  await expect(request.finish(code.value, params.project)).rejects.toThrow(Refused);
+  await expect(login.ask((cloud) => cloud.account.me())).rejects.toThrow(LoginNeeded);
 });

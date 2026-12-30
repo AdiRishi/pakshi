@@ -17,11 +17,14 @@ import {
   repairAll,
 } from "../../src/pages/installation";
 import { openSite } from "../../src/pages/site";
-import { openProjectFor } from "../../src/people/people";
+import { openForMaintenance } from "../../src/people/people";
 import { words } from "../../src/screens/site/words";
 import { site } from "../../src/site";
 import {
   cloud,
+  join,
+  named,
+  give,
   intercept,
   invite,
   type Invited,
@@ -163,7 +166,7 @@ it("finishes an interrupted restore without cancelling a replacement transfer", 
   using inventory = vi.spyOn(env.ENGINE, "reconcile");
   inventory.mockRejectedValue(unavailable);
   await expect(ada.run(lookForRestore)).rejects.toThrow(unavailable);
-  expect((await ada.run(() => openSite({ name: "tea-site" }))).offer).toBeNull();
+  expect((await tea.visitor.run(() => openSite({ name: "tea-site" }))).offer).toBeNull();
   expect(await reviewOffer(owner, coffee)).toEqual(replacement);
 
   await offer(tea);
@@ -190,9 +193,12 @@ it("recovers a missing site and a newer release after an installation restore", 
   const { visitor: ada } = await openInstallation();
   // Once a minute, the site notes the time that a restore takes back.
   await local.advance("1 minute");
-  const [wanda, vikram, ursula] = await Array.fromAsync(["wanda", "vikram", "ursula"], invite);
+  const [wanda, vikram, ursula] = await Array.fromAsync(["wanda", "vikram", "ursula"], (name) =>
+    invite(name),
+  );
   if (!wanda || !vikram || !ursula) throw new Error("Somebody is missing.");
   await wanda.deploy("one");
+  await join(vikram, named, "member", ["site.read"]);
   await vikram.deploy("one");
   await ursula.deploy("one");
   const old = await recordOf(vikram);
@@ -213,7 +219,7 @@ it("recovers a missing site and a newer release after an installation restore", 
   const [restore] = (await ada.run(() => overview())).restores;
   expect(restore).toMatchObject({ from: new Date("2026-12-01T09:00Z"), toldAt: null });
   await expectRepairs(ada, "vikram-site", ["keepLive", "makeAgain"]);
-  expect((await ada.run(() => openSite({ name: "ursula-site" }))).trouble).toBeNull();
+  expect((await ursula.visitor.run(() => openSite({ name: "ursula-site" }))).trouble).toBeNull();
   const comparison = await ada.run(() => compareNow());
   if (!comparison.ok) throw new Error(comparison.message);
   const { found } = comparison.value;
@@ -236,6 +242,7 @@ it("recovers a missing site and a newer release after an installation restore", 
       adoptSite({ organization: wanda.organizationId, name: "wanda-site", id: projectId }),
     ),
   ).toMatchObject({ ok: true });
+  await give(wanda.visitor, wanda.params.project, ["site.read", "releases.deploy"]);
   expect(await wanda.status()).toMatchObject({ live: { release: 1 } });
   await wanda.deploy("two");
   expect(await wanda.page()).toBe("two");
@@ -244,6 +251,7 @@ it("recovers a missing site and a newer release after an installation restore", 
 it("repairs a mismatched Runtime, and then a missing one, through the administrator's deployment action", async () => {
   const { visitor } = await openInstallation();
   const tea = await invite("marigold");
+  await join(tea, named, "member", ["site.read"]);
   const name = tea.params.project;
   await tea.deploy("one");
   const send = globalThis.fetch;
@@ -333,9 +341,7 @@ it("tells the edge how many emails each site may send, and again after a restore
   const administrator = await by();
   await ada.run(() => limitAll(administrator, 500));
   const own = (emailsADay: number | null) =>
-    ada.run(async () =>
-      limitOne(await openProjectFor({ id }, "digest-site", "administrator"), emailsADay),
-    );
+    ada.run(async () => limitOne(await openForMaintenance({ id }, "digest-site"), emailsADay));
   await own(3000);
   const before = { forAll: 500, own: [3000] };
   expect(await readAtEdge("digest-site")).toEqual(before);

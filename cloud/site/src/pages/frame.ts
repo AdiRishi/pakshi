@@ -7,7 +7,13 @@ import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { accountConnection, projectConnection } from "../command/connection";
 import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "../command/logins";
 import { begin } from "../people/beginning";
-import { arrive, listOrganizations, openProjectFor, openOrganizationFor } from "../people/people";
+import {
+  arrive,
+  delegated,
+  listOrganizations,
+  openProjectFor,
+  openOrganizationFor,
+} from "../people/people";
 import { countWaiting } from "../projects/list";
 import { listOffers } from "../projects/transfer";
 import { site } from "../site";
@@ -38,11 +44,7 @@ export const openFrame = query({
   signedIn: true,
   run: async ({ account }) => {
     const { organizations, isAdministrator } = await listOrganizations(account.id);
-    const [known, waiting, offers] = await Promise.all([
-      site.system.data.organizations.count(),
-      countWaiting(organizations),
-      listOffers(organizations),
-    ]);
+    const [waiting, offers] = await Promise.all([countWaiting(account.id), listOffers(account.id)]);
     return {
       consoleName: installationSettings.name,
       address: new URL(site.url("/")).origin,
@@ -51,7 +53,7 @@ export const openFrame = query({
       name: account.name,
       language: languageOf(account.language),
       isAdministrator,
-      hasOrganizations: organizations.length > 0 && known > 1,
+      hasOrganizations: organizations.length > 0,
       organizations: organizations.map(({ id, name, role }) => ({
         id,
         name,
@@ -89,7 +91,7 @@ export const openProjectConnection = query({
   input: { project: field.text() },
   run: async ({ account, input }) => {
     const { name, id, organizationId, ownership } = await orNotFound(
-      openProjectFor(account, input.project, "member"),
+      openProjectFor(account, input.project, "build"),
     );
     const organization = await orNotFound(
       openOrganizationFor(account.id, organizationId, "member"),
@@ -122,7 +124,11 @@ export const connectProject = action({
       if (!asked) return refuse("refused", "This link isn’t complete. Copy the whole link again.");
       const { request, computer, project } = asked;
       const { projectId, organizationId, ownership, access } = input;
-      const found = await openProjectFor(account, project, "member");
+      const found = await openProjectFor(
+        account,
+        project,
+        access === "preview" ? "previews.create" : "releases.deploy",
+      );
       if (
         found.id !== projectId ||
         found.organizationId !== organizationId ||
@@ -133,7 +139,14 @@ export const connectProject = action({
       return allowComputer({
         request,
         computer,
-        grant: { project, projectId, organizationId, ownership, access, rightId: found.right.id },
+        grant: {
+          project,
+          projectId,
+          organizationId,
+          ownership,
+          access,
+          permissions: delegated(found, access),
+        },
       });
     }),
 });

@@ -91,7 +91,7 @@ it("finds the sites of somebody's own organizations, and people only for an admi
   expect(await found(yew)).toMatchObject({ sites: [{ name: "yew-site" }], people: [] });
   const { visitor: ada } = await openInstallation();
   expect(await found({ visitor: ada })).toMatchObject({
-    sites: [{ name: "yew-site", organization: "Organization of yew" }],
+    sites: [],
     people: [{ email: "yew@example.com" }],
   });
 });

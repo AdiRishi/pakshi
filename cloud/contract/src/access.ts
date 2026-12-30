@@ -12,7 +12,20 @@ import {
   Refused,
 } from "./errors.ts";
 import type { OrganizationRole } from "./organization-roles.ts";
-import type { Role } from "./roles.ts";
+import type { SitePermission } from "./site-permissions.ts";
+
+export type ProjectTask = SitePermission | "build" | "transfer";
+export const NeedsPermission = Context.Reference<ProjectTask | null>(
+  "@repo/cloud-contract/NeedsPermission",
+  {
+    defaultValue: () => null,
+  },
+);
+
+export interface SiteGrant {
+  readonly id: string;
+  readonly permission: SitePermission;
+}
 
 /** Every call. One from a command that is too old is refused, and one that has a mistake in it. */
 export class FromCommand extends HttpApiMiddleware.Service<FromCommand>()(
@@ -38,9 +51,8 @@ export interface Person {
   readonly login: string;
   readonly grant:
     | (ProjectGrant & {
-        readonly target: typeof CurrentProject.Service & {
-          readonly role: Exclude<Role, "deployer">;
-        };
+        readonly projectId: string;
+        readonly permissions: readonly { readonly grantId: string }[];
       })
     | null;
   readonly account: { readonly id: string; readonly email: string };
@@ -50,7 +62,8 @@ export interface DeployKey {
   readonly keyId: string;
   readonly name: string;
   readonly projectId: string;
-  /** The account of the owner who made it. */
+  readonly permissions: readonly { readonly grantId: string }[];
+  readonly grantId: string;
   readonly madeBy: string;
   readonly usedAt: Date | null;
 }
@@ -90,7 +103,12 @@ export interface Actor {
 
 /** The record that gives somebody their role, so that a change can be saved only while it is there. */
 export type Right =
-  | { readonly from: "memberships"; readonly id: string; readonly role: OrganizationRole }
+  | {
+      readonly from: "memberships";
+      readonly id: string;
+      readonly role: OrganizationRole;
+      readonly ownerTerm: number;
+    }
   | { readonly from: "administrators"; readonly id: string; readonly since: Date };
 
 /** The project in the address of a call, once this caller may do with it what the call does. */
@@ -103,6 +121,8 @@ export class CurrentProject extends Context.Service<
     readonly offerId: string | null;
     readonly actor: Actor;
     readonly right: Right;
+    readonly permissions: readonly SiteGrant[];
+    readonly required: readonly SiteGrant[];
     readonly ownership: number;
     readonly credential?:
       | { readonly login: string; readonly scoped: boolean }

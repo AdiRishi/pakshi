@@ -1,4 +1,4 @@
-import { OrganizationOwnerNeeded, Refused } from "@repo/cloud-contract";
+import { NoProject, Refused } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { openPerson } from "../../src/people/list";
@@ -19,10 +19,13 @@ async function fill({ ask, params }: Invited, ...statements: readonly string[]) 
   return response.ok ? response.json() : response.status;
 }
 
-it("lets a member import into a project, and only an owner copy or replace its data", async () => {
+it("keeps import and sign-in links separate from backup and recovery", async () => {
   const zahra = await invite("zahra");
   const { params } = zahra;
-  const yusuf = await join(zahra, "yusuf@example.com", "member");
+  const yusuf = await join(zahra, "yusuf@example.com", "member", [
+    "data.import",
+    "accounts.signInLink",
+  ]);
   await zahra.deploy("one");
   expect(await zahra.ask((cloud) => cloud.data.planBackup({ params }))).toMatchObject({
     release: 1,
@@ -34,14 +37,14 @@ it("lets a member import into a project, and only an owner copy or replace its d
   expect((await yusuf.ask((cloud) => cloud.data.signInLink({ params, payload }))).url).toContain(
     "zahra-site",
   );
-  const forOwners = [
+  const otherTasks = [
     yusuf.ask((cloud) => cloud.data.planBackup({ params })),
     // It opens the sign-ins and passwords of staff.
     yusuf.ask((cloud) => cloud.data.openBackupDoor({ params })),
     yusuf.ask((cloud) => cloud.data.openRestoreDoor({ params })),
     yusuf.ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) })),
   ];
-  for (const call of forOwners) await expect(call).rejects.toThrow(OrganizationOwnerNeeded);
+  for (const call of otherTasks) await expect(call).rejects.toThrow(NoProject);
 });
 
 it("keeps a project offline until all data of a backup is there", async () => {
