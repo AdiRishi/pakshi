@@ -199,12 +199,11 @@ export const approve = Effect.fnUntraced(function* (collection: Moderated, ids: 
   );
   // Approval copies only the fields the reviewer saw. The latest record can have more.
   const live = yield* Collections.liveForWrite;
-  const collections = live?.collections ?? (yield* Collections.all);
-  const approved = collections.get(collection.name)?.approved;
-  if (!approved) return;
+  const approved = live?.collections.get(collection.name)?.approved;
+  if (!live || !approved) return;
   yield* checkRows(approved, live, ids);
   const run = yield* toPart;
-  yield* carryOut(referenceRules(collections, approved, ids).map(run));
+  yield* carryOut(referenceRules(live.collections, approved, ids).map(run));
 });
 
 /**

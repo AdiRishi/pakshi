@@ -960,3 +960,27 @@ it("checks the French blocks a shared switch would reveal when only English is p
   expect(await page.read("fr")).toMatchObject({ open: false, details: [] });
   expect(await page.read("en")).toMatchObject({ open: false, details: [] });
 });
+
+it("lets staff approve an existing review after taking its article offline", async () => {
+  const site = await openStudio(
+    siteOf({
+      articles: collection("content", { title: text }),
+      reviews: collection(
+        "records",
+        {
+          articleId: { kind: "reference", to: "articles" },
+          words: text,
+        },
+        { moderated: true },
+      ),
+    }),
+  );
+  const article = site.entry("articles", "pottery");
+  await article.save({ title: "Pottery" });
+  await article.publish();
+  const { id } = await site.create("reviews", { articleId: "pottery", words: "Useful" });
+  await article.unpublish(["en"]);
+  await site.staff("records.approve", { collection: "reviews", id });
+  expect(await site.get("reviews", id, {}, signedInAs(null))).toMatchObject({ words: "Useful" });
+  expect(await article.read()).toBeNull();
+});
