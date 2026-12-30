@@ -7,6 +7,7 @@ import {
   type FieldDefinition,
   type SiteDefinition,
 } from "../../src/index.ts";
+import { parseSiteDefinition } from "../../src/schema.ts";
 
 const register = {
   id: "school-register",
@@ -62,6 +63,30 @@ const records = (fields: CollectionDefinition["fields"]): CollectionDefinition =
   fields,
 });
 const about: CollectionDefinition = { made: "single", path: "/about", fields: { story: text } };
+
+const withPrecision = (decimals: number) =>
+  siteOf({
+    shipments: records({
+      lines: { kind: "list", fields: { weight: { kind: "number", decimals } } },
+    }),
+  });
+
+it.each([-1, 1.5, 101])("identifies the field with invalid precision %s", (decimals) => {
+  expect(checkDefinition(withPrecision(decimals))).toEqual([
+    expect.stringMatching(/shipments\.lines\.weight.*decimals.*0.*100/u),
+  ]);
+});
+
+it.each([-1, 101])("rejects a serialized definition with %s decimal places", (decimals) => {
+  expect(() => parseSiteDefinition(JSON.stringify(withPrecision(decimals)))).toThrow(
+    /shipments.*lines.*weight.*decimals/u,
+  );
+});
+
+it.each([0, 2, 100])("accepts number fields with %s decimal places", (decimals) => {
+  const site = parseSiteDefinition(JSON.stringify(withPrecision(decimals)));
+  expect(checkDefinition(site)).toEqual([]);
+});
 
 it.each<[string, SiteDefinition, [string, ...string[]]]>([
   [

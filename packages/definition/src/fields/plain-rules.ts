@@ -23,6 +23,9 @@ export function wrongInText({ maxLength = Infinity, format }: Only<"text">, text
   return wrong;
 }
 
+/** The range of fraction digits that Number.toFixed accepts. */
+export const decimalPlaces = { minimum: 0, maximum: 100 };
+
 export type WrongNumber =
   | { readonly is: "too precise"; readonly decimals: number }
   | { readonly is: "too small"; readonly least: number }

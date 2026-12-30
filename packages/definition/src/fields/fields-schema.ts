@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { May, Name, Names, Path, PermissionSchema } from "../shared-schema.ts";
 import { WireMoney, WireText } from "../wire/wire-schema.ts";
+import { decimalPlaces } from "./plain-rules.ts";
 
 const optional = Schema.optionalKey;
 
@@ -88,7 +89,7 @@ const Field = Schema.Union([
     default: optional(Schema.Finite),
     min: optional(Schema.Finite),
     max: optional(Schema.Finite),
-    decimals: optional(Schema.Int),
+    decimals: optional(Schema.Int.check(Schema.isBetween(decimalPlaces))),
   }),
   kind("money", { ...common, currency: Name, default: optional(WireMoney) }),
   /** One amount that is in one of several currencies, such as the total of an order. */

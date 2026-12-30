@@ -1,5 +1,6 @@
 import { isOptional, storedName, type FieldDefinition, type Fields } from "../fields/fields.ts";
 import { isTranslated } from "../fields/own-words.ts";
+import { decimalPlaces } from "../fields/plain-rules.ts";
 import { defaultsOf } from "../fields/translated.ts";
 import { productsCollection } from "../site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
@@ -150,6 +151,18 @@ function checkField(
           `${place} is a link, and only staff know the pages of the site to choose from. Use field.text({ format: "url" }).`,
         );
       break;
+    case "number": {
+      const { decimals } = field;
+      const { minimum, maximum } = decimalPlaces;
+      if (
+        decimals !== undefined &&
+        (!Number.isInteger(decimals) || decimals < minimum || decimals > maximum)
+      )
+        problems.push(
+          `${place} has decimals: ${decimals}. Use a whole number from ${minimum} to ${maximum}.`,
+        );
+      break;
+    }
     case "date":
       if (field.default !== undefined && !isDay(field.default))
         problems.push(
