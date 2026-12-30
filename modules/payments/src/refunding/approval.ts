@@ -88,18 +88,19 @@ const readParts = rowsOf(
     source: Schema.NullOr(Schema.String),
     attempt: Schema.NullOr(Schema.String),
     amount: Schema.Int,
+    currency: Schema.String,
   }),
 );
 
-export const approvalsOf = Effect.fnUntraced(function* ({ id, currency }: Payment) {
+export const approvalsOf = Effect.fnUntraced(function* ({ id }: Payment) {
   const { sql } = yield* Books;
   const rows = yield* readParts(sql`
     SELECT a.id, a.at, a.cause, r.terms, p.request, p.payment_id AS payment,
-      p.source, p.attempt_id AS attempt, p.amount
+      p.source, p.attempt_id AS attempt, p.amount, p.currency
     FROM payments_refund_approvals a JOIN payments_refund_requests r ON r.approval = a.id
     JOIN payments_refund_parts p ON p.request = r.id
-    WHERE p.currency = ${currency} AND a.id IN (
-      SELECT r.approval FROM payments_refund_parts p JOIN payments_refund_requests r ON r.id = p.request
+    WHERE (a.id, p.currency) IN (
+      SELECT r.approval, p.currency FROM payments_refund_parts p JOIN payments_refund_requests r ON r.id = p.request
       WHERE p.payment_id = ${id} OR p.source = ${id})
     ORDER BY a.at, a.rowid, p.rowid`);
   const approvals = [];
@@ -111,8 +112,8 @@ export const approvalsOf = Effect.fnUntraced(function* ({ id, currency }: Paymen
       at: first.at,
       cause: first.cause,
       keep: first.terms.keep,
-      amount: wireMoney(totalOf(parts), currency),
-      parts: parts.flatMap(({ payment, source, attempt, amount }) =>
+      amount: wireMoney(totalOf(parts), first.currency),
+      parts: parts.flatMap(({ payment, source, attempt, amount, currency }) =>
         source === null || attempt === null
           ? []
           : [{ payment, source, attempt, amount: wireMoney(amount, currency) }],

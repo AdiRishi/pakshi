@@ -123,6 +123,25 @@ it("doesn't take an amount that the page didn't show", async () => {
   expect(answer.text).toContain("Pay £90.00");
 });
 
+it("shows the original refund currency when a buyer pays an older checkout", async () => {
+  const site = await openSite();
+  const guest = browserOf(site, null, "guest-1");
+  await site.bank.feel({ closes: false });
+  const { id, url } = await guest.start({ ...place, email, amount: 1000, currency: "GBP" });
+  const checkout = guest.checkoutIn(await guest.agree(url));
+  assert.isNotNull(checkout);
+  const changed = await guest.start({ ...place, email, amount: 150000, currency: "INR" });
+  expect(changed.id).toBe(id);
+
+  await site.bank.pay(checkout);
+  await notify(site, { id: checkout });
+  await site.settleDown();
+
+  const { approvals, refunds } = await site.staff("money.payment", { id });
+  expect(approvals).toMatchObject([{ id: expect.any(String), amount: money(1000, "GBP") }]);
+  expect(refunds).toMatchObject([{ approval: approvals[0]?.id, amount: money(1000, "GBP") }]);
+});
+
 it("counts the payment as it was if the buyer was faster than the new price", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");
