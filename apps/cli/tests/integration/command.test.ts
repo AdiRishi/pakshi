@@ -77,3 +77,12 @@ it("rejects a shortened Runtime hash before asking for account access", async ({
     error: { code: "HostError", message: expect.stringContaining("SHA-256") },
   });
 });
+
+it("refuses Studio setup through a hosted login", async ({ onTestFinished }) => {
+  const folder = await openFolder(onTestFinished);
+  await writeBuildScript(folder, "");
+  await folder.write("pakshi.json", JSON.stringify({ cloud: "school" }));
+  const result = await folder.pakshi("owner", "olga@school.example", "--json");
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.stdout)).toMatchObject({ error: { code: "NotOnCloud" } });
+});

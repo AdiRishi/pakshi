@@ -32,6 +32,8 @@ export const staffModule = defineModule(team, {
       "staff_used_codes",
       "staff_module_actions",
     ],
+    // The source check still needs each invitation ID and role.
+    afterwards: ["UPDATE staff_invitations SET expires_at = 0, token_hash = NULL"],
     // The key locks the secrets of authenticator apps. Staff keep their passwords.
     withoutKey: [
       `DELETE FROM staff_authenticators`,

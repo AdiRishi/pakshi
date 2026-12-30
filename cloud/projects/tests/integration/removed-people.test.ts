@@ -16,7 +16,7 @@ it("closes the doors of whoever was removed, and leaves those of others open", a
   expect([await statusOf(theirs), await statusOf(colleagues)]).toEqual([200, 200]);
 
   for (const database of account.databases.values())
-    database.staff = ["ann@acme.example", "tom@acme.example"];
+    database.owners = ["ann@acme.example", "tom@acme.example"];
   const ann = { accounts: ["ann"], emails: ["ann@acme.example"] };
   expect(await cloud.removePeople(project, ann)).toMatchObject({
     status: "done",
@@ -40,7 +40,7 @@ it("revokes backup access while staff removal waits for the Runtime and leaves o
   foundBy(await walks.deploy(buildOf("walks")));
   foundBy(await songs.deploy(buildOf("songs")));
   const ann = { accounts: ["ann"], emails: ["ann@acme.example"] };
-  for (const database of account.databases.values()) database.staff = ann.emails;
+  for (const database of account.databases.values()) database.owners = ann.emails;
   const walksKey = foundBy(await cloud.openDoor(project, "backup", ["ann"]));
   const songsKey = foundBy(await cloud.openDoor(songs.project, "backup", ["ann"]));
   const backup = async (site: typeof walks, { headers }: typeof walksKey) =>

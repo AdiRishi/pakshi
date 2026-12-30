@@ -5,7 +5,7 @@ description: "Review a hosted build or a standalone plan, launch the chosen file
 
 Check `pakshi.json` in the site folder and confirm the destination with the owner before signing in. Keep existing settings. If the target is unclear, stay local with `npm run dev`.
 
-- **Pakshi Cloud** uses `cloud`. Get the project link and [a grant for that site](./organizations.mdx). A member can publish the build. An owner can set up the Studio owner. You need no Cloudflare login.
+- **Pakshi Cloud** uses `cloud`. Get the project link and [a grant for that site](./organizations.mdx). A member can publish the build. Hosting permissions give no Studio access. You need no Cloudflare login.
 - **Standalone** uses `account` and `name`. You need deployment access to the owner's Cloudflare account. Use the standalone steps below.
 - **Existing Worker** with `ownTool: true` uses [the app's own release process](./existing-app.mdx).
 - **Restoring records** requires an empty destination. [Restore before deploying](./move.mdx).
@@ -80,7 +80,7 @@ Review the target, resources and [production settings](#check-production-setting
 ## Verify the release and give staff access
 
 1. Run `npx pakshi status` with production access. Check the live release, site and Studio addresses. On Pakshi Cloud, match the reviewed build ID under **Releases** or against `live.build` in `npx pakshi status --json`. Check `live.hasSource` before relying on a pull. A switch can take time to reach visitors. Check a visible change in a fresh browser.
-2. For a new Studio, verify the owner's email. On Pakshi Cloud use an owner's full login. Run `npx pakshi owner owner@example.org` with the real address. Give the single-use link privately to that person. Anyone holding it can enter Studio.
+2. For a new standalone Studio, verify the intended owner's address and run `npx pakshi owner owner@example.org` with that address. Studio emails a seven-day invitation. If the site has no email configured, give the one-time link privately to that person. Anyone holding it can become the first owner. Repeating the command shows the pending invitation ID. To withdraw that invitation and issue another, use `npx pakshi owner owner@example.org --replace ID`. After acceptance, setup stays closed even if the last owner leaves. Use **Forgot password** for your own account or ask a Studio owner to invite you. The owner command is unavailable on Pakshi Cloud.
 3. Confirm that the owner can sign in and that no test orders appear. [Import live content](./import.mdx) with member access or standalone credentials. Start with `--dry-run`. Omit `--local` and `--publish`. Staff publish drafts and approve moderated records in Studio. Ordinary records, prices and stock can change immediately.
 4. Check a published item as a visitor. Confirm delivery settings, real sign-in mail and payment callbacks. [Investigate failures](./faults.mdx) before accepting orders. End a finished review with `npx pakshi preview --end ID` using its preview ID. Cleanup can take time.
 

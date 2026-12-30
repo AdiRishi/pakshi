@@ -15,7 +15,9 @@ export const readStaffGrantsSql = `WITH roster AS (
   SELECT 'member' AS kind, id, role FROM staff_users
   UNION ALL SELECT 'invitation', id, role FROM staff_invitations
 )
-SELECT json_array(kind, id, role) AS entry FROM roster
+SELECT json_array('setup', ownership, initialized_at) AS entry FROM staff_setup
+UNION ALL SELECT json_array('require_app', since) FROM staff_app_required
+UNION ALL SELECT json_array(kind, id, role) FROM roster
 UNION ALL SELECT json_array('role', id, can) FROM staff_roles WHERE id IN (SELECT role FROM roster)
 ORDER BY entry`;
 

@@ -8,6 +8,7 @@ import {
   openAsColleague,
   openAsOwner,
   openSite,
+  signInAgain,
   siteOf,
   type Studio,
 } from "../support/studio.ts";
@@ -134,9 +135,9 @@ it("keeps a picture for a deleted entry that can still come back", async () => {
   await olga.call("content.delete", { ...nameOf("birds"), revision });
   await expect(olga.call("media.delete", { ids: [owl] })).rejects.toMatchObject({ code: "in_use" });
   await advanceTo(Date.now() + 31 * 86_400_000);
-  const later = await openAsOwner("Oscar");
-  await later.call("media.delete", { ids: [owl] });
-  expect((await later.call("media.list", wanted)).items).toEqual([]);
+  await signInAgain(olga);
+  await olga.call("media.delete", { ids: [owl] });
+  expect((await olga.call("media.list", wanted)).items).toEqual([]);
 });
 
 it("serves each replacement and the restored picture on both pages with their own alt text", async () => {

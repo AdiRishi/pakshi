@@ -1,6 +1,6 @@
 import { assert, expect, it } from "vitest";
 
-import { connectApp, openStudio, refused, tokenOf } from "../studio.ts";
+import { beforeSetup, connectApp, openStudio, refused, tokenOf } from "../studio.ts";
 
 it("signs a removed owner out and cancels their outstanding invitations", async () => {
   const { owner, hire, openBrowser } = await openStudio();
@@ -321,25 +321,117 @@ it("lets an owner issue a single-use password reset on a site without email", as
   );
 });
 
-it("notifies only current owners of the email address on a new owner link", async () => {
-  const { hire, emails, linkFor } = await openStudio();
-  await hire("owner", "Jon");
-  await hire("manager", "Mira");
-  const before = (await emails()).length;
-  await linkFor("stranger@else.example");
-  const sent = (await emails()).slice(before);
-  expect(sent.map(({ to }) => to).toSorted()).toEqual(["jon@birds.example", "owner@birds.example"]);
-  for (const notice of sent) expect(notice.text).toContain("stranger@else.example");
+it("keeps first setup closed for existing staff and after the last owner leaves", async () => {
+  const { hire, nominate, removeOutside } = await openStudio({ sendsEmails: false });
+  const mira = await hire("manager", "Mira");
+  expect(await nominate(mira.email)).toEqual({ status: "initialized" });
+  expect(await nominate("owner@birds.example")).toEqual({ status: "initialized" });
+  await removeOutside(["owner@birds.example", mira.email]);
+  expect(await nominate("new@birds.example")).toEqual({ status: "initialized" });
 });
 
-it("revokes Cloud links on departure and lets a new owner take over after the last one leaves", async () => {
-  const { owner, hire, linkFor, openBrowser, removeOutside } = await openStudio();
+it("requires the current invitation to replace a nomination and accepts it once", async () => {
+  const { nominate, openBrowser } = await beforeSetup({ sendsEmails: false });
+  const first = await nominate("olga@birds.example");
+  assert(first.status === "handoff");
+  expect(await nominate("olga@birds.example")).toEqual({
+    status: "pending",
+    id: first.id,
+    expiresAt: first.expiresAt,
+  });
+  expect(await nominate("mira@birds.example")).toMatchObject({ status: "pending", id: first.id });
+  const next = await nominate("mira@birds.example", first.id);
+  assert(next.status === "handoff");
+  await expect(nominate("jon@birds.example", first.id)).rejects.toMatchObject({
+    code: "condition",
+  });
+  expect(await openBrowser().accept(first.url)).toEqual(refused("not_found"));
+  const browsers = [openBrowser(), openBrowser()];
+  const results = await Promise.all(browsers.map((browser) => browser.accept(next.url)));
+  expect(results).toContainEqual({ ok: null });
+  expect(results).toContainEqual(refused("not_found"));
+  const winner = browsers.find((_, i) => results[i] && "ok" in results[i]);
+  assert.isDefined(winner);
+  expect((await winner.get("staff.list")).members).toMatchObject([
+    { email: "mira@birds.example", role: { id: "owner" } },
+  ]);
+});
+
+it("allows a fresh nomination after expiry or withdrawal", async () => {
+  const { nominate, clock, openBrowser, removeOutside } = await beforeSetup({ sendsEmails: false });
+  const first = await nominate("olga@birds.example");
+  assert(first.status === "handoff");
+  clock.now = first.expiresAt;
+  expect(await openBrowser().accept(first.url)).toEqual(refused("not_found"));
+  const second = await nominate("jon@birds.example");
+  assert(second.status === "handoff");
+  await removeOutside(["jon@birds.example"]);
+  expect(await openBrowser().accept(second.url)).toEqual(refused("not_found"));
+  expect(await nominate("mira@birds.example")).toMatchObject({ status: "handoff" });
+});
+
+it("sends only the nominee a setup link and invalidates it across ownership changes", async () => {
+  const { nominate, emails, openBrowser, advance } = await beforeSetup();
+  const email = "mira@birds.example";
+  const sent = await nominate(email, null, 0);
+  expect(sent).toMatchObject({ status: "queued" });
+  expect(sent).not.toHaveProperty("url");
+  const letters = await emails();
+  expect(letters.map((one) => one.to)).toEqual([email]);
+  const url = /https:\/\/studio\.example\/studio\/invitation#\S+/u.exec(
+    letters[0]?.text ?? "",
+  )?.[0];
+  assert.isDefined(url);
+  const browser = openBrowser();
+  expect(await browser.signIn("sign_in.read_invitation", { token: tokenOf(url) })).toMatchObject({
+    ok: { email },
+  });
+  await advance(1);
+  await advance(2);
+  await expect(advance(1)).rejects.toMatchObject({ code: "condition" });
+  await expect(nominate(email, null, 0)).rejects.toMatchObject({ code: "condition" });
+  expect(await browser.accept(url)).toEqual(refused("not_found"));
+  expect(await nominate(email, null, 2)).toMatchObject({ status: "queued" });
+  await advance(2);
+  const replacement = /https:\/\/studio\.example\/studio\/invitation#\S+/u.exec(
+    (await emails()).at(-1)?.text ?? "",
+  )?.[0];
+  assert.isDefined(replacement);
+  expect(await browser.accept(replacement)).toEqual({ ok: null });
+  await advance(3);
+  expect(await browser.get("staff.me")).toMatchObject({ email, role: { id: "owner" } });
+  expect(await nominate("next@birds.example", null, 3)).toEqual({ status: "initialized" });
+});
+
+it("queues one standalone invitation without handing the deployer its link", async () => {
+  const { nominate, emails } = await beforeSetup();
+  const email = "olga@birds.example";
+  const first = await nominate(email);
+  assert(first.status === "queued");
+  expect(first).not.toHaveProperty("url");
+  expect(await nominate(email)).toEqual({
+    status: "pending",
+    id: first.id,
+    expiresAt: first.expiresAt,
+  });
+  expect((await emails()).map((letter) => letter.to)).toEqual([email]);
+});
+
+it("refuses a hosted nomination when the site cannot deliver email", async () => {
+  const { nominate } = await beforeSetup({ sendsEmails: false });
+  await expect(nominate("olga@birds.example", null, 0)).rejects.toMatchObject({
+    code: "condition",
+  });
+});
+
+it("ends the departing owner's sessions and reports possible aliases", async () => {
+  const { owner, hire, openBrowser, removeOutside } = await openStudio();
   const mira = await hire("manager", "Mira");
   const jon = await hire("owner", "Jon");
-  // Links that Jon has asked for on Pakshi Cloud, for himself and to get in as somebody else.
-  const invitation = await linkFor("jon.private@home.example", jon.email);
-  const reset = await linkFor("owner@birds.example", jon.email);
-  const colleagues = await linkFor("new@birds.example", "ann@birds.example");
+  const invitation = await jon.browser.get("staff.invite", {
+    email: "jon.private@home.example",
+    role: "manager",
+  });
 
   // He has also made himself an account with another address.
   const own = await jon.browser.get("staff.invite", {
@@ -366,18 +458,12 @@ it("revokes Cloud links on departure and lets a new owner take over after the la
   });
   expect(await jon.browser.call("staff.me")).toEqual(refused("signed_out"));
   expect(
-    await openBrowser().signIn("sign_in.read_invitation", { token: tokenOf(invitation) }),
-  ).toEqual(refused("not_found"));
-  expect(
-    await openBrowser().signIn("sign_in.read_password_link", { token: tokenOf(reset) }),
+    await openBrowser().signIn("sign_in.read_invitation", { token: tokenOf(invitation.url) }),
   ).toEqual(refused("not_found"));
   expect(await mira.browser.get("staff.me")).toMatchObject({ name: "Mira" });
 
   expect(await removeOutside(["owner@birds.example"])).toMatchObject({ hasOwner: false });
   expect(await owner.call("staff.me")).toEqual(refused("signed_out"));
-  const next = openBrowser();
-  expect(await next.accept(colleagues, "Nia")).toEqual({ ok: null });
-  expect((await next.get("staff.list")).members.map(({ name }) => name)).toContain("Nia");
 });
 
 it("remembers the Studio language on each colleague's devices", async () => {

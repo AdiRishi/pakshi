@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import type { SiteDefinition } from "@repo/definition";
 import type { AboutRuntime } from "@repo/definition/deployment-api";
-import { restoredTable, rewindingTable, quoted } from "@repo/definition/hosting";
+import {
+  readStaffGrantsSql,
+  restoredTable,
+  rewindingTable,
+  quoted,
+} from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -10,7 +15,7 @@ import * as Schema from "effect/Schema";
 
 import { report } from "../progress.ts";
 import type { Moment } from "../site/asking/runtime-client.ts";
-import { type KnownError, NotTakenBack } from "./errors.ts";
+import { type KnownError, NotTakenBack, RestoreRefused } from "./errors.ts";
 import { type AskDatabase, readAs } from "./progress.ts";
 
 const readReleases = readAs(
@@ -65,6 +70,12 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
 ) {
   const today = (yield* open().status).runtimes.live;
   const { about, prepare, switchRuntime, askDatabase, momentNow, renewKey, goTo } = open(today);
+  const staff = Effect.gen(function* () {
+    if (!("staff" in (yield* about).migrations)) return null;
+    const [rows] = yield* askDatabase([{ sql: readStaffGrantsSql }]);
+    return JSON.stringify(rows);
+  });
+  const currentStaff = yield* staff;
   const [before] = yield* askDatabase([
     {
       sql: `SELECT number, definition, prepared_at, live_at, name FROM pakshi_releases ORDER BY number`,
@@ -93,6 +104,11 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
           () => Effect.void,
         ),
       );
+    if ((yield* staff) !== currentStaff)
+      return yield* new RestoreRefused({
+        reason:
+          "Studio access has changed since that time. Choose a later time so the rewind keeps current staff access and ownership.",
+      });
     // Somebody has renewed the key since, maybe because another person had the old one.
     if ((yield* momentNow).key !== key) yield* renewKey({ duringRewind: true });
     const { rules } = yield* about;

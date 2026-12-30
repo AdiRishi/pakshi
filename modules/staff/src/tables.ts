@@ -34,17 +34,20 @@ export const migrations: Migrations = [
     `CREATE INDEX staff_authenticators_secret_idx ON staff_authenticators (secret)`,
     `CREATE INDEX staff_authenticators_userId_idx ON staff_authenticators (userId)`,
 
-    /* An invitation ends with whoever sent it. Those from the command line have no sender. On Pakshi
-       Cloud, `asked_by` is the address of whoever asked for a link there. */
+    `CREATE TABLE staff_setup (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+      ownership INTEGER NOT NULL, initialized_at INTEGER) STRICT`,
+    `INSERT INTO staff_setup VALUES (1, 0, NULL)`,
     `CREATE TABLE staff_invitations (
-      id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, email TEXT NOT NULL UNIQUE,
+      id TEXT PRIMARY KEY, token_hash TEXT UNIQUE, email TEXT NOT NULL UNIQUE,
       role TEXT NOT NULL, invited_by TEXT REFERENCES staff_users (id) ON DELETE CASCADE,
-      asked_by TEXT, expires_at INTEGER NOT NULL) STRICT`,
+      setup_ownership INTEGER, setup_studio TEXT, expires_at INTEGER NOT NULL) STRICT`,
+    `CREATE UNIQUE INDEX staff_first_owner ON staff_invitations ((1)) WHERE setup_ownership IS NOT NULL`,
     `CREATE INDEX staff_invitations_by ON staff_invitations (invited_by)`,
     `CREATE TABLE staff_password_links (
       token_hash TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE,
-      asked_by TEXT, expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
+      expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX staff_password_links_for ON staff_password_links (user_id)`,
 
     /* Wrong codes from the authenticator app since the last right one, and right ones that can't be

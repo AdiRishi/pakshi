@@ -20,6 +20,7 @@ it("puts a site online, and says before what it will do", async () => {
   expect(await shop.deploy(buildOf("one"))).toEqual({
     release: 1,
     address,
+    studio: "https://shop-runtime.try.workers.dev",
     changed: true,
     isEverywhere: true,
   });
@@ -806,7 +807,12 @@ it("looks after a site whose owner uploads it with a tool of their own, and leav
         bindings: [...live.bindings, { type: "plain_text", name: "FOLLOWS_SITE", text: "true" }],
       });
   }
-  expect((await shop.ownerLink("olga@shop.example")).url).toContain("/studio/new-password");
+  const result = await shop.inviteFirstOwner("olga@shop.example");
+  expect(result).toMatchObject({
+    status: "handoff",
+    url: expect.stringContaining("/studio/invitation#"),
+  });
+  expect(await shop.inviteFirstOwner("other@shop.example")).toMatchObject({ status: "pending" });
   expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
   const before = [...shop.account.workers.keys()];
   await expect(shop.deploy(buildOf("two"))).rejects.toMatchObject({ _tag: "OwnTool" });

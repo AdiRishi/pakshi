@@ -357,11 +357,16 @@ const owner = Command.make(
   "owner",
   {
     email: Argument.String("email").pipe(
-      Argument.withDescription("Who becomes an owner, or needs a new password"),
+      Argument.withDescription("Email address of the first Studio owner"),
+    ),
+    replace: Flag.String("replace").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription("Withdraw this pending invitation ID and invite the named person"),
     ),
   },
   answerWith(() => import("./commands/owner.ts").then(({ owner }) => owner)),
-).pipe(Command.withDescription("Make a Studio owner link for a standalone site"));
+).pipe(Command.withDescription("Invite the first Studio owner on a standalone site"));
 
 const signIn = Command.make(
   "sign-in",

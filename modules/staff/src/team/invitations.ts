@@ -10,6 +10,7 @@ import {
   hash,
   readerFor,
   staffRefusal,
+  Studio,
   transaction,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -34,30 +35,30 @@ import { checkRole, signedInStaff } from "./team.ts";
 interface NewInvitation {
   readonly email: string;
   readonly role: string;
-  /** `null` for the command line. */
   readonly invitedBy: string | null;
-  /** The address of whoever asked for it on Pakshi Cloud. */
-  readonly askedBy?: string | null;
+  readonly setup?: { readonly ownership: number; readonly studio: string };
 }
 
 /** Makes the link. An earlier invitation of the same person stops working. */
 export const addInvitation = Effect.fnUntraced(function* (invitation: NewInvitation) {
-  const { email, role, invitedBy, askedBy = null } = invitation;
+  const { email, role, invitedBy, setup } = invitation;
   const { sql } = yield* Database;
+  const id = crypto.randomUUID();
   const token = newSecret();
   const tokenHash = yield* hash(token);
   const expiresAt = (yield* Clock.currentTimeMillis) + invitationLasts;
   // A colleague can take the owner's role away while this runs, and then it must do nothing.
-  yield* sql`INSERT INTO staff_invitations (id, token_hash, email, role, invited_by, asked_by,
+  yield* sql`INSERT INTO staff_invitations (id, token_hash, email, role, invited_by, setup_ownership, setup_studio,
       expires_at)
-    SELECT ${crypto.randomUUID()}, ${tokenHash}, ${email}, ${role}, ${invitedBy},
-      ${askedBy}, ${expiresAt}
+    SELECT ${id}, ${tokenHash}, ${email}, ${role}, ${invitedBy},
+      ${setup?.ownership ?? null}, ${setup?.studio ?? null}, ${expiresAt}
     WHERE ${invitedBy} IS NULL
       OR EXISTS (SELECT 1 FROM staff_users WHERE id = ${invitedBy} AND role = ${ownerRole})
     ON CONFLICT (email) DO UPDATE SET id = excluded.id, token_hash = excluded.token_hash,
       role = excluded.role, invited_by = excluded.invited_by,
-      asked_by = excluded.asked_by, expires_at = excluded.expires_at`;
-  return { url: yield* linkTo("invitation", token), expiresAt };
+      setup_ownership = excluded.setup_ownership, setup_studio = excluded.setup_studio,
+      expires_at = excluded.expires_at`;
+  return { id, url: yield* linkTo("invitation", token), expiresAt };
 });
 
 /** Better Auth lets nobody with another address sign in with a password. */
@@ -70,6 +71,13 @@ export const cleanAddress = (text: string) => {
     ? Effect.succeed(email)
     : staffRefusal("invalid", forStaff.said("member.noAddress"), { fields: ["email"] });
 };
+
+export const previewStudio = Effect.fnUntraced(function* (text: string) {
+  const email = yield* cleanAddress(text);
+  if (yield* findMember(email)) return { url: (yield* Studio).linkTo("/") };
+  const { url } = yield* addInvitation({ email, role: ownerRole, invitedBy: null });
+  return { url };
+}, transaction);
 
 export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "invite">) {
   const inviter = yield* signedInStaff;
@@ -90,7 +98,7 @@ export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "
       // Colleagues mostly speak the same one.
       { to: email, otherwise: inviter.language, secret: { until: link.expiresAt } },
     );
-  return { ...link, emailed };
+  return { url: link.url, expiresAt: link.expiresAt, emailed };
 });
 
 export const cancelInvitation = Effect.fnUntraced(function* ({
@@ -101,27 +109,32 @@ export const cancelInvitation = Effect.fnUntraced(function* ({
 });
 
 const findInvitation = SqlSchema.findOneOption({
-  Request: Schema.Struct({ tokenHash: Schema.String, now: Schema.Int }),
+  Request: Schema.Struct({ tokenHash: Schema.String, now: Schema.Int, studio: Schema.String }),
   Result: Schema.Struct({
     email: Schema.String,
     role: Schema.String,
+    first: Schema.BooleanFromBit,
     /** The address of whoever sent it, if anybody did. */
     sender: Schema.NullOr(Schema.String),
   }),
-  execute: ({ tokenHash, now }) =>
+  execute: ({ tokenHash, now, studio }) =>
     Effect.flatMap(
       Database,
       ({ sql }) => sql`SELECT email, role,
-          COALESCE(asked_by, (SELECT u.email FROM staff_users u WHERE u.id = invited_by)) AS sender
+          setup_ownership IS NOT NULL AS first,
+          (SELECT u.email FROM staff_users u WHERE u.id = invited_by) AS sender
         FROM staff_invitations
-        WHERE token_hash = ${tokenHash} AND expires_at > ${now}`,
+        WHERE token_hash = ${tokenHash} AND expires_at > ${now}
+          AND (setup_ownership IS NULL OR (setup_studio = ${studio}
+            AND setup_ownership = (SELECT ownership FROM staff_setup WHERE initialized_at IS NULL)
+            AND NOT EXISTS (SELECT 1 FROM staff_users)))`,
     ),
 });
 
 export const openInvitation = Effect.fnUntraced(function* (token: string) {
   const tokenHash = yield* hash(token);
   const now = yield* Clock.currentTimeMillis;
-  const found = yield* findInvitation({ tokenHash, now });
+  const found = yield* findInvitation({ tokenHash, now, studio: (yield* Studio).linkTo("/") });
   if (Option.isNone(found)) return yield* linkIsOver();
   const role = (yield* readRoles).get(found.value.role);
   if (!role) return yield* staffRefusal("condition", forStaff.said("role.invitationUnavailable"));
@@ -148,7 +161,9 @@ export const acceptInvitation = Effect.fnUntraced(function* (
   const now = new Date(yield* Clock.currentTimeMillis).toISOString();
   const id = crypto.randomUUID();
   const join = Effect.gen(function* () {
-    const { email, role, sender } = yield* openInvitation(input.token);
+    const { email, role, sender, first } = yield* openInvitation(input.token);
+    if (first)
+      yield* sql`UPDATE staff_setup SET initialized_at = ${yield* Clock.currentTimeMillis}`;
     // The link came to this address, or an owner gave it to the person by hand.
     yield* sql`INSERT INTO staff_users
         (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails, language,

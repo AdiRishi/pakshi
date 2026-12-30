@@ -8,12 +8,12 @@ const openLive = Effect.fnUntraced(function* (name: string) {
   return yield* openRuntime(runtime, bucket);
 });
 
-/**
- * A link with which somebody becomes an owner of the live site. For an address that is on the staff
- * already, it sets a new password.
- */
-export const linkForOwner = Effect.fn("linkForOwner")(function* (name: string, email: string) {
-  return yield* (yield* openLive(name)).linkForOwner(email);
+export const inviteFirstOwner = Effect.fn("inviteFirstOwner")(function* (
+  name: string,
+  email: string,
+  replace: string | null,
+) {
+  return yield* (yield* openLive(name)).inviteFirstOwner({ email, replace, hosted: null });
 });
 
 /** A link with which somebody signs in on the live site itself, without a code by email. */

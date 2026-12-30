@@ -471,6 +471,27 @@ async function openRewindableShop() {
   return { ...shop, at, before };
 }
 
+it("keeps today's records when a rewind would reopen Studio setup", async () => {
+  const shop = await openBusyShop(5);
+  shop.sql.exec(`
+    INSERT INTO pakshi_migrations VALUES ('staff', 1, 'staff');
+    CREATE TABLE staff_setup (singleton INTEGER PRIMARY KEY, ownership INTEGER, initialized_at INTEGER);
+    INSERT INTO staff_setup VALUES (1, 0, NULL);
+    CREATE TABLE staff_users (id TEXT, role TEXT);
+    CREATE TABLE staff_roles (id TEXT, can TEXT);
+    CREATE TABLE staff_invitations (id TEXT, role TEXT);
+    CREATE TABLE staff_app_required (since INTEGER);
+  `);
+  const at = new Date("2027-01-01T09:00Z");
+  noteState(findDatabase(shop.account, "shop"), at.getTime());
+  shop.sql.exec("UPDATE staff_setup SET initialized_at = 1800000000000");
+  doBusiness(shop.sql, 1);
+  const today = contentOf(shop.sql);
+  await expect(shop.rewind(at)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  expect(contentOf(shop.sql)).toBe(today);
+  expect(await shop.status()).toMatchObject({ unfinished: false });
+});
+
 it("rewinds bookings and signs everyone out while keeping the current release and Runtime", async () => {
   const shop = await openRewindableShop();
   const { at, before, sql } = shop;

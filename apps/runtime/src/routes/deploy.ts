@@ -1,11 +1,16 @@
 import { countPasskeyOwners, linkForAccount } from "@repo/accounts/runtime";
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
-import { DeploymentApi } from "@repo/definition/deployment-api";
+import { DeploymentApi, type StudioOwnership } from "@repo/definition/deployment-api";
 import { listGivenUp } from "@repo/kernel";
 import { keepReleases } from "@repo/module/host";
 import { Refusal } from "@repo/module/runtime";
 import { disconnectProviders } from "@repo/payments/runtime";
-import { linkForOwner, removeAddresses } from "@repo/staff/runtime";
+import {
+  advanceOwnership,
+  inviteFirstOwner,
+  previewStudio,
+  removeAddresses,
+} from "@repo/staff/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -91,6 +96,21 @@ const removeStaff = Effect.fnUntraced(function* (emails: readonly string[]) {
   return yield* calling({ actor: "business" }, removeAddresses(emails));
 });
 
+const setupAuthority = Effect.fnUntraced(function* (hosted: typeof StudioOwnership.Type | null) {
+  const bound = yield* Bindings;
+  const mode = modeOf(bound);
+  if (mode !== "preview") {
+    if (!bound.DEPLOYERS && !hosted)
+      return { kind: mode === "local" ? "local" : "standalone" } as const;
+    if (bound.DEPLOYERS && hosted?.studio === bound.STUDIO_ADDRESS)
+      return { kind: "hosted", ownership: hosted.ownership } as const;
+  }
+  return yield* new Refusal({
+    code: "not_allowed",
+    message: "This setup request belongs to another Studio.",
+  });
+});
+
 export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment", (calls) =>
   calls
     .handle("status", () => status)
@@ -139,8 +159,24 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     )
     .handle("rest", () => Effect.map(SiteObject, ({ resting }) => resting.set(true)))
     .handle("renewKey", ({ payload }) => renewKey(payload.duringRewind))
-    .handle("linkForOwner", ({ payload }) =>
-      orRefuse(calling({ actor: "business" }, linkForOwner(payload.email, payload.askedBy))),
+    .handle("previewStudio", ({ payload }) =>
+      Effect.gen(function* () {
+        if (modeOf(yield* Bindings) !== "preview")
+          return yield* new Refusal({ code: "not_allowed", message: "This is not a preview." });
+        return yield* calling({ actor: "business" }, previewStudio(payload.email));
+      }).pipe(orRefuse),
+    )
+    .handle("inviteFirstOwner", ({ payload }) =>
+      Effect.gen(function* () {
+        const authority = yield* setupAuthority(payload.hosted);
+        return yield* calling({ actor: "business" }, inviteFirstOwner(payload, authority));
+      }).pipe(orRefuse),
+    )
+    .handle("advanceOwnership", ({ payload }) =>
+      Effect.gen(function* () {
+        yield* setupAuthority(payload);
+        return yield* calling({ actor: "business" }, advanceOwnership(payload.ownership));
+      }).pipe(orRefuse),
     )
     .handle("removeStaff", ({ payload }) => orRefuse(removeStaff(payload.emails)))
     .handle("linkForAccount", ({ payload }) =>

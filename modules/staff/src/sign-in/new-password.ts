@@ -27,16 +27,12 @@ import { checkNewPassword, newHash, replacePassword } from "./password.ts";
 import { signInWithPassword } from "./sign-in.ts";
 
 /** Makes a link with which somebody chooses a new password. Earlier links go on working. */
-export const addPasswordLink = Effect.fnUntraced(function* (
-  userId: string,
-  lasts: number,
-  askedBy: string | null = null,
-) {
+const addPasswordLink = Effect.fnUntraced(function* (userId: string, lasts: number) {
   const { sql } = yield* Database;
   const token = newSecret();
   const expiresAt = (yield* Clock.currentTimeMillis) + lasts;
-  yield* sql`INSERT INTO staff_password_links (token_hash, user_id, asked_by, expires_at)
-    VALUES (${yield* hash(token)}, ${userId}, ${askedBy}, ${expiresAt})`;
+  yield* sql`INSERT INTO staff_password_links (token_hash, user_id, expires_at)
+    VALUES (${yield* hash(token)}, ${userId}, ${expiresAt})`;
   return { url: yield* linkTo("new-password", token), expiresAt };
 });
 

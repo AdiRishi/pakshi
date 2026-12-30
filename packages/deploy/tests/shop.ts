@@ -33,7 +33,7 @@ import {
   findOwned,
   findWarnings,
   openToBackUp,
-  linkForOwner,
+  inviteFirstOwner,
   listSecrets,
   openLiveRuntime,
   type Deployment,
@@ -282,7 +282,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop", pa
         ),
       ),
     renewKey: () => run(renewKey(name)),
-    ownerLink: (email: string) => run(linkForOwner(name, email)),
+    inviteFirstOwner: (email: string, replace: string | null = null) =>
+      run(inviteFirstOwner(name, email, replace)),
     status: () => run(readStatus(name)),
     rollBack: (release: number | null = null) => run(rollBack(name, release)),
     failures: (most = 20) => run(readFailures(name, most)),

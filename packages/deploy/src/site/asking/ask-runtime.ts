@@ -1,5 +1,10 @@
 import { type SiteDefinition } from "@repo/definition";
-import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
+import {
+  DeploymentApi,
+  type FirstOwner,
+  OrderRefused,
+  type StudioOwnership,
+} from "@repo/definition/deployment-api";
 import {
   commandVersion,
   commandVersionHeader,
@@ -226,12 +231,17 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
     disconnect: ask("delete the webhooks at the payment providers", ({ deployment }) =>
       Effect.map(deployment.disconnect(), ({ webhooks }) => webhooks),
     ).pipe(Effect.timeout(patienceWithProviders)),
-    /** Lets somebody become the first owner, or gives an owner a new password. */
-    linkForOwner: (email: string, askedBy?: string) =>
-      ask("make a link for the owner", ({ deployment }) =>
-        deployment.linkForOwner({
-          payload: { email, ...(askedBy !== undefined && { askedBy }) },
-        }),
+    previewStudio: (email: string) =>
+      ask("open Studio on a preview", ({ deployment }) =>
+        deployment.previewStudio({ payload: { email } }),
+      ),
+    inviteFirstOwner: (payload: typeof FirstOwner.Type) =>
+      ask("invite the first Studio owner", ({ deployment }) =>
+        deployment.inviteFirstOwner({ payload }),
+      ),
+    advanceOwnership: (payload: typeof StudioOwnership.Type) =>
+      ask("end earlier Studio nominations", ({ deployment }) =>
+        deployment.advanceOwnership({ payload }),
       ),
     /** Takes these people off the staff, and says whether the site still has an owner. */
     removeStaff: (emails: readonly string[]) =>

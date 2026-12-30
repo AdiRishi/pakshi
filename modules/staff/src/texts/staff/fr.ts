@@ -48,8 +48,7 @@ export const fr = translation<typeof en>()({
   "did.staff.delete_view": "A supprimé la liste {thing}",
   "did.staff.disconnect_authenticator": "A déconnecté son application d'authentification",
   "did.staff.invite": "A invité {thing} dans l'équipe",
-  "did.staff.link_for_owner":
-    "Quelqu'un qui peut déployer le site a créé un lien vers Studio pour {thing}",
+  "did.staff.invite_first_owner": "A invité {thing} à devenir le premier propriétaire de Studio",
   "did.staff.make_password_link": "A créé un lien pour un nouveau mot de passe pour {thing}",
   "did.staff.remove": "A retiré {thing} de l'équipe",
   "did.staff.remove_from_outside": "L'hébergeur du site a retiré {thing} de l'équipe",
@@ -75,11 +74,8 @@ export const fr = translation<typeof en>()({
   "mail.choose": "Choisir un mot de passe",
   "mail.invitedCare":
     "Cela marche une seule fois, pendant sept jours. Si vous n'attendiez pas cet e-mail, vous pouvez l'ignorer.",
-  "mail.ownerHeading": "Quelqu'un a créé un lien vers Studio",
   "mail.ownerText":
-    "{what} Il a été créé avec `pakshi owner`, par quelqu'un qui peut mettre le site en ligne.",
-  "mail.ownerDo":
-    "Si vous ne vous y attendiez pas, demandez à la personne qui s'occupe de votre site, et regardez dans Studio, sous « Équipe », qui en fait partie.",
+    "Choisissez un mot de passe pour accepter cette invitation. Vous pourrez gérer l’équipe, les réglages et toutes les données du site.",
   "mail.passwordHeading": "Choisissez un nouveau mot de passe",
   "mail.passwordText":
     "Quelqu'un a demandé un nouveau mot de passe pour votre compte chez {site}. Si c'était vous, choisissez-en un dans l'heure.",
@@ -89,19 +85,15 @@ export const fr = translation<typeof en>()({
   "email.guessedWhen": "Après dix codes faux de suite.",
   "email.invited": "Invitation à Studio",
   "email.invitedWhen": "Quand un propriétaire invite un collègue.",
-  "email.owner": "Un lien pour un propriétaire",
-  "email.ownerWhen":
-    "Quand quelqu'un qui peut mettre le site en ligne crée un lien pour un propriétaire.",
+  "email.owner": "Premier propriétaire de Studio",
+  "email.ownerWhen": "Lors de l’invitation du premier propriétaire.",
   "email.password": "Nouveau mot de passe",
   "email.passwordWhen": "Quand un collègue demande un nouveau mot de passe.",
   "value.site": "Nom du site",
   "value.minutes": "Minutes",
   "value.name": "Qui a invité",
-  "value.what": "Ce que fait le lien",
   "mail.invited": "{name} vous invite chez {site}",
-  "mail.owner": "Quelqu'un a créé un lien vers le Studio de {site}",
-  "mail.ownerNew": "Avec ce lien, {email} devient propriétaire de {site} dans Studio.",
-  "mail.ownerPassword": "Avec ce lien, {email} choisit un nouveau mot de passe pour Studio.",
+  "mail.owner": "Configurer Studio pour {site}",
   "looking.changesNothing":
     "Vous voyez Studio comme {role}, et rien ne peut être modifié. Revenez d'abord au vôtre.",
   "looking.notAllowed": "Seul un propriétaire peut voir Studio comme quelqu'un d'autre.",
