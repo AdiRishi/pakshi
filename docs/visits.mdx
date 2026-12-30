@@ -82,11 +82,13 @@ Set `CLOUDFLARE_ACCOUNT_ID` to the confirmed account ID. Preview the resources f
 npx pakshi basin plan --account "$CLOUDFLARE_ACCOUNT_ID" --site harbour-clinic
 ```
 
+For a standalone name longer than 36 characters, choose a shorter name for reporting with `--site`. Use that name for every reporting command. The site keeps its original name.
+
 For Pakshi Cloud, replace `--site harbour-clinic` with `--host acme`, using the installation name. Run this once per installation. Each host or standalone site has its own state Worker, Durable Object and two named secrets.
 
 Check the account and resource names, then run the printed `apply` command with `npx`. Another operator can use the same account, installation name and CLI version to continue from the state Worker. Reading its state uses a temporary Worker preview.
 
-If setup stops, run the plan again and check what remains before confirming. If the CLI asks for a state upgrade, preview `basin upgrade` with the same arguments and confirm the printed command. Keep the stream name and bucket name for the next steps. Find the stream ID in Cloudflare Pipelines.
+If setup stops, run the plan again and check what remains before confirming. If the CLI asks for a state upgrade, preview `infra upgrade` with the same arguments and confirm the printed command. Keep the stream name and bucket name for the next steps. Find the stream ID in Cloudflare Pipelines.
 
 If setup stops just after Cloudflare creates a stream, Pakshi may have no record of who created it. Check the stream name and creation time in Cloudflare. Only if you can confirm it belongs to this setup, has no connections and contains no data, delete that empty stream and run the plan again.
 

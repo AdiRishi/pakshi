@@ -14,9 +14,11 @@ Use Node 26 and an empty folder. Check charges and confirm the account ID with t
 3. Choose an installation name. The default is `pakshi`. For another name, append `--name acme` to every host command. Use 1 to 17 lowercase letters or digits. Record the name, account ID, zone and installed package version.
 4. Choose the first administrator and allowed email domains. While there is only one team, new arrivals join it as developers and can deploy to its sites.
 
+The name determines which resources Pakshi manages. For example, `--name acme` creates `acme-engine`, `acme-edge`, `acme-directory` and `acme-builds`. Pakshi records the installation in `pakshi-host-acme-state`, a Worker with a Durable Object and two named secrets. Its state is shared with this host's optional reporting resources. Other installations have separate state Workers.
+
 ## Install with browser approval
 
-Use an account with **API Token Provisioning** or Super Administrator access and the permissions you grant. The installer requests zone read access and edits to DNS, Workers Routes, SSL and Certificates, Workers KV Storage and Email Sending. It also requests the Engine permissions below.
+Use an account with **API Token Provisioning** or Super Administrator access and the permissions you grant. The installer requests zone read access and edits to DNS, Workers Routes, SSL and Certificates, Workers KV Storage, Secrets Store and Email Sending. It also requests the Engine permissions below.
 
 Unset `CLOUDFLARE_API_TOKEN` for browser sign-in. Set `CLOUDFLARE_ACCOUNT_ID` to the confirmed account. For an installation without customer domains, run this command. Omit the flag for Cloudflare for SaaS.
 
@@ -50,6 +52,14 @@ To approve a file, run `npx @pakshi/cli host --approved-runtime-additions HASHES
 
 In the same account, run `npx @pakshi/cli@VERSION host` with the approved release number in place of `VERSION`. Keep the installation name. Pakshi remembers the domain mode, keeps the Engine secret and updates the Engine, edge and console. For [visit reports](./visits.mdx), set `--visits-worker` to the private reporting Worker. Omit it to keep the setting or pass `none` to disconnect.
 
+If Pakshi requests a state upgrade, preview it with the same account and installation name.
+
+```sh
+npx @pakshi/cli infra upgrade --account "$CLOUDFLARE_ACCOUNT_ID" --host acme
+```
+
+Check the Worker name, run the printed confirmation command, then repeat the host command. This updates the state Worker without releasing site code.
+
 For older installations, check these two changes.
 
 - If the installer stops after preparing `pakshi-outbound`, recover the current edge build. In its Build Output file `workers/default/worker.config.json`, change only `env.PREVIEWS.outbound.worker` from `pakshi-engine` to `pakshi-outbound`. Substitute your installation name. Deploy that edge release with the new binding in one step. Keep outbound restrictions active throughout. Verify the binding and rerun the update.
@@ -68,7 +78,7 @@ For older installations, check these two changes.
 
 ## Resume after interruption
 
-If installation stopped before the Engine upload, revoke the unused token by its exact printed name. If the upload or rotation result is uncertain, check the Engine's `TOKEN` secret and deployment history. Keep both tokens until you verify a replacement. Use `host token` if you can't identify the active one.
+Pakshi installs the Engine before setting its token. If installation stops after token creation or during rotation, check the Engine's `TOKEN` secret and deployment history. Keep both tokens until you verify a replacement. Use `host token` if you can't identify the active one.
 
 Repeat the installation command with the same account, name and version. An existing Engine keeps its secret. Allow time for the certificate. You may need to confirm the administrator again.
 
@@ -81,3 +91,5 @@ There is no host uninstall command. Get approval for permanent loss. Inventory r
 Remove only this installation's resources in Cloudflare. Disconnect customer hostnames, fallback origin, routes, DNS records and sending domain. Remove the edge before its outbound Worker. Verify the outbound tag `pakshi:outbound:<directory ID>` against the installation's KV directory. Leave unrelated Workers alone.
 
 Remove the console, its Runtime and the Engine. Check Workflows, dispatch namespaces, KV, R2, AI Search and Artifacts for remaining resources and remove those that belong to the installation. Revoke the matching account tokens. Compare the final inventory with the one you took before removal. Check external payment webhooks and separately managed reporting resources.
+
+After all resources for the installation and its reporting stack are gone, remove its state Worker and the two Secrets Store entries named for that Worker. Keep the shared account store and other installations' entries.

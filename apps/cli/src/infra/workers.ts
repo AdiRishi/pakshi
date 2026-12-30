@@ -1,0 +1,65 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import type { Installation } from "@repo/cloud-contract/installation";
+import { workerCompatibility } from "@repo/definition/hosting";
+import * as Effect from "effect/Effect";
+
+import { type HostedInput, outboundName } from "../hosted-workers.ts";
+
+const { DispatchNamespace, Get } = Cloudflare.WorkersForPlatforms;
+
+const common = {
+  bundle: false,
+  workersDev: false,
+  compatibility: {
+    date: workerCompatibility.compatibilityDate,
+    flags: workerCompatibility.compatibilityFlags,
+  },
+  observability: { enabled: false },
+} satisfies Cloudflare.WorkerProps;
+
+const bindings = (installation: Installation) => ({
+  DIRECTORY: Cloudflare.KV.Namespace.lookup({ namespaceId: installation.directory }),
+  BUILDS: Cloudflare.R2.Bucket.lookup({ name: installation.builds }),
+  SITES: DispatchNamespace.lookup({ name: installation.sites }),
+  RUNTIMES: DispatchNamespace.lookup({ name: installation.runtimes }),
+  SITE_CANDIDATES: DispatchNamespace.lookup({ name: installation.siteCandidates }),
+});
+
+export const buildEngine = Effect.fnUntraced(function* (input: typeof HostedInput.Type) {
+  yield* Cloudflare.Worker("Engine", {
+    ...common,
+    name: `${input.installation.prefix}-engine`,
+    main: input.engine,
+    assets: { directory: input.assets, runWorkerFirst: true },
+    // Alchemy deletes secrets it managed when a later upload omits them. TOKEN stays external.
+    env: {
+      ...bindings(input.installation),
+      ACCOUNT: input.account,
+      INSTALLATION: input.installation,
+      ORGANIZATION: input.organization,
+    },
+  });
+});
+
+export const buildEdge = Effect.fnUntraced(function* (input: typeof HostedInput.Type) {
+  const { prefix, edge, sitesDomain, previews } = input.installation;
+  const { email } = input.organization;
+  yield* Cloudflare.Worker("Edge", {
+    ...common,
+    name: edge,
+    main: input.edge,
+    env: {
+      ...bindings(input.installation),
+      PREVIEWS: Get(DispatchNamespace.lookup({ name: previews }), {
+        outbound: Cloudflare.Worker.lookup({ name: outboundName(prefix) }),
+      }),
+      INSTALLATION: prefix,
+      SITES_DOMAIN: sitesDomain,
+      EMAIL_DOMAIN: email.slice(email.lastIndexOf("@") + 1),
+      EMAIL: yield* Cloudflare.Email.SendEmail("EMAIL"),
+      USAGE: Cloudflare.DurableObject("Usage", { storage: "sqlite" }),
+      BACKUPS: Cloudflare.Workflow("NightlyBackup", { workflowName: `${prefix}-backups` }),
+      WORKFLOWS: Cloudflare.Workflow("ProjectWorkflow", { workflowName: `${prefix}-workflows` }),
+    },
+  });
+});

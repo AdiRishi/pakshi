@@ -56,15 +56,39 @@ globalThis.fetch = async (input, init) => {
       if (path === "/workers/subdomain/edge-preview") return success({ token: "session" });
       if (path === "/secrets_store/stores")
         return success([{ id: "store", name: "default_secrets_store" }]);
+      if (scenario === "existing") {
+        for (const name of [
+          "club-sites",
+          "club-runtimes",
+          "club-site-candidates",
+          "club-previews",
+        ]) {
+          if (path === `/workers/dispatch/namespaces/${name}`)
+            return success({ namespace_id: `id-${name}`, namespace_name: name });
+        }
+      }
       if (path === "/pipelines/v1/streams") return success([]);
       if (path === `/r2/buckets/${bucket}`)
         return success({ name: bucket, storageClass: "Standard" });
     }
   }
-  if (origin === `https://${worker}.fixture.workers.dev` && request.method === "GET") {
+  if (origin === `https://${worker}.fixture.workers.dev`) {
+    if (scenario === "existing" && request.headers.get("authorization") === "Bearer synthetic") {
+      const resources = "/state/stacks/PakshiHost/stages/main/resources";
+      if (pathname === "/state/stacks") return Response.json(["PakshiHost"]);
+      if (
+        pathname === resources ||
+        pathname === "/state/stacks/PakshiHost/stages/main/replaced-resources"
+      )
+        return Response.json([]);
+      if (pathname.startsWith(resources + "/")) {
+        if (request.method === "GET") return Response.json(null);
+        if (request.method === "PUT") return Response.json(await request.json());
+      }
+    }
     if (pathname === "/")
       return new Response(request.headers.has("cf-workers-preview-token") ? "synthetic" : "Ready");
-    if (request.headers.get("authorization") === "Bearer synthetic") {
+    if (request.method === "GET" && request.headers.get("authorization") === "Bearer synthetic") {
       if (pathname === "/state/stacks") return Response.json(["PakshiBasin"]);
       const resources = "/state/stacks/PakshiBasin/stages/main/resources";
       if (pathname === resources) return Response.json(foreign ? ["Visits"] : []);

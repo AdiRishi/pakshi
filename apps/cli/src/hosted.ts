@@ -2,11 +2,12 @@ import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import type { Installation } from "@repo/cloud-contract/installation";
 import { organization } from "@repo/cloud-contract/organization";
 import { packRuntime } from "@repo/cloud-contract/runtime";
 import * as Effect from "effect/Effect";
 
-import { hostedWorkers, type Organization } from "./hosted-workers.ts";
+import { HostedInput, namesFor, type Organization } from "./hosted-workers.ts";
 import { readRuntime } from "./runtime.ts";
 
 // A mark can be inside JSON, a quoted string or a template literal in the built Worker.
@@ -42,30 +43,39 @@ async function fillWebsite(site: string, values: Organization) {
   }
 }
 
-/** Makes a private copy for one installation. Only the public settings belong in its files. */
+type Settings = Omit<Installation, keyof ReturnType<typeof namesFor>> & {
+  readonly account: string;
+};
+
+/** Only the website and runtime assets need a private copy for each installation. */
 export async function prepareHosted(
   folder: string,
   values: Organization,
-  settings: Parameters<typeof hostedWorkers>[0],
+  { account, ...settings }: Settings,
 ) {
   const source = join(import.meta.dirname, "hosted");
   const site = join(folder, "site");
   await cp(join(source, "site"), site, { recursive: true });
   await fillWebsite(site, values);
-  const workers = hostedWorkers(settings, values);
-  for (const name of ["engine", "edge"] as const) {
-    const output = join(folder, name, ".cloudflare/output/v1");
-    const worker = join(output, "workers/default");
-    await cp(join(source, name), worker, { recursive: true });
-    await writeFile(join(output, "config.json"), JSON.stringify(workers.config));
-    await writeFile(join(worker, "worker.config.json"), JSON.stringify(workers[name]));
-  }
-  const assets = join(folder, "engine/.cloudflare/output/v1/workers/default/assets");
+  const assets = join(folder, "assets");
   await mkdir(assets, { recursive: true });
   const runtime = await Effect.runPromise(Effect.provide(readRuntime, NodeServices.layer));
   const { about, files } = await Effect.runPromise(packRuntime(runtime));
   await writeFile(join(assets, "version.txt"), runtime.version);
   await writeFile(join(assets, "about.json"), about);
   await writeFile(join(assets, "files.json"), files);
-  return { site, engine: join(folder, "engine"), edge: join(folder, "edge") };
+  const input = HostedInput.make({
+    account,
+    installation: {
+      approvedRuntimeAdditions: [],
+      visitsWorker: null,
+      ...settings,
+      ...namesFor(settings.prefix),
+    },
+    organization: values,
+    engine: join(source, "engine/bundle/index.js"),
+    edge: join(source, "edge/bundle/index.js"),
+    assets,
+  });
+  return { site, input };
 }

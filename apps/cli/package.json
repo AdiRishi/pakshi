@@ -13,8 +13,8 @@
   },
   "type": "module",
   "imports": {
-    "#basin-installer": {
-      "default": "./dist/basin-installer.js"
+    "#infrastructure": {
+      "default": "./dist/infrastructure.js"
     },
     "#hosted": {
       "default": "./dist/hosted.js"
