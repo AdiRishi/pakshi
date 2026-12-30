@@ -126,7 +126,7 @@ export const words = inLanguages({
     makeAdministrator: "Make an administrator",
     makeAdministratorAsk: (who: string) => `Make ${who} an administrator?`,
     makeAdministratorWhy:
-      "They can then work on every site, and invite or remove anyone, including you.",
+      "They can manage the installation and remove people from it, including you. Access to individual sites is separate.",
     endAdministrator: "Remove administrator role",
     endAdministratorAsk: (who: string) => `Remove the administrator role from ${who}?`,
     endAdministratorWhy:
@@ -155,7 +155,7 @@ export const words = inLanguages({
     organizationName: "Name",
     organizationMade: "Create organization",
     organizationsWhy:
-      "Each site belongs to one organization. People see only their own organizations' sites. Administrators see all of them.",
+      "Each site belongs to one organization. Its owners choose who can do what on each site.",
     youAreMember: "You are a member of this organization.",
     youOwn: (others: readonly string[]) =>
       others.length
@@ -350,7 +350,7 @@ export const words = inLanguages({
     makeAdministrator: "Nommer administrateur",
     makeAdministratorAsk: (who) => `Nommer ${who} administrateur ?`,
     makeAdministratorWhy:
-      "Cette personne peut alors travailler sur tous les sites, et inviter ou retirer n'importe qui, vous aussi.",
+      "Cette personne pourra gérer l'installation et en exclure des personnes, y compris vous. L'accès à chaque site se gère séparément.",
     endAdministrator: "Retirer le rôle d'administrateur",
     endAdministratorAsk: (who) => `Retirer à ${who} le rôle d'administrateur ?`,
     endAdministratorWhy:
@@ -379,7 +379,7 @@ export const words = inLanguages({
     organizationName: "Nom",
     organizationMade: "Créer l'organisation",
     organizationsWhy:
-      "Chaque site appartient à une organisation. On ne voit que les sites de ses organisations. Les administrateurs les voient tous.",
+      "Chaque site appartient à une organisation. Ses propriétaires choisissent qui peut faire quoi sur chaque site.",
     youAreMember: "Vous êtes membre dans cette organisation.",
     youOwn: (others) =>
       others.length

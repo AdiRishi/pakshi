@@ -41,7 +41,7 @@ export const tasks = inLanguages({
     "secrets.delete": { label: "Delete secrets" },
     "deployKeys.manage": {
       label: "See, make and end deploy keys",
-      hint: "A key never has more permissions than whoever made it.",
+      hint: "Removing this permission ends the keys this person made for this site. If you remove another permission, their keys lose it too. Granting it again won't restore it on existing keys.",
     },
     "site.renewKey": {
       label: "Sign everybody out of the site",
@@ -107,7 +107,7 @@ export const tasks = inLanguages({
     "secrets.delete": { label: "Supprimer les secrets" },
     "deployKeys.manage": {
       label: "Voir et créer des clés de déploiement, et y mettre fin",
-      hint: "Une clé n'a jamais plus de permissions que la personne qui l'a créée.",
+      hint: "Retirer cette permission révoque les clés créées par cette personne pour ce site. Toute autre permission retirée est aussi retirée de ses clés. La lui rendre ne la rétablit pas sur les clés existantes.",
     },
     "site.renewKey": {
       label: "Déconnecter tout le monde du site",
@@ -173,7 +173,7 @@ export const words = inLanguages({
       ];
       return `This ${parts.join(" and ")} for ${who} on ${site}.`;
     },
-    notSaved: (task: string, why: string) => `“${task}” wasn't changed. ${why}`,
+    notSaved: (task: string, why: string) => `Saving stopped at “${task}”. ${why}`,
     isOld: "This page couldn't be refreshed after the last change. Load it again.",
   },
   fr: {
@@ -211,7 +211,7 @@ export const words = inLanguages({
       ];
       return `Ceci ${parts.join(" et ")} pour ${who} sur ${site}.`;
     },
-    notSaved: (task, why) => `« ${task} » n'a pas été changé. ${why}`,
+    notSaved: (task, why) => `L'enregistrement s'est arrêté à « ${task} ». ${why}`,
     isOld: "Cette page n'a pas pu être actualisée après le dernier changement. Rechargez-la.",
   },
 });
