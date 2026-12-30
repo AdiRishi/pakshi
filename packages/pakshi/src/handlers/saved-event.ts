@@ -73,16 +73,15 @@ export function eventForHandler(scope: Scope, event: string, input: JsonObject):
       const key = event === "payment.paid" ? "created" : "removed";
       const lists = input[key];
       if (!isObject(lists)) incompatible(`${event}.${key}`);
-      const records = Object.fromEntries(
-        Object.entries(lists).map(([name, rows]) => {
-          const collection = definition.collections[name];
-          if (collection?.made !== "records" || !isList(rows)) incompatible(`${key}.${name}`);
-          return [
-            name,
-            rows.map((row, i) => snapshot(collection.fields, row, `${name}[${i}]`, "record")),
-          ];
-        }),
-      );
+      const records: Record<string, Json> = {};
+      for (const [name, rows] of Object.entries(lists)) {
+        const collection = definition.collections[name];
+        if (collection?.made !== "records") continue;
+        if (!isList(rows)) incompatible(`${key}.${name}`);
+        records[name] = rows.map((row, i) =>
+          snapshot(collection.fields, row, `${name}[${i}]`, "record"),
+        );
+      }
       return eventForOwner(scope, decodeObject({ ...input, [key]: records }));
     }
     default:

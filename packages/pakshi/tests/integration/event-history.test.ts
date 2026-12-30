@@ -194,6 +194,46 @@ it("checks the records in a payment before granting access", async () => {
   expect(result).toMatchObject({ failed: expect.stringContaining("bookings[1].student") });
 });
 
+it("delivers refunded bookings without their deleted form answers", async () => {
+  const site = defineSite({
+    ...school,
+    payments: { currencies: { GBP: "stripe" } },
+    data: {
+      bookings: records({ fields: { student: field.text() } }),
+      requests: form({
+        fields: {
+          bookingId: field.reference({ to: "bookings", whenDeleted: "delete" }),
+          needs: field.text(),
+        },
+      }),
+    },
+  });
+  const received: unknown[] = [];
+  inHandlers(() =>
+    site.on("payment.refunded", {
+      name: "Free seats",
+      run({ removed }) {
+        received.push(removed);
+      },
+    }),
+  );
+  const { handle } = openSite(site);
+  await handle(
+    "event:payment.refunded:Free seats",
+    {
+      eventId: "refund",
+      payment: { id: "p1", opens: null, for: null, subscription: null },
+      amount: { $money: [2000, "GBP"] },
+      removed: {
+        bookings: [{ id: "b1", student: "Anu" }],
+        requests: [{ id: "r1", bookingId: "b1", needs: "Ramp access" }],
+      },
+    },
+    "refund",
+  );
+  expect(received).toEqual([{ bookings: [{ id: "b1", student: "Anu" }] }]);
+});
+
 it("requires complete details on sign-in but allows invitations and access before sign-in", async () => {
   const site = defineSite({
     ...school,
