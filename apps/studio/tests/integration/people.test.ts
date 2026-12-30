@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import type { Answer, Question } from "../../src/api.ts";
@@ -168,4 +168,52 @@ it("only allows the original group change to be retried after a lost reply", asy
     create: { name: "Alumni", once: expect.any(String) },
   });
   expect(retry).toEqual(first);
+});
+
+it("refreshes People after a partial deletion on a scoped site", async () => {
+  const other = { ...student, id: "asha", name: "Asha", email: "asha@example.test" };
+  let items = [student, other];
+  renderStudio<"accounts.list" | "accounts.delete" | "staff.me" | "studio.open">(
+    "people",
+    ({ call }) => {
+      switch (call) {
+        case "staff.me":
+          return Response.json({
+            ok: { ...member, permissions: ["people.read", "people.edit"], accessRevision: "1" },
+          });
+        case "accounts.list":
+          return Response.json({
+            ok: {
+              items,
+              nextCursor: null,
+              total: items.length,
+              seen: "people",
+            } satisfies Answer<"accounts.list">,
+          });
+        case "accounts.delete":
+          items = [student];
+          return Response.json({
+            ok: {
+              done: 1,
+              left: 0,
+              added: 0,
+              refused: [
+                { id: "ines", name: "Ines", message: "An order is still open.", isHalfway: false },
+              ],
+            },
+          });
+        default:
+          return schoolResponse(call);
+      }
+    },
+  );
+  fireEvent.click(
+    await screen.findByRole("checkbox", { name: "Select all on this page" }, { timeout: 4000 }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+  const dialog = within(await screen.findByRole("alertdialog"));
+  fireEvent.click(dialog.getByRole("button", { name: "Delete 2" }));
+  await screen.findByText(/An order is still open/);
+  await waitFor(() => expect(screen.queryByRole("checkbox", { name: "Select Asha" })).toBeNull());
+  screen.getByRole("checkbox", { name: "Select Ines" });
 });

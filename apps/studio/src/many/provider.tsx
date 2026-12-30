@@ -141,7 +141,8 @@ export function ManyProvider({ children }: { children: ReactNode }) {
     let hasBegun = onBegun === undefined;
     const refresh = () => refreshes[area](client);
     // A refusal can mean that this person was assigned to something else meanwhile.
-    const refreshRefused = () => (accessRevision === undefined ? refresh() : refreshAccess(client));
+    const refreshRefused = () =>
+      area === "records" && accessRevision !== undefined ? refreshAccess(client) : refresh();
     const isStopping = () => stopping.current.has(id);
     stopping.current.delete(id);
     try {
