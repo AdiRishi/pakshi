@@ -29,6 +29,7 @@ import { converge } from "./deploy/converge.ts";
 import { findLive, isNameTaken, type Seen } from "./deploy/look.ts";
 import { planDeployment } from "./deploy/plan.ts";
 import { endPreview, previewEmails, previewLink, putPreview } from "./deploy/preview.ts";
+import { closeDoors } from "./deploy/runtime-client.ts";
 import { NoteRelease, type Wanted } from "./deploy/step.ts";
 import { type ClaimedDomain, domainRecords, removeDomain, setDomain } from "./domains.ts";
 import { findFailures, findRequest } from "./failures.ts";
@@ -212,8 +213,9 @@ const callsWith = (runtime: OwnRuntime) => ({
   setDomain: (project: Project, domain: ClaimedDomain) => outcomeOf(setDomain(project, domain)),
   removeDomain: (project: Project, hostname: string) => outcomeOf(removeDomain(project, hostname)),
   /** See `live-runtime.ts`. */
-  openDoor: (project: Project, purpose: DoorPurpose, holder: string) =>
-    outcomeOf(openDoor(project, purpose, holder)),
+  openDoor: (project: Project, purpose: DoorPurpose, holders: readonly string[]) =>
+    outcomeOf(openDoor(project, purpose, holders)),
+  closeDoors: (project: Project, id: string) => outcomeOf(Effect.as(closeDoors(project, [id]), {})),
   findGivenUp: (project: Project) => outcomeOf(findGivenUp(project)),
   linkForAccount: (project: Project, email: string) => outcomeOf(linkForAccount(project, email)),
   removePeople: (project: Project, people: Parameters<typeof removePeople>[1]) =>

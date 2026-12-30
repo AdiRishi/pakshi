@@ -27,13 +27,13 @@ import { type Project, studioAddress } from "../platform.ts";
 export const keyFor = Effect.fnUntraced(function* (
   project: Project,
   purpose: DeployerPurpose,
-  /** The account of whoever gets the key. `closeDoors` finds it there. */
-  holder = "",
+  /** Each line names a record whose removal ends this key. Internal keys have none. */
+  holders: readonly string[] = [],
 ) {
   const now = yield* Clock.currentTimeMillis;
   const { key, file } = yield* Effect.promise(() => newDeployerKey(now, purpose));
   const folder = folderOf(project);
-  yield* writeObject(folder + file, new TextEncoder().encode(holder));
+  yield* writeObject(folder + file, new TextEncoder().encode(holders.join("\n")));
   const old = (yield* listObjects(folder + deployersFolder)).filter((one) =>
     isOldDeployerFile(deployersFolder + one.key, now),
   );
@@ -44,10 +44,10 @@ export const keyFor = Effect.fnUntraced(function* (
   return Redacted.make(key);
 });
 
-/** Ends the keys that these accounts have got for a project, before their 15 minutes are over. */
+/** Ends keys issued under any of the withdrawn permissions or accounts. */
 export const closeDoors = Effect.fnUntraced(function* (
   project: Project,
-  accounts: readonly string[],
+  withdrawn: readonly string[],
 ) {
   const folder = folderOf(project) + deployersFolder;
   yield* Effect.forEach(
@@ -55,7 +55,13 @@ export const closeDoors = Effect.fnUntraced(function* (
     Effect.fnUntraced(function* ({ key, size }) {
       if (!size) return;
       const file = yield* readObject(folder + key);
-      if (file && accounts.includes(new TextDecoder().decode(file.bytes)))
+      if (
+        file &&
+        new TextDecoder()
+          .decode(file.bytes)
+          .split("\n")
+          .some((id) => withdrawn.includes(id))
+      )
         yield* deleteObject(folder + key);
     }),
     { concurrency: 6, discard: true },

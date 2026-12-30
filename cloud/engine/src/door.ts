@@ -84,7 +84,12 @@ const door = {
   domainRecords: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   setDomain: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   removeDomain: [Project, Hostname],
-  openDoor: [Project, Schema.Literals(["import", "backup", "erasures", "restore"]), Schema.String],
+  openDoor: [
+    Project,
+    Schema.Literals(["import", "backup", "erasures", "restore"]),
+    Schema.Array(Schema.String),
+  ],
+  closeDoors: [Project, Schema.String],
   findGivenUp: [Project],
   linkForAccount: [Project, Schema.String],
   removePeople: [

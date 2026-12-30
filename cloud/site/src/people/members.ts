@@ -2,6 +2,7 @@ import { Refused, type OrganizationRole } from "@repo/cloud-contract";
 import type { RecordOf } from "pakshi";
 
 import { noteIn } from "../deeds/note";
+import { foundIn, openPlatform } from "../platform";
 import { closePreviews } from "../projects/previews";
 import { site } from "../site";
 import { keepOwner, membershipChange } from "./ownership";
@@ -95,6 +96,8 @@ export async function leaveOrganization(by: By, organization: Organization, id: 
     });
   });
   await closePreviews([organization.id]);
+  const projects = site.system.data.projects.all({ where: { organizationId: organization.id } });
+  for await (const project of projects) foundIn(await openPlatform().closeDoors(project, id));
 }
 
 /** Makes somebody an administrator, or ends that. Nobody ends it for themselves, so one always stays. */

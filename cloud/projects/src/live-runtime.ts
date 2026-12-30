@@ -58,16 +58,16 @@ export type DoorPurpose = Exclude<DeployerPurpose, "everything">;
 /**
  * Where the project's Runtime is, and the headers with which it takes orders for one purpose, for 15
  * minutes. A command that takes longer asks again after 10. With the key for a backup it reads the
- * files, and with the one for a restore it fills the database. `holder` is the account that gets it.
+ * files, and with the one for a restore it fills the database.
  */
 export const openDoor = Effect.fn("openDoor")(function* (
   project: Project,
   purpose: DoorPurpose,
-  holder: string,
+  holders: readonly string[],
 ) {
   const { runtime } = yield* lookAt(project);
   if (!runtime) return yield* notDeployed();
-  const key = yield* keyFor(project, purpose, holder);
+  const key = yield* keyFor(project, purpose, holders);
   return { url: yield* studioAddress(project), headers: orderHeaders(key) };
 });
 

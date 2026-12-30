@@ -8,8 +8,8 @@ it("closes the doors of whoever was removed, and leaves those of others open", a
   const { cloud, project, account } = walks;
   await walks.deploy(buildOf("one"));
   const [theirs, colleagues] = [
-    foundBy(await cloud.openDoor(project, "backup", "ann")),
-    foundBy(await cloud.openDoor(project, "backup", "tom")),
+    foundBy(await cloud.openDoor(project, "backup", ["ann"])),
+    foundBy(await cloud.openDoor(project, "backup", ["tom"])),
   ];
   const statusOf = async ({ headers }: typeof theirs) =>
     (await walks.askRuntime("/deploy/backup", { headers })).status;
@@ -41,8 +41,8 @@ it("revokes backup access while staff removal waits for the Runtime and leaves o
   foundBy(await songs.deploy(buildOf("songs")));
   const ann = { accounts: ["ann"], emails: ["ann@acme.example"] };
   for (const database of account.databases.values()) database.staff = ann.emails;
-  const walksKey = foundBy(await cloud.openDoor(project, "backup", "ann"));
-  const songsKey = foundBy(await cloud.openDoor(songs.project, "backup", "ann"));
+  const walksKey = foundBy(await cloud.openDoor(project, "backup", ["ann"]));
+  const songsKey = foundBy(await cloud.openDoor(songs.project, "backup", ["ann"]));
   const backup = async (site: typeof walks, { headers }: typeof walksKey) =>
     (await site.askRuntime("/deploy/backup", { headers })).status;
   expect(await backup(walks, walksKey)).toBe(200);

@@ -3,6 +3,7 @@ import type { Account } from "pakshi";
 
 import { ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
+import { foundIn, openPlatform } from "../platform";
 import { changesPerBatch, site } from "../site";
 import { onlyWhileOwner } from "./ownership";
 import type { Asked } from "./people";
@@ -79,6 +80,8 @@ export async function changeSiteGrant(account: Caller, change: Change) {
         "grantId" in change ? [{ id: account.id }] : [{ id: account.id }, { id: member.accountId }],
     },
   );
+  if ("grantId" in change && ["data.export", "data.import", "data.restore"].includes(permission))
+    foundIn(await openPlatform().closeDoors(project, change.grantId));
 }
 
 /** A transfer has already invalidated this generation. Membership removal can also delete these rows. */

@@ -32,10 +32,14 @@ export async function openDoor(asked: Asked, purpose: DoorPurpose) {
   await limitTo(5, `open-${purpose}`, asked.id, "minute");
   await limitTo(60, `open-${purpose}`, asked.id);
   // Whoever is removed in this moment gets no key, because the removal looks for theirs only once.
+  const holders = [
+    asked.actor.accountId,
+    asked.right.id,
+    decisionOf(asked).grantId,
+    String(asked.ownership),
+  ];
   const open = () =>
-    handOut(asked, async () =>
-      foundIn(await openPlatform().openDoor(asked, purpose, asked.actor.accountId)),
-    );
+    handOut(asked, async () => foundIn(await openPlatform().openDoor(asked, purpose, holders)));
   if (purpose === "backup") return noted(asked, { what: "data.exported" }, open);
   return purpose === "import" ? noted(asked, { what: "data.imported" }, open) : open();
 }

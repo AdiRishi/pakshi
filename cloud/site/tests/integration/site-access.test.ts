@@ -143,3 +143,24 @@ it("requires permission to set a secret as part of preview publication", async (
   await local.advance("0 minutes");
   expect(await owner.page()).toBe("shop");
 });
+
+it("closes a revoked backup door without ending another member's door or changing staff", async () => {
+  const owner = await invite("doors");
+  const { params } = owner;
+  await owner.deploy("one");
+  const email = "archivist@example.com";
+  await owner.setStaff(email);
+  const member = await join(owner, email, "member");
+  const revoke = await grant(owner, member.id, "data.export");
+  const backup = async ({ ask }: Pick<typeof owner, "ask">) => {
+    const { url, headers } = await ask((cloud) => cloud.data.openBackupDoor({ params }));
+    return async () => (await fetch(`${url}/deploy/backup`, { headers })).status;
+  };
+  const one = await backup(member);
+  const two = await backup(owner);
+  expect(await one()).toBe(200);
+  await revoke();
+  expect(await one()).toBe(404);
+  expect(await two()).toBe(200);
+  expect(await owner.isOnStaff(email)).toBe(true);
+});

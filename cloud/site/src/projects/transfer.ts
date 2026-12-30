@@ -7,7 +7,7 @@ import { clearSiteGrants } from "../people/grants";
 import { listOwners } from "../people/members";
 import { type Asked, findStanding, onlyWith } from "../people/people";
 import { type By, hasChanged, save } from "../people/save";
-import { limitTo } from "../platform";
+import { foundIn, openPlatform, limitTo } from "../platform";
 import { site } from "../site";
 import { retiringPreviews } from "./previews";
 import { openToChange } from "./projects";
@@ -179,6 +179,7 @@ async function moveProject(
     for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
     noteIn(data, actor, { what: "site.moved", project, about: organization.name });
   });
+  foundIn(await openPlatform().closeDoors(project, String(project.ownership)));
   await previews.clear();
   await clearSiteGrants(project);
   for (const to of new Set([...owners, ...(await listOwners(organization.id))]))
