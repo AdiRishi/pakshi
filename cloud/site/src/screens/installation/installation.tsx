@@ -4,7 +4,6 @@ import {
   Button,
   Facts,
   FormDialog,
-  LinkList,
   Mark,
   NumberField,
   Section,
@@ -14,14 +13,13 @@ import {
   useFormat,
 } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { GitCompareArrows, Globe, History, Package, ShieldCheck, Wrench } from "lucide-react";
+import { GitCompareArrows, Globe, History, Mail, Package, ShieldCheck, Wrench } from "lucide-react";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
 import type { Difference } from "../../installation/reconcile";
 import {
   adoptSite,
-  bringInLine,
   compareNow,
   giveVersion,
   limitAllEmails,
@@ -30,13 +28,17 @@ import {
   tellAll,
   tryVersion,
 } from "../../pages/installation";
+import { limitEmails } from "../../pages/settings";
 import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
 import { words as peopleWords } from "../people/words";
+import { EmailLimit } from "../site/email-limit";
+import { useRepairs } from "../site/use-repairs";
 import { words as siteWords } from "../site/words";
+import { words as sitesWords } from "../sites/words";
 import { orRefuseForm, orSay } from "../use-do";
 import { words } from "./words";
 
@@ -90,8 +92,18 @@ export function Installation() {
   );
 }
 
+/** An administrator looks after every site, and opens only those that they have a grant for. */
+function useSiteLink() {
+  const { readable } = route.useLoaderData();
+  return (name: string, to: "/sites/$name" | "/sites/$name/settings" = "/sites/$name") =>
+    readable.includes(name) ? <Link to={to} params={{ name }} /> : undefined;
+}
+
 /** What waits for an administrator, and how much that is. */
 function useAttention() {
+  const { attempts } = useWords(sitesWords);
+  const linkTo = useSiteLink();
+  const repairs = useRepairs();
   const site = useWords(siteWords);
   const text = useWords(words);
   const { momentInside } = useFormat();
@@ -163,16 +175,31 @@ function useAttention() {
             ]}
           />
         ))}
-        {troubled.map(({ name, trouble }) => (
-          <Row
-            key={name}
-            icon={<Wrench />}
-            title={name}
-            link={<Link to="/sites/$name" params={{ name }} />}
-            detail={sayTrouble(trouble, site)}
-            state={{ tone: "bad", label: text.stuck }}
-          />
-        ))}
+        {troubled.map(({ name, trouble, isWorking }) => {
+          const { keepLive, makeAgain } = repairs(name);
+          return (
+            <Row
+              key={name}
+              icon={<Wrench />}
+              title={name}
+              link={linkTo(name)}
+              detail={sayTrouble(trouble, site)}
+              state={
+                isWorking
+                  ? { tone: "waiting", label: attempts.working }
+                  : { tone: "bad", label: text.stuck }
+              }
+              actions={
+                isWorking
+                  ? []
+                  : [
+                      { ...keepLive, about: name },
+                      { ...makeAgain, about: name },
+                    ]
+              }
+            />
+          );
+        })}
       </Rows>
     </Section>
   );
@@ -256,10 +283,14 @@ function Versions() {
 /** How many emails each site may send. */
 function Sending() {
   const text = useWords(words);
-  const { sending } = route.useLoaderData();
+  const { sending, online } = route.useLoaderData();
   const { number } = useFormat();
+  const linkTo = useSiteLink();
   const { run } = useAction(limitAllEmails);
   const [isOpen, setIsOpen] = useState(false);
+  const [changed, setChanged] = useState<string>();
+  const [isChanging, setIsChanging] = useState(false);
+  const withoutOwn = online.filter((name) => !sending.sites.some((one) => one.name === name));
   const form = useForm<{ emailsADay: number | null }>({
     saved: { emailsADay: sending.forAll },
     required: ["emailsADay"],
@@ -278,14 +309,39 @@ function Sending() {
         ]}
       />
       {sending.sites.length > 0 && (
-        <LinkList
-          label={text.ownSending}
-          rows={sending.sites.map(({ name, emailsADay }) => ({
-            id: name,
-            label: name,
-            detail: text.inADay(number(emailsADay)),
-            link: <Link to="/sites/$name/settings" params={{ name }} />,
-          }))}
+        <Rows label={text.ownSending}>
+          {sending.sites.map(({ name, emailsADay }) => (
+            <Row
+              key={name}
+              icon={<Mail />}
+              title={name}
+              link={linkTo(name, "/sites/$name/settings")}
+              detail={text.inADay(number(emailsADay))}
+              actions={[
+                {
+                  label: text.changeSending,
+                  about: name,
+                  onAction: () => {
+                    setChanged(name);
+                    setIsChanging(true);
+                  },
+                },
+              ]}
+            />
+          ))}
+        </Rows>
+      )}
+      {withoutOwn.length > 0 && <LimitOne names={withoutOwn} />}
+      {/* It stays when the site loses its limit and its line, so that it can give the focus back. */}
+      {changed !== undefined && (
+        <EmailLimit
+          key={changed}
+          name={changed}
+          own={sending.sites.find(({ name }) => name === changed)?.emailsADay ?? null}
+          forAll={sending.forAll}
+          title={text.ownSendingOf(changed)}
+          isOpen={isChanging}
+          onOpenChange={setIsChanging}
         />
       )}
       <FormDialog
@@ -305,6 +361,45 @@ function Sending() {
         />
       </FormDialog>
     </Section>
+  );
+}
+
+/** Gives a site a limit of its own. */
+function LimitOne({ names }: { readonly names: readonly string[] }) {
+  const text = useWords(words);
+  const { run } = useAction(limitEmails);
+  const [isOpen, setIsOpen] = useState(false);
+  const title = text.limitOne.replace("…", "");
+  const form = useForm<{ site: string | null; emailsADay: number | null }>({
+    saved: { site: null, emailsADay: null },
+    required: ["site", "emailsADay"],
+    save: async ({ site, emailsADay }) => orRefuseForm(run)({ name: site ?? "", emailsADay }),
+  });
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button label={text.limitOne} onAction={() => setIsOpen(true)} />
+      <FormDialog
+        form={form}
+        title={title}
+        submit={text.changeSending}
+        done={text.sendingSaved}
+        isOpen={isOpen}
+        onOpenChange={setIsOpen}
+      >
+        <SelectField
+          label={text.trySite}
+          choices={names.map((value) => ({ value, label: value }))}
+          {...form.field("site")}
+        />
+        <NumberField
+          label={text.noticesADay}
+          hint={text.noticesHint}
+          min={1}
+          max={mostEmailsADay}
+          {...form.field("emailsADay")}
+        />
+      </FormDialog>
+    </div>
   );
 }
 
@@ -396,7 +491,7 @@ function VersionRow({ version }: { readonly version: Version }) {
 interface Described {
   readonly title: string;
   readonly detail: string;
-  /** The site that it is about, if there is a page for it. */
+  /** The site that it is about, if this console has a record of it. */
   readonly name: string | null;
 }
 
@@ -405,12 +500,24 @@ function Compare() {
   const { momentInside } = useFormat();
   const comparing = useAction(compareNow);
   const repairing = useAction(repairAll);
-  const making = useAction(bringInLine);
-  const site = useWords(siteWords);
+  const { attempts } = useWords(sitesWords);
+  const linkTo = useSiteLink();
+  const repairs = useRepairs();
   const [adopting, setAdopting] = useState<{ readonly name: string; readonly id: string }>();
   const found = comparing.value?.found;
   const compare = async () => {
     await orSay(comparing.run)();
+  };
+  const applyRecord = (name: string): Action => {
+    const { makeAgain } = repairs(name);
+    return {
+      ...makeAgain,
+      about: name,
+      onAction: async () => {
+        await makeAgain.onAction();
+        await compare();
+      },
+    };
   };
 
   const describe = (one: Difference): Described => {
@@ -475,6 +582,7 @@ function Compare() {
         <Rows label={text.records}>
           {found.map((one) => {
             const { title, detail, name } = describe(one);
+            const isRepairable = one.kind === "runtime" || one.kind === "missing";
             const adopted =
               one.kind === "unknown" && one.name !== null && one.projectId !== null
                 ? { name: one.name, id: one.projectId }
@@ -484,27 +592,15 @@ function Compare() {
                 key={JSON.stringify(one)}
                 icon={<GitCompareArrows />}
                 title={title}
-                link={name === null ? undefined : <Link to="/sites/$name" params={{ name }} />}
+                link={name === null ? undefined : linkTo(name)}
                 detail={detail}
+                state={
+                  isRepairable && one.working
+                    ? { tone: "waiting", label: attempts.working }
+                    : undefined
+                }
                 actions={[
-                  ...(one.kind === "runtime" && !one.working
-                    ? [
-                        {
-                          label: site.makeAgain,
-                          about: one.name,
-                          asks: {
-                            kind: "publish" as const,
-                            question: site.makeAgainAsk(one.name),
-                            consequence: site.makeAgainWhy,
-                            confirm: site.makeAgain,
-                          },
-                          onAction: async () => {
-                            await orSay(making.run)({ name: one.name });
-                            await compare();
-                          },
-                        },
-                      ]
-                    : []),
+                  ...(isRepairable && !one.working ? [applyRecord(one.name)] : []),
                   ...(adopted
                     ? [{ label: text.adopt, about: title, onAction: () => setAdopting(adopted) }]
                     : []),

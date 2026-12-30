@@ -4,7 +4,7 @@ import type { TestVisitor } from "pakshi/testing";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 
-import { limitAll, limitOne } from "../../src/installation/limits";
+import { limitAll } from "../../src/installation/limits";
 import { markDifferences } from "../../src/installation/reconcile";
 import { lookForRestore } from "../../src/installation/restores";
 import { chooseLanguage } from "../../src/pages/frame";
@@ -16,8 +16,8 @@ import {
   openInstallation as overview,
   repairAll,
 } from "../../src/pages/installation";
+import { limitEmails } from "../../src/pages/settings";
 import { openSite } from "../../src/pages/site";
-import { openForMaintenance } from "../../src/people/people";
 import { words } from "../../src/screens/site/words";
 import { site } from "../../src/site";
 import {
@@ -120,18 +120,29 @@ it("deletes no project that was brought back, also if it is offline now", async 
   expect(await tariq.page()).toBe("one");
 });
 
-/** The reason on the page of a site names its buttons in the language of the reader. */
+/** The line of a site under what needs an operator, who can't open the site itself. */
 async function expectRepairs(
-  visitor: TestVisitor,
+  operator: TestVisitor,
   name: string,
-  repairs: readonly ("keepLive" | "makeAgain")[],
+  quoted: readonly ("keepLive" | "makeAgain")[],
 ) {
+  await expect(operator.run(() => openSite({ name }))).rejects.toMatchObject({ isNotFound: true });
   for (const language of ["fr", "en"] as const) {
-    await visitor.run(() => chooseLanguage({ language }));
-    const { text } = await draw(visitor, `/sites/${name}`);
-    const quoted = Array.from(text.matchAll(/&quot;(.+?)&quot;/gu), ([, label]) => label);
-    expect(quoted).toEqual(repairs.map((repair) => words[language][repair]));
+    await operator.run(() => chooseLanguage({ language }));
+    const line = await lineOf(operator, name);
+    const { keepLive: keep, makeAgain: apply } = words[language];
+    const labels = Array.from(line.matchAll(/&quot;(.+?)&quot;/gu), ([, label]) => label);
+    expect(labels).toEqual(quoted.map((repair) => words[language][repair]));
+    const buttons = Array.from(line.matchAll(/<button[^>]*aria-label="(.+?)"/gu), ([, one]) => one);
+    expect(buttons).toEqual([`${keep}: ${name}`, `${apply}: ${name}`]);
+    expect(line).not.toContain("href=");
   }
+}
+
+/** The first line about a site on the page of the installation. */
+async function lineOf(operator: TestVisitor, name: string) {
+  const { html } = await draw(operator, "/installation");
+  return html.split("<li").find((line) => line.includes(`>${name}<`)) ?? "";
 }
 
 it("finishes an interrupted restore without cancelling a replacement transfer", async () => {
@@ -198,7 +209,6 @@ it("recovers a missing site and a newer release after an installation restore", 
   );
   if (!wanda || !vikram || !ursula) throw new Error("Somebody is missing.");
   await wanda.deploy("one");
-  await join(vikram, named, "member", ["site.read"]);
   await vikram.deploy("one");
   await ursula.deploy("one");
   const old = await recordOf(vikram);
@@ -251,7 +261,6 @@ it("recovers a missing site and a newer release after an installation restore", 
 it("repairs a mismatched Runtime, and then a missing one, through the administrator's deployment action", async () => {
   const { visitor } = await openInstallation();
   const tea = await invite("marigold");
-  await join(tea, named, "member", ["site.read"]);
   const name = tea.params.project;
   await tea.deploy("one");
   const send = globalThis.fetch;
@@ -307,7 +316,9 @@ it("repairs a mismatched Runtime, and then a missing one, through the administra
 
   expect((await send(late.url, { method: "DELETE", headers: late.headers })).ok).toBe(true);
   await visitor.run(markDifferences);
-  expect(await differences()).toEqual([{ kind: "missing", name, things: ["runtime"] }]);
+  expect(await differences()).toEqual([
+    { kind: "missing", name, things: ["runtime"], working: false },
+  ]);
   await expectRepairs(visitor, name, ["makeAgain"]);
   expect(await visitor.run(() => bringInLine({ name }))).toMatchObject({ ok: true });
   await local.advance("0 minutes");
@@ -337,14 +348,20 @@ const restoreEverything = async ({ visitor }: Invited) => {
 
 it("tells the edge how many emails each site may send, and again after a restore", async () => {
   const digest = await invite("digest");
-  const { visitor: ada, by, id } = await openInstallation();
+  const { visitor: ada, by } = await openInstallation();
   const administrator = await by();
   await ada.run(() => limitAll(administrator, 500));
-  const own = (emailsADay: number | null) =>
-    ada.run(async () => limitOne(await openForMaintenance({ id }, "digest-site"), emailsADay));
+  const name = "digest-site";
+  const own = async (emailsADay: number | null) =>
+    expect(await ada.run(() => limitEmails({ name, emailsADay }))).toMatchObject({ ok: true });
   await own(3000);
   const before = { forAll: 500, own: [3000] };
   expect(await readAtEdge("digest-site")).toEqual(before);
+  const line = await lineOf(ada, name);
+  expect(line).toContain('aria-label="Change limit: digest-site"');
+  expect(line).not.toContain("href=");
+  await join(digest, named, "member", ["site.read"]);
+  expect(await lineOf(ada, name)).toContain('href="/sites/digest-site/settings"');
   await own(null);
   expect(await readAtEdge("digest-site")).toEqual({ forAll: 500, own: [] });
 

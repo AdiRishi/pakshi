@@ -65,6 +65,8 @@ export const words = inLanguages({
     noticesHint: "The limit for letters is twice as high. A change can take a minute to apply.",
     sendingSaved: "Saved",
     ownSending: "Sites with their own limit",
+    ownSendingOf: (site: string) => `Email limit for ${site}`,
+    limitOne: "Set a limit for one site…",
     inADay: (notices: string) => `${notices} a day`,
 
     records: "Compare with Cloudflare",
@@ -205,6 +207,8 @@ export const words = inLanguages({
       "La limite des lettres est deux fois plus haute. Un changement peut prendre une minute.",
     sendingSaved: "Enregistré",
     ownSending: "Sites avec leur propre limite",
+    ownSendingOf: (site) => `Limite des e-mails pour ${site}`,
+    limitOne: "Fixer une limite pour un site…",
     inADay: (notices) => `${notices} par jour`,
 
     records: "Comparer avec Cloudflare",

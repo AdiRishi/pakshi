@@ -56,7 +56,12 @@ export type Difference =
       readonly projectId: string | null;
     }
   | { readonly kind: "runtime"; readonly name: string; readonly working: boolean }
-  | { readonly kind: "missing"; readonly name: string; readonly things: readonly string[] }
+  | {
+      readonly kind: "missing";
+      readonly name: string;
+      readonly things: readonly string[];
+      readonly working: boolean;
+    }
   | {
       readonly kind: "behind";
       readonly name: string;
@@ -85,7 +90,12 @@ export async function findDifferences(): Promise<readonly Difference[]> {
   return [
     ...problems.map((why): Difference => ({ kind: "problem", why })),
     ...describeUnknown(unknown),
-    ...missing.map(({ name, things }): Difference => ({ kind: "missing", name, things })),
+    ...missing.map(({ id, name, things }): Difference => ({
+      kind: "missing",
+      name,
+      things,
+      working: records.get(id)?.run !== null,
+    })),
     ...mismatched.map(({ id, name }): Difference => ({
       kind: "runtime",
       name,

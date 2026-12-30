@@ -1,9 +1,7 @@
-import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import {
   FormDialog,
   LongTextField,
   Notice,
-  NumberField,
   Section,
   SelectField,
   toast,
@@ -15,12 +13,13 @@ import { ArrowRightLeft, CirclePause, LogOut, Mail, Trash2 } from "lucide-react"
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
-import { limitEmails, renewSiteKey } from "../../pages/settings";
+import { renewSiteKey } from "../../pages/settings";
 import { moveToOrganization, startDeletion, takeSiteOffline } from "../../pages/site";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Row, Rows } from "../frame/rows";
 import { orRefuseForm, orSay } from "../use-do";
+import { EmailLimit } from "./email-limit";
 import { useSite } from "./frame";
 import { words } from "./settings-words";
 import { words as siteWords } from "./words";
@@ -66,12 +65,7 @@ function Emails() {
   } = route.useLoaderData();
   const text = useWords(words);
   const { number } = useFormat();
-  const { run } = useAction(limitEmails);
   const [isOpen, setIsOpen] = useState(false);
-  const form = useForm<{ emailsADay: number | null }>({
-    saved: { emailsADay: own },
-    save: async ({ emailsADay }) => orRefuseForm(run)({ name, emailsADay }),
-  });
   const most = own ?? forAll;
   return (
     <>
@@ -83,22 +77,14 @@ function Emails() {
           isAdministrator ? [{ label: text.changeEmails, onAction: () => setIsOpen(true) }] : []
         }
       />
-      <FormDialog
-        form={form}
+      <EmailLimit
+        name={name}
+        own={own}
+        forAll={forAll}
         title={text.emails}
-        submit={text.changeEmails}
-        done={text.emailsSaved}
         isOpen={isOpen}
         onOpenChange={setIsOpen}
-      >
-        <NumberField
-          label={text.notices}
-          hint={text.noticesHint(number(forAll))}
-          min={1}
-          max={mostEmailsADay}
-          {...form.field("emailsADay")}
-        />
-      </FormDialog>
+      />
     </>
   );
 }

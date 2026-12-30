@@ -13,14 +13,14 @@ import {
 import { useAction } from "pakshi/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
-import { bringInLine, keepLive } from "../../pages/installation";
 import { keepCurrent, keepInOrganization, rewindSite } from "../../pages/site";
 import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
-import { orSay, SaysNo } from "../use-do";
+import { orSay } from "../use-do";
 import { useSite } from "./frame";
 import { useRollBack } from "./roll-back";
+import { useRepairs } from "./use-repairs";
 import { useSecrets } from "./use-secrets";
 import { words } from "./words";
 
@@ -60,20 +60,9 @@ function useItems(): readonly Item[] {
   const { momentInside } = useFormat();
   const inside = (date: Date) => momentInside(date.getTime());
   const keeping = useAction(keepInOrganization);
-  const keepingLive = useAction(keepLive);
-  const making = useAction(bringInLine);
+  const repairs = useRepairs()(name);
   const rewinding = useAction(rewindSite);
   const params = { name };
-  const allow = (
-    label: string,
-    question: string,
-    consequence: string,
-    onAction: () => Promise<void>,
-  ): Action => ({
-    label,
-    onAction,
-    asks: { kind: "publish", question, consequence, confirm: label },
-  });
   const item = (
     key: string,
     icon: ReactNode,
@@ -98,20 +87,7 @@ function useItems(): readonly Item[] {
         text.trouble,
         isAdministrator ? sayTrouble(site.trouble, text) : text.troubleFor,
         "bad",
-        isAdministrator && site.working === null
-          ? [
-              allow(text.keepLive, text.keepLiveAsk(name), text.keepLiveWhy, async () => {
-                const answer = await keepingLive.run({ name });
-                if (answer.ok) return;
-                throw new SaysNo(
-                  answer.code === "runtime_differs" ? text.runtimeDiffers : answer.message,
-                );
-              }),
-              allow(text.makeAgain, text.makeAgainAsk(name), text.makeAgainWhy, () =>
-                orSay(making.run)({ name }),
-              ),
-            ]
-          : [],
+        isAdministrator && site.working === null ? [repairs.keepLive, repairs.makeAgain] : [],
       ),
     site.stoppedDomain !== null &&
       canChange &&

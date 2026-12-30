@@ -105,7 +105,11 @@ it("tells an administrator when a site can't come back after it was offline", as
 
   expect(await mona.status()).toMatchObject({ live: null, working: null });
   const { troubled } = await ada.run(() => overview());
-  expect(troubled).toContainEqual({ name: "mona-site", trouble: expect.stringContaining("build") });
+  expect(troubled).toContainEqual({
+    name: "mona-site",
+    trouble: expect.stringContaining("build"),
+    isWorking: false,
+  });
 });
 
 it("recovers a missed pause and clears the administrator's alert after the provider recovers", async () => {
@@ -126,7 +130,7 @@ it("recovers a missed pause and clears the administrator's alert after the provi
       : undefined,
   );
   await nina.bringBack();
-  expect(await trouble()).toMatchObject({ trouble: expect.any(String) });
+  expect(await trouble()).toMatchObject({ trouble: expect.any(String), isWorking: true });
   recover();
   await local.advance("2 minutes");
   expect(await nina.page()).toBe("one");
