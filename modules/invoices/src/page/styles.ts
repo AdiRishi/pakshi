@@ -19,6 +19,7 @@ h1{margin-bottom:.6rem;font-size:19pt;font-weight:700;line-height:1.15;letter-sp
 h1 small{margin-top:.15rem;font-size:9.5pt;font-weight:400;letter-spacing:0}
 dl>div{display:flex;justify-content:space-between;gap:1.5rem}
 .about dl>div{padding:.15rem 0}
+.about dd{overflow-wrap:anywhere}
 dt{color:#5f6368}
 dd{text-align:end;font-variant-numeric:tabular-nums}
 .buyer{margin:2rem 0 1.75rem;max-width:50%}

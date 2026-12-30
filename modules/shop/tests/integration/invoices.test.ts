@@ -42,6 +42,8 @@ it("bills the accepted seller and tax even when the registration changes before 
     sourceId: order,
     document: {
       number: "INV-0001",
+      calculation: quote.id,
+      buyer: { kind: "individual" },
       payment,
       seller: { legalName: "Moor & Loom Ltd", taxNumber: "GB123456789" },
       taxOn: "2027-03-10",
@@ -52,7 +54,7 @@ it("bills the accepted seller and tax even when the registration changes before 
         {
           source: lines[0]?.id,
           quantity: 1,
-          rateSource: { country: "GB" },
+          rateSource: { country: "GB", parts: [{ name: "VAT", ppm: 200000 }] },
           taxes: [{ name: "VAT", rate: 200000, amount: 200, taxable: 1000 }],
         },
         { gross: 0 },
@@ -104,6 +106,7 @@ it("issues a cash order before collection with the rounded goods, delivery and f
   const [invoice] = await shop.staff("invoices.about", { source: "shop", sourceId: order });
   assert.isDefined(invoice);
   expect((await shop.staff("invoices.get", { id: invoice.id })).document).toMatchObject({
+    calculation: quote.id,
     gross: 3600,
     payment: null,
     lines: [{ quantity: 3, gross: 3005, grossDiscount: 94 }, { gross: 395 }, { gross: 200 }],

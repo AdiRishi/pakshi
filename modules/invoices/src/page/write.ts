@@ -3,8 +3,9 @@ import { directionOf, readerOf } from "@repo/definition/texts";
 
 import type { Document, DocumentLine, WhyNoTax } from "../contract/index.ts";
 import { rulesOf } from "../rules/countries.ts";
+import { buyerNumbers, withName } from "../rules/numbers.ts";
 import { taxTotal } from "../rules/taxes.ts";
-import { titlesOf, withName, writing } from "./words.ts";
+import { titlesOf, writing } from "./words.ts";
 import type { Written } from "./written.ts";
 
 type Writing = ReturnType<typeof writing>;
@@ -62,7 +63,7 @@ export function writeDocument(document: Document): Written {
   const buyerLines = [
     // A state alone says where the tax is due, and that stands above.
     ...(buyer.place?.line1 || buyer.place?.city ? addressLines(buyer.place, reader.locale) : []),
-    ...(buyer.taxNumber === null ? [] : [withName(taxNumberName, buyer.taxNumber)]),
+    ...buyerNumbers(buyer),
   ];
   return {
     language: reader.tag,
@@ -92,6 +93,7 @@ export function writeDocument(document: Document): Written {
       ),
       ...(replacedBy === undefined ? [] : [[say("replacedBy"), replacedBy] as const]),
       [say("place"), placeInWords(place, reader)],
+      ...(document.calculation ? [[say("calculation"), document.calculation] as const] : []),
     ],
     buyer:
       buyer.name || buyerLines.length

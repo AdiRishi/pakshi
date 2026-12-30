@@ -35,7 +35,8 @@ const yearsLater = (day: string, years: number) => {
 
 const usualPlace = ({ buyer }: Asked, issuer: Issuer) => {
   const { country, region } =
-    (rulesOf(issuer.place.country).byRegion && buyer.place) || issuer.place;
+    (buyer.kind === "individual" && rulesOf(issuer.place.country).byRegion && buyer.place) ||
+    issuer.place;
   return { country, region };
 };
 
@@ -80,6 +81,7 @@ export const write = Effect.fn("invoices.write")(function* (
   const { prefix, count, number } = yield* takeNumber(issuer, kind, issuedOn);
   yield* checkNumbers(issuer, kind, prefix, count);
   const sale = original ?? asked.sale;
+  const calculation = credit ? credit.calculation : asked.sale?.calculation;
   const document: Document = {
     kind,
     number,
@@ -89,6 +91,7 @@ export const write = Effect.fn("invoices.write")(function* (
     language,
     seller,
     buyer: original?.buyer ?? buyer,
+    ...(calculation !== undefined && { calculation }),
     ...(sale?.taxOn !== undefined && { taxOn: sale.taxOn }),
     ...(sale?.registration !== undefined && { registration: sale.registration }),
     ...(sale?.payment !== undefined && { payment: sale.payment }),

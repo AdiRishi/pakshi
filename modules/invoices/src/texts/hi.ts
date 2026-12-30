@@ -20,6 +20,7 @@ export const hi = translation<typeof en>()({
   missingWhy: "लिंक अधूरा है, या दस्तावेज़ अब नहीं रखा जाता।",
   net: "टैक्स से पहले",
   number: "नंबर",
+  calculation: "कर की गणना",
   place: "सप्लाई की जगह",
   price: "क़ीमत",
   print: "प्रिंट करें",

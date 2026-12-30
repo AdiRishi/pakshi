@@ -78,6 +78,7 @@ export const correct = Effect.fn("invoices.correct")(function* ({
       issuer,
       credit: {
         original: wrong,
+        calculation: document.calculation,
         corrects: [{ number, issuedOn }],
         lines: left.map((line) => ({ ...line, invoice: number })),
       },
@@ -85,7 +86,8 @@ export const correct = Effect.fn("invoices.correct")(function* ({
     { replacedBy: next.number },
   );
   const { country, region } =
-    (rulesOf(seller.place.country).byRegion && buyer.place) || document.place;
+    (buyer.kind === "individual" && rulesOf(seller.place.country).byRegion && buyer.place) ||
+    document.place;
   const destination = { country, region };
   const moved =
     destination.country !== document.place.country || destination.region !== document.place.region;
@@ -99,14 +101,16 @@ export const correct = Effect.fn("invoices.correct")(function* ({
       once: names.invoice,
       kind: "invoice",
       buyer,
-      ...(document.taxOn && {
-        sale: {
-          taxOn: document.taxOn,
-          payment: document.payment ?? null,
-          registration: document.registration ?? null,
-          seller,
-        },
-      }),
+      ...(document.calculation &&
+        document.taxOn && {
+          sale: {
+            calculation: document.calculation,
+            taxOn: document.taxOn,
+            payment: document.payment ?? null,
+            registration: document.registration ?? null,
+            seller,
+          },
+        }),
       place: destination,
       suppliedAt: now,
       lines: [first, ...others],

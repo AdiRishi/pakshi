@@ -1,9 +1,9 @@
-import { WhyNoTax } from "@repo/invoices/contract";
+import { AppliedRate, WhyNoTax } from "@repo/invoices/contract";
 import { operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { Options } from "./index.ts";
-import { AppliedRate, Components, TaxTerms } from "./taxes.ts";
+import { Components, TaxTerms } from "./taxes.ts";
 
 const text = Schema.NullOr(Schema.String);
 const item = Schema.Struct({

@@ -36,7 +36,3 @@ export function titlesOf({ kind, seller, registration }: Document, reader: Reade
   const english = inEnglish(title);
   return { title: theirs, asInLaw: titleInEnglish && theirs !== english ? english : null };
 }
-
-/** Such as "GSTIN 08AAPFR1234C1Z5". A number that begins with its name says it only once. */
-export const withName = (name: string, number: string) =>
-  number.toLowerCase().startsWith(name.toLowerCase()) ? number : `${name} ${number}`;

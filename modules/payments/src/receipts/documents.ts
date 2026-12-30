@@ -67,7 +67,11 @@ const buyerOf = Effect.fnUntraced(function* ({
   accountId,
 }: Payment) {
   const person = accountId === null ? null : yield* personOf(accountId);
-  return { name: buyerName ?? person?.name ?? buyerEmail ?? "", place, taxNumber: null };
+  return {
+    kind: "individual" as const,
+    name: buyerName ?? person?.name ?? buyerEmail ?? "",
+    place,
+  };
 });
 
 const issue = Effect.fnUntraced(function* (

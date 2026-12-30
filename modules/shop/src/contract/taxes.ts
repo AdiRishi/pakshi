@@ -1,5 +1,5 @@
 import { WireMoney } from "@repo/definition/schema";
-import { Collects, RateSource, Seller, SupplyPlace, WhyNoTax } from "@repo/invoices/contract";
+import { AppliedRate, Collects, Seller, SupplyPlace, WhyNoTax } from "@repo/invoices/contract";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -36,17 +36,6 @@ const place = {
   /** Empty for the whole country. */
   region: Schema.String,
 };
-
-const Parts = Schema.Array(Schema.Struct({ name: Schema.String, ppm: Schema.Int }));
-export const Cheaper = Schema.Struct({ upTo: Schema.Int, currency: Schema.String, parts: Parts });
-
-/** The rule used at the time, even if staff later overwrite the same rate ID. */
-export const AppliedRate = Schema.Struct({
-  ...RateSource.fields,
-  parts: Parts,
-  cheaper: Schema.NullOr(Cheaper),
-});
-export type AppliedRate = typeof AppliedRate.Type;
 
 export const TaxTerms = Schema.Struct({
   calculator: Schema.Struct({

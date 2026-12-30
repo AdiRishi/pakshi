@@ -121,12 +121,43 @@ export const orderOf = (sourceId: string, more: Partial<Asked> = {}): Asked => (
   issuer: null,
   currency: "INR",
   language: "en-IN",
-  buyer: { name: "Meera Sharma", place: null, taxNumber: null },
+  buyer: { kind: "individual", name: "Meera Sharma", place: null },
   place: null,
   suppliedAt: Date.parse("2026-12-26T09:00:00Z"),
   lines: [kurta],
   ...more,
 });
+
+export const businessOrder = (issuer: string): InputOf<typeof invoices, "request"> => ({
+  ...orderOf("company"),
+  kind: "invoice",
+  issuer,
+  sourceAttempt: "winning-attempt",
+  buyer: {
+    kind: "business",
+    name: "Lagoon Textiles Ltd",
+    place: {
+      line1: "8 Royal Road",
+      line2: "Suite 4",
+      city: "Port Louis",
+      region: "",
+      postcode: "11328",
+      country: "MU",
+    },
+    taxNumber: { name: "VAT", number: "20456789" },
+    otherNumbers: [{ name: "BRN", number: "C07012345" }],
+  },
+  place: { country: "IN", region: "RJ" },
+  sale: {
+    seller,
+    registration: rangrez.collects[0]!,
+    payment: "deposit",
+    calculation: "review-42",
+    taxOn: "2026-12-26",
+  },
+  lines: [kurta],
+});
+
 export const creditOf = (sourceId: string): Asked =>
   orderOf(sourceId, { once: `shop:${sourceId}:credit`, kind: "credit_note" });
 
@@ -290,7 +321,7 @@ export async function openSite({ registers = false, definition: site = definitio
           sourceId,
           number,
           reason: "Buyer name",
-          buyer: { name: "Meera Kapoor", place: null, taxNumber: null },
+          buyer: { kind: "individual", name: "Meera Kapoor", place: null },
         }),
       ),
     /** What an add-on says once a tax office has answered. */

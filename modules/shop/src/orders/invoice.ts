@@ -8,11 +8,11 @@ import {
   shares,
   taxTotal,
 } from "@repo/invoices/rules";
-import { ask, Database, staffRefusal } from "@repo/module/runtime";
+import { ask, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import type { OrderPayment } from "@repo/payments/contract";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Struct from "effect/Struct";
+import * as Schema from "effect/Schema";
 
 import type { Revision } from "../contract/revisions.ts";
 import { drop, type Pool } from "../rules/books.ts";
@@ -46,10 +46,7 @@ export function sold(line: SaleLine): DocumentLine {
   return {
     ...item,
     taxClass: line.tax_class,
-    rateSource:
-      line.tax_rate && line.no_tax !== "export"
-        ? Struct.omit(line.tax_rate, ["parts", "cheaper"])
-        : null,
+    rateSource: line.tax_rate,
     grossDiscount: discount,
   };
 }
@@ -81,15 +78,18 @@ export const invoiceOrder = Effect.fn("shop.invoiceOrder")(function* (
   });
 });
 
+const readCalculation = rowsOf(Schema.Struct({ calculation: Schema.String }));
+
 export const saleOf = Effect.fnUntraced(function* (order: OrderRow, suppliedAt: number) {
   const terms = order.tax_terms;
   if (!terms?.seller || !terms.on || !order.issuer_id) return null;
-  if (order.pay_by === "online") {
-    const { sql } = yield* Database;
-    const [test] =
-      yield* sql`SELECT 1 FROM shop_orders WHERE id = ${order.id} AND ${sql.literal(testPurchase)}`;
-    if (test) return null;
-  }
+  const { sql } = yield* Database;
+  const [sale] = yield* readCalculation(sql`SELECT coalesce(
+      (SELECT change ->> 'reviewed' FROM shop_order_revisions
+        WHERE order_id = shop_orders.id ORDER BY number DESC LIMIT 1),
+      quote_id) AS calculation
+    FROM shop_orders WHERE id = ${order.id} AND (pay_by = 'cash' OR NOT ${sql.literal(testPurchase)})`);
+  if (!sale) return null;
   return {
     source: "shop",
     sourceId: order.id,
@@ -97,13 +97,14 @@ export const saleOf = Effect.fnUntraced(function* (order: OrderRow, suppliedAt: 
     issuer: order.issuer_id,
     sale: {
       seller: terms.seller,
+      calculation: sale.calculation,
       registration: terms.registration,
       taxOn: terms.on,
       payment: order.payment_id,
     },
     currency: order.currency,
     language: order.language,
-    buyer: { name: order.name ?? "", place: order.address, taxNumber: null },
+    buyer: { kind: "individual" as const, name: order.name ?? "", place: order.address },
     place: terms.destination,
     suppliedAt,
   };

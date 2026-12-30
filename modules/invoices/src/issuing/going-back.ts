@@ -175,8 +175,12 @@ export const creditFor = Effect.fnUntraced(function* ({
     originals.some((invoice) => !Equal.equals(originalParties(first), originalParties(invoice)))
   )
     return yield* refused("Credit each buyer, seller, place and currency separately.");
+  const { calculation } = first.document;
   return {
     original: first,
+    calculation: originals.every(({ document }) => document.calculation === calculation)
+      ? calculation
+      : undefined,
     corrects: originals.map(({ document: { number, issuedOn } }) => ({ number, issuedOn })),
     lines: parts.map(({ match, line }) => ({ ...line, invoice: match.invoice.document.number })),
   };

@@ -6,8 +6,11 @@ import { Buyer, Document, DocumentLine, Kind, Sale, Seller, SupplyPlace } from "
 import { Issuer, IssuerForm } from "./issuer.ts";
 
 export {
+  AppliedRate,
+  BusinessBuyer,
+  Buyer,
+  Cheaper,
   Collects,
-  RateSource,
   type Document,
   DocumentLine,
   type Kind,
@@ -124,8 +127,8 @@ const issuance = {
   language: Schema.String,
   buyer: Buyer,
   /**
-   * `null` for the region of the buyer if the tax there depends on it, and else for where the
-   * issuer is. A credit note has that of its invoice.
+   * With `null`, use the individual's region if the tax depends on it, otherwise the issuer's
+   * place. A business billing address never determines supply. A credit uses its invoice's place.
    */
   place: Schema.NullOr(SupplyPlace),
   /** In milliseconds since 1970. The time zone of the issuer says which day that was. */

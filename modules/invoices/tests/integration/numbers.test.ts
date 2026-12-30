@@ -6,7 +6,16 @@ import * as Stream from "effect/Stream";
 import { assert, expect, it } from "vitest";
 
 import { documentLine } from "../../src/rules/index.ts";
-import { creditOf, definition, kurta, openSite, orderOf, rangrez, seller } from "../site.ts";
+import {
+  businessOrder,
+  creditOf,
+  definition,
+  kurta,
+  openSite,
+  orderOf,
+  rangrez,
+  seller,
+} from "../site.ts";
 
 const full = new Refusal({ code: "full", message: "There is nothing left to send." });
 
@@ -142,7 +151,19 @@ it("exports each tax under its own heading on invoices and credit notes", async 
   await site.issue(
     orderOf("chandigarh", {
       issuer: id,
-      buyer: { name: "Taal Music School", place: null, taxNumber: "04AAPFR1234C1Z5" },
+      buyer: {
+        kind: "business",
+        name: "Taal Music School",
+        place: {
+          ...rangrez.place,
+          line1: "22 Sector 17",
+          city: "Chandigarh",
+          region: "CH",
+          postcode: "160017",
+        },
+        taxNumber: { name: "GSTIN", number: "04AAPFR1234C1Z5" },
+        otherNumbers: [],
+      },
       lines: [lesson],
     }),
   );
@@ -280,6 +301,62 @@ it("distinguishes equal taxable amounts from two components on one base and an e
     "INV-00002,Invoice,2026-12-26,Fells,GB123456789,Meera Sharma,,United Kingdom,GBP,0%,1.00,0.00,0.00,1.00,",
     "",
   ]);
+});
+
+it("bills the business when the seller changes before numbering", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  await site.request(businessOrder(id));
+  expect(await site.ask("invoices.issuers", {}, site.asStaff)).toMatchObject({ waiting: 1 });
+  await site.saveIssuer({ legalName: "Rangrez India Limited" }, { id });
+  await site.settle();
+  const [invoice] = await site.available("company");
+  assert.isDefined(invoice);
+  expect(await site.ask("invoices.get", { id: invoice.id }, site.asStaff)).toMatchObject({
+    sourceAttempt: "winning-attempt",
+    document: {
+      number: "RJ/26-27/I00001",
+      seller: { legalName: "Rangrez Textiles Private Limited" },
+      buyer: {
+        kind: "business",
+        name: "Lagoon Textiles Ltd",
+        place: {
+          line1: "8 Royal Road",
+          line2: "Suite 4",
+          city: "Port Louis",
+          postcode: "11328",
+          country: "MU",
+        },
+        taxNumber: { name: "VAT", number: "20456789" },
+        otherNumbers: [{ name: "BRN", number: "C07012345" }],
+      },
+      place: { country: "IN", region: "RJ" },
+      currency: "INR",
+      payment: "deposit",
+      calculation: "review-42",
+      lines: [
+        {
+          source: "kurta",
+          gross: 134910,
+          taxes: [
+            { name: "CGST", amount: 3212 },
+            { name: "SGST", amount: 3212 },
+          ],
+        },
+      ],
+    },
+  });
+});
+
+it("does not infer the supply region from a business billing address", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const { buyer } = businessOrder(id);
+  const invoice = await site.issue(orderOf("lesson", { buyer, lines: [lesson] }));
+  assert.isNotNull(invoice);
+  const { document } = await site.ask("invoices.get", { id: invoice.id }, site.asStaff);
+  expect(document.place).toEqual({ country: "IN", region: "RJ" });
+  expect(document.taxes).toMatchObject([{ name: "CGST" }, { name: "SGST" }]);
 });
 
 it("keeps a document as it was when the business changes its name", async () => {
@@ -592,6 +669,30 @@ it("reserves a credit before the invoice has a number and carries the same remai
   expect(await site.remaining("one")).toEqual([]);
 });
 
+it("does not print one calculation for a document covering different calculations", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const order = businessOrder(id);
+  await site.request(order);
+  await site.request({
+    ...order,
+    once: "shop:company:revision",
+    sale: { ...order.sale, calculation: "review-43" },
+    lines: [{ ...kurta, source: "second" }],
+  });
+  await site.settle();
+  const credit = await site.issue({ ...creditOf("company"), lines: { back: 269_820 } });
+  assert.isNotNull(credit);
+  await site.settle();
+  const { document, html } = await site.ask("invoices.get", { id: credit.id }, site.asStaff);
+  expect(document.calculation).toBeUndefined();
+  expect(html).not.toContain("Tax calculation");
+  expect(document.lines).toMatchObject([
+    { invoice: "RJ/26-27/I00001", source: "kurta" },
+    { invoice: "RJ/26-27/I00002", source: "second" },
+  ]);
+});
+
 it("groups queued and issued credits by the original buyer and seller registration", async () => {
   const site = await openSite();
   const { id } = await site.saveIssuer();
@@ -608,6 +709,7 @@ it("groups queued and issued credits by the original buyer and seller registrati
         seller: { ...seller, taxNumber },
         registration: null,
         payment: source,
+        calculation: "shared-quote",
         taxOn: "2026-12-26",
       },
       lines: [{ ...kurta, source }],
@@ -647,8 +749,14 @@ it("replays a queued refund once against the correct buyer after issuance and re
     kind: "invoice" as const,
     issuer: id,
     place: { country: "IN", region: "RJ" },
-    buyer: { name: "Arjun Rao", taxNumber: null, place: null },
-    sale: { seller, registration: null, payment: "cash-2", taxOn: "2026-12-26" },
+    buyer: { kind: "individual" as const, name: "Arjun Rao", place: null },
+    sale: {
+      seller,
+      registration: null,
+      calculation: "pair-quote",
+      payment: "cash-2",
+      taxOn: "2026-12-26",
+    },
     lines: [{ ...kurta, source: "late" }] as const,
   };
   await site.request(late);

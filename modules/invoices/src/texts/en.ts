@@ -16,6 +16,7 @@ export const en = {
   missingWhy: "The link isn't complete, or the document isn't kept any more.",
   net: "Before tax",
   number: "Number",
+  calculation: "Tax calculation",
   place: "Place of supply",
   price: "Price",
   print: "Print",

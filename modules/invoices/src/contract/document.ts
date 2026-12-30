@@ -30,14 +30,20 @@ export const WhyNoTax = Schema.Literals([
 ]);
 export type WhyNoTax = typeof WhyNoTax.Type;
 
-export const RateSource = Schema.Struct({
+const Parts = Schema.Array(Schema.Struct({ name: Schema.String, ppm: Schema.Int }));
+export const Cheaper = Schema.Struct({ upTo: Schema.Int, currency: Schema.String, parts: Parts });
+
+/** The rule used at the time, even if staff later overwrite the same rate ID. */
+export const AppliedRate = Schema.Struct({
   id: Schema.NullOr(Schema.String),
   from: Schema.NullOr(Schema.String),
   country: Schema.String,
   region: Schema.String,
   kind: Schema.NullOr(Schema.String),
+  parts: Parts,
+  cheaper: Schema.NullOr(Cheaper),
 });
-export type RateSource = typeof RateSource.Type;
+export type AppliedRate = typeof AppliedRate.Type;
 
 export const DocumentLine = Schema.Struct({
   /** Whoever sells it knows this line by it. A credit note takes back a line of the same name. */
@@ -46,7 +52,7 @@ export const DocumentLine = Schema.Struct({
   invoice: Schema.optionalKey(Schema.String),
   /** Accepted tax classification, effective rule and tax-inclusive discount on an order. */
   taxClass: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  rateSource: Schema.optionalKey(Schema.NullOr(RateSource)),
+  rateSource: Schema.optionalKey(Schema.NullOr(AppliedRate)),
   grossDiscount: Schema.optionalKey(Schema.Int),
   title: Schema.String,
   /** Such as "Size L, blue". It can be empty. */
@@ -96,13 +102,28 @@ export const Seller = Schema.Struct({
   footer: Schema.String,
 });
 
-export const Buyer = Schema.Struct({
+const Individual = Schema.Struct({
+  kind: Schema.Literal("individual"),
   name: Schema.String,
   /** It can be a country and a region without a street. */
   place: Schema.NullOr(PlaceSchema),
-  /** Only of a business that gave one. */
-  taxNumber: Schema.NullOr(Schema.String),
 });
+
+export const BusinessBuyer = Schema.Struct({
+  kind: Schema.Literal("business"),
+  /** The legal name and billing address, independent of the place of supply. */
+  name: Schema.NonEmptyString,
+  place: Schema.Struct({
+    ...PlaceSchema.fields,
+    line1: Schema.NonEmptyString,
+    country: Schema.NonEmptyString,
+  }),
+  /** The names of the numbers come from the buyer's country. */
+  taxNumber: Schema.NullOr(NamedNumber),
+  otherNumbers: Schema.Array(NamedNumber),
+});
+
+export const Buyer = Schema.Union([Individual, BusinessBuyer]);
 
 /** Where the tax is due. */
 export const SupplyPlace = Schema.Struct({ country: Schema.String, region: Schema.String });
@@ -122,6 +143,8 @@ export const Collects = Schema.Struct({
 export const Sale = Schema.Struct({
   seller: Seller,
   registration: Schema.NullOr(Collects),
+  /** The accepted quote or revision that supplied the tax on these lines. */
+  calculation: Schema.NonEmptyString,
   taxOn: Schema.String,
   payment: Schema.NullOr(Schema.String),
 });
@@ -140,6 +163,7 @@ export const Document = Schema.Struct({
   buyer: Buyer,
   place: SupplyPlace,
   registration: Schema.optionalKey(Sale.fields.registration),
+  calculation: Schema.optionalKey(Sale.fields.calculation),
   taxOn: Schema.optionalKey(Sale.fields.taxOn),
   payment: Schema.optionalKey(Sale.fields.payment),
   reason: Schema.optionalKey(Schema.String),

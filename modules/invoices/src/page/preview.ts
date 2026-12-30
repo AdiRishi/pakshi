@@ -76,7 +76,7 @@ export const previewIssuer = Effect.fnUntraced(function* ({
       otherNumbers: issuer.otherNumbers,
       footer: issuer.footer,
     },
-    buyer: { name: say("example.buyer"), place: null, taxNumber: null },
+    buyer: { kind: "individual", name: say("example.buyer"), place: null },
     place: { country: place.country, region: place.region },
     corrects: [],
     lines,
