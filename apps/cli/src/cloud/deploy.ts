@@ -104,7 +104,7 @@ function describeSource(
       ],
     };
   const texts = [
-    `The source is on Pakshi Cloud for every member of ${name}. On another computer, \`npx @pakshi/cli pull ${name}\` gets it. These stay on this computer: ${whatStaysHere}, and what \`.gitignore\` names.`,
+    `Pakshi Cloud saved the source. Anyone with permission to read the source of ${name} can run \`npx @pakshi/cli pull ${name}\` on another computer. These stay on this computer: ${whatStaysHere}, and what \`.gitignore\` names.`,
   ];
   return { short: "Its source is saved.", texts: isFirst ? texts : [] };
 }
