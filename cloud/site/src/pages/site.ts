@@ -324,7 +324,7 @@ export const openOffer = query({
       at: offer.at,
       from: offer.from.name,
       organization: offer.to.name,
-      isOnline: live !== null,
+      live: live && { release: live.release, commit: live.commit },
       host: new URL(address).host,
     };
   },

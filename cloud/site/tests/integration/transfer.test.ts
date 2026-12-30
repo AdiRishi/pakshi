@@ -261,8 +261,9 @@ it("rejects a withdrawn offer even when the same owner offers it to the same org
 it("leaves the site with its organization when the receiving owner declines, and tells the sender", async () => {
   const [ida, leo, zed] = [await invite("ida"), await invite("leo"), await invite("zed")];
   await moveTo(ida, "leo");
-  const { by, from, organization } =
+  const { by, from, organization, live } =
     (await leo.visitor.run(() => openOffer({ name: "ida-site" }))) ?? {};
+  expect(live).toBeNull();
   expect({ by, from, organization }).toEqual({
     by: "ida@example.com",
     from: "Organization of ida",

@@ -27,7 +27,7 @@ export function Take() {
         <Empty title={text.noOffer}>{text.noOfferWhy}</Empty>
       </Page>
     );
-  const { id: offerId, by, at, from, organization, isOnline, host } = offer;
+  const { id: offerId, by, at, from, organization, live, host } = offer;
   return (
     <Page title={text.takeTitle(name, organization)} back={back}>
       <div className="grid max-w-2xl gap-4">
@@ -43,8 +43,8 @@ export function Take() {
         </Section>
         <Section title={text.takeStays}>
           <ul className="grid list-disc gap-1.5 ps-4">
-            <li>{isOnline ? text.takeOnline(host) : text.takeOffline}</li>
-            <li>{text.takeSource}</li>
+            <li>{live ? text.takeOnline(host) : text.takeOffline}</li>
+            <li>{text.takeSource(live)}</li>
             <li>{text.takeStudio}</li>
           </ul>
         </Section>
