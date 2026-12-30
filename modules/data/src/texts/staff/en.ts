@@ -83,7 +83,7 @@ export const en = {
   "form.siteReply": "This form uses a site message. Open Emails to change the reply.",
   "form.stray": '"{sign}" isn\'t an answer of this form. Choose one of those below.',
   gone: "This isn't there any more.",
-  "job.notify": "Nobody got an email about something that a visitor sent",
+  "job.notify": "One or more form notifications could not be sent",
   "job.reply": "A visitor didn't get the automatic reply to a form",
   "job.notifyAdvice": "You find it with the new ones.",
   "job.publish": "Something that was planned didn't go online",
