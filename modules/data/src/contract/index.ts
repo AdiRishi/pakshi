@@ -222,6 +222,14 @@ export const data = contract("data", {
       says: "Saves all of these changes or none, and gives the saved records, with `null` for a deleted one.",
       input: {
         changes: Schema.Array(Change),
+        ifAccountsActive: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              id: Schema.String,
+              verifiedEmail: Schema.optionalKey(Schema.String),
+            }),
+          ),
+        ),
         /** Events that the site sends together with these changes, or not at all. */
         events: Schema.optionalKey(Schema.Array(Schema.Struct(OwnEvent))),
         /** The answer has the private fields too, such as the private link of a new record. */

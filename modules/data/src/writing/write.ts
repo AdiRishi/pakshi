@@ -1,3 +1,4 @@
+import { Accounts } from "@repo/accounts";
 import { ownerOf } from "@repo/definition/wire";
 import { Files } from "@repo/files";
 import { Database, Events, log, Refusal, transaction } from "@repo/module/runtime";
@@ -32,6 +33,7 @@ const mostAtOnce = 100;
 export const write = Effect.fnUntraced(function* (
   {
     changes,
+    ifAccountsActive = [],
     events: own = [],
     withPrivate = false,
   }: Omit<DataInput<"data.write">, "changes"> & { readonly changes: readonly AskedChange[] },
@@ -42,10 +44,11 @@ export const write = Effect.fnUntraced(function* (
    */
   { checkIn }: { readonly checkIn?: string } = {},
 ) {
-  if (changes.length + own.length > mostAtOnce)
+  const size = changes.length + own.length + ifAccountsActive.length;
+  if (size > mostAtOnce)
     return yield* new Refusal({
       code: "too_many",
-      message: `A batch can have ${mostAtOnce} changes and events, and this one has ${changes.length + own.length}.`,
+      message: `A batch can have ${mostAtOnce} changes, events and account checks, and this one has ${size}.`,
       fix: "Split it into several batches.",
     });
   const collections = yield* Collections.all;
@@ -70,6 +73,18 @@ export const write = Effect.fnUntraced(function* (
   );
   const rows = yield* transaction(
     Effect.gen(function* () {
+      for (const { id, verifiedEmail } of ifAccountsActive) {
+        const accounts = yield* Accounts;
+        if (
+          !(yield* accounts.canSignIn(id)) ||
+          (verifiedEmail !== undefined &&
+            (yield* accounts.findByEmail(verifiedEmail, { proven: true })) !== id)
+        )
+          return yield* new Refusal({
+            code: "condition",
+            message: "An account is no longer active or its verified address changed.",
+          });
+      }
       yield* carryOut([...parts, ...events.flat()]);
       yield* also;
       yield* Effect.forEach(own, emit, { discard: true });

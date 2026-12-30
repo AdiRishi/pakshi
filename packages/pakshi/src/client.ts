@@ -1,7 +1,7 @@
 import { refuseToRun } from "@repo/module/site";
 
 import { currentContext, originOf, requireVisitor } from "./calling/context.ts";
-import { runBatch } from "./data/batch.ts";
+import { type BatchOptions, runBatch } from "./data/batch.ts";
 import { collectionClient } from "./data/client.ts";
 import { modulesClient } from "./definition/added-module.ts";
 import { accessClient, accessSystem } from "./features/access.ts";
@@ -96,8 +96,8 @@ function partsOf<Accounts, Access>(
   const menus = menusClient(scope);
   return {
     data: Object.fromEntries(collections.map((name) => [name, collectionClient(scope, name)])),
-    batch: (write: Parameters<typeof runBatch>[3]) =>
-      runBatch(scope, collections, describeEvent, write),
+    batch: (write: Parameters<typeof runBatch>[3], options?: BatchOptions) =>
+      runBatch(scope, collections, describeEvent, write, options),
     modules: modulesClient(scope),
     get accounts() {
       return definition.accounts ? accounts : refuseToRun("accounts");
