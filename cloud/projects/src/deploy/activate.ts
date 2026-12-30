@@ -39,7 +39,6 @@ const restoreSite = Effect.fn("restoreSite")(function* (
   runtime: RuntimeLabel,
   live: number | null,
 ) {
-  if ((site.previous?.release ?? null) !== live) return yield* waiting();
   const { project, step } = deployment;
   const target = (yield* scriptsOf(project)).site;
   const script = yield* previousScript(deployment, site, target);
@@ -80,21 +79,23 @@ export const activateSite = Effect.fn("activateSite")(function* (
   );
   if (result._tag === "Success") return false;
   const error = result.failure;
-  if (error._tag === "NoAnswer" || error._tag === "TimeoutError") {
+  if (error._tag !== "DefinitionRefused") {
+    // A previous Runtime that cannot finish activation must still be replaceable.
+    if (previous) return false;
+    if (error._tag !== "NoAnswer" && error._tag !== "TimeoutError") return yield* error;
     const status = yield* askLive(deployment);
     if (status?.worker !== site.worker || status.live !== site.release) return yield* waiting();
     return false;
   }
-  if (error._tag !== "DefinitionRefused") {
-    // An unresponsive previous Runtime must still be replaceable.
-    if (previous) return false;
-    return yield* error;
-  }
-  yield* restoreSite(deployment, site, runtime, live);
-  if (previous) return true;
-  const outcome = site.previous
-    ? "Visitors are back on the previous release."
-    : "The site is offline.";
+
+  const canRestore = (site.previous?.release ?? null) === live;
+  if (canRestore) yield* restoreSite(deployment, site, runtime, live);
+  if (previous) return canRestore;
+  const outcome = !canRestore
+    ? "Visitors still see this build. Deploy a corrected build or roll back."
+    : site.previous
+      ? "Visitors are back on the previous release."
+      : "The site is offline.";
   return yield* new ProjectRefused({
     isTried: true,
     reason: `The Runtime refused to activate build ${site.build}. ${outcome} ${error.reason} Fix the problem and try again.`,

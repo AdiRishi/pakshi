@@ -264,6 +264,58 @@ it("restores the live release if an unfinished deployment is refused and its rep
   expect(walks.activated()).toBe(1);
 });
 
+async function leaveWithoutRecoveryLabel(walks: Walks) {
+  await walks.deploy(buildOf("original"));
+  await walks.wantBuild(buildOf("tickets"));
+  await leaveUnfinished(walks);
+  const key = scriptOf.site("sites", "walks");
+  const site = walks.account.scripts.get(key);
+  if (!site) throw new Error("The site is missing.");
+  walks.account.scripts.set(key, {
+    ...site,
+    tags: site.tags.filter((tag) => !tag.startsWith("previous=")),
+  });
+}
+
+it("keeps the refusal visible when the interrupted release has no safe switch back", async () => {
+  const walks = await openWalks();
+  await leaveWithoutRecoveryLabel(walks);
+  expect(await refuseActivation(walks)).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("Duplicate ticket code"),
+  });
+  expect(await walks.page()).toMatchObject({ page: "tickets", release: 2 });
+  expect(walks.activated()).toBe(1);
+});
+
+it.each(["refused without a recovery label", "unresponsive"])(
+  "allows a repair build when the unfinished release is %s",
+  async (failure) => {
+    const walks = await openWalks();
+    if (failure === "unresponsive") {
+      await walks.deploy(buildOf("original"));
+      await walks.wantBuild(buildOf("tickets"));
+      await leaveUnfinished(walks);
+    } else await leaveWithoutRecoveryLabel(walks);
+
+    await walks.wantBuild(buildOf("repair"));
+    const cloud = walks.cloudWith(async (input, init) => {
+      const request = new Request(input, init);
+      if (request.url.endsWith("/deploy/activate") && (await walks.page())?.page === "tickets") {
+        if (failure === "unresponsive") throw new TypeError("Connection reset");
+        return Response.json({ refused: "Duplicate ticket code" }, { status: 422 });
+      }
+      return walks.account.fetch(request);
+    });
+    expect(await cloud.converge(walks.project, walks.record)).toMatchObject({
+      status: "done",
+      release: 3,
+    });
+    expect(await walks.page()).toMatchObject({ page: "repair", release: 3 });
+    expect(walks.activated()).toBe(3);
+  },
+);
+
 it("takes a refused first launch offline until it can activate", async () => {
   const walks = await openWalks();
   await walks.wantBuild(buildOf("tickets"));
