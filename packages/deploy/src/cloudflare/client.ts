@@ -202,8 +202,8 @@ export class Cloudflare extends Context.Service<
           if (outcome._tag === "Failure") return yield* unreadable(doing, status);
           return { value: outcome.success, status, empty };
         },
-        (effect, { once, doing }) =>
-          once
+        (effect, { once, doing }, _operation, binary = false) =>
+          once && !binary
             ? Effect.timeoutOrElse(effect, {
                 duration: requestTimeout,
                 orElse: () => unanswered(doing, "The request timed out."),
