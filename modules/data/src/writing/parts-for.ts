@@ -15,8 +15,8 @@ import { refuseWithoutAccount } from "../refusals.ts";
 import { type LeftApproved, leftApproved, type SiteCollections } from "../schema/collections.ts";
 import { selectEmails } from "../schema/emails.ts";
 import type { Collection } from "../schema/layout.ts";
-import { checkTouched } from "../schema/saved-entries.ts";
 import type { Change } from "./changes.ts";
+import { checkTouched } from "./check-touched.ts";
 import {
   cascade,
   deleteRecords,

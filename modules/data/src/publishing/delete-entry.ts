@@ -3,7 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Collections, leftApproved } from "../schema/collections.ts";
-import { checkTouched } from "../schema/saved-entries.ts";
+import { checkTouched } from "../writing/check-touched.ts";
 import { cascade } from "../writing/deleting.ts";
 import { afterLosing } from "../writing/moderation.ts";
 import { finish } from "../writing/needed.ts";

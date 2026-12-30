@@ -18,11 +18,11 @@ import { usedInside, type cascade } from "./deleting.ts";
 import { targeted, type Step } from "./steps.ts";
 
 /** Joins what the batch saved in a collection with its rows, if one of these fields changed. */
-const saved = ({ name, table, definition }: Collection, fields: readonly string[]) =>
+const saved = ({ name, table, definition }: Collection, fields?: readonly string[]) =>
   `pakshi_touched t CROSS JOIN ${identifier(table)} me ON me.id = t.id
     AND ${isContent(definition) ? "1" : "me.deleted_at IS NULL"}
     AND t.collection = ${literal(name)} AND t.change = 'saved'
-    AND EXISTS (SELECT 1 FROM json_each(t.fields) WHERE value IN (${fields.map(literal).join(", ")}))`;
+    ${fields ? `AND EXISTS (SELECT 1 FROM json_each(t.fields) WHERE value IN (${fields.map(literal).join(", ")}))` : ""}`;
 
 const names = (fields: readonly string[]) => fields.join(" and ");
 const labelIn = ({ fields }: Collection, name: string) =>
@@ -35,7 +35,7 @@ const saying = (says: Said) => ({ message: inEnglish(says), says });
 
 export const savingRules = (collection: Collection, added: ReadonlySet<string>) => [
   ...rangeRules(collection, added),
-  ...uniqueRules(collection),
+  ...uniqueRules(collection, "changed"),
 ];
 
 function rangeRules(collection: Collection, added: ReadonlySet<string>): Step[] {
@@ -76,7 +76,7 @@ function rangeRules(collection: Collection, added: ReadonlySet<string>): Step[] 
   });
 }
 
-function uniqueRules(collection: Collection): Step[] {
+export function uniqueRules(collection: Collection, keys: "changed" | "all"): Step[] {
   const { name, table, definition, fields } = collection;
   if (isContent(definition)) return [];
   const slugs = [...fields.values()].filter(({ field }) => field.kind === "slug");
@@ -94,9 +94,9 @@ function uniqueRules(collection: Collection): Step[] {
         collection: name,
         fields: rule,
       }),
-      text: `SELECT 1 FROM ${saved(collection, rule)}
+      text: `SELECT 1 FROM ${saved(collection, keys === "changed" ? rule : undefined)}
         CROSS JOIN ${identifier(table)} other
-        ON ${same} AND other.id <> me.id AND other.deleted_at IS NULL`,
+        ON ${same} AND other.id <> me.id AND other.deleted_at IS NULL LIMIT 1`,
     };
   });
 }

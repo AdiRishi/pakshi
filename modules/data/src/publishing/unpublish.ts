@@ -3,8 +3,8 @@ import { Database, isOneOf, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { published } from "../contract/published.ts";
-import { checkPublished } from "../schema/saved-entries.ts";
 import { staysOnline, withoutPlan } from "../schema/tables.ts";
+import { checkPublished } from "../writing/check-touched.ts";
 import {
   findContent,
   findRevision,
