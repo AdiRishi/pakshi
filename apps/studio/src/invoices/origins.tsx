@@ -22,7 +22,7 @@ export function Sale({ invoice: { source, sourceId, document } }: PartProps) {
   const can = useCan();
   const { shop } = useSite();
   const isOrder = source === "shop" && shop !== null;
-  const payment = source === "payments" ? sourceId : (document.payment ?? null);
+  const payment = source === "payments" ? sourceId : document.payment;
   const opensOrder = isOrder && can("orders.read");
   const order = useQuery({
     ...ask("orders.get", { order: sourceId }),
@@ -30,8 +30,9 @@ export function Sale({ invoice: { source, sourceId, document } }: PartProps) {
   }).data;
   const paid = useQuery({
     ...ask("money.payment", { id: payment ?? "" }),
-    enabled: payment !== null,
+    enabled: typeof payment === "string",
   }).data;
+  if (!opensOrder && payment === undefined) return null;
   if (!isOrder && payment === null) return null;
   return (
     <Section title={text.sale}>
@@ -47,15 +48,15 @@ export function Sale({ invoice: { source, sourceId, document } }: PartProps) {
           ],
           [
             text.payment,
-            payment === null ? (
-              text.noPayment
-            ) : (
+            typeof payment === "string" ? (
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <TextLink link={<Link to="/payments/$id" params={{ id: payment }} />}>
                   {text.seePayment}
                 </TextLink>
                 {paid && <PaymentMark payment={paid} />}
               </span>
+            ) : (
+              payment === null && text.noPayment
             ),
           ],
         ]}

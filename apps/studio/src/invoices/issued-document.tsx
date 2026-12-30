@@ -77,6 +77,11 @@ export function IssuedDocument({ invoice }: { invoice: Invoice }) {
                 <td className="wrap-anywhere">
                   {title}
                   <span className="text-muted-foreground block empty:hidden">{detail}</span>
+                  {!document.calculation && line.calculation && (
+                    <span className="text-muted-foreground block">
+                      {line.invoice} · {line.calculation}
+                    </span>
+                  )}
                   {pieces && (
                     <span className="text-muted-foreground block sm:hidden">
                       {pieces} × {amount(unitNet)}
