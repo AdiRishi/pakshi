@@ -215,9 +215,10 @@ it("asks again for money that never came, with the same bill under a new link", 
   });
   expect(site.emails.at(-1)?.text).toContain(link);
 
-  const { standing, refunds, story } = await lookAt(site, id);
-  expect({ standing, refunds }).toMatchObject({
+  const { standing, refunds, story, transfers } = await lookAt(site, id);
+  expect({ standing, refunds, transfers }).toMatchObject({
     standing: "mistaken",
+    transfers: [],
     refunds: [{ state: "done", amount: money(3000) }],
   });
   expect(story.at(-1)?.words).toBe(

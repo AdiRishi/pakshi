@@ -196,12 +196,19 @@ export const migrations: Migrations = [
       counts_at INTEGER, failures INTEGER NOT NULL DEFAULT 0,
       took TEXT NOT NULL DEFAULT '[]') STRICT`,
     `CREATE INDEX payments_refunds_created ON payments_refunds (created_at)`,
+    `CREATE INDEX payments_refunds_holder ON payments_refunds (payment_id)`,
     `CREATE INDEX payments_refunds_source ON payments_refunds (source)`,
     `CREATE INDEX payments_refunds_disputes ON payments_refunds (source) WHERE kind = 'dispute'`,
     `CREATE INDEX payments_refunds_attempt ON payments_refunds (attempt_id)`,
     `CREATE INDEX payments_refunds_due ON payments_refunds (look_at) WHERE look_at IS NOT NULL`,
     `CREATE INDEX payments_refunds_counted ON payments_refunds (counts_at)
       WHERE counts_at IS NOT NULL`,
+
+    // A returned transfer and its replacement can share a refund, but never a provider operation.
+    `CREATE TABLE payments_refund_transfers (
+      reference TEXT PRIMARY KEY, refund TEXT NOT NULL REFERENCES payments_refunds(id),
+      amount INTEGER NOT NULL CHECK (amount > 0), currency TEXT NOT NULL, at INTEGER NOT NULL) STRICT`,
+    `CREATE INDEX payments_transfers_refund ON payments_refund_transfers (refund)`,
 
     `CREATE TABLE payments_news (
       id TEXT PRIMARY KEY, what TEXT NOT NULL, payment_id TEXT, subscription_id TEXT,

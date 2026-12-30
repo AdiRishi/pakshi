@@ -3,7 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books, restoreGeneration } from "../books/books.ts";
-import { manualRefundName, names } from "../books/names.ts";
+import { markedByHand, names } from "../books/names.ts";
 import { newRefund, type Attempt, type Payment, type Refund } from "../books/rows.ts";
 import type { Amount, PaymentProvider, TakenBack } from "../provider/index.ts";
 import { lookRefund, Providers, readTakenBack } from "../providers.ts";
@@ -46,7 +46,10 @@ export const compareTakenBack = Effect.fnUntraced(function* (
         yield* transaction(recoverRetry(attempt, taken, provider));
   }
   for (const taken of all)
-    if (rows.some(({ name, state }) => name === taken.id && state !== "done"))
+    if (
+      taken.why === "refund" &&
+      rows.some(({ name, state }) => name === taken.id && state !== "done")
+    )
       yield* transaction(findSent(provider, attempt.id, taken));
   for (const taken of all) yield* write(taken);
 });
@@ -154,8 +157,13 @@ const recoverRetry = Effect.fnUntraced(function* (
   for (const row of candidates) {
     const failures = yield* laterRetry(row, taken.id);
     if (failures === null) continue;
-    yield* refunds.update(row.id, { name: taken.id, failures });
-    return yield* record(row, { state: "done", amount: taken.amount, at: taken.at }, provider.name);
+    const retry = { name: taken.id, failures };
+    yield* refunds.update(row.id, retry);
+    return yield* record(
+      { ...row, ...retry },
+      { state: "done", amount: taken.amount, at: taken.at },
+      provider.name,
+    );
   }
 });
 
@@ -169,12 +177,7 @@ const restoredTransfer = Effect.fnUntraced(function* (attempt: Attempt, amount: 
       OR id IN (SELECT alert ->> '$.marked.refund' FROM payments_attention
         WHERE solved_at IS NULL AND alert ->> 'held' = 1))`);
   for (const row of candidates)
-    if (
-      row.state !== "done" ||
-      row.countsAt === null ||
-      row.name === (yield* manualRefundName(attempt.id, row.id))
-    )
-      return row;
+    if (row.state !== "done" || row.countsAt === null || (yield* markedByHand(row))) return row;
   return null;
 });
 

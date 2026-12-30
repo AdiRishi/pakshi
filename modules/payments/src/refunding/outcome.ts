@@ -129,7 +129,7 @@ export const record = Effect.fnUntraced(function* (
   standing: RefundStanding,
   provider: string,
 ) {
-  const { refunds, alertOnce, solved, note } = yield* Books;
+  const { sql, refunds, alertOnce, solved, note } = yield* Books;
   if (standing.state === "failed") return yield* fail(row, standing.reason);
   const now = yield* Clock.currentTimeMillis;
   const about = { payment: row.source };
@@ -149,7 +149,12 @@ export const record = Effect.fnUntraced(function* (
   if (error) return yield* later(row, error);
   if (row.state === "done" && gave.minorUnits === amount.minorUnits)
     return yield* watchForReturn(row);
-  const doneAt = row.state === "done" ? row.doneAt : standing.at.getTime();
+  const at = standing.at.getTime();
+  if (gave.minorUnits > 0)
+    yield* sql`INSERT INTO payments_refund_transfers (reference, refund, amount, currency, at)
+      VALUES (${row.name}, ${row.id}, ${gave.minorUnits}, ${gave.currency}, ${at})
+      ON CONFLICT (reference) DO NOTHING`;
+  const doneAt = row.state === "done" ? row.doneAt : at;
   yield* refunds.update(row.id, {
     state: "done",
     amount: gave.minorUnits,
@@ -230,6 +235,7 @@ export const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
     tries: 0,
     failures,
     lookAt,
+    doneAt: null,
     countsAt: null,
     // The provider answers the same question the same way for good, so the next try is a new one.
     name: exhausted ? row.name : yield* retryName(row, failures),

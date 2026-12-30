@@ -383,6 +383,20 @@ export const money = contract("money", {
             ),
           }),
         ),
+        /** Confirmed transfers for approved refunds, including transfers the bank later returned. */
+        transfers: Schema.Array(
+          Schema.Struct({
+            /** The name of this transfer at the provider. A retry after refusal has a new name. */
+            reference: Schema.String,
+            approval: Schema.String,
+            refund: Schema.String,
+            payment: Schema.String,
+            source: Schema.String,
+            attempt: Schema.String,
+            amount: WireMoney,
+            at: Time,
+          }),
+        ),
         refunds: Schema.Array(
           Schema.Struct({
             id: Schema.String,

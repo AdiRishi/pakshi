@@ -320,6 +320,7 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
     retained: pounds(9000),
     confirmed: pounds(0),
     goingBack: pounds(3000),
+    transfers: [],
   });
   const { approvals } = await shop.staff("money.payment", { id: deposit });
   expect(approvals).toMatchObject([
@@ -395,6 +396,20 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
   ]);
   const transfers = await shop.refunds();
   expect(transfers).toHaveLength(2);
+  for (const { payment, refund } of pending.parts) {
+    const reference = payment === deposit ? a.reference : b.reference;
+    const sent = transfers.find((one) => one.payment === reference);
+    assert(sent);
+    expect((await shop.staff("money.payment", { id: payment })).transfers).toMatchObject([
+      {
+        approval: pending.approval,
+        refund,
+        reference: sent.id,
+        source: payment,
+        amount: pounds(3000),
+      },
+    ]);
+  }
   expect(transfers).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ payment: a.reference, minorUnits: 3000 }),
@@ -484,6 +499,7 @@ it("retries only the refused balance refund without another credit", async () =>
   ]);
   const part = refund?.parts[1];
   assert.isDefined(part);
+  expect((await shop.staff("money.payment", { id: balance })).transfers).toEqual([]);
   shop.setRefundResponse((provider) => provider.refund);
   const retry = { id, refund: part.refund };
   await shop.staff("orders.retry_refund", retry, verified);
@@ -495,6 +511,12 @@ it("retries only the refused balance refund without another credit", async () =>
     { credits: [{ number: "CN-0001" }], parts: [{ state: "confirmed" }, { state: "confirmed" }] },
   ]);
   expect((await shop.refunds()).map((row) => row.minorUnits)).toEqual([3000, 3000]);
+  const [, sent] = await shop.refunds();
+  assert(sent);
+  expect(sent.id).not.toBe(part.refund);
+  expect((await shop.staff("money.payment", { id: balance })).transfers).toMatchObject([
+    { approval: refund?.approval, refund: part.refund, reference: sent.id, amount: pounds(3000) },
+  ]);
   expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toHaveLength(2);
 });
 

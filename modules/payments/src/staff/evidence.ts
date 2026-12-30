@@ -113,6 +113,35 @@ export const attemptLines = Effect.fnUntraced(function* (attempts: readonly Atte
   );
 });
 
+const readTransfers = rowsOf(
+  Schema.Struct({
+    reference: Schema.String,
+    approval: Schema.String,
+    refund: Schema.String,
+    payment: Schema.String,
+    source: Schema.String,
+    attempt: Schema.String,
+    amount: Schema.Int,
+    currency: Schema.String,
+    at: Schema.Int,
+  }),
+);
+
+export const transfersOf = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Books;
+  const rows = yield* readTransfers(sql`
+    SELECT t.reference, q.approval, t.refund, r.payment_id AS payment, r.source,
+      r.attempt_id AS attempt, t.amount, t.currency, t.at
+    FROM payments_refunds r JOIN payments_refund_requests q ON q.id = r.request
+    JOIN payments_refund_transfers t ON t.refund = r.id
+    WHERE r.payment_id = ${id} OR r.source = ${id}
+    ORDER BY t.at, t.rowid`);
+  return rows.map(({ amount, currency, ...one }) => ({
+    ...one,
+    amount: wireMoney(amount, currency),
+  }));
+});
+
 const readSettled = rowsOf(
   Schema.Struct({
     id: Schema.String,

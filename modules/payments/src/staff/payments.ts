@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { silentPayments } from "../books/may-be-paid.ts";
 import { moneyOf } from "../books/money-of.ts";
+import { markedByHand } from "../books/names.ts";
 import { sharesOrder } from "../books/order.ts";
 import { recordFor, type Refund } from "../books/rows.ts";
 import type { money, PaymentsAsked } from "../contract/staff.ts";
@@ -19,7 +20,7 @@ import { retainedAmount, totalOf } from "../rules/money.ts";
 import { sayCause } from "../sentences.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alertsAbout } from "./alerts.ts";
-import { agreedTo, attemptLines, periodPaid, settledOf, titleOf } from "./evidence.ts";
+import { agreedTo, attemptLines, periodPaid, settledOf, titleOf, transfersOf } from "./evidence.ts";
 import { accountOfBuyer, contains, isBill, paymentLines, storyOf } from "./lines.ts";
 import { paymentsTable } from "./lists.ts";
 
@@ -153,11 +154,12 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
       ...one,
       why: write(sayCause(cause), theirs),
     })),
+    transfers: yield* transfersOf(id),
     refunds: yield* Effect.forEach(
       refunds,
       Effect.fnUntraced(function* (one) {
         const source = sentWith.get(one.attemptId);
-        const provider = source ? yield* titleOf(source) : null;
+        const provider = source && !(yield* markedByHand(one)) ? yield* titleOf(source) : null;
         const other = one.source === id ? one.paymentId : one.source;
         return {
           id: one.id,
