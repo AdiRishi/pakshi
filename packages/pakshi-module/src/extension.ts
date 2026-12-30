@@ -6,7 +6,7 @@ import {
   type EventCheck,
   type Extension,
   type Fields,
-  type Read,
+  type EventFields,
   type Site,
 } from "pakshi/extension";
 
@@ -86,7 +86,7 @@ export const defineExtension =
     events?: E & EventCheck<NoInfer<E>>;
     setup: (own: Own<D, E, N>, options: Options) => Methods;
   }) =>
-  (options: Options): Extension<Methods, { [K in keyof E]: Read<E[K], true> }, N> =>
+  (options: Options): Extension<Methods, { [K in keyof E]: EventFields<E[K]> }, N> =>
     extensionFrom({
       id,
       data,

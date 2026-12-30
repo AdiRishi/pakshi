@@ -3,6 +3,7 @@ import type {
   Address,
   OnPage,
   Read,
+  Snapshot,
   Simplify,
   Fields,
   Money,
@@ -403,6 +404,9 @@ export interface OpenedCheckout {
 }
 export type ProductOf<S extends SiteDefinition> = Simplify<
   ProductBase & OnShopPage<S> & Read<ProductFields<S>, false>
+>;
+export type PublishedProduct<S extends SiteDefinition> = Simplify<
+  ProductBase & OnShopPage<S> & Snapshot<ProductFields<S>, false>
 >;
 /** Which products. */
 interface Among {

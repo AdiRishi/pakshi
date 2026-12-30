@@ -43,9 +43,13 @@ food.on("account.created", {
   name: "Check the invitation",
   run({ account, needsDetails }) {
     is<Same<typeof account.email, string>>();
-    look(account.tier.trim());
-    if (needsDetails) is<Same<typeof account.school, string | null>>();
-    else look(account.school.trim());
+    if (needsDetails) {
+      is<Same<typeof account.school, string | null | undefined>>();
+      is<Same<typeof account.tier, string | null | undefined>>();
+    } else {
+      look(account.tier.trim());
+      look(account.school.trim());
+    }
   },
 });
 food.on("account.joined", {
@@ -53,8 +57,8 @@ food.on("account.joined", {
   run: ({ account }) => look(account.school.trim()),
 });
 school.on("account.created", {
-  name: "No signup questions",
-  run: ({ needsDetails }) => is<Same<typeof needsDetails, false>>(),
+  name: "Check earlier invitations",
+  run: ({ needsDetails }) => is<Same<typeof needsDetails, boolean>>(),
 });
 school.on("access.ended", {
   name: "x",

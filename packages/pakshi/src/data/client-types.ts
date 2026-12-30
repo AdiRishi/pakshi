@@ -14,6 +14,7 @@ import type {
   Filters,
   Included,
   Others,
+  EventEntry,
   ReadOne,
   Revision,
   Rule,
@@ -491,6 +492,6 @@ export type ChangesOf<Client> = Client extends { readonly [reads]?: { readonly o
   : never;
 
 /** Records by collection. The ones without any are empty lists. */
-export type RecordLists<D extends Collections, L> = {
-  readonly [N in RecordNames<D>]: readonly ReadOne<D[N], true, L>[];
+export type RecordLists<D extends Collections> = {
+  readonly [N in RecordNames<D>]: readonly EventEntry<D[N]>[];
 };
