@@ -1,10 +1,12 @@
 import { execFile } from "node:child_process";
+import { once } from "node:events";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import { createStaffClient } from "@repo/staff-client";
 import { expect, it, onTestFinished } from "vitest";
 
 import { copySite, siteEnv, startDev, workspace } from "./dev-server";
@@ -117,6 +119,66 @@ it("keeps site links on Vite's host and fallback port and picks up edits", async
   await save("handlers/again.ts", action("wave"));
   await expect.poll(() => open("/word")).toEqual({ status: 200, text: "two" });
 });
+
+it.each(["configured", "keyless"])(
+  "checks %s tax calculators offline in local Studio",
+  async (kind) => {
+    const receiver = createServer((_, response) => response.end()).listen(0, "127.0.0.1");
+    onTestFinished(() => void receiver.close());
+    await once(receiver, "listening");
+    const address = receiver.address();
+    expect.assert(address && typeof address !== "string");
+    const configured = kind === "configured";
+    const { site } = await makeSite({
+      "site.ts": `
+import { defineTaxProvider } from "@pakshi/module";
+import { defineSite } from "pakshi";
+
+const calculate = async () => ({ refused: "No quote" });
+const local = defineTaxProvider({
+  id: "postcode", title: "Postcode", secrets: ${configured ? '{ POSTCODE_KEY: "Use a test key." }' : "{}"}, calculate,
+  async check(keys) {
+    if (Object.keys(keys).length !== ${configured ? 1 : 0}) return "refused";
+    if (keys.POSTCODE_KEY !== ${configured ? '"sample"' : "undefined"}) return "refused";
+    const response = await fetch("http://127.0.0.1:${address.port}/");
+    return response.status === 403 ? "test" : "refused";
+  },
+});
+const border = defineTaxProvider({
+  id: "border", title: "Border", secrets: { BORDER_TOKEN: "Add a token." }, calculate,
+});
+export const site = defineSite({
+  name: "Pottery", timeZone: "Europe/London", languages: ["en-GB"], data: {},
+  email: { from: "hello@pottery.example" },
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"], taxProviders: [local, border] },
+});
+`,
+    });
+    if (configured)
+      await writeFile(
+        join(site, ".dev.vars"),
+        "POSTCODE_KEY=sample\nPOSTCODE_OTHER=unused\nBORDER_TOKEN=\n",
+      );
+    const { studio } = await startDev(site);
+    const session = await fetch(studio, { redirect: "manual" });
+    const cookie = session.headers
+      .getSetCookie()
+      .map((part) => part.split(";")[0])
+      .join("; ");
+    const staff = createStaffClient({
+      send: (path, init) =>
+        fetch(new URL(path, studio), {
+          ...init,
+          headers: { origin: new URL(studio).origin, cookie },
+        }),
+    });
+    expect((await staff.call("taxes.providers", {})).providers).toMatchObject([
+      { id: "postcode", state: "test", missing: [] },
+      { id: "border", state: "missing", missing: [{ name: "BORDER_TOKEN", help: "Add a token." }] },
+    ]);
+  },
+);
 
 it("shows what a new shop needs and identifies the server using its database", async ({
   signal,

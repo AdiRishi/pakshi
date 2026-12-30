@@ -12,6 +12,7 @@ import {
   workerCompatibility,
 } from "@repo/definition/hosting";
 import { newSecret } from "@repo/definition/values";
+import { handlerName } from "@repo/definition/wire";
 import {
   convertV4MiniflareOptions,
   Miniflare,
@@ -23,6 +24,7 @@ import {
 } from "miniflare";
 
 import { freePort } from "./free-port.ts";
+import type { LocalTax } from "./local-tax.ts";
 import { connectToRuntime, studioOf, type RuntimeClient } from "./runtime-client.ts";
 
 /**
@@ -40,6 +42,7 @@ interface Options {
   readonly worker: string;
   /** The file with the modules that the site added. Without it, there are none. */
   readonly added?: string;
+  readonly tax?: LocalTax;
   /** The folder with Studio's files. Without it, nobody can open Studio. */
   readonly studioFiles?: string;
   /** Keeps the data in this folder. Without it, everything is gone at the end. */
@@ -93,12 +96,27 @@ export default {
 };
 `;
 
+/** Only the calculator copy of the site has no network access or bindings. */
+const askSiteCode = `
+export default {
+  async fetch(request, env) {
+    if (env.TAX && new URL(request.url).pathname === "/pakshi/handle") {
+      const { handler } = await request.clone().json();
+      if (handler.startsWith("${handlerName("provider", "tax.")}")) return env.TAX.fetch(request);
+    }
+    return env.SITE.fetch(request);
+  },
+};
+`;
+
 /** The test Worker leaves its keys in the same bucket as the Runtime. */
 export const r2Buckets = { FILES: "files" };
 
+const offline = () => new WorkerResponse("Nothing leaves this computer.", { status: 403 });
+
 /** Vitest takes Miniflare's v4 options and converts them as we do in development. */
 export function simulatedRuntime(
-  options: Pick<Options, "worker" | "added" | "address"> & {
+  options: Pick<Options, "worker" | "added" | "address" | "tax"> & {
     readonly name: string;
     readonly storageKey?: string;
     readonly studioAddress: string;
@@ -131,6 +149,7 @@ export function simulatedRuntime(
     },
     images: { binding: "IMAGES" },
     bindings: {
+      ...options.tax?.settings,
       // The local shell always calls itself "local", even when module code changes.
       PAKSHI_VERSION: createHash("sha256").update(worker).update("\0").update(added).digest("hex"),
       SIMULATED: "true",
@@ -142,7 +161,7 @@ export function simulatedRuntime(
       ...(assets !== undefined && { ASSETS: assets }),
       ...(options.studioChanges && { STUDIO_CHANGES: options.studioChanges }),
     },
-    outboundService: () => new WorkerResponse("Nothing leaves this computer.", { status: 403 }),
+    outboundService: offline,
   };
 }
 
@@ -212,6 +231,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const door = sharedAs ?? "pakshi-door";
   const name = `${door}-runtime`;
   const studio = `${door}-studio`;
+  const tax = `${door}-tax`;
   const proof = { [localProofHeader]: newSecret() };
   const siteBinding =
     typeof site === "function"
@@ -227,9 +247,20 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         ...(storage && { storageKey: await storageKey(storage, name) }),
         studioAddress: url,
         studioChanges: changes.listen,
-        site: siteBinding,
+        site: options.tax ? asker : siteBinding,
         ...(studioFiles !== undefined && { assets: studio }),
       }),
+      ...(options.tax
+        ? [
+            {
+              name: tax,
+              ...workerCompatibility,
+              modules: true,
+              script: options.tax.code,
+              outboundService: offline,
+            },
+          ]
+        : []),
       {
         name: door,
         ...workerCompatibility,
@@ -242,8 +273,11 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         name: asker,
         ...workerCompatibility,
         modules: true,
-        script: "export default { fetch: (request, env) => env.SITE.fetch(request) }",
-        serviceBindings: { SITE: siteBinding },
+        script: askSiteCode,
+        serviceBindings: {
+          SITE: siteBinding,
+          ...(options.tax && { TAX: { name: tax, props: fromPakshi } }),
+        },
       },
     ],
   });

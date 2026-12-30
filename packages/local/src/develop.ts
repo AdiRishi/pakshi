@@ -11,8 +11,8 @@ interface Options {
   readonly root: string;
   /** What the site's binding calls the Runtime. */
   readonly name: string;
-  /** The names of the secrets that have a value here, or `null` if nobody knows. */
-  readonly secrets: ReadonlySet<string> | null;
+  /** Values from .dev.vars, or `null` when the app manages its own secrets. */
+  readonly secrets: ReadonlyMap<string, string> | null;
   /** The app was there before Pakshi. It has a Worker of its own, and prints its addresses itself. */
   readonly isApp: boolean;
   /** Whether the pages are in `src/routes`, as TanStack Start has them. */
@@ -44,6 +44,7 @@ export async function develop(server: ViteDevServer, { isApp, ...options }: Opti
     `http://${host === "127.0.0.1" ? host : "localhost"}:${port}`;
   const pakshi = await runBeside({
     ...options,
+    alias: server.config.resolve.alias,
     address: siteAddress(server.config.server.port),
     notJoined: isApp ? notJoined(options.name) : null,
     terminal: server.config.logger,
