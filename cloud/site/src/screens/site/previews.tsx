@@ -28,15 +28,19 @@ import { words } from "./preview-words";
 import { type Preview, shortBuild, usePublish } from "./publish";
 
 export function Previews() {
-  const { name, previews, canChange } = useSite();
+  const { name, previews, canChange, permissions } = useSite();
   const text = useWords(words);
   if (!canChange) return <Empty title={text.stopped}>{text.stoppedWhy}</Empty>;
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
       <PreviewList key={name} title={text.title} />
-      <Section title={previews.length ? text.another : text.none} description={text.noneWhy}>
-        <CopyText text="npx pakshi preview" label={text.copyCommand} />
-      </Section>
+      {permissions.includes("previews.create") ? (
+        <Section title={previews.length ? text.another : text.none} description={text.noneWhy}>
+          <CopyText text="npx pakshi preview" label={text.copyCommand} />
+        </Section>
+      ) : (
+        !previews.length && <Empty title={text.none} />
+      )}
     </div>
   );
 }
@@ -99,7 +103,7 @@ function Review({
   /** It has ended, and its link may still work. */
   readonly onLeaving: () => void;
 }) {
-  const { name, refused, working } = useSite();
+  const { name, refused, working, permissions } = useSite();
   const { id, address, createdAt, until, build, newerThanPreview: newer } = preview;
   const text = useWords(words);
   const { momentInside } = useFormat();
@@ -138,23 +142,25 @@ function Review({
             ? { tone: "bad", label: text.refused }
             : { tone: "neutral", label: text.toReview }
       }
-      more={{
-        label: text.more(about),
-        groups: [
-          [
-            {
-              label: text.end,
-              asks: {
-                kind: "delete",
-                question: text.endAsk(short),
-                consequence: text.endWhy(name),
-                confirm: text.end,
+      {...(permissions.includes("previews.end") && {
+        more: {
+          label: text.more(about),
+          groups: [
+            [
+              {
+                label: text.end,
+                asks: {
+                  kind: "delete",
+                  question: text.endAsk(short),
+                  consequence: text.endWhy(name),
+                  confirm: text.end,
+                },
+                onAction: end,
               },
-              onAction: end,
-            },
+            ],
           ],
-        ],
-      }}
+        },
+      })}
     >
       <div className="grid grid-cols-[minmax(0,1fr)] gap-3 md:ps-11">
         <div className="flex items-center gap-1">
@@ -171,17 +177,21 @@ function Review({
               icon={<ExternalLink aria-hidden />}
               link={<Outside href={address} />}
             />
-            <Button label={text.studio} about={about} onAction={() => setOpen("studio")} />
-            <Button
-              label={text.inbox}
-              about={about}
-              onAction={async () => {
-                await readEmails([]);
-                setOpen("inbox");
-              }}
-            />
+            {permissions.includes("previews.review") && (
+              <Button label={text.studio} about={about} onAction={() => setOpen("studio")} />
+            )}
+            {permissions.includes("previews.inbox") && (
+              <Button
+                label={text.inbox}
+                about={about}
+                onAction={async () => {
+                  await readEmails([]);
+                  setOpen("inbox");
+                }}
+              />
+            )}
           </div>
-          {!preview.isLive && (
+          {!preview.isLive && permissions.includes("releases.publish") && (
             <Button
               label={text.publish}
               about={about}
@@ -192,25 +202,29 @@ function Review({
           )}
         </div>
       </div>
-      <Dialog
-        title={text.studioOf(short)}
-        description={text.studioWhy}
-        isOpen={open === "studio"}
-        onOpenChange={close}
-      >
-        <Studio preview={preview} onOpened={close} />
-      </Dialog>
-      <SidePanel
-        title={text.inboxOf(short)}
-        description={text.inboxWhy}
-        isWide
-        isOpen={open === "inbox"}
-        onOpenChange={close}
-        // They can have sign-in codes in them.
-        onClosed={() => setEmails([])}
-      >
-        <Inbox emails={emails} onLook={() => readEmails(emails)} />
-      </SidePanel>
+      {permissions.includes("previews.review") && (
+        <Dialog
+          title={text.studioOf(short)}
+          description={text.studioWhy}
+          isOpen={open === "studio"}
+          onOpenChange={close}
+        >
+          <Studio preview={preview} onOpened={close} />
+        </Dialog>
+      )}
+      {permissions.includes("previews.inbox") && (
+        <SidePanel
+          title={text.inboxOf(short)}
+          description={text.inboxWhy}
+          isWide
+          isOpen={open === "inbox"}
+          onOpenChange={close}
+          // They can have sign-in codes in them.
+          onClosed={() => setEmails([])}
+        >
+          <Inbox emails={emails} onLook={() => readEmails(emails)} />
+        </SidePanel>
+      )}
     </Row>
   );
 }

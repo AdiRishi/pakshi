@@ -55,7 +55,8 @@ type Item = ComponentProps<typeof Row> & { readonly key: string };
 
 function useItems(): readonly Item[] {
   const site = useSite();
-  const { name, canManage, isAdministrator, live, offer, rewind, canChange, upgrade } = site;
+  const { name, permissions, canManage, isAdministrator, live, offer, rewind, canChange, upgrade } =
+    site;
   const text = useWords(words);
   const { momentInside } = useFormat();
   const inside = (date: Date) => momentInside(date.getTime());
@@ -102,7 +103,9 @@ function useItems(): readonly Item[] {
     site.restoring &&
       canChange && {
         ...item("restoring", <History />, text.restoring, text.restoringWhy, "waiting"),
-        children: <CopyText text="npx pakshi restore <folder>" label={text.copyCommand} />,
+        children: permissions.includes("data.restore") && (
+          <CopyText text="npx pakshi restore <folder>" label={text.copyCommand} />
+        ),
       },
     site.missingKeys.length > 0 &&
       live !== null &&
@@ -116,7 +119,9 @@ function useItems(): readonly Item[] {
           [...new Set(site.missingKeys.map(({ company }) => company))].join(", "),
         ),
         "waiting",
-        [see(text.setThem, <Link to="/sites/$name/secrets" params={params} />)],
+        permissions.includes("secrets.set")
+          ? [see(text.setThem, <Link to="/sites/$name/secrets" params={params} />)]
+          : [],
       ),
     site.needsOwner &&
       canChange &&
@@ -191,7 +196,7 @@ function useItems(): readonly Item[] {
           text.rewound,
           text.rewoundWhy(inside(rewind.doneAt), inside(rewind.to)),
           "waiting",
-          canManage ? [undoOf(rewind.undo)] : [],
+          [undoOf(rewind.undo)],
         ),
         state: undefined,
       },
@@ -223,7 +228,7 @@ export function RefusedRow({
   /** The page has the dialog, because this line can go while somebody reads it. */
   readonly onRollBack: ReturnType<typeof useRollBack>["open"];
 }) {
-  const { name, live, refused, working } = useSite();
+  const { name, live, refused, working, permissions } = useSite();
   const text = useWords(words);
   const secrets = useSecrets();
   const keeping = useAction(keepCurrent);
@@ -236,6 +241,26 @@ export function RefusedRow({
   const isWaiting = missing.length > 0;
   const what = release === null ? text.buildOf(build.slice(0, 8)) : text.release(release);
   const still = live ? text.stillGet(live.release) : text.stillNothing;
+  const actions: Action[] = [];
+  if (isWaiting && permissions.includes("secrets.set"))
+    actions.push({
+      label: text.addSecrets(missing.length),
+      link: <Link to="/sites/$name/secrets" params={{ name }} />,
+    });
+  if (!isWaiting && release !== null && permissions.includes("releases.rollback"))
+    actions.push({
+      label: text.tryAgain,
+      isDisabled: working !== null,
+      onAction: () => onRollBack({ number: release, build }),
+    });
+  if (permissions.includes("releases.discard"))
+    actions.push({
+      label: live ? text.keepRelease(live.release) : text.dontPublish,
+      isDisabled: working !== null,
+      onAction: async () => {
+        await orSay(keeping.run)({ name, build });
+      },
+    });
   return (
     <Row
       icon={<Boxes />}
@@ -250,31 +275,7 @@ export function RefusedRow({
       state={
         isWaiting ? { tone: "waiting", label: text.waits } : { tone: "bad", label: text.refused }
       }
-      actions={[
-        ...(isWaiting
-          ? [
-              {
-                label: text.addSecrets(missing.length),
-                link: <Link to="/sites/$name/secrets" params={{ name }} />,
-              },
-            ]
-          : release !== null
-            ? [
-                {
-                  label: text.tryAgain,
-                  isDisabled: working !== null,
-                  onAction: () => onRollBack({ number: release, build }),
-                },
-              ]
-            : []),
-        {
-          label: live ? text.keepRelease(live.release) : text.dontPublish,
-          isDisabled: working !== null,
-          onAction: async () => {
-            await orSay(keeping.run)({ name, build });
-          },
-        },
-      ]}
+      actions={actions}
     >
       {secrets === undefined ? (
         <Loading lines={1} />

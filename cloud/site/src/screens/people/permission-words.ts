@@ -19,11 +19,17 @@ export const tasks = inLanguages({
       label: "Create previews",
       hint: "Includes uploading the build and its source.",
     },
-    "previews.read": { label: "See previews" },
+    "previews.read": {
+      label: "See previews",
+      hint: "Needed here to review previews in Studio, read test emails, end previews or publish them.",
+    },
     "previews.review": { label: "Open previews to review them" },
     "previews.inbox": { label: "Read the test emails of previews" },
     "previews.end": { label: "End previews" },
-    "releases.read": { label: "See releases" },
+    "releases.read": {
+      label: "See releases",
+      hint: "Needed here to choose a release to roll back to.",
+    },
     "releases.deploy": {
       label: "Deploy to production",
       hint: "Includes uploading the build and its source. Deployed code can read and change all data of the site.",
@@ -34,9 +40,12 @@ export const tasks = inLanguages({
     },
     "releases.rollback": { label: "Roll back to an earlier release" },
     "releases.discard": { label: "Discard a build that was refused" },
-    "domains.read": { label: "See domains" },
+    "domains.read": { label: "See domains", hint: "Needed here to add, change or remove domains." },
     "domains.manage": { label: "Add, change and remove domains" },
-    "secrets.read": { label: "See the names of secrets", hint: "Nobody can read a value again." },
+    "secrets.read": {
+      label: "See the names of secrets",
+      hint: "Needed on the Secrets page to save, replace or delete secrets. Nobody can read a value again.",
+    },
     "secrets.set": { label: "Save and replace secrets" },
     "secrets.delete": { label: "Delete secrets" },
     "deployKeys.manage": {
@@ -82,11 +91,17 @@ export const tasks = inLanguages({
       label: "Créer des aperçus",
       hint: "Comprend l'envoi du build et de sa source.",
     },
-    "previews.read": { label: "Voir les aperçus" },
+    "previews.read": {
+      label: "Voir les aperçus",
+      hint: "Nécessaire ici pour examiner les aperçus dans Studio, lire les e-mails de test, fermer les aperçus ou les publier.",
+    },
     "previews.review": { label: "Ouvrir les aperçus pour les examiner" },
     "previews.inbox": { label: "Lire les e-mails de test des aperçus" },
     "previews.end": { label: "Mettre fin aux aperçus" },
-    "releases.read": { label: "Voir les versions" },
+    "releases.read": {
+      label: "Voir les versions",
+      hint: "Nécessaire ici pour choisir une version à rétablir.",
+    },
     "releases.deploy": {
       label: "Déployer en production",
       hint: "Comprend l'envoi du build et de sa source. Le code déployé peut lire et changer toutes les données du site.",
@@ -97,11 +112,14 @@ export const tasks = inLanguages({
     },
     "releases.rollback": { label: "Revenir à une version précédente" },
     "releases.discard": { label: "Écarter un build refusé" },
-    "domains.read": { label: "Voir les domaines" },
+    "domains.read": {
+      label: "Voir les domaines",
+      hint: "Nécessaire ici pour ajouter, modifier ou retirer des domaines.",
+    },
     "domains.manage": { label: "Ajouter, changer et retirer des domaines" },
     "secrets.read": {
       label: "Voir les noms des secrets",
-      hint: "Personne ne peut relire une valeur.",
+      hint: "Nécessaire sur la page Secrets pour enregistrer, remplacer ou supprimer un secret. Personne ne peut relire une valeur.",
     },
     "secrets.set": { label: "Enregistrer et remplacer les secrets" },
     "secrets.delete": { label: "Supprimer les secrets" },

@@ -38,7 +38,7 @@ export const words = inLanguages({
     paused: {
       now: (by: string | null) =>
         by ? `${by} paused deployments` : "Deployments of this site are paused",
-      why: "Nobody can preview or deploy this site until an owner allows it. The site isn't online.",
+      why: "Nobody can preview or deploy this site while deployments are paused. The site isn't online.",
       end: "Allow deployments",
       endAsk: (site: string) => `Allow deployments of ${site} again?`,
       endWhy: "The organization can preview and deploy it again. This doesn't put anything online.",
@@ -104,7 +104,7 @@ export const words = inLanguages({
     keepIt: "Withdraw the offer",
     restoring: "This site is waiting for the rest of a backup",
     restoringWhy:
-      "Nobody can open the site or its Studio until all the data is restored. If the restore stopped, run this command again with the same folder. It continues where it stopped.",
+      "Nobody can open the site or its Studio until all the data is restored. Someone with permission to restore a backup can resume it with the same folder.",
     copyCommand: "Copy the command",
     rewindWaits: "The records haven't been taken back yet",
     rewindWaitsWhy: (moment: string) =>
@@ -132,7 +132,7 @@ export const words = inLanguages({
     agentWhy:
       "The agent runs this in the folder of the website. Give it a workspace with a home directory of its own, without another login or a deploy key.",
     agentAccess:
-      "The command prints a link for your browser. There you choose whether the agent may only build and preview this site, or also deploy it to production. Each build that it previews comes to this page, with a link of its own.",
+      "Open the link in your browser to review which of your permissions the agent can use on this site.",
     start: "Deploy it yourself",
     startSummary: "From a terminal, in the folder of the website",
     reviewStep: "Review a preview",
@@ -252,7 +252,7 @@ export const words = inLanguages({
     paused: {
       now: (by) =>
         by ? `${by} a mis les déploiements en pause` : "Les déploiements de ce site sont en pause",
-      why: "Personne ne peut prévisualiser ni déployer ce site tant qu'un propriétaire ne l'autorise pas. Le site n'est pas en ligne.",
+      why: "Personne ne peut prévisualiser ni déployer ce site pendant la pause. Le site n'est pas en ligne.",
       end: "Autoriser les déploiements",
       endAsk: (site) => `Autoriser de nouveau les déploiements de ${site} ?`,
       endWhy:
@@ -322,7 +322,7 @@ export const words = inLanguages({
     keepIt: "Retirer l'offre",
     restoring: "Ce site attend le reste d'une sauvegarde",
     restoringWhy:
-      "Tant que toutes les données ne sont pas là, personne ne peut ouvrir le site ni son Studio. Si la restauration s'est arrêtée, relancez-la avec le même dossier, et elle continue.",
+      "Tant que toutes les données ne sont pas là, personne ne peut ouvrir le site ni son Studio. Une personne autorisée à restaurer une sauvegarde peut reprendre la restauration avec le même dossier.",
     copyCommand: "Copier la commande",
     rewindWaits: "Les données ne sont pas encore revenues en arrière",
     rewindWaitsWhy: (moment) =>
@@ -349,7 +349,7 @@ export const words = inLanguages({
     agentWhy:
       "L'agent lance ceci dans le dossier du site. Donnez-lui un espace de travail avec son propre dossier personnel, sans autre connexion ni clé de déploiement.",
     agentAccess:
-      "La commande affiche un lien pour votre navigateur. Vous y choisissez si l'agent peut seulement construire et prévisualiser ce site, ou aussi le mettre en production. Chaque build qu'il prévisualise arrive sur cette page, avec son propre lien.",
+      "Ouvrez le lien dans votre navigateur pour vérifier lesquelles de vos permissions l'agent peut utiliser sur ce site.",
     start: "Le déployer vous-même",
     startSummary: "Depuis un terminal, dans le dossier du site",
     reviewStep: "Examiner un aperçu",

@@ -10,7 +10,7 @@ export const words = inLanguages({
     notYetLeads: "Doesn't lead here yet",
     noDomainYet: "A domain comes after the first release",
     noDomainYetWhy: (host: string) =>
-      `Before that, it would lead to nothing. The first release goes online at ${host}, and then you can add your own domain here.`,
+      `Before that, it would lead to nothing. The first release goes online at ${host}, and then someone with permission to manage domains can add one.`,
     moreFor: (what: string) => `More for ${what}`,
     isMain: (domain: string) => `${domain} is the main address now`,
     addDomain: "Add a domain",
@@ -66,7 +66,7 @@ export const words = inLanguages({
 
     keys: "Deploy keys",
     keysWhy:
-      "For a service that deploys this site without a person, such as GitHub Actions. A key can deploy, make a preview, roll back and read the state, and nothing else.",
+      "For a service that deploys this site without a person, such as GitHub Actions. A key can only use permissions you already have for deployments, previews, rollbacks, releases and site status.",
     noKeys: "No deploy key yet.",
     newKey: "Make a key",
     keyFor: "What it is for",
@@ -93,8 +93,7 @@ export const words = inLanguages({
     emailsSaved: "Saved",
 
     data: "Records",
-    dataWhy:
-      "These bring back what people entered, such as orders and content. To go back to earlier code and keep the data, use the releases.",
+    dataWhy: "These bring back what people entered, such as orders and content.",
     rewindShort: "Any moment of the last 30 days. Files stay as they are.",
     rewindChoose: "Choose a time…",
     rewind: "Go back to an earlier time",
@@ -138,27 +137,24 @@ export const words = inLanguages({
     },
     pause: {
       title: "Pause deployments",
-      why: "Nobody can preview or deploy this site until an owner allows it again. Its previews end for good. Nothing of it is online yet, so visitors notice nothing.",
+      why: "Nobody can preview or deploy this site while deployments are paused. Its previews end for good. Nothing of it is online yet, so visitors notice nothing.",
       start: "Pause…",
       doIt: "Pause deployments",
       done: "Deployments are paused",
     },
-    stopReason: "The reason, for the other owners",
+    stopReason: "The reason for stopping the site",
     delete: "Delete the site",
     deleteIt: "Delete…",
     deleteWhy:
-      "It goes offline at once, and its previews end for good. Its records, files and Studio go in a week, and until then an owner can bring it back. Nobody can use its name again.",
+      "It goes offline at once, and its previews end for good. Its records, files and Studio go in a week, and until then someone with permission to delete the site can bring it back. Nobody can use its name again.",
     deleteAsk: (name: string) => `Delete ${name}?`,
 
     general: "General",
     ending: "Pause or delete",
-    onlyOwners: "An owner of the organization can change this.",
-    afterItIsAllowed: "This works again once an owner allows deployments.",
     noRecordsYet: "No records yet",
-    noRecordsYetWhy:
-      "The site has records from its first release on. Here you can then copy them or take them back to an earlier time.",
+    noRecordsYetWhy: "The site has records from its first release on.",
     afterItIsOnline: "This works again once the site is online.",
-    afterItIsBack: "Its settings are here again once an owner has brought it back.",
+    afterItIsBack: "Its settings are here again once the site is back.",
   },
   fr: {
     domains: "Domaines",
@@ -169,7 +165,7 @@ export const words = inLanguages({
     notYetLeads: "Ne mène pas encore ici",
     noDomainYet: "Un domaine vient après la première version",
     noDomainYetWhy: (host) =>
-      `Avant cela, il ne mènerait à rien. La première version est mise en ligne à ${host}, et vous pouvez alors ajouter votre domaine ici.`,
+      `Avant cela, il ne mènerait à rien. La première version est mise en ligne à ${host}, puis une personne autorisée à gérer les domaines peut en ajouter un.`,
     moreFor: (what) => `Plus pour ${what}`,
     isMain: (domain) => `${domain} est maintenant l'adresse principale`,
     addDomain: "Ajouter un domaine",
@@ -226,7 +222,7 @@ export const words = inLanguages({
 
     keys: "Clés de déploiement",
     keysWhy:
-      "Pour un service qui déploie ce site sans personne, comme GitHub Actions. Une clé peut déployer, créer un aperçu, revenir en arrière et lire l'état, et rien d'autre.",
+      "Pour un service qui déploie ce site sans personne, comme GitHub Actions. La clé se limite à vos permissions pour les déploiements, les aperçus, les retours en arrière, les versions et l'état du site.",
     noKeys: "Aucune clé de déploiement.",
     newKey: "Créer une clé",
     keyFor: "À quoi elle sert",
@@ -253,8 +249,7 @@ export const words = inLanguages({
     emailsSaved: "Enregistré",
 
     data: "Données",
-    dataWhy:
-      "Ceci fait revenir ce que les gens ont saisi, comme les commandes et le contenu. Pour revenir à un code plus ancien et garder les données, utilisez les versions.",
+    dataWhy: "Ceci fait revenir ce que les gens ont saisi, comme les commandes et le contenu.",
     rewindShort: "N'importe quel moment des 30 derniers jours. Les fichiers ne changent pas.",
     rewindChoose: "Choisir un moment…",
     rewind: "Revenir à un moment passé",
@@ -298,26 +293,23 @@ export const words = inLanguages({
     },
     pause: {
       title: "Mettre les déploiements en pause",
-      why: "Personne ne peut prévisualiser ni déployer ce site tant qu'un propriétaire ne l'autorise pas de nouveau. Ses aperçus prennent fin pour de bon. Rien n'est encore en ligne, donc les visiteurs ne remarquent rien.",
+      why: "Personne ne peut prévisualiser ni déployer ce site pendant la pause. Ses aperçus prennent fin pour de bon. Rien n'est encore en ligne, donc les visiteurs ne remarquent rien.",
       start: "Mettre en pause…",
       doIt: "Mettre en pause",
       done: "Les déploiements sont en pause",
     },
-    stopReason: "La raison, pour les autres propriétaires",
+    stopReason: "La raison de cet arrêt",
     delete: "Supprimer le site",
     deleteIt: "Supprimer…",
     deleteWhy:
-      "Il est hors ligne tout de suite, et ses aperçus prennent fin pour de bon. Ses données, ses fichiers et son Studio partent dans une semaine, et d'ici là un propriétaire peut le faire revenir. Personne ne peut réutiliser son nom.",
+      "Il est hors ligne tout de suite, et ses aperçus prennent fin pour de bon. Ses données, ses fichiers et son Studio partent dans une semaine, et d'ici là une personne autorisée à supprimer le site peut le rétablir. Personne ne peut réutiliser son nom.",
     deleteAsk: (name) => `Supprimer ${name} ?`,
 
     general: "Général",
     ending: "Mettre en pause ou supprimer",
-    onlyOwners: "Un propriétaire de l'organisation peut changer ceci.",
-    afterItIsAllowed: "Ceci fonctionne de nouveau quand un propriétaire autorise les déploiements.",
     noRecordsYet: "Pas encore de données",
-    noRecordsYetWhy:
-      "Le site a des données dès sa première version. Vous pouvez alors les copier ici, ou les ramener à un moment passé.",
+    noRecordsYetWhy: "Le site a des données dès sa première version.",
     afterItIsOnline: "Ceci fonctionne de nouveau une fois que le site est en ligne.",
-    afterItIsBack: "Ses réglages reviennent quand un propriétaire l'a fait revenir.",
+    afterItIsBack: "Ses réglages reviennent quand le site est rétabli.",
   },
 });

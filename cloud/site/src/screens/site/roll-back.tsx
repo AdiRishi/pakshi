@@ -21,7 +21,7 @@ type Site = Awaited<ReturnType<typeof openSite>>;
  * replaces a release that came online while they read.
  */
 export function useRollBack() {
-  const { name } = useSite();
+  const { name, permissions } = useSite();
   const text = useWords(words);
   const [review, setReview] = useState<{ readonly site: Site; readonly to: Target } | null>(null);
   return {
@@ -30,7 +30,9 @@ export function useRollBack() {
       if (site.working !== null) throw new SaysNo(text.busy(name));
       setReview({ site, to });
     },
-    dialog: review && <RollBack {...review} onClose={() => setReview(null)} />,
+    dialog: permissions.includes("releases.rollback") && review && (
+      <RollBack {...review} onClose={() => setReview(null)} />
+    ),
   };
 }
 

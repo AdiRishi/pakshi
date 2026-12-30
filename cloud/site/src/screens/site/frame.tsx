@@ -1,4 +1,4 @@
-import { type Action, ActionMenu, Notice, PageTabs, TextLink } from "@repo/ui";
+import { type Action, ActionMenu, Notice, PageTabs, type Place, TextLink } from "@repo/ui";
 import { getRouteApi, Link, Outlet } from "@tanstack/react-router";
 import { ChevronDown, ExternalLink } from "lucide-react";
 import { useFreshPage } from "pakshi/react";
@@ -6,7 +6,7 @@ import { useFreshPage } from "pakshi/react";
 import { useWords } from "../../words";
 import { Outside } from "../anchor";
 import { useMe } from "../frame/frame";
-import { Page } from "../frame/page";
+import { NotHere, Page } from "../frame/page";
 import { useSitePages } from "../frame/site-pages";
 import { words as frameWords } from "../frame/words";
 import { State } from "../sites/state";
@@ -25,6 +25,8 @@ export function SiteFrame() {
   const { title: allSites } = useWords(listWords);
   // Somebody may deploy from a terminal while this page is open.
   const { isOld } = useFreshPage({ seconds: working === null ? 30 : 1.5 });
+  const pages = useSitePages(site);
+  if (!pages.some(({ isHere }) => isHere)) return <NotHere />;
   const isOpen = live !== null && canChange;
   const actions: readonly Action[] = isOpen
     ? [
@@ -57,7 +59,7 @@ export function SiteFrame() {
         </span>
       }
       actions={actions}
-      tabs={<PhoneTabs name={name} />}
+      tabs={<PhoneTabs name={name} pages={pages} />}
     >
       {/* On every page, and nowhere a second time. A refusal takes its place as soon as it is known. */}
       <div aria-live="polite" className="empty:absolute">
@@ -76,9 +78,8 @@ export function SiteFrame() {
 const mostTabs = 3;
 
 /** The menu of a phone is behind a button, so the pages of the site also stand here. */
-function PhoneTabs({ name }: { readonly name: string }) {
+function PhoneTabs({ name, pages }: { readonly name: string; readonly pages: readonly Place[] }) {
   const text = useWords(frameWords);
-  const pages = useSitePages(name);
   const others = pages.slice(mostTabs);
   const here = others.find(({ isHere }) => isHere);
   return (
@@ -86,22 +87,24 @@ function PhoneTabs({ name }: { readonly name: string }) {
       <div className="min-w-0 flex-1">
         <PageTabs label={name} links={pages.slice(0, mostTabs)} />
       </div>
-      <div
-        className={`mb-4 shrink-0 ${
-          here
-            ? "text-foreground shadow-[inset_0_-2px_var(--ui-primary)]"
-            : "text-muted-foreground shadow-[inset_0_-1px_var(--ui-border)]"
-        }`}
-      >
-        <ActionMenu
-          variant="quiet"
-          label={here ? `${here.label}, ${text.morePages}` : text.morePages}
-          groups={[others.map(({ label, icon, link }) => ({ label, icon, link }))]}
+      {others.length > 0 && (
+        <div
+          className={`mb-4 shrink-0 ${
+            here
+              ? "text-foreground shadow-[inset_0_-2px_var(--ui-primary)]"
+              : "text-muted-foreground shadow-[inset_0_-1px_var(--ui-border)]"
+          }`}
         >
-          <span>{here?.label ?? text.morePages}</span>
-          <ChevronDown aria-hidden />
-        </ActionMenu>
-      </div>
+          <ActionMenu
+            variant="quiet"
+            label={here ? `${here.label}, ${text.morePages}` : text.morePages}
+            groups={[others.map(({ label, icon, link }) => ({ label, icon, link }))]}
+          >
+            <span>{here?.label ?? text.morePages}</span>
+            <ChevronDown aria-hidden />
+          </ActionMenu>
+        </div>
+      )}
     </div>
   );
 }

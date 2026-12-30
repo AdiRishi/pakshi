@@ -27,7 +27,8 @@ interface Wanted {
 }
 
 export function Secrets() {
-  const { name, canChange } = useSite();
+  const { name, canChange, permissions } = useSite();
+  const canSet = canChange && permissions.includes("secrets.set");
   const text = useWords(words);
   const [changes, setChanges] = useState(0);
   const data = useSecrets(changes);
@@ -61,7 +62,7 @@ export function Secrets() {
                   label: secret.company === null ? text.required : text.forPaying,
                 }}
                 actions={
-                  canChange
+                  canSet
                     ? [{ label: text.set, about: secret.name, onAction: () => setWanted(secret) }]
                     : []
                 }
@@ -74,7 +75,7 @@ export function Secrets() {
         title={text.secrets}
         description={text.secretsWhy}
         action={
-          canChange
+          canSet
             ? { label: text.newSecret, onAction: () => setWanted({ name: null, reader: "site" }) }
             : undefined
         }
@@ -88,7 +89,7 @@ export function Secrets() {
                 title={secret.name}
                 detail={text.readers[secret.reader]}
                 actions={
-                  canChange
+                  canSet
                     ? [
                         {
                           label: text.replace,
@@ -98,28 +99,29 @@ export function Secrets() {
                       ]
                     : []
                 }
-                {...(canChange && {
-                  more: {
-                    label: text.moreFor(secret.name),
-                    groups: [
-                      [
-                        {
-                          label: text.deleteSecret,
-                          onAction: async () => {
-                            await orSay(deleting.run)({ name, secret: secret.name });
-                            setChanges((count) => count + 1);
+                {...(canChange &&
+                  permissions.includes("secrets.delete") && {
+                    more: {
+                      label: text.moreFor(secret.name),
+                      groups: [
+                        [
+                          {
+                            label: text.deleteSecret,
+                            onAction: async () => {
+                              await orSay(deleting.run)({ name, secret: secret.name });
+                              setChanges((count) => count + 1);
+                            },
+                            asks: {
+                              kind: "delete",
+                              question: text.deleteSecretAsk(secret.name),
+                              consequence: text.deleteSecretWhy,
+                              confirm: text.deleteSecret,
+                            },
                           },
-                          asks: {
-                            kind: "delete",
-                            question: text.deleteSecretAsk(secret.name),
-                            consequence: text.deleteSecretWhy,
-                            confirm: text.deleteSecret,
-                          },
-                        },
+                        ],
                       ],
-                    ],
-                  },
-                })}
+                    },
+                  })}
               />
             ))}
           </Rows>
@@ -127,7 +129,7 @@ export function Secrets() {
           <p className="text-muted-foreground">{text.noSecrets}</p>
         )}
       </Section>
-      {wanted && (
+      {canSet && wanted && (
         <SetSecret
           key={wanted.name}
           wanted={wanted}
