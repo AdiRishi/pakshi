@@ -103,3 +103,18 @@ it("lets a member manage domains, keys and backups without granting other settin
   await grant(owner, id, "data.rewind");
   expect((await draw(visitor, `${home}/records`)).text).toContain("Choose a time");
 });
+
+it("lets a member discard a refused build from the overview without opening release history", async () => {
+  const owner = await invite("lake");
+  await owner.deploy("one");
+  await owner.deploy("shop");
+  const { visitor, id } = await join(owner, "builder@example.com", "member", ["site.read"]);
+  const home = "/sites/lake-site";
+  const before = await draw(visitor, home);
+  expect(before.text).toContain("Visitors still get release 1");
+  expect(before.text).not.toContain("Keep release 1");
+  await grant(owner, id, "releases.discard");
+  const after = await draw(visitor, home);
+  expect(after.text).toContain("Keep release 1");
+  expect(after.menu).not.toContain("Releases");
+});
