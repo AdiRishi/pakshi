@@ -1,5 +1,7 @@
 import { Accounts } from "@repo/accounts";
+import { write } from "@repo/definition/texts";
 import { minute, isEmailAddress } from "@repo/definition/values";
+import { billingIn, billingReview, checkBilling, companyIn } from "@repo/invoices/checkout";
 import { Call, Database } from "@repo/module/runtime";
 import { goOn, html, leave, type NewCookie, show, type Visit, textIn } from "@repo/pages";
 import * as Clock from "effect/Clock";
@@ -38,7 +40,7 @@ import {
 } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
 import { needsOwner, offerFor, textOf } from "./offer.ts";
-import { missingOf, readTyped } from "./place.ts";
+import { invoiceQuestions, readTyped } from "./place.ts";
 
 const oneYear = 365 * 24 * 60 * 60;
 /** After this long, the waiting page says that it can take a while. */
@@ -319,22 +321,35 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
     withheld: answers.has("withheld"),
   };
   const mandateMethod = partOf("mandateMethod");
-  const again = { ...(typed !== null && { email: typed }), place, mandateMethod };
-  const missing = yield* missingOf(buyer.payment);
+  const beside = textIn(answers, "beside");
+  const { missing, companyCountry } = yield* invoiceQuestions(buyer.payment);
+  const company =
+    companyCountry === null
+      ? null
+      : companyIn(billingIn(answers) ?? null, companyCountry, visit.language);
+  const again = { ...(typed !== null && { email: typed }), place, mandateMethod, beside, company };
+  if (answers.has("looks")) return yield* lookAgain(again);
+  if (answers.has("forCompany") && !company && !buyer.payment.billing)
+    return yield* lookAgain({ ...again, trouble: say("changed") });
+  const review = billingReview(answers, company?.billTo ?? null);
+  if (review) return yield* lookAgain({ ...again, trouble: write(review, visit.language) });
+  const checked = company && checkBilling(company.billing, company.billTo, visit.language);
   const { buyerName, buyerPlace } = buyer.payment;
-  const said = missing
-    ? readTyped(missing, place, buyer.payment, visit.language)
-    : { name: buyerName, place: buyerPlace, mistakes: {} };
+  const said =
+    missing && (missing.region || !company)
+      ? readTyped(missing, place, buyer.payment, visit.language)
+      : { name: buyerName, place: buyerPlace, mistakes: {} };
   const isEmailMissing = buyer.payment.buyerEmail === null && !isEmailAddress(typed ?? "");
   const isPlaceWrong = Object.keys(said.mistakes).length > 0;
-  if (isEmailMissing || isPlaceWrong)
+  const billingMistakes = checked?.mistakes ?? {};
+  if (isEmailMissing || isPlaceWrong || Object.keys(billingMistakes).length)
     return yield* lookAgain({
       ...again,
       ...(isEmailMissing && { emailError: say("emailWrong") }),
       placeMistakes: said.mistakes,
+      billingMistakes,
     });
 
-  const beside = textIn(answers, "beside");
   const { payer, cookies } = buyer;
   const confirmed = yield* confirm(buyer.payment, {
     at: Number.isSafeInteger(at) ? at : 0,
@@ -345,6 +360,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
       email: buyer.payment.buyerEmail === null ? typed : payer.email,
       name: said.name,
       place: said.place,
+      billing: checked?.buyer ?? payer.billing,
     },
     beside: beside === "stop" || beside === "keep" ? beside : null,
   });

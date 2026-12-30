@@ -1,4 +1,5 @@
 import type { PlaceForm, PlacePart } from "@repo/addresses";
+import { placeForm } from "@repo/addresses/world";
 import type { Reader } from "@repo/definition/texts";
 import { textIn } from "@repo/pages";
 
@@ -70,6 +71,17 @@ export function billingIn(form: FormData): Billing | null | undefined {
     },
     taxNumber: numbers.find(({ name }) => name === taxName) ?? null,
     otherNumbers: numbers.filter(({ name }) => name !== taxName),
+  };
+}
+
+/** Until the buyer chooses a billing country, use the country of delivery or the seller. */
+export function companyIn(billing: Billing | null, country: string, reader: Reader) {
+  if (!billing) return null;
+  const billTo = placeForm(billing.place.country, reader) ?? placeForm(country, reader);
+  if (!billTo) throw new Error(`There is no address form for ${country}.`);
+  return {
+    billTo,
+    billing: { ...billing, place: { ...billing.place, country: billTo.country } },
   };
 }
 

@@ -1,3 +1,10 @@
+import { followCountry } from "@repo/addresses";
+import {
+  type BillingMistakes,
+  billingSection,
+  companyFields,
+  type companyIn,
+} from "@repo/invoices/checkout";
 import { attributes, button, form, formParts, hidden, html, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
@@ -19,7 +26,7 @@ import {
 import { textOf, type Offer, type Shown } from "./offer.ts";
 import {
   lastPlace,
-  missingOf,
+  invoiceQuestions,
   placeFields,
   typedBefore,
   type TypedMistakes,
@@ -32,6 +39,9 @@ export interface Tried {
   readonly email?: string;
   readonly emailError?: string;
   readonly besideError?: string;
+  readonly beside?: string;
+  readonly company?: ReturnType<typeof companyIn>;
+  readonly billingMistakes?: BillingMistakes;
   readonly mandateMethod?: string;
   readonly place?: TypedPlace;
   readonly placeMistakes?: TypedMistakes;
@@ -92,7 +102,7 @@ export const showOffer = Effect.fnUntraced(function* (
   }
 
   const { offer } = shown;
-  const missing = yield* missingOf(payment);
+  const { missing, companyCountry } = yield* invoiceQuestions(payment);
   const known = payment.buyerPlace ?? (missing && (yield* lastPlace(payment)));
   const { input } = formParts(visit.language);
   const besides = offer.beside;
@@ -102,7 +112,19 @@ export const showOffer = Effect.fnUntraced(function* (
   const terms = yield* instalmentsFor(payment);
   const deposit = terms && !terms.paid && charged === terms.deposit;
   const balance = payment.goods !== null && payment.bill !== null;
+  const personal =
+    missing &&
+    placeFields(
+      missing,
+      visit.language,
+      tried.place ?? typedBefore(missing.country, known),
+      tried.placeMistakes ?? {},
+    );
   return yield* show(visit, {
+    ...(companyCountry && {
+      script: followCountry(companyFields),
+      styles: "form:has([name=forCompany]:checked) .personal{display:none}",
+    }),
     title: balance ? say("orderBalance") : payment.title,
     body: html`${balance && html`<p class="lead">${payment.title}</p>`}
       ${
@@ -145,6 +167,7 @@ export const showOffer = Effect.fnUntraced(function* (
       ${tried.signIn !== null && html`<p><a href="${tried.signIn}">${say("isYours")}</a></p>`}
       ${form(
         { to: path },
+        companyCountry && html`<button hidden></button>`,
         hidden("at", String(offer.at)),
         hidden("seen", textOf(offer)),
         payment.buyerEmail === null &&
@@ -156,22 +179,35 @@ export const showOffer = Effect.fnUntraced(function* (
             error: tried.emailError,
             attributes: { type: "email", autocomplete: "email", inputmode: "email" },
           }),
-        missing !== null &&
-          placeFields(
-            missing,
-            visit.language,
-            tried.place ?? typedBefore(missing.country, known),
-            tried.placeMistakes ?? {},
-          ),
+        missing?.region && personal,
+        companyCountry &&
+          billingSection({
+            language: visit.language,
+            billTo: tried.company?.billTo ?? null,
+            typed: { billing: tried.company?.billing ?? null },
+            mistakes: tried.billingMistakes ?? {},
+          }),
+        missing && !missing.region && html`<div class="personal">${personal}</div>`,
         besides.length > 0 &&
           html`<fieldset class="field">
             <legend>${say("besideAsk", { plans: named(besides) })}</legend>
             <label class="check"
-              ><input type="radio" name="beside" value="stop" />
+              ><input
+                type="radio"
+                name="beside"
+                value="stop"
+                ${attributes({ checked: tried.beside === "stop" })}
+              />
               ${say("besideStop", { day: date(Math.max(...besides.map(({ until }) => until))) })}</label
             >
             <label class="check"
-              ><input type="radio" name="beside" value="keep" /> ${say("besideKeep")}</label
+              ><input
+                type="radio"
+                name="beside"
+                value="keep"
+                ${attributes({ checked: tried.beside === "keep" })}
+              />
+              ${say("besideKeep")}</label
             >
             ${tried.besideError !== undefined && html`<p class="wrong">${tried.besideError}</p>`}
           </fieldset>`,

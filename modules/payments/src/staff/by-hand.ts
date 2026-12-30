@@ -17,7 +17,7 @@ import { uncountedOf } from "../books/uncounted.ts";
 import type { money } from "../contract/staff.ts";
 import { doAt, remindJob } from "../jobs.ts";
 import { offerFor } from "../page/offer.ts";
-import { lastPlace, missingOf, readTyped } from "../page/place.ts";
+import { invoiceQuestions, lastPlace, readTyped } from "../page/place.ts";
 import { Amount } from "../provider/values.ts";
 import { providerTitle } from "../providers.ts";
 import { announce } from "../receipts/announce.ts";
@@ -130,7 +130,7 @@ export const prepareRecord = Effect.fnUntraced(function* ({
   payment: id,
 }: InputOf<typeof money, "prepare_record">) {
   const payment = yield* broughtFor(id);
-  const missing = yield* missingOf(payment);
+  const { missing } = yield* invoiceQuestions(payment);
   const form = missing && placeForm(missing.country, yield* staffReader);
   const [line] = yield* paymentLines([payment]);
   return {
@@ -148,7 +148,7 @@ const whoPaid = Effect.fnUntraced(function* (
   given: InputOf<typeof money, "record">["buyer"],
 ) {
   const { buyerName, buyerPlace } = payment;
-  const missing = yield* missingOf(payment);
+  const { missing } = yield* invoiceQuestions(payment);
   if (!missing) return { buyerName, buyerPlace };
   if (!given) return yield* staffRefusal("invalid", said("record.asksBuyer"));
   const { name, place, withheld } = given;

@@ -261,5 +261,5 @@ export const needsPlace = Effect.gen(function* () {
   if (!main) return null;
   const { country } = main.place;
   const asks = asksBuyersFor(rulesOf(country));
-  return asks && { country, region: asks === "region", address: asks === "address" };
+  return { country, region: asks === "region", address: asks === "address" };
 });

@@ -1,6 +1,7 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
+import { companyIn } from "@repo/invoices/checkout";
 import { Database, readerFor } from "@repo/module/runtime";
 import { checkingPayment } from "@repo/payments";
 import * as Effect from "effect/Effect";
@@ -86,9 +87,7 @@ export const lookAt = Effect.fnUntraced(function* (
   const place = placeForm(country, reader);
   if (!place) throw new Error(`The site delivers to ${country}, and there is no such country.`);
   const typed = typedFor(country, fieldsOf ?? order.address?.country ?? country, all);
-  const { billing } = typed;
-  // Until they choose one, a company is where the order goes.
-  const billTo = billing && (placeForm(billing.place.country, reader) ?? place);
+  const company = companyIn(typed.billing, country, reader);
   const { place: to, mistakes } = readPlace(place, typed);
   const wrongPostcode = typed.postcode ? mistakes.postcode : undefined;
   // With a typing mistake, nobody knows yet whether something goes there.
@@ -101,13 +100,12 @@ export const lookAt = Effect.fnUntraced(function* (
     outsideMarket: !!asked.country && !deliverTo.includes(asked.country),
     countries: deliverTo,
     place,
-    billTo,
+    billTo: company?.billTo ?? null,
     typed: {
       ...typed,
       // The postcode mostly says the state.
       region: typed.region || to.region,
-      billing: billing &&
-        billTo && { ...billing, place: { ...billing.place, country: billTo.country } },
+      billing: company?.billing ?? null,
     },
     /** What the buyer can already read about what they typed. */
     mistakes: wrongPostcode === undefined ? {} : { postcode: wrongPostcode },

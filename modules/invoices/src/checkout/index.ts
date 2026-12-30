@@ -3,6 +3,7 @@ export {
   type BillingMistakes,
   billingReview,
   checkBilling,
+  companyIn,
   checkoutFieldLimit,
 } from "./billing.ts";
 export {

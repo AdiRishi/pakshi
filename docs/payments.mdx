@@ -74,6 +74,10 @@ export const book = action({
 
 The form sends only the course ID. Pakshi reads the published fee on the server and holds the place during checkout. Returning the result of `start` sends the student to Pakshi's payment page.
 
+If the site sets `payments.tax` and staff have saved the main seller under **Settings**, **Business and invoices**, students can choose **I'm buying for a company**. Guests can use it too. The company name, billing address and registration numbers go on the invoice. The student still gets the receipt and the booking. Where tax depends on the student's location, the page asks for it separately.
+
+If the site already knows the company, pass `buyer.billing` to `start`. The payment page keeps those details private even if someone else opens the link. [Correct an issued invoice](./returns.mdx) in Studio.
+
 ```tsx title="src/routes/courses.tsx"
 import { createFileRoute } from "@tanstack/react-router";
 import { ActionForm } from "pakshi/react";
