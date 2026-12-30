@@ -2,6 +2,7 @@ import { money } from "pakshi";
 import { expect } from "vitest";
 
 import { test } from "../support/local.ts";
+import { seller } from "../support/seller.ts";
 import { site } from "../types/sites/shop/src/site.ts";
 
 test("previews and saves a seller's goods limit as money", async ({ local }) => {
@@ -9,27 +10,7 @@ test("previews and saves a seller's goods limit as money", async ({ local }) => 
   const { invoices } = site.system;
   const draft = {
     issuer: {
-      legalName: "Moor & Loom Ltd",
-      legalForm: "",
-      place: {
-        line1: "12 Weaver Lane",
-        line2: "",
-        city: "Kendal",
-        region: "",
-        postcode: "LA9 4AB",
-        country: "GB",
-      },
-      taxNumberName: "VAT",
-      taxNumber: "GB123456789",
-      otherNumbers: [],
-      footer: "",
-      timeZone: "Europe/London",
-      yearStarts: 4,
-      invoiceFormat: "INV-",
-      creditFormat: "CN-",
-      width: 4,
-      keepsFor: 6,
-      isMain: true,
+      ...seller,
       collects: [
         {
           place: "GB",

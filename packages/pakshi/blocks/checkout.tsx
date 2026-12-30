@@ -123,7 +123,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
   const [pressed, press] = useState<Offer>();
   // Until its fields are here, the ones on the page belong to another country.
   const billedIn = now.billing?.country;
-  const billingPending = forCompany && billedIn !== billingCountry;
+  const billingPending = forCompany && now.billing !== null && billedIn !== billingCountry;
   // Another country has other states, postcodes and registrations.
   const savedThere = saved?.address.country === billedIn ? saved : null;
   const otherNumber = now.billing?.otherNumbers[0];
@@ -378,114 +378,116 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                   },
                 )}
               </div>
-              <h2 className={`${heading} border-border border-t pt-5`}>{words.invoice}</h2>
-              <label className="flex min-h-11 items-center gap-3">
-                <input
-                  type="checkbox"
-                  name={form.field("forCompany").name}
-                  checked={forCompany}
-                  onChange={({ target: { checked } }) => {
-                    buyForCompany(checked);
-                    if (checked && !billingCountry) billTo(now.country);
-                  }}
-                  autoComplete="off"
-                  className="accent-primary size-4"
-                />
-                {words.forCompany}
-              </label>
-              {billingCountry && (
-                <fieldset
-                  name="billing"
-                  aria-description={form.errors.billing}
-                  aria-busy={billingPending}
-                  tabIndex={-1}
-                  // While it is off, the form doesn't send it, and the fields keep what they have.
-                  disabled={!forCompany}
-                  hidden={!forCompany}
-                  className={
-                    forCompany ? "m-0 grid min-w-0 grid-cols-2 gap-4 border-0 p-0" : undefined
-                  }
-                >
-                  <legend className="sr-only">{words.company}</legend>
-                  <Field
-                    defaultValue={saved?.name}
-                    {...form.field("billing.name")}
-                    label={words.companyName}
-                    error={form.errors["billing.name"]}
-                    autoComplete="billing organization"
-                    required
-                  />
-                  <BillingCountry
-                    {...form.field("billing.country")}
-                    autoComplete="billing country"
-                    value={billingCountry}
-                    onChange={({ target }) => billTo(target.value)}
-                  />
-                  {now.billing?.address.map(
-                    ({ name, required, isShort, inputMode, choices, ...part }) => {
-                      const about = {
-                        defaultValue: savedThere?.address[name],
-                        ...form.field(`billing.${name}`),
-                        error: form.errors[`billing.${name}`],
-                        label: required ? part.label : words.optional(part.label),
-                        autoComplete: `billing ${part.autoComplete}`,
-                        required,
-                        wide: !isShort,
-                      };
-                      const own = name === "region" || name === "postcode" ? billedIn : "";
-                      const key = `${name} ${own}`;
-                      return choices.length ? (
-                        <Field
-                          {...about}
-                          key={key}
-                          choices={[{ value: "", label: words.choose }, ...choices]}
-                        />
-                      ) : (
-                        <Field {...about} key={key} inputMode={inputMode} />
-                      );
-                    },
-                  )}
-                  {now.billing && (
-                    <Fragment key={billedIn}>
-                      <input
-                        type="hidden"
-                        name={form.field("taxNumberName").name}
-                        value={now.billing.taxNumber}
-                        readOnly
-                      />
+              {now.billing && (
+                <>
+                  <h2 className={`${heading} border-border border-t pt-5`}>{words.invoice}</h2>
+                  <label className="flex min-h-11 items-center gap-3">
+                    <input
+                      type="checkbox"
+                      name={form.field("forCompany").name}
+                      checked={forCompany}
+                      onChange={({ target: { checked } }) => {
+                        buyForCompany(checked);
+                        if (checked && !billingCountry) billTo(now.country);
+                      }}
+                      autoComplete="off"
+                      className="accent-primary size-4"
+                    />
+                    {words.forCompany}
+                  </label>
+                  {billingCountry && (
+                    <fieldset
+                      name="billing"
+                      aria-description={form.errors.billing}
+                      aria-busy={billingPending}
+                      tabIndex={-1}
+                      // While it is off, the form doesn't send it, and the fields keep what they have.
+                      disabled={!forCompany}
+                      hidden={!forCompany}
+                      className={
+                        forCompany ? "m-0 grid min-w-0 grid-cols-2 gap-4 border-0 p-0" : undefined
+                      }
+                    >
+                      <legend className="sr-only">{words.company}</legend>
                       <Field
-                        defaultValue={savedThere?.taxNumber?.number}
-                        {...form.field("taxNumber")}
-                        label={words.optional(now.billing.taxNumber)}
-                        autoComplete="off"
+                        defaultValue={saved?.name}
+                        {...form.field("billing.name")}
+                        label={words.companyName}
+                        error={form.errors["billing.name"]}
+                        autoComplete="billing organization"
+                        required
                       />
-                      {otherNumber && (
-                        <>
-                          <input
-                            type="hidden"
-                            name={form.field("otherNumberName").name}
-                            value={otherNumber.name}
-                            readOnly
-                          />
-                          <Field
-                            defaultValue={savedThere?.otherNumbers?.[0]?.number}
-                            {...form.field("otherNumber")}
-                            label={
-                              otherNumber.required
-                                ? otherNumber.name
-                                : words.optional(otherNumber.name)
-                            }
-                            autoComplete="off"
-                            required={otherNumber.required}
-                          />
-                        </>
+                      <BillingCountry
+                        {...form.field("billing.country")}
+                        autoComplete="billing country"
+                        value={billingCountry}
+                        onChange={({ target }) => billTo(target.value)}
+                      />
+                      {now.billing.address.map(
+                        ({ name, required, isShort, inputMode, choices, ...part }) => {
+                          const about = {
+                            defaultValue: savedThere?.address[name],
+                            ...form.field(`billing.${name}`),
+                            error: form.errors[`billing.${name}`],
+                            label: required ? part.label : words.optional(part.label),
+                            autoComplete: `billing ${part.autoComplete}`,
+                            required,
+                            wide: !isShort,
+                          };
+                          const own = name === "region" || name === "postcode" ? billedIn : "";
+                          const key = `${name} ${own}`;
+                          return choices.length ? (
+                            <Field
+                              {...about}
+                              key={key}
+                              choices={[{ value: "", label: words.choose }, ...choices]}
+                            />
+                          ) : (
+                            <Field {...about} key={key} inputMode={inputMode} />
+                          );
+                        },
                       )}
-                    </Fragment>
+                      <Fragment key={billedIn}>
+                        <input
+                          type="hidden"
+                          name={form.field("taxNumberName").name}
+                          value={now.billing.taxNumber}
+                          readOnly
+                        />
+                        <Field
+                          defaultValue={savedThere?.taxNumber?.number}
+                          {...form.field("taxNumber")}
+                          label={words.optional(now.billing.taxNumber)}
+                          autoComplete="off"
+                        />
+                        {otherNumber && (
+                          <>
+                            <input
+                              type="hidden"
+                              name={form.field("otherNumberName").name}
+                              value={otherNumber.name}
+                              readOnly
+                            />
+                            <Field
+                              defaultValue={savedThere?.otherNumbers?.[0]?.number}
+                              {...form.field("otherNumber")}
+                              label={
+                                otherNumber.required
+                                  ? otherNumber.name
+                                  : words.optional(otherNumber.name)
+                              }
+                              autoComplete="off"
+                              required={otherNumber.required}
+                            />
+                          </>
+                        )}
+                      </Fragment>
+                      {form.errors.billing && (
+                        <p className={`${mistake} col-span-2`}>{form.errors.billing}</p>
+                      )}
+                    </fieldset>
                   )}
-                  {form.errors.billing && (
-                    <p className={`${mistake} col-span-2`}>{form.errors.billing}</p>
-                  )}
-                </fieldset>
+                </>
               )}
               {way && <h2 className={`${heading} border-border border-t pt-5`}>{words.payment}</h2>}
               {way?.cash && (

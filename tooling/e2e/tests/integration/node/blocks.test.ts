@@ -535,8 +535,38 @@ it("quotes the complete address and takes payment when the courier is the only d
   await expect(page.getByText("Flat 5", { exact: true })).toBeVisible();
 }, 60_000);
 
-async function postalCheckout(context: TestContext) {
+async function postalCheckout(context: TestContext, withSeller = false) {
   const { address, runtime, newPage, page, staff, variant, language } = await openShop(context, 1);
+  if (withSeller) {
+    await staff.call("invoices.save_issuer", {
+      id: null,
+      issuer: {
+        legalName: "Hill Lane Pottery Ltd",
+        legalForm: "",
+        place: {
+          line1: "12 Mill Street",
+          line2: "",
+          city: "Kendal",
+          region: "",
+          postcode: "LA9 4AB",
+          country: "GB",
+        },
+        taxNumberName: "VAT",
+        taxNumber: "",
+        otherNumbers: [],
+        footer: "",
+        timeZone: "Europe/London",
+        yearStarts: 4,
+        invoiceFormat: "HL-",
+        creditFormat: "HLC-",
+        width: 4,
+        keepsFor: 6,
+        isMain: true,
+        collects: [],
+      },
+      next: { invoice: null, credit_note: null },
+    });
+  }
   const year = new Date().getUTCFullYear() + 1;
   await staff.call("stock.expect", {
     id: crypto.randomUUID(),
@@ -676,36 +706,8 @@ it("leads whoever has paid to the page of their order, which opens on another de
 }, 60_000);
 
 async function companyCheckout(context: TestContext) {
-  const { page, pay, runtime, staff } = await postalCheckout(context);
+  const { page, pay, runtime, staff } = await postalCheckout(context, true);
   page.setDefaultTimeout(10_000);
-  await staff.call("invoices.save_issuer", {
-    id: null,
-    issuer: {
-      legalName: "Hill Lane Pottery Ltd",
-      legalForm: "",
-      place: {
-        line1: "12 Mill Street",
-        line2: "",
-        city: "Kendal",
-        region: "",
-        postcode: "LA9 4AB",
-        country: "GB",
-      },
-      taxNumberName: "VAT",
-      taxNumber: "",
-      otherNumbers: [],
-      footer: "",
-      timeZone: "Europe/London",
-      yearStarts: 4,
-      invoiceFormat: "HL-",
-      creditFormat: "HLC-",
-      width: 4,
-      keepsFor: 6,
-      isMain: true,
-      collects: [],
-    },
-    next: { invoice: null, credit_note: null },
-  });
   const forCompany = page.getByRole("checkbox", { name: "I'm buying for a company" });
   const company = page.getByRole("group", { name: "Company details" });
   const field = (name: string) => company.getByLabel(name, { exact: true });

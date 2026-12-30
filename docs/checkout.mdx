@@ -77,9 +77,9 @@ On a `condition` refusal, reopen with the submitted `seen` as `previousSeen`. Di
 
 ## Bill a company
 
-The copied form has an **I'm buying for a company** checkbox. It asks for the legal name, billing address and registrations. Personal buyers leave it unticked and get no extra required fields. [Save the seller](./delivery.mdx) in Studio first. Without one the shop issues no invoices, so remove the **Invoice** section from the copy.
+The copied form has an **I'm buying for a company** checkbox. It asks for the legal name, billing address and registrations. Personal buyers leave it unticked and get no extra required fields. [Save the seller](./delivery.mdx) in Studio first. Until then, the shop issues no invoices and the copied form hides the **Invoice** section.
 
-A company can be in a country you don't deliver to. Pass its country to `site.shop.checkout.open` as `billingCountry`. The returned `billing` lists the address fields, the name of the tax number and any other registrations for that country. When the billing country changes, keep the street and city but clear the region, postcode and registrations. Leave the delivery country as it is.
+A company can be in a country you don't deliver to. Pass its country to `site.shop.checkout.open` as `billingCountry`. Without a seller, `billing` is `null`. Otherwise it defaults to the saved billing country or the delivery country and lists the address fields, the name of the tax number and any other registrations for that country. When the billing country changes, keep the street and city but clear the region, postcode and registrations. Leave the delivery country as it is.
 
 Send the company as `billing` to `site.shop.checkout.place`. For a personal purchase send `billing: null`. If you leave `billing` out, a company saved earlier in that checkout stays on the order. `typed.billing` holds the saved company when the buyer comes back from payment.
 

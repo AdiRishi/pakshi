@@ -2,6 +2,7 @@ import { createStaffClient } from "@repo/staff-client";
 import { assert, expect } from "vitest";
 
 import { test } from "../support/local.ts";
+import { seller } from "../support/seller.ts";
 import { site } from "../types/sites/shop/src/site.ts";
 
 test("asks for an Australian company's ABN on a guest's British pickup", async ({ local }) => {
@@ -44,6 +45,13 @@ test("asks for an Australian company's ABN on a guest's British pickup", async (
   }, cookie);
   const checkout = new URL(result.url).pathname.split("/").at(-1);
   const path = `/checkout?checkout=${checkout}`;
+  const unavailable = await visit(() => site.shop.checkout.open(), cookie, path);
+  expect(unavailable.result?.billing).toBeNull();
+  await staff.call("invoices.save_issuer", {
+    id: null,
+    issuer: { ...seller, collects: [] },
+    next: { invoice: null, credit_note: null },
+  });
   const billing = {
     name: "Coast Textiles",
     address: {
