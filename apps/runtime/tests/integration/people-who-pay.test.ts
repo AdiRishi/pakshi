@@ -6,6 +6,7 @@ import { rows } from "../support/database.ts";
 import {
   askAsSite,
   handlersSeen,
+  onSite,
   openAsOwner,
   openSite,
   settle,
@@ -13,6 +14,7 @@ import {
   studioAddress,
   type Studio,
 } from "../support/studio.ts";
+import { openVisitor } from "../support/visitor.ts";
 import { openDeployer } from "./deployer.ts";
 
 const stable = siteOf({
@@ -195,8 +197,23 @@ it("exports a student's paid lesson after the riding school removes payments", a
 
 it("ends a subscription once when its owner goes, together with the record that it made", async () => {
   const { olga, accountId } = await payForPlace({ creates: { horses: [{ name: "Kestrel" }] } });
-  const states = () => rows("SELECT state, ended_because FROM payments_subscriptions");
-  expect(await states()).toEqual([{ state: "active", ended_because: null }]);
+  const { items } = await olga.call("money.memberships", {
+    search: null,
+    show: "running",
+    cursor: null,
+  });
+  expect(items).toMatchObject([{ state: "active" }]);
+  const [plan] = items;
+  assert.isDefined(plan);
+  const membership = () => olga.call("money.membership", { id: plan.id });
+  const active = await membership();
+  expect(active).toMatchObject({ accountId, madeRecord: true });
+  const horse = active.record;
+  assert.isNotNull(horse);
+  expect((await olga.call("records.open", horse)).record).toMatchObject({
+    account: { id: accountId },
+    values: { name: "Kestrel" },
+  });
 
   const { version } = await olga.call("accounts.open", { id: accountId });
   const { data } = await olga.call("accounts.copy", { id: accountId, version });
@@ -216,12 +233,12 @@ it("ends a subscription once when its owner goes, together with the record that 
   ]) {
     expect(JSON.stringify(await rows(`SELECT * FROM ${table}`))).not.toContain("ines@home.example");
   }
-  expect(await states()).toEqual([{ state: "ended", ended_because: "removed" }]);
+  expect(await membership()).toMatchObject({ state: "over", next: null, accountId: null });
+  await expect(olga.call("records.open", horse)).rejects.toMatchObject({ code: "not_found" });
   expect((await handlersSeen()).slice(before).toSorted()).toEqual([
     "event:account.deleted:Hear it",
     "event:subscription.ended:Hear it",
   ]);
-  expect(await rows("SELECT id FROM records_horses WHERE deleted_at IS NULL")).toEqual([]);
 });
 
 it("takes back every bill of staff that somebody has chosen, and none of the website", async () => {
@@ -263,7 +280,37 @@ it("takes back every bill of staff that somebody has chosen, and none of the web
   expect(items.map(({ title }) => title)).toEqual(["Shoes"]);
 });
 
-it("keeps a course for somebody who has never signed in and whose bill another one pays", async () => {
+async function payBillAs(url: string, email: string) {
+  const payer = openVisitor();
+  await payer.visit("/sign-in/code", await payer.requestCode(email));
+  const session = payer.session();
+  assert.isDefined(session);
+  const path = new URL(url).pathname;
+  const headers = { Cookie: `__Host-pakshi-session=${session}` };
+  const fields: Record<string, string> = {};
+  await new HTMLRewriter()
+    .on('input[type="hidden"]', {
+      element(input) {
+        const name = input.getAttribute("name");
+        const value = input.getAttribute("value");
+        if (name && value !== null) fields[name] = value.replaceAll("&quot;", '"');
+      },
+    })
+    .transform(await onSite(path, { headers }))
+    .text();
+  const checkout = await payer.visit(path.slice("/pakshi".length), fields);
+  const html = await checkout.text();
+  const bank = /\/pakshi(\/pretend\/[\w-]+)/u.exec(html)?.[1];
+  assert.isDefined(bank);
+  const paid = await payer.visit(bank, { way: "pay" });
+  const back = paid.headers.get("Location");
+  assert.isNotNull(back);
+  await onSite(new URL(back).pathname, { headers });
+  await settle();
+  return session;
+}
+
+it("gives the course to the person on the bill when another visitor pays", async () => {
   await openSite(stable);
   const olga = await openAsOwner("Olga");
   const { ok } = await startPlace({
@@ -271,17 +318,27 @@ it("keeps a course for somebody who has never signed in and whose bill another o
     opens: { courses: "all" },
     buyer: { name: "Ann", email: "Ann@home.example", place: null },
   });
+  assert.isDefined(ok);
   const people = async () =>
     (await olga.call("accounts.list", { search: null, cursor: null })).items;
-  // An address on a bill that nobody pays makes nobody.
   expect(await people()).toEqual([]);
-  const deployer = await openDeployer(studioAddress);
-  await deployer.post("/simulation/pay", JSON.stringify({ url: ok?.url ?? "", outcome: "paid" }));
-  const [ann] = await people();
-  expect(ann).toMatchObject({ name: "Ann", email: "ann@home.example" });
-  expect(await olga.call("access.list", { accountId: ann?.id ?? "" })).toMatchObject([
+
+  const session = await payBillAs(ok.url, "eve@home.example");
+  const students = await people();
+  const ann = students.find(({ email }) => email === "ann@home.example");
+  const eve = students.find(({ email }) => email === "eve@home.example");
+  assert.isDefined(ann);
+  assert.isDefined(eve);
+  expect(await olga.call("accounts.open", { id: ann.id })).toMatchObject({
+    name: "Ann",
+    hasSignedIn: false,
+  });
+  expect(await olga.call("access.list", { accountId: ann.id })).toMatchObject([
     { collection: "courses", opens: "all", because: "payment" },
   ]);
+  expect(await olga.call("access.list", { accountId: eve.id })).toEqual([]);
+  const receipt = await askAsSite("payments.get", { id: ok.id }, null, session);
+  expect(await receipt.json()).toMatchObject({ ok: { status: "paid", buyer: null } });
 });
 
 async function payInCash(staff: Studio, sale: Parameters<typeof startPlace>[0]) {
