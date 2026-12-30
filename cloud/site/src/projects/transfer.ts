@@ -1,11 +1,11 @@
-import { Refused, type Right } from "@repo/cloud-contract";
+import { Refused } from "@repo/cloud-contract";
 import type { RecordOf } from "pakshi";
 
 import { listKeys } from "../command/keys";
 import { noteIn } from "../deeds/note";
 import { clearSiteGrants } from "../people/grants";
 import { listOwners } from "../people/members";
-import { type Asked, findStanding, onlyWith } from "../people/people";
+import { type Asked, findStanding, onlyWhileConnected, onlyWith } from "../people/people";
 import { type By, hasChanged, save } from "../people/save";
 import { foundIn, openPlatform, limitTo } from "../platform";
 import { site } from "../site";
@@ -42,7 +42,7 @@ export async function transferProject(project: Asked, name: string) {
   const url = takeAddress(project.name);
   const there = await findStanding(actor.accountId, organization.id);
   if (there && there.role === "owner") {
-    await moveProject({ ...project, version }, organization, project.right, there);
+    await moveProject({ ...project, version }, organization, project, there);
     return { organization: organization.name, hasMoved: true, url };
   }
   await save(project, (data) => {
@@ -154,7 +154,7 @@ export async function takeOver(accountId: string, name: string, offerId: string)
   const found = await findOfferFor(accountId, name);
   if (found?.offer.id !== offerId) throw hasChanged();
   const { project, offer, standing } = found;
-  await moveProject(project, offer.to, offer.by.right, standing);
+  await moveProject(project, offer.to, offer.by, standing);
 }
 
 /**
@@ -163,7 +163,7 @@ export async function takeOver(accountId: string, name: string, offerId: string)
 async function moveProject(
   project: Pick<Offered, "id" | "name" | "organizationId" | "version" | "offerId" | "ownership">,
   organization: { readonly id: string; readonly name: string },
-  senderRight: Right,
+  sender: By | Asked,
   recipient: By,
 ) {
   const { id, name, organizationId: from, version } = project;
@@ -173,12 +173,17 @@ async function moveProject(
     listOwners(from),
     retiringPreviews(project, version),
   ]);
-  await save(recipient, (data) => {
-    onlyWith(data, senderRight);
-    previews.save(data, { organizationId: organization.id, ownership: { add: 1 }, ...noOffer });
-    for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
-    noteIn(data, actor, { what: "site.moved", project, about: organization.name });
-  });
+  await save(
+    recipient,
+    (data) => {
+      onlyWith(data, sender.right);
+      if ("credential" in sender) onlyWhileConnected(data, sender.credential);
+      previews.save(data, { organizationId: organization.id, ownership: { add: 1 }, ...noOffer });
+      for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
+      noteIn(data, actor, { what: "site.moved", project, about: organization.name });
+    },
+    { ifAccountsActive: [{ id: sender.actor.accountId }, { id: recipient.actor.accountId }] },
+  );
   foundIn(await openPlatform().closeDoors(project, String(project.ownership)));
   await previews.clear();
   await clearSiteGrants(project);

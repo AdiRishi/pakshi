@@ -45,17 +45,20 @@ export async function addProject(
   // After a restore of this site, Cloudflare knows names that aren't in its records.
   if (foundIn(await openPlatform().isNameTaken(name)).isTaken) throw isTaken(name);
   return await site.system
-    .batch((data) => {
-      onlyWith(data, right);
-      const id = data.projects.create({
-        organizationId,
-        name,
-        visitors,
-        staffCheckedAt: site.now(),
-      });
-      noteIn(data, actor, { what: "site.made", project: { id, name, organizationId } });
-      return id;
-    })
+    .batch(
+      (data) => {
+        onlyWith(data, right);
+        const id = data.projects.create({
+          organizationId,
+          name,
+          visitors,
+          staffCheckedAt: site.now(),
+        });
+        noteIn(data, actor, { what: "site.made", project: { id, name, organizationId } });
+        return id;
+      },
+      { ifAccountsActive: [{ id: actor.accountId }] },
+    )
     .catch(failWith(() => isTaken(name), "duplicate"))
     .catch(failWith(() => new OrganizationOwnerNeeded(), "condition", "not_found"));
 }

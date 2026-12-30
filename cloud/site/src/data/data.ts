@@ -3,7 +3,7 @@ import type { DoorPurpose } from "@repo/cloud-projects";
 
 import { noted } from "../deeds/note";
 import { clearStudios } from "../handlers/clear-studios";
-import { decisionOf, onlyForCaller, handOut, type Asked } from "../people/people";
+import { decisionOf, handOut, type Asked } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { openToChange, type Project } from "../projects/projects";
@@ -101,7 +101,7 @@ export async function finishRestore(asked: Asked, { backup, build, commit }: Res
     });
   // The backup can have somebody on the staff who was removed since.
   await start(
-    asked.id,
+    asked,
     {
       restoring: null,
       restoredBackup: restoring,
@@ -109,7 +109,7 @@ export async function finishRestore(asked: Asked, { backup, build, commit }: Res
       wantedBy: asked.actor.accountId,
       decision: decisionOf(asked),
     },
-    { if: { restoring, wantedBuildId }, alsoSave: (data) => onlyForCaller(data, asked) },
+    { if: { restoring, wantedBuildId } },
   ).catch(failWith("The project changed. Check its status and retry the restore.", "condition"));
   await clearStudios.start({}, { id: crypto.randomUUID() });
 }

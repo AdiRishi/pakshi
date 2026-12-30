@@ -8,6 +8,7 @@ import {
   activity,
   before,
   changeAddress,
+  grant,
   invite,
   type Invited,
   join,
@@ -37,11 +38,7 @@ it.each(["before", "during"] as const)(
     const { params } = owner;
     await owner.deploy("one");
     const email = `max-${when}@example.com`;
-    const max = await join(owner, email, "member", [
-      "previews.create",
-      "releases.deploy",
-      "data.rewind",
-    ]);
+    const max = await join(owner, email, "member", ["previews.create", "releases.deploy"]);
     const preview = await owner.upload("shop");
     const { address } = await max.ask((cloud) =>
       cloud.project.preview({ params, payload: { build: preview } }),
@@ -133,11 +130,7 @@ async function keepProject(owner: Invited) {
 it("keeps removal open until the rewind finishes and removes the restored Studio account", async () => {
   const owner = await invite("rewinds");
   const email = "eve.r@example.com";
-  const eve = await join(owner, email, "owner", [
-    "previews.create",
-    "releases.deploy",
-    "data.rewind",
-  ]);
+  const eve = await join(owner, email, "owner");
   const id = await pendingRewind(owner);
   try {
     await local.advance("3 minutes");
@@ -184,6 +177,22 @@ it("cancels a departing owner's pending rewind even when the site comes back", a
   expect(await activity(owner)).toContainEqual(
     expect.objectContaining({ what: "data.rewound", state: "failed", by: "eve.w@example.com" }),
   );
+});
+
+it("cancels an unstarted rewind after its permission is replaced", async () => {
+  const owner = await invite("delayed-rewind");
+  const member = await join(owner, "delay@example.com", "member");
+  const revoke = await grant(owner, member.id, "data.rewind");
+  const id = await pendingRewind(owner, member);
+  await revoke();
+  await grant(owner, member.id, "data.rewind");
+  await keepProject(owner);
+  expect((await owner.status()).rewind).toMatchObject({
+    id,
+    doneAt: expect.any(Date),
+    undo: null,
+    problem: expect.any(String),
+  });
 });
 
 it("ends previews across organizations on administrator removal but leaves them live for a wrong address", async () => {

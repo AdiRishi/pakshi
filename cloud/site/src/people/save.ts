@@ -26,11 +26,14 @@ export async function save(
   } = {},
 ) {
   await site.system
-    .batch((data) => {
-      if (by && "required" in by) onlyForCaller(data, by);
-      else if (by) onlyWith(data, by.right);
-      write(data);
-    }, options)
+    .batch(
+      (data) => {
+        if (by && "required" in by) onlyForCaller(data, by);
+        else if (by) onlyWith(data, by.right);
+        write(data);
+      },
+      by ? { ifAccountsActive: [{ id: by.actor.accountId }], ...options } : options,
+    )
     .catch(failWith(isThere, "duplicate"))
     .catch(failWith(hasChanged, "condition", "not_found"));
 }

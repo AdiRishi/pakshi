@@ -58,9 +58,23 @@ export function onlyForCaller(data: Batch, project: Asked) {
       { ownership },
       { if: { projectId: id, ownership, membershipId: right.id } },
     );
+  onlyWhileConnected(data, credential);
+}
+
+export function onlyWhileConnected(data: Batch, credential: Asked["credential"]) {
   if (!credential) return;
   if ("keyId" in credential) data.deployKeys.update(credential.keyId, { usedAt: site.now() });
   else data.logins.update(credential.login, { usedAt: site.now() });
+}
+
+export function saveForCaller(project: Asked, write: (data: Batch) => void) {
+  return site.system.batch(
+    (data) => {
+      write(data);
+      onlyForCaller(data, project);
+    },
+    { ifAccountsActive: [{ id: project.actor.accountId }] },
+  );
 }
 
 export function decisionOf({ required, credential }: Asked) {
@@ -132,6 +146,9 @@ const keyTasks: readonly SitePermission[] = [
   "releases.rollback",
 ];
 
+export const loginPermission = (access: NonNullable<Person["grant"]>["access"]) =>
+  access === "preview" ? "previews.create" : "releases.deploy";
+
 export function delegated(project: Asked, access: "preview" | "production" | "key") {
   const allowed =
     access === "key" ? keyTasks : access === "production" ? productionTasks : previewTasks;
@@ -193,6 +210,11 @@ export async function openProjectFor(
         ].includes(grant.permission)
       )
         required.push(grant);
+  }
+  if (login) {
+    const primary = permissions.find((grant) => grant.permission === loginPermission(login.access));
+    if (!primary || project.dataGoesAt) throw missing;
+    if (!required.includes(primary)) required.push(primary);
   }
   if (key) {
     const issuer = grants.find(({ id }) => id === key.grantId);

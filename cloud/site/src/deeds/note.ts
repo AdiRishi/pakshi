@@ -8,7 +8,7 @@ import {
 import type { BatchOf } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
-import { type Asked, onlyForCaller } from "../people/people";
+import { type Asked, saveForCaller } from "../people/people";
 import { site } from "../site";
 import type { DeedKind, deedStates } from "./kinds";
 
@@ -84,8 +84,7 @@ export async function noted<Done>(
 ) {
   const id = crypto.randomUUID();
   await asLongAsAllowed(project, () =>
-    site.system.batch((data) => {
-      onlyForCaller(data, project);
+    saveForCaller(project, (data) => {
       const line = { what, project, state: "began", id } as const;
       noteIn(data, project.actor, about === undefined ? line : { ...line, about });
     }),

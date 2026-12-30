@@ -4,7 +4,7 @@ import { type DeployKey, DeployKeyRefused, hashOf, type Person } from "@repo/clo
 
 import { failWith } from "../data/refusals";
 import { asLongAsAllowed, noteIn } from "../deeds/note";
-import { delegated, onlyForCaller, requireGrant, checkCaller, type Asked } from "../people/people";
+import { delegated, saveForCaller, requireGrant, checkCaller, type Asked } from "../people/people";
 import { retiringPreviews } from "../projects/previews";
 import { site } from "../site";
 import { openLogin } from "./logins";
@@ -17,8 +17,7 @@ const start = "pakshi_key_";
 export async function addKey(project: Asked, name: string) {
   const key = `${start}${randomBytes(32).toString("base64url")}`;
   await asLongAsAllowed(project, () =>
-    site.system.batch((data) => {
-      onlyForCaller(data, project);
+    saveForCaller(project, (data) => {
       data.deployKeys.create({
         projectId: project.id,
         name,
@@ -46,9 +45,9 @@ export async function endKey(project: Asked, id: string) {
   if (key?.projectId !== project.id) return;
   const previews = await retiringPreviews(project);
   await asLongAsAllowed(project, () =>
-    site.system.batch((data) => {
+    saveForCaller(project, (data) => {
       previews.save(data);
-      onlyForCaller(data, project);
+
       data.deployKeys.delete(id, { forever: true });
       noteIn(data, project.actor, { what: "deploy_key.ended", project, about: key.name });
     }),

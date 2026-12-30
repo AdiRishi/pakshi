@@ -14,7 +14,7 @@ import { currentOption, type ChangesOf, type RecordOf } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
-import { openProjectFor, onlyForCaller } from "../people/people";
+import { loginPermission, openProjectFor, onlyForCaller } from "../people/people";
 import { site } from "../site";
 import { isNewUse } from "./uses";
 
@@ -57,11 +57,7 @@ async function identify({ accountId, grant }: { accountId: string; grant: Grant 
 
   const { project, projectId, organizationId, ownership, access, permissions } = grant;
   try {
-    const target = await openProjectFor(
-      { id: accountId },
-      project,
-      access === "preview" ? "previews.create" : "releases.deploy",
-    );
+    const target = await openProjectFor({ id: accountId }, project, loginPermission(access));
     if (
       target.id !== projectId ||
       target.organizationId !== organizationId ||
@@ -134,27 +130,30 @@ export async function finishLogin({
   const { email } = person.account;
   const target = person.grant && person.target;
   await site.system
-    .batch((data) => {
-      if (target) {
-        onlyForCaller(data, target);
-        const { id, organizationId, ownership } = target;
-        data.projects.update(
-          id,
-          { organizationId },
-          { if: { organizationId, ownership, dataGoesAt: null } },
-        );
-      }
-      data.loginRequests.delete(asked.id, { forever: true });
-      data.logins.create({
-        accountId,
-        hash: loginHash(token),
-        computer,
-        grant,
-        usedAt: site.now(),
-      });
-      const actor = { accountId, email, deployKey: null };
-      noteIn(data, actor, { what: "computer.connected", about: computer });
-    })
+    .batch(
+      (data) => {
+        if (target) {
+          onlyForCaller(data, target);
+          const { id, organizationId, ownership } = target;
+          data.projects.update(
+            id,
+            { organizationId },
+            { if: { organizationId, ownership, dataGoesAt: null } },
+          );
+        }
+        data.loginRequests.delete(asked.id, { forever: true });
+        data.logins.create({
+          accountId,
+          hash: loginHash(token),
+          computer,
+          grant,
+          usedAt: site.now(),
+        });
+        const actor = { accountId, email, deployKey: null };
+        noteIn(data, actor, { what: "computer.connected", about: computer });
+      },
+      { ifAccountsActive: [{ id: accountId }] },
+    )
     .catch(failWith(over, "not_found", "condition"));
   const permission =
     grant?.access === "production"

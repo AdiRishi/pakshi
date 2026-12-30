@@ -10,6 +10,7 @@ import { begin } from "../people/beginning";
 import {
   arrive,
   delegated,
+  loginPermission,
   listOrganizations,
   openProjectFor,
   openOrganizationFor,
@@ -124,11 +125,7 @@ export const connectProject = action({
       if (!asked) return refuse("refused", "This link isn’t complete. Copy the whole link again.");
       const { request, computer, project } = asked;
       const { projectId, organizationId, ownership, access } = input;
-      const found = await openProjectFor(
-        account,
-        project,
-        access === "preview" ? "previews.create" : "releases.deploy",
-      );
+      const found = await openProjectFor(account, project, loginPermission(access));
       if (
         found.id !== projectId ||
         found.organizationId !== organizationId ||

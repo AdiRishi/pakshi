@@ -164,3 +164,28 @@ it("closes a revoked backup door without ending another member's door or changin
   expect(await two()).toBe(200);
   expect(await owner.isOnStaff(email)).toBe(true);
 });
+
+it("does not resume an approval whose permission ended while a secret was missing", async () => {
+  const owner = await invite("late-secret");
+  const approver = await join(owner, "publisher@example.com", "member");
+  const revoke = await grant(owner, approver.id, "releases.publish");
+  const { params, ask } = owner;
+  const build = await owner.upload("shop");
+  const { id } = await ask((cloud) => cloud.project.preview({ params, payload: { build } }));
+  const publish = await approver.visitor.run(() =>
+    publishPreview({ name: params.project, id, replaces: null }),
+  );
+  expect(publish).toMatchObject({ ok: true });
+  await local.advance("0 minutes");
+  expect((await owner.status()).refused).toMatchObject({ build });
+  await revoke();
+  await grant(owner, approver.id, "releases.publish");
+  await ask((cloud) =>
+    cloud.secrets.set({
+      params: { ...params, name: "WEATHER_KEY" },
+      payload: { value: "sunny", reader: "site" },
+    }),
+  );
+  await local.advance("0 minutes");
+  expect(await owner.status()).toMatchObject({ live: null, working: null, refused: null });
+});

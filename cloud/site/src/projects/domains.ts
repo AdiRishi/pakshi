@@ -5,7 +5,7 @@ import { refusedOnPage } from "../command/on-page";
 import { failWith } from "../data/refusals";
 import { asLongAsAllowed, noted } from "../deeds/note";
 import { listOwners } from "../people/members";
-import { checkCaller, onlyForCaller, type Asked } from "../people/people";
+import { checkCaller, saveForCaller, type Asked } from "../people/people";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
 import { openToChange, type Project } from "./projects";
@@ -66,7 +66,7 @@ async function findNextMain(projectId: string, without: string) {
 }
 
 const useAsMain = (
-  projectId: string,
+  project: string | Asked,
   main: Pick<Domain, "id"> | null,
   {
     stopped = null,
@@ -77,7 +77,7 @@ const useAsMain = (
   } = {},
 ) =>
   start(
-    projectId,
+    project,
     { mainDomainId: main?.id ?? null, mainSeenAt: site.now(), stoppedDomain: stopped },
     options,
   );
@@ -104,11 +104,9 @@ async function addDomain(project: Asked, hostname: string) {
   const proof = crypto.randomUUID().replaceAll("-", "");
   // Refuses a name that can't be a domain.
   foundIn(await openPlatform().domainRecords(project, { hostname, proof }));
-  await site.system
-    .batch((data) => {
-      onlyForCaller(data, project);
-      data.domains.create({ ...key, proof, state: "unproven" });
-    })
+  await saveForCaller(project, (data) => {
+    data.domains.create({ ...key, proof, state: "unproven" });
+  })
     .catch(failWith("Somebody else has just added it.", "duplicate"))
     .catch(
       failWith(
@@ -152,7 +150,7 @@ export async function connectDomain(project: Asked, typed: string, asMain: boole
     return describe(project, domain, mainDomainId);
   const main = isReady ? domain : await findNextMain(project.id, domain.hostname);
   await asLongAsAllowed(project, () =>
-    useAsMain(project.id, main, {
+    useAsMain(project, main, {
       stopped: isReady ? null : hostname,
       alsoSave: by(project, "domain.main", {
         about: main?.hostname ?? new URL(addressesOf(project.name).address).hostname,
@@ -179,7 +177,7 @@ export async function removeDomain(project: Asked, typed: string) {
   await forgetStopped(project, hostname);
   if (domain.id === mainDomainId) {
     const next = await findNextMain(project.id, hostname);
-    await useAsMain(project.id, next);
+    await useAsMain(project, next);
     return mainAddressOf(project.name, next);
   }
   return mainAddressOf(
