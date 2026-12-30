@@ -24,13 +24,19 @@ it("deploys the built site and hands its live release and source to the client o
   await page.getByLabel("Email address").fill("ravi@elsewhere.example");
   await choose(page, "Organization", "Clients");
   await page.getByRole("dialog").getByRole("button", { name: "Invite" }).click();
-  await see(/Email to ravi@elsewhere\.example[\s\S]+added you to the organization Clients/u);
+  await see(/Email to ravi@elsewhere\.example[\s\S]+invited you to join Clients/u);
 
   const { answer: moved } = await pakshi("transfer", "Clients", "--confirm", "walks");
   expect(moved).toContain("walks now belongs to Clients");
   const ravi = await (await browser.newContext()).newPage();
-  await ravi.goto(`${address}/sites/walks`);
+  await ravi.goto(`${address}/sites`);
   await signIn(ravi, cloud, "ravi@elsewhere.example");
+  const accept = ravi.getByRole("button", { name: "Accept: Clients" });
+  await expect(accept).toBeVisible();
+  await expect(ravi.getByRole("link", { name: "walks" })).toHaveCount(0);
+  await ravi.reload();
+  await accept.click();
+  await ravi.getByRole("link", { name: "walks" }).click();
   await expect(ravi.getByRole("heading", { name: "walks", level: 1 })).toBeVisible();
 
   await expect(ravi.getByRole("group", { name: "Production" })).toContainText(/Release\s*1/u);

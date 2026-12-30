@@ -12,6 +12,7 @@ import {
 } from "@repo/cloud-contract";
 import type { BatchOf, RecordOf } from "pakshi";
 
+import { ignore } from "../data/refusals";
 import { site } from "../site";
 import { keepOut } from "./removal";
 import { hasOrganizationRole } from "./roles";
@@ -186,12 +187,14 @@ export async function arrive({ id: accountId }: { readonly id: string }) {
   // The account that a page gets doesn't have the fields that are hidden from its owner.
   const account = await site.system.accounts.get({ id: accountId });
   if (!account) return false;
-  if (account.hasArrived) {
-    if (account.invitedAt !== null)
-      await site.system.accounts.update(accountId, { invitedAt: null, invitedBy: null });
-    return true;
+  if (!account.hasArrived) {
+    if (await keepOut(account)) return false;
+    await site.system.accounts.update(accountId, { hasArrived: true });
   }
-  if (await keepOut(account)) return false;
-  await site.system.accounts.update(accountId, { hasArrived: true });
+  const admission = await site.system.data.admissions.get({ accountId });
+  if (admission)
+    await site.system.data.admissions
+      .delete(admission.id, { forever: true })
+      .catch(ignore("not_found"));
   return true;
 }

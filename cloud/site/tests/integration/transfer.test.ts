@@ -13,6 +13,7 @@ import {
 } from "../../src/pages/site";
 import { site } from "../../src/site";
 import {
+  accept,
   commandOf,
   invite,
   type Invited,
@@ -99,6 +100,7 @@ it("moves a project at once for whoever owns both organizations", async () => {
   await gus.visitor.run(() =>
     addMember({ organization: gus.organizationId, email: "fay@example.com", role: "owner" }),
   );
+  await accept(fay.visitor, gus.organizationId);
   expect(await moveTo(fay, "gus")).toMatchObject({ hasMoved: true });
   expect(await status(gus, fay)).toMatchObject({ name: "fay-site" });
   await expect(moveTo(fay, "nobody")).rejects.toThrow("no organization called");

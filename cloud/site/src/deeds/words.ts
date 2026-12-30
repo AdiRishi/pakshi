@@ -61,7 +61,11 @@ const words = inLanguages<Words>({
       "site.sign_in_link": (site, about) => `Made a link that signs in as ${about} on ${site}`,
       "computer.connected": (_, about) => `Connected the computer ${about}`,
       "person.invited": (_, about, more) => `Invited ${about}${enPlace(more)}`,
-      "person.added": (_, about, more) => `Added ${about}${enPlace(more)}`,
+      "person.joined": (_, __, { organization, role }) =>
+        `Joined ${organization} as ${enRoles[role ?? "member"]}`,
+      "person.declined": (_, __, more) => `Declined the invitation${enPlace(more)}`,
+      "person.invitation_revoked": (_, about, more) =>
+        `Revoked the invitation for ${about}${enPlace(more)}`,
       "person.removed": (_, about) => `Removed ${about}`,
       "person.role": (_, about, { organization, role }) =>
         `Made ${about} ${enRoles[role ?? "member"]} of ${organization}`,
@@ -142,7 +146,11 @@ const words = inLanguages<Words>({
         `A créé un lien pour se connecter comme ${about} sur ${site}`,
       "computer.connected": (_, about) => `A connecté l'ordinateur ${about}`,
       "person.invited": (_, about, more) => `A invité ${about}${frPlace(more)}`,
-      "person.added": (_, about, more) => `A ajouté ${about}${frPlace(more)}`,
+      "person.joined": (_, __, { organization, role }) =>
+        `A rejoint ${organization} comme ${frRoles[role ?? "member"]}`,
+      "person.declined": (_, __, more) => `A décliné l'invitation${frPlace(more)}`,
+      "person.invitation_revoked": (_, about, more) =>
+        `A annulé l'invitation de ${about}${frPlace(more)}`,
       "person.removed": (_, about) => `A retiré ${about}`,
       "person.role": (_, about, { organization, role }) =>
         `A nommé ${about} ${frRoles[role ?? "member"]} de l'organisation ${organization}`,

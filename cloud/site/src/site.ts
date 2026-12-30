@@ -35,10 +35,6 @@ export const site = defineSite({
     signInWith: installationSettings.signInWith,
     fields: {
       hasArrived: field.boolean({ visitor: "hidden" }),
-      /** Somebody let them in, and they haven't opened this website since. */
-      invitedAt: field.datetime({ optional: true, visitor: "hidden" }),
-      /** Address of who did. Empty for the installation itself. */
-      invitedBy: field.text({ optional: true, visitor: "hidden" }),
     },
   },
   pages: {
@@ -66,9 +62,41 @@ export const site = defineSite({
       fields: {
         organizationId: field.reference({ to: "organizations", whenDeleted: "delete" }),
         role: field.select({ options: organizationRoles }),
+        // Promoting a former owner must not revive invitations from their earlier term.
+        ownerTerm: field.number({ default: 0 }),
       },
       unique: [["accountId", "organizationId"]],
       indexes: ["organizationId"],
+    }),
+    admissions: records({
+      staff: "hidden",
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { by: field.text({ optional: true }), at: field.datetime() },
+      unique: ["accountId"],
+    }),
+    invitations: records({
+      staff: "hidden",
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: {
+        organizationId: field.reference({ to: "organizations", whenDeleted: "delete" }),
+        email: field.text({ format: "email" }),
+        role: field.select({ options: organizationRoles }),
+        by: field.text(),
+        ownerId: field.reference({ to: "memberships", optional: true, whenDeleted: "delete" }),
+        ownerTerm: field.number({ optional: true }),
+        administratorId: field.reference({
+          to: "administrators",
+          optional: true,
+          whenDeleted: "delete",
+        }),
+        expiresAt: field.datetime(),
+      },
+      unique: [
+        ["accountId", "organizationId"],
+        ["organizationId", "email"],
+      ],
     }),
     membershipRevisions: records({
       staff: "hidden",

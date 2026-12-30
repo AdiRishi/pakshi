@@ -20,7 +20,7 @@ import {
 import { addMember, openOrganization, setRole, takeOut } from "../../src/pages/people";
 import { openPerson } from "../../src/people/list";
 import { site } from "../../src/site";
-import { commandOf, invite, join, local, upload } from "../cloud";
+import { accept, commandOf, invite, join, local, upload } from "../cloud";
 
 async function requestLogin(visitor: TestVisitor, project: string) {
   const secret = crypto.randomUUID();
@@ -207,6 +207,7 @@ it("does not restore a project login when a former member rejoins", async () => 
   expect((await visitor.run(() => addMember({ organization, email, role: "member" }))).ok).toBe(
     true,
   );
+  await accept(colleague.visitor, organization);
   await expect(me()).rejects.toThrow(LoginNeeded);
   expect(await computersOf(colleague.visitor)).toEqual(only("a laptop"));
   expect(await colleague.ask((cloud) => cloud.account.projects())).toEqual([

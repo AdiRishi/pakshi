@@ -8,13 +8,20 @@ import {
   TextField,
   TextLink,
   useForm,
+  useFormat,
 } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { ArrowRightLeft, Pencil, Trash2, UserPlus, UserRound } from "lucide-react";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
-import { addMember, endOrganization, type openOrganization, rename } from "../../pages/people";
+import {
+  addMember,
+  endOrganization,
+  type openOrganization,
+  rename,
+  reviseInvitation,
+} from "../../pages/people";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
@@ -31,11 +38,14 @@ type Member = Awaited<ReturnType<typeof openOrganization>>["members"][number];
 const other = "other";
 
 export function Organization() {
-  const { id, name, canManage, isAdministrator, members, offers, allSites } = route.useLoaderData();
+  const { id, name, canManage, isAdministrator, members, offers, invitations, allSites } =
+    route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
   const { hasOrganizations } = useMe();
   const deleting = useAction(endOrganization);
+  const revise = useAction(reviseInvitation);
+  const { momentInside } = useFormat();
   const [isAdding, setIsAdding] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const naming = useAction(rename);
@@ -84,7 +94,7 @@ export function Organization() {
       more={more}
       {...(canManage && {
         mainAction: {
-          label: text.addToOrganization,
+          label: text.invite,
           icon: <UserPlus aria-hidden />,
           onAction: () => setIsAdding(true),
         },
@@ -106,6 +116,45 @@ export function Organization() {
                     label: site.look,
                     about: offer.name,
                     link: <Link to="/sites/$name/take" params={{ name: offer.name }} />,
+                  },
+                ]}
+              />
+            ))}
+          </Rows>
+        </Section>
+      )}
+      {invitations.length > 0 && (
+        <Section title={text.invitations}>
+          <Rows label={text.invitations}>
+            {invitations.map(({ id: invitation, email, role, expiresAt }) => (
+              <Row
+                key={invitation}
+                icon={<UserPlus />}
+                title={email}
+                detail={text.expires(momentInside(expiresAt.getTime()))}
+                end={text.roles[role]}
+                actions={[
+                  {
+                    label: text.resend,
+                    about: email,
+                    onAction: async () => {
+                      await orSay(revise.run)({
+                        organization: id,
+                        id: invitation,
+                        choice: "resend",
+                      });
+                    },
+                  },
+                  {
+                    label: text.revoke,
+                    about: email,
+                    onAction: async () => {
+                      await orSay(revise.run)({
+                        organization: id,
+                        id: invitation,
+                        choice: "revoke",
+                      });
+                    },
                   },
                 ]}
               />
@@ -140,7 +189,7 @@ function MemberRow({ member }: { readonly member: Member }) {
   const text = useWords(words);
   const { id: me } = useMe();
   const actionsFor = useRoleActions();
-  const { accountId, email, role, isInvited } = member;
+  const { accountId, email, role } = member;
   const isMe = accountId === me;
   const who = member.name ?? email;
   const { change, leave } = actionsFor({
@@ -157,7 +206,6 @@ function MemberRow({ member }: { readonly member: Member }) {
       link={isAdministrator ? <Link to="/people/$id" params={{ id: accountId }} /> : undefined}
       detail={member.name === null ? undefined : email}
       end={text.roles[role]}
-      state={isInvited ? { tone: "waiting", label: text.notYet } : undefined}
       {...((canManage || isMe) && {
         more: {
           label: text.actionsFor(who),
@@ -227,9 +275,9 @@ function Add({ onClose }: { readonly onClose: () => void }) {
   return (
     <FormDialog
       form={form}
-      title={text.addToOrganization}
-      submit={text.add}
-      done={text.added}
+      title={text.invite}
+      submit={text.send}
+      done={text.invited}
       isOpen
       onOpenChange={onClose}
       needsPerson={{

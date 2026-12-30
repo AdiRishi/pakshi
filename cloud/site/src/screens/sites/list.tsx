@@ -10,10 +10,11 @@ import {
 } from "@repo/ui";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useQuery } from "pakshi/react";
+import { useAction, useQuery } from "pakshi/react";
 import { useState } from "react";
 
 import { useDeeds } from "../../deeds/words";
+import { respond } from "../../pages/people";
 import { readSites } from "../../pages/sites";
 import { siteStates } from "../../projects/states";
 import { sayTrouble } from "../../projects/trouble";
@@ -23,6 +24,7 @@ import { chosenIn, toAddress, toView } from "../frame/list-view";
 import { Page } from "../frame/page";
 import { words as peopleWords } from "../people/words";
 import { words as siteWords } from "../site/words";
+import { orSay } from "../use-do";
 import { LastAttempt, State } from "./state";
 import { words } from "./words";
 
@@ -36,7 +38,33 @@ export function Sites() {
   const { momentInside } = useFormat();
   const { organizations, hasOrganizations, waiting, isAdministrator } = useMe();
   const people = useWords(peopleWords);
-  const { offers } = route.useLoaderData();
+  const { offers, invitations } = route.useLoaderData();
+  const answer = useAction(respond);
+  const notices = invitations.map(({ id, organization, role, by, expiresAt }) => (
+    <Notice
+      key={id}
+      tone="waiting"
+      title={people.invitation(organization, people.roles[role])}
+      actions={[
+        {
+          label: people.accept,
+          about: organization,
+          onAction: async () => {
+            await orSay(answer.run)({ id, choice: "accept" });
+          },
+        },
+        {
+          label: people.decline,
+          about: organization,
+          onAction: async () => {
+            await orSay(answer.run)({ id, choice: "decline" });
+          },
+        },
+      ]}
+    >
+      {people.invitationDetail(by, momentInside(expiresAt.getTime()))}
+    </Notice>
+  ));
   const canManage = organizations.some((organization) => organization.canManage);
 
   const views: readonly SavedView[] = [
@@ -155,7 +183,9 @@ export function Sites() {
   if (!organizations.length)
     return (
       <Page title={text.title}>
-        {isAdministrator ? (
+        {notices.length ? (
+          notices
+        ) : isAdministrator ? (
           <Empty
             title={people.firstOrganization}
             action={{ label: people.toOrganizations, link: <Link to="/organizations" /> }}
@@ -169,6 +199,7 @@ export function Sites() {
     );
   return (
     <Page title={text.title} {...(canManage && { mainAction: add })}>
+      {notices}
       {offers.map(({ name, from, organization, by }) => (
         <Notice
           key={name}

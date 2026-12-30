@@ -190,7 +190,7 @@ it("recovers a missing site and a newer release after an installation restore", 
   const { visitor: ada } = await openInstallation();
   // Once a minute, the site notes the time that a restore takes back.
   await local.advance("1 minute");
-  const [wanda, vikram, ursula] = await Promise.all(["wanda", "vikram", "ursula"].map(invite));
+  const [wanda, vikram, ursula] = await Array.fromAsync(["wanda", "vikram", "ursula"], invite);
   if (!wanda || !vikram || !ursula) throw new Error("Somebody is missing.");
   await wanda.deploy("one");
   await vikram.deploy("one");

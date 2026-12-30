@@ -2,6 +2,7 @@ import { placeNames } from "@repo/definition/hosting";
 import { action, field, query } from "pakshi";
 
 import { orRefuse, refusals } from "../command/answers";
+import { receivedInvitations } from "../people/invitations";
 import { listPeople } from "../people/list";
 import { listOrganizations, openOrganizationFor } from "../people/people";
 import { sitesDomain } from "../platform";
@@ -52,11 +53,11 @@ export const findAnything = query({
 export const openSites = query({
   signedIn: true,
   run: async ({ account }) => {
-    const { organizations } = await listOrganizations(account.id);
-    return {
-      /** Sites that other organizations want to give to one that this person owns. */
-      offers: await listOffers(organizations),
-    };
+    const [offers, invitations] = await Promise.all([
+      listOrganizations(account.id).then(({ organizations }) => listOffers(organizations)),
+      receivedInvitations(account),
+    ]);
+    return { offers, invitations };
   },
 });
 

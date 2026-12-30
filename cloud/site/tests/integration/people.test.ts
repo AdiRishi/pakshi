@@ -7,13 +7,14 @@ import { openDoor } from "../../src/data/data";
 import { addMember, inviteAnybody } from "../../src/pages/people";
 import { begin } from "../../src/people/beginning";
 import { listRemoved } from "../../src/people/list";
-import { addToOrganization, setAdministrator } from "../../src/people/members";
-import { openAsAdministrator, openProjectFor, openOrganizationFor } from "../../src/people/people";
+import { setAdministrator } from "../../src/people/members";
+import { openAsAdministrator, openProjectFor } from "../../src/people/people";
 import { removePerson } from "../../src/people/removal";
 import { putPreview } from "../../src/projects/previews";
 import { deleteProject, deploy } from "../../src/projects/wanted";
 import { site } from "../../src/site";
 import {
+  accept,
   commandOf,
   intercept,
   invite,
@@ -87,6 +88,8 @@ it("lets an outside colleague sign in only after an administrator invites them",
   const code = await signInCode(friend, email);
   expect.assert(code);
   await friend.run(() => checkCode({ code, returnTo: "/sites" }));
+  expect(await sitesOf(friend)).toEqual([]);
+  await accept(friend, cara.organizationId);
   expect(await sitesOf(friend)).toEqual(["cara-site"]);
 });
 
@@ -120,11 +123,14 @@ it("ends everything that somebody can do, in every project, and keeps them out",
   expect(await dora.status()).toMatchObject({ live: { release: 1 } });
 
   // An owner can't bring back whom an administrator removed.
-  const again = dora.visitor.run(async () => {
-    const organization = await openOrganizationFor(dora.accountId, organizationId, "owner");
-    await addToOrganization(organization, organization, "eve@example.com", "member");
+  expect(
+    await dora.visitor.run(() =>
+      addMember({ organization: organizationId, email: "eve@example.com", role: "member" }),
+    ),
+  ).toMatchObject({
+    ok: false,
+    message: expect.stringContaining("An administrator removed eve@example.com"),
   });
-  await expect(again).rejects.toThrow("An administrator removed eve@example.com");
 });
 
 it("takes no deployment from somebody who is removed while their command sends it", async () => {
