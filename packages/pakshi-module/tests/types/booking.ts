@@ -99,6 +99,7 @@ connect([
     ]),
     answers: [answerTo(accounts, "claimed", () => Effect.void)],
     jobs: [doing(notify, () => Effect.void)],
+    explainJob: () => ({ needs: "settings.edit", title: "Reminder not sent", isQuiet: true }),
     schedules: ({ timeZone }) => [
       { name: notify._tag, job: notify._tag, payload: { seat: 3 }, cron: "0 8 * * *", timeZone },
     ],

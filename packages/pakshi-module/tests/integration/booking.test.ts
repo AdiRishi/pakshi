@@ -15,10 +15,13 @@ import {
 } from "@pakshi/module/runtime";
 import { accountsModule } from "@repo/accounts/runtime";
 import { siteFormat } from "@repo/definition";
+import { Email } from "@repo/email";
+import { pretendEmail, type Written } from "@repo/email/pretend";
 import { filesModule } from "@repo/files/runtime";
-import { AddedModules, adopt } from "@repo/kernel";
+import { AddedModules, adopt, attentionModule, problemsModule } from "@repo/kernel";
+import type { attention } from "@repo/kernel/contract";
 import type { OperationsOf } from "@repo/module/contract";
-import type { Staff } from "@repo/module/runtime";
+import { Jobs as RuntimeJobs, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
@@ -59,6 +62,7 @@ const bookings = contract("school-bookings", {
   },
 });
 const confirm = job("school-bookings.confirm", seat);
+const cancel = job("school-bookings.cancel", seat);
 const readSeats = rowsOf(Schema.Struct(seat));
 const confirmed = Effect.fnUntraced(function* () {
   const { sql } = yield* Database;
@@ -117,11 +121,26 @@ const bookingModule = defineModule(bookings, {
     doing(confirm, ({ seat }) =>
       Database.use(({ sql }) => sql`INSERT INTO school_bookings_confirmed VALUES (${seat})`),
     ),
+    doing(cancel, ({ seat }) =>
+      Database.use(({ sql }) => sql`DELETE FROM school_bookings_confirmed WHERE seat = ${seat}`),
+    ),
   ],
+  explainJob: (name) =>
+    name === confirm._tag
+      ? { needs: "settings.edit", title: "Booking not confirmed", isQuiet: true }
+      : { needs: "settings.edit", title: "Booking not cancelled", isQuiet: undefined },
 });
 
 const added = connect([bookingModule]);
 const { modules } = adopt(added, []);
+const mira = {
+  id: "mira",
+  name: "Mira",
+  email: "mira@school.example",
+  language: "en",
+  hasAuthenticator: true,
+  passedSecondStep: true,
+} as const;
 const school = {
   format: siteFormat,
   name: "Ceramics school",
@@ -154,6 +173,43 @@ it("keeps only accepted reservations and confirms them after a site release", as
   await site.release({ ...school, name: "Evening ceramics" });
   await site.settle();
   expect(await call("school-bookings.confirmed", {})).toEqual([5]);
+});
+
+it("shows both booking failures in Studio but leaves the quiet one out of the email", async () => {
+  const staff: Staff = { ...mira, permissions: ["settings.edit"] };
+  const emails: Written[] = [];
+  const problems = problemsModule(modules, (kind, factsFor, once) =>
+    Email.use(({ tellStaff }) =>
+      tellStaff(kind, () => factsFor(staff), { to: staff.email, once, secret: false }),
+    ),
+  );
+  const site = await openModules({
+    modules: [...modules, attentionModule(modules), problems],
+    layer: (storage) =>
+      Layer.merge(
+        AddedModules.layer(added, { storage, address: "https://school.example" }),
+        pretendEmail((email) => emails.push(email)),
+      ),
+    definition: { ...school, email: { from: "hello@school.example" } },
+  });
+  const failed = { key: "5", error: "Offline", says: null, canRunAgain: true };
+  await site.during(
+    RuntimeJobs.use(({ giveUp }) =>
+      Effect.andThen(giveUp(confirm, { seat: 5 }, failed), giveUp(cancel, { seat: 5 }, failed)),
+    ),
+  );
+
+  const ask = site.asking<OperationsOf<typeof attention>>({ staff });
+  const items = await ask("attention.list", {});
+  expect(items.map(({ title }) => title).sort()).toEqual([
+    "Booking not cancelled",
+    "Booking not confirmed",
+  ]);
+  await site.runJob("problems.tell", {});
+  expect(emails).toMatchObject([
+    { to: staff.email, text: expect.stringContaining("Booking not cancelled") },
+  ]);
+  expect(emails[0]?.text).not.toContain("Booking not confirmed");
 });
 
 it("shows visitors the confirmed seat count and a booking link on the installed page", async ({
@@ -236,13 +292,8 @@ it("requires both installed modules' permissions before changing a student's sig
       { id, version, email },
       {
         staff: {
-          id: "mira",
-          name: "Mira",
-          email: "mira@school.example",
-          language: "en",
+          ...mira,
           permissions: ["people.edit", "people.read", ...permissions],
-          hasAuthenticator: true,
-          passedSecondStep: true,
         },
       },
     );
