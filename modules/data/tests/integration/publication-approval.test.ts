@@ -381,11 +381,7 @@ it("keeps a shared venue when an existing translation catches up with a new sess
   expect(await page.read("fr")).toMatchObject({ sessions: [soir, matin] });
 });
 
-async function importedSessions(
-  page: Awaited<ReturnType<typeof open>>,
-  english: Row,
-  french?: Row,
-) {
+function importedSessions(page: Awaited<ReturnType<typeof open>>, english: Row, french?: Row) {
   const { collection, id } = page.entry;
   const part = (language: string, session: Row) => ({
     language,
@@ -396,12 +392,12 @@ async function importedSessions(
   const languages = [part("en", english), ...(french ? [part("fr", french)] : [])];
   const entry = { id, languages };
   const batch = { collection, run: crypto.randomUUID() };
-  const saved = await page.site.importing("import.save", {
-    ...batch,
-    entries: [{ entry, source: JSON.stringify(entry) }],
-  });
-  expect(saved).toEqual([null]);
   return {
+    save: () =>
+      page.site.importing("import.save", {
+        ...batch,
+        entries: [{ entry, source: JSON.stringify(entry) }],
+      }),
     check: () =>
       page.site.importing("import.check", {
         collection,
@@ -420,10 +416,12 @@ async function importedSessions(
 it("flags a replacement that would empty a published translation during review and import", async () => {
   const page = await open(sessions(venues, 12));
   const matin = { ...morning, title: "Matin" };
-  const both = await importedSessions(page, morning, matin);
+  const both = importedSessions(page, morning, matin);
+  expect(await both.save()).toEqual([null]);
   expect(await both.publish()).toEqual([null]);
-  const replacement = await importedSessions(page, evening);
+  const replacement = importedSessions(page, evening);
   expect(await replacement.check()).toMatchObject([{ problems: [{ field: "sessions" }] }]);
+  expect(await replacement.save()).toEqual([null]);
   await expect(
     page.site.staff("content.ask_review", await page.command("en")),
   ).rejects.toMatchObject({
@@ -431,4 +429,29 @@ it("flags a replacement that would empty a published translation during review a
   });
   expect(await replacement.publish()).toMatchObject([{ isStaffs: false }]);
   expect(await page.read("fr")).toMatchObject({ sessions: [matin] });
+});
+
+it("requires the item ID when a reimported translation claims a retired choice", async () => {
+  const page = await open(sessions(venues, 12));
+  const matin = { ...morning, title: "Matin" };
+  const first = importedSessions(page, morning, matin);
+  expect(await first.save()).toEqual([null]);
+  expect(await first.publish()).toEqual([null]);
+  await page.release(sessions(["Garden"], 12));
+
+  const anonymous = importedSessions(
+    page,
+    { ...morning, venue: "Garden" },
+    { title: "Midi", venue: "Hall" },
+  );
+  expect(await anonymous.check()).toMatchObject([{ problems: [{ field: "sessions" }] }]);
+  expect(await anonymous.save()).toMatchObject([{ message: expect.stringContaining("ID") }]);
+  expect(await page.read("fr")).toMatchObject({ sessions: [matin] });
+
+  const midi = { ...morning, title: "Midi" };
+  const named = importedSessions(page, morning, midi);
+  expect(await named.check()).toMatchObject([{ problems: [] }]);
+  expect(await named.save()).toEqual([null]);
+  expect(await named.publish()).toEqual([null]);
+  expect(await page.read("fr")).toMatchObject({ sessions: [midi] });
 });
