@@ -84,6 +84,8 @@ export const fr = translation<typeof en>()({
   emailLanguage: "Langue de nos e-mails",
   save: "Enregistrer",
   saved: "Vos coordonnées sont enregistrées.",
+  detailsChanged:
+    "Vos coordonnées ont changé. Rouvrez votre compte pour les vérifier avant d'enregistrer.",
   emailWhy: "Vous vous connectez avec {email}, et nos e-mails y arrivent.",
   newAddressStart: "Changer d'adresse",
   newAddressTitle: "Votre nouvelle adresse e-mail",

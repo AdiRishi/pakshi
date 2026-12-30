@@ -117,14 +117,17 @@ const hasFile = forVisitors.said("file.replace");
 export const errorOf = (reason: Reason | undefined, language: Reader) =>
   reason && write(sayTo(reason), language);
 
+export const withSavedOptions = (options: readonly string[], saved: readonly string[]) => [
+  ...new Set([...options, ...saved]),
+];
+
 /** The inputs for these fields. */
 export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
   const { parts, language, timeZone, stored, form, faults } = asking;
   return Object.entries(fields).map(([name, field]) => {
     const value = storedOr(name, field, stored);
-    const written = form
-      ? form.getAll(inputName(name)).filter(Predicate.isString)
-      : writeStored(field, value, timeZone);
+    const saved = writeStored(field, value, timeZone);
+    const written = form ? form.getAll(inputName(name)).filter(Predicate.isString) : saved;
     const [first = ""] = written;
     const about = {
       name: inputName(name),
@@ -162,14 +165,16 @@ export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
         return parts.input({ ...about, value: first, attributes: { type: "datetime-local" } });
       case "boolean":
         return parts.checkbox({ ...about, checked: first === "true" });
-      case "select":
+      case "select": {
+        const options = withSavedOptions(field.options, saved);
         return field.many
-          ? parts.checkboxes({ ...about, chosen: written, options: field.options })
+          ? parts.checkboxes({ ...about, chosen: written, options })
           : parts.select({
               ...about,
               value: first,
-              options: field.options.map((option) => ({ value: option, label: option })),
+              options: options.map((option) => ({ value: option, label: option })),
             });
+      }
       case "image":
       case "file":
         return parts.input({

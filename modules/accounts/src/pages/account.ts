@@ -20,7 +20,14 @@ import {
 import * as Effect from "effect/Effect";
 
 import { accounts } from "../contract/index.ts";
-import { askFor, errorOf, hasFiles, readAnswers, withLimits } from "../fields/asking.ts";
+import {
+  askFor,
+  errorOf,
+  hasFiles,
+  readAnswers,
+  withLimits,
+  withSavedOptions,
+} from "../fields/asking.ts";
 import {
   aboutFields,
   accountFields,
@@ -35,7 +42,7 @@ import { missingFields } from "../fields/required.ts";
 import { readAnswered, type Faults } from "../fields/values.ts";
 import { savePerson } from "../people/change.ts";
 import { deleteAccount } from "../people/delete.ts";
-import { accountSettings, type SignedInRow } from "../people/rows.ts";
+import { accountSettings, checkVersion, type SignedInRow } from "../people/rows.ts";
 import { endAllSessions, noSession } from "../sessions/sessions.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forOwner, isRecent, signInAgain } from "./owner.ts";
@@ -52,6 +59,7 @@ function askAbout(
 ) {
   const say = forVisitors.in(language);
   const parts = formParts(language);
+  const options = withSavedOptions(languages, row.language === null ? [] : [row.language]);
   const inputFor = (name: "name" | "phone" | "language", label: string) => ({
     name,
     label,
@@ -68,10 +76,10 @@ function askAbout(
       ...inputFor("phone", say("phone")),
       attributes: { type: "tel", autocomplete: "tel" },
     }),
-    languages.length > 1 &&
+    options.length > 1 &&
       parts.select({
         ...inputFor("language", say("emailLanguage")),
-        options: languages.map((tag) => ({
+        options: options.map((tag) => ({
           value: tag,
           label: languageName(tag, language.locale),
         })),
@@ -135,6 +143,8 @@ const showAccount = Effect.fnUntraced(function* (
       <h2>${say("details")}</h2>
       ${formTo(
         { to: accountPath, hasFiles: hasFiles(fields) },
+        hidden("id", account.id),
+        hidden("version", String(account.version)),
         askAbout(account, { language, form, faults }, { languages, about }),
         askFor(fields, { parts, language, timeZone, stored, form, faults }),
         button(say("save")),
@@ -169,6 +179,16 @@ const showAccount = Effect.fnUntraced(function* (
   });
 });
 
+function changedProfile(visit: Visit) {
+  const say = forVisitors.in(visit.language);
+  return show(visit, {
+    title: say("account"),
+    status: 409,
+    body: html`${notice(say("detailsChanged"), true)}
+      <div class="others"><a href="${accountPath}">${say("account")}</a></div>`,
+  });
+}
+
 export const accountRoutes = [
   forOwner("GET", accountPath, (visit, account) =>
     showAccount(visit, account, { form: null, faults: new Map() }),
@@ -177,6 +197,9 @@ export const accountRoutes = [
     "POST",
     accountPath,
     Effect.fnUntraced(function* (visit, account, form) {
+      const version = textIn(form, "version");
+      if (textIn(form, "id") !== account.id || version !== String(account.version))
+        return yield* changedProfile(visit);
       const { fields, timeZone, about } = yield* askedFields;
       const theirs = Object.fromEntries(
         Object.keys(about).flatMap((name) =>
@@ -188,17 +211,33 @@ export const accountRoutes = [
         stored: account.fields,
       });
       const all = { ...about, ...fields };
-      const { stored, faults } = yield* readAnswered(all, { ...theirs, ...values }, uploads);
-      const left = Object.keys(missingFields(all, { ...allOf(account), ...stored })).map(
+      const before = allOf(account);
+      const { stored, faults } = yield* readAnswered(
+        all,
+        { ...theirs, ...values },
+        uploads,
+        before,
+      );
+      const left = Object.keys(missingFields(all, { ...before, ...stored })).map(
         (field): [string, Reason] => [field, { is: "required" }],
       );
       const wrong = new Map([...left, ...faults]);
       if (wrong.size) return yield* showAccount(visit, account, { form, faults: wrong });
       const next = splitAbout(stored);
-      yield* savePerson(account.id, ({ fields: before }) =>
-        Effect.succeed({ ...next.about, fields: { ...before, ...next.fields } }),
-      ).pipe(Effect.orDie);
-      return yield* goOn(visit, `${accountPath}?saved`);
+      return yield* savePerson(account.id, (current) =>
+        Effect.as(checkVersion(current, version), {
+          ...next.about,
+          fields: { ...current.fields, ...next.fields },
+        }),
+      ).pipe(
+        Effect.andThen(goOn(visit, `${accountPath}?saved`)),
+        Effect.catchIf(
+          (error) =>
+            error._tag === "Refusal" && (error.code === "condition" || error.code === "not_found"),
+          () => changedProfile(visit),
+        ),
+        Effect.orDie,
+      );
     }),
   ),
   forOwner(

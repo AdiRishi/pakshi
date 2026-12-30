@@ -78,6 +78,7 @@ export const hi = translation<typeof en>()({
   emailLanguage: "हमारे ईमेल की भाषा",
   save: "सेव करें",
   saved: "आपकी जानकारी सेव हो गई है।",
+  detailsChanged: "आपकी जानकारी बदल गई है। सेव करने से पहले अपना अकाउंट फिर से खोलकर जानकारी जाँच लें।",
   emailWhy: "आप {email} से साइन इन करते हैं, और हमारे ईमेल वहीं जाते हैं।",
   newAddressStart: "पता बदलें",
   newAddressTitle: "आपका नया ईमेल पता",

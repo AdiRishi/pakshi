@@ -18,7 +18,7 @@ const about = {
   ...id,
   name: Schema.NullOr(Schema.String),
   phone: Schema.NullOr(Schema.String),
-  /** One of the site's. */
+  /** The preferred language when they chose it, even if the site no longer offers it. */
   language: Schema.NullOr(Schema.String),
 };
 /** Whom records, payments and access belong to. Not everybody has an account, or an address. */

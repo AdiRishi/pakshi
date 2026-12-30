@@ -384,7 +384,10 @@ it("reads an amount as people write it, and refuses what it can't read for sure"
   expect(await current()).toMatchObject({ ok: read });
   for (const typed of ["1e3", "0x10", "1.250"])
     for (const name of ["field.budget", "field.lessons"])
-      expect((await browser.submit(page, accountPage, { [name]: typed })).status).toBe(422);
+      expect(
+        (await browser.submit(await browser.open(accountPage), accountPage, { [name]: typed }))
+          .status,
+      ).toBe(422);
   expect(await current()).toMatchObject({ ok: read });
 });
 

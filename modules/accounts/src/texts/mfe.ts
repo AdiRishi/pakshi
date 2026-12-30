@@ -81,6 +81,7 @@ export const mfe = translation<typeof en>()({
   emailLanguage: "Lang pou nou bann imel",
   save: "Anrezistre",
   saved: "Ou bann detay finn anrezistre.",
+  detailsChanged: "Ou bann detay finn sanze. Ouver ou kont ankor pou verifie zot avan anrezistre.",
   emailWhy: "Ou konekte avek {email}, ek nou bann imel al laba.",
   newAddressStart: "Sanz ladres",
   newAddressTitle: "Ou nouvo ladres imel",

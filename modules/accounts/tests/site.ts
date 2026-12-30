@@ -201,8 +201,10 @@ export async function openSite({
       };
     },
     /** Deploys the site again with other accounts. It gives the reason if that can't be. */
-    deploy: (next: Partial<Accounts>) =>
-      site.release(definitionWith(next)).catch(({ message }: Error) => message),
+    deploy: (next: Partial<Accounts>, changes: Pick<Options, "languages"> = {}) =>
+      site
+        .release(definitionWith(next, { ...definition, ...changes }))
+        .catch(({ message }: Error) => message),
     /** Only prepares the release, so visitors never get it. */
     prepare: (next: Partial<Accounts>) => site.prepare(definitionWith(next)),
     browser: (address = "203.0.113.7") =>
@@ -221,6 +223,8 @@ export async function openSite({
     /** Who somebody is that another module has an order of. */
     findOrAdd: async (person: InputOf<typeof accounts, "find_or_add">) =>
       (await during(ask(accounts, "find_or_add", person))).id,
+    bringIn: (...input: Parameters<Directory["Service"]["bringIn"]>) =>
+      during(Directory.use(({ bringIn }) => bringIn(...input))),
     /** Whose address this is, if they have signed in with it. */
     provenOwnerOf: (email: string) =>
       during(Effect.flatMap(Directory, (all) => all.findByEmail(email, { proven: true }))),

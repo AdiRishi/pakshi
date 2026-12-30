@@ -1,5 +1,6 @@
+import { chooseLanguage } from "@repo/definition/texts";
 import { Email } from "@repo/email";
-import { Call, Database, lineFor, readerFor } from "@repo/module/runtime";
+import { Call, Database, lineFor } from "@repo/module/runtime";
 import type { Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
@@ -41,7 +42,7 @@ export const changeAddress = Effect.fnUntraced(function* (
   address: string,
   code: string,
 ) {
-  const { visitor } = yield* Call;
+  const { visitor, release } = yield* Call;
   const from = { address: visitor?.address ?? null, browser: null };
   const guess = guessing(`change ${account.id}`, from);
   const minutes = (yield* guess.takeFromHere) ?? (yield* guess.takeFromAll);
@@ -62,7 +63,9 @@ export const changeAddress = Effect.fnUntraced(function* (
       const used = yield* sql`DELETE FROM accounts_codes WHERE ${codeOf(sql, what)} RETURNING id`;
       if (!used.length) return { is: "wrong" } as const;
       const reader =
-        account.language === null ? visit.language : yield* readerFor(account.language);
+        account.language === null
+          ? visit.language
+          : chooseLanguage(account.language, release.definition);
       const done = yield* readdress(account.id, { address, by: "themselves", reader });
       if (done.is === "taken") return done;
       const { statement } = yield* lineFor({

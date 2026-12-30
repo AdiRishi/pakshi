@@ -77,6 +77,8 @@ export const en = {
   emailLanguage: "Language of our emails",
   save: "Save",
   saved: "Your details are saved.",
+  detailsChanged:
+    "Your details have changed. Open your account again to review them before saving.",
   emailWhy: "You sign in with {email}, and our emails go there.",
   newAddressStart: "Change address",
   newAddressTitle: "Your new email address",

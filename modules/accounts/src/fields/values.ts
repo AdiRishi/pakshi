@@ -27,14 +27,19 @@ export const readAnswered = Effect.fnUntraced(function* (
   fields: AccountFields,
   values: Values,
   files: readonly File[],
+  before?: Stored,
 ) {
   const call = yield* Call;
-  const { stored, problems } = yield* readGiven(fields, values).pipe(
+  const { stored, problems, recheck } = yield* readGiven(
+    fields,
+    values,
+    before ? "edit" : undefined,
+  ).pipe(
     Effect.provideService(Call, { ...call, files }),
     // A file that is refused is one of the problems, so only the database can fail here.
     Effect.orDie,
   );
-  return { stored, faults: faultsIn(problems) };
+  return { stored, faults: faultsIn(before && recheck ? recheck(before) : problems) };
 });
 
 /** The site's own fields as its code sees them. It leaves out the private ones. */
