@@ -1878,3 +1878,33 @@ it("keeps a sent gift's recipient and buyer when staff redirect the remaining co
   const bills = await shop.staff("invoices.about", { source: "shop", sourceId: id });
   expect(bills.at(-1)).toMatchObject({ number: "INV-0002", buyer: "Asha Verma" });
 });
+
+it("corrects the first coat invoice alone when a late receipt also covers its last 50p", async () => {
+  const { shop, id, bills, payment, goodwill } = await lateCash("same", 1050);
+  await shop.settle();
+  await shop.staff("orders.correct_invoice", {
+    id,
+    number: "INV-0001",
+    buyer: employer,
+    once: "first",
+    reason: "Bought for work",
+  });
+  const input = { id, for: { ...goodwill.for, amount: pounds(1100) } };
+  const review = await shop.staff("orders.review_refund", input, verified);
+  expect(review.parts).toMatchObject([{ payment, amount: pounds(1100) }]);
+  await shop.staff(
+    "orders.approve_refund",
+    { ...input, seen: review.seen, once: "both" },
+    verified,
+  );
+  await shop.settle();
+  expect(await bills()).toMatchObject([
+    { number: "INV-0001", buyer: employee.name, gross: pounds(2100) },
+    { corrects: ["INV-0001"], gross: pounds(1050) },
+    { number: "INV-0002", buyer: employee.name, gross: pounds(1050) },
+    { corrects: ["INV-0001"], buyer: employee.name, gross: pounds(1050) },
+    { number: "INV-0003", buyer: employer.name, gross: pounds(1050) },
+    { corrects: ["INV-0002"], buyer: employee.name, gross: pounds(1050) },
+    { corrects: ["INV-0003"], buyer: employer.name, gross: pounds(50) },
+  ]);
+});

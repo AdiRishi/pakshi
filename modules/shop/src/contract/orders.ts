@@ -1,5 +1,6 @@
 import { PlaceSchema } from "@repo/addresses/schema";
 import { StaffMoney, WireImage, WireMoney } from "@repo/definition/schema";
+import { BusinessBuyer } from "@repo/invoices/contract";
 import {
   contract,
   operation,
@@ -24,6 +25,7 @@ const Time = Schema.Int;
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 /** `crypto.randomUUID()`, made when the dialog opens, so that two clicks do it a single time. */
 const once = Schema.NonEmptyString;
+const DocumentReference = Schema.Struct({ id: Schema.String, number: Schema.String });
 /** `shelf`: they never left, and the buyer doesn't get them. `buyer`: they came back, or got lost. */
 const from = Schema.Literals(["shelf", "buyer"]);
 
@@ -605,6 +607,20 @@ export const orders = contract("orders", {
       ...ofOrder,
     }),
     ...revisionOperations,
+    correct_invoice: operation({
+      says: "Credit the remaining lines of the selected invoice and reissue them to a business. Keep the original supply place, tax and order details. No money moves.",
+      input: {
+        id: Schema.String,
+        /** The invoice number staff reviewed. */
+        number: Schema.NonEmptyString,
+        buyer: BusinessBuyer,
+        once,
+        reason: Schema.NonEmptyString.check(Schema.isTrimmed()),
+      },
+      output: Schema.Struct({ credit_note: DocumentReference, invoice: DocumentReference }),
+      who: editing,
+      ...ofOrder,
+    }),
     change_buyer: operation({
       says: "Correct the buyer's contact details, recipient or delivery address while the order waits. Between deposit and balance, only the recipient and delivery address can change. Keep the accepted tax region and delivery route. Payment emails follow the buyer's email address.",
       input: {

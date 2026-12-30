@@ -2,10 +2,20 @@ import { partsOfPlace, type Place, readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import { isEmailAddress, newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
+import { invoices } from "@repo/invoices/contract";
+import { readBusinessBuyer } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
-import { staffReader, staffRefusal, transaction } from "@repo/module/runtime";
+import {
+  ask,
+  checkPerson,
+  staffReader,
+  staffRefusal,
+  studioLanguage,
+  transaction,
+} from "@repo/module/runtime";
 import { Books } from "@repo/payments";
 import * as Effect from "effect/Effect";
+import * as Struct from "effect/Struct";
 
 import type { orders } from "../contract/orders.ts";
 import { listDeliveries, listZones } from "../delivery/rows.ts";
@@ -52,6 +62,39 @@ const checkRoute = Effect.fnUntraced(function* (order: OrderRow, place: Place) {
   const zones = new Map((yield* listZones).map((zone) => [zone.id, zone]));
   if (reaches({ goesTo: method.goes_to, notTo: method.not_to }, zones, place) !== "yes")
     return yield* changed;
+});
+
+export const correctInvoice = Effect.fn("orders.correctInvoice")(function* ({
+  id,
+  number,
+  buyer: typed,
+  once,
+  reason,
+}: InputOf<typeof orders, "correct_invoice">) {
+  yield* checkPerson("orders.edit");
+  yield* placedOrder(id);
+  const buyer = readBusinessBuyer(typed);
+  if (typeof buyer === "string") {
+    const reader = yield* staffReader;
+    const say = forStaff.in(reader);
+    const message = studioLanguage(reader.tag) === "en" ? buyer : say("order.checkBilling");
+    return yield* staffRefusal("invalid", message, {
+      problems: [{ field: "buyer", path: "buyer", label: say("order.billing"), message }],
+    });
+  }
+  const { credit_note, invoice } = yield* ask(invoices, "correct", {
+    source: "shop",
+    sourceId: id,
+    once: `shop:${id}:billing:${JSON.stringify([number, once])}`,
+    number,
+    buyer,
+    reason,
+    billingOnly: true,
+  });
+  return {
+    credit_note: Struct.pick(credit_note, ["id", "number"]),
+    invoice: Struct.pick(invoice, ["id", "number"]),
+  };
 });
 
 export const canChangeBeforeBalance = (order: OrderRow) =>

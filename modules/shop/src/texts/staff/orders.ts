@@ -40,6 +40,7 @@ const en = {
   "opens.orders": "Orders",
   "did.orders.cancel": "Cancelled order {thing}",
   "did.orders.change_buyer": "Changed the buyer's details of order {thing}",
+  "did.orders.correct_invoice": "Corrected the billing details on an invoice for order {thing}",
   "did.orders.correct_tracking": "Corrected how order {thing} was sent",
   "did.orders.collected": "Marked order {thing} as collected",
   "did.orders.new_link": "Sent a new link to order {thing}",
@@ -83,6 +84,8 @@ const en = {
   "log.sent": "Sent",
   "log.tracking": "Tracking",
   "order.address": "Say where this order goes.",
+  "order.billing": "Billing details",
+  "order.checkBilling": "Check the company name, billing address and registration numbers.",
   "order.name": "Write the buyer's name.",
   "order.slipChanged": "What you can send has changed. Check the parcel and print a new slip.",
   "order.changed": "Somebody has changed this order in the meantime. Look at it again.",
@@ -206,6 +209,8 @@ const fr = translation<typeof en>()({
   "opens.orders": "Commandes",
   "did.orders.cancel": "A annulé la commande {thing}",
   "did.orders.change_buyer": "A modifié les coordonnées de l'acheteur de la commande {thing}",
+  "did.orders.correct_invoice":
+    "A corrigé les coordonnées de facturation sur une facture de la commande {thing}",
   "did.orders.correct_tracking": "A corrigé l'envoi de la commande {thing}",
   "did.orders.collected": "A indiqué que la commande {thing} a été retirée",
   "did.orders.new_link": "A envoyé un nouveau lien vers la commande {thing}",
@@ -249,6 +254,9 @@ const fr = translation<typeof en>()({
   "log.sent": "Envoyée",
   "log.tracking": "Suivi",
   "order.address": "Indiquez où va cette commande.",
+  "order.billing": "Coordonnées de facturation",
+  "order.checkBilling":
+    "Vérifiez la raison sociale, l'adresse de facturation et les numéros d'immatriculation.",
   "order.name": "Indiquez le nom de l'acheteur.",
   "order.slipChanged":
     "Les articles disponibles ont changé. Vérifiez le colis et imprimez un nouveau bon.",
