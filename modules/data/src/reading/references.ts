@@ -1,15 +1,16 @@
 import { type FieldDefinition, type Fields, permissionOn } from "@repo/definition";
 import { changesHiddenLinks, projectedReference, type Scalar, type Stored } from "@repo/fields";
-import { Call, mayDo, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, mayDo, rowsOf, staffRefusal } from "@repo/module/runtime";
 import { directoriesOf } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { findCollection, type SiteCollections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { pointsInto, type Reference, referencesIn } from "../titles/references.ts";
 import { findTargets } from "./missing.ts";
-import { canReadAt, isStaffWork, linkedIds } from "./scope.ts";
+import { isStaffWork, linkedIds, staffSelection } from "./scope.ts";
 
 export function visibleLinks(
   collections: SiteCollections,
@@ -18,6 +19,8 @@ export function visibleLinks(
   const visible = new Set(rows.map(({ collection, id }) => `${collection}/${id}`));
   return (to: string, id: string) => !collections.get(to)?.staffScope || visible.has(`${to}/${id}`);
 }
+
+const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
 /** A report can name a directory label without permission to open the directory itself. */
 export const mayShowReferences = Effect.fnUntraced(function* (
@@ -31,20 +34,24 @@ export const mayShowReferences = Effect.fnUntraced(function* (
   const scoped = references.filter(({ to }) => call.release.definition.collections[to]?.staffScope);
   const status = yield* findTargets(scoped, call);
   if (scoped.some((one) => status(one) !== "readable")) return false;
+  const staff = call.staff ?? call.initiator ?? null;
+  const { sql } = yield* Database;
   for (const [to, some] of Map.groupBy(references, (one) => one.to)) {
     const sources = directories.get(to);
     if (!sources) continue;
-    const ids = some.map(({ id }) => id);
-    if (from?.staffScope?.directory === to) {
-      if (!(yield* canReadAt(from, ids))) return false;
-    } else if (!mayDo(call.staff ?? call.initiator ?? null, permissionOn(to, "read"))) {
-      let allowed = false;
-      for (const name of sources) {
-        allowed = yield* canReadAt(yield* findCollection(name), ids);
-        if (allowed) break;
-      }
-      if (!allowed) return false;
+    const local = from?.staffScope?.directory === to;
+    if (!local && mayDo(staff, permissionOn(to, "read"))) continue;
+    let remaining = [...new Set(some.map(({ id }) => id))];
+    for (const name of local ? [from.name] : sources) {
+      const source = yield* findCollection(name);
+      const access = staffSelection(source, { directoryId: "asked.value" }, staff);
+      const missing = yield* readIds(sql`SELECT asked.value AS id
+        FROM json_each(${JSON.stringify(remaining)}) asked
+        WHERE NOT (${sql.unsafe(access.text, access.values)})`);
+      remaining = missing.map(({ id }) => id);
+      if (!remaining.length) break;
     }
+    if (remaining.length) return false;
   }
   return true;
 });

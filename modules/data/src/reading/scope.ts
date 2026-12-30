@@ -4,7 +4,6 @@ import type { Scalar } from "@repo/fields";
 import {
   assignedRoles,
   Call,
-  Database,
   mayDo,
   Refusal,
   seesAmounts,
@@ -98,26 +97,6 @@ export function staffCondition(
   return `${value} IN (
       SELECT d.id ${eligible})`;
 }
-
-/** A total spanning several assignments needs explicit All unless every target is named. */
-export const canReadAt = Effect.fnUntraced(function* (
-  collection: Collection,
-  targets: readonly string[] | "all",
-) {
-  const { staff, initiator } = yield* Call;
-  const { sql } = yield* Database;
-  const access = staffSelection(
-    collection,
-    targets === "all" ? { all: true } : { directoryId: "asked.value" },
-    staff ?? initiator ?? null,
-  );
-  const allowed = sql.unsafe(access.text, access.values);
-  const [found] = yield* targets === "all"
-    ? sql`SELECT 1 WHERE ${allowed}`
-    : sql`SELECT 1 WHERE NOT EXISTS (
-        SELECT 1 FROM json_each(${JSON.stringify(targets)}) asked WHERE NOT (${allowed}))`;
-  return !!found;
-});
 
 export function selectionFor(
   collection: Collection,

@@ -1,13 +1,13 @@
 import { CurrentAccount } from "@repo/accounts";
 import { describeValue, type Scalar, toScalar } from "@repo/fields";
-import { Call, Refusal, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
 import { mayShowReferences } from "../reading/references.ts";
-import { canReadAt, isStaffWork } from "../reading/scope.ts";
+import { isStaffWork, staffSelection } from "../reading/scope.ts";
 import { Collections, findCollection, type SiteCollections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -101,7 +101,13 @@ export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) 
       const target = place.get(scope.name);
       const local =
         typeof target === "string" && counted.every((one) => one.place.includes(scope.name));
-      if (!(yield* canReadAt(collection, local ? [target] : "all")))
+      const { sql } = yield* Database;
+      const access = staffSelection(
+        collection,
+        local ? { target } : { all: true },
+        call.staff ?? call.initiator ?? null,
+      );
+      if (!(yield* sql.unsafe(`SELECT 1 WHERE ${access.text}`, access.values)).length)
         return yield* staffRefusal("not_allowed", forStaff.said("report.limited"));
     }
     const references = [...place].flatMap(([name, id]) => {

@@ -265,12 +265,12 @@ it("cancels the result when another member takes over the session", async () => 
   expect(await ask("reports.export", report)).toMatchObject({ refused: { code: "condition" } });
 });
 
-it("shows assigned directory labels in a report and withholds an unassigned label and its ID", async () => {
-  let branchId = "per";
-  const { desk, definition, ask } = await openDesk(undefined, undefined, async () =>
-    Response.json({ ok: [{ branchId }] }),
+it("shows labels from different assigned collections and refuses an unassigned label", async () => {
+  const rows = [{ branchId: "syd" }, { branchId: "per" }];
+  const { desk, definition, ask, admin, assign } = await openDesk(undefined, undefined, async () =>
+    Response.json({ ok: rows }),
   );
-  const columns = { branchId: { kind: "reference", to: "branches" } } as const;
+  const columns = { branchId: { kind: "reference", to: "branches", label: "Branch" } } as const;
   await desk.release({
     ...definition,
     handlers: {
@@ -278,10 +278,25 @@ it("shows assigned directory labels in a report and withholds an unassigned labe
       reports: [{ ...report, label: "Classes", needs: "any staff", columns }],
     },
   });
-  expect(await ask("reports.run", report)).toMatchObject({
-    ok: { rows: [{ branchId: "per" }], titles: [{ id: "per", title: "Perth" }] },
+  await admin("staff.save_role", {
+    id: "scheduler",
+    label: "Scheduler",
+    can: ["appointments.read"],
   });
-  branchId = "mel";
-  for (const call of ["reports.run", "reports.export"])
-    expect(await ask(call, report)).toMatchObject(denied);
+  await assign("ana", [sydney, { ...perth, role: "scheduler" }]);
+  expect(await ask("reports.run", report)).toMatchObject({
+    ok: {
+      rows,
+      titles: expect.arrayContaining([
+        { collection: "branches", id: "syd", title: "Sydney" },
+        { collection: "branches", id: "per", title: "Perth" },
+      ]),
+    },
+  });
+  expect(await ask("reports.export", report)).toMatchObject({
+    ok: { csv: "\uFEFFBranch\r\nSydney\r\nPerth\r\n" },
+  });
+  rows.push({ branchId: "mel" });
+  expect(await ask("reports.run", report)).toMatchObject(denied);
+  expect(await ask("reports.export", report)).toMatchObject(denied);
 });
