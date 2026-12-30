@@ -35,7 +35,11 @@ describe("A provider that waits before sending a request", { concurrent: true },
     return fetch(request);
   });
   testPaymentProvider(provider, {
-    company: () => new PretendKitepay(),
+    company: () => {
+      const company = new PretendKitepay();
+      company.refundStatus = "pending";
+      return company;
+    },
     secrets: {
       KITEPAY_MERCHANT: "1234",
       KITEPAY_KEY: "test_right",

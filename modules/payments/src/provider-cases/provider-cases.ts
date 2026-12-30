@@ -27,6 +27,7 @@ interface Subject {
   /** The same provider with a key that the company doesn't know. */
   readonly withWrongKey: PaymentProvider;
   readonly company: PretendCompany;
+  readonly listsRefunds?: () => boolean;
 }
 
 /** What Pakshi relies on, whoever collects the money. */
@@ -181,7 +182,7 @@ export function providerCases(
   });
 
   it("gives money back once, also if the first answer is lost", async ({ skip }) => {
-    const { provider, company, connection } = start();
+    const { provider, company, connection, listsRefunds } = start();
     if (!provider.refunds) return skip("The owner gives money back at the company.");
     const checkout = checkoutOf(currency);
     await connection.run(provider.open(checkout));
@@ -201,15 +202,15 @@ export function providerCases(
     connection.line = "fine";
     for (const question of [provider.refund(refund), provider.refund(refund)])
       expect(["done", "processing"]).toContain((await connection.run(question)).state);
-    // Pakshi finds out from this that the money went back for something else.
     const less = { ...refund, amount: { minorUnits: 400, currency } };
-    const known = await connection.run(provider.lookRefund(less));
-    expect(known).not.toBeNull();
-    expect(known?.state === "done" ? known.amount : refund.amount).toEqual(refund.amount);
+    expect(await connection.run(provider.lookRefund(less))).toMatchObject({
+      state: "done",
+      amount: refund.amount,
+    });
+    const taken = await connection.run(provider.takenBack(refund.payment));
     expect(company.refunds).toHaveLength(1);
-    // Under another ID, Pakshi would count it as a second one.
-    for (const { id } of await connection.run(provider.takenBack(refund.payment)))
-      expect(id).toBe(refund.id);
+    if (listsRefunds?.() === false) return;
+    expect(taken).toMatchObject([{ id: refund.id, why: "refund", amount: refund.amount }]);
   });
 
   it("says that it is paid only when the money can't fail to come", async ({ skip }) => {

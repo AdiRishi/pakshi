@@ -55,8 +55,9 @@ export function testPaymentProvider(
   const { id, about, answer } = partsOfProvider(provider);
   // SAFETY: A site reads what the Runtime sends the same way.
   const call = answer as (input: ReturnType<typeof decode>) => ReturnType<typeof answer>;
-  const withKeys = (valueOf: (name: string) => string) =>
-    siteProvider({
+  const withKeys = (valueOf: (name: string) => string) => {
+    let listsRefunds = true;
+    const provider = siteProvider({
       about,
       account: "the owner's",
       noticesUrl: `https://walks.example/pakshi/webhooks/${id}`,
@@ -72,6 +73,8 @@ export function testPaymentProvider(
                 call,
                 decode({ question, secrets: keys }),
               );
+              // The Runtime turns both an absent takenBack and an empty list into [].
+              if (question.ask === "takenBack") listsRefunds = answered !== undefined;
               // On the way from the site to the Runtime, only JSON is left of it.
               return JSON.parse(JSON.stringify(answered ?? null));
             },
@@ -79,6 +82,8 @@ export function testPaymentProvider(
           }),
         ),
     });
+    return { provider, listsRefunds: () => listsRefunds };
+  };
 
   describe(`The payment provider ${about.title}`, () => {
     beforeEach(({ onTestFinished }) => {
@@ -95,12 +100,12 @@ export function testPaymentProvider(
     });
     providerCases(
       () => ({
-        provider: withKeys((name) => {
+        ...withKeys((name) => {
           const value = secrets[name];
           if (value === undefined) throw new Error(`secrets has no value for ${name}.`);
           return value;
         }),
-        withWrongKey: withKeys((name) => `wrong-${name}`),
+        withWrongKey: withKeys((name) => `wrong-${name}`).provider,
         company: company(),
       }),
       { currency: amounts[0].currency, amounts },

@@ -31,6 +31,7 @@ export class PretendKitepay implements PretendCompany {
   refusesClose = false;
   /** What the bank says to the next charge. */
   charges = "paid";
+  refundStatus: "pending" | "done" = "done";
 
   answer = async (request: Request) => {
     if (this.offline) throw new Error("The network is down, and the key was test_right.");
@@ -50,7 +51,8 @@ export class PretendKitepay implements PretendCompany {
       const asked = await request.json<Pick<Kept, "cents" | "currency" | "payment">>();
       const of = [...this.#all.values()].find(({ reference }) => reference === asked.payment);
       if (path === "refunds" && !of) return new Response("No such payment", { status: 422 });
-      const status = { payments: "open", charges: this.charges, refunds: "done" }[path] ?? "";
+      const status =
+        { payments: "open", charges: this.charges, refunds: this.refundStatus }[path] ?? "";
       const now = new Date(this.#now()).toISOString();
       this.#all.set(id, {
         id,
@@ -69,6 +71,11 @@ export class PretendKitepay implements PretendCompany {
     }
     const kept = this.#all.get(id);
     if (!kept) return new Response("No such thing", { status: 404 });
+    if (path === "refunds" && request.method === "GET" && kept.status === "pending") {
+      const pending = Response.json(kept);
+      kept.status = "done";
+      return pending;
+    }
     if (action === "close" && kept.status !== "open") return new Response("", { status: 409 });
     if (action === "close") kept.status = "closed";
     return Response.json(kept);
