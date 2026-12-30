@@ -9,7 +9,7 @@
   "scripts": {
     "compile": "rm -rf dist && tsdown && node scripts/write-texts.ts",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
-    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p scripts"
+    "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p tests && effect-tsgo tsrs -p scripts"
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",

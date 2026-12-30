@@ -6,7 +6,7 @@
   "scripts": {
     "compile": "rm -rf dist && vite build",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
-    "typecheck": "tsc --noEmit && tsc -p tests"
+    "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p tests"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",

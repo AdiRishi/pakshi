@@ -20,7 +20,7 @@
   "scripts": {
     "compile": "node ../../tooling/packaging/src/compile.ts",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
-    "typecheck": "tsc --noEmit && tsc -p tests"
+    "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p tests"
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",

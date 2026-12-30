@@ -9,7 +9,7 @@
   },
   "scripts": {
     "compile": "node ../../tooling/packaging/src/compile.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "effect-tsgo tsrs --noEmit"
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",

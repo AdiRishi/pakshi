@@ -27,7 +27,7 @@
   "scripts": {
     "compile": "build-package",
     "test": "node ../../tooling/testing/src/test-args.ts vitest run",
-    "typecheck": "tsc --noEmit && tsc -p tests && node tests/types/check.ts"
+    "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p tests && node tests/types/check.ts"
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:"
