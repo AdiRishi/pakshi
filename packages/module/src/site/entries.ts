@@ -1,7 +1,7 @@
 import type { Problem } from "./advice.ts";
 import type { Collection, Collections, Made, Rule, Scalar } from "./collections.ts";
 import type { Without } from "./field-values.ts";
-import type { Choice, Ordered, Read, Simplify, Where } from "./field-values.ts";
+import type { Choice, Ordered, Read, Simplify, Snapshot, Where } from "./field-values.ts";
 import type { Field, Fields, ReferenceField } from "./fields.ts";
 import type { ImageValue } from "./values.ts";
 
@@ -106,7 +106,24 @@ export type Approved<C, A> = A extends "visitor"
   : C;
 
 /** One entry or record as your code reads it. */
-export type ReadOne<C, P extends boolean, Language = string, Whole extends boolean = true> =
+export type ReadOne<C, P extends boolean, Language = string, Whole extends boolean = true> = Entry<
+  C,
+  P,
+  Language,
+  Whole,
+  "saved"
+>;
+
+/** An event keeps the whole entry as it was when published or saved. */
+export type EventEntry<C> = Entry<C, true, string, true, "snapshot">;
+
+type Entry<
+  C,
+  P extends boolean,
+  Language,
+  Whole extends boolean,
+  From extends "saved" | "snapshot",
+> =
   C extends Collection<
     infer M,
     infer F,
@@ -126,7 +143,11 @@ export type ReadOne<C, P extends boolean, Language = string, Whole extends boole
               OwnedBy<O, Kept> &
               (M extends "records" ? Paid : unknown) &
               ("latest" extends Version ? Awaited : unknown)) &
-          (M extends "single" ? BeforeStaffWrite<F, Read<F, P, Whole>> : Read<F, P, Whole>)
+          (From extends "snapshot"
+            ? Snapshot<F, P>
+            : M extends "single"
+              ? BeforeStaffWrite<F, Read<F, P, Whole>>
+              : Read<F, P, Whole>)
       >
     : never;
 

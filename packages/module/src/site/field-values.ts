@@ -1,6 +1,9 @@
+import type { Json } from "@repo/definition/wire";
+
 import type { Problem } from "./advice.ts";
 import type { BlocksField, Field, Fields, GroupField, ListField } from "./fields.ts";
-import type { Money } from "./money.ts";
+import type { Currency, Money } from "./money.ts";
+import type { RichTextValue } from "./values.ts";
 
 export type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
@@ -10,28 +13,48 @@ type InputKinds = {
   workflow: "price" | "select" | "address";
 };
 
-type ValueOf<X, P extends boolean, Source extends keyof InputKinds> =
+type Source = keyof InputKinds | "event" | "snapshot";
+
+type Historical<X, V, From extends Source> = X extends { kind: "price" }
+  ? From extends "event"
+    ? { readonly [C in Currency]?: Money<C> }
+    : Money
+  : X extends { kind: "amount" }
+    ? Money
+    : X extends { kind: "json" }
+      ? Json
+      : X extends { kind: "transcript"; from: infer Name }
+        ? [Name] extends [never]
+          ? V
+          : V | null
+        : X extends { kind: "richText"; blocks: infer B extends Record<string, Fields> }
+          ? RichTextValue<BlockValues<B, From>>
+          : V;
+
+type ValueOf<X, P extends boolean, From extends Source> =
   X extends ListField<infer F>
-    ? readonly Simplify<{ readonly id: string } & Values<F, P, Source>>[]
+    ? readonly Simplify<{ readonly id: string } & Values<F, P, From>>[]
     : X extends GroupField<infer F>
-      ? Values<F, P, Source>
+      ? Values<F, P, From>
       : X extends BlocksField<infer B>
         ? readonly {
             [K in keyof B]: Simplify<
-              { readonly id: string; readonly type: K } & Values<B[K], P, Source>
+              { readonly id: string; readonly type: K } & Values<B[K], P, From>
             >;
           }[keyof B][]
         : X extends Field<infer Kind, infer V, infer Input>
-          ? Kind extends InputKinds[Source]
-            ? Input
-            : V
+          ? From extends keyof InputKinds
+            ? Kind extends InputKinds[From]
+              ? Input
+              : V
+            : Historical<X, V, From>
           : never;
 
 /** What a page gets for each part inside a text. Plain values, so that it can go to the browser. */
 export type RenderedBlock<Values> = Simplify<{ readonly id: string } & Values>;
 
-export type BlockValues<B extends Record<string, Fields>> = {
-  readonly [K in keyof B]: RenderedBlock<Read<B[K], false>>;
+export type BlockValues<B extends Record<string, Fields>, From extends Source = "saved"> = {
+  readonly [K in keyof B]: RenderedBlock<Values<B[K], false, From>>;
 };
 
 /** A transcript is long, so only `get` brings it. */
@@ -44,15 +67,19 @@ export type Read<F extends Fields, P extends boolean, Whole extends boolean = tr
   "saved",
   Whole
 >;
+/** Custom events keep the entire price map. A record in a built-in event has one amount. */
+export type EventFields<F extends Fields> = Values<F, true, "event">;
+export type Snapshot<F extends Fields, P extends boolean> = Values<F, P, "snapshot">;
 /** Checked inputs have current choices and the full price in each currency. */
 export type Filled<F extends Fields> = Values<F, true, "input">;
+
 /** A workflow receives the address as entered, before the Runtime formats it. */
 export type WorkflowValues<F extends Fields> = Values<F, true, "workflow">;
 
 type Values<
   F extends Fields,
   P extends boolean,
-  Source extends keyof InputKinds,
+  From extends Source,
   Whole extends boolean = true,
 > = Simplify<{
   readonly [
@@ -61,7 +88,7 @@ type Values<
         ? Long<F[K], Whole, K>
         : never
       : Long<F[K], Whole, K>
-  ]: ValueOf<F[K], P, Source> | (F[K] extends { optional: true } ? Empty<F[K]> : never);
+  ]: ValueOf<F[K], P, From> | (F[K] extends { optional: true } ? Empty<F[K]> : never);
 }>;
 /** A list without items is an empty list, so only other fields can be `null`. */
 type Empty<X> = X extends { kind: "list" | "blocks" } ? never : null;

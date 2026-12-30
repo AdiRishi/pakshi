@@ -8,6 +8,7 @@ import {
   type RichTextDocument,
   type JsonObject,
   type Value,
+  type ValueObject,
   type ImageValue,
   type RichTextValue,
 } from "@repo/module/site";
@@ -36,12 +37,18 @@ export function decode(value: Json): Value {
   if (isList(value)) return value.map(decode);
   if (!(value instanceof Object)) return value;
   if (isWireValue(value)) return decodeWireValue(value);
+  return decodeObject(value);
+}
+
+export function decodeObject(value: JsonObject): ValueObject {
   return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, decode(inner)]));
 }
 
-const isList = (value: Json): value is readonly Json[] => Array.isArray(value);
+export const isObject = (value: Json | undefined): value is JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+export const isList = (value: Json | undefined): value is readonly Json[] => Array.isArray(value);
 
-function isWireValue(value: JsonObject | WireValue): value is WireValue {
+export function isWireValue(value: JsonObject | WireValue): value is WireValue {
   const [name, ...others] = Object.keys(value);
   return !others.length && name !== undefined && name.startsWith("$");
 }

@@ -2,15 +2,15 @@ import type {
   Problem,
   Collection,
   Fields,
-  Read,
-  ReadOne,
+  EventFields,
+  EventEntry,
   Simplify,
   Value,
 } from "@repo/module/site";
 
 import type { RecordLists } from "../data/client-types.ts";
-import type { Extension, SiteDefinition, Language } from "../definition/site-definition.ts";
-import type { AccountCreated, AccountOf, PersonOf } from "../features/accounts.ts";
+import type { Extension, SiteDefinition } from "../definition/site-definition.ts";
+import type { AccountCreated, AccountOf, PersonInEvent } from "../features/accounts.ts";
 import {
   paymentForOwner,
   subscriptionForOwner,
@@ -19,7 +19,7 @@ import {
   type Subscription,
   type SubscriptionOf,
 } from "../features/payments.ts";
-import type { Order, ParcelState, ProductOf, ReturnItem } from "../features/shop.ts";
+import type { Order, ParcelState, PublishedProduct, ReturnItem } from "../features/shop.ts";
 import type { StockChange } from "../features/stock.ts";
 import { ownName, recordCollections, type Scope } from "../scope.ts";
 
@@ -30,16 +30,16 @@ type FormNames<D> = {
   [N in keyof D]: D[N] extends Collection<"form"> ? N : never;
 }[keyof D];
 type AccessChange<S extends SiteDefinition> = {
-  readonly account: PersonOf<S>;
+  readonly account: PersonInEvent<S>;
   readonly collection: keyof S["data"] & string;
   /** The ID of the entry, or "all". */
   readonly entryId: string;
 };
 interface ShopEvents<S extends SiteDefinition> {
   /** What visitors now see, once for each language that changed. */
-  "product.published": { readonly product: ProductOf<S>; readonly language: Language<S> };
+  "product.published": { readonly product: PublishedProduct<S>; readonly language: string };
   /** The product as visitors last saw it in this language. */
-  "product.unpublished": { readonly product: ProductOf<S>; readonly language: Language<S> };
+  "product.unpublished": { readonly product: PublishedProduct<S>; readonly language: string };
   "stock.changed": StockChange;
   /** The buyer placed an order. Check order.payBy before shipping. */
   "order.placed": { readonly order: Order };
@@ -80,15 +80,15 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
     "content.published": {
       [N in ContentNames<S["data"]>]: {
         readonly collection: N;
-        readonly entry: ReadOne<S["data"][N], true, Language<S>>;
-        readonly language: Language<S>;
+        readonly entry: EventEntry<S["data"][N]>;
+        readonly language: string;
         readonly first: boolean;
       };
     }[ContentNames<S["data"]>];
     "form.submitted": {
       [N in FormNames<S["data"]>]: {
         readonly collection: N;
-        readonly record: ReadOne<S["data"][N], true, Language<S>>;
+        readonly record: EventEntry<S["data"][N]>;
       };
     }[FormNames<S["data"]>];
   } & (S["accounts"] extends object
@@ -112,10 +112,8 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
           /** Each settled payment, including free sales, shop orders, extension sales and renewals. Check `payment.source` and `payment.renewal` before welcoming a new buyer. */
           "payment.paid": {
             readonly payment: PaymentOf<S>;
-            /** The records from your own `creates`. On a renewal, all lists are empty. */ readonly created: RecordLists<
-              S["data"],
-              Language<S>
-            >;
+            /** The records from your own `creates`. On a renewal, all lists are empty. */
+            readonly created: RecordLists<S["data"]>;
           };
           /**
            * Pakshi recorded a refund, even if the bank still has to send it. A cancelled free sale
@@ -126,10 +124,8 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
             /** This refund alone. `payment.refunded` is the total through this refund. */
             readonly amount: PaymentOf<S>["amount"];
             readonly payment: PaymentOf<S> & { readonly refunded: PaymentOf<S>["amount"] };
-            /** The records as they were. Reads don't find them any more. */ readonly removed: RecordLists<
-              S["data"],
-              Language<S>
-            >;
+            /** The records as they were. Reads don't find them any more. */
+            readonly removed: RecordLists<S["data"]>;
           };
           /** Each successful renewal also sends "payment.paid" with the same payment ID. */
           "subscription.renewed": {
@@ -156,7 +152,7 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
             readonly subscription: SubscriptionOf<S>;
             readonly buyer: Payment["buyer"];
             readonly accountId: string | null;
-            readonly removed: RecordLists<S["data"], Language<S>>;
+            readonly removed: RecordLists<S["data"]>;
           };
         }
       : {}) &
@@ -166,7 +162,7 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
 >;
 /** Those in `events` of the definition. */
 type OwnEvents<E> = E extends object
-  ? { [K in keyof E]: E[K] extends Fields ? Read<E[K], true> : never }
+  ? { [K in keyof E]: E[K] extends Fields ? EventFields<E[K]> : never }
   : {};
 type NoSuchEvent<E extends string> = E extends `payment.${string}`
   ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.`>

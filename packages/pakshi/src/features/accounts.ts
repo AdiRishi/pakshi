@@ -53,18 +53,21 @@ export type AccountOf<S extends SiteDefinition> = Simplify<
   Omit<Identity<S>, Needed<S>> & Given<S> & Read<AccountFields<S>, false>
 >;
 type StaffFields<S extends SiteDefinition> = KeptAs<"read" | "hidden", AccountFields<S>>;
-type InvitationDetails<S extends SiteDefinition> = Given<S> &
-  Omit<New<AccountFields<S>>, StaffFields<S>>;
-type InvitedAccount<S extends SiteDefinition> = Simplify<
-  PersonOf<S> & { readonly email: string } & Pick<AccountOf<S>, StaffFields<S> & keyof AccountOf<S>>
+/** An invitation or access grant can predate even a field that now has a default. */
+export type PersonInEvent<S extends SiteDefinition> = Simplify<
+  Person &
+    (UsesApp<S> extends true ? { readonly userId?: string } : {}) & {
+      readonly [K in keyof Read<AccountFields<S>, false>]?: Read<AccountFields<S>, false>[K] | null;
+    }
 >;
 export type AccountCreated<S extends SiteDefinition> =
   | { readonly needsDetails: false; readonly account: AccountOf<S> }
   | (UsesApp<S> extends true
       ? never
-      : {} extends InvitationDetails<S>
-        ? never
-        : { readonly needsDetails: true; readonly account: InvitedAccount<S> });
+      : {
+          readonly needsDetails: true;
+          readonly account: PersonInEvent<S> & { readonly email: string };
+        });
 /** The same as the visitor sees it, for their own pages. What a page returns, they can read. */
 export type OwnAccountOf<S extends SiteDefinition> = Simplify<
   Omit<Identity<S>, Needed<S>> &

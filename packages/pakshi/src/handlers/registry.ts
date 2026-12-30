@@ -6,14 +6,15 @@ import {
   type Json,
   nameWithOwner,
 } from "@repo/definition/wire";
-import type { ValueObject } from "@repo/module/site";
+import type { JsonObject, ValueObject } from "@repo/module/site";
 
+import { decodeObject } from "../data/decode.ts";
 import { refuseElsewhere } from "./loading.ts";
 import { printUnsent } from "./outgoing.ts";
 import type { WrittenWebhook } from "./webhooks.ts";
 import type { Step } from "./workflows.ts";
 
-type Run = (input: ValueObject) => Promise<Json>;
+type Run = (input: JsonObject) => Promise<Json>;
 
 export type RunWorkflow = (call: {
   readonly input: ValueObject;
@@ -48,14 +49,24 @@ export class HandlerRegistry {
   tellUnsent = printUnsent;
   readonly #runs = new Map<string, Run>();
 
-  add(kind: Exclude<HandlerKind, "event">, name: string, extension: string | null, run: Run) {
+  add(
+    kind: Exclude<HandlerKind, "event">,
+    name: string,
+    extension: string | null,
+    run: (input: ValueObject) => Promise<Json>,
+  ) {
     if (name.includes("/"))
       throw new Error(`"${name}" can't name a handler. Write it without a slash.`);
+    // Webhook bodies can contain ordinary JSON that looks like a Pakshi wire value.
+    const raw =
+      kind === "webhook" ||
+      kind === "webhookCheck" ||
+      (kind === "provider" && name.startsWith("webhooks."));
     this.#set(
       kind,
       handlerName(kind, name, extension),
       extension,
-      run,
+      raw ? run : (input) => run(decodeObject(input)),
       () => `There are two of the ${kind} "${name}". Give one of them another name.`,
     );
   }
@@ -86,16 +97,7 @@ export class HandlerRegistry {
     this.#runs.set(handler, run);
   }
 
-  /** For a message of another service or to one. It can have an object that looks like a value of Pakshi. */
-  takesJson(handler: string) {
-    return [
-      handlerName("webhook", ""),
-      handlerName("webhookCheck", ""),
-      handlerName("provider", "webhooks."),
-    ].some((kind) => handler.startsWith(kind));
-  }
-
-  async run(handler: string, input: ValueObject) {
+  async run(handler: string, input: JsonObject) {
     const run = this.#runs.get(handler);
     if (!run) throw new UnknownHandler(`This version of the site has no handler "${handler}".`);
     return run(input);

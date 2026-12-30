@@ -2,9 +2,7 @@ import type { FieldDefinition, Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import type { JsonObject } from "@repo/module/site";
 
-export const isObject = (value: Json | undefined): value is JsonObject =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const isList = (value: Json): value is readonly Json[] => Array.isArray(value);
+import { isList, isObject } from "../data/decode.ts";
 
 /** JavaScript would round a whole number above 2^53, so it stays the text that the sender wrote. */
 const keepExact = <Found>(_: string, value: Found, { source }: { readonly source?: string } = {}) =>

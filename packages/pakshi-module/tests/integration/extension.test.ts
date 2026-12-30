@@ -192,3 +192,47 @@ it.each(["payment.payed", "order.piad", "account.created"])(
     );
   },
 );
+
+it("publishes under the extension's own collection name and sends the quoted prices to the site", async (context) => {
+  const catalogue = defineExtension({
+    id: "theatre",
+    data: { shows: content({ fields: { title: field.text() } }) },
+    events: { listed: { name: field.text(), price: field.price({ currencies: ["MUR"] }) } },
+    setup(own) {
+      own.on("content.published", {
+        name: "List",
+        async run({ collection }) {
+          await own.emit("listed", { name: collection, price: { MUR: money(100, "MUR") } });
+        },
+      });
+      return {};
+    },
+  });
+  const offers: unknown[] = [];
+  const theatre = await openTheatre(context, (provider) => {
+    const site = defineSite({
+      ...kiln,
+      payments: { currencies: { MUR: provider } },
+      extensions: { catalogue: catalogue({}) },
+    });
+    startHandlers("offers.ts");
+    try {
+      site.on("catalogue.listed", {
+        name: "Advertise",
+        run({ name, price }) {
+          offers.push([name, price.MUR?.minorUnits, price.GBP]);
+        },
+      });
+    } finally {
+      endHandlers("offers.ts");
+    }
+    return { site, handler: { fetch: () => new Response("Programme") } };
+  });
+  const show = { collection: "theatre/shows", id: "show1" };
+  const { revision } = await theatre.during(
+    saveDraft({ ...show, language: null, revision: null, values: { title: "Matinee" } }),
+  );
+  await theatre.during(publish({ ...show, revision, languages: ["en-GB"] }));
+  await theatre.deliver();
+  expect(offers).toEqual([["shows", 10000, undefined]]);
+});
