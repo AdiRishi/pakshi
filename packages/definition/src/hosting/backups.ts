@@ -10,14 +10,33 @@ export const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
 export const readMigrationsSql = `SELECT module, max(number) AS number FROM pakshi_migrations GROUP BY module`;
 
-/** Replacing an invitation gives it a new ID. Only assigned roles can restore a grant. */
-export const readStaffGrantsSql = `WITH live AS (
-  SELECT definition FROM pakshi_releases WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1
-), scopes AS (
+const live = `SELECT definition FROM pakshi_releases WHERE live_at IS NOT NULL
+  ORDER BY live_at DESC, number DESC LIMIT 1`;
+
+const declared = `WITH live AS (${live}), scopes AS (
   SELECT key AS collection, value ->> 'staffScope' AS name,
     value -> 'fields' -> (value ->> 'staffScope') AS field
   FROM live, json_each(definition, '$.collections') WHERE value ->> 'staffScope' IS NOT NULL
-), settings AS (
+)`;
+
+/** A full join exposes both missing and extra restrictions, even when no one holds a grant. */
+export function readStaffScopesSql(hasBindings: boolean) {
+  if (!hasBindings)
+    return `${declared} SELECT json_object('collection', collection) AS entry FROM scopes`;
+  return `${declared}
+  SELECT json_object('collection', a.collection, 'key', a.key, 'directory', a.directory,
+    'name', coalesce(s.field ->> 'renamedFrom', s.name),
+    'records', r.revision, 'targets', d.revision) AS entry
+  FROM scopes s FULL JOIN staff_active_scopes a
+    ON s.collection = a.collection AND s.field ->> 'to' = a.directory
+      AND s.field ->> 'kind' = 'reference' AND NOT coalesce(s.field ->> 'many', 0)
+  LEFT JOIN pakshi_scope_membership r ON r.collection = a.collection AND r.key = a.key
+  LEFT JOIN pakshi_scope_membership d ON d.collection = a.directory AND d.key = 'id'
+  ORDER BY entry`;
+}
+
+/** Replacing an invitation gives it a new ID. Only assigned roles can restore a grant. */
+export const readStaffGrantsSql = `WITH live AS (${live}), settings AS (
   SELECT json_array('setup', ownership, initialized_at) AS entry FROM staff_setup
   UNION ALL SELECT json_array('require_app', since) FROM staff_app_required
 ), roster AS (
@@ -30,13 +49,12 @@ export const readStaffGrantsSql = `WITH live AS (
 )
 SELECT entry FROM settings
 UNION ALL SELECT json_array(kind, id, role) FROM roster
-UNION ALL SELECT json_array('scope', collection, coalesce(field ->> 'renamedFrom', name), field ->> 'to') FROM scopes
 UNION ALL SELECT json_array('assignment', staff_id, directory, target, role) FROM staff_assignments
 UNION ALL SELECT json_array('role', id, can) FROM roles
 ORDER BY entry`;
 
-export const staffRevision = async (grants: readonly { entry: string }[]) =>
-  grants.length ? sha256(grants.map(({ entry }) => entry).join("\n")) : null;
+export const staffRevision = async (grants: readonly string[]) =>
+  grants.length ? sha256(grants.join("\n")) : null;
 
 const direct = `SELECT json_array('grant', account_id, collection, entry, kind, source,
     since, until, closes_at, closes_because, ended) AS entry

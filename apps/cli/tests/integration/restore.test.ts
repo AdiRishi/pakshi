@@ -756,24 +756,66 @@ it("restores a delivered cash order and stock without bringing back the erased g
   });
 });
 
+const lessons = {
+  made: "records",
+  fields: { courseId: { kind: "reference", to: "courses" } },
+} as const;
+const timetable = { ...classes, collections: { ...classes.collections, lessons } };
+const scoped = (staffScope: string, renamedFrom?: string): SiteDefinition => ({
+  ...classes,
+  collections: {
+    ...classes.collections,
+    lessons: {
+      made: "records",
+      staffScope,
+      fields: {
+        [staffScope]: { kind: "reference", to: "courses", ...(renamedFrom && { renamedFrom }) },
+      },
+    },
+  },
+});
+
+async function scopedSchool(onTestFinished: OnFinish) {
+  const source = await registeredSchool(onTestFinished, timetable);
+  const { staff, deploy } = source;
+  const { id } = await staff.call("staff.me", {});
+  for (const courseId of ["art", "music"]) {
+    await staff.call("records.create", {
+      collection: "courses",
+      id: courseId,
+      values: { name: courseId },
+    });
+    await staff.call("records.create", {
+      collection: "lessons",
+      id: courseId,
+      values: { courseId },
+    });
+  }
+  const definition = scoped("courseId");
+  await run(deploy.prepare(definition));
+  // Preparation installs the membership watches. Model the saved policy without serving it.
+  await run(
+    deploy.askDatabase([
+      {
+        sql: "UPDATE pakshi_releases SET definition = ? WHERE live_at IS NOT NULL",
+        params: [JSON.stringify(definition)],
+      },
+      {
+        sql: "INSERT INTO staff_active_scopes VALUES ('lessons', 'course_id:reference:courses', 'courses')",
+      },
+      {
+        sql: "INSERT INTO staff_assignments VALUES (?, 'courses', 'art', 'manager')",
+        params: [id],
+      },
+    ]),
+  );
+  return source;
+}
+
 it("accepts a renamed scope reference but stops restore when the stored reference changes", async ({
   onTestFinished,
 }) => {
-  const source = await registeredSchool(onTestFinished, classes);
-  const scoped = (staffScope: string, renamedFrom?: string): SiteDefinition => ({
-    ...classes,
-    collections: {
-      ...classes.collections,
-      lessons: {
-        made: "records",
-        staffScope,
-        fields: {
-          [staffScope]: { kind: "reference", to: "courses", ...(renamedFrom && { renamedFrom }) },
-        },
-      },
-    },
-  });
-  // Model the saved release of a scoped site without serving it.
+  const source = await scopedSchool(onTestFinished);
   const saved = (definition: SiteDefinition) =>
     run(
       source.deploy.askDatabase([
@@ -783,7 +825,6 @@ it("accepts a renamed scope reference but stops restore when the stored referenc
         },
       ]),
     );
-  await saved(scoped("courseId"));
   const backup = await downloadNight(onTestFinished, source, await source.night());
   await saved(scoped("classId", "courseId"));
   const { recheck } = await run(
@@ -791,6 +832,59 @@ it("accepts a renamed scope reference but stops restore when the stored referenc
   );
   await saved(scoped("classId"));
   await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+});
+
+it("stops launch when two lessons swap valid courses after the source check", async ({
+  onTestFinished,
+}) => {
+  const source = await scopedSchool(onTestFinished);
+  const backup = await downloadNight(onTestFinished, source, await source.night());
+  const { recheck } = await run(
+    checkRestoreSource(backup.about, () => source.deploy.restoreSource),
+  );
+  await run(
+    source.deploy.askDatabase([
+      { sql: "UPDATE records_courses SET \"name:text\" = 'Painting' WHERE id = 'art'" },
+    ]),
+  );
+  await run(recheck);
+  await run(
+    source.deploy.askDatabase([
+      {
+        sql: `UPDATE records_lessons SET "course_id:reference:courses" =
+      CASE id WHEN 'art' THEN 'music' ELSE 'art' END`,
+      },
+    ]),
+  );
+  await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+});
+
+it("rejects a backup with a stale assignment even if it still matches the source", async ({
+  onTestFinished,
+}) => {
+  const source = await scopedSchool(onTestFinished);
+  await run(source.deploy.askDatabase([{ sql: "DELETE FROM records_courses WHERE id = 'art'" }]));
+  await expect(downloadNight(onTestFinished, source, await source.night())).rejects.toMatchObject({
+    _tag: "RestoreRefused",
+  });
+});
+
+it("leaves the owner's approval for a prepared release on the original site", async ({
+  onTestFinished,
+}) => {
+  const source = await registeredSchool(onTestFinished, timetable);
+  await source.staff.call("staff.me", {});
+  const release = await run(source.deploy.prepare(scoped("courseId")));
+  const { revision } = await source.staff.call("staff.scope_review", { release });
+  await source.staff.call("staff.approve_scope", { release, revision });
+  expect((await source.staff.call("staff.scope_review", { release })).approved).toBe(true);
+  const backup = await downloadNight(onTestFinished, source, await source.night());
+  const { erased } = await run(checkRestoreSource(backup.about, () => source.deploy.restoreSource));
+  const copy = await openSchool(onTestFinished, timetable);
+  await run(fillSite(copy.deploy, backup, erased));
+  expect(
+    await run(copy.deploy.askDatabase([{ sql: "SELECT digest FROM staff_scope_reviews" }])),
+  ).toEqual([[]]);
 });
 
 it("retires assignments without a directory on restore and detects source access changes", async ({

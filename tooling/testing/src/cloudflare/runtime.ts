@@ -242,7 +242,11 @@ export async function fakeRuntime(
                 .map(({ module, number }) => [module, number]),
             )
           : {},
-        rules: installed ? shopRules : { without: [], files: [], afterwards: [], withoutKey: [] },
+        rules: !installed
+          ? { without: [], files: [], afterwards: [], withoutKey: [] }
+          : hasTable(database, "staff_scope_reviews")
+            ? { ...shopRules, without: [...shopRules.without, "staff_scope_reviews"] }
+            : shopRules,
         supported,
       });
     }
