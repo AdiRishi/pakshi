@@ -377,40 +377,46 @@ it("prices a staff draft for its buyer and records who reserved and released the
       postcode: "LS1 1AA",
       country: "GB",
     },
-    items: [{ variant: variant.id, quantity: 1 }],
+    items: [{ variant: variant.id, quantity: 2 }],
     code: null,
     delivery: "post",
     payBy: "cash",
     deposit: null,
   } as const;
+  const stock = async () =>
+    (await staff.call("stock.list", { show: "all", search: null, cursor: null })).items;
   const { revision, quote } = await staff.call("orders.save_draft", input);
-  expect(quote.total).toEqual({ $money: [1200, "GBP"] });
+  expect(await stock()).toMatchObject([{ variant: variant.id, held: 2, sellable: 3 }]);
+  expect(quote.total).toEqual({ $money: [2400, "GBP"] });
   expect(await ask("orders.drafts", { search: asha.email, cursor: null })).toMatchObject({
     ok: { items: [{ id, revision, buyer: { name: asha.name, email: asha.email } }] },
   });
   await staff.call("groups.leave", { id: accountId, group });
   expect(await staff.call("orders.review_draft", { id, revision })).toMatchObject({
     changed: true,
-    current: { total: { $money: [1800, "GBP"] } },
+    current: { total: { $money: [3600, "GBP"] } },
   });
   expect(await ask("orders.draft", { id }, asha)).toMatchObject({ refused: { code: "invalid" } });
   const updated = await staff.call("orders.save_draft", { ...input, revision });
-  await staff.call("orders.cancel_draft", { id, revision: updated.revision });
+  expect(await stock()).toMatchObject([{ variant: variant.id, held: 2, sellable: 3 }]);
+  const ravi = await openAsOwner("Ravi");
+  await ravi.call("orders.cancel_draft", { id, revision: updated.revision });
+  expect(await stock()).toMatchObject([{ variant: variant.id, held: 0, sellable: 5 }]);
   const log = await staff.call("activity.list", {
     search: null,
     cursor: null,
     thing: { kind: "order", collection: null, id },
   });
   expect(log.items).toMatchObject([
-    { operation: "orders.cancel_draft", by: { name: "Olga" } },
+    { operation: "orders.cancel_draft", by: { name: "Ravi" } },
     {
       operation: "orders.save_draft",
       by: { name: "Olga" },
       changes: expect.arrayContaining([
         expect.objectContaining({
           label: "Quoted total",
-          before: { $money: [1200, "GBP"] },
-          after: { $money: [1800, "GBP"] },
+          before: { $money: [2400, "GBP"] },
+          after: { $money: [3600, "GBP"] },
         }),
       ]),
     },

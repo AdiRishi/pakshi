@@ -1,10 +1,9 @@
 import type { Fields, SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import { exports } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { env, exports } from "cloudflare:workers";
+import { assert, expect, it } from "vitest";
 
-import { rows } from "../support/database.ts";
-import { advanceTo, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import { advanceTo, askAsSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
 import { openDeployer } from "./deployer.ts";
 
 const optional = true;
@@ -27,17 +26,19 @@ const askWithFile = async (call: string, input: Json, name: string) => {
 };
 const day = 86_400_000;
 
-it("says what a release leaves behind, and deletes it with its files after 30 days", async () => {
-  const { post } = await openDeployer();
+it("keeps removed fields for rollback and deletes their private files after backups expire", async () => {
+  const { get, post } = await openDeployer();
   const next = siteWith({}, undefined);
   const leftBehind = async () => (await post("/deploy/left-behind", JSON.stringify(next))).json();
   expect(await leftBehind()).toMatchObject({ values: [] });
 
   const scan = { kind: "file", optional } as const;
   const mobile = { kind: "text", optional } as const;
-  await openSite(
-    siteWith({ scan }, { join: "anyone", signInWith: ["email"], fields: { mobile, scan } }),
+  const original = siteWith(
+    { scan },
+    { join: "anyone", signInWith: ["email"], fields: { mobile, scan } },
   );
+  const first = await openSite(original);
   const file = { $file: 0 };
   const person = { email: "asha@home.example", mobile: "123 456", scan: file };
   expect(await askWithFile("accounts.add", { person, invite: null }, "passport")).toMatchObject({
@@ -67,17 +68,38 @@ it("says what a release leaves behind, and deletes it with its files after 30 da
     ],
   });
   await openSite(next);
-  const files = () => rows("SELECT name FROM files");
-  await advanceTo(Date.now() + 29 * day);
+  const deployed = Date.now();
+  const account = async (release: number) =>
+    (await askAsSite("accounts.get", { by: { email: person.email } }, null, null, release)).json();
+  const files = async () => (await get("/deploy/backup/files")).json();
+  const contents = async () => {
+    const { objects } = await env.FILES.list({ prefix: "files/" });
+    const texts: string[] = [];
+    for (const { key } of objects) {
+      const object = await env.FILES.get(key);
+      assert.isNotNull(object);
+      texts.push(await object.text());
+    }
+    return texts.toSorted();
+  };
+  await advanceTo(deployed + 29 * day);
+  expect(await account(first)).toMatchObject({
+    ok: { mobile: "123 456", scan: { $stored: { name: "passport.txt" } } },
+  });
   expect(await files()).toHaveLength(3);
-  await advanceTo(Date.now() + 33 * day);
-  // Files of the website stay in the library, where nothing needs this one any more.
-  expect(await files()).toEqual([{ name: "plan.txt" }]);
-  expect(await rows("SELECT fields FROM accounts")).toEqual([{ fields: "{}" }]);
-  // Her session has ended meanwhile.
+  expect(await contents()).toEqual(["letter", "passport", "plan"]);
+
+  await advanceTo(deployed + 33 * day);
+  expect(await files()).toHaveLength(1);
+  expect(await contents()).toEqual(["letter", "passport", "plan"]);
+  const restored = await openSite(original);
+  expect(await account(restored)).toMatchObject({ ok: { mobile: null, scan: null } });
   const ravi = await openAsOwner("Ravi");
+  expect(await ravi.call("records.open", { collection: "visits", id: "a" })).toMatchObject({
+    record: { values: { name: "Asha", scan: null } },
+  });
   expect(await ravi.call("content.open", page)).toMatchObject({
-    languages: [{ values: { title: "About" } }],
+    languages: [{ values: { title: "About", scan: null } }],
   });
   const unused = await ravi.call("media.list", {
     search: null,
@@ -88,6 +110,8 @@ it("says what a release leaves behind, and deletes it with its files after 30 da
     cursor: null,
   });
   expect(unused.items).toMatchObject([{ name: "plan.txt" }]);
+  await advanceTo(deployed + 42 * day);
+  expect(await contents()).toEqual(["plan"]);
 });
 
 it("clears a retired version title after 30 days unless another field keeps the text", async () => {
