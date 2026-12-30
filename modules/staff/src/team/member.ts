@@ -1,4 +1,5 @@
 import type { Permission } from "@repo/definition";
+import { directoriesOf } from "@repo/fields";
 import {
   Call,
   Database,
@@ -18,7 +19,6 @@ import * as Schema from "effect/Schema";
 import { Browser, Browsers } from "../browser/browser.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { isAppRequired } from "./app-required.ts";
-import { directoriesOf } from "./assignments.ts";
 import { nameRole, permissionsOfRole, readRoles } from "./roles.ts";
 
 /** The member of staff who asks, as the database knows them at this moment. */

@@ -1,6 +1,7 @@
 import { watched } from "@repo/testing/watched-storage";
 import { expect, it } from "vitest";
 
+import { scopeCounts } from "../../src/runtime.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
 
 const branches = collection("records", { name: text });
@@ -21,6 +22,9 @@ it.each(["deleted", "missing", "held"])(
       await site.rows(
         "UPDATE records_branches SET held_until = 1, held_by = 'me', payment_id = 'one'",
       );
+    expect(await site.during(scopeCounts(ordinary, scoped))).toMatchObject([
+      { total: 1, missing: 1 },
+    ]);
     await expect(site.prepareRelease(scoped)).rejects.toMatchObject({
       code: "invalid",
       collection: "requests",
@@ -122,4 +126,72 @@ it("requires a live directory even for a request held in the same payment", asyn
       "guest",
     ),
   ).rejects.toMatchObject({ code: "invalid", fields: ["branchId"] });
+});
+
+it("counts two moves between valid branches even when each branch still has one record", async () => {
+  const fields = { branchId, destination: branchId };
+  const from = siteOf({
+    branches,
+    requests: collection("records", fields, { staffScope: "branchId" }),
+  });
+  const to = siteOf({
+    branches,
+    requests: collection("records", fields, { staffScope: "destination" }),
+  });
+  const site = await openSite(from);
+  const business = { staff: null };
+  const syd = await site.create("branches", { name: "Sydney" }, business);
+  const per = await site.create("branches", { name: "Perth" }, business);
+  await site.create("requests", { branchId: syd.id, destination: per.id }, business);
+  await site.create("requests", { branchId: per.id, destination: syd.id }, business);
+  expect(await site.during(scopeCounts(from, to))).toEqual([
+    {
+      change: {
+        kind: "changed",
+        before: {
+          collection: "requests",
+          key: "branch_id:reference:branches",
+          directory: "branches",
+        },
+        after: {
+          collection: "requests",
+          key: "destination:reference:branches",
+          directory: "branches",
+        },
+      },
+      total: 2,
+      moved: 2,
+      missing: 0,
+    },
+  ]);
+  await site.prepareRelease(to);
+});
+
+it("requires a backfill when the same field now points to another directory", async () => {
+  const site = await openSite(scoped);
+  const business = { staff: null };
+  const syd = await site.create("branches", { name: "Sydney" }, business);
+  await site.create("requests", { branchId: syd.id, subject: "Art" }, business);
+  const next = siteOf({
+    branches,
+    offices: branches,
+    requests: collection(
+      "records",
+      { branchId: { ...branchId, to: "offices" }, subject: text },
+      { staffScope: "branchId" },
+    ),
+  });
+  expect(await site.during(scopeCounts(scoped, next))).toMatchObject([
+    {
+      change: {
+        kind: "changed",
+        before: { directory: "branches" },
+        after: { directory: "offices" },
+      },
+      total: 1,
+      moved: 0,
+      missing: 1,
+    },
+  ]);
+  await expect(site.prepareRelease(next)).rejects.toThrow(/requests.branchId.*1 entry/u);
 });

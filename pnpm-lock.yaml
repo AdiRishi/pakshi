@@ -2096,6 +2096,9 @@ importers:
       '@repo/email':
         specifier: workspace:*
         version: link:../email
+      '@repo/fields':
+        specifier: workspace:*
+        version: link:../../packages/fields
       '@repo/module':
         specifier: workspace:*
         version: link:../../packages/module

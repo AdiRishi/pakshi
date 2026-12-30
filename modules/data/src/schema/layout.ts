@@ -4,7 +4,7 @@ import {
   type Fields,
   sentByVisitors,
 } from "@repo/definition";
-import { holdsMoney, holdsMany, keyOf, nameFromSql, nameInSql } from "@repo/fields";
+import { holdsMoney, holdsMany, keyOf, nameFromSql, nameInSql, storageKind } from "@repo/fields";
 
 import { identifier, literal } from "./text.ts";
 
@@ -34,11 +34,11 @@ import { identifier, literal } from "./text.ts";
 /** SQLite in an object allows 100 in a table and in an answer. The rest is for what a query adds. */
 export const maxColumns = 90;
 
-export const isContent = ({ made }: Pick<CollectionDefinition, "made">) =>
-  made === "content" || made === "single";
+export const isContent = (definition: Pick<CollectionDefinition, "made">) =>
+  storageKind(definition) === "content";
 
 export const tableOf = (name: string, definition: Pick<CollectionDefinition, "made">) =>
-  `${isContent(definition) ? "content" : "records"}_${nameInSql(name)}`;
+  `${storageKind(definition)}_${nameInSql(name)}`;
 
 /** The way back, also for a collection that no release has any more. */
 export function collectionOf(table: string) {

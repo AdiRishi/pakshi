@@ -77,7 +77,7 @@ export function shapeCheck(
   // A reference already in use can become a staff boundary without changing its shape.
   const scopeKey = collection.staffScope?.key;
   const changed = [...collection.fields.values()].filter(({ name, field, key, place }) => {
-    if (key === scopeKey) return true;
+    if (key === scopeKey && key !== prior?.staffScope?.key) return true;
     if (field.kind === "slug" || field.kind === "privateLink") return false;
     // An optional scalar has no required value, children, renderer or target to check.
     if (

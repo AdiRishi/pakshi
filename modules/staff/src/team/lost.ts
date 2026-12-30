@@ -1,9 +1,9 @@
 import { permissionsIn, type SiteDefinition } from "@repo/definition";
+import { directoriesOf } from "@repo/fields";
 import { Call, Database, isOneOf, type FindAttention, type Noticed } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { forStaff } from "../texts/staff/index.ts";
-import { directoriesOf } from "./assignments.ts";
 import { accessChanged, countPeople, describePermission, readRoles } from "./roles.ts";
 
 /**

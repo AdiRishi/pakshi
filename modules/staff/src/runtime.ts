@@ -12,5 +12,5 @@ export { advanceOwnership, inviteFirstOwner } from "./team/first-owner.ts";
 export { actionInitiator, readStaff } from "./team/member.ts";
 export { removeAddresses } from "./team/remove-addresses.ts";
 export { staffAddressesServiceLayer } from "./team/staff-addresses.ts";
-export { directoriesOf, refuseAssigned } from "./team/assignments.ts";
+export { refuseAssigned } from "./team/assignments.ts";
 export { accessChanged } from "./team/roles.ts";
