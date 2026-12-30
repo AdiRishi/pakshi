@@ -240,6 +240,14 @@ const generate = Command.make(
   ),
 );
 
+const info = Command.make(
+  "info",
+  {},
+  answerWith(() => import("./commands/info.ts").then(({ info }) => info)),
+).pipe(
+  Command.withDescription("Show the local site's versions, setup, release process and guides"),
+);
+
 const check = Command.make(
   "check",
   {},
@@ -578,6 +586,7 @@ Command.make("pakshi").pipe(
     add,
     update,
     doctor,
+    info,
     check,
     dev,
     generate,

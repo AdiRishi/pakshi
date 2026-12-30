@@ -5,7 +5,11 @@ description: "Start a new site or add Pakshi to an existing app. Check the resul
 
 Pakshi runs TypeScript sites on Cloudflare Workers. Staff use Studio to manage the site. Use Node 26 and the project's package manager.
 
-Check the app's `package.json` first. **If it already lists `pakshi`, keep the installed versions.** If the app already uses Pakshi, skip setup. Open `node_modules/pakshi/llms.txt` and [follow the installed guides](#build-what-the-owner-asked-for).
+**If Pakshi is installed**, run `npx pakshi info --json` first beside the site's `package.json`. Keep the installed versions and skip setup. Check `issues` for missing settings or mismatched packages. Open the listed guides and [follow the instructions for the owner's task](#build-what-the-owner-asked-for).
+
+Run this command only in a project you trust. It loads the build configuration and `src/site.ts` in a separate process. The process can read local files and load native dependencies used by build plugins. It lists configured modules and the IDs of modules the site adds. A `null` value means Pakshi couldn't verify that setting. An empty module list means the site configured none.
+
+Check `release` before planning a launch. A team developer publishes on Pakshi Cloud when `release` is `team`. For `owner`, the owner or a delegate uses Pakshi in the owner's Cloudflare account. For `app`, keep the app's own release and rollback process. Confirm the destination and permission with the owner. Only [check the live release](./deploy.mdx#verify-the-release-and-give-staff-access) with production access.
 
 [Start a new project](#start-a-new-project) if you need a separate site. To connect an app or finish a partial installation, [work on the existing project](#work-on-an-existing-project).
 

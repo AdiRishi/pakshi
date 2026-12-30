@@ -7,10 +7,13 @@ import { checkApp } from "../describe.ts";
 import { hasOwnCloudflare, hasTanStack, pluginsIn } from "../installed-plugins.ts";
 import { hasSiteFile, siteFile } from "../site-files.ts";
 import type { Problem } from "./find-problems.ts";
-import type { AppWorker } from "./read-app.ts";
+import { type AppWorker, workerFile } from "./read-app.ts";
 
 const astroFiles = ["mjs", "ts", "js", "mts"].map((end) => `astro.config.${end}`);
 const viteFiles = ["js", "mjs", "ts", "cjs", "mts", "cts"].map((end) => `vite.config.${end}`);
+
+const frameworkFile = (root: string) =>
+  [...astroFiles, ...viteFiles].find((name) => existsSync(join(root, name)));
 
 type FrameworkConfig = UserConfig & {
   readonly vite?: UserConfig;
@@ -18,9 +21,9 @@ type FrameworkConfig = UserConfig & {
 };
 
 // Resolving the entire build would run configResolved and overwrite src/pakshi.gen.ts.
-async function framework(root: string, file: string, env: ConfigEnv) {
+async function framework(root: string, file: string, env: ConfigEnv, loader?: "runner") {
   const problems: Problem[] = [];
-  const loaded = await loadConfigFromFile(env, join(root, file), root, "silent");
+  const loaded = await loadConfigFromFile(env, join(root, file), root, "silent", undefined, loader);
   const config: FrameworkConfig = loaded?.config ?? {};
   const astro = file.startsWith("astro.");
   const vite = astro ? (config.vite ?? {}) : config;
@@ -73,6 +76,23 @@ async function framework(root: string, file: string, env: ConfigEnv) {
   };
 }
 
+/** Use Vite's runner so discovering the production plugins needs no temporary config file. */
+export async function inspectFramework(root: string) {
+  const file = frameworkFile(root);
+  if (file) {
+    const build = await framework(root, file, { command: "build", mode: "production" }, "runner");
+    if (file.startsWith("astro.")) return { name: "Astro", alias: build.alias } as const;
+    if (build.hasRoutes) return { name: "TanStack Start", alias: build.alias } as const;
+    if (build.usesWorkerPlugin) return { name: "Vite", alias: build.alias } as const;
+  }
+  const worker = workerFile(root);
+  if (!worker) return null;
+  return {
+    name: worker.startsWith("wrangler.") ? "Wrangler" : "Cloudflare Workers",
+    alias: [],
+  } as const;
+}
+
 interface AppBuild {
   readonly mode: "vite" | "astro" | "wrangler" | "external";
   readonly alias: readonly Alias[];
@@ -82,7 +102,7 @@ interface AppBuild {
 
 export async function checkBuild(root: string, worker: AppWorker): Promise<AppBuild> {
   const problems: Problem[] = [];
-  const file = [...astroFiles, ...viteFiles].find((name) => existsSync(join(root, name)));
+  const file = frameworkFile(root);
   let mode: AppBuild["mode"] = worker.format === "cf" ? "external" : "wrangler";
   let build;
   if (file) {

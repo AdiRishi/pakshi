@@ -229,15 +229,38 @@ export const readManifest = Effect.gen(function* () {
   return manifest;
 });
 
+const projectSource = Effect.gen(function* () {
+  const text = yield* currentProject;
+  if (text === null) return null;
+  const fields = yield* Schema.decodeEffect(Schema.fromJsonString(ProjectFields))(text);
+  return { text, fields };
+});
+
+// Not a union, whose error would name the mistakes for both.
+const targetOf = ({ fields }: NonNullable<ProjectSource>) =>
+  Schema.decodeUnknownEffect("cloud" in fields ? OnCloud : OwnSite)(fields);
+
+// `pakshi add` can record the app's release process before it knows the account.
+const AppWithoutAccount = Schema.Struct({
+  ...OwnSite.fields,
+  ownTool: Schema.Literal(true),
+  account: Schema.optionalKey(Schema.Never),
+  cloud: Schema.optionalKey(Schema.Never),
+});
+
+export const localTarget = Effect.gen(function* () {
+  const source = yield* projectSource;
+  if (!source) return null;
+  const app = Schema.decodeUnknownOption(AppWithoutAccount)(source.fields);
+  return Option.isSome(app) ? app.value : yield* targetOf(source);
+});
+
 /** The site in this folder, and where it goes. */
 export const readProject = Effect.gen(function* () {
   const manifest = yield* readManifest;
-  const text = yield* currentProject;
-  if (text === null) return { site: yield* askForProject(manifest.name ?? ""), source: null };
-  const fields = yield* Schema.decodeEffect(Schema.fromJsonString(ProjectFields))(text);
-  // Not a union, whose error would name the mistakes for both.
-  const site = yield* Schema.decodeUnknownEffect("cloud" in fields ? OnCloud : OwnSite)(fields);
-  return { site, source: { text, fields } };
+  const source = yield* projectSource;
+  const site = source ? yield* targetOf(source) : yield* askForProject(manifest.name ?? "");
+  return { site, source };
 }).pipe(
   Effect.catchTag("SchemaError", ({ message }) =>
     Effect.fail(new ProjectIncomplete({ reason: `${file} is wrong: ${message}.` })),
