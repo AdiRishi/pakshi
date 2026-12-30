@@ -1,14 +1,22 @@
 import { placeIn } from "@repo/addresses";
 import { openDraft } from "@repo/data";
 import { type Permission, productsCollection } from "@repo/definition";
-import { readerOf } from "@repo/definition/texts";
+import { inEnglish, readerOf } from "@repo/definition/texts";
 import { assert, expect, it } from "vitest";
 
 import { orderSent } from "../../src/orders/emails.ts";
+import { shopModule } from "../../src/runtime.ts";
 import { addCode, addDeliveries, addProduct, aWhile, browserOf, stockOf } from "../buyer.ts";
 import { day, mira, openShop, pounds } from "../site.ts";
 
 const post = { delivery: "post" };
+
+it("reports a failed nightly shop cleanup to staff who manage site settings", () => {
+  const failure = shopModule.explainJob?.("shop.tidy", {});
+  assert.isDefined(failure);
+  expect(failure.needs).toBe("settings.edit");
+  expect(inEnglish(failure.title)).toContain("nightly shop cleanup");
+});
 
 /** An order of one jumper that waits to be sent. */
 async function sellOne() {
