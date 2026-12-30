@@ -357,3 +357,26 @@ it("keeps an oversized list through a reorder but checks unnamed replacements ag
   await expect(page.publish("en")).rejects.toMatchObject({ problems: [{ path: "sessions" }] });
   expect(await page.read()).toMatchObject({ sessions: [second, first] });
 });
+
+it("keeps a shared venue when an existing translation catches up with a new session", async () => {
+  const page = await open(sessions(venues, 12));
+  const soir = { ...evening, title: "Soir" };
+  await page.save({ sessions: [evening] });
+  await page.save({ sessions: [soir] }, "fr");
+  await page.publish("en", "fr");
+  await page.save({ sessions: [evening, morning] });
+  await page.publish("en");
+  expect(await page.read("fr")).toMatchObject({ sessions: [soir] });
+
+  await page.release(sessions(["Garden"], 5));
+  await page.save({ sessions: [soir, morning] }, "fr");
+  expect(
+    await page.site.staff("content.unfinished", { ...page.entry, language: "fr" }),
+  ).toMatchObject({
+    paths: ["sessions.2.title"],
+  });
+  const matin = { ...morning, title: "Matin" };
+  await page.save({ sessions: [soir, matin] }, "fr");
+  await page.publish("fr");
+  expect(await page.read("fr")).toMatchObject({ sessions: [soir, matin] });
+});

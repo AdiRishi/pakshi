@@ -1,6 +1,15 @@
-import { divideWords, isTranslated, type Fields, type SiteDefinition } from "@repo/definition";
-import { asRead, changeWithin, keyOf, type Stored, textOf } from "@repo/fields";
+import { hasOwnWords, isTranslated, type Fields, type SiteDefinition } from "@repo/definition";
+import {
+  asRead,
+  changeWithin,
+  itemsIn,
+  keyOf,
+  type Stored,
+  type StoredValue,
+  textOf,
+} from "@repo/fields";
 import { Call } from "@repo/module/runtime";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 
@@ -11,34 +20,72 @@ import { changedSince, type Draft, type Plan } from "./draft.ts";
 import { publishedRows } from "./online.ts";
 import { valuesIn } from "./values-in.ts";
 
-/** Only shared fields travel to a language with no published row of its own. */
+/** An item can be online in just one translation while the others wait for its words. */
+function withShared(
+  fields: Fields,
+  live: ReadonlyMap<string, Stored>,
+  languages: readonly string[],
+): ReadonlyMap<string, Stored> {
+  const result = new Map<string, Record<string, StoredValue>>(
+    languages.map((language) => [language, { ...live.get(language) }]),
+  );
+  for (const [name, field] of Object.entries(fields)) {
+    if (isTranslated(field)) continue;
+    const key = keyOf(name, field);
+    if (!hasOwnWords(field)) {
+      const shared = live.values().find((row) => row[key] != null)?.[key] ?? null;
+      for (const row of result.values()) row[key] ??= shared;
+      continue;
+    }
+    const items = [...live].flatMap(([language, row]) =>
+      itemsIn(field, row[key] ?? null).map((item) => ({ language, ...item })),
+    );
+    const groups = Arr.groupBy(items, ({ id, type }) => JSON.stringify([id, type]));
+    const approved = Object.values(groups).map((copies) => {
+      const { id, type, fields } = copies[0];
+      const rows = new Map(copies.map(({ language, values }) => [language, values]));
+      const inside = withShared(fields, rows, languages);
+      return { id, type, inside };
+    });
+    for (const [language, row] of result) {
+      row[key] = approved.map(({ id, type, inside }) => ({
+        ...(field.kind !== "group" && { id }),
+        ...(type !== undefined && { type }),
+        ...inside.get(language),
+      }));
+    }
+  }
+  return result;
+}
+
+const liveValues = Effect.fnUntraced(function* (collection: Collection, id: string) {
+  const rows = yield* publishedRows(collection, [id]);
+  return new Map(rows.map((row) => [textOf(row.language), storedIn(collection, row)]));
+});
+
 export const publishedValues = Effect.fnUntraced(function* (collection: Collection, id: string) {
   const { languages } = (yield* Call).release.definition;
-  const rows = yield* publishedRows(collection, [id]);
-  const values = new Map(rows.map((row) => [textOf(row.language), storedIn(collection, row)]));
-  const source = languages.find((language) => values.has(language));
-  const first = source && values.get(source);
-  if (first && languages.some((language) => !values.has(language))) {
-    const shared = Object.fromEntries(
-      [...collection.fields.values()].flatMap(({ key, field }) =>
-        isTranslated(field)
-          ? []
-          : [[key, divideWords(field, first[key] ?? null, keyOf).shared] as const],
-      ),
-    );
-    for (const language of languages) if (!values.has(language)) values.set(language, shared);
+  const live = yield* liveValues(collection, id);
+  const active = new Map<string, Stored>();
+  for (const language of languages) {
+    const row = live.get(language);
+    if (row) active.set(language, row);
   }
-  return values;
+  const values =
+    languages.length === 1 || !active.size
+      ? active
+      : withShared(fieldsOf(collection.definition), active, languages);
+  return { values, guard: stillPublished(collection, id, live) };
 });
 
 /** Clearing a reference can change the public row without changing the draft revision. */
-export const stillPublished = (
+const stillPublished = (
   collection: Collection,
   id: string,
   before: ReadonlyMap<string, Stored>,
 ) => ({
   look: Effect.gen(function* () {
-    const now = yield* publishedValues(collection, id);
+    const now = yield* liveValues(collection, id);
     if (!Equal.equals(now, before)) return yield* changedSince(collection.name);
   }),
 });

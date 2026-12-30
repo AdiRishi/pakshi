@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import { withoutHidden } from "../conditions/hidden.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import type { Part } from "../writing/parts.ts";
-import { plannedValues, publishedValues, stillPublished } from "./approval.ts";
+import { plannedValues, publishedValues } from "./approval.ts";
 import { chosenLanguages, type Draft, type Plan } from "./draft.ts";
 import { withoutDeleted } from "./existing.ts";
 import { valuesIn } from "./values-in.ts";
@@ -75,8 +75,9 @@ export const finished = Effect.fnUntraced(function* (
     if (checked.problems.length && !before && !("leavesOut" in source)) {
       if ("plan" in source) before = plannedValues(collection, source);
       else {
-        before = yield* publishedValues(collection, source.id);
-        guards.push(stillPublished(collection, source.id, before));
+        const published = yield* publishedValues(collection, source.id);
+        before = published.values;
+        guards.push(published.guard);
       }
       checked = checkLanguage(collection, language, kept, before.get(language));
     }
@@ -114,7 +115,7 @@ export const showable = Effect.fnUntraced(function* (
   draft: Draft,
   id: string,
 ) {
-  const before = yield* publishedValues(collection, id);
+  const { values: before } = yield* publishedValues(collection, id);
   const { languages } = (yield* Call).release.definition;
   const shown = new Map<string, Stored>();
   for (const [language, stored] of yield* valuesOf(collection, draft, languages)) {
