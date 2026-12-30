@@ -296,13 +296,18 @@ export const reserveCancellation = Effect.fnUntraced(function* (
       ...(refund && { seen: refund.seen }),
     });
   }
-  if (fresh)
+  if (fresh) {
     yield* reserve(
       order,
       { once: approval.id, inspection: null, decision: approval },
       fresh,
       checks,
     );
+    // A late delivery must not spend a delivered sibling's share of the same transfer.
+    yield* sql`UPDATE shop_parcel_lines SET coverage=json_set(coverage,'$.carried',json('[]'))
+      WHERE parcel_id IN (SELECT id FROM shop_parcels
+        WHERE order_id=${order.id} AND state IN ('sent','refused'))`;
+  }
 });
 
 export const prepareCombined = Effect.fnUntraced(function* (id: string) {
