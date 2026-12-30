@@ -35,8 +35,8 @@ export const deliveryIdentity = Effect.fnUntraced(function* (
   once: string | null,
 ) {
   if (once !== null) {
-    const key = yield* hash(name, once);
-    return { key, id: `${kind}_${key}` };
+    // Different sites can send the same key to a shared receiver.
+    return { key: yield* hash(name, once), id: crypto.randomUUID() };
   }
   const { run } = yield* Call;
   if (run === null) return { key: null, id: crypto.randomUUID() };
