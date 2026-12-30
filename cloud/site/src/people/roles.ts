@@ -1,6 +1,9 @@
 import type { OrganizationRole } from "@repo/cloud-contract";
 
-export const organizationRoles = ["developer", "lead"] as const satisfies readonly OrganizationRole[];
+export const organizationRoles = [
+  "developer",
+  "lead",
+] as const satisfies readonly OrganizationRole[];
 
 export const invitationRoles = [...organizationRoles, "administrator", "none"] as const;
 

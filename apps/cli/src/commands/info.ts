@@ -40,7 +40,8 @@ const installed = Effect.fnUntraced(function* (name: string, manifest: Manifest,
 });
 
 const releases = {
-  team: "A team developer releases the site on Pakshi Cloud.",
+  organization:
+    "A member of the organization with release access deploys the site on Pakshi Cloud.",
   app: "The app's own release process controls deployment and rollback in the owner's Cloudflare account.",
   owner: "The owner or a delegate releases the site with Pakshi in the owner's Cloudflare account.",
 };
@@ -63,8 +64,14 @@ export const info = Effect.fnUntraced(function* () {
   const target = Option.getOrNull(project);
   if (target && !("cloud" in target) && !target.account)
     issues.push("Set the account in pakshi.json before releasing the app.");
-  const release = !target ? null : "cloud" in target ? "team" : target.ownTool ? "app" : "owner";
-  const hosting = !release ? null : release === "team" ? "cloud" : "standalone";
+  const release = !target
+    ? null
+    : "cloud" in target
+      ? "organization"
+      : target.ownTool
+        ? "app"
+        : "owner";
+  const hosting = !release ? null : release === "organization" ? "cloud" : "standalone";
 
   const inspection = yield* Effect.sync(inspect);
   const framework = inspection?.framework ?? null;
@@ -83,7 +90,7 @@ export const info = Effect.fnUntraced(function* () {
   const guides: string[] = [];
   if (sdk) {
     const pages = new Set(["limits", "reference", "testing", "deploy"]);
-    if (release === "team") pages.add("teams");
+    if (release === "organization") pages.add("organizations");
     if (release === "app") pages.add(framework === "Wrangler" ? "worker" : "existing-app");
     if (site?.added.length) pages.add("install-module");
     for (const name of site?.features ?? []) pages.add(name === "webhooks" ? "webhooks-out" : name);
