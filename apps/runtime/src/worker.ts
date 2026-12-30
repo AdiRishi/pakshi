@@ -1,4 +1,5 @@
 import type { Bound } from "./bindings.ts";
+import capabilities from "./runtime-capabilities.json" with { type: "json" };
 import { shell, type Host } from "./shell.ts";
 
 /**
@@ -8,7 +9,7 @@ import { shell, type Host } from "./shell.ts";
  */
 export { shell };
 
-export const enforcesStaffScope = false;
+export const { enforcesStaffScope } = capabilities;
 
 // A static import makes every Worker initialize all modules against Cloudflare's startup CPU limit.
 // The site's object is the only place that needs them.

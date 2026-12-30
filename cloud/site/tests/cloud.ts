@@ -382,6 +382,7 @@ export const publish = (
       version,
       fingerprint: version,
       accepts,
+      enforcesStaffScope: false,
       code: new TextEncoder().encode(code),
       added: noAddedModules,
       studio: [],

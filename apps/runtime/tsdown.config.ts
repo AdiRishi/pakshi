@@ -32,7 +32,11 @@ export default defineConfig(
       resolve: { conditionNames: ["workerd", "import", "default"], mainFields: ["module", "main"] },
     },
     ...(name === "worker" && {
-      copy: ["src/added-modules.js", "node_modules/@repo/visits/stream.json"],
+      copy: [
+        "src/added-modules.js",
+        "src/runtime-capabilities.json",
+        "node_modules/@repo/visits/stream.json",
+      ],
     }),
     outputOptions: { codeSplitting: false },
     deps: { alwaysBundle: [/./u], neverBundle: [/^cloudflare:/u, /^node:/u, "./added-modules.js"] },

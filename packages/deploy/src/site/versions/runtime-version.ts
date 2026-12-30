@@ -93,6 +93,6 @@ export function runtimeVersion(
       ...secretNames(live).map(inherit),
     ],
     assets: { proof: studio.proof, workerFirst: true },
-    tag: writeLabel(label),
+    tag: writeLabel({ ...label, ...(build.enforcesStaffScope && { enforcesStaffScope: "yes" }) }),
   };
 }

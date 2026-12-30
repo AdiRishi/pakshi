@@ -81,8 +81,13 @@ const shopRules = {
 };
 
 /** What the tests upload as one version of the Runtime. */
-export const runtimeCode = (note: string) =>
-  Buffer.from(`export const shell = () => ({}); export class Runtime { fetch() {} } // ${note}`);
+export function runtimeCode(note: string) {
+  const enforcesStaffScope = note.startsWith("capable");
+  const code = Buffer.from(
+    `export const enforcesStaffScope = ${enforcesStaffScope}; export const shell = () => ({}); export class Runtime { fetch() {} } // ${note}`,
+  );
+  return { code, enforcesStaffScope };
+}
 export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class Runtime");
 
 /** The versions of the Runtime that a script has, in the order of its entry. */
