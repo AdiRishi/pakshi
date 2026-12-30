@@ -35,7 +35,7 @@ jobs:
       - name: Check package boundaries
         run: pnpm check:boundaries
 
-      - name: Check that every test has a script
+      - name: Check workspace test and typecheck scripts
         run: pnpm check:tests
 
       - name: Typecheck

@@ -1,14 +1,24 @@
 import { hash } from "node:crypto";
 import { globSync, readFileSync } from "node:fs";
-import { normalize, sep } from "node:path";
+import { dirname, normalize, sep } from "node:path";
 
 import { runTests } from "./test.ts";
 
 const [argument, ...args] = process.argv.slice(2);
 const check = argument === "--check";
-const tests = globSync(
-  "{apps,cloud,examples,modules,packages,tooling}/*/{src,tests}/**/*.test.{ts,tsx}",
-).map((path) => {
+const packages = "{apps,cloud,examples,modules,packages,tooling}/*";
+if (check) {
+  for (const config of globSync(`${packages}/tsconfig.json`)) {
+    const workspace = dirname(config);
+    const { scripts } = JSON.parse(readFileSync(`${workspace}/package.json`, "utf8"));
+    if (!scripts?.typecheck) {
+      console.error(`Add a typecheck script to ${workspace}/package.json so CI checks ${config}.`);
+      process.exitCode = 1;
+    }
+  }
+}
+
+const tests = globSync(`${packages}/{src,tests}/**/*.test.{ts,tsx}`).map((path) => {
   const [folder, name, ...file] = path.split(sep);
   return { path, workspace: `${folder}/${name}`, file: file.join("/") };
 });
@@ -65,6 +75,6 @@ if (unsupported.length) {
   for (const workspace of unsupported) console.error(`- ${workspace}`);
   process.exitCode = 1;
 } else if (!check) {
-  const packages = [...workspaces].map((workspace) => `--filter=./${workspace}`);
-  runTests(packages, selection);
+  const filters = [...workspaces].map((workspace) => `--filter=./${workspace}`);
+  runTests(filters, selection);
 }

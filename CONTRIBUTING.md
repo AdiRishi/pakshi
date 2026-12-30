@@ -12,6 +12,18 @@ A site runs on two Cloudflare Workers. The site Worker serves the pages and runs
 
 [Choose an example](examples/README.md) to find the site code and tests for a particular task. Run `pnpm docs:dev` to read the [guides](docs/what-to-use.mdx) locally.
 
+## Engineering standard
+
+- Define a business rule once. A paid order on hold belongs in the paid list, and its detail page must still prevent shipment. Test both decisions through the staff API.
+- Derive types from the contract that owns them. [Order type tests](packages/pakshi/tests/types/orders.ts) check what staff can read and what a visitor with a receipt link cannot see.
+- Bind a write to the revision the person reviewed. If another staff member changes a [failed job](packages/kernel/src/attention/failed-jobs.ts), ask for a fresh review before retrying it.
+- Keep network calls outside [database transactions](packages/module/src/database/database.ts). After a wait, recheck the facts that authorize the write. A draft can change while publication checks run.
+- Reuse the same operation ID when retrying a payment. A lost reply leaves the result unknown. Distinguish that from a refusal, a pending transfer and a confirmed refund.
+- Keep one copy of the saved record. In [ActionForm](packages/pakshi/src/react/action-form.tsx), preserve edits made after submission when the earlier request succeeds.
+- Explain constraints that the code cannot show. [Switching a release](packages/deploy/src/site/versions/replace-live.ts) explains why checking the current version still leaves a race.
+
+In the PR, name the regression each new test catches. Start with a public operation and use real local storage where it matters. Check that the test fails for the intended reason before applying the fix.
+
 ## Release an alpha
 
 Run `pnpm changeset` for a change that ships to users. Pick the package that delivers it and describe what changes for the user. Commit the generated Markdown file with the change.
@@ -44,6 +56,8 @@ pnpm test
 ```
 
 `pnpm typecheck` runs TSRS through the pinned Effect toolchain. Keep `tsc` for builds, the starter and checks against packed packages. Installing `tsrs` directly also changes the lint engine that Oxlint selects in editors.
+
+Give each workspace with a `tsconfig.json` a `typecheck` script. Include its test projects and type examples. `pnpm check:tests` checks for missing scripts. CI also runs the compiler, package boundary checks and tests. Reviewers check names, comments and transaction boundaries.
 
 Run `pnpm lint:fix` to apply lint fixes and format the code. To regenerate the compiler messages in `ERRORS.md`, run `node tests/types/check.ts --write` in `packages/pakshi` or `packages/pakshi-module`.
 
