@@ -267,6 +267,9 @@ export const orders = contract("orders", {
         /** The language that the buyer reads, such as "en-GB". */
         language: Schema.String,
         phone: Text,
+        /** A separate delivery name, or null to use the buyer's name. */
+        recipient: Text,
+        canChangeBeforeBalance: Schema.Boolean,
         address: Order.fields.address,
         accountId: Text,
         /** Whose it is, also of a guest. `null` before it is placed, and once they are erased. */
@@ -603,12 +606,14 @@ export const orders = contract("orders", {
     }),
     ...revisionOperations,
     change_buyer: operation({
-      says: "Correct the buyer's contact details or delivery address while the order waits. Between deposit and balance, only the delivery address can change. Keep the accepted tax region and delivery route. Payment emails follow the buyer's email address.",
+      says: "Correct the buyer's contact details, recipient or delivery address while the order waits. Between deposit and balance, only the recipient and delivery address can change. Keep the accepted tax region and delivery route. Payment emails follow the buyer's email address.",
       input: {
         id: Schema.String,
         name: Schema.String,
         email: Schema.String,
         phone: Text,
+        /** Omit to keep the recipient. Clear to deliver to the buyer. */
+        recipient: Schema.optionalKey(Text),
         address: Schema.NullOr(PlaceSchema),
       },
       output: Schema.Void,

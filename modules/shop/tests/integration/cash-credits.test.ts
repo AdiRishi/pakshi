@@ -1,7 +1,7 @@
 import { placeIn } from "@repo/addresses";
 import { assert, expect, it } from "vitest";
 
-import { businessCheckout, destination, employer } from "../business.ts";
+import { businessCheckout, destination, employee, employer } from "../business.ts";
 import { addProduct, allowCash, browserOf, setDelivery, stockOf } from "../buyer.ts";
 import { brokenRules } from "../order-rules.ts";
 import { day, mira, openShop, pounds } from "../site.ts";
@@ -1847,3 +1847,34 @@ it.each([
     }
   },
 );
+
+it("keeps a sent gift's recipient and buyer when staff redirect the remaining coat", async () => {
+  const shop = await cashShop();
+  const coat = await addProduct(shop, { sizes: { S: [2000, 2] } });
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(coat.ids["S"] ?? "", 2);
+  const id = await buyer.orderWithCash({ delivery: "post", recipient: "Sam Green" });
+  const get = () => shop.staff("orders.get", { order: id });
+  const [line] = (await get()).lines;
+  assert.isDefined(line);
+  const { parcel } = await shop.staff("orders.send", {
+    id,
+    tracking: null,
+    items: [{ line: line.id, quantity: 1 }],
+  });
+  const contact = { id, ...employee, phone: null, address: destination };
+  await shop.staff("orders.change_buyer", { ...contact, recipient: "Jane Bell" });
+  expect(await get()).toMatchObject({ buyer: employee, recipient: "Jane Bell" });
+  expect(await shop.staff("orders.slips", { orders: [id] })).toMatchObject([{ name: "Jane Bell" }]);
+  expect(await shop.staff("orders.slips", { orders: [id], only: { parcel } })).toMatchObject([
+    { name: "Sam Green" },
+  ]);
+  await shop.staff("orders.change_buyer", { ...contact, name: "Asha Varma" });
+  expect(await get()).toMatchObject({ recipient: "Jane Bell" });
+  await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
+  await shop.staff("orders.cancel_parcel", { id, parcel: 1, once: "lost" });
+  await shop.staff("orders.report", { id, parcel: 1, state: "delivered" });
+  await shop.settle();
+  const bills = await shop.staff("invoices.about", { source: "shop", sourceId: id });
+  expect(bills.at(-1)).toMatchObject({ number: "INV-0002", buyer: "Asha Verma" });
+});

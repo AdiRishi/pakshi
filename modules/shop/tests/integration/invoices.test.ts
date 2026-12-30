@@ -248,11 +248,16 @@ it("invoices the employer after a delivery correction between the deposit and ba
   assert.isOk(link);
   expect(link.amount).toEqual(pounds(9000));
   const address = { ...destination, line1: "2 Mill Street" };
-  const correction = { id, ...employee, address, phone: null };
+  const correction = { id, ...employee, address, phone: null, recipient: "Jane Bell" };
   await expect(
     shop.staff("orders.change_buyer", { ...correction, email: "other@home.example" }),
   ).rejects.toMatchObject({ code: "condition" });
   await shop.staff("orders.change_buyer", correction);
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({
+    buyer: employee,
+    recipient: "Jane Bell",
+    canChangeBeforeBalance: true,
+  });
   const { bank } = await buyer.agree(link.url);
   assert.isNotNull(bank);
   await shop.pay(bank);
@@ -266,10 +271,10 @@ it("invoices the employer after a delivery correction between the deposit and ba
   const order = await buyer.order(id);
   expect(order).toMatchObject({
     buyerName: employee.name,
-    address: { ...address, lines: expect.arrayContaining(["Sam Green"]) },
+    address: { ...address, lines: expect.arrayContaining(["Jane Bell"]) },
   });
   const slips = await shop.staff("orders.slips", { orders: [id] });
-  expect(slips).toMatchObject([{ name: "Sam Green", address }]);
+  expect(slips).toMatchObject([{ name: "Jane Bell", address }]);
   expect(JSON.stringify({ order, slips })).not.toMatch(/Lagoon|Royal Road|20456789|C07012345/u);
   expect(
     await shop.staff("orders.list", { show: "all", search: "Lagoon", cursor: null }),
