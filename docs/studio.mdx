@@ -3,7 +3,7 @@ title: "Take attendance in Studio"
 description: "Open today's roster for tutors, let them mark a student present, and keep journals out of Studio."
 ---
 
-This school runs one class a day in Sydney. Tutors can read **all** bookings. The roster shows today's bookings. If a tutor may see only assigned pupils, use [assignment checks](./roles.mdx#limit-a-coach-to-assigned-pupils) instead.
+This school runs one class a day in Sydney. Tutors can read **all** bookings. The roster shows today's bookings. To restrict access, [assign Studio staff by branch](./roles.mdx#assign-a-role-per-branch) or [check the signed-in coach](./roles.mdx#limit-a-coach-to-assigned-pupils) on a visitor page.
 
 - For [student bookings](./records.mdx), keep the site's existing data, sign-in, and booking code. Copy only `permissions`, `roles`, and `studio` into `defineSite` in `src/site.ts`. Use the bookings students make to try the roster.
 - For a register the office fills in, replace `src/site.ts` in a fresh starter with the file below.
@@ -57,7 +57,7 @@ On the student's site, use `site.data.notes` in [signed-in queries and actions](
 
 ## Mark a booking
 
-`needs` checks the staff grant. The handler runs as the business. Check the day there too, because staff can also open a booking outside the roster.
+`needs` checks the staff grant. Check the day in the handler too, because staff can also open a booking outside the roster.
 
 ```ts title="src/handlers/attendance.ts"
 import { field } from "pakshi";
@@ -101,6 +101,8 @@ site.tile("unmarked", {
 ```
 
 Studio checks `when` again on submission. The conditional update refuses to overwrite a change made while the handler ran. Add `input` to the action if staff must supply more details.
+
+During staff work, the Runtime rechecks access on nested calls and resumed workflows, even through `site.system`. A [branch approval](./roles.mdx#assign-a-role-per-branch) can update the request under review. It gives no permission to change other requests. Independent business jobs can still work across branches.
 
 ## Put the action beside each student
 
@@ -178,11 +180,7 @@ export async function signIn(email: string, password: string, getCode: () => Pro
 
 export async function openBooking(id: string) {
   const { record } = await staff.call("records.open", { collection: "bookings", id });
-  const { permissions } = await staff.call("staff.me", {});
-  const canMark =
-    record.deletedAt === null &&
-    record.actions.includes("attend") &&
-    permissions.includes("attendance.mark");
+  const canMark = record.deletedAt === null && record.actions.includes("attend");
   return { record, canMark };
 }
 
@@ -198,12 +196,22 @@ export function markPresent({ id, version }: Awaited<ReturnType<typeof openBooki
 }
 ```
 
-`record.actions` tells you which actions fit the record. The Runtime checks permission and version again on submission. Handle these outcomes from `pakshi/staff`.
+`records.list` and `records.open` return the actions this person can run on each record in its current state. The Runtime checks access and version again on submission. Handle these outcomes from `pakshi/staff`.
 
 - Open Lee's booking and change the student's name as the owner. Submitting the earlier version must raise `StaffRefusal` with code `condition`. Reopen the booking for a new decision.
 - Remove the tutor's grant while confirmation is open. Submission must fail with `not_allowed`.
 - For `signed_out`, sign in again. To sign out, call `staff.call("staff.sign_out", {})`.
 - After `StaffCallFailed`, check the saved result before retrying.
+
+### Use branch assignments in a staff app
+
+For [requests by branch](./roles.mdx#assign-a-role-per-branch), check `record.actions.includes("approve")`. The site permissions in `staff.me` omit branch assignments. On a custom Studio page, use each item from `useList("requests")` to decide whether to offer `openAction("requests", record.id, "approve")`.
+
+- For edits, use `record.can?.change` on scoped records. For deletion and restore, use `record.can?.delete`. Send the displayed `version` with changes, including `records.run_action`.
+- For creation, check `can.create` on the collection in `studio.open`. Ask `records.choices` for `collection: "requests"`, `to: "branches"`, `language: "en-AU"`, `forCreate: true`, and `search: null`. Default to a branch only if that call returns one choice.
+- If access changes, discard stale results and reload the list before asking for another decision. An inaccessible record looks like a missing one. Reports and downloads also follow current assignments. A saved private file link alone cannot grant access.
+
+### Run other staff actions
 
 For published content, read `state.revision` from `content.open` and pass it as `revision` to `content.online`. Find the chosen language in `languages` and check its `actions`. Send that language and the reviewed `revision` to `content.run_action`. A draft or another translation can have different values.
 

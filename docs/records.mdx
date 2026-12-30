@@ -55,6 +55,16 @@ export const site = defineSite({
 
 A staff member with `bookings.read` can see the register. `staff: "hidden"` keeps the journal out of Studio. Business code using `site.system.data` can still read everyone's notes. Use the visitor's `site.data` on this page.
 
+## Choose a reference for staff access
+
+For an office register where tutors work at different branches, [assign staff by branch](./roles.mdx#assign-a-role-per-branch). In that example, `staffScope: "branchId"` uses the branch on each request. Omit `staffScope` to keep collection-wide access.
+
+- Define both collections with `records()` in the site's `data`. Both must be visible to staff, unmoderated, and without visitor ownership. The student-owned bookings above and extensions' collections are ineligible.
+- Choose a required, single `field.reference` directly in `fields`. Keep it visible to staff and outside `showIf`. Keep the default `whenDeleted: "refuse"` so nobody can delete a branch in use.
+- Point to a separate collection without its own `staffScope`. This directory can hold branches, clients, or classrooms. Staff can see assigned labels without gaining access to other directory fields.
+
+For public intake, validate the destination in trusted site code before creating the record. [Prepare existing records before deployment](./deploy.mdx#prepare-an-existing-site-for-staff-restrictions).
+
 ## Book as the signed-in student
 
 `left` can change while someone reads the page. Let `create` enforce capacity and uniqueness together. Take the name from the account and the day from the published class. The student supplies only the class ID.

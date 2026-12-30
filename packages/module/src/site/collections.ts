@@ -342,7 +342,7 @@ export function records<
 >(options: {
   label?: string;
   fields: FieldsOf<"records", F, false, V>;
-  /** The required reference that determines staff assignments. Scoped releases cannot go live yet. */
+  /** The required single reference that selects the staff member's role for each record. */
   staffScope?: [O, D, V] extends [false, false, "edit" | "read"] ? K : never;
   /**
    * Each record belongs to an account. It gets `accountId`, and `site.data.<name>` reads and
