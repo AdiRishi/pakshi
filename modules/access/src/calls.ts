@@ -86,6 +86,7 @@ const checkSees = Effect.fnUntraced(function* (items: readonly Item[], action: "
   } = yield* Call;
   const visible = yield* visibleRecords(
     items.map(({ collection, entry }) => ({ collection, id: entry })),
+    "grants",
   );
   const hidden = items.find(
     ({ collection, entry }) =>
@@ -164,16 +165,19 @@ export const list = Effect.fnUntraced(function* ({ accountId }: Input<"list">) {
       through, holder
     FROM ${yield* everyGrant} WHERE account_id = ${accountId} AND ${openAt(sql, now)}
     ORDER BY since DESC, collection, entry`);
+  const grant = yield* visibleRecords(
+    rows.map(({ collection, opens }) => ({ collection, id: opens })),
+    "grants",
+  );
   const visible = yield* visibleRecords(
-    rows.flatMap(({ collection, opens, through, holder }) => [
-      { collection, id: opens },
-      ...(through && holder ? [{ collection: through, id: holder }] : []),
-    ]),
+    rows.flatMap(({ through, holder }) =>
+      through && holder ? [{ collection: through, id: holder }] : [],
+    ),
   );
   return rows
     .filter(
       ({ collection, opens, through, holder }) =>
-        visible({ collection, id: opens }) &&
+        grant({ collection, id: opens }) &&
         (!through || !holder || visible({ collection: through, id: holder })),
     )
     .map(({ through, holder, ...grant }) => ({

@@ -14,6 +14,7 @@ const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 export const RecordSelection = Context.Reference<
   (
     collection: string,
+    kind?: "grants",
   ) => Effect.Effect<
     { readonly text: string; readonly values: readonly (string | number)[] },
     SqlError,
@@ -24,14 +25,16 @@ export const RecordSelection = Context.Reference<
     Effect.die(new Error("Reading a protected reference requires the site's collections.")),
 });
 
-export const recordSelection = Effect.fnUntraced(function* (collection: string) {
-  const { staff, pressedBy, actor, release } = yield* Call;
-  if (
-    (!staff && !pressedBy && actor !== "staff") ||
-    !release.definition.collections[collection]?.staffScope
-  )
-    return;
-  return yield* (yield* RecordSelection)(collection);
+export const needsSelection = (
+  { staff, pressedBy, actor, release }: Call["Service"],
+  collection: string,
+) =>
+  (staff !== null || pressedBy !== null || actor === "staff") &&
+  !!release.definition.collections[collection]?.staffScope;
+
+export const recordSelection = Effect.fnUntraced(function* (collection: string, kind?: "grants") {
+  if (!needsSelection(yield* Call, collection)) return;
+  return yield* (yield* RecordSelection)(collection, kind);
 });
 
 export interface LinkedRecord {
@@ -40,11 +43,14 @@ export interface LinkedRecord {
 }
 
 /** Test the links on a page together, keeping IDs local to their collection. */
-export const visibleRecords = Effect.fnUntraced(function* (links: readonly LinkedRecord[]) {
+export const visibleRecords = Effect.fnUntraced(function* (
+  links: readonly LinkedRecord[],
+  kind?: "grants",
+) {
   const { sql } = yield* Database;
   const visible = new Map<string, Set<string>>();
   for (const [collection, group] of Map.groupBy(links, (link) => link.collection)) {
-    const selection = yield* recordSelection(collection);
+    const selection = yield* recordSelection(collection, kind);
     if (!selection) continue;
     const ids = [...new Set(group.map(({ id }) => id))];
     const rows = yield* readIds(sql`SELECT id FROM (${sql.unsafe(selection.text, selection.values)})

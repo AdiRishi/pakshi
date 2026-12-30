@@ -154,10 +154,10 @@ export class Collections extends Context.Service<
           return collections;
         }),
       });
-      const select = Effect.fnUntraced(function* (name: string) {
+      const select = Effect.fnUntraced(function* (name: string, kind?: "grants") {
         const target = (yield* all).get(name);
         if (!target) return yield* Effect.die(new Error(`Missing collection ${name}`));
-        return linkedIds(target, yield* Call);
+        return linkedIds(target, yield* Call, kind);
       });
       return Context.make(Collections, service).pipe(Context.add(RecordSelection, select));
     }),

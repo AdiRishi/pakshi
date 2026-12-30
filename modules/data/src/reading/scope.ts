@@ -35,7 +35,11 @@ export const isStaffWork = ({ staff, pressedBy, actor }: Call["Service"]) =>
 /** Every statement checks the current assignments, role revision and live directory records. */
 export function staffSelection(
   { name, staffScope }: Collection,
-  row: string | { readonly target: string } | { readonly directoryId: string },
+  row:
+    | string
+    | { readonly target: string }
+    | { readonly directoryId: string }
+    | { readonly all: true },
   staff: StaffAccess | null,
   needs: "read" | "edit" | readonly Permission[] = "read",
 ): Condition {
@@ -48,6 +52,21 @@ export function staffSelection(
   );
   const [first] = roles;
   if (!staff || !first) return none;
+  const assigned = `a.staff_id = ? AND a.directory = ? AND a.role IN (SELECT value FROM json_each(?))
+        AND (SELECT access_revision FROM staff_setup) = ?`;
+  const values = [
+    staff.id,
+    directory,
+    JSON.stringify(roles.map((one) => one.role)),
+    first.revision,
+  ];
+  if (typeof row !== "string" && "all" in row)
+    return first.all
+      ? {
+          text: `EXISTS (SELECT 1 FROM staff_assignments a WHERE a.target IS NULL AND ${assigned})`,
+          values,
+        }
+      : none;
   const value =
     typeof row === "string"
       ? storedValue(staffScope, row)
@@ -59,16 +78,8 @@ export function staffSelection(
   return {
     text: `${value} IN (
       SELECT d.id FROM staff_assignments a JOIN ${targets} d ON ${join}
-      WHERE a.staff_id = ? AND a.directory = ? AND a.role IN (SELECT value FROM json_each(?))
-        AND (SELECT access_revision FROM staff_setup) = ?
-        AND d.deleted_at IS NULL AND d.held_until IS NULL)`,
-    values: [
-      ...(typeof row !== "string" && "target" in row ? [row.target] : []),
-      staff.id,
-      directory,
-      JSON.stringify(roles.map((one) => one.role)),
-      first.revision,
-    ],
+      WHERE ${assigned} AND d.deleted_at IS NULL AND d.held_until IS NULL)`,
+    values: typeof row !== "string" && "target" in row ? [row.target, ...values] : values,
   };
 }
 
@@ -93,11 +104,15 @@ export function linkedSelection(
   return { text: `${visible(collection, alias)} AND ${access.text}`, values: access.values };
 }
 
-export function linkedIds(target: Collection, call: Call["Service"]) {
+export function linkedIds(target: Collection, call: Call["Service"], kind?: "grants") {
   const access = linkedSelection(target, "linked", call);
+  const text = `SELECT linked.id FROM ${target.source} linked WHERE ${access.text}`;
+  if (kind !== "grants") return { text, values: access.values };
+  // Only an access grant uses "all" as a collection-wide choice instead of a record ID.
+  const whole = staffSelection(target, { all: true }, call.staff ?? call.initiator ?? null);
   return {
-    text: `SELECT linked.id FROM ${target.source} linked WHERE ${access.text}`,
-    values: access.values,
+    text: `${text} AND linked.id <> 'all' UNION ALL SELECT 'all' WHERE ${whole.text}`,
+    values: [...access.values, ...whole.values],
   };
 }
 

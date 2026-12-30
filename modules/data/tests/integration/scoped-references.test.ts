@@ -11,6 +11,8 @@ const choices = { collection: "reminders", to: "requests", language: "en", searc
 const nested = [{ id: "next", requestId: "drama", note: "Call tomorrow" }];
 const mixed = { requestId: "drama", requestIds: ["art", "drama", "dance"], followUps: nested };
 
+const everywhere = [{ target: null, role: "reader" }];
+
 async function linkedDesk() {
   const session = await openDesk(undefined, undefined, async () =>
     Response.json({ ok: { message: "Sent" } }),
@@ -445,4 +447,31 @@ it("does not let an earlier draft put back a link after access was revoked", asy
   expect(await ask("content.open", page)).toMatchObject({
     ok: { languages: [{ values: { requestId: "dance" } }] },
   });
+});
+
+it("requires an explicit All read assignment for a collection grant", async () => {
+  const { desk, ask, assign } = await linkedDesk();
+  const accountId = await desk.account("jo");
+  const opens = { requests: "all" };
+  const give = () => ask("access.give", { accountId, opens, until: null });
+  const end = () => ask("access.end", { accountId, opens });
+  const list = () => ask("access.list", { accountId });
+  await desk.write(
+    [creating("requests", { branchId: "syd", subject: "Named all", seats: 1 }, "all")],
+    business,
+  );
+  await assign("asha", [{ target: null, role: "desk" }]);
+  expect(await give()).toHaveProperty("refused");
+  const each = [sydney, perth, { target: "mel", role: "reader" }];
+  await assign("asha", each);
+  expect(await give()).toHaveProperty("refused");
+  await assign("asha", everywhere);
+  expect(await give()).toEqual({ ok: null });
+  expect(await list()).toMatchObject({ ok: [{ opens: "all" }] });
+  await assign("asha", each);
+  expect(await list()).toEqual({ ok: [] });
+  expect(await end()).toHaveProperty("refused");
+  await assign("asha", everywhere);
+  expect(await end()).toEqual({ ok: null });
+  expect(await list()).toEqual({ ok: [] });
 });
