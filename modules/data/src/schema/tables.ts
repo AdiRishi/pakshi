@@ -1,4 +1,4 @@
-import { textIndex } from "@repo/fields";
+import { identifier, literal, textIndex } from "@repo/fields";
 import type { Migrations } from "@repo/module/runtime";
 
 /** For an UPDATE of `pakshi_entries`. */
@@ -95,6 +95,17 @@ export const dataMigrations: Migrations = [
       collection TEXT NOT NULL, entry TEXT NOT NULL, revision TEXT NOT NULL,
       path TEXT NOT NULL, rows TEXT NOT NULL) STRICT`,
 
+    /* One candidate at a time. Each step checks one table, sometimes in just one language. */
+    `CREATE TABLE pakshi_shape_check (
+      one INTEGER PRIMARY KEY CHECK (one = 1), token TEXT NOT NULL, signature TEXT NOT NULL,
+      step INTEGER NOT NULL, cursor TEXT) STRICT`,
+    `CREATE TABLE pakshi_shape_watches (
+      source TEXT NOT NULL, step INTEGER NOT NULL,
+      PRIMARY KEY (source, step)) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE pakshi_shape_changes (
+      step INTEGER NOT NULL, id TEXT NOT NULL, cursor TEXT,
+      PRIMARY KEY (step, id)) STRICT, WITHOUT ROWID`,
+
     `CREATE TABLE pakshi_touched (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       change TEXT NOT NULL CHECK (change IN ('saved', 'deleted')),
@@ -146,6 +157,9 @@ export const dataMigrations: Migrations = [
       PRIMARY KEY (collection, id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX pakshi_moderated_waiting ON pakshi_moderated (collection, state, since)`,
 
+    ...shapeTriggers("pakshi_moderated"),
+    ...shapeTriggers("pakshi_entries"),
+
     /* What the ID of a row is made with. Without it, whoever sees the ID of a record could test
        whether it belongs to an address. It is in every copy of the data, or the next import there would
        bring everything in again. */
@@ -154,3 +168,35 @@ export const dataMigrations: Migrations = [
     "INSERT INTO pakshi_import_key VALUES (1, lower(hex(randomblob(32))))",
   ],
 ];
+
+/** A watch names the page to revisit, or -1 for the target of a reference. */
+export function shapeTriggers(table: string) {
+  return ["INSERT", "UPDATE", "DELETE"].map((event) => {
+    const row = event === "DELETE" ? "OLD" : "NEW";
+    const source =
+      table === "pakshi_entries"
+        ? `'entry:' || ${row}.collection`
+        : table === "pakshi_moderated"
+          ? `'moderated:' || ${row}.collection`
+          : literal(table);
+    const watches = `FROM pakshi_shape_watches WHERE source = ${source}`;
+    const changed =
+      event === "DELETE"
+        ? "1"
+        : event === "INSERT"
+          ? "0"
+          : table === "pakshi_entries"
+            ? "OLD.deleted_at IS NOT NEW.deleted_at"
+            : table.startsWith("records_")
+              ? "(OLD.deleted_at IS NOT NEW.deleted_at OR OLD.held_until IS NOT NEW.held_until)"
+              : "0";
+    return `CREATE TRIGGER ${identifier(`pakshi_shape_${table}_${event}`)} AFTER ${event} ON ${identifier(table)}
+      WHEN EXISTS (SELECT 1 ${watches})
+      BEGIN
+        DELETE FROM pakshi_shape_check WHERE ${changed} AND EXISTS (SELECT 1 ${watches} AND step = -1);
+        INSERT INTO pakshi_shape_changes (step, id)
+          SELECT step, ${row}.id ${watches} AND step >= 0 AND EXISTS (SELECT 1 FROM pakshi_shape_check)
+          ON CONFLICT DO UPDATE SET cursor = NULL;
+      END`;
+  });
+}

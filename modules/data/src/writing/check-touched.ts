@@ -3,9 +3,10 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Collections } from "../schema/collections.ts";
+import { foldEmailsIn } from "../schema/emails.ts";
 import type { Collection } from "../schema/layout.ts";
 import { checkRows } from "../schema/saved-entries.ts";
-import { carryOut, toPart } from "./parts.ts";
+import { carryOut, type Part, toPart } from "./parts.ts";
 import { liveDeletionRules, referenceRules, uniqueRules } from "./rules.ts";
 
 /** A shared edit can change translations outside the publication request. */
@@ -28,6 +29,7 @@ const removed = rowsOf(Schema.Struct({ collection: Schema.String }));
 
 interface Touched {
   readonly saved?: readonly Collection[];
+  readonly beforeChecks?: readonly Part[];
   readonly recheck: readonly Collection[];
   readonly stoppable: readonly string[];
   readonly goes: "record" | "account";
@@ -36,12 +38,20 @@ interface Touched {
 /** Restores and kept holds can predate even the release that makes them visible. */
 export const checkTouched = Effect.fnUntraced(function* ({
   saved = [],
+  beforeChecks = [],
   recheck,
   stoppable,
   goes,
 }: Touched) {
-  if (!saved.length && !recheck.length && !stoppable.length) return;
-  const live = yield* Collections.liveForWrite;
+  const touched = saved.length || recheck.length || stoppable.length;
+  const live = touched ? yield* Collections.liveForWrite : undefined;
+  // Moderation compares the stored words and copies fields that need no review.
+  if (live)
+    for (const writer of saved) {
+      const collection = live.collections.get(writer.name);
+      if (collection?.table === writer.table) yield* foldEmailsIn(collection, writer, "saved");
+    }
+  if (beforeChecks.length) yield* carryOut(beforeChecks);
   const run = yield* toPart;
   for (const writer of new Set(live ? [...saved, ...recheck] : recheck)) {
     const collection = live ? live.collections.get(writer.name) : writer;

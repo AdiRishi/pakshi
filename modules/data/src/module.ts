@@ -63,7 +63,6 @@ import { Collections } from "./schema/collections.ts";
 import { foldEmails } from "./schema/emails.ts";
 import { leavesBehind } from "./schema/left-behind.ts";
 import { prepare, rememberOutgoingPaths } from "./schema/prepare.ts";
-import { checkReleaseData } from "./schema/saved-entries.ts";
 import { dataMigrations } from "./schema/tables.ts";
 import { sitemapRoutes } from "./sitemap/routes.ts";
 import { dataAttention, findWaiting } from "./studio/attention.ts";
@@ -186,7 +185,14 @@ export const OnPublish = Context.Reference<() => void>("@repo/data/OnPublish", {
 export const dataModule: Module<Services> = {
   id: "data",
   migrations: dataMigrations,
-  backup: { without: ["pakshi_previews"] },
+  backup: {
+    without: [
+      "pakshi_previews",
+      "pakshi_shape_check",
+      "pakshi_shape_watches",
+      "pakshi_shape_changes",
+    ],
+  },
   operations: [...siteModules, ...staffModules, recordsModule, publishedModule].flatMap(
     (one): NonNullable<Module<Services>["operations"]> => one.operations,
   ),
@@ -211,8 +217,7 @@ export const dataModule: Module<Services> = {
   pagesInPreview: Layer.mergeAll(formRoutes, onlyPreviewRoute),
   prepare,
   goesLive: Effect.fnUntraced(function* (site, before) {
-    yield* checkReleaseData(site, before);
-    yield* foldEmails;
+    yield* foldEmails(before);
     yield* approveWhatWasThere(site, before);
     return before ? yield* rememberOutgoingPaths(before) : [];
   }),

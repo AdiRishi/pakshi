@@ -57,6 +57,8 @@ export type Change = { readonly collection: Collection } & (
   | {
       readonly change: "upsert";
       readonly keyFields: readonly string[];
+      /** Read back by ID because the live release can change the case of the key. */
+      readonly saved: { where: Condition };
       readonly target: Target;
       readonly record: NewRecord;
       readonly edit: Edit;

@@ -241,7 +241,7 @@ export const updateRecord = (
 const readId = rowsOf(Schema.Struct({ id: Schema.String }));
 
 export const upsertRecord = Effect.fnUntraced(function* (
-  { collection, target, keyFields, record, edit, given }: ChangeOf<"upsert">,
+  { collection, target, keyFields, record, edit, given, saved }: ChangeOf<"upsert">,
   now: number,
 ) {
   const { sql } = yield* Database;
@@ -257,6 +257,7 @@ export const upsertRecord = Effect.fnUntraced(function* (
     return yield* carryOut([...steps.map(run), ...files]);
   }
   const existing = { where: { text: "e.id = ?", values: [found.id] }, account: target.account };
+  saved.where = existing.where;
   yield* refuseLostPrivate(collection, existing, given);
   const steps = update(collection, existing, edit, now);
   const files = yield* useFiles(collection, found.id, edit.values);

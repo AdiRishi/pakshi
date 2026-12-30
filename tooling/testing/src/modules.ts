@@ -25,7 +25,9 @@ import {
   Site,
   Studio,
   type Module,
+  type Refusal,
   type Release,
+  transaction,
   type SiteStorage,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -63,6 +65,10 @@ interface Options<Services, E> {
     | Layer.Layer<Services, E, Kernel>
     | ((storage: SiteStorage) => Layer.Layer<Services, E, Kernel>);
   readonly definition: SiteDefinition;
+  /** Checks that span transactions before the final switch. */
+  readonly activateWith?: <R>(
+    switchRelease: Effect.Effect<void, Refusal, R>,
+  ) => Effect.Effect<void, Refusal, R | Call | Database>;
   /** Where visitors open the site. */
   readonly address?: string;
   /** Answers what a module asks the site's own code. Without it, there is none. */
@@ -144,6 +150,7 @@ async function startModules<Services, E>(
     caller,
     clock,
     storage = (real) => real,
+    activateWith = transaction,
     beforeSending,
     twice = false,
     onFailedJob = ({ name }) => {
@@ -272,14 +279,14 @@ async function startModules<Services, E>(
     );
   const activate = async (number: number) => {
     const { definition: next } = await run(findRelease(number));
-    const statements = await during(
-      Effect.forEach(
+    const switchRelease = Effect.gen(function* () {
+      const statements = yield* Effect.forEach(
         modules,
         (one) => one.goesLive?.(next, live?.definition) ?? Effect.succeed([]),
-      ),
-      { release: number },
-    );
-    await run(activateRelease(number, statements.flat()));
+      );
+      yield* activateRelease(number, statements.flat());
+    }).pipe(Effect.catchTag("SqlError", Effect.die));
+    await during(activateWith(switchRelease), { release: number });
     live = await run(findRelease("live"));
   };
   const release = async (next: SiteDefinition) => activate(await prepare(next));

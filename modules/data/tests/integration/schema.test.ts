@@ -152,8 +152,7 @@ function duplicateKeys(definition: CollectionDefinition, written: Written) {
 function repair(
   definition: CollectionDefinition,
   written: Written,
-  error: Refusal,
-): CollectionDefinition {
+): CollectionDefinition | undefined {
   if (duplicateKeys(definition, written)) return { ...definition, unique: [] };
   const { fields } = definition;
   for (const [name, field] of Object.entries(fields)) {
@@ -171,7 +170,6 @@ function repair(
     if (missing)
       return { ...definition, fields: { ...fields, [name]: { ...field, optional: true } } };
   }
-  throw error;
 }
 
 it("survives hundreds of edits with two releases at once, and loses nothing", async () => {
@@ -243,7 +241,9 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
         number = await site.prepareRelease(siteOf({ things: next }));
       } catch (error) {
         if (!(error instanceof Refusal) || error.code !== "invalid") throw error;
-        next = repair(next, written, error);
+        const repaired = repair(next, written);
+        if (!repaired) throw error;
+        next = repaired;
       }
     const before = releases.at(-1);
     releases.push({ number, definition: next });
@@ -266,14 +266,17 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
       ([, record]) => !canEqual || expected({ [name]: field }, record)[name] === wanted,
     );
     expect(new Set(items.map(({ id }) => id))).toEqual(new Set(same.map(([id]) => id)));
-    const conflict = duplicateKeys(next, written);
+    let repaired = repair(next, written);
     const refusal = await site.activate(number).catch((error: Error) => {
       if (error instanceof Refusal) return error.code;
       throw error;
     });
-    expect(refusal).toBe(conflict ? "invalid" : undefined);
-    if (conflict) {
-      next = { ...next, unique: [] };
+    expect(refusal).toBe(repaired ? "invalid" : undefined);
+    if (repaired) {
+      do {
+        next = repaired;
+        repaired = repair(next, written);
+      } while (repaired);
       number = await site.prepareRelease(siteOf({ things: next }));
       releases.push({ number, definition: next });
       await site.activate(number);
@@ -801,7 +804,9 @@ it("checks a reintroduced reference after its former target was deleted", async 
   const room = await site.create("rooms", { name: "Small" });
   const stay = await site.create("stays", { name: "Asha", roomId: room.id });
   await site.release(siteOf({ rooms, stays: collection("records", { name: text }) }));
+  const candidate = await site.prepareRelease(original);
   await site.delete("rooms", room.id);
+  await expect(site.activate(candidate)).rejects.toThrow("stays.roomId");
   await expect(site.prepareRelease(original)).rejects.toThrow("stays.roomId");
   await site.write(
     [{ change: "update", collection: "stays", id: stay.id, values: { roomId: null }, if: null }],

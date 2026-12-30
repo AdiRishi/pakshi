@@ -15,6 +15,7 @@ import {
   textIndex,
 } from "@repo/fields";
 import {
+  Call,
   Database,
   loadRelease,
   Refusal,
@@ -43,41 +44,18 @@ import {
   newToken,
 } from "./layout.ts";
 import { childrenOf, isNestedKey, storageKeys } from "./paths.ts";
-import { checksFor, refuseBrokenPromises } from "./saved-entries.ts";
-import { checkShapes } from "./shape-checks.ts";
+import { checksFor, refuseBrokenPromises, refuseObstacles } from "./saved-entries.ts";
+import {
+  beginChecking,
+  scan,
+  finishChecking,
+  checkActivationChanges,
+  stopChecking,
+} from "./shape-progress.ts";
+import { shapeTriggers } from "./tables.ts";
 import { identifier } from "./text.ts";
 
 const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
-
-/**
- * Makes the database fit a new release, while the live one goes on. It only adds. What can't work
- * is refused before anything changes.
- */
-export const prepare = Effect.fn("data.prepare")(
-  function* (next: SiteDefinition) {
-    const plan = yield* transaction(
-      Effect.gen(function* () {
-        const plan = yield* start(next);
-        if (plan.checks.shapes.length) return plan;
-        yield* fit(next, plan);
-      }),
-    );
-    if (!plan) return;
-    yield* checkShapes(plan.checks.shapes, plan.current, plan.base.tables);
-    yield* transaction(
-      Effect.gen(function* () {
-        if (!Equal.equals(plan.base, yield* layout))
-          return yield* new Refusal({
-            code: "invalid",
-            message:
-              "The live release or its tables changed during preparation. Prepare this release again.",
-          });
-        yield* fit(next, plan);
-      }),
-    );
-  },
-  Effect.catchTag("SqlError", Effect.die),
-);
 
 const layout = Effect.gen(function* () {
   const { sql } = yield* Database;
@@ -91,7 +69,7 @@ const layout = Effect.gen(function* () {
   return { known, tables, live: yield* releaseIdentity("live") };
 });
 
-const start = Effect.fnUntraced(function* (next: SiteDefinition) {
+const planFor = Effect.fnUntraced(function* (next: SiteDefinition) {
   const base = yield* layout;
   const { known, tables, live } = base;
   // A Runtime that cannot read the live definition must still let its replacement check every field.
@@ -101,22 +79,91 @@ const start = Effect.fnUntraced(function* (next: SiteDefinition) {
       Schema.isSchemaError(error) ? Effect.undefined : Effect.die(error),
     ));
   const before = previous?.definition;
-  const isLive = Equal.equals(before, next);
   const current = openCollections(next, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
-  for (const collection of current.values()) {
+  const checks = checksFor(before, next, current, known, tables);
+  return { base, current, checks, before };
+});
+
+type Plan = Effect.Success<ReturnType<typeof planFor>>;
+
+const checkDefinition = Effect.fnUntraced(function* (plan: Plan, next: SiteDefinition) {
+  const isLive = Equal.equals(plan.before, next);
+  for (const collection of plan.current.values()) {
     yield* checkFilters(collection);
     if (isLive) continue;
     const problems = invalidDefaults(collection.name, collection.definition.fields);
     if (problems.length)
       return yield* new Refusal({ code: "invalid", message: problems.join("\n") });
   }
-  return { base, current, checks: checksFor(before, next, current, known, tables) };
 });
 
-const fit = Effect.fnUntraced(function* (
-  next: SiteDefinition,
-  { base, current, checks }: Effect.Success<ReturnType<typeof start>>,
+type Stage<R> = "prepare" | { number: number; activate: Effect.Effect<void, Refusal, R> | null };
+
+const check = Effect.fnUntraced(
+  function* <R = never>(next: SiteDefinition, stage: Stage<R>) {
+    const finish = Effect.fnUntraced(function* (
+      plan: Plan,
+      progress?: Effect.Success<ReturnType<typeof beginChecking>>,
+    ) {
+      if (progress && !Equal.equals(plan.base, yield* layout))
+        return yield* new Refusal({
+          code: "invalid",
+          message:
+            "The live release or its tables changed during release checks. Try this release again.",
+        });
+      if (stage === "prepare") return yield* fit(next, plan);
+      const target = yield* releaseIdentity(stage.number);
+      if (!target || !Equal.equals(next, (yield* loadRelease(stage.number)).definition))
+        return yield* new Refusal({
+          code: "invalid",
+          message: "The release changed. Prepare it again.",
+        });
+      if (stage.activate) {
+        yield* stage.activate;
+        // These writes belong to the switch itself. They cannot be exposed between pages.
+        if (progress) yield* checkActivationChanges(progress);
+        yield* stopChecking;
+      }
+      yield* refuseObstacles(plan.checks.obstacles);
+    });
+    const started = yield* transaction(
+      Effect.gen(function* () {
+        const plan = yield* planFor(next);
+        if (stage === "prepare") yield* checkDefinition(plan, next);
+        if (!plan.checks.shapes.length) {
+          yield* finish(plan);
+          return;
+        }
+        const progress = yield* beginChecking(
+          plan.base.live,
+          next,
+          plan.checks.shapes,
+          plan.current,
+          plan.base.tables,
+        );
+        return { plan, progress };
+      }),
+    );
+    if (!started) return;
+    yield* scan(started.progress);
+    yield* finishChecking(started.progress, finish(started.plan, started.progress));
+  },
+  Effect.catchTag("SqlError", Effect.die),
+);
+
+/** Check the definition before adding tables or columns while the live release goes on. */
+export const prepare = (next: SiteDefinition) =>
+  check(next, "prepare").pipe(Effect.withSpan("data.prepare"));
+
+/** A probe leaves the check open. The switch consumes it with the live pointer and jobs. */
+export const checkReleaseData = Effect.fnUntraced(function* <R = never>(
+  activate: Effect.Effect<void, Refusal, R> | null,
 ) {
+  const { number, definition } = (yield* Call).release;
+  yield* check(definition, { number, activate });
+});
+
+const fit = Effect.fnUntraced(function* (next: SiteDefinition, { base, current, checks }: Plan) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const { known, tables } = base;
@@ -140,7 +187,7 @@ const fit = Effect.fnUntraced(function* (
     );
     const make = tables.has(table)
       ? columns.map((column) => `ALTER TABLE ${identifier(table)} ADD COLUMN ${column}`)
-      : [createTable(collection, columns), ...textIndex(table)];
+      : [createTable(collection, columns), ...textIndex(table), ...shapeTriggers(table)];
     // An approved copy has the link of its record.
     const links = fresh.filter(
       ({ field }) => field.kind === "privateLink" && !table.startsWith("approved_"),

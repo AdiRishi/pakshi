@@ -167,3 +167,169 @@ it("checks a unique default that the older writer cannot supply", async () => {
   await expect(site.create("tickets", { receiver: "Tom" }, first)).rejects.toMatchObject(ambiguous);
   expect(await site.get("tickets", { code: "G7" })).toMatchObject({ id: asha.id });
 });
+
+it("keeps the current renderer available for repair by ID before a rollback", async () => {
+  const caption = { words: text };
+  const articles = (extra: boolean) =>
+    siteOf({
+      articles: collection("records", {
+        sections: { kind: "blocks", types: extra ? { caption, byline: caption } : { caption } },
+      }),
+    });
+  const site = await openSite(articles(false));
+  await site.release(articles(true));
+  const sections = (type: string) => [{ id: "author", type, words: "Asha" }];
+  const article = await site.create("articles", { sections: sections("byline") });
+  site.clock.now += 1000;
+  await expect(site.activate(1)).rejects.toThrow(/articles\.sections.*Migrate/u);
+  expect(await site.get("articles", article.id)).toEqual(article);
+  await site.update("articles", article.id, { sections: sections("caption") });
+  await site.activate(1);
+  expect(await site.get("articles", article.id)).toMatchObject({ sections: sections("caption") });
+});
+
+it("rechecks a required guest name after a rollback and repair", async () => {
+  const bookings = (optional: boolean) =>
+    siteOf({
+      bookings: collection("records", {
+        guests: { kind: "list", fields: { name: { kind: "text", optional } } },
+      }),
+    });
+  const site = await openSite(bookings(true));
+  const next = await site.prepareRelease(bookings(false));
+  const { id } = await site.create("bookings", { guests: [{ id: "one" }] });
+  await expect(site.activate(next)).rejects.toThrow("bookings.guests.name");
+  const guests = [{ id: "one", name: "Asha" }];
+  await site.update("bookings", id, { guests });
+  await site.activate(next);
+  site.clock.now += 1000;
+  await site.activate(1);
+  await site.update("bookings", id, { guests: [{ id: "one", name: " " }] });
+  site.clock.now += 1000;
+  await expect(site.activate(next)).rejects.toThrow("bookings.guests.name");
+  await site.update("bookings", id, { guests });
+  await site.activate(next);
+  expect(await site.get("bookings", id)).toMatchObject({ guests });
+});
+
+it("does not use another candidate's check of the same table", async () => {
+  const stays = (field?: string) =>
+    siteOf({
+      stays: collection("records", {
+        name: { kind: "text", optional: field !== "name" },
+        venue: { kind: "text", optional: field !== "venue" },
+      }),
+    });
+  const site = await openSite(stays());
+  const venue = await site.prepareRelease(stays("venue"));
+  const name = await site.prepareRelease(stays("name"));
+  const { id } = await site.create("stays", { name: "Asha" });
+  await expect(site.activate(venue)).rejects.toThrow("stays.venue");
+  await site.activate(name);
+  expect(await site.get("stays", id)).toMatchObject({ name: "Asha", venue: null });
+});
+
+it("undoes email folding when a late duplicate stops activation", async () => {
+  const site = await openSite(
+    siteOf({
+      tickets: collection("records", { code: text, email: text }),
+    }),
+  );
+  const next = await site.prepareRelease(
+    siteOf({
+      tickets: collection(
+        "records",
+        {
+          code: text,
+          email: { kind: "text", format: "email" },
+        },
+        { unique: [["code"]] },
+      ),
+    }),
+  );
+  const first = await site.create("tickets", { code: "A", email: "Tom@example.com" });
+  const second = await site.create("tickets", { code: "A", email: "Ann@example.com" });
+  await expect(site.activate(next)).rejects.toThrow(/tickets.*code/u);
+  expect(await site.get("tickets", first.id)).toEqual(first);
+  await site.update("tickets", second.id, { code: "B" });
+  await site.activate(next);
+  expect(await site.get("tickets", first.id)).toMatchObject({ email: "tom@example.com" });
+});
+
+async function ticketsByEmail() {
+  const tickets = (format?: "email") =>
+    siteOf({
+      tickets: collection(
+        "records",
+        { email: { kind: "text", ...(format && { format }) }, code: text },
+        { unique: [["email"]] },
+      ),
+    });
+  const site = await openSite(tickets());
+  await site.release(tickets("email"));
+  return site;
+}
+
+it("finds a ticket by email as soon as an older site saves the address as text", async () => {
+  const site = await ticketsByEmail();
+  const { id } = await site.create("tickets", { email: "Tom@Example.com", code: "G7" }, first);
+  expect(await site.get("tickets", { email: "tom@example.com" })).toMatchObject({
+    id,
+    email: "tom@example.com",
+    code: "G7",
+  });
+  await expect(
+    site.create("tickets", { email: "TOM@example.com", code: "H8" }),
+  ).rejects.toMatchObject({
+    code: "duplicate",
+    fields: ["email"],
+  });
+});
+
+it("rejects an older site's edit that would reuse another ticket's email", async () => {
+  const site = await ticketsByEmail();
+  await site.create("tickets", { email: "tom@example.com", code: "G7" });
+  const ticket = await site.create("tickets", { email: "ann@example.com", code: "H8" });
+  const values = { email: "Tom@Example.com" };
+  await expect(
+    site.write(
+      [{ change: "update", collection: "tickets", id: ticket.id, values, if: null }],
+      first,
+    ),
+  ).rejects.toMatchObject({ code: "duplicate", fields: ["email"] });
+  expect(await site.get("tickets", ticket.id)).toEqual(ticket);
+});
+
+it("returns the ticket an older site upserts by a mixed-case address", async () => {
+  const site = await ticketsByEmail();
+  const key = { email: "Tom@Example.com" };
+  const values = { code: "G7" };
+  const [saved] = await site.write(
+    [{ change: "upsert", collection: "tickets", id: "tom", key, values }],
+    first,
+  );
+  expect(saved).toMatchObject({ id: "tom", email: "tom@example.com" });
+  expect(await site.get("tickets", { email: "tom@example.com" })).toEqual(saved);
+});
+
+it("lowercases a renamed private form address without exposing it or changing the sender's name", async () => {
+  const site = await openSite(
+    siteOf({
+      enquiries: collection("form", { name: text, reply: { kind: "text", private: true } }),
+    }),
+  );
+  await site.release(
+    siteOf({
+      enquiries: collection("form", {
+        name: text,
+        address: { kind: "text", format: "email", renamedFrom: "reply", private: true },
+      }),
+    }),
+  );
+  const { id } = await site.create("enquiries", { name: "Tom", reply: "Tom@Example.com" }, first);
+  expect(await site.get("enquiries", id)).not.toHaveProperty("address");
+  expect(await site.get("enquiries", id, { withPrivate: true })).toMatchObject({
+    name: "Tom",
+    address: "tom@example.com",
+  });
+});

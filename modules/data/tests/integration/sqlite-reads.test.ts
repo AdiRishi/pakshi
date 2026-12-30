@@ -368,3 +368,130 @@ it("checks only the returning language when a translation becomes readable again
   );
   expect(reads.rows).toBeLessThan(700);
 });
+
+it("resumes a long preparation and revisits a booking changed behind the cursor", async () => {
+  const bookings = (optional: boolean) =>
+    siteOf({ bookings: collection("records", { venue: { kind: "text", optional } }) });
+  let read = 0;
+  let stop = false;
+  const site = await openSite(bookings(true), (storage) =>
+    watched(storage, {
+      after: ({ rowsRead }) => {
+        read += rowsRead;
+        if (stop && read > 1800) throw new Error("Site interrupted");
+      },
+    }),
+  );
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1200)
+    INSERT INTO records_bookings (id, version, created_at, updated_at, "venue:text")
+    SELECT printf('%04d', i), 'v', i, i, 'Hall' FROM n`);
+  read = 0;
+  stop = true;
+  await expect(site.prepareRelease(bookings(false))).rejects.toThrow("Site interrupted");
+  stop = false;
+  await site.update("bookings", "0001", { venue: null });
+  read = 0;
+  await expect(site.prepareRelease(bookings(false))).rejects.toThrow("bookings.venue");
+  expect(read).toBeLessThan(1600);
+  await site.update("bookings", "0001", { venue: "Garden" });
+  await site.release(bookings(false));
+  expect(await site.get("bookings", "0001")).toMatchObject({ venue: "Garden" });
+});
+
+it("checks late bookings in pages and does not reread them all on activation", async () => {
+  const bookings = (optional: boolean) =>
+    siteOf({ bookings: collection("records", { venue: { kind: "text", optional } }) });
+  const reads = countReads();
+  const site = await openSite(bookings(true), reads.observe);
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_bookings (id, version, created_at, updated_at, "venue:text")
+    SELECT printf('%04d', i), 'v', i, i, 'Hall' FROM n`);
+  const candidate = await site.prepareRelease(bookings(false));
+  await site.rows(`UPDATE records_bookings SET "venue:text" = 'Garden' WHERE id <= '0130'`);
+  await site.update("bookings", "3000", { venue: null });
+  reads.rows = 0;
+  reads.most = 0;
+  await expect(site.activate(candidate)).rejects.toThrow("bookings.venue");
+  expect(reads.most).toBeLessThan(600);
+  expect(reads.rows).toBeLessThan(1800);
+  await site.delete("bookings", "3000");
+  reads.rows = 0;
+  await site.activate(candidate);
+  expect(reads.rows).toBeLessThan(600);
+  expect(await site.get("bookings", "0130")).toMatchObject({ venue: "Garden" });
+  expect(await site.get("bookings", "3000")).toBeNull();
+});
+
+it("activates an options edit without reviewing unchanged approvals or email addresses", async () => {
+  const reviews = (options: string[]) =>
+    siteOf({
+      reviews: collection(
+        "records",
+        {
+          venue: { kind: "select", options },
+          email: { kind: "text", format: "email" },
+        },
+        { moderated: true },
+      ),
+    });
+  const reads = countReads();
+  const site = await openSite(reviews(["Hall", "Garden"]), reads.observe);
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_reviews (id, version, created_at, updated_at, "venue:text", "email:text")
+    SELECT printf('%04d', i), 'v', i, i, 'Hall', 'one@example.com' FROM n`);
+  await site.rows("INSERT INTO approved_reviews SELECT * FROM records_reviews");
+  reads.rows = 0;
+  await site.release(reviews(["Garden"]));
+  expect(reads.rows).toBeLessThan(800);
+  expect(await site.get("reviews", "0001")).toMatchObject({ venue: "Hall" });
+});
+
+it("adds an optional contact field without reading every booking at activation", async () => {
+  const reads = countReads();
+  const site = await openSite(
+    siteOf({ bookings: collection("records", { name: text }) }),
+    reads.observe,
+  );
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_bookings (id, version, created_at, updated_at, "name:text")
+    SELECT printf('%04d', i), 'v', i, i, 'Guest ' || i FROM n`);
+  const candidate = await site.prepareRelease(
+    siteOf({
+      bookings: collection("records", { name: text, phone: { kind: "text", optional: true } }),
+    }),
+  );
+  reads.rows = 0;
+  await site.activate(candidate);
+  expect(reads.rows).toBeLessThan(800);
+  expect(await site.get("bookings", "0001")).toMatchObject({ name: "Guest 1", phone: null });
+});
+
+it("folds an older site's email edit without reading the other members", async () => {
+  const reads = countReads();
+  const site = await openSite(
+    siteOf({ members: collection("records", { email: text }) }),
+    reads.observe,
+  );
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_members (id, version, created_at, updated_at, "email:text")
+    SELECT printf('%04d', i), 'v', i, i, i || '@example.com' FROM n`);
+  await site.release(
+    siteOf({ members: collection("records", { email: { kind: "text", format: "email" } }) }),
+  );
+  reads.rows = 0;
+  await site.write(
+    [
+      {
+        change: "update",
+        collection: "members",
+        id: "0123",
+        values: { email: "Tom@Example.com" },
+        if: null,
+      },
+    ],
+    { release: 1 },
+  );
+  expect(reads.rows).toBeGreaterThan(0);
+  expect(reads.rows).toBeLessThan(100);
+  expect(await site.get("members", "0123")).toMatchObject({ email: "tom@example.com" });
+});
