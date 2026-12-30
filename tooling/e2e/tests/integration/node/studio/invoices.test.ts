@@ -140,27 +140,107 @@ it.each(["opening", "returning to"])(
   },
 );
 
-it("recovers the same invoice after the correction reply is lost and the page refreshes", async () => {
-  const { openInvoice, documents } = await paidLesson();
-  const page = await openInvoice();
-  await draft(page, "Nora Lind Ltd");
+/** The first correction arrives, and its answer never does. */
+async function loseCorrection(page: Page) {
   await page.route("**/staff/call", async (route) => {
-    if (!route.request().postData()?.includes('"money.correct_invoice"')) return route.continue();
+    if (!route.request().postData()?.includes(".correct_invoice")) return route.continue();
     await route.fetch();
     return route.abort("connectionreset");
   });
   await issue(page).click();
-  await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText("No answer came back");
   await page.unroute("**/staff/call");
   await settle();
+}
+
+async function fillCompany(page: Page) {
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Legal name").fill("Lind Music Ltd");
+  await dialog.getByLabel("Street and number").fill("8 Dock Street");
+  await dialog.getByLabel("Town or city").fill("Leeds");
+  await dialog.getByLabel("Postcode").fill("LS10 1JF");
+  await dialog.getByLabel("VAT", { exact: true }).fill("GB987654321");
+  await dialog.getByLabel("What was wrong?").fill("Her employer pays");
+}
+
+const lindMusic = {
+  kind: "business",
+  name: "Lind Music Ltd",
+  place: {
+    line1: "8 Dock Street",
+    line2: "",
+    city: "Leeds",
+    region: "",
+    postcode: "LS10 1JF",
+    country: "GB",
+  },
+  taxNumber: { name: "VAT", number: "GB987654321" },
+  otherNumbers: [],
+};
+
+it("bills the employer once when the reply is lost, and keeps the buyer as the contact", async () => {
+  const { openInvoice, documents } = await paidLesson();
+  const page = await openInvoice();
+  await correct(page);
+  await page.getByRole("radio", { name: "A company" }).click();
+  await fillCompany(page);
+  await loseCorrection(page);
   await refocus(page);
   await expect(page.getByText("Replaced", { exact: true })).toBeVisible();
-  await issue(page).click();
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(messagesOn(page)).toContainText("MS-0002 is issued");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("MS-0002");
-  expect((await documents()).map(({ number }) => number)).toEqual([
+  const issued = await documents();
+  expect(issued.map(({ number }) => number)).toEqual(["MS-0001", "MSC-0001", "MS-0002"]);
+  const { document, sourceId } = await staff.call("invoices.get", { id: issued[2]?.id ?? "" });
+  expect(document).toMatchObject({ buyer: lindMusic, gross: 4500, taxes: [{ amount: 750 }] });
+  expect((await staff.call("money.payment", { id: sourceId })).buyer).toEqual({
+    name: "Nora Lind",
+    email: "nora@example.com",
+  });
+});
+
+it("bills a company for the jumper that the buyer of an order kept", async () => {
+  await staff.call("invoices.save_issuer", {
+    id: null,
+    issuer: millStreet,
+    next: { invoice: null, credit_note: null },
+  });
+  const { small, medium } = await addJumper("Invoiced jumper", 5);
+  await order([small, medium]);
+  const asked = { show: "to_send", search: null, cursor: null, limit: 1 } as const;
+  const id = (await staff.call("orders.list", asked)).items[0]?.id ?? "";
+  await staff.call("orders.send", { id, tracking: null });
+  const { lines, buyer, address } = await staff.call("orders.get", { order: id });
+  const line = lines.find(({ variant }) => variant === medium)?.id ?? "";
+  await staff.call("orders.take_back_and_refund", {
+    id,
+    once: "medium",
+    from: "buyer",
+    things: [{ line, quantity: 1, restock: true }],
+    amount: { $money: [1800, "GBP"] },
+  });
+  await settle();
+
+  const about = () => staff.call("invoices.about", { source: "shop", sourceId: id });
+  const [invoice] = await about();
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/payments/invoices/${invoice?.id}`, page.url()).href);
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Bill a company" }).click();
+  await fillCompany(page);
+  await expect(page.getByRole("dialog")).toContainText("the £21.95 that still counts of MS-0001");
+  await loseCorrection(page);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("MS-0002");
+  const issued = await about();
+  expect(issued.map(({ number }) => number)).toEqual([
     "MS-0001",
     "MSC-0001",
+    "MSC-0002",
     "MS-0002",
   ]);
+  const { document } = await staff.call("invoices.get", { id: issued[3]?.id ?? "" });
+  expect(document).toMatchObject({ buyer: lindMusic, gross: 2195 });
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({ buyer, address });
 });
