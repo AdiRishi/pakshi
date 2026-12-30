@@ -1,4 +1,4 @@
-import { readCsv } from "@repo/definition/csv";
+import { hasExtraCells, readCsv } from "@repo/definition/csv";
 import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { type WireMoney, wireMoney } from "@repo/definition/wire";
 
@@ -181,7 +181,7 @@ export function readProductsFile(
   const mistakes: Mistake[] = [];
 
   for (const { line, cells } of others)
-    if (cells.length > names.length)
+    if (hasExtraCells(cells, names.length))
       mistakes.push({ line, column: null, is: "extra_cells", value: "" });
 
   const lines = others.map(({ line, cells }) => ({

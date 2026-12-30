@@ -1,5 +1,5 @@
 import type { FieldDefinition } from "@repo/definition";
-import { readCsv, type CsvRow } from "@repo/definition/csv";
+import { hasExtraCells, readCsv, type CsvRow } from "@repo/definition/csv";
 import { decimalsOf } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
@@ -19,6 +19,9 @@ export class TableUnreadable extends Schema.TaggedError<
     return this.reason;
   }
 }
+
+export const extraCellsMessage =
+  "has more cells than the header. Put quotes around values that contain the column separator.";
 
 /** A column with a name or a number for each row, for a collection in which nothing else is unique. */
 const keyColumn = "id";
@@ -148,6 +151,10 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
   const emailColumns = key.filter(isAddress);
   const entries = others.flatMap(({ line, cells }: CsvRow): NamedEntry[] => {
     const place = `${file} line ${line}`;
+    if (hasExtraCells(cells, names.length)) {
+      mistakes.push({ file: place, text: extraCellsMessage });
+      return [];
+    }
     const cellOf = (name: string) => cells[names.indexOf(name)] ?? "";
     const parts = key.map(
       (column) =>
