@@ -167,9 +167,9 @@ function buildChanges() {
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
   const { studioFiles, storage, address, sharedAs, site } = options;
   // Miniflare could choose one itself, but emails to staff have links to Studio in them.
-  const port = await freePort(options.port);
+  const { hostname: siteHost, port: sitePort } = new URL(address);
+  const port = await freePort(options.port, Number(sitePort));
   // Different ports alone let the editor's preview cookie reach the storefront.
-  const siteHost = new URL(address).hostname;
   const studioHost = siteHost === "127.0.0.1" ? "localhost" : "127.0.0.1";
   const url = `http://${studioHost}:${port}/`;
   // What the site asks. Only a binding in this process can open the Runtime's door for sites.

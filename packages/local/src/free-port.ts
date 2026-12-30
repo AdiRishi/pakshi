@@ -19,9 +19,9 @@ async function isFree(port: number) {
  */
 const anyPort = () => 11_000 + Math.floor(Math.random() * 19_000);
 
-/** This port if nothing uses it, or else any that is free. */
-export async function freePort(wanted = anyPort()) {
+/** Prefer the requested port, leaving the reserved port free for a server that starts later. */
+export async function freePort(wanted = anyPort(), reserved?: number) {
   let port = wanted;
-  while (!(await isFree(port))) port = anyPort();
+  while (port === reserved || !(await isFree(port))) port = anyPort();
   return port;
 }
