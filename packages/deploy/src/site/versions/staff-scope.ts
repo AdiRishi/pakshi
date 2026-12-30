@@ -1,3 +1,4 @@
+import { hasStaffScope, type SiteDefinition } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import type { RuntimeBuild } from "../../build/runtime-build.ts";
@@ -28,8 +29,9 @@ export const checkScopePin = Effect.fnUntraced(function* (
   const capable = status.staffScope?.capable;
   const pin = status.releases.find((one) => one.release === release)?.version;
   if (
-    !capable?.includes(status.runtimes.live) ||
-    !capable.includes(status.version) ||
+    !capable?.includes(status.version) ||
+    ((status.live !== null || status.staffScope?.required) &&
+      !capable.includes(status.runtimes.live)) ||
     !pin ||
     !capable.includes(pin) ||
     (expected !== undefined && (pin !== expected || status.version !== expected))
@@ -49,19 +51,33 @@ export function knownUnscoped(status: Status | null, site: Site, worker: Worker)
 
 export const checkScopeReplacement = Effect.fnUntraced(function* (
   runtime: Support,
+  definition: SiteDefinition,
   status: Status | null,
-  site: Site,
-  worker: Worker,
+  { site, runtime: worker }: { readonly site: Site; readonly runtime: Worker },
 ) {
-  if (knownUnscoped(status, site, worker)) return;
-  if (!status?.staffScope && !runtime.enforcesStaffScope)
+  if (status?.staffScope?.required) {
+    yield* checkScopeSupport(runtime, true);
+    if (status.live !== null) yield* checkScopePin(status, status.live);
+    const visitors = site?.release;
+    if (visitors !== undefined && visitors !== status.live) yield* checkScopePin(status, visitors);
+    return;
+  }
+
+  const unscoped = knownUnscoped(status, site, worker);
+  // A capable shell can repair a silent, potentially restricted site. Recheck the pin after preparation.
+  if (!status && !unscoped && runtime.enforcesStaffScope) return;
+  if (
+    hasStaffScope(definition) &&
+    status?.live !== null &&
+    !status?.staffScope?.capable.includes(status.runtimes.live)
+  )
+    return yield* new StaffScopeUnsupported({
+      message:
+        "Before adding the first staffScope, deploy the current unscoped definition with a Runtime that enforces staffScope. Wait for that release to go live, then deploy the definition with staffScope.",
+    });
+  if (!unscoped && !runtime.enforcesStaffScope)
     return yield* new StaffScopeUnsupported({
       message:
         "Pakshi couldn't check whether the live site requires staffScope. Retry when the Runtime answers or deploy a Runtime that enforces staffScope.",
     });
-  if (!status?.staffScope?.required) return;
-  yield* checkScopeSupport(runtime, true);
-  if (status.live !== null) yield* checkScopePin(status, status.live);
-  const visitors = site?.release;
-  if (visitors !== undefined && visitors !== status.live) yield* checkScopePin(status, visitors);
 });

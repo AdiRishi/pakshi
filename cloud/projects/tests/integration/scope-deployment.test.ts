@@ -111,3 +111,24 @@ it("restores the ordinary Worker when live status and replacement readiness fail
   expect(walks.boundTo("VERSION")).toEqual(before);
   expect(await walks.page()).toMatchObject({ page: "original" });
 });
+
+it("keeps the original Worker until a capable Runtime serves the unscoped build", async () => {
+  const walks = await openWalks();
+  const version = await walks.cloudWith(walks.account.fetch, "capable").previewRuntime();
+  const current = buildOf("ordinary");
+  const next = buildOf("protected", scoped);
+  await walks.deploy(current);
+  const worker = walks.boundTo("VERSION");
+  const steps = {
+    status: "refused",
+    reason: expect.stringMatching(/current unscoped definition.*then deploy.*staffScope/iu),
+  };
+  expect(await walks.cloud.planDeployment(walks.project, next.manifest, version)).toMatchObject(
+    steps,
+  );
+  expect(await walks.deploy(next, "capable")).toMatchObject(steps);
+  expect(walks.boundTo("VERSION")).toEqual(worker);
+  expect(walks.activated()).toBe(1);
+  expect(await walks.deploy(current, "capable")).toMatchObject({ status: "done", release: 2 });
+  expect(await walks.deploy(next, "capable")).toMatchObject({ status: "done", release: 3 });
+});

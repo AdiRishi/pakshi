@@ -226,7 +226,10 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   const next = client.atVersion(code.version);
   const status = plan.isNew ? null : yield* finishLast(workers.site, client);
   if (!plan.isNew)
-    yield* checkScopeReplacement(code, status, workers.site.label, workers.runtime.label);
+    yield* checkScopeReplacement(code, build.definition, status, {
+      site: workers.site.label,
+      runtime: workers.runtime.label,
+    });
   let { live: runtime } = workers.runtime;
   if (plan.uploadRuntime) {
     yield* report("Uploading Pakshi's Runtime");

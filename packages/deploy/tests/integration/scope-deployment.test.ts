@@ -147,3 +147,26 @@ it.each([5, 6])(
     }
   },
 );
+
+it("requires an unscoped Runtime upgrade before adding the first staff restriction", async () => {
+  const shop = openShop();
+  const current = buildOf("ordinary");
+  const next = buildOf("protected", scoped);
+  await shop.deploy(current, "old");
+  const worker = shop.account.liveVersion("shop-runtime")?.id;
+  const steps = /current unscoped definition.*then deploy.*staffScope/iu;
+  await expect(shop.deploy(next, "capable")).rejects.toThrow(steps);
+  expect(shop.account.liveVersion("shop-runtime")?.id).toBe(worker);
+  expect(await shop.page()).toMatchObject({ page: "ordinary", release: 1 });
+  await shop.deploy(current, "capable");
+  await shop.deploy(next, "capable");
+  expect(await shop.page()).toMatchObject({ page: "protected", release: 3 });
+});
+
+it("checks the live Runtime before an owner packages the first restriction", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("ordinary"));
+  await expect(shop.checkRuntime(buildOf("protected", scoped), "capable")).rejects.toThrow(
+    /current unscoped definition/u,
+  );
+});

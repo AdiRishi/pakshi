@@ -32,13 +32,10 @@ export const checkLiveRuntime = Effect.fn("checkLiveRuntime")(function* (
   );
   if (!found) return;
   const client = yield* openRuntime(found.runtime, found.bucket);
-  if (!build.enforcesStaffScope)
-    yield* checkScopeReplacement(
-      build,
-      yield* client.liveStatus,
-      found.site.label,
-      found.runtime.label,
-    );
+  yield* checkScopeReplacement(build, definition, yield* client.liveStatus, {
+    site: found.site.label,
+    runtime: found.runtime.label,
+  });
   const [[live] = []] = yield* client.askDatabase([
     {
       sql: `SELECT json_extract(definition, '$.format') FROM pakshi_releases

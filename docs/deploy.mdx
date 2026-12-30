@@ -22,6 +22,17 @@ If you deploy the app yourself, `/pakshi/release` identifies the version that an
 
 To add a required field, start collecting it while it is optional, fill existing records and let older versions finish serving visitors before requiring it.
 
+## Prepare an existing site for staff restrictions
+
+This release cannot activate a definition with `staffScope`. Keep the current definition until you have a Runtime that enforces staff restrictions.
+
+On an existing site, roll out the change in two releases.
+
+1. Deploy the current definition without adding `staffScope`, using a Runtime that enforces it. Run `npx pakshi status` and wait until the release is live with no unfinished deployment.
+2. Deploy the definition with `staffScope`. The first release gives the Studio owner a way to review the change and lets earlier writes finish. Deployment approval does not grant staff access.
+
+A new site with a capable Runtime can start with `staffScope` and no assignments. If a site already has restrictions, keep them in place while repairing or upgrading the Runtime.
+
 ## Review a build on Pakshi Cloud
 
 For `https://pakshi.acme-sites.com/sites/tea-shop`, the file contains `{ "origin": "https://pakshi.acme-sites.com", "cloud": "tea-shop" }`. If the file has only the console origin, sign in and run `npx pakshi link tea-shop`. If only the name is present, confirm the console with the owner before adding `origin`.

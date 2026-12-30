@@ -42,6 +42,29 @@ const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: 
   if (hasSearch) yield* step("Preparing the search index", createSearchInstance(searchIndex, mark));
 });
 
+const preflight = Effect.fnUntraced(function* (
+  { project, runtime, runtimeSettings, open, manifest }: Deployment,
+  found: Found,
+) {
+  if (!found.runtime) return null;
+  if (
+    !isUpload(found.runtime, runtimeSettings.label) &&
+    !(yield* hasObjects((yield* scriptsOf(project)).runtime))
+  )
+    return yield* new ProjectRefused({
+      reason: `${project.name} still has a database from an earlier version of Pakshi Cloud. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the project and make another one.`,
+    });
+  const status = yield* open().liveStatus;
+  yield* checkScopeReplacement(runtime, manifest.definition, status, found);
+  return status;
+});
+type LiveStatus = Effect.Success<ReturnType<typeof preflight>>;
+
+export const uploadRuntime = (deployment: Deployment, found: Found) =>
+  Effect.flatMap(preflight(deployment, found), (status) =>
+    replaceRuntime(deployment, found, status),
+  );
+
 /**
  * Uploads the script of the project's Runtime with the wanted version beside the one that visitors
  * get. The site's object goes on with that one, because the row that names it stays. If the live
@@ -49,18 +72,13 @@ const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: 
  * decides: nobody gets a version that hasn't prepared the database. The wanted version answers
  * what a deployment asks next, so a broken Runtime can still be replaced.
  */
-export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
+const replaceRuntime = Effect.fn("replaceRuntime")(function* (
   deployment: Deployment,
   found: Found,
+  status: LiveStatus,
 ) {
   const { project, runtime, runtimeSettings, open, step } = deployment;
   const script = (yield* scriptsOf(project)).runtime;
-  if (found.runtime && !(yield* hasObjects(script)))
-    return yield* new ProjectRefused({
-      reason: `${project.name} still has a database from an earlier version of Pakshi Cloud. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the project and make another one.`,
-    });
-  const status = found.runtime ? yield* open().liveStatus : null;
-  if (found.runtime) yield* checkScopeReplacement(runtime, status, found.site, found.runtime);
   const inCharge = status?.runtimes.live ?? null;
   // It is another one if nobody could make the release live that visitors have.
   const forVisitors = status?.releases.find(
@@ -90,7 +108,6 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
         canRestore ? uploadBefore(deployment, found, script, versions) : Effect.void,
       ),
     );
-  return status;
 });
 
 const uploadBefore = Effect.fn("uploadBefore")(function* (
@@ -154,14 +171,14 @@ const uploadBefore = Effect.fn("uploadBefore")(function* (
 const prepareRelease = Effect.fn("prepareRelease")(function* (
   deployment: Deployment,
   found: Found,
+  status: LiveStatus,
 ) {
   const { manifest, runtime, runtimeSettings, open, step } = deployment;
   const next = open(runtime.version);
-  const upload = !isUpload(found.runtime, runtimeSettings.label);
-  if (!upload && found.site?.worker !== uploadOf(runtimeSettings.label))
+  if (!isUpload(found.runtime, runtimeSettings.label))
+    yield* replaceRuntime(deployment, found, status);
+  else if (found.site?.worker !== uploadOf(runtimeSettings.label))
     yield* next.runs({ id: uploadOf(runtimeSettings.label) });
-  const status = upload ? yield* uploadRuntime(deployment, found) : yield* open().liveStatus;
-  if (!upload) yield* checkScopeReplacement(runtime, status, found.site, found.runtime);
   if (found.runtime && !found.site)
     yield* checkRestoreLaunch(next.askDatabase, deployment.want.restoredBackup);
   const release = yield* step("Preparing the database", next.prepare(manifest.definition));
@@ -217,10 +234,11 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
 ) {
   const { project, want, manifest, runtime, siteSettings, open, step } = deployment;
   const scripts = yield* scriptsOf(project);
+  const status = yield* preflight(deployment, found);
   const before = yield* findBuildBefore(deployment, found);
   const [release, candidateFiles] = yield* Effect.all(
     [
-      prepareRelease(deployment, found),
+      prepareRelease(deployment, found, status),
       step(
         "Uploading the files for browsers",
         uploadFiles(project, scripts.siteCandidate, manifest, before),
