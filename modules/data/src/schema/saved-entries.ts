@@ -1,25 +1,16 @@
-import { fieldsIn, type FieldDefinition, type SiteDefinition } from "@repo/definition";
-import { SiteDefinitionSchema } from "@repo/definition/schema";
-import {
-  adviceForMissing,
-  isNothingInSql,
-  keyOf,
-  shapeProblems,
-  needsValue,
-  refuseProblems,
-  textOf,
-} from "@repo/fields";
-import { Call, Database, Refusal, releasesThatWereLive, rowsOf } from "@repo/module/runtime";
+import { fieldsIn, type SiteDefinition } from "@repo/definition";
+import { refuseProblems, shapeProblems, textOf } from "@repo/fields";
+import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
 import { readSaved, storedIn, valuesIn } from "../reading/rows.ts";
-import { Collections, type LiveLayout, type SiteCollections } from "./collections.ts";
-import { contentsIn, type Objects } from "./contents.ts";
+import { Collections, openCollections, readPlaces, type LiveLayout, type SiteCollections } from "./collections.ts";
 import { isEmail, refuseSharedEmails } from "./emails.ts";
-import { fieldsOf, isContent, type Collection } from "./layout.ts";
+import { fieldsOf, isContent, tablesOf, type Collection } from "./layout.ts";
+import { shapeCheck } from "./shape-checks.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
 /** Counts the entries that stand in the way of a definition. */
@@ -28,36 +19,50 @@ interface Obstacle {
   readonly explain: (entries: string) => string;
 }
 
-const encodeSite = Schema.encodeEffect(Schema.fromJsonString(SiteDefinitionSchema));
-
-const readNames = rowsOf(Schema.Struct({ name: Schema.String, live: Schema.Int }));
 const readCount = rowsOf(Schema.Struct({ entries: Schema.Int }));
 
-// A previous release can still help repair missing fields. Its old keys may now match several records.
-export const refuseBrokenPromises = Effect.fnUntraced(function* (
+/** Only the current live definition can vouch for what has been saved since a previous release. */
+export function checksFor(
+  before: SiteDefinition | undefined,
   site: SiteDefinition,
   collections: SiteCollections,
+  known: ReadonlyMap<string, "column" | "more">,
+  tables?: ReadonlySet<string>,
 ) {
-  const { sql } = yield* Database;
-  const text = yield* Effect.orDie(encodeSite(site));
-  const known = yield* readNames(sql`
-    WITH live AS (SELECT number FROM ${sql.literal(releasesThatWereLive)}
-      ORDER BY live_at DESC, number DESC LIMIT 1)
-    SELECT mine.key AS name, max(earlier.number = (SELECT number FROM live)) AS live
-    FROM ${sql.literal(releasesThatWereLive)} earlier,
-      json_each(earlier.definition, '$.collections') theirs,
-      json_each(${text}, '$.collections') mine
-    WHERE theirs.key = mine.key AND theirs.value = mine.value GROUP BY mine.key`);
-  const settled = new Map(known.map(({ name, live }) => [name, live]));
-  const changed = new Map([...collections].filter(([name]) => !settled.get(name)));
-  yield* refuseSharedEmails(changed);
-  yield* refuseObstacles([
-    ...[...collections.values()].flatMap((collection) => [
-      ...missingLanguage(collection, site),
-      ...(settled.has(collection.name) ? [] : missingValues(collection)),
-    ]),
-    ...[...changed.values()].flatMap((collection) => sharedValues(collection)),
-  ]);
+  const previous =
+    before && openCollections(before, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
+  const prior = new Map(tablesOf(previous?.values() ?? []).map((one) => [one.table, one]));
+  const added = site.languages.filter((language) => !before?.languages.includes(language));
+  const removed = before?.languages.filter((language) => !site.languages.includes(language)) ?? [];
+  const existing = [...collections.values()].filter(({ table }) => !tables || tables.has(table));
+  const shapes = tablesOf(existing).flatMap((collection) =>
+    !tables || tables.has(collection.table)
+      ? shapeCheck(collection, prior.get(collection.table), site.languages, added)
+      : [],
+  );
+  const unique = new Map<string, Collection>();
+  const obstacles = existing.flatMap((collection) => {
+    const old = prior.get(collection.table);
+    const changed = changedKeys(collection, old);
+    if (changed.length)
+      unique.set(collection.name, {
+        ...collection,
+        definition: { ...collection.definition, unique: changed },
+      });
+    return [
+      ...(!old || removed.length ? missingLanguage(collection, site, old && removed) : []),
+      ...sharedValues(collection, changed),
+    ];
+  });
+  return { shapes, unique, obstacles };
+}
+
+export const refuseBrokenPromises = Effect.fnUntraced(function* ({
+  unique,
+  obstacles,
+}: ReturnType<typeof checksFor>) {
+  yield* refuseSharedEmails(unique);
+  yield* refuseObstacles(obstacles);
 });
 
 export const checkRows = Effect.fnUntraced(function* (
@@ -105,15 +110,8 @@ export const checkRows = Effect.fnUntraced(function* (
 export const checkReleaseData = Effect.fnUntraced(
   function* (site: SiteDefinition, before: SiteDefinition | undefined) {
     const collections = yield* Collections.all;
-    const removesLanguage = before?.languages.some(
-      (language) => !site.languages.includes(language),
-    );
-    yield* refuseObstacles(
-      [...collections.values()].flatMap((collection) => [
-        ...(removesLanguage ? missingLanguage(collection, site) : []),
-        ...sharedValues(collection, before?.collections[collection.name]),
-      ]),
-    );
+    const checks = checksFor(before, site, collections, yield* readPlaces);
+    yield* refuseObstacles(checks.obstacles);
   },
   Effect.catchTag("SqlError", Effect.die),
 );
@@ -137,13 +135,18 @@ const savedIn = ({ table, definition }: Collection) =>
     ? { from: `${identifier(table)} e`, where: "1" }
     : { from: `${identifier(table)} e`, where: "e.deleted_at IS NULL" };
 
-function missingLanguage(collection: Collection, { languages }: SiteDefinition): Obstacle[] {
+function missingLanguage(
+  collection: Collection,
+  { languages }: SiteDefinition,
+  removed?: readonly string[],
+): Obstacle[] {
   if (!isContent(collection.definition)) return [];
   const table = identifier(collection.table);
   const wanted = languages.map(literal).join(", ");
+  const lost = removed ? `e.language IN (${removed.map(literal).join(", ")}) AND ` : "";
   return [
     {
-      count: `(SELECT count(DISTINCT e.id) FROM ${table} e WHERE NOT EXISTS
+      count: `(SELECT count(DISTINCT e.id) FROM ${table} e WHERE ${lost}NOT EXISTS
         (SELECT 1 FROM ${table} other WHERE other.id = e.id AND other.language IN (${wanted})))`,
       explain: (entries) =>
         `${entries} of ${collection.name} would disappear, because there is nothing of ${entries === "1 entry" ? "it" : "them"} in ${languages.join(" or ")}. Keep the language in which they are published in languages.`,
@@ -151,56 +154,27 @@ function missingLanguage(collection: Collection, { languages }: SiteDefinition):
   ];
 }
 
-function missingValues(collection: Collection): Obstacle[] {
-  const { name, definition } = collection;
-  const { from, where } = savedIn(collection);
-  const missing = (path: string, field: FieldDefinition, source: string, tests: string[]) => ({
-    count: `(SELECT count(DISTINCT e.id) FROM ${source} WHERE ${allOf([where, ...tests])})`,
-    explain: (entries: string) =>
-      `${name}.${path} is required, but ${entries} of ${name} ${entries === "1 entry" ? "has" : "have"} no value for it. ${adviceForMissing(field)}`,
+function keyValues(collection: Collection, names: readonly string[]) {
+  return names.map((field) => {
+    const value = valueOf(collection, field, "e");
+    return isEmail(collection.definition.fields[field]) ? `lower(${value})` : value;
   });
+}
 
-  /** Looks into what is inside a list or a text, which is JSON. */
-  const inside = (field: FieldDefinition, path: string, objects: Objects, key: string) =>
-    contentsIn(field, objects, key).flatMap(({ type, fields, objects: inner }): Obstacle[] =>
-      Object.entries(fields).flatMap(([name, own]) => {
-        const place = [path, ...(type === null ? [] : [type]), name].join(".");
-        const stored = keyOf(name, own);
-        const value = `(${inner.item} ->> ${literal(`$."${stored}"`)})`;
-        return [
-          ...(needsValue(own)
-            ? [missing(place, own, inner.source, [...inner.tests, isNothingInSql(own, value)])]
-            : []),
-          ...inside(own, place, inner, stored),
-        ];
-      }),
-    );
-
-  const saved: Objects = { source: from, item: "e.more", tests: [], depth: 0 };
-  return [...collection.fields.values()].flatMap(({ name: field, field: options, key }) => [
-    ...(needsValue(options) && !definition.showIf?.[field]
-      ? [missing(field, options, from, [isNothingInSql(options, valueOf(collection, field, "e"))])]
-      : []),
-    ...inside(options, field, saved, key),
-  ]);
+function changedKeys(collection: Collection, prior?: Collection) {
+  const previous = prior?.definition.unique?.map((rule) => keyValues(prior, rule)) ?? [];
+  return (collection.definition.unique ?? []).filter((rule) => {
+    const proposed = keyValues(collection, rule);
+    return !previous.some((values) => Equal.equals(values, proposed));
+  });
 }
 
 /** `get` and `upsert` find one record by a `unique` rule, so there can't be two already. */
-function sharedValues(collection: Collection, prior?: Collection["definition"]): Obstacle[] {
-  const { name, definition } = collection;
+function sharedValues(collection: Collection, rules: readonly (readonly string[])[]): Obstacle[] {
+  const { name } = collection;
   const { from, where } = savedIn(collection);
-  return (definition.unique ?? []).flatMap((names) => {
-    if (
-      prior?.made === definition.made &&
-      prior.unique?.some((rule) => Equal.equals(rule, names)) &&
-      Equal.equals(prior.showIf, definition.showIf) &&
-      names.every((field) => Equal.equals(prior.fields[field], definition.fields[field]))
-    )
-      return [];
-    const values = names.map((field) => {
-      const value = valueOf(collection, field, "e");
-      return isEmail(definition.fields[field]) ? `lower(${value})` : value;
-    });
+  return rules.map((names) => {
+    const values = keyValues(collection, names);
     return {
       count: `(SELECT coalesce(sum(n), 0) FROM (SELECT count(*) AS n FROM ${from}
         WHERE ${allOf([where, ...values.map((value) => `${value} IS NOT NULL`)])}

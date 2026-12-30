@@ -716,3 +716,54 @@ it("allows a retired choice on a saved guest but refuses it as a default for new
   await site.release(bookings(["Garden"], "Garden"));
   expect(await site.get("bookings", id)).toMatchObject({ guests: [{ venue: "Hall" }] });
 });
+
+it("checks a formerly live requirement against new blanks inside the same guest list", async () => {
+  const bookings = (optional: boolean) =>
+    siteOf({
+      bookings: collection("records", {
+        guests: { kind: "list", fields: { name: { kind: "text", optional } } },
+        venue: { kind: "select", options: ["Hall", "Garden"] },
+      }),
+    });
+  const original = bookings(false);
+  const site = await openSite(original);
+  await site.release(bookings(true));
+  const guests = [
+    { id: "a", name: " " },
+    { id: "b", name: "\t" },
+  ];
+  const { id } = await site.create("bookings", { guests, venue: "Hall" });
+  await expect(site.prepareRelease(original)).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringMatching(/bookings\.guests\.name is required, but 1 entry/u),
+  });
+  await site.update("bookings", id, { guests: [{ id: "a", name: "Maya" }] });
+  await site.release(original);
+  expect(await site.get("bookings", id)).toMatchObject({ venue: "Hall" });
+});
+
+it("checks children of a new required group even when nobody has saved the group", async () => {
+  const site = await openSite(siteOf({ stays: collection("records", { name: text }) }));
+  const { id } = await site.create("stays", { name: "Seaside" });
+  const stays = (town: FieldDefinition) =>
+    siteOf({
+      stays: collection("records", { name: text, details: { kind: "group", fields: { town } } }),
+    });
+  await expect(site.prepareRelease(stays(text))).rejects.toThrow("stays.details.town is required");
+  await site.release(stays({ kind: "text", default: "Leeds" }));
+  expect(await site.get("stays", id)).toMatchObject({ details: { town: "Leeds" } });
+});
+
+it("checks the changed field even if an unrelated live requirement still needs repair", async () => {
+  const stays = (town: FieldDefinition) =>
+    siteOf({
+      stays: collection("records", { name: text, town }),
+    });
+  const site = await openSite(stays({ kind: "text", optional: true }));
+  const { id } = await site.create("stays", { name: "Port", town: "Leeds" });
+  // An earlier Runtime could leave a live requirement blank after preparation.
+  await site.rows('UPDATE records_stays SET "name:text" = ? WHERE id = ?', " ", id);
+  await site.prepareRelease(stays(text));
+  await site.update("stays", id, { town: "" });
+  await expect(site.prepareRelease(stays(text))).rejects.toThrow("stays.town is required");
+});

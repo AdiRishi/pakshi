@@ -7,10 +7,12 @@ import { collection, creating, openSite, siteOf, text } from "../site.ts";
 function countReads() {
   const reads = {
     rows: 0,
+    most: 0,
     observe: (storage: SiteStorage) =>
       watched(storage, {
         after: ({ rowsRead }) => {
           reads.rows += rowsRead;
+          reads.most = Math.max(reads.most, rowsRead);
         },
       }),
   };
@@ -268,4 +270,101 @@ it("lets an older release delete only unused venues after a large event list gai
   expect(await site.get("venues", unused.id)).toBeNull();
   await expect(remove(hall.id)).rejects.toMatchObject({ code: "in_use", fields: ["venueIds"] });
   expect(await site.get("venues", hall.id)).toEqual(hall);
+});
+
+it("prepares changed guest requirements in pages without revisiting other collections or releases", async () => {
+  const reads = countReads();
+  const events = (options: string[], optional: boolean) =>
+    siteOf({
+      bookings: collection(
+        "records",
+        {
+          name: text,
+          guests: {
+            kind: "list",
+            fields: { venue: { kind: "select", options }, name: { kind: "text", optional } },
+          },
+        },
+        { unique: [["name"]] },
+      ),
+      pages: collection("content", { venue: { kind: "select", options } }),
+    });
+  const site = await openSite(events(["Hall", "Garden"], true), reads.observe);
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO content_pages (id, language, published_at, "venue:text")
+    SELECT 'page' || i, 'en', i, 'Hall' FROM n`);
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
+    INSERT INTO pakshi_releases (definition, prepared_at, live_at)
+    SELECT definition, prepared_at - i, live_at - i FROM pakshi_releases, n WHERE number = 1`);
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 350)
+    INSERT INTO records_bookings (id, version, created_at, updated_at, "name:text", more)
+    SELECT 'old' || i, 'v', i, i, 'Group ' || i,
+      '{"guests:list":[{"id":"first","venue:text":"Hall","name:text":"Asha"}]}' FROM n`);
+
+  reads.rows = 0;
+  await site.prepareRelease(events(["Garden"], true));
+  expect(reads.rows).toBeLessThan(350);
+  reads.rows = 0;
+  reads.most = 0;
+  await site.prepareRelease(events(["Garden"], false));
+  expect(reads.most).toBeLessThan(350);
+  expect(reads.rows).toBeLessThan(1400);
+  const id = "zzz";
+  await site.write([
+    creating("bookings", { name: "Late", guests: [{ venue: "Garden", name: " " }] }, id),
+  ]);
+  await expect(site.prepareRelease(events(["Garden"], false))).rejects.toThrow(
+    "bookings.guests.name",
+  );
+  await site.update("bookings", id, { guests: [{ venue: "Garden", name: "Tom" }] });
+  await site.release(events(["Garden"], false));
+  expect(await site.get("bookings", "old1")).toMatchObject({
+    guests: [{ venue: "Hall", name: "Asha" }],
+  });
+});
+
+it("checks translations across page boundaries and counts a missing title once per entry", async () => {
+  const reads = countReads();
+  const pages = (optional: boolean) =>
+    siteOf(
+      {
+        pages: collection("content", { title: { kind: "text", translated: true, optional } }),
+      },
+      { languages: ["en", "fr", "it"] },
+    );
+  const site = await openSite(pages(true), reads.observe);
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+    INSERT INTO content_pages (id, language, published_at, "title:text")
+    SELECT printf('%03d', i), value, i, CASE WHEN i = 22 OR (i = 200 AND value = 'it') THEN ' ' ELSE 'Port' END
+    FROM n, json_each('["en", "fr", "it"]')`);
+  reads.rows = 0;
+  reads.most = 0;
+  await expect(site.prepareRelease(pages(false))).rejects.toThrow(
+    "pages.title is required, but 2 entries",
+  );
+  expect(reads.most).toBeLessThan(350);
+  expect(reads.rows).toBeLessThan(1800);
+});
+
+it("checks only the returning language when a translation becomes readable again", async () => {
+  const reads = countReads();
+  const pages = (languages: [string, ...string[]], optional: boolean) =>
+    siteOf(
+      {
+        pages: collection("content", { title: { kind: "text", translated: true, optional } }),
+      },
+      { languages },
+    );
+  const site = await openSite(pages(["en", "fr"], true), reads.observe);
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO content_pages (id, language, published_at, "title:text")
+    SELECT 'page' || i, 'en', i, 'Port' FROM n`);
+  await site.rows(`INSERT INTO content_pages (id, language, published_at, "title:text")
+    SELECT id, 'fr', 1, CASE WHEN id = 'page99' THEN ' ' ELSE 'Port' END FROM content_pages WHERE published_at <= 99`);
+  await site.release(pages(["en"], false));
+  reads.rows = 0;
+  await expect(site.prepareRelease(pages(["en", "fr"], false))).rejects.toThrow(
+    "pages.title is required",
+  );
+  expect(reads.rows).toBeLessThan(700);
 });

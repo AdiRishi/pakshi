@@ -984,3 +984,54 @@ it("lets staff approve an existing review after taking its article offline", asy
   expect(await site.get("reviews", id, {}, signedInAs(null))).toMatchObject({ words: "Useful" });
   expect(await article.read()).toBeNull();
 });
+
+it("keeps the renderer used in a published translation until its replacement is online", async () => {
+  const pages = (blocks: Readonly<Record<string, Fields>>) =>
+    siteOf(
+      { pages: collection("content", { body: { kind: "richText", blocks, translated } }) },
+      { languages: ["en", "fr"] },
+    );
+  const byline = { words: text };
+  const studio = await openStudio(pages({ caption: { words: text }, byline }));
+  const page = studio.entry("pages", "port");
+  const body = (type: string) =>
+    textOf({ type: "blockquote", content: [block(type, { words: "Asha" })] });
+  await page.save({ body: body("byline") });
+  await page.save({ body: body("caption") }, "fr");
+  await page.publish();
+  await page.save({ body: body("byline") }, "fr");
+  await expect(studio.prepareRelease(pages({ byline }))).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringMatching(/pages\.body.*Migrate/u),
+  });
+  expect(await page.read("fr")).toMatchObject({ body: body("caption") });
+  await page.publish(["fr"]);
+  await studio.release(pages({ byline }));
+  expect(await page.read("fr")).toMatchObject({ body: body("byline") });
+});
+
+it("checks a hidden block when a new default makes its section visible", async () => {
+  const parts = { caption: { words: text }, byline: { words: text } };
+  const studio = await openStudio(
+    siteOf({
+      pages: collection("content", { sections: { kind: "blocks", optional: true, types: parts } }),
+    }),
+  );
+  const page = studio.entry("pages", "about");
+  await page.save({ sections: [{ type: "caption", words: "The port" }] });
+  await page.publish();
+  const pages = (visible: boolean) =>
+    siteOf({
+      pages: collection(
+        "content",
+        {
+          open: { kind: "boolean", default: visible },
+          sections: { kind: "blocks", optional: true, types: { byline: parts.byline } },
+        },
+        { showIf: { sections: { open: true } } },
+      ),
+    });
+  await studio.release(pages(false));
+  expect(await page.read()).toMatchObject({ sections: [] });
+  await expect(studio.prepareRelease(pages(true))).rejects.toThrow("pages.sections");
+});

@@ -14,9 +14,17 @@ import {
   shapeProblems,
   textIndex,
 } from "@repo/fields";
-import { Database, Refusal, rowsOf, transaction } from "@repo/module/runtime";
+import {
+  Database,
+  loadRelease,
+  Refusal,
+  releaseIdentity,
+  rowsOf,
+  transaction,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { readWhere } from "../conditions/tests.ts";
@@ -35,7 +43,8 @@ import {
   newToken,
 } from "./layout.ts";
 import { childrenOf, isNestedKey, storageKeys } from "./paths.ts";
-import { refuseBrokenPromises } from "./saved-entries.ts";
+import { checksFor, refuseBrokenPromises } from "./saved-entries.ts";
+import { checkShapes } from "./shape-checks.ts";
 import { identifier } from "./text.ts";
 
 const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
@@ -45,13 +54,33 @@ const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
  * is refused before anything changes.
  */
 export const prepare = Effect.fn("data.prepare")(
-  (next: SiteDefinition) => transaction(fit(next)),
+  function* (next: SiteDefinition) {
+    const plan = yield* transaction(
+      Effect.gen(function* () {
+        const plan = yield* start(next);
+        if (plan.checks.shapes.length) return plan;
+        yield* fit(next, plan);
+      }),
+    );
+    if (!plan) return;
+    yield* checkShapes(plan.checks.shapes);
+    yield* transaction(
+      Effect.gen(function* () {
+        if (!Equal.equals(plan.base, yield* layout))
+          return yield* new Refusal({
+            code: "invalid",
+            message:
+              "The live release or its tables changed during preparation. Prepare this release again.",
+          });
+        yield* fit(next, plan);
+      }),
+    );
+  },
   Effect.catchTag("SqlError", Effect.die),
 );
 
-const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
+const layout = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const now = yield* Clock.currentTimeMillis;
   const known = yield* readPlaces;
   const tables = new Set(
     (yield* readNames(sql`SELECT name FROM sqlite_schema WHERE type = 'table'`)).map(
@@ -59,6 +88,13 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
     ),
   );
 
+  return { known, tables, live: yield* releaseIdentity("live") };
+});
+
+const start = Effect.fnUntraced(function* (next: SiteDefinition) {
+  const base = yield* layout;
+  const { known, tables, live } = base;
+  const before = live && (yield* loadRelease(live.number)).definition;
   const current = openCollections(next, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
   for (const collection of current.values()) {
     yield* checkFilters(collection);
@@ -66,9 +102,17 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
     if (problems.length)
       return yield* new Refusal({ code: "invalid", message: problems.join("\n") });
   }
-  const there = new Map([...current].filter(([, { table }]) => tables.has(table)));
-  yield* refuseBrokenPromises(next, there);
+  return { base, current, checks: checksFor(before, next, current, known, tables) };
+});
 
+const fit = Effect.fnUntraced(function* (
+  next: SiteDefinition,
+  { base, current, checks }: Effect.Success<ReturnType<typeof start>>,
+) {
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  const { known, tables } = base;
+  yield* refuseBrokenPromises(checks);
   const added = placesFor(current, known);
   const wanted = openCollections(
     next,

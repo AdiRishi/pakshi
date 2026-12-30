@@ -336,3 +336,29 @@ it("keeps a review private when the venue it names has no live page", async () =
   });
   expect(await site.get("reviews", id, {}, nobody)).toBeNull();
 });
+
+it("keeps a renderer that only the approved review still uses", async () => {
+  const reviews = (caption: boolean) =>
+    siteOf({
+      reviews: collection(
+        "records",
+        {
+          parts: {
+            kind: "blocks",
+            types: { byline: { words: text }, ...(caption && { caption: { words: text } }) },
+          },
+        },
+        { moderated: true },
+      ),
+    });
+  const site = await openSite(reviews(true));
+  const parts = (type: string) => [{ id: "a", type, words: "Warm" }];
+  const { id } = await site.create("reviews", { parts: parts("caption") });
+  const review = { collection: "reviews", id };
+  await site.staff("records.approve", review);
+  await site.update("reviews", id, { parts: parts("byline") });
+  await expect(site.prepareRelease(reviews(false))).rejects.toThrow("reviews.parts");
+  await site.staff("records.approve", review);
+  await site.release(reviews(false));
+  expect(await site.get("reviews", id, {}, nobody)).toMatchObject({ parts: parts("byline") });
+});

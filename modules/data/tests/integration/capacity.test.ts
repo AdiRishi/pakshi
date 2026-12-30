@@ -606,7 +606,7 @@ it("lets a module change other records when some go, and bring back none of them
   expect(await site.get("keys", key)).toBeNull();
 });
 
-it("checks the party size when staff fill it in after a rollback", async () => {
+it("checks capacity when staff repair a missing party size before restoring the rule", async () => {
   const counted = siteOf({
     bookings: collection(
       "records",
@@ -620,12 +620,16 @@ it("checks the party size when staff fill it in after a rollback", async () => {
   await site.create("bookings", { student: "Asha", people: 1 });
   await site.release(siteOf({ bookings: collection("records", { student: text }) }));
   const ben = await site.create("bookings", { student: "Ben" });
-  await site.release(counted);
+  await expect(site.prepareRelease(counted)).rejects.toThrow("bookings.people is required");
 
-  await expect(site.update("bookings", ben.id, { people: 2 })).rejects.toMatchObject({
-    code: "full",
-  });
-  await site.update("bookings", ben.id, { people: 1 });
+  const repair = (people: number) =>
+    site.write(
+      [{ change: "update", collection: "bookings", id: ben.id, values: { people }, if: null }],
+      { release: 1 },
+    );
+  await expect(repair(2)).rejects.toMatchObject({ code: "full" });
+  await repair(1);
+  await site.release(counted);
   expect(await site.left("bookings", {})).toBe(0);
 });
 

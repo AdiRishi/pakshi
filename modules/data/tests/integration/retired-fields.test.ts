@@ -290,6 +290,14 @@ it("allows a migrated article but refuses to bring back a retired block, even in
     body: body("caption"),
     metadata: { $json: body("caption") },
   });
+  await expect(site.prepareRelease(articles({ byline }))).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringMatching(/articles\.sections.*Migrate.*articles\.body.*Migrate/su),
+  });
+  expect(await site.get("articles", id)).toMatchObject({
+    sections: sections("caption"),
+    body: body("caption"),
+  });
   const migrated = { sections: sections("byline"), body: body("byline") };
   await site.update("articles", id, migrated);
   await site.release(articles({ byline }));

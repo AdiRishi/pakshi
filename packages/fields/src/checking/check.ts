@@ -42,7 +42,11 @@ function isBlank(field: FieldDefinition, value: Json, mode: Check) {
 }
 
 /** Check what a reader gets, including defaults. A retired option still counts. */
-export const shapeProblems = (fields: Fields, stored: Stored) => check(fields, stored, "read");
+export const shapeProblems = (
+  fields: Fields,
+  stored: Stored,
+  paths: "item" | "definition" = "item",
+) => check(fields, stored, "read", paths);
 
 /**
  * Compares stored values with what their fields allow. Give it only the fields that somebody
@@ -50,7 +54,12 @@ export const shapeProblems = (fields: Fields, stored: Stored) => check(fields, s
  */
 export const problemsIn = (fields: Fields, stored: Stored) => check(fields, stored, "assign");
 
-function check(fields: Fields, stored: Stored, mode: Check): Problem[] {
+function check(
+  fields: Fields,
+  stored: Stored,
+  mode: Check,
+  paths: "item" | "definition" = "item",
+): Problem[] {
   const problems: Problem[] = [];
 
   const visit = (fields: Fields, values: Stored, place: Place) => {
@@ -87,6 +96,13 @@ function check(fields: Fields, stored: Stored, mode: Check): Problem[] {
     if (items.length < least) report({ is: "too few", least, has: items.length });
     if (items.length > max) report({ is: "too many", most: max, has: items.length });
   };
+
+  // Group release diagnostics by declared path. A removed type is no longer in the definition.
+  const itemPlace = (
+    parent: Place,
+    item: Place,
+    { type, fields }: ReturnType<typeof itemDetails>,
+  ) => (paths === "item" ? item : type && fields ? inside(parent, type, {}) : parent);
 
   const visitItem = (
     ids: Set<string>,
@@ -166,7 +182,8 @@ function check(fields: Fields, stored: Stored, mode: Check): Problem[] {
         const ids = new Set<string>();
         for (const [index, item] of items.entries()) {
           const details = itemDetails(field, item);
-          visitItem(ids, details, item, itemOf(place, field, index, details.type));
+          const here = itemOf(place, field, index, details.type);
+          visitItem(ids, details, item, itemPlace(place, here, details));
         }
         return;
       }
@@ -174,9 +191,16 @@ function check(fields: Fields, stored: Stored, mode: Check): Problem[] {
         const ids = new Set<string>();
         for (const [index, part] of partsIn(readText(value)?.[0] ?? null).entries()) {
           const here = partOf(place, index, field, part);
-          if (part.type === "block")
-            visitItem(ids, itemDetails(field, part.attrs), storedInside(part.attrs.values), here);
-          else if (part.attrs.image === null) problems.push(problemAt(here, { is: "no picture" }));
+          if (part.type === "block") {
+            const details = itemDetails(field, part.attrs);
+            visitItem(
+              ids,
+              details,
+              storedInside(part.attrs.values),
+              itemPlace(place, here, details),
+            );
+          } else if (part.attrs.image === null)
+            problems.push(problemAt(paths === "item" ? here : place, { is: "no picture" }));
         }
         return;
       }
