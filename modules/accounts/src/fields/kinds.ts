@@ -1,6 +1,7 @@
 import {
   storedName,
   type FieldDefinition,
+  type FieldKind,
   type Fields,
   type SiteDefinition,
 } from "@repo/definition";
@@ -8,25 +9,7 @@ import { keyOf, needsValue, textOf, type Stored } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-type OnlyInData =
-  | "slug"
-  | "richText"
-  | "transcript"
-  | "privateLink"
-  | "link"
-  | "list"
-  | "blocks"
-  | "account"
-  | "amount"
-  | "price"
-  | "group"
-  | "address"
-  | "json";
-/** A field that an account can have. */
-export type AccountField = Exclude<FieldDefinition, { readonly kind: OnlyInData }>;
-export type AccountFields = { readonly [name: string]: AccountField };
-
-const onlyInData = new Set<FieldDefinition["kind"]>([
+const excludedKinds = [
   "slug",
   "richText",
   "transcript",
@@ -40,7 +23,14 @@ const onlyInData = new Set<FieldDefinition["kind"]>([
   "group",
   "address",
   "json",
-]);
+] as const satisfies readonly FieldKind[];
+type OnlyInData = (typeof excludedKinds)[number];
+
+/** A field that an account can have. */
+export type AccountField = Exclude<FieldDefinition, { readonly kind: OnlyInData }>;
+export type AccountFields = { readonly [name: string]: AccountField };
+
+const onlyInData = new Set<FieldKind>(excludedKinds);
 const isForAccounts = (field: FieldDefinition): field is AccountField =>
   !onlyInData.has(field.kind);
 
