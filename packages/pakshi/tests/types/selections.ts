@@ -8,6 +8,8 @@ const site = defineSite({
   name: "Music school",
   timeZone: "Europe/London",
   languages: ["en"],
+  accounts: { join: "anyone" },
+  email: { from: "desk@school.example" },
   data: {
     classes: content({
       fields: {
@@ -31,6 +33,13 @@ const site = defineSite({
   },
   events: { "lesson.moved": { venue } },
 });
+
+const account = await site.accounts.current();
+if (account) expectTypeOf(account.language).toEqualTypeOf<string | null>();
+const pupil = await site.system.accounts.get({ email: "mira@school.example" });
+if (pupil) expectTypeOf(pupil.language).toEqualTypeOf<string | null>();
+// @ts-expect-error An earlier preference can survive, but a new one must be offered.
+await site.accounts.save({ language: "fr" });
 
 const { bookings, classes } = site.system.data;
 const saved = await bookings.create({

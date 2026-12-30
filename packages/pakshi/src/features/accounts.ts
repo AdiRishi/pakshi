@@ -50,7 +50,7 @@ type UsesApp<S extends SiteDefinition> = S["accounts"] extends object
 type Identity<S extends SiteDefinition> =
   UsesApp<S> extends true ? Person & { readonly userId: string } : Account;
 export type AccountOf<S extends SiteDefinition> = Simplify<
-  Omit<Identity<S>, "language" | Needed<S>> & Given<S> & AboutOf<S> & Read<AccountFields<S>, false>
+  Omit<Identity<S>, Needed<S>> & Given<S> & Read<AccountFields<S>, false>
 >;
 type StaffFields<S extends SiteDefinition> = KeptAs<"read" | "hidden", AccountFields<S>>;
 type InvitationDetails<S extends SiteDefinition> = Given<S> &
@@ -67,22 +67,16 @@ export type AccountCreated<S extends SiteDefinition> =
         : { readonly needsDetails: true; readonly account: InvitedAccount<S> });
 /** The same as the visitor sees it, for their own pages. What a page returns, they can read. */
 export type OwnAccountOf<S extends SiteDefinition> = Simplify<
-  Omit<Identity<S>, "language" | Needed<S>> &
+  Omit<Identity<S>, Needed<S>> &
     Given<S> &
-    AboutOf<S> &
     Omit<Read<AccountFields<S>, false>, KeptAs<"hidden", AccountFields<S>>>
 >;
 /** Somebody whom a record or access belongs to, with or without an account. */
 export type PersonOf<S extends SiteDefinition> = Simplify<
-  Omit<Person, "language"> &
+  Person &
     (UsesApp<S> extends true ? { readonly userId?: string } : {}) &
-    AboutOf<S> &
     Incomplete<AccountFields<S>>
 >;
-interface AboutOf<S extends SiteDefinition> {
-  /** The language of their emails, or `null` for the first of the site. */
-  readonly language: Language<S> | null;
-}
 /** Your own fields, where nobody has asked for what is required yet. */
 type Incomplete<F extends Fields> = {
   readonly [K in keyof Read<F, false>]:
@@ -101,6 +95,7 @@ export interface Person {
   readonly email: string | null;
   readonly name: string | null;
   readonly phone: string | null;
+  /** Their saved email preference. The site may no longer offer this language. */
   readonly language: string | null;
 }
 type EveryAccount = {
