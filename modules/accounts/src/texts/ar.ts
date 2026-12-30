@@ -99,6 +99,7 @@ export const ar = translation<typeof en>()({
   emailLanguage: "لغة رسائلنا",
   save: "حفظ",
   saved: "حُفظت بياناتك.",
+  detailsChanged: "تغيّرت بياناتك. افتح حسابك من جديد لمراجعتها قبل الحفظ.",
   emailWhy: "تسجّل الدخول بالعنوان {email}، وإليه تصل رسائلنا.",
   newAddressStart: "تغيير العنوان",
   newAddressTitle: "عنوان بريدك الجديد",
