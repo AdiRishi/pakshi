@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 
 /** Settings read by Vite. The command checks the full project configuration. */
 interface OwnSite {
+  readonly origin?: string;
   readonly cloud?: string;
   readonly account?: string;
   readonly name?: string;

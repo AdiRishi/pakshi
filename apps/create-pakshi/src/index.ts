@@ -6,7 +6,8 @@ import { parseArgs } from "node:util";
 
 import type { Manifest } from "./manifest.ts";
 
-const usage = "Usage: npm create pakshi <folder> [-- --no-install]";
+const usage =
+  "Usage: npm create pakshi <folder> [-- --origin https://console.example --no-install]";
 /** This command asks nothing, but people and agents say yes to every command that makes a project. */
 const yes = { type: "boolean", short: "y" } as const;
 
@@ -14,7 +15,11 @@ function readArguments() {
   try {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
-      options: { "no-install": { type: "boolean", default: false }, yes },
+      options: {
+        origin: { type: "string" },
+        "no-install": { type: "boolean", default: false },
+        yes,
+      },
     });
     const [folder, ...others] = positionals;
     return folder === undefined || others.length ? undefined : { folder, ...values };
@@ -53,12 +58,21 @@ function fail(message: string): never {
 
 const wanted = readArguments();
 if (!wanted) fail(usage);
+const { origin } = wanted;
+if (origin !== undefined) {
+  const url = URL.parse(origin);
+  if (url?.protocol !== "https:" || url.origin !== origin)
+    fail(
+      "Use the HTTPS origin of your Pakshi Cloud console without a path, such as https://console.example.",
+    );
+}
 const cwd = resolve(wanted.folder);
 mkdirSync(cwd, { recursive: true });
 if (readdirSync(cwd).some((file) => file !== ".git"))
   fail(`${cwd} isn't empty, so nothing was written. Choose a new folder.`);
 
 createSite(cwd);
+if (origin) writeFileSync(join(cwd, "pakshi.json"), `${JSON.stringify({ origin }, null, 2)}\n`);
 if (!wanted["no-install"]) {
   const { status } = spawnSync(packageManager, ["install"], { cwd, stdio: "inherit" });
   if (status !== 0)

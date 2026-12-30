@@ -25,6 +25,8 @@ https://adirishi.github.io/pakshi/agents.md
 
 > We run a sailing club. Let visitors book a trip with us. Limit each trip to eight people and give the crew a list of who's coming.
 
+Use your own Cloudflare account for a standalone site. If your organization runs Pakshi Cloud, include the console address in the brief. For example, "Our Pakshi console is https://pakshi.acme-sites.com." Share the project link if you already have one. Without a destination, work locally.
+
 To try Pakshi yourself, use Node 26 and run `npm create pakshi my-site`.
 
 ## What Pakshi gives you

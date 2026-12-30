@@ -326,6 +326,12 @@ const failures = Command.make(
   answerWith(() => import("./commands/failures.ts").then(({ failures }) => failures)),
 ).pipe(Command.withDescription("Show what broke on the live site in the last seven days, and why"));
 
+const link = Command.make(
+  "link",
+  { project: Argument.String("project") },
+  answerWith(() => import("./commands/login.ts").then(({ link }) => link)),
+).pipe(Command.withDescription("Save an authorized project and its console in pakshi.json"));
+
 const login = Command.make(
   "login",
   {
@@ -621,6 +627,7 @@ Command.make("pakshi").pipe(
     transfer,
     destroy,
     login,
+    link,
     logout,
   ]),
   Command.withGlobalFlags([AsJson]),

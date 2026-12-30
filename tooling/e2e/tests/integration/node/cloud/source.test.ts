@@ -25,7 +25,6 @@ async function starterInWorkspace(name: string, permissions: readonly string[]) 
   ]);
   const { computer, folder, write } = project;
   await installStarter(workspace, folder);
-  await write("pakshi.json", JSON.stringify({ cloud: name }));
   await git("init", "--quiet", computer);
   await write(".gitignore", "drafts\nnode_modules/\n.cloudflare/\n");
   await write("../pnpm-lock.yaml", lockfile + "# workspace\n");
@@ -148,7 +147,18 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   );
   for (const path of [...staying, "credentials.json"]) expect(files).not.toContain(path);
   const latest = join(computer, "latest");
-  await pakshi("pull", "hills", latest);
+  const source = await pakshi("pull", "hills", latest, "--json");
+  expect(JSON.parse(source.answer)).toMatchObject({
+    origin: cloud.address,
+    cloud: "hills",
+    commit: deployed.commit,
+  });
+  expect(JSON.parse(await readFile(join(latest, "pakshi.json"), "utf8"))).toEqual({
+    origin: cloud.address,
+    cloud: "hills",
+  });
+  expect((await git("-C", latest, "rev-parse", "HEAD")).trim()).toBe(deployed.commit);
+  expect(await git("-C", latest, "status", "--porcelain")).toBe("");
   expect((await git("-C", latest, "log", "--format=%s")).trim().split("\n")).toHaveLength(3);
   expect((await git("-C", latest, "rev-parse", "--is-shallow-repository")).trim()).toBe("false");
 }, 120_000);
@@ -184,4 +194,18 @@ it("still launches a site when its source cannot be saved", async () => {
   expect((await pakshi("deploy")).answer).toMatch(
     /Release 1 is live[\s\S]+Its source isn't saved[\s\S]+film\.mp4 has 40 MB/u,
   );
+}, 120_000);
+
+it("keeps the downloaded commit but stops when it has no hosted destination", async () => {
+  const { computer, folder, write, pakshi } = await starterInWorkspace("ridge", [
+    "Download the source code",
+  ]);
+  await write(".gitignore", "pakshi.json\nnode_modules/\n.cloudflare/\n");
+  const deployed = JSON.parse((await pakshi("deploy", "--json")).answer);
+  expect(deployed.commit).toMatch(/^[a-f0-9]{40}$/u);
+  await rm(join(folder, "pakshi.json"));
+  const copy = join(computer, "copy");
+  await expect(pakshi("pull", "ridge", copy)).rejects.toThrow("Confirm the origin and project");
+  expect((await git("-C", copy, "rev-parse", "HEAD")).trim()).toBe(deployed.commit);
+  expect(await git("-C", copy, "status", "--porcelain")).toBe("");
 }, 120_000);

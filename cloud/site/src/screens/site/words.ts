@@ -143,8 +143,9 @@ export const words = inLanguages({
     publishStepWhy:
       "Visitors get exactly the files of that preview. Saving missing secrets requires separate permission.",
     startLogin: "Let this computer work on all your sites. You need this once.",
-    startDeploy: (site: string) =>
-      `Deploy. When it asks where the site should run, choose Pakshi Cloud and ${site}.`,
+    startLink: (site: string, origin: string) =>
+      `Link this folder to ${site} on ${origin}. Check both values in pakshi.json and commit it.`,
+    startDeploy: "Deploy the site.",
     elsewhere: "Go on with it on another computer",
     elsewhereWhy: "This gets the source of the live release, without secrets.",
 
@@ -361,8 +362,9 @@ export const words = inLanguages({
     publishStepWhy:
       "Les visiteurs reçoivent exactement les fichiers de cet aperçu. L'enregistrement des secrets manquants nécessite une permission distincte.",
     startLogin: "Autorisez cet ordinateur à travailler sur tous vos sites. Une seule fois suffit.",
-    startDeploy: (site) =>
-      `Déployez. Quand la commande demande où mettre le site, choisissez Pakshi Cloud et ${site}.`,
+    startLink: (site, origin) =>
+      `Associez ce dossier à ${site} sur ${origin}. Vérifiez ces deux valeurs dans pakshi.json et enregistrez ce fichier dans Git.`,
+    startDeploy: "Déployez le site.",
     elsewhere: "Continuer sur un autre ordinateur",
     elsewhereWhy: "Ceci donne le code source de la version en ligne, sans les secrets.",
 

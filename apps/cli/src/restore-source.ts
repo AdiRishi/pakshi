@@ -26,7 +26,7 @@ export const readRestoreSource = Effect.fnUntraced(function* ({
       Effect.provideService(Account, { id: account }),
     );
   return yield* onProject(
-    site,
+    { cloud: site, origin: undefined },
     Effect.fnUntraced(function* (project) {
       if (new URL(project.site).host !== account)
         return yield* new WrongCloud({

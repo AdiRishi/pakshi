@@ -230,7 +230,7 @@ const command = async (args: string[], input = "", interrupt = false) => {
     detached: interrupt,
     env: {
       ...process.env,
-      PAKSHI_CLOUD: website,
+      PAKSHI_CLOUD: undefined,
       PAKSHI_DEPLOY_KEY: undefined,
       XDG_CONFIG_HOME: temp.path,
       TMPDIR: temp.path,
@@ -289,6 +289,7 @@ async function pull(name: string) {
   assert.equal(pulled.isLive, true);
   assert.equal(await readFile(join(destination, definition), "utf8"), source);
   assert.deepEqual(JSON.parse(await readFile(join(destination, "pakshi.json"), "utf8")), {
+    origin: website,
     cloud: name,
   });
   return pulled;
@@ -329,7 +330,7 @@ async function check() {
         "Download the source code",
         ...permissions,
       ]);
-      await writeFile(join(folder, "pakshi.json"), JSON.stringify({ cloud: name }));
+      await writeFile(join(folder, "pakshi.json"), JSON.stringify({ origin: website }));
     };
     await page.goto(Schema.decodeUnknownSync(Schema.String)(installed.file));
     await page.getByRole("link").click();
@@ -344,6 +345,7 @@ async function check() {
     await page.getByRole("button", { name: "Allow access and show the code" }).click();
     const connected = await command(["login", await page.locator("p output").innerText()]);
     assert.equal(connected.email, administrator);
+    assert.deepEqual(await command(["link", site]), { origin: website, cloud: site });
     for (const url of [home, studio, copyHome, copyStudio])
       await expect
         .poll(
@@ -458,6 +460,7 @@ async function check() {
     assert.equal(await release(), before);
     await online(home);
     await make(copy, ["Restore a backup"]);
+    assert.deepEqual(await command(["link", copy]), { origin: website, cloud: copy });
     const restored = await command(["restore", backup]);
     assert.equal(restored.address, copyHome);
     assert.deepEqual(restored.missing, []);

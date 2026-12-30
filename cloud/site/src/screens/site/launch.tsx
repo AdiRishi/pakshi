@@ -47,7 +47,11 @@ export function Launch() {
                       <LoginCommand label={text.copyCommand} />
                     </li>
                     <li className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
-                      <p>{text.startDeploy(name)}</p>
+                      <p>{text.startLink(name, address)}</p>
+                      <CopyText text={`npx pakshi link ${name}`} label={text.copyCommand} />
+                    </li>
+                    <li className="grid grid-cols-[minmax(0,1fr)] gap-1.5">
+                      <p>{text.startDeploy}</p>
                       <CopyText text="npx pakshi deploy" label={text.copyCommand} />
                     </li>
                   </ol>

@@ -14,7 +14,7 @@ import * as FileSystem from "effect/FileSystem";
 import { buildSite } from "../build.ts";
 import { inApp, isApp } from "../existing-app.ts";
 import type { Answer } from "../output.ts";
-import { stageOwnTool } from "../project.ts";
+import { stageProject } from "../project.ts";
 import { readRuntime } from "../runtime.ts";
 import { withOwnSite } from "../with-site.ts";
 
@@ -45,7 +45,7 @@ export const runtime = () =>
         Effect.catchTag("SignInNeeded", () => Effect.void),
       );
       const names = namesOf(name);
-      const staged = site.ownTool ? null : yield* stageOwnTool(site, source);
+      const staged = site.ownTool ? null : yield* stageProject({ ...site, ownTool: true }, source);
       const isInApp = yield* isApp;
       const { definition, added } = yield* isInApp
         ? siteInApp

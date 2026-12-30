@@ -9,6 +9,8 @@ Pakshi runs TypeScript sites on Cloudflare Workers. Staff use Studio to manage t
 
 Run this command only in a project you trust. It loads the build configuration and `src/site.ts` in a separate process. The process can read local files and load native dependencies used by build plugins. It lists configured modules and the IDs of modules the site adds. A `null` value means Pakshi couldn't verify that setting. An empty module list means the site configured none.
 
+For a hosted site, compare `destination.origin` and `destination.cloud` with the owner's console and project. If a value is missing or different, confirm it with the owner before signing in. The same name can belong to different sites on different consoles.
+
 Check `release` before planning a launch. For `organization`, a member with release access deploys the site on Pakshi Cloud. For `owner`, the owner or a delegate uses Pakshi in the owner's Cloudflare account. For `app`, keep the app's own release and rollback process. Confirm the destination and permission with the owner. Only [check the live release](./deploy.mdx#verify-the-release-and-give-staff-access) with production access.
 
 [Start a new project](#start-a-new-project) if you need a separate site. To connect an app or finish a partial installation, [work on the existing project](#work-on-an-existing-project).
@@ -23,6 +25,8 @@ npm create pakshi my-site
 cd my-site
 npm run dev
 ```
+
+If the brief names a Pakshi Cloud console, use `npm create pakshi my-site -- --origin https://pakshi.acme-sites.com` with the supplied HTTPS origin. This saves the console in `pakshi.json` even before a project exists. Follow [the organization guide](./organizations.mdx) to choose the project. Otherwise stay local until the owner confirms where to deploy.
 
 Open the website and Studio at the two addresses in the terminal. Continue with [the owner's task](#build-what-the-owner-asked-for).
 

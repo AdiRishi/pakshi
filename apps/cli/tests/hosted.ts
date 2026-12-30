@@ -46,15 +46,16 @@ export async function hostedSchool(
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("Missing console port");
   const folder = await openFolder(onTestFinished);
+  const origin = "http://127.0.0.1:" + address.port;
   await folder.write(
     ".config/pakshi/login.json",
     JSON.stringify({
-      site: "http://127.0.0.1:" + address.port,
+      site: origin,
       token: "approved",
       grant: { project: "school", access },
     }),
   );
-  await folder.write("pakshi.json", JSON.stringify({ cloud: "school" }));
+  await folder.write("pakshi.json", JSON.stringify({ origin, cloud: "school" }));
   await folder.write("package.json", JSON.stringify({ dependencies: { pakshi: "1.0.0" } }));
   return folder;
 }

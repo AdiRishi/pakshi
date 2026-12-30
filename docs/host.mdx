@@ -36,6 +36,8 @@ npx @pakshi/cli host --without-customer-domains
 4. Open the private file the installer names. Follow its single-use link and delete the file. At `https://pakshi.acme-sites.com` with your domain, open **Installation**. Check the first Pakshi version and sender domain. Add a second administrator through **People**.
 5. [Create an organization and a site](./organizations.mdx). Verify that a member can sign in by email and [create a preview](./deploy.mdx). Use host-only cookies with the `__Host-` prefix in site code. Sites share a parent domain.
 
+Give site builders the console origin, such as `https://pakshi.acme-sites.com`. They can [start a site](./agents.mdx#start-a-new-project) with that address before you create the project. Keep the administrator link private.
+
 The Engine's account token can edit Workers Scripts, Workers R2 Storage, AI Search and Artifacts. It can read Workers Observability. Only installations with customer domains need the Engine to edit SSL and Certificates on the zone. Organization members need no Cloudflare token.
 
 ### Install without a browser

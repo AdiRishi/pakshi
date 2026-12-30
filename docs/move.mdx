@@ -16,14 +16,14 @@ Once the project moves, check the organization on the project's page. The live s
 
 ### Resume work on the live release
 
-As a member in the receiving organization, use a full account login and Git. Outside an existing project, use Node 26 and the matching CLI. Substitute your console and project. Skip login if you're already connected to that console.
+Ask an owner for **Download the source code** and, to check status, **See the site and its status**. Use a full account login and Git. Outside an existing project, use Node 26 and the matching CLI. Substitute your console and project. Skip login if you're already connected to that console.
 
 ```sh
 PAKSHI_CLOUD=https://pakshi.acme-sites.com npx @pakshi/cli login
 npx @pakshi/cli pull tea-shop tea-copy
 ```
 
-Choose a new folder. The default is the live release. Add `--release 3` to request a specific saved release. Compare the reported release and `git -C tea-copy rev-parse HEAD` with **Releases**. Review any links outside the folder before installing dependencies. Pull retrieves source. Production records and secret settings stay on the site.
+Choose a new folder. The default is the live release. Add `--release 3` to request a specific saved release. Compare the reported release and `git -C tea-copy rev-parse HEAD` with **Releases**. Check the reported console and project. If the saved `pakshi.json` is missing or disagrees, pull leaves the commit intact and reports an error. Confirm the destination with the owner before using the files. Review any links outside the folder before installing dependencies. Pull retrieves source. Production records and secret settings stay on the site.
 
 Install with the project's lockfile in `tea-copy`. Check `pakshi.json` and run `npx pakshi status`. Verify the same storefront and domain. Have authorized staff open recent orders and check their totals in Studio. For new work, [preview the next build](./deploy.mdx).
 
@@ -31,7 +31,7 @@ Install with the project's lockfile in `tea-copy`. Check `pakshi.json` and run `
 
 **Restore launches the copy online.** Arrange access restrictions in advance if the copy must stay private. A backup omits code and secret values. Obtain the corresponding source, lockfile, modules and secret settings separately. Use a second project folder. Change only its destination settings in `pakshi.json`.
 
-- **Pakshi Cloud** requires a new, empty project and an owner's full login. For example, use `{ "cloud": "tea-new" }`. Replace direct Worker bindings with services the site can reach. Get [Runtime module approval](./host.mdx) if needed.
+- **Pakshi Cloud** requires a new, empty project and an owner's full login. For example, use `{ "origin": "https://pakshi.acme-sites.com", "cloud": "tea-new" }`. Replace direct Worker bindings with services the site can reach. Get [Runtime module approval](./host.mdx) if needed.
 - **Standalone** requires the owner's Cloudflare deployment access, a new site name and the [account and visitor region](./deploy.mdx).
 
 Keep access to the source in the same workspace. For a hosted source, use an owner's full login. For a standalone source, keep access to the original Cloudflare account. The CLI can use one hosted login at a time. It can't restore directly across two hosted installations when it must recheck the source.

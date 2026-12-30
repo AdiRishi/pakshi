@@ -11,7 +11,7 @@ import * as SemVerRange from "effect/SemVerRange";
 import { version } from "../../package.json" with { type: "json" };
 import { inspect } from "../inspection.ts";
 import type { Answer } from "../output.ts";
-import { localTarget, type Manifest, readManifest } from "../project.ts";
+import { localTarget, type Manifest, missingOrigin, readManifest } from "../project.ts";
 
 const installed = Effect.fnUntraced(function* (name: string, manifest: Manifest, issues: string[]) {
   const fs = yield* FileSystem.FileSystem;
@@ -62,15 +62,18 @@ export const info = Effect.fnUntraced(function* () {
   else if (!project.value)
     issues.push("No pakshi.json. Confirm the destination with the owner before release.");
   const target = Option.getOrNull(project);
-  if (target && !("cloud" in target) && !target.account)
+  const destination =
+    target && ("origin" in target || "cloud" in target)
+      ? { origin: target.origin ?? null, cloud: target.cloud ?? null }
+      : null;
+  if (destination && !destination.origin) issues.push(missingOrigin);
+  if (destination && !destination.cloud)
+    issues.push(
+      "Sign in with `npx pakshi login`, then choose a project with `npx pakshi link <project>`.",
+    );
+  if (target && !destination && !target.account)
     issues.push("Set the account in pakshi.json before releasing the app.");
-  const release = !target
-    ? null
-    : "cloud" in target
-      ? "organization"
-      : target.ownTool
-        ? "app"
-        : "owner";
+  const release = !target ? null : destination ? "organization" : target.ownTool ? "app" : "owner";
   const hosting = !release ? null : release === "organization" ? "cloud" : "standalone";
 
   const inspection = yield* Effect.sync(inspect);
@@ -112,11 +115,17 @@ export const info = Effect.fnUntraced(function* () {
     `Modules        ${modules === null ? "unknown" : modules.join(", ") || "none"}`,
     "",
     release ? releases[release] : "Hosting and release responsibility are unknown.",
+    ...(destination
+      ? [
+          `Console        ${destination.origin ?? "unknown"}`,
+          `Project        ${destination.cloud ?? "unknown"}`,
+        ]
+      : []),
     ...issues,
     ...(guides.length ? ["", "Installed guides", ...guides] : []),
   ];
   return {
     text: lines.join("\n"),
-    data: { versions, framework, modules, hosting, release, guides, issues },
+    data: { versions, framework, modules, hosting, release, destination, guides, issues },
   } satisfies Answer;
 });

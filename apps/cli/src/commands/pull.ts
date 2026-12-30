@@ -1,7 +1,7 @@
 import { readlink } from "node:fs/promises";
 import { isAbsolute, join, posix } from "node:path";
 
-import { sourceAddress } from "@repo/cloud-contract";
+import { Refused, sourceAddress } from "@repo/cloud-contract";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import { onProject } from "../cloud/site.ts";
 import { git, gitWithLogin, plainGit } from "../cloud/source/git.ts";
 import type { Answer } from "../output.ts";
+import { configuredConsole, matchesDestination } from "../project.ts";
 
 class FolderExists extends Schema.TaggedError<FolderExists, { readonly brand: unique symbol }>(
   "@pakshi/cli/FolderExists",
@@ -59,7 +60,7 @@ const findLinksOut = Effect.fnUntraced(function* (folder: string) {
   return links.filter((path, at) => leadsOut(path, targets[at] ?? ""));
 });
 
-export const pull = ({
+export const pull = Effect.fnUntraced(function* ({
   project: name,
   folder: given,
   release: wanted,
@@ -67,9 +68,10 @@ export const pull = ({
   readonly project: string;
   readonly folder: string | null;
   readonly release: number | null;
-}) =>
-  onProject(
-    name,
+}) {
+  const origin = yield* configuredConsole(name);
+  return yield* onProject(
+    { cloud: name, origin },
     Effect.fnUntraced(function* ({ cloud, site, login, params }) {
       const fs = yield* FileSystem.FileSystem;
       const folder = given ?? name;
@@ -86,12 +88,20 @@ export const pull = ({
       const address = sourceAddress(site, name, "read");
       yield* fetchInto(folder, address, commit, gitWithLogin(login));
       const linksOut = yield* findLinksOut(folder);
+      const destination = yield* git(["-C", folder, "show", "HEAD:pakshi.json"], {
+        env: plainGit(),
+      }).pipe(Effect.catchTag("GitFailed", () => Effect.succeed(null)));
+      if (!destination || !matchesDestination(destination, { site, name }))
+        return yield* new Refused({
+          reason: `Downloaded ${name} from ${site} at ${commit} into ${folder}. Its pakshi.json is missing, invalid or names another destination. Confirm the origin and project with the owner before using these files.`,
+        });
       const warning = linksOut.length
         ? `\n\nIt has links that lead out of the folder: ${linksOut.join(", ")}. A build follows them and can put online what is there. Look at them before you build.`
         : "";
       return {
-        text: `The source of release ${release}, which is ${isLive ? "" : "not "}live, is in the folder ${folder}. Secrets aren't in it. Run \`npm install\` there, and then \`npm run dev\`.${warning}`,
-        data: { release, isLive, commit, folder, linksOut },
+        text: `The source of ${name} on ${site} at release ${release}, which is ${isLive ? "" : "not "}live, is in the folder ${folder}. Secrets aren't in it. Run \`npm install\` there, and then \`npm run dev\`.${warning}`,
+        data: { origin: site, cloud: name, release, isLive, commit, folder, linksOut },
       } satisfies Answer;
     }),
-  ).pipe(Effect.provide(FetchHttpClient.layer));
+  );
+}, Effect.provide(FetchHttpClient.layer));

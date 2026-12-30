@@ -5,9 +5,9 @@ description: "Review a hosted build or a standalone plan, launch the chosen file
 
 Check `pakshi.json` in the site folder and confirm the destination with the owner before signing in. Keep existing settings. If the target is unclear, stay local with `npm run dev`.
 
-- **Pakshi Cloud** uses `cloud`. Get the project link and [a grant for that site](./organizations.mdx). A member can publish the build. Hosting permissions give no Studio access. You need no Cloudflare login.
 - **Standalone** uses `account` and `name`. You need deployment access to the owner's Cloudflare account. Use the standalone steps below.
 - **Existing Worker** with `ownTool: true` uses [the app's own release process](./existing-app.mdx).
+- **Pakshi Cloud** uses `origin` and `cloud`. Check both against the project link and [get a grant for that site](./organizations.mdx). Hosting permissions give no Studio access. You need no Cloudflare login.
 - **Restoring records** requires an empty destination. [Restore before deploying](./move.mdx).
 
 Run `npm run check` in the starter. Fix failures before building. Once you've set the target, commit `pakshi.json` so the next deployment targets the same site.
@@ -24,7 +24,9 @@ To add a required field, start collecting it while it is optional, fill existing
 
 ## Review a build on Pakshi Cloud
 
-For `https://pakshi.acme-sites.com/sites/tea-shop`, the file contains `{ "cloud": "tea-shop" }`. Install Git so Pakshi can save the build's source for [handover](./move.mdx). Keep secrets and private files out of the project. The snapshot can include uncommitted files. Have the operator [approve any Runtime additions](./host.mdx) before preview.
+For `https://pakshi.acme-sites.com/sites/tea-shop`, the file contains `{ "origin": "https://pakshi.acme-sites.com", "cloud": "tea-shop" }`. If the file has only the console origin, sign in and run `npx pakshi link tea-shop`. If only the name is present, confirm the console with the owner before adding `origin`.
+
+Install Git so Pakshi can save the build's source for [handover](./move.mdx). Keep secrets and private files out of the project. The snapshot can include uncommitted files. Have the operator [approve any Runtime additions](./host.mdx) before preview.
 
 ```sh
 npx pakshi preview

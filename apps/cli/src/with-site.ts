@@ -40,8 +40,8 @@ export const withSiteOrProject = <A, E, R, A2, E2 extends KnownError, R2>(
     Effect.gen(function* () {
       const { site, source } = yield* readProject;
       if (source === null) yield* saveNewProject(site);
-      if ("account" in site) return yield* inAccount(site, own(site));
-      return yield* onProject(site.cloud, onCloud);
+      if (!("origin" in site)) return yield* inAccount(site, own(site));
+      return yield* onProject(site, onCloud);
     }),
   );
 
@@ -57,7 +57,7 @@ export const withOwnSite = <A, E, R>(
   forCommand(
     Effect.gen(function* () {
       const { site, source } = yield* readProject;
-      if (!("account" in site)) return yield* new NotOnCloud({ message: otherwise });
+      if ("origin" in site) return yield* new NotOnCloud({ message: otherwise });
       return yield* inAccount(site, own(site, source));
     }),
   );
