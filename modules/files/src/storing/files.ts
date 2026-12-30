@@ -26,6 +26,7 @@ const readId = rowsOf(Schema.Struct({ id: Schema.String }));
 /** The subtitles of a day-long film are smaller than this. */
 const mostTextBytes = 5 * megabyte;
 
+const readName = rowsOf(Schema.Struct({ name: Schema.String }));
 const readObject = rowsOf(Schema.Struct({ object: Schema.String }));
 const readUsers = rowsOf(
   Schema.Struct({
@@ -67,7 +68,9 @@ const make = Effect.gen(function* () {
 
   const hiddenFromStaff = Effect.fnUntraced(function* (
     ids: readonly string[],
-    { former = false } = {},
+    access:
+      | { readonly former: boolean }
+      | { readonly recording: Effect.Success<ReturnType<typeof usersOf>> } = { former: false },
   ) {
     const hidden = new Set<string>();
     const { staff, pressedBy, actor, release } = yield* Call;
@@ -76,14 +79,17 @@ const make = Effect.gen(function* () {
       definition.staffScope ? [name] : [],
     );
     if (!scoped.length) return hidden;
+    const requireOwner = "former" in access ? access.former : access.recording.length > 0;
     // A detached file isn't a new upload, even before the nightly cleanup removes it.
     const used =
       yield* readId(sql`SELECT DISTINCT file_id AS id FROM files_had JOIN files f ON f.id = file_id
       WHERE ${isOneOf(sql, "file_id", ids)} AND ${isOneOf(sql, "collection", scoped)}
-        AND (${Number(former)} OR NOT f.in_library)`);
+        AND (${Number(requireOwner)} OR NOT f.in_library)`);
     for (const { id } of used) hidden.add(id);
     if (!hidden.size) return hidden;
-    const owners = (yield* usersOf([...hidden])).map(({ file, owner: { collection, id } }) => ({
+    const uses = "recording" in access ? access.recording : yield* usersOf([...hidden]);
+    if (!uses.length) return hidden;
+    const owners = uses.map(({ file, owner: { collection, id } }) => ({
       file,
       collection,
       id,
@@ -219,6 +225,12 @@ const make = Effect.gen(function* () {
 
     usersOf,
     hiddenFromStaff,
+    recording: Effect.fnUntraced(function* (id) {
+      const uses = yield* usersOf([id]);
+      if ((yield* hiddenFromStaff([id], { recording: uses })).has(id)) return;
+      const [file] = yield* readName(sql`SELECT name FROM files WHERE id = ${id}`);
+      return file && { name: file.name, owners: uses.map(({ owner }) => owner) };
+    }),
 
     describe: Effect.fn("Files.describe")(function* (ids, options) {
       const call = yield* Call;

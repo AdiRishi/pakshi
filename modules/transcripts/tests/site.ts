@@ -2,6 +2,7 @@ import type { Ai_Cf_Openai_Whisper_Large_V3_Turbo_Output as WhisperOutput } from
 import { signedInLayer } from "@repo/accounts/runtime";
 import { Collections } from "@repo/data";
 import type { DataCall } from "@repo/data/contract";
+import type { DataStaffCall } from "@repo/data/contract/staff";
 import { dataModule } from "@repo/data/runtime";
 import { type SiteDefinition, withWhatComes, siteFormat } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
@@ -184,6 +185,10 @@ export async function openSite(
     onFailedJob: (message) => failed.push(message),
   });
   const ask = site.asking<OperationsOf<typeof transcripts>>();
+  const staff = site.asking<DataStaffCall>({
+    staff: { ...editor, permissions: withWhatComes(definition, ["website.edit"]) },
+  });
+  const write = site.asking<DataCall>({ staff: null });
   return {
     work: site.work,
     settle: site.settle,
@@ -199,10 +204,19 @@ export async function openSite(
           return id;
         }),
       ),
-    async lesson(file: File) {
-      const id = await site.during(Files.use((files) => files.save(file, { image: false })));
-      const write = site.asking<DataCall>({ staff: null });
-      await write("data.write", {
+    pending: (file: File) => site.during(Files.use((files) => files.save(file, { image: false }))),
+    addToLibrary: (id: string) => staff("media.add", { ids: [id] }),
+    saveTalk: (id: string) =>
+      staff("content.save_draft", {
+        collection: "talks",
+        id: "welcome",
+        language: "en",
+        revision: null,
+        seo: null,
+        values: { recording: { $stored: { id } } },
+      }),
+    lesson: (id: string) =>
+      write("data.write", {
         changes: [
           { change: "create", collection: "schools", id: "hill", values: { name: "Hill" } },
           {
@@ -212,9 +226,13 @@ export async function openSite(
             values: { schoolId: "hill", recording: { $stored: { id } } },
           },
         ],
-      });
-      return id;
-    },
+      }),
+    removeLesson: () =>
+      write("data.write", {
+        changes: [
+          { change: "delete", collection: "lessons", id: "singing", forever: true, if: null },
+        ],
+      }),
     /** Staff put another recording in its place, wherever it is used. */
     replace: (recording: string, by: File) =>
       site.during(

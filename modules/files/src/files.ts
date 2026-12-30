@@ -99,6 +99,14 @@ export class Files extends Context.Service<
     readonly usersOf: (
       ids: readonly string[],
     ) => Effect.Effect<readonly { readonly file: string; readonly owner: FileOwner }[], SqlError>;
+    /** A recording's name and current owners. Its public address alone gives no access to a transcript. */
+    readonly recording: (
+      id: string,
+    ) => Effect.Effect<
+      { readonly name: string; readonly owners: readonly FileOwner[] } | undefined,
+      SqlError,
+      Call
+    >;
     /** Only the current version of a library file is public. Other versions need a readable owner. */
     readonly hiddenFromStaff: (
       ids: readonly string[],
