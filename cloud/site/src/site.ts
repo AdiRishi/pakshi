@@ -1,4 +1,4 @@
-import { projectAccess } from "@repo/cloud-contract";
+import { projectAccess, ProjectDomain } from "@repo/cloud-contract";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { organization } from "@repo/cloud-contract/organization";
 import { mostPreviews } from "@repo/cloud-projects/rules";
@@ -7,6 +7,7 @@ import { defineSite, field, records } from "pakshi";
 
 import { beforeRequest } from "./before-request";
 import { deedStates, deeds } from "./deeds/kinds";
+import { teamRoles } from "./people/roles";
 
 export const longestName = 60;
 
@@ -64,7 +65,7 @@ export const site = defineSite({
       whenAccountDeleted: "delete",
       fields: {
         teamId: field.reference({ to: "teams", whenDeleted: "delete" }),
-        role: field.select({ options: ["developer", "lead"] }),
+        role: field.select({ options: teamRoles }),
       },
       unique: [["accountId", "teamId"]],
       indexes: ["teamId"],
@@ -124,7 +125,7 @@ export const site = defineSite({
         team: field.text({ optional: true }),
         teamName: field.text({ optional: true }),
         /** What somebody may do in that team since. */
-        role: field.select({ options: ["developer", "lead"], optional: true }),
+        role: field.select({ options: teamRoles, optional: true }),
         about: field.text({ optional: true }),
         state: field.select({ options: deedStates, default: "done" }),
       },
@@ -417,7 +418,7 @@ export const site = defineSite({
         // The TXT record of its owner has it, so that no other project can take the domain over.
         proof: field.text(),
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
-        state: field.select({ options: ["unproven", "waiting", "ready"] }),
+        state: field.select({ options: ProjectDomain.fields.state.literals }),
         problem: field.text({ optional: true }),
       },
       unique: [["projectId", "hostname"]],

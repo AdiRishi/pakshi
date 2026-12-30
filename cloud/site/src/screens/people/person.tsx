@@ -27,7 +27,8 @@ import { Fragment, useState } from "react";
 
 import { useDeeds } from "../../deeds/words";
 import { addMember, chooseAdministrator, remind, removeFromAll } from "../../pages/people";
-import { useWords } from "../../words";
+import { teamRoles } from "../../people/roles";
+import { translationOf, useWords } from "../../words";
 import { useGrantWords } from "../account/grants";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
@@ -261,7 +262,7 @@ function AddTo({ onClose }: { readonly onClose: () => void }) {
       />
       <RadioField
         label={text.roleThere}
-        choices={(["developer", "lead"] as const).map((value) => ({
+        choices={teamRoles.map((value) => ({
           value,
           label: text.roles[value],
           hint: text.roleHints[value],
@@ -371,7 +372,7 @@ function Removed() {
                 key={`${email} ${project}`}
                 icon={<UserRound />}
                 title={email}
-                detail={text.stays[why](project)}
+                detail={translationOf(text.stays, why)?.(project) ?? `${project} · ${why}`}
               />
             ))}
           </Rows>

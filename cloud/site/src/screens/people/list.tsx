@@ -15,6 +15,7 @@ import { useAction } from "pakshi/react";
 import { useState } from "react";
 
 import { inviteAnybody, type openPeople } from "../../pages/people";
+import { invitationRoles } from "../../people/roles";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { toAddress, toView } from "../frame/list-view";
@@ -171,7 +172,7 @@ function Invite({ onClose }: { readonly onClose: () => void }) {
       <TextField label={text.address} type="email" {...form.field("email")} />
       <RadioField
         label={text.roleThere}
-        choices={(["developer", "lead", "administrator", "none"] as const).map((value) => ({
+        choices={invitationRoles.map((value) => ({
           value,
           label: text.roles[value],
           hint: text.roleHints[value],

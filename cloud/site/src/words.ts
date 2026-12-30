@@ -11,6 +11,10 @@ export const inLanguages = <Words>(words: { readonly en: Words; readonly fr: NoI
 export const useWords = <Words>(words: { readonly en: Words; readonly fr: Words }) =>
   useUi().language.startsWith("fr") ? words.fr : words.en;
 
+/** A saved value can outlive its translation. */
+export const translationOf = <T>(words: Readonly<Record<string, T>>, value: string) =>
+  Object.hasOwn(words, value) ? words[value] : undefined;
+
 /** "de Paul" and "d'Anaïs". */
 export const de = (name: string) =>
   /^[aàâeéèêëhiîïoôuùûü]/iu.test(name) ? `d'${name}` : `de ${name}`;

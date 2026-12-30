@@ -5,13 +5,7 @@ import { action, field, query } from "pakshi";
 
 import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { accountConnection, projectConnection } from "../command/connection";
-import {
-  allowComputer,
-  describeGrant,
-  disconnect,
-  listComputers,
-  LOGIN_DAYS,
-} from "../command/logins";
+import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "../command/logins";
 import { begin } from "../people/beginning";
 import { arrive, listTeams, openProjectFor, openTeamFor } from "../people/people";
 import { countWaiting } from "../projects/list";
@@ -137,12 +131,7 @@ export const connectProject = action({
 export const openComputers = query({
   signedIn: true,
   run: async () => ({
-    computers: (await listComputers()).map(({ id, computer, usedAt, grant }) => ({
-      grant: describeGrant(grant),
-      id,
-      computer,
-      usedAt,
-    })),
+    computers: await listComputers(),
     loginDays: LOGIN_DAYS,
   }),
 });

@@ -1,5 +1,6 @@
 import type { Seen, Wanted } from "@repo/cloud-projects";
-import type { ChangesOf, RecordOf } from "pakshi";
+import { placeNames } from "@repo/definition/hosting";
+import { currentOption, type ChangesOf, type RecordOf } from "pakshi";
 
 import { ignore } from "../data/refusals";
 import { site } from "../site";
@@ -47,7 +48,7 @@ export function wantedOf(project: Omit<RunningProject, "rewind">): Wanted {
   if (goesAt !== null && goesAt <= site.now().getTime()) return { state: "deleted", known, goesAt };
   if (isOffline(project) || !wantedBuild || wantedRuntime === null)
     return { state: "offline", known, goesAt };
-  const { visitors } = project;
+  const visitors = currentOption(placeNames, project.visitors) ?? null;
   const wanted = { build: wantedBuild.hash, runtime: wantedRuntime, visitors, known };
   if (restoring !== null) return { state: "restoring", ...wanted, backup: restoring };
   return {

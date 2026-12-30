@@ -15,7 +15,7 @@ import { useQuery } from "pakshi/react";
 import { useEffect, useState } from "react";
 
 import { compareReleases, readReleases } from "../../pages/site";
-import { useWords } from "../../words";
+import { translationOf, useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
 import { RefusedRow } from "./attention";
 import { useSite } from "./frame";
@@ -146,7 +146,9 @@ function Details({ release }: { readonly release: Release }) {
             {files.map(({ path, change }) => (
               <li key={path} className="flex justify-between gap-3">
                 <Code>{path}</Code>
-                <span className="text-muted-foreground">{text.changes[change]}</span>
+                <span className="text-muted-foreground">
+                  {translationOf(text.changes, change) ?? change}
+                </span>
               </li>
             ))}
             {changed !== null && changed > files.length && (
@@ -174,7 +176,12 @@ function Story({
   const text = useWords(words);
   if (backTo !== null) return <p>{text.wentBack(backTo)}</p>;
   if (number === 1) return <p>{text.first}</p>;
-  if (changed === null) return <p>{noStory === null ? text.noStoryYet : text.noStory[noStory]}</p>;
+  if (changed === null)
+    return (
+      <p>
+        {noStory === null ? text.noStoryYet : (translationOf(text.noStory, noStory) ?? noStory)}
+      </p>
+    );
   if (!changed) return <p>{text.nothing}</p>;
   const shown = files.slice(0, shownFiles).map(({ path }) => path);
   const rest = changed - shown.length;

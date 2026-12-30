@@ -14,6 +14,7 @@ import { useAction } from "pakshi/react";
 import { useState } from "react";
 
 import { addMember, endTeam, type openTeam, rename } from "../../pages/people";
+import { teamRoles } from "../../people/roles";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
@@ -257,7 +258,7 @@ function Add({ onClose }: { readonly onClose: () => void }) {
       )}
       <RadioField
         label={text.roleThere}
-        choices={(["developer", "lead"] as const).map((value) => ({
+        choices={teamRoles.map((value) => ({
           value,
           label: text.roles[value],
           hint: text.roleHints[value],

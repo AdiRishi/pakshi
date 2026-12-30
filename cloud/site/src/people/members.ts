@@ -11,6 +11,7 @@ import { emailInvitation } from "./emails";
 import { invitation, isExpected } from "./invitations";
 import { AdministratorNeeded, holds, NoTeam } from "./people";
 import { block, endRemoval, findOwnRemoval, giveAway, isKeptOut, type Removal } from "./removal";
+import { hasTeamRole } from "./roles";
 import { type By, hasChanged, save } from "./save";
 
 interface Team {
@@ -36,7 +37,7 @@ type Listed = RecordOf<typeof site.system.data.memberships> & {
     readonly invitedAt: Date | null;
   } | null;
 };
-const describe = ({ id, role, account }: Listed): readonly Member[] =>
+const describe = ({ id, role, account }: Listed & { role: TeamRole }): readonly Member[] =>
   account?.email
     ? [
         {
@@ -56,7 +57,7 @@ export async function listMembers(teamId: string) {
     include: { account: true },
     orderBy: { createdAt: "asc" },
   });
-  return members.flatMap(describe);
+  return members.filter(hasTeamRole).flatMap(describe);
 }
 
 /** Whether everybody at this address may sign in anyway, so that a lead can add them. */
@@ -138,10 +139,11 @@ export async function inviteAgain(by: By, accountId: string) {
     throw new Refused({ reason: "They have signed in already. Load the page again." });
   const { email } = account;
   await limitTo(5, "invitation", accountId);
-  const [administrator, memberships] = await Promise.all([
+  const [administrator, saved] = await Promise.all([
     site.system.data.administrators.get({ accountId }),
     site.system.data.memberships.all({ where: { accountId }, include: { team: true } }),
   ]);
+  const memberships = saved.filter(hasTeamRole);
   const [first] = memberships;
   const isLead = memberships.some(({ role }) => role === "lead");
   await save(by, (data) => {

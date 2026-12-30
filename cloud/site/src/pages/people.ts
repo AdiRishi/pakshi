@@ -14,12 +14,13 @@ import {
 } from "../people/members";
 import { listTeams, openAsAdministrator, openTeamFor } from "../people/people";
 import { removeAddress, removePerson } from "../people/removal";
+import { invitationRoles, teamRoles } from "../people/roles";
 import { addTeam, deleteTeam, renameTeam } from "../people/teams";
 import { listSites } from "../projects/list";
 import { listOffers } from "../projects/transfer";
 import { longestName, site } from "../site";
 
-const role = field.select({ options: ["developer", "lead"], default: "developer" });
+const role = field.select({ options: teamRoles, default: "developer" });
 const address = field.text({ format: "email" });
 const mostSites = 8;
 
@@ -171,7 +172,7 @@ export const inviteAnybody = action({
     email: address,
     team: field.text({ optional: true }),
     /** `none` lets them sign in, and somebody adds them to a team later. */
-    role: field.select({ options: ["developer", "lead", "administrator", "none"] }),
+    role: field.select({ options: invitationRoles }),
   },
   refusals,
   run: ({ input: { email, team, role }, account, refuse }) => {

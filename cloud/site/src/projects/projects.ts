@@ -1,8 +1,8 @@
 import { LeadNeeded, NoProject, NotNow, type ProjectStatus, Refused } from "@repo/cloud-contract";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
-import type { Place } from "@repo/definition/hosting";
+import { placeNames, type Place } from "@repo/definition/hosting";
 import type { BuildManifest } from "@repo/deploy/shared";
-import type { RecordOf } from "pakshi";
+import { currentOption, type RecordOf } from "pakshi";
 
 import { noticesFor } from "../data/notices";
 import { failWith } from "../data/refusals";
@@ -113,7 +113,7 @@ export async function readState({ id, name }: Pick<Project, "id" | "name">) {
     name,
     address: mainAddressOf(name, project.mainDomain),
     studio: addressesOf(name).studio,
-    visitors: project.visitors,
+    visitors: currentOption(placeNames, project.visitors) ?? null,
     takenOffline: project.takenOffline ? { by: project.offlineBy, why: project.offlineWhy } : null,
     dataGoesAt: project.dataGoesAt,
     live: live
