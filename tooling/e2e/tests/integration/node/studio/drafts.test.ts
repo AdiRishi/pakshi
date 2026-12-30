@@ -132,6 +132,7 @@ it("retires an expired payment link before issuing another one on fresh review",
   await expect(page.getByText("Due today")).toHaveCount(0);
   await changePrice(product, medium, 2200);
   await page.getByRole("link", { name: "Renew hold" }).press("Enter");
+  await expect(save).toBeEnabled();
   await save.press("Enter");
   const change = page.getByText(/previous total was £21.95.*new total is £25.95/u);
   await expect(change).toBeVisible();
