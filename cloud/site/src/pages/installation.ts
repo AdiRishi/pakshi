@@ -8,6 +8,7 @@ import { listDeeds } from "../deeds/list";
 import { limitAll, readLimits } from "../installation/limits";
 import { findDifferences, writeDownAll } from "../installation/reconcile";
 import { tellOwners } from "../installation/restores";
+import { readRollouts } from "../installation/runtimes";
 import { giveRuntime, tryRuntime } from "../installation/upgrades";
 import { addFromCloudflare, writeDown } from "../installation/write-down";
 import { openAsAdministrator, openForMaintenance } from "../people/people";
@@ -22,49 +23,24 @@ export const openInstallation = query({
   run: async ({ account }) => {
     await orNotFound(openAsAdministrator(account));
     const { projects } = site.system.data;
-    const online = { liveBuildId: { not: null }, takenOffline: false, dataGoesAt: null } as const;
-    const [
-      { items: versions },
-      { items: restores },
-      sites,
-      live,
-      troubled,
-      sending,
-      administrators,
-    ] = await Promise.all([
-      site.system.data.runtimes.list({ orderBy: { storedAt: "desc" }, limit: 20 }),
-      site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
-      projects.count({ where: { dataGoesAt: null } }),
-      projects.all({ where: online, orderBy: { name: "asc" } }),
-      projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
-      readLimits(),
-      site.system.data.administrators.count(),
-    ]);
-    const released = versions.filter(({ releasedAt }) => releasedAt !== null);
-    const newest = released.toSorted(
-      (a, b) => (b.releasedAt?.getTime() ?? 0) - (a.releasedAt?.getTime() ?? 0),
-    )[0];
+    const [{ versions, online }, { items: restores }, sites, troubled, sending, administrators] =
+      await Promise.all([
+        readRollouts(),
+        site.system.data.restores.list({ orderBy: { until: "desc" }, limit: 5 }),
+        projects.count({ where: { dataGoesAt: null } }),
+        projects.all({ where: { trouble: { not: null } }, orderBy: { name: "asc" } }),
+        readLimits(),
+        site.system.data.administrators.count(),
+      ]);
     return {
       sites,
       administrators,
-      online: live.map(({ name }) => name),
+      online,
       sitesDomain: sitesDomain(),
       emailsFrom: installationSettings.email,
       join: consoleJoin,
       signInWith: installationSettings.signInWith,
-      versions: versions.map((version) => ({
-        id: version.id,
-        name: version.name,
-        storedAt: version.storedAt,
-        isForAll: version.id === newest?.id,
-        isOlder: version.isOlder,
-        isStopped: version.stopped,
-        problem: version.problem,
-        withIt: version.projectsWithIt,
-        waiting: version.projectsWaiting,
-        skipped: version.projectsSkipped,
-        refusedBy: version.refusedBy,
-      })),
+      versions,
       troubled: troubled.map(({ name, trouble, run }) => ({
         name,
         trouble: trouble ?? "",
