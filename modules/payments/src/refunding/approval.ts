@@ -24,26 +24,31 @@ export const savedRefund = Effect.fnUntraced(function* (target: string, once: st
   return saved?.terms ?? null;
 });
 
-const approve = Effect.fnUntraced(function* (cause: Cause) {
+export const approve = Effect.fnUntraced(function* (cause: Cause) {
   const { sql } = yield* Books;
   const id = crypto.randomUUID();
   const at = yield* Clock.currentTimeMillis;
   yield* sql`INSERT INTO payments_refund_approvals (id, cause, at) VALUES (${id}, ${writeCause(cause)}, ${at})`;
-  return id;
+  return { id, at, cause };
 });
+
+export type Instructions = typeof RefundTerms.Type & {
+  readonly once: string | null;
+  readonly cause: Cause;
+};
 
 export const saveRequest = Effect.fnUntraced(function* (
   target: string,
-  { once, amount, keep, cause }: typeof RefundTerms.Type & { once: string | null; cause: Cause },
+  { once, amount, keep, cause }: Instructions,
   removed: readonly (typeof RecordName.Type)[],
-  request: string = crypto.randomUUID(),
+  { request = crypto.randomUUID(), approval }: { request?: string; approval?: string } = {},
 ) {
   const { sql } = yield* Books;
   // Correcting an entry that never arrived needs replay protection but authorizes no refund.
-  const approval = cause._tag === "mistake" ? null : yield* approve(cause);
+  const decision = cause._tag === "mistake" ? null : (approval ?? (yield* approve(cause)).id);
   yield* sql`INSERT INTO payments_refund_requests ${sql.insert({
     id: request,
-    approval,
+    approval: decision,
     target,
     once: once === null ? null : yield* keptOnce(once),
     terms: writeTerms({ amount, keep }),

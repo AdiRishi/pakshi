@@ -1,17 +1,8 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import {
-  ask,
-  Call,
-  checkPerson,
-  Database,
-  hash,
-  staffRefusal,
-  transaction,
-} from "@repo/module/runtime";
-import { prepareRefund, refundActions, refundOnce, refundOutcomes } from "@repo/payments";
+import { ask, checkPerson, Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
+import { approveOrderRefund, prepareRefund, refundActions, refundOutcomes } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 
@@ -142,20 +133,20 @@ const reserve = Effect.fnUntraced(function* (
 ) {
   const { id, currency } = order;
   const { sql } = yield* Database;
-  const { staff } = yield* Call;
-  const at = yield* Clock.currentTimeMillis;
+  const approval = yield* approveOrderRefund();
   const parts = [];
   for (const { payment, amount, allocations } of plan.parts) {
     const bank = checks.get(payment);
     if (!bank) return yield* changed;
-    const request = yield* refundOnce({
-      target: { payment },
-      amount: { minorUnits: amount, currency },
-      keep: true,
-      once: `shop:${once}`,
-      seen: bank.seen,
-      cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
-    }).pipe(Effect.provideService(issuingOrderCredit, true));
+    const request = yield* approval
+      .reserve({
+        target: { payment },
+        amount: { minorUnits: amount, currency },
+        keep: true,
+        once: `shop:${once}`,
+        seen: bank.seen,
+      })
+      .pipe(Effect.provideService(issuingOrderCredit, true));
     if (!request) return yield* changed;
     parts.push({ payment, request, allocations });
   }
@@ -165,8 +156,8 @@ const reserve = Effect.fnUntraced(function* (
     order_id: id,
     inspection,
     intent,
-    at,
-    by: staff?.name ?? null,
+    at: approval.at,
+    approval: approval.id,
     lines: JSON.stringify(plan.lines),
     parts: JSON.stringify(parts),
   })}`;
@@ -180,7 +171,7 @@ const reserve = Effect.fnUntraced(function* (
       amount: note.amount,
       tax: note.tax,
     })}`;
-    yield* issueOrderCredit(order, key, at, note.lines);
+    yield* issueOrderCredit(order, key, approval.at, note.lines);
   }
 });
 
@@ -292,6 +283,7 @@ export const orderRefunds = Effect.fn("orders.refunds")(function* ({
     );
     return {
       id: row.id,
+      approval: row.approval,
       inspection: row.inspection,
       at: row.at,
       amount: wireMoney(amount, currency),

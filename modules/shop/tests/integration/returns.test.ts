@@ -241,7 +241,9 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
   await shop.staff("orders.approve_refund", approval, verified);
   await shop.settle();
   const [pending] = await refunds();
+  assert.isDefined(pending);
   expect(pending).toMatchObject({
+    approval: expect.any(String),
     amount: pounds(6000),
     tax: pounds(1000),
     credits: [{ number: "CN-0001" }],
@@ -319,7 +321,21 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
     confirmed: pounds(0),
     goingBack: pounds(3000),
   });
-  const part = pending?.parts[1];
+  const { approvals } = await shop.staff("money.payment", { id: deposit });
+  expect(approvals).toMatchObject([
+    {
+      id: pending.approval,
+      at: pending.at,
+      why: expect.stringContaining(mira.name),
+      amount: pounds(6000),
+      keep: true,
+      parts: expect.arrayContaining([
+        expect.objectContaining({ source: deposit, amount: pounds(3000) }),
+        expect.objectContaining({ source: balance, amount: pounds(3000) }),
+      ]),
+    },
+  ]);
+  const part = pending.parts[1];
   assert.isDefined(part);
   const check = { id, refund: part.refund };
   await expect(shop.staff("orders.retry_refund", check, verified)).rejects.toMatchObject({
@@ -330,6 +346,7 @@ it("reserves the missing £30 until the bank confirms it, even with two callback
     shop.staff("orders.approve_refund", { ...approval, once: "second" }, verified),
   ).rejects.toMatchObject({ code: "condition" });
   expect(await refunds()).toEqual([pending]);
+  expect((await shop.staff("money.payment", { id: balance })).approvals).toEqual(approvals);
   await expect(
     shop.staff(
       "orders.review_refund",
@@ -544,6 +561,10 @@ it("credits only the unrefunded price after goodwill on a returned shirt", async
   });
   await shop.settle();
   expect(await shop.refunds()).toMatchObject([{ minorUnits: 1000 }]);
+  expect((await shop.staff("money.payment", { id: balance })).approvals).toEqual([]);
+  expect((await shop.staff("money.payment", { id: deposit })).approvals).toMatchObject([
+    { amount: pounds(1000) },
+  ]);
   const review = await shop.staff("orders.review_refund", { id, for: approval.for }, verified);
   expect(review).toMatchObject({
     amount: pounds(5000),

@@ -23,7 +23,7 @@ export const giveBack = Effect.fnUntraced(function* (id: string, cause: Cause) {
     id,
     { cause, once: null, amount: null, keep: true },
     plan.removes,
-    request,
+    { request },
   );
   yield* carryOut(facts, plan, asked);
 });

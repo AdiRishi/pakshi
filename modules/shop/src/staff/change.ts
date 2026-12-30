@@ -3,8 +3,8 @@ import { placeForm } from "@repo/addresses/world";
 import { isEmailAddress, newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { ask, Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
-import { Books, prepareRefund, refundOnce } from "@repo/payments";
+import { ask, Database, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
+import { approveOrderRefund, Books, prepareRefund } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 
@@ -140,7 +140,6 @@ export const cancelOrder = Effect.fn("orders.cancel")(function* ({
 }: InputOf<typeof orders, "cancel">) {
   const order = yield* placedOrder(id);
   if (order.status === "cancelled") return;
-  const { staff } = yield* Call;
   const targets = yield* cancellation(id);
   yield* transaction(
     Effect.gen(function* () {
@@ -149,14 +148,16 @@ export const cancelOrder = Effect.fn("orders.cancel")(function* ({
       if (found.order.revision !== order.revision)
         return yield* staffRefusal("condition", forStaff.said("order.changed"));
       if (order.pay_by === "cash") yield* refuseWhileOut(found.parcels);
+      const { sql } = yield* Database;
+      const approval = yield* approveOrderRefund();
+      yield* sql`UPDATE shop_orders SET cancellation_approval = ${approval.id} WHERE id = ${id}`;
       for (const { payment, refund } of targets) {
-        yield* refundOnce({
+        yield* approval.reserve({
           target: { payment },
           amount: null,
           keep: false,
           once: null,
           ...(refund && { seen: refund.seen }),
-          cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
         });
       }
       // No outstanding payment, as on an uncollected cash order.

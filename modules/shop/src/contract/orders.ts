@@ -391,6 +391,8 @@ export const orders = contract("orders", {
           }),
         ),
         cancelledAt: Schema.NullOr(Time),
+        /** The refund approved when staff cancelled this order. Requires payments.read. */
+        cancellationApproval: Text,
         /** `cash`: the buyer pays at the door. */
         payBy: Schema.Literals(["online", "cash"]),
         /** For the way to pay, as a line of the order. */
