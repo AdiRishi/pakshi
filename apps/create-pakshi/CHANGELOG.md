@@ -1,5 +1,11 @@
 # create-pakshi
 
+## 0.1.0-alpha.1
+
+### Patch Changes
+
+- ee2eabe: Use `npm create pakshi my-site` to start a site. The default npm release follows the current alpha, and new sites pin the matching SDK and CLI versions.
+
 ## 0.1.0-alpha.0
 
 ### Minor Changes
