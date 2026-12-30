@@ -5,7 +5,7 @@ description: "Review a hosted build or a standalone plan, launch the chosen file
 
 Check `pakshi.json` in the site folder and confirm the destination with the owner before signing in. Keep existing settings. If the target is unclear, stay local with `npm run dev`.
 
-- **Pakshi Cloud** uses `cloud`. Get the project link and [a grant for that site](./teams.mdx). A developer can publish the build. A lead can set up the Studio owner. You need no Cloudflare login.
+- **Pakshi Cloud** uses `cloud`. Get the project link and [a grant for that site](./organizations.mdx). A developer can publish the build. A lead can set up the Studio owner. You need no Cloudflare login.
 - **Standalone** uses `account` and `name`. You need deployment access to the owner's Cloudflare account. Use the standalone steps below.
 - **Existing Worker** with `ownTool: true` uses [the app's own release process](./existing-app.mdx).
 - **Restoring records** requires an empty destination. [Restore before deploying](./move.mdx).
@@ -35,10 +35,10 @@ Each preview has its own build, data, Studio and test inbox, even before the fir
 
 **Anyone with the site link can open it.** Share it privately and use test data only. The preview runs without production secrets. Pakshi simulates payments and captures email. Check custom integrations separately.
 
-1. Have a team developer open **Previews** on the project. Match the build, choose **Studio**, then **Become an owner** on first use. Set a preview password.
+1. Have a developer in the organization open **Previews** on the project. Match the build, choose **Studio**, then **Become an owner** on first use. Set a preview password.
 2. For a tea shop, add two teas with prices and stock. Configure [delivery](./checkout.mdx). Buy both in one checkout with simulated payment. Check the receipt in **Test inbox**.
 3. [Dispatch the teas separately](./orders.mdx) with different tracking numbers. Open the order link from the receipt and verify both numbers. Refund one item and check the amount in Studio.
-4. Send the reviewer the link and build ID. With **Build and preview**, stop here. A team developer handles publication in the console.
+4. Send the reviewer the link and build ID. With **Build and preview**, stop here. A developer in the organization handles publication in the console.
 
 ## Publish that preview
 

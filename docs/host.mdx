@@ -3,16 +3,16 @@ title: "Run a Pakshi Cloud installation"
 description: "Install Pakshi Cloud in your Cloudflare account, roll out updates, recover access, or retire the installation."
 ---
 
-If you already have a console, [create a project there](./teams.mdx). To run one site without the console, [deploy standalone](./deploy.mdx).
+If you already have a console, [create a project there](./organizations.mdx). To run one site without the console, [deploy standalone](./deploy.mdx).
 
 ## Choose the account and domain
 
 Use Node 26 and an empty folder. Check charges and confirm the account ID with the owner before signing in.
 
 1. Choose an active zone such as `acme-sites.com`. Dedicate it to Pakshi. The installer adds wildcard routing. Have a workers.dev subdomain and enable Workers Paid, Workers for Platforms, R2 and Email Service.
-2. Decide whether teams need their own customer domains. The default requires Cloudflare for SaaS on the dedicated zone. For addresses only under `acme-sites.com`, use `--without-customer-domains`. You can't change this choice on upgrade. A subdomain installation always excludes customer domains and needs wildcard certificate coverage below that subdomain.
+2. Decide whether organizations need their own customer domains. The default requires Cloudflare for SaaS on the dedicated zone. For addresses only under `acme-sites.com`, use `--without-customer-domains`. You can't change this choice on upgrade. A subdomain installation always excludes customer domains and needs wildcard certificate coverage below that subdomain.
 3. Choose an installation name. The default is `pakshi`. For another name, append `--name acme` to every host command. Use 1 to 17 lowercase letters or digits. Record the name, account ID, zone and installed package version.
-4. Choose the first administrator and allowed email domains. People with an allowed address can sign in. Signing in gives them no team membership.
+4. Choose the first administrator and allowed email domains. People with an allowed address can sign in. A lead or administrator can then add them to an organization.
 
 The installation name determines which resources Pakshi manages. For example, `--name acme` creates `acme-engine`, `acme-edge`, `acme-directory` and `acme-builds`. Pakshi records the installation in `pakshi-host-acme-state`, a Worker with a Durable Object and two named secrets. Its state is shared with this host's optional reporting resources. Other installations have separate state Workers.
 
@@ -30,9 +30,9 @@ npx @pakshi/cli host --without-customer-domains
 2. Enter the hosting domain without `https://`, the console display name, comma-separated sign-in domains and the first administrator's email. Pakshi uses the display name on the sign-in page and in the email sender name.
 3. Check the account ID, zone, console address and administrator. Type the installation name from `--name` to confirm. The default is `pakshi`. Save the exact Engine token name printed during installation.
 4. Open the private file the installer names. Follow its single-use link and delete the file. At `https://pakshi.acme-sites.com` with your domain, open **Installation**. Check the first Pakshi version and sender domain. Add a second administrator through **People**.
-5. [Create a team and a site](./teams.mdx). Verify that a team member can sign in by email and [create a preview](./deploy.mdx). Use host-only cookies with the `__Host-` prefix in site code. Sites share a parent domain.
+5. [Create an organization and a site](./organizations.mdx). Verify that a member can sign in by email and [create a preview](./deploy.mdx). Use host-only cookies with the `__Host-` prefix in site code. Sites share a parent domain.
 
-The Engine's account token can edit Workers Scripts, Workers R2 Storage, AI Search and Artifacts. It can read Workers Observability. Only installations with customer domains need the Engine to edit SSL and Certificates on the zone. Teams need no Cloudflare token.
+The Engine's account token can edit Workers Scripts, Workers R2 Storage, AI Search and Artifacts. It can read Workers Observability. Only installations with customer domains need the Engine to edit SSL and Certificates on the zone. Organization members need no Cloudflare token.
 
 ### Install without a browser
 
@@ -86,7 +86,7 @@ After a console restore, review membership and deploy keys. Use **Notify leads a
 
 ## Retire an installation
 
-There is no host uninstall command. Get approval for permanent loss. Inventory resources by account, zone, installation name and bindings. Finish [moves](./move.mdx) first. A team transfer leaves the site on this installation. [Delete retired projects](./backups.mdx) and let the installation finish their delayed cleanup.
+There is no host uninstall command. Get approval for permanent loss. Inventory resources by account, zone, installation name and bindings. Finish [moves](./move.mdx) first. A transfer between organizations leaves the site on this installation. [Delete retired projects](./backups.mdx) and let the installation finish their delayed cleanup.
 
 Remove only this installation's resources in Cloudflare. Disconnect customer hostnames, fallback origin, routes, DNS records and sending domain. Remove the edge before its outbound Worker. Verify the outbound tag `pakshi:outbound:<directory ID>` against the installation's KV directory. Leave unrelated Workers alone.
 
