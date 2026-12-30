@@ -107,9 +107,11 @@ it("expires quiet history after 31 days without losing active mail or permanent 
   const reminder = { to: "jo@school.example" };
   const run = { run: "class-reminder" };
   await site.send(reminder, run);
+  await site.send({ to: "mira@school.example" });
   clock.now += 31 * 86_400_000;
   await site.runJob("email.tidy", {});
   expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
+    { state: "queued" },
     { state: "queued" },
     { state: "accepted" },
   ]);
@@ -121,7 +123,10 @@ it("expires quiet history after 31 days without losing active mail or permanent 
   await site.send(receipt);
   await site.send(reminder, run);
   await site.deliverAll();
-  expect(sent.map(({ to }) => to)).toEqual(["ash@school.example", "jo@school.example"]);
+  expect(sent).toHaveLength(3);
+  expect(sent.map(({ to }) => to)).toEqual(
+    expect.arrayContaining(["ash@school.example", "jo@school.example", "mira@school.example"]),
+  );
 });
 
 it("counts only the confirmations when a parent books three children", async () => {
