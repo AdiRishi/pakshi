@@ -1,5 +1,5 @@
 import { showPage } from "../data/pages.ts";
-import type { Page } from "../data/reads.ts";
+import type { Flag, ListOptions, Page } from "../data/reads.ts";
 import type { Scope } from "../scope.ts";
 import type { Calls, Method } from "./commerce-calls.ts";
 
@@ -40,20 +40,20 @@ type Movement = Omit<Calls["stock.history"]["output"]["items"][number], "at"> & 
   readonly at: Date;
 };
 
-interface FindStock<T extends boolean = boolean> {
+interface FindStock {
   readonly limit: number;
   readonly cursor?: string | null;
-  readonly total?: T;
+  readonly total?: boolean | undefined;
   /** "warnings" shows low stock. "low" also includes sizes nobody counted yet. */
   readonly show?: "all" | "low" | "out" | "warnings";
   readonly search?: string;
 }
 
 type Item = Calls["stock.item"]["output"];
-interface FindItems<T extends boolean = boolean> {
+interface FindItems {
   readonly limit: number;
   readonly cursor?: string | null;
-  readonly total?: T;
+  readonly total?: boolean | undefined;
   /** "uncounted" has no count yet, which isn't the same as "out". */
   readonly show?: "all" | "low" | "out" | "uncounted" | "expected";
   /** What is or arrives there. Together with "uncounted", what has no count there. */
@@ -65,9 +65,9 @@ export interface Stock {
   readonly createItem: Method<"stock.create_item">;
   readonly item: Method<"stock.item">;
   /** Physical items with their pieces at every location, including components that nobody buys alone. */
-  items<T extends boolean = false>(
-    options: FindItems<T>,
-  ): Promise<Page<Item, T> & { readonly usual: number }>;
+  items<const O>(
+    options: ListOptions<O, FindItems>,
+  ): Promise<Page<Item, Flag<O, "total">> & { readonly usual: number }>;
   /** Orders that still need this item. */
   readonly commitments: Method<"stock.commitments">;
   /** Add or take off pieces at one location, and say why. */
@@ -91,9 +91,9 @@ export interface Stock {
   /** All sizes of up to 100 products, including sizes no longer on sale. */
   of(which: { readonly products: readonly string[] }): Promise<readonly Standing[]>;
   /** Sizes on sale. Search by name, SKU or barcode. */
-  list<T extends boolean = false>(
-    options: FindStock<T>,
-  ): Promise<Page<Standing, T> & { readonly usual: number }>;
+  list<const O>(
+    options: ListOptions<O, FindStock>,
+  ): Promise<Page<Standing, Flag<O, "total">> & { readonly usual: number }>;
   /** Set the shop's usual warning number, exceptions for up to 100 sizes, or both. Clear an exception with `null`. */
   setWarnings(settings: {
     readonly usual?: number;
@@ -119,13 +119,8 @@ export interface Stock {
 export const stockClient = ({ ask }: Scope): Stock => ({
   createItem: (options) => ask("stock.create_item", options),
   item: (options) => ask("stock.item", options),
-  items: async <T extends boolean>({
-    show = "all",
-    search,
-    cursor = null,
-    total,
-    ...options
-  }: FindItems<T>) => {
+  items: async <const O>(given: ListOptions<O, FindItems>) => {
+    const { show = "all", search, cursor = null, total, ...options }: FindItems = given;
     const page = await ask("stock.items", {
       ...options,
       show,
@@ -133,7 +128,7 @@ export const stockClient = ({ ask }: Scope): Stock => ({
       cursor,
       ...(total && { total }),
     });
-    return { ...showPage<Item, T>(page), usual: page.usual };
+    return { ...showPage<Item, Flag<O, "total">>(page), usual: page.usual };
   },
   commitments: (options) => ask("stock.commitments", options),
   adjust: (options) => ask("stock.adjust", options),
@@ -153,13 +148,8 @@ export const stockClient = ({ ask }: Scope): Stock => ({
   locations: () => ask("stock.locations", {}),
   saveLocation: (location) => ask("stock.save_location", location),
   of: ({ products }) => ask("stock.of", { products }),
-  list: async <T extends boolean>({
-    show = "all",
-    search,
-    cursor = null,
-    limit,
-    total,
-  }: FindStock<T>) => {
+  list: async <const O>(given: ListOptions<O, FindStock>) => {
+    const { show = "all", search, cursor = null, limit, total } = given;
     const page = await ask("stock.list", {
       show,
       search: search ?? null,
@@ -167,7 +157,7 @@ export const stockClient = ({ ask }: Scope): Stock => ({
       cursor,
       ...(total && { total }),
     });
-    return { ...showPage<Standing, T>(page), usual: page.usual };
+    return { ...showPage<Standing, Flag<O, "total">>(page), usual: page.usual };
   },
   setWarnings: (settings) => ask("stock.set_warnings", settings),
   count: (count) => ask("stock.count", count),

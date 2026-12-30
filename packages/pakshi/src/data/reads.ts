@@ -57,39 +57,39 @@ export interface InCurrency<Cur> {
     : Cur;
 }
 
-export type One<
-  I extends PropertyKey,
-  P,
-  Cur,
-  S extends PropertyKey,
-  Hidden,
-  Keys extends string,
-> = InCurrency<Cur> & {
-  /** Brings what a reference points at. It is `null` if that isn't published. */
-  include?: { readonly [K in I]?: true };
-  /**
-   * Adds the fields marked `private`, and `opened`. In a page they come only for what the visitor may
-   * open: their own records, and content that they have access to. So look at `opened` first.
-   */
-  withPrivate?: P;
-  /**
-   * Only these fields and `id`, as in `select: { title: true, day: true }`. The rest isn't read, and
-   * doesn't go to the browser.
-   */
-  select?: {
-    readonly [K in S]?: K extends Hidden
-      ? Problem<`${K & string} is private. Add withPrivate: true, and check first that this visitor may see it.`>
-      : true;
-  };
-} & RejectOptions<
-    Keys,
+export type One<C, All, P, Cur, L, Options, Whole extends boolean> = ReadIn<L> &
+  InCurrency<Cur> & {
+    /** Brings what a reference points at. It is `null` if that isn't published. */
+    include?: { readonly [K in keyof All]?: true | undefined } | undefined;
+    /**
+     * Adds the fields marked `private`, and `opened`. In a page they come only for what the visitor may
+     * open: their own records, and content that they have access to. So look at `opened` first.
+     */
+    withPrivate?: P | undefined;
+    /**
+     * Only these fields and `id`, as in `select: { title: true, day: true }`. The rest isn't read, and
+     * doesn't go to the browser. An empty selection brings the whole entry.
+     */
+    select?:
+      | {
+          readonly [K in keyof ReadOne<C, true, L, Whole>]?: K extends HiddenIn<C, P>
+            ? Problem<`${K & string} is private. Add withPrivate: true, and check first that this visitor may see it.`>
+            : true | undefined;
+        }
+      | undefined;
+  } & RejectOptions<
+    KeysOf<Options>,
     "populate" | "with" | "depth",
     "Use include, as in include: { course: true }."
   > &
-  RejectOptions<Keys, "fields" | "columns", "Use select, as in select: { title: true }."> &
-  RejectOptions<Keys, "locale", "Use language.">;
+  RejectOptions<
+    KeysOf<Options>,
+    "fields" | "columns",
+    "Use select, as in select: { title: true }."
+  > &
+  RejectOptions<KeysOf<Options>, "locale", "Use language.">;
 /** The private fields, unless the read asks for them. */
-export type HiddenIn<C, P> = [P] extends [true]
+type HiddenIn<C, P> = [P] extends [true]
   ? never
   : Exclude<keyof ReadOne<C, true>, keyof ReadOne<C, false>>;
 /** Nobody learns in a page whose the approved records are. */
@@ -98,47 +98,67 @@ type HiddenOwner<A, C> = A extends "visitor"
     ? "accountId"
     : never
   : never;
-type Filtered<Allowed, W, Keys extends string> = {
+type Filtered<Allowed, W, Options> = {
   /** As in `{ status: "open", seats: { gte: 2 }, repliedAt: null }`. Every line must match. */
   where?: W & Checked<W, Allowed>;
-} & RejectOptions<Keys, "filter", "Use where.">;
-export type Find<C, Allowed, W, Keys extends string> = Filtered<Allowed, W, Keys> & {
+} & RejectOptions<KeysOf<Options>, "filter", "Use where.">;
+export type Find<C, Allowed, W, Options> = Filtered<Allowed, W, Options> & {
   orderBy?: OrderOf<C>;
-} & RejectOptions<Keys, "sort" | "order" | "sortBy", 'Use orderBy, as in orderBy: { day: "asc" }.'>;
+} & RejectOptions<
+    KeysOf<Options>,
+    "sort" | "order" | "sortBy",
+    'Use orderBy, as in orderBy: { day: "asc" }.'
+  >;
 /** How much of a list. Every list in Pakshi takes these. */
-export type Paged<T extends boolean, Many extends number, Keys extends string> = {
+export type Paged<Options> = {
   /** How many at most, up to 100. For all of them use `all()`. */
-  limit: Many;
+  limit: number;
   /** For "Show more": the `nextCursor` of the page before. An unknown one starts from the top. */
   cursor?: string | null;
   /** For page numbers, from 1. Use it with `total: true`. */
   page?: number;
   /** Adds `total`, the number of all matches. */
-  total?: T;
-} & RejectOptions<Keys, "take" | "first" | "pageSize" | "perPage", "Use limit."> &
-  RejectOptions<Keys, "skip" | "offset", "Use page: 2 for page numbers, or cursor for Show more.">;
+  total?: boolean | undefined;
+} & RejectOptions<KeysOf<Options>, "take" | "first" | "pageSize" | "perPage", "Use limit."> &
+  RejectOptions<
+    KeysOf<Options>,
+    "skip" | "offset",
+    "Use page: 2 for page numbers, or cursor for Show more."
+  >;
 
-export type With<
-  C,
-  A,
-  All,
-  I extends keyof All,
-  P extends boolean,
-  L,
-  Whole extends boolean = true,
-  S extends PropertyKey = never,
-> = P extends true
-  ? | Added<
-        { readonly opened: true } & Selected<OwnersLink<ReadOne<C, true, L, Whole>, A, C>, S>,
-        All,
-        I
-      >
-    | (A extends "visitor"
-        ? Added<{ readonly opened: false } & Selected<ReadOne<C, false, L, Whole>, S>, All, I>
-        : never)
-  : [I, S] extends [never, never]
-    ? ReadOne<C, false, L, Whole>
-    : Added<Selected<ReadOne<C, false, L, Whole>, S>, All, I>;
+type Option<O, K extends PropertyKey> = O extends unknown
+  ? K extends keyof O
+    ? O[K]
+    : undefined
+  : never;
+export type Flag<O, K extends PropertyKey> = [O] extends [Record<K, true>] ? true : false;
+
+type Definite<T> = { [K in keyof T]-?: undefined extends T[K] ? never : K }[keyof T];
+type Requested<Entry, Keys> = Keys extends object
+  ? Pick<Entry, keyof Entry & Definite<Keys>> &
+      Partial<Pick<Entry, Exclude<keyof Entry & keyof Keys, Definite<Keys>>>>
+  : {};
+type Selected<Entry, S> = S extends object
+  ? keyof S extends never
+    ? Entry
+    : Pick<Entry, keyof Entry & "id"> & Requested<Entry, S>
+  : Entry;
+type Project<Entry, All, O> =
+  Extract<keyof O, "select" | "include"> extends never
+    ? Entry
+    : Simplify<Selected<Entry, Option<O, "select">> & Requested<All, Option<O, "include">>>;
+
+export type With<C, A, All, O, L, Whole extends boolean> = unknown extends O
+  ? ReadOne<C, false, L, Whole>
+  : O extends { withPrivate: true }
+    ? | Simplify<
+          { readonly opened: true } & Project<OwnersLink<ReadOne<C, true, L, Whole>, A, C>, All, O>
+        >
+      | (A extends "visitor"
+          ? Simplify<{ readonly opened: false } & Project<ReadOne<C, false, L, Whole>, All, O>>
+          : never)
+    : Project<ReadOne<C, false, L, Whole>, All, O>;
+
 type TimePart = "day" | "week" | "month" | "year";
 type Moment<M, F extends Fields> =
   | { [K in keyof F]: F[K] extends { kind: "date" | "datetime" } ? K : never }[keyof F]
@@ -157,7 +177,7 @@ type Grouping<F extends Fields> = {
 type By<C, Hidden> =
   C extends Collection<infer M, infer F, readonly Rule[], infer O>
     ? | Exclude<Grouping<F> | (O extends true ? "accountId" : never), Hidden>
-      | { readonly [K in TimePart]?: Exclude<Moment<M, F>, Hidden> }
+      | { readonly [K in TimePart]?: Exclude<Moment<M, F>, Hidden> | undefined }
     : never;
 type Joined<U> = (U extends unknown ? (one: U) => void : never) extends (one: infer All) => void
   ? All
@@ -166,8 +186,15 @@ type NamedBy<C, Group> = Group extends keyof FieldsOf<C>
   ? Read<Pick<FieldsOf<C>, Group>, true>
   : Group extends "accountId"
     ? { readonly accountId: string | null }
-    : { readonly [K in keyof Group]-?: string | null };
-type GroupOf<C, B> = B extends readonly (infer Group)[] ? Joined<NamedBy<C, Group>> : unknown;
+    : Requested<{ readonly [K in TimePart]: string | null }, Group>;
+type GroupOf<C, B extends readonly unknown[]> = B extends readonly [infer First, ...infer Rest]
+  ? NamedBy<C, First> & GroupOf<C, Rest>
+  : B extends readonly [...infer Rest, infer Last]
+    ? GroupOf<C, Rest> & NamedBy<C, Last>
+    : Partial<Joined<NamedBy<C, B[number]>>>;
+type Tally<C, B, Single, Row> = B extends readonly unknown[]
+  ? readonly Simplify<GroupOf<C, B> & Row & { readonly count: number }>[]
+  : Single;
 type Summed<X> =
   X extends Field<"money", infer V, unknown>
     ? V
@@ -182,19 +209,18 @@ type SumProblem<C, X, Hidden> = X extends Hidden
   : X extends Summable<FieldsOf<C>>
     ? unknown
     : Problem<"sum adds up a number or an amount. To count entries by something, use count({ by: [...] }).">;
-type Tallied<Allowed, W, B, P, Keys extends string> = Filtered<Allowed, W, Keys> & {
+// The empty tuple makes TypeScript infer tuple literals even in conditional expressions.
+type Groupings<B> = readonly [] | readonly B[];
+type Tallied<Allowed, W, B, P, Options> = Filtered<Allowed, W, Options> & {
   /**
    * One row for each value, as in `by: ["status"]`, or for each month, as in
    * `by: [{ month: "createdAt" }]`. There is also `day`, `week` and `year`, in the time zone of the
    * site. What has no entry has no row.
    */
-  by?: B;
+  by?: Groupings<B> | undefined;
   /** Lets `by` and `sum` use the private fields. Whoever gets the answer learns something of them. */
-  withPrivate?: P;
+  withPrivate?: P | undefined;
 };
-type Selected<Entry, S extends PropertyKey> = [S] extends [never]
-  ? Entry
-  : Pick<Entry, Extract<keyof Entry, S | "id">>;
 /**
  * Somebody whom `readers` names gets `null` for a private link, which is only for the owner. What staff
  * have approved has none for anybody, because the link opens the latest version.
@@ -209,7 +235,6 @@ type OwnersLink<One, A, C> = C extends { readonly moderated: true }
 type MaybeLink<One> = {
   [K in keyof One]: [One[K]] extends [PrivateLink] ? One[K] | null : One[K];
 };
-type Added<One, All, I extends keyof All> = Simplify<One & Pick<All, I>>;
 
 /** For whatever is different in each language. */
 export interface InLanguage<L> {
@@ -217,7 +242,7 @@ export interface InLanguage<L> {
   language?: L;
 }
 /** For what staff publish in some languages and not in others. */
-export interface ReadIn<L> extends InLanguage<L> {
+interface ReadIn<L> extends InLanguage<L> {
   /**
    * Also brings what isn't published in this language, in the first language of the site that it has,
    * with what `include` adds. `language` of each entry says which one that is.
@@ -232,6 +257,21 @@ type KeyProblem<K, Key> = [Extract<K, string>] extends [never]
     [string | Key] extends [K]
     ? unknown
     : Problem<Say<"plainKey">>;
+
+type KeysOf<T> = T extends unknown ? keyof T & string : never;
+type Extra<Given, Allowed> = Record<Exclude<KeysOf<Given>, keyof Allowed>, never>;
+type OptionsOf<O, Allowed> = Allowed &
+  (unknown extends O
+    ? unknown
+    : Extra<O, Allowed> & {
+        [K in ("select" | "include") & keyof Allowed]?:
+          | Extra<Option<O, K>, NonNullable<Option<Allowed, K>>>
+          | undefined;
+      });
+
+// An optional parameter would strip undefined from a forwarded argument during inference.
+export type ReadArgs<O, Allowed> = [] | [options: O & (OptionsOf<O, Allowed> | undefined)];
+export type ListOptions<O, Allowed> = O & OptionsOf<O, Allowed>;
 
 /** Reads are the same for every collection. */
 export declare const reads: unique symbol;
@@ -250,39 +290,24 @@ export interface Reads<
   /** One, by its ID or by something unique, as in `get({ slug })`. `null` if there is none. */
   get<
     const K extends string | Key,
-    I extends keyof All = never,
     P extends boolean = false,
-    S extends keyof ReadOne<C, true, L> = never,
-    Keys extends string = string,
+    const O extends object | undefined = object,
   >(
     key: K & KeyProblem<K, Key>,
-    options?: ReadIn<L> & One<I, P, Cur, S, HiddenIn<C, P>, Keys>,
-  ): Promise<With<C, A, All, I, P, L, true, S> | null>;
+    ...args: ReadArgs<O, One<C, All, P, Cur, L, O, true>>
+  ): Promise<With<C, A, All, O, L, true> | null>;
   /** One page of them, at most `limit`. */
-  list<
-    const W extends Allowed,
-    I extends keyof All = never,
-    P extends boolean = false,
-    T extends boolean = false,
-    Many extends number = number,
-    S extends keyof ReadOne<C, true, L, false> = never,
-    Keys extends string = string,
-  >(
-    options: ReadIn<L> &
-      Find<C, Allowed, W, Keys> &
-      Paged<T, Many, Keys> &
-      One<I, P, Cur, S, HiddenIn<C, P>, Keys>,
-  ): Promise<Page<With<C, A, All, I, P, L, false, S>, T>>;
+  list<const W extends Allowed, P extends boolean = false, const O = unknown>(
+    options: ListOptions<O, Find<C, Allowed, W, O> & Paged<O> & One<C, All, P, Cur, L, O, false>>,
+  ): Promise<Page<With<C, A, All, O, L, false>, Flag<O, "total">>>;
   /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
   all<
     const W extends Allowed,
-    I extends keyof All = never,
     P extends boolean = false,
-    S extends keyof ReadOne<C, true, L, false> = never,
-    Keys extends string = string,
+    const O extends object | undefined = object,
   >(
-    options?: ReadIn<L> & Find<C, Allowed, W, Keys> & One<I, P, Cur, S, HiddenIn<C, P>, Keys>,
-  ): Everything<With<C, A, All, I, P, L, false, S>>;
+    ...args: ReadArgs<O, Find<C, Allowed, W, O> & One<C, All, P, Cur, L, O, false>>
+  ): Everything<With<C, A, All, O, L, false>>;
   /**
    * How many match. With `by` it is a row for each group, as in `count({ by: ["status"] })`, which gives
    * `[{ status: "new", count: 4 }]`.
@@ -290,13 +315,13 @@ export interface Reads<
   count<
     const W extends Allowed,
     P extends boolean = false,
-    const B extends readonly By<C, HiddenIn<C, P> | HiddenOwner<A, C>>[] = never,
-    Keys extends string = string,
+    const O extends object | undefined = object,
   >(
-    options?: ReadIn<L> & Tallied<Allowed, W, B, P, Keys>,
-  ): Promise<
-    [B] extends [never] ? number : readonly Simplify<GroupOf<C, B> & { readonly count: number }>[]
-  >;
+    ...args: ReadArgs<
+      O,
+      ReadIn<L> & Tallied<Allowed, W, By<C, HiddenIn<C, P> | HiddenOwner<A, C>>, P, O>
+    >
+  ): Promise<Tally<C, Option<O, "by">, number, unknown>>;
   /**
    * Adds up a number or an amount, as in `sum("total")`, or for each group, as in
    * `sum("total", { by: [{ month: "createdAt" }] })`. A field in several currencies has one sum for
@@ -306,20 +331,14 @@ export interface Reads<
     const X extends keyof FieldsOf<C>,
     const W extends Allowed,
     P extends boolean = false,
-    const B extends readonly By<C, HiddenIn<C, P> | HiddenOwner<A, C>>[] = never,
-    Keys extends string = string,
+    const O extends object | undefined = object,
   >(
     field: X & SumProblem<C, X, HiddenIn<C, P>>,
-    options?: ReadIn<L> & Tallied<Allowed, W, B, P, Keys>,
+    ...args: ReadArgs<
+      O,
+      ReadIn<L> & Tallied<Allowed, W, By<C, HiddenIn<C, P> | HiddenOwner<A, C>>, P, O>
+    >
   ): Promise<
-    [B] extends [never]
-      ? Summed<FieldsOf<C>[X]>
-      : readonly Simplify<
-          GroupOf<C, B> & {
-            readonly sum: Summed<FieldsOf<C>[X]>;
-            /** How many match, also those without this amount. */
-            readonly count: number;
-          }
-        >[]
+    Tally<C, Option<O, "by">, Summed<FieldsOf<C>[X]>, { readonly sum: Summed<FieldsOf<C>[X]> }>
   >;
 }
