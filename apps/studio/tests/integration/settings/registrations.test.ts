@@ -1,4 +1,5 @@
 import { euCountries } from "@repo/addresses";
+import { wireMoney, withoutAmounts } from "@repo/definition/wire";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, it } from "vitest";
 
@@ -15,7 +16,7 @@ const france = {
 const germany = {
   place: "DE",
   ratesOf: { country: "FR", region: "" },
-  goodsUpTo: 13500,
+  goodsUpTo: wireMoney(13500, "GBP"),
   taxNumber: "DE123456789",
 };
 type Issuer = Answer<"invoices.issuers">["issuers"][number];
@@ -23,6 +24,7 @@ type Issuer = Answer<"invoices.issuers">["issuers"][number];
 async function edit(
   collects: Issuer["collects"] | "new",
   taxCountry = (country: string) => Response.json({ ok: { isKnown: country !== "US" } }),
+  seesAmounts = true,
 ) {
   const issuer = {
     id: "tea",
@@ -61,18 +63,43 @@ async function edit(
   renderStudio(route, ({ call, input }) => {
     switch (call) {
       case "staff.me":
-        return Response.json({ ok: { ...member, permissions: ["settings.edit"] } });
+        return Response.json({
+          ok: {
+            ...member,
+            permissions: seesAmounts ? ["settings.edit", "payments.read"] : ["settings.edit"],
+          },
+        });
       case "studio.open":
         return Response.json({
           ok: {
             ...site,
             invoices: true,
+            payments: seesAmounts,
+            currencies: seesAmounts ? ["EUR", "GBP"] : [],
             shop: { currency: "EUR", deliverTo: ["FR", "DE"], hasCouriers: false },
           },
         });
+      case "pricing.markets":
+        return Response.json({
+          ok: [
+            {
+              id: "default",
+              name: "Europe",
+              currency: "EUR",
+              countries: ["FR", "DE"],
+              revision: 0,
+            },
+            { id: "uk", name: "UK", currency: "GBP", countries: ["GB"], revision: 1 },
+          ] satisfies Answer<"pricing.markets">,
+        });
       case "invoices.issuers":
         return Response.json({
-          ok: { issuers: [issuer], waiting: 0, mayHaveForgotten: false, toConfirm: [] },
+          ok: {
+            issuers: [seesAmounts ? { ...issuer, ...saved?.issuer } : withoutAmounts(issuer)],
+            waiting: 0,
+            mayHaveForgotten: false,
+            toConfirm: [],
+          },
         });
       case "invoices.country":
         return Response.json({
@@ -108,7 +135,7 @@ async function edit(
         return Response.json({ ok: [] });
     }
   });
-  await screen.findAllByRole("combobox", { name: "Country" }, { timeout: 4000 });
+  if (seesAmounts) await screen.findAllByRole("combobox", { name: "Country" }, { timeout: 4000 });
   async function save() {
     if (collects === "new") await screen.findByText(/TV-0001.*TVC-0001/u);
     fireEvent.click(await screen.findByRole("button", { name: "Save" }));
@@ -119,6 +146,23 @@ async function edit(
   }
   return { save };
 }
+
+it("shows the saved goods limit in pounds after reopening a euro shop", async () => {
+  const { save } = await edit([france, { ...germany, goodsUpTo: wireMoney(13500, "EUR") }]);
+  fireEvent.click(await screen.findByRole("combobox", { name: "Currency" }));
+  fireEvent.click(await screen.findByRole("option", { name: "GBP" }));
+  expect(await save()).toEqual([france, germany]);
+  await screen.findByText(/goods up to £135\.00/u);
+  fireEvent.click(await screen.findByRole("link", { name: "Edit" }));
+  await screen.findByDisplayValue("£135.00");
+});
+
+it("keeps an issuer with a hidden limit read-only even on the edit link", async () => {
+  await edit([france, germany], undefined, false);
+  await screen.findByText(words.en.noAmounts);
+  expect(screen.queryByRole("textbox", { name: "Legal name" })).toBeNull();
+  expect(screen.queryByRole("link", { name: "Edit" })).toBeNull();
+});
 
 it("adds EU rates only for countries without a registration", async () => {
   const { save } = await edit([france, germany]);
@@ -165,7 +209,7 @@ it("leaves Washington's registration number and limit off a California registrat
   const washington = {
     place: "US-WA",
     ratesOf: { country: "US", region: "WA" },
-    goodsUpTo: 21700,
+    goodsUpTo: wireMoney(21700, "USD"),
     taxNumber: "WA-54321",
   };
   const { save } = await edit([france, washington]);

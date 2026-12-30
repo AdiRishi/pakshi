@@ -43,6 +43,7 @@ export const en = {
   "correct.awaiting": "Wait for the tax office to answer before correcting this invoice.",
   "correct.later": "Other invoices still wait for their number. Try it again when they are out.",
   "correct.wentBack": "All of this money went back, so nothing is left to put on a new invoice.",
+  "issuer.goodsUpTo": "Enter a goods limit above zero and choose a valid currency.",
   "issuer.gone": "This issuer isn't there any more.",
   "issuer.keeps": {
     one: "The law there asks you to keep invoices for at least {count} year.",

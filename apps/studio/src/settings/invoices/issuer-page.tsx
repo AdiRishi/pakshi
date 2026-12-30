@@ -32,6 +32,7 @@ import { Paper } from "../../invoices/paper.tsx";
 import { atFields } from "../../saving/refused.ts";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
+import { marketsQuery } from "../delivery/data.ts";
 import { taxCountryQuery } from "../tax/data.ts";
 import { Clash } from "./clash.tsx";
 import { CollectsField } from "./collects-field.tsx";
@@ -512,11 +513,12 @@ interface CollectingProps {
 
 function Collecting({ form, home, isUnknown }: CollectingProps) {
   const { shop } = useSite();
+  const { data: markets = [] } = useQuery({ ...marketsQuery, enabled: shop !== null });
   if (!shop) return null;
   return (
     <CollectsField
       field={form.field("collects")}
-      currency={shop.currency}
+      currencies={[shop.currency, ...markets.map(({ currency }) => currency)]}
       home={home}
       isUnknown={isUnknown}
     />

@@ -1,8 +1,8 @@
-import { useFormat, useUi } from "@repo/ui";
+import { useUi } from "@repo/ui";
 
 import { placeLines } from "../../format/place.ts";
 import { useWords } from "../../i18n/words.ts";
-import { useSite } from "../../shell/site.ts";
+import { useMoney } from "../../money/names.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import type { Collects, IssuerForm } from "./data.ts";
 import { words } from "./words.ts";
@@ -13,8 +13,7 @@ export type IssuerFact = readonly [label: string, value: string];
 export function useIssuerFacts() {
   const text = useWords(words);
   const { language } = useUi();
-  const { money } = useFormat();
-  const { shop } = useSite();
+  const money = useMoney();
   const countryName = useCountryName();
   const list = new Intl.ListFormat(language);
   const month = new Intl.DateTimeFormat(language, { month: "long", timeZone: "UTC" });
@@ -26,7 +25,7 @@ export function useIssuerFacts() {
   const collectsIn = ({ place, ratesOf, goodsUpTo, taxNumber }: Collects) => {
     const more = [
       place.startsWith(ratesOf.country) ? "" : text.ownRates(countryName(ratesOf.country)),
-      goodsUpTo === null || !shop ? "" : text.upTo(money(goodsUpTo, shop.currency)),
+      goodsUpTo === null ? "" : goodsUpTo.$money ? text.upTo(money(goodsUpTo)) : text.hiddenLimit,
       taxNumber ?? "",
     ].filter(Boolean);
     return more.length ? `${nameOf(place)} (${more.join(", ")})` : nameOf(place);

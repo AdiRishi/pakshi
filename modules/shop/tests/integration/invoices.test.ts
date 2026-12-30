@@ -4,17 +4,28 @@ import { addDeliveries, addProduct, allowCash, browserOf } from "../buyer.ts";
 import { openShop, pounds } from "../site.ts";
 
 it("bills the accepted seller and tax even when the registration changes before payment", async () => {
-  const shop = await openShop();
+  const shop = await openShop({ seller: false });
+  const registration = {
+    place: "GB",
+    ratesOf: { country: "GB", region: "" },
+    goodsUpTo: pounds(13500),
+    taxNumber: null,
+  };
+  const { id: issuer } = await shop.saveSeller({ collects: [registration] });
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1200, 4] } });
   const asha = browserOf(shop, "asha");
   await asha.add(jumper.ids["S"] ?? "");
   const paying = await asha.goToPay({ delivery: "collect" });
-  const { issuer } = await shop.staff("taxes.places", {});
   await shop.saveSeller({ legalName: "Moor Trading Ltd", taxNumber: "", collects: [] }, issuer);
   assert.isNotNull(paying.bank);
   await shop.pay(paying.bank);
   const order = await asha.orderAt(await asha.comeBack(paying.url));
+  expect(await shop.staff("invoices.issuer_history", { id: issuer })).toMatchObject([
+    { collects: [registration] },
+    { collects: [] },
+  ]);
+  expect(await shop.staff("taxes.of_order", { order })).toMatchObject({ registration });
   const { lines, payment } = await shop.staff("orders.get", { order });
   const [invoice] = await shop.staff("invoices.about", { source: "shop", sourceId: order });
   assert.isDefined(invoice);
@@ -27,7 +38,7 @@ it("bills the accepted seller and tax even when the registration changes before 
       payment,
       seller: { legalName: "Moor & Loom Ltd", taxNumber: "GB123456789" },
       taxOn: "2027-03-10",
-      registration: { place: "GB" },
+      registration,
       net: 1000,
       gross: 1200,
       lines: [

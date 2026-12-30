@@ -5,7 +5,7 @@ import {
   type Fields,
   isLeftEmpty,
 } from "@repo/definition";
-import { dayText, decimalsOf, moneyText } from "@repo/definition/values";
+import { dayText, moneyText } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
   AddressField,
@@ -31,6 +31,7 @@ import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { loadPart } from "../shell/part.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
+import { AmountField } from "./amount-field.tsx";
 import { applyChange, type Change } from "./change.ts";
 import { useEditing, useProblem } from "./editing.ts";
 import { FileField, ImageField } from "./files.tsx";
@@ -337,42 +338,20 @@ function MoneyEdit({ value, onChange, ...props }: EditProps<"money">) {
     <MoneyField
       {...useOwn(props)}
       currency={currency}
-      value={readMoney(value)?.[0] ?? null}
+      value={readMoney(value)?.$money[0] ?? null}
       onChange={(amount) => onChange(amount === null ? null : wireMoney(amount, currency))}
     />
   );
 }
 
-/** An amount in one of the currencies of its field. Staff choose which. */
 function AmountEdit({ value, onChange, ...props }: EditProps<"amount">) {
-  const { currency: label } = useWords(words);
-  const { currencies } = props.field;
-  const [units = null, saved] = readMoney(value) ?? [];
-  const [picked, setPicked] = useState(currencies[0] ?? "");
-  const currency = saved ?? picked;
   return (
-    <div className="flex flex-wrap items-end gap-3">
-      <div className="w-44">
-        <MoneyField
-          {...useOwn(props)}
-          currency={currency}
-          value={units}
-          onChange={(amount) => onChange(amount === null ? null : wireMoney(amount, currency))}
-        />
-      </div>
-      <SelectField
-        label={label}
-        choices={currencies.map((one) => ({ value: one, label: one }))}
-        value={currency}
-        onChange={(next) => {
-          if (next === null) return;
-          setPicked(next);
-          // 25.00 pounds become 25 yen and not 2,500, which has as many of the smallest units.
-          const factor = 10 ** (decimalsOf(next) - decimalsOf(currency));
-          if (units !== null) onChange(wireMoney(Math.round(units * factor), next));
-        }}
-      />
-    </div>
+    <AmountField
+      {...useOwn(props)}
+      currencies={props.field.currencies}
+      value={readMoney(value) ?? null}
+      onChange={onChange}
+    />
   );
 }
 

@@ -1,4 +1,5 @@
 import { PlaceSchema } from "@repo/addresses/schema";
+import { WireMoney } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 
 /*
@@ -112,11 +113,8 @@ export const Collects = Schema.Struct({
   place: Schema.String,
   /** Whose rates count there. A small shop in Berlin charges Germany's rates in France. */
   ratesOf: SupplyPlace,
-  /**
-   * Only while the goods are worth at most this, in the smallest unit of the market's currency. Above
-   * it the buyer pays the tax at the border, as in the UK above £135.
-   */
-  goodsUpTo: Schema.NullOr(Schema.Int),
+  /** Above this net value of the goods, the buyer pays tax at the border, as in the UK above £135. */
+  goodsUpTo: Schema.NullOr(WireMoney),
   /** The number that the business has there, if it is another one. */
   taxNumber: Schema.NullOr(Schema.String),
 });

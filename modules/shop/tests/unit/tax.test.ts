@@ -1,4 +1,5 @@
 import { countries } from "@repo/addresses/world";
+import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
 import type { TaxPlace } from "../../src/rules/tax-area.ts";
@@ -7,7 +8,7 @@ import { knownCountries, knownOf } from "../../src/tax/known.ts";
 import { type OwnRate, rateFor } from "../../src/tax/rates.ts";
 
 const place = (country: string, region = ""): TaxPlace => ({ country, region });
-const collects = (where: string, goodsUpTo: number | null = null) => ({
+const collects = (where: string, goodsUpTo: WireMoney | null = null) => ({
   taxNumber: null,
   place: where,
   ratesOf: place(where.slice(0, 2), where.slice(3)),
@@ -144,15 +145,15 @@ it("knows whose tax counts on islands and in small states", () => {
 });
 
 it("leaves the tax to the border for goods worth more than £135 without it", () => {
-  const abroad = seller(place("IN", "RJ"), collects("IN"), collects("GB", 13_500));
-  expect(amounts(taxOf(abroad, place("GB"), [thing(16_200), delivery(1500)]))).toEqual([
-    ["VAT 2700"],
-    ["VAT 250"],
-  ]);
-  expect(amounts(taxOf(abroad, place("GB"), [thing(16_202), delivery(1500)]))).toEqual([
-    "export",
-    "export",
-  ]);
+  const abroad = seller(
+    place("IN", "RJ"),
+    collects("IN"),
+    collects("GB", wireMoney(13_500, "GBP")),
+  );
+  const tax = (value: number) =>
+    amounts(taxOf(abroad, place("GB"), [thing(value), delivery(1500)], { currency: "GBP" }));
+  expect(tax(16_200)).toEqual([["VAT 2700"], ["VAT 250"]]);
+  expect(tax(16_202)).toEqual(["export", "export"]);
 });
 
 it("knows what a province of Canada adds, and that its own tax needs a registration there", () => {
