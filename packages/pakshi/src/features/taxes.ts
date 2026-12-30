@@ -11,8 +11,8 @@ export interface Taxes {
   /** Rates are percentages. Use no parts for an exemption, or a named 0% part for zero rating. */
   readonly saveRate: Method<"taxes.save_rate">;
   deleteRate(id: string): Promise<Calls["taxes.delete_rate"]["output"]>;
-  /** Original seller, registration and line taxes. Amounts use the order currency's smallest unit. */
-  ofOrder(order: string): Promise<Calls["taxes.of_order"]["output"]>;
+  /** Read the original tax calculation or pass the `reviewed` ID of a saved revision. Amounts use minor units. */
+  ofOrder(order: string, calculation?: string): Promise<Calls["taxes.of_order"]["output"]>;
 }
 
 export const taxClient = ({ ask }: Scope): Taxes => ({
@@ -28,5 +28,6 @@ export const taxClient = ({ ask }: Scope): Taxes => ({
       },
     }),
   deleteRate: (id) => ask("taxes.delete_rate", { id }),
-  ofOrder: (order) => ask("taxes.of_order", { order }),
+  ofOrder: (order, calculation) =>
+    ask("taxes.of_order", calculation === undefined ? { order } : { order, calculation }),
 });

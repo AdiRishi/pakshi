@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 
 import type { Offered } from "../catalogue/product.ts";
 import type { Revision } from "../contract/revisions.ts";
+import { taxPlaceOf } from "../rules/tax-area.ts";
 import { taxIn } from "../rules/tax.ts";
 import { taxFactsOf } from "../tax/at-checkout.ts";
 import { rateFor, readOwnRates } from "../tax/rates.ts";
@@ -31,14 +32,16 @@ export const reprice = Effect.fnUntraced(function* (
   const rest = before.total - before.value;
   const value = discounted - ((rest + discounted) % order.cash_unit);
   if (value < 0) return yield* staffRefusal("condition", forStaff.said("order.replacement"));
-  const revised = { ...item, value, discount: amount - value, total: rest + value };
+  const exchangeValue =
+    before.exchangeValue === null ? null : before.exchangeValue + value - before.value;
+  const revised = { ...item, exchangeValue, value, discount: amount - value, total: rest + value };
   const terms = order.tax_terms;
   if (!terms?.registration || !terms.seller || !terms.on || !order.issuer_id) return revised;
   const { seller, registration, destination, on } = terms;
   const goods = itemsIn(lines);
   const rates = yield* readOwnRates;
   const result = taxIn({
-    from: { id: order.issuer_id, place: seller.place, collects: [registration] },
+    from: { id: order.issuer_id, place: taxPlaceOf(seller.place), collects: [registration] },
     to: destination,
     currency: order.currency,
     lines: goods.map((line) => ({
@@ -46,7 +49,7 @@ export const reprice = Effect.fnUntraced(function* (
       quantity: line.quantity,
       ...(line.id === lineId
         ? { kind: taxClass, amount, value }
-        : { kind: line.tax_class, amount: line.amount, value: line.value }),
+        : { kind: line.tax_class, amount: line.amount, value: line.value, agreed: line.tax_rate }),
     })),
     rateFor: (kind, of, to) => rateFor(rates, kind, of, to, on),
   });
@@ -63,6 +66,7 @@ export const reprice = Effect.fnUntraced(function* (
   return {
     ...revised,
     ...tax,
+    calculator: result.calculator,
     tax: before.tax - taxTotal(before.taxes) + taxTotal(tax.taxes),
   };
 });

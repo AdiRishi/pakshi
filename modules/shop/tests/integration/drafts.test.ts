@@ -97,12 +97,26 @@ it("requires fresh approval of a £4 increase and sends just one link at the acc
     { to: "sophie@home.example", text: expect.stringContaining(submitted.url ?? "") },
   ]);
   expect(await inventory()).toMatchObject({ held: 2, toSend: 0 });
+  await shop.staff("taxes.save_rate", {
+    country: "GB",
+    region: "",
+    kind: null,
+    from: "2027-01-01",
+    parts: [{ name: "VAT", percent: 5 }],
+    cheaper: null,
+  });
   await coats.changePrices({ M: 7000 });
   const { bank } = await buyer.agree(submitted.url ?? "");
   await shop.pay(bank ?? "");
   await buyer.comeBack(submitted.url ?? "");
   expect(await buyer.orders()).toMatchObject([{ id, total: pounds(12000), accountId: "sophie" }]);
-  expect(await shop.staff("pricing.quote", { order: id })).toMatchObject({
+  const quote = await shop.staff("pricing.quote", { order: id });
+  expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
+    calculation: quote?.id,
+    payBy: "online",
+    lines: [{ quantity: 2 }, { price: 6000, taxes: [{ amount: 1000 }] }, { kind: "delivery" }],
+  });
+  expect(quote).toMatchObject({
     total: pounds(12000),
     lines: [{ quantity: 2 }, { price: pounds(6000) }],
   });

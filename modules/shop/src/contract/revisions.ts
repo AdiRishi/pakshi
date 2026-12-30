@@ -1,9 +1,9 @@
-import { RateSource, WhyNoTax } from "@repo/invoices/contract";
+import { WhyNoTax } from "@repo/invoices/contract";
 import { operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { Options } from "./index.ts";
-import { Components } from "./taxes.ts";
+import { AppliedRate, Components, TaxTerms } from "./taxes.ts";
 
 const text = Schema.NullOr(Schema.String);
 const item = Schema.Struct({
@@ -18,7 +18,9 @@ const item = Schema.Struct({
   value: Schema.Int,
   taxClass: text,
   code: text,
-  source: Schema.NullOr(RateSource),
+  source: Schema.NullOr(AppliedRate),
+  calculator: TaxTerms.fields.calculator,
+  exchangeValue: Schema.NullOr(Schema.Int),
   taxes: Components,
   noTax: Schema.NullOr(WhyNoTax),
   total: Schema.Int,
@@ -54,6 +56,7 @@ const review = {
   ),
   requiresApproval: Schema.Boolean,
   notifyBuyer: Schema.Boolean,
+  /** Once saved, this identifies the calculation in taxes.of_order. */
   reviewed: Schema.String,
 };
 

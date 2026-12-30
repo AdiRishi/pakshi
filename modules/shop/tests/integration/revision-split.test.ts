@@ -41,9 +41,19 @@ it("credits the first invoiced size when the order changed before payment", asyn
   const { shop, id, change, line } = await depositOrder();
   const bills = () => shop.staff("invoices.about", { source: "shop", sourceId: id });
   expect(await bills()).toEqual([]);
+  const original = await shop.staff("pricing.quote", { order: id });
+  assert.isNotNull(original);
   await change("M");
   const restore = await shop.backUp();
   await restore();
+  await shop.staff("taxes.save_rate", {
+    country: "GB",
+    region: "",
+    kind: null,
+    from: "2027-01-01",
+    parts: [{ name: "VAT", percent: 8 }],
+    cheaper: { upTo: pounds(1000), parts: [{ name: "VAT", percent: 5 }] },
+  });
   await change("L");
   const documents = await Promise.all(
     (await bills()).map(async ({ id }) => (await shop.staff("invoices.get", { id })).document),
@@ -63,14 +73,43 @@ it("credits the first invoiced size when the order changed before payment", asyn
     },
     { kind: "invoice", gross: 13500, lines: [{ source: line, detail: "L" }] },
   ]);
-  expect(await shop.staff("pricing.quote", { order: id })).toMatchObject({ total: pounds(12000) });
+  expect(await shop.staff("pricing.quote", { order: id })).toEqual(original);
   expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
     lines: [{ line, value: 12000, taxes: [{ amount: 2000 }] }, { kind: "delivery" }],
   });
-  expect((await shop.staff("orders.revisions", { id })).history).toMatchObject([
+  const { history } = await shop.staff("orders.revisions", { id });
+  expect(history).toMatchObject([
     { number: 2, difference: -9000 },
     { number: 3, difference: 10500 },
   ]);
+  const [medium, large] = history;
+  assert.isDefined(medium);
+  assert.isDefined(large);
+  const read = (calculation: string) => shop.staff("taxes.of_order", { order: id, calculation });
+  expect(await read(original.id)).toMatchObject({
+    calculation: original.id,
+    lines: [{ value: 12000 }, { kind: "delivery" }],
+  });
+  expect(await read(medium.reviewed)).toMatchObject({
+    calculation: medium.reviewed,
+    lines: [{ line, value: 3000, taxes: [{ amount: 500 }] }, { kind: "delivery" }],
+  });
+  expect(await read(large.reviewed)).toMatchObject({
+    calculation: large.reviewed,
+    lines: [
+      {
+        line,
+        value: 13500,
+        source: {
+          parts: [{ ppm: 80000 }],
+          cheaper: { upTo: 1000, currency: "GBP", parts: [{ ppm: 50000 }] },
+        },
+        taxes: [{ amount: 1000 }],
+      },
+      { kind: "delivery" },
+    ],
+  });
+  await expect(read("unknown")).rejects.toMatchObject({ code: "not_found" });
 });
 
 it("replaces only an unpaid balance", async () => {
@@ -127,16 +166,29 @@ async function unpaidExchange(price: number) {
 
 it("keeps the accepted £12 exchange quote and VAT after a £24 revision", async () => {
   const { shop, id, buyer, apply, seen, variant, line } = await unpaidExchange(5400);
-  await apply();
+  const { reviewed } = await apply();
+  expect(await shop.staff("taxes.of_order", { order: id, calculation: reviewed })).toMatchObject({
+    lines: [
+      { line, exchangeValue: 5400, value: 2400, discount: 3000, taxes: [{ amount: 400 }] },
+      { kind: "delivery", value: 0 },
+    ],
+  });
   expect(await shop.staff("pricing.quote", { order: id })).toMatchObject({
     id: seen,
     lines: [{ variant, quantity: 1, price: pounds(4200), total: pounds(1200) }],
     total: pounds(1200),
   });
   expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
+    calculation: seen,
     currency: "GBP",
     lines: [
-      { line, value: 1200, discount: 3000, taxes: [{ name: "VAT", amount: 200 }] },
+      {
+        line,
+        exchangeValue: 4200,
+        value: 1200,
+        discount: 3000,
+        taxes: [{ name: "VAT", amount: 200 }],
+      },
       { kind: "delivery", value: 0 },
     ],
   });

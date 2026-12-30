@@ -12,6 +12,7 @@ import { ask, Database, staffRefusal } from "@repo/module/runtime";
 import type { OrderPayment } from "@repo/payments/contract";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Struct from "effect/Struct";
 
 import type { Revision } from "../contract/revisions.ts";
 import { drop, type Pool } from "../rules/books.ts";
@@ -45,7 +46,10 @@ export function sold(line: SaleLine): DocumentLine {
   return {
     ...item,
     taxClass: line.tax_class,
-    rateSource: line.tax_rate,
+    rateSource:
+      line.tax_rate && line.no_tax !== "export"
+        ? Struct.omit(line.tax_rate, ["parts", "cheaper"])
+        : null,
     grossDiscount: discount,
   };
 }

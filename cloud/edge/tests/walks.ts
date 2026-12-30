@@ -275,10 +275,10 @@ const addOrders = (order: Order) =>
               currency, updated_at, placed_at, paid_at, released_at, paid_once, quote_id, quoted_at, tax_terms,
               pay_by, person_id, name, email)
             VALUES ('order', 'three', 'four', 1001, 'placed', 'en', '/', '/', 'GBP', 0, 0, 0, 0, 1,
-              'map-quote', 0, '{"on":null,"seller":null,"registration":null,"destination":null}',
+              'map-quote', 0, '{"calculator":{"kind":"pakshi","goodsNet":null},"on":null,"seller":null,"registration":null,"destination":null}',
               'online', 'asha', 'Asha', 'asha@walks.example'),
               ('cash', 'seven', 'eight', 1002, 'placed', 'en', '/', '/', 'GBP', 0, 0, NULL, 0, 0,
-              'cash-quote', 0, '{"on":null,"seller":null,"registration":null,"destination":null}',
+              'cash-quote', 0, '{"calculator":{"kind":"pakshi","goodsNet":null},"on":null,"seller":null,"registration":null,"destination":null}',
               'cash', 'asha', 'Asha', 'asha@walks.example')`,
         },
         {

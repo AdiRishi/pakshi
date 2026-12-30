@@ -46,18 +46,20 @@ export interface Answers {
 /** The lines of an order, with the delivery and a fee as the last ones. Each has its tax by itself. */
 export const linesFor = Effect.fnUntraced(function* (
   { id: order, language }: Pick<OrderRow, "id" | "language">,
-  { things, lines, facts }: Pick<Quote, "things" | "lines" | "facts">,
+  { things, facts }: Pick<Quote, "things" | "facts">,
   {
     delivery,
-    payBy,
+    lines,
+    taxes: taxed,
+    fee,
   }: {
-    readonly delivery: Pick<Answers["delivery"], "name" | "price" | "taxes" | "cash">;
-    readonly payBy: Answers["payBy"];
+    readonly delivery: Pick<Answers["delivery"], "name" | "price">;
+    readonly lines: Quote["lines"];
+    readonly taxes: Answers["delivery"]["taxes"];
+    readonly fee: number;
   },
 ) {
-  const cash = payBy === "cash" ? delivery.cash : null;
   const say = forVisitors.in(yield* readerFor(language));
-  const taxed = cash?.taxes ?? delivery.taxes;
   const line = (position: number, value: number) => {
     const entries = taxed[position]?.taxes ?? [];
     const source = taxed[position]?.source;
@@ -99,7 +101,7 @@ export const linesFor = Effect.fnUntraced(function* (
         position,
       ) => {
         const amount = price * quantity;
-        const value = (cash?.lines ?? lines)[position] ?? 0;
+        const value = lines[position] ?? 0;
         return {
           ...line(position, value),
           kind: "item",
@@ -122,7 +124,7 @@ export const linesFor = Effect.fnUntraced(function* (
       },
     ),
     extra("delivery", things.length, delivery.name, delivery.price),
-    ...(cash && cash.fee > 0 ? [extra("fee", things.length + 1, say("cash"), cash.fee)] : []),
+    ...(fee > 0 ? [extra("fee", things.length + 1, say("cash"), fee)] : []),
   ];
 });
 
@@ -144,14 +146,20 @@ export const draftOf = Effect.fnUntraced(function* (
     delivery.postage ? [delivery.postage] : [],
   );
   const way = current.deliveries.find((one) => one.id === delivery.id);
-  const seen = payBy === "cash" && delivery.cash ? delivery.cash.seen : delivery.seen;
+  const cash = payBy === "cash" ? delivery.cash : null;
+  const { seen, terms, taxes } = cash ?? delivery;
   const confirmed = payBy === "cash" ? way?.cash?.seen : way?.seen;
   if (current.order !== id || confirmed !== seen || !current.market.countries.includes(country))
     return yield* new Refusal({
       code: "condition",
       message: "Review the changed cart before paying.",
     });
-  const lines = yield* linesFor(order, quote, answers);
+  const lines = yield* linesFor(order, quote, {
+    delivery,
+    taxes,
+    lines: cash?.lines ?? quote.lines,
+    fee: cash?.fee ?? 0,
+  });
   const now = yield* Clock.currentTimeMillis;
   return [
     sql<object>`UPDATE shop_orders SET ${sql.update({
@@ -172,11 +180,11 @@ export const draftOf = Effect.fnUntraced(function* (
       promotion_discount: quote.discount,
       currency,
       issuer_id: quote.issuer,
-      tax_terms: writeTaxTerms(delivery.terms),
+      tax_terms: writeTaxTerms(terms),
       code: code.takes ? code.name : null,
       promotion_id: code.promotionId,
       pay_by: payBy,
-      cash_unit: (payBy === "cash" && delivery.cash?.unit) || 1,
+      cash_unit: cash?.unit ?? 1,
       updated_at: now,
     })} WHERE id = ${id}`,
     sql<object>`DELETE FROM shop_order_lines WHERE order_id = ${id}`,
