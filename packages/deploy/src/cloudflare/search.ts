@@ -5,12 +5,15 @@ import {
   listNamespaceInstances,
 } from "@distilled.cloud/cloudflare/unstable/ai_search";
 import { embedding } from "@repo/definition/hosting";
+import * as Provider from "alchemy/Provider";
+import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
 import { call, orNull } from "./client.ts";
 import { CloudflareError } from "./errors.ts";
+import { provision, removeResource } from "./provision.ts";
 
 const permission = "AI Search: Edit";
 const namespace = "default";
@@ -78,50 +81,73 @@ export const hasSearchInstance = Effect.fn("hasSearchInstance")(function* (
   return true;
 });
 
-export const createSearchInstance = Effect.fn("createSearchInstance")(function* (
-  name: string,
-  mark: string,
-) {
-  if (yield* hasSearchInstance(name, mark)) return;
-  const { id } = yield* Account;
-  yield* call({
-    doing: `create the AI Search instance ${name}`,
-    permission,
-    operation: createNamespaceInstance({
-      accountId: id,
-      namespace,
-      id: name,
-      metadata: { workerDomain: mark },
-      embeddingModel: embedding.model,
-      indexMethod: { keyword: true, vector: true },
-      customMetadata: ["collection", "entry", "language"].map((fieldName) => ({
-        fieldName,
-        dataType: "text",
-      })),
-      cache: false,
-      publicEndpointParams: { enabled: false },
-      rewriteQuery: false,
-      reranking: false,
-    }),
-    answer: Schema.Unknown,
-  }).pipe(
-    Effect.catchTag(
-      "CloudflareError",
-      Effect.fnUntraced(function* (error) {
-        if (!(yield* hasSearchInstance(name, mark))) return yield* error;
+// Cloudflare's SearchInstance provider doesn't expose the ownership mark.
+type Index = Resource<"Pakshi.Search", { name: string; mark: string }, { name: string }>;
+const Index = Resource<Index>("Pakshi.Search");
+const provider = Provider.succeed(Index, {
+  read: Effect.fnUntraced(function* ({ olds: { name, mark } }) {
+    return (yield* hasSearchInstance(name, mark)) ? { name } : undefined;
+  }),
+  reconcile: Effect.fnUntraced(function* ({ news: { name, mark } }) {
+    const { id } = yield* Account;
+    yield* call({
+      doing: `create the AI Search instance ${name}`,
+      permission,
+      operation: createNamespaceInstance({
+        accountId: id,
+        namespace,
+        id: name,
+        metadata: { workerDomain: mark },
+        embeddingModel: embedding.model,
+        indexMethod: { keyword: true, vector: true },
+        customMetadata: ["collection", "entry", "language"].map((fieldName) => ({
+          fieldName,
+          dataType: "text",
+        })),
+        cache: false,
+        publicEndpointParams: { enabled: false },
+        rewriteQuery: false,
+        reranking: false,
       }),
-    ),
-  );
+      answer: Schema.Unknown,
+    }).pipe(
+      Effect.catchTag(
+        "CloudflareError",
+        Effect.fnUntraced(function* (error) {
+          if (!(yield* hasSearchInstance(name, mark))) return yield* error;
+        }),
+      ),
+    );
+    return { name };
+  }),
+
+  delete: Effect.fnUntraced(function* ({ output: { name } }) {
+    const { id } = yield* Account;
+    yield* orNull(
+      call({
+        doing: `delete the AI Search instance ${name}`,
+        permission,
+        operation: deleteNamespaceInstance({ accountId: id, namespace, id: name }),
+        answer: Schema.Unknown,
+      }),
+    );
+  }),
 });
 
-export const deleteSearchInstance = Effect.fn("deleteSearchInstance")(function* (name: string) {
-  const { id } = yield* Account;
-  yield* orNull(
-    call({
-      doing: `delete the AI Search instance ${name}`,
+export const createSearchInstance = (name: string, mark: string) =>
+  Effect.asVoid(
+    provision({
+      doing: `create the AI Search instance ${name}`,
       permission,
-      operation: deleteNamespaceInstance({ accountId: id, namespace, id: name }),
-      answer: Schema.Unknown,
+      resource: Index("Search", { name, mark }),
+      provider,
     }),
   );
-});
+
+export const deleteSearchInstance = (name: string, mark: string) =>
+  removeResource({
+    doing: `delete the AI Search instance ${name}`,
+    permission,
+    resource: Index("Search", { name, mark }),
+    provider,
+  });

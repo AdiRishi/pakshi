@@ -1,4 +1,4 @@
-import { embedding, namesBeside } from "@repo/definition/hosting";
+import { backupClass, embedding, namesBeside, workflowClass } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
 
 export const SiteName = Schema.String.check(
@@ -20,3 +20,15 @@ export const namesOf = (name: string) => ({
   mark: `pakshi:${name}`,
 });
 export type Names = ReturnType<typeof namesOf>;
+
+export const backupWorkflow = (names: Names) => ({
+  workflowName: names.backups,
+  scriptName: names.runtime,
+  className: backupClass,
+});
+
+export const siteWorkflow = (names: Names) => ({
+  workflowName: names.workflows,
+  scriptName: names.site,
+  className: workflowClass,
+});

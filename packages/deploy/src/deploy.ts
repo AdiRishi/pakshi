@@ -1,4 +1,4 @@
-import { backupClass, workflowClass } from "@repo/definition/hosting";
+import { workflowClass } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import { checkRestoreLaunch } from "./backup/progress.ts";
@@ -18,6 +18,7 @@ import {
   SecretsMissing,
 } from "./site/errors.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
+import { backupWorkflow, siteWorkflow } from "./site/finding/names.ts";
 import {
   filesOfRuntime,
   filesToKeep,
@@ -217,7 +218,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
     yield* report("Uploading Pakshi's Runtime");
     runtime = yield* uploadRuntime(plan, workers, storage, next, status);
   } else if (!workers.site.label) yield* next.runs(runtime);
-  if (!found.backups) yield* createWorkflow(found.names.backups, found.names.runtime, backupClass);
+  if (!found.backups) yield* createWorkflow(backupWorkflow(found.names));
   yield* report("Preparing the database");
   if (fill) yield* fill(next);
   else if (!workers.site.label && !plan.isNew) yield* checkRestoreLaunch(next.askDatabase);
@@ -227,7 +228,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
 });
 
 const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan) =>
-  isMissing ? createWorkflow(names.workflows, names.site, workflowClass) : Effect.void;
+  isMissing ? createWorkflow(siteWorkflow(names)) : Effect.void;
 
 /**
  * Does what a plan says. It can stop anywhere. Visitors then have the release from before or the new
@@ -253,7 +254,7 @@ export const deploySite = Effect.fn("deploySite")(function* <
   const address = readText(runtime.live, addressBinding) ?? site.url;
 
   if (unchanged) {
-    if (!found.backups) yield* createWorkflow(names.backups, names.runtime, backupClass);
+    if (!found.backups) yield* createWorkflow(backupWorkflow(names));
     yield* connectWorkflows(plan);
     if (unchanged.activate)
       yield* activateLive(site, yield* openRuntime(runtime, names.bucket), unchanged.release);

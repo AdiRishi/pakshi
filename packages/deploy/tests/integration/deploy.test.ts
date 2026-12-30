@@ -26,7 +26,7 @@ it("puts a site online, and says before what it will do", async () => {
   expect(await shop.page()).toEqual(online("one", 1));
   expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
   expect(await (await shop.askRuntime("/deploy/status")).json()).toMatchObject({ live: 1 });
-  expect(shop.account.workflows.get("shop-backups")).toBe("shop-runtime");
+  expect(shop.account.workflows.get("shop-backups")?.script_name).toBe("shop-runtime");
   expect(await shop.deploy(buildOf("one"))).toMatchObject({ release: 1, changed: false });
 });
 
@@ -255,7 +255,9 @@ it.each(interruptions)(
       switched ? online("new", stage === "upgrade" ? 2 : 1) : previous,
     );
     const connected = switched || (path === "/workflows/shop-workflows" && when === "after");
-    expect(shop.account.workflows.get("shop-workflows")).toBe(connected ? "shop" : undefined);
+    expect(shop.account.workflows.get("shop-workflows")?.script_name).toBe(
+      connected ? "shop" : undefined,
+    );
 
     const { release } = await shop.deploy(build, "new");
     expect(await shop.page()).toEqual(online("new", release));
@@ -274,8 +276,8 @@ it.each(interruptions)(
         { mark: "pakshi:shop", filters: new Set(["collection", "entry", "language"]) },
       ],
     ]);
-    expect(workflows.get("shop-workflows")).toBe("shop");
-    expect(workflows.get("shop-backups")).toBe("shop-runtime");
+    expect(workflows.get("shop-workflows")?.script_name).toBe("shop");
+    expect(workflows.get("shop-backups")?.script_name).toBe("shop-runtime");
   },
 );
 
@@ -586,6 +588,20 @@ function withSearchList(account: FakeAccount, body: Json) {
   });
 }
 
+it("keeps a search index that changed owners since the list was read", async () => {
+  const account = fakeAccount();
+  await openShop(account).deploy(withSearch("one"));
+  account.indexes.set("shop-search-1", { mark: "other", filters: new Set() });
+  const shop = withSearchList(account, {
+    success: true,
+    result: [{ id: "shop-search-1", metadata: { worker_domain: "pakshi:shop" } }],
+  });
+
+  await expect(shop.destroy()).rejects.toThrow("belongs to another site");
+  expect(account.indexes.get("shop-search-1")?.mark).toBe("other");
+  expect(await shop.page()).toEqual(online("one", 1));
+});
+
 it("leaves unmarked instances alone when listing search indexes for deletion", async () => {
   const account = fakeAccount();
   await openShop(account).deploy(withSearch("one"));
@@ -619,6 +635,57 @@ it.each([
   await expect(shop.destroy()).rejects.toMatchObject({ _tag: "CloudflareError", status: 200 });
   expect(await shop.page()).toEqual(online("one", 1));
   expect([...account.indexes.keys()]).toEqual(["shop-search-1"]);
+});
+
+it("leaves a Worker alone if another owner takes its name during creation", async () => {
+  const { account, deploy } = openShop();
+  account.before("/workers/workers", async () => {
+    account.workers.set("shop", {
+      name: "shop",
+      tags: ["other"],
+      versions: [],
+      deployments: [],
+      unsettled: 0,
+      subdomain: { enabled: true, previews_enabled: false },
+    });
+  });
+
+  await expect(deploy(buildOf("one"))).rejects.toThrow("belongs to another site");
+  expect(account.workers.get("shop")).toMatchObject({ tags: ["other"], versions: [] });
+  expect(account.buckets.size).toBe(0);
+});
+
+it("refuses to delete a workflow that runs a different Worker", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  shop.account.workflows.set("shop-backups", { script_name: "other", class_name: "NightlyBackup" });
+
+  await expect(shop.destroy()).rejects.toThrow("another Worker");
+  expect(shop.account.workflows.get("shop-backups")?.script_name).toBe("other");
+  expect(await shop.page()).toEqual(online("one", 1));
+});
+
+it("reports the missing permission when Cloudflare refuses to delete a workflow", async () => {
+  const account = fakeAccount();
+  await openShop(account).deploy(buildOf("one"));
+  const denied = openShop({
+    ...account,
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      return request.method === "DELETE" && request.url.endsWith("/workflows/shop-backups")
+        ? Response.json(
+            { success: false, errors: [{ code: 10000, message: "Authentication error" }] },
+            { status: 403 },
+          )
+        : account.fetch(request);
+    },
+  });
+
+  await expect(denied.destroy()).rejects.toMatchObject({
+    _tag: "PermissionMissing",
+    permission: "Workers Scripts: Edit",
+  });
+  expect(await denied.page()).toEqual(online("one", 1));
 });
 
 it("only takes and deletes what is Pakshi's", async () => {
@@ -679,7 +746,9 @@ it("deletes a site whose webhook stays at the payment provider, and says so", as
 
 it.each(
   (["before", "after"] as const).flatMap((when) =>
-    ["shop-search-1", "shop-files", "shop-runtime", "shop"].map((resource) => ({ when, resource })),
+    ["shop-search-1", "shop-backups", "shop-files", "shop-workflows", "shop-runtime", "shop"].map(
+      (resource) => ({ when, resource }),
+    ),
   ),
 )(
   "finishes deleting the site after stopping $when removing $resource",

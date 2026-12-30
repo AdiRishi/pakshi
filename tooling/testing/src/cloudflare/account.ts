@@ -86,7 +86,7 @@ const Bodies = {
     public_endpoint_params: Schema.Struct({ enabled: Schema.Literal(false) }),
     index_method: Schema.Struct({ keyword: Schema.Literal(true), vector: Schema.Literal(true) }),
   }),
-  workflow: Schema.Struct({ script_name: Schema.String }),
+  workflow: Schema.Struct({ script_name: Schema.String, class_name: Schema.String }),
   domain: Schema.Struct({ hostname: Schema.String, service: Schema.String }),
   logs: Schema.Struct({
     timeframe: Schema.Struct({ from: Schema.Int, to: Schema.Int }),
@@ -191,7 +191,7 @@ export function fakeAccount() {
   const files = new Map<string, Uint8Array>();
   const indexes = new Map<string, { mark: string; filters: Set<string>; public?: boolean }>();
   /** The Worker that has the class of each one. */
-  const workflows = new Map<string, string>();
+  const workflows = new Map<string, typeof Bodies.workflow.Type>();
   const domains = new Map<string, string>();
   /** The zones of the account, each with its domains that can send email. */
   const zones = new Map([["shop.example", new Set<string>()]]);
@@ -510,21 +510,28 @@ export function fakeAccount() {
 
   async function workflowsApi(method: string, name: string, request: Request) {
     if (method === "PUT") {
-      const { script_name } = await Schema.decodeUnknownPromise(Bodies.workflow)(
-        await request.json(),
-      );
-      const worker = workers.get(script_name);
+      const workflow = await Schema.decodeUnknownPromise(Bodies.workflow)(await request.json());
+      const worker = workers.get(workflow.script_name);
       const deployed = worker?.deployments[0]?.map(({ version_id }) => version_id) ?? [];
       const hasClass = worker?.versions.some(
         ({ id, bindings }) =>
           deployed.includes(id) && bindings.some((binding) => binding.workflow_name === name),
       );
       if (!hasClass) return refuse(500, 10001, "workflows.api.error.internal_server");
-      workflows.set(name, script_name);
+      workflows.set(name, workflow);
     }
-    if (!workflows.has(name)) return refuse(404, 10200, "workflow.not_found");
+    const workflow = workflows.get(name);
+    if (!workflow) return refuse(404, 10200, "workflow.not_found");
     if (method === "DELETE") workflows.delete(name);
-    return answer({ name });
+    return answer({
+      id: name,
+      name,
+      ...workflow,
+      instances: {},
+      triggered_on: null,
+      created_on: "2026-12-10T10:00:00Z",
+      modified_on: "2026-12-10T10:00:00Z",
+    });
   }
 
   function api(request: Request, url: URL) {

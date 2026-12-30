@@ -13,8 +13,10 @@
     "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p tests"
   },
   "dependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
     "@distilled.cloud/cloudflare": "catalog:",
     "@repo/definition": "workspace:*",
+    "alchemy": "catalog:",
     "effect": "catalog:"
   },
   "devDependencies": {

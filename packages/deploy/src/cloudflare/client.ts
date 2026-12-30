@@ -105,6 +105,23 @@ const unreadable = (doing: string, status: number) =>
     detail: `Its answer (HTTP ${status}) isn't one that this version of Pakshi can read.`,
   });
 
+// Distilled accepts missing success flags and collapses several codes into one error.
+// Both matter before deleting a site or retrying a write. Effect caches the response bytes.
+const readEnvelope = Effect.fnUntraced(function* (
+  request: ApiRequest,
+  response: HttpClientResponse.HttpClientResponse,
+) {
+  const { status } = response;
+  if (status === 204) return { result: null };
+  const envelope = yield* response.json.pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(Envelope)),
+    Effect.mapError(() => unreadable(request.doing, status)),
+  );
+  if (!envelope.success || status >= 400)
+    return yield* failureOf(request, status, envelope.errors ?? []);
+  return envelope;
+});
+
 /**
  * Such as `"default";r=1199;t=30`: the name of a limit, how many requests are left, and in how many
  * seconds there are more.
@@ -138,6 +155,10 @@ export const patient = (client: HttpClient.HttpClient) =>
 export class Cloudflare extends Context.Service<
   Cloudflare,
   {
+    readonly provider: (request: ApiRequest) => {
+      readonly token: Effect.Effect<Redacted.Redacted>;
+      readonly client: HttpClient.HttpClient;
+    };
     readonly call: <A>(request: ApiCall<A>) => Effect.Effect<A, CloudflareFailure>;
     readonly list: <A>(request: ApiList<A>) => Effect.Effect<A[], CloudflareFailure>;
     readonly open: (
@@ -154,32 +175,44 @@ export class Cloudflare extends Context.Service<
       const forOthers = yield* RequestsForOthers;
       const limits = new Map<string, { readonly left: number; readonly until: number }>();
 
+      const checkLimit = Effect.fnUntraced(function* (doing: string) {
+        const now = yield* Clock.currentTimeMillis;
+        if ([...limits.values()].some(({ left, until }) => left < forOthers && now < until))
+          return yield* new CloudflareError({
+            doing,
+            status: 429,
+            codes: [],
+            detail: "It takes only a few more requests for some minutes, and others need those.",
+          });
+      });
+
+      const trackLimit = Effect.fnUntraced(function* (
+        response: HttpClientResponse.HttpClientResponse,
+      ) {
+        const [, limit, left, seconds] = rateLimit.exec(response.headers["ratelimit"] ?? "") ?? [];
+        if (limit !== undefined) {
+          const now = yield* Clock.currentTimeMillis;
+          limits.set(limit, { left: Number(left), until: now + Number(seconds) * 1000 });
+        }
+      });
+      const transport = HttpClient.tap(client, trackLimit);
+      const single = HttpClient.tap(impatient, trackLimit);
+
       const run = Effect.fn("Cloudflare.run")(
         function* <A>(request: ApiRequest, operation: Operation<A>, binary = false) {
           const { doing, once } = request;
-          const now = yield* Clock.currentTimeMillis;
-          if ([...limits.values()].some(({ left, until }) => left < forOthers && now < until))
-            return yield* new CloudflareError({
-              doing,
-              status: 429,
-              codes: [],
-              detail: "It takes only a few more requests for some minutes, and others need those.",
-            });
+          yield* checkLimit(doing);
           const apiToken = request.token ?? (yield* credentials.token);
           let response: HttpClientResponse.HttpClientResponse | undefined;
-          const transport = HttpClient.tap(once ? impatient : client, (received) =>
+          const capture = HttpClient.tap(once ? single : transport, (received) =>
             Effect.sync(() => {
               response = received;
-              const [, limit, left, seconds] =
-                rateLimit.exec(received.headers["ratelimit"] ?? "") ?? [];
-              if (limit !== undefined)
-                limits.set(limit, { left: Number(left), until: now + Number(seconds) * 1000 });
             }),
           );
           const attempt = operation.pipe(
             Retry.none,
             Effect.provide(fromApiToken({ apiToken })),
-            Effect.provideService(HttpClient.HttpClient, transport),
+            Effect.provideService(HttpClient.HttpClient, capture),
           );
           const outcome = yield* Effect.result(attempt);
           if (outcome._tag === "Failure" && isHttpClientError(outcome.failure))
@@ -187,18 +220,8 @@ export class Cloudflare extends Context.Service<
           if (!response) return yield* unanswered(doing, "No response from Cloudflare.");
           const { status } = response;
 
-          // Distilled accepts missing success flags and collapses several codes into one error.
-          // Both matter before deleting a site or retrying a write. Effect caches the response bytes.
-          let empty = status === 204;
-          if (!empty && (!binary || status >= 400)) {
-            const envelope = yield* response.json.pipe(
-              Effect.flatMap(Schema.decodeUnknownEffect(Envelope)),
-              Effect.mapError(() => unreadable(doing, status)),
-            );
-            if (!envelope.success || status >= 400)
-              return yield* failureOf(request, status, envelope.errors ?? []);
-            empty = envelope.result === null;
-          }
+          const empty =
+            (!binary || status >= 400) && (yield* readEnvelope(request, response)).result === null;
           if (outcome._tag === "Failure") return yield* unreadable(doing, status);
           return { value: outcome.success, status, empty };
         },
@@ -231,6 +254,18 @@ export class Cloudflare extends Context.Service<
         return all;
       });
       return Cloudflare.of({
+        provider: (request) => ({
+          token: credentials.token.pipe(Effect.orDie),
+          client: HttpClient.transform(transport, (send) =>
+            checkLimit(request.doing).pipe(
+              Effect.andThen(send),
+              Effect.tap((response) =>
+                response.status === 404 ? Effect.void : readEnvelope(request, response),
+              ),
+              Effect.orDie,
+            ),
+          ),
+        }),
         call,
         list,
         open: (request) =>
