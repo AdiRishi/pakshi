@@ -1,11 +1,11 @@
 import { createStaffClient } from "@repo/staff-client";
-import { assert, expect, it } from "vitest";
+import { assert, expect } from "vitest";
 
-import { localSite } from "../support/local.ts";
+import { test } from "../support/local.ts";
 import { site } from "../types/sites/shop/src/site.ts";
 
-it("asks for an Australian company's ABN on a guest's British pickup", async (context) => {
-  const { visit, runtime } = await localSite(context, site);
+test("asks for an Australian company's ABN on a guest's British pickup", async ({ local }) => {
+  const { visit, runtime } = await local.site(site);
   const staff = createStaffClient({ send: runtime.askAsStaff });
   const entry = { collection: "shop/products", id: "jumpers" };
   const { revision } = await staff.call("content.save_draft", {
