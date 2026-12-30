@@ -1,7 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import type { Json, WireRefusal } from "@repo/definition/wire";
 
-import type { FailedWork, Noticed, Waiting } from "../attention/attention.ts";
+import type { ExplainJob, Noticed, Waiting } from "../attention/attention.ts";
 import type { BackupRules } from "../backup.ts";
 import type { SiteStorage } from "../database/database.ts";
 import type { Migrations } from "../database/migrations.ts";
@@ -86,7 +86,7 @@ export interface AddedModule {
     readonly waits: boolean;
     readonly attention: boolean;
   };
-  readonly explainJob: ((name: string, payload: Json) => FailedWork) | null;
+  readonly explainJob: ExplainJob | null;
   readonly schedules: (site: SiteDefinition) => readonly Schedule[];
   readonly start: (host: AddedHost) => StartedModule;
   /** Earlier builds have only `start`, which supplies a network client. */

@@ -7,6 +7,7 @@ import {
   type AddedHost,
   type AddedModule,
   AttentionItem,
+  FailedWork,
   faultInNames,
   fromNow,
   InTransaction,
@@ -200,13 +201,7 @@ const silent = (id: string) => ({
   opens: null,
 });
 
-const readFailedWork = Schema.decodeUnknownSync(
-  Schema.Struct({
-    needs: PermissionSchema,
-    title: SaidSchema,
-    advice: Schema.optionalKey(SaidSchema),
-  }),
-);
+const readFailedWork = Schema.decodeUnknownSync(FailedWork);
 /** The list of failed jobs is on the same page. */
 const explaining =
   (id: string, explainJob: ExplainJob): ExplainJob =>

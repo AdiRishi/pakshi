@@ -1,7 +1,9 @@
 import type { Permission } from "@repo/definition";
+import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
 import type * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
 import type { Call } from "../calls/call.ts";
@@ -49,14 +51,15 @@ export type FindWaiting<Services> = Effect.Effect<
 export const mostCounted = 100;
 
 /** How a module explains a job of its own that failed, to somebody who doesn't write code. */
-export interface FailedWork {
+export const FailedWork = Schema.Struct({
   /** Of whoever can do something about it. */
-  readonly needs: Permission;
+  needs: PermissionSchema,
   /** What didn't happen, such as "Olga didn't get an email". */
-  readonly title: Said;
+  title: SaidSchema,
   /** What they can do about it. If the job said why it failed, staff read that instead. */
-  readonly advice?: Said;
+  advice: Schema.optionalKey(SaidSchema),
   /** Staff only see it in Studio, and get no email about it. */
-  readonly isQuiet?: true;
-}
+  isQuiet: Schema.optionalKey(Schema.Literal(true)),
+});
+export type FailedWork = typeof FailedWork.Type;
 export type ExplainJob = (name: string, payload: Json) => FailedWork;
