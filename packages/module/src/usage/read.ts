@@ -17,11 +17,18 @@ export class UsageRangeInvalid extends Schema.TaggedError<
 const summaries = rowsOf(
   Schema.Struct({
     ...storedReading,
+    installation: Schema.String,
+    project: Schema.String,
+    preview: Schema.String,
     since: Schema.Int,
     expected: Schema.Int,
     failed_at: Schema.NullOr(Schema.Int),
   }),
 );
+
+export function seriesOf(source: { installation: string; project: string; preview: string }) {
+  return JSON.stringify([source.installation, source.project, source.preview]);
+}
 
 export const usageRows = Effect.fnUntraced(function* (
   meter: Meter,
@@ -39,10 +46,7 @@ export const usageRows = Effect.fnUntraced(function* (
       continue;
     }
     // Peaks from concurrent inventories need synchronized samples.
-    const series =
-      definition.aggregation === "gauge"
-        ? meter
-        : JSON.stringify([source.installation, source.project, source.preview]);
+    const series = definition.aggregation === "gauge" ? meter : seriesOf(source);
     if (period.since < (ends.get(series) ?? 0))
       return yield* new UsageRangeInvalid({ reason: "overlap" });
     ends.set(series, period.until);
@@ -52,8 +56,8 @@ export const usageRows = Effect.fnUntraced(function* (
     }
   }
   const { sql } = yield* Database;
-  const rows =
-    yield* summaries(sql`SELECT u.since, u.until, u.version, d.value ->> 'until' AS expected,
+  const rows = yield* summaries(sql`SELECT u.installation, u.project, u.preview,
+      u.since, u.until, u.version, d.value ->> 'until' AS expected,
       u.observed_at, u.partial, u.failed_at, u.quantity, u.peak, u.byte_ms
     FROM json_each(${JSON.stringify(days)}) d CROSS JOIN pakshi_usage u
     WHERE u.installation = d.value ->> 'installation' AND u.project = d.value ->> 'project'

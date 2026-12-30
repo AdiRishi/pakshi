@@ -7,6 +7,8 @@ export { estimateUsage, recordPrice, type ListPrice } from "./usage/prices.ts";
 export {
   readProvider,
   recordProvider,
+  type ProviderCharge,
   type ProviderKey,
   type ProviderObservation,
 } from "./usage/provider.ts";
+export { allocateCharge } from "./usage/allocation.ts";

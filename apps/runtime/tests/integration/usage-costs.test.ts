@@ -1,7 +1,11 @@
 import { migrate } from "@repo/module/host";
 import {
+  allocateCharge,
+  estimateUsage,
+  hostedUsage,
   readProvider,
   readUsage,
+  recordPrice,
   recordProvider,
   recordUsage,
   usageModule,
@@ -129,4 +133,170 @@ it("refuses imprecise quantities, malformed money and provider windows over 31 d
   expect(await host(recordProvider({ ...bill, until: end + 1, observedAt: end + 1 }))).toBe(
     "invalid",
   );
+});
+
+function sitePeriod(projectId: string, start = since, end = until, ownership = 0) {
+  const stamp = {
+    installation: "public",
+    projectId,
+    previewId: null,
+    organizationId: "studio-" + ownership,
+    ownership,
+    producer: "reporting",
+    since: start,
+    until: end,
+  } as const;
+  const period = hostedUsage(stamp, { ...stamp, since: new Date(start), until: new Date(end) });
+  return { ...period, account: interval.account, source: interval.source };
+}
+
+const clay = sitePeriod("clay");
+const glass = sitePeriod("glass");
+const scan = (period: ReturnType<typeof sitePeriod>, total: number, version = 1) =>
+  host(
+    recordUsage(period, {
+      meter: "analytics.scanned",
+      unit: "bytes",
+      version,
+      observedAt,
+      coverage: "complete",
+      total,
+    }),
+  );
+const allocate = (periods: ReturnType<typeof sitePeriod>[], at = observedAt) =>
+  host(allocateCharge(charge, "analytics.scanned", periods, at));
+
+it("explains only the sites' shares of a 50 GB account charge after its shared allowance", async () => {
+  await host(migrate([usageModule], null));
+  await host(recordProvider(scanned));
+  await host(recordProvider(bill));
+  await host(recordProvider({ ...bill, kind: "fixedFee", amount: "25" }));
+  await scan(clay, 20 * gb);
+  await scan(glass, 10 * gb);
+  const allocation = await allocate([clay, glass]);
+  expect(allocation).toMatchObject({
+    currency: "USD",
+    shares: expect.arrayContaining([
+      expect.objectContaining({ projectId: "clay", quantity: 20 * gb, amount: "0.04" }),
+      expect.objectContaining({ projectId: "glass", quantity: 10 * gb, amount: "0.02" }),
+    ]),
+    unassigned: "0.04",
+  });
+  await host(recordProvider({ ...bill, observedAt: observedAt + 1, amount: "0.05" }));
+  expect(await allocate([clay, glass], observedAt + 1)).toMatchObject({ unassigned: "0.02" });
+  await expect(allocate([clay, clay])).rejects.toMatchObject({
+    _tag: "UsageRangeInvalid",
+    reason: "overlap",
+  });
+});
+
+it("leaves rounding with the account and counts a transferred site only once", async () => {
+  await host(migrate([usageModule], null));
+  await host(recordProvider({ ...scanned, quantity: 3 * gb }));
+  await host(recordProvider(bill));
+  const noon = since + day / 2;
+  const morning = sitePeriod("clay", since, noon);
+  const afternoon = sitePeriod("clay", noon, until, 2);
+  await scan(morning, gb);
+  await scan(afternoon, gb);
+  await scan(glass, gb);
+  expect(await allocate([morning])).toBeNull();
+  expect(await allocate([morning, afternoon, glass])).toMatchObject({
+    shares: expect.arrayContaining([
+      expect.objectContaining({ projectId: "clay", quantity: 2 * gb, amount: "0.06" }),
+      expect.objectContaining({ projectId: "glass", quantity: gb, amount: "0.03" }),
+    ]),
+    unassigned: "0.01",
+  });
+});
+
+it("requires matching account, source, billing interval, metric and units before allocation", async () => {
+  await host(migrate([usageModule], null));
+  await scan(clay, 20 * gb);
+  await host(recordProvider(bill));
+  for (const mismatch of [
+    { account: "other" },
+    { source: "other" },
+    { since: since - 1 },
+    { metric: "events" },
+    { unit: "GB" },
+  ]) {
+    await host(recordProvider({ ...scanned, ...mismatch }));
+  }
+  expect(await allocate([clay])).toBeNull();
+  await host(recordProvider(scanned));
+  expect(await allocate([{ ...clay, account: "other" }])).toBeNull();
+  expect(await allocate([{ ...clay, source: "other" }])).toBeNull();
+  for (const mismatch of [{ unit: "GB" }, { metric: "events" }, { since: since - 1 }]) {
+    await host(recordProvider({ ...bill, ...mismatch }));
+    expect(
+      await host(
+        allocateCharge({ ...charge, ...mismatch }, "analytics.scanned", [clay], observedAt),
+      ),
+    ).toBeNull();
+  }
+  expect(await host(allocateCharge(charge, "analytics.events", [clay], observedAt))).toBeNull();
+});
+
+it("withholds shares for missing, conflicting or stale quantities", async () => {
+  await host(migrate([usageModule], null));
+  await host(recordProvider(scanned));
+  await host(recordProvider(bill));
+  await scan(clay, 40 * gb);
+  expect(await allocate([clay, glass])).toBeNull();
+  await scan(glass, 20 * gb);
+  expect(await allocate([clay, glass])).toBeNull();
+  await scan(glass, 10 * gb, 2);
+  expect(await allocate([clay, glass])).toMatchObject({ unassigned: "0" });
+  await host(recordProvider({ ...usage, observedAt: observedAt + 1, status: "partial" }));
+  expect(await allocate([clay, glass], observedAt + 1)).toBeNull();
+  expect(await host(readProvider(usage, observedAt + 1))).toMatchObject({
+    coverage: "stale",
+    quantity: 50 * gb,
+    observedAt,
+  });
+});
+
+it("keeps a local estimate during a billing outage and leaves fractional cents unassigned", async () => {
+  await openSite(siteOf({}));
+  const local = {
+    scope: "local",
+    producer: "reporting",
+    since,
+    until,
+    account: "shared",
+    source: "synthetic",
+  } as const;
+  await run(
+    recordUsage(local, {
+      meter: "analytics.scanned",
+      unit: "bytes",
+      total: 40 * gb,
+      version: 1,
+      observedAt,
+      coverage: "complete",
+    }),
+  );
+  await run(
+    recordPrice({
+      meter: "analytics.scanned",
+      unit: "bytes",
+      currency: "USD",
+      version: "standard",
+      effectiveAt: since,
+      perUnit: "0.000000000003",
+    }),
+  );
+  await run(recordProvider(scanned));
+  await run(recordProvider({ ...charge, observedAt, status: "empty" }));
+  const explain = (at: number) => run(allocateCharge(charge, "analytics.scanned", [local], at));
+  expect(await explain(observedAt)).toBeNull();
+  const estimate = () => run(estimateUsage("analytics.scanned", [local], "USD"));
+  expect((await estimate()).estimate).toMatchObject({ amount: "0.12" });
+  await run(recordProvider({ ...bill, amount: "0.019", observedAt: observedAt + 1 }));
+  expect(await explain(observedAt + 1)).toMatchObject({
+    shares: [{ amount: "0.01" }],
+    unassigned: "0.009",
+  });
+  expect((await estimate()).estimate).toMatchObject({ amount: "0.12" });
 });

@@ -23,7 +23,7 @@ export type ListPrice = {
   };
 }[Meter];
 
-function pricedUnit(meter: Meter) {
+function pricedUnit(meter: Meter): ListPrice["unit"] {
   const definition = measurements[meter];
   return definition.aggregation === "gauge" ? "byteMilliseconds" : definition.unit;
 }
@@ -63,7 +63,7 @@ export const estimateUsage = Effect.fn("estimateUsage")(function* (
   meter: Meter,
   periods: readonly UsagePeriod[],
   currency: string,
-  freshSince = 0,
+  freshSince: number = 0,
 ) {
   const { usage, rows } = yield* usageRows(meter, periods, freshSince);
   const unknown = { usage, estimate: null };
@@ -87,7 +87,9 @@ export const estimateUsage = Effect.fn("estimateUsage")(function* (
       ),
     );
     lines.push({
-      ...rate,
+      version: rate.version,
+      effectiveAt: rate.effectiveAt,
+      perUnit: rate.perUnit,
       since: row.since,
       until: row.until,
       sourceVersion: row.version,

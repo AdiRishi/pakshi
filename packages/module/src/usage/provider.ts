@@ -96,7 +96,7 @@ export const recordProvider = Effect.fn("recordProvider")(function* (reading: Pr
 export const readProvider = Effect.fn("readProvider")(function* (
   key: ProviderKey,
   asOf: number,
-  freshSince = 0,
+  freshSince: number = 0,
 ) {
   const { sql } = yield* Database;
   const query = sql`SELECT observedAt, status, quantity, amount FROM pakshi_provider_observations
