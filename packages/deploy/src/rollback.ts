@@ -9,6 +9,7 @@ import { DefinitionRefused, NoSuchRelease } from "./site/errors.ts";
 import { lookAtLiveSite } from "./site/finding/look.ts";
 import { copyVersion } from "./site/versions/copy-version.ts";
 import { readLabel, writeLabel } from "./site/versions/label.ts";
+import { checkScopePin } from "./site/versions/staff-scope.ts";
 import { activateLive, switchTo } from "./site/versions/switch.ts";
 
 /**
@@ -20,9 +21,11 @@ import { activateLive, switchTo } from "./site/versions/switch.ts";
 export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: number | null) {
   const { site, runtime, bucket, release: live } = yield* lookAtLiveSite(name);
   const client = yield* openRuntime(runtime, bucket);
-  const { releases, runtimes } = yield* client.status;
+  const status = yield* client.status;
+  const { releases, runtimes } = status;
   const versionOf = (release: number) => releases.find((one) => one.release === release)?.version;
   if (wanted === live) {
+    yield* checkScopePin(status, live);
     yield* activateLive(site, client, live);
     return { release: live, from: live, hasOtherModules: false };
   }
@@ -48,8 +51,10 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
 
   const { release, format, label } = target;
   const own = versionOf(release);
-  const { accepts } = yield* client.atVersion(own ?? undefined).status;
-  const refused = refuseFormat(format, accepts);
+  yield* checkScopePin(status, release);
+  const targetStatus = yield* client.atVersion(own ?? undefined).status;
+  yield* checkScopePin(targetStatus, release, status.staffScope?.required, own ?? undefined);
+  const refused = refuseFormat(format, targetStatus.accepts);
   if (refused !== null) return yield* new DefinitionRefused({ reason: refused });
   const sameSecrets = label.secrets === site.label.secrets;
   if (!sameSecrets) yield* report(`Giving release ${release} the secrets of today`);

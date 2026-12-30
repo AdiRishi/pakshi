@@ -61,8 +61,14 @@ export {
   aboutRuntime,
   deploymentCalls,
   orderHeaders,
+  patienceWithLive,
   runtimeAsker,
 } from "./site/asking/ask-runtime.ts";
+export {
+  checkScopePin,
+  checkScopeReplacement,
+  checkScopeSupport,
+} from "./site/versions/staff-scope.ts";
 export { filesToKeep } from "./site/versions/assets-record.ts";
 export {
   runtimeBindings,
@@ -71,7 +77,13 @@ export {
   siteObjectClass,
   WorkerName,
 } from "./site/versions/bindings.ts";
-export { DefinitionRefused, NoAnswer, RuntimeFailed, setCommands } from "./site/errors.ts";
+export {
+  DefinitionRefused,
+  NoAnswer,
+  RuntimeFailed,
+  setCommands,
+  StaffScopeUnsupported,
+} from "./site/errors.ts";
 export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";
 export { Hostname } from "./site/finding/hostname.ts";
 export { findMissingSecrets } from "./site/finding/missing-secrets.ts";

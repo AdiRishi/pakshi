@@ -108,3 +108,23 @@ it("gives the existing app's Runtime the same private visits scope in both uploa
     ]),
   });
 });
+
+it("refuses to package an incapable Runtime for a scoped site even offline", async ({
+  onTestFinished,
+}) => {
+  const folder = await openSite(onTestFinished, "");
+  const { pakshi, read } = folder;
+  await writeBuild(folder, {
+    schools: { made: "records", fields: { name: { kind: "text" } } },
+    classes: {
+      made: "records",
+      fields: { school: { kind: "reference", to: "schools" } },
+      staffScope: "school",
+    },
+  });
+  const attempt = await pakshi("runtime", "--json");
+  expect(attempt.code).toBe(1);
+  expect(attempt.stdout).toContain("staffScope");
+  expect(await read("pakshi.json")).toBe(JSON.stringify(project));
+  await expect(read(".pakshi/runtime/wrangler/wrangler.jsonc")).rejects.toThrow("ENOENT");
+});

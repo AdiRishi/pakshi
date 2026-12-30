@@ -1,0 +1,83 @@
+import { expect, it } from "vitest";
+
+import { buildOf, openWalks } from "../project.ts";
+
+const scoped = {
+  collections: {
+    branches: { made: "records", fields: { name: { kind: "text" } } },
+    walks: {
+      made: "records",
+      fields: { branch: { kind: "reference", to: "branches" } },
+      staffScope: "branch",
+    },
+  },
+} as const;
+
+const refused = { status: "refused", reason: expect.stringContaining("staffScope") };
+
+it("refuses a scoped build before installing an incapable Runtime", async () => {
+  const walks = await openWalks();
+  expect(await walks.deploy(buildOf("protected", scoped))).toMatchObject(refused);
+  expect(walks.boundTo("VERSION")).toBeUndefined();
+});
+
+it("keeps the protected release online when an older build requests an incapable Runtime", async () => {
+  const walks = await openWalks();
+  await walks.cloudWith(walks.account.fetch, "capable").listRuntimes();
+  const old = buildOf("old");
+  const earlier = await walks.wantBuild(old);
+  await walks.converge();
+  await walks.deploy(buildOf("ready"), "capable");
+  expect(await walks.deploy(buildOf("protected", scoped), "capable")).toMatchObject({
+    status: "done",
+  });
+  const worker = walks.boundTo("VERSION");
+  expect(
+    await walks.cloud.planDeployment(walks.project, old.manifest, earlier.runtime),
+  ).toMatchObject(refused);
+  walks.want(earlier);
+  const result = await walks.converge();
+  expect(result).toMatchObject(refused);
+  expect(result).not.toHaveProperty("isTried");
+  expect(walks.boundTo("VERSION")).toEqual(worker);
+  expect(await walks.page()).toMatchObject({ page: "protected", release: 3 });
+  expect(walks.activated()).toBe(3);
+});
+
+it("keeps visitors on the current build when a rollback loses its new release pin", async () => {
+  const walks = await openWalks();
+  await walks.cloudWith(walks.account.fetch, "capable").listRuntimes();
+  const first = await walks.wantBuild(buildOf("first", scoped), "capable");
+  await walks.converge();
+  await walks.deploy(buildOf("second", scoped), "capable");
+  walks.wantAgain(first.build);
+  const cloud = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    const response = await walks.account.fetch(request);
+    if (request.url.endsWith("/deploy/prepare")) {
+      const [database] = walks.account.databases.values();
+      database?.versionsOf.delete(3);
+    }
+    return response;
+  });
+  expect(await cloud.converge(walks.project, walks.record)).toMatchObject(refused);
+  expect(await walks.page()).toMatchObject({ page: "second", release: 2 });
+  expect(walks.activated()).toBe(2);
+  expect(await walks.converge()).toMatchObject({ status: "done", release: 4 });
+  expect(await walks.page()).toMatchObject({ page: "first", release: 4 });
+});
+
+it("treats a stored Runtime without a capability declaration as incapable", async () => {
+  const walks = await openWalks();
+  const version = await walks.cloudWith(walks.account.fetch, "capable").previewRuntime();
+  const key = `runtimes/${version}.json`;
+  const about: unknown = JSON.parse(new TextDecoder().decode(walks.account.objects.get(key)));
+  if (!about || typeof about !== "object") throw new Error("Missing Runtime metadata");
+  walks.account.putObject(
+    key,
+    Buffer.from(JSON.stringify({ ...about, enforcesStaffScope: undefined })),
+  );
+  expect(await walks.deploy(buildOf("protected", scoped), "capable")).toMatchObject(refused);
+  expect(walks.boundTo("VERSION")).toBeUndefined();
+  expect(await walks.deploy(buildOf("ordinary"), "capable")).toMatchObject({ status: "done" });
+});

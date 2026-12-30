@@ -1,3 +1,5 @@
+import type { CollectionDefinition } from "./site.ts";
+
 /** The newest format that anybody outside can have. Each release of Pakshi sets it to `siteFormat`. */
 export const releasedFormat = 0;
 
@@ -20,6 +22,12 @@ export const formatReasons = [
  * writes it into the definition, and each message belongs to a release, which has one.
  */
 export const siteFormat = formatReasons.length;
+
+export const hasStaffScope = ({
+  collections,
+}: {
+  readonly collections: Readonly<Record<string, Pick<CollectionDefinition, "staffScope">>>;
+}) => Object.values(collections).some((one) => one.staffScope !== undefined);
 
 export interface FormatRange {
   readonly oldest: number;

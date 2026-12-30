@@ -67,6 +67,12 @@ export class OldDatabase extends Schema.TaggedError<OldDatabase, { readonly bran
   }
 }
 
+/** A deployment could not verify staff access before changing the Worker or release. */
+export class StaffScopeUnsupported extends Schema.TaggedError<
+  StaffScopeUnsupported,
+  { readonly brand: unique symbol }
+>("@repo/deploy/StaffScopeUnsupported")("StaffScopeUnsupported", { message: Schema.String }) {}
+
 /** The Runtime can't work with the site's definition. */
 export class DefinitionRefused extends Schema.TaggedError<
   DefinitionRefused,

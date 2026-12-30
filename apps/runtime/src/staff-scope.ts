@@ -1,4 +1,5 @@
 import type { DurableObjectStorage } from "@cloudflare/workers-types";
+import { hasStaffScope } from "@repo/definition";
 import * as Schema from "effect/Schema";
 
 export const staffScopeNeeded =
@@ -15,9 +16,6 @@ const readScope = Schema.decodeSync(
     }),
   ),
 );
-
-export const hasStaffScope = ({ collections }: ReturnType<typeof readScope>) =>
-  Object.values(collections).some((one) => one.staffScope !== undefined);
 
 export function staffScopeRequired({ sql }: DurableObjectStorage) {
   let hasReleases = false;

@@ -1,7 +1,7 @@
 import type { DurableObjectState } from "@cloudflare/workers-types";
 import { syncUser, tokenIn } from "@repo/accounts/runtime";
 import { onlyLooks } from "@repo/data/runtime";
-import type { PressedBy } from "@repo/definition";
+import { hasStaffScope, type PressedBy } from "@repo/definition";
 import { AppUserSchema } from "@repo/definition/schema";
 import { findRelease, nameRelease } from "@repo/kernel";
 import {
@@ -20,7 +20,6 @@ import * as Schema from "effect/Schema";
 
 import { modeOf, Bindings, SiteObject } from "./bindings.ts";
 import { atSimulatedTime } from "./simulation/clock.ts";
-import { hasStaffScope } from "./staff-scope.ts";
 
 /** What Cloudflare says about this one event. */
 export class Host extends Context.Service<

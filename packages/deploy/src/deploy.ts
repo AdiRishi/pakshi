@@ -1,3 +1,4 @@
+import { hasStaffScope } from "@repo/definition";
 import { workflowClass } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
@@ -11,6 +12,7 @@ import { type NewBinding, readVersion, uploadVersion, type Version } from "./clo
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import type { Plan } from "./plan.ts";
 import { report } from "./progress.ts";
+import { patienceWithLive } from "./site/asking/ask-runtime.ts";
 import { openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
 import {
   RuntimeRecoveryConflict,
@@ -39,6 +41,7 @@ import {
   uploadOverLive,
 } from "./site/versions/replace-live.ts";
 import { readText, runtimeFingerprint, runtimeVersion } from "./site/versions/runtime-version.ts";
+import { checkScopePin, checkScopeReplacement } from "./site/versions/staff-scope.ts";
 import { activateLive, switchTo } from "./site/versions/switch.ts";
 
 /**
@@ -86,9 +89,6 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
     earlier,
   );
 });
-
-/** How long a live Runtime may take to say which of its versions visitors get. */
-const patienceWithLive = "20 seconds";
 
 const restoreRuntime = Effect.fnUntraced(
   function* (site: ClaimedWorker, runtime: ClaimedWorker, candidate: Version) {
@@ -173,7 +173,14 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   if (!isFirst) yield* replaceLive(runtime, version, { once: true });
   yield* next
     .runs(version)
-    .pipe(Effect.tapError(() => (isFirst ? Effect.void : restoreRuntime(site, runtime, version))));
+    .pipe(
+      Effect.tapError(() =>
+        isFirst ||
+        ((!status || status.staffScope?.required) && runtime.label?.enforcesStaffScope !== "yes")
+          ? Effect.void
+          : restoreRuntime(site, runtime, version),
+      ),
+    );
   return version;
 });
 
@@ -183,16 +190,14 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
  * doesn't. A site whose release can't become live has to be replaced all the same.
  */
 const finishLast = Effect.fn("finishLast")(function* (site: ClaimedWorker, client: RuntimeClient) {
-  const ask = client.status.pipe(
-    Effect.timeout(patienceWithLive),
-    Effect.orElseSucceed(() => null),
-  );
-  const status = yield* ask;
-  const theirs = status?.releases.find(({ release }) => release === site.label?.release);
-  if (!theirs || theirs.release === status?.live) return status;
+  const status = yield* client.liveStatus;
+  if (!status) return null;
+  const theirs = status.releases.find(({ release }) => release === site.label?.release);
+  if (!theirs || theirs.release === status.live) return status;
+  yield* checkScopePin(status, theirs.release);
   yield* checkStillLive(site);
   yield* client.activate(theirs.release).pipe(Effect.timeout(patienceWithLive), Effect.ignore);
-  return yield* ask;
+  return yield* client.liveStatus;
 });
 
 /**
@@ -210,9 +215,8 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   const { build, runtime: code, found } = plan;
   const client = yield* openRuntime(workers.runtime, found.names.bucket);
   const next = client.atVersion(code.version);
-  const status = hasSiteObject(workers.runtime.live)
-    ? yield* finishLast(workers.site, client)
-    : null;
+  const status = plan.isNew ? null : yield* finishLast(workers.site, client);
+  if (!plan.isNew) yield* checkScopeReplacement(code, status, workers.site.label?.release);
   let { live: runtime } = workers.runtime;
   if (plan.uploadRuntime) {
     yield* report("Uploading Pakshi's Runtime");
@@ -223,6 +227,12 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   if (fill) yield* fill(next);
   else if (!workers.site.label && !plan.isNew) yield* checkRestoreLaunch(next.askDatabase);
   const release = yield* next.prepare(build.definition);
+  yield* checkScopePin(
+    yield* next.status,
+    release,
+    hasStaffScope(build.definition) || status?.staffScope?.required,
+    code.version,
+  );
   // Whoever makes the release live asks no version, because the object knows which one it has.
   return { client, release, runtime };
 });

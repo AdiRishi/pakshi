@@ -1,3 +1,4 @@
+import { checkScopePin, patienceWithLive } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import type { Script } from "../account/scripts.ts";
@@ -5,7 +6,7 @@ import { runtimeOfVersion } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { checkLease } from "../lease.ts";
 import { Later, ProjectRefused } from "../outcome.ts";
-import { askLive, patienceWithLive, switchSite } from "./deploy-release.ts";
+import { switchSite } from "./deploy-release.ts";
 import type { RuntimeLabel, SiteLabel } from "./labels.ts";
 import { lookAt, scriptsOf } from "./look.ts";
 import type { Deployment } from "./open-deployment.ts";
@@ -48,7 +49,7 @@ const restoreSite = Effect.fn("restoreSite")(function* (
   const target = (yield* scriptsOf(project)).site;
   const script = yield* previousScript(deployment, site, target);
   const restore = Effect.gen(function* () {
-    const status = yield* askLive(deployment);
+    const status = yield* deployment.open().liveStatus;
     const current = yield* lookAt(project);
     if (!current.site) return yield* waiting();
     if (!sameRelease(current.site, site))
@@ -64,6 +65,7 @@ const restoreSite = Effect.fn("restoreSite")(function* (
       current.runtime?.attempt !== runtime.attempt
     )
       return yield* waiting();
+    if (site.previous) yield* checkScopePin(status, site.previous.release);
     yield* checkLease(project);
     yield* switchSite(target, script);
   });
@@ -92,7 +94,7 @@ export const activateSite = Effect.fn("activateSite")(function* (
     // A previous Runtime that cannot finish activation must still be replaceable.
     if (previous) return false;
     if (error._tag !== "NoAnswer" && error._tag !== "TimeoutError") return yield* error;
-    const status = yield* askLive(deployment);
+    const status = yield* deployment.open().liveStatus;
     if (status?.worker !== site.worker || status.live !== site.release) return yield* waiting();
     return false;
   }
@@ -117,11 +119,12 @@ export const finishLast = Effect.fn("finishLast")(function* (
   site: SiteLabel,
   runtime: RuntimeLabel,
 ) {
-  const status = yield* askLive(deployment);
+  const status = yield* deployment.open().liveStatus;
   if (!status || status.worker !== site.worker) return false;
   if (status.live !== null && status.live >= site.release) return false;
   const theirs = status.releases.find(({ release }) => release === site.release);
   if (!theirs) return false;
+  yield* checkScopePin(status, site.release);
   if (theirs.version && theirs.version !== deployment.runtime.version)
     yield* runtimeOfVersion(deployment.project, theirs.version);
   return yield* activateSite(deployment, site, runtime, status.live, "previous");

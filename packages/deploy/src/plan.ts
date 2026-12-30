@@ -1,4 +1,4 @@
-import { type LeftBehind, refuseFormat } from "@repo/definition";
+import { hasStaffScope, type LeftBehind, refuseFormat } from "@repo/definition";
 import { nameOfPlace, type Place, placeOf } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
@@ -28,6 +28,11 @@ import { findMissingSecrets, type MissingSecrets } from "./site/finding/missing-
 import { hasSiteObject, readPlace, type Services } from "./site/versions/bindings.ts";
 import { secretNames } from "./site/versions/copy-version.ts";
 import { runtimeFingerprint } from "./site/versions/runtime-version.ts";
+import {
+  checkScopePin,
+  checkScopeReplacement,
+  checkScopeSupport,
+} from "./site/versions/staff-scope.ts";
 
 export interface Deployment {
   readonly name: string;
@@ -85,6 +90,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   const { name, services } = asked;
   const build = withServices(asked.build, services);
   const deployment = { ...asked, build, runtime: withModules(asked.runtime, build.added) };
+  yield* checkScopeSupport(deployment.runtime, hasStaffScope(build.definition));
   const found = yield* lookAtSite(name);
   yield* refuseOwnTool(found);
   yield* checkOwner(found);
@@ -116,8 +122,11 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   // A new Runtime can need new tables, and it only makes them for a new release.
   const same = !uploadRuntime && site?.label?.build === build.fingerprint;
   const client = runtime?.label && bucket !== null ? yield* openRuntime(runtime, bucket) : null;
-  const current =
-    same && client && release !== undefined ? releaseStatus(yield* client.status, release) : null;
+  const status = !client ? null : same ? yield* client.status : yield* client.liveStatus;
+  if (client) yield* checkScopeReplacement(deployment.runtime, status, release);
+  const current = same && status && release !== undefined ? releaseStatus(status, release) : null;
+  if (status && current && hasStaffScope(build.definition))
+    yield* checkScopePin(status, current.release, true);
   const unchanged =
     current?.version === deployment.runtime.version
       ? { release: current.release, activate: !current.active }
