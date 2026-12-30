@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import * as jsxRuntime from "react/jsx-runtime";
 
 import type { Question } from "../api.ts";
+import { useReportResult } from "../reports/result.ts";
 import type { ActionRequest } from "./action.tsx";
 import type { ModuleActionRequest } from "./module-action.tsx";
 import type { OpenRecord, ReturnedFrom } from "./page.tsx";
@@ -27,6 +28,7 @@ export interface Start {
   readonly timeZone: string;
   readonly scheme: string;
   readonly name: string;
+  readonly scoped: boolean;
   readonly permissions: readonly string[];
   readonly collections: Record<string, string>;
   readonly firstLanguage: string;
@@ -80,10 +82,13 @@ function startPage(start: Start, port: MessagePort) {
     returnedFrom: start.returnedFrom,
     staff: { name, can: (permission: string) => permissions.includes(permission) },
     useReport(name: string) {
-      return useQuery({
-        queryKey: ["reports.run", name],
-        queryFn: () => ask("query", "reports.run", { name }),
-      });
+      return useReportResult(
+        {
+          queryKey: ["reports.run", name],
+          queryFn: () => ask("query", "reports.run", { name }),
+        },
+        start.scoped,
+      );
     },
     useList(
       collection: string,

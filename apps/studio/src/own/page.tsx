@@ -95,7 +95,8 @@ async function loadFonts(rules: readonly CSSRule[]) {
   );
 }
 
-const reader = ({ id, role, permissions }: Me) => hashKey([id, role.id, permissions]);
+const reader = ({ id, role, permissions, accessRevision }: Me) =>
+  hashKey([id, role.id, permissions, accessRevision]);
 
 // Only the entry key may go in browser history. A search can contain a name or an email.
 let trip: { visit: string; reader: string; record: ReturnedFrom } | undefined;
@@ -307,6 +308,7 @@ function Frame({ data, title, name, language, scheme, retry, replacement, visit 
             scheme,
             timeZone: site.timeZone,
             name: me.name,
+            scoped: me.accessRevision !== undefined,
             permissions: me.permissions,
             firstLanguage: site.languages[0],
             collections: Object.fromEntries(
