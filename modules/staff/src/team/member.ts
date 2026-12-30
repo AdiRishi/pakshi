@@ -1,17 +1,24 @@
 import type { Permission } from "@repo/definition";
 import {
+  Call,
+  Database,
   onlyRefusals,
   readerFor,
+  releaseIdentity,
+  rowsOf,
   type Staff,
   staffRefusal,
   type TextLanguage,
+  transaction,
 } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Browser, Browsers } from "../browser/browser.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { isAppRequired } from "./app-required.ts";
+import { directoriesOf } from "./assignments.ts";
 import { nameRole, permissionsOfRole, readRoles } from "./roles.ts";
 
 /** The member of staff who asks, as the database knows them at this moment. */
@@ -25,6 +32,7 @@ export class Member extends Context.Service<
     readonly email: string;
     readonly role: { readonly id: string; readonly label: string };
     readonly permissions: readonly Permission[];
+    readonly assignments: NonNullable<Staff["assignments"]>;
     readonly getsEmails: boolean;
     /** `null` until they have chosen one, and Studio then follows their browser. */
     readonly language: TextLanguage | null;
@@ -38,6 +46,35 @@ export class Member extends Context.Service<
   }
 >()("@repo/staff/Member") {}
 
+const readAssigned = rowsOf(
+  Schema.Struct({
+    directory: Schema.String,
+    role: Schema.String,
+    revision: Schema.String,
+    all: Schema.BooleanFromBit,
+  }),
+);
+
+/** A role edit must not pair the old permissions with the new access revision. */
+const accessOf = Effect.fnUntraced(function* (id: string) {
+  const roles = yield* readRoles;
+  const { release } = yield* Call;
+  const directories = directoriesOf(release.definition);
+  if (!directories.size || (yield* releaseIdentity("live"))?.number !== release.number)
+    return { roles, assignments: [] };
+  const { sql } = yield* Database;
+  const assigned =
+    yield* readAssigned(sql`SELECT DISTINCT directory, role, access_revision AS revision,
+    target IS NULL AS "all" FROM staff_assignments CROSS JOIN staff_setup WHERE staff_id = ${id}`);
+  const assignments = yield* Effect.forEach(
+    assigned.filter((one) => directories.has(one.directory)),
+    Effect.fnUntraced(function* (one) {
+      return { ...one, permissions: yield* permissionsOfRole(roles, one.role) };
+    }),
+  );
+  return { roles, assignments };
+}, transaction);
+
 /** Who is signed in with this browser, or `null`. It asks the database every time. */
 export const readMember = Effect.gen(function* () {
   const { ask, language } = yield* Browser;
@@ -47,7 +84,7 @@ export const readMember = Effect.gen(function* () {
   );
   if (!found) return null;
   const { user, session } = found;
-  const roles = yield* readRoles;
+  const { roles, assignments } = yield* accessOf(user.id);
   const hasAuthenticator = user.twoFactorEnabled ?? false;
   const isSafe = hasAuthenticator || session.forDeveloper;
   return Member.of({
@@ -57,6 +94,7 @@ export const readMember = Effect.gen(function* () {
     email: user.email,
     role: nameRole(roles, user.role, yield* readerFor(language)),
     permissions: yield* permissionsOfRole(roles, user.role),
+    assignments,
     getsEmails: user.getsEmails,
     language: user.language ?? null,
     hasAuthenticator,
@@ -77,13 +115,23 @@ export const lookAs = Effect.fnUntraced(function* (member: Member["Service"], id
     ...member,
     role: nameRole(roles, id, yield* readerFor((yield* Browser).language)),
     permissions: yield* permissionsOfRole(roles, id),
+    assignments: member.assignments.filter((one) => one.role === id),
     isLooking: true,
   });
 }, onlyRefusals);
 
 /** The same person, as the other modules know them. */
 export const staffOf = (
-  { id, name, email, role, permissions, hasAuthenticator, isDeveloper }: Member["Service"],
+  {
+    id,
+    name,
+    email,
+    role,
+    permissions,
+    assignments,
+    hasAuthenticator,
+    isDeveloper,
+  }: Member["Service"],
   language: TextLanguage,
   sentCode = false,
 ): Staff => ({
@@ -91,6 +139,7 @@ export const staffOf = (
   name,
   email,
   role: role.id,
+  assignments,
   permissions,
   hasAuthenticator,
   passedSecondStep: sentCode || isDeveloper,

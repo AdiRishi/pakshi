@@ -55,7 +55,8 @@ it("retains a renamed reference and reuses the directory index in creation order
     { staffScope: "officeId" },
   );
   await site.release(siteOf({ branches, requests: renamed }));
-  expect(await site.get("requests", art.id)).toMatchObject({ officeId: id });
+  expect(await site.get("requests", art.id)).toBeNull();
+  expect(await site.get("requests", art.id, {}, { staff: null })).toMatchObject({ officeId: id });
   const ordered = () =>
     site.rows(`EXPLAIN QUERY PLAN SELECT id FROM records_requests
     WHERE "branch_id:reference:branches" = 'syd' ORDER BY created_at, rowid`);

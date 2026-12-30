@@ -28,6 +28,14 @@ export interface Staff extends StaffRights {
   readonly id: string;
   readonly name: string;
   readonly email: string;
+  /** One entry per role held in a directory. The target IDs stay in SQLite. */
+  readonly assignments?: readonly {
+    readonly directory: string;
+    readonly role: string;
+    readonly permissions: StaffRights["permissions"];
+    readonly revision: string;
+    readonly all: boolean;
+  }[];
   /** The role in Studio, including the one an owner is looking at. Imports have none. */
   readonly role?: string;
   /** The one that they use Studio in. */

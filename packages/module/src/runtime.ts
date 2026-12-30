@@ -22,6 +22,8 @@ export { Bucket } from "./bucket.ts";
 export { asStaff, Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
 export { forEachStudioLanguage, readerFor, staffReader, studioLanguage } from "./calls/reader.ts";
 export {
+  assignedRoles,
+  mayWork,
   checkNeeds,
   checkPerson,
   checkRights,

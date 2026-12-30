@@ -22,7 +22,7 @@ export const recordColumns = Effect.fnUntraced(function* (
   const asWritten = (yield* Collections.all).get(collection.name) ?? collection;
   const { release, staff } = yield* Call;
   const { handlers, languages } = release.definition;
-  const actions = allowedActions(asWritten, handlers, staff);
+  const actions = asWritten.staffScope ? [] : allowedActions(asWritten, handlers, staff);
   return `${columnsOf(collection, "e", whole)}, e.deleted_at,
     ${titleColumn(collections, collection, "e", languages[0])} AS title,
     CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(asWritten, actions, "e")} END AS fitting,

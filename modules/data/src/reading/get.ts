@@ -13,7 +13,7 @@ import { currenciesFor } from "./currencies.ts";
 import { include } from "./include.ts";
 import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
-import { columnsOf, parseMore, readSaved, type SavedRow, visible } from "./rows.ts";
+import { columnsOf, parseMore, readSaved, type SavedRow } from "./rows.ts";
 import {
   asksForThemselves,
   type Condition,
@@ -35,10 +35,7 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   const isLatest = input.latest || (isByLink && found.approved !== undefined);
   const collection = yield* seenIn(found, input, isLatest);
   const { needs, pick } = yield* readSelect(collection, input);
-  // Whoever holds a private link reads the record, whoever it belongs to.
-  const scope = isByLink
-    ? { text: visible(collection, "e"), values: [] }
-    : yield* scopeOf(collection);
+  const scope = yield* scopeOf(collection, isByLink);
   const by: Condition =
     "id" in input.by
       ? { text: "e.id = ?", values: [input.by.id] }
@@ -96,7 +93,9 @@ export const keyCondition = Effect.fnUntraced(function* (
   const isForThemselves = yield* asksForThemselves;
   // Everybody's are there, so what each account has once finds none of them.
   const unique = (definition.unique ?? []).filter(
-    (rule) => !(isForThemselves && collection.latest && rule.includes("accountId")),
+    (rule) =>
+      !(isForThemselves && collection.latest && rule.includes("accountId")) &&
+      rule.every((name) => fields.has(name) || collection.system.has(name)),
   );
   const withoutOwner = (rule: readonly string[]) => rule.filter((one) => one !== "accountId");
   const rules = [

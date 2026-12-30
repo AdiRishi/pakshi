@@ -1,6 +1,7 @@
 export {
   call,
   calls,
+  collectionIn,
   InCall,
   neededFor,
   permissionsOf,

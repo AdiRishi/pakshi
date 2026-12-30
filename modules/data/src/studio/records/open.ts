@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import type { RecordName } from "../../contract/records.ts";
 import { addressField } from "../../forms/reply-values.ts";
 import { readSaved } from "../../reading/rows.ts";
+import { staffSelection } from "../../reading/scope.ts";
 import { identifier } from "../../schema/text.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import { findForRecords } from "../find.ts";
@@ -17,12 +18,13 @@ export const openRecord = Effect.fn("records.open")(function* ({
 }: RecordName) {
   const { sql } = yield* Database;
   const { seen: collection } = yield* findForRecords(name);
+  const access = staffSelection(collection, "e", (yield* Call).staff);
   const read = (table: string) =>
     Effect.flatMap(recordColumns(collection, true), (columns) =>
       readSaved(
         sql.unsafe(
-          `SELECT ${columns} FROM ${identifier(table)} e WHERE e.id = ? AND e.held_until IS NULL`,
-          [id],
+          `SELECT ${columns} FROM ${identifier(table)} e WHERE e.id = ? AND e.held_until IS NULL AND ${access.text}`,
+          [id, ...access.values],
         ),
       ),
     );
