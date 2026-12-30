@@ -1,8 +1,10 @@
 import type { Change } from "@repo/data/contract";
-import type { ValueObject } from "@repo/module/site";
+import { authorError, type Revision, type ValueObject } from "@repo/module/site";
 
 import { collectionOf, type Scope } from "../scope.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
+
+export type UpdateTarget = string | Revision;
 
 export interface Condition {
   readonly if?: ValueObject;
@@ -21,6 +23,14 @@ export function changesOf(scope: Scope, name: string) {
   const condition = (options: Condition = {}) => ({
     if: options.if ? encodeFilter(name, options.if) : null,
   });
+  function updating(target: UpdateTarget, options?: Condition) {
+    if (typeof target === "string") return { id: target, ...condition(options) };
+    if (options?.if !== undefined)
+      throw authorError(
+        "update(record, changes) checks the record's version. To use if, pass the ID instead.",
+      );
+    return { id: target.id, ...condition({ if: { version: target.version } }) };
+  }
   const newId = () => crypto.randomUUID();
 
   return {
@@ -31,13 +41,17 @@ export function changesOf(scope: Scope, name: string) {
         id,
         values: encode(values, files),
       }) satisfies Change,
-    update: (id: string, values: ValueObject, options: Condition | undefined, files: File[]) =>
+    update: (
+      target: UpdateTarget,
+      values: ValueObject,
+      options: Condition | undefined,
+      files: File[],
+    ) =>
       ({
         change: "update",
         collection: fullName,
-        id,
+        ...updating(target, options),
         values: encode(values, files),
-        ...condition(options),
       }) satisfies Change,
     upsert: (key: ValueObject, values: ValueObject, files: File[]) =>
       ({

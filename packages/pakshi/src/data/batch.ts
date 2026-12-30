@@ -3,7 +3,7 @@ import { refuseToRun, type ValueObject } from "@repo/module/site";
 
 import type { DescribeEvent } from "../handlers/emit.ts";
 import { collectionOf, type Scope } from "../scope.ts";
-import { changesOf, type Condition, type GivenId } from "./changes.ts";
+import { changesOf, type Condition, type GivenId, type UpdateTarget } from "./changes.ts";
 
 /** Collects what the callback writes and sends it as one call, which saves all of it or nothing. */
 export async function runBatch<Result>(
@@ -43,8 +43,8 @@ function batchCollection(scope: Scope, name: string, changes: Change[], files: F
       changes.push(change);
       return change.id;
     },
-    update(id: string, values: ValueObject, options?: Condition) {
-      changes.push(prepare.update(id, values, options, files));
+    update(target: UpdateTarget, values: ValueObject, options?: Condition) {
+      changes.push(prepare.update(target, values, options, files));
     },
     upsert(key: ValueObject, values: ValueObject) {
       changes.push(prepare.upsert(key, values, files));
