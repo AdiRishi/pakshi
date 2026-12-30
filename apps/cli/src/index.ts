@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import { version } from "../package.json" with { type: "json" };
+import { operations } from "./basin.ts";
 import { answerWith, AsJson } from "./output.ts";
 
 const prebuilt = Flag.Boolean("prebuilt").pipe(
@@ -81,6 +82,36 @@ const host = Command.make(
       answerWith(() => import("./commands/host.ts").then(({ recover }) => recover)),
     ).pipe(Command.withDescription("Make somebody an administrator and give them a sign-in link")),
   ]),
+);
+
+const basin = Command.make(
+  "basin",
+  {
+    operation: Argument.Literals("operation", operations).pipe(
+      Argument.withDescription(
+        "plan, apply, upgrade installation state, or destroy Basin resources",
+      ),
+    ),
+    account: Flag.String("account").pipe(Flag.withDescription("The Cloudflare account ID")),
+    host: Flag.String("host").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription("The installation name from pakshi host, shared by all its sites"),
+    ),
+    site: Flag.String("site").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription("The standalone site's name from pakshi.json"),
+    ),
+    confirm: Flag.String("confirm").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription("The state Worker name shown in the preview. Omit to preview only"),
+    ),
+  },
+  answerWith(() => import("./commands/basin.ts").then(({ basin }) => basin)),
+).pipe(
+  Command.withDescription("Manage the Visits stream and bucket for one host or standalone site"),
 );
 
 const runtime = Command.make(
@@ -539,6 +570,7 @@ Command.make("pakshi").pipe(
     generate,
     deploy,
     host,
+    basin,
     runtime,
     preview,
     rollback,
