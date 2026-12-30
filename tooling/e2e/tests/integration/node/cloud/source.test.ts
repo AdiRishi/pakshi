@@ -17,8 +17,12 @@ const lockfile = "lockfileVersion: '9.0'\n";
 
 const git = async (...args: readonly string[]) => (await run("git", args)).stdout;
 
-async function starterInWorkspace(name: string) {
-  const project = await createProject(name);
+async function starterInWorkspace(name: string, permissions: readonly string[]) {
+  const project = await createProject(name, [
+    "Deploy to production",
+    "Create previews",
+    ...permissions,
+  ]);
   const { computer, folder, write } = project;
   await installStarter(workspace, folder);
   await write("pakshi.json", JSON.stringify({ cloud: name }));
@@ -32,7 +36,12 @@ async function starterInWorkspace(name: string) {
 
 it("saves the source of each release without secrets, and gets an earlier one back", async () => {
   const { page, cloud, computer, folder, write, pakshi, withKey, original } =
-    await starterInWorkspace("hills");
+    await starterInWorkspace("hills", [
+      "See, make and end deploy keys",
+      "See releases",
+      "See problems",
+      "Download the source code",
+    ]);
   await openPage(page, "Deploy keys");
   await page.getByRole("button", { name: "Make a key" }).click();
   await page.getByLabel("What it is for").fill("CI");
@@ -145,7 +154,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
 }, 120_000);
 
 it("still launches a site when its source cannot be saved", async () => {
-  const { computer, folder, write, pakshi, original } = await starterInWorkspace("cliffs");
+  const { computer, folder, write, pakshi, original } = await starterInWorkspace("cliffs", []);
   await write("../shared/name.ts", 'export const name = "Weekend walks";');
   await write(
     "../shared/package.json",

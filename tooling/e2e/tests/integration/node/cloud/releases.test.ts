@@ -15,13 +15,23 @@ it("promotes the reviewed preview and rolls back to the previous live page", asy
     writePage,
     pakshi,
     cloud: { account },
-  } = await prebuiltProject();
+  } = await prebuiltProject([
+    "Create previews",
+    "See previews",
+    "Publish previews to production",
+    "End previews",
+    "See releases",
+    "Roll back to an earlier release",
+    "Download the source code",
+  ]);
   expect((await stat(join(computer, "pakshi/login.json"))).mode & 0o777).toBe(0o600);
 
   await writeDefinition({ ...definition, collections: { notes: { made: "records", fields: {} } } });
   const first = await pakshi("deploy", "--prebuilt");
   expect(first.answer).toContain("Release 1 is live at https://walks.sites.example");
-  expect(first.answer).toMatch(/https:\/\/walks--studio\.sites\.example\/studio\//u);
+  expect(first.answer).toContain(
+    "Studio is at https://walks--studio.sites.example. Ask a Studio owner for a staff invitation.",
+  );
   expect(first.steps).toContain("Uploading");
   expect(first.answer).toContain("Its source isn't saved.");
   await writeDefinition(definition);

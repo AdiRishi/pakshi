@@ -1,57 +1,121 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { it } from "vitest";
 
 import { installStarter } from "../../scripts/copy-site.ts";
 import { createOrganization } from "../../scripts/organization.ts";
 import { workspace } from "../integration/node/dev-server";
-import { choose, createProject, openPage, projectFolder, signIn } from "../integration/node/hosted";
+import {
+  createProject,
+  grantPermissions,
+  openMyPermissions,
+  openPage,
+  projectFolder,
+  signIn,
+} from "../integration/node/hosted";
+
+async function inviteOwner(page: Page, email: string) {
+  await page.getByRole("button", { name: "Invite somebody" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Email address").fill(email);
+  await dialog.getByRole("radio", { name: "Owner" }).check();
+  await dialog.getByRole("button", { name: "Invite" }).click();
+  await expect(page.getByRole("list", { name: "Organization invitations" })).toContainText(email);
+}
+
+async function acceptInvitation(page: Page) {
+  await expect(page.getByText("Join Clients as Owner")).toBeVisible();
+  await page.getByRole("button", { name: "Accept: Clients" }).click();
+  await expect(page.getByRole("link", { name: "New site" })).toBeVisible();
+}
 
 it("deploys the built site and hands its live release and source to the client organization", async () => {
-  const { browser, cloud, folder, page, write, pakshi } = await createProject("walks");
+  const { browser, cloud, folder, page, write, pakshi } = await createProject("walks", [
+    "Deploy to production",
+    "Download the source code",
+  ]);
   const { address, see, account } = cloud;
   await installStarter(workspace, folder);
   await write("public/walks.txt", "Meet at the pier");
-  await pakshi("deploy");
+  const deployed = JSON.parse((await pakshi("deploy", "--json")).answer);
+  expect(deployed.commit).toMatch(/^[a-f0-9]{40}$/u);
   expect(await account.visit("walks", "/pakshi/release").json()).toEqual({ release: 1 });
   await openPage(page, "All sites");
   await openPage(page, "Organizations");
   await createOrganization(page, "Clients");
-  await page.goto(`${address}/people`);
-  await page.getByRole("button", { name: "Invite somebody" }).click();
-  await page.getByLabel("Email address").fill("ravi@elsewhere.example");
-  await choose(page, "Organization", "Clients");
-  await page.getByRole("dialog").getByRole("button", { name: "Invite" }).click();
+  const clients = page.url();
+  await inviteOwner(page, "ravi@elsewhere.example");
   await see(/Email to ravi@elsewhere\.example[\s\S]+invited you to join Clients/u);
 
-  const { answer: moved } = await pakshi("transfer", "Clients", "--confirm", "walks");
-  expect(moved).toContain("walks now belongs to Clients");
   const ravi = await (await browser.newContext()).newPage();
   await ravi.goto(`${address}/sites`);
   await signIn(ravi, cloud, "ravi@elsewhere.example");
-  const accept = ravi.getByRole("button", { name: "Accept: Clients" });
-  await expect(accept).toBeVisible();
-  await expect(ravi.getByRole("link", { name: "walks" })).toHaveCount(0);
+  await expect(ravi.getByRole("button", { name: "Accept: Clients" })).toBeVisible();
+  await expect(ravi.getByRole("link", { name: "New site" })).toHaveCount(0);
   await ravi.reload();
-  await accept.click();
-  await ravi.getByRole("link", { name: "walks" }).click();
-  await expect(ravi.getByRole("heading", { name: "walks", level: 1 })).toBeVisible();
+  await acceptInvitation(ravi);
 
+  await page.reload();
+  await page.getByRole("button", { name: "Actions for ada@acme.example" }).click();
+  await page.getByRole("menuitem", { name: "Leave organization" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Leave organization" }).click();
+  await expect(page).toHaveURL(`${address}/sites`);
+
+  const { answer } = await pakshi("transfer", "Clients", "--confirm", "walks");
+  expect(answer).toContain("An owner can accept walks");
+  const client = await projectFolder(cloud, "walks", ravi.context());
+  await installStarter(workspace, client.folder);
+  const denied = 'You have no project "walks" with permission for this action';
+  await expect(client.pakshi("status")).rejects.toThrow(denied);
+  expect((await pakshi("status")).answer).toContain("Release 1 of walks is live");
+  await ravi.reload();
+  await ravi.getByRole("link", { name: "Accept or decline" }).click();
+  await expect(ravi.getByRole("heading", { name: "Move walks to Clients?" })).toBeVisible();
+  await ravi.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(ravi).toHaveURL(clients);
+
+  await expect(pakshi("status")).rejects.toThrow(denied);
+  await expect(pakshi("pull", "walks", join(folder, "copy"))).rejects.toThrow(denied);
+  await page.goto(`${address}/sites/walks`);
+  await expect(page.getByRole("heading", { name: "This page isn't here" })).toBeVisible();
+
+  const pulled = join(client.computer, "client-copy");
+  await expect(client.pakshi("pull", "walks", pulled)).rejects.toThrow(denied);
+  await openMyPermissions(ravi, "walks");
+  await grantPermissions(ravi, ["Download the source code"]);
+  const source = await client.pakshi("pull", "walks", pulled, "--json");
+  expect(JSON.parse(source.answer)).toMatchObject({
+    release: 1,
+    isLive: true,
+    commit: deployed.commit,
+  });
+  expect(await readFile(join(pulled, "public/walks.txt"), "utf8")).toBe("Meet at the pier");
+  await expect(client.pakshi("status")).rejects.toThrow(denied);
+  await grantPermissions(ravi, ["See the site and its status"]);
+  await ravi.goto(`${address}/sites/walks`);
   await expect(ravi.getByRole("group", { name: "Production" })).toContainText(/Release\s*1/u);
   expect(await account.visit("walks", "/pakshi/release").json()).toEqual({ release: 1 });
-  const client = await projectFolder(cloud, "walks", ravi.context());
-  const pulled = join(client.computer, "client-copy");
-  await client.pakshi("pull", "walks", pulled);
-  expect(await readFile(join(pulled, "public/walks.txt"), "utf8")).toBe("Meet at the pier");
 
+  await ravi.goto(clients);
+  const successor = "mei@pakshi-installation.example";
+  await inviteOwner(ravi, successor);
   await page.goto(`${address}/people`);
   await page.getByRole("link", { name: "ravi@elsewhere.example" }).click();
   await page.getByRole("button", { name: "More actions" }).click();
   await page.getByRole("menuitem", { name: "Remove from Example Console" }).click();
-  await page.getByRole("button", { name: "Remove from Example Console" }).click();
+  const remove = page.getByRole("button", { name: "Remove from Example Console" });
+  await remove.click();
+  await expect(page.getByText("Make another member an owner of Clients first.")).toBeVisible();
+  const mei = await (await browser.newContext()).newPage();
+  await mei.goto(`${address}/sites`);
+  await signIn(mei, cloud, successor);
+  await acceptInvitation(mei);
+  await remove.click();
   await expect(page.getByText("By ada@acme.example")).toBeVisible();
   await ravi.reload();
   await expect(ravi.getByRole("heading", { name: "Sign in to Example Console" })).toBeVisible();
+  await mei.goto(clients);
+  await openMyPermissions(mei, "walks");
 }, 120_000);

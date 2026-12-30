@@ -96,7 +96,7 @@ type CloudSite = Awaited<ReturnType<typeof startCloudSite>>;
 export const openPage = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name, exact: true }).click();
 
-export async function choose(page: Page, label: string, option: string) {
+async function choose(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
@@ -111,20 +111,39 @@ export async function signIn(page: Page, { see, printed }: CloudSite, email: str
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-export async function makeSite(page: Page, address: string, name: string, visitors: string) {
-  await page.goto(`${address}/sites/new`);
-  await fillSite(page, name, visitors);
+export async function openMyPermissions(page: Page, site: string) {
+  const sites = page.getByRole("list", { name: "Site permissions" });
+  await sites.getByRole("link", { name: site, exact: true }).click();
+  const me = page.getByRole("listitem").filter({ hasText: "(you)" });
+  await expect(me).toContainText("No permissions");
+  await me.getByRole("link").click();
 }
 
-async function fillSite(page: Page, name: string, visitors: string) {
+export async function grantPermissions(page: Page, permissions: readonly string[]) {
+  for (const name of permissions) await page.getByRole("checkbox", { name }).check();
+  const save = page.getByRole("button", { name: "Save permissions" });
+  await save.click();
+  await expect(save).toBeHidden();
+  await expect(page.getByRole("region", { name: "Messages" })).toContainText("Permissions saved");
+}
+
+export async function makeSite(
+  page: Page,
+  name: string,
+  visitors: string,
+  permissions: readonly string[],
+) {
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await choose(page, "Where are most of its visitors?", visitors);
   await page.getByRole("button", { name: "Make the site" }).click();
+  await openMyPermissions(page, name);
+  await grantPermissions(page, ["See the site and its status", ...permissions]);
+  await page.goto(new URL(`/sites/${name}`, page.url()).href);
   await expect(page.getByText("Not online yet")).toBeVisible();
 }
 
 /** Opens a new installation as its first administrator, who makes a site. */
-async function begin(browser: Browser, cloud: CloudSite, name: string) {
+async function begin(browser: Browser, cloud: CloudSite) {
   const person = await browser.newContext();
   const page = await person.newPage();
   await page.goto(`${cloud.address}/sites`);
@@ -132,7 +151,6 @@ async function begin(browser: Browser, cloud: CloudSite, name: string) {
   await page.getByRole("link", { name: "Open Organizations" }).click();
   await createOrganization(page, "Design");
   await page.getByRole("link", { name: "Create one" }).click();
-  await fillSite(page, name, "Africa");
   return { person, page };
 }
 
@@ -153,11 +171,12 @@ export async function projectFolder(cloud: CloudSite, name: string, person: Brow
   return site;
 }
 
-export async function createProject(name: string) {
+export async function createProject(name: string, permissions: readonly string[]) {
   const cloud = await startCloudSite();
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
-  const { person, page } = await begin(browser, cloud, name);
+  const { person, page } = await begin(browser, cloud);
+  await makeSite(page, name, "Africa", permissions);
   const site = await projectFolder(cloud, name, person);
   return { ...site, cloud, browser, page };
 }
