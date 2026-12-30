@@ -193,7 +193,7 @@ type GroupOf<C, B extends readonly unknown[]> = B extends readonly [infer First,
     ? GroupOf<C, Rest> & NamedBy<C, Last>
     : Partial<Joined<NamedBy<C, B[number]>>>;
 type Tally<C, B, Single, Row> = B extends readonly unknown[]
-  ? readonly Simplify<GroupOf<C, B> & Row & { readonly count: number }>[]
+  ? readonly Simplify<GroupOf<C, B> & Row>[]
   : Single;
 type Summed<X> =
   X extends Field<"money", infer V, unknown>
@@ -259,12 +259,14 @@ type KeyProblem<K, Key> = [Extract<K, string>] extends [never]
     : Problem<Say<"plainKey">>;
 
 type KeysOf<T> = T extends unknown ? keyof T & string : never;
-type Extra<Given, Allowed> = Record<Exclude<KeysOf<Given>, keyof Allowed>, never>;
+type Extra<Given, Allowed> = {
+  [K in Exclude<KeysOf<Given>, keyof Allowed>]: Problem<`There is no "${K}" here.`>;
+};
 type OptionsOf<O, Allowed> = Allowed &
   (unknown extends O
     ? unknown
     : Extra<O, Allowed> & {
-        [K in ("select" | "include") & keyof Allowed]?:
+        [K in ("select" | "include" | "orderBy") & keyof Allowed]?:
           | Extra<Option<O, K>, NonNullable<Option<Allowed, K>>>
           | undefined;
       });
@@ -298,7 +300,7 @@ export interface Reads<
   ): Promise<With<C, A, All, O, L, true> | null>;
   /** One page of them, at most `limit`. */
   list<const W extends Allowed, P extends boolean = false, const O = unknown>(
-    options: ListOptions<O, Find<C, Allowed, W, O> & Paged<O> & One<C, All, P, Cur, L, O, false>>,
+    options: O & OptionsOf<O, Find<C, Allowed, W, O> & Paged<O> & One<C, All, P, Cur, L, O, false>>,
   ): Promise<Page<With<C, A, All, O, L, false>, Flag<O, "total">>>;
   /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
   all<
@@ -321,7 +323,7 @@ export interface Reads<
       O,
       ReadIn<L> & Tallied<Allowed, W, By<C, HiddenIn<C, P> | HiddenOwner<A, C>>, P, O>
     >
-  ): Promise<Tally<C, Option<O, "by">, number, unknown>>;
+  ): Promise<Tally<C, Option<O, "by">, number, { readonly count: number }>>;
   /**
    * Adds up a number or an amount, as in `sum("total")`, or for each group, as in
    * `sum("total", { by: [{ month: "createdAt" }] })`. A field in several currencies has one sum for
@@ -339,6 +341,15 @@ export interface Reads<
       ReadIn<L> & Tallied<Allowed, W, By<C, HiddenIn<C, P> | HiddenOwner<A, C>>, P, O>
     >
   ): Promise<
-    Tally<C, Option<O, "by">, Summed<FieldsOf<C>[X]>, { readonly sum: Summed<FieldsOf<C>[X]> }>
+    Tally<
+      C,
+      Option<O, "by">,
+      Summed<FieldsOf<C>[X]>,
+      {
+        readonly sum: Summed<FieldsOf<C>[X]>;
+        /** How many match, including entries without this amount. */
+        readonly count: number;
+      }
+    >
   >;
 }

@@ -24,6 +24,11 @@ const editor = await stays.get(key, { select: { version: true } });
 if (editor) await stays.update(editor, { people: 2 });
 const lookup: Parameters<typeof stays.get> = [key, { select: { name: true } }];
 await stays.get(...lookup);
+// @ts-expect-error Only a field on the stay can be used for sorting.
+await stays.list({ limit: 5, orderBy: { peopel: "asc" } });
+const list = (options: Parameters<typeof stays.list>[0]) => stays.list(options);
+const selected = await list({ limit: 5, select: { name: true } });
+for (const row of selected.items) expectTypeOf(row.people).toEqualTypeOf<number | undefined>();
 const whole = await stays.get(key, { select: {} });
 expectTypeOf(whole).toEqualTypeOf<Awaited<ReturnType<typeof stays.get>>>();
 
