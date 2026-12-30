@@ -199,6 +199,7 @@ export const invoicesModule = defineModule(invoices, {
   things: { issuer: issuerThing, documents: documentsThing },
   finds: findDocuments,
   attention: Effect.map(Effect.all([findOwed, findRefused]), (found) => found.flat()),
+  failures: [sameNumberJob],
   explainJob,
   backup: { files: filesInSql, without: ["invoices_downloads", "invoices_expired"] },
   schedules: (site) => [nightly(tidyJob, site)],

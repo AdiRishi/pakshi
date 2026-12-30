@@ -1,6 +1,8 @@
-import type { InputOf } from "@repo/module/contract";
+import { type InputOf, job } from "@repo/module/contract";
+import { Jobs } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Zip from "effect/encoding/Zip";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { assert, expect, it } from "vitest";
 
@@ -130,6 +132,106 @@ it("goes on with the numbers after the database went back to before there was an
   await site.saveIssuer();
   expect(await site.issue(orderOf("two"))).toMatchObject({ number: "RJ/26-27/I00002" });
   expect((await site.open(invoice?.url ?? "")).status).toBe(200);
+});
+
+it("lets payments staff dismiss a restored invoice number clash without retrying it", async () => {
+  const site = await openSite();
+  const startOver = await site.backUp();
+  await site.saveIssuer();
+  const first = await site.issue(orderOf("one"));
+  await site.settle();
+  const restoreFirst = await site.backUp();
+
+  // A new archive starts the same series before the first database comes back.
+  await startOver();
+  await site.moveBucket([]);
+  await site.saveIssuer();
+  const second = await site.issue(orderOf("two"));
+  await site.settle();
+  assert.isNotNull(first);
+  assert.isNotNull(second);
+  expect(second.id).not.toBe(first.id);
+  expect(second.number).toBe(first.number);
+  await restoreFirst();
+  await site.issue(orderOf("three"));
+  await site.settle();
+
+  const problems = () => site.ask("attention.list", {}, site.asPayments);
+  const listed = await problems();
+  expect(listed).toMatchObject([
+    {
+      title: "Two documents have the number RJ/26-27/I00001",
+      detail: expect.stringContaining("Ask your accountant which of the two needs a credit note."),
+      failedJobs: { canRunAgain: false },
+    },
+  ]);
+  const failure = listed[0]?.failedJobs;
+  assert.isDefined(failure);
+  const { ids } = failure;
+  await expect(site.ask("jobs.run_again", { ids }, site.asPayments)).rejects.toMatchObject({
+    code: "not_found",
+  });
+  await site.ask("jobs.dismiss", { ids }, site.asPayments);
+  expect(await problems()).toEqual([]);
+  expect(await site.attention()).toMatchObject([{ opens: { place: "issuers" } }]);
+});
+
+it.each([
+  {
+    reason: "a different payload version",
+    descriptor: job("invoices.same_number", {
+      number: Schema.String,
+      source: Schema.optionalKey(Schema.String),
+    }),
+    canRunAgain: false,
+  },
+  {
+    reason: "a retryable job",
+    descriptor: job("invoices.same_number", { number: Schema.String }),
+    canRunAgain: true,
+  },
+])(
+  "leaves an invoice clash with settings staff for $reason",
+  async ({ descriptor, canRunAgain }) => {
+    const site = await openSite();
+    await site.during(
+      Jobs.use(({ giveUp }) =>
+        giveUp(
+          descriptor,
+          { number: "B-42" },
+          {
+            key: "other",
+            error: "Duplicate number",
+            says: null,
+            canRunAgain,
+          },
+        ),
+      ),
+    );
+    expect(await site.ask("attention.list", {}, site.asPayments)).toEqual([]);
+    expect(await site.attention()).toMatchObject([
+      { title: "Something that Pakshi does by itself failed" },
+    ]);
+  },
+);
+
+it("lets payments staff retry a credit note once both parcels are invoiced", async () => {
+  const site = await openSite();
+  await site.issue(orderOf("one", { once: "parcel-1" }));
+  await site.issue({ ...creditOf("one"), lines: { back: 150_000 } });
+  await site.saveIssuer();
+  await site.settle();
+  const [problem] = await site.ask("attention.list", {}, site.asPayments);
+  assert.isDefined(problem?.failedJobs);
+  expect(problem.failedJobs.canRunAgain).toBe(true);
+
+  await site.issue(orderOf("one", { once: "parcel-2" }));
+  await site.ask("jobs.run_again", { ids: problem.failedJobs.ids }, site.asPayments);
+  await site.settle();
+  expect(await site.copies("one")).toContainEqual(
+    expect.objectContaining({ number: "RJ/26-27/C00001", gross: 150_000 }),
+  );
+  expect(await site.attention()).toEqual([]);
 });
 
 it("requires both current and retired issuers to confirm their series after a move", async () => {
