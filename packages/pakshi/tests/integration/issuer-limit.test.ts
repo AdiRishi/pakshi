@@ -1,11 +1,11 @@
 import { money } from "pakshi";
-import { expect, it } from "vitest";
+import { expect } from "vitest";
 
-import { localSite } from "../support/local.ts";
+import { test } from "../support/local.ts";
 import { site } from "../types/sites/shop/src/site.ts";
 
-it("previews and saves a seller's goods limit as money", async (context) => {
-  const { visit } = await localSite(context, site);
+test("previews and saves a seller's goods limit as money", async ({ local }) => {
+  const { visit } = await local.site(site);
   const { invoices } = site.system;
   const draft = {
     issuer: {
