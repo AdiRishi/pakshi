@@ -8,14 +8,31 @@ import { it } from "vitest";
 
 import { installStarter } from "../../../../scripts/copy-site.ts";
 import { siteEnv, workspace } from "../dev-server";
-import { createProject, makeSite, openPage } from "../hosted";
+import { createProject, openPage } from "../hosted";
 import { releaseOn } from "./project";
 
 const run = promisify(execFile);
+const siteFile = "src/site.ts";
+const lockfile = "lockfileVersion: '9.0'\n";
+
+const git = async (...args: readonly string[]) => (await run("git", args)).stdout;
+
+async function starterInWorkspace(name: string) {
+  const project = await createProject(name);
+  const { computer, folder, write } = project;
+  await installStarter(workspace, folder);
+  await write("pakshi.json", JSON.stringify({ cloud: name }));
+  await git("init", "--quiet", computer);
+  await write(".gitignore", "drafts\nnode_modules/\n.cloudflare/\n");
+  await write("../pnpm-lock.yaml", lockfile + "# workspace\n");
+  await write("pnpm-lock.yaml", lockfile);
+  const original = await readFile(join(folder, siteFile), "utf8");
+  return { ...project, original };
+}
 
 it("saves the source of each release without secrets, and gets an earlier one back", async () => {
-  const { page, cloud, computer, folder, write, pakshi, withKey } = await createProject("hills");
-  await installStarter(workspace, folder);
+  const { page, cloud, computer, folder, write, pakshi, withKey, original } =
+    await starterInWorkspace("hills");
   await openPage(page, "Deploy keys");
   await page.getByRole("button", { name: "Make a key" }).click();
   await page.getByLabel("What it is for").fill("CI");
@@ -24,12 +41,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   const deployKey = (await key.textContent()) ?? "";
   const ci = withKey(deployKey);
 
-  await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
-  // The site is a part of a larger repository, which has a rule of its own.
-  const git = async (...args: readonly string[]) => (await run("git", args)).stdout;
-  await git("init", "--quiet", computer);
   await write("../.gitignore", "keys.json\n");
-  await write(".gitignore", "drafts\nnode_modules/\n.cloudflare/\n");
   await write(".env.example", "WEATHER_KEY=");
   await symlink("/etc/hostname", join(folder, "out"));
   await symlink("package.json", join(folder, "in"));
@@ -48,12 +60,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   const ran = join(computer, "ran");
   await git("-C", computer, "config", "core.fsmonitor", `touch ${ran};`);
 
-  const siteFile = "src/site.ts";
-  const original = await readFile(join(folder, siteFile), "utf8");
   const approved = original.replace("My site", "Hill walks");
-  const lockfile = "lockfileVersion: '9.0'\n";
-  await write("../pnpm-lock.yaml", lockfile + "# workspace\n");
-  await write("pnpm-lock.yaml", lockfile);
   expect((await pakshi("deploy")).answer).toContain("Its source is saved.");
   await git("-C", folder, "-c", "core.fsmonitor=false", "add", ".");
   // An earlier step of a CI can write a key into the folder. Nobody has committed that.
@@ -82,28 +89,6 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   expect(JSON.parse(changed.answer)).toMatchObject({
     commit: null,
     sourceProblem: expect.any(String),
-  });
-  await write("../shared/name.ts", 'export const name = "Weekend walks";');
-  await write(
-    "../shared/package.json",
-    JSON.stringify({ name: "walks", version: "1.0.0", exports: "./name.ts" }),
-  );
-  const manifest = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
-  manifest.dependencies.walks = "1.0.0";
-  await write("package.json", JSON.stringify(manifest));
-  await symlink(join(computer, "shared"), join(folder, "node_modules/walks"));
-  await write(siteFile, `import { name } from "walks";\n${original.replace('"My site"', "name")}`);
-  const sibling = await pakshi("preview", "--json");
-  expect(JSON.parse(sibling.answer)).toMatchObject({
-    commit: null,
-    sourceProblem: expect.stringContaining("../shared/name.ts"),
-  });
-  await write(siteFile, original);
-  await rm(join(folder, "pnpm-lock.yaml"));
-  const parent = await pakshi("preview", "--json");
-  expect(JSON.parse(parent.answer)).toMatchObject({
-    commit: null,
-    sourceProblem: expect.stringContaining("../pnpm-lock.yaml"),
   });
   await expect(stat(ran)).rejects.toThrow("ENOENT");
 
@@ -157,16 +142,34 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   await pakshi("pull", "hills", latest);
   expect((await git("-C", latest, "log", "--format=%s")).trim().split("\n")).toHaveLength(3);
   expect((await git("-C", latest, "rev-parse", "--is-shallow-repository")).trim()).toBe("false");
+}, 120_000);
 
-  // The site matters more than the copy of its source. In another project, because one can have
-  // three deployments a minute.
-  await makeSite(
-    page,
-    cloud.address,
-    "cliffs",
-    "The United Kingdom, and the rest of Western Europe",
+it("still launches a site when its source cannot be saved", async () => {
+  const { computer, folder, write, pakshi, original } = await starterInWorkspace("cliffs");
+  await write("../shared/name.ts", 'export const name = "Weekend walks";');
+  await write(
+    "../shared/package.json",
+    JSON.stringify({ name: "walks", version: "1.0.0", exports: "./name.ts" }),
   );
-  await write("pakshi.json", JSON.stringify({ cloud: "cliffs" }));
+  const manifest = JSON.parse(await readFile(join(folder, "package.json"), "utf8"));
+  manifest.dependencies.walks = "1.0.0";
+  await write("package.json", JSON.stringify(manifest));
+  await symlink(join(computer, "shared"), join(folder, "node_modules/walks"));
+  await write(siteFile, `import { name } from "walks";\n${original.replace('"My site"', "name")}`);
+  const sibling = await pakshi("preview", "--json");
+  expect(JSON.parse(sibling.answer)).toMatchObject({
+    commit: null,
+    sourceProblem: expect.stringContaining("../shared/name.ts"),
+  });
+  await write(siteFile, original);
+  await rm(join(folder, "pnpm-lock.yaml"));
+  const parent = await pakshi("preview", "--json");
+  expect(JSON.parse(parent.answer)).toMatchObject({
+    commit: null,
+    sourceProblem: expect.stringContaining("../pnpm-lock.yaml"),
+  });
+
+  await write("pnpm-lock.yaml", lockfile);
   await write("film.mp4", "");
   await truncate(join(folder, "film.mp4"), 40 * 1024 * 1024);
   expect((await pakshi("deploy")).answer).toMatch(
