@@ -49,6 +49,49 @@ it("leads from a form to its reply, tests it unpublished, publishes it and shows
   await expect(page.getByRole("dialog").getByText(/stayed in the test inbox/u)).toBeVisible();
 });
 
+it("explains failed delivery history refreshes in French and lets staff retry", async () => {
+  await sendEnquiry({ name: "Dawn", email: "dawn@home.example", message: "Is it open?" });
+  await settle();
+  const page = await openStudio(desk);
+  await page.evaluate(() => localStorage.setItem("pakshi.studio.language", "fr"));
+  await page.goto(new URL("/studio/emails/history?list=look", page.url()).href);
+  const main = page.getByRole("main");
+  const clear = main.getByText("Rien n'a été refusé, et rien n'est incertain");
+  const alert = main.getByRole("alert");
+  const retry = main.getByRole("button", { name: "Réessayer" });
+  await expect(clear).toBeVisible();
+
+  const refresh = () =>
+    page.evaluate(() => document.dispatchEvent(new Event("visibilitychange", { bubbles: true })));
+  await page.route("**/staff/call", (route) =>
+    route.request().postData()?.includes('"email.history"') ? route.abort() : route.continue(),
+  );
+  await refresh();
+  await expect(alert).toContainText("Vérifiez votre connexion", { timeout: 10_000 });
+  await expect(clear).toHaveCount(0);
+  await page.unroute("**/staff/call");
+  await retry.click();
+  await expect(clear).toBeVisible();
+  await expect(alert).toHaveCount(0);
+
+  await main.getByRole("radio", { name: "Tous" }).click();
+  const delivery = main.getByRole("row", { name: /Dans la boîte de test/u });
+  const link = delivery.getByRole("link");
+  await link.focus();
+  await page.route("**/staff/call", (route) =>
+    route.request().postData()?.includes('"email.history"')
+      ? route.fulfill({ status: 500, json: { failed: "Server error", request: "REQ-42" } })
+      : route.continue(),
+  );
+  await refresh();
+  await expect(alert).toContainText(/donnez ce numéro.*REQ-42/u, { timeout: 10_000 });
+  await expect(link).toBeFocused();
+  await page.unroute("**/staff/call");
+  await retry.click();
+  await expect(alert).toHaveCount(0);
+  await expect(delivery).toBeVisible();
+});
+
 it("lets staff change only the greeting of a visit confirmation, in French on a phone", async () => {
   const page = await openStudio({ width: 390, height: 844 });
   const main = page.getByRole("main");
