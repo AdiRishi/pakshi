@@ -14,10 +14,16 @@ import {
   type ScheduleQuery,
   type ScheduleStanding,
 } from "../provider/index.ts";
-import { Providers } from "../providers.ts";
+import { Providers, providerTitle } from "../providers.ts";
 import { announce } from "../receipts/announce.ts";
+import { samePeriod } from "../rules/periods.ts";
 import { receive } from "../settling/settle.ts";
-import { awaitingCancellation, endsUnpaid, mustStopSchedule } from "./calendar.ts";
+import {
+  awaitingCancellation,
+  endsUnpaid,
+  mustStopSchedule,
+  periodWhileUnsettled,
+} from "./calendar.ts";
 import { nextPaymentOf } from "./next-payment.ts";
 import { endNow } from "./over.ts";
 import { saveSubscription } from "./saving.ts";
@@ -100,29 +106,65 @@ const observe = Effect.fn("payments.observeSchedule")(function* (one: Subscripti
   );
 });
 
-const credit = Effect.fnUntraced(function* (
+const reconcileInvoice = Effect.fnUntraced(function* (
   one: Subscription,
-  reference: string,
+  schedule: ScheduleStanding,
   paid: Extract<ScheduledPayment, { state: "paid" }>,
 ) {
-  const { sql, subscriptions, attempts, payments } = yield* Books;
+  const { sql, subscriptions, attempts, payments, alertOnce, solved } = yield* Books;
   const { provider, account } = one;
   const { payment, isNew } = yield* nextPaymentOf(one);
   const { deal } = payment;
   if (!provider || !account || !deal)
     return yield* Effect.die(new Error("Missing renewal details"));
-  // Some providers record invoice boundaries in whole seconds.
-  const second = (ms: number) => Math.floor(ms / 1000);
+  const [other] = yield* sql`SELECT 1 FROM payments_receipts
+    WHERE provider = ${provider} AND account = ${account} AND reference = ${paid.reference}
+      AND (attempt_id IS NOT NULL OR scheduled_payment IS NOT ${payment.id})
+    UNION ALL SELECT 1 FROM payments_attempts WHERE provider = ${provider} AND account = ${account}
+      AND reference = ${paid.reference} AND state = 'paid'`;
+  if (other) return yield* unresolved("This payment already belongs to another period.");
+  const about = `invoice:${payment.id}:${paid.reference}`;
+  const expected = {
+    amount: { minorUnits: payment.amount, currency: payment.currency },
+    from: deal.starts,
+    until: deal.until,
+  };
+  const collected = {
+    amount: paid.amount,
+    from: paid.starts.getTime(),
+    until: paid.until.getTime(),
+  };
   if (
-    second(paid.starts.getTime()) !== second(deal.starts) ||
-    second(paid.until.getTime()) !== second(deal.until) ||
+    !samePeriod(expected, collected) ||
     paid.amount.minorUnits !== payment.amount ||
     paid.amount.currency !== payment.currency
-  )
-    return yield* unresolved("The invoice does not match the agreed amount or service period.");
-  const [other] = yield* attempts.find(sql`provider = ${provider} AND account = ${account}
-      AND reference = ${paid.reference} AND state = 'paid'`);
-  if (other) return yield* unresolved("This payment already belongs to another period.");
+  ) {
+    yield* attempts.recordReceipt(
+      { provider, account, kind: "scheduled", id: null, paymentId: payment.id },
+      paid,
+    );
+    yield* alertOnce(
+      about,
+      { subscription: one.id },
+      {
+        _tag: "schedule_mismatch",
+        provider: yield* providerTitle(provider),
+        schedule: schedule.reference,
+        billing: schedule.state,
+        invoice: paid.invoice ?? null,
+        reference: paid.reference,
+        paidAt: paid.at.getTime(),
+        expected,
+        collected,
+        accessUntil:
+          one.opens && one.accountId
+            ? (periodWhileUnsettled(one).closesAt?.getTime() ?? null)
+            : null,
+      },
+    );
+    return "mismatch" as const;
+  }
+  yield* solved(about);
   const attempt = newAttempt({
     id: yield* nameFor("scheduled", payment.id),
     paymentId: payment.id,
@@ -136,7 +178,7 @@ const credit = Effect.fnUntraced(function* (
     asked: null,
     terms: payment.terms,
     deal,
-    theirs: reference,
+    theirs: schedule.reference,
     lookAt: null,
     state: "paid",
     createdAt: yield* Clock.currentTimeMillis,
@@ -146,16 +188,27 @@ const credit = Effect.fnUntraced(function* (
   if (isNew) yield* payments.insert(payment);
   yield* attempts.insert(attempt);
   yield* attempts.recordReceipt(attempt, paid);
-  if (!mustStopSchedule(one)) yield* subscriptions.update(one.id, { nextPayment: payment.id });
+  if (!mustStopSchedule(one))
+    yield* subscriptions.update(one.id, { nextPayment: payment.id, scheduleUnsettled: false });
   yield* receive(
     { attempt, at: paid.at.getTime(), reference: paid.reference, method: null },
     payment,
   );
+  return "matched" as const;
 });
 
 const checkAgain = Effect.fnUntraced(function* (id: string, at: number) {
   yield* (yield* Books).subscriptions.update(id, { scheduleCheck: at });
   yield* doAt(scheduleJob, id, at);
+});
+
+const finishSchedule = Effect.fnUntraced(function* (one: Subscription, expired: boolean) {
+  const { id } = one;
+  yield* (yield* Books).subscriptions.update(id, { scheduleCheck: null, scheduleUnsettled: false });
+  if (one.state !== "active" || one.replacedBy !== null) return;
+  if (expired) return yield* endNow(one, "payment_failed");
+  if (one.renews) yield* stopRenewing(one);
+  yield* announce("cancelled", [id, "provider"], { subscription: id });
 });
 
 const applyObservation = Effect.fnUntraced(function* (
@@ -185,9 +238,15 @@ const applyObservation = Effect.fnUntraced(function* (
   if (found && found.reference !== one.scheduleReference)
     yield* saveSubscription(id, { scheduleReference: found.reference });
   if (found && invoice?.state === "paid") {
-    yield* credit(one, found.reference, invoice);
-    if (!stopping) return yield* checkAgain(id, now);
+    const result = yield* reconcileInvoice(one, found, invoice);
+    if (result === "matched" && !stopping) return yield* checkAgain(id, now);
+    if (found.state === "stopped") return yield* finishSchedule(one, false);
+    yield* subscriptions.update(id, { scheduleUnsettled: true, failedAt: null });
+    yield* matchPlan(id);
+    return yield* checkAgain(id, now + hour);
   }
+  if (one.scheduleUnsettled && invoice?.state !== "processing")
+    yield* subscriptions.update(id, { scheduleUnsettled: false });
   if (invoice?.state === "retrying" && one.failedAt === null && !stopping) {
     const about = { subscription: id };
     yield* subscriptions.update(id, { failedAt: now });
@@ -203,15 +262,8 @@ const applyObservation = Effect.fnUntraced(function* (
   if (!stopping && unpaid && now < deadline)
     return yield* checkAgain(id, Math.min(now + hour, deadline));
 
-  if (!found || (found.state === "stopped" && invoice?.state !== "processing")) {
-    yield* subscriptions.update(id, { scheduleCheck: null });
-    if (one.state === "active" && one.replacedBy === null) {
-      if (!stopping && now >= deadline) return yield* endNow(one, "payment_failed");
-      if (one.renews) yield* stopRenewing(one);
-      yield* announce("cancelled", [id, "provider"], { subscription: id });
-    }
-    return;
-  }
+  if (!found || (found.state === "stopped" && invoice?.state !== "processing"))
+    return yield* finishSchedule(one, !stopping && now >= deadline);
   const next = now < one.paidUntil ? Math.min(now + day, one.paidUntil) : now + hour;
   yield* checkAgain(id, next);
 }, transaction);
@@ -240,6 +292,7 @@ export const reconcileSchedule = Effect.fn("payments.reconcileSchedule")(functio
             { subscription: id },
             { _tag: "schedule_unclear", said: error.message },
           );
+          yield* subscriptions.update(id, { scheduleUnsettled: true });
           yield* matchPlan(id);
           yield* checkAgain(id, (yield* Clock.currentTimeMillis) + hour);
         }),

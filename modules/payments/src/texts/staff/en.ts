@@ -138,6 +138,14 @@ export const en = {
   "alert.cantSend": "Pakshi can't send money back with {provider}.",
   "alert.olderAccount": "This was paid to your older account at {provider}.",
   "alert.byHand": "Sign in there and give {amount} back. Then say at the payment that it's done.",
+  "alert.schedule_mismatch":
+    "The buyer agreed to {asked}. {provider} collected {has} under reference {reference}. This payment hasn't renewed the subscription.",
+  "alert.wrong_period":
+    "The invoice covers {starts} to {ends}. The agreed period runs from {from} to {until}.",
+  "alert.accessUntil": "The access deadline is {moment}.",
+  "alert.billing.active":
+    "{provider} is still billing the buyer. Check the invoice before you close this alert.",
+  "alert.billing.stopped": "{provider} has stopped billing the buyer.",
   "alert.schedule_unclear":
     "Pakshi can't tell yet how this renewal stands. It keeps checking with the provider, and this stays here until it is clear. If it takes long, look it up at the provider.",
   "alert.schedule_refused":

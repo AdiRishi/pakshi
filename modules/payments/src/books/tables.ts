@@ -105,8 +105,9 @@ export const migrations: Migrations = [
 
     `CREATE TABLE payments_receipts (
       provider TEXT NOT NULL, account TEXT NOT NULL, reference TEXT NOT NULL,
-      attempt_id TEXT NOT NULL REFERENCES payments_attempts(id),
+      attempt_id TEXT REFERENCES payments_attempts(id), scheduled_payment TEXT,
       amount INTEGER NOT NULL CHECK (amount >= 0), currency TEXT NOT NULL, paid_at INTEGER NOT NULL,
+      CHECK (attempt_id IS NOT NULL OR scheduled_payment IS NOT NULL),
       PRIMARY KEY (provider, account, reference)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX payments_receipts_attempt ON payments_receipts (attempt_id)`,
 
@@ -125,7 +126,7 @@ export const migrations: Migrations = [
       failed_at INTEGER, failures INTEGER NOT NULL DEFAULT 0, reminders INTEGER NOT NULL DEFAULT 0,
       needs_buyer INTEGER NOT NULL DEFAULT 0,
       approved_by TEXT REFERENCES payments_attempts(id) CHECK (approved_by IS NULL OR method IS NOT NULL),
-      schedule_zone TEXT, schedule_reference TEXT, schedule_check INTEGER,
+      schedule_zone TEXT, schedule_reference TEXT, schedule_check INTEGER, schedule_unsettled INTEGER NOT NULL,
       replaced_by TEXT, changing TEXT,
       ended_because TEXT CHECK (ended_because IN ('refunded', 'not_renewed', 'payment_failed',
         'removed')),
@@ -202,6 +203,8 @@ export const migrations: Migrations = [
     `CREATE TABLE payments_attention (
       about TEXT PRIMARY KEY, payment_id TEXT, subscription_id TEXT, alert TEXT NOT NULL,
       at INTEGER NOT NULL, solved_at INTEGER) STRICT`,
+    `CREATE INDEX payments_mismatches ON payments_attention (subscription_id)
+      WHERE alert ->> '_tag' = 'schedule_mismatch'`,
     `CREATE INDEX payments_attention_open ON payments_attention (at) WHERE solved_at IS NULL`,
 
     `CREATE TABLE payments_notices (

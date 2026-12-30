@@ -143,6 +143,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     renews,
     scheduleZone,
     scheduleReference: null,
+    scheduleUnsettled: false,
     scheduleCheck: scheduleZone ? now : null,
     startsAt: deal.starts,
     countedFrom: scheduleZone ? deal.until : waits ? deal.starts : deal.calendar.from,

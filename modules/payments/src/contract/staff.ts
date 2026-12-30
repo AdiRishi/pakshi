@@ -5,6 +5,7 @@ import { contract, operation, pageOf, sortedListing, Steps } from "@repo/module/
 import * as Schema from "effect/Schema";
 
 import { mandateMethods } from "../provider/provider.ts";
+import { ProviderInvoice } from "../provider/values.ts";
 import { ways } from "../rules/by-hand.ts";
 import { Subscription } from "./index.ts";
 
@@ -156,6 +157,8 @@ const MembershipLine = Schema.Struct({
 });
 export type MembershipLine = typeof MembershipLine.Type;
 
+const Cycle = Schema.Struct({ amount: WireMoney, from: Time, until: Time });
+
 /** What happened, in the language of whoever asks, the oldest first. */
 const Story = Schema.Array(Schema.Struct({ at: Time, words: Schema.String }));
 
@@ -172,6 +175,8 @@ const Alerts = Schema.Array(
     subscription: Text,
     /** The money that should go back, for `money.refund_is_done` and `money.refund_again`. */
     refund: Text,
+    /** The disputed renewal invoice in the merchant dashboard. */
+    invoice: Schema.NullOr(ProviderInvoice),
     /** The payout that didn't arrive, for `money.payout`. */
     payout: Text,
     /** A payout failed that was never in the books, so `money.payouts` doesn't have it. */
@@ -415,6 +420,18 @@ export const money = contract("money", {
         canPause: Schema.Boolean,
         /** The one that takes its place. */
         replacedBy: Text,
+        /** The provider's first report of each disputed renewal, even after staff close the alert. */
+        mismatches: Schema.Array(
+          Schema.Struct({
+            schedule: Schema.String,
+            invoice: Schema.NullOr(ProviderInvoice),
+            reference: Schema.String,
+            paidAt: Time,
+            expected: Cycle,
+            collected: Cycle,
+            solvedAt: Schema.NullOr(Time),
+          }),
+        ),
         payments: Schema.Array(
           Schema.Struct({
             ...PaymentLine.fields,

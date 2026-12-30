@@ -7,5 +7,10 @@ export const Amount = Schema.Struct({
   ),
 });
 
+export const ProviderInvoice = Schema.Struct({
+  reference: Schema.String,
+  url: Schema.String.check(Schema.isStartingWith("https://")),
+});
+
 /** A card or an account that the provider keeps for later charges. */
 export const Method = Schema.Struct({ reference: Schema.String, label: Schema.String });

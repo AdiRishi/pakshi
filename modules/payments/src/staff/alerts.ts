@@ -41,6 +41,8 @@ const Row = Schema.Struct({
   buyer: Schema.NullOr(Schema.String),
   alert: Schema.String,
   restored: Schema.BooleanFromBit,
+  stopped: Schema.BooleanFromBit,
+  accessEnd: Schema.NullOr(Schema.Int),
   at: Schema.Int,
 });
 const read = rowsOf(Row);
@@ -75,6 +77,7 @@ const findLostSales = Effect.fnUntraced(function* (lost: ReadonlySet<string>) {
 export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
   const { sql } = yield* Database;
   const alerts = yield* read(sql`SELECT a.about, a.payment_id AS payment,
+      s.schedule_check IS NULL AS stopped, coalesce(s.ended_at, s.paid_until) AS accessEnd,
       a.subscription_id AS subscription, coalesce(p.title, s.title) AS title,
       EXISTS (SELECT 1 FROM payments_refunds r WHERE r.id IN (a.alert ->> 'refund', a.alert ->> '$.owed.refund', a.alert ->> '$.marked.refund')
         AND r.generation <> (${restoreGeneration(sql)})) AS restored,
@@ -86,8 +89,17 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
     LIMIT ${limit}`);
   const all = alerts
     .toSorted((one, other) => other.at - one.at)
-    .map((row) => {
+    .map(({ stopped, accessEnd, ...row }) => {
       const alert = Option.getOrNull(readAlert(row.alert));
+      if (stopped && alert?._tag === "schedule_mismatch")
+        return {
+          ...row,
+          alert: {
+            ...alert,
+            billing: "stopped" as const,
+            accessUntil: alert.accessUntil === null ? null : accessEnd,
+          },
+        };
       if (row.restored && alert && "refund" in alert)
         return {
           ...row,
@@ -128,7 +140,7 @@ function whyItStays(alert: Alert | null) {
       return forStaff.said("refund.changed");
     case "refund_restored":
       return forStaff.said("alert.refund_restored", { amount: alert.amount });
-    // Access goes by it.
+    // Only the provider can confirm what happened to the invoice.
     case "schedule_unclear":
       return forStaff.said("alert.schedule_unclear");
     default:
@@ -145,6 +157,7 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     words: write(sayAlert(alert, timeZone, sale), theirs),
     refund: alert && "refund" in alert ? alert.refund : null,
     payout: payoutOf(alert),
+    invoice: alert?._tag === "schedule_mismatch" ? alert.invoice : null,
     isLostPayout: alert?._tag === "payout_failed" && alert.payout === null,
     canSolve: whyItStays(alert) === null,
     canTryAgain:

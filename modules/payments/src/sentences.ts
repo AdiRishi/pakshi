@@ -5,6 +5,7 @@ import { Alert, Note } from "./books/story.ts";
 import { readableAccount } from "./provider-tools/account.ts";
 import type { Amount, Reason } from "./provider/index.ts";
 import { takenByHand } from "./rules/by-hand.ts";
+import { samePeriod } from "./rules/periods.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
 /** Everything that staff read about what happened. The books keep only what it was and its values. */
@@ -170,6 +171,27 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
         said("alert.byHand", { amount }),
       );
     },
+    schedule_mismatch: ({ provider, expected, collected, reference, accessUntil, billing }) =>
+      together(
+        said("alert.schedule_mismatch", {
+          provider,
+          reference,
+          asked: expected.amount,
+          has: collected.amount,
+        }),
+        samePeriod(expected, collected)
+          ? null
+          : said("alert.wrong_period", {
+              from: { moment: expected.from, timeZone },
+              until: { moment: expected.until, timeZone },
+              starts: { moment: collected.from, timeZone },
+              ends: { moment: collected.until, timeZone },
+            }),
+        accessUntil === null
+          ? null
+          : said("alert.accessUntil", { moment: { moment: accessUntil, timeZone } }),
+        said(`alert.billing.${billing}`, { provider }),
+      ),
     schedule_unclear: ({ said: words }) =>
       together(said("alert.schedule_unclear"), inBrackets(words)),
     schedule_refused: ({ said: words }) =>

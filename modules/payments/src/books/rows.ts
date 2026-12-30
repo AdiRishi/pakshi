@@ -238,6 +238,8 @@ export const Subscription = Schema.Struct({
   scheduleZone: Text,
   scheduleReference: Text,
   scheduleCheck: Maybe,
+  /** The provider could have collected the next payment, but it cannot yet count for the period. */
+  scheduleUnsettled: Bit,
   failedAt: Maybe,
   failures: Schema.Int,
   reminders: Schema.Int,

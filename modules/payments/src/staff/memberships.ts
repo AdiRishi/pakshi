@@ -14,6 +14,7 @@ import { canPause, goOn, pausePlan } from "../renewing/pause.ts";
 import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alertsAbout } from "./alerts.ts";
+import { mismatchesOf } from "./evidence.ts";
 import {
   accountOfBuyer,
   contains,
@@ -109,6 +110,7 @@ export const showMembership = Effect.fnUntraced(function* ({
     opens: one.opens,
     canPause: line.state === "active" && (yield* canPause(one, yield* Clock.currentTimeMillis)),
     replacedBy: one.replacedBy,
+    mismatches: yield* mismatchesOf(id),
     payments: (yield* paymentLines(paid)).map((payment) => ({
       ...payment,
       period: periods.get(payment.id) ?? null,
