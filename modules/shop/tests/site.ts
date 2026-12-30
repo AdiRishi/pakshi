@@ -529,6 +529,8 @@ export async function openShop({
       const published = await during(openDraft(entry, language));
       return { id, revision: published.revision };
     },
+    removeTaxProviders: () =>
+      site.release({ ...definition, shop: { ...definition.shop, taxProviders: {} } }),
     changeCurrencies: async (next: readonly string[]) => {
       const payments = {
         currencies: Object.fromEntries(next.map((currency) => [currency, "pretend"])),

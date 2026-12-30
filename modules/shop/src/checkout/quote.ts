@@ -2,6 +2,7 @@ import type { Place } from "@repo/addresses";
 import { shares, taxTotal } from "@repo/invoices/rules";
 import { hash } from "@repo/module/runtime";
 import { checkKeys } from "@repo/payments";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 
@@ -13,14 +14,29 @@ import { quotePostage } from "../delivery/postage.ts";
 import { waysTo } from "../delivery/ways.ts";
 import type { OrderRow } from "../orders/rows.ts";
 import type { LineTax } from "../rules/tax.ts";
-import { quoteTax, taxFactsOf, taxNow } from "../tax/at-checkout.ts";
+import {
+  agreedCalculator,
+  chargeForTax,
+  goodsForTax,
+  quoteTax,
+  taxFactsOf,
+  taxNow,
+  unexpired,
+} from "../tax/at-checkout.ts";
 import { cashSettings, withCash } from "./cash.ts";
 import { depositFor } from "./deposit.ts";
 import { differencesIn } from "./differences.ts";
 
-// Completing an address or crossing midnight only needs consent if the offer changes.
-const agreedTax = ({ calculator, seller, registration }: typeof TaxTerms.Type) => ({
+// A provider may use the full address or date even when the resulting amount stays the same.
+const agreedTax = ({
   calculator,
+  seller,
+  registration,
+  quotedAddress,
+  on,
+}: typeof TaxTerms.Type) => ({
+  calculator: agreedCalculator(calculator),
+  ...(quotedAddress && { quotedAddress, on }),
   seller,
   registration,
 });
@@ -71,27 +87,14 @@ const options = Effect.fnUntraced(function* (
   const requested = cart.lines.map(({ variant, quantity, note }) => [variant, quantity, note]);
   const terms = [market.id, currency, requested, bought, code.name, code.promotionId, code.takes];
   const facts = yield* taxFactsOf(things.map(({ variant }) => variant));
-  const goods = things.map(({ variant, price, quantity }, index) => ({
-    isGoods: true,
-    kind: facts.get(variant)?.kind ?? null,
-    quantity,
-    amount: price * quantity,
-    value: lines[index] ?? 0,
-  }));
+  const goods = goodsForTax(things, lines, facts);
   const tax = yield* taxNow(currency);
   const settings = yield* cashSettings(currency);
-  const extra = (value: number) => ({
-    isGoods: false,
-    kind: null,
-    quantity: 1,
-    amount: value,
-    value,
-  });
   const depositOn = typeof owner === "string" ? yield* depositFor(currency) : () => owner.deposit;
   const available = selected === undefined ? ways : ways.filter(({ id }) => id === selected);
   const choices = available.map((way) => {
     const destination = way.collects ? (way.location?.address ?? null) : to;
-    const delivery = extra(way.price);
+    const delivery = chargeForTax("delivery", way.price);
     const total = worth + way.price;
     const shared = JSON.stringify([
       id,
@@ -116,7 +119,7 @@ const options = Effect.fnUntraced(function* (
     // Whole-unit rounding discounts the goods before tax. The fee follows the delivery rate.
     const off = shares(cash.odd, lines);
     const rounded = goods.map((line, i) => ({ ...line, value: line.value - (off[i] ?? 0) }));
-    const fee = cash.fee ? [extra(cash.fee)] : [];
+    const fee = cash.fee ? [chargeForTax("fee", cash.fee)] : [];
     const atDoor = tax.inputs([...rounded, delivery, ...fee], destination);
     return {
       ...choice,
@@ -138,7 +141,12 @@ export const stillOffered = Effect.fnUntraced(function* (
     choices: [current],
   } = yield* options(order.id, local, delivery.id);
   const selected = payBy === "cash" ? delivery.cash : delivery;
-  return current?.shared === delivery.shared && Equal.equals(current[payBy], selected?.inputs);
+  return (
+    current?.shared === delivery.shared &&
+    !!selected &&
+    Equal.equals(current[payBy], selected.inputs) &&
+    unexpired(selected.terms.calculator, yield* Clock.currentTimeMillis)
+  );
 });
 
 // A courier may issue a new offer ID for the same terms. Refresh before payment and recheck its route locally.
@@ -153,8 +161,10 @@ export const quoteFor = Effect.fnUntraced(function* (
   const routed = postage.length ? yield* routes(owner, order, to, postage) : local;
   const { choices, issuer, facts } = yield* options(order.id, routed);
   const taxed = [];
+  let needsAddress = false;
   for (const { way, total, shared, online, cash } of choices) {
-    const priced = quoteTax(online.tax);
+    if (!way.collects && online.tax.kind === "whole_address") needsAddress = true;
+    const priced = yield* quoteTax(online.tax);
     if (!priced) continue;
     const { deposit } = online;
     const seen = yield* hash(
@@ -162,7 +172,7 @@ export const quoteFor = Effect.fnUntraced(function* (
       "online",
       JSON.stringify([agreedTax(priced.terms), priced.taxes, deposit]),
     );
-    const atDoor = cash && quoteTax(cash.tax);
+    const atDoor = cash && (yield* quoteTax(cash.tax));
     const payment = cash && atDoor && { ...cash.price, ...atDoor };
     taxed.push({
       ...way,
@@ -206,8 +216,9 @@ export const quoteFor = Effect.fnUntraced(function* (
     differences,
     requiresAcceptance: differences.length > 0 || code.problem !== null,
     deliveries,
-    missingTax,
+    missingTax: missingTax && !needsAddress,
     ...found,
+    asksForPlace: found.asksForPlace || needsAddress,
     issuer,
     facts,
     online,

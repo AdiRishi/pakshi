@@ -91,7 +91,7 @@ it("previews the requested calculator once with only its own key and leaves the 
 });
 
 it("tells the calculator whose rates apply when the seller changes registration", async () => {
-  const { shop, sent } = await shopWithTax(false, ["AT"]);
+  const { shop, sent } = await shopWithTax(false, ["AT", "DE"]);
   const berlin = {
     keepsFor: 10,
     place: {
@@ -111,7 +111,7 @@ it("tells the calculator whose rates apply when the seller changes registration"
     taxNumber: null,
   });
   const vienna = {
-    ...sample,
+    ...parcel,
     to: {
       line1: "Mariahilfer Straße 1",
       line2: "",
@@ -122,6 +122,10 @@ it("tells the calculator whose rates apply when the seller changes registration"
     },
   };
   const { id } = await shop.saveSeller({ ...berlin, collects: [registration("DE")] });
+  await shop.staff("taxes.set_provider", { country: "AT", provider: "postcode", expected: null });
+  expect(await shop.staff("shop.try_delivery", { ...parcel, to: berlin.place })).toMatchObject({
+    offered: [{ tax: pounds(1916) }],
+  });
   await shop.staff("shop.try_delivery", vienna);
   await shop.saveSeller({ ...berlin, collects: [registration("DE"), registration("AT")] }, id);
   await shop.staff("shop.try_delivery", vienna);
@@ -235,4 +239,25 @@ it("withdraws an offer when its calculator times out", async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("uses the country choice for previews and can compare Pakshi before resetting a removed provider", async () => {
+  const { shop } = await shopWithTax();
+  await shop.staff("taxes.set_provider", { country: "GB", provider: "postcode", expected: null });
+  expect(await shop.staff("shop.try_delivery", parcel)).toMatchObject({
+    offered: [{ tax: pounds(1000), taxReference: "q1" }],
+  });
+  await shop.removeTaxProviders();
+  expect(await shop.staff("taxes.providers", {})).toEqual({
+    providers: [],
+    countries: [{ country: "GB", provider: "postcode", registered: true }],
+  });
+  expect(await shop.staff("shop.try_delivery", parcel)).toEqual(unavailable);
+  expect(await shop.staff("shop.try_delivery", { ...parcel, calculator: "pakshi" })).toMatchObject({
+    offered: [{ tax: pounds(2000) }],
+  });
+  await shop.staff("taxes.set_provider", { country: "GB", provider: null, expected: "postcode" });
+  expect(await shop.staff("shop.try_delivery", parcel)).toMatchObject({
+    offered: [{ tax: pounds(2000) }],
+  });
 });

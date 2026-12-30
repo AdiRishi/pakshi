@@ -1,3 +1,4 @@
+import { PlaceSchema } from "@repo/addresses/schema";
 import { WireMoney } from "@repo/definition/schema";
 import { AppliedRate, Collects, Seller, SupplyPlace, WhyNoTax } from "@repo/invoices/contract";
 import { contract, operation } from "@repo/module/contract";
@@ -38,11 +39,22 @@ const place = {
 };
 
 export const TaxTerms = Schema.Struct({
-  calculator: Schema.Struct({
-    kind: Schema.Literal("pakshi"),
-    /** Net goods tested against the seller's limit, including when the order exceeded it. */
-    goodsNet: Schema.NullOr(Schema.Int),
-  }),
+  calculator: Schema.Union([
+    Schema.Struct({
+      kind: Schema.Literal("pakshi"),
+      /** Net goods tested against the seller's limit, including when the order exceeded it. */
+      goodsNet: Schema.NullOr(Schema.Int),
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("provider"),
+      id: Schema.String,
+      reference: Schema.String,
+      expiresAt: Schema.NullOr(Schema.Int),
+      goodsNet: Schema.Int,
+    }),
+  ]),
+  /** The full address quoted by the provider, until the buyer's details are erased. */
+  quotedAddress: Schema.optionalKey(PlaceSchema),
   on: Schema.NullOr(Day),
   seller: Schema.NullOr(Seller),
   registration: Schema.NullOr(Collects),

@@ -156,7 +156,7 @@ export interface SiteDefinition {
      * one comes from `defineCourier` in `@pakshi/module`. Without any, staff type the number of a parcel.
      */
     couriers?: readonly Courier[];
-    /** Calculators made with defineTaxProvider in @pakshi/module. Pass an ID to delivery.tryAddress to preview one. */
+    /** Calculators made with defineTaxProvider in @pakshi/module. Choose one per destination country with taxes.setProvider. */
     taxProviders?: readonly TaxProvider[];
   };
   /**

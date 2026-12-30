@@ -16,6 +16,7 @@ const rate = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 1_000_000 
 const text = Schema.NonEmptyString.check(Schema.isTrimmed());
 const Quote = Schema.Struct({
   reference: text,
+  expiresAt: Schema.optionalKey(minor),
   currency: text,
   total: minor,
   lines: Schema.Array(
@@ -107,17 +108,19 @@ export const quoteThroughSite = Effect.fnUntraced(
       return null;
     if (Object.values(secrets).includes(quote.reference)) return null;
     const byId = new Map(quote.lines.map((line) => [line.id, line]));
+    const lines = [];
     let total = 0;
     let goodsNet = 0;
     for (const { id, value, isGoods } of request.lines) {
       const line = byId.get(id);
       if (!line || !fits(value, line)) return null;
+      lines.push({ source: null, taxes: line.taxes, noTax: line.noTax });
       const tax = taxTotal(line.taxes);
       total += tax;
       if (isGoods) goodsNet += value - tax;
     }
     if (total !== quote.total) return null;
-    return { total, goodsNet, reference: quote.reference };
+    return { lines, goodsNet, reference: quote.reference, expiresAt: quote.expiresAt ?? null };
   },
   Effect.orElseSucceed(() => null),
 );

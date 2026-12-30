@@ -2,7 +2,7 @@ import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Collections } from "@repo/data";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
-import type { Database, Events, Jobs } from "@repo/module/runtime";
+import type { Database, Events, Jobs, Settings } from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
 
 import type { Couriers } from "../couriers/service.ts";
@@ -18,4 +18,5 @@ export type Services =
   | Database
   | Email
   | Events
-  | Jobs;
+  | Jobs
+  | Settings;

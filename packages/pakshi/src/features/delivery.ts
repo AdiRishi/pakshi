@@ -29,7 +29,7 @@ export interface Delivery {
   readonly saveMethod: Method<"shop.save_delivery">;
   /**
    * What a buyer at an address is offered and why other methods are unavailable.
-   * Pass a tax provider ID in calculator to test it once. Omit it to use Pakshi rates.
+   * Pass a provider ID or "pakshi" in calculator to test it once. Omit it for the saved country choice.
    */
   readonly tryAddress: Method<"shop.try_delivery">;
   /** At the revision that `methods` returned. */

@@ -29,6 +29,8 @@ export type TaxRequest = {
 /** One answer per requested line, in any order. */
 export type TaxQuote = {
   readonly reference: string;
+  /** Quote expiry, in milliseconds since the Unix epoch. */
+  readonly expiresAt?: number;
   readonly currency: string;
   /** Sum of all tax amounts in minor units, with the provider's rounding. */
   readonly total: number;

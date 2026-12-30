@@ -8,6 +8,7 @@ import { hasKeys } from "../checkout/quote.ts";
 import type { Market, Readiness } from "../contract/pricing.ts";
 import { type DeliveryRow, listDeliveries, listZones, serves } from "../delivery/rows.ts";
 import { placeKey, placeOfKey, type TaxPlace } from "../rules/tax-area.ts";
+import { taxIn } from "../rules/tax.ts";
 import { reaches, type Zone } from "../rules/zones.ts";
 import { readLocations } from "../stock/locations.ts";
 import { taxNow } from "../tax/at-checkout.ts";
@@ -44,12 +45,12 @@ function deliveryTo(
  * The tax in a price as the checkout works it out, or `null` if it can't for some kind of goods. A region
  * with a registration of its own counts beside its country.
  */
-const taxIn = Effect.fnUntraced(function* (
+const taxesForMarket = Effect.fnUntraced(function* (
   currency: string,
   kinds: readonly (string | null)[],
   providers: Effect.Success<typeof connections>,
 ) {
-  const { of, collects, inputs } = yield* taxNow(currency);
+  const { local, collects } = yield* taxNow(currency);
   const reader = yield* staffReader;
   const lines = [null, ...kinds.filter((kind) => kind !== null)].map((kind) => ({
     isGoods: true,
@@ -59,18 +60,17 @@ const taxIn = Effect.fnUntraced(function* (
     value: 1,
   }));
   const taxAt = (place: TaxPlace): Pick<Reach, "tax" | "provider"> => {
+    const order = local(lines, place);
     const provider = providers.get(place.country);
-    if (provider) {
-      const { row } = inputs(lines, place).order;
-      if (row) {
-        const { id, title, ready } = provider;
-        const available = ready && (!row.goodsUpTo || row.goodsUpTo.$money[1] === currency);
-        return { provider: { id, title }, tax: available ? [] : null };
-      }
+    if (provider && order.row) {
+      const { id, title, ready } = provider;
+      const { goodsUpTo } = order.row;
+      const available = ready && (!goodsUpTo || goodsUpTo.$money[1] === currency);
+      return { provider: { id, title }, tax: available ? [] : null };
     }
-    const found = of(lines, place);
+    const found = taxIn(order);
     if (!found) return { tax: null };
-    const [usual] = found.taxes;
+    const [usual] = found.lines;
     return { tax: (usual?.taxes ?? []).map(({ name, ppm }) => ({ name, percent: ppm / 10_000 })) };
   };
   return (country: string) => ({
@@ -118,7 +118,7 @@ const readinessOf = Effect.fnUntraced(function* (
   const kinds = yield* readKinds(sql`SELECT DISTINCT v.tax_class AS kind FROM shop_variants v
     JOIN shop_prices p ON p.variant = v.id AND p.market = ${id} AND p.currency = ${currency}
     WHERE v.on_sale = 1 AND p.price IS NOT NULL`);
-  const taxOf = yield* taxIn(
+  const taxOf = yield* taxesForMarket(
     currency,
     kinds.map(({ kind }) => kind),
     providers,

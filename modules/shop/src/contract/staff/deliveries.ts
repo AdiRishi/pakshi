@@ -130,7 +130,7 @@ export const deliverySettings = contract("shop", {
       input: {
         market: Schema.optionalKey(Schema.String),
         to: PlaceSchema,
-        /** Preview this installed tax provider for this request only. Omit for Pakshi rates. */
+        /** Preview an installed calculator or "pakshi". Omit for the saved country choice. */
         calculator: Schema.optionalKey(Schema.NonEmptyString),
         /** What the goods cost after a discount. */
         worth: WireMoney,

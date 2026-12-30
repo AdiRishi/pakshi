@@ -4,6 +4,7 @@ import { shares } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
 import { Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
 import { checkOrderAmount, holdFor } from "@repo/payments";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 
@@ -20,7 +21,15 @@ import { costOf, linesOf, writeTaxTerms } from "../orders/rows.ts";
 import { placeOrder } from "../orders/steps.ts";
 import { soldOut } from "../refusals.ts";
 import { freeStock } from "../stock/free.ts";
-import { quoteTax, taxFactsOf, taxNow } from "../tax/at-checkout.ts";
+import {
+  agreedCalculator,
+  chargeForTax,
+  goodsForTax,
+  quoteTax,
+  taxFactsOf,
+  taxNow,
+  unexpired,
+} from "../tax/at-checkout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { claimableOrder, claimFields, previousClaim } from "./claims.ts";
 import {
@@ -131,15 +140,8 @@ const exchangeTerms = Effect.fnUntraced(function* (input: Selection) {
   const replacement = returned + difference;
   const facts = yield* taxFactsOf(things.map((item) => item.variant));
   const tax = yield* taxNow(order.currency);
-  const goods = things.map(({ variant, price, quantity }, index) => ({
-    isGoods: true,
-    kind: facts.get(variant)?.kind ?? null,
-    quantity,
-    amount: price * quantity,
-    value: lines[index] ?? 0,
-  }));
   const inputs = tax.inputs(
-    [...goods, { isGoods: false, kind: null, quantity: 1, amount: 0, value: 0 }],
+    [...goodsForTax(things, lines, facts), chargeForTax("delivery", 0)],
     order.delivery_location?.address ?? order.address,
   );
   const reason = {
@@ -188,9 +190,13 @@ const exchangeTerms = Effect.fnUntraced(function* (input: Selection) {
 const review = Effect.fnUntraced(function* (input: Selection) {
   const { order, returned, replacement, difference, terms, reason, plan } =
     yield* exchangeTerms(input);
-  const taxed = quoteTax(terms.inputs);
+  const taxed = yield* quoteTax(terms.inputs);
   if (!taxed) return yield* staffRefusal("condition", forStaff.said("order.taxChanged"));
-  const seen = yield* hash(JSON.stringify([...terms.offer, taxed, terms.transfers]));
+  const agreed = {
+    ...taxed,
+    terms: { ...taxed.terms, calculator: agreedCalculator(taxed.terms.calculator) },
+  };
+  const seen = yield* hash(JSON.stringify([...terms.offer, agreed, terms.transfers]));
   const money = (value: number) => wireMoney(value, order.currency);
   if (difference > 0) yield* checkOrderAmount(order.currency, difference);
   const refund = difference < 0 ? yield* reviewPlan(order, reason, plan) : null;
@@ -304,7 +310,11 @@ export const exchange = Effect.fn("orders.exchange")(function* (
       const saved = yield* previousClaim(once, request);
       if (saved?.replacement) return { id: saved.replacement };
       const current = yield* exchangeTerms(input);
-      if (!Equal.equals(current.terms, checked.terms)) return yield* changed;
+      if (
+        !Equal.equals(current.terms, checked.terms) ||
+        !unexpired(checked.taxed.terms.calculator, yield* Clock.currentTimeMillis)
+      )
+        return yield* changed;
       yield* claimReturn(id, inspection, "exchange");
       if (checked.refund)
         yield* reserveExchangeRefund(id, inspection, -current.difference, once, checked.refund);
