@@ -87,6 +87,7 @@ export const en = {
   "job.reply": "A visitor didn't get the automatic reply to a form",
   "job.notifyAdvice": "You find it with the new ones.",
   "job.publish": "Something that was planned didn't go online",
+  "job.unpublish": "An entry didn't go offline as planned",
   "job.tidy": "The nightly clean-up failed",
   keptLonger: {
     one: "{count} record is older than the website keeps it, and couldn't be deleted. {why}",

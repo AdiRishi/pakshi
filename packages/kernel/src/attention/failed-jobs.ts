@@ -75,11 +75,12 @@ const readHandler = Schema.decodeUnknownSync(runHandler.payloadSchema);
 
 const explain = <Services>(
   modules: readonly Module<Services>[],
-  { id, name, payload, payload_version, is_forgotten, status }: typeof Failed.Type,
+  { id, name, payload, payload_version, is_forgotten, can_run_again, status }: typeof Failed.Type,
 ) => {
   if (is_forgotten) return forgotten;
-  const owner = modules.find(({ jobs, work = [] }) => {
-    const request = jobs?.requests.get(name);
+  const owner = modules.find(({ jobs, work = [], failures }) => {
+    const request =
+      jobs?.requests.get(name) ?? (!can_run_again && failures?.find(({ _tag }) => _tag === name));
     if (request) return payloadVersion(request.payloadSchema) === payload_version;
     return work.some((one) => one.name === name && one.payloadVersion === payload_version);
   });

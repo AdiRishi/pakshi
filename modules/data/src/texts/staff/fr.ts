@@ -97,6 +97,7 @@ export const fr = translation<typeof en>()({
   "job.reply": "Un visiteur n'a pas reçu la réponse automatique à un formulaire",
   "job.notifyAdvice": "Vous le trouvez avec les nouveaux.",
   "job.publish": "Quelque chose de prévu n'a pas été mis en ligne",
+  "job.unpublish": "Un contenu n'a pas été retiré du site comme prévu",
   "job.tidy": "Le nettoyage de la nuit n'a pas marché",
   keptLonger: {
     one: "{count} élément est plus ancien que ce que le site conserve, et n'a pas pu être supprimé. {why}",

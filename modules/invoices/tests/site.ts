@@ -230,8 +230,7 @@ export async function openSite({ registers = false, definition: site = definitio
     { disableLogger: true },
   );
   const fetchPage = serve(web.handler);
-  const askInvoices = asking<OperationsOf<typeof invoices>>();
-  const askAttention = asking<OperationsOf<typeof attention | typeof jobs>>();
+  const askStaff = asking<OperationsOf<typeof invoices | typeof attention | typeof jobs>>();
   const asStaff = { staff: bookkeeper };
 
   return {
@@ -247,19 +246,21 @@ export async function openSite({ registers = false, definition: site = definitio
       return () => opened.deliver(message);
     },
     settle,
+    during,
     advanceTo: opened.advanceTo,
     tick: opened.tick,
     release: opened.release,
     /** What Studio asks for. */
-    ask: askInvoices,
+    ask: askStaff,
     asStaff,
-    attention: () => askAttention("attention.list", {}, asStaff),
+    asPayments: { staff: { ...bookkeeper, permissions: ["payments.read"] } } as const,
+    attention: () => askStaff("attention.list", {}, asStaff),
     /** `next` is the number of another program's next invoice. */
     saveIssuer: (
       issuer: Partial<IssuerForm> = {},
       { id = null, next = null }: { id?: string | null; next?: number | null } = {},
     ) =>
-      askInvoices(
+      askStaff(
         "invoices.save_issuer",
         { id, issuer: { ...rangrez, ...issuer }, next: { invoice: next, credit_note: null } },
         asStaff,

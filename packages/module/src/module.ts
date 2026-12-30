@@ -13,6 +13,7 @@ import type { AnyCalls } from "./calls/dispatch.ts";
 import type { MigrationsOf } from "./database/migrations.ts";
 import type { ShownEmail } from "./emails/kind.ts";
 import type { Finds } from "./finding/finder.ts";
+import type { JobWith } from "./jobs/jobs.ts";
 import type { Schedule } from "./jobs/schedule.ts";
 import type { Choose } from "./lists/choosing.ts";
 import type { HookAnswer } from "./operations/hook.ts";
@@ -101,6 +102,8 @@ export interface Module<Services = never> extends MigrationsOf {
   readonly waits?: FindWaiting<Services>;
   /** What else staff should know when they open Studio, such as an order that failed. */
   readonly attention?: FindAttention<Services>;
+  /** Failures reported through `Jobs.giveUp` that have no handler and cannot be retried. */
+  readonly failures?: readonly JobWith<unknown>[];
   /** Tells staff what one of its jobs didn't do. Without it, only owners see that something failed. */
   readonly explainJob?: ExplainJob;
   /** Group jobs that failed for the same reason unless each needs a separate decision. */
