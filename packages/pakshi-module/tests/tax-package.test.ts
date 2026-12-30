@@ -66,7 +66,8 @@ it("loads a separately packed tax calculator into a shop", async () => {
     for (const postcode of ["SW1A 1AA", "W1A 1AA"]) {
       const to = { line1: "1 Road", line2: "", city: "London", region: "", postcode, country: "GB" };
       const request = {
-        seller: { place: to, taxNumber: "" }, on: "2027-03-10", to, currency: "GBP",
+        seller: { place: to, taxNumber: "" }, on: "2027-03-10",
+        ratesOf: { country: "GB", region: "" }, to, currency: "GBP",
         lines: [{ id: "goods", isGoods: true, quantity: 1, taxClass: null, code: null, amount: 12000, value: 12000 }],
       };
       const body = JSON.stringify({

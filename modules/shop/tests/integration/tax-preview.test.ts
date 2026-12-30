@@ -31,7 +31,7 @@ const goods = { id: "goods", taxes: [vat], noTax: null };
 const delivery = { id: "delivery", taxes: [], noTax: "exempt" };
 const quote = { reference: "q1", currency: "GBP", total: 1000, lines: [delivery, goods] };
 
-async function shopWithTax(seller = true) {
+async function shopWithTax(seller = true, deliverTo = post.goesTo) {
   const sent: { request: TaxRequest; secrets: Record<string, string> }[] = [];
   const settings = { POSTCODE_KEY: "sample", OTHER_KEY: "private" };
   const service = {
@@ -42,8 +42,8 @@ async function shopWithTax(seller = true) {
       return Response.json({ ok: await service.answer() });
     },
   };
-  const shop = await openShop({ seller, tax: { settings, send: service.send } });
-  await setDelivery(shop, post);
+  const shop = await openShop({ seller, deliverTo, tax: { settings, send: service.send } });
+  await setDelivery(shop, { ...post, goesTo: deliverTo });
   return { shop, sent, settings, service, preview: () => shop.staff("shop.try_delivery", sample) };
 }
 
@@ -62,6 +62,7 @@ it("previews the requested calculator once with only its own key and leaves the 
           taxNumber: "GB123456789",
         },
         on: "2027-03-10",
+        ratesOf: { country: "GB", region: "" },
         to: london,
         currency: "GBP",
         lines: [
@@ -86,6 +87,47 @@ it("previews the requested calculator once with only its own key and leaves the 
         ],
       },
     },
+  ]);
+});
+
+it("tells the calculator whose rates apply when the seller changes registration", async () => {
+  const { shop, sent } = await shopWithTax(false, ["AT"]);
+  const berlin = {
+    keepsFor: 10,
+    place: {
+      line1: "Torstraße 1",
+      line2: "",
+      city: "Berlin",
+      region: "",
+      postcode: "10119",
+      country: "DE",
+    },
+    taxNumber: "DE123456789",
+  };
+  const registration = (country: string) => ({
+    place: country,
+    ratesOf: { country, region: "" },
+    goodsUpTo: null,
+    taxNumber: null,
+  });
+  const vienna = {
+    ...sample,
+    to: {
+      line1: "Mariahilfer Straße 1",
+      line2: "",
+      city: "Wien",
+      region: "",
+      postcode: "1060",
+      country: "AT",
+    },
+  };
+  const { id } = await shop.saveSeller({ ...berlin, collects: [registration("DE")] });
+  await shop.staff("shop.try_delivery", vienna);
+  await shop.saveSeller({ ...berlin, collects: [registration("DE"), registration("AT")] }, id);
+  await shop.staff("shop.try_delivery", vienna);
+  expect(sent).toMatchObject([
+    { request: { to: vienna.to, ratesOf: { country: "DE", region: "" } } },
+    { request: { to: vienna.to, ratesOf: { country: "AT", region: "" } } },
   ]);
 });
 

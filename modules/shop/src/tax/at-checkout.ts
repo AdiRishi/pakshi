@@ -99,6 +99,7 @@ export const taxForPreview = Effect.fnUntraced(function* (currency: string, calc
     const quote = yield* quoteThroughSite(calculator, {
       seller: { place: from.seller.place, taxNumber: row.taxNumber ?? from.seller.taxNumber },
       on,
+      ratesOf: row.ratesOf,
       to: checked.place,
       currency,
       lines,

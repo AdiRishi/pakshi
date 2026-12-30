@@ -8,7 +8,9 @@ export type TaxRequest = {
   readonly seller: { readonly place: Place; readonly taxNumber: string };
   /** The seller's local date, such as "2027-03-10". */
   readonly on: string;
-  /** The place of supply, including the collection address for pickup. */
+  /** The country and region whose rates the seller's registration selects. */
+  readonly ratesOf: Pick<Place, "country" | "region">;
+  /** The delivery address, or the collection address for pickup. */
   readonly to: Place;
   readonly currency: string;
   readonly lines: readonly {
