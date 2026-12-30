@@ -285,6 +285,12 @@ const everybody = createRoute({
   component: lazyPage(() => import("./team/team-page.tsx"), "TeamPage"),
 });
 
+const colleague = createRoute({
+  getParentRoute: () => team,
+  path: "$id",
+  component: lazyPage(() => import("./team/assignments/person-page.tsx"), "PersonPage"),
+});
+
 const releaseReview = createRoute({
   getParentRoute: () => team,
   path: "releases/$release",
@@ -348,7 +354,7 @@ export const settingsRoute = root.addChildren([
   markets.addChildren([allMarkets, newMarket, oneMarket]),
   delivery.addChildren([deliveries, newDelivery, courier, newZone, oneZone, oneDelivery]),
   apps.addChildren([allApps, oneApp]),
-  team.addChildren([everybody, releaseReview]),
+  team.addChildren([everybody, colleague, releaseReview]),
   roles.addChildren([allRoles, newRole, oneRole]),
   website,
   activity,
