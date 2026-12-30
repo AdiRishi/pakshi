@@ -1,5 +1,15 @@
 # @pakshi/cli
 
+## 0.1.0-alpha.3
+
+### Patch Changes
+
+- [#776](https://github.com/AdiRishi/pakshi/pull/776) [`4ca020e`](https://github.com/AdiRishi/pakshi/commit/4ca020e40a011673def6aebb83467c94d425b19a) Thanks [@AdiRishi](https://github.com/AdiRishi)! - `pakshi import` now reports the line of each CSV row with a value beyond the last column and saves nothing until you fix the file. Product imports now accept empty trailing cells.
+
+- [#778](https://github.com/AdiRishi/pakshi/pull/778) [`37659c2`](https://github.com/AdiRishi/pakshi/commit/37659c2d6a8c7badcf23bc9fd0cc440993fd6169) Thanks [@AdiRishi](https://github.com/AdiRishi)! - Set `decimals` on number fields to a whole number from 0 to 100. Pakshi now reports the field path when you define a site with invalid precision, before anyone enters a value.
+
+- [#779](https://github.com/AdiRishi/pakshi/pull/779) [`58e87c8`](https://github.com/AdiRishi/pakshi/commit/58e87c8febcd43d6c9c3ded120bb16679b1c3c22) Thanks [@AdiRishi](https://github.com/AdiRishi)! - Studio now reports nightly shop cleanup failures to staff who can edit site settings. Previously it told product publishers that a product might be missing from search.
+
 ## 0.1.0-alpha.2
 
 ### Patch Changes
