@@ -87,7 +87,8 @@ export const words = inLanguages({
     fileUnavailable: "A file is unavailable. Try downloading the copy again.",
     deleteProfile: "Delete Pakshi profile",
     deleteProfileTitle: (name: string) => `Delete the Pakshi profile for ${name}?`,
-    deleteProfiles: (count: string) =>
+    deleteProfiles: "Delete Pakshi profiles",
+    deleteProfilesConfirm: (count: string) =>
       count === "1" ? "Delete 1 Pakshi profile" : `Delete ${count} Pakshi profiles`,
     deleteProfilesTitle: (label: string) => `${label}?`,
     deleteAppWhy:
@@ -247,7 +248,8 @@ export const words = inLanguages({
     fileUnavailable: "Un fichier est indisponible. Réessayez de télécharger la copie.",
     deleteProfile: "Supprimer le profil Pakshi",
     deleteProfileTitle: (name) => `Supprimer le profil Pakshi ${de(name)} ?`,
-    deleteProfiles: (count) =>
+    deleteProfiles: "Supprimer les profils Pakshi",
+    deleteProfilesConfirm: (count) =>
       count === "1" ? "Supprimer 1 profil Pakshi" : `Supprimer ${count} profils Pakshi`,
     deleteProfilesTitle: (label) => `${label} ?`,
     deleteAppWhy:

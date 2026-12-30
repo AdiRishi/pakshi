@@ -46,18 +46,18 @@ export function useDeletion() {
       };
     },
     many(count: string) {
-      const label = app ? text.deleteProfiles(count) : text.delete;
+      const confirm = app ? text.deleteProfilesConfirm(count) : text.deleteConfirm(count);
       const canSignIn = accounts !== null && accounts.join !== null;
       return {
-        label,
+        label: app ? text.deleteProfiles : text.delete,
         asks: {
           kind: "delete" as const,
-          question: app ? text.deleteProfilesTitle(label) : text.deleteManyTitle(count),
+          question: app ? text.deleteProfilesTitle(confirm) : text.deleteManyTitle(count),
           consequence: consequence(
             canSignIn ? text.deleteManyWhy : text.deleteWhyNoAccount,
             text.membershipsEnd,
           ),
-          confirm: app ? label : text.deleteConfirm(count),
+          confirm,
         },
       };
     },
