@@ -60,7 +60,7 @@ export const findRefusedRows = Effect.fnUntraced(function* (
   const [language] = (yield* Call).release.definition.languages;
   const rows = yield* undone(changesFor(collection, entries));
   return yield* Effect.forEach(rows, ({ change: asked }) =>
-    Effect.flatMap(readChange(collection, asked), ({ change }) =>
+    Effect.flatMap(readChange(collection, asked, "import"), ({ change }) =>
       findRefusedRecord(collection, change, language),
     ),
   );
@@ -84,6 +84,7 @@ export const saveRecords = Effect.fnUntraced(function* (
       yield* write(
         { changes: rows.map(({ change }) => change) },
         yield* rememberImported(collection, saved),
+        { source: "import" },
       );
     }),
   );
@@ -108,7 +109,9 @@ export const undone = <A, E, R>(work: Effect.Effect<A, E, R>) =>
 /** Asks every rule of the database about a row, and saves nothing. */
 export const checkRecord = (collection: Collection, entry: ImportedEntry) =>
   changesFor(collection, [entry]).pipe(
-    Effect.flatMap((rows) => write({ changes: rows.map(({ change }) => change) })),
+    Effect.flatMap((rows) =>
+      write({ changes: rows.map(({ change }) => change) }, Effect.void, { source: "import" }),
+    ),
     undone,
     Effect.asVoid,
   );

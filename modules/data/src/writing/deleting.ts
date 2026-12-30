@@ -1,5 +1,6 @@
 import { isOptional } from "@repo/definition";
 import { holdsMany } from "@repo/fields";
+import { staffRefusal } from "@repo/module/runtime";
 
 import type { LeftApproved, SiteCollections } from "../schema/collections.ts";
 import {
@@ -11,6 +12,7 @@ import {
 } from "../schema/layout.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier, literal } from "../schema/text.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import type { ChangeOf } from "./changes.ts";
 import { isModerated, type Moderated, withdraw, withdrawApproved } from "./moderation.ts";
 import { deletedOf, everSaved, held, isThere, mustExist, targeted, type Step } from "./steps.ts";
@@ -45,6 +47,15 @@ function pointingAt({ field }: Pointer, ids: string) {
 }
 const pointing = (pointer: Pointer) =>
   `${pointingAt(pointer, deletedOf(pointer.to))} AND ${isThere(pointer.from, "e")}`;
+
+/** A staff deletion authorizes one record. It cannot also authorize a change to a scoped dependent. */
+function refuseCascade(pointer: Pointer, forever: boolean): Step {
+  const where = forever ? pointingAt(pointer, erasedOf(pointer.to)) : pointing(pointer);
+  return {
+    refusal: staffRefusal("not_allowed", forStaff.said("onlySite"), { fields: ["id"] }),
+    text: `SELECT 1 FROM ${identifier(pointer.from.table)} e WHERE ${where} LIMIT 1`,
+  };
+}
 
 /** Takes away what `pakshi_touched` lists as deleted in this collection. */
 function remove(collection: Collection, now: number, left: LeftApproved): readonly Step[] {
@@ -189,8 +200,12 @@ export function cascade(
   deleted: Iterable<string>,
   now: number,
   left: LeftApproved,
+  forMember: boolean,
 ) {
-  const pointers = pointersOf(collections);
+  const all = pointersOf(collections);
+  const blocked = (pointer: Pointer) =>
+    forMember && pointer.from.staffScope && pointer.whenDeleted !== "refuse";
+  const pointers = all.filter((pointer) => !blocked(pointer));
   const deleting = pointers.filter(({ whenDeleted }) => whenDeleted === "delete");
   const order: string[] = [];
   const visit = (name: string) => {
@@ -221,6 +236,9 @@ export function cascade(
       })),
       ...(own ?? []).map(followOwn),
       ...remove(collection, now, left),
+      ...all
+        .filter((pointer) => pointer.to === name && blocked(pointer))
+        .map((pointer) => refuseCascade(pointer, false)),
       ...clearing.filter(({ to }) => to === name).flatMap((pointer) => clear(pointer, now)),
       ...approved
         .filter(({ to }) => to === name)
@@ -253,12 +271,14 @@ export function cascade(
 export function eraseRecords(
   collections: SiteCollections,
   names: readonly string[],
+  forMember: boolean,
 ): readonly {
   readonly collection: Collection;
   readonly steps: readonly Step[];
   readonly last: Step;
 }[] {
-  const pointers = pointersOf(collections).filter(({ whenDeleted }) => whenDeleted === "delete");
+  const deleting = pointersOf(collections).filter(({ whenDeleted }) => whenDeleted === "delete");
+  const pointers = deleting.filter(({ from }) => !forMember || !from.staffScope);
   return names.flatMap((name) => {
     const collection = collections.get(name);
     if (!collection || isContent(collection.definition)) return [];
@@ -278,6 +298,9 @@ export function eraseRecords(
                 WHERE ${pointingAt(pointer, "(gone.id)")})
             SELECT ${literal(name)}, id FROM gone WHERE true ON CONFLICT DO NOTHING`,
       })),
+      ...deleting
+        .filter(({ from, to }) => forMember && from.staffScope && to === name)
+        .map((pointer) => refuseCascade(pointer, true)),
     ];
     return [
       { collection, steps, last: { text: `DELETE FROM ${table} WHERE id IN ${erasedOf(name)}` } },

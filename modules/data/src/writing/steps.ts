@@ -1,6 +1,6 @@
-import { Refusal } from "@repo/module/runtime";
+import { Refusal, type Staff } from "@repo/module/runtime";
 
-import type { Condition } from "../reading/scope.ts";
+import { staffSelection, type Condition } from "../reading/scope.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -26,6 +26,11 @@ export const deletedOf = (name: string) =>
 
 export const isThere = ({ definition }: Collection, alias: string) =>
   isContent(definition) ? "1" : `${alias}.deleted_at IS NULL`;
+
+export function staffTarget(collection: Collection, id: string, staff: Staff | null): Condition {
+  const access = staffSelection(collection, "e", staff, "edit");
+  return { text: `e.id = ? AND ${access.text}`, values: [id, ...access.values] };
+}
 
 /** The records that a target means, as rows of `e`, also deleted ones. Held ones are nobody's yet. */
 export function everSaved({ where, account }: Target): Condition {

@@ -1,0 +1,172 @@
+import type { Json } from "@repo/definition/wire";
+import { attentionModule, findModule } from "@repo/kernel";
+import type { InputOf, ManyAsked, OperationsOf } from "@repo/module/contract";
+import type { Answer } from "@repo/module/host";
+import { team } from "@repo/staff/contract";
+import { answerStaff, readStaff, signInDeveloper, staffModule } from "@repo/staff/runtime";
+import * as Effect from "effect/Effect";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as Layer from "effect/Layer";
+import { assert, onTestFinished } from "vitest";
+
+import { dataModule } from "../src/runtime.ts";
+import { collection, creating, openSite, siteOf, text } from "./site.ts";
+
+const branchId = { kind: "reference", to: "branches" } as const;
+const definition = siteOf(
+  {
+    branches: collection("records", { name: text }),
+    requests: collection(
+      "records",
+      {
+        subject: text,
+        branchId,
+        noticeId: { kind: "reference", to: "notices", optional: true, whenDeleted: "delete" },
+        approved: { kind: "boolean", default: false, staff: "read" },
+        note: { kind: "text", staff: "hidden", optional: true },
+        link: { kind: "privateLink", path: "/request/$token" },
+        photo: { kind: "image", optional: true },
+        seats: { kind: "number" },
+        fee: { kind: "money", currency: "GBP", optional: true },
+      },
+      { staffScope: "branchId", unique: [["subject"]], todo: { approved: false } },
+    ),
+    appointments: collection("records", { branchId }, { staffScope: "branchId" }),
+    notices: collection("records", { subject: text }),
+  },
+  {
+    events: { "request.saved": { fields: {} } },
+    handlers: {
+      events: [{ event: "request.saved", name: "Notify" }],
+      jobs: [],
+      actions: [],
+      reports: [],
+      workflows: [],
+    },
+    payments: { currencies: { GBP: "stripe" } },
+    permissions: { "requests.approve": "Approve requests" },
+    roles: {
+      desk: { label: "Desk", can: ["notices.read"] },
+      manager: { label: "Manager", can: ["requests.read", "requests.approve"] },
+      reader: { label: "Reader", can: ["requests.read"] },
+      editor: { label: "Editor", can: ["requests.edit", "appointments.read"] },
+    },
+  },
+);
+export const sydney = { target: "syd", role: "manager" };
+export const perth = { target: "per", role: "reader" };
+export const asked = {
+  collection: "requests",
+  show: "all",
+  search: null,
+  where: {},
+  orderBy: [],
+} as const;
+export const listing = { ...asked, cursor: null, limit: 10, total: true };
+export const business = { staff: null };
+export const first = Date.parse("2027-01-01T00:00:00Z");
+
+export async function openDesk(
+  storage?: Parameters<typeof openSite>[1],
+  duringCheck?: () => Promise<void>,
+) {
+  const desk = await openSite(
+    duringCheck
+      ? { ...definition, handlers: { ...definition.handlers, checks: ["requests"] } }
+      : definition,
+    storage,
+    [staffModule],
+    {
+      site: {
+        send: async () => {
+          await duringCheck?.();
+          return Response.json({ ok: [null] });
+        },
+      },
+    },
+  );
+  const modules = [
+    dataModule,
+    staffModule,
+    findModule([dataModule]),
+    attentionModule([dataModule]),
+  ];
+  const web = HttpRouter.toWebHandler(
+    Layer.merge(
+      HttpRouter.add("GET", "/developer", signInDeveloper),
+      HttpRouter.add("POST", "/call", answerStaff(modules, Effect.succeed("test"))),
+    ).pipe(Layer.provideMerge(Layer.succeedContext(desk.context))),
+    { disableLogger: true },
+  );
+  onTestFinished(() => web.dispose());
+  const serve = desk.serve(web.handler);
+  const origin = "http://127.0.0.1";
+  const session = await serve(new Request(origin + "/developer"), business);
+  const cookie = session.headers
+    .getSetCookie()
+    .map((one) => one.split(";")[0])
+    .join("; ");
+  const request = (body: string, role?: string) =>
+    new Request(origin + "/call", {
+      method: "POST",
+      headers: { Cookie: cookie, Origin: origin, ...(role && { "Pakshi-Role": role }) },
+      body,
+    });
+  const ask = async (call: string, input: Json, role?: string, many?: ManyAsked) =>
+    (await serve(request(JSON.stringify({ call, input, many }), role), business)).json<Answer>();
+  const admin = desk.asking<OperationsOf<typeof team>>();
+  const assign = async (
+    id: string,
+    assignments: InputOf<typeof team, "save_assignments">["assignments"],
+  ) =>
+    admin("staff.save_assignments", {
+      id,
+      directory: "branches",
+      assignments,
+      revision: (await admin("staff.assignments", { id })).revision,
+    });
+  const signInAs = async (id: string) => {
+    await desk.rows("UPDATE staff_sessions SET userId = ?, forDeveloper = 0", id);
+    const staff = await desk.during(readStaff(request("")), business);
+    assert.isNotNull(staff);
+    return { staff };
+  };
+  await desk.rows(`INSERT INTO staff_users (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails)
+    VALUES ('asha', 'Asha', 'asha@example.com', 1, 0, 0, 'owner', 1),
+           ('ana', 'Ana', 'ana@example.com', 1, 0, 0, 'desk', 1),
+           ('ben', 'Ben', 'ben@example.com', 1, 0, 0, 'desk', 1)`);
+  await desk.write(
+    [
+      creating("branches", { name: "Sydney" }, "syd"),
+      creating("branches", { name: "Perth" }, "per"),
+      creating("branches", { name: "Melbourne" }, "mel"),
+      creating("notices", { subject: "Reminder" }, "reminder"),
+    ],
+    business,
+  );
+  for (const [id, branchId, subject, seats, approved] of [
+    ["art", "syd", "Sydney art", 1, false],
+    ["dance", "per", "Perth dance", 2, false],
+    ["music", "syd", "Sydney music", 3, true],
+    ["drama", "mel", "Melbourne drama", 4, false],
+  ] as const) {
+    const values = {
+      subject,
+      branchId,
+      seats,
+      approved,
+      fee: { $money: [300, "GBP"] },
+      note: "Private " + subject,
+    };
+    await desk.write([creating("requests", values, id)], business);
+    desk.clock.now += 1000;
+  }
+  await desk.write([creating("appointments", { branchId: "per" }, "visit")], business);
+  await assign("ana", [sydney, perth]);
+  await assign("ben", [
+    { target: "per", role: "editor" },
+    { target: "mel", role: "reader" },
+  ]);
+  const ana = await signInAs("ana");
+  return { desk, ask, signInAs, ana, assign, admin };
+}

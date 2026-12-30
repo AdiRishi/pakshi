@@ -1,7 +1,15 @@
 import { Accounts } from "@repo/accounts";
 import { ownerOf } from "@repo/definition/wire";
 import { Files } from "@repo/files";
-import { Database, Events, log, Refusal, transaction } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  Events,
+  log,
+  Refusal,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
@@ -14,17 +22,31 @@ import { currenciesFor } from "../reading/currencies.ts";
 import { rightsTo } from "../reading/opened.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, readSaved, type SavedRow } from "../reading/rows.ts";
+import { staffSelection } from "../reading/scope.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
-import type { NewRecord, Target } from "./changes.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import type { Change, NewRecord, Target } from "./changes.ts";
 import { partsFor } from "./parts-for.ts";
 import { carryOut } from "./parts.ts";
-import { type AskedChange, readChange } from "./read-change.ts";
+import { type AskedChange, readChange, type WriteSource } from "./read-change.ts";
 import { targeted } from "./steps.ts";
 
 /** A change needs up to nine statements, and nobody else gets an answer meanwhile. */
 const mostAtOnce = 100;
+
+const checkDestination = Effect.fnUntraced(function* (change: Change) {
+  const { collection } = change;
+  if (!collection.staffScope || change.change !== "create") return;
+  const target = change.record.values[collection.staffScope.key];
+  const { sql } = yield* Database;
+  if (typeof target === "string") {
+    const { text, values } = staffSelection(collection, { target }, (yield* Call).staff, "edit");
+    if ((yield* sql.unsafe(`SELECT 1 WHERE ${text}`, values)).length) return;
+  }
+  return yield* staffRefusal("not_found", forStaff.said("gone"), { collection: collection.name });
+});
 
 /**
  * Saves all changes or none. What it returns was read in the same transaction, so nothing can fail
@@ -42,7 +64,7 @@ export const write = Effect.fnUntraced(function* (
    * Asks the rule of the site first, in the language of whoever writes. The site's own code isn't
    * asked about what it writes itself.
    */
-  { checkIn }: { readonly checkIn?: string } = {},
+  { checkIn, source = "site" }: { readonly checkIn?: string; readonly source?: WriteSource } = {},
 ) {
   const size = changes.length + own.length + ifAccountsActive.length;
   if (size > mostAtOnce)
@@ -54,10 +76,15 @@ export const write = Effect.fnUntraced(function* (
   const collections = yield* Collections.all;
   const ready = yield* Effect.forEach(changes, (change) =>
     Effect.flatMap(findCollection(change.collection), (collection) =>
-      Effect.map(readChange(collection, change), (read) => ({ ...read, collection })),
+      Effect.map(readChange(collection, change, source), (read) => ({ ...read, collection })),
     ),
   );
 
+  const destinations =
+    source === "studio"
+      ? Effect.forEach(ready, ({ change }) => checkDestination(change), { discard: true })
+      : Effect.void;
+  yield* destinations;
   if (checkIn !== undefined)
     for (const { change, collection } of ready) yield* checkRecord(collection, change, checkIn);
   const now = yield* Clock.currentTimeMillis;
@@ -85,6 +112,7 @@ export const write = Effect.fnUntraced(function* (
             message: "An account is no longer active or its verified address changed.",
           });
       }
+      yield* destinations;
       yield* carryOut([...parts, ...events.flat()]);
       yield* also;
       yield* Effect.forEach(own, emit, { discard: true });

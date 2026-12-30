@@ -20,7 +20,15 @@ import type { ChangeOf, Edit, NewRecord, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { carryOut, toPart } from "./parts.ts";
 import { checkReplacement } from "./replacement.ts";
-import { deleted, mustExist, targeted, touchedKeys, type Bound, type Step } from "./steps.ts";
+import {
+  deleted,
+  everSaved,
+  mustExist,
+  targeted,
+  touchedKeys,
+  type Bound,
+  type Step,
+} from "./steps.ts";
 
 const toColumn = (value: Json | undefined): Bound =>
   value === undefined || value === null
@@ -126,11 +134,16 @@ export function updateRecord(
 
 /** Everything about it is checked again, because its place may be taken by now. */
 export function bringBackRecord(
-  { collection, target, version }: ChangeOf<"bringBack">,
+  { collection, target, condition, version }: ChangeOf<"bringBack">,
   now: number,
 ): readonly Step[] {
   const { text, values } = deleted(target);
   return [
+    ...mustExist(
+      collection,
+      collection.staffScope ? deleted(target) : everSaved(target),
+      condition,
+    ),
     touch(collection, { text, values }, null),
     {
       text: `UPDATE ${identifier(collection.table)} AS e

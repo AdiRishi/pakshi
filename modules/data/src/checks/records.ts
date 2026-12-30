@@ -30,7 +30,7 @@ const rowsFor = Effect.fnUntraced(function* (collection: Collection, change: Cha
   const isDeleted = change.change === "bringBack";
   const { sql } = yield* Database;
   const { text, values } = (isDeleted ? deleted : targeted)(change.target);
-  const condition = change.change === "update" && change.condition;
+  const { condition } = change;
   const [row] = yield* readSaved(
     sql.unsafe(
       `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e

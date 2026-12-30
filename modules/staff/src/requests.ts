@@ -163,6 +163,15 @@ const atTheDoor = [...ownOperations, ...viewOperations];
 type OwnServices =
   (typeof atTheDoor)[number] extends RunnableOperation<infer Services> ? Services : never;
 
+const scopedOperations = new Set([
+  "records.list",
+  "records.open",
+  "records.create",
+  "records.change",
+  "records.delete",
+  "records.bring_back",
+]);
+
 /** Only operations that select authorized rows may open a scoped collection. */
 const checkCollection = Effect.fnUntraced(function* (operation: string, input: Json, needs: Needs) {
   const { definition } = (yield* Call).release;
@@ -172,8 +181,7 @@ const checkCollection = Effect.fnUntraced(function* (operation: string, input: J
   const collection = definition.collections[collectionIn(input)];
   if (collection?.staffScope === undefined) return;
   const field = collection.fields[collection.staffScope];
-  if (field?.kind === "reference" && (operation === "records.list" || operation === "records.open"))
-    return field.to;
+  if (field?.kind === "reference" && scopedOperations.has(operation)) return field.to;
   return yield* staffRefusal("not_allowed", forStaff.said("partGone"));
 });
 

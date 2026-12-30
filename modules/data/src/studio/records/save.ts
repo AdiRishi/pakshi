@@ -1,5 +1,5 @@
-import { inside, problemAt, refuseProblems } from "@repo/fields";
-import { Call, Database, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
+import { inside, problemAt, refuseProblems, textOf } from "@repo/fields";
+import { Call, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -10,7 +10,8 @@ import { Collections } from "../../schema/collections.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import type { Change } from "../../writing/changes.ts";
 import { partsFor } from "../../writing/parts-for.ts";
-import { carryOut } from "../../writing/parts.ts";
+import { saveAll } from "../../writing/parts.ts";
+import { staffTarget } from "../../writing/steps.ts";
 import { write } from "../../writing/write.ts";
 import { findForRecords, mayDo, type Found } from "../find.ts";
 import { namingWhatNeeds } from "../still-needed.ts";
@@ -38,16 +39,21 @@ const refuseTheSites = ({ whole, seen }: Found, values: Row) =>
   );
 
 /** Records have no language, so the rule of the site hears the main one. */
-const checked = Effect.map(Call, ({ release }) => ({ checkIn: release.definition.languages[0] }));
+const checked = Effect.map(Call, ({ release }) => ({
+  source: "studio" as const,
+  checkIn: release.definition.languages[0],
+}));
 
 export const createRecord = Effect.fnUntraced(function* (input: StaffInput<"records.create">) {
   const found = yield* findForRecords(input.collection);
   yield* mayDo(found.whole, "create");
   yield* refuseTheSites(found, input.values);
-  yield* write({ changes: [{ change: "create", ...input }] }, Effect.void, yield* checked).pipe(
-    Effect.catchTag("Refusal", namingWhatIsFull(found.whole, input)),
-  );
-  return yield* recordAfter(input);
+  const [saved] = yield* write(
+    { changes: [{ change: "create", ...input }] },
+    Effect.void,
+    yield* checked,
+  ).pipe(Effect.catchTag("Refusal", namingWhatIsFull(found.whole, input)));
+  return yield* recordAfter(input, textOf(saved?.version));
 });
 
 export const changedSince = (collection: string) =>
@@ -68,7 +74,7 @@ export const changeRecord = Effect.fnUntraced(function* ({
   const collection = found.whole;
   yield* mayDo(collection, "change");
   yield* refuseTheSites(found, input.values);
-  yield* write(
+  const [saved] = yield* write(
     { changes: [{ change: "update", ...input, if: { version } }] },
     Effect.void,
     yield* checked,
@@ -76,7 +82,7 @@ export const changeRecord = Effect.fnUntraced(function* ({
     orChangedSince(collection.name),
     Effect.catchTag("Refusal", namingWhatIsFull(collection, input)),
   );
-  return yield* recordAfter(input);
+  return yield* recordAfter(input, textOf(saved?.version));
 });
 
 export const deleteRecord = Effect.fnUntraced(function* ({
@@ -87,10 +93,15 @@ export const deleteRecord = Effect.fnUntraced(function* ({
 }: StaffInput<"records.delete">) {
   const { whole: collection } = yield* findForRecords(name);
   yield* mayDo(collection, "delete");
+  if (collection.staffScope && version === undefined) return yield* changedSince(name);
   const seen = version === undefined ? null : { version };
-  yield* write({
-    changes: [{ change: "delete", collection: name, id, if: seen, forever }],
-  }).pipe(orChangedSince(name), Effect.catchTag("Refusal", namingWhatNeeds(id)));
+  yield* write(
+    {
+      changes: [{ change: "delete", collection: name, id, if: seen, forever }],
+    },
+    Effect.void,
+    { source: "studio" },
+  ).pipe(orChangedSince(name), Effect.catchTag("Refusal", namingWhatNeeds(id)));
   return null;
 });
 
@@ -100,20 +111,20 @@ export const bringBackRecord = Effect.fnUntraced(function* ({
   id,
   version,
 }: StaffInput<"records.bring_back">) {
-  const { sql } = yield* Database;
   const { whole: collection } = yield* findForRecords(name);
   yield* mayDo(collection, "delete");
-  const target = { where: { text: "e.id = ?", values: [id] }, account: null };
-  const again: Change = { change: "bringBack", collection, target, version: crypto.randomUUID() };
+  if (collection.staffScope && version === undefined) return yield* changedSince(name);
+  const target = { where: staffTarget(collection, id, (yield* Call).staff), account: null };
+  const condition = version === undefined ? null : { text: "e.version = ?", values: [version] };
+  const again: Change = {
+    change: "bringBack",
+    collection,
+    target,
+    condition,
+    version: crypto.randomUUID(),
+  };
   yield* checkRecord(collection, again, (yield* checked).checkIn);
   const parts = yield* partsFor(yield* Collections.all, [again], yield* Clock.currentTimeMillis);
-  yield* transaction(
-    Effect.gen(function* () {
-      const [other] = yield* sql`SELECT 1 FROM ${sql(collection.table)}
-        WHERE id = ${id} AND version <> ${version ?? null}`;
-      if (other) return yield* changedSince(name);
-      yield* carryOut(parts);
-    }),
-  );
-  return yield* recordAfter({ collection: name, id });
+  yield* saveAll(parts).pipe(orChangedSince(name));
+  return yield* recordAfter({ collection: name, id }, again.version);
 });

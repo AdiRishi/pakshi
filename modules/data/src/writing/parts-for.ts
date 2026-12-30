@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import { withinCapacity } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
-import type { Condition } from "../reading/scope.ts";
+import { isStaffWork, type Condition } from "../reading/scope.ts";
 import { refuseWithoutAccount } from "../refusals.ts";
 import { type LeftApproved, leftApproved, type SiteCollections } from "../schema/collections.ts";
 import { selectEmails } from "../schema/emails.ts";
@@ -46,6 +46,8 @@ export const partsFor = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const withoutAccount = yield* refuseWithoutAccount;
 
+  const call = yield* Call;
+  const forMember = isStaffWork(call);
   const deletions = changes.filter((change) => change.change === "delete");
   const left: LeftApproved = deletions.length ? yield* leftApproved(collections) : new Map();
   const followed = cascade(
@@ -53,6 +55,7 @@ export const partsFor = Effect.fnUntraced(function* (
     deletions.map(({ collection }) => collection.name),
     now,
     left,
+    forMember,
   );
   const since = deletions.flatMap(({ unlessNeededSince }) => unlessNeededSince ?? []);
   const stoppable = deletions.filter(({ evenIfUsed }) => !evenIfUsed);
@@ -101,8 +104,9 @@ export const partsFor = Effect.fnUntraced(function* (
           stoppable.map(({ collection }) => collection.name),
           now,
           left,
+          forMember,
         );
-  const people = followPeople((yield* Call).release.definition, {
+  const people = followPeople(call.release.definition, {
     names: followed.names,
     stoppable: stopping.names,
     now,
@@ -117,7 +121,7 @@ export const partsFor = Effect.fnUntraced(function* (
     const { sql } = yield* Database;
     const files = yield* Files;
     const email = yield* Email;
-    const erased = eraseRecords(collections, followed.names);
+    const erased = eraseRecords(collections, followed.names, forMember);
     const idsOf = (name: string) => sql.unsafe<object>(`SELECT id FROM ${erasedOf(name)}`);
     const uses = yield* Effect.forEach(erased, ({ collection: { name } }) =>
       files.erase(name, idsOf(name)),

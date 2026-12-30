@@ -78,7 +78,12 @@ export type Change = { readonly collection: Collection } & (
       readonly unlessNeededSince?: number;
     }
   /** Makes a deleted one a record again. */
-  | { readonly change: "bringBack"; readonly target: Target; readonly version: string }
+  | {
+      readonly change: "bringBack";
+      readonly target: Target;
+      readonly condition: Condition | null;
+      readonly version: string;
+    }
   | { readonly change: "release"; readonly target: Target }
   | {
       /** Makes a record out of its hold, or holds it for longer. It works after the hold ran out. */
