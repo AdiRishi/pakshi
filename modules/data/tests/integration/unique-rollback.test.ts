@@ -167,3 +167,91 @@ it("checks a unique default that the older writer cannot supply", async () => {
   await expect(site.create("tickets", { receiver: "Tom" }, first)).rejects.toMatchObject(ambiguous);
   expect(await site.get("tickets", { code: "G7" })).toMatchObject({ id: asha.id });
 });
+
+it("keeps the current renderer available for repair by ID before a rollback", async () => {
+  const caption = { words: text };
+  const articles = (extra: boolean) =>
+    siteOf({
+      articles: collection("records", {
+        sections: { kind: "blocks", types: extra ? { caption, byline: caption } : { caption } },
+      }),
+    });
+  const site = await openSite(articles(false));
+  await site.release(articles(true));
+  const sections = (type: string) => [{ id: "author", type, words: "Asha" }];
+  const article = await site.create("articles", { sections: sections("byline") });
+  site.clock.now += 1000;
+  await expect(site.activate(1)).rejects.toThrow(/articles\.sections.*Migrate/u);
+  expect(await site.get("articles", article.id)).toEqual(article);
+  await site.update("articles", article.id, { sections: sections("caption") });
+  await site.activate(1);
+  expect(await site.get("articles", article.id)).toMatchObject({ sections: sections("caption") });
+});
+
+it("rechecks a required guest name after a rollback and repair", async () => {
+  const bookings = (optional: boolean) =>
+    siteOf({
+      bookings: collection("records", {
+        guests: { kind: "list", fields: { name: { kind: "text", optional } } },
+      }),
+    });
+  const site = await openSite(bookings(true));
+  const next = await site.prepareRelease(bookings(false));
+  const { id } = await site.create("bookings", { guests: [{ id: "one" }] });
+  await expect(site.activate(next)).rejects.toThrow("bookings.guests.name");
+  const guests = [{ id: "one", name: "Asha" }];
+  await site.update("bookings", id, { guests });
+  await site.activate(next);
+  site.clock.now += 1000;
+  await site.activate(1);
+  await site.update("bookings", id, { guests: [{ id: "one", name: " " }] });
+  site.clock.now += 1000;
+  await expect(site.activate(next)).rejects.toThrow("bookings.guests.name");
+  await site.update("bookings", id, { guests });
+  await site.activate(next);
+  expect(await site.get("bookings", id)).toMatchObject({ guests });
+});
+
+it("does not use another candidate's check of the same table", async () => {
+  const stays = (field?: string) =>
+    siteOf({
+      stays: collection("records", {
+        name: { kind: "text", optional: field !== "name" },
+        venue: { kind: "text", optional: field !== "venue" },
+      }),
+    });
+  const site = await openSite(stays());
+  const venue = await site.prepareRelease(stays("venue"));
+  const name = await site.prepareRelease(stays("name"));
+  const { id } = await site.create("stays", { name: "Asha" });
+  await expect(site.activate(venue)).rejects.toThrow("stays.venue");
+  await site.activate(name);
+  expect(await site.get("stays", id)).toMatchObject({ name: "Asha", venue: null });
+});
+
+it("undoes email folding when a late duplicate stops activation", async () => {
+  const site = await openSite(
+    siteOf({
+      tickets: collection("records", { code: text, email: text }),
+    }),
+  );
+  const next = await site.prepareRelease(
+    siteOf({
+      tickets: collection(
+        "records",
+        {
+          code: text,
+          email: { kind: "text", format: "email" },
+        },
+        { unique: [["code"]] },
+      ),
+    }),
+  );
+  const first = await site.create("tickets", { code: "A", email: "Tom@example.com" });
+  const second = await site.create("tickets", { code: "A", email: "Ann@example.com" });
+  await expect(site.activate(next)).rejects.toThrow(/tickets.*code/u);
+  expect(await site.get("tickets", first.id)).toEqual(first);
+  await site.update("tickets", second.id, { code: "B" });
+  await site.activate(next);
+  expect(await site.get("tickets", first.id)).toMatchObject({ email: "tom@example.com" });
+});

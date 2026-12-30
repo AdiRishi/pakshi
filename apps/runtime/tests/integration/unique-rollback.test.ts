@@ -90,3 +90,77 @@ it("keeps the only published language of a new article visible across a rollback
   const { get } = await openDeployer();
   expect(await (await get("/deploy/status")).json()).toMatchObject({ live: current });
 });
+
+it("keeps the live release until bookings made after preparation and the probe have a venue", async () => {
+  const bookings = (optional: boolean) =>
+    siteOf({
+      collections: {
+        bookings: { made: "records", fields: { venue: { kind: "text", optional } } },
+      },
+    });
+  const live = await openSite(bookings(true));
+  const { post, get } = await openDeployer();
+  const prepared = await post("/deploy/prepare", JSON.stringify(bookings(false)));
+  const { release } = await prepared.json<{ release: number }>();
+  const probe = () => onSite(whichReleasePath, undefined, release);
+  const write = async (change: Json) => {
+    const response = await askAsSite("data.write", { changes: [change] }, null, null, live);
+    expect(await response.json()).toMatchObject({ ok: [{ id: "one" }] });
+  };
+  const assign = (venue: string | null) =>
+    write({ change: "update", collection: "bookings", id: "one", values: { venue }, if: null });
+  await write({ change: "create", collection: "bookings", id: "one", values: {} });
+  const blocked = await probe();
+  expect(blocked.status).toBe(422);
+  expect(await blocked.json()).toMatchObject({
+    refused: expect.stringContaining("bookings.venue"),
+  });
+  await assign("Hall");
+  expect(await (await probe()).json()).toEqual({ release });
+  await assign(null);
+  await expect(activateRelease(release)).rejects.toThrow(/422.*bookings\.venue/u);
+  expect(await (await get("/deploy/status")).json()).toMatchObject({ live });
+  await assign("Garden");
+  await activateRelease(release);
+  expect(await (await get("/deploy/status")).json()).toMatchObject({ live: release });
+});
+
+it("refuses to roll back a renderer that a published translation still uses", async () => {
+  const caption = { words: { kind: "text", translated: true } } as const;
+  const articles = (extra: boolean) =>
+    siteOf({
+      languages: ["en", "fr"],
+      collections: {
+        articles: {
+          made: "content",
+          fields: {
+            parts: { kind: "blocks", types: extra ? { caption, byline: caption } : { caption } },
+          },
+        },
+      },
+    });
+  const original = await openSite(articles(false));
+  const current = await openSite(articles(true));
+  const owner = await openAsOwner();
+  const page = { collection: "articles", id: "one" };
+  const publish = async (type: string, revision: string | null) => {
+    const draft = await owner.call("content.save_draft", {
+      ...page,
+      language: "fr",
+      revision,
+      seo: null,
+      values: { parts: [{ id: "author", type, words: "Asha" }] },
+    });
+    return owner.call("content.publish", { ...page, languages: ["fr"], revision: draft.revision });
+  };
+  const probe = () => onSite(whichReleasePath, undefined, original);
+  expect((await probe()).status).toBe(200);
+  const published = await publish("byline", null);
+  await expect(activateRelease(original)).rejects.toThrow(/422.*articles\.parts/u);
+  expect((await probe()).status).toBe(422);
+  const { get } = await openDeployer();
+  expect(await (await get("/deploy/status")).json()).toMatchObject({ live: current });
+  await publish("caption", published.revision);
+  await activateRelease(original);
+  expect(await (await get("/deploy/status")).json()).toMatchObject({ live: original });
+});

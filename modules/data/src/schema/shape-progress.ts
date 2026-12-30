@@ -86,10 +86,10 @@ export const beginChecking = Effect.fnUntraced(function* (
 
 type Progress = Effect.Success<ReturnType<typeof beginChecking>>;
 
-const confirm = Effect.fnUntraced(function* ({ live, token }: Progress) {
+const confirm = Effect.fnUntraced(function* ({ live, token }: Progress, activated = false) {
   const { sql } = yield* Database;
   const current = yield* sql`SELECT 1 FROM pakshi_shape_check WHERE token = ${token}`;
-  if (!current.length || !Equal.equals(live, yield* releaseIdentity("live")))
+  if (!current.length || (!activated && !Equal.equals(live, yield* releaseIdentity("live"))))
     return yield* new Refusal({
       code: "invalid",
       message: "The site changed during its release checks. Try this release again.",
@@ -106,17 +106,16 @@ export const scan = Effect.fnUntraced(function* (progress: Progress) {
   const { sql } = yield* Database;
   const { pages, saved } = progress;
   let after = saved?.cursor ?? undefined;
+  const problems: string[] = [];
   for (const [step, page] of pages.entries()) {
     if (step < (saved?.step ?? 0)) continue;
     const advance = transaction(
       Effect.gen(function* () {
         yield* confirm(progress);
         const next = yield* page.checkPage(after);
-        const problems = page.problems();
-        if (!problems.length)
+        if (!problems.length && !page.problems().length)
           yield* sql`UPDATE pakshi_shape_check SET step = ${next ? step : step + 1},
           cursor = ${next ? JSON.stringify(next) : null}`;
-        else if (!next) yield* refuse(problems);
         return next;
       }),
     );
@@ -124,31 +123,40 @@ export const scan = Effect.fnUntraced(function* (progress: Progress) {
       after = yield* advance;
       if (after || step + 1 < pages.length) yield* letOthersIn;
     } while (after);
+    problems.push(...page.problems());
   }
+  yield* refuse(problems);
 });
 
 /** A changed translation can carry shared values. Reread the entry in pages by language. */
-const checkChanges = Effect.fnUntraced(function* (progress: Progress) {
+const checkChanges = Effect.fnUntraced(function* (progress: Progress, activated = false) {
   const { sql } = yield* Database;
-  yield* confirm(progress);
-  const pending = yield* readPending(
-    sql`SELECT step, id, cursor FROM pakshi_shape_changes ORDER BY step, id LIMIT ${pageSize}`,
+  const [first] = yield* readPending(
+    sql`SELECT step, id, cursor FROM pakshi_shape_changes ORDER BY step, id LIMIT 1`,
   );
-  const first = pending[0];
   if (!first) return true;
   const { step, id } = first;
   const page = progress.pages[step];
   if (!page) return yield* Effect.die(new Error("Missing release check"));
-  const ids = page.content ? [id] : pending.filter((row) => row.step === step).map((row) => row.id);
-  const next = yield* page.checkPage(first.cursor ?? undefined, ids);
+  const ids = page.content
+    ? [id]
+    : (yield* readPending(
+        sql`SELECT step, id, cursor FROM pakshi_shape_changes WHERE step = ${step} ORDER BY id LIMIT ${pageSize}`,
+      )).map((row) => row.id);
+  const next = yield* page.checkPage(first.cursor ?? undefined, ids, activated);
   yield* refuse(page.problems());
   if (next && page.content)
     yield* sql`UPDATE pakshi_shape_changes SET cursor = ${JSON.stringify(next)} WHERE step = ${step} AND id = ${id}`;
   else {
-    const done = next ? ids.slice(0, ids.indexOf(next.id) + 1) : ids;
-    yield* sql`DELETE FROM pakshi_shape_changes WHERE step = ${step} AND id IN (SELECT value FROM json_each(${JSON.stringify(done)}))`;
+    const last = next?.id ?? ids.at(-1);
+    yield* sql`DELETE FROM pakshi_shape_changes WHERE step = ${step} AND id <= ${last}`;
   }
   return false;
+});
+
+export const checkActivationChanges = Effect.fnUntraced(function* (progress: Progress) {
+  yield* confirm(progress, true);
+  while (!(yield* checkChanges(progress, true)));
 });
 
 export const finishChecking = Effect.fnUntraced(function* <A, E, R>(
@@ -157,6 +165,7 @@ export const finishChecking = Effect.fnUntraced(function* <A, E, R>(
 ) {
   const attempt = transaction(
     Effect.gen(function* () {
+      yield* confirm(progress);
       if (yield* checkChanges(progress)) return { value: yield* finish };
     }),
   );

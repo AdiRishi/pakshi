@@ -45,7 +45,7 @@ import {
 } from "../src/contract/index.ts";
 import type { DataStaffCall } from "../src/contract/staff.ts";
 import { Collections } from "../src/index.ts";
-import { dataModule, formRoutes, importModule } from "../src/runtime.ts";
+import { checkReleaseData, dataModule, formRoutes, importModule } from "../src/runtime.ts";
 
 export const collection = (
   made: CollectionDefinition["made"],
@@ -129,6 +129,7 @@ export async function openSite(
     ...options,
     ...(storage && { storage }),
     definition: first,
+    activateWith: checkReleaseData,
     modules: [filesModule, accountsModule, dataModule, accessModule, importModule, ...others],
     layer: (storage) =>
       Layer.merge(Collections.layer, accessServiceLayer).pipe(

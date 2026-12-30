@@ -215,3 +215,23 @@ it("lets a restore go on after it stopped, and closes the site to its key once i
   await rows("INSERT INTO pakshi_restores VALUES ('a rewind', 1, ?)", Date.now() + 60_000);
   expect(await goOn()).toEqual([422, 422]);
 });
+
+it("rechecks restored bookings even when the release numbers are unchanged", async () => {
+  const bookings = (optional: boolean) =>
+    ({
+      ...definition,
+      collections: { bookings: { made: "records", fields: { venue: { kind: "text", optional } } } },
+    }) as const;
+  await openSite(bookings(true));
+  const { post } = await openDeployer();
+  const prepared = await post("/deploy/prepare", JSON.stringify(bookings(false)));
+  const { release } = await prepared.json<{ release: number }>();
+  const { rules } = await backupInfo();
+  await rows(`INSERT INTO records_bookings (id, version, created_at, updated_at)
+      VALUES ('old', 'v', 1, 1)`);
+  for (const table of rules.without) await rows(`DELETE FROM "${table}"`);
+  await rows("INSERT INTO pakshi_restores VALUES ('a rewind', 1, 2)");
+  const result = await post("/deploy/activate", JSON.stringify({ release }));
+  expect(result.status).toBe(422);
+  expect(await result.text()).toContain("bookings.venue");
+});

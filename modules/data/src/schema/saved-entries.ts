@@ -7,13 +7,7 @@ import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
 import { readSaved, storedIn, valuesIn } from "../reading/rows.ts";
-import {
-  Collections,
-  openCollections,
-  readPlaces,
-  type LiveLayout,
-  type SiteCollections,
-} from "./collections.ts";
+import { openCollections, type LiveLayout, type SiteCollections } from "./collections.ts";
 import { isEmail, refuseSharedEmails } from "./emails.ts";
 import {
   collectionOf,
@@ -40,20 +34,20 @@ export function checksFor(
   site: SiteDefinition,
   collections: SiteCollections,
   known: ReadonlyMap<string, "column" | "more">,
-  tables?: ReadonlySet<string>,
+  tables: ReadonlySet<string>,
 ) {
   const previous =
     before && openCollections(before, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
   const prior = new Map(tablesOf(previous?.values() ?? []).map((one) => [one.table, one]));
   const added = site.languages.filter((language) => !before?.languages.includes(language));
   const removed = before?.languages.filter((language) => !site.languages.includes(language)) ?? [];
-  const existing = [...collections.values()].filter(({ table }) => !tables || tables.has(table));
+  const existing = [...collections.values()].filter(({ table }) => tables.has(table));
   const moved = new Set(
     [...collections.values()].filter(({ table }) => !prior.has(table)).map(({ name }) => name),
   );
   const shapes = tablesOf(existing).flatMap((collection) => {
     const { table } = collection;
-    if (tables && !tables.has(table)) return [];
+    if (!tables.has(table)) return [];
     const old = prior.get(table);
     if (old || !collectionOf(table).isApproved)
       return shapeCheck(collection, old, site.languages, added, moved);
@@ -131,17 +125,7 @@ export const checkRows = Effect.fnUntraced(function* (
   }
 });
 
-// Writes can arrive after preparation. A rollback can skip preparation altogether.
-export const checkReleaseData = Effect.fnUntraced(
-  function* (site: SiteDefinition, before: SiteDefinition | undefined) {
-    const collections = yield* Collections.all;
-    const checks = checksFor(before, site, collections, yield* readPlaces);
-    yield* refuseObstacles(checks.obstacles);
-  },
-  Effect.catchTag("SqlError", Effect.die),
-);
-
-const refuseObstacles = Effect.fnUntraced(function* (obstacles: readonly Obstacle[]) {
+export const refuseObstacles = Effect.fnUntraced(function* (obstacles: readonly Obstacle[]) {
   const { sql } = yield* Database;
   const problems = yield* Effect.forEach(
     obstacles,

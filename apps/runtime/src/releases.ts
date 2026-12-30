@@ -1,4 +1,5 @@
 import { eraseAgain, erasedIds } from "@repo/accounts/runtime";
+import { checkReleaseData } from "@repo/data/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/hosting";
 import { removeErasedFiles } from "@repo/files/runtime";
@@ -10,7 +11,7 @@ import {
   pretendReceivers,
 } from "@repo/kernel";
 import { migrate } from "@repo/module/host";
-import { Database, log, Refusal, transaction, rowsOf } from "@repo/module/runtime";
+import { Database, log, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -125,17 +126,19 @@ export const prepareRelease = Effect.fnUntraced(function* (
 
 export const goLive = Effect.fnUntraced(function* (release: number) {
   yield* refuseHalfRewound;
-  // `bringUpToDate` has said it if this Runtime can't read that one.
-  const before = yield* Effect.catchCause(liveRelease, () => Effect.undefined);
   const { onActivation } = yield* installed;
   const switched = Effect.gen(function* () {
+    yield* refuseHalfRestored;
+    yield* refuseHalfRewound;
+    const before = yield* Effect.catchCause(liveRelease, () => Effect.undefined);
     if (before?.number !== release) yield* checkPendingWork;
     const jobs = yield* onActivation.save(before?.definition);
     yield* activateRelease(release, jobs);
   });
-  yield* calling({ actor: "business" }, transaction(switched)).pipe(
-    Effect.updateService(Host, (host) => ({ ...host, release })),
-  );
+  yield* calling(
+    { actor: "business" },
+    checkReleaseData(switched.pipe(Effect.catchTag("SqlError", Effect.die))),
+  ).pipe(Effect.updateService(Host, (host) => ({ ...host, release })));
   const { sql } = yield* Database;
   yield* sql`DROP TABLE IF EXISTS ${sql(restoredTable)}`;
   (yield* SiteObject).resting.set(false);

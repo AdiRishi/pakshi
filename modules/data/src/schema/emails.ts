@@ -1,11 +1,11 @@
-import type { FieldDefinition } from "@repo/definition";
+import type { FieldDefinition, SiteDefinition } from "@repo/definition";
 import { keyOf } from "@repo/fields";
 import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
-import { Collections, type SiteCollections } from "./collections.ts";
+import { Collections, openCollections, type SiteCollections } from "./collections.ts";
 import { contentsIn, type Objects } from "./contents.ts";
 import { assignment, type Collection, isContent, storedValue, tablesOf } from "./layout.ts";
 import { allOf, identifier, literal } from "./text.ts";
@@ -92,11 +92,18 @@ export const refuseSharedEmails = Effect.fnUntraced(function* (collections: Site
 });
 
 /** Turns them into small letters in the moment in which a release begins to look for those. */
-export const foldEmails = Effect.gen(function* () {
+export const foldEmails = Effect.fnUntraced(function* (before: SiteDefinition | undefined) {
   const { sql } = yield* Database;
   const collections = yield* Effect.orDie(Collections.all);
+  const previous = before && openCollections(before, () => "column");
+  const folded = new Set(
+    emailsIn(previous ?? new Map()).flatMap(({ collection, stored }) =>
+      tablesOf([collection]).map(({ table }) => `${table} ${stored.key}`),
+    ),
+  );
   const statements = emailsIn(collections).flatMap(({ collection, stored }) =>
-    tablesOf([collection]).map(({ table }) => {
+    tablesOf([collection]).flatMap(({ table }) => {
+      if (folded.has(`${table} ${stored.key}`)) return [];
       const value = storedValue(stored, identifier(table));
       return sql.unsafe<object>(
         `UPDATE ${identifier(table)} SET ${assignment(stored, `lower(${value})`)}

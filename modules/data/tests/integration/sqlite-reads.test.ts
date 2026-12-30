@@ -397,3 +397,51 @@ it("resumes a long preparation and revisits a booking changed behind the cursor"
   await site.release(bookings(false));
   expect(await site.get("bookings", "0001")).toMatchObject({ venue: "Garden" });
 });
+
+it("checks late bookings in pages and does not reread them all on activation", async () => {
+  const bookings = (optional: boolean) =>
+    siteOf({ bookings: collection("records", { venue: { kind: "text", optional } }) });
+  const reads = countReads();
+  const site = await openSite(bookings(true), reads.observe);
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_bookings (id, version, created_at, updated_at, "venue:text")
+    SELECT printf('%04d', i), 'v', i, i, 'Hall' FROM n`);
+  const candidate = await site.prepareRelease(bookings(false));
+  await site.rows(`UPDATE records_bookings SET "venue:text" = 'Garden' WHERE id <= '0130'`);
+  await site.update("bookings", "3000", { venue: null });
+  reads.rows = 0;
+  reads.most = 0;
+  await expect(site.activate(candidate)).rejects.toThrow("bookings.venue");
+  expect(reads.most).toBeLessThan(600);
+  expect(reads.rows).toBeLessThan(1800);
+  await site.delete("bookings", "3000");
+  reads.rows = 0;
+  await site.activate(candidate);
+  expect(reads.rows).toBeLessThan(600);
+  expect(await site.get("bookings", "0130")).toMatchObject({ venue: "Garden" });
+  expect(await site.get("bookings", "3000")).toBeNull();
+});
+
+it("activates an options edit without reviewing unchanged approvals or email addresses", async () => {
+  const reviews = (options: string[]) =>
+    siteOf({
+      reviews: collection(
+        "records",
+        {
+          venue: { kind: "select", options },
+          email: { kind: "text", format: "email" },
+        },
+        { moderated: true },
+      ),
+    });
+  const reads = countReads();
+  const site = await openSite(reviews(["Hall", "Garden"]), reads.observe);
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_reviews (id, version, created_at, updated_at, "venue:text", "email:text")
+    SELECT printf('%04d', i), 'v', i, i, 'Hall', 'one@example.com' FROM n`);
+  await site.rows("INSERT INTO approved_reviews SELECT * FROM records_reviews");
+  reads.rows = 0;
+  await site.release(reviews(["Garden"]));
+  expect(reads.rows).toBeLessThan(800);
+  expect(await site.get("reviews", "0001")).toMatchObject({ venue: "Hall" });
+});

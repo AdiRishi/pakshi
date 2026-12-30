@@ -1,4 +1,5 @@
-import type { Fields, SiteDefinition } from "@repo/definition";
+import type { CollectionDefinition, Fields, SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { addressesIn, asRead, namedFiles, type Stored, wordsAsRead } from "@repo/fields";
 import { Database, isOneOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -323,6 +324,14 @@ const compareAll = Effect.fnUntraced(function* (collection: Moderated, now: numb
   );
 });
 
+/** A label or a list of choices never changes the words awaiting approval. */
+const reviewOf = (collection: CollectionDefinition | undefined) =>
+  JSON.stringify([collection?.fields, collection?.moderated], (key, value: Json) =>
+    (key === "options" && Array.isArray(value)) || (key === "label" && typeof value === "string")
+      ? undefined
+      : value,
+  );
+
 /**
  * For the switch to a release. Only the one that adds `moderated` approves anything. If the fields are
  * the same as before, nothing can be different.
@@ -335,12 +344,8 @@ export const approveWhatWasThere = Effect.fnUntraced(function* (
   const collections = yield* Collections.all;
   for (const collection of [...collections.values()].filter(isModerated)) {
     const then = before?.collections[collection.name];
-    const next = site.collections[collection.name];
     if (!then?.moderated) yield* approveAll(collections, collection, now);
-    else if (
-      JSON.stringify([then.fields, then.moderated]) !==
-      JSON.stringify([next?.fields, next?.moderated])
-    )
+    else if (reviewOf(then) !== reviewOf(site.collections[collection.name]))
       yield* compareAll(collection, now);
   }
 }, Effect.orDie);

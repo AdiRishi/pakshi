@@ -183,7 +183,7 @@ const readNext = Effect.fnUntraced(function* (
       seek = sql`WHERE id = ${ids[0]}`;
       if (onlyLanguage) seek = sql`${seek} AND language = ${onlyLanguage}`;
       if (after) seek = sql`${seek} AND language > ${after.language}`;
-    } else seek = sql`WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
+    } else seek = sql`WHERE ${sql.in("id", ids)}`;
   } else if (onlyLanguage) {
     seek = sql`WHERE language = ${onlyLanguage}`;
     if (after) seek = sql`${seek} AND (published_at, id) > (${after.published}, ${after.id})`;
@@ -238,11 +238,15 @@ export function pagesOf(
   const pointers = Object.entries(fields).filter(([name, field]) =>
     pointsInto({ [name]: field }, (to) => collections.has(to)),
   );
-  const checkPage = Effect.fnUntraced(function* (after?: Cursor, ids?: readonly string[]) {
+  const checkPage = Effect.fnUntraced(function* (
+    after?: Cursor,
+    ids?: readonly string[],
+    activated = false,
+  ) {
     const { rows, next } = yield* readNext(check, columns, after, ids);
     const references: SavedReference[] = [];
     for (const row of rows) {
-      if (row.deleted_at != null || row.replaced === 1) continue;
+      if (row.deleted_at != null || (!activated && row.replaced === 1)) continue;
       const active = row.language === undefined ? fields : translated.get(textOf(row.language));
       if (!active) continue;
       const id = textOf(row.id);
