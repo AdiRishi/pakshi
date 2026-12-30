@@ -1,4 +1,4 @@
-import { content, defineSite, field, records } from "pakshi";
+import { content, currentOption, defineSite, field, records } from "pakshi";
 import { extensionFrom } from "pakshi/extension";
 import { expect, it } from "vitest";
 
@@ -65,4 +65,11 @@ it.each([
 it("says how to turn on a feature that is off", () => {
   const site = defineSite({ ...basics, data: {} });
   expect(() => site.payments).toThrow(/payments.*currencies/u);
+});
+
+it("matches a saved choice only while it is on offer", () => {
+  const venues = ["Hall", "Other"];
+  expect(currentOption(venues, "Other")).toBe("Other");
+  expect(currentOption(venues, "Pier")).toBeUndefined();
+  expect(currentOption(venues, null)).toBeUndefined();
 });

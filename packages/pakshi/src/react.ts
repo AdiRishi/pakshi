@@ -1,3 +1,4 @@
+export { currentOption } from "./data/current-option.ts";
 export { previewField } from "./page/preview-field.ts";
 export { ActionForm } from "./react/action-form.tsx";
 export { Form } from "./react/form.tsx";
