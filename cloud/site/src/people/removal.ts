@@ -9,7 +9,7 @@ import { noteIn } from "../deeds/note";
 import { clearStudios } from "../handlers/clear-studios";
 import { closePreviews, listOpenPreviews } from "../projects/previews";
 import { stopDeploymentsOf } from "../projects/wanted";
-import { site } from "../site";
+import { changesPerBatch, site } from "../site";
 import { keepOwner, membershipChange } from "./ownership";
 import { type By, hasChanged, save } from "./save";
 import { listOpenStudios } from "./studios";
@@ -35,8 +35,8 @@ export async function isRemoved(accountId: string) {
   return removals.some(({ accounts }) => accounts.some(({ account }) => account === accountId));
 }
 
-// Reserve five of the 100 writes for both administrators, the revision, the removal and its deed.
-const membershipWrites = 95;
+// Reserve five writes for both administrators, the revision, the removal and its deed.
+const membershipWrites = changesPerBatch - 5;
 
 /**
  * Ends everything that somebody can do here and in every Studio, and keeps them out. It is about one

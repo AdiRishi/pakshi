@@ -9,6 +9,8 @@ import { defineSite, field, records } from "pakshi";
 import { beforeRequest } from "./before-request";
 import { deedStates, deeds } from "./deeds/kinds";
 
+/** The Runtime accepts at most 100 changes in a batch. */
+export const changesPerBatch = 100;
 export const longestName = 60;
 export const consoleTitle = `Pakshi at ${installationSettings.name}`;
 

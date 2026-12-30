@@ -7,7 +7,7 @@ import { failWith, ignore } from "../data/refusals";
 import { asLongAsAllowed, noted } from "../deeds/note";
 import { handOut, onlyForCaller, type Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
-import { site } from "../site";
+import { changesPerBatch, site } from "../site";
 import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 import { isOffline } from "./record";
 
@@ -259,9 +259,6 @@ async function madeBeforeRemoval(organizations: readonly string[] | null, at: Da
       : [],
   );
 }
-
-/** The Runtime accepts at most 100 changes in a batch. */
-const changesPerBatch = 100;
 
 export async function closePreviews(organizations: readonly string[] | null, at = site.now()) {
   const reviews = await madeBeforeRemoval(organizations, at);

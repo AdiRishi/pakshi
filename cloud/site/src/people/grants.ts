@@ -1,9 +1,11 @@
 import { NoProject, type SitePermission } from "@repo/cloud-contract";
 import type { Account } from "pakshi";
 
+import { ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
-import { site } from "../site";
+import { changesPerBatch, site } from "../site";
 import { onlyWhileOwner } from "./ownership";
+import type { Asked } from "./people";
 import { hasChanged, save } from "./save";
 
 type Caller = Pick<Account, "id" | "email">;
@@ -73,4 +75,21 @@ export async function changeSiteGrant(account: Caller, change: Change) {
     },
     { ifAccountsActive: [{ id: account.id }, { id: member.accountId }] },
   );
+}
+
+/** A transfer has already invalidated this generation. Membership removal can also delete these rows. */
+export async function clearSiteGrants({
+  id: projectId,
+  ownership,
+}: Pick<Asked, "id" | "ownership">) {
+  const where = { projectId, ownership };
+  while (true) {
+    const { items } = await site.system.data.siteGrants.list({ where, limit: changesPerBatch });
+    if (!items.length) return;
+    await site.system
+      .batch((data) => {
+        for (const { id } of items) data.siteGrants.delete(id, { forever: true });
+      })
+      .catch(ignore("not_found"));
+  }
 }

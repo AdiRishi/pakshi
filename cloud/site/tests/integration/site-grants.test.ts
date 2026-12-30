@@ -10,8 +10,9 @@ import {
   revokeSitePermission,
   takeOut,
 } from "../../src/pages/people";
+import { moveToOrganization, takeSite } from "../../src/pages/site";
 import { createSite } from "../../src/pages/sites";
-import { invite, type Invited, join, openInstallation } from "../cloud";
+import { invite, type Invited, join, openInstallation, reviewOffer } from "../cloud";
 
 const { visitor: operator } = await openInstallation();
 
@@ -52,7 +53,7 @@ it("keeps grant administration with accepted owners, including owners who are al
   const member = await join(owner, "writer@example.com", "member");
   const outsider = await invite("library");
   const { projectId, ownership } = await open(owner);
-  const membershipId = await membershipOf(owner, owner.accountId);
+  const membershipId = await membershipOf(owner, member.id);
   const give = (visitor: Invited["visitor"]) =>
     visitor.run(() =>
       grantSitePermission({ projectId, ownership, membershipId, permission: "releases.deploy" }),
@@ -149,4 +150,74 @@ it("ends grants when a member leaves, even if a second grant races with removal 
   await join(owner, email, "member");
   expect(await give()).toMatchObject({ ok: false, code: "refused" });
   expect((await open(owner)).grants).toEqual([]);
+});
+
+it("ends grants on acceptance and refuses an old grant form after a transfer back", async () => {
+  const sender = await invite("studio");
+  const recipient = await invite("gallery");
+  const {
+    visitor,
+    params: { project: name },
+  } = sender;
+  const { projectId, ownership } = await open(sender);
+  const membershipId = await membershipOf(sender, sender.accountId);
+  const give = (term: number) =>
+    visitor.run(() =>
+      grantSitePermission({
+        projectId,
+        ownership: term,
+        membershipId,
+        permission: "previews.create",
+      }),
+    );
+  expect(await give(ownership)).toMatchObject({ ok: true });
+  expect(
+    await visitor.run(() => moveToOrganization({ name, organization: "Organization of gallery" })),
+  ).toMatchObject({ ok: true, value: { hasMoved: false } });
+  expect((await open(sender)).grants).toHaveLength(1);
+  const offer = await reviewOffer(recipient, sender);
+  expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
+  await expect(open(sender)).rejects.toSatisfy(isNotFound);
+  expect((await recipient.visitor.run(() => openSiteGrants({ name }))).grants).toEqual([]);
+
+  expect(
+    await recipient.visitor.run(() =>
+      moveToOrganization({ name, organization: "Organization of studio" }),
+    ),
+  ).toMatchObject({ ok: true });
+  const back = await reviewOffer(sender, sender);
+  expect(await visitor.run(() => takeSite(back))).toMatchObject({ ok: true });
+  expect(await give(ownership)).toMatchObject({ ok: false, code: "refused" });
+  const current = await open(sender);
+  expect(current.grants).toEqual([]);
+  expect(await give(current.ownership)).toMatchObject({ ok: true });
+  expect((await open(sender)).grants).toMatchObject([
+    { membershipId, permission: "previews.create" },
+  ]);
+});
+
+it("never carries a concurrent grant to the receiving organization", async () => {
+  const sender = await invite("river");
+  const recipient = await invite("sea");
+  const {
+    visitor,
+    params: { project: name },
+  } = sender;
+  const membershipId = await membershipOf(sender, sender.accountId);
+  const { projectId, ownership } = await open(sender);
+  expect(
+    await visitor.run(() => moveToOrganization({ name, organization: "Organization of sea" })),
+  ).toMatchObject({ ok: true });
+  const offer = await reviewOffer(recipient, sender);
+  const take = () => recipient.visitor.run(() => takeSite(offer));
+  const give = () =>
+    visitor.run(() =>
+      grantSitePermission({ projectId, ownership, membershipId, permission: "data.restore" }),
+    );
+  const [moved, granted] = await Promise.all([take(), give()]);
+  expect(moved.ok || granted.ok).toBe(true);
+  const completed = moved.ok ? moved : await take();
+  expect(completed).toMatchObject({ ok: true });
+  expect(await give()).toMatchObject({ ok: false, code: "refused" });
+  expect((await recipient.visitor.run(() => openSiteGrants({ name }))).grants).toEqual([]);
 });
