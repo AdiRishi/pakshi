@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { createStaffClient } from "@repo/staff-client";
 import { it, type TestContext } from "vitest";
 
-import { browserSite } from "./browser-site";
+import { browserSite, submitSlowly } from "./browser-site";
 
 const files = {
   "src/texts/en.json": JSON.stringify({ "browser.formMissing": "Reload to see the pottery form." }),
@@ -134,11 +134,12 @@ import { breakPot, count, firePot, myPots } from "../pots";
 export const Route = createFileRoute("/pots")({ loader: () => myPots(), component: Pots });
 
 function Pots() {
+  const pots = Route.useLoaderData();
   const { data, error } = useQuery(count, { times: 2 });
   return (
     <main>
       <ul>
-        {Route.useLoaderData().map(({ id, words }) => (
+        {pots.map(({ id, words }) => (
           <li key={id}>
             <span>{words}</span>
             <ActionForm action={breakPot} values={{ id }} thanks="Broken">
@@ -147,6 +148,14 @@ function Pots() {
           </li>
         ))}
       </ul>
+      <ActionForm action={breakPot} thanks="Removed">
+        {(form) => <>
+          <select name="id" aria-label="Pot">
+            {pots.map(({ id, words }) => <option key={id} value={id}>{words}</option>)}
+          </select>
+          <button disabled={form.pending || !pots.length}>Remove selected</button>
+        </>}
+      </ActionForm>
       <output>{data}{error && " from before"}</output>
       {["Kiln 1", "Kiln 2"].map((kiln) => (
         <section key={kiln} aria-label={kiln}>
@@ -298,6 +307,69 @@ it("goes on in its own form with the photo and all that was typed, once somebody
   await expect(page.locator("li")).toHaveCount(2);
   await send(second, "Go");
   await page.waitForURL(`${address}/`);
+}, 60_000);
+
+it("finishes a submission when refreshing the choices removes the selected option", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
+  await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
+  await signIn("ana@home.example");
+  await expect(page.locator("output")).toHaveText("0");
+  await send(second, "Ash");
+  await expect(second.getByRole("article")).toBeVisible();
+  await send(page.getByRole("region", { name: "Kiln 1" }), "Cobalt");
+  await expect(page.getByLabel("Pot", { exact: true }).locator("option")).toHaveCount(2);
+  const remove = page.getByRole("button", { name: "Remove selected" });
+  await remove.click();
+  await expect(page.getByText("Removed", { exact: true })).toBeVisible();
+  await expect(page.locator("li")).toHaveCount(1);
+  await expect(remove).toHaveCount(0);
+}, 60_000);
+
+it("thanks the visitor and keeps a photo chosen while the first pot was firing", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
+  await page.goto(`${address}/pots`, { waitUntil: "networkidle" });
+  await send(second, "Soot");
+  await signIn("ana@home.example");
+  await expect(second.getByRole("alert")).toHaveText("The kiln is off.");
+  const fire = second.getByRole("button", { name: "Fire it" });
+  const glaze = second.getByLabel("Glaze");
+  await glaze.fill("Ash");
+  const reply = await submitSlowly(fire);
+  await second.getByLabel("Photo").setInputFiles(photo);
+  await glaze.focus();
+  await reply();
+
+  await expect(second.getByRole("article")).toHaveText("Fired");
+  expect(await pots(page)).toEqual(["Ash in Kiln 2"]);
+  await expect(glaze).toBeFocused();
+  await expect(second.getByLabel("Large")).toBeChecked();
+  await expect(second.getByLabel("Photo")).toHaveValue(/pot\.png$/u);
+  await glaze.fill("Cobalt");
+  const next = await submitSlowly(fire);
+  await second.getByLabel("Small").check();
+  await second.getByLabel("Large").check();
+  await next();
+  await expect(fire).toHaveCount(0);
+  expect((await pots(page)).sort()).toEqual(["Ash in Kiln 2", "Cobalt in Kiln 2 with a photo"]);
+}, 60_000);
+
+it("shows a refusal without taking focus from a correction made while waiting", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
+  await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
+  await signIn("ana@home.example");
+  await expect(page.locator("output")).toHaveText("0");
+  const fire = second.getByRole("button", { name: "Fire it" });
+  const glaze = second.getByLabel("Glaze");
+  await glaze.fill("Soot");
+  const reply = await submitSlowly(fire);
+  await glaze.fill("Ash");
+  await reply();
+
+  await expect(second.getByRole("alert")).toHaveText("The kiln is off.");
+  await expect(glaze).toBeFocused();
+  await fire.click();
+  await expect(second.getByRole("article")).toHaveText("Fired");
+  expect(await pots(page)).toEqual(["Ash in Kiln 2"]);
 }, 60_000);
 
 it("lets a guest sign in without leaving a private draft or a photo behind", async (context) => {

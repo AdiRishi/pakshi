@@ -10,7 +10,7 @@ const words = {
   name: "Name",
   phone: "Phone number",
   save: "Save",
-  saved: "Your details are saved.",
+  saved: "We saved the details you sent.",
   signedInAs: (email: string) => `You sign in with ${email}, and our emails go there.`,
   newAddress: "Change address",
   payments: "Payments and subscriptions",

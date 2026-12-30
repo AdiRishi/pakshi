@@ -380,7 +380,7 @@ it("returns a bunk to the public chart when a volunteer cancels", async () => {
   assert(label);
   await opening.click();
   await page.getByRole("button", { name: "Reserve bunks" }).click();
-  await expect(page.getByText("Reserved. Your bunks are on the chart.")).toBeVisible();
+  await expect(page.getByText("Your last reservation is on the chart.")).toBeVisible();
   const visitor = await browser.newPage();
   await visitor.goto(page.url());
   const night = visitor.getByRole("button", { name: label.slice(0, label.indexOf(".")) });

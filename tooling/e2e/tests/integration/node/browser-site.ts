@@ -1,7 +1,23 @@
-import { chromium, type Browser, type BrowserContextOptions } from "@playwright/test";
+import {
+  chromium,
+  type Browser,
+  type BrowserContextOptions,
+  type Locator,
+  type Route,
+} from "@playwright/test";
 import { aroundAll, type TestContext } from "vitest";
 
 import { buildSite, openBuiltSite } from "./built-site";
+
+/** Let the action run, but hold its reply until the visitor has edited the form. */
+export async function submitSlowly(button: Locator) {
+  const sent = Promise.withResolvers<Route>();
+  await button.page().route("**/_serverFn/**", (route) => sent.resolve(route), { times: 1 });
+  await button.click();
+  const route = await sent.promise;
+  const response = await route.fetch();
+  return () => route.fulfill({ response });
+}
 
 export function browserSite(files: Readonly<Record<string, string>>) {
   let build: Awaited<ReturnType<typeof buildSite>>;

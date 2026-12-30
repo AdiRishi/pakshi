@@ -83,8 +83,9 @@ export interface FormParts<I, Codes extends string = never> {
   readonly refused: FormRefusal<Codes> | null;
   readonly pending: boolean;
   /**
-   * Whether it has just worked, for a form that stays: `<output>{form.done && "Saved."}</output>`. A
-   * screen reader says what comes into an `<output>` that is there already.
+   * Whether the last submission worked. Edits made while waiting still need to be sent.
+   * A screen reader announces changes to an existing `<output>`, as in
+   * `<output>{form.done && !form.pending && "Saved."}</output>`.
    */
   readonly done: boolean;
 }
