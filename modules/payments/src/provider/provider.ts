@@ -12,6 +12,7 @@ import type * as Redacted from "effect/Redacted";
 
 import type { NoticeForged, ProviderRefused, ProviderUnclear } from "./errors.ts";
 import type { Reason } from "./reason.ts";
+import type { ProviderInvoice } from "./values.ts";
 
 export type { Agreement, Amount, Refund, SavedMethod, TakenBack };
 
@@ -216,6 +217,8 @@ export type ScheduledPayment =
       readonly at: Date;
       /** The payment reference for refunds. */
       readonly reference: string;
+      /** The invoice in the merchant dashboard, when the provider has one. */
+      readonly invoice?: typeof ProviderInvoice.Type;
     };
 
 export interface ScheduleStanding {

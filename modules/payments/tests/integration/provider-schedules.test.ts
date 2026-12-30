@@ -189,6 +189,7 @@ async function unreadable() {
   site.retireProvider("pretend");
   return {
     ...school,
+    id,
     plan: () => site.staff("money.membership", { id }),
     page: async () => (await asha.get(manageUrl)).text,
     stop: () => asha.send(manageUrl, [["do", "stop"]]),
@@ -248,11 +249,16 @@ it("shows when access closed while the provider still processes the renewal", as
   await site.advanceTo(april + 8 * day);
 
   expect(await site.has("asha", "videos")).toBe(false);
-  expect((await site.staff("money.membership", { id })).access).toEqual({
-    state: "closed",
-    until: april + 7 * day,
-    unlessPaid: false,
-  });
+  const access = { state: "closed", until: april + 7 * day, unlessPaid: false };
+  expect((await site.staff("money.membership", { id })).access).toEqual(access);
+  bank.unreadableInvoice = true;
+  await site.staff("money.stop", { membership: id, now: true });
+  await site.settleDown();
+  expect((await site.staff("money.membership", { id })).access).toEqual(access);
+  bank.unreadableInvoice = false;
+  bank.payments.delete(april);
+  await site.advance(day);
+  expect(await site.staff("money.membership", { id })).toMatchObject({ renewal: "off", access });
 });
 
 it("says that a charge is pending while the provider works on it, until it says how it went", async () => {
@@ -359,8 +365,25 @@ it("closes 30 days after the paid day if the provider stays unreadable, and open
   ).toMatchObject({ items: [{ standing: "paid" }, { standing: "paid" }] });
 });
 
+it("keeps the 30-day access end when staff stop billing during a provider outage", async () => {
+  const { site, id, plan, mayWatch } = await unreadable();
+  await site.advanceTo(may - 1);
+  expect(await mayWatch()).toBe(true);
+  await site.advanceTo(may);
+  expect(await mayWatch()).toBe(false);
+  const access = { state: "closed", until: may };
+  expect((await plan()).access).toMatchObject(access);
+  await site.advance(2 * day);
+  await site.staff("money.stop", { membership: id, now: true });
+  await site.settleDown();
+  expect(await plan()).toMatchObject({ renewal: "stopping", at: may + 2 * day, access });
+  site.reconnectProvider("pretend");
+  await site.advance(day);
+  expect(await plan()).toMatchObject({ renewal: "off", at: may + 2 * day, access });
+});
+
 it("goes back to seven days when the provider says that its charge failed", async () => {
-  const { site, bank, mayWatch, shown } = await unreadable();
+  const { site, bank, id, mayWatch, shown, plan } = await unreadable();
   await site.advanceTo(april + 3 * day);
   expect(await shown()).toMatchObject({ until: april + 30 * day });
   bank.payments.set(april, { state: "retrying" });
@@ -375,20 +398,32 @@ it("goes back to seven days when the provider says that its charge failed", asyn
   expect(await mayWatch()).toBe(false);
   await site.advance(2 * day);
   expect(await mayWatch()).toBe(false);
+  await site.staff("money.stop", { membership: id, now: true });
+  await site.settleDown();
+  const access = { state: "closed", until: april + 7 * day };
+  expect(await plan()).toMatchObject({ renewal: "stopping", at: april + 9 * day, access });
+  site.reconnectProvider("pretend");
+  await site.advance(day);
+  expect(await plan()).toMatchObject({ renewal: "off", at: april + 9 * day, access });
 });
 
 it.each([
   { stops: "and stops", cannotStop: false },
   { stops: "and doesn't confirm that it stops", cannotStop: true },
 ])("closes if the provider says after the week that the month isn't paid $stops", async (one) => {
-  const { site, bank, mayWatch } = await unreadable();
+  const { site, bank, mayWatch, shown } = await unreadable();
   await site.advanceTo(april + 9 * day);
   expect(await mayWatch()).toBe(true);
   bank.payments.set(april, { state: "retrying" });
   bank.cannotStop = one.cannotStop;
   site.reconnectProvider("pretend");
-  await site.advance(3 * 60 * 60_000);
+  const answeredAt = april + 9 * day + 3 * 60 * 60_000;
+  site.sleepUntil(answeredAt);
+  await site.hourly();
   expect(await mayWatch()).toBe(false);
+  expect(await shown()).toMatchObject(
+    one.cannotStop ? { state: "closed" } : { state: "closed", until: answeredAt },
+  );
   await site.advance(day);
   expect(await mayWatch()).toBe(false);
 });
@@ -442,9 +477,217 @@ it("waits for the old provider schedule to stop before enrolling a replacement",
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 
+async function disputedRenewal() {
+  const school = await openScheduledSchool();
+  const { bank, site, join } = school;
+  const { id } = await join();
+  bank.payments.set(april, {
+    ...paid,
+    amount: { minorUnits: 1800, currency: "GBP" },
+    invoice: { reference: "in_april", url: "https://bank.example/invoices/in_april" },
+  });
+  site.sleepUntil(april);
+  await site.hourly();
+  return { ...school, id, membership: () => site.staff("money.membership", { id }) };
+}
+
+it("keeps the agreed price and access deadline when a provider collects more", async () => {
+  const { site, id, bank, membership } = await disputedRenewal();
+  await notify(site, { id });
+  await site.settleDown();
+  const plan = await membership();
+  expect(plan).toMatchObject({
+    amount: money(1200),
+    paidUntil: april,
+    payments: [{ amount: money(1200), standing: "paid" }],
+    renewal: "provider",
+    access: { state: "open", until: may, unlessPaid: true },
+    alerts: [
+      {
+        canSolve: true,
+        subscription: id,
+        payment: null,
+        invoice: { reference: "in_april", url: "https://bank.example/invoices/in_april" },
+      },
+    ],
+    mismatches: [
+      {
+        schedule: `series-${id}`,
+        reference: "payment-april",
+        paidAt: april,
+        expected: { amount: money(1200), from: april, until: may },
+        collected: { amount: money(1800), from: april, until: may },
+      },
+    ],
+  });
+  const words = plan.alerts[0]?.words;
+  expect(words).toContain("£12.00");
+  expect(words).toContain("£18.00");
+  expect(words).toContain("access deadline is May 10, 2027");
+  expect(words).toContain("still billing");
+  site.sleepUntil(may - 1);
+  await site.hourly();
+  expect(await site.has("asha", "videos")).toBe(true);
+  bank.payments.set(may, {
+    ...paid,
+    reference: "payment-may",
+    amount: { minorUnits: 1800, currency: "GBP" },
+    starts: new Date(may),
+    until: new Date("2027-06-10T08:00:00Z"),
+    at: new Date(may),
+  });
+  site.sleepUntil(may + 2 * day);
+  await site.hourly();
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect(await membership()).toMatchObject({
+    renewal: "provider",
+    access: { state: "closed", until: may },
+    payments: [{ amount: money(1200) }],
+    alerts: [{ canSolve: true }],
+    mismatches: [{ reference: "payment-april", solvedAt: null }],
+  });
+  expect(bank.stopped.size).toBe(0);
+  expect(bank.refunds.size).toBe(0);
+  expect(eventsOf(site)).not.toContain("subscription.renewed");
+});
+
+it("keeps a handled receipt off the list without changing access or hiding a new payment", async () => {
+  const { site, bank, id, membership } = await disputedRenewal();
+  const [alert] = await site.staff("money.alerts", {});
+  if (!alert) throw new Error("Missing discrepancy");
+  await site.staff("money.solved", { about: alert.about });
+  await notify(site, { id });
+  await site.settleDown();
+  site.sleepUntil(april + 8 * day);
+  await site.hourly();
+  expect(await membership()).toMatchObject({
+    alerts: [],
+    access: { state: "open", until: may },
+    mismatches: [
+      { reference: "payment-april", collected: { amount: money(1800) }, solvedAt: april },
+    ],
+  });
+  expect(await site.has("asha", "videos")).toBe(true);
+  bank.payments.set(april, {
+    ...paid,
+    reference: "another",
+    until: new Date("2028-04-10T08:00:00Z"),
+  });
+  await notify(site, { id });
+  await site.settleDown();
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { words: expect.stringContaining("April 10, 2028"), canSolve: true },
+  ]);
+});
+
+it.each([
+  { stop: "buyer", at: april + 2 * day, until: april + 2 * day, date: "April 12" },
+  { stop: "immediate", at: april + 2 * day, until: april + 2 * day, date: "April 12" },
+  { stop: "buyer", at: may + 2 * day, until: may, date: "May 10" },
+  { stop: "immediate", at: may + 2 * day, until: may, date: "May 10" },
+  { stop: "period end", at: may + 2 * day, until: may, date: "May 10" },
+])(
+  "keeps the $date access deadline through cancellation of a disputed renewal ($stop)",
+  async ({ stop, at, until, date }) => {
+    const { site, asha, id, bank, membership } = await disputedRenewal();
+    site.sleepUntil(at);
+    await site.hourly();
+    expect(await site.has("asha", "videos")).toBe(at < may);
+    bank.unreadableInvoice = true;
+    if (stop === "buyer") await site.call("payments.cancel", { id }, { visitor: asha.visitor });
+    else await site.staff("money.stop", { membership: id, now: stop === "immediate" });
+    await site.settleDown();
+    const plan = await membership();
+    const access = { state: "closed", until };
+    expect(plan).toMatchObject({ renewal: "stopping", at, paidUntil: april, access });
+    const dispute = plan.alerts.find((alert) => alert.invoice?.reference === "in_april");
+    expect(dispute?.words).toContain(`access deadline is ${date}, 2027`);
+    expect(dispute?.words).not.toContain("stopped billing");
+    bank.unreadableInvoice = false;
+    await site.advance(day);
+    expect(await membership()).toMatchObject({
+      renewal: "off",
+      at,
+      paidUntil: april,
+      access,
+      alerts: [{ words: expect.stringContaining(`access deadline is ${date}, 2027`) }],
+    });
+    expect(await site.has("asha", "videos")).toBe(false);
+  },
+);
+
+it("keeps the earlier access end on the membership list after staff close the alert", async () => {
+  const { site, id } = await disputedRenewal();
+  site.sleepUntil(may + 2 * day);
+  await site.hourly();
+  await site.staff("money.stop", { membership: id, now: true });
+  await site.settleDown();
+  const [alert] = await site.staff("money.alerts", {});
+  if (!alert) throw new Error("Missing discrepancy");
+  expect(alert.words).toContain("access deadline is May 10, 2027");
+  await site.staff("money.solved", { about: alert.about });
+  const { items } = await site.staff("money.memberships", {
+    search: "",
+    show: "over",
+    cursor: null,
+  });
+  expect(items).toMatchObject([{ id, at: may + 2 * day, access: { state: "closed", until: may } }]);
+});
+
+it("lets a corrected renewal carry access past the disputed deadline", async () => {
+  const { site, bank, id, membership } = await disputedRenewal();
+  bank.payments.set(april, paid);
+  await site.advance(day);
+  site.sleepUntil(may + 2 * day);
+  await site.hourly();
+  expect(await site.has("asha", "videos")).toBe(true);
+  await site.staff("money.stop", { membership: id, now: true });
+  await site.settleDown();
+  expect(await membership()).toMatchObject({
+    paidUntil: may,
+    access: { state: "closed", until: may + 2 * day },
+    alerts: [],
+  });
+});
+
+it.each(["buyer", "staff"] as const)(
+  "keeps a confirmed cancellation by %s even while the disputed invoice stays paid",
+  async (who) => {
+    const { site, asha, id, bank, membership } = await disputedRenewal();
+    if (who === "buyer") await site.call("payments.cancel", { id }, { visitor: asha.visitor });
+    else await site.staff("money.stop", { membership: id, now: false });
+    await site.settleDown();
+    expect(bank.stopped.has(`series-${id}`)).toBe(true);
+    const stopped = await membership();
+    expect(stopped).toMatchObject({
+      renewal: "off",
+      access: { state: "closed" },
+      alerts: [{ canSolve: true, words: expect.stringContaining("stopped billing") }],
+    });
+    const [alert] = stopped.alerts;
+    if (!alert) throw new Error("Missing discrepancy");
+    await site.staff("money.solved", { about: alert.about });
+    await notify(site, { id });
+    site.sleepUntil(may + 2 * day);
+    await site.hourly();
+    expect(await membership()).toMatchObject({
+      renewal: "off",
+      alerts: [],
+      payments: [{ amount: money(1200) }],
+      mismatches: [
+        { reference: "payment-april", collected: { amount: money(1800) }, solvedAt: april },
+      ],
+    });
+    expect(await site.has("asha", "videos")).toBe(false);
+    expect(bank.refunds.size).toBe(0);
+    expect(eventsOf(site)).not.toContain("subscription.renewed");
+    expect(site.failures).toEqual([]);
+  },
+);
+
 it("holds mismatched invoices until the provider confirms the exact period and currency", async () => {
   const { site, asha, bank, join } = await openScheduledSchool();
-  await join();
+  const { id } = await join();
   bank.payments.set(april, { ...paid, amount: { minorUnits: 1200, currency: "USD" } });
   await site.advanceTo(april);
   expect(await site.staff("money.alerts", {})).toHaveLength(1);
@@ -453,8 +696,22 @@ it("holds mismatched invoices until the provider confirms the exact period and c
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-04-10T08:00:00.000Z" } }]);
   bank.payments.set(april, paid);
   await site.advance(day);
+  await notify(site, { id });
+  await site.settleDown();
   expect(await site.staff("money.alerts", {})).toEqual([]);
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
+  expect(eventsOf(site).filter((event) => event === "subscription.renewed")).toHaveLength(1);
+  const membership = await site.staff("money.membership", { id });
+  const renewal = membership.payments.find((payment) => payment.period?.from === april);
+  if (!renewal) throw new Error("Missing April renewal");
+  expect(await site.staff("money.payment", { id: renewal.id })).toMatchObject({
+    attempts: [
+      {
+        amount: money(1200),
+        receipts: [{ reference: "payment-april", amount: money(1200, "USD") }],
+      },
+    ],
+  });
 });
 
 it("recovers two paid periods from the provider after losing local observations", async () => {

@@ -15,6 +15,10 @@ import { Attempt, Payment, PaymentTerms, Refund, Subscription } from "./rows.ts"
 import { aboutUnknown, Alert, Note } from "./story.ts";
 import { selectColumns, tableOf } from "./table.ts";
 
+type ReceiptSource =
+  | Attempt
+  | { kind: "scheduled"; id: null; provider: string; account: string; paymentId: string };
+
 type Receipt = Pick<Extract<Standing, { state: "paid" }>, "reference" | "amount" | "at">;
 
 const writeNote = Schema.encodeSync(Schema.fromJsonString(Note));
@@ -174,12 +178,17 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
           yield* solved(aboutUnknown(one.id));
         }),
         // A later lookup can correct the amount or report a reversal. Keep the first receipt.
-        recordReceipt: ({ id, provider, account }: Attempt, { reference, amount, at }: Receipt) =>
+        recordReceipt: (
+          { id, provider, account, kind, paymentId }: ReceiptSource,
+          { reference, amount, at }: Receipt,
+        ) =>
           sql`INSERT INTO payments_receipts
-              (provider, account, reference, attempt_id, amount, currency, paid_at)
-            VALUES (${provider}, ${account}, ${reference}, ${id},
+              (provider, account, reference, attempt_id, scheduled_payment, amount, currency, paid_at)
+            VALUES (${provider}, ${account}, ${reference}, ${id}, ${kind === "scheduled" ? paymentId : null},
               ${amount.minorUnits}, ${amount.currency}, ${at.getTime()})
-            ON CONFLICT (provider, account, reference) DO NOTHING`,
+            ON CONFLICT (provider, account, reference) DO UPDATE SET attempt_id = excluded.attempt_id
+              WHERE attempt_id IS NULL AND excluded.attempt_id IS NOT NULL
+                AND scheduled_payment = excluded.scheduled_payment`,
         // A provider reply may arrive after another worker has updated the attempt.
         isStill: ({ id, state, looks }: Attempt) =>
           Effect.map(

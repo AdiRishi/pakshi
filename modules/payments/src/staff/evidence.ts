@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { dealOf, type Attempt, type Payment } from "../books/rows.ts";
+import { Alert } from "../books/story.ts";
 import { readableAccount } from "../provider-tools/account.ts";
 import { providerTitle } from "../providers.ts";
 import { wayOf } from "../rules/by-hand.ts";
@@ -36,6 +37,37 @@ export const periodPaid = (payment: Payment, attempt: Attempt | null) => {
   const deal = attempt ? dealOf(payment, attempt) : payment.deal;
   return payment.subscriptionId !== null && deal ? { from: deal.starts, until: deal.until } : null;
 };
+
+const readMismatches = rowsOf(
+  Schema.Struct({
+    alert: Schema.fromJsonString(Alert.cases.schedule_mismatch),
+    solvedAt: Schema.NullOr(Schema.Int),
+  }),
+);
+
+export const mismatchesOf = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Books;
+  const rows = yield* readMismatches(sql`SELECT alert, solved_at AS solvedAt FROM payments_attention
+    WHERE subscription_id = ${id} AND alert ->> '_tag' = 'schedule_mismatch' ORDER BY at, about`);
+  return rows.map(({ alert, solvedAt }) => {
+    const { schedule, invoice, reference, paidAt, expected, collected } = alert;
+    return {
+      schedule,
+      invoice,
+      reference,
+      paidAt,
+      solvedAt,
+      expected: {
+        ...expected,
+        amount: wireMoney(expected.amount.minorUnits, expected.amount.currency),
+      },
+      collected: {
+        ...collected,
+        amount: wireMoney(collected.amount.minorUnits, collected.amount.currency),
+      },
+    };
+  });
+});
 
 const readReceipts = rowsOf(
   Schema.Struct({

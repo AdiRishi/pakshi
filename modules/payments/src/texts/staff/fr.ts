@@ -147,6 +147,14 @@ export const fr = translation<typeof en>()({
   "alert.olderAccount": "Ceci a été payé sur votre ancien compte chez {provider}.",
   "alert.byHand":
     "Connectez-vous-y et remboursez {amount}. Indiquez-le ensuite sur la page du paiement.",
+  "alert.schedule_mismatch":
+    "L'acheteur a accepté de payer {asked}. {provider} a encaissé {has} sous la référence {reference}. Ce paiement n'a pas renouvelé l'abonnement.",
+  "alert.wrong_period":
+    "La facture couvre la période du {starts} au {ends}. La période convenue va du {from} au {until}.",
+  "alert.accessUntil": "La date limite d'accès est le {moment}.",
+  "alert.billing.active":
+    "{provider} continue de facturer l'acheteur. Vérifiez la facture avant de fermer cette alerte.",
+  "alert.billing.stopped": "{provider} a cessé de facturer l'acheteur.",
   "alert.schedule_unclear":
     "Pakshi ne sait pas encore où en est ce renouvellement. Il continue de vérifier auprès du prestataire, et ce message reste ici tant que ce n'est pas clair. Si cela dure, consultez l'abonnement chez le prestataire.",
   "alert.schedule_refused":

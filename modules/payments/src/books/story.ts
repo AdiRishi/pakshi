@@ -1,11 +1,12 @@
 import * as Schema from "effect/Schema";
 
 import { Reason } from "../provider/reason.ts";
-import { Amount } from "../provider/values.ts";
+import { Amount, ProviderInvoice } from "../provider/values.ts";
 import { ways } from "../rules/by-hand.ts";
 import { Cause, Decision, endedReasons, unusableReasons } from "./rows.ts";
 
 const Text = Schema.String;
+const Cycle = Schema.Struct({ amount: Amount, from: Schema.Int, until: Schema.Int });
 const because = Schema.Literals(unusableReasons);
 
 /** What happened to a payment or a subscription. `sentences.ts` says it in words. */
@@ -140,6 +141,17 @@ export const Alert = Schema.TaggedUnion({
   refund_by_hand: { refund: Text, amount: Amount, provider: Text, account: Schema.NullOr(Text) },
   payment_unclear: { said: Text },
   schedule_unclear: { said: Text },
+  schedule_mismatch: {
+    provider: Text,
+    schedule: Text,
+    billing: Schema.Literals(["active", "stopped"]),
+    invoice: Schema.NullOr(ProviderInvoice),
+    reference: Text,
+    paidAt: Schema.Int,
+    expected: Cycle,
+    collected: Cycle,
+    accessUntil: Schema.NullOr(Schema.Int),
+  },
   schedule_refused: { said: Text },
   /** The provider has it, and Pakshi broke while it wrote that down. */
   uncounted: { amount: Amount },

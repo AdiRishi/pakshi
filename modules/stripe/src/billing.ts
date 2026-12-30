@@ -95,6 +95,7 @@ const paymentFor = Effect.fnUntraced(function* (
   api: StripeApi,
   sub: typeof Subscription.Type,
   due: Date,
+  dashboard: string,
 ): Effect.fn.Return<ScheduledPayment | null, ProviderUnclear> {
   const { id: subscription } = sub;
   const start = seconds(due);
@@ -117,11 +118,19 @@ const paymentFor = Effect.fnUntraced(function* (
   const invoice = found.value;
   const stopped = ended(sub);
   const line =
-    stopped && invoice.status === "void"
+    invoice.status === "paid" || (stopped && invoice.status === "void")
       ? invoice.lines.data.find(matches)
       : cycleLine(invoice, subscription);
   if (!line) return yield* unclear("Stripe returned an unexpected renewal invoice.");
-  return yield* collection(api, invoice, line, stopped);
+  const payment = yield* collection(api, invoice, line, stopped);
+  if (payment?.state !== "paid") return payment;
+  return {
+    ...payment,
+    invoice: {
+      reference: invoice.id,
+      url: `${dashboard}/invoices/${encodeURIComponent(invoice.id)}`,
+    },
+  };
 });
 
 // Stripe still accepts manual payment on invoices written off as bad debt.
@@ -202,7 +211,8 @@ const closeInvoices = Effect.fnUntraced(function* (api: StripeApi, subscription:
   }
 });
 
-export function billing(api: StripeApi): ProviderSchedules {
+export function billing(api: StripeApi, isTest: boolean): ProviderSchedules {
+  const dashboard = isTest ? "https://dashboard.stripe.com/test" : "https://dashboard.stripe.com";
   const get = (reference: string) => api.get(`subscriptions/${reference}`, Subscription);
   const find = Effect.fnUntraced(function* ({ id, reference, method }: Omit<ScheduleQuery, "due">) {
     const { customer } = partsOf(method);
@@ -287,7 +297,7 @@ export function billing(api: StripeApi): ProviderSchedules {
       return {
         reference: sub.id,
         state: ended(sub) ? "stopped" : "active",
-        payment: yield* paymentFor(api, sub, query.due),
+        payment: yield* paymentFor(api, sub, query.due, dashboard),
       } as const;
     }),
     stop: Effect.fn("Stripe.stopSubscription")(function* (reference) {

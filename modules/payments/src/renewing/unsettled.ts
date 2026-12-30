@@ -7,21 +7,12 @@ import type { Subscription } from "../books/rows.ts";
 import { changeAccess } from "./access.ts";
 import { endsUnpaid, isDueAtProvider, periodOf, periodWhileUnsettled } from "./calendar.ts";
 
-/** The provider was due to charge for the next period, and nobody can read what became of that. */
-const isUnread = Effect.fnUntraced(function* (one: Subscription) {
-  if (!isDueAtProvider(one, yield* Clock.currentTimeMillis)) return false;
-  const { sql } = yield* Books;
-  const alerts = yield* sql`SELECT 1 FROM payments_attention WHERE about = ${`schedule:${one.id}`}
-    AND solved_at IS NULL AND alert ->> '_tag' = 'schedule_unclear'`;
-  return alerts.length > 0;
-});
-
 /**
  * Whether a plan stays open for longer, because nobody knows if its next period is paid. A buyer who
  * pays has to have begun in time: after the last day, another try opens nothing.
  */
 export const isKeptOpen = Effect.fnUntraced(function* (one: Subscription) {
-  if (yield* isUnread(one)) return true;
+  if (one.scheduleUnsettled && isDueAtProvider(one, yield* Clock.currentTimeMillis)) return true;
   const { nextPayment: id } = one;
   if (id === null || !(yield* mayBePaid([id])).has(id)) return false;
   const { sql, watched } = yield* Books;

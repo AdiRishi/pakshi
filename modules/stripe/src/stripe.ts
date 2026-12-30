@@ -1,5 +1,5 @@
 import { type PaymentProvider, ProviderRefused, type Webhooks } from "@repo/payments/provider";
-import { accountOf } from "@repo/payments/provider-tools";
+import { accountOf, isTestAccount } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
@@ -42,12 +42,13 @@ export const about = {
 export function make(keys: StripeSettings): PaymentProvider & { readonly webhooks: Webhooks } {
   const api = stripeApi(keys.STRIPE_SECRET_KEY);
   const own = keys.STRIPE_WEBHOOK_SECRET;
+  const account = accountOf(keys.STRIPE_ACCOUNT, keys.STRIPE_SECRET_KEY);
   return {
     name: "Stripe",
-    account: accountOf(keys.STRIPE_ACCOUNT, keys.STRIPE_SECRET_KEY),
+    account,
     least,
     renewals,
-    schedules: billing(api),
+    schedules: billing(api, isTestAccount(account)),
     refunds: about.refunds,
     ...checkouts(api),
     ...charges(api),
@@ -59,11 +60,11 @@ export function make(keys: StripeSettings): PaymentProvider & { readonly webhook
     thanks: "",
     webhooks: webhooks(api, own !== null),
     check: Effect.gen(function* () {
-      const account = Redacted.value(keys.STRIPE_ACCOUNT).trim();
+      const expected = Redacted.value(keys.STRIPE_ACCOUNT).trim();
       const { id } = yield* api.get("account", Account);
-      if (id !== account)
+      if (id !== expected)
         return yield* new ProviderRefused({
-          message: `STRIPE_SECRET_KEY belongs to ${id}, and STRIPE_ACCOUNT says ${account}.`,
+          message: `STRIPE_SECRET_KEY belongs to ${id}, and STRIPE_ACCOUNT says ${expected}.`,
         });
     }),
   };

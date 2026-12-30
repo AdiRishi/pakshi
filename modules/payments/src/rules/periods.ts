@@ -11,6 +11,17 @@ const lasts = {
 
 export const isLonger = (one: Every, other: Every) => periods.indexOf(one) > periods.indexOf(other);
 
+interface Period {
+  readonly from: number;
+  readonly until: number;
+}
+
+/** Some providers record invoice boundaries in whole seconds. */
+export function samePeriod(one: Period, other: Period) {
+  const second = (ms: number) => Math.floor(ms / 1000);
+  return second(one.from) === second(other.from) && second(one.until) === second(other.until);
+}
+
 /** Times are milliseconds since 1970, as in the database. */
 export interface Calendar {
   /** Every end is counted from here, so that the 31st comes back after a short month. */

@@ -186,9 +186,9 @@ const addMembership = (order: Order) =>
         {
           sql: `INSERT INTO payments_subscriptions (id, secret, title, price, currency, every,
               metadata, language, return_to, state, starts_at, counted_from, periods, paid_from,
-              paid_until, last_payment, created_at)
+              paid_until, last_payment, created_at, schedule_unsettled)
             VALUES ('membership', 'two', 'Walks', 500, 'GBP', 'year', '{}', 'en', '/', 'active', 0,
-              0, 1, 0, 0, 'payment', 0)`,
+              0, 1, 0, 0, 'payment', 0, 0)`,
         },
       ],
     }),

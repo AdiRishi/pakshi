@@ -67,7 +67,15 @@ export function accessOf(
     const until = closesAt?.getTime() ?? null;
     return until !== null && until <= now ? shut("closed", until) : open(until, true);
   };
-  if (isOver(one)) return shut("closed", one.endedAt ?? one.paidUntil);
+  if (isOver(one)) {
+    const end = one.endedAt ?? one.paidUntil;
+    if (one.scheduleZone === null || !opensAccount) return shut("closed", end);
+    const deadline =
+      one.scheduleUnsettled && one.failedAt === null
+        ? (periodWhileUnsettled(one).closesAt?.getTime() ?? end)
+        : endsUnpaid(one);
+    return shut("closed", Math.min(end, deadline));
+  }
   if (one.state === "waiting") return shut("not_yet", one.startsAt);
   if (one.pausedUntil !== null) return shut("paused", one.pausedUntil);
   // A record that the plan made stays until the plan ends, which waits for an answer.

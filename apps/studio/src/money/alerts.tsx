@@ -14,6 +14,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { api, ask } from "../api.ts";
+import { Anchor } from "../components/anchor.tsx";
 import { useWords } from "../i18n/words.ts";
 import { useCan } from "../shell/me.ts";
 import {
@@ -51,6 +52,7 @@ export function AllAlerts() {
       payment: id,
       subscription: null,
       payout: null,
+      invoice: null,
       title: `${title}, ${nameOf(buyer)}`,
       words: unsure,
       canSolve: false,
@@ -85,7 +87,11 @@ export function AllAlerts() {
               <div className="min-w-0 flex-1 basis-64 text-pretty wrap-anywhere">
                 {link && <TextLink link={link}>{title || says}</TextLink>}
                 {!link && title && <p className="font-semibold">{title}</p>}
-                {(title || !link) && <p>{says}</p>}
+                {(title || !link) && (
+                  <p>
+                    {says} <InvoiceLink invoice={alert.invoice} />
+                  </p>
+                )}
               </div>
               {/* What isn't about a payment has no page of its own, so it is settled here. */}
               {!link && solve(alert).map((action) => <Button key={action.label} {...action} />)}
@@ -94,6 +100,13 @@ export function AllAlerts() {
         })}
       </ul>
     </Section>
+  );
+}
+
+function InvoiceLink({ invoice }: Pick<Alert, "invoice">) {
+  if (!invoice) return null;
+  return (
+    <TextLink link={<Anchor href={invoice.url} target="_blank" />}>{invoice.reference}</TextLink>
   );
 }
 
@@ -172,7 +185,9 @@ function OwnAlert({ alert, payment }: OwnAlertProps) {
   return (
     <>
       <Notice tone="waiting" actions={actions()}>
-        <span className="wrap-anywhere">{says}</span>
+        <span className="wrap-anywhere">
+          {says} <InvoiceLink invoice={alert.invoice} />
+        </span>
       </Notice>
       {open?.kind === "refund" && payment && (
         <Refund payment={payment} begins={open.begins} onClose={close} />
