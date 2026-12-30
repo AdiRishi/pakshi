@@ -234,6 +234,34 @@ it.each(["deployment", "retry"])(
   },
 );
 
+it("reports the previous release separately when a switch has yet to propagate", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("original"));
+  await walks.wantBuild(buildOf("tickets"));
+  let previous: Response | undefined;
+  let refused = false;
+  const cloud = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/deploy/activate")) {
+      refused = true;
+      return Response.json({ refused: "Duplicate ticket code" }, { status: 422 });
+    }
+    if (request.method === "GET" && request.url.includes("/namespaces/sites/scripts/")) {
+      if (refused && previous) return previous.clone();
+      const response = await walks.account.fetch(request);
+      previous ??= response.clone();
+      return response;
+    }
+    return walks.account.fetch(request);
+  });
+  expect(await cloud.converge(walks.project, walks.record)).toMatchObject({
+    status: "later",
+    reason: expect.stringContaining("previous release"),
+  });
+  expect(await walks.page()).toMatchObject({ page: "tickets", release: 2 });
+  expect(walks.activated()).toBe(1);
+});
+
 it("leaves an intervening site upload alone when the Runtime refuses activation", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("delayed"));
@@ -248,7 +276,10 @@ it("leaves an intervening site upload alone when the Runtime refuses activation"
     walks.account.scripts.set(key, delayed);
     return Response.json({ refused: "Duplicate ticket code" }, { status: 422 });
   });
-  expect(await cloud.converge(walks.project, walks.record)).toMatchObject({ status: "later" });
+  expect(await cloud.converge(walks.project, walks.record)).toMatchObject({
+    status: "later",
+    reason: expect.stringContaining("different release"),
+  });
   expect(await walks.page()).toMatchObject({ page: "delayed", release: 1 });
   expect(walks.activated()).toBe(2);
 
@@ -380,8 +411,10 @@ it.each([true, false])(
       if (committed) await walks.account.fetch(request);
       throw new TypeError("Connection reset");
     });
-    expect((await interrupted.converge(walks.project, walks.record)).status).toBe(
-      committed ? "done" : "later",
+    expect(await interrupted.converge(walks.project, walks.record)).toMatchObject(
+      committed
+        ? { status: "done" }
+        : { status: "later", reason: "Waiting to confirm activation of the live build." },
     );
     expect(await walks.page()).toMatchObject({ page: "tickets", release: 2 });
     expect(walks.activated()).toBe(committed ? 2 : 1);

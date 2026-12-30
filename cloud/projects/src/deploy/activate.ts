@@ -33,6 +33,11 @@ const previousScript = Effect.fnUntraced(function* (
 
 const waiting = () => new Later({ reason: "Waiting to confirm activation of the live build." });
 
+const sameRelease = (found: SiteLabel, expected: Pick<SiteLabel, "release" | "build" | "worker">) =>
+  found.release === expected.release &&
+  found.build === expected.build &&
+  found.worker === expected.worker;
+
 const restoreSite = Effect.fn("restoreSite")(function* (
   deployment: Deployment,
   site: SiteLabel,
@@ -45,13 +50,18 @@ const restoreSite = Effect.fn("restoreSite")(function* (
   const restore = Effect.gen(function* () {
     const status = yield* askLive(deployment);
     const current = yield* lookAt(project);
+    if (!current.site) return yield* waiting();
+    if (!sameRelease(current.site, site))
+      return yield* new Later({
+        reason:
+          site.previous && sameRelease(current.site, site.previous)
+            ? "Cloudflare still reports the previous release. The switch may take a little longer."
+            : "Cloudflare reports a different release. Pakshi left it in place.",
+      });
     if (
       status?.live !== live ||
       status.worker !== site.worker ||
-      current.runtime?.attempt !== runtime.attempt ||
-      current.site?.release !== site.release ||
-      current.site.build !== site.build ||
-      current.site.worker !== site.worker
+      current.runtime?.attempt !== runtime.attempt
     )
       return yield* waiting();
     yield* checkLease(project);
