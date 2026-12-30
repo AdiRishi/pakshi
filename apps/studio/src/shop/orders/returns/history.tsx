@@ -133,6 +133,8 @@ export function Refunds({
   const { moment } = useFormat();
   const money = useMoney();
   const receiptName = useReceiptName(order);
+  const isGoodwill = (refund: Refund) =>
+    refund.inspection === null && refund.approval !== order.cancellationApproval;
   return (
     <Loaded from={query}>
       {(refunds) => {
@@ -156,7 +158,7 @@ export function Refunds({
                 <Amount
                   name={
                     <strong>
-                      {one.inspection || one.amount.$money[0] !== one.creditAmount.$money[0]
+                      {!isGoodwill(one) || one.amount.$money[0] !== one.creditAmount.$money[0]
                         ? text.total
                         : text.goodwillLabel}
                     </strong>
@@ -167,7 +169,7 @@ export function Refunds({
                 <Credit
                   amount={one.amount}
                   creditAmount={one.creditAmount}
-                  goodwill={one.inspection === null}
+                  goodwill={isGoodwill(one)}
                 />
                 <span className="text-muted-foreground">
                   {moment(one.at)}
