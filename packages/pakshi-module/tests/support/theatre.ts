@@ -171,7 +171,15 @@ export async function openTheatre(
     return checkout;
   };
 
+  // Deliver site handlers too. The default queue records their events without running them.
+  async function deliver() {
+    for (let job = opened.queue.shift(); job; job = opened.queue.shift()) {
+      if (!(await opened.deliver(job))) throw new Error(`Failed to deliver ${job.name}`);
+    }
+  }
+
   return {
+    deliver,
     company,
     settings,
     during: opened.during,
@@ -222,10 +230,7 @@ export async function openTheatre(
     /** The buyer comes back from Kitepay's page. */
     comeBack: async (url: string) => {
       await visit(`${new URL(url).pathname}/back`);
-      // Deliver site handlers too. The default queue records their events without running them.
-      for (let job = opened.queue.shift(); job; job = opened.queue.shift()) {
-        if (!(await opened.deliver(job))) throw new Error(`Failed to deliver ${job.name}`);
-      }
+      await deliver();
     },
     /** Something arrives at the address for Kitepay's notices. */
     notify: async (message: { readonly headers: Headers; readonly body: string }) => {

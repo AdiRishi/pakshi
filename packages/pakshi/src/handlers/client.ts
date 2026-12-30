@@ -18,8 +18,9 @@ import { fieldDefinitions } from "../definition/collection-definitions.ts";
 import { isRefusal, RefusalError } from "../refusal.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
-import { eventForOwner, type EventValues, extensionEventAdvice, scopedEvents } from "./events.ts";
+import { type EventValues, extensionEventAdvice, scopedEvents } from "./events.ts";
 import { type HandlerRegistry, type RunWorkflow } from "./registry.ts";
+import { eventForHandler } from "./saved-event.ts";
 import { needsIn, type StaffMember, staffMemberOf } from "./staff.ts";
 import { readFields, type WrittenWebhook } from "./webhooks.ts";
 import { workflowInput } from "./workflows.ts";
@@ -119,8 +120,6 @@ const idIsKnown = 10405;
 export function handlersClient(scope: Scope, registry: HandlerRegistry) {
   const { extension } = scope;
   const { listed } = registry;
-  /** Those of the site and its extensions. They arrive as they were sent. */
-  const own = scope.definition.events ?? {};
   const whoAsks = ({ staff }: ValueObject) =>
     // SAFETY: Nobody else can ask for these.
     staffMemberOf(scope, staff as Parameters<typeof staffMemberOf>[1]);
@@ -136,7 +135,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         );
       const { name, run } = handler;
       registry.addForEvent(event, name, extension, async (input) => {
-        await run(event in own ? input : eventForOwner(scope, input));
+        await run(eventForHandler(scope, event, input));
         return null;
       });
     },

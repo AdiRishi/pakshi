@@ -1,4 +1,12 @@
-import { content, defineSite, field, money, records, type Money } from "pakshi";
+import {
+  content,
+  defineSite,
+  field,
+  money,
+  records,
+  type Money,
+  type TranscriptValue,
+} from "pakshi";
 import { expectTypeOf } from "vitest";
 
 const price = field.price({ currencies: ["GBP", "INR"] });
@@ -11,7 +19,9 @@ const site = defineSite({
   email: { from: "desk@school.example" },
   payments: { currencies: { GBP: "stripe", INR: "stripe" } },
   data: {
-    courses: content({ fields: { price } }),
+    courses: content({
+      fields: { price, audio: field.file(), words: field.transcript({ from: "audio" }) },
+    }),
     bookings: records({ fields: { paid, deposit } }),
   },
   events: { "course.offered": { terms: field.group({ fields: { price, paid, deposit } }) } },
@@ -33,6 +43,7 @@ site.on("content.published", {
     expectTypeOf(language).toEqualTypeOf<string>();
     expectTypeOf(entry.language).toEqualTypeOf<string>();
     expectTypeOf(entry.languages).toEqualTypeOf<readonly string[]>();
+    expectTypeOf(entry.words).toEqualTypeOf<TranscriptValue | null>();
     expectTypeOf(entry.price).toEqualTypeOf<Money>();
   },
 });

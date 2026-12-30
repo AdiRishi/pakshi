@@ -6,7 +6,7 @@ import {
   type SiteCaller,
 } from "@repo/definition/hosting";
 import { cameFromHeader, type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
-import type { ValueObject } from "@repo/module/site";
+import type { JsonObject } from "@repo/module/site";
 
 import { callerOf } from "../calling/calls.ts";
 import type {
@@ -16,7 +16,6 @@ import type {
 } from "../calling/cloudflare-workflows.ts";
 import { type Context, contextOf, runIn } from "../calling/context.ts";
 import { readCookie, signInOf, visitorOf } from "../calling/cookies.ts";
-import { decode } from "../data/decode.ts";
 import { type AnySite, type FilesOfTexts, type StudioFiles, partsOfSite } from "../define-site.ts";
 import { signInPath } from "../features/accounts.ts";
 import { UnknownHandler } from "../handlers/registry.ts";
@@ -116,7 +115,7 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
       return {
         // SAFETY: Every handler gets an object.
         ok: await runIn({ ...context, run, pressedBy }, () =>
-          registry.run(name, (registry.takesJson(name) ? input : decode(input)) as ValueObject),
+          registry.run(name, input as JsonObject),
         ),
       };
     } catch (error) {

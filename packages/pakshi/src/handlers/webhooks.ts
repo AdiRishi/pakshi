@@ -2,6 +2,7 @@ import { handlerName, type Json } from "@repo/definition/wire";
 import { authorError, type Fields, type ValueObject } from "@repo/module/site";
 
 import { readSecret } from "../calling/secrets.ts";
+import { isObject } from "../data/decode.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
 import { readInput } from "../page/read-input.ts";
 import { isRefusal } from "../refusal.ts";
@@ -10,7 +11,7 @@ import { now } from "../time.ts";
 import { leadsOn } from "../worker/leads-on.ts";
 import { tellFailure, type Work } from "../worker/log.ts";
 import { isSigned, type OwnSignature, type SignedAs, standardHeader } from "./signatures.ts";
-import { isObject, pick, readBody } from "./webhook-body.ts";
+import { pick, readBody } from "./webhook-body.ts";
 
 type Awaitable<T> = T | Promise<T>;
 
