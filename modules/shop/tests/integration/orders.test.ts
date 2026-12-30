@@ -577,6 +577,48 @@ async function buyOne(account: string | null = null) {
 }
 const notThere = "There is no such order";
 
+it("only shows the address and tracking on an old receipt to its signed-in buyer", async () => {
+  const { shop, asha, elsewhere, bank, url, id } = await buyOne("asha");
+  await shop.pay(bank);
+  await asha.comeBack(url);
+  const tracking = "https://post.example/AB1";
+  await shop.staff("orders.send", { id, tracking });
+  await shop.advance(31 * day);
+
+  const order = await shop.staff("orders.one", { id });
+  expect(order).toMatchObject({
+    id,
+    accountId: "asha",
+    buyer: { email: "asha@home.example", name: "Asha Verma" },
+    address: { city: "Leeds" },
+    parcels: [{ trackingUrl: tracking }],
+  });
+
+  const visitor = await elsewhere.order(id);
+  const owner = await asha.order(id);
+  for (const receipt of [visitor, owner]) {
+    expect(receipt).toMatchObject({ id, status: "sent", total: pounds(2395) });
+    expect(receipt).not.toHaveProperty("buyer");
+    expect(receipt).not.toHaveProperty("accountId");
+  }
+  expect(visitor).toMatchObject({
+    buyerName: null,
+    address: null,
+    parcels: [{ tracking: null, trackingUrl: null }],
+    receipts: [],
+    documents: [],
+    exchanges: [],
+    leftOut: { signInUrl: expect.any(String) },
+  });
+  expect(owner).toMatchObject({
+    buyerName: "Asha Verma",
+    address: { city: "Leeds" },
+    parcels: [{ trackingUrl: tracking }],
+    receipts: [{ amount: pounds(2395) }],
+    leftOut: null,
+  });
+});
+
 it("says on the page of an order what matters now, to whoever has the link", async () => {
   const { shop, bank, id, link, read } = await buyOne();
   // Even somebody who knows the unissued secret cannot read an unfinished order.
