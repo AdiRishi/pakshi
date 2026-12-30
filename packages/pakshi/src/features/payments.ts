@@ -21,6 +21,7 @@ import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { collectionOf, languageOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
 import type { NonEmpty, Opens, WrittenOpens } from "./access.ts";
+import type { Calls } from "./commerce-calls.ts";
 
 type OpenedCollections = { readonly [collection: string]: readonly string[] };
 
@@ -210,20 +211,7 @@ interface Sale<S extends SiteDefinition> {
   /** Only buyers who paid, or whose payment is on its way, come here. It gets `?payment=<id>`. Others return to the page they came from. Never put a private link's token in it: anyone who has the `url` ends up here. */
   returnTo: `/${string}`;
   /** If you know it already. Pakshi asks for what is missing. */
-  buyer?: {
-    /** It stands on the invoice. */
-    name?: string;
-    email?: string;
-    /** For the invoice, and for a tax that depends on where the buyer is, as GST in India. Then a country and a state such as `{ country: "IN", region: "MH" }` are enough, and Pakshi asks for them if you leave them out. */
-    address?: {
-      country: string;
-      region?: string;
-      line1?: string;
-      line2?: string;
-      city?: string;
-      postcode?: string;
-    };
-  };
+  buyer?: WrittenBuyer;
   /** Your own notes, which every event about this payment brings back. */
   metadata?: { readonly [key: string]: string };
   /**
@@ -450,11 +438,7 @@ export type WrittenSale = Cost<Currency, WrittenPrice> & {
   readonly title: string;
   readonly taxCode?: string;
   readonly returnTo: string;
-  readonly buyer?: {
-    readonly name?: string;
-    readonly email?: string;
-    readonly address?: WrittenAddress;
-  };
+  readonly buyer?: WrittenBuyer;
   readonly metadata?: { readonly [key: string]: string };
   readonly creates?: {
     readonly [collection: string]: ValueObject | readonly ValueObject[] | undefined;
@@ -468,6 +452,27 @@ export type WrittenSale = Cost<Currency, WrittenPrice> & {
   readonly once?: string;
   readonly language?: string;
 };
+type BusinessBuyer = Extract<
+  Calls["invoices.get"]["output"]["document"]["buyer"],
+  { kind: "business" }
+>;
+
+interface WrittenBuyer {
+  /** The contact who receives the receipt. */
+  readonly name?: string;
+  readonly email?: string;
+  /** For an individual invoice and regional taxes. A country and state such as `{ country: "IN", region: "MH" }` are enough for Indian GST. */
+  readonly address?: WrittenAddress;
+  /** Bill a business for this purchase and its renewals. Use the number names from `site.system.invoices.country` for the billing address. */
+  readonly billing?: {
+    /** The legal name of the business. */
+    readonly name: string;
+    readonly address: WrittenAddress & { readonly line1: string };
+    readonly taxNumber?: NonNullable<BusinessBuyer["taxNumber"]>;
+    readonly otherNumbers?: BusinessBuyer["otherNumbers"];
+  };
+}
+
 interface WrittenAddress {
   readonly country: string;
   readonly region?: string;
@@ -545,6 +550,15 @@ export function paymentsClient(scope: Scope) {
           name: buyer.name ?? null,
           email: buyer.email ?? null,
           place: buyer.address ? placeOf(buyer.address) : null,
+          ...(buyer.billing && {
+            billing: {
+              kind: "business" as const,
+              name: buyer.billing.name,
+              place: placeOf(buyer.billing.address),
+              taxNumber: buyer.billing.taxNumber ?? null,
+              otherNumbers: buyer.billing.otherNumbers ?? [],
+            },
+          }),
         },
         metadata,
         creates: creates ? encodeNewRecords(creates, files) : null,

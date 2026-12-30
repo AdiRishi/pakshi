@@ -103,3 +103,38 @@ it("sells the first month for less, and lists both payments with what went back"
     },
   ]);
 });
+
+it("checks the employer's tax number against its billing address before a guest can pay", async () => {
+  const guest = await local.visitor();
+  const start = (number: string) =>
+    guest.run(() =>
+      site.payments.start({
+        title: "Workshop",
+        amount: money(120, "GBP"),
+        returnTo: "/thanks",
+        buyer: {
+          email: "ann@home.example",
+          billing: {
+            name: "Rangrez Textiles",
+            address: {
+              line1: "14 Johari Bazar Road",
+              city: "Jaipur",
+              postcode: "302003",
+              region: "RJ",
+              country: "IN",
+            },
+            taxNumber: { name: "GSTIN", number },
+          },
+        },
+      }),
+    );
+  await expect(start("27AABCR1234M1Z5")).rejects.toMatchObject({ code: "invalid" });
+  const { id, url } = await start("08AABCR1234M1Z5");
+  expect(await local.pay(url)).toEqual({ returnedTo: "/thanks" });
+  expect(
+    await guest.run(() => site.system.invoices.about({ source: "payments", sourceId: id })),
+  ).toEqual([]);
+  expect((await local.emails()).find(({ to }) => to === "ann@home.example")).toMatchObject({
+    subject: "Your receipt: Workshop",
+  });
+});
