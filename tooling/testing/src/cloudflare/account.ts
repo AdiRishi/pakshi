@@ -340,8 +340,14 @@ export function fakeAccount() {
           : notFound();
       }
       case "deployments": {
-        if (method === "GET")
-          return answer({ deployments: worker.deployments.map((versions) => ({ versions })) });
+        if (method === "GET") {
+          let history = worker.deployments;
+          if (delayedSwitch?.name === worker.name && delayedSwitch.switched) {
+            delayedSwitch = undefined;
+            history = history.slice(1);
+          }
+          return answer({ deployments: history.map((versions) => ({ versions })) });
+        }
         const { versions } = await body(Bodies.deployment);
         // A version without the class can be uploaded, and never deployed. The text is the one of a
         // real account on 26 Dec 2026, which showed no number with it.
@@ -354,6 +360,8 @@ export function fakeAccount() {
             10021,
             "Durable Object exports reconciliation failed:\n- [provisioned_class_missing_from_config] class 'SiteObject': class 'SiteObject' has a provisioned Durable Object namespace but is not declared in `exports`. Every provisioned class must be declared in `exports` (live or tombstone); silent drift is not permitted.",
           );
+        if (delayedSwitch?.name === worker.name && versions.length === 1)
+          delayedSwitch.switched = true;
         worker.deployments.unshift(versions);
         worker.unsettled = 5;
         return answer({});
@@ -625,6 +633,7 @@ export function fakeAccount() {
       : runSite(version, url);
   }
 
+  let delayedSwitch: { name: string; switched: boolean } | undefined;
   let hasSearchAccess = true;
   let everyTime: (() => void) | null = null;
   let interruption: { readonly path: string; readonly work: () => Promise<void> } | null = null;
@@ -656,6 +665,9 @@ export function fakeAccount() {
     access,
     liveVersion,
     uploaded,
+    delayNextSwitch(name: string) {
+      delayedSwitch = { name, switched: false };
+    },
     /** Its token has no permission for AI Search. */
     refuseSearch: () => void (hasSearchAccess = false),
     /** What a visitor gets once Cloudflare's servers agree again. */

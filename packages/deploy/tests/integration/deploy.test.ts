@@ -281,6 +281,15 @@ it.each(interruptions)(
   },
 );
 
+it("finishes activation when Cloudflare still shows the previous deployment just after switching traffic", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  shop.account.delayNextSwitch("shop");
+  await shop.deploy(buildOf("two"));
+  expect(await shop.page()).toEqual(online("two", 2));
+  expect(await shop.status()).toMatchObject({ release: 2, unfinished: false });
+});
+
 /** Moments of a deployment: before it uploads the site, before it tests it, and after that. */
 const moments = ["/deploy/prepare", "/shop/versions", "/pakshi/release"];
 
