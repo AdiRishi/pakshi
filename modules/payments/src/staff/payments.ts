@@ -13,6 +13,7 @@ import { sharesOrder } from "../books/order.ts";
 import { recordFor, type Refund } from "../books/rows.ts";
 import type { money, PaymentsAsked } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
+import { approvalsOf } from "../refunding/approval.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { retainedAmount, totalOf } from "../rules/money.ts";
 import { sayCause } from "../sentences.ts";
@@ -99,6 +100,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
     sql`(source = ${id} OR payment_id = ${id})
       AND (state <> 'done' OR counts_at IS NOT NULL)`,
   );
+  const { approvals, byRequest } = yield* approvalsOf(payment);
   const sentWith = new Map(
     (yield* attempts.find(
       isOneOf(
@@ -147,6 +149,10 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
       buyer: { name: one.buyerName, email: one.buyerEmail },
       amount: wireMoney(one.amount - one.refunded, one.currency),
     })),
+    approvals: approvals.map(({ cause, ...one }) => ({
+      ...one,
+      why: write(sayCause(cause), theirs),
+    })),
     refunds: yield* Effect.forEach(
       refunds,
       Effect.fnUntraced(function* (one) {
@@ -155,6 +161,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
         const other = one.source === id ? one.paymentId : one.source;
         return {
           id: one.id,
+          approval: byRequest.get(one.request) ?? null,
           amount: wireMoney(one.amount, one.currency),
           state: isWon(one) ? ("won" as const) : one.state,
           why: write(sayCause(one.cause), theirs),

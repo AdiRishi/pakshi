@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { nameFor, nameOfOnce } from "../books/names.ts";
-import { newRefund, type Cause, type Payment, type Subscription } from "../books/rows.ts";
+import { newRefund, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import { announceRefund } from "../receipts/announce.ts";
@@ -23,6 +23,7 @@ import {
 } from "../rules/returns.ts";
 import { tellOrder } from "../settling/order-changed.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { saveZero, type Asked } from "./approval.ts";
 import { takenIsDecided } from "./decide.ts";
 import type { ReadFacts } from "./facts.ts";
 
@@ -57,14 +58,6 @@ const refusalOfReturn = (why: ReturnRefusal) => {
   });
 };
 
-export interface Asked {
-  /** The same for all parts of one decision. */
-  readonly request: string;
-  readonly cause: Cause;
-  readonly target: string;
-  readonly once: string | null;
-}
-
 export const planOrRefuse = (request: ReturnRequest, facts: ReadFacts) => {
   const plan = planReturn(request, facts);
   return "refused" in plan ? Effect.fail(refusalOfReturn(plan.refused)) : Effect.succeed(plan);
@@ -88,7 +81,11 @@ export const carryOut = Effect.fnUntraced(function* (
   const cancelled = plan.cancels
     .flatMap((id) => rows.payments.get(id) ?? [])
     .filter(({ cancelledAt }) => cancelledAt === null);
-  for (const { id } of cancelled) yield* payments.update(id, { cancelledAt: now });
+  for (const payment of cancelled) {
+    if (!plan.parts.some((part) => part.payment === payment.id))
+      yield* saveZero(asked.request, payment);
+    yield* payments.update(payment.id, { cancelledAt: now });
+  }
   for (const id of plan.cancels) yield* takenIsDecided(id);
   yield* tellWhatWentBack(plan, asked, cancelled);
   const { cause } = asked;
@@ -180,6 +177,9 @@ const writeRefunds = Effect.fnUntraced(function* (
     const id = yield* once === null
       ? nameFor("refund", source.paidBy, before.length)
       : nameOfOnce(source.paidBy, first.payment, target, once);
+    if (!isDone)
+      yield* sql`INSERT INTO payments_refund_parts (request, payment_id, source, attempt_id, amount, currency)
+        VALUES (${request}, ${first.payment}, ${source.id}, ${source.paidBy}, ${amount}, ${source.currency})`;
     yield* holdings.take(first.payment, source.id, amount);
     yield* payments.addRefunded(source.id, amount);
     yield* refunds.insert(

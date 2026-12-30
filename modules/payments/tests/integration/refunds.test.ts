@@ -63,6 +63,11 @@ it("tells the site once whose free booking was cancelled", async () => {
   await site.settleDown();
   await refund(site, id);
   await refund(site, id);
+  expect(await site.staff("money.payment", { id })).toMatchObject({
+    approvals: [{ amount: money(0), parts: [] }],
+    refunds: [],
+  });
+  expect(await wentBack(site)).toEqual([]);
   expect(site.events.filter(({ name }) => name === "payment.refunded")).toMatchObject([
     {
       event: {
@@ -82,6 +87,9 @@ it("cancels a record once: its place, its bills and all of its money", async () 
   await Promise.all([refund(site, { stays: stay }), refund(site, { stays: stay })]);
   await refund(site, { stays: stay });
   expect(sorted(await wentBack(site))).toEqual([5000, 15_000]);
+  const { approvals } = await site.staff("money.payment", { id: deposit });
+  expect(approvals).toMatchObject([{ id: expect.any(String), amount: money(20_000) }]);
+  expect((await site.staff("money.payment", { id: rest })).approvals).toEqual(approvals);
   expect(await listOf(site, "stays")).toEqual([]);
   expect(await listOf(site, "meals")).toEqual([]);
   expect(await guest.payment(deposit)).toMatchObject({ status: "refunded" });
@@ -223,6 +231,18 @@ it("finds both transfers after a refund used the last credit from a previous pla
   const restore = await site.backUp();
   const request = { amount: 1497, once: "upgrade" };
   await refund(site, upgrade, request);
+  const original = await site.staff("money.payment", { id: first });
+  const changed = await site.staff("money.payment", { id: upgrade });
+  const [credit] = changed.approvals;
+  assert(credit);
+  expect(original.approvals).toContainEqual(credit);
+  expect(credit.amount).toEqual(money(1497));
+  expect(credit.parts).toEqual(
+    expect.arrayContaining([
+      { payment: upgrade, source: first, attempt: original.attempts[0]?.id, amount: money(599) },
+      { payment: upgrade, source: upgrade, attempt: changed.attempts[0]?.id, amount: money(898) },
+    ]),
+  );
   await restore();
   await refund(site, upgrade, request);
   expect(sorted(await wentBack(site))).toEqual([599, 601, 898]);
@@ -263,9 +283,12 @@ it("remembers a whole refund and its access decision across a restore", async ()
   const request = { payment, record: null, amount: null, keep: true, once: "course" };
   await site.call("payments.refund", request);
   await site.settleDown();
+  const { approvals } = await site.staff("money.payment", { id: payment });
+  expect(approvals).toMatchObject([{ id: expect.any(String), amount: money(1200), keep: true }]);
   const restore = await site.backUp();
   await restore();
   await site.call("payments.refund", request);
+  expect((await site.staff("money.payment", { id: payment })).approvals).toEqual(approvals);
   await expect(site.call("payments.refund", { ...request, keep: false })).rejects.toMatchObject({
     code: "invalid",
   });
@@ -1340,7 +1363,20 @@ it("doesn't believe that a refund is done if the provider gave back another amou
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("gave £3.00 back, and Pakshi asked for £10.00") },
   ]);
-  expect(await site.staff("money.payment", { id })).toMatchObject({ isBack: false });
+  const payment = await site.staff("money.payment", { id });
+  expect(payment).toMatchObject({
+    isBack: false,
+    approvals: [{ amount: money(1000), parts: [{ source: id, amount: money(1000) }] }],
+  });
+  const [approval] = payment.approvals;
+  assert(approval);
+  expect(payment.refunds).toHaveLength(2);
+  expect(payment.refunds).toContainEqual(
+    expect.objectContaining({ approval: approval.id, amount: money(300), state: "done" }),
+  );
+  expect(payment.refunds).toContainEqual(
+    expect.objectContaining({ approval: approval.id, amount: money(700), state: "by_hand" }),
+  );
 });
 
 it("keeps its tries for a bank that refuses, however often the provider doesn't answer", async () => {
