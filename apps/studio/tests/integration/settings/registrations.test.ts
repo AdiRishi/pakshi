@@ -1,7 +1,7 @@
 import { euCountries } from "@repo/addresses";
 import { wireMoney, withoutAmounts } from "@repo/definition/wire";
 import { pageAgent } from "@repo/ui";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import type { Answer, Question } from "../../../src/api.ts";
@@ -260,7 +260,7 @@ async function moveBusiness(country: string) {
   const [address] = screen.getAllByRole("combobox", { name: "Country" });
   if (!address) throw new Error("Missing address country");
   fireEvent.click(address);
-  fireEvent.click(await screen.findByRole("option", { name: country }));
+  fireEvent.click(within(await screen.findByRole("listbox")).getByText(country));
 }
 
 async function moveTo(country: string, street: string, city: string, postcode: string) {
@@ -369,15 +369,14 @@ it("respects removing a manual registration while the home country has no known 
 
 it("keeps an unsaved yes and a separate no through repeated country changes", async () => {
   const { save } = await edit([germany]);
-  await madrid();
-  choose("Yes");
+  fireEvent.click(await screen.findByRole("radio", { name: "Yes" }));
   await throughUnitedStates();
   choose("No");
-  await madrid();
-  screen.getByRole("radio", { name: "Yes", checked: true });
+  await moveBusiness("France");
+  await screen.findByRole("radio", { name: "Yes", checked: true });
   await moveTo("United States", "1 Main St", "Seattle", "98101");
   screen.getByRole("radio", { name: "No", checked: true });
-  expect(await save()).toEqual([germany, spain]);
+  expect(await save()).toEqual([germany, france]);
 });
 
 it("preserves the EU registrations when the business moves to another member country", async () => {
