@@ -12,7 +12,8 @@
     "./organization-roles": "./dist/organization-roles.js",
     "./runtime": "./dist/runtime.js",
     "./preview": "./dist/preview.js",
-    "./project-name": "./dist/project-name.js"
+    "./project-name": "./dist/project-name.js",
+    "./site-permissions": "./dist/site-permissions.js"
   },
   "scripts": {
     "compile": "node ../../tooling/packaging/src/compile.ts",

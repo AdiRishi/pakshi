@@ -23,6 +23,17 @@ export async function membershipChange(accountId: string) {
   };
 }
 
+export function onlyWhileOwner(
+  data: Batch,
+  { id, organizationId, ownerTerm }: Pick<Membership, "id" | "organizationId" | "ownerTerm">,
+) {
+  data.memberships.update(
+    id,
+    { role: "owner" },
+    { if: { role: "owner", organizationId, ownerTerm } },
+  );
+}
+
 /** Check the same successor again when the departure commits. */
 export async function keepOwner(member: Membership) {
   if (member.role !== "owner") return;

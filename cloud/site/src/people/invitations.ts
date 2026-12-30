@@ -8,7 +8,7 @@ import { limitTo } from "../platform";
 import { week } from "../projects/previews";
 import { site } from "../site";
 import { emailInvitation } from "./emails";
-import { membershipChange } from "./ownership";
+import { membershipChange, onlyWhileOwner } from "./ownership";
 import { type openOrganizationFor } from "./people";
 import { findOwnRemoval, giveAway, isKeptOut } from "./removal";
 import { hasOrganizationRole } from "./roles";
@@ -174,11 +174,7 @@ export async function answerInvitation(
         if (administrator)
           data.administrators.update(administrator.id, { since: administrator.since });
         else if (owner && ownerTerm !== null)
-          data.memberships.update(
-            owner.id,
-            { role: "owner" },
-            { if: { role: "owner", organizationId, ownerTerm } },
-          );
+          onlyWhileOwner(data, { id: owner.id, organizationId, ownerTerm });
         else throw hasChanged();
         change(data);
         data.memberships.create({ accountId, organizationId, role });

@@ -3,6 +3,7 @@ import type { RecordOf } from "pakshi";
 
 import { endKeysLeftIn, listKeys } from "../command/keys";
 import { noteIn } from "../deeds/note";
+import { clearSiteGrants } from "../people/grants";
 import { listOwners } from "../people/members";
 import { type Asked, findStanding, onlyWith } from "../people/people";
 import { type By, hasChanged, save } from "../people/save";
@@ -145,7 +146,7 @@ export async function takeOver(accountId: string, name: string, offerId: string)
 }
 
 /**
- * Moving the project ends the previous organization's deploy keys and previews.
+ * Moving the project ends the previous organization's grants, deploy keys and previews.
  */
 async function moveProject(
   project: Pick<Offered, "id" | "name" | "organizationId" | "version" | "offerId" | "ownership">,
@@ -169,6 +170,7 @@ async function moveProject(
   // One can have been made while the project moved.
   await endKeysLeftIn({ id, organizationId: organization.id });
   await previews.clear();
+  await clearSiteGrants(project);
   for (const to of new Set([...owners, ...(await listOwners(organization.id))]))
     if (to !== actor.email)
       await emailMoved({ to, by: actor.email, project: name, organization: organization.name });

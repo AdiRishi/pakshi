@@ -1,4 +1,4 @@
-import { projectAccess, ProjectDomain } from "@repo/cloud-contract";
+import { projectAccess, ProjectDomain, sitePermissions } from "@repo/cloud-contract";
 import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { organizationRoles } from "@repo/cloud-contract/organization-roles";
@@ -9,6 +9,8 @@ import { defineSite, field, records } from "pakshi";
 import { beforeRequest } from "./before-request";
 import { deedStates, deeds } from "./deeds/kinds";
 
+/** The Runtime accepts at most 100 changes in a batch. */
+export const changesPerBatch = 100;
 export const longestName = 60;
 export const consoleTitle = `Pakshi at ${installationSettings.name}`;
 
@@ -67,6 +69,17 @@ export const site = defineSite({
       },
       unique: [["accountId", "organizationId"]],
       indexes: ["organizationId"],
+    }),
+    siteGrants: records({
+      staff: "hidden",
+      fields: {
+        membershipId: field.reference({ to: "memberships", whenDeleted: "delete" }),
+        projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
+        ownership: field.number(),
+        permission: field.select({ options: sitePermissions }),
+      },
+      unique: [["projectId", "ownership", "membershipId", "permission"]],
+      indexes: ["membershipId"],
     }),
     admissions: records({
       staff: "hidden",

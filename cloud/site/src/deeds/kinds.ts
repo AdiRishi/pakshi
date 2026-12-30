@@ -32,6 +32,9 @@ export const deeds = [
   /** What the key is called. */
   "deploy_key.made",
   "deploy_key.ended",
+  /** The member's email and the site permission. */
+  "permission.granted",
+  "permission.revoked",
   "data.exported",
   "data.restored",
   /** The time to which the records went back. */
@@ -93,6 +96,8 @@ const areaOf: Record<DeedKind, DeedArea> = {
   "domain.main": "sites",
   "deploy_key.made": "access",
   "deploy_key.ended": "access",
+  "permission.granted": "access",
+  "permission.revoked": "access",
   "data.exported": "data",
   "data.restored": "data",
   "data.rewound": "data",
