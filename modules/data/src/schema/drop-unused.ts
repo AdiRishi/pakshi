@@ -10,6 +10,7 @@ import { dropCopies, withoutKeys } from "./drop-copies.ts";
 import { dropNested } from "./drop-nested.ts";
 import { indexesOf } from "./indexes.ts";
 import { collectionOf, tablesOf } from "./layout.ts";
+import { membershipWatches, retireMembership } from "./membership.ts";
 import { isNestedKey, type NestedPath, readPath, storageKeys, topLevel } from "./paths.ts";
 import { identifier } from "./text.ts";
 
@@ -34,6 +35,7 @@ const readIndexes = rowsOf(Schema.Struct({ name: Schema.String, table_name: Sche
 export const dropUnused = Effect.fn("data.dropUnused")(function* () {
   const { sql } = yield* Database;
   const places = yield* readPlaces;
+  const watched = new Set<string>();
   const usedKeys = new Set<string>();
   const usedIndexes = new Set<string>();
   const usedTables = new Set<string>();
@@ -42,6 +44,7 @@ export const dropUnused = Effect.fn("data.dropUnused")(function* () {
       definition,
       (table, key) => places.get(`${table} ${key}`) ?? "nowhere",
     );
+    for (const key of membershipWatches(collections.values()).keys()) watched.add(key);
     for (const collection of tablesOf(collections.values())) {
       usedTables.add(collection.table);
       for (const [table, key] of storageKeys(collection)) usedKeys.add(`${table} ${key}`);
@@ -50,6 +53,7 @@ export const dropUnused = Effect.fn("data.dropUnused")(function* () {
   }
 
   const before = (yield* Clock.currentTimeMillis) - keepAfterPrepare;
+  yield* transaction(retireMembership(watched, before));
   const old = yield* readOld(sql`SELECT table_name, key, place FROM pakshi_columns
     WHERE wanted_at < ${before}`);
   const approved = yield* readTables(sql`SELECT name FROM sqlite_schema

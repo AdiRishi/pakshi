@@ -167,6 +167,12 @@ export const dataMigrations: Migrations = [
       one INTEGER PRIMARY KEY CHECK (one = 1), secret TEXT NOT NULL) STRICT`,
     "INSERT INTO pakshi_import_key VALUES (1, lower(hex(randomblob(32))))",
   ],
+  [
+    /* A reference uses its stored key. The directory itself uses its primary key, id. */
+    `CREATE TABLE pakshi_scope_membership (
+      collection TEXT NOT NULL, key TEXT NOT NULL, revision TEXT NOT NULL, wanted_at INTEGER NOT NULL,
+      PRIMARY KEY (collection, key)) STRICT, WITHOUT ROWID`,
+  ],
 ];
 
 /** A watch names the page to revisit, or -1 for the target of a reference. */

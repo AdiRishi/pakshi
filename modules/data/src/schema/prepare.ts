@@ -46,6 +46,7 @@ import {
   type StoredField,
   newToken,
 } from "./layout.ts";
+import { watchMembership } from "./membership.ts";
 import { childrenOf, isNestedKey, storageKeys } from "./paths.ts";
 import { checksFor, refuseBrokenPromises, refuseObstacles } from "./saved-entries.ts";
 import {
@@ -272,6 +273,7 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition, { base, current, 
     ])
       yield* sql.unsafe(text);
   }
+  yield* watchMembership([...(checks.previous?.values() ?? []), ...wanted.values()], now);
 });
 
 /** The outgoing release may be the last definition that names a child inside a registered parent. */
