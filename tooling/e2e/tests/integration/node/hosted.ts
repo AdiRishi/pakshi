@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { type Browser, type BrowserContext, chromium, expect, type Page } from "@playwright/test";
+import { type Browser, type BrowserContext, chromium, type Page } from "@playwright/test";
 import { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
 import { onTestFinished } from "vitest";
 
-import { createOrganization } from "../../../scripts/organization.ts";
+import { createOrganization, createSite } from "../../../scripts/organization.ts";
 import { copySite, siteEnv, startDev, workspace } from "./dev-server";
 
 const run = promisify(execFile);
@@ -96,11 +96,6 @@ type CloudSite = Awaited<ReturnType<typeof startCloudSite>>;
 export const openPage = (page: Page, name: string) =>
   page.getByRole("navigation", { name: "Menu" }).getByRole("link", { name, exact: true }).click();
 
-async function choose(page: Page, label: string, option: string) {
-  await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
-
 /** Signs somebody in with the code that the printed email has. */
 export async function signIn(page: Page, { see, printed }: CloudSite, email: string) {
   await page.getByLabel("Email address").fill(email);
@@ -109,37 +104,6 @@ export async function signIn(page: Page, { see, printed }: CloudSite, email: str
   const sent = [...printed().matchAll(/(\d{4} \d{4}) is your code/gu)].at(-1);
   await page.getByLabel("Code").fill(sent?.[1] ?? "");
   await page.getByRole("button", { name: "Sign in" }).click();
-}
-
-export async function openMyPermissions(page: Page, site: string) {
-  const sites = page.getByRole("list", { name: "Site permissions" });
-  await sites.getByRole("link", { name: site, exact: true }).click();
-  const me = page.getByRole("listitem").filter({ hasText: "(you)" });
-  await expect(me).toContainText("No permissions");
-  await me.getByRole("link").click();
-}
-
-export async function grantPermissions(page: Page, permissions: readonly string[]) {
-  for (const name of permissions) await page.getByRole("checkbox", { name }).check();
-  const save = page.getByRole("button", { name: "Save permissions" });
-  await save.click();
-  await expect(save).toBeHidden();
-  await expect(page.getByRole("region", { name: "Messages" })).toContainText("Permissions saved");
-}
-
-export async function makeSite(
-  page: Page,
-  name: string,
-  visitors: string,
-  permissions: readonly string[],
-) {
-  await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-  await choose(page, "Where are most of its visitors?", visitors);
-  await page.getByRole("button", { name: "Make the site" }).click();
-  await openMyPermissions(page, name);
-  await grantPermissions(page, ["See the site and its status", ...permissions]);
-  await page.goto(new URL(`/sites/${name}`, page.url()).href);
-  await expect(page.getByText("Not online yet")).toBeVisible();
 }
 
 /** Opens a new installation as its first administrator, who makes a site. */
@@ -176,7 +140,7 @@ export async function createProject(name: string, permissions: readonly string[]
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
   const { person, page } = await begin(browser, cloud);
-  await makeSite(page, name, "Africa", permissions);
+  await createSite(page, name, "Africa", permissions);
   const site = await projectFolder(cloud, name, person);
   return { ...site, cloud, browser, page };
 }
