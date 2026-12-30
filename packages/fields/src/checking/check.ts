@@ -13,7 +13,7 @@ import { readAddress, wrongPartsOf } from "../address.ts";
 import { amountsOf } from "../money.ts";
 import { readItems, readText, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
-import { textOf } from "../stored/scalars.ts";
+import { holdsMany, textOf } from "../stored/scalars.ts";
 import { type Stored, storedInside, type StoredValue } from "../stored/values.ts";
 import { linkedFile, partsIn } from "../text/rich-text.ts";
 import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
@@ -25,6 +25,31 @@ function isBlank(field: FieldDefinition, value: Json) {
   if (field.kind !== "richText") return Predicate.isString(value) && isBlankText(value);
   const [document = null, plain = ""] = readText(value) ?? [];
   return !plain.trim() && !partsIn(document).length;
+}
+
+const scalarKinds = new Set<FieldDefinition["kind"]>([
+  "text",
+  "number",
+  "money",
+  "boolean",
+  "date",
+  "datetime",
+  "time",
+  "select",
+  "file",
+  "link",
+  "reference",
+  "account",
+]);
+
+/** A retired option still counts. Check what a reader gets, including defaults. */
+export function missingScalars(fields: Fields, stored: Stored): Problem[] {
+  return Object.entries(fields).flatMap(([name, field]) => {
+    if (isOptional(field) || !scalarKinds.has(field.kind) || holdsMany(field)) return [];
+    return isBlank(field, storedOr(name, field, stored))
+      ? [problemAt(inside([], name, field), { is: "required" })]
+      : [];
+  });
 }
 
 /**

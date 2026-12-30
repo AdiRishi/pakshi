@@ -64,6 +64,75 @@ it("returns what it saved, with defaults, and changes only what it is told to", 
   expect(await site.get("supplies", { name: "Soap" })).toEqual(changed);
 });
 
+it("rolls back a batch and its event when an older site omits a newly required venue", async () => {
+  const enquiries = collection("form", { name: text });
+  const first = siteOf({ bookings: collection("records", { name: text }), enquiries });
+  const handlers = { ...first.handlers, events: [{ event: "form.submitted", name: "Follow up" }] };
+  const site = await openSite({ ...first, handlers });
+  await site.release({
+    ...first,
+    handlers,
+    collections: { bookings: collection("records", { name: text, venue: text }), enquiries },
+  });
+
+  const enquiry = creating("enquiries", { name: "Asha" });
+  const booking = creating("bookings", { name: "Mina" });
+  await expect(site.write([enquiry, booking], { release: 1 })).rejects.toMatchObject({
+    code: "invalid",
+    collection: "bookings",
+    fields: ["venue"],
+  });
+  await site.settle();
+  expect(site.events).toEqual([]);
+  expect(await site.get("enquiries", enquiry.id)).toBeNull();
+  expect(await site.get("bookings", booking.id)).toBeNull();
+
+  await site.write([enquiry, creating("bookings", { name: "Mina", venue: "Hall" })]);
+  await site.settle();
+  expect(site.events).toMatchObject([{ name: "form.submitted" }]);
+  expect((await site.list("bookings")).items).toMatchObject([{ name: "Mina", venue: "Hall" }]);
+});
+
+it("checks the final venue and uses live defaults when an older site saves a booking", async () => {
+  const site = await openSite(
+    siteOf({
+      bookings: collection("records", { name: text, venue: { kind: "text", optional: true } }),
+    }),
+  );
+  const requireVenue = (venue: Fields[string]) =>
+    site.release(
+      siteOf({
+        bookings: collection("records", {
+          name: text,
+          venue,
+          guests: { kind: "number", default: 0 },
+        }),
+      }),
+    );
+  await requireVenue(text);
+  const older = { release: 1 };
+  const { id } = await site.create("bookings", { name: "Asha", venue: "Hall" }, older);
+  const setVenue = (venue: string | null): Change => ({
+    change: "update",
+    collection: "bookings",
+    id,
+    values: { venue },
+    if: null,
+  });
+  for (const empty of [null, "   "])
+    await expect(site.write([setVenue(empty)], older)).rejects.toMatchObject({
+      code: "invalid",
+      fields: ["venue"],
+    });
+  expect(await site.get("bookings", id)).toMatchObject({ venue: "Hall", guests: 0 });
+  await site.write([setVenue(null), setVenue("Garden")], older);
+  expect(await site.get("bookings", id)).toMatchObject({ venue: "Garden", guests: 0 });
+
+  await requireVenue({ kind: "text", default: "Studio" });
+  await site.write([setVenue(null)], older);
+  expect(await site.get("bookings", id)).toMatchObject({ venue: "Studio" });
+});
+
 it("refuses more choices than max allows, and none where one is needed", async () => {
   const site = await openSite(
     siteOf({

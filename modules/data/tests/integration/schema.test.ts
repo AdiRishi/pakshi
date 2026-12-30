@@ -191,24 +191,31 @@ it("survives hundreds of edits with two releases at once, and loses nothing", as
     const old = random.chance(0.5) ? random.pick([...written.keys(), ""]) : "";
     const id = old || crypto.randomUUID();
     const change = { collection: "things", id, values };
-    const isIn = await site
-      .write([old ? { ...change, change: "update", if: null } : { ...change, change: "create" }], {
-        release,
-      })
-      .then(
-        () => true,
-        (error: Error) => {
-          if (error instanceof Refusal && error.code === "duplicate") return false;
-          throw error;
-        },
-      );
-    if (!isIn) return;
-    const record = written.get(id) ?? new Map<string, Json>();
+    const record = new Map(written.get(id));
     for (const [name, field] of Object.entries(definition.fields)) {
       const value = values[name] ?? (old ? undefined : emptyOf(field));
       if (value !== undefined) record.set(meaningOf(name, field), value);
     }
-    written.set(id, record);
+    const asLive = expected(live.fields, record);
+    const missing = Object.entries(live.fields).flatMap(([name, field]) =>
+      isSingle(field) && !("optional" in field && field.optional) && asLive[name] === null
+        ? [name]
+        : [],
+    );
+    let refused: readonly string[] | undefined;
+    try {
+      await site.write(
+        [old ? { ...change, change: "update", if: null } : { ...change, change: "create" }],
+        { release },
+      );
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      if (error.code === "duplicate") return;
+      if (error.code !== "invalid" || !error.fields?.length) throw error;
+      refused = error.fields;
+    }
+    expect(refused).toEqual(missing.length ? missing : undefined);
+    if (!refused) written.set(id, record);
   };
   const compare = async (definition: CollectionDefinition, release: number) => {
     const { items } = await site.list("things", {}, { release });

@@ -2,9 +2,11 @@ import { afterActivation, StoredDefinition } from "@repo/module/host";
 import {
   type Release,
   Database,
+  loadRelease,
   type Migrations,
   type Module,
   Refusal,
+  releaseIdentity,
   rowsOf,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -41,22 +43,14 @@ export const releasesModule: Module = {
   migrations: releaseMigrations,
 };
 
-const readNames = rowsOf(Schema.Struct({ number: Schema.Int, prepared_at: Schema.Int }));
 const readNumber = rowsOf(Schema.Struct({ number: Schema.Int }));
-const readStored = rowsOf(Schema.Struct({ number: Schema.Int, definition: StoredDefinition }));
 
 /**
  * Says which release this is, without reading its definition. After a restore, another one can have
  * the same number, and it was prepared at another time.
  */
 export const nameRelease = Effect.fnUntraced(function* (number: number | "live") {
-  const { sql } = yield* Database;
-  const [found] = yield* readNames(
-    number === "live"
-      ? sql`SELECT number, prepared_at FROM pakshi_releases
-          WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1`
-      : sql`SELECT number, prepared_at FROM pakshi_releases WHERE number = ${number}`,
-  );
+  const found = yield* releaseIdentity(number);
   if (found) return found;
   return yield* new Refusal({
     code: "not_found",
@@ -69,12 +63,8 @@ export const nameRelease = Effect.fnUntraced(function* (number: number | "live")
 
 /** The release with this number, or the live one. */
 export const findRelease = Effect.fn("findRelease")(function* (asked: number | "live") {
-  const { sql } = yield* Database;
   const { number } = yield* nameRelease(asked);
-  const [release] = yield* readStored(
-    sql`SELECT number, definition FROM pakshi_releases WHERE number = ${number}`,
-  );
-  return release ?? (yield* Effect.die(new Error(`Release ${number} went away.`)));
+  return yield* loadRelease(number);
 });
 
 /** The number of the release that calls itself so, or `null`. */
@@ -99,8 +89,8 @@ export const addRelease = Effect.fn("addRelease")(function* (
   const { sql } = yield* Database;
   const text = yield* Schema.encodeEffect(StoredDefinition)(definition).pipe(Effect.orDie);
   const now = yield* Clock.currentTimeMillis;
-  const [added] = yield* readNames(sql`INSERT INTO pakshi_releases (definition, prepared_at, name)
-    VALUES (${text}, ${now}, ${name}) RETURNING number, prepared_at`);
+  const [added] = yield* readNumber(sql`INSERT INTO pakshi_releases (definition, prepared_at, name)
+    VALUES (${text}, ${now}, ${name}) RETURNING number`);
   return added?.number ?? (yield* Effect.die(new Error("The new release has no number.")));
 });
 
