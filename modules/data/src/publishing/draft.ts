@@ -1,17 +1,16 @@
 import { fieldsIn, isSameEverywhere } from "@repo/definition";
 import { SaidSchema } from "@repo/definition/schema";
-import { checkLocked, encode, refuseProblems, Stored, withHiddenAmounts } from "@repo/fields";
+import { checkLocked, encode, refuseProblems, Stored, withHiddenValues } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import { readTyped } from "../reading/links.ts";
 import { Seo } from "../reading/pages.ts";
-import { checkLinks } from "../reading/references.ts";
+import { checkLinkChanges, readableLinks } from "../reading/references.ts";
 import { chooseLanguage, isStaffWork } from "../reading/scope.ts";
 import { findCollection } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
@@ -243,10 +242,11 @@ export const writeInto = Effect.fnUntraced(function* (
   const mayInherit =
     source && (importing || source.planned !== null || Object.keys(source.live).length > 0);
   const aligned = mayInherit ? new Map<string, Stored>() : undefined;
-  const values = yield* withHiddenAmounts(
+  const values = yield* withHiddenValues(
     fields,
     withKnown(fields, written.values, was, same, aligned),
     was,
+    importing ? undefined : yield* readableLinks(fields, [was]),
     others,
   );
   const { stored, problems } = yield* encode(fields, values, { aligned, generated });
@@ -335,16 +335,12 @@ export const draftsToStore = Effect.fnUntraced(function* (
     pointsInto(fields, (to) => !!collections[to]?.staffScope)
   ) {
     const changed = drafts.flatMap(({ draft, before }) =>
-      languages.map((language) => {
-        const values = valuesIn(collection, draft, language, languages);
-        if (!before) return values;
-        const was = valuesIn(collection, before.draft, language, languages);
-        return Object.fromEntries(
-          Object.entries(values).filter(([key, value]) => !Equal.equals(value, was[key])),
-        );
-      }),
+      languages.map((language) => ({
+        before: before ? valuesIn(collection, before.draft, language, languages) : {},
+        after: valuesIn(collection, draft, language, languages),
+      })),
     );
-    parts.unshift({ look: checkLinks(fields, ...changed) });
+    parts.unshift({ look: checkLinkChanges(fields, changed) });
   }
   return { revision: next, parts };
 });

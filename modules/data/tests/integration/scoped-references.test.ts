@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { asked, business, listing, openDesk, perth, sydney } from "../desk.ts";
 import { collection, creating, text } from "../site.ts";
@@ -462,6 +462,112 @@ it("does not let an earlier draft put back a link after access was revoked", asy
   });
 });
 
+it("keeps unseen links when staff resubmit the displayed fields and reorder rows", async () => {
+  const { desk, owner, ask } = await linkedDesk();
+  const { record } = await desk.staff("records.open", hidden, owner);
+  const { requestIds, followUps } = record.values;
+  assert(Array.isArray(requestIds) && Array.isArray(followUps));
+  const row = followUps[0];
+  assert(row && typeof row === "object" && !Array.isArray(row));
+  const saved = await ask("records.change", {
+    ...hidden,
+    version: record.version,
+    values: {
+      ...record.values,
+      requestIds: [...requestIds, "music"],
+      followUps: [
+        { id: "first", requestId: "dance", note: "First" },
+        { ...row, note: "Later" },
+      ],
+    },
+  });
+  expect(saved).toMatchObject({
+    ok: { values: { requestId: null, requestIds: ["art", "dance", "music"] } },
+  });
+  expect(JSON.stringify(saved)).not.toContain("drama");
+  expect(await desk.get("reminders", "late", {}, business)).toMatchObject({
+    requestId: "drama",
+    requestIds: ["art", "drama", "dance", "music"],
+    followUps: [
+      { id: "first", requestId: "dance" },
+      { id: "next", requestId: "drama", note: "Later" },
+    ],
+  });
+});
+
+it("refuses replacing a hidden link or removing its row", async () => {
+  const { desk, owner, ask } = await linkedDesk();
+  const { record } = await desk.staff("records.open", hidden, owner);
+  for (const values of [
+    { requestId: "art" },
+    { followUps: [] },
+    { followUps: [{ id: "other", requestId: null, note: "Moved" }] },
+  ]) {
+    expect(
+      await ask("records.change", { ...hidden, version: record.version, values }),
+    ).toHaveProperty("refused");
+  }
+  expect(await desk.get("reminders", "late", {}, business)).toMatchObject(mixed);
+});
+
+it("keeps hidden account links on a form edit while allowing changes to visible links", async () => {
+  const { desk, ask, assign } = await linkedDesk();
+  const id = await desk.account("jo");
+  await desk.people(
+    "accounts.update",
+    { id, changes: { requestId: "drama", requestIds: mixed.requestIds } },
+    business,
+  );
+  const { version } = await desk.people("accounts.open", { id }, business);
+  const saved = await ask("accounts.change", {
+    id,
+    version,
+    values: { requestId: null, requestIds: ["dance", "music"] },
+  });
+  expect(saved).toMatchObject({
+    ok: { values: { requestId: null, requestIds: ["dance", "music"] } },
+  });
+  await assign("asha", everywhere);
+  expect(await ask("accounts.open", { id })).toMatchObject({
+    ok: { values: { requestId: "drama", requestIds: ["dance", "drama", "music"] } },
+  });
+});
+
+it("keeps hidden draft links when staff edit another value in the same row", async () => {
+  const { desk, ask, assign } = await linkedDesk();
+  const page = { collection: "pages", id: "front", language: "en", seo: null };
+  const { revision } = await desk.staff(
+    "content.save_draft",
+    { ...page, revision: null, values: mixed },
+    business,
+  );
+  expect(
+    await ask("content.save_draft", {
+      ...page,
+      revision,
+      values: {
+        requestId: null,
+        requestIds: ["dance"],
+        followUps: [{ id: "next", requestId: null, note: "Later" }],
+      },
+    }),
+  ).toHaveProperty("ok.revision");
+  await assign("asha", everywhere);
+  expect(await ask("content.open", { collection: "pages", id: "front" })).toMatchObject({
+    ok: {
+      languages: [
+        {
+          values: {
+            requestId: "drama",
+            requestIds: ["dance", "drama"],
+            followUps: [{ id: "next", requestId: "drama", note: "Later" }],
+          },
+        },
+      ],
+    },
+  });
+});
+
 it("requires an explicit All read assignment for a collection grant", async () => {
   const { desk, ask, assign } = await linkedDesk();
   const accountId = await desk.account("jo");
@@ -508,6 +614,25 @@ it("sends complete records to the save rule while keeping staff attribution and 
       input: { entries: [{ before: mixed, entry: { ...mixed, note: "Edited" } }] },
     },
   ]);
+});
+
+it("refuses the edited list if staff lose a newly selected link during the save rule", async () => {
+  const { desk, owner, ask, assign } = await linkedDesk(async () => {
+    await assign("asha", [perth]);
+    return Response.json({ ok: [null] });
+  });
+  const { record } = await desk.staff("records.open", hidden, owner);
+  expect(
+    await ask("records.change", {
+      ...hidden,
+      version: record.version,
+      values: { requestIds: ["art", "dance", "music"] },
+    }),
+  ).toMatchObject({ refused: { code: "invalid" } });
+  expect(await desk.get("reminders", "late", {}, business)).toMatchObject({
+    ...mixed,
+    version: record.version,
+  });
 });
 
 it("publishes complete links to the event and content rule without disclosing them in Studio", async () => {

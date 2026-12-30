@@ -1,4 +1,4 @@
-import { type FieldDefinition, type Fields, labelOf, type Permission } from "@repo/definition";
+import { type FieldDefinition, type Fields, labelOf } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import {
   amountIsUnseen,
@@ -36,7 +36,9 @@ const readAmount = Schema.decodeUnknownOption(
 const isHidden = (value: Json | undefined) =>
   Option.exists(readAmount(value), ({ $money }) => $money === null);
 
-/** What somebody sent for amounts that they don't see, compared with what is there. */
+type CanReference = (collection: string, id: string) => boolean;
+
+/** The stored item with the same ID owns the hidden values, even after a reorder. */
 interface Asked {
   readonly fields: Fields;
   readonly given: Values;
@@ -45,14 +47,15 @@ interface Asked {
 }
 
 /**
- * Puts the amounts back that staff may not see, also inside a list, a section or a text. In a new
+ * Puts unseen amounts and references back inside a list, a section or a text. In a new
  * record, one that is hidden is the default of its field. An amount that they wrote themselves is
  * refused before anything is compared, or the refusals would tell them which one is right.
  */
-export const withHiddenAmounts = Effect.fnUntraced(function* (
+export const withHiddenValues = Effect.fnUntraced(function* (
   fields: Fields,
   given: Values,
   before: Stored,
+  canReference?: CanReference,
   elsewhere: readonly Stored[] = [],
 ) {
   const seesMoney = seesAmounts(yield* Call);
@@ -94,11 +97,31 @@ export const withHiddenAmounts = Effect.fnUntraced(function* (
     Object.fromEntries(
       Object.entries(given).map(([name, value]): [string, Json] => {
         const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
-        return [name, field && holdsMoney(field) ? fillIn(name, field, value, known) : value];
+        return [
+          name,
+          field && (canReference || holdsMoney(field)) ? fillIn(name, field, value, known) : value,
+        ];
       }),
     );
 
   function fillIn(name: string, field: FieldDefinition, value: Json, known: Asked["known"]): Json {
+    if (field.kind === "reference" && canReference) {
+      const was = storedOr(name, field, known[0] ?? {});
+      const hidden = (id: Json) => typeof id === "string" && !canReference(field.to, id);
+      if (!Array.isArray(was)) {
+        if (!hidden(was)) return value;
+        if (value !== null) refusals.push(fieldIsLocked(name, labelOf(name, field)));
+        return was;
+      }
+      if (!was.some(hidden) || (value !== null && !Array.isArray(value))) return value;
+      const next: Json[] = [...(value ?? [])];
+      for (const [index, id] of was.entries()) {
+        if (!hidden(id)) continue;
+        if (next.includes(id)) refusals.push(fieldIsLocked(name, labelOf(name, field)));
+        next.splice(index, 0, id);
+      }
+      return next;
+    }
     if (isMoney(field)) return amountOf(name, field, value, known);
     const previous = known.map((stored) =>
       matchingItem(itemsIn(field, stored[keyOf(name, field)] ?? null)),
@@ -131,7 +154,7 @@ export const withHiddenAmounts = Effect.fnUntraced(function* (
 
 /**
  * Refuses an amount from somebody who sees none, for what they send without the rest around it.
- * `withHiddenAmounts` does the same for a whole record.
+ * `withHiddenValues` does the same for a whole record.
  */
 export const refuseUnseenAmounts = Effect.fnUntraced(function* (fields: Fields, given: Values) {
   if (seesAmounts(yield* Call)) return;
@@ -145,25 +168,16 @@ interface Locked {
   readonly label: string;
 }
 
-/**
- * The first field that is different and that this member of staff may not change: an amount without
- * "payments.read", or one that says in `changeNeeds` what it takes. An item that goes takes its values
- * with it. Both sides are stored values.
- */
+/** Compares stored values by item ID, including items that were removed. */
 function findLocked(
   fields: Fields,
   before: Stored,
   after: Stored,
-  isLocked: (needs: Permission | undefined, amount: "none" | "new" | "changed") => boolean,
+  isLocked: (field: FieldDefinition, was: Json, is: Json) => boolean,
 ): Locked | undefined {
   for (const [name, field] of Object.entries(fields)) {
     const [was, is] = [storedOr(name, field, before), storedOr(name, field, after)];
-    const needs = "changeNeeds" in field ? field.changeNeeds : undefined;
-    // What is stored of a price can be in another order, or in a currency that the site has dropped.
-    const read = (value: Json) => (isMoney(field) ? amountsOf(field, value) : value);
-    const amount = !isMoney(field) ? "none" : amountsOf(field, was).length ? "changed" : "new";
-    if (JSON.stringify(read(was)) !== JSON.stringify(read(is)) && isLocked(needs, amount))
-      return { name, label: labelOf(name, field) };
+    if (isLocked(field, was, is)) return { name, label: labelOf(name, field) };
     const [itemsBefore, itemsAfter] = [itemsIn(field, was), itemsIn(field, is)];
     if (!itemsBefore.length && !itemsAfter.length) continue;
     const previous = matchingItem(itemsBefore);
@@ -182,10 +196,24 @@ function findLocked(
   return undefined;
 }
 
+/** An inaccessible link cannot be added, removed or moved to another field or item. */
+export const changesHiddenLinks = (
+  fields: Fields,
+  before: Stored,
+  after: Stored,
+  canReference: CanReference,
+) =>
+  !!findLocked(fields, before, after, (field, was, is) => {
+    if (field.kind !== "reference") return false;
+    const hidden = (value: Json) =>
+      [value].flat().filter((id) => typeof id === "string" && !canReference(field.to, id));
+    return JSON.stringify(hidden(was)) !== JSON.stringify(hidden(is));
+  });
+
 /**
  * Refuses what the member of staff behind this may not change. What a field says in `changeNeeds` also
  * holds for the code of their button, and amounts are hidden only from people. With `mayBring`, an
- * amount may be there that wasn't before: `withHiddenAmounts` found it, and nobody wrote it.
+ * amount may be there that wasn't before: `withHiddenValues` found it, and nobody wrote it.
  */
 export const checkLocked = Effect.fnUntraced(function* (
   fields: Fields,
@@ -196,13 +224,13 @@ export const checkLocked = Effect.fnUntraced(function* (
   const rights = yield* rightsBehind;
   if (!rights) return;
   const seesMoney = seesAmounts(yield* Call);
-  const locked = findLocked(
-    fields,
-    before,
-    after,
-    (needs, amount) =>
-      (needs !== undefined && !mayDo(rights, needs)) ||
-      (!seesMoney && (amount === "changed" || (amount === "new" && !mayBring))),
-  );
+  const locked = findLocked(fields, before, after, (field, was, is) => {
+    const needs = "changeNeeds" in field ? field.changeNeeds : undefined;
+    const hidden = !seesMoney && isMoney(field) && (!mayBring || amountsOf(field, was).length > 0);
+    if (!hidden && (needs === undefined || mayDo(rights, needs))) return false;
+    // What is stored of a price can be in another order, or in a currency that the site dropped.
+    const read = (value: Json) => (isMoney(field) ? amountsOf(field, value) : value);
+    return JSON.stringify(read(was)) !== JSON.stringify(read(is));
+  });
   if (locked) return yield* fieldIsLocked(locked.name, locked.label);
 });

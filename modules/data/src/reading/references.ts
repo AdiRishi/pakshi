@@ -1,5 +1,5 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-import { projectedReference, type Scalar, type Stored } from "@repo/fields";
+import { changesHiddenLinks, projectedReference, type Scalar, type Stored } from "@repo/fields";
 import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -36,6 +36,21 @@ export const readableLinks = (fields: Fields, rows: readonly Stored[]) =>
 export const checkLinks = Effect.fnUntraced(function* (fields: Fields, ...rows: readonly Stored[]) {
   const links = yield* protectedLinks(fields, rows);
   if (links?.references.some(({ to, id }) => !links.canReference(to, id)))
+    return yield* staffRefusal("invalid", forStaff.said("gone"));
+});
+
+export const checkLinkChanges = Effect.fnUntraced(function* (
+  fields: Fields,
+  changes: readonly { readonly before: Stored; readonly after: Stored }[],
+) {
+  const canReference = yield* readableLinks(
+    fields,
+    changes.flatMap(({ before, after }) => [before, after]),
+  );
+  if (
+    canReference &&
+    changes.some(({ before, after }) => changesHiddenLinks(fields, before, after, canReference))
+  )
     return yield* staffRefusal("invalid", forStaff.said("gone"));
 });
 

@@ -11,7 +11,7 @@ import {
   type Reason,
   type Stored,
   type Values,
-  withHiddenAmounts,
+  withHiddenValues,
 } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Events, staffRefusal } from "@repo/module/runtime";
@@ -158,7 +158,7 @@ export const addPerson = Effect.fnUntraced(function* (
   // Before the transaction, because this saves the files.
   const { stored, problems } = yield* readAll(
     { ...aboutFields(definition), ...own },
-    yield* withHiddenAmounts(own, others, {}),
+    yield* withHiddenValues(own, others, {}),
   );
   yield* refuseProblems("accounts", [
     ...(email === null && needsEmail ? [problemWithEmail({ is: "required" })] : []),
