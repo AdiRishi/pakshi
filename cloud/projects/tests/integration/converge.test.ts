@@ -33,6 +33,26 @@ it("deploys a project, changes it and goes back", async () => {
   expect(await walks.converge()).toEqual(done(3));
 });
 
+it.each([
+  { missing: "script", result: {} },
+  { missing: "script ID", result: { script: { tags: [] } } },
+])(
+  "refuses to decide whether a name is taken when Cloudflare omits the $missing",
+  async ({ result }) => {
+    const walks = await openWalks();
+    const cloud = walks.cloudWith(async (input, init) => {
+      const request = new Request(input, init);
+      return new URL(request.url).pathname.includes("/workers/dispatch/namespaces/")
+        ? Response.json({ success: true, result })
+        : walks.account.fetch(request);
+    });
+    await expect(cloud.isNameTaken("walks")).rejects.toMatchObject({
+      _tag: "CloudflareError",
+      status: 200,
+    });
+  },
+);
+
 it("withdraws a sale script but keeps its hashed URL for open pages until the next release", async () => {
   const walks = await openWalks();
   const status = (path: string) => walks.account.visit("walks", path).status;
