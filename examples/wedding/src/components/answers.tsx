@@ -18,7 +18,8 @@ function Line({ name, children }: { name: string; children: ReactNode }) {
 export function AnswersOf({ invitation }: { invitation: Invitation }) {
   const { language, guests, parts, song } = invitation;
   const say = words[language];
-  const said = { Yes: say.yes, No: say.no };
+  const said = (answer: string | null) =>
+    answer === "Yes" ? say.yes : answer === "No" ? say.no : (answer ?? say.noAnswer);
   return (
     <>
       <div className="grid items-start gap-6 md:grid-cols-2">
@@ -40,7 +41,7 @@ export function AnswersOf({ invitation }: { invitation: Invitation }) {
               <dl className="mt-4">
                 {parts.map((part) => (
                   <Line key={part} name={say.partNames[part]}>
-                    {guest[part] ? said[guest[part]] : say.noAnswer}
+                    {said(guest[part])}
                   </Line>
                 ))}
                 {main && <Line name={say.dinner}>{say.dinners[main].name}</Line>}

@@ -43,8 +43,10 @@ type Given<X> = X extends { readonly kind: "file" | "image" }
     ? readonly ({ readonly id: string } & InputOf<F>)[]
     : X extends GroupField<infer F>
       ? InputOf<F>
-      : X extends Field<string, infer V, unknown>
-        ? V
+      : X extends Field<infer Kind, infer V, infer Input>
+        ? Kind extends "select"
+          ? Input
+          : V
         : never;
 
 /** What `run` gets: every field is there, and one that nobody filled in is `null`. */

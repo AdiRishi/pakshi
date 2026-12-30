@@ -1,6 +1,8 @@
+import { currentOption } from "pakshi";
+
 import { clock, weekday } from "./dates";
 import { site } from "./site";
-import type { Language, Part } from "./wedding";
+import { parts, type Language, type Part } from "./wedding";
 
 /** The days for one household, or those that everybody may see. */
 export async function readPlan(language: Language, invitedTo?: readonly Part[]) {
@@ -15,7 +17,7 @@ export async function readPlan(language: Language, invitedTo?: readonly Part[]) 
   return {
     days: days.map(({ id, part, title, starts, ends, place, map, wear, words }) => ({
       id,
-      part,
+      part: currentOption(parts, part) ?? null,
       title,
       when: weekday(starts, language),
       from: clock(starts, language),

@@ -13,6 +13,7 @@ import type { BatchOf, RecordOf } from "pakshi";
 
 import { site } from "../site";
 import { keepOut } from "./removal";
+import { hasTeamRole } from "./roles";
 
 type Batch = BatchOf<typeof site.system>;
 
@@ -38,7 +39,7 @@ export async function findStanding(accountId: string, teamId: string): Promise<S
     const { id, since } = administrator;
     return { actor, role: "administrator", right: { from: "administrators", id, since } };
   }
-  if (!membership) return null;
+  if (!membership || !hasTeamRole(membership)) return null;
   const { id, role } = membership;
   return { actor, role, right: { from: "memberships", id, role } };
 }
@@ -167,6 +168,7 @@ export async function listTeams(accountId: string) {
     return all.map(({ id, name }) => ({ id, name, role: "administrator" as const }));
   }
   return memberships
+    .filter(hasTeamRole)
     .flatMap(({ team, role }) => (team ? [{ id: team.id, name: team.name, role }] : []))
     .toSorted((a, b) => a.name.localeCompare(b.name));
 }

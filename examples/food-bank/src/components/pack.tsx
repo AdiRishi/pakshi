@@ -1,9 +1,15 @@
+import { currentOption } from "pakshi/react";
 import type { ReactNode } from "react";
 
-import type { containers, pictures } from "../rules";
+import { containers, pictures } from "../rules";
 
 type Container = (typeof containers)[number];
 type Picture = (typeof pictures)[number];
+
+interface SavedLooks {
+  container: string;
+  picture: string | null;
+}
 
 export interface Looks {
   container: Container;
@@ -308,11 +314,14 @@ const plain = {
 
 /** One packet as it stands on the shelf, or the gap that is waiting for it. */
 export function Pack({
-  container,
-  picture,
+  container: savedContainer,
+  picture: savedPicture,
   gap = false,
   className,
-}: Looks & { gap?: boolean; className?: string }) {
+}: SavedLooks & { gap?: boolean; className?: string }) {
+  const container = currentOption(containers, savedContainer);
+  if (!container) return null;
+  const picture = currentOption(pictures, savedPicture);
   const { outline, details, middle } = shapes[container];
   const { colour, label = "fill-white", drawing } = picture ? designs[picture] : plain;
   const [x, y] = middle;
@@ -340,7 +349,7 @@ export function Pack({
 }
 
 /** Where a food stands in the warehouse, with its packet to compare. */
-export const Shelf = ({ shelf, ...looks }: Looks & { shelf: string }) => (
+export const Shelf = ({ shelf, ...looks }: SavedLooks & { shelf: string }) => (
   <span className="border-ink grid w-12 shrink-0 justify-items-center border-b-4">
     <Pack {...looks} className="h-12" />
     <span className="tag order-first mb-1 w-full text-center text-2xl">{shelf}</span>
@@ -361,7 +370,7 @@ export const No = ({ className }: { className: string }) => (
 const places = 5;
 const walls = ["bg-sky", "bg-blush", "bg-mint", "bg-custard", "bg-sky", "bg-mint", "bg-blush"];
 
-interface Need extends Looks {
+interface Need extends SavedLooks {
   id: string;
   name: string;
   here: number;

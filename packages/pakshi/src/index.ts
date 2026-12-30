@@ -1,6 +1,7 @@
 export type { SiteEmailPart as EmailPart } from "@repo/definition/wire";
 export { content, form, records, single } from "@repo/module/site";
 export type { BatchOf, ChangesOf, RecordOf } from "./data/client-types.ts";
+export { currentOption } from "./data/current-option.ts";
 export { field } from "@repo/module/site";
 export { money, type Currency, type Money } from "@repo/module/site";
 export type {

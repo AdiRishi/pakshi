@@ -11,6 +11,7 @@ import type {
   WhereOf,
   New,
   Filled,
+  ReportRow,
   Field,
   Fields,
   Money,
@@ -273,7 +274,7 @@ export interface Site<S extends SiteDefinition>
       columns: F;
       rows: (call: {
         readonly staff: StaffMember<PermissionOf<S>>;
-      }) => Awaitable<readonly New<F>[]>;
+      }) => Awaitable<readonly ReportRow<F>[]>;
     },
   ): void;
   /**

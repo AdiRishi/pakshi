@@ -20,9 +20,7 @@ type Lesson = RecordOf<
 >["modules"][number]["lessons"][number];
 is<Same<Lesson["video"], string>>();
 is<Same<Lesson["pdf"], FileValue | null>>();
-is<
-  Same<RecordOf<typeof food.system.data.referrals>["status"], "waiting" | "packed" | "collected">
->();
+is<Same<RecordOf<typeof food.system.data.referrals>["status"], string>>();
 is<Same<RecordOf<typeof food.system.data.referrals>["needs"], string | null>>();
 is<Same<RecordOf<typeof food.system.data.referrals>["accountId"], string>>();
 type ReferralChanges = ChangesOf<typeof food.system.data.referrals>;

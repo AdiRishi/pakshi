@@ -75,9 +75,9 @@ await food.system.batch((data) => {
 await food.system.batch(async (data) => {
   data.lots.delete("id");
 });
-// 15. An option of a select that doesn't exist
+// 15. Assigning a status outside the current options
 // @ts-expect-error
-await food.system.data.referrals.list({ where: { status: "done" }, limit: 5 });
+await food.system.data.referrals.update("id", { status: "done" });
 // 16. A typo in an option
 // @ts-expect-error
 field.text({ optonal: true });

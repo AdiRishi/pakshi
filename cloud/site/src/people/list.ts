@@ -1,11 +1,12 @@
 import { inboxOf } from "@repo/definition/values";
 import { notFound } from "@tanstack/react-router";
 
-import { describeGrant, onlyWorking } from "../command/logins";
+import { onlyWorking } from "../command/logins";
 import { listOpenPreviews } from "../projects/previews";
 import { site } from "../site";
 import { describeInvitation } from "./invitations";
 import { type Removal, teamsOf } from "./removal";
+import { hasTeamRole } from "./roles";
 import { listOpenStudios } from "./studios";
 
 /** Everybody who may be here, and those of them who are in no team yet. */
@@ -17,7 +18,7 @@ export async function listPeople() {
     Array.fromAsync(site.system.data.memberships.all({ include: { team: true } })),
   ]);
   const looksAfterAll = new Set(administrators.map(({ accountId }) => accountId));
-  const teamsOf = Map.groupBy(memberships, ({ accountId }) => accountId);
+  const teamsOf = Map.groupBy(memberships.filter(hasTeamRole), ({ accountId }) => accountId);
   // Their account can still be open for a moment.
   const removed = new Set(
     removals.flatMap(({ accounts }) => accounts.map(({ account }) => account)),
@@ -175,6 +176,7 @@ export async function openPerson(id: string) {
     /** Every site of the installation, which an administrator can work on. */
     allSites,
     teams: memberships
+      .filter(hasTeamRole)
       .flatMap(({ id, team, role }) =>
         team
           ? [
@@ -189,12 +191,7 @@ export async function openPerson(id: string) {
           : [],
       )
       .toSorted((a, b) => a.name.localeCompare(b.name)),
-    computers: (await onlyWorking(logins)).map(({ id, computer, usedAt, grant }) => ({
-      id,
-      computer,
-      usedAt,
-      grant: describeGrant(grant),
-    })),
+    computers: await onlyWorking(logins),
     keys: keys.map(({ id, name, usedAt, project }) => ({
       id,
       name,

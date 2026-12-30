@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { currentOption } from "pakshi/react";
 
 import { showDay } from "../calendar";
 import { openPartner } from "../functions/partners";
-import { waiting, type Status } from "../rules";
+import { statuses, waiting, type Status } from "../rules";
 
 export const Route = createFileRoute("/partners/")({
   loader: () => openPartner(),
@@ -47,7 +48,18 @@ function Partner() {
 
 const steps: Status[] = [waiting, "To pack", "Packed", "Handed over"];
 
-function Progress({ status }: { status: Status }) {
+function Progress({ parcel }: { parcel: Sent }) {
+  const status = currentOption(statuses, parcel.status);
+  if (!status) return parcel.status;
+  return (
+    <>
+      <Steps status={status} />
+      {news[status](parcel)}
+    </>
+  );
+}
+
+function Steps({ status }: { status: Status }) {
   const done = steps.indexOf(status);
   if (done < 0) return null;
   return (
@@ -80,8 +92,7 @@ function Families({ title, sent }: { title: string; sent: Sent[] }) {
             <span className="flex-1 text-xl font-extrabold">{one.name}</span>
             <span>{showDay(one.day)}</span>
             <span className="flex basis-full items-center gap-3 sm:basis-80">
-              <Progress status={one.status} />
-              {news[one.status](one)}
+              <Progress parcel={one} />
             </span>
           </li>
         ))}

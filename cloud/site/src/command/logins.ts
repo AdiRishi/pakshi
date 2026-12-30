@@ -5,10 +5,11 @@ import {
   LoginNeeded,
   loginRequest,
   type Person,
+  projectAccess,
   type ProjectGrant,
   Refused,
 } from "@repo/cloud-contract";
-import type { RecordOf } from "pakshi";
+import { currentOption, type ChangesOf, type RecordOf } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
@@ -39,11 +40,15 @@ const loginHash = (token: string) =>
   token.startsWith(projectPrefix) ? `project-${hashOf(token)}` : hashOf(token);
 
 type Login = RecordOf<typeof site.system.data.logins>;
+type Grant = NonNullable<ChangesOf<typeof site.system.data.logins>["grant"]> | null;
+
+const validGrant = (grant: Login["grant"]): grant is Grant =>
+  grant === null || currentOption(projectAccess, grant.access) !== undefined;
 
 export const describeGrant = (grant: ProjectGrant | null) =>
   grant && { project: grant.project, access: grant.access };
 
-async function identify({ accountId, grant }: Pick<Login, "accountId" | "grant">) {
+async function identify({ accountId, grant }: { accountId: string; grant: Grant }) {
   if (!grant) {
     const account = await site.system.accounts.get({ id: accountId });
     return account && { account: { id: accountId, email: account.email }, grant: null };
@@ -72,7 +77,7 @@ async function identify({ accountId, grant }: Pick<Login, "accountId" | "grant">
 export async function allowComputer(asked: {
   readonly request: string;
   readonly computer: string;
-  readonly grant?: Login["grant"];
+  readonly grant?: Grant;
 }) {
   const code = newCode();
   await site.data.loginRequests
@@ -113,11 +118,12 @@ export async function finishLogin({
       reason: "This isn't the code on the page. Look again, and type it once more.",
     });
 
-  const { computer, grant } = asked;
+  const { computer, grant, accountId } = asked;
+  if (!validGrant(grant)) throw over();
   const token = (grant ? projectPrefix : "pakshi_login_") + randomBytes(32).toString("base64url");
-  const person = await identify(asked);
+  const person = await identify({ accountId, grant });
   if (!person) throw over();
-  const { id: accountId, email } = person.account;
+  const { email } = person.account;
   const target = person.grant?.target;
   await site.system
     .batch((data) => {
@@ -158,18 +164,23 @@ export async function finishLogin({
 const isOver = (usedAt: Date) => usedAt.getTime() < site.now().getTime() - LOGIN_DAYS * day;
 
 /** Whose login it is and what it is for, or `null` once it lets nobody in any more. */
-const openStored = async (login: Pick<Login, "accountId" | "grant" | "usedAt">) =>
-  isOver(login.usedAt) ? null : identify(login);
+const openStored = async ({
+  accountId,
+  grant,
+  usedAt,
+}: Pick<Login, "accountId" | "grant" | "usedAt">) =>
+  isOver(usedAt) || !validGrant(grant) ? null : identify({ accountId, grant });
 
 /**
  * The logins that still work. One ends with its role or when its site moves, and its record stays
  * until `forgetOldLogins`.
  */
-export async function onlyWorking<Stored extends Parameters<typeof openStored>[0]>(
-  logins: readonly Stored[],
-) {
+export async function onlyWorking(logins: readonly Login[]) {
   const opened = await Promise.all(logins.map(openStored));
-  return logins.filter((_, at) => opened[at]);
+  return logins.flatMap(({ id, computer, usedAt }, at) => {
+    const person = opened[at];
+    return person ? [{ id, computer, usedAt, grant: describeGrant(person.grant) }] : [];
+  });
 }
 
 export async function openLogin(token: string): Promise<Person> {

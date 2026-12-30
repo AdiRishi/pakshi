@@ -10,6 +10,8 @@ Replace `src/site.ts` in a fresh starter. For an existing site, add `repairs` to
 ```ts title="src/site.ts"
 import { defineSite, field, records, single } from "pakshi";
 
+export const statuses = ["Waiting", "In progress", "Ready"] as const;
+
 export const site = defineSite({
   name: "Harbour Repairs",
   timeZone: "Europe/London",
@@ -22,7 +24,7 @@ export const site = defineSite({
         item: field.text({ label: "What needs repair?" }),
         due: field.date({ label: "Due date" }),
         status: field.select({
-          options: ["Waiting", "In progress", "Ready"],
+          options: statuses,
           default: "Waiting",
         }),
       },
@@ -35,6 +37,12 @@ export const site = defineSite({
 ```
 
 The first view opens by default. Each select option becomes a column. Studio also offers **Table**. Put `"table"` first in `views` to start there. For a calendar, use a date or datetime field. For a span, define two fields and use `{ calendar: ["starts", "ends"] }`.
+
+## Read earlier statuses
+
+Removing a status from `statuses` leaves it on earlier repairs. A saved status is a `string`, even in the result of `create`. With `many: true`, you read a readonly list of strings. You can display an earlier status or filter by it. Check spelling in filters because they accept any string.
+
+To look up a label that exists only for current statuses, import `currentOption` from `pakshi` on the server or `pakshi/react` in a component. Call `currentOption(statuses, repair.status)`. If it returns `undefined`, show the saved text. For a decision about the choice someone just made in an action, use the checked `input` in `run`.
 
 ## Keep overdue repairs in sight
 

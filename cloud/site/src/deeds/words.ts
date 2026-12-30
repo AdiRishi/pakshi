@@ -1,7 +1,9 @@
 import type { TeamRole } from "@repo/cloud-contract";
+import { currentOption } from "pakshi/react";
 
+import { teamRoles } from "../people/roles";
 import { inLanguages, useWords } from "../words";
-import type { DeedKind, deedStates } from "./kinds";
+import { type DeedKind, deeds, deedStates } from "./kinds";
 
 interface More {
   readonly team: string;
@@ -186,19 +188,28 @@ const words = inLanguages<Words>({
 });
 
 interface Told {
-  readonly what: DeedKind;
+  readonly what: string;
   readonly project: string | null;
   readonly about: string | null;
   readonly teamName: string | null;
-  readonly role: TeamRole | null;
+  readonly role: string | null;
   /** Address of who did it. */
   readonly by?: string;
-  readonly state: (typeof deedStates)[number];
+  readonly state: string;
 }
 
 /** A line of what was done. Who did it and when stand beside it. */
-function describeDeed({ what, project, about, teamName, role, by, state }: Told, say: Words) {
-  const more = { team: teamName ?? "", role, isOwn: by !== undefined && by === about };
+function describeDeed(deed: Told, say: Words) {
+  const { project, about, teamName, by, state } = deed;
+  const what = currentOption(deeds, deed.what);
+  const role = currentOption(teamRoles, deed.role);
+  if (!what || !currentOption(deedStates, state) || (deed.role && !role))
+    return [deed.what, project, about, teamName, deed.role, state].filter(Boolean).join(" · ");
+  const more = {
+    team: teamName ?? "",
+    role: role ?? null,
+    isOwn: by !== undefined && by === about,
+  };
   const line = ((state !== "done" && say.began[what]) || say.done[what])(
     project ?? "",
     about ?? "",

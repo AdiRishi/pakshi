@@ -1,5 +1,5 @@
-import { NotNow, type ProjectDomain, Refused } from "@repo/cloud-contract";
-import type { RecordOf } from "pakshi";
+import { NotNow, ProjectDomain, Refused } from "@repo/cloud-contract";
+import { currentOption, type RecordOf } from "pakshi";
 
 import { refusedOnPage } from "../command/on-page";
 import { failWith } from "../data/refusals";
@@ -21,9 +21,11 @@ type Domain = RecordOf<typeof site.system.data.domains>;
 
 async function describe(
   project: Project,
-  { id, hostname, proof, state, problem }: Domain,
+  { id, hostname, proof, state: saved, problem }: Domain,
   mainId: string | null,
 ): Promise<ProjectDomain> {
+  const state = currentOption(ProjectDomain.fields.state.literals, saved);
+  if (!state) throw new Refused({ reason: `Check ${hostname} again to refresh its status.` });
   const { records } = foundIn(await openPlatform().domainRecords(project, { hostname, proof }));
   return {
     hostname,
