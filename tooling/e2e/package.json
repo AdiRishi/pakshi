@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@distilled.cloud/cloudflare": "catalog:",
     "@example/booking": "workspace:*",
     "@example/singing-school": "workspace:*",
     "@pakshi/cli": "workspace:*",
