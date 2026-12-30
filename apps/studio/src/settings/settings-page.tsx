@@ -7,6 +7,7 @@ import { emailStandingQuery } from "../emails/data.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { useCountryName } from "../shop/countries.ts";
 import { couriersQuery } from "../shop/couriers/data.ts";
 import { useMarketName } from "../shop/markets.ts";
 import { marketsQuery } from "../shop/pricing/data.ts";
@@ -19,7 +20,8 @@ import { usePriceText } from "./delivery/use-price-text.ts";
 import { issuersQuery } from "./invoices/data.ts";
 import { words as marketWords } from "./markets/words.ts";
 import { useSettingsPages } from "./pages.ts";
-import { taxPlacesQuery } from "./tax/data.ts";
+import { useCalculatorIn } from "./tax/calculators.tsx";
+import { calculatorsInUse, taxPlacesQuery, taxProvidersQuery } from "./tax/data.ts";
 import { useRateText } from "./tax/rate-text.ts";
 import { words as taxWords } from "./tax/words.ts";
 import { rolesQuery, teamQuery } from "./team/data.ts";
@@ -113,11 +115,12 @@ function useConnections(enabled: boolean): Line {
     ...couriersQuery,
     enabled: enabled && Boolean(shop?.hasCouriers),
   });
+  const { data: taxing } = useQuery({ ...taxProvidersQuery, enabled: enabled && shop !== null });
   const noEmails = emails?.from && toneOfEmails(emails) === "bad";
   return {
     detail: [
-      ...[...providers, ...(sending?.couriers ?? [])].map(({ title, state }) =>
-        works(title, states[state]),
+      ...[...providers, ...(sending?.couriers ?? []), ...(taxing?.providers ?? [])].map(
+        ({ title, state }) => works(title, states[state]),
       ),
       ...(emails
         ? [works(pages.emails, emails.from === null ? sendsNone : emailStates[emails.state])]
@@ -204,21 +207,36 @@ function useDelivery(enabled: boolean): Line {
 }
 
 function useTax(enabled: boolean): Line {
-  const { none, nobodySaid } = useWords(taxWords);
+  const { none, nobodySaid, cannotOrder } = useWords(taxWords);
   const { rate } = useRateText();
   const few = useFew();
+  const countryName = useCountryName();
+  const calculatorIn = useCalculatorIn(enabled);
   const { data } = useQuery({ ...taxPlacesQuery, enabled });
-  const usual = data?.places.map(({ name, kinds }) => ({
+  const { data: calculators } = useQuery({ ...taxProvidersQuery, enabled });
+  const stuck = calculators
+    ? calculatorsInUse(calculators).flatMap(({ isStuck, countries }) => (isStuck ? countries : []))
+    : [];
+  const usual = data?.places.map(({ name, country, kinds }) => ({
     name,
+    calculator: calculatorIn(country),
     now: kinds.find(({ kind }) => kind === null)?.now ?? null,
   }));
   return {
     detail:
       usual &&
       (usual.length
-        ? few(usual.map(({ name, now }) => (now ? `${name} ${rate(now)}` : name)))
+        ? few(
+            usual.map(({ name, calculator, now }) =>
+              calculator ? `${name} ${calculator}` : now ? `${name} ${rate(now)}` : name,
+            ),
+          )
         : none),
-    end: usual?.some(({ now }) => !now) ? <Mark tone="bad">{nobodySaid}</Mark> : undefined,
+    end: stuck.length ? (
+      <Mark tone="bad">{cannotOrder(few(stuck.map(countryName)))}</Mark>
+    ) : usual?.some(({ calculator, now }) => !calculator && !now) ? (
+      <Mark tone="bad">{nobodySaid}</Mark>
+    ) : undefined,
   };
 }
 

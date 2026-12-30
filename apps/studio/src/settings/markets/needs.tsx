@@ -61,10 +61,16 @@ export function Needs({ market, usual }: { market: Market; usual: string }) {
   const regions = countries.flatMap((country) => country.regions);
   const untaxedCountries = countries.filter(({ tax }) => tax === null);
   const untaxed = [
-    ...untaxedCountries.map(({ country }) => ({ place: country, name: countryName(country) })),
+    ...untaxedCountries.map(({ country, provider }) => ({
+      place: country,
+      name: countryName(country),
+      provider,
+    })),
     ...regions.filter(({ tax }) => tax === null),
   ];
-  const [firstUntaxed] = untaxed;
+  const unrated = untaxed.filter(({ provider }) => !provider);
+  const stuck = untaxed.filter(({ provider }) => provider);
+  const [firstUnrated] = unrated;
   const noCountry = (some: readonly object[]) => some.length === countries.length;
 
   const mayDeliver = mayOpen("/settings/delivery");
@@ -134,20 +140,27 @@ export function Needs({ market, usual }: { market: Market; usual: string }) {
           title={text.tax}
           level={noCountry(untaxedCountries) ? "missing" : untaxed.length ? "some" : "good"}
           action={
-            firstUntaxed && mayTax
-              ? {
-                  label: text.setTax,
-                  link: (
-                    <Link to="/settings/tax/$place/rate" params={{ place: firstUntaxed.place }} />
-                  ),
-                }
-              : undefined
+            !untaxed.length || !mayTax
+              ? undefined
+              : firstUnrated
+                ? {
+                    label: text.setTax,
+                    link: (
+                      <Link to="/settings/tax/$place/rate" params={{ place: firstUnrated.place }} />
+                    ),
+                  }
+                : { label: text.openTax, link: <Link to="/settings/tax" /> }
           }
           who={untaxed.length > 0 && !mayTax && text.askSettings}
         >
           {untaxed.length
-            ? text.taxMissing(list.format(untaxed.map(({ name }) => name)))
-            : countries.some(({ tax }) => tax?.length)
+            ? [
+                unrated.length > 0 && text.taxMissing(list.format(unrated.map(({ name }) => name))),
+                stuck.length > 0 && text.taxStuck(list.format(stuck.map(({ name }) => name))),
+              ]
+                .filter(Boolean)
+                .join(" ")
+            : countries.some(({ tax, provider }) => provider || tax?.length)
               ? text.taxThere
               : regions.length
                 ? text.taxOnly(list.format(regions.map(({ name }) => name)))

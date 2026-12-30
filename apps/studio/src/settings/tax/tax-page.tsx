@@ -21,6 +21,7 @@ import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useCountryName } from "../../shop/countries.ts";
 import { useBackToSettings } from "../back.tsx";
+import { CalculatorTroubles, TaxCalculators, useCalculatorIn } from "./calculators.tsx";
 import {
   otherCurrencies,
   placeId,
@@ -38,6 +39,7 @@ export function TaxSettings() {
   const text = useWords(words);
   const back = useBackToSettings();
   const { rate } = useRateText();
+  const calculatorIn = useCalculatorIn();
   const query = useQuery(taxPlacesQuery);
   const { issuer, places = [] } = query.data ?? {};
   const [only, ...others] = places;
@@ -48,6 +50,7 @@ export function TaxSettings() {
         title={text.title}
         back={back}
         withoutTax={query.data?.withoutTax ?? []}
+        isOnly
       />
     );
   const business = <Link to="/settings/invoices" />;
@@ -61,14 +64,16 @@ export function TaxSettings() {
       })}
     >
       <Loaded from={query}>
-        {({ withoutTax }) =>
-          places.length ? (
-            <div className="grid max-w-3xl gap-4">
-              <WithoutTax countries={withoutTax} />
+        {({ withoutTax }) => (
+          <div className="grid max-w-3xl gap-4">
+            <CalculatorTroubles />
+            <WithoutTax countries={withoutTax} />
+            {places.length ? (
               <LinkList
                 label={text.title}
                 rows={places.map((place) => {
                   const usual = usualOf(place);
+                  const calculator = calculatorIn(place.country);
                   return {
                     id: placeId(place),
                     label: place.name,
@@ -77,28 +82,32 @@ export function TaxSettings() {
                         kind !== null && now ? [`${title}: ${rate(now)}`] : [],
                       )
                       .join(". "),
-                    end: usual ? rate(usual) : <Mark tone="bad">{text.nobodySaid}</Mark>,
-                    link: usual ? (
-                      <Link to="/settings/tax/$place" params={{ place: placeId(place) }} />
-                    ) : (
-                      <Link to="/settings/tax/$place/rate" params={{ place: placeId(place) }} />
-                    ),
+                    end:
+                      calculator ??
+                      (usual ? rate(usual) : <Mark tone="bad">{text.nobodySaid}</Mark>),
+                    link:
+                      usual || calculator ? (
+                        <Link to="/settings/tax/$place" params={{ place: placeId(place) }} />
+                      ) : (
+                        <Link to="/settings/tax/$place/rate" params={{ place: placeId(place) }} />
+                      ),
                   };
                 })}
               />
-            </div>
-          ) : (
-            <Empty
-              title={text.none}
-              action={{
-                label: issuer === null ? text.writeBusiness : text.choosePlaces,
-                link: business,
-              }}
-            >
-              {text.noneWhy}
-            </Empty>
-          )
-        }
+            ) : (
+              <Empty
+                title={text.none}
+                action={{
+                  label: issuer === null ? text.writeBusiness : text.choosePlaces,
+                  link: business,
+                }}
+              >
+                {text.noneWhy}
+              </Empty>
+            )}
+            <TaxCalculators />
+          </div>
+        )}
       </Loaded>
     </Page>
   );
@@ -139,16 +148,20 @@ interface PlacePageProps {
   back: ComponentProps<typeof Page>["back"];
   /** Where buyers pay no tax, if no other page says it. */
   withoutTax?: readonly string[];
+  /** The shop collects tax nowhere else, so this page also has what the list of places would show. */
+  isOnly?: boolean;
 }
 
 /** The rates of one place, by the kind of goods. */
-function PlacePage({ place, title, back, withoutTax = [] }: PlacePageProps) {
+function PlacePage({ place, title, back, withoutTax = [], isOnly = false }: PlacePageProps) {
   const text = useWords(words);
   const { day } = useFormat();
   const { rate, standing } = useRateText();
   const params = { place: placeId(place) };
   const seesAmounts = useCan()("payments.read");
   const currencies = useCurrenciesIn(place);
+  const countryName = useCountryName();
+  const calculator = useCalculatorIn()(place.country);
   const countOf = ({ kind, products }: TaxPlace["kinds"][number]) => {
     if (kind === null || kind === "delivery") return "";
     return products ? text.onProducts(products) : text.onNone;
@@ -168,7 +181,11 @@ function PlacePage({ place, title, back, withoutTax = [] }: PlacePageProps) {
       ]}
     >
       <div className="grid max-w-3xl gap-4">
-        {!usualOf(place) && (
+        {isOnly && <CalculatorTroubles />}
+        {calculator !== undefined && (
+          <Notice>{text.byCalculator(calculator, countryName(place.country))}</Notice>
+        )}
+        {!usualOf(place) && calculator === undefined && (
           <Notice
             tone="bad"
             title={text.nobodySaid}
@@ -183,11 +200,13 @@ function PlacePage({ place, title, back, withoutTax = [] }: PlacePageProps) {
           </Notice>
         )}
         {place.kinds.flatMap((one) =>
-          (seesAmounts ? otherCurrencies(one, currencies) : []).map((currency) => (
-            <Notice key={`${one.kind} ${currency}`} tone="bad">
-              {text.limitElsewhere(one.title, currency)}
-            </Notice>
-          )),
+          (seesAmounts && calculator === undefined ? otherCurrencies(one, currencies) : []).map(
+            (currency) => (
+              <Notice key={`${one.kind} ${currency}`} tone="bad">
+                {text.limitElsewhere(one.title, currency)}
+              </Notice>
+            ),
+          ),
         )}
         <WithoutTax countries={withoutTax} />
         {place.country === "CA" && !place.region && <Notice>{text.onlyFederal}</Notice>}
@@ -200,10 +219,12 @@ function PlacePage({ place, title, back, withoutTax = [] }: PlacePageProps) {
               detail: [standing(one), countOf(one)].filter(Boolean).join(". "),
               end: one.now ? (
                 rate(one.now)
-              ) : one.kind === null ? (
+              ) : one.kind !== null ? (
+                text.likeMost
+              ) : calculator === undefined ? (
                 <Mark tone="bad">{text.nobodySaid}</Mark>
               ) : (
-                text.likeMost
+                text.nobodySaid
               ),
               link: (
                 <Link
@@ -215,6 +236,7 @@ function PlacePage({ place, title, back, withoutTax = [] }: PlacePageProps) {
             }))}
           />
         </Section>
+        {isOnly && <TaxCalculators />}
         {place.sources.length > 0 && (
           <Section title={text.sources} description={text.sourcesWhy}>
             <ul className="grid gap-2">

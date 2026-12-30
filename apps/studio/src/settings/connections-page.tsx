@@ -19,8 +19,10 @@ import { words as emailWords } from "../emails/words.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite } from "../shell/site.ts";
+import { useCountryName } from "../shop/countries.ts";
 import { couriersQuery, type Courier } from "../shop/couriers/data.ts";
 import { useBackToSettings } from "./back.tsx";
+import { calculatorsInUse, taxProvidersQuery } from "./tax/data.ts";
 import { words } from "./words.ts";
 
 type Provider = Answer<"money.providers">[number];
@@ -34,6 +36,7 @@ export function ConnectionsPage() {
       <div className="grid max-w-2xl gap-4">
         {payments && <Payments />}
         {shop?.hasCouriers && <Couriers />}
+        {shop && <TaxCalculators />}
         <Emails />
       </div>
     </Page>
@@ -172,8 +175,8 @@ function OneProvider({ provider }: { provider: Provider }) {
 interface MissingProps {
   keys: Provider["missing"];
   /** Says who needs `noticesTo`, and for what. */
-  notices: string;
-  noticesTo: string | null;
+  notices?: string;
+  noticesTo?: string | null;
 }
 
 /** What the owner still has to give to whoever looks after the site. */
@@ -226,6 +229,53 @@ function Couriers() {
             <CourierStanding courier={courier} />
           </Section>
         ))
+      }
+    </Loaded>
+  );
+}
+
+/** The calculators in the site's code that can work out tax, and for which countries they do. */
+function TaxCalculators() {
+  const text = useWords(words);
+  const { language, texts } = useUi();
+  const countryName = useCountryName();
+  const query = useQuery(taxProvidersQuery);
+  return (
+    <Loaded from={query}>
+      {(calculators) =>
+        calculators.providers.map(({ id, title, state, missing }) => {
+          const { countries = [] } =
+            calculatorsInUse(calculators).find((one) => one.id === id) ?? {};
+          const names = new Intl.ListFormat(language).format(countries.map(countryName));
+          return (
+            <Section
+              key={id}
+              title={title}
+              action={
+                state === "ready" || state === "test"
+                  ? undefined
+                  : {
+                      label: texts.tryAgain,
+                      onAction: async () => {
+                        await query.refetch({ throwOnError: true });
+                      },
+                    }
+              }
+            >
+              <p>
+                <Mark tone={tones[state]}>{text.states[state]}</Mark>
+              </p>
+              <p className="text-pretty">
+                {countries.length ? text.taxFor(names) : text.taxForNone}{" "}
+                <TextLink link={<Link to="/settings/tax" />}>{text.chooseTax}</TextLink>
+              </p>
+              {state !== "ready" && (
+                <p className="text-pretty">{text.taxCalculator[state](title)}</p>
+              )}
+              <Missing keys={missing} />
+            </Section>
+          );
+        })
       }
     </Loaded>
   );

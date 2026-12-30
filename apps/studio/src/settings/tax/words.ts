@@ -3,7 +3,7 @@ import { inLanguages } from "../../i18n/words.ts";
 export const words = inLanguages({
   en: {
     title: "Tax",
-    prices: "The prices in the shop include the tax. Pakshi works it out for each order.",
+    prices: "The prices in the shop include the tax. It is worked out for each order.",
     none: "The shop charges no tax",
     noneWhy:
       "That is right as long as your business isn't registered for a tax such as VAT or GST. Once it is, write down where, and the shop works out the tax of each order.",
@@ -92,10 +92,50 @@ export const words = inLanguages({
     backToUsual: "Then these goods have the rate of most goods.",
     backToNone: "Then there is no rate, and nobody can buy there.",
     takenAway: "The rate is gone",
+
+    calculators: "Tax calculator for each country",
+    calculatorsWhy:
+      "Pakshi works out the tax with the rates in Studio. A tax calculator in your website can do it instead.",
+    pakshi: "Pakshi",
+    pakshiHint: "The default. It uses the rates in Studio.",
+    notCollected: "You collect no tax there, so nothing uses this calculator.",
+    usePakshi: "Use Pakshi",
+    change: "Change",
+    calculatorIn: (country: string) => `Tax in ${country}`,
+    calculatorInWhy:
+      "The change counts at once for new orders. Orders that are there keep the tax that they were made with.",
+    whoWorksItOut: "Who works out the tax",
+    saveCalculator: "Save",
+    calculatorSaved: (country: string) => `Saved for ${country}`,
+    removedCalculator: (id: string) => `Removed calculator (${id})`,
+    calculatorHints: {
+      test: "It has test keys, so its tax may be wrong.",
+      missing: "It isn't connected yet. Nobody there can order until it is.",
+      refused: "Its keys don't work. Nobody there can order until they do.",
+      unclear: "It isn't responding at the moment. Buyers there may not be able to order.",
+    },
+    cannotOrder: (countries: string) => `Buyers can't order in ${countries}`,
+    mayNotOrder: (countries: string) => `Buyers may not be able to order in ${countries}`,
+    testTax: (countries: string) => `Test keys work out the tax in ${countries}`,
+    calculatorTroubles: {
+      test: (calculator: string) =>
+        `The tax from ${calculator} may be wrong. Ask whoever looks after your website to put in the live keys.`,
+      missing: (calculator: string) =>
+        `${calculator} works out the tax there and isn't connected yet. Connect it, or choose Pakshi instead.`,
+      refused: (calculator: string) =>
+        `${calculator} works out the tax there and its keys don't work. Replace them, or choose Pakshi instead.`,
+      unclear: (calculator: string) =>
+        `${calculator} works out the tax there and isn't responding. Try again in a few minutes, or choose Pakshi instead.`,
+      removed: (id: string) =>
+        `The tax calculator “${id}” is no longer part of your website. Choose Pakshi or another calculator instead.`,
+    },
+    openConnections: "See the connection",
+    byCalculator: (calculator: string, country: string) =>
+      `${calculator} works out the tax for buyers in ${country}. The rates here don't count for them.`,
   },
   fr: {
     title: "Taxes",
-    prices: "Les prix de la boutique comprennent la taxe. Pakshi la calcule pour chaque commande.",
+    prices: "Les prix de la boutique comprennent la taxe. Elle est calculée pour chaque commande.",
     none: "La boutique ne facture aucune taxe",
     noneWhy:
       "C'est correct tant que votre entreprise n'est pas enregistrée pour une taxe comme la TVA. Dès qu'elle l'est, indiquez où, et la boutique calcule la taxe de chaque commande.",
@@ -185,5 +225,45 @@ export const words = inLanguages({
     backToUsual: "Ces articles ont alors le taux de la plupart des articles.",
     backToNone: "Il n'y a alors plus de taux, et personne ne peut y acheter.",
     takenAway: "Le taux est retiré",
+
+    calculators: "Calculateur de taxes pour chaque pays",
+    calculatorsWhy:
+      "Pakshi calcule la taxe avec les taux de Studio. Un calculateur de taxes de votre site peut le faire à sa place.",
+    pakshi: "Pakshi",
+    pakshiHint: "Le choix par défaut. Pakshi utilise les taux de Studio.",
+    notCollected: "Vous n'y percevez aucune taxe, rien n'utilise donc ce calculateur.",
+    usePakshi: "Utiliser Pakshi",
+    change: "Modifier",
+    calculatorIn: (country) => `Taxe : ${country}`,
+    calculatorInWhy:
+      "Le changement s'applique tout de suite aux nouvelles commandes. Les commandes existantes gardent la taxe avec laquelle elles ont été passées.",
+    whoWorksItOut: "Qui calcule la taxe",
+    saveCalculator: "Enregistrer",
+    calculatorSaved: (country) => `Enregistré pour ce pays : ${country}`,
+    removedCalculator: (id) => `Calculateur retiré (${id})`,
+    calculatorHints: {
+      test: "Il a des clés d'essai, sa taxe peut donc être fausse.",
+      missing: "Il n'est pas encore relié. D'ici là, personne ne peut y commander.",
+      refused: "Ses clés ne marchent pas. D'ici là, personne ne peut y commander.",
+      unclear: "Il ne répond pas en ce moment. Les acheteurs ne peuvent peut-être pas y commander.",
+    },
+    cannotOrder: (countries) => `Commandes impossibles : ${countries}`,
+    mayNotOrder: (countries) => `Commandes peut-être impossibles : ${countries}`,
+    testTax: (countries) => `Taxe calculée avec des clés d'essai : ${countries}`,
+    calculatorTroubles: {
+      test: (calculator) =>
+        `La taxe de ${calculator} peut être fausse. Demandez à la personne qui s'occupe de votre site de mettre les clés réelles.`,
+      missing: (calculator) =>
+        `${calculator} calcule la taxe et n'est pas encore relié. Reliez-le, ou choisissez Pakshi à la place.`,
+      refused: (calculator) =>
+        `${calculator} calcule la taxe et ses clés ne marchent pas. Remplacez-les, ou choisissez Pakshi à la place.`,
+      unclear: (calculator) =>
+        `${calculator} calcule la taxe et ne répond pas. Réessayez dans quelques minutes, ou choisissez Pakshi à la place.`,
+      removed: (id) =>
+        `Le calculateur de taxes « ${id} » ne fait plus partie de votre site. Choisissez Pakshi ou un autre calculateur.`,
+    },
+    openConnections: "Voir la connexion",
+    byCalculator: (calculator, country) =>
+      `${calculator} calcule la taxe des acheteurs de ce pays : ${country}. Les taux d'ici ne comptent pas pour eux.`,
   },
 });

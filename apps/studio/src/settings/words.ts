@@ -78,6 +78,20 @@ export const words = inLanguages({
     courierNotices: (courier: string) =>
       `${courier} can tell Pakshi at once where a parcel is. Give it this address:`,
 
+    taxFor: (countries: string) => `It works out the tax in ${countries}.`,
+    taxForNone: "It works out the tax in no country yet.",
+    chooseTax: "Choose the countries",
+    taxCalculator: {
+      test: (calculator: string) =>
+        `${calculator} has test keys, so its tax may be wrong. Ask whoever looks after your website to put in the live keys.`,
+      missing: (calculator: string) =>
+        `${calculator} can't work out any tax yet. Pakshi still needs this from your account there:`,
+      refused: (calculator: string) =>
+        `${calculator} can't work out any tax at the moment. Look in your account there whether the key still exists. Then give a new one to whoever looks after your website.`,
+      unclear: (calculator: string) =>
+        `${calculator} isn't responding at the moment. Try again in a few minutes.`,
+    },
+
     sendsNone: "Sends no emails",
     sendsNoneWhy:
       "Nobody gets a receipt or a code by email. To change that, ask whoever looks after your website for an address to send from.",
@@ -211,6 +225,20 @@ export const words = inLanguages({
     },
     courierNotices: (courier) =>
       `${courier} peut dire aussitôt à Pakshi où se trouve un colis. Donnez-lui cette adresse :`,
+
+    taxFor: (countries) => `Il calcule la taxe pour : ${countries}.`,
+    taxForNone: "Il ne calcule encore la taxe d'aucun pays.",
+    chooseTax: "Choisir les pays",
+    taxCalculator: {
+      test: (calculator) =>
+        `${calculator} a des clés d'essai, sa taxe peut donc être fausse. Demandez à la personne qui s'occupe de votre site de mettre les clés réelles.`,
+      missing: (calculator) =>
+        `${calculator} ne peut encore calculer aucune taxe. Il manque ceci, à trouver dans votre compte :`,
+      refused: (calculator) =>
+        `${calculator} ne peut calculer aucune taxe en ce moment. Vérifiez dans votre compte si la clé existe encore. Donnez-en ensuite une nouvelle à la personne qui s'occupe de votre site.`,
+      unclear: (calculator) =>
+        `${calculator} ne répond pas en ce moment. Réessayez dans quelques minutes.`,
+    },
 
     sendsNone: "N'envoie pas d'e-mails",
     sendsNoneWhy:
