@@ -7,8 +7,9 @@ import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-d
 import { it } from "vitest";
 
 import { installStarter } from "../../../../scripts/copy-site.ts";
+import { createSite } from "../../../../scripts/organization.ts";
 import { workspace } from "../dev-server";
-import { makeSite, openPage } from "../hosted";
+import { openPage } from "../hosted";
 import { definition, prebuiltProject, pressAndConfirm, productionOn } from "./project";
 
 it("recovers an offline site and restores its earlier records in another project", async () => {
@@ -97,7 +98,7 @@ it("recovers an offline site and restores its earlier records in another project
   const copy = join(folder, "copy");
   expect((await pakshi("backup", copy)).answer).toContain("has the records of walks");
   await page.goto(`${address}/sites/new`);
-  await makeSite(page, "hills", "The United Kingdom, and the rest of Western Europe", [
+  await createSite(page, "hills", "The United Kingdom, and the rest of Western Europe", [
     "Deploy to production",
     "Restore a backup",
     "Download the source code",

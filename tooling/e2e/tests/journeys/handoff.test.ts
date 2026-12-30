@@ -5,16 +5,13 @@ import { expect, type Page } from "@playwright/test";
 import { it } from "vitest";
 
 import { installStarter } from "../../scripts/copy-site.ts";
-import { createOrganization } from "../../scripts/organization.ts";
-import { workspace } from "../integration/node/dev-server";
 import {
-  createProject,
+  createOrganization,
   grantPermissions,
   openMyPermissions,
-  openPage,
-  projectFolder,
-  signIn,
-} from "../integration/node/hosted";
+} from "../../scripts/organization.ts";
+import { workspace } from "../integration/node/dev-server";
+import { createProject, openPage, projectFolder, signIn } from "../integration/node/hosted";
 
 async function inviteOwner(page: Page, email: string) {
   await page.getByRole("button", { name: "Invite somebody" }).click();
