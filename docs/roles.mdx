@@ -52,6 +52,8 @@ Run `npm run dev`. Invite a **News writer** and a **News editor**. Have the writ
 - `payments.read` shows amounts. `payments.refund` allows a refund and requires another verification step.
 - For a specific task, declare a permission in `permissions`, grant it in the role and require it in the [action](./studio.mdx#mark-a-booking). An array in `needs` requires every grant.
 
+An [extension](./modules.mdx#give-an-extension-its-own-staff-permission) can add a permission to the role editor. Each site's owner chooses who gets it. Installing the extension leaves the new permission unchecked for the default Manager. To let a reviewer approve a record, grant both read access to the collection and the approval permission.
+
 ## Limit a coach to assigned pupils
 
 Invite coaches through **People** as visitors. Keep `pupils.read` and `pupils.edit` with staff who manage the entire list. The owner assigns the coach on each pupil record. A menu or saved filter cannot enforce that assignment.
