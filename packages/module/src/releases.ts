@@ -2,6 +2,7 @@ import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Database } from "./database/database.ts";
@@ -11,6 +12,14 @@ import { Database } from "./database/database.ts";
  * the live site went on without its rules.
  */
 export const releasesThatWereLive = "(SELECT * FROM pakshi_releases WHERE live_at IS NOT NULL)";
+
+/**
+ * Release numbers go backwards on rollback. Even in one millisecond, a switch must sort after the
+ * last one. Jobs saved between switches sort after the first and at or before the next.
+ */
+export const afterActivation = (sql: SqlClient, now: number) =>
+  sql`max(${now}, coalesce((SELECT max(live_at) + 1 FROM pakshi_releases
+    WHERE live_at IS NOT NULL), ${now}))`;
 
 /** A site's definition, as a release keeps it. */
 export const StoredDefinition = Schema.fromJsonString(SiteDefinitionSchema);
