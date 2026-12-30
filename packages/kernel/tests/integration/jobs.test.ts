@@ -27,9 +27,12 @@ import {
   siteModule,
   activateRelease,
   addRelease,
+  findRelease,
+  isOfLaterRelease,
   leaveToRelease,
   listGivenUp,
   pretendReceivers,
+  releaseOf,
   runTaken,
   tick,
   webhooksModule,
@@ -650,6 +653,25 @@ it(
     for (let batch = yield* take; batch.length; batch = yield* take)
       for (const job of batch) yield* runTaken(job, dispatch.run);
     expect(reports.sort()).toEqual(schedules.toSorted());
+  }),
+);
+
+it(
+  "runs waiting work on the rollback but keeps later submissions on the newer release",
+  withQueue(function* () {
+    const first = yield* addRelease(school);
+    yield* activateRelease(first);
+    const second = yield* addRelease({ ...school, name: "Summer School" });
+    yield* activateRelease(second);
+    const summer = { ...(yield* Call), release: yield* findRelease(second) };
+    yield* notify("Mira").pipe(Effect.provideService(Call, summer));
+    yield* activateRelease(first);
+    const waiting = yield* takeOne;
+    expect(yield* isOfLaterRelease(waiting)).toBe(true);
+    expect(yield* releaseOf(waiting)).toBeNull();
+
+    yield* notify("Ben").pipe(Effect.provideService(Call, summer));
+    expect(yield* releaseOf(yield* takeOne)).toBe(second);
   }),
 );
 

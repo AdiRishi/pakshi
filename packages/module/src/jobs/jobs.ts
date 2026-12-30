@@ -14,6 +14,7 @@ import { Call } from "../calls/call.ts";
 import { Database, type RuleBroken } from "../database/database.ts";
 import { isOneOf, rowsOf } from "../database/rows.ts";
 import { CurrentWork } from "../log/work.ts";
+import { afterActivation } from "../releases.ts";
 import { lock, unlock } from "../secrets.ts";
 import { payloadVersion } from "./version.ts";
 
@@ -149,7 +150,7 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin, versions }: Jobs
     // One that runs now goes on, and its end must not take the new one away.
     return sql`INSERT INTO pakshi_jobs (id, name, payload, payload_version, due_at, revision, release, saved_at)
         VALUES (${id}, ${job._tag}, ${value}, ${versionOf(job)}, ${dueAt}, ${crypto.randomUUID()},
-          ${yield* currentRelease}, ${now})
+          ${yield* currentRelease}, ${afterActivation(sql, now)})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, payload_version = excluded.payload_version, due_at = excluded.due_at,
           revision = excluded.revision, release = excluded.release, saved_at = excluded.saved_at,
           attempts = 0, failures = 0, state = 'waiting', lease_until = NULL, was_cut_off = 0`;
@@ -167,7 +168,7 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin, versions }: Jobs
       yield* sql`INSERT INTO pakshi_jobs
         (id, name, payload, payload_version, secret, due_at, revision, release, saved_at)
         VALUES (${id}, ${job._tag}, ${JSON.stringify(shown)}, ${versionOf(job)}, ${secret}, ${now}, ${id},
-          ${yield* currentRelease}, ${now})`;
+          ${yield* currentRelease}, ${afterActivation(sql, now)})`;
       return id;
     }),
     openSecret: (locked) => {
@@ -196,7 +197,7 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin, versions }: Jobs
           release, saved_at)
         VALUES (${jobId(job, key)}, ${crypto.randomUUID()}, ${job._tag}, ${value}, ${versionOf(job)}, ${canRunAgain ? 1 : 0}, 'failed', 1,
           ${error}, ${says && JSON.stringify(says)}, ${(yield* CurrentWork)?.request ?? null},
-          ${now}, ${yield* currentRelease}, ${now})
+          ${now}, ${yield* currentRelease}, ${afterActivation(sql, now)})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, payload_version = excluded.payload_version, revision = excluded.revision, attempts = 1,
           can_run_again = excluded.can_run_again, status = excluded.status,
           error = excluded.error, says = excluded.says, request = excluded.request,

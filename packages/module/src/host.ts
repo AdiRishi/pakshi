@@ -45,4 +45,4 @@ export { jobId, type JobMessage } from "./jobs/jobs.ts";
 export { isForAdded, isForSite } from "./operations/operation.ts";
 export type { Runnable, RunnableOperation } from "./operations/run.ts";
 export { forReader } from "./refusal.ts";
-export { keepReleases, StoredDefinition } from "./releases.ts";
+export { afterActivation, keepReleases, StoredDefinition } from "./releases.ts";

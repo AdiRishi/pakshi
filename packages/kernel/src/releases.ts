@@ -1,4 +1,4 @@
-import { StoredDefinition } from "@repo/module/host";
+import { afterActivation, StoredDefinition } from "@repo/module/host";
 import {
   type Release,
   Database,
@@ -29,6 +29,10 @@ export const releaseMigrations: Migrations = [
        of it between taken_at and restored_at isn't known here, such as payments. */
     `CREATE TABLE pakshi_restores (
       id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL, restored_at INTEGER NOT NULL) STRICT`,
+  ],
+  [
+    `CREATE INDEX pakshi_live_release ON pakshi_releases (live_at DESC, number DESC)
+    WHERE live_at IS NOT NULL`,
   ],
 ];
 
@@ -111,7 +115,7 @@ export const activateRelease = Effect.fn("activateRelease")(function* (
   const { sql, batch, guard } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   yield* batch([
-    sql`UPDATE pakshi_releases SET live_at = ${now} WHERE number = ${number}`,
+    sql`UPDATE pakshi_releases SET live_at = ${afterActivation(sql, now)} WHERE number = ${number}`,
     sql`UPDATE pakshi_jobs SET state = 'waiting', due_at = ${now}
       WHERE release <= ${number} AND state = 'blocked_release'`,
     guard(

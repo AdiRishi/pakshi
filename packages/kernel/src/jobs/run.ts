@@ -152,7 +152,7 @@ export const releaseOf = Effect.fnUntraced(function* ({
   if (release === null || savedAt === null) return null;
   const { sql } = yield* Database;
   const live = yield* liveNow;
-  if (live && (release <= live.number || savedAt < live.live_at)) return null;
+  if (live && (release <= live.number || savedAt <= live.live_at)) return null;
   const stored = yield* sql`SELECT 1 FROM pakshi_releases WHERE number = ${release}`;
   return stored.length ? release : null;
 });
