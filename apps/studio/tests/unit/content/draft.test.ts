@@ -131,6 +131,21 @@ it("asks when both changed the same text, and saves nothing before the answer", 
   expect(now()).toMatchObject({ shared: { price: 30 }, en: { title: "Our garden" } });
 });
 
+it("keeps unsaved text when Put back cannot reach the site", async () => {
+  const { draft, disconnect, now, submitted } = openEntry(start);
+  const key = "en/title";
+  const earlier = { [key]: "The garden" };
+  draft.change(key, "Gardening with children");
+  disconnect();
+  await draft.putBack(key, earlier);
+  expect(draft.read().edits[key]).toBe("Gardening with children");
+  expect(now().en["title"]).toBe("Gardening");
+
+  await draft.putBack(key, earlier);
+  expect(now().en["title"]).toBe("The garden");
+  expect(submitted.at(-1)).toMatchObject({ revision: "2", isRestore: true });
+});
+
 it("marks each quick Put back as a restore and leaves typing grouped after a conflict", async () => {
   const { draft, colleagueSaves, submitted } = openEntry(start);
   const key = "fr/title";

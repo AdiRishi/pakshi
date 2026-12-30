@@ -203,6 +203,7 @@ export class Draft {
    * of every language.
    */
   readonly putBack = async (key: string, from: Values) => {
+    if (this.isUnsaved && !(await this.save())) return;
     const { saved, edits } = this.#now;
     const { language, name } = partsOf(key);
     const field = this.#options.fields[name];
