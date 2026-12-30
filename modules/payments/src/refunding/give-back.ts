@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import type { Cause } from "../books/rows.ts";
+import { saveRequest } from "./approval.ts";
 import { carryOut, planOrRefuse } from "./carry-out.ts";
 import { readFacts } from "./facts.ts";
 
@@ -18,5 +19,11 @@ export const giveBack = Effect.fnUntraced(function* (id: string, cause: Cause) {
     ),
   );
   const request = yield* nameFor("refund", "never_began", id);
-  yield* carryOut(facts, plan, { request, cause, target: id, once: null });
+  const asked = yield* saveRequest(
+    id,
+    { cause, once: null, amount: null, keep: true },
+    plan.removes,
+    { request },
+  );
+  yield* carryOut(facts, plan, asked);
 });

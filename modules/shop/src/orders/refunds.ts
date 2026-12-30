@@ -28,6 +28,7 @@ export const readRefunds = rowsOf(
     id: Schema.String,
     order_id: Schema.String,
     intent: Schema.String,
+    approval: Schema.String,
     inspection: Schema.NullOr(Schema.String),
     at: Schema.Int,
     parts: Schema.fromJsonString(Parts),

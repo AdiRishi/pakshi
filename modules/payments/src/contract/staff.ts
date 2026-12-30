@@ -364,9 +364,29 @@ export const money = contract("money", {
         besides: Schema.Array(
           Schema.Struct({ id: Schema.String, buyer: PaymentLine.fields.buyer, amount: WireMoney }),
         ),
+        /** Each decision involving this payment, with its original amounts in this currency. */
+        approvals: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            at: Time,
+            why: Schema.String,
+            keep: Schema.Boolean,
+            amount: WireMoney,
+            parts: Schema.Array(
+              Schema.Struct({
+                /** The payment holding the money, its original receipt and the route back. */
+                payment: Schema.String,
+                source: Schema.String,
+                attempt: Schema.String,
+                amount: WireMoney,
+              }),
+            ),
+          }),
+        ),
         refunds: Schema.Array(
           Schema.Struct({
             id: Schema.String,
+            approval: Text,
             amount: WireMoney,
             /** `won`: the bank decided the dispute for the owner, who has the money again. */
             state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand", "won"]),

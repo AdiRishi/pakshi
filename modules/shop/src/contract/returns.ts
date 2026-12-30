@@ -79,6 +79,8 @@ export const returnOperations = {
     output: Schema.Array(
       Schema.Struct({
         id,
+        /** The decision on each original payment in money.payment. */
+        approval: id,
         inspection: text,
         at: Schema.Int,
         ...totals,

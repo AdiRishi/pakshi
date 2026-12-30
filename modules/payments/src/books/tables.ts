@@ -166,9 +166,23 @@ export const migrations: Migrations = [
       method TEXT NOT NULL, provider TEXT NOT NULL, account TEXT NOT NULL,
       PRIMARY KEY (method, provider, account)) STRICT, WITHOUT ROWID`,
 
+    `CREATE TABLE payments_refund_approvals (
+      id TEXT PRIMARY KEY, cause TEXT NOT NULL, at INTEGER NOT NULL) STRICT`,
     `CREATE TABLE payments_refund_requests (
-      target TEXT NOT NULL, once TEXT NOT NULL, terms TEXT NOT NULL,
-      PRIMARY KEY (target, once)) STRICT, WITHOUT ROWID`,
+      id TEXT PRIMARY KEY, approval TEXT REFERENCES payments_refund_approvals(id),
+      target TEXT NOT NULL, once TEXT, terms TEXT NOT NULL, removed TEXT NOT NULL,
+      UNIQUE (target, once)) STRICT`,
+    `CREATE INDEX payments_requests_approval ON payments_refund_requests (approval)`,
+
+    // A cancellation without money has no source or route.
+    `CREATE TABLE payments_refund_parts (
+      request TEXT NOT NULL REFERENCES payments_refund_requests(id), payment_id TEXT NOT NULL,
+      source TEXT, attempt_id TEXT, amount INTEGER NOT NULL, currency TEXT NOT NULL,
+      CHECK ((amount = 0 AND source IS NULL AND attempt_id IS NULL) OR
+             (amount > 0 AND source IS NOT NULL AND attempt_id IS NOT NULL)),
+      UNIQUE (request, payment_id, source)) STRICT`,
+    `CREATE INDEX payments_refund_parts_holder ON payments_refund_parts (payment_id)`,
+    `CREATE INDEX payments_refund_parts_source ON payments_refund_parts (source)`,
 
     `CREATE TABLE payments_refunds (
       id TEXT PRIMARY KEY, request TEXT NOT NULL, payment_id TEXT NOT NULL, source TEXT NOT NULL,

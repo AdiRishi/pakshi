@@ -93,6 +93,7 @@ export const OrderRow = Schema.Struct({
   paid_once: Schema.BooleanFromBit,
   released_at: Time,
   cancelled_at: Time,
+  cancellation_approval: Text,
 });
 export type OrderRow = typeof OrderRow.Type;
 

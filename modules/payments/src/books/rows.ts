@@ -327,7 +327,7 @@ export const Refund = Schema.Struct({
   /** A restore can lose a manual transfer made after this request. */
   generation: Schema.Int,
   id: Schema.String,
-  /** The refunds of one decision have the same. */
+  /** A request can draw on several sources and leave more than one refund per source. */
   request: Schema.String,
   /** The payment that had the money, and the one that brought it. */
   paymentId: Schema.String,

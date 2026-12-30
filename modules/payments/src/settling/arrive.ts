@@ -22,6 +22,7 @@ import { runTheirs } from "../books/theirs.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { announce } from "../receipts/announce.ts";
+import { savePart, saveRequest } from "../refunding/approval.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { beginPlan, moveCredit, type Collector } from "../renewing/begin.ts";
 import { periodOf } from "../renewing/calendar.ts";
@@ -289,21 +290,27 @@ export const refundAtOnce = Effect.fnUntraced(function* (
     });
   if (amount > 0) {
     const id = yield* nameFor("refund", attempt.id, "all");
-    yield* refunds.insert(
-      newRefund({
-        id,
-        request: id,
-        paymentId: payment.id,
-        source: payment.id,
-        attemptId: attempt.id,
-        amount,
-        currency,
-        kind: "undelivered",
-        cause: { _tag: "unusable", because },
-        lookAt: now,
-        createdAt: now,
-      }),
+    const { cause, request } = yield* saveRequest(
+      payment.id,
+      { cause: { _tag: "unusable", because }, once: null, amount: null, keep: true },
+      [],
+      { request: id },
     );
+    const refund = newRefund({
+      id,
+      request,
+      paymentId: payment.id,
+      source: payment.id,
+      attemptId: attempt.id,
+      amount,
+      currency,
+      kind: "undelivered",
+      cause,
+      lookAt: now,
+      createdAt: now,
+    });
+    yield* savePart(refund);
+    yield* refunds.insert(refund);
     yield* doAt(sendRefundJob, id);
     yield* announce("came_too_late", [attempt.id], about, {
       amount,

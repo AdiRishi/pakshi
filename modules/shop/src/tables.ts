@@ -143,7 +143,7 @@ export const migrations: Migrations = [
       fulfilment_state TEXT NOT NULL DEFAULT 'unsent',
       deposit INTEGER CHECK(deposit > 0),
       payment_id TEXT, held_until INTEGER, pay_until INTEGER, told_at INTEGER,
-      updated_at INTEGER NOT NULL, placed_at INTEGER, paid_at INTEGER, cancelled_at INTEGER,
+      updated_at INTEGER NOT NULL, placed_at INTEGER, paid_at INTEGER, cancelled_at INTEGER, cancellation_approval TEXT,
       person_id TEXT, issuer_id TEXT, tax_terms TEXT,
       pay_by TEXT NOT NULL DEFAULT 'online', cash_unit INTEGER NOT NULL DEFAULT 1,
       released_at INTEGER, paid_once INTEGER NOT NULL DEFAULT 0,
@@ -253,7 +253,7 @@ export const migrations: Migrations = [
     `CREATE TABLE shop_refunds (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES shop_orders(id),
       inspection TEXT UNIQUE REFERENCES shop_returns(id), intent TEXT NOT NULL,
-      at INTEGER NOT NULL, by TEXT, parts TEXT NOT NULL, lines TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+      approval TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, parts TEXT NOT NULL, lines TEXT NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_refund_credits (
       refund TEXT NOT NULL REFERENCES shop_refunds(id), position INTEGER NOT NULL,
       once TEXT UNIQUE NOT NULL, amount INTEGER NOT NULL, tax INTEGER NOT NULL,

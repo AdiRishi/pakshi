@@ -452,9 +452,27 @@ it("replays cancellation without returning either original payment twice", async
   await buyer.comeBack(link.url);
   expect(await shop.staff("orders.prepare_cancel", { id })).toMatchObject({ left: pounds(12000) });
   await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  const { cancellationApproval } = await show();
+  assert.isString(cancellationApproval);
+  const restore = await shop.backUp();
+  await restore();
   await shop.staff("orders.cancel", { id });
   await shop.settle();
-  expect(await show()).toMatchObject({ status: "cancelled", refunded: pounds(12000) });
+  const order = await show();
+  expect(order).toMatchObject({
+    status: "cancelled",
+    refunded: pounds(12000),
+    cancellationApproval,
+  });
+  assert.isNotNull(order.funding);
+  expect(order.funding.payments).toHaveLength(2);
+  for (const payment of order.funding.payments) {
+    expect(await shop.staff("money.payment", { id: payment.id })).toMatchObject({
+      approvals: [{ id: cancellationApproval, amount: pounds(12000), keep: false }],
+      refunds: [{ approval: cancellationApproval, amount: payment.amount }],
+    });
+  }
   const refunds = await shop.refunds();
   expect(refunds.map((r) => r.minorUnits).sort((a, b) => a - b)).toEqual([3000, 9000]);
   expect(new Set(refunds.map((r) => r.payment)).size).toBe(2);

@@ -155,6 +155,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
       decided: parcel.decided,
     })),
     cancelledAt: order.cancelled_at,
+    cancellationApproval: access.payments ? order.cancellation_approval : null,
     payment: access.payments ? order.payment_id : null,
     payBy: order.pay_by,
     fee: fee && { title: fee.title, amount: money(fee.price) },

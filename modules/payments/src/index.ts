@@ -5,7 +5,7 @@ export type { PaymentsServices } from "./module.ts";
 export { checkingPayment, look as checkPayment, payAtOnce } from "./page/pay.ts";
 export { checkKeys, Providers } from "./providers.ts";
 export { orderPaymentLinks, paymentsByOrder } from "./reading/for-order.ts";
-export { closeUnpaid, isSettled, refundOnce, startRefund } from "./refunding/refund.ts";
+export { approveOrderRefund, closeUnpaid, isSettled, startRefund } from "./refunding/refund.ts";
 export { confirmedRefund, retainedAmount } from "./rules/money.ts";
 export { refundsOf } from "./staff/alerts.ts";
 export { prepareRefund, refundActions, refundOutcomes } from "./staff/refund.ts";
