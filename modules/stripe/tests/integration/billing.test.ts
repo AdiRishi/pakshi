@@ -315,6 +315,10 @@ it("finds the paid cycle after cancellation even when a newer invoice is retryin
     payment: {
       state: "paid",
       reference: "pi_renewal",
+      invoice: {
+        reference: "in_first",
+        url: "https://dashboard.stripe.com/test/invoices/in_first",
+      },
       amount: { currency: "GBP", minorUnits: 1200 },
       starts: new Date("2027-01-25T10:00:00Z"),
       until: new Date("2027-02-25T10:00:00Z"),

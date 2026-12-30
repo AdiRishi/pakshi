@@ -216,6 +216,8 @@ export type ScheduledPayment =
       readonly at: Date;
       /** The payment reference for refunds. */
       readonly reference: string;
+      /** The invoice in the merchant dashboard, when the provider has one. */
+      readonly invoice?: { readonly reference: string; readonly url: string };
     };
 
 export interface ScheduleStanding {
