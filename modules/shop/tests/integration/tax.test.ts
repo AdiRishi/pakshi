@@ -404,7 +404,7 @@ it("goes by a rate of staff from its day on, and orders keep theirs", async () =
   expect(await taxOf(fourth)).toEqual(pounds(200));
 });
 
-it("lets nobody buy where the tax is due and nobody has said how much", async () => {
+async function checkoutFromOregon() {
   const shop = await openShop({ deliverTo: ["US"], seller: false });
   await shop.saveSeller({
     keepsFor: 7,
@@ -439,6 +439,31 @@ it("lets nobody buy where the tax is due and nobody has said how much", async ()
   const jumper = await addProduct(shop, { sizes: { S: [1060, 9] } });
   const asha = browserOf(shop, "asha");
   await asha.add(jumper.ids["S"] ?? "");
+  return { shop, asha };
+}
+
+it.each(["online", "cash"])(
+  "keeps the %s offer when entering a state leaves tax unchanged",
+  async (method) => {
+    const { shop, asha } = await checkoutFromOregon();
+    if (method === "cash") await allowCash(shop);
+    const address = {
+      ...post,
+      country: "US",
+      region: "CA",
+      city: "Los Angeles",
+      postcode: "90001",
+    };
+    const order = method === "cash" ? await asha.orderWithCash(address) : await asha.buy(address);
+    expect(await shop.staff("taxes.of_order", { order })).toMatchObject({
+      destination: { country: "US", region: "CA" },
+      registration: null,
+    });
+  },
+);
+
+it("lets nobody buy where the tax is due and nobody has said how much", async () => {
+  const { shop, asha } = await checkoutFromOregon();
   const url = await asha.checkout();
   const seattle = { ...post, country: "US", region: "WA", city: "Seattle", postcode: "98101" };
   const refused = await asha.fill(url, await asha.get(url), seattle);

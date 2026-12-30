@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import { priceCart, readCart } from "../cart/read.ts";
 import { readSelection, type Selection } from "../cart/selection.ts";
 import type { Postage } from "../contract/couriers.ts";
+import type { TaxTerms } from "../contract/taxes.ts";
 import { quotePostage } from "../delivery/postage.ts";
 import { waysTo } from "../delivery/ways.ts";
 import type { OrderRow } from "../orders/rows.ts";
@@ -15,6 +16,13 @@ import { taxFactsOf, taxNow } from "../tax/at-checkout.ts";
 import { cashSettings, withCash } from "./cash.ts";
 import { depositFor } from "./deposit.ts";
 import { differencesIn } from "./differences.ts";
+
+// Completing an address or crossing midnight only needs consent if the offer changes.
+const agreedTax = ({ calculator, seller, registration }: typeof TaxTerms.Type) => ({
+  calculator,
+  seller,
+  registration,
+});
 
 const includedTax = (lines: readonly LineTax[]) => {
   const taxes = lines.flatMap((line) => line.taxes);
@@ -113,12 +121,20 @@ export const localQuote = Effect.fnUntraced(function* (
         total,
       ]);
       const deposit = depositOn(total);
-      const seen = yield* hash(shared, "online", JSON.stringify([way.terms, way.taxes, deposit]));
+      const seen = yield* hash(
+        shared,
+        "online",
+        JSON.stringify([agreedTax(way.terms), way.taxes, deposit]),
+      );
       const { cash } = way;
       const atDoor = cash && {
         ...cash,
         tax: includedTax(cash.taxes),
-        seen: yield* hash(shared, "cash", JSON.stringify(cash)),
+        seen: yield* hash(
+          shared,
+          "cash",
+          JSON.stringify({ ...cash, terms: agreedTax(cash.terms) }),
+        ),
       };
       return { ...way, total, deposit, seen, tax: includedTax(way.taxes), cash: atDoor };
     }),
