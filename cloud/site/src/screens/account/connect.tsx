@@ -10,6 +10,7 @@ import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
 import { words as frameWords } from "../frame/words";
+import { tasks } from "../people/permission-words";
 import { orSay } from "../use-do";
 import { WithSiteCommand } from "./site-command";
 import { words } from "./words";
@@ -68,8 +69,13 @@ function ForOneSite({ request, computer, target, hasAccountLogin }: ForOneSitePr
   const text = useWords(words);
   const { email } = useMe();
   const { run, value: code } = useAction(connectProject);
-  const [access, setAccess] = useState<ProjectGrant["access"]>("preview");
-  const { organization, ...site } = target;
+  const labels = useWords(tasks);
+  const [choice, setChoice] = useState<ProjectGrant["access"]>("preview");
+  const { organization, site, canRead, options } = target;
+  const selected = options.find(({ access }) => access === choice) ?? options[0];
+  if (!selected) return <NoSite />;
+  const { access, permissions } = selected;
+  const link = canRead ? <Link to="/sites/$name" params={{ name: site.project }} /> : null;
   if (code)
     return (
       <Code
@@ -77,10 +83,11 @@ function ForOneSite({ request, computer, target, hasAccountLogin }: ForOneSitePr
         code={code}
         where={text.typeThere}
         then={text.afterwards[access](site.project)}
-        next={{
-          label: text.toSite(site.project),
-          link: <Link to="/sites/$name" params={{ name: site.project }} />,
-        }}
+        next={
+          link
+            ? { label: text.toSite(site.project), link }
+            : { label: text.toSites, link: <Link to="/sites" /> }
+        }
       />
     );
   return (
@@ -92,12 +99,13 @@ function ForOneSite({ request, computer, target, hasAccountLogin }: ForOneSitePr
               [text.computer, computer],
               [
                 text.site,
-                <TextLink
-                  key="site"
-                  link={<Link to="/sites/$name" params={{ name: site.project }} />}
-                >
-                  {site.project}
-                </TextLink>,
+                link ? (
+                  <TextLink key="site" link={link}>
+                    {site.project}
+                  </TextLink>
+                ) : (
+                  site.project
+                ),
               ],
               [text.organization, organization],
               [text.signedInAs, email],
@@ -109,15 +117,19 @@ function ForOneSite({ request, computer, target, hasAccountLogin }: ForOneSitePr
             label={text.accessWhy}
             value={access}
             onChange={(next) => {
-              if (next) setAccess(next);
+              if (next) setChoice(next);
             }}
-            choices={(["preview", "production"] as const).map((value) => ({
+            choices={options.map(({ access: value }) => ({
               value,
               label: text.accesses[value],
               hint: text.accessHints[value],
             }))}
           />
-          <Abilities can={text.canWith[access]} cannot={text.never[access]}>
+          <Abilities
+            can={permissions.map((permission) => labels[permission].label)}
+            cannot={text.never[access]}
+          >
+            {access === "production" && !canRead && <p>{text.needsStatus}</p>}
             {access === "production" && (
               <div className="grid gap-1.5">
                 <h3>{text.codeRisk}</h3>

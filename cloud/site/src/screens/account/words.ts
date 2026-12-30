@@ -88,19 +88,14 @@ export const words = inLanguages({
     accessWhy: "Choose access for this computer",
     accesses: {
       preview: "Build and preview",
-      production: "Build, preview and deploy to production",
+      production: "Deploy to production",
     },
     accessHints: {
-      preview: "You review each preview and publish it yourself.",
+      preview: "This computer cannot publish previews.",
       production: "It can deploy to visitors at any time, without asking you again.",
     },
-    canWith: {
-      preview: ["Upload builds, and create and end previews, which have their own data"],
-      production: [
-        "Upload builds, and create and end previews, which have their own data",
-        "Deploy new releases to production",
-      ],
-    },
+    needsStatus:
+      "Commands that wait for deployment also need permission to see the site and its status.",
     never: {
       preview: [
         "Deploy to production or roll back releases",
@@ -133,10 +128,8 @@ export const words = inLanguages({
     typeThere:
       "Enter it where the command printed your link, or give it to the agent that sent you the link. Don't give it to anyone else.",
     afterwards: {
-      preview: (site: string) =>
-        `The computer can then create previews of ${site}. Review them on the site's Previews page, and publish the one you want.`,
-      production: (site: string) =>
-        `The computer can then create previews of ${site} and deploy it to production. The site's Releases page lists each release.`,
+      preview: (site: string) => `The computer can then create previews of ${site}.`,
+      production: (site: string) => `The computer can then deploy ${site} to production.`,
     },
     afterwardsAll: "The computer can then use the pakshi command with all your sites.",
     endIt: "You can disconnect the computer at any time on your account page.",
@@ -144,10 +137,11 @@ export const words = inLanguages({
     toSite: (site: string) => `Open ${site}`,
     toSites: "Open my sites",
 
-    noSite: "You can't open this site",
-    noSiteWhy: (site: string, email: string) => `${email} has no access to ${site}`,
+    noSite: "You can't connect this computer",
+    noSiteWhy: (site: string, email: string) =>
+      `${email} cannot allow this computer to build ${site}`,
     noSiteHelp:
-      "The site may not exist, or you may not be in its organization. Check the link, or sign in with a different address.",
+      "Check the link and your sign-in address. You need permission to create previews or deploy to production on this site.",
     incomplete: "This link is incomplete",
     incompleteWhy: "Copy the whole link that the command printed",
     incompleteHelp: "If you can't find it, run the command again to get a new link.",
@@ -241,21 +235,14 @@ export const words = inLanguages({
     accessWhy: "Choisissez l'accès de cet ordinateur",
     accesses: {
       preview: "Construire et prévisualiser",
-      production: "Construire, prévisualiser et mettre en production",
+      production: "Mettre en production",
     },
     accessHints: {
-      preview: "Vous vérifiez chaque aperçu et vous le publiez vous-même.",
+      preview: "Cet ordinateur ne peut pas publier les aperçus.",
       production: "Il peut déployer pour les visiteurs à tout moment, sans vous le redemander.",
     },
-    canWith: {
-      preview: [
-        "Envoyer des builds, et créer et terminer des aperçus, qui ont leurs propres données",
-      ],
-      production: [
-        "Envoyer des builds, et créer et terminer des aperçus, qui ont leurs propres données",
-        "Mettre de nouvelles versions en production",
-      ],
-    },
+    needsStatus:
+      "Les commandes qui attendent un déploiement nécessitent aussi la permission de voir le site et son état.",
     never: {
       preview: [
         "Mettre en production ou revenir à une version précédente",
@@ -287,10 +274,8 @@ export const words = inLanguages({
     typeThere:
       "Entrez-le là où la commande a affiché votre lien, ou donnez-le à l'agent qui vous a envoyé le lien. Ne le donnez à personne d'autre.",
     afterwards: {
-      preview: (site) =>
-        `L'ordinateur peut alors créer des aperçus de ${site}. Vérifiez-les sur la page Aperçus du site, et publiez celui que vous voulez.`,
-      production: (site) =>
-        `L'ordinateur peut alors créer des aperçus de ${site} et le mettre en production. La page Versions du site indique chaque version.`,
+      preview: (site) => `L'ordinateur peut alors créer des aperçus de ${site}.`,
+      production: (site) => `L'ordinateur peut alors mettre ${site} en production.`,
     },
     afterwardsAll: "L'ordinateur peut alors utiliser la commande pakshi avec tous vos sites.",
     endIt: "Vous pouvez déconnecter l'ordinateur à tout moment sur la page de votre compte.",
@@ -298,10 +283,11 @@ export const words = inLanguages({
     toSite: (site) => `Ouvrir ${site}`,
     toSites: "Ouvrir mes sites",
 
-    noSite: "Vous ne pouvez pas ouvrir ce site",
-    noSiteWhy: (site, email) => `${email} n'a pas accès à ${site}`,
+    noSite: "Vous ne pouvez pas connecter cet ordinateur",
+    noSiteWhy: (site, email) =>
+      `${email} ne peut pas autoriser cet ordinateur à construire ${site}`,
     noSiteHelp:
-      "Le site n'existe peut-être pas, ou vous n'êtes pas dans son organisation. Vérifiez le lien, ou connectez-vous avec une autre adresse.",
+      "Vérifiez le lien et votre adresse de connexion. Vous devez avoir la permission de créer des aperçus ou de mettre ce site en production.",
     incomplete: "Ce lien est incomplet",
     incompleteWhy: "Copiez tout le lien que la commande a affiché",
     incompleteHelp:

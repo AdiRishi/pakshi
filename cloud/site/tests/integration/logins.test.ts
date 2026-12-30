@@ -27,7 +27,9 @@ async function requestLogin(visitor: TestVisitor, project: string) {
   const link = connectAddress("https://site.test", { secret, project, hostname: "Workshop" });
   const request = connection.parse(Object.fromEntries(new URL(link).searchParams));
   if (request.project !== project) throw new Error("Missing project on approval page");
-  const { organization, ...target } = await visitor.run(() => openProjectConnection({ project }));
+  const { organization, site: target } = await visitor.run(() =>
+    openProjectConnection({ project }),
+  );
   const approve = (access?: ProjectGrant["access"]) =>
     visitor.run(() => connectProject({ ...request, ...target, ...(access && { access }) }));
   const finish = commandOf(await local.visitor());

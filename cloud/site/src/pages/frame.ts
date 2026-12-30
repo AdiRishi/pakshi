@@ -9,6 +9,7 @@ import { allowComputer, disconnect, listComputers, LOGIN_DAYS } from "../command
 import { begin } from "../people/beginning";
 import {
   arrive,
+  can,
   delegated,
   loginPermission,
   listOrganizations,
@@ -95,18 +96,24 @@ export const openProjectConnection = query({
   signedIn: true,
   input: { project: field.text() },
   run: async ({ account, input }) => {
-    const { name, id, organizationId, ownership } = await orNotFound(
-      openProjectFor(account, input.project, "build"),
-    );
+    const project = await orNotFound(openProjectFor(account, input.project, "build"));
+    const { name, id, organizationId, ownership } = project;
     const organization = await orNotFound(
       openOrganizationFor(account.id, organizationId, "member"),
     );
+    const options = projectAccess.flatMap((access) => {
+      if (project.dataGoesAt || !can(project, loginPermission(access))) return [];
+      const grants = delegated(project, access);
+      const permissions = project.permissions.flatMap(({ permission, id }) =>
+        grants.some(({ grantId }) => grantId === id) ? [permission] : [],
+      );
+      return [{ access, permissions }];
+    });
     return {
-      project: name,
-      projectId: id,
-      organizationId,
-      ownership,
+      site: { project: name, projectId: id, organizationId, ownership },
       organization: organization.name,
+      canRead: can(project, "site.read"),
+      options,
     };
   },
 });
