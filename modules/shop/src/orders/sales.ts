@@ -26,6 +26,12 @@ export const salesActivity = (sql: SqlClient, movements: Statement<object>) =>
 export const countsAsPurchase = `NOT EXISTS (SELECT 1 FROM shop_claims WHERE replacement = shop_orders.id)
   OR EXISTS (SELECT 1 FROM (${orderCharges}) WHERE goods = shop_orders.id AND NOT is_test)`;
 
+/** A paid replacement can still have returns of its own after cancellation. */
+export const countsAsFundingUse = `(u.destination IS NULL OR NOT EXISTS (
+  SELECT 1 FROM shop_order_lines l JOIN shop_orders o ON o.id=l.order_id
+  WHERE l.id=u.destination AND o.status='cancelled' AND o.paid_once=0
+))`;
+
 const readLinked = rowsOf(Schema.Struct({ id: Schema.String }));
 
 /** Sibling exchanges can both be waiting for the first nonzero payment. */
