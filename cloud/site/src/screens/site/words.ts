@@ -41,7 +41,8 @@ export const words = inLanguages({
       why: "Nobody can preview or deploy this site while deployments are paused. The site isn't online.",
       end: "Allow deployments",
       endAsk: (site: string) => `Allow deployments of ${site} again?`,
-      endWhy: "The organization can preview and deploy it again. This doesn't put anything online.",
+      endWhy:
+        "People with permission can preview or deploy it again. This doesn't put anything online.",
     },
     deletedNow: (by: string | null) => (by ? `${by} deleted this site` : "This site was deleted"),
     deletedWhy: (day: string) => `Visitors can't open the site. Its data will be deleted ${day}.`,
@@ -140,7 +141,7 @@ export const words = inLanguages({
       "Each preview has its own link, data, Studio and test inbox. Try the site there before visitors get it.",
     publishStep: "Publish the build that you reviewed",
     publishStepWhy:
-      "Visitors get exactly the files of that preview. Missing secrets are asked for first.",
+      "Visitors get exactly the files of that preview. Saving missing secrets requires separate permission.",
     startLogin: "Let this computer work on all your sites. You need this once.",
     startDeploy: (site: string) =>
       `Deploy. When it asks where the site should run, choose Pakshi Cloud and ${site}.`,
@@ -189,7 +190,7 @@ export const words = inLanguages({
     more: (count: number) => `and ${count} more`,
     changes: { added: "New", changed: "Changed", deleted: "Deleted" },
     noReleases: "No release yet",
-    noReleasesWhy: "Every release appears here, with what changed and a way to roll back to it.",
+    noReleasesWhy: "Every release appears here with what changed.",
 
     takeTitle: (site: string, organization: string) => `Move ${site} to ${organization}?`,
     offer: "The offer",
@@ -201,7 +202,8 @@ export const words = inLanguages({
     takeOnline: (host: string) =>
       `The site stays online at ${host}, with its data, files, domains and secrets.`,
     takeOffline: "It isn't online now. Its data, files, domains and secrets stay.",
-    takeSource: "Your organization can get the source of its releases and deploy it.",
+    takeSource:
+      "The source stays with the site. An owner must grant permission to download it or deploy a release.",
     takeStudio:
       "The staff in its Studio stay. Moving the site doesn't add or remove anybody there.",
     takeEnds: "What ends",
@@ -256,7 +258,7 @@ export const words = inLanguages({
       end: "Autoriser les déploiements",
       endAsk: (site) => `Autoriser de nouveau les déploiements de ${site} ?`,
       endWhy:
-        "L'organisation peut de nouveau le prévisualiser et le déployer. Ceci ne met rien en ligne.",
+        "Les personnes autorisées peuvent de nouveau le prévisualiser ou le déployer. Ceci ne met rien en ligne.",
     },
     deletedNow: (by) => (by ? `${by} a supprimé ce site` : "Ce site est supprimé"),
     deletedWhy: (day) =>
@@ -357,7 +359,7 @@ export const words = inLanguages({
       "Chaque aperçu a son lien, ses données, son Studio et sa boîte de test. Essayez-y le site avant les visiteurs.",
     publishStep: "Publier le build que vous avez examiné",
     publishStepWhy:
-      "Les visiteurs reçoivent exactement les fichiers de cet aperçu. Les secrets manquants sont demandés d'abord.",
+      "Les visiteurs reçoivent exactement les fichiers de cet aperçu. L'enregistrement des secrets manquants nécessite une permission distincte.",
     startLogin: "Autorisez cet ordinateur à travailler sur tous vos sites. Une seule fois suffit.",
     startDeploy: (site) =>
       `Déployez. Quand la commande demande où mettre le site, choisissez Pakshi Cloud et ${site}.`,
@@ -405,8 +407,7 @@ export const words = inLanguages({
     more: (count) => `et ${count} de plus`,
     changes: { added: "Nouveau", changed: "Modifié", deleted: "Supprimé" },
     noReleases: "Aucune version pour l'instant",
-    noReleasesWhy:
-      "Chaque build que les visiteurs reçoivent est ici, avec ce qui a changé et un moyen d'y revenir.",
+    noReleasesWhy: "Chaque version apparaît ici avec ce qui a changé.",
 
     takeTitle: (site, organization) => `Donner ${site} à ${organization} ?`,
     offer: "L'offre",
@@ -419,7 +420,8 @@ export const words = inLanguages({
       `Le site reste en ligne à ${host}, avec ses données, ses fichiers, ses domaines et ses secrets.`,
     takeOffline:
       "Il n'est pas en ligne maintenant. Ses données, ses fichiers, ses domaines et ses secrets restent.",
-    takeSource: "Votre organisation peut obtenir le code source de ses versions et le déployer.",
+    takeSource:
+      "Le code source reste avec le site. Un propriétaire doit accorder la permission de le télécharger ou de déployer une version.",
     takeStudio: "L'équipe de son Studio reste. Donner le site n'y ajoute et n'y retire personne.",
     takeEnds: "Ce qui prend fin",
     takeAccess: (organization) => `${organization} ne peut plus l'ouvrir ni le déployer ici.`,

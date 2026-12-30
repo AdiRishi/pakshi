@@ -120,7 +120,7 @@ export const words = inLanguages({
     moveChoose: "Move…",
     moveTo: "Organization",
     moveNow:
-      "It moves at once. Its deploy keys and its previews end, and only the other organization can open and deploy it then.",
+      "It moves at once. Its deploy keys, previews and site permissions end. An owner in the other organization must grant access again.",
     moveIt: "Move it now",
     offerWhy: (organization: string) =>
       `An owner of ${organization} has to accept it first, and gets an email about it. Until then nothing changes, and you can take the offer back.`,
@@ -276,7 +276,7 @@ export const words = inLanguages({
     moveChoose: "Donner…",
     moveTo: "Organisation",
     moveNow:
-      "Le changement est immédiat. Ses clés de déploiement et ses aperçus prennent fin, et seule l'autre organisation peut alors l'ouvrir et le déployer.",
+      "Le changement est immédiat. Ses clés de déploiement, ses aperçus et ses permissions prennent fin. Un propriétaire de l'autre organisation doit redonner accès au site.",
     moveIt: "Le donner maintenant",
     offerWhy: (organization) =>
       `Un propriétaire de ${organization} doit d'abord l'accepter, et reçoit un e-mail. D'ici là rien ne change, et vous pouvez retirer l'offre.`,

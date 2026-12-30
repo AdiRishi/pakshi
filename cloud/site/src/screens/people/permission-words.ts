@@ -23,7 +23,7 @@ export const tasks = inLanguages({
       label: "See previews",
       hint: "Needed here to review previews in Studio, read test emails, end previews or publish them.",
     },
-    "previews.review": { label: "Open previews to review them" },
+    "previews.review": { label: "Open a preview's Studio as an owner" },
     "previews.inbox": { label: "Read the test emails of previews" },
     "previews.end": { label: "End previews" },
     "releases.read": {
@@ -95,7 +95,7 @@ export const tasks = inLanguages({
       label: "Voir les aperçus",
       hint: "Nécessaire ici pour examiner les aperçus dans Studio, lire les e-mails de test, fermer les aperçus ou les publier.",
     },
-    "previews.review": { label: "Ouvrir les aperçus pour les examiner" },
+    "previews.review": { label: "Ouvrir le Studio d'un aperçu en tant que propriétaire" },
     "previews.inbox": { label: "Lire les e-mails de test des aperçus" },
     "previews.end": { label: "Mettre fin aux aperçus" },
     "releases.read": {
