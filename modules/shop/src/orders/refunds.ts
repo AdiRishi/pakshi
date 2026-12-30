@@ -145,7 +145,7 @@ export const refundableUnsent = Effect.fnUntraced(function* (
 /** Reserve against the receipts that covered the selected lines, including earlier pending refunds. */
 export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: Reason) {
   const { id, currency } = order;
-  const original = (yield* linesOf([id])).get(id) ?? [];
+  const current = (yield* linesOf([id])).get(id) ?? [];
   const previous = yield* refundsFor(id);
   const { available, allocated, receipts, take, takeLine } = yield* refundSources(id);
   const parcels = order.pay_by === "cash" ? ((yield* parcelsOf([id])).get(id) ?? []) : [];
@@ -163,11 +163,7 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
   const close =
     reason.kind === "return" && order.status === "cancelled" && order.pay_by === "online";
   const sale = yield* saleOf(order, order.updated_at);
-  const balances =
-    sale &&
-    (close || (order.pay_by === "cash" && (late.size || original.some((line) => line.cancelled))))
-      ? yield* ask(invoices, "remaining", { source: "shop", sourceId: id })
-      : [];
+  const balances = sale ? yield* ask(invoices, "remaining", { source: "shop", sourceId: id }) : [];
   const bySource = new Map(balances.map((line) => [line.source, line]));
   if (
     reason.kind === "goodwill" &&
@@ -240,7 +236,7 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
   });
   const returns = reason.kind === "return" || reason.kind === "combined" ? reason.pieces : [];
   const byLine = Map.groupBy(credits, (part) => part.line);
-  const lines = original.flatMap((line) => {
+  const lines = current.flatMap((line) => {
     const amounts = Map.groupBy(byLine.get(line.id) ?? [], (part) => part.source);
     return Array.from(amounts, ([source, portions]) => {
       const gross = portions.reduce((sum, part) => sum + part.amount, 0);

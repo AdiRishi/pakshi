@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Revision } from "../contract/revisions.ts";
-import { linesOf } from "./rows.ts";
+import { TaxTerms } from "../contract/taxes.ts";
+import { OrderRow, SaleLine } from "./rows.ts";
 
 const change = Schema.fromJsonString(Revision);
 export const writeRevision = Schema.encodeSync(change);
@@ -16,17 +17,29 @@ export const changesOf = Effect.fnUntraced(function* (id: string) {
   return rows.map((row) => row.change);
 });
 
-export const originalLines = Effect.fnUntraced(function* (id: string) {
-  const lines = (yield* linesOf([id])).get(id) ?? [];
-  const first = new Map<string, Revision["before"]>();
-  for (const change of yield* changesOf(id))
-    if (!first.has(change.line)) first.set(change.line, change.before);
+const lines = Schema.fromJsonString(Schema.Array(Schema.toType(SaleLine)));
+export const writeSaleLines = Schema.encodeSync(lines);
 
-  return lines.map((line) => {
-    const sold = first.get(line.id);
-    if (!sold) return line;
-    return { ...line, ...saleFields(sold) };
-  });
+const readSales = rowsOf(
+  Schema.Struct({
+    quote_id: Schema.String,
+    quoted_at: Schema.Int,
+    market: OrderRow.fields.market,
+    currency: OrderRow.fields.currency,
+    promotion_id: Schema.NullOr(Schema.String),
+    code: OrderRow.fields.code,
+    promotion_discount: OrderRow.fields.promotion_discount,
+    delivery_id: OrderRow.fields.delivery_id,
+    issuer_id: OrderRow.fields.issuer_id,
+    tax_terms: Schema.fromJsonString(TaxTerms),
+    lines,
+  }),
+);
+
+export const originalSale = Effect.fnUntraced(function* (id: string) {
+  const { sql } = yield* Database;
+  const [sale] = yield* readSales(sql`SELECT * FROM shop_order_sales WHERE order_id = ${id}`);
+  return sale ?? null;
 });
 
 export const saleFields = (sold: Revision["before"]) => ({

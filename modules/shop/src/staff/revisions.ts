@@ -16,7 +16,7 @@ import type { orders } from "../contract/orders.ts";
 import type { Revision } from "../contract/revisions.ts";
 import { waitingLabels } from "../couriers/rows.ts";
 import { fundingOf, prepareRevisionFunding, reviseFunding } from "../orders/funding.ts";
-import { adjustInvoice, revisionDocuments } from "../orders/invoice.ts";
+import { adjustInvoice, replacementInvoice } from "../orders/invoice.ts";
 import { parcelsOf } from "../orders/parcels.ts";
 import { refundsFor } from "../orders/refunds.ts";
 import { reprice } from "../orders/reprice.ts";
@@ -161,7 +161,7 @@ const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Chan
   const balance = funding.due - funding.credit + difference;
   const requiresApproval =
     before.price !== after.price || before.taxClass !== after.taxClass || difference !== 0;
-  const documents = requiresApproval ? yield* revisionDocuments(replace, after, credits) : null;
+  const invoice = requiresApproval ? yield* replacementInvoice(replace, after, credits) : null;
   const detail = {
     id,
     revision,
@@ -182,7 +182,7 @@ const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Chan
   const reviewed = yield* hash(
     JSON.stringify([detail, reserve, funding.paid, funding.refunded, credits]),
   );
-  return { order, documents, detail: { ...detail, reviewed } };
+  return { order, invoice, detail: { ...detail, reviewed } };
 });
 
 export const reviewRevision = Effect.fn("orders.reviewRevision")(function* (input: Change) {
@@ -201,7 +201,7 @@ const approved = Effect.fnUntraced(function* (input: Apply) {
 
 const save = Effect.fnUntraced(function* (input: Apply) {
   const { sql } = yield* Database;
-  const { order, documents, detail: current } = yield* approved(input);
+  const { order, invoice, detail: current } = yield* approved(input);
   const { id, line, after, number } = current;
   const at = yield* Clock.currentTimeMillis;
   const saved: Revision = {
@@ -224,7 +224,7 @@ const save = Effect.fnUntraced(function* (input: Apply) {
     on_slip = iif(on_slip IS NULL, NULL, -1) WHERE id=${line}`;
   yield* swapStock(saved);
   yield* sql`UPDATE shop_orders SET revision=revision+1, updated_at=${at} WHERE id=${id}`;
-  if (documents) yield* adjustInvoice(order, saved, documents);
+  if (invoice) yield* adjustInvoice(order, saved, invoice);
   if (current.difference) yield* reviseFunding(id);
   if (current.notifyBuyer) yield* yield* emailBuyer(id, { about: "revised", parcel: null });
   return saved;

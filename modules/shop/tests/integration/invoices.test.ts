@@ -68,6 +68,12 @@ it("issues a cash order before collection with the rounded goods, delivery and f
   const order = await asha.orderWithCash();
   const page = await asha.order(order);
   expect(page?.status).toBe("placed");
+  expect(await shop.staff("pricing.quote", { order })).toMatchObject({
+    lines: [{ quantity: 3, price: pounds(1033), total: pounds(3005) }],
+    delivery: pounds(395),
+    fee: pounds(200),
+    total: pounds(3600),
+  });
   const [invoice] = await shop.staff("invoices.about", { source: "shop", sourceId: order });
   assert.isDefined(invoice);
   expect((await shop.staff("invoices.get", { id: invoice.id })).document).toMatchObject({
