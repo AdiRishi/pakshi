@@ -1,6 +1,6 @@
 import type { OpenedCheckout } from "pakshi";
 import { ActionForm, Time, useQuery } from "pakshi/react";
-import { useState, type ChangeEvent, type ComponentProps } from "react";
+import { Fragment, useState, type ChangeEvent, type ComponentProps } from "react";
 
 import { openCheckout, placeOrder } from "./checkout-actions";
 import { control, label, link, mistake, notice, strong } from "./parts";
@@ -37,6 +37,12 @@ const words = {
   optional: (name: string) => `${name} (optional)`,
   country: "Country",
   choose: "Choose one",
+  recipient: "Name of the recipient, if it isn't you",
+  invoice: "Invoice",
+  forCompany: "I'm buying for a company",
+  company: "Company details",
+  companyName: "Legal name",
+  billingCountry: "Country of the billing address",
   deliveryAsk: "How should it reach you?",
   free: "free",
   discount: (code: string) => `Discount ${code}`,
@@ -53,6 +59,21 @@ const words = {
   otherPage: "Check out without JavaScript",
   offline: "Check your connection and choose again.",
 };
+
+/** The language of these words, for the names of the countries. */
+const language = "en-GB";
+
+/** Where a company can be. The shop delivers to fewer. */
+const world =
+  "AC AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TA TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW";
+
+function nameCountries() {
+  const names = new Intl.DisplayNames(language, { type: "region" });
+  return world
+    .split(" ")
+    .map((value) => ({ value, label: names.of(value) ?? value }))
+    .toSorted((one, other) => one.label.localeCompare(other.label, language));
+}
 
 /** `checkout` is what `openCheckout` gives, from the loader of your page. */
 export function Checkout({ checkout }: { readonly checkout: OpenedCheckout | null }) {
@@ -71,11 +92,16 @@ const closed = instead(words.over, words.overWhy);
 function Open({ first }: { readonly first: OpenedCheckout }) {
   const { country, line1, line2, city, region, postcode } = first.typed;
   const [chosen, choose] = useState({ country, line1, line2, city, region, postcode });
+  const saved = first.typed.billing;
+  const [forCompany, buyForCompany] = useState(saved !== null);
+  // It stays when they buy for themselves after all, so that the fields keep what they typed.
+  const [billingCountry, billTo] = useState(saved?.address.country ?? "");
   type Offer = { seen: string; total: string; today: string };
   const [submitted, setSubmitted] = useState<Offer>();
   const [expanded, expand] = useState(false);
   const { data, pending, error } = useQuery(openCheckout, {
     ...chosen,
+    billingCountry,
     previousSeen: submitted?.seen ?? null,
   });
   const now = data ?? first;
@@ -95,6 +121,12 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
   const sameTotal = submitted?.total === total;
   const [accepted, accept] = useState<string>();
   const [pressed, press] = useState<Offer>();
+  // Until its fields are here, the ones on the page belong to another country.
+  const billedIn = now.billing?.country;
+  const billingPending = forCompany && billedIn !== billingCountry;
+  // Another country has other states, postcodes and registrations.
+  const savedThere = saved?.address.country === billedIn ? saved : null;
+  const otherNumber = now.billing?.otherNumbers[0];
   // Leaving the last address field can change the quote before the click.
   const rememberOffer = () => press(offer);
   // Whoever could only collect it can write an address, and see whether somebody goes there.
@@ -294,6 +326,12 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                 </fieldset>
               )}
               <div className={hasAddress ? "grid grid-cols-2 gap-4" : "hidden"}>
+                <Field
+                  defaultValue={now.typed.recipient}
+                  {...form.field("recipient")}
+                  label={words.optional(words.recipient)}
+                  autoComplete="shipping name"
+                />
                 {now.address.map(
                   ({ name, required, problem, isShort, inputMode, choices, ...part }) => {
                     const isNeeded = required && !way?.collects;
@@ -340,6 +378,115 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                   },
                 )}
               </div>
+              <h2 className={`${heading} border-border border-t pt-5`}>{words.invoice}</h2>
+              <label className="flex min-h-11 items-center gap-3">
+                <input
+                  type="checkbox"
+                  name={form.field("forCompany").name}
+                  checked={forCompany}
+                  onChange={({ target: { checked } }) => {
+                    buyForCompany(checked);
+                    if (checked && !billingCountry) billTo(now.country);
+                  }}
+                  autoComplete="off"
+                  className="accent-primary size-4"
+                />
+                {words.forCompany}
+              </label>
+              {billingCountry && (
+                <fieldset
+                  name="billing"
+                  aria-description={form.errors.billing}
+                  aria-busy={billingPending}
+                  tabIndex={-1}
+                  // While it is off, the form doesn't send it, and the fields keep what they have.
+                  disabled={!forCompany}
+                  hidden={!forCompany}
+                  className={
+                    forCompany ? "m-0 grid min-w-0 grid-cols-2 gap-4 border-0 p-0" : undefined
+                  }
+                >
+                  <legend className="sr-only">{words.company}</legend>
+                  <Field
+                    defaultValue={saved?.name}
+                    {...form.field("billing.name")}
+                    label={words.companyName}
+                    error={form.errors["billing.name"]}
+                    autoComplete="billing organization"
+                    required
+                  />
+                  <BillingCountry
+                    {...form.field("billing.country")}
+                    autoComplete="billing country"
+                    value={billingCountry}
+                    onChange={({ target }) => billTo(target.value)}
+                  />
+                  {now.billing?.address.map(
+                    ({ name, required, isShort, inputMode, choices, ...part }) => {
+                      const about = {
+                        defaultValue: savedThere?.address[name],
+                        ...form.field(`billing.${name}`),
+                        error: form.errors[`billing.${name}`],
+                        label: required ? part.label : words.optional(part.label),
+                        autoComplete: `billing ${part.autoComplete}`,
+                        required,
+                        wide: !isShort,
+                      };
+                      const own = name === "region" || name === "postcode" ? billedIn : "";
+                      const key = `${name} ${own}`;
+                      return choices.length ? (
+                        <Field
+                          {...about}
+                          key={key}
+                          choices={[{ value: "", label: words.choose }, ...choices]}
+                        />
+                      ) : (
+                        <Field {...about} key={key} inputMode={inputMode} />
+                      );
+                    },
+                  )}
+                  {now.billing && (
+                    <Fragment key={billedIn}>
+                      <input
+                        type="hidden"
+                        name={form.field("taxNumberName").name}
+                        value={now.billing.taxNumber}
+                        readOnly
+                      />
+                      <Field
+                        defaultValue={savedThere?.taxNumber?.number}
+                        {...form.field("taxNumber")}
+                        label={words.optional(now.billing.taxNumber)}
+                        autoComplete="off"
+                      />
+                      {otherNumber && (
+                        <>
+                          <input
+                            type="hidden"
+                            name={form.field("otherNumberName").name}
+                            value={otherNumber.name}
+                            readOnly
+                          />
+                          <Field
+                            defaultValue={savedThere?.otherNumbers?.[0]?.number}
+                            {...form.field("otherNumber")}
+                            label={
+                              otherNumber.required
+                                ? otherNumber.name
+                                : words.optional(otherNumber.name)
+                            }
+                            autoComplete="off"
+                            required={otherNumber.required}
+                          />
+                        </>
+                      )}
+                    </Fragment>
+                  )}
+                  {form.errors.billing && (
+                    <p className={`${mistake} col-span-2`}>{form.errors.billing}</p>
+                  )}
+                </fieldset>
+              )}
               {way && <h2 className={`${heading} border-border border-t pt-5`}>{words.payment}</h2>}
               {way?.cash && (
                 <fieldset className="m-0 grid gap-2 border-0 p-0">
@@ -409,7 +556,10 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                   )}
                   <button
                     disabled={
-                      form.pending || !!error || (now.requiresAcceptance && accepted !== seen)
+                      form.pending ||
+                      !!error ||
+                      billingPending ||
+                      (now.requiresAcceptance && accepted !== seen)
                     }
                     className={strong}
                     name={form.field("seen").name}
@@ -435,6 +585,11 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
   );
 }
 
+function BillingCountry(props: ComponentProps<"select">) {
+  const [countries] = useState(nameCountries);
+  return <Field {...props} label={words.billingCountry} choices={countries} />;
+}
+
 interface Labelled {
   readonly label: string;
   readonly error?: string | undefined;
@@ -455,7 +610,8 @@ function Field({ label: name, error, wide = true, ...props }: FieldProps) {
     return (
       <select {...select} className={control}>
         {choices.map(({ value, label: text }) => (
-          <option key={value} value={value}>
+          // The server and a browser can name a country in another way.
+          <option key={value} value={value} suppressHydrationWarning>
             {text}
           </option>
         ))}

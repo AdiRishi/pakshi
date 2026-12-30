@@ -536,7 +536,7 @@ it("quotes the complete address and takes payment when the courier is the only d
 }, 60_000);
 
 async function postalCheckout(context: TestContext) {
-  const { address, newPage, page, staff, variant, language } = await openShop(context, 1);
+  const { address, runtime, newPage, page, staff, variant, language } = await openShop(context, 1);
   const year = new Date().getUTCFullYear() + 1;
   await staff.call("stock.expect", {
     id: crypto.randomUUID(),
@@ -577,7 +577,7 @@ async function postalCheckout(context: TestContext) {
   const pay = page.getByRole("button", { name: "Pay £39.95" });
   await expect(order).toHaveAttribute("aria-busy", "false");
   await expect(pay).toBeEnabled();
-  return { page, newPage, staff, postFor, year, order, pay };
+  return { page, newPage, runtime, staff, postFor, year, order, pay };
 }
 
 it("asks the buyer to check a new price that arrives while pressing Pay", async (context) => {
@@ -673,4 +673,112 @@ it("leads whoever has paid to the page of their order, which opens on another de
   ).toBeVisible();
   // The data of the page is in its HTML too.
   expect(await elsewhere.content()).not.toContain("emily@home.example");
+}, 60_000);
+
+async function companyCheckout(context: TestContext) {
+  const { page, pay, runtime, staff } = await postalCheckout(context);
+  page.setDefaultTimeout(10_000);
+  await staff.call("invoices.save_issuer", {
+    id: null,
+    issuer: {
+      legalName: "Hill Lane Pottery Ltd",
+      legalForm: "",
+      place: {
+        line1: "12 Mill Street",
+        line2: "",
+        city: "Kendal",
+        region: "",
+        postcode: "LA9 4AB",
+        country: "GB",
+      },
+      taxNumberName: "VAT",
+      taxNumber: "",
+      otherNumbers: [],
+      footer: "",
+      timeZone: "Europe/London",
+      yearStarts: 4,
+      invoiceFormat: "HL-",
+      creditFormat: "HLC-",
+      width: 4,
+      keepsFor: 6,
+      isMain: true,
+      collects: [],
+    },
+    next: { invoice: null, credit_note: null },
+  });
+  const forCompany = page.getByRole("checkbox", { name: "I'm buying for a company" });
+  const company = page.getByRole("group", { name: "Company details" });
+  const field = (name: string) => company.getByLabel(name, { exact: true });
+  await expect(company).toBeHidden();
+  await forCompany.check();
+  await field("Legal name").fill("Lagoon Textiles Ltd");
+  await field("Street and number").fill("8 Royal Road");
+  await field("VAT (optional)").fill("GB123456789");
+  await field("Country of the billing address").selectOption("MU");
+  await field("BRN (optional)").fill("C07012345");
+  /** Pays, and gives what the order and its invoice say. */
+  const finish = async () => {
+    await page.getByRole("button", { name: "Pay", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Thank you, Emily Carter");
+    await runtime.settle();
+    const { items } = await staff.call("orders.list", { show: "all", search: null, cursor: null });
+    const id = items[0]?.id ?? "";
+    const [invoice] = await staff.call("invoices.about", { source: "shop", sourceId: id });
+    const { document } = await staff.call("invoices.get", { id: invoice?.id ?? "" });
+    const { address } = await staff.call("orders.get", { order: id });
+    return { buyer: document.buyer, parcel: address?.lines };
+  };
+  return { page, pay, forCompany, company, field, finish };
+}
+
+it("bills a company abroad while somebody else receives the parcel", async (context) => {
+  const { page, pay, forCompany, company, field, finish } = await companyCheckout(context);
+  await expect(field("VAT (optional)")).toHaveValue("");
+  await expect(field("Street and number")).toHaveValue("8 Royal Road");
+  await page.getByLabel(/^Name of the recipient/u).fill("Sam Green");
+  await expect(page.getByLabel("Country", { exact: true })).toHaveValue("GB");
+
+  await pay.click();
+  await expect(field("Town or city")).toBeFocused();
+  await expect(company).toContainText("Please fill this in.");
+  await field("Town or city").fill("Port Louis");
+  await forCompany.uncheck();
+  await expect(company).toBeHidden();
+  await forCompany.check();
+  await expect(field("BRN (optional)")).toHaveValue("C07012345");
+
+  await pay.click();
+  expect(await finish()).toEqual({
+    parcel: ["Sam Green", "14 Hill Road", "Leeds", "LS1 1AA", "United Kingdom"],
+    buyer: {
+      kind: "business",
+      name: "Lagoon Textiles Ltd",
+      place: {
+        line1: "8 Royal Road",
+        line2: "",
+        city: "Port Louis",
+        region: "",
+        postcode: "",
+        country: "MU",
+      },
+      taxNumber: null,
+      otherNumbers: [{ name: "BRN", number: "C07012345" }],
+    },
+  });
+}, 60_000);
+
+it("bills the buyer after they return from payment and remove their company", async (context) => {
+  const { page, pay, forCompany, field, finish } = await companyCheckout(context);
+  await field("Town or city").fill("Port Louis");
+  const checkout = page.url();
+  await pay.click();
+  await expect(page.getByRole("button", { name: "Pay", exact: true })).toBeVisible();
+
+  await page.goto(checkout, { waitUntil: "networkidle" });
+  await expect(forCompany).toBeChecked();
+  await expect(field("Country of the billing address")).toHaveValue("MU");
+  await expect(field("BRN (optional)")).toHaveValue("C07012345");
+  await forCompany.uncheck();
+  await pay.click();
+  expect((await finish()).buyer).toMatchObject({ kind: "individual", name: "Emily Carter" });
 }, 60_000);
