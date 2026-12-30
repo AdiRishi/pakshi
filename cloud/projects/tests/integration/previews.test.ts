@@ -92,6 +92,33 @@ it("retains both original offers for deployment after newer uploads", async () =
   });
 });
 
+it("starts a preview of the live build without the project's staff assignments", async () => {
+  const walks = await openWalks();
+  foundBy(await walks.deploy(buildOf("walks")));
+  const database = (name: string) => {
+    const found = walks.account.databases.get(scriptOf.runtime(name));
+    assert.isDefined(found);
+    return found.sql;
+  };
+  const live = database(walks.project.name);
+  live.exec(`
+    CREATE TABLE staff_assignments (staff_id TEXT, directory TEXT, target TEXT, role TEXT);
+    INSERT INTO staff_assignments VALUES ('ana', 'branches', 'sydney', 'manager'),
+      ('ben', 'branches', NULL, 'reader');
+  `);
+
+  const review = await preview(walks, "walks");
+  const [name] = new URL(review.address).hostname.split(".");
+  assert.isDefined(name);
+  const copy = database(name);
+  const grants = "SELECT staff_id FROM staff_assignments ORDER BY staff_id";
+  const installed = copy
+    .prepare("SELECT 1 FROM sqlite_schema WHERE name = 'staff_assignments'")
+    .get();
+  expect(installed ? copy.prepare(grants).all() : []).toEqual([]);
+  expect(live.prepare(grants).all()).toEqual([{ staff_id: "ana" }, { staff_id: "ben" }]);
+});
+
 it("gives the preview no live secrets or delivery services and never switches production", async () => {
   const walks = await openWalks();
   walks.useVisits("traffic");

@@ -756,6 +756,43 @@ it("restores a delivered cash order and stock without bringing back the erased g
   });
 });
 
+it("accepts a renamed scope reference but stops restore when the stored reference changes", async ({
+  onTestFinished,
+}) => {
+  const source = await registeredSchool(onTestFinished, classes);
+  const scoped = (staffScope: string, renamedFrom?: string): SiteDefinition => ({
+    ...classes,
+    collections: {
+      ...classes.collections,
+      lessons: {
+        made: "records",
+        staffScope,
+        fields: {
+          [staffScope]: { kind: "reference", to: "courses", ...(renamedFrom && { renamedFrom }) },
+        },
+      },
+    },
+  });
+  // Model the saved release of a scoped site without serving it.
+  const saved = (definition: SiteDefinition) =>
+    run(
+      source.deploy.askDatabase([
+        {
+          sql: "UPDATE pakshi_releases SET definition = ? WHERE live_at IS NOT NULL",
+          params: [JSON.stringify(definition)],
+        },
+      ]),
+    );
+  await saved(scoped("courseId"));
+  const backup = await downloadNight(onTestFinished, source, await source.night());
+  await saved(scoped("classId", "courseId"));
+  const { recheck } = await run(
+    checkRestoreSource(backup.about, () => source.deploy.restoreSource),
+  );
+  await saved(scoped("classId"));
+  await expect(run(recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+});
+
 it("retires assignments without a directory on restore and detects source access changes", async ({
   onTestFinished,
 }) => {
