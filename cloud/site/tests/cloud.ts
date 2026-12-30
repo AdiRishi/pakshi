@@ -22,11 +22,12 @@ import { findNewRuntimes } from "../src/installation/runtimes";
 import { tryRuntime } from "../src/installation/upgrades";
 import { lookAndWriteDown } from "../src/installation/write-down";
 import { openDoor } from "../src/pages/frame";
+import { addMember, openOrganization, respond, takeOut } from "../src/pages/people";
 import { openOffer, readReleases, readSiteDeeds } from "../src/pages/site";
-import { readSites } from "../src/pages/sites";
+import { openSites, readSites } from "../src/pages/sites";
 import { begin } from "../src/people/beginning";
 import { listRemoved } from "../src/people/list";
-import { addToOrganization } from "../src/people/members";
+import { addOrganization } from "../src/people/organizations";
 import { openAsAdministrator, openProjectFor, openOrganizationFor } from "../src/people/people";
 import { removePerson } from "../src/people/removal";
 import { foundIn, openPlatform } from "../src/platform";
@@ -150,16 +151,28 @@ export async function login(visitor: TestVisitor, computer: string) {
 
 /** The owner of an organization of their own, with a project and the login of their command. */
 export async function invite(name: string) {
-  const visitor = await local.visitor({ email: `${name}@example.com`, name });
+  const { visitor: ada, by, id } = await openInstallation();
+  const administrator = await by();
+  const organizationId = await ada.run(() =>
+    addOrganization(administrator, `Organization of ${name}`),
+  );
+  const email = `${name}@example.com`;
+  const visitor = await local.visitor({ email, name });
+  expect(
+    await ada.run(() => addMember({ organization: organizationId, email, role: "owner" })),
+  ).toMatchObject({ ok: true });
   const accountId = visitor.accountId ?? "";
-  const { organizationId, projectId } = await visitor.run(async () => {
-    await site.system.accounts.update(accountId, { hasArrived: true });
-    const { id: organizationId } = await site.system.data.organizations.create({
-      name: `Organization of ${name}`,
-    });
-    await site.system.data.memberships.create({ accountId, organizationId, role: "owner" });
+  await visitor.run(() => openDoor());
+  await accept(visitor, organizationId);
+  const { members } = await ada.run(() => openOrganization({ id: organizationId }));
+  const creator = members.find((member) => member.accountId === id);
+  expect.assert(creator);
+  expect(
+    await ada.run(() => takeOut({ organization: organizationId, id: creator.id })),
+  ).toMatchObject({ ok: true });
+  const projectId = await visitor.run(async () => {
     const organization = await openOrganizationFor(accountId, organizationId, "owner");
-    return { organizationId, projectId: await addProject(organization, `${name}-site`, "asia") };
+    return addProject(organization, `${name}-site`, "asia");
   });
   const { token, ask } = await login(visitor, `${name}'s laptop`);
   const params = { project: `${name}-site` };
@@ -387,19 +400,28 @@ export async function changeAddress(visitor: TestVisitor, email: string) {
 
 /** Puts somebody new into the organization of somebody else, and connects their computer. */
 export async function join(
-  { visitor, accountId, organizationId }: Invited,
+  { visitor, organizationId }: Invited,
   email: string,
   role: "member" | "owner",
 ) {
   const newcomer = await local.visitor({ email });
   await newcomer.run(() => openDoor());
-  await visitor.run(async () => {
-    const organization = await openOrganizationFor(accountId, organizationId, "owner");
-    await addToOrganization(organization, organization, email, role);
-  });
+  expect(
+    await visitor.run(() => addMember({ organization: organizationId, email, role })),
+  ).toMatchObject({ ok: true });
+  await accept(newcomer, organizationId);
   return {
     visitor: newcomer,
     id: newcomer.accountId ?? "",
     ...(await login(newcomer, "a laptop")),
   };
+}
+
+export async function accept(visitor: TestVisitor, organizationId: string) {
+  const { invitations } = await visitor.run(() => openSites());
+  const invitation = invitations.find((one) => one.organizationId === organizationId);
+  expect.assert(invitation);
+  expect(await visitor.run(() => respond({ id: invitation.id, choice: "accept" }))).toMatchObject({
+    ok: true,
+  });
 }

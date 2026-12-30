@@ -2,33 +2,38 @@ import { hashOf, type OrganizationRole } from "@repo/cloud-contract";
 
 import { consoleTitle, site } from "../site";
 
-const abilities = {
-  administrator:
-    "As an administrator, you look after everything: people and organizations, every website, and the versions of Pakshi.",
-  owner:
-    "As an owner, you can make and delete websites, connect domains, and choose who works in the organization.",
-  member: "You can deploy, go back to an earlier release, and see what is online.",
-} satisfies Record<OrganizationRole | "administrator", string>;
-const noAbility = "You can see sites once somebody adds you to an organization.";
-
-export interface Invited {
+interface Invitation {
   readonly email: string;
-  /** `null` as long as they are in no organization. */
-  readonly role: OrganizationRole | "administrator" | null;
-  /** `null` for an administrator, or while there is only one. */
-  readonly organization: string | null;
-  /** The address of whoever invites, or `null` for the installation itself. */
+  readonly role: OrganizationRole;
+  readonly organization: string;
+  readonly by: string;
+}
+
+export const emailInvitation = ({ email, role, organization, by }: Invitation) => {
+  const subject = `${by} invited you to join ${organization} on ${consoleTitle}`;
+  return site.system.email.send({
+    to: email,
+    subject,
+    text: `${subject} as ${role === "owner" ? "an owner" : "a member"}. Sign in as ${email} and accept or decline the invitation in Sites within seven days. Access starts when you accept.\n\n${site.url("/sites")}`,
+  });
+};
+
+interface Admission {
+  readonly email: string;
+  readonly isAdministrator: boolean;
   readonly by: string | null;
 }
 
-export const emailInvitation = ({ email, role, organization, by }: Invited) => {
-  const place =
-    organization === null ? consoleTitle : `the organization ${organization} on ${consoleTitle}`;
-  const what = by === null ? `You can now sign in to ${place}` : `${by} added you to ${place}`;
+export const emailAdmission = ({ email, isAdministrator, by }: Admission) => {
+  const subject =
+    by === null ? `You can now sign in to ${consoleTitle}` : `${by} added you to ${consoleTitle}`;
+  const access = isAdministrator
+    ? "As an administrator, you manage people, organizations, websites and Pakshi versions."
+    : "You can see sites once you accept an invitation to an organization.";
   return site.system.email.send({
     to: email,
     ...(by === null && { once: `administrator:${hashOf(site.secrets.ADMINISTRATOR)}` }),
-    subject: what,
-    text: `${what}. ${role === null ? noAbility : abilities[role]}\n\nSign in here with this email address, ${email}. You then get a code by email, so you don't need a password:\n\n${site.url("/sites")}\n\nIf you didn't expect this email, you can ignore it.`,
+    subject,
+    text: `${subject}. ${access}\n\nSign in with ${email} to get a code by email.\n\n${site.url("/sites")}\n\nIf you didn't expect this email, you can ignore it.`,
   });
 };

@@ -255,8 +255,8 @@ function AddTo({ onClose }: { readonly onClose: () => void }) {
     <FormDialog
       form={form}
       title={text.addToTitle(useName())}
-      submit={text.add}
-      done={text.added}
+      submit={text.send}
+      done={text.invited}
       isOpen
       onOpenChange={onClose}
       needsPerson={{ kind: "allow", consequence: text.addToWhy }}

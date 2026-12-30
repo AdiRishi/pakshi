@@ -18,6 +18,7 @@ import type {
   Money,
 } from "@repo/module/site";
 
+import type { BatchOptions } from "./data/batch.ts";
 import type { BatchClient, DataClient } from "./data/client-types.ts";
 import type { ModuleClient } from "./definition/added-module.ts";
 import type { FieldsBeside } from "./definition/mistakes.ts";
@@ -74,6 +75,8 @@ interface Parts<S extends SiteDefinition, A extends Actor> {
       /** Sends an event of your own together with these changes, or not at all. */
       more: { readonly emit: Emit<S["events"], void> },
     ) => NotAsync<R>,
+    /** Refuse with `condition` if a named account cannot sign in or no longer has the given verified address. */
+    options?: A extends "business" ? BatchOptions : never,
   ): Promise<R>;
   readonly payments: S["payments"] extends object ? Payments<S, A> : TurnedOff<Say<"payments">>;
   readonly search: S["search"] extends object ? Search<S> : TurnedOff<Say<"search">>;

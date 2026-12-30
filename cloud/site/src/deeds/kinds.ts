@@ -44,8 +44,9 @@ export const deeds = [
   "computer.connected",
   /** An address, here and below. The line also names the organization and the role. */
   "person.invited",
-  /** The same for somebody who was here before. */
-  "person.added",
+  "person.joined",
+  "person.declined",
+  "person.invitation_revoked",
   "person.removed",
   "person.role",
   "person.left_organization",
@@ -100,7 +101,9 @@ const areaOf: Record<DeedKind, DeedArea> = {
   "site.sign_in_link": "access",
   "computer.connected": "access",
   "person.invited": "people",
-  "person.added": "people",
+  "person.joined": "people",
+  "person.declined": "people",
+  "person.invitation_revoked": "people",
   "person.removed": "people",
   "person.role": "people",
   "person.left_organization": "people",

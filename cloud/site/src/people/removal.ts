@@ -212,10 +212,13 @@ async function closeAccounts(removal: Removal) {
 async function endAll(accountId: string) {
   const theirs = { where: { accountId } };
   const forGood = { forever: true };
-  const { administrators, memberships, logins, loginRequests } = site.system.data;
+  const { administrators, memberships, invitations, admissions, logins, loginRequests } =
+    site.system.data;
   for (const one of await administrators.all(theirs)) await administrators.delete(one.id, forGood);
   for await (const { id } of memberships.all(theirs))
     await memberships.delete(id, { forever: true, if: { role: "member" } });
+  for await (const { id } of invitations.all(theirs)) await invitations.delete(id, forGood);
+  for (const { id } of await admissions.all(theirs)) await admissions.delete(id, forGood);
   for await (const { id } of logins.all(theirs)) await logins.delete(id, forGood);
   for await (const { id } of loginRequests.all(theirs)) await loginRequests.delete(id, forGood);
   await endKeysOf(accountId);
@@ -244,7 +247,7 @@ export async function giveAway(email: string) {
   const theirs = (await findRemovals(email)).filter(({ addresses }) =>
     addresses.some((one) => one.email === email),
   );
-  if (!theirs.length) return;
+  if (!theirs.length) return false;
   const studiosFor = await listOpenStudios();
   const open = theirs.flatMap(({ blockedAt }) => studiosFor(blockedAt));
   if (open.length)
@@ -255,6 +258,7 @@ export async function giveAway(email: string) {
     await site.system.data.removals.update(id, {
       addresses: addresses.filter((one) => one.email !== email),
     });
+  return true;
 }
 
 /**

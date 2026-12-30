@@ -18,13 +18,18 @@ export const hasChanged = () =>
 export async function save(
   by: By | null,
   write: (data: BatchOf<typeof site.system>) => void,
-  isThere = hasChanged,
+  {
+    isThere = hasChanged,
+    ...options
+  }: NonNullable<Parameters<typeof site.system.batch>[1]> & {
+    readonly isThere?: () => Refused;
+  } = {},
 ) {
   await site.system
     .batch((data) => {
       if (by) onlyWith(data, by.right);
       write(data);
-    })
+    }, options)
     .catch(failWith(isThere, "duplicate"))
     .catch(failWith(hasChanged, "condition", "not_found"));
 }

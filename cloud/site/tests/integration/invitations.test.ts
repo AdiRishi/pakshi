@@ -3,15 +3,23 @@ import { expect, it } from "vitest";
 
 import { openDoor } from "../../src/pages/frame";
 import { readDeeds } from "../../src/pages/installation";
-import { openOrganization, takeOut } from "../../src/pages/people";
+import {
+  chooseAdministrator,
+  inviteAnybody,
+  openOrganization,
+  setRole,
+  takeOut,
+} from "../../src/pages/people";
+import { admit } from "../../src/people/admission";
 import { openPerson } from "../../src/people/list";
-import { invitePerson, setAdministrator } from "../../src/people/members";
+import { setAdministrator } from "../../src/people/members";
 import { openAsAdministrator, openProjectFor } from "../../src/people/people";
 import { removeAddress } from "../../src/people/removal";
 import { connectDomain } from "../../src/projects/domains";
 import { saveSecrets } from "../../src/projects/secrets";
 import { site } from "../../src/site";
 import {
+  accept,
   activity,
   before,
   changeAddress,
@@ -86,20 +94,15 @@ it("removes an address whose owner has deleted their account", async () => {
   await expect(own).rejects.toThrow("can't remove yourself");
 });
 
-it("lets nobody in with an invitation that is refused, and everybody with one that isn't", async () => {
+it("requires separate administrator readmission before a removed recipient can join", async () => {
   const owner = await invite("invites");
   const ivy = await join(owner, "ivy@example.com", "member");
   await remove(ivy.id);
   const by = await asAdministrator();
-  const inviteTo = (organizationId: string) =>
-    ada.run(() =>
-      invitePerson(by, {
-        email: "ivy@example.com",
-        isAdministrator: false,
-        organization: { id: organizationId, role: "member" },
-      }),
-    );
-  await expect(inviteTo(crypto.randomUUID())).rejects.toThrow("aren't in this organization");
+  const inviteTo = (organization: string) =>
+    ada.run(() => inviteAnybody({ email: "ivy@example.com", organization, role: "member" }));
+  expect(await inviteTo(crypto.randomUUID())).toMatchObject({ ok: false });
+  expect(await inviteTo(owner.organizationId)).toMatchObject({ ok: false });
   expect(await findRemoved("ivy@example.com")).toBeDefined();
   await expect(local.visitor({ email: "ivy@example.com" })).rejects.toThrow("blocked");
 
@@ -107,14 +110,21 @@ it("lets nobody in with an invitation that is refused, and everybody with one th
   await ada.run(() => setAdministrator(by, kai.accountId ?? "", true));
   const kais = await kai.run(() => openAsAdministrator({ id: kai.accountId ?? "" }));
   await ada.run(() => setAdministrator(by, kai.accountId ?? "", false));
-  const stranger = { email: "private@home.example", isAdministrator: true, organization: null };
-  await expect(kai.run(() => invitePerson(kais, stranger))).rejects.toThrow("Only an admin");
+  const stranger = { email: "private@home.example", isAdministrator: true };
+  await expect(kai.run(() => admit(kais, stranger))).rejects.toThrow("Only an admin");
   const outsider = await local.visitor({ email: stranger.email });
   expect(await sitesOf(outsider)).toEqual([]);
 
-  await inviteTo(owner.organizationId);
+  expect(
+    await ada.run(() =>
+      inviteAnybody({ email: "ivy@example.com", organization: null, role: "none" }),
+    ),
+  ).toMatchObject({ ok: true });
+  expect(await inviteTo(owner.organizationId)).toMatchObject({ ok: true });
   expect(await findRemoved("ivy@example.com")).toBeUndefined();
   const back = await local.visitor({ email: "ivy@example.com" });
+  expect(await sitesOf(back)).toEqual([]);
+  await accept(back, owner.organizationId);
   expect(await sitesOf(back)).toEqual(["invites-site"]);
 });
 
@@ -125,13 +135,18 @@ it("invites whoever has the address now, and leaves a removed person out who had
   await changeAddress(max.visitor, "max.b@home.example");
   await remove(max.id);
 
-  const by = await asAdministrator();
-  const organization = { id: owner.organizationId, role: "owner" } as const;
-  await ada.run(() =>
-    invitePerson(by, { email: "web@example.com", isAdministrator: false, organization }),
-  );
+  expect(
+    await ada.run(() =>
+      inviteAnybody({
+        email: "web@example.com",
+        organization: owner.organizationId,
+        role: "owner",
+      }),
+    ),
+  ).toMatchObject({ ok: true });
   const nia = await local.visitor({ email: "web@example.com" });
   expect(nia.accountId).not.toBe(max.id);
+  await accept(nia, owner.organizationId);
   expect(await sitesOf(nia)).toEqual(["desk-site"]);
   await expect(local.visitor({ email: "max.b@home.example" })).rejects.toThrow("blocked");
   expect(await findRemoved("max.b@home.example")).toBeDefined();
@@ -161,17 +176,16 @@ it("removes one of two people who share a mailbox, and names the other", async (
 it("lets in whoever was in the mailbox before, also if they open the website later than the removal", async () => {
   const owner = await invite("shared");
   const ann = await join(owner, "counter+ann@example.com", "member");
-  // Somebody added him in the website's own Studio, and he has never come.
-  const ben = await local.visitor({ email: "counter+ben@example.com" });
-  await ada.run(() =>
-    site.system.data.memberships.create({
-      accountId: ben.accountId ?? "",
-      organizationId: owner.organizationId,
-      role: "owner",
-    }),
-  );
+  const email = "counter+ben@example.com";
+  const ben = await local.visitor({ email });
+  expect(
+    await ada.run(() =>
+      inviteAnybody({ email, organization: owner.organizationId, role: "owner" }),
+    ),
+  ).toMatchObject({ ok: true });
   await remove(ann.id);
   expect(await ben.run(() => openDoor())).toMatchObject({ signedIn: true });
+  await accept(ben, owner.organizationId);
   expect(await sitesOf(ben)).toEqual(["shared-site"]);
   expect((await findRemoved("counter+ann@example.com"))?.id).toBe(ann.id);
 });
@@ -188,19 +202,21 @@ it("gives an address to nobody else while the earlier account can still open a S
       : undefined,
   );
   await remove(max.id);
-  const by = await asAdministrator();
   const inviteNew = () =>
     ada.run(() =>
-      invitePerson(by, {
+      inviteAnybody({
         email: "info@example.com",
-        isAdministrator: false,
-        organization: { id: owner.organizationId, role: "member" },
+        organization: owner.organizationId,
+        role: "member",
       }),
     );
-  await expect(inviteNew()).rejects.toThrow("on the staff of silent-site");
+  expect(await inviteNew()).toMatchObject({
+    ok: false,
+    message: expect.stringContaining("on the staff of silent-site"),
+  });
   recover();
   await local.advance("6 minutes");
-  await inviteNew();
+  expect(await inviteNew()).toMatchObject({ ok: true });
   expect(await owner.isOnStaff("info@example.com")).toBe(false);
 });
 
@@ -262,17 +278,15 @@ it("leaves no domain or successful connection in the history when DNS refuses th
 
 it("records a role change separately from the original invitation and administrator grant", async () => {
   const owner = await invite("lines");
-  const by = await asAdministrator();
-  const place = (role: "member" | "owner") =>
-    ada.run(() =>
-      invitePerson(by, {
-        email: "lea.w@acme.example",
-        isAdministrator: true,
-        organization: { id: owner.organizationId, role },
-      }),
-    );
-  await place("owner");
-  await place("member");
+  const { id } = await join(owner, "lea.w@acme.example", "owner");
+  const organization = owner.organizationId;
+  const { members } = await ada.run(() => openOrganization({ id: organization }));
+  const lea = members.find((member) => member.accountId === id);
+  expect.assert(lea);
+  expect(await ada.run(() => setRole({ organization, id: lea.id, role: "member" }))).toMatchObject({
+    ok: true,
+  });
+  expect(await ada.run(() => chooseAdministrator({ id, isOne: true }))).toMatchObject({ ok: true });
   const { items } = await ada.run(() =>
     readDeeds({ search: "lea.w@acme.example", area: "people" }),
   );
@@ -281,6 +295,7 @@ it("records a role change separately from the original invitation and administra
   ).toEqual([
     ["administrator.made", null],
     ["person.invited", "owner"],
+    ["person.joined", "owner"],
     ["person.role", "member"],
   ]);
 });

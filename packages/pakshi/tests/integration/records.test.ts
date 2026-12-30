@@ -275,3 +275,29 @@ test("reopens a saved image and formatted report after a browser copies both", a
   expect(saved.status).toBe(200);
   expect(await saved.bytes()).toEqual(await photo.bytes());
 });
+
+test("writes a referral only for an active account with the verified address", async ({
+  local,
+}) => {
+  const { visit, runtime } = await local.site(food);
+  const email = "desk@school.example";
+  const {
+    result: { id },
+  } = await visit(() => food.system.accounts.add({ email, school: "St Mary's", tier: "partner" }));
+  const refer = (address: string) =>
+    visit(() =>
+      food.system.batch(
+        ({ referrals }) => {
+          referrals.create({ accountId: id, family: "Okafor", people: 2 });
+        },
+        { ifAccountsActive: [{ id, verifiedEmail: address }] },
+      ),
+    );
+  await expect(refer(email)).rejects.toMatchObject({ code: "condition" });
+  await runtime.signIn(id);
+  await expect(refer("former@school.example")).rejects.toMatchObject({ code: "condition" });
+  await refer(email);
+  await visit(() => food.system.accounts.block(id));
+  await expect(refer(email)).rejects.toMatchObject({ code: "condition" });
+  expect((await visit(() => food.system.data.referrals.count())).result).toBe(1);
+});

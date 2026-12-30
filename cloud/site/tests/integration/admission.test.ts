@@ -5,10 +5,10 @@ import { checkCode } from "../../src/blocks/sign-in-actions";
 import { openDoor } from "../../src/pages/frame";
 import { addMember, newOrganization, openOrganizations } from "../../src/pages/people";
 import { createSite, findAnything } from "../../src/pages/sites";
-import { local, login, named, openInstallation, signInCode, sitesOf } from "../cloud";
+import { accept, local, login, named, openInstallation, signInCode, sitesOf } from "../cloud";
 import { draw } from "../draw";
 
-it("keeps the only organization's site private until a colleague is added to the organization", async () => {
+it("keeps the only organization's site private until a colleague accepts the invitation", async () => {
   const { visitor: ada } = await openInstallation();
   await ada.run(() => newOrganization({ name: "Design" }));
   const organizations = await ada.run(() => openOrganizations());
@@ -48,6 +48,9 @@ it("keeps the only organization's site private until a colleague is added to the
   expect(
     await ada.run(() => addMember({ organization: organization.id, email, role: "member" })),
   ).toMatchObject({ ok: true });
+  expect(await ask((cloud) => cloud.account.projects())).toEqual([]);
+  await expect(status()).rejects.toThrow(NoProject);
+  await accept(visitor, organization.id);
   expect(await sitesOf(visitor)).toEqual(["gallery"]);
   expect(await status()).toMatchObject({ name: "gallery" });
 });

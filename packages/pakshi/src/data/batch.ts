@@ -5,6 +5,10 @@ import type { DescribeEvent } from "../handlers/emit.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId, type UpdateTarget } from "./changes.ts";
 
+export interface BatchOptions {
+  readonly ifAccountsActive?: readonly { readonly id: string; readonly verifiedEmail?: string }[];
+}
+
 /** Collects what the callback writes and sends it as one call, which saves all of it or nothing. */
 export async function runBatch<Result>(
   scope: Scope,
@@ -14,6 +18,7 @@ export async function runBatch<Result>(
     data: BatchData,
     more: { readonly emit: (...event: Parameters<DescribeEvent>) => void },
   ) => Result,
+  { ifAccountsActive }: BatchOptions = {},
 ) {
   const changes: Change[] = [];
   const files: File[] = [];
@@ -24,8 +29,16 @@ export async function runBatch<Result>(
   const emit = (...event: Parameters<DescribeEvent>) => void events.push(describeEvent(...event));
   const result = write(data, { emit });
   if (result instanceof Promise) refuseToRun("asyncBatch");
-  if (changes.length || events.length)
-    await scope.ask("data.write", { changes, ...(events.length > 0 && { events }) }, files);
+  if (changes.length || events.length || ifAccountsActive)
+    await scope.ask(
+      "data.write",
+      {
+        changes,
+        ...(events.length > 0 && { events }),
+        ...(ifAccountsActive && { ifAccountsActive }),
+      },
+      files,
+    );
   return result;
 }
 

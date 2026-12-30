@@ -18,10 +18,9 @@ const { visitor: ada, remove } = await openInstallation();
 const lettersTo = async (email: string) =>
   (await local.emails()).filter(({ to }) => to === email).length;
 
-it("calls somebody invited until they open the website, and again after a removal", async () => {
-  const { organizationId } = await invite("pine");
+it("tracks installation invitations until arrival, including after a removal", async () => {
   const email = "wren@elsewhere.example";
-  const invitation = { email, organization: organizationId, role: "member" } as const;
+  const invitation = { email, organization: null, role: "none" } as const;
   expect(await ada.run(() => inviteAnybody(invitation))).toMatchObject({ ok: true });
   const wren = await local.visitor({ email });
   const id = wren.accountId ?? "";
@@ -44,16 +43,9 @@ it("calls somebody invited until they open the website, and again after a remova
 
 it("shows which sites somebody can work on through each organization, before what a removal does", async () => {
   const [fern, moss] = [await invite("fern"), await invite("moss")];
-  const invitation = {
-    email: "robin@example.com",
-    organization: fern.organizationId,
-    role: "member",
-  } as const;
-  expect(await ada.run(() => inviteAnybody(invitation))).toMatchObject({ ok: true });
-  const { accountId: id } = await local.visitor({ email: invitation.email });
-  expect.assert(id);
+  const { id } = await join(fern, "robin@example.com", "member");
   const page = await draw(ada, `/people/${id}`);
-  expect(page.text).toMatch(/they can deploy 1 site.+Organization of fern.+fern-site.+Member/u);
+  expect(page.text).toMatch(/They can deploy 1 site.+Organization of fern.+fern-site.+Member/u);
   expect(page.text).not.toMatch(/moss|Remove from/u);
   expect((await draw(fern.visitor, `/people/${id}`)).text).toContain("This page isn&#x27;t here");
   await expect(
@@ -139,11 +131,10 @@ it("finds what was done to somebody, and what happened in their organization", a
   };
   const invited = "person.invited finch@example.com";
   expect(await find({ search: "Finch@", area: "people" })).toEqual([invited]);
-  expect(await find({ search: "organization of teal" })).toEqual([invited]);
-  expect(await find({ organization: teal.organizationId })).toEqual([
-    invited,
-    "site.made teal-site",
-  ]);
+  expect(await find({ search: "organization of teal" })).toContain(invited);
+  expect(await find({ organization: teal.organizationId })).toEqual(
+    expect.arrayContaining([invited, "site.made teal-site"]),
+  );
   expect(await find({ organization: teal.organizationId, area: "sites" })).toEqual([
     "site.made teal-site",
   ]);

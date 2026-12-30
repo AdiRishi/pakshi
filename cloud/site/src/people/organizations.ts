@@ -22,7 +22,7 @@ export async function addOrganization(by: By, name: string) {
       data.memberships.create({ organizationId: id, accountId: actor.accountId, role: "owner" });
       noteIn(data, actor, { what: "organization.made", organization: { id, name }, role: "owner" });
     },
-    () => isTaken(name),
+    { isThere: () => isTaken(name) },
   );
   return id;
 }

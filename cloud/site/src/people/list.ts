@@ -4,19 +4,20 @@ import { notFound } from "@tanstack/react-router";
 import { onlyWorking } from "../command/logins";
 import { listOpenPreviews } from "../projects/previews";
 import { site } from "../site";
-import { describeInvitation } from "./invitations";
 import { type Removal, organizationsOf } from "./removal";
 import { hasOrganizationRole } from "./roles";
 import { listOpenStudios } from "./studios";
 
 /** Everybody who may be here, and those of them who are in no organization yet. */
 export async function listPeople() {
-  const [accounts, removals, administrators, memberships] = await Promise.all([
+  const [accounts, removals, administrators, memberships, admissions] = await Promise.all([
     Array.fromAsync(site.system.accounts.all()),
     site.system.data.removals.all(),
     site.system.data.administrators.all(),
     Array.fromAsync(site.system.data.memberships.all({ include: { organization: true } })),
+    Array.fromAsync(site.system.data.admissions.all()),
   ]);
+  const expected = new Set(admissions.map(({ accountId }) => accountId));
   const looksAfterAll = new Set(administrators.map(({ accountId }) => accountId));
   const byAccount = Map.groupBy(
     memberships.filter(hasOrganizationRole),
@@ -28,11 +29,11 @@ export async function listPeople() {
   );
   const people = accounts
     .filter(({ id }) => !removed.has(id))
-    .map(({ id, email, name, invitedAt }) => ({
+    .map(({ id, email, name }) => ({
       id,
       email,
       name,
-      isInvited: invitedAt !== null,
+      isInvited: expected.has(id),
       isAdministrator: looksAfterAll.has(id),
       organizations: (byAccount.get(id) ?? []).flatMap(({ organization, role }) =>
         organization ? [{ id: organization.id, name: organization.name, role }] : [],
@@ -148,7 +149,7 @@ export async function openPerson(id: string) {
     ...(account ? [account.email] : []),
     ...(removal?.addresses.map(({ email }) => email) ?? []),
   ];
-  const [administrator, memberships, logins, keys, deeds] = await Promise.all([
+  const [administrator, memberships, logins, keys, deeds, admission] = await Promise.all([
     site.system.data.administrators.get({ accountId: id }),
     site.system.data.memberships.all({ where: { accountId: id }, include: { organization: true } }),
     site.system.data.logins.all({ where: { accountId: id }, orderBy: { usedAt: "desc" } }),
@@ -159,6 +160,7 @@ export async function openPerson(id: string) {
         orderBy: { createdAt: "desc" },
       }),
     ),
+    site.system.data.admissions.get({ accountId: id }),
   ]);
   const known = new Map(
     deeds.map(({ id, what, projectName: project, about, state }) => [
@@ -175,7 +177,7 @@ export async function openPerson(id: string) {
     email: account?.email ?? removal?.addresses[0]?.email ?? "",
     name: account?.name ?? removal?.name ?? null,
     isAdministrator: administrator !== null,
-    invited: account && describeInvitation(account),
+    invited: account && admission && { by: admission.by, at: admission.at },
     /** Every site of the installation, which an administrator can work on. */
     allSites,
     organizations: memberships

@@ -45,7 +45,7 @@ export const words = inLanguages({
         "Can do everything a member can. Can also create, move and delete sites, change domains and deploy keys, and manage the organization.",
       administrator:
         "Can work on every site of every organization, manage people and organizations, and manage Pakshi versions.",
-      none: "Can sign in, but sees no sites until someone adds them to an organization.",
+      none: "Can sign in, but sees no sites until they accept an organization invitation.",
     },
     may: {
       member: "Can deploy, roll back releases and set secrets.",
@@ -61,7 +61,8 @@ export const words = inLanguages({
     actionsFor: (what: string) => `Actions for ${what}`,
 
     invite: "Invite somebody",
-    inviteWhy: "They get an email that explains how to sign in.",
+    inviteWhy:
+      "They get sign-in instructions by email. They must accept an organization invitation in Sites before joining.",
     address: "Email address",
     organization: "Organization",
     roleThere: "Role",
@@ -83,11 +84,11 @@ export const words = inLanguages({
         ? "They have a role, but there are no sites yet."
         : `Once they sign in, they can deploy ${sites === 1 ? "1 site" : `${sites} sites`}. Code they deploy can read and change all data of a site.`,
     canReachNothing:
-      "They can sign in, but see no sites until someone adds them to an organization.",
+      "They can sign in, but see no sites until they accept an organization invitation.",
     everySite: "All sites",
-    addTo: "Add to an organization…",
-    addToTitle: (who: string) => `Add ${who} to an organization`,
-    addToWhy: "They get an email about it and can work on the organization's sites right away.",
+    addTo: "Invite to an organization…",
+    addToTitle: (who: string) => `Invite ${who} to an organization`,
+    addToWhy: "They can work on the organization's sites once they accept the invitation in Sites.",
     andMore: (count: number) => `and ${count} more`,
     waysIn: "Computers and deploy keys",
     waysInWhy:
@@ -101,7 +102,7 @@ export const words = inLanguages({
     isRemoved: "Removed",
     allDone: "Removed from every Studio",
     allDoneWhy:
-      "They no longer have access to this console or any Studio. To let them back in, invite the same address.",
+      "They no longer have access to this console or any Studio. To let them back in, invite the same address with No access yet.",
     underWay: "Removal in progress",
     stillOpen: "Still to do",
     stillOpenWhy: "Still to do. Pakshi tries again every few minutes:",
@@ -177,7 +178,7 @@ export const words = inLanguages({
       "Choose New organization and enter a name. You can then add people and create sites.",
     toOrganizations: "Open Organizations",
     inNoOrganization: "You aren't in an organization yet",
-    inNoOrganizationWhy: "Ask an owner or an administrator to add you.",
+    inNoOrganizationWhy: "Ask an owner or an administrator to invite you.",
     members: (count: number) => (count === 1 ? "1 person" : `${count} people`),
     sites: (count: number) => (count === 1 ? "1 site" : `${count} sites`),
     allOfThem: (count: number) => (count === 1 ? "View in Sites" : `View all ${count} in Sites`),
@@ -187,15 +188,21 @@ export const words = inLanguages({
     offeredBy: (by: string, organization: string) =>
       `${by} offers this site to your organization. It stays in ${organization} until you decide.`,
     administratorsToo: "Administrators can also work on this organization's sites.",
-    addToOrganization: "Add somebody",
+    invitations: "Organization invitations",
+    invitation: (organization: string, role: string) => `Join ${organization} as ${role}`,
+    invitationDetail: (by: string, when: string) =>
+      `${by} invited you. This invitation expires ${when}.`,
+    expires: (when: string) => `Expires ${when}`,
+    accept: "Accept",
+    decline: "Decline",
+    resend: "Resend",
+    revoke: "Revoke",
     addWhy:
-      "They get an email about it and can work on the organization's sites right away. Only administrators can invite external people.",
+      "They can work on the organization's sites once they accept the invitation in Sites. Only administrators can invite external people.",
     addWhyAdministrator:
-      "They get an email about it and can work on the organization's sites right away. You can also add someone external.",
+      "They can work on the organization's sites once they accept the invitation in Sites. You can also add someone external.",
     addWho: "Who",
     addOther: "Somebody else",
-    added: "They get an email about it",
-    add: "Add",
 
     makeRole: { owner: "Make an owner", member: "Make a member" },
     makeRoleAsk: {
@@ -263,7 +270,7 @@ export const words = inLanguages({
         "Peut faire tout ce que fait un membre. Peut aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'organisation.",
       administrator:
         "Peut travailler sur tous les sites de toutes les organisations, gérer les personnes et les organisations, et gérer les versions de Pakshi.",
-      none: "Peut se connecter, mais ne voit aucun site avant d'être ajouté à une organisation.",
+      none: "Peut se connecter, mais ne voit aucun site avant d'accepter une invitation dans une organisation.",
     },
     may: {
       member: "Peut déployer, revenir à une version précédente et enregistrer des secrets.",
@@ -279,7 +286,8 @@ export const words = inLanguages({
     actionsFor: (what) => `Actions pour ${what}`,
 
     invite: "Inviter quelqu'un",
-    inviteWhy: "La personne reçoit un e-mail qui explique comment se connecter.",
+    inviteWhy:
+      "La personne reçoit les instructions de connexion par e-mail. Pour rejoindre une organisation, elle doit accepter son invitation dans Sites.",
     address: "Adresse e-mail",
     organization: "Organisation",
     roleThere: "Rôle",
@@ -302,12 +310,12 @@ export const words = inLanguages({
         ? "La personne a un rôle, mais il n'y a pas encore de site."
         : `Une fois connectée, la personne peut déployer ${sites === 1 ? "1 site" : `${sites} sites`}. Le code qu'elle déploie peut lire et changer toutes les données d'un site.`,
     canReachNothing:
-      "La personne peut se connecter, mais ne voit aucun site avant d'être ajoutée à une organisation.",
+      "La personne peut se connecter, mais ne voit aucun site avant d'accepter une invitation dans une organisation.",
     everySite: "Tous les sites",
-    addTo: "Ajouter à une organisation…",
-    addToTitle: (who) => `Ajouter ${who} à une organisation`,
+    addTo: "Inviter dans une organisation…",
+    addToTitle: (who) => `Inviter ${who} dans une organisation`,
     addToWhy:
-      "La personne reçoit un e-mail et peut aussitôt travailler sur les sites de l'organisation.",
+      "La personne peut travailler sur les sites de l'organisation après avoir accepté l'invitation dans Sites.",
     andMore: (count) => `et ${count} autres`,
     waysIn: "Ordinateurs et clés de déploiement",
     waysInWhy:
@@ -322,7 +330,7 @@ export const words = inLanguages({
     isRemoved: "Retirée",
     allDone: "Retirée de tous les Studios",
     allDoneWhy:
-      "La personne n'a plus accès à cette console ni à aucun Studio. Pour la laisser revenir, invitez la même adresse.",
+      "La personne n'a plus accès à cette console ni à aucun Studio. Pour la laisser revenir, invitez la même adresse sans rôle.",
     underWay: "Retrait en cours",
     stillOpen: "Reste à faire",
     stillOpenWhy: "Reste à faire. Pakshi réessaie toutes les quelques minutes :",
@@ -399,7 +407,7 @@ export const words = inLanguages({
       "Choisissez Nouvelle organisation et donnez-lui un nom. Vous pourrez ajouter des personnes et créer des sites sur la page de l'organisation.",
     toOrganizations: "Ouvrir les organisations",
     inNoOrganization: "Vous n'êtes pas encore dans une organisation",
-    inNoOrganizationWhy: "Demandez à un propriétaire ou à un administrateur de vous ajouter.",
+    inNoOrganizationWhy: "Demandez à un propriétaire ou à un administrateur de vous inviter.",
     members: (count) => (count === 1 ? "1 personne" : `${count} personnes`),
     sites: (count) => (count === 1 ? "1 site" : `${count} sites`),
     allOfThem: (count) => (count === 1 ? "Le voir dans Sites" : `Voir les ${count} dans Sites`),
@@ -410,15 +418,20 @@ export const words = inLanguages({
       `${by} propose ce site à votre organisation. Il reste dans ${organization} jusqu'à votre décision.`,
     administratorsToo:
       "Les administrateurs peuvent aussi travailler sur les sites de cette organisation.",
-    addToOrganization: "Ajouter quelqu'un",
+    invitations: "Invitations à l'organisation",
+    invitation: (organization, role) => `Rejoindre ${organization} comme ${role}`,
+    invitationDetail: (by, when) => `${by} vous invite. L'invitation expire le ${when}.`,
+    expires: (when) => `Expire le ${when}`,
+    accept: "Accepter",
+    decline: "Décliner",
+    resend: "Renvoyer",
+    revoke: "Annuler",
     addWhy:
-      "La personne reçoit un e-mail et peut aussitôt travailler sur les sites de l'organisation. Seuls les administrateurs peuvent inviter des personnes externes.",
+      "La personne peut travailler sur les sites de l'organisation après avoir accepté l'invitation dans Sites. Seuls les administrateurs peuvent inviter des personnes externes.",
     addWhyAdministrator:
-      "La personne reçoit un e-mail et peut aussitôt travailler sur les sites de l'organisation. Vous pouvez aussi ajouter une personne externe.",
+      "La personne peut travailler sur les sites de l'organisation après avoir accepté l'invitation dans Sites. Vous pouvez aussi ajouter une personne externe.",
     addWho: "Qui",
     addOther: "Quelqu'un d'autre",
-    added: "La personne reçoit un e-mail",
-    add: "Ajouter",
 
     makeRole: { owner: "Nommer propriétaire", member: "Nommer membre" },
     makeRoleAsk: {
