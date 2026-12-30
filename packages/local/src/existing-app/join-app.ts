@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import { parseSync } from "vite";
 
-import { generatedFile } from "../register.ts";
+import { generatedFile, readRegistration } from "../register.ts";
 import { hasSiteFile, siteFile } from "../site-files.ts";
 import { valuesOf } from "../statements.ts";
 import { writeGenerated } from "../with-wrangler.ts";
@@ -36,7 +36,12 @@ export default withPakshi({ fetch: handler.fetch });
 
 /** Whether an app has Pakshi in it already, and isn't a site of Pakshi's own. */
 export async function isJoined(root: string) {
-  const code = await readFile(join(root, generatedFile), "utf8").catch(() => "");
+  const { code } = await readRegistration(root);
+  return isAppWrapper(code);
+}
+
+export function isAppWrapper(code: string | null) {
+  if (code === null) return false;
   const { errors, module, program } = parseSync(generatedFile, code);
   return (
     !errors.length &&
@@ -49,16 +54,16 @@ export async function isJoined(root: string) {
   );
 }
 
-/** Writes the files that Pakshi needs in an app, and changes none that is there. */
+/** Creates missing setup files and refreshes the generated app wrapper. */
 export async function joinFiles(root: string, app: AppWorker, account: string | null) {
   const manifest = await readFile(join(root, "package.json"), "utf8");
-  const written: string[] = [];
+  const created: string[] = [];
   async function write(file: string, code: string) {
     const path = join(root, file);
     if (existsSync(path)) return;
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, code);
-    written.push(file);
+    await writeFile(path, code, { flag: "wx" });
+    created.push(file);
   }
   if (hasSiteFile(root)) {
     const code = await readFile(join(root, siteFile), "utf8");
@@ -73,6 +78,8 @@ export async function joinFiles(root: string, app: AppWorker, account: string | 
     throw new Error(
       `${app.file} names no file of the app as its Worker, and Pakshi doesn't know the framework. Write a file with \`export default { fetch }\`, name it there, and run the command again. Nothing was changed.`,
     );
+  const { conflict } = await readRegistration(root);
+  if (conflict) throw new Error(conflict);
   await write(siteFile, siteCode(app.name));
   await write(
     "pakshi.json",
@@ -88,8 +95,6 @@ export async function joinFiles(root: string, app: AppWorker, account: string | 
     )}\n`,
   );
   if (!hasOwnWorker && framework) await write(ownWorker, workerCode(framework.handler));
-  const isNew = !existsSync(join(root, generatedFile));
-  await writeGenerated(root);
-  if (isNew) written.push(generatedFile);
-  return written;
+  const { generated } = await writeGenerated(root);
+  return { created, generated };
 }

@@ -8,7 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { runBeside, type Terminal } from "./beside.ts";
-import { handlersOfApp, sayLeftOut } from "./existing-app/find-files.ts";
+import { sayLeftOut } from "./existing-app/find-files.ts";
 import { findWrangler } from "./existing-app/read-app.ts";
 import { freePort } from "./free-port.ts";
 import { readLook } from "./look.ts";
@@ -53,10 +53,13 @@ export async function appSettings(root: string) {
 /** Writes `src/pakshi.gen.ts` of an app. */
 export async function writeGenerated(root: string) {
   const settings = await appSettings(root);
-  const { problems } = settings;
-  await registerApp(root, settings);
-  const notLoaded = sayLeftOut((await handlersOfApp(root)).leftOut);
-  return notLoaded === null ? problems : [...problems, notLoaded];
+  const result = await registerApp(root, settings);
+  if (!result) throw new Error(noSite);
+  const notLoaded = sayLeftOut(result.leftOut);
+  return {
+    generated: result.generated,
+    problems: notLoaded === null ? settings.problems : [...settings.problems, notLoaded],
+  };
 }
 
 /** So long after a saved file the app can have another definition. Wrangler builds it first. */
@@ -96,7 +99,7 @@ export async function developWithWrangler(
   const runtime = services.find(({ binding }) => binding === "PAKSHI")?.service;
   if (runtime === undefined) throw new Error(noBinding(name));
 
-  for (const problem of await writeGenerated(root)) terminal.warn(problem);
+  for (const problem of (await writeGenerated(root)).problems) terminal.warn(problem);
   const port = typeof asked === "string" ? Number(asked) : await freePort(dev.port ?? usualPort);
   const workersList = workersListOf(process.env);
   const pakshi = await runBeside({

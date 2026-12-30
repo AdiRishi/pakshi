@@ -68,7 +68,10 @@ it("adds Pakshi to an app without changing its files, and says what is left to d
   await write("src/site.ts", custom);
   const retry = await pakshi("add", "--json");
   expect(retry.code).toBe(0);
-  expect(JSON.parse(retry.stdout)).toMatchObject({ written: [] });
+  expect(JSON.parse(retry.stdout)).toMatchObject({
+    written: [],
+    generated: { file: "src/pakshi.gen.ts", status: "unchanged" },
+  });
   expect(await read("src/site.ts")).toContain("Orchard Nursery");
   expect(await read("src/server/main.ts")).toBe(main);
   expect(await read("src/pakshi.gen.ts")).not.toContain("handlers/greet");
@@ -77,6 +80,68 @@ it("adds Pakshi to an app without changing its files, and says what is left to d
   expect(stdout).toContain(
     "export default withPakshi({ fetch: greet, async scheduled() {} } satisfies ExportedHandler<Env>);",
   );
+});
+
+it("reports a refreshed wrapper when a handler is added after setup", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read, write } = await openApp(onTestFinished, app);
+  const first = await pakshi("add", "--json");
+  expect(JSON.parse(first.stdout)).toMatchObject({
+    generated: { file: "src/pakshi.gen.ts", status: "created" },
+  });
+  await write(
+    "src/handlers/mail.ts",
+    'import { site } from "../site";\nsite.on("form.submitted", {});',
+  );
+  const retry = await pakshi("add", "--json");
+  expect(JSON.parse(retry.stdout)).toMatchObject({
+    written: ["src/pakshi.gen.ts"],
+    generated: { file: "src/pakshi.gen.ts", status: "refreshed" },
+  });
+  expect(await read("src/pakshi.gen.ts")).toContain('"./handlers/mail"');
+  expect((await pakshi("generate")).stdout).toContain("src/pakshi.gen.ts is up to date");
+});
+
+it("refuses setup before writing files if the app owns the wrapper path", async ({
+  onTestFinished,
+}) => {
+  const original = "export const title = 'Orchard';";
+  const { pakshi, read } = await openApp(onTestFinished, { ...app, "src/pakshi.gen.ts": original });
+  const { code, stderr } = await pakshi("add");
+  expect(code).toBe(1);
+  expect(stderr).toContain("src/pakshi.gen.ts");
+  expect(await read("src/pakshi.gen.ts")).toBe(original);
+  for (const file of ["src/site.ts", "pakshi.json"])
+    await expect(read(file)).rejects.toThrow("ENOENT");
+});
+
+it("reports the missing site instead of claiming to have generated a wrapper", async ({
+  onTestFinished,
+}) => {
+  const { pakshi, read } = await openApp(onTestFinished, app);
+  const { code, stderr } = await pakshi("generate");
+  expect(code).toBe(1);
+  expect(stderr).toContain("src/site.ts");
+  await expect(read("src/pakshi.gen.ts")).rejects.toThrow("ENOENT");
+});
+
+it("keeps a hand-written Pakshi integration when asked to generate a wrapper", async ({
+  onTestFinished,
+}) => {
+  const original =
+    'import { joinApp } from "pakshi/app";\nimport { site } from "./site";\nexport const { withPakshi } = joinApp({ site });';
+  const { pakshi, read } = await openApp(onTestFinished, {
+    ...app,
+    "src/site.ts": 'import { defineSite } from "pakshi"; export const site = defineSite({});',
+    "src/pakshi.gen.ts": original,
+  });
+  const { code, stdout } = await pakshi("generate", "--json");
+  expect(code).toBe(1);
+  expect(JSON.parse(stdout)).toMatchObject({
+    error: { message: expect.stringContaining("src/pakshi.gen.ts") },
+  });
+  expect(await read("src/pakshi.gen.ts")).toBe(original);
 });
 
 it("reports a missing site and inactive plugins in both check outputs even with the right binding", async ({

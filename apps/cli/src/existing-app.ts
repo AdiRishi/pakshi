@@ -1,4 +1,4 @@
-import { findProblems, isJoined, type Problem, readApp } from "@repo/local";
+import { findProblems, type Generated, isJoined, type Problem, readApp } from "@repo/local";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -42,6 +42,17 @@ const loadConfig = Effect.fnUntraced(function* <A>(read: (root: string) => Promi
 export const readWorker = loadConfig(readApp);
 export const readProblems = (app: Awaited<ReturnType<typeof readApp>>) =>
   loadConfig((root) => findProblems(root, app));
+
+export function describeGenerated({ file, status }: Generated) {
+  switch (status) {
+    case "created":
+      return `Created ${file}.`;
+    case "refreshed":
+      return `Refreshed ${file}.`;
+    case "unchanged":
+      return `${file} is up to date.`;
+  }
+}
 
 const indent = (text: string) => text.replaceAll(/^(?=.)/gmu, "   ");
 

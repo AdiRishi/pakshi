@@ -5,12 +5,12 @@ import { namesBeside } from "@repo/definition/hosting";
 import { type Alias, type ESTree, parseSync, Visitor } from "vite";
 
 import { readOwnSite } from "../own-site.ts";
-import { appWrapper, generatedFile } from "../register.ts";
+import { appWrapper, generatedFile, readRegistration } from "../register.ts";
 import { exportsThatUse, valuesOf } from "../statements.ts";
 import { appSettings } from "../with-wrangler.ts";
 import { checkBuild } from "./check-build.ts";
 import { appResolver, handlersOfApp, sayLeftOut } from "./find-files.ts";
-import { isJoined, ownWorker } from "./join-app.ts";
+import { isAppWrapper, ownWorker } from "./join-app.ts";
 import type { AppWorker } from "./read-app.ts";
 
 /** Something that the app's owner has to change in a file of theirs. */
@@ -238,14 +238,16 @@ export async function findProblems(root: string, worker: AppWorker) {
     });
   const usesVite = build.mode === "vite" || build.mode === "astro";
   if (usesVite) problems.push(...(await Array.fromAsync(problemsWithVersions(root))));
-  const joined = await isJoined(root);
+  const { code, conflict } = await readRegistration(root);
+  const joined = isAppWrapper(code);
   const stale =
+    !conflict &&
     joined &&
     !usesVite &&
     !problems.length &&
-    (await readText(root, generatedFile)) !==
-      (await appWrapper(root, await appSettings(root), handlers));
-  if (!joined || stale)
+    code !== (await appWrapper(root, await appSettings(root), handlers));
+  if (conflict) problems.push({ file: generatedFile, says: conflict, change: null });
+  else if (!joined || stale)
     problems.push({
       file: generatedFile,
       says: "The app wrapper is missing or out of date. Generate it after setting up the site.",

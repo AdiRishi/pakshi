@@ -22,6 +22,12 @@ import type { site } from "./site";
 
 ${registration}`;
 
+const appHeader = `/* eslint-disable */
+// biome-ignore-all lint: Pakshi writes this file.
+// biome-ignore-all format: Pakshi writes this file.
+// Pakshi writes this file from src/site.ts, src/handlers and src/texts. Don't edit it, and commit it. A
+// formatter should leave it out, because Pakshi would write it back.`;
+
 /** As TypeScript wants it: without the ending, or with the one that the file has in JavaScript. */
 const importable = (file: string) => file.replace(/\.[jt]sx?$/u, "").replace(/\.mts$/u, ".mjs");
 
@@ -67,11 +73,7 @@ export async function appWrapper(
     ...(address === undefined ? [] : [`address: ${quote(address)}`]),
     ...(hasServerFunctions ? ["serverFunctions: process.env.TSS_SERVER_FN_BASE"] : []),
   ];
-  return `/* eslint-disable */
-// biome-ignore-all lint: Pakshi writes this file.
-// biome-ignore-all format: Pakshi writes this file.
-// Pakshi writes this file from src/site.ts, src/handlers and src/texts. Don't edit it, and commit it. A
-// formatter should leave it out, because Pakshi would write it back.
+  return `${appHeader}
 import { joinApp } from "pakshi/app";
 
 ${imports.join("\n")}
@@ -82,9 +84,28 @@ ${parts.map((line) => `  ${line},\n`).join("")}});
 ${registration}`;
 }
 
-async function write(root: string, code: string) {
+export interface Generated {
+  readonly file: typeof generatedFile;
+  readonly status: "created" | "refreshed" | "unchanged";
+}
+
+export async function readRegistration(root: string) {
   const file = join(root, generatedFile);
-  if ((await readFile(file, "utf8").catch(() => null)) !== code) await writeFile(file, code);
+  const code = existsSync(file) ? await readFile(file, "utf8") : null;
+  const text = code?.replaceAll("\r\n", "\n");
+  const conflict =
+    text !== undefined && text !== forSite && !text.startsWith(appHeader)
+      ? `Pakshi can't identify ${generatedFile} as a generated file. Move it before generating the app wrapper.`
+      : null;
+  return { code, conflict };
+}
+
+async function write(root: string, code: string): Promise<Generated> {
+  const { code: before, conflict } = await readRegistration(root);
+  if (conflict) throw new Error(conflict);
+  if (before === code) return { file: generatedFile, status: "unchanged" };
+  await writeFile(join(root, generatedFile), code, { flag: before === null ? "wx" : "w" });
+  return { file: generatedFile, status: before === null ? "created" : "refreshed" };
 }
 
 /** Tells the types of `pakshi` which site this is. */
@@ -101,8 +122,9 @@ interface App {
 /** The same in an app that has a Worker of its own, which imports `withPakshi` from the file. */
 export async function registerApp(root: string, app: App) {
   if (!hasSiteFile(root)) return;
-  const { handlers } = await handlersOfApp(root);
-  await write(root, await appWrapper(root, app, handlers));
+  const { handlers, leftOut } = await handlersOfApp(root);
+  const generated = await write(root, await appWrapper(root, app, handlers));
+  return { generated, leftOut };
 }
 
 /** A test doesn't know what the site belongs to, so it leaves a file that is there. */

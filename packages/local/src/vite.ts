@@ -171,8 +171,9 @@ export function sitePlugins(
   let development: Awaited<ReturnType<typeof develop>> | undefined;
   let root: string;
   let hasServerFunctions = false;
-  const writeOfApp = async () =>
-    registerApp(root, { look: (await readLook(root)).look, hasServerFunctions });
+  const writeOfApp = async () => {
+    await registerApp(root, { look: (await readLook(root)).look, hasServerFunctions });
+  };
   /** What TanStack's names stand for, which Vite puts in their place before it asks anybody. */
   let entries = new Map<string, string>();
   let runtimeName: string;
