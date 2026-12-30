@@ -1,10 +1,81 @@
-import { expect, it } from "vitest";
+import { accounts } from "@repo/accounts/contract";
+import { tell } from "@repo/module/runtime";
+import { assert, expect, it } from "vitest";
 
 import { tidy } from "../../src/tidy.ts";
+import { businessCheckout, employer } from "../business.ts";
 import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
-import { day, openShop } from "../site.ts";
+import { day, openShop, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
+
+async function copyOf(shop: Shop, account: string) {
+  const parts = await shop.during(
+    tell(accounts, "copied", { account, addresses: [`${account}@home.example`] }),
+  );
+  return parts.find(({ data }) => data["shop"])?.data["shop"];
+}
+
+it("copies the billing details and recipient of each guest order, including unfinished checkouts", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const { ids } = await addProduct(shop, { sizes: { S: [1000, 2] } });
+  const variant = ids["S"] ?? "";
+  const id = await (await businessCheckout(shop, variant, "post")).pay();
+  const draft = await businessCheckout(shop, variant, "post");
+  const trader = { ...employer, name: "Asha Verma" };
+  await draft.place(trader);
+
+  expect(await copyOf(shop, "asha")).toMatchObject({
+    orders: [
+      { id, billing: employer, recipient: "Sam Green" },
+      { status: "started", billing: trader, recipient: "Sam Green" },
+    ],
+  });
+});
+
+it("leaves billing and recipient out of a gift buyer's copy when the contact email belongs to someone else", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const { ids } = await addProduct(shop, { sizes: { S: [1000, 1] } });
+  const ravi = browserOf(shop, "phone", "ravi");
+  const checkout = await businessCheckout(shop, ids["S"] ?? "", "post", ravi);
+  const id = await checkout.pay();
+  const copy = await copyOf(shop, "ravi");
+  expect(copy).toMatchObject({ orders: [{ id }] });
+  expect(JSON.stringify(copy)).not.toMatch(/Sam Green|Lagoon|Royal Road|20456789|C07012345/u);
+  expect(await copyOf(shop, "asha")).toMatchObject({ orders: [] });
+});
+
+it("erases business billing from Shop but keeps the issued invoice and credit note", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const { ids } = await addProduct(shop, { sizes: { S: [1000, 2] } });
+  const variant = ids["S"] ?? "";
+  const { buyer, pay } = await businessCheckout(shop, variant, "post");
+  const id = await pay();
+  await expect(shop.erase("asha")).rejects.toMatchObject({ code: "in_use" });
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  const order = await buyer.order(id);
+  assert.isOk(order);
+  expect(order.documents).toMatchObject([{ number: "INV-0001" }, { number: "CN-0001" }]);
+  const draft = await businessCheckout(shop, variant, "post");
+  await draft.place(employer);
+  await shop.erase("asha");
+
+  expect(await draft.open("MU")).toBeNull();
+  expect(await buyer.openOrder(order.url)).toBeNull();
+  const issued = await shop.staff("invoices.about", { source: "shop", sourceId: id });
+  const documents = await Promise.all(
+    issued.map(async ({ id }) => (await shop.staff("invoices.get", { id })).document),
+  );
+  expect(documents).toMatchObject([
+    { kind: "invoice", buyer: employer },
+    { kind: "credit_note", buyer: employer },
+  ]);
+  expect(await shop.rows("SELECT billing FROM shop_order_sales")).toEqual([{ billing: null }]);
+});
 
 it("knows a guest by their address, and whoever is signed in by their account", async () => {
   const shop = await openShop();

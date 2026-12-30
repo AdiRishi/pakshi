@@ -29,8 +29,12 @@ export const destination = {
   country: "GB",
 };
 
-export async function businessCheckout(shop: Shop, variant: string, delivery: "post" | "collect") {
-  const buyer = browserOf(shop, "guest");
+export async function businessCheckout(
+  shop: Shop,
+  variant: string,
+  delivery: "post" | "collect",
+  buyer = browserOf(shop, "guest"),
+) {
   await buyer.add(variant);
   const checkout = new URL(await buyer.checkout()).pathname.split("/").at(-1) ?? "";
   const request = { checkout, language: null };
