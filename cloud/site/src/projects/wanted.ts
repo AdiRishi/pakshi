@@ -28,7 +28,7 @@ import {
   listReleases,
   previousRelease,
 } from "./releases";
-import { sourceProblem } from "./source";
+import { requireSource } from "./source";
 import { noOffer } from "./transfer";
 
 /**
@@ -470,8 +470,7 @@ async function requestRelease(asked: Asked, taken: BuildTaken | PreviewApproval,
   const { build, runtime: reviewedRuntime } = reviewing
     ? await reviewedBuild(asked, taken.preview)
     : { build: await findBuild(project, taken), runtime: null };
-  const reason = await sourceProblem(project, build);
-  if (reason) throw new Refused({ reason });
+  await requireSource(project, build);
   const { alsoSave, ...from } = wantedFrom(asked, backup ? "data.restored" : "site.deployed");
   const { accountId, deployKey } = asked.actor;
   const allowed: AsLooked = reviewing

@@ -15,7 +15,7 @@ import {
   saveFor,
   wantedOf,
 } from "./record";
-import { sourceProblem } from "./source";
+import { checkSource } from "./source";
 import { recordDiffers } from "./trouble";
 import { stopDeployment } from "./wanted";
 
@@ -82,8 +82,8 @@ async function bringAbout(
   if (wantedBuild && wantedBuild.id !== liveBuildId && !isOffline(project) && !project.restoring) {
     const deed = wantedDeed && (await site.system.data.deeds.get({ id: wantedDeed }));
     if (!deed || deed.what !== "site.went_back") {
-      const reason = await sourceProblem(project, wantedBuild);
-      if (reason) return { status: "refused", reason } as const;
+      const source = await checkSource(project, wantedBuild);
+      if (source.status !== "done") return source;
     }
   }
   const ask = () =>
