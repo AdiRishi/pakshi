@@ -122,6 +122,7 @@ export const agreedCalculator = (calculator: Calculator) =>
         kind: calculator.kind,
         id: calculator.id,
         goodsNet: calculator.goodsNet,
+        ...(calculator.recording && { recording: calculator.recording }),
       };
 
 const overLimit = (registration: Terms["registration"], goodsNet: number) =>
@@ -159,12 +160,12 @@ export const quoteTax = Effect.fnUntraced(function* (input: Inputs) {
     lines,
   });
   if (!quote) return null;
-  const { reference, goodsNet, expiresAt } = quote;
-  const calculator = { kind: "provider" as const, id: provider, reference, goodsNet, expiresAt };
+  const { lines: quoted, ...evidence } = quote;
+  const calculator = { kind: "provider" as const, id: provider, ...evidence };
   if (!unexpired(calculator, yield* Clock.currentTimeMillis)) return null;
-  const taxes = overLimit(registration, goodsNet)
+  const taxes = overLimit(registration, calculator.goodsNet)
     ? lines.map(() => ({ source: null, taxes: [], noTax: "export" as const }))
-    : quote.lines;
+    : quoted;
   return {
     taxes,
     terms: {

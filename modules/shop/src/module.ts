@@ -82,6 +82,7 @@ import { findAttention, findWaiting } from "./staff/attention.ts";
 import { findOrders } from "./staff/finds.ts";
 import { lowStockEmail, lowStockJob, tellLowStock } from "./stock/email.ts";
 import { migrations } from "./tables.ts";
+import { queueTax, recordTax, recordTaxJob } from "./tax/recording.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { tidy, tidyJob } from "./tidy.ts";
 
@@ -90,6 +91,7 @@ export const shopPages = Layer.mergeAll(checkoutRoutes, orderRoutes, courierRout
 
 const ShopJobs = calls(
   termsJob,
+  recordTaxJob,
   tellBuyerJob,
   closeUnpaidJob,
   lookAtBookingJob,
@@ -102,6 +104,7 @@ const explainParcel: ExplainJob = () => ({
   title: forStaff.said("job.lookAtBooking"),
 });
 const explanations: Record<CallsOf<typeof ShopJobs>["_tag"], ExplainJob> = {
+  "shop.record_tax": () => ({ needs: "settings.edit", title: forStaff.said("job.recordTax") }),
   "shop.write_terms": () => ({ needs: "products.publish", title: forStaff.said("job.follow") }),
   "shop.tell_buyer": () => ({ needs: "orders.read", title: forStaff.said("job.tellBuyer") }),
   "shop.close_unpaid": () => ({ needs: "orders.read", title: forStaff.said("job.closeUnpaid") }),
@@ -175,10 +178,13 @@ export const shopModule: Module<
     answerTo(
       invoices,
       "issued",
-      Effect.fnUntraced(function* ({ source, id, once, document }) {
-        if (source === "shop" && document.kind === "credit_note") {
-          const { sql } = yield* Database;
-          yield* sql`UPDATE shop_refund_credits SET document=${id}, number=${document.number} WHERE once=${once}`;
+      Effect.fnUntraced(function* ({ source, sourceId, id, once, document }) {
+        if (source === "shop") {
+          yield* queueTax(sourceId, id, document);
+          if (document.kind === "credit_note") {
+            const { sql } = yield* Database;
+            yield* sql`UPDATE shop_refund_credits SET document=${id}, number=${document.number} WHERE once=${once}`;
+          }
         }
         return { authority: null };
       }),
@@ -244,6 +250,7 @@ const CallsLayer = ShopCalls.toLayer(
 
 const JobsLayer = ShopJobs.toLayer(
   Effect.map(inModule<Services>(), (handle) => ({
+    "shop.record_tax": handle(recordTax),
     "shop.write_terms": handle(writeTerms),
     "shop.tell_buyer": handle(tellBuyer),
     "shop.close_unpaid": handle(closeUnpaidOrder),

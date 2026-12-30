@@ -122,6 +122,7 @@ const findParcels = Effect.gen(function* () {
 const readProblems = rowsOf(
   Schema.Struct({ noDelivery: Schema.BooleanFromBit, short: Schema.Int, late: Schema.Int }),
 );
+const readUnconfirmed = rowsOf(Schema.Struct({ provider: Schema.String, count: Schema.Int }));
 const readOrderNumbers = rowsOf(Schema.Struct({ number: Schema.Int }));
 
 export const findAttention: FindAttention<Database | Modules | Settings> = Effect.gen(function* () {
@@ -142,6 +143,9 @@ export const findAttention: FindAttention<Database | Modules | Settings> = Effec
   );
   const silent = yield* findSilent(now - hour);
   const { untaxed, unavailable } = yield* taxProblems.pipe(Effect.catchTag("Refusal", Effect.die));
+  const unconfirmed =
+    yield* readUnconfirmed(sql`SELECT provider, count(*) AS count FROM shop_tax_recordings
+    WHERE reference IS NULL AND retry_at IS NOT NULL GROUP BY provider`);
   const problem = { section: "problem", count: null, at: null, by: null } as const;
   return [
     ...(found?.noDelivery
@@ -155,6 +159,17 @@ export const findAttention: FindAttention<Database | Modules | Settings> = Effec
           } as const,
         ]
       : []),
+    ...unconfirmed.map(
+      ({ provider, count }) =>
+        ({
+          ...problem,
+          needs: "settings.edit",
+          count,
+          title: forStaff.said("home.taxPending", { provider }),
+          detail: forStaff.said("home.taxPendingWhy"),
+          opens: { place: "taxes" },
+        }) as const,
+    ),
     ...unavailable.map(
       (place) =>
         ({

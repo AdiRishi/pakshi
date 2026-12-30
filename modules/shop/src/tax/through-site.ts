@@ -2,6 +2,8 @@ import { strictly } from "@repo/definition/schema";
 import {
   handlerName,
   type SiteTaxProvider,
+  type TaxAction,
+  type TaxLookup,
   type TaxQuote,
   type TaxRequest,
 } from "@repo/definition/wire";
@@ -59,7 +61,7 @@ function fits(value: number, { taxes, noTax }: TaxQuote["lines"][number]) {
 const askProvider = Effect.fnUntraced(function* (
   id: string,
   provider: SiteTaxProvider,
-  request: TaxRequest | null,
+  request: TaxRequest | TaxAction | null,
 ) {
   const { get } = yield* Settings;
   const secrets = yield* Effect.all(
@@ -102,7 +104,8 @@ export const quoteThroughSite = Effect.fnUntraced(
   function* (id: string, request: TaxRequest) {
     const providers = (yield* Call).release.definition.shop?.taxProviders;
     if (!providers || !Object.hasOwn(providers, id)) return null;
-    const { reply, secrets } = yield* askProvider(id, providers[id]!, request);
+    const provider = providers[id]!;
+    const { reply, secrets } = yield* askProvider(id, provider, request);
     const quote = yield* readQuote(reply);
     if (quote.currency !== request.currency || quote.lines.length !== request.lines.length)
       return null;
@@ -120,7 +123,32 @@ export const quoteThroughSite = Effect.fnUntraced(
       if (isGoods) goodsNet += value - tax;
     }
     if (total !== quote.total) return null;
-    return { lines, goodsNet, reference: quote.reference, expiresAt: quote.expiresAt ?? null };
+    return {
+      lines,
+      goodsNet,
+      reference: quote.reference,
+      expiresAt: quote.expiresAt ?? null,
+      ...(provider.recording && { recording: provider.recording }),
+    };
+  },
+  Effect.orElseSucceed(() => null),
+);
+
+const Receipt = Schema.Union([
+  Schema.Struct({ reference: text }),
+  Schema.Struct({ pending: Schema.Literal(true) }),
+  Schema.Struct({ absent: Schema.Literal(true) }),
+]) satisfies Schema.Codec<TaxLookup>;
+const readReceipt = Schema.decodeUnknownEffect(Receipt, strictly);
+
+export const postThroughSite = Effect.fnUntraced(
+  function* (id: string, request: TaxAction) {
+    const provider = (yield* Call).release.definition.shop?.taxProviders?.[id];
+    if (!provider?.recording) return null;
+    const { reply, secrets } = yield* askProvider(id, provider, request);
+    const answer = yield* readReceipt(reply);
+    if ("reference" in answer && Object.values(secrets).includes(answer.reference)) return null;
+    return answer;
   },
   Effect.orElseSucceed(() => null),
 );

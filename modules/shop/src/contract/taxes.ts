@@ -49,6 +49,7 @@ export const TaxTerms = Schema.Struct({
       kind: Schema.Literal("provider"),
       id: Schema.String,
       reference: Schema.String,
+      recording: Schema.optionalKey(Schema.Literal(true)),
       expiresAt: Schema.NullOr(Schema.Int),
       goodsNet: Schema.Int,
     }),
@@ -60,6 +61,15 @@ export const TaxTerms = Schema.Struct({
   registration: Schema.NullOr(Collects),
   destination: Schema.NullOr(SupplyPlace),
 });
+export const Recording = Schema.Struct({
+  operation: Schema.String,
+  number: Schema.String,
+  /** For a credit, the operation that recorded the original invoice. */
+  original: Text,
+  /** Null until the provider confirms the write. */
+  reference: Text,
+});
+
 export const Components = Schema.Array(
   Schema.Struct({
     name: Schema.String,
@@ -120,6 +130,7 @@ export const taxes = contract("taxes", {
       },
       output: Schema.Struct({
         calculation: Schema.String,
+        recordings: Schema.Array(Recording),
         payBy: Schema.Literals(["online", "cash"]),
         /** Smallest amount the courier accepts, in minor units. */
         cashUnit: Schema.NullOr(Schema.Int),

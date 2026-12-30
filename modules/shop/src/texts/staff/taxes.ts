@@ -1,6 +1,10 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "job.recordTax": "The tax service could not confirm a sale or credit",
+  "home.taxPending": "{provider} has unconfirmed sales or credits",
+  "home.taxPendingWhy":
+    "Check the original service and its keys. The shop will try again automatically.",
   "home.noCalculator": "The tax calculator for {place} is unavailable",
   "home.noCalculatorWhy":
     "Check that the calculator is installed and has its keys, or choose another one.",
@@ -36,6 +40,10 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "job.recordTax": "Le service fiscal n’a pas pu confirmer une vente ou un avoir",
+  "home.taxPending": "{provider} a des ventes ou des avoirs en attente de confirmation",
+  "home.taxPendingWhy":
+    "Vérifiez le service d’origine et ses clés. La boutique réessaiera automatiquement.",
   "home.noCalculator": "Le calculateur de taxes pour {place} est indisponible",
   "home.noCalculatorWhy":
     "Vérifiez que le calculateur est installé et dispose de ses clés, ou choisissez-en un autre.",

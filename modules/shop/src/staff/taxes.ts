@@ -33,6 +33,7 @@ import {
   writeCheaper,
   writeParts,
 } from "../tax/rates.ts";
+import { recordingsFor } from "../tax/recording.ts";
 import { registrationNow } from "../tax/registration.ts";
 import { missingKeys, providerStatus } from "../tax/through-site.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -84,6 +85,7 @@ export const orderTax = Effect.fn("taxes.ofOrder")(function* ({
   const { issuer_id: issuer, tax_terms: terms, currency, lines } = sale;
   return {
     calculation: calculation ?? sale.quote_id,
+    recordings: yield* recordingsFor(found.id, calculation ?? sale.quote_id),
     payBy: found.pay_by,
     cashUnit: found.pay_by === "cash" ? found.cash_unit : null,
     issuer,

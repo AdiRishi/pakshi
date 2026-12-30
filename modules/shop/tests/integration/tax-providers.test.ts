@@ -1,23 +1,26 @@
-import type { TaxRequest } from "@repo/definition/wire";
+import type { TaxAction, TaxLookup, TaxRequest } from "@repo/definition/wire";
 import { assert, expect, it } from "vitest";
 
+import { businessCheckout, employer } from "../business.ts";
 import { addDeliveries, addProduct, allowCash, browserOf, stockOf } from "../buyer.ts";
-import { mira, openShop, pounds } from "../site.ts";
+import { minute, mira, openShop, pounds } from "../site.ts";
 
 const select = { country: "GB", provider: "postcode", expected: null };
 
-async function installed() {
+async function installed(recording?: (request: TaxAction) => TaxLookup | null) {
   const settings = { POSTCODE_KEY: "sample" };
   const service = { available: true, expiresAt: 0, rate: 250_000 };
   const requests: TaxRequest[] = [];
   const shop = await openShop({
     tax: {
       settings,
+      ...(recording && { recording: true }),
       async send(message) {
         const {
           input: { request },
-        } = await message.json<{ input: { request: TaxRequest | null } }>();
+        } = await message.json<{ input: { request: TaxRequest | TaxAction | null } }>();
         if (!request) return Response.json({ ok: "test" });
+        if ("action" in request) return Response.json({ ok: recording?.(request) });
         requests.push(request);
         if (!service.available) return Response.json({ ok: { refused: "Unavailable" } });
         const lines = request.lines.toReversed().map(({ id, value, code }) => {
@@ -31,7 +34,7 @@ async function installed() {
         });
         return Response.json({
           ok: {
-            reference: crypto.randomUUID(),
+            reference: `quote-${requests.length}`,
             currency: request.currency,
             lines,
             total: lines.reduce((sum, line) => sum + line.taxes[0]!.amount, 0),
@@ -168,6 +171,7 @@ it("binds consent to the provider, address and amounts while accepting a refresh
   await shop.staff("taxes.set_provider", reset);
   expect(await shop.staff("taxes.of_order", { order })).toMatchObject({
     calculation: expect.any(String),
+    recordings: [],
     calculator: {
       kind: "provider",
       id: "postcode",
@@ -303,7 +307,11 @@ it("uses the current provider only on the extra charge for an exchange", async (
 });
 
 it("keeps the original service and jurisdiction for a code-only edit after a switch", async () => {
-  const { shop, requests, service } = await installed();
+  const { shop, requests, service } = await installed((request) => {
+    if (request.action === "lookup") return { absent: true };
+    if (request.action === "reverse") return { reference: `credit-${request.input.sale}` };
+    return { reference: request.input.quote };
+  });
   await addDeliveries(shop);
   const { issuer } = await shop.staff("taxes.places", {});
   const berlin = {
@@ -395,7 +403,9 @@ it("keeps the original service and jurisdiction for a code-only edit after a swi
   await expect(apply(true)).rejects.toMatchObject({ code: "condition" });
   expect((await shop.staff("orders.revisions", { id })).history).toEqual([]);
   service.available = true;
-  const { reviewed } = await apply(true);
+  const { reviewed, after } = await apply(true);
+  assert(sale.calculator.kind === "provider" && after.calculator.kind === "provider");
+  await shop.settle();
   expect(requests.at(-1)).toMatchObject({
     seller: { place: berlin },
     on: "2027-03-10",
@@ -406,8 +416,15 @@ it("keeps the original service and jurisdiction for a code-only edit after a swi
     calculator: { kind: "provider", id: "postcode" },
     registration: { ratesOf: { country: "DE", region: "" } },
     lines: [{ variant: "paper", taxes: [{ amount: 0 }] }, sale.lines[1], sale.lines[2]],
+    recordings: [{ number: "INV-0002", reference: after.calculator.reference }],
   });
-  expect(await shop.staff("taxes.of_order", { order: id })).toEqual(sale);
+  expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
+    ...sale,
+    recordings: [
+      { number: "INV-0001", reference: sale.calculator.reference },
+      { number: "CN-0001", reference: `credit-${sale.calculator.reference}` },
+    ],
+  });
 });
 
 it("credits the original tax after a reset and erases the quoted street with the buyer", async () => {
@@ -443,4 +460,155 @@ it("credits the original tax after a reset and erases the quoted street with the
     destination: { country: "GB", region: "" },
     lines: [{ taxes: [{ amount: 2400 }] }, {}],
   });
+});
+
+it("recovers lost sale and partial credit replies after split payment, corrected billing and a switch", async () => {
+  const writes: TaxAction[] = [];
+  const receipts = new Map<string, string>();
+  const { shop, service, settings } = await installed((request) => {
+    const { operation } = request.input;
+    if (request.action === "lookup") {
+      const reference = receipts.get(operation);
+      return reference ? { reference } : { absent: true };
+    }
+    writes.push(request);
+    receipts.set(operation, request.action === "record" ? "sale-1" : "credit-1");
+    return null;
+  });
+  service.rate = 200_000;
+  await shop.staff("taxes.set_provider", select);
+  await addDeliveries(shop);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 2500 });
+  const shirt = await addProduct(shop, { sizes: { S: [12000, 1] } });
+  const { buyer, pay } = await businessCheckout(shop, shirt.ids["S"]!, "post");
+  const id = await pay();
+  const link = (await buyer.order(id))?.toPay;
+  assert.isOk(link);
+  expect(writes).toEqual([]);
+  await shop.staff("taxes.set_provider", reset);
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(link.url);
+  const evidence = () => shop.staff("taxes.of_order", { order: id });
+  const { calculator } = await evidence();
+  assert(calculator.kind === "provider");
+  expect(writes).toMatchObject([
+    {
+      action: "record",
+      input: {
+        number: "INV-0001",
+        currency: "GBP",
+        quote: calculator.reference,
+        lines: [{ gross: 12000, net: 10000, taxes: [{ amount: 2000 }] }, { gross: 0 }],
+      },
+    },
+  ]);
+  await shop.staff("orders.correct_invoice", {
+    id,
+    number: "INV-0001",
+    buyer: { ...employer, name: "Lagoon Limited" },
+    reason: "Wrong company name",
+    once: "correction",
+  });
+  const { payment } = await shop.staff("orders.get", { order: id });
+  assert.isNotNull(payment);
+  const manager = { staff: { ...mira, passedSecondStep: true } };
+  const input = { id, for: { kind: "goodwill", payment, amount: pounds(3000) } } as const;
+  const review = await shop.staff("orders.review_refund", input, manager);
+  await shop.staff(
+    "orders.approve_refund",
+    { ...input, once: "credit", seen: review.seen },
+    manager,
+  );
+  await shop.settle();
+  settings.POSTCODE_KEY = "";
+  await shop.advance(2 * minute);
+  expect(writes).toHaveLength(1);
+  expect(await shop.attention()).toMatchObject([{ title: expect.stringContaining("postcode") }]);
+  settings.POSTCODE_KEY = "sample";
+  const restore = await shop.backUp();
+  await shop.advance(60 * minute);
+  expect(await evidence()).toMatchObject({
+    recordings: [{ reference: "sale-1" }, { reference: "credit-1" }],
+  });
+  await restore();
+  await shop.advance(60 * minute);
+  expect(writes).toMatchObject([
+    {},
+    {
+      action: "reverse",
+      input: {
+        number: "CN-0002",
+        currency: "GBP",
+        quote: calculator.reference,
+        sale: "sale-1",
+        lines: [{ gross: 3000, net: 2500, taxes: [{ amount: 500 }] }],
+      },
+    },
+  ]);
+  expect(await evidence()).toMatchObject({
+    recordings: [
+      { operation: writes[0]!.input.operation, reference: "sale-1" },
+      { operation: writes[1]!.input.operation, reference: "credit-1" },
+    ],
+  });
+  expect(await shop.attention()).toEqual([]);
+});
+
+it("reuses the operation and frozen amounts only after the provider confirms absence", async () => {
+  const sales: TaxAction[] = [];
+  let absent = false;
+  const { shop } = await installed((request) => {
+    if (request.action === "lookup") return absent ? { absent: true } : { pending: true };
+    sales.push(request);
+    return absent ? { reference: "accepted" } : null;
+  });
+  await shop.staff("taxes.set_provider", select);
+  await addDeliveries(shop);
+  const shirt = await addProduct(shop, { sizes: { S: [12000, 1] } });
+  const { pay } = await businessCheckout(shop, shirt.ids["S"]!, "post");
+  const order = await pay();
+  await shop.advance(2 * minute);
+  expect(sales).toMatchObject([{ action: "record", input: { number: "INV-0001" } }]);
+  const [original] = sales;
+  absent = true;
+  await shop.advance(5 * minute);
+  expect(sales).toEqual([original, original]);
+  expect(await shop.staff("taxes.of_order", { order })).toMatchObject({
+    recordings: [{ reference: "accepted" }],
+  });
+});
+
+it("reverses each cash invoice separately when a cancelled parcel arrives late", async () => {
+  const ledger: TaxAction[] = [];
+  const { shop } = await installed((request) => {
+    if (request.action === "lookup") return { absent: true };
+    ledger.push(request);
+    return { reference: request.input.number };
+  });
+  await shop.staff("taxes.set_provider", select);
+  await addDeliveries(shop);
+  await allowCash(shop);
+  const shirt = await addProduct(shop, { sizes: { S: [12000, 1] } });
+  const { buyer, place } = await businessCheckout(shop, shirt.ids["S"]!, "post");
+  const { url } = await place(null, "cash");
+  const order = await buyer.openOrder(url);
+  assert.isOk(order);
+  const { id } = order;
+  await shop.settle();
+  await shop.staff("orders.send", { id, tracking: null });
+  await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
+  await shop.staff("orders.cancel", { id });
+  await shop.advance(minute);
+  await shop.staff("orders.report", { id, parcel: 1, state: "delivered", at: shop.now() });
+  await shop.advance(minute);
+  await shop.staff("orders.report", { id, parcel: 1, state: "lost", at: shop.now() });
+  await shop.settle();
+  expect(ledger).toMatchObject([
+    { action: "record", input: { number: "INV-0001" } },
+    { action: "reverse", input: { number: "CN-0001", sale: "INV-0001" } },
+    { action: "record", input: { number: "INV-0002" } },
+    { action: "reverse", input: { number: "CN-0002", sale: "INV-0002" } },
+  ]);
 });

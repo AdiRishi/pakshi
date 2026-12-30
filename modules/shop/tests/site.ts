@@ -232,6 +232,7 @@ interface ShopOptions {
   /** What another service hears, which the site's own code doesn't. */
   readonly tells?: readonly string[];
   readonly tax?: {
+    readonly recording?: true;
     readonly settings: Record<string, string>;
     readonly send: (request: Request) => Promise<Response>;
   };
@@ -271,7 +272,13 @@ export async function openShop({
       ...shop,
       deliverTo,
       ...(tax && {
-        taxProviders: { postcode: { title: "Postcode", secrets: { POSTCODE_KEY: "Under Keys." } } },
+        taxProviders: {
+          postcode: {
+            title: "Postcode",
+            secrets: { POSTCODE_KEY: "Under Keys." },
+            ...(tax.recording && { recording: tax.recording }),
+          },
+        },
       }),
       ...(courier && {
         couriers: {
