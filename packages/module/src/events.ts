@@ -27,6 +27,27 @@ export const mostRounds = 10;
 const readRounds = rowsOf(Schema.Struct({ rounds: Schema.NullOr(Schema.Int) }));
 export type EventPayload = { readonly [name: string]: Schema.Json };
 
+/** An explicit key belongs to one event name or one direct webhook, across all runs. */
+export const deliveryIdentity = Effect.fnUntraced(function* (
+  kind: "event" | "webhook",
+  name: string,
+  data: Schema.Json,
+  once: string | null,
+) {
+  if (once !== null) {
+    // Different sites can send the same key to a shared receiver.
+    return { key: yield* hash(name, once), id: crypto.randomUUID() };
+  }
+  const { run } = yield* Call;
+  if (run === null) return { key: null, id: crypto.randomUUID() };
+  // A handler queued before an upgrade must reproduce the same ID when it runs again.
+  const id =
+    kind === "event"
+      ? yield* hash(JSON.stringify([run, name, data]))
+      : yield* hash(run, name, JSON.stringify(data));
+  return { key: null, id };
+});
+
 /** Tells the site's handlers, and those of extensions, that something happened. */
 export class Events extends Context.Service<
   Events,

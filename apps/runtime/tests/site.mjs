@@ -23,8 +23,10 @@ const full = {
 };
 // The address says what the service does.
 function receive({ address, id, event, at }) {
-  site.deliveries.push({ id, event, at });
   const { searchParams } = new URL(address);
+  const lost = searchParams.has("loseFirstReply") && !site.deliveries.some((one) => one.id === id);
+  site.deliveries.push({ id, event, at });
+  if (lost) return { status: null, answer: "", problem: "Connection reset", after: null };
   return {
     status: Number(searchParams.get("status") ?? 200),
     answer: searchParams.get("answer") ?? "",

@@ -4,7 +4,7 @@ import { saveOutgoing, sendJob } from "@repo/module/host";
 import {
   Call,
   Database,
-  hash,
+  deliveryIdentity,
   Jobs,
   Refusal,
   rowsOf,
@@ -44,21 +44,19 @@ export const sendOwn = Effect.fnUntraced(function* ({
   body,
   once,
 }: InputOf<typeof webhooks, "send">) {
-  const { release, run } = yield* Call;
+  const { release } = yield* Call;
   if (!release.definition.webhooks?.[webhook])
     return yield* new Refusal({
       code: "invalid",
       message: `There is no webhook "${webhook}" in this site.`,
       fix: "Add it to webhooks in defineSite.",
     });
-  // A handler that failed runs again, and the service must be able to tell that it knows this one.
-  const id = run === null ? crypto.randomUUID() : yield* hash(run, webhook, JSON.stringify(body));
+  const { key, id } = yield* deliveryIdentity("webhook", webhook, body, once);
   const saving = yield* saveOutgoing({ id, webhook, event: null, data: body });
   // `once` isn't used up while nothing can be sent.
   if (!saving.length) return;
-  const { sql } = yield* Database;
-  if (once !== null) {
-    const key = yield* hash(webhook, once);
+  if (key !== null) {
+    const { sql } = yield* Database;
     const first = yield* sql`INSERT INTO pakshi_outgoing_once (key) VALUES (${key})
       ON CONFLICT DO NOTHING RETURNING key`;
     if (!first.length) return;
