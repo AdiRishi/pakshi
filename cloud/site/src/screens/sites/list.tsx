@@ -36,7 +36,14 @@ export function Sites() {
   const site = useWords(siteWords);
   const describe = useDeeds();
   const { momentInside } = useFormat();
-  const { organizations, hasOrganizations, waiting, isAdministrator, canCreateSite } = useMe();
+  const {
+    organizations,
+    hasOrganizations,
+    waiting,
+    isAdministrator,
+    canCreateSite,
+    canCreateOrganization,
+  } = useMe();
   const people = useWords(peopleWords);
   const { offers, invitations } = route.useLoaderData();
   const answer = useAction(respond);
@@ -182,9 +189,8 @@ export function Sites() {
   if (!organizations.length)
     return (
       <Page title={text.title}>
-        {notices.length ? (
-          notices
-        ) : isAdministrator ? (
+        {notices}
+        {canCreateOrganization ? (
           <Empty
             title={people.firstOrganization}
             action={{ label: people.toOrganizations, link: <Link to="/organizations" /> }}
@@ -192,7 +198,9 @@ export function Sites() {
             {people.firstOrganizationWhy}
           </Empty>
         ) : (
-          <Empty title={people.inNoOrganization}>{people.inNoOrganizationWhy}</Empty>
+          !notices.length && (
+            <Empty title={people.inNoOrganization}>{people.inNoOrganizationWhy}</Empty>
+          )
         )}
       </Page>
     );

@@ -23,8 +23,13 @@ const run = (
   fetch: typeof globalThis.fetch,
   input = "",
   options: Parameters<typeof host>[0] = { name: "club" },
+  messages: string[] = [],
 ) =>
   host(options).pipe(
+    Effect.provideService(Console.Console, {
+      ...console,
+      error: (line: string) => messages.push(line),
+    }),
     Effect.provide(
       Layer.merge(
         NodeServices.layer,
@@ -102,18 +107,28 @@ it("rejects a sign-in domain that the website would refuse before creating anyth
   expect(writes).toEqual([]);
 });
 
-const account = "1".repeat(32);
 const zone = "2".repeat(32);
 
-it("protects an existing console route even when the new installation skips customer domains", async () => {
+function hostingAccount({
+  saved = null,
+  occupied = false,
+}: {
+  saved?: readonly string[] | "anyone" | null;
+  occupied?: boolean;
+}): typeof globalThis.fetch {
   const cloud = fakeAccount();
   const ok = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
-  const fetch: typeof globalThis.fetch = async (input, init) => {
+  return async (input, init) => {
     const request = new Request(input, init);
     const { pathname } = new URL(request.url);
     if (pathname.endsWith("/zones"))
       return ok([{ id: zone, name: "club.example", account: { id: accountId } }]);
-    if (pathname.endsWith("/workers/routes")) return ok([{ pattern: "pakshi.club.example/*" }]);
+    if (saved && pathname.endsWith("/workers/scripts/club-engine/settings"))
+      return ok(savedHost("club.example", null, saved));
+    if (saved && pathname.endsWith("/storage/kv/namespaces"))
+      return ok([{ id: "d".repeat(32), title: "club-directory" }]);
+    if (occupied && pathname.endsWith("/workers/routes"))
+      return ok([{ pattern: "pakshi.club.example/*" }]);
     if (pathname.endsWith("/custom_hostnames/fallback_origin"))
       return Response.json(
         { success: false, errors: [{ code: 1456, message: "Cloudflare for SaaS is not enabled" }] },
@@ -123,6 +138,10 @@ it("protects an existing console route even when the new installation skips cust
     request.headers.set("Authorization", `Bearer ${cloud.token}`);
     return cloud.fetch(request);
   };
+}
+
+it("protects an existing console route even when the new installation skips customer domains", async () => {
+  const fetch = hostingAccount({ occupied: true });
   const answers = "club.example\nLake House\nexample.org\nada@example.org\nclub\n";
   await expect(run(fetch, answers)).rejects.toThrow("Cloudflare for SaaS");
   await expect(run(fetch, answers, { name: "club", withoutCustomerDomains: true })).rejects.toThrow(
@@ -185,7 +204,11 @@ const tokenRequest = Schema.Struct({
   policies: Schema.Array(Schema.JsonObject),
 });
 
-function rotation(sitesDomain = "club.example", domainsZone: string | null = zone) {
+function savedHost(
+  sitesDomain: string,
+  domainsZone: string | null,
+  domains: readonly string[] | "anyone",
+) {
   const installation = {
     prefix: "club",
     edge: "club-edge",
@@ -202,10 +225,60 @@ function rotation(sitesDomain = "club.example", domainsZone: string | null = zon
   };
   const installationSettings = {
     name: "Lake House",
-    domains: ["example.org"],
+    domains,
     email: `pakshi@mail.${sitesDomain}`,
     look: { accent: "#14569b", background: "#fefdfb", text: "#201f1d" },
   };
+  return {
+    bindings: [
+      { name: "ACCOUNT", type: "plain_text", text: accountId },
+      { name: "INSTALLATION", type: "json", json: installation },
+      { name: "ORGANIZATION", type: "json", json: installationSettings },
+      { name: "TOKEN", type: "secret_text" },
+    ],
+  };
+}
+
+it.each([
+  {
+    saved: null,
+    flag: false,
+    policy: "Private registration",
+    answers: "club.example\nLake House\nexample.org\n",
+  },
+  { saved: null, flag: true, policy: "Public registration", answers: "club.example\nLake House\n" },
+  { saved: ["example.org"], flag: false, policy: "Private registration", answers: "" },
+  { saved: "anyone", flag: false, policy: "Public registration", answers: "" },
+  { saved: "anyone", flag: true, policy: "Public registration", answers: "" },
+] as const)(
+  "confirms $policy with saved domains $saved and public flag $flag",
+  async ({ saved, flag, policy, answers }) => {
+    const fetch = hostingAccount({ saved });
+    const messages: string[] = [];
+    await expect(
+      run(
+        fetch,
+        `${answers}ada@example.org\ncancel\n`,
+        {
+          name: "club",
+          withoutCustomerDomains: true,
+          ...(flag && { publicRegistration: true }),
+        },
+        messages,
+      ),
+    ).rejects.toThrow("Nothing was changed");
+    expect(messages.join("\n")).toContain(policy);
+  },
+);
+
+it("refuses to open an existing private installation to the public", async () => {
+  const fetch = hostingAccount({ saved: ["example.org"] });
+  await expect(run(fetch, "", { name: "club", publicRegistration: true })).rejects.toThrow(
+    "This installation is private",
+  );
+});
+
+function rotation(sitesDomain = "club.example", domainsZone: string | null = zone) {
   const issued: (typeof tokenRequest.Type)[] = [];
   let secret: Schema.Json = "previous";
   const ok = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
@@ -216,17 +289,10 @@ function rotation(sitesDomain = "club.example", domainsZone: string | null = zon
         throw new Error("Wrong login");
       const path = new URL(request.url).pathname.slice("/client/v4".length);
       if (path === "/zones")
-        return ok([{ id: zone, name: "club.example", account: { id: account } }]);
-      if (path === `/accounts/${account}/workers/scripts/club-engine/settings`)
-        return ok({
-          bindings: [
-            { name: "ACCOUNT", type: "plain_text", text: account },
-            { name: "INSTALLATION", type: "json", json: installation },
-            { name: "ORGANIZATION", type: "json", json: installationSettings },
-            { name: "TOKEN", type: "secret_text" },
-          ],
-        });
-      if (path === `/accounts/${account}/tokens` && request.method === "POST") {
+        return ok([{ id: zone, name: "club.example", account: { id: accountId } }]);
+      if (path === `/accounts/${accountId}/workers/scripts/club-engine/settings`)
+        return ok(savedHost(sitesDomain, domainsZone, ["example.org"]));
+      if (path === `/accounts/${accountId}/tokens` && request.method === "POST") {
         if (failure === "denied")
           return Response.json(
             { success: false, errors: [{ code: 9109, message: "personal" }] },
@@ -254,7 +320,7 @@ function rotation(sitesDomain = "club.example", domainsZone: string | null = zon
         });
       }
       if (
-        path === `/accounts/${account}/workers/scripts/club-engine/secrets` &&
+        path === `/accounts/${accountId}/workers/scripts/club-engine/secrets` &&
         request.method === "PUT"
       ) {
         secret = Schema.decodeUnknownSync(Schema.Json)(await request.json());
@@ -308,7 +374,7 @@ it("replaces the engine secret with a separate account token restricted to proje
   expect(cloud.issued[0]?.policies).toEqual([
     {
       effect: "allow",
-      resources: { [`com.cloudflare.api.account.${account}`]: "*" },
+      resources: { [`com.cloudflare.api.account.${accountId}`]: "*" },
       permission_groups: [
         { id: "e086da7e2179491d91ee5f35b3ca210a" },
         { id: "bf7481a1826f439697cb59a20b22293e" },
@@ -332,7 +398,7 @@ it.each(["sites.club.example", "club.example"])(
     const cloud = rotation(sitesDomain, null);
     await cloud.run("club");
     expect(cloud.issued[0]?.policies.map((policy) => policy.resources)).toEqual([
-      { [`com.cloudflare.api.account.${account}`]: "*" },
+      { [`com.cloudflare.api.account.${accountId}`]: "*" },
     ]);
   },
 );

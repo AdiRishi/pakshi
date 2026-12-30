@@ -169,10 +169,9 @@ export async function invite(
   name: string,
   permissions: readonly SitePermission[] = sitePermissions,
 ) {
-  const { visitor: ada, by, id } = await openInstallation();
-  const administrator = await by();
+  const { visitor: ada, id } = await openInstallation();
   const organizationId = await ada.run(() =>
-    addOrganization(administrator, `Organization of ${name}`),
+    addOrganization({ id, email: named }, `Organization of ${name}`),
   );
   const email = `${name}@example.com`;
   const visitor = await local.visitor({ email, name });

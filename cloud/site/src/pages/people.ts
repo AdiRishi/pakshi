@@ -1,5 +1,5 @@
 import { sitePermissions } from "@repo/cloud-contract";
-import { installationSettings } from "@repo/cloud-contract/installation-settings";
+import { consoleJoin, installationSettings } from "@repo/cloud-contract/installation-settings";
 import { organizationRoles } from "@repo/cloud-contract/organization-roles";
 import { action, field, go, query } from "pakshi";
 
@@ -55,6 +55,7 @@ export const openOrganization = query({
       id: organization.id,
       name: organization.name,
       canManage,
+      publicRegistration: consoleJoin === "anyone",
       isAdministrator: organization.role === "administrator",
       members,
       invitations,
@@ -190,6 +191,18 @@ export const takeOut = action({
   },
 });
 
+const name = field.text({ maxLength: longestName });
+
+export const newOrganization = action({
+  signedIn: true,
+  input: { name },
+  refusals,
+  run: async ({ input, account, refuse }) => {
+    const id = await orRefuse(refuse, () => addOrganization(account, input.name));
+    return go(`/organizations/${id}`);
+  },
+});
+
 // The rest is for administrators.
 
 export const openPeople = query({
@@ -202,7 +215,7 @@ export const openPeople = query({
       site.system.data.organizations.all({ orderBy: { name: "asc" } }),
     ]);
     return {
-      domains: installationSettings.domains,
+      join: consoleJoin,
       hasGoogle: installationSettings.signInWith.some((way) => way !== "email"),
       people,
       removed,
@@ -294,20 +307,6 @@ export const removeByAddress = action({
     orRefuse(refuse, async () =>
       removeAddress(await openAsAdministrator(account), input.email.toLowerCase()),
     ),
-});
-
-const name = field.text({ maxLength: longestName });
-
-export const newOrganization = action({
-  signedIn: true,
-  input: { name },
-  refusals,
-  run: async ({ input, account, refuse }) => {
-    const id = await orRefuse(refuse, async () =>
-      addOrganization(await openAsAdministrator(account), input.name),
-    );
-    return go(`/organizations/${id}`);
-  },
 });
 
 export const rename = action({

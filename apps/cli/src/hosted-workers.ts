@@ -11,7 +11,7 @@ const color = Schema.TemplateLiteral(["#", Schema.String]).check(
 );
 export const InstallationSettings = Schema.Struct({
   name: Schema.NonEmptyString.check(Schema.isMaxLength(60), Schema.isPattern(/^[^<>\r\n]+$/u)),
-  domains: Schema.NonEmptyArray(Schema.String),
+  domains: Schema.Union([Schema.NonEmptyArray(Schema.String), Schema.Literal("anyone")]),
   email: Schema.String,
   look: Schema.Struct({ accent: color, background: color, text: color }),
 });

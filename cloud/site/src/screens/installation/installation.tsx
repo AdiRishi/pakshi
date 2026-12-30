@@ -47,7 +47,7 @@ type Version = Awaited<ReturnType<typeof openInstallation>>["versions"][number];
 
 export function Installation() {
   const text = useWords(words);
-  const { sitesDomain, emailsFrom, signInWith, domains } = route.useLoaderData();
+  const { sitesDomain, emailsFrom, signInWith, join } = route.useLoaderData();
   const { items, count } = useAttention();
   const steps = useOpenSteps();
   const ways: readonly string[] = signInWith;
@@ -69,7 +69,10 @@ export function Installation() {
             items={[
               [text.addresses, `*.${sitesDomain}`],
               [text.emails, emailsFrom],
-              [text.whoSignsIn, text.domains(domains)],
+              [
+                text.whoSignsIn,
+                join === "anyone" ? text.publicRegistration : text.domains(join.domains),
+              ],
               [
                 text.signIn,
                 !ways.includes("google")

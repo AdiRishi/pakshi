@@ -122,6 +122,7 @@ type Action =
   | {
       kind: "host";
       approvals: readonly string[] | null;
+      publicRegistration: boolean;
       withoutCustomerDomains: boolean;
       visitsWorker: string | null;
     }
@@ -138,10 +139,22 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
         message: `This account has no installation called ${prefix}.`,
       });
     const ask = yield* questions;
-    const answers = saved ?? (yield* askInstallationSettings(ask));
+    const publicRegistration = action.kind === "host" && action.publicRegistration;
+    if (saved && publicRegistration && saved.installationSettings.domains !== "anyone")
+      return yield* new HostError({
+        message:
+          "This installation is private. Only a new installation can enable public registration.",
+        advice: "Omit --public-registration to keep the current sign-in domains.",
+      });
+    const answers = saved ?? (yield* askInstallationSettings(ask, publicRegistration));
     const { sitesDomain } = answers;
     let { installationSettings } = answers;
-    if (action.kind === "host" && saved && !installationSettings.domains.every(isEmailDomain)) {
+    if (
+      action.kind === "host" &&
+      saved &&
+      installationSettings.domains !== "anyone" &&
+      !installationSettings.domains.every(isEmailDomain)
+    ) {
       yield* Console.error("The saved sign-in domains include an invalid email domain.");
       installationSettings = { ...installationSettings, domains: yield* askDomains(ask) };
     }
@@ -160,7 +173,11 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
     const address = `https://${domain.hostname}`;
     const engine = `${prefix}-engine`;
     const target = `Installation ${prefix}, Cloudflare account ${account}, zone ${domain.zone.name} ${domain.zone.id}.`;
-    const approve = (what: string) => confirm(ask, prefix, `${target}\n${what}`);
+    const registration =
+      installationSettings.domains === "anyone"
+        ? "Public registration. Anyone can sign in, create organizations and host sites on this account."
+        : `Private registration. People at ${installationSettings.domains.join(", ")} and invited people can sign in. Only administrators can create organizations.`;
+    const approve = (what: string) => confirm(ask, prefix, [target, registration, what].join("\n"));
     const tokenUse =
       access.kind === "browser"
         ? [
@@ -359,11 +376,13 @@ const command = Effect.fnUntraced(function* (name: string, action: Action) {
 export const host = Effect.fnUntraced(function* ({
   name,
   approvedRuntimeAdditions: list = null,
+  publicRegistration = false,
   withoutCustomerDomains = false,
   visitsWorker = null,
 }: {
   name: string;
   approvedRuntimeAdditions?: string | null;
+  publicRegistration?: boolean;
   withoutCustomerDomains?: boolean;
   visitsWorker?: string | null;
 }) {
@@ -377,7 +396,13 @@ export const host = Effect.fnUntraced(function* ({
       message:
         "Give --approved-runtime-additions the full SHA-256 hashes of reviewed added-modules.js files, separated by commas, or none to clear approvals.",
     });
-  return yield* command(name, { kind: "host", approvals, withoutCustomerDomains, visitsWorker });
+  return yield* command(name, {
+    kind: "host",
+    approvals,
+    publicRegistration,
+    withoutCustomerDomains,
+    visitsWorker,
+  });
 });
 export const recover = ({ name, email }: { name: string; email: string }) =>
   command(name, { kind: "admin", email });

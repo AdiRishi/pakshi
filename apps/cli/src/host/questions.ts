@@ -54,6 +54,7 @@ export const askDomains = Effect.fnUntraced(function* (ask: Effect.Success<typeo
 
 export const askInstallationSettings = Effect.fnUntraced(function* (
   ask: Effect.Success<typeof questions>,
+  publicRegistration: boolean,
 ) {
   const sitesDomain = (yield* ask("Which domain will you use just for Pakshi?")).toLowerCase();
   if (!Schema.is(Hostname)(sitesDomain))
@@ -65,7 +66,9 @@ export const askInstallationSettings = Effect.fnUntraced(function* (
     return yield* new HostError({
       message: "Use 1 to 60 characters for the name, without < or >.",
     });
-  const domains = yield* askDomains(ask);
+  const domains: InstallationSettings["domains"] = publicRegistration
+    ? "anyone"
+    : yield* askDomains(ask);
   return {
     sitesDomain,
     installationSettings: {

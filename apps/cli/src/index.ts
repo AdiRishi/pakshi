@@ -48,6 +48,10 @@ const host = Command.make(
   "host",
   {
     ...installation,
+    publicRegistration: Flag.Boolean("public-registration").pipe(
+      Flag.withDefault(false),
+      Flag.withDescription("Let anyone sign in and create organizations on a new installation"),
+    ),
     withoutCustomerDomains: Flag.Boolean("without-customer-domains").pipe(
       Flag.withDefault(false),
       Flag.withDescription("Install without customer domains or Cloudflare for SaaS"),

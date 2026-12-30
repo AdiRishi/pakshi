@@ -1,18 +1,21 @@
 import { Refused } from "@repo/cloud-contract";
+import { consoleJoin } from "@repo/cloud-contract/installation-settings";
+import type { Account } from "pakshi";
 
 import { failWith } from "../data/refusals";
 import { noteIn } from "../deeds/note";
 import { site } from "../site";
 import { membershipChange } from "./ownership";
-import { onlyWith } from "./people";
+import { onlyWith, openAsAdministrator } from "./people";
 import { type By, save } from "./save";
 
 const isTaken = (name: string) =>
   new Refused({ reason: `An organization called "${name}" already exists.` });
 
-export async function addOrganization(by: By, name: string) {
+export async function addOrganization(account: Pick<Account, "id" | "email">, name: string) {
+  const by = consoleJoin === "anyone" ? null : await openAsAdministrator(account);
   const id = crypto.randomUUID();
-  const { actor } = by;
+  const actor = { accountId: account.id, email: account.email, deployKey: null };
   const change = await membershipChange(actor.accountId);
   await save(
     by,
@@ -22,7 +25,10 @@ export async function addOrganization(by: By, name: string) {
       data.memberships.create({ organizationId: id, accountId: actor.accountId, role: "owner" });
       noteIn(data, actor, { what: "organization.made", organization: { id, name }, role: "owner" });
     },
-    { isThere: () => isTaken(name) },
+    {
+      ifAccountsActive: [{ id: account.id, verifiedEmail: account.email }],
+      isThere: () => isTaken(name),
+    },
   );
   return id;
 }
