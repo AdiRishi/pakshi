@@ -116,7 +116,7 @@ export const replacementInvoice = Effect.fnUntraced(function* (
     replacement.taxes.some((tax) => tax.amount < 0 || tax.taxable < 0) ||
     replacement.net + taxTotal(replacement.taxes) !== replacement.gross
   )
-    return yield* staffRefusal("condition", forStaff.said("order.priceAfterReturn"));
+    return yield* staffRefusal("condition", forStaff.said("order.creditTaxChanged"));
   return replacement;
 });
 

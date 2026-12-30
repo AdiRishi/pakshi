@@ -154,10 +154,9 @@ const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Chan
     (funding.refunded || lines.some((item) => item.returned || item.cancelled))
   )
     return yield* staffRefusal("condition", forStaff.said("order.priceAfterReturn"));
-  const credits =
-    restore && funding.refunded
-      ? (yield* refundsFor(id)).flatMap((row) => row.lines).filter((item) => item.source === line)
-      : [];
+  const credits = funding.refunded
+    ? (yield* refundsFor(id)).flatMap((row) => row.lines).filter((item) => item.source === line)
+    : [];
   const balance = funding.due - funding.credit + difference;
   const requiresApproval =
     before.price !== after.price || before.taxClass !== after.taxClass || difference !== 0;
