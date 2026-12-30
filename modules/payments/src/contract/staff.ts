@@ -383,7 +383,7 @@ export const money = contract("money", {
             ),
           }),
         ),
-        /** Provider confirmations for this payment, including transfers the bank later returned. */
+        /** Confirmed transfers for approved refunds, including transfers the bank later returned. */
         transfers: Schema.Array(
           Schema.Struct({
             /** The name of this transfer at the provider. A retry after refusal has a new name. */
