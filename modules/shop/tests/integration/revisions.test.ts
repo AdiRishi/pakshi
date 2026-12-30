@@ -196,6 +196,53 @@ it("refuses a reviewed edit after a colleague corrects the shipped parcel", asyn
   });
 });
 
+it("checks the seller's limit with the shipped rate and the reviewed replacement rate", async () => {
+  const { shop, place, xl } = await clothingShop();
+  const { issuer } = await shop.staff("taxes.places", {});
+  const registration = {
+    place: "GB",
+    ratesOf: { country: "GB", region: "" },
+    goodsUpTo: pounds(11400),
+    taxNumber: null,
+  };
+  await shop.saveSeller({ collects: [registration] }, issuer);
+  const { id, change, sent } = await place("sophie");
+  const edit = { ...change, variant: xl };
+  const rate = {
+    country: "GB",
+    region: "",
+    kind: null,
+    from: "2027-01-01",
+    parts: [{ name: "VAT", percent: 12.5 }],
+    cheaper: null,
+  };
+  await shop.staff("taxes.save_rate", rate);
+  const stale = await review(shop, edit);
+  await shop.staff("taxes.save_rate", {
+    ...rate,
+    cheaper: { upTo: pounds(500), parts: [{ name: "VAT", percent: 5 }] },
+  });
+  await expect(
+    shop.staff("orders.apply_revision", { ...stale, buyerApproved: true }),
+  ).rejects.toMatchObject({ code: "condition" });
+  const current = await review(shop, edit);
+  const { reviewed } = await shop.staff("orders.apply_revision", {
+    ...current,
+    buyerApproved: true,
+  });
+  expect(await shop.staff("taxes.of_order", { order: id, calculation: reviewed })).toMatchObject({
+    calculator: { kind: "pakshi", goodsNet: 11400 },
+    lines: [
+      { line: sent.id, value: 6000, taxes: [{ ppm: 200000, amount: 1000 }] },
+      { line: edit.line, value: 7200, taxes: [{ ppm: 125000, amount: 800 }] },
+      { kind: "delivery" },
+    ],
+  });
+  expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
+    calculator: { goodsNet: 10000 },
+  });
+});
+
 it("binds approval to the quoted price and collects only the increase when the buyer pays", async () => {
   const { shop, coats, xl, place } = await clothingShop();
   const { id, buyer, change, get } = await place("sophie");

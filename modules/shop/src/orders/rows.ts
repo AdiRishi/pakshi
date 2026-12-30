@@ -1,7 +1,7 @@
 import type { Place } from "@repo/addresses";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { addressLines } from "@repo/addresses/world";
-import { RateSource, WhyNoTax } from "@repo/invoices/contract";
+import { WhyNoTax } from "@repo/invoices/contract";
 import { taxTotal } from "@repo/invoices/rules";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -14,7 +14,7 @@ import { DraftQuote } from "../contract/drafts.ts";
 import type { Order } from "../contract/index.ts";
 import type { ListedOrder } from "../contract/orders.ts";
 import { Location } from "../contract/stock.ts";
-import { Components, TaxTerms } from "../contract/taxes.ts";
+import { AppliedRate, Components, TaxTerms } from "../contract/taxes.ts";
 import type { Pool } from "../rules/books.ts";
 import { fulfilmentStates } from "../rules/order.ts";
 
@@ -34,7 +34,7 @@ export const writePostage = Schema.encodeSync(PostageText);
 const LocationText = Schema.fromJsonString(Location);
 export const writeLocation = Schema.encodeSync(LocationText);
 const TaxTermsText = Schema.fromJsonString(TaxTerms);
-const RateText = Schema.fromJsonString(RateSource);
+const RateText = Schema.fromJsonString(AppliedRate);
 export const writeTaxTerms = Schema.encodeSync(TaxTermsText);
 export const writeRateSource = Schema.encodeSync(RateText);
 export const Taxes = Schema.fromJsonString(Components);

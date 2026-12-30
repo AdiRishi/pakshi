@@ -227,8 +227,10 @@ const createOrder = Effect.fnUntraced(function* (
       delivery_location,delivery_help,${issuer},${writeTaxTerms(taxed.terms)},${seen},${now}
     FROM shop_orders WHERE id=${order.id}`;
   const rows = yield* linesFor({ id, language: order.language }, selection, {
-    payBy: "online",
-    delivery: { name: delivery, price: 0, taxes: taxed.taxes, cash: null },
+    delivery: { name: delivery, price: 0 },
+    lines: selection.lines,
+    taxes: taxed.taxes,
+    fee: 0,
   });
   yield* carryOut([
     ...rows.map(

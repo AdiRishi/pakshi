@@ -88,6 +88,20 @@ it("requires fresh consent when the included tax changes without changing the to
   ).not.toBeNull();
 });
 
+it("requires a new review when staff replace a rate without changing the tax due", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1200, 5] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  const rate = { ...britain, from: "2027-01-01", parts: vat(20) };
+  await shop.staff("taxes.save_rate", rate);
+  const url = await asha.checkout();
+  const before = await asha.get(url);
+  await shop.staff("taxes.save_rate", { ...rate, cheaper: { upTo: pounds(500), parts: vat(5) } });
+  expect((await asha.fill(url, before, post)).location).toBeNull();
+});
+
 it("taxes rounded cash prices and charges the delivery rate on the cash fee", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
@@ -191,6 +205,21 @@ it("charges the tax of Germany on a parcel from Berlin to Vienna, until staff us
 });
 
 const leeds = { country: "GB", line1: "1 Mill Street", city: "Leeds", postcode: "LS1 1AA" };
+
+it("keeps the rate used to test the limit when the buyer pays tax at the border", async () => {
+  const shop = await openShop({ seller: false });
+  await shop.saveSeller({ collects: [{ ...row("GB"), goodsUpTo: pounds(999) }] });
+  const order = await sendTo(shop, [[1200]], leeds);
+  await shop.staff("taxes.save_rate", { ...britain, from: "2027-01-01", parts: vat(5) });
+  expect(await shop.staff("taxes.of_order", { order })).toMatchObject({
+    calculator: { kind: "pakshi", goodsNet: 1000 },
+    registration: { goodsUpTo: pounds(999) },
+    lines: [
+      { source: { parts: [{ ppm: 200000 }] }, taxes: [], noTax: "export" },
+      { source: null, taxes: [], noTax: "export" },
+    ],
+  });
+});
 
 it("charges the whole rate for food until staff write a lower one", async () => {
   const shop = await openShop();
@@ -347,8 +376,10 @@ it("goes by a rate of staff from its day on, and orders keep theirs", async () =
   const first = await buy();
   await shop.advance(24 * 60 * 60_000);
   const second = await buy();
-  await shop.staff("taxes.delete_rate", { id });
+  await shop.staff("taxes.save_rate", { ...britain, from: "2027-03-11", parts: vat(0) });
   const third = await buy();
+  await shop.staff("taxes.delete_rate", { id });
+  const fourth = await buy();
   const taxOf = async (order: string) => (await shop.staff("orders.get", { order })).tax;
   expect(await taxOf(first)).toEqual(pounds(200));
   expect(await taxOf(second)).toEqual(pounds(57));
@@ -362,11 +393,15 @@ it("goes by a rate of staff from its day on, and orders keep theirs", async () =
     registration: row("GB"),
     destination: { country: "GB", region: "" },
     lines: [
-      { source: { id, from: "2027-03-11" }, taxes: [{ ppm: 50000, base: 1200, amount: 57 }] },
+      {
+        source: { id, from: "2027-03-11", parts: [{ name: "VAT", ppm: 50000 }], cheaper: null },
+        taxes: [{ ppm: 50000, base: 1200, amount: 57 }],
+      },
       { kind: "delivery" },
     ],
   });
-  expect(await taxOf(third)).toEqual(pounds(200));
+  expect(await taxOf(third)).toEqual(pounds(0));
+  expect(await taxOf(fourth)).toEqual(pounds(200));
 });
 
 it("lets nobody buy where the tax is due and nobody has said how much", async () => {

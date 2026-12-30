@@ -50,6 +50,7 @@ export const taxNow = Effect.fnUntraced(function* (currency: string) {
       return {
         taxes: result.lines,
         terms: {
+          calculator: result.calculator,
           seller: from?.seller ?? null,
           on: on || null,
           registration: result.registration,

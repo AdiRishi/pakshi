@@ -37,7 +37,23 @@ const place = {
   region: Schema.String,
 };
 
+const Parts = Schema.Array(Schema.Struct({ name: Schema.String, ppm: Schema.Int }));
+export const Cheaper = Schema.Struct({ upTo: Schema.Int, currency: Schema.String, parts: Parts });
+
+/** The rule used at the time, even if staff later overwrite the same rate ID. */
+export const AppliedRate = Schema.Struct({
+  ...RateSource.fields,
+  parts: Parts,
+  cheaper: Schema.NullOr(Cheaper),
+});
+export type AppliedRate = typeof AppliedRate.Type;
+
 export const TaxTerms = Schema.Struct({
+  calculator: Schema.Struct({
+    kind: Schema.Literal("pakshi"),
+    /** Net goods tested against the seller's limit, including when the order exceeded it. */
+    goodsNet: Schema.NullOr(Schema.Int),
+  }),
   on: Schema.NullOr(Day),
   seller: Schema.NullOr(Seller),
   registration: Schema.NullOr(Collects),
@@ -59,9 +75,17 @@ const settings = { business: true, staff: { can: "settings.edit" } } as const;
 export const taxes = contract("taxes", {
   operations: {
     of_order: operation({
-      says: "Read the original seller, registration and included tax by line in the smallest currency unit.",
-      input: { order: Schema.String },
+      says: "Read the accepted tax calculation by line in the smallest currency unit. Defaults to the original sale.",
+      input: {
+        order: Schema.String,
+        /** The original quote ID or the reviewed ID of a saved revision. */
+        calculation: Schema.optionalKey(Schema.String),
+      },
       output: Schema.Struct({
+        calculation: Schema.String,
+        payBy: Schema.Literals(["online", "cash"]),
+        /** Smallest amount the courier accepts, in minor units. */
+        cashUnit: Schema.NullOr(Schema.Int),
         issuer: Text,
         ...TaxTerms.fields,
         currency: Schema.String,
@@ -72,7 +96,13 @@ export const taxes = contract("taxes", {
             title: Schema.String,
             taxClass: Text,
             code: Text,
-            source: Schema.NullOr(RateSource),
+            source: Schema.NullOr(AppliedRate),
+            variant: Text,
+            quantity: Schema.Int,
+            price: Schema.Int,
+            amount: Schema.Int,
+            /** Full replacement value. Only the new charge is taxable here. */
+            exchangeValue: Schema.NullOr(Schema.Int),
             value: Schema.Int,
             discount: Schema.Int,
             taxes: Components,

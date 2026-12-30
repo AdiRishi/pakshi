@@ -30,6 +30,7 @@ import {
   type OrderRow,
   writeRateSource,
   writeTaxes,
+  writeTaxTerms,
 } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { marketById } from "../prices/markets.ts";
@@ -124,6 +125,7 @@ const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Chan
   if (funding.held || funding.checking)
     return yield* staffRefusal("condition", forStaff.said("order.checking"));
   const { stock, reserve } = yield* reviewStock(id, replace.variant, variant, replace.quantity);
+  const terms = order.tax_terms!;
   const before = {
     variant: replace.variant,
     title: replace.title,
@@ -137,6 +139,8 @@ const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Chan
     taxClass: replace.tax_class,
     code: replace.hs_code,
     source: replace.tax_rate,
+    calculator: terms.calculator,
+    exchangeValue: replace.exchange_value,
     taxes: replace.taxes,
     noTax: replace.no_tax,
     total,
@@ -181,7 +185,12 @@ const quote = Effect.fnUntraced(function* ({ id, revision, line, variant }: Chan
   const reviewed = yield* hash(
     JSON.stringify([detail, reserve, funding.paid, funding.refunded, credits]),
   );
-  return { order, invoice, detail: { ...detail, reviewed } };
+  return {
+    order,
+    terms: { ...terms, calculator: after.calculator },
+    invoice,
+    detail: { ...detail, reviewed },
+  };
 });
 
 export const reviewRevision = Effect.fn("orders.reviewRevision")(function* (input: Change) {
@@ -200,7 +209,7 @@ const approved = Effect.fnUntraced(function* (input: Apply) {
 
 const save = Effect.fnUntraced(function* (input: Apply) {
   const { sql } = yield* Database;
-  const { order, invoice, detail: current } = yield* approved(input);
+  const { order, terms, invoice, detail: current } = yield* approved(input);
   const { id, line, after, number } = current;
   const at = yield* Clock.currentTimeMillis;
   const saved: Revision = {
@@ -219,10 +228,11 @@ const save = Effect.fnUntraced(function* (input: Apply) {
     unbilled_value: after.value,
     unbilled_taxes: writeTaxes(after.taxes),
     sent_taxes: writeTaxes(after.taxes.map((tax) => ({ ...tax, amount: 0, base: 0 }))),
-  })}, exchange_value = exchange_value + ${current.difference},
+  })},
     on_slip = iif(on_slip IS NULL, NULL, -1) WHERE id=${line}`;
   yield* swapStock(saved);
-  yield* sql`UPDATE shop_orders SET revision=revision+1, updated_at=${at} WHERE id=${id}`;
+  yield* sql`UPDATE shop_orders SET revision=revision+1, updated_at=${at},
+    tax_terms=${writeTaxTerms(terms)} WHERE id=${id}`;
   if (invoice) yield* adjustInvoice(order, saved, invoice);
   if (current.difference) yield* reviseFunding(id);
   if (current.notifyBuyer) yield* yield* emailBuyer(id, { about: "revised", parcel: null });

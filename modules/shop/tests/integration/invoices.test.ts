@@ -25,7 +25,14 @@ it("bills the accepted seller and tax even when the registration changes before 
     { collects: [registration] },
     { collects: [] },
   ]);
-  expect(await shop.staff("taxes.of_order", { order })).toMatchObject({ registration });
+  const quote = await shop.staff("pricing.quote", { order });
+  assert.isNotNull(quote);
+  expect(await shop.staff("taxes.of_order", { order })).toMatchObject({
+    calculation: quote.id,
+    calculator: { kind: "pakshi", goodsNet: 1000 },
+    payBy: "online",
+    registration,
+  });
   const { lines, payment } = await shop.staff("orders.get", { order });
   const [invoice] = await shop.staff("invoices.about", { source: "shop", sourceId: order });
   assert.isDefined(invoice);
@@ -70,7 +77,14 @@ it("bills the accepted seller and tax even when the registration changes before 
 });
 
 it("issues a cash order before collection with the rounded goods, delivery and fee", async () => {
-  const shop = await openShop();
+  const shop = await openShop({ seller: false });
+  const registration = {
+    place: "GB",
+    ratesOf: { country: "GB", region: "" },
+    goodsUpTo: pounds(2504),
+    taxNumber: null,
+  };
+  await shop.saveSeller({ collects: [registration] });
   await addDeliveries(shop);
   await allowCash(shop, { fee: 200 });
   const jumper = await addProduct(shop, { sizes: { S: [1033, 9] } });
@@ -79,7 +93,9 @@ it("issues a cash order before collection with the rounded goods, delivery and f
   const order = await asha.orderWithCash();
   const page = await asha.order(order);
   expect(page?.status).toBe("placed");
-  expect(await shop.staff("pricing.quote", { order })).toMatchObject({
+  const quote = await shop.staff("pricing.quote", { order });
+  assert.isNotNull(quote);
+  expect(quote).toMatchObject({
     lines: [{ quantity: 3, price: pounds(1033), total: pounds(3005) }],
     delivery: pounds(395),
     fee: pounds(200),
@@ -91,6 +107,42 @@ it("issues a cash order before collection with the rounded goods, delivery and f
     gross: 3600,
     payment: null,
     lines: [{ quantity: 3, gross: 3005, grossDiscount: 94 }, { gross: 395 }, { gross: 200 }],
+  });
+  await jumper.changePrices({ S: 2000 });
+  await shop.staff("orders.change_buyer", {
+    id: order,
+    email: "asha@home.example",
+    name: "Asha Verma",
+    phone: null,
+    address: {
+      country: "GB",
+      region: "",
+      city: "Leeds",
+      line1: "2 Mill Street",
+      line2: "",
+      postcode: "LS1 1AA",
+    },
+  });
+  expect(await shop.staff("taxes.of_order", { order })).toMatchObject({
+    calculation: quote.id,
+    payBy: "cash",
+    cashUnit: 100,
+    calculator: { kind: "pakshi", goodsNet: 2504 },
+    registration,
+    destination: { country: "GB", region: "" },
+    lines: [
+      {
+        variant: jumper.ids["S"],
+        quantity: 3,
+        price: 1033,
+        amount: 3099,
+        discount: 94,
+        value: 3005,
+        taxes: [{ base: 3005, amount: 501 }],
+      },
+      { kind: "delivery", value: 395, taxes: [{ base: 395, amount: 66 }] },
+      { kind: "fee", value: 200, taxes: [{ base: 200, amount: 33 }] },
+    ],
   });
   expect((await asha.get(page?.url ?? "")).html).toContain(invoice.url);
 });

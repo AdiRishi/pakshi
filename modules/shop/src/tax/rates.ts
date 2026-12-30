@@ -3,15 +3,13 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
+import { AppliedRate, Cheaper } from "../contract/taxes.ts";
 import type { TaxPlace } from "../rules/tax-area.ts";
-import { type AppliedRate, deliveryKind, type Rate } from "../rules/tax.ts";
+import { deliveryKind, type Rate } from "../rules/tax.ts";
 import { always, type KnownKind, knownKinds, knownOf } from "./known.ts";
 
-const Parts = Schema.Array(Schema.Struct({ name: Schema.String, ppm: Schema.Int }));
-const PartsText = Schema.fromJsonString(Parts);
-const CheaperText = Schema.fromJsonString(
-  Schema.Struct({ upTo: Schema.Int, currency: Schema.String, parts: Parts }),
-);
+const PartsText = Schema.fromJsonString(AppliedRate.fields.parts);
+const CheaperText = Schema.fromJsonString(Cheaper);
 export const writeParts = Schema.encodeSync(PartsText);
 export const writeCheaper = Schema.encodeSync(CheaperText);
 
@@ -102,12 +100,10 @@ export function rateFor(
   ): AppliedRate => ({
     parts: rate.parts,
     cheaper: rate.cheaper,
-    source: {
-      ...place,
-      kind: category,
-      id: merchant?.id ?? null,
-      from: !merchant && from === always ? null : from,
-    },
+    ...place,
+    kind: category,
+    id: merchant?.id ?? null,
+    from: !merchant && from === always ? null : from,
   });
   const { country } = ratesOf;
   const region = ratesOf.region || (to.country === country ? to.region : "");

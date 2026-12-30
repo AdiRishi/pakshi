@@ -90,7 +90,7 @@ export const localQuote = Effect.fnUntraced(function* (
       {
         ...way,
         ...priced,
-        cash: atDoor && { ...cash, lines: rounded.map(({ value }) => value), taxes: atDoor.taxes },
+        cash: atDoor && { ...cash, lines: rounded.map(({ value }) => value), ...atDoor },
       },
     ];
   });
@@ -109,13 +109,11 @@ export const localQuote = Effect.fnUntraced(function* (
         way.location,
         way.postage && [way.postage.request, way.postage.price, way.postage.days],
         tax.issuer,
-        way.terms.seller,
-        way.terms.registration,
-        goods.map(({ kind }) => kind),
+        things.map(({ variant }) => facts.get(variant)),
         total,
       ]);
       const deposit = depositOn(total);
-      const seen = yield* hash(shared, "online", JSON.stringify([way.taxes, deposit]));
+      const seen = yield* hash(shared, "online", JSON.stringify([way.terms, way.taxes, deposit]));
       const { cash } = way;
       const atDoor = cash && {
         ...cash,

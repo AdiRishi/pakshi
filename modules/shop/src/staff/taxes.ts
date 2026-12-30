@@ -16,8 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { ShownRate, taxes } from "../contract/taxes.ts";
-import { originalSale } from "../orders/revisions.ts";
-import { linesOf } from "../orders/rows.ts";
+import { calculationOf } from "../orders/revisions.ts";
 import { markets } from "../prices/markets.ts";
 import { placeKey, placeOfKey, taxPlaceOf } from "../rules/tax-area.ts";
 import { deliveryKind, type Rate, rowFor, type TaxPart } from "../rules/tax.ts";
@@ -40,16 +39,20 @@ import { idIn } from "./thing.ts";
 type Input<Name extends keyof (typeof taxes)["operations"]> = InputOf<typeof taxes, Name>;
 type Place = Pick<Input<"save_rate">, "country" | "region">;
 
-export const orderTax = Effect.fn("taxes.ofOrder")(function* ({ order }: Input<"of_order">) {
+export const orderTax = Effect.fn("taxes.ofOrder")(function* ({
+  order,
+  calculation,
+}: Input<"of_order">) {
   yield* checkPerson("payments.read");
   const found = yield* orderNamed(order);
-  const sale =
-    found.placed_at === null
-      ? { ...found, lines: (yield* linesOf([found.id])).get(found.id) ?? [] }
-      : yield* originalSale(found.id);
-  if (!sale?.tax_terms) return yield* staffRefusal("not_found", forStaff.said("order.none"));
+  const sale = yield* calculationOf(found, calculation);
+  if (!sale?.tax_terms || !sale.quote_id)
+    return yield* staffRefusal("not_found", forStaff.said("order.none"));
   const { issuer_id: issuer, tax_terms: terms, currency, lines } = sale;
   return {
+    calculation: calculation ?? sale.quote_id,
+    payBy: found.pay_by,
+    cashUnit: found.pay_by === "cash" ? found.cash_unit : null,
     issuer,
     ...terms,
     currency,
@@ -60,6 +63,11 @@ export const orderTax = Effect.fn("taxes.ofOrder")(function* ({ order }: Input<"
       taxClass: line.tax_class,
       code: line.hs_code,
       source: line.tax_rate,
+      variant: line.variant,
+      quantity: line.quantity,
+      price: line.price,
+      amount: line.amount,
+      exchangeValue: line.exchange_value,
       value: line.value,
       discount: line.discount,
       taxes: line.taxes,
