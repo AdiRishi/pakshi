@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition/wire";
+import { attentionModule, findModule } from "@repo/kernel";
 import type { InputOf, OperationsOf } from "@repo/module/contract";
 import type { Answer } from "@repo/module/host";
 import { team } from "@repo/staff/contract";
@@ -54,10 +55,16 @@ const asked = {
 } as const;
 const listing = { ...asked, cursor: null, limit: 10, total: true };
 const business = { staff: null };
+const first = Date.parse("2027-01-01T00:00:00Z");
 
 async function openDesk(storage?: Parameters<typeof openSite>[1]) {
   const desk = await openSite(definition, storage, [staffModule]);
-  const modules = [dataModule, staffModule];
+  const modules = [
+    dataModule,
+    staffModule,
+    findModule([dataModule]),
+    attentionModule([dataModule]),
+  ];
   const web = HttpRouter.toWebHandler(
     Layer.merge(
       HttpRouter.add("GET", "/developer", signInDeveloper),
@@ -318,6 +325,34 @@ it("applies the current assignments to a saved view", async () => {
   });
   await assign("ana", []);
   expect(await ask("staff.views", { list })).toMatchObject({ refused: { code: "not_allowed" } });
+});
+
+it("omits unassigned matches in global and collection search", async () => {
+  const { ask } = await openDesk();
+  expect(await ask("find.everything", { words: "dance" })).toMatchObject({
+    ok: expect.arrayContaining([
+      expect.objectContaining({ items: [expect.objectContaining({ title: "Perth dance" })] }),
+    ]),
+  });
+  expect(await ask("find.everything", { words: "drama" })).toMatchObject({
+    ok: [
+      { hasFailed: false, items: [] },
+      { hasFailed: false, items: [] },
+    ],
+  });
+  expect(await ask("records.list", { ...listing, search: "drama" })).toMatchObject({
+    ok: { items: [], total: 0 },
+  });
+});
+
+it("counts waiting records and dates only where the member can edit", async () => {
+  const { ask, signInAs } = await openDesk();
+  expect(await ask("attention.waiting", {})).toEqual({ ok: [] });
+  await signInAs("ben");
+  expect(await ask("attention.waiting", {})).toMatchObject({
+    ok: [{ count: 1, oldest: first + 1000, newest: first + 1000 }],
+  });
+  expect(await ask("attention.list", {})).toMatchObject({ ok: [{ count: 1, at: first + 1000 }] });
 });
 
 it("keeps hidden fields and money out of scoped projections, filters and sums", async () => {

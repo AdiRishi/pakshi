@@ -5,7 +5,7 @@ import {
   defineModule,
   letOthersIn,
   log,
-  mayDo,
+  mayWork,
   type Module,
   staffReader,
 } from "@repo/module/runtime";
@@ -23,7 +23,7 @@ const findIn = <Services>(modules: readonly Module<Services>[]) =>
     const reader = yield* staffReader;
     const finders = yield* Effect.forEach(modules, ({ finds }) => finds ?? Effect.succeed([]));
     return yield* Effect.forEach(
-      finders.flat().filter(({ needs }) => mayDo(staff, needs)),
+      finders.flat().filter(({ needs, directory }) => mayWork(staff, needs, directory)),
       ({ label, find: ask }) =>
         // Each part can look at everything that it has.
         Effect.andThen(letOthersIn, ask(words, mostOfEach)).pipe(

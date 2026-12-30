@@ -5,7 +5,7 @@ import {
   type Database,
   defineModule,
   type Jobs,
-  mayDo,
+  mayWork,
   type Module,
   type Noticed,
   staffReader,
@@ -38,8 +38,8 @@ export const attentionModule = <Services>(
     const { staff } = yield* Call;
     const reader = yield* staffReader;
     return (yield* findWaiting).flatMap(
-      ({ needs, title, detail, count, oldest, newest, opens }): WaitingItem[] =>
-        mayDo(staff, needs)
+      ({ needs, directory, title, detail, count, oldest, newest, opens }): WaitingItem[] =>
+        mayWork(staff, needs, directory)
           ? [{ ...said(reader, title, detail), count, oldest, newest, opens }]
           : [],
     );
@@ -54,8 +54,9 @@ export const attentionModule = <Services>(
     const items = waiting.flatMap(({ oldest, newest, isNamed, ...item }): Noticed[] =>
       isNamed ? [] : [{ ...item, section: "waiting", at: newest ?? oldest, by: null }],
     );
-    return [...items, ...others].flatMap(({ needs, title, detail, ...item }): AttentionItem[] =>
-      mayDo(staff, needs) ? [{ ...item, ...said(reader, title, detail) }] : [],
+    return [...items, ...others].flatMap(
+      ({ needs, directory, title, detail, ...item }): AttentionItem[] =>
+        mayWork(staff, needs, directory) ? [{ ...item, ...said(reader, title, detail) }] : [],
     );
   });
 

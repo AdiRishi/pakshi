@@ -13,6 +13,8 @@ import type { AttentionItem, WaitingItem } from "./item.ts";
 /** Something for the people who can do something about it. */
 export type Noticed = Omit<AttentionItem, "title" | "detail"> & {
   readonly needs: Permission;
+  /** Only for results selected under the member's assignments in this directory. */
+  readonly directory?: string;
   /**
    * For a problem, what kind it is, such as "payments.taken_back". Staff hear of each kind once a day at
    * most. Without it, all problems of the module are one kind.
@@ -33,7 +35,7 @@ export type FindAttention<Services> = Effect.Effect<
 
 /** What waits for whoever has `needs`, with how much of it. */
 export type Waiting = Omit<WaitingItem, "title" | "detail"> &
-  Pick<Noticed, "needs" | "title" | "detail"> & {
+  Pick<Noticed, "needs" | "directory" | "title" | "detail"> & {
     /** The module's own `attention` names each of them, so Home doesn't count them as well. */
     readonly isNamed?: true;
   };

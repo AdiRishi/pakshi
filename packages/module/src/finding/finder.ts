@@ -20,6 +20,8 @@ export interface Found {
 /** One part of the site that somebody can look through, such as its people or one collection. */
 export interface Finder<Services> {
   readonly needs: Permission;
+  /** Only for results selected under the member's assignments in this directory. */
+  readonly directory?: string;
   /** What the part is called: a text of Pakshi, or a name that the site gave. */
   readonly label: Said;
   /** At most this many, the best or the newest first. */
