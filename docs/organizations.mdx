@@ -45,12 +45,12 @@ In the site folder with `@pakshi/cli` installed, use the actual project link.
 npx pakshi login --project https://pakshi.acme-sites.com/sites/tea-shop
 ```
 
-1. Have someone who can deploy the site open the printed approval link. Check the computer, console address and site. Keep **Build and preview** for review only. **Build, preview and deploy to production** lets this session release code without further approval.
+1. Ask someone who can create previews or deploy the site to open the approval link. Check the computer, console address and site. Choose **Build and preview** for previews only. **Deploy to production** lets the computer release code without further approval. To use `npx pakshi deploy`, the person approving the login also needs **See the site and its status** before they approve it.
 2. Enter the one-time code in the requesting terminal within ten minutes. If the command exited, run `npx pakshi login CODE` there with the displayed code.
 3. Check the reported site and grant. For this example, create `pakshi.json` with `{ "cloud": "tea-shop" }`. If the file already names a different site, stop and confirm the destination. [Create and review the preview](./deploy.mdx).
 4. When access should end, choose **Disconnect** for that computer under **Your account**, or run `npx pakshi logout` in its workspace. If logout couldn't reach the console, disconnect there too.
 
-Preview access lets the agent upload builds and create, list and end previews. Production access adds `status`, deployment plans and deployment. Neither project login can roll back, pull source, read failure logs, change secrets, import data or create a Studio owner.
+The computer receives only the permissions shown at approval. A production login can include preview permissions if the person approving it has them. Reconnect to use permissions granted later. Neither project login can roll back, pull source, read failure logs, change secrets, import data or choose a Studio owner.
 
 ## Work with your full account
 

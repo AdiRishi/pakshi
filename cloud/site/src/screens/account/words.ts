@@ -95,7 +95,7 @@ export const words = inLanguages({
       production: "It can deploy to visitors at any time, without asking you again.",
     },
     needsStatus:
-      "Commands that wait for deployment also need permission to see the site and its status.",
+      "Before approving this computer for npx pakshi deploy, ask an owner for “See the site and its status”. If you approve now, you’ll need to connect again after you get that permission.",
     never: {
       preview: [
         "Deploy to production or roll back releases",
@@ -242,7 +242,7 @@ export const words = inLanguages({
       production: "Il peut déployer pour les visiteurs à tout moment, sans vous le redemander.",
     },
     needsStatus:
-      "Les commandes qui attendent un déploiement nécessitent aussi la permission de voir le site et son état.",
+      "Avant d’autoriser cet ordinateur à utiliser npx pakshi deploy, demandez à un propriétaire la permission « Voir le site et son état ». Si vous acceptez maintenant, vous devrez reconnecter cet ordinateur après avoir obtenu cette permission.",
     never: {
       preview: [
         "Mettre en production ou revenir à une version précédente",

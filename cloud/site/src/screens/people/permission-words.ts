@@ -10,7 +10,7 @@ export const tasks = inLanguages({
   en: {
     "site.read": {
       label: "See the site and its status",
-      hint: "Needed to open its pages here, whatever else is chosen. Commands that wait for a deployment need it too.",
+      hint: "Required to open the site in the console and run npx pakshi deploy.",
     },
     "activity.read": { label: "See activity", hint: "Who changed what on this site." },
     "failures.read": { label: "See problems", hint: "Errors from the site's code and Pakshi." },
@@ -32,7 +32,7 @@ export const tasks = inLanguages({
     },
     "releases.deploy": {
       label: "Deploy to production",
-      hint: "Includes uploading the build and its source. Deployed code can read and change all data of the site.",
+      hint: "For npx pakshi deploy, also grant “See the site and its status”. Deployed code can read and change all data of the site.",
     },
     "releases.publish": {
       label: "Publish previews to production",
@@ -79,7 +79,7 @@ export const tasks = inLanguages({
   fr: {
     "site.read": {
       label: "Voir le site et son état",
-      hint: "Nécessaire pour ouvrir ses pages ici, quels que soient les autres choix. Les commandes qui attendent un déploiement en ont aussi besoin.",
+      hint: "Nécessaire pour ouvrir le site dans la console et lancer npx pakshi deploy.",
     },
     "activity.read": { label: "Voir l'activité", hint: "Qui a changé quoi sur ce site." },
     "failures.read": {
@@ -104,7 +104,7 @@ export const tasks = inLanguages({
     },
     "releases.deploy": {
       label: "Déployer en production",
-      hint: "Comprend l'envoi du build et de sa source. Le code déployé peut lire et changer toutes les données du site.",
+      hint: "Pour npx pakshi deploy, accordez aussi « Voir le site et son état ». Le code déployé peut lire et changer toutes les données du site.",
     },
     "releases.publish": {
       label: "Publier les aperçus en production",
