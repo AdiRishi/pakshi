@@ -45,6 +45,7 @@ import { addOrganization } from "../src/people/organizations";
 import { openAsAdministrator, openProjectFor, openOrganizationFor } from "../src/people/people";
 import { removePerson } from "../src/people/removal";
 import { foundIn, openPlatform } from "../src/platform";
+import { findOwnership } from "../src/projects/ownership";
 import { addProject } from "../src/projects/projects";
 import { bringBack, takeOffline } from "../src/projects/wanted";
 import { site } from "../src/site";
@@ -210,6 +211,8 @@ export async function invite(
     opened: openAs,
     /** What the operator sees. */
     record: () => visitor.run(async () => site.system.data.projects.get({ id: projectId })),
+    assignment: (when: Parameters<typeof findOwnership>[1]) =>
+      operator.run(() => findOwnership(projectId, when)),
     status: () => ask((cloud) => cloud.project.status({ params })),
     upload: (page: Page) => upload(ask, params, page),
     want,

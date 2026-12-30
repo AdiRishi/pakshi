@@ -13,7 +13,14 @@ import {
 import { moveToOrganization, takeSite } from "../../src/pages/site";
 import { createSite } from "../../src/pages/sites";
 import { site } from "../../src/site";
-import { invite as createOwner, type Invited, join, openInstallation, reviewOffer } from "../cloud";
+import {
+  invite as createOwner,
+  type Invited,
+  join,
+  local,
+  openInstallation,
+  reviewOffer,
+} from "../cloud";
 
 const { visitor: operator } = await openInstallation();
 
@@ -179,6 +186,8 @@ it("ends grants on acceptance and refuses an old grant form after a transfer bac
   ).toMatchObject({ ok: true, value: { hasMoved: false } });
   expect((await open(sender)).grants).toHaveLength(1);
   const offer = await reviewOffer(recipient, sender);
+  const offeredAt = await operator.run(async () => site.now());
+  await local.advance("1 minute");
   expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
   await expect(open(sender)).rejects.toSatisfy(isNotFound);
   expect((await recipient.visitor.run(() => openSiteGrants({ name }))).grants).toEqual([]);
@@ -189,6 +198,7 @@ it("ends grants on acceptance and refuses an old grant form after a transfer bac
     ),
   ).toMatchObject({ ok: true });
   const back = await reviewOffer(sender, sender);
+  await local.advance("1 minute");
   expect(await visitor.run(() => takeSite(back))).toMatchObject({ ok: true });
   expect(await give(ownership)).toMatchObject({ ok: false, code: "refused" });
   const current = await open(sender);
@@ -197,6 +207,26 @@ it("ends grants on acceptance and refuses an old grant form after a transfer bac
   expect((await open(sender)).grants).toMatchObject([
     { membershipId, permission: "previews.create" },
   ]);
+
+  const middle = await sender.assignment({ ownership: 1 });
+  expect.assert(middle?.until);
+  expect(await sender.assignment({ at: middle.since })).toMatchObject({
+    organizationId: recipient.organizationId,
+    ownership: 1,
+  });
+  expect(await sender.assignment({ at: middle.until })).toMatchObject({
+    organizationId: sender.organizationId,
+    ownership: 2,
+    until: null,
+  });
+  const original = await sender.assignment({ at: offeredAt });
+  expect(original).toMatchObject({
+    organizationId: sender.organizationId,
+    ownership: 0,
+    until: middle.since,
+  });
+  expect.assert(original);
+  expect(await sender.assignment({ at: new Date(original.since.getTime() - 1) })).toBeNull();
 });
 
 it("never carries a concurrent grant to the receiving organization", async () => {

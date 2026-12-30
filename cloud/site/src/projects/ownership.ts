@@ -44,5 +44,5 @@ export async function findOwnership(
     where: { projectId, since: { lte: at }, or: [{ until: null }, { until: { gt: at } }] },
     limit: 2,
   });
-  return items.length === 1 ? items[0] ?? null : null;
+  return items.length === 1 ? (items[0] ?? null) : null;
 }

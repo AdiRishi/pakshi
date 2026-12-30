@@ -2,7 +2,13 @@ import { DeployKeyRefused, NoProject } from "@repo/cloud-contract";
 import { expect, it, vi } from "vitest";
 
 import { readDeeds } from "../../src/pages/installation";
-import { addMember, openOrganization, rename, setRole } from "../../src/pages/people";
+import {
+  addMember,
+  endOrganization,
+  openOrganization,
+  rename,
+  setRole,
+} from "../../src/pages/people";
 import { addDeployKey } from "../../src/pages/settings";
 import {
   declineSite,
@@ -60,6 +66,10 @@ it("keeps the live site and ends the old organization's access when the receivin
   await expect(status(carl, carl)).rejects.toThrow(NoProject);
   await expect(status({ ask: ci }, carl)).rejects.toThrow(DeployKeyRefused);
   expect((await fetch(preview.address)).status).toBe(404);
+  expect(await carl.assignment({ ownership: 0 })).toMatchObject({
+    organizationId: carl.organizationId,
+    until: expect.any(Date),
+  });
   await expect(
     carl.ask((cloud) => cloud.project.endPreview({ params: { ...params, preview: preview.id } })),
   ).rejects.toThrow(NoProject);
@@ -67,6 +77,37 @@ it("keeps the live site and ends the old organization's access when the receivin
   await local.advance("0 minutes");
   const told = (await local.emails()).findLast(({ to }) => to === "carl@example.com");
   expect(told?.text).toContain("to Organization of emma");
+});
+
+it("keeps both owners' usage periods after deleting the old organization and rolling back a release", async () => {
+  const { visitor: admin } = await openInstallation();
+  const sender = await invite("garden");
+  const recipient = await invite("nursery");
+  const { params } = sender;
+  await sender.deploy("one");
+  const before = await admin.run(async () => site.now());
+  await sender.deploy("two");
+  await moveTo(sender, "nursery");
+  const offer = await reviewOffer(recipient, sender);
+  await local.advance("2 minutes");
+  expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
+  expect(await admin.run(() => endOrganization({ id: sender.organizationId }))).toMatchObject({
+    ok: true,
+  });
+  await give(recipient.visitor, params.project, ["releases.rollback"]);
+  await recipient.ask((cloud) => cloud.project.rollBack({ params, payload: { release: 1 } }));
+  await local.advance("0 minutes");
+  expect(await sender.page()).toBe("one");
+
+  const after = await admin.run(async () => site.now());
+  expect(await sender.assignment({ at: after })).toMatchObject({
+    organizationId: recipient.organizationId,
+    ownership: 1,
+  });
+  expect(await sender.assignment({ at: before })).toMatchObject({
+    organizationId: sender.organizationId,
+    ownership: 0,
+  });
 });
 
 it("keeps an offer with its recipient when another organization takes its old name", async () => {
@@ -106,6 +147,10 @@ it("moves a project at once for whoever owns both organizations", async () => {
   );
   await accept(fay.visitor, gus.organizationId);
   expect(await moveTo(fay, "gus")).toMatchObject({ hasMoved: true });
+  expect(await fay.assignment({ ownership: 1 })).toMatchObject({
+    organizationId: gus.organizationId,
+    until: null,
+  });
   await expect(status(gus, fay)).rejects.toThrow(NoProject);
   await expect(moveTo(fay, "nobody")).rejects.toThrow("no organization called");
 });

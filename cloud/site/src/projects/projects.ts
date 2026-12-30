@@ -19,6 +19,7 @@ import { can, handOut, visibleSites, onlyWith, type Asked } from "../people/peop
 import type { By } from "../people/save";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
+import { beginOwnership } from "./ownership";
 import { listPreviews } from "./previews";
 import { isOffline } from "./record";
 import { findKept, listNeededBuilds, listReleases } from "./releases";
@@ -48,12 +49,15 @@ export async function addProject(
     .batch(
       (data) => {
         onlyWith(data, right);
+        const since = site.now();
+        const owner = { organizationId, ownership: 0 };
         const id = data.projects.create({
-          organizationId,
+          ...owner,
           name,
           visitors,
-          staffCheckedAt: site.now(),
+          staffCheckedAt: since,
         });
+        beginOwnership(data, { id, ...owner }, since);
         noteIn(data, actor, { what: "site.made", project: { id, name, organizationId } });
         return id;
       },
