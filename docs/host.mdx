@@ -7,7 +7,7 @@ If the organization already has a console, [create a project there](./teams.mdx)
 
 ## Choose the account and domain
 
-Use Node 26 and an empty folder. Until the packages are public, use a registry that supplies the release of `@pakshi/cli` you intend to install. Check charges and confirm the account ID with the owner before signing in.
+Use Node 26 and an empty folder. Use `@pakshi/cli@alpha` for a new installation. Check charges and confirm the account ID with the owner before signing in.
 
 1. Choose an active zone such as `acme-sites.com`. Dedicate it to Pakshi. The installer adds wildcard routing. Have a workers.dev subdomain and enable Workers Paid, Workers for Platforms, R2 and Email Service.
 2. Decide whether teams need their own customer domains. The default requires Cloudflare for SaaS on the dedicated zone. For addresses only under `acme-sites.com`, use `--without-customer-domains`. You can't change this choice on upgrade. A subdomain installation always excludes customer domains and needs wildcard certificate coverage below that subdomain.
@@ -21,7 +21,7 @@ Use an account with **API Token Provisioning** or Super Administrator access and
 Unset `CLOUDFLARE_API_TOKEN` for browser sign-in. Set `CLOUDFLARE_ACCOUNT_ID` to the confirmed account. For an installation without customer domains, run this command. Omit the flag for Cloudflare for SaaS.
 
 ```sh
-npx @pakshi/cli host --without-customer-domains
+npx @pakshi/cli@alpha host --without-customer-domains
 ```
 
 1. Enter the one-time code in your browser. If the browser doesn't open, visit the printed Cloudflare address. Approve the requested permissions. Pakshi uses a temporary profile.

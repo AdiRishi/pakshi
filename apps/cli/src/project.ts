@@ -22,7 +22,7 @@ export class NoSiteHere extends Schema.TaggedError<NoSiteHere, { readonly brand:
   "@pakshi/cli/NoSiteHere",
 )("NoSiteHere", {}) {
   override get message() {
-    return "This folder has no Pakshi site. Go to the folder with the site's package.json, or make a new site with `npm create pakshi`.";
+    return "This folder has no Pakshi site. Go to the folder with the site's package.json, or make a new site with `npm create pakshi@alpha`.";
   }
 }
 

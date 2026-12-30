@@ -3,7 +3,7 @@ title: "Package a pickup queue and a staff action"
 description: "Give another site a visitor ticket, a Studio queue, and a tutor's handover action in one npm package."
 ---
 
-If you have the package, [install it in the site](./install-module.mdx). To write it, create a separate `pickups` directory with a `src` subdirectory. You need Node.js 26 and access to matching releases of `pakshi` and `@pakshi/module`. The example uses the 0.0.0 builds. Get them from your release provider before you run npm.
+If you have the package, [install it in the site](./install-module.mdx). To write it, create a separate `pickups` directory with a `src` subdirectory. You need Node.js 26 and matching releases of `pakshi` and `@pakshi/module`. The example accepts the 0.1.0 alpha series. For an existing site, use its exact release for both peers.
 
 This package runs inside the site's Runtime and can execute SQL. Use a [site extension](./modules.mdx) if ordinary records suffice. Hosted sites need the operator's approval for each new Runtime bundle.
 
@@ -24,8 +24,8 @@ Create both files in `pickups`. The site imports the package root. Pakshi loads 
   },
   "scripts": { "build": "tsc" },
   "peerDependencies": {
-    "@pakshi/module": "0.0.0",
-    "pakshi": "0.0.0",
+    "@pakshi/module": "^0.1.0-alpha.0",
+    "pakshi": "^0.1.0-alpha.0",
     "effect": "4.2.1",
     "react": "^19.0.0"
   },
@@ -218,7 +218,7 @@ export default {
 
 ## Hand off the archive
 
-Run these commands in `pickups` with your release registry configured. If you received archives instead, use `npm install --no-save` with both local package paths. Keep the peer requirements in `package.json` unchanged.
+Run these commands in `pickups`.
 
 ```sh
 npm install

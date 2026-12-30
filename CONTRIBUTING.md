@@ -12,6 +12,22 @@ A site runs on two Cloudflare Workers. The site Worker serves the pages and runs
 
 [Choose an example](examples/README.md) to find the site code and tests for a particular task. Run `pnpm docs:dev` to read the [guides](docs/what-to-use.mdx) locally.
 
+## Release an alpha
+
+Run `pnpm changeset` for a change that ships to users. Pick the package that delivers it and describe what changes for the user. Commit the generated Markdown file with the change.
+
+- Choose `pakshi` for the site SDK and installed guides.
+- Choose `@pakshi/cli` for the CLI and the Runtime, Studio and hosting code it bundles.
+- Choose `@pakshi/module` for the module SDK and `create-pakshi` for the starter.
+
+All four packages share a version. Internal changes that don't affect the published packages need no changeset.
+
+After a merge to `main`, [the release workflow](.github/workflows/release.yml) opens or updates one version PR. Approve its CI run if GitHub asks. Merge that PR when ready to release. The workflow builds the packages and publishes them under `alpha`. It publishes the starter last because new sites pin the CLI and SDK. To resume a partial release, run the workflow again on `main`. Changesets skips versions already on npm.
+
+Each package trusts `AdiRishi/pakshi`, workflow `release.yml`, environment `npm`. Only `main` can deploy to that environment. GitHub supplies a short-lived identity for the publish job. No npm token is needed.
+
+Changesets stays in [prerelease mode](https://changesets.dev/guide/prereleases) until someone runs `pnpm changeset pre exit`. A stable release also requires changing the workflow's alpha checks and the installation instructions.
+
 ## Check a change
 
 ```sh

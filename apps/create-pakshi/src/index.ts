@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 
 import type { Manifest } from "./manifest.ts";
 
-const usage = "Usage: npm create pakshi <folder> [-- --no-install]";
+const usage = "Usage: npm create pakshi@alpha <folder> [-- --no-install]";
 /** This command asks nothing, but people and agents say yes to every command that makes a project. */
 const yes = { type: "boolean", short: "y" } as const;
 

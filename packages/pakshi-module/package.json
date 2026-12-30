@@ -1,8 +1,13 @@
 {
   "name": "@pakshi/module",
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.0",
   "description": "What the authors of modules, extensions, email providers and payment providers for Pakshi import.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AdiRishi/pakshi.git",
+    "directory": "packages/pakshi-module"
+  },
   "type": "module",
   "sideEffects": false,
   "exports": {

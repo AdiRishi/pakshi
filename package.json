@@ -22,6 +22,7 @@
     "typecheck": "turbo run typecheck"
   },
   "devDependencies": {
+    "@changesets/cli": "3.2.0",
     "@effect/tsgo": "catalog:",
     "@oxlint/plugins": "catalog:",
     "@types/node": "catalog:",
