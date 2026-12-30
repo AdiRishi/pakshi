@@ -9,7 +9,14 @@ import { valueOf } from "../conditions/sql.ts";
 import { readSaved, storedIn, valuesIn } from "../reading/rows.ts";
 import { Collections, openCollections, readPlaces, type LiveLayout, type SiteCollections } from "./collections.ts";
 import { isEmail, refuseSharedEmails } from "./emails.ts";
-import { fieldsOf, isContent, tablesOf, type Collection } from "./layout.ts";
+import {
+  collectionOf,
+  fieldsOf,
+  isContent,
+  tablesOf,
+  type Collection,
+  type StoredField,
+} from "./layout.ts";
 import { shapeCheck } from "./shape-checks.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
@@ -38,11 +45,20 @@ export function checksFor(
   const moved = new Set(
     [...collections.values()].filter(({ table }) => !prior.has(table)).map(({ name }) => name),
   );
-  const shapes = tablesOf(existing).flatMap((collection) =>
-    !tables || tables.has(collection.table)
-      ? shapeCheck(collection, prior.get(collection.table), site.languages, added, moved)
-      : [],
-  );
+  const shapes = tablesOf(existing).flatMap((collection) => {
+    const { table } = collection;
+    if (tables && !tables.has(table)) return [];
+    const old = prior.get(table);
+    if (old || !collectionOf(table).isApproved)
+      return shapeCheck(collection, old, site.languages, added, moved);
+    // Columns added while moderation was off exist only on the latest records.
+    const fields = new Map<string, StoredField>();
+    for (const [name, stored] of collection.fields) {
+      const missing = stored.place === "column" && !known.has(`${table} ${stored.key}`);
+      fields.set(name, missing ? { ...stored, place: "nowhere" } : stored);
+    }
+    return shapeCheck({ ...collection, fields }, old, site.languages, added, moved);
+  });
   const unique = new Map<string, Collection>();
   const obstacles = existing.flatMap((collection) => {
     const old = prior.get(collection.table);

@@ -362,3 +362,31 @@ it("keeps a renderer that only the approved review still uses", async () => {
   await site.release(reviews(false));
   expect(await site.get("reviews", id, {}, nobody)).toMatchObject({ parts: parts("byline") });
 });
+
+it("keeps a waiting review when its reference was added while moderation was off", async () => {
+  const reviews = (moderated: boolean, withRoom: boolean) =>
+    siteOf({
+      rooms: collection("records", { name: text }),
+      reviews: collection(
+        "records",
+        {
+          words: text,
+          ...(withRoom && { roomId: { kind: "reference", to: "rooms", optional: true } }),
+        },
+        { moderated },
+      ),
+    });
+  const site = await openSite(reviews(true, false));
+  const room = await site.create("rooms", { name: "Suite" });
+  const { id } = await site.create("reviews", { words: "Warm" });
+  await site.staff("records.approve", { collection: "reviews", id });
+  await site.update("reviews", id, { words: "Itchy" });
+  await site.release(reviews(false, true));
+  await site.update("reviews", id, { roomId: room.id });
+  await site.release(reviews(true, true));
+  expect(await site.get("reviews", id, {}, nobody)).toMatchObject({ roomId: null, words: "Warm" });
+  expect(await site.get("reviews", id, { latest: true })).toMatchObject({
+    roomId: room.id,
+    words: "Itchy",
+  });
+});
