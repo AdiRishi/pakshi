@@ -699,3 +699,20 @@ it("uses live storage keys and defaults for each guest of an older booking", asy
     guests: [{ id: "a", room: "Garden", seats: 0 }],
   });
 });
+
+it("allows a retired choice on a saved guest but refuses it as a default for new guests", async () => {
+  const bookings = (options: string[], venue: string) =>
+    siteOf({
+      bookings: collection("records", {
+        guests: { kind: "list", fields: { venue: { kind: "select", options, default: venue } } },
+      }),
+    });
+  const site = await openSite(bookings(["Hall", "Garden"], "Hall"));
+  const { id } = await site.create("bookings", { guests: [{ venue: "Hall" }] });
+  await expect(site.prepareRelease(bookings(["Garden"], "Hall"))).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringContaining("bookings.guests.venue"),
+  });
+  await site.release(bookings(["Garden"], "Garden"));
+  expect(await site.get("bookings", id)).toMatchObject({ guests: [{ venue: "Hall" }] });
+});

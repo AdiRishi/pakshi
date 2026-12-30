@@ -1,6 +1,20 @@
-import type { SiteDefinition } from "@repo/definition";
-import { textIndex } from "@repo/fields";
-import { Database, rowsOf, transaction } from "@repo/module/runtime";
+import {
+  defaultsOf,
+  fieldIn,
+  isMinorUnits,
+  type FieldDefinition,
+  type Fields,
+  type SiteDefinition,
+} from "@repo/definition";
+import {
+  fallbackOf,
+  forDeveloper,
+  keyOf,
+  problemsIn,
+  shapeProblems,
+  textIndex,
+} from "@repo/fields";
+import { Database, Refusal, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -20,7 +34,7 @@ import {
   type StoredField,
   newToken,
 } from "./layout.ts";
-import { isNestedKey, storageKeys } from "./paths.ts";
+import { childrenOf, isNestedKey, storageKeys } from "./paths.ts";
 import { refuseBrokenPromises } from "./saved-entries.ts";
 import { identifier } from "./text.ts";
 
@@ -46,7 +60,12 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
   );
 
   const current = openCollections(next, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
-  for (const collection of current.values()) yield* checkFilters(collection);
+  for (const collection of current.values()) {
+    yield* checkFilters(collection);
+    const problems = invalidDefaults(collection.name, collection.definition.fields);
+    if (problems.length)
+      return yield* new Refusal({ code: "invalid", message: problems.join("\n") });
+  }
   const there = new Map([...current].filter(([, { table }]) => tables.has(table)));
   yield* refuseBrokenPromises(next, there);
 
@@ -98,6 +117,44 @@ export const rememberOutgoingPaths = Effect.fnUntraced(function* (before: SiteDe
     ON CONFLICT(table_name, key) DO NOTHING`,
   ];
 });
+
+/** A default is a new assignment, even if a saved value could keep an old choice. */
+function invalidDefaults(parent: string, fields: Fields): string[] {
+  return Object.entries(fields).flatMap(([name, field]) => {
+    const path = `${parent}.${name}`;
+    const problems = childrenOf(field).flatMap(([type, children]) =>
+      invalidDefaults(type === null ? path : `${path}.${type}`, children),
+    );
+    if (!("default" in field) || field.default === undefined) return problems;
+    const translated = defaultsOf(field);
+    for (const language of translated ? Object.keys(translated) : [""]) {
+      const why = wrongDefault(name, fieldIn(field, language));
+      if (why) problems.push(`The default of ${path}${language && ` in ${language}`} ${why}`);
+    }
+    return problems;
+  });
+}
+
+function wrongDefault(name: string, field: FieldDefinition) {
+  if (
+    field.kind === "number" &&
+    field.decimals !== undefined &&
+    (field.decimals < 0 || field.decimals > 100)
+  )
+    return "needs a precision between 0 and 100 decimal places.";
+  if (field.kind === "select" && Boolean(field.many) !== Array.isArray(field.default))
+    return field.many ? "needs a list of choices." : "needs a single choice.";
+  if ((field.kind === "amount" || field.kind === "money") && field.default) {
+    const [units, currency] = field.default.$money;
+    if (!isMinorUnits(units)) return "needs a valid amount.";
+    if (field.kind === "money" && currency !== field.currency)
+      return `must be in ${field.currency}.`;
+  }
+  const fields = { [name]: field };
+  const stored = { [keyOf(name, field)]: fallbackOf(field) ?? null };
+  const problem = problemsIn(fields, stored)[0] ?? shapeProblems(fields, stored)[0];
+  return problem && forDeveloper(problem.reason);
+}
 
 /** The types can't see everything that a filter in the definition may get wrong. */
 const checkFilters = Effect.fnUntraced(function* (collection: Collection) {
