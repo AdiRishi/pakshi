@@ -580,7 +580,7 @@ it("reuses the operation and frozen amounts only after the provider confirms abs
   });
 });
 
-it("reverses each cash invoice separately when a cancelled parcel arrives late", async () => {
+async function recordingShop() {
   const ledger: TaxAction[] = [];
   const { shop } = await installed((request) => {
     if (request.action === "lookup") return { absent: true };
@@ -589,8 +589,13 @@ it("reverses each cash invoice separately when a cancelled parcel arrives late",
   });
   await shop.staff("taxes.set_provider", select);
   await addDeliveries(shop);
+  const shirt = await addProduct(shop, { sizes: { S: [12000, 1], L: [15000, 1] } });
+  return { shop, ledger, shirt };
+}
+
+it("reverses each cash invoice separately when a cancelled parcel arrives late", async () => {
+  const { shop, ledger, shirt } = await recordingShop();
   await allowCash(shop);
-  const shirt = await addProduct(shop, { sizes: { S: [12000, 1] } });
   const { buyer, place } = await businessCheckout(shop, shirt.ids["S"]!, "post");
   const { url } = await place(null, "cash");
   const order = await buyer.openOrder(url);
@@ -610,5 +615,41 @@ it("reverses each cash invoice separately when a cancelled parcel arrives late",
     { action: "reverse", input: { number: "CN-0001", sale: "INV-0001" } },
     { action: "record", input: { number: "INV-0002" } },
     { action: "reverse", input: { number: "CN-0002", sale: "INV-0002" } },
+  ]);
+});
+
+it("reverses the original funding when staff cancel an exchange priced by another calculator", async () => {
+  const { shop, ledger, shirt } = await recordingShop();
+  const { buyer, pay } = await businessCheckout(shop, shirt.ids["S"]!, "post");
+  const id = await pay();
+  await shop.staff("taxes.set_provider", reset);
+  await shop.staff("orders.send", { id, tracking: null });
+  const { lines, revision } = await shop.staff("orders.get", { order: id });
+  const line = lines[0]!.id;
+  const { id: inspection } = await shop.staff("orders.inspect_return", {
+    id,
+    revision,
+    once: "inspection",
+    from: "buyer",
+    parcel: 1,
+    things: [{ line, quantity: 1, restock: true }],
+  });
+  const change = { id, inspection, items: [{ line, variant: shirt.ids["L"]! }] };
+  const { seen } = await shop.staff("orders.review_exchange", change);
+  const next = await shop.staff("orders.exchange", { ...change, seen, once: "upgrade" });
+  const link = (await buyer.order(next.id))?.toPay;
+  assert.isOk(link);
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(link.url);
+  await shop.staff("orders.cancel", next);
+  await shop.settle();
+  expect(ledger).toMatchObject([
+    { action: "record", input: { number: "INV-0001" } },
+    {
+      action: "reverse",
+      input: { sale: "INV-0001", lines: [{ gross: 12000, taxes: [{ amount: 2400 }] }] },
+    },
   ]);
 });
