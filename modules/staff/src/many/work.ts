@@ -1,3 +1,4 @@
+import type { Json } from "@repo/definition/wire";
 import type { Selection } from "@repo/module/contract";
 import {
   type Many,
@@ -167,7 +168,11 @@ export const nextItems = Effect.fnUntraced(function* (id: string, most: number) 
 });
 
 /** What the operation gets for one of them. */
-export const inputFor = ({ thing_id, version }: Item, input: Schema.JsonObject, many: Many) => ({
+export const inputFor = (
+  { thing_id, version }: Item,
+  input: { readonly [name: string]: Json },
+  many: Many,
+) => ({
   ...input,
   [many.takes ?? "id"]: thing_id,
   ...(many.version && { [many.version]: version }),

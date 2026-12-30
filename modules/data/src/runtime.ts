@@ -1,3 +1,4 @@
+export { actionCaller } from "./actions/resume.ts";
 export { formRoutes } from "./forms/routes.ts";
 export { importModule } from "./importing/handlers.ts";
 export { dataModule, OnPublish } from "./module.ts";

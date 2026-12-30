@@ -1,6 +1,6 @@
 import { type Handlers, permissionOn } from "@repo/definition";
 import { permissionsOf } from "@repo/module/contract";
-import { assignedRoles, mayWork, type Staff } from "@repo/module/runtime";
+import { assignedRoles, mayWork, type StaffAccess } from "@repo/module/runtime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -20,22 +20,32 @@ const required = ({ collection, needs }: Action) => [
   ...permissionsOf(needs),
 ];
 
-export const allowedActions = (collection: Collection, handlers: Handlers, staff: Staff | null) =>
+export const allowedActions = (
+  collection: Collection,
+  handlers: Handlers,
+  staff: StaffAccess | null,
+) =>
   actionsOn(collection, handlers).filter((action) =>
     collection.staffScope
       ? mayWork(staff, required(action), collection.staffScope.directory)
       : mayWork(staff, action.needs),
   );
 
-export function actionAccess(collection: Collection, action: Action, staff: Staff | null) {
+export function actionAccess(collection: Collection, action: Action, staff: StaffAccess | null) {
   return staffSelection(collection, "e", staff, required(action));
+}
+
+export function actionFits(collection: Collection, action: Action, staff: StaffAccess) {
+  const access = actionAccess(collection, action, staff);
+  const fits = action.when ? conditionOf(collection, action.when, "e") : "1";
+  return { text: `${access.text} AND (${fits})`, values: access.values };
 }
 
 /** The list already selects readable rows. Match each fitting action to the role on that row. */
 export function recordActions(
   collection: Collection,
   handlers: Handlers,
-  staff: Staff | null,
+  staff: StaffAccess | null,
 ): Condition {
   const actions = allowedActions(collection, handlers, staff);
   const fitting = fittingColumn(collection, actions, "e");

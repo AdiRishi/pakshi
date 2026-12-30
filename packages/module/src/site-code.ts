@@ -78,8 +78,9 @@ export class Site extends Context.Service<
             permissions: by.permissions,
             hasAuthenticator: by.hasAuthenticator,
             // A developer passes it everywhere, and would else find out online that the button lacks this.
-            passedSecondStep:
-              by.passedSecondStep && permissionsOf(button?.needs ?? []).some(asksForCode),
+            passedSecondStep: button
+              ? by.passedSecondStep && permissionsOf(button.needs).some(asksForCode)
+              : (pressed?.passedSecondStep ?? false),
           };
           const failed = (message: string, cause?: unknown) =>
             new SiteFailed({ handler, message, cause });

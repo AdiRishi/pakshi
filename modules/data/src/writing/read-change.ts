@@ -78,8 +78,21 @@ export const readChange = Effect.fnUntraced(function* (
   const call = yield* Call;
   const { staff, pressedBy } = call;
   const scoped = source === "studio" && collection.staffScope;
-  // An import has its own author. A staff button cannot use site writes as general edit access.
-  if (
+  const pressed = pressedBy?.record;
+  if (pressed?.scope) {
+    if (
+      !call.initiator ||
+      source !== "site" ||
+      asked.change !== "update" ||
+      pressed.collection !== name ||
+      pressed.id !== asked.id ||
+      asked.if?.version !== pressed.scope.version ||
+      !Object.keys(asked.values).length ||
+      !collection.staffScope ||
+      Object.hasOwn(asked.values, collection.staffScope.name)
+    )
+      return yield* staffRefusal("not_allowed", forStaff.said("onlySite"), { collection: name });
+  } else if (
     collection.staffScope &&
     isStaffWork(call) &&
     (pressedBy ||

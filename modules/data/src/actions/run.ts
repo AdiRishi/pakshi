@@ -1,14 +1,12 @@
 import type { Said } from "@repo/definition/texts";
 import { handlerName, ownerOf } from "@repo/definition/wire";
-import { saidTo } from "@repo/fields";
-import { permissionsOf } from "@repo/module/contract";
+import { saidTo, textOf } from "@repo/fields";
 import {
-  asksForCode,
   Call,
-  checkSecondStep,
   checkRights,
   Database,
   Refusal,
+  seesAmounts,
   Site,
   staffRefusal,
   writeLineNow,
@@ -18,14 +16,16 @@ import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { present } from "../reading/present.ts";
-import { columnsOf, readSaved, visible } from "../reading/rows.ts";
+import { columnsOf, readSaved, storedIn, visible } from "../reading/rows.ts";
 import { chooseLanguage } from "../reading/scope.ts";
+import { forStaffOf } from "../schema/collections.ts";
 import { type Collection, isContent } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { findForContent, findForRecords } from "../studio/find.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { actionAccess, actionsOn, fittingColumn, fittingIn } from "./actions.ts";
 import { fillIn } from "./fill-in.ts";
+import { checkAction } from "./resume.ts";
 import { staffForSite } from "./staff.ts";
 
 const readAnswer = Schema.decodeUnknownEffect(
@@ -71,16 +71,30 @@ const run = Effect.fnUntraced(function* (
         ? forStaff.said("button.publishFirst")
         : forStaff.said("gone"),
     );
-  if (collection.staffScope && permissionsOf(action.needs).some(asksForCode))
-    yield* checkSecondStep(staff);
   if ((collection.staffScope || seen !== undefined) && row.seen !== seen)
     return yield* refuse("condition", forStaff.said("record.changed"));
   if (!fittingIn(row.fitting).includes(name))
     return yield* refuse("condition", forStaff.said("button.doesNotFit", { button: action.label }));
 
   const filledIn = yield* fillIn(collection.name, action.input, input);
-  const [record = null] = yield* present(collection, [row], { withPrivate: true, whole: true });
+  const { staffScope } = collection;
+  const target = {
+    collection: collection.name,
+    id,
+    action: name,
+    ...(staffScope && {
+      scope: {
+        directory: staffScope.directory,
+        key: staffScope.key,
+        target: textOf(storedIn(collection, row)[staffScope.key]),
+        version: textOf(row.seen),
+      },
+    }),
+  };
+  const shown = staffScope ? forStaffOf(collection, seesAmounts({ staff, release })) : collection;
+  const [record = null] = yield* present(shown, [row], { withPrivate: true, whole: true });
   const { extension, name: ownName } = ownerOf(collection.name);
+  if (staffScope) yield* checkAction(target, staff);
   yield* writeLineNow;
   const answer = yield* (yield* Site)
     .run(
@@ -94,7 +108,7 @@ const run = Effect.fnUntraced(function* (
       {
         label: action.label,
         needs: action.needs,
-        record: { collection: collection.name, id },
+        record: target,
       },
     )
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);

@@ -83,7 +83,19 @@ export interface PressedBy extends StaffRights {
   /** What the button says. `null` if it wasn't a button, such as for a report. */
   readonly button: string | null;
   /** The record or the entry that they pressed it on. */
-  readonly record?: { readonly collection: string; readonly id: string };
+  readonly record?: {
+    readonly collection: string;
+    readonly id: string;
+    /** The stable name, independent of the label. Older handlers only sent attribution. */
+    readonly action?: string;
+    /** The saved target of a scoped action, before sending the record to the site. */
+    readonly scope?: {
+      readonly directory: string;
+      readonly key: string;
+      readonly target: string;
+      readonly version: string;
+    };
+  };
 }
 
 export const permissionOn = (collection: string, verb: Verb): Permission =>

@@ -48,7 +48,7 @@ export const SavedRecord = Schema.Struct({
   deletedAt: Schema.NullOr(Time),
   /** It fits `waiting` of the collection, so somebody has to do something about it. */
   isWaiting: Schema.Boolean,
-  /** The names of the actions that fit it now. */
+  /** The actions this member can run on this version of the record. */
   actions: Schema.Array(Schema.String),
   /** Only in a collection whose records staff approve. */
   moderation: Schema.NullOr(

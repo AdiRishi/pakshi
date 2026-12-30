@@ -2,8 +2,7 @@ import { Call, checkLimit } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 
-import { actionAccess, actionsOn } from "../../actions/actions.ts";
-import { conditionOf } from "../../conditions/sql.ts";
+import { actionFits, actionsOn } from "../../actions/actions.ts";
 import type { StaffInput } from "../../contract/staff.ts";
 import { readPageOf, rowsOf } from "../../reading/page.ts";
 import { type Condition, staffSelection } from "../../reading/scope.ts";
@@ -66,10 +65,7 @@ export const chooseRecords = Effect.fnUntraced(function* (input: StaffInput<"rec
     const action = actionsOn(whole, release.definition.handlers).find(
       (one) => one.name === work.action,
     );
-    if (!action) return { text: "0", values: [] };
-    const access = actionAccess(whole, action, staff);
-    const fits = action.when ? conditionOf(whole, action.when, "e") : "1";
-    return { text: `${access.text} AND (${fits})`, values: access.values };
+    return action && staff ? actionFits(whole, action, staff) : { text: "0", values: [] };
   };
   return {
     ...(yield* rowsOf(yield* findRecords(collection, input))),

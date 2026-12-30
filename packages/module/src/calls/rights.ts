@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { staffRefusal } from "../refusal.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { Call, type Staff } from "./call.ts";
+import { Call, type Staff, type StaffAccess } from "./call.ts";
 import { asksForCode } from "./codes.ts";
 import { neededFor, permissionsOf, type StaffNeeds } from "./contract.ts";
 
@@ -19,11 +19,11 @@ export const mayDo = (rights: Pick<StaffRights, "permissions"> | null, needs: Ne
   rights !== null && permissionsOf(needs).every((one) => rights.permissions.includes(one));
 
 /** A single assignment must carry every permission required on its target. */
-export const assignedRoles = (staff: Staff | null, directory: string, needs: Needs) =>
+export const assignedRoles = (staff: StaffAccess | null, directory: string, needs: Needs) =>
   staff?.assignments?.filter((one) => one.directory === directory && mayDo(one, needs)) ?? [];
 
 /** A scoped list or count has to apply the same requirement to its rows. */
-export const mayWork = (staff: Staff | null, needs: Needs, directory?: string) =>
+export const mayWork = (staff: StaffAccess | null, needs: Needs, directory?: string) =>
   directory === undefined ? mayDo(staff, needs) : assignedRoles(staff, directory, needs).length > 0;
 
 /** Refuses what a member of staff may not do. */

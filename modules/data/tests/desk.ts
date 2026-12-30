@@ -186,5 +186,5 @@ export async function openDesk(
     { target: "mel", role: "reader" },
   ]);
   const ana = await signInAs("ana");
-  return { desk, ask, signInAs, ana, assign, admin };
+  return { desk, ask, signInAs, ana, assign, admin, definition };
 }

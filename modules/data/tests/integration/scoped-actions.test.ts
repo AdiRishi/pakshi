@@ -1,7 +1,12 @@
 import { PressedBySchema } from "@repo/definition/schema";
+import type { Json } from "@repo/definition/wire";
+import { answerRefusal, dispatcherOf } from "@repo/module/host";
+import { Call, Site } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { assert, expect, it } from "vitest";
 
+import { actionCaller, dataModule } from "../../src/runtime.ts";
 import { asked, business, listing, openDesk, perth, sydney } from "../desk.ts";
 
 const collection = "requests";
@@ -17,6 +22,43 @@ const readPress = Schema.decodeUnknownSync(
   }),
 );
 type Press = ReturnType<typeof readPress>;
+
+const { answer } = dispatcherOf([], dataModule.operations);
+const reads = new Set(
+  dataModule.operations?.filter((one) => one.about.reads).map((one) => one.name),
+);
+type Desk = Awaited<ReturnType<typeof openDesk>>["desk"];
+
+function returnToRuntime(
+  desk: Desk,
+  { pressedBy, input }: Press,
+  run: string | null = null,
+  beforeDispatch?: () => Promise<void>,
+) {
+  const call = (name: string, values: Json) =>
+    desk.during(
+      Effect.andThen(
+        beforeDispatch ? Effect.promise(beforeDispatch) : Effect.void,
+        answer(name, values),
+      ).pipe(
+        Effect.provideServiceEffect(Call, actionCaller(name, reads.has(name))),
+        Effect.catchTag("Refusal", answerRefusal),
+      ),
+      { ...business, pressedBy, run },
+    );
+  const update = {
+    collection,
+    id: input.record.id,
+    change: "update",
+    values: { approved: true },
+    if: { version: input.record.version, approved: false },
+  };
+  const events = [{ event: "request.saved", values: {}, once: null }];
+  const save = () => call("data.write", { changes: [update], events });
+  const count = (name: string) =>
+    call("data.count", { collection: name, language: null, where: {} });
+  return { call, update, save, events, count };
+}
 
 async function reviewer(run?: (press: Press) => Promise<void>) {
   const received: string[] = [];
@@ -140,3 +182,170 @@ it("does not replace the displayed version when starting bulk approval", async (
   });
   expect(received).toEqual([]);
 });
+
+it("limits site.system reads to current grants and commits one approval with its receipt", async () => {
+  const { ask, desk, submit, assign } = await reviewer(async (press) => {
+    const { count, save } = returnToRuntime(desk, press);
+    expect(await count(collection)).toEqual({ ok: 3 });
+    expect(await count("appointments")).toEqual({ ok: 0 });
+    await assign("ana", [sydney, { target: "per", role: "editor" }]);
+    expect(await count("appointments")).toEqual({ ok: 1 });
+    expect(await save()).toMatchObject({ ok: [{ approved: true }] });
+    expect(await save()).toHaveProperty("refused");
+  });
+  expect(await submit()).toHaveProperty("ok");
+  expect(await desk.get(collection, "art", {}, business)).toMatchObject({ approved: true });
+  expect(await ask("records.open", art)).toMatchObject({
+    ok: { record: { actions: [], values: { approved: true } } },
+  });
+  expect(await submit()).toMatchObject(changed);
+  expect(await desk.count(collection, {}, business)).toBe(4);
+  await assign("ana", []);
+  await desk.settle();
+  expect(desk.events).toMatchObject([{ name: "request.saved" }]);
+});
+
+it("refuses an unversioned patch, transfer and other targets even in a batch", async () => {
+  const { desk, submit, assign } = await reviewer(async (press) => {
+    const { call, update, events } = returnToRuntime(desk, press);
+    await assign("ana", [{ target: null, role: "manager" }]);
+    for (const changes of [
+      [{ ...update, if: null }],
+      [{ ...update, values: { branchId: "per" } }],
+      [{ ...update, id: "dance" }],
+      [update, { ...update, id: "dance" }],
+      [{ change: "delete", ...art, if: update.if }],
+      [
+        {
+          change: "update",
+          collection: "notices",
+          id: "reminder",
+          values: { subject: "Moved" },
+          if: null,
+        },
+      ],
+    ])
+      expect(await call("data.write", { changes, events })).toHaveProperty("refused");
+  });
+  expect(await submit()).toHaveProperty("ok");
+  await desk.settle();
+  expect(desk.events).toEqual([]);
+  expect(await desk.get(collection, "art", {}, business)).toMatchObject({
+    branchId: "syd",
+    approved: false,
+  });
+  expect(await desk.get("notices", "reminder", {}, business)).toMatchObject({
+    subject: "Reminder",
+  });
+});
+
+for (const phase of ["while the handler waits", "when a workflow resumes"] as const) {
+  it.each(races)(`refuses a new read or side effect after %s ${phase}`, async (race) => {
+    const check = async (press: Press, run: string | null) => {
+      await interfere(session, race);
+      const { desk } = session;
+      const { count, save, call, events } = returnToRuntime(desk, press, run);
+      const denied = await count(collection);
+      expect(denied).toMatchObject(missing);
+      expect(JSON.stringify(denied)).not.toContain("Melbourne");
+      expect(await call("data.write", { changes: [], events })).toMatchObject(missing);
+      expect(await save()).toMatchObject(missing);
+    };
+    const later: Press[] = [];
+    const session = await reviewer(async (press) => {
+      if (phase === "while the handler waits") await check(press, null);
+      else later.push(structuredClone(press));
+    });
+    expect(await session.submit()).toHaveProperty("ok");
+    if (phase === "when a workflow resumes") {
+      const [press] = later;
+      assert.isDefined(press);
+      await check(press, "review/approve/1");
+    }
+    await session.desk.settle();
+    expect(session.desk.events).toEqual([]);
+    expect(await session.desk.get(collection, "art", {}, business)).toMatchObject({
+      approved: race === "approval",
+      branchId: race === "transfer" ? "mel" : "syd",
+    });
+  });
+}
+
+it("does not send a receipt for a patch that leaves the version reusable", async () => {
+  const { desk, submit } = await reviewer(async (press) => {
+    const { call, update, events } = returnToRuntime(desk, press);
+    expect(
+      await call("data.write", { changes: [{ ...update, values: {} }], events }),
+    ).toHaveProperty("refused");
+  });
+  expect(await submit()).toHaveProperty("ok");
+  await desk.settle();
+  expect(desk.events).toEqual([]);
+});
+
+it("rechecks the assignment inside the approval transaction after authorizing the call", async () => {
+  const { assign, desk, submit } = await reviewer(async (press) => {
+    const { save } = returnToRuntime(desk, press, null, async () => {
+      await assign("ana", [perth]);
+    });
+    expect(await save()).toMatchObject(missing);
+  });
+  expect(await submit()).toHaveProperty("ok");
+  await desk.settle();
+  expect(desk.events).toEqual([]);
+  expect(await desk.get(collection, "art", {}, business)).toMatchObject({ approved: false });
+});
+
+it("carries the press through a second handler and a resumed conditional update", async () => {
+  const pending: Press[] = [];
+  const { submit, desk, signInAs } = await reviewer(async (press) => {
+    pending.push(structuredClone(press));
+  });
+  expect(await submit()).toHaveProperty("ok");
+  const [first] = pending;
+  assert.isDefined(first);
+  await desk.during(
+    Site.use((site) => site.run("workflow:review", first.input)),
+    {
+      ...business,
+      pressedBy: first.pressedBy,
+      run: "review",
+    },
+  );
+  const nested = pending[1];
+  assert.isDefined(nested);
+  await signInAs("ben");
+  const { save, count } = returnToRuntime(desk, nested, "review/approve/1");
+  expect(await count(collection)).toEqual({ ok: 3 });
+  expect(await save()).toMatchObject({ ok: [{ id: "art", approved: true }] });
+  await desk.settle();
+  expect(desk.events).toMatchObject([{ name: "request.saved" }]);
+});
+
+it.each(["removed", "new condition"])(
+  "checks the current action after a release with the same record version, %s",
+  async (change) => {
+    const pending: Press[] = [];
+    const { submit, definition, desk, version } = await reviewer(async (press) => {
+      pending.push(press);
+    });
+    expect(await submit()).toHaveProperty("ok");
+    const [press] = pending;
+    assert.isDefined(press);
+    const actions =
+      change === "removed"
+        ? []
+        : definition.handlers.actions.map((one) => ({
+            ...one,
+            when: { seats: 2 },
+          }));
+    await desk.release({ ...definition, handlers: { ...definition.handlers, actions } });
+    expect(await returnToRuntime(desk, press, "review/approve/1").save()).toMatchObject(missing);
+    expect(await desk.get(collection, "art", {}, business)).toMatchObject({
+      version,
+      approved: false,
+    });
+    await desk.settle();
+    expect(desk.events).toEqual([]);
+  },
+);
