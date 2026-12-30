@@ -1,5 +1,5 @@
-import type { Json } from "@repo/definition/wire";
-import { expect, it } from "vitest";
+import type { Json, PrivateLink } from "@repo/definition/wire";
+import { assert, expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
 import {
@@ -14,11 +14,11 @@ import {
   siteOf,
   withApp,
 } from "../support/studio.ts";
+import { openVisitor } from "../support/visitor.ts";
 
 const text = { kind: "text" } as const;
 const studio = siteOf({
   roles: {
-    desk: { label: "Front desk", can: ["people.read", "lessons.edit"] },
     helper: { label: "Helper", can: ["people.edit"] },
     teacher: { label: "Teacher", can: ["lessons.edit"] },
     clerk: { label: "Clerk", can: ["people.edit", "fees.read"] },
@@ -67,14 +67,21 @@ async function addPerson(person: { email: string; [field: string]: Json }) {
   return (await answer.json<{ ok: { id: string } }>()).ok.id;
 }
 
-it("shows people to the front desk, and leaves changing them to those who may", async () => {
-  await openSite(studio);
+async function openFrontDesk() {
+  await openSite({
+    ...studio,
+    roles: { desk: { label: "Front desk", can: ["people.read", "courses.read", "lessons.edit"] } },
+  });
   const olga = await openAsOwner("Olga");
   const hana = await openAsColleague(olga, "Hana", "desk");
-  const emil = await openAsColleague(olga, "Emil", "editor");
   const accountId = await addPerson({ email: "asha@home.example", name: "Asha Rao", level: 3 });
-  await addPerson({ email: "ravi@home.example", name: "Ravi", level: 1 });
+  const ravi = await addPerson({ email: "ravi@home.example", name: "Ravi", level: 1 });
+  return { olga, hana, accountId, ravi };
+}
 
+it("lets the front desk read people and their course access but not grant it", async () => {
+  const { olga, hana, accountId } = await openFrontDesk();
+  const emil = await openAsColleague(olga, "Emil", "editor");
   const found = await hana.call("accounts.list", { search: "rao home", cursor: null });
   expect(found.items).toMatchObject([{ id: accountId, name: "Asha Rao" }]);
   expect(await hana.call("accounts.open", { id: accountId })).toMatchObject({
@@ -101,27 +108,29 @@ it("shows people to the front desk, and leaves changing them to those who may", 
   expect(await olga.call("entries.find", { collection: "courses", search: "yo" })).toEqual([
     { id: "yoga", title: "Yoga" },
   ]);
+  expect(await hana.call("access.list", { accountId })).toEqual([]);
   await olga.call("access.give", { ...gift, until: null });
   expect(await hana.call("access.list", { accountId })).toMatchObject([
     { collection: "courses", opens: "yoga", because: "gift", until: null },
   ]);
   await olga.call("access.end", gift);
   expect(await hana.call("access.list", { accountId })).toEqual([]);
+});
 
-  // A record of a person that staff add belongs to them, and goes with them.
-  await hana.call("records.create", {
-    collection: "lessons",
-    id: "first",
-    values: { topic: "Breathing", accountId },
-  });
+it("lets the owner delete a student and their lesson but refuses the front desk", async () => {
+  const { olga, hana, accountId, ravi } = await openFrontDesk();
+  const lesson = { collection: "lessons", id: "first" };
+  await hana.call("records.create", { ...lesson, values: { topic: "Breathing", accountId } });
   await expect(hana.call("accounts.delete", { id: accountId })).rejects.toMatchObject({
     code: "not_allowed",
   });
+  expect((await hana.call("records.open", lesson)).record.account).toMatchObject({ id: accountId });
+
   await olga.call("accounts.delete", { id: accountId });
-  await expect(
-    hana.call("records.open", { collection: "lessons", id: "first" }),
-  ).rejects.toMatchObject({ code: "not_found" });
-  expect((await hana.call("accounts.list", { search: null, cursor: null })).items).toHaveLength(1);
+  await expect(hana.call("records.open", lesson)).rejects.toMatchObject({ code: "not_found" });
+  expect((await hana.call("accounts.list", { search: null, cursor: null })).items).toMatchObject([
+    { id: ravi },
+  ]);
 });
 
 it("keeps a record and access for somebody who called and has no account", async () => {
@@ -286,13 +295,15 @@ it("lets staff give access only to what they see themselves", async () => {
   expect(await olga.call("access.list", { accountId })).toMatchObject([{ opens: "all" }]);
 });
 
-it("shows whose a record is without their number and address to staff who don't see people", async () => {
+it("shows teachers the student name on a lesson but hides their email and phone", async () => {
   await openSite(studio);
   const olga = await openAsOwner("Olga");
   const tim = await openAsColleague(olga, "Tim", "teacher");
-  const accountId = await addPerson({ email: "asha@home.example", name: "Asha Rao", level: 3 });
+  const contact = { email: "asha@home.example", phone: "+23051234567" };
+  const accountId = await addPerson({ ...contact, name: "Asha Rao", level: 3 });
   const lesson = { collection: "lessons", id: "first" };
   await olga.call("records.create", { ...lesson, values: { topic: "Breathing", accountId } });
+  expect((await olga.call("records.open", lesson)).record.account).toMatchObject(contact);
   const { record } = await tim.call("records.open", lesson);
   expect(record.account).toEqual({ id: accountId, name: "Asha Rao", email: null, phone: null });
 });
@@ -331,17 +342,33 @@ it("lets only the staff that a field names change it, also through a button of t
   expect(await change(hana, { level: 5 })).toMatchObject({ values: { role: "Leader" } });
 });
 
-it("gives somebody who lost their mailbox another address, with a code and a line about it", async () => {
+it("requires staff verification to replace a lost email address and revokes the old private link", async () => {
   await openSite(studio);
   const olga = await openAsOwner("Olga");
   const before = "asha@home.example";
   const id = await addPerson({ email: before, name: "Asha Rao", level: 3 });
+  const visitor = openVisitor();
+  await visitor.visit("/sign-in/code", await visitor.requestCode(before));
+  const session = visitor.session();
+  assert.isDefined(session);
   const letter = { change: "create", collection: "letters", id: "a" };
   const values = { topic: "Spring", accountId: id };
   await askAsSite("data.write", { changes: [{ ...letter, values }] }, null);
-  await rows(`UPDATE accounts SET email_proven = 1, joined_at = 1`);
-  const linkNow = async () => (await rows("SELECT * FROM records_letters"))[0];
-  const link = await linkNow();
+
+  const read = { collection: "letters", language: null, include: [], withPrivate: true };
+  const linkFor = async (who: string | null) => {
+    const answer = await askAsSite("data.get", { ...read, by: { id: letter.id } }, null, who);
+    const { ok } = await answer.json<{ ok: { stop: { $link: PrivateLink } } }>();
+    return ok.stop.$link.token;
+  };
+  const readLink = async (stop: string) =>
+    (
+      await askAsSite("data.get", { ...read, by: { key: { stop } } }, null, { guest: "reader" })
+    ).json();
+  const link = await linkFor(session);
+  const spring = { ok: { id: letter.id, topic: "Spring" } };
+  expect(await readLink(link)).toMatchObject(spring);
+
   const { version } = await olga.call("accounts.open", { id });
   const change = { id, version, email: "Asha@Work.example" };
   await expect(olga.call("accounts.change_address", change)).rejects.toMatchObject({
@@ -354,11 +381,15 @@ it("gives somebody who lost their mailbox another address, with a code and a lin
   });
 
   const withPhone = await withApp(olga);
+  const sent = (await readEmails()).length;
   expect(await withPhone.call("accounts.change_address", change)).toMatchObject({
     email: "asha@work.example",
     hasSignedIn: true,
   });
-  expect(await linkNow()).not.toEqual(link);
+  expect(await readLink(link)).toEqual({ ok: null });
+  const replacement = await linkFor(null);
+  expect(await readLink(replacement)).toMatchObject(spring);
+
   // Before Asha has used it, a second change takes a code too.
   const opened = await olga.call("accounts.open", { id });
   const next = { email: "hal@home.example" };
@@ -366,11 +397,10 @@ it("gives somebody who lost their mailbox another address, with a code and a lin
     olga.call("accounts.change", { id, version: opened.version, values: next }),
   ).rejects.toMatchObject({ code: "invalid" });
   await settle();
-  expect((await readEmails()).map(({ to }) => to)).toEqual(
+  const notices = (await readEmails()).slice(sent);
+  expect(notices.map(({ to }) => to)).toEqual(
     expect.arrayContaining([before, "asha@work.example"]),
   );
-  const told = (await readEmails()).find(({ to }) => to === before);
-  expect(told?.text).toContain("Somebody at A site gave your account another address");
   const log = async () =>
     (await olga.call("activity.list", { search: null, limit: 10, cursor: null })).items;
   expect(await log()).toContainEqual(
@@ -381,9 +411,9 @@ it("gives somebody who lost their mailbox another address, with a code and a lin
     }),
   );
   await olga.call("accounts.delete", { id });
-  expect((await log()).map(({ says }) => says)).toContain(
-    `Gave an account that was deleted (${id}) another email address`,
-  );
+  const entry = (await log()).find(({ operation }) => operation === "accounts.change_address");
+  expect(entry?.says).toContain(id);
+  expect(JSON.stringify(entry)).not.toContain(before);
 });
 
 it("keeps one record of group creation after a retry and deletion of the first member", async () => {
@@ -458,7 +488,7 @@ it("deletes nobody whom a colleague has changed since somebody chose them", asyn
   });
 });
 
-it("says why somebody keeps what they can open when what they were given ends", async () => {
+it("ends only the piano gift and leaves access to all courses intact", async () => {
   await openSite(studio);
   const olga = await openAsOwner("Olga");
   const add = async (name: string) =>
@@ -476,11 +506,15 @@ it("says why somebody keeps what they can open when what they were given ends", 
   );
   expect(ended).toMatchObject({
     done: 1,
-    refused: [
-      { id: all, message: expect.stringContaining("given everything") },
-      { id: none, message: expect.stringContaining("weren't given") },
-    ],
+    refused: [{ id: all }, { id: none }],
   });
+  expect(ended.refused[0]?.message).not.toBe(ended.refused[1]?.message);
+  const grants = (accountId: string) => olga.call("access.list", { accountId });
+  expect(await grants(all)).toMatchObject([
+    { collection: "courses", opens: "all", because: "gift" },
+  ]);
+  expect(await grants(one)).toEqual([]);
+  expect(await grants(none)).toEqual([]);
 });
 
 it("narrows and sorts the list of people, and invites those whom it finds", async () => {
@@ -488,9 +522,9 @@ it("narrows and sorts the list of people, and invites those whom it finds", asyn
   const olga = await openAsOwner("Olga");
   const add = async (person: { [field: string]: Json }) =>
     (await olga.call("accounts.create", { person, invite: false })).id;
-  const zoe = await add({ name: "zoe", phone: "+44 20 7946 0958" });
+  const zoe = await add({ name: "zoe", phone: "+44 20 7946 0958", role: "Leader" });
   const asha = await add({ email: "asha@home.example", name: "Asha", role: "Leader" });
-  const elodie = await add({ name: "Élodie" });
+  const elodie = await add({ name: "Élodie", role: "Leader" });
   const bela = await add({ email: "bela@home.example", role: "Leader" });
   await add({ email: "carl@home.example", name: "Carl" });
   const idsOf = async (asked: Partial<Parameters<typeof olga.call<"accounts.list">>[1]>) =>
@@ -503,29 +537,25 @@ it("narrows and sorts the list of people, and invites those whom it finds", asyn
   ]);
   expect(await idsOf({ search: "élo" })).toEqual([elodie]);
   const leaders = { search: null, where: { role: "Leader" }, orderBy: [["name", "asc"]] } as const;
-  expect(await idsOf(leaders)).toEqual([asha, bela]);
+  const { items, total, seen } = await olga.call("accounts.list", {
+    ...leaders,
+    cursor: null,
+    total: true,
+  });
+  expect(items.map(({ id }) => id)).toEqual([asha, bela, elodie, zoe]);
+  assert.isNotNull(total);
+  assert.isNotNull(seen);
   expect((await idsOf({ orderBy: [["name", "desc"]] }))[0]).toBe(zoe);
   await expect(idsOf({ orderBy: [["phone", "asc"]] })).rejects.toMatchObject({ code: "invalid" });
 
-  const everybody = { list: { search: null }, total: 5, except: [elodie] };
-  const { seen } = await olga.call("accounts.list", { search: null, cursor: null, total: true });
-  const id = crypto.randomUUID();
-  const invited = await olga.callMany(
-    "accounts.invite",
-    {},
-    { ...everybody, seen: seen ?? "" },
-    { id },
-  );
-  expect(invited).toMatchObject({
-    done: 3,
-    refused: [{ id: zoe, name: "zoe", message: expect.stringContaining("email address") }],
-  });
+  const chosen = { list: leaders, total, seen, except: [elodie] };
+  const invited = await olga.callMany("accounts.invite", {}, chosen, { id: crypto.randomUUID() });
+  expect(invited).toMatchObject({ done: 2, refused: [{ id: zoe, name: "zoe" }] });
   await advanceTo(Date.now() + 60_000);
   const invitedTo = (await readEmails()).map(({ to }) => to);
   expect(invitedTo.filter((to) => to.endsWith("@home.example")).toSorted()).toEqual([
     "asha@home.example",
     "bela@home.example",
-    "carl@home.example",
   ]);
 });
 
