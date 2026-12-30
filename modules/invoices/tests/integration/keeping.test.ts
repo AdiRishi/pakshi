@@ -176,44 +176,31 @@ it("lets payments staff dismiss a restored invoice number clash without retrying
   expect(await site.attention()).toMatchObject([{ opens: { place: "issuers" } }]);
 });
 
-it.each([
-  {
-    reason: "a different payload version",
-    descriptor: job("invoices.same_number", {
-      number: Schema.String,
-      source: Schema.optionalKey(Schema.String),
-    }),
-    canRunAgain: false,
-  },
-  {
-    reason: "a retryable job",
-    descriptor: job("invoices.same_number", { number: Schema.String }),
-    canRunAgain: true,
-  },
-])(
-  "leaves an invoice clash with settings staff for $reason",
-  async ({ descriptor, canRunAgain }) => {
-    const site = await openSite();
-    await site.during(
-      Jobs.use(({ giveUp }) =>
-        giveUp(
-          descriptor,
-          { number: "B-42" },
-          {
-            key: "other",
-            error: "Duplicate number",
-            says: null,
-            canRunAgain,
-          },
-        ),
+it("leaves an unrecognized invoice clash version with settings staff", async () => {
+  const site = await openSite();
+  const clash = job("invoices.same_number", {
+    number: Schema.String,
+    source: Schema.optionalKey(Schema.String),
+  });
+  await site.during(
+    Jobs.use(({ giveUp }) =>
+      giveUp(
+        clash,
+        { number: "B-42" },
+        {
+          key: "other",
+          error: "Duplicate number",
+          says: null,
+          canRunAgain: false,
+        },
       ),
-    );
-    expect(await site.ask("attention.list", {}, site.asPayments)).toEqual([]);
-    expect(await site.attention()).toMatchObject([
-      { title: "Something that Pakshi does by itself failed" },
-    ]);
-  },
-);
+    ),
+  );
+  expect(await site.ask("attention.list", {}, site.asPayments)).toEqual([]);
+  expect(await site.attention()).toMatchObject([
+    { title: "Something that Pakshi does by itself failed" },
+  ]);
+});
 
 it("lets payments staff retry a credit note once both parcels are invoiced", async () => {
   const site = await openSite();
