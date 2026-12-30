@@ -1,4 +1,8 @@
-import type { New, Fields } from "@repo/module/site";
+import { isOptional, type Fields as FieldDefinitions } from "@repo/definition";
+import type { New, Fields, Value, ValueObject } from "@repo/module/site";
+
+import { isObject } from "../page/loosen.ts";
+import { RefusalError } from "../refusal.ts";
 
 /** Such as "3 days" or "1 hour". */
 export type Duration = `${number} ${"minute" | "hour" | "day" | "week"}${"" | "s"}`;
@@ -21,7 +25,46 @@ export interface Workflow<I extends Fields> {
   /**
    * The same `id` starts it only once. Any text works, such as an event's `eventId`, and another
    * workflow can use it too. It is forgotten some days after the run ended, 3 at the earliest, and
-   * then it starts the workflow again.
+   * then it starts the workflow again. A selection outside the current options or count limits
+   * throws an `invalid` refusal before the run starts.
    */
   start(input: New<I>, options: { id: string }): Promise<void>;
+}
+
+/** Runs can already be waiting with null for an omitted list or block field. */
+export function workflowInput(
+  fields: FieldDefinitions,
+  input: ValueObject,
+  path: string,
+): ValueObject {
+  const result = { ...input };
+  for (const [key, field] of Object.entries(fields)) {
+    const value = input[key];
+    const nested = `${path}.${key}`;
+    if (value == null && isOptional(field)) {
+      result[key] = field.kind === "list" || field.kind === "blocks" ? [] : null;
+    } else if (field.kind === "group") {
+      if (!isObject(value)) return incompatible(nested);
+      result[key] = workflowInput(field.fields, value, nested);
+    } else if (field.kind === "list" || field.kind === "blocks") {
+      if (!Array.isArray(value)) return incompatible(nested);
+      result[key] = value.map((item: Value) => {
+        if (!isObject(item) || typeof item.id !== "string") return incompatible(nested);
+        const inside =
+          field.kind === "list"
+            ? field.fields
+            : typeof item.type === "string" && field.types[item.type];
+        if (!inside) return incompatible(nested);
+        return workflowInput(inside, item, nested);
+      });
+    }
+  }
+  return result;
+}
+
+function incompatible(path: string): never {
+  throw new RefusalError({
+    code: "condition",
+    message: `The saved workflow input does not match ${path}.`,
+  });
 }

@@ -11,6 +11,7 @@ import type {
   WhereOf,
   New,
   Filled,
+  WorkflowValues,
   ReportRow,
   Field,
   Fields,
@@ -352,7 +353,7 @@ export interface Site<S extends SiteDefinition>
     name: string,
     options: {
       input: I;
-      run: (call: { readonly input: Filled<I>; readonly step: Step }) => Promise<void>;
+      run: (call: { readonly input: WorkflowValues<I>; readonly step: Step }) => Promise<void>;
     },
   ): Workflow<I>;
 }

@@ -20,6 +20,7 @@ import type {
 
 import { problemWith, RefusalError } from "../refusal.ts";
 import { isNow } from "../time.ts";
+import { currentOption } from "./current-option.ts";
 
 /** A visitor can have made up the name, in a form that the site passes on. So the log keeps this out. */
 class UnknownName extends Error {
@@ -50,8 +51,8 @@ interface Place {
   readonly name: string;
   /** Collects the uploads. Each one is named by its place here. */
   readonly files: File[];
-  /** Writes defaults and `null` for what was left out. The Runtime does it for what it saves. */
-  readonly fillIn?: boolean;
+  /** Workflow starts bypass the Runtime, so the SDK fills in omitted fields and checks choices. */
+  readonly workflow?: boolean;
 }
 
 type Encoders = {
@@ -99,8 +100,8 @@ const encoders: Encoders = {
     })),
 };
 
-const idOf = (id: string | undefined, { fillIn }: Place) =>
-  id === undefined && !fillIn ? {} : { id: id ?? crypto.randomUUID() };
+const idOf = (id: string | undefined, { workflow }: Place) =>
+  id === undefined && !workflow ? {} : { id: id ?? crypto.randomUUID() };
 
 function fieldsOf(types: { readonly [name: string]: Fields }, type: string, { name }: Place) {
   const fields = types[type];
@@ -149,10 +150,26 @@ function encodeValue(field: FieldDefinition, value: Value, place: Place): Json {
   return encode ? encode(value, field, place) : (value as Json);
 }
 
+function workflowSelection(field: Definition<"select">, value: Json, path: string): Json {
+  if (value === null && field.optional) return null;
+  const offered = (option: Json) =>
+    typeof option === "string" && currentOption(field.options, option) !== undefined;
+  if (!field.many && offered(value)) return value;
+  let message = `Choose from the current options for ${path}.`;
+  if (field.many && Array.isArray(value)) {
+    const choices = [...new Set<Json>(value)];
+    if (!field.optional && !choices.length) message = `Choose at least one option for ${path}.`;
+    else if (field.max !== undefined && choices.length > field.max)
+      message = `Choose at most ${field.max} for ${path}.`;
+    else if (choices.every(offered)) return choices;
+  }
+  throw new RefusalError({ code: "invalid", message, problems: [problemWith(path, message)] });
+}
+
 /** Writes values as their fields say. What is `undefined` was left out. */
 export function encodeFields(fields: Fields, values: ValueObject, place: Place) {
-  const { name, fillIn } = place;
-  const encoded: { [field: string]: Json } = fillIn
+  const { name, workflow } = place;
+  const encoded: { [field: string]: Json } = workflow
     ? Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, startOf(field)]))
     : {};
   for (const [key, value] of Object.entries(values)) {
@@ -160,6 +177,12 @@ export function encodeFields(fields: Fields, values: ValueObject, place: Place) 
     const field = fields[key];
     if (!field) throw new UnknownName(`${name} has no field "${key}".`);
     encoded[key] = encodeValue(field, value, { ...place, name: `${name}.${key}` });
+  }
+  if (workflow) {
+    for (const [key, field] of Object.entries(fields)) {
+      if (field.kind === "select")
+        encoded[key] = workflowSelection(field, encoded[key] ?? null, `${name}.${key}`);
+    }
   }
   return encoded;
 }
@@ -169,10 +192,10 @@ export function encodeInput(
   name: string,
   fields: Fields,
   values: ValueObject,
-  { fillIn = false }: Pick<Place, "fillIn"> = {},
+  { workflow = false }: Pick<Place, "workflow"> = {},
 ) {
   const files: File[] = [];
-  const encoded = encodeFields(fields, values, { name, files, fillIn });
+  const encoded = encodeFields(fields, values, { name, files, workflow });
   if (files.length) {
     const rule = "can only have files that are saved. Save them in a record first.";
     throw authorError(`This input ${rule}`, new Error(`${name} ${rule}`));

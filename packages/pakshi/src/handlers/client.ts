@@ -22,6 +22,7 @@ import { eventForOwner, type EventValues, extensionEventAdvice, scopedEvents } f
 import { type HandlerRegistry, type RunWorkflow } from "./registry.ts";
 import { needsIn, type StaffMember, staffMemberOf } from "./staff.ts";
 import { readFields, type WrittenWebhook } from "./webhooks.ts";
+import { workflowInput } from "./workflows.ts";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -284,7 +285,10 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         await failed.restart(from ? { from } : {});
         return null;
       });
-      registry.workflows.set(workflow, { run, inputVersion });
+      registry.workflows.set(workflow, {
+        run: ({ input, step }) => run({ input: workflowInput(fields, input, workflow), step }),
+        inputVersion,
+      });
       listed.workflows.push({ name: workflow, input: fields });
       return {
         async start(values: ValueObject, { id }: { readonly id: string }) {
@@ -307,7 +311,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
           const params = {
             workflow,
             inputVersion: await inputVersion(),
-            input: encodeInput(name, fields, values, { fillIn: true }),
+            input: encodeInput(name, fields, values, { workflow: true }),
             origin: originOf(context),
             pressedBy: context.pressedBy,
           };
