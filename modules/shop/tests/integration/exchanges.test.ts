@@ -31,7 +31,7 @@ async function inspectedShirts(count = 2) {
 
 it("keeps an exchanged shirt's deposit out of goodwill on the original order", async () => {
   const { shop, id, deposit, balance, confirm } = await inspectedShirts(1);
-  await shop.staff("orders.exchange", await confirm(), manager);
+  const next = await shop.staff("orders.exchange", await confirm(), manager);
   const goodwill = (payment: string) =>
     shop.staff(
       "orders.review_refund",
@@ -45,6 +45,9 @@ it("keeps an exchanged shirt's deposit out of goodwill on the original order", a
   expect((await goodwill(balance)).parts).toMatchObject([
     { payment: balance, amount: pounds(3000) },
   ]);
+  await shop.staff("orders.send", { ...next, tracking: "larger" });
+  await shop.staff("orders.cancel", next, manager);
+  await expect(goodwill(deposit)).rejects.toMatchObject({ code: "invalid" });
 });
 
 it("leaves the coat's £60 available while a cheaper shirt exchange has a pending refund", async () => {
@@ -395,6 +398,58 @@ it("keeps the inspection open when fewer shirts are available than the buyer nee
   await expect(shop.staff("orders.exchange", request)).rejects.toMatchObject({ code: "full" });
   expect((await show()).returns).toMatchObject([{ resolution: null }]);
   expect(await shop.staff("orders.claims", { id })).toEqual([]);
+});
+
+it("refunds the original £30 once when staff cancel an unpaid £6 upgrade", async () => {
+  const { shop, id, shirts, deposit, confirm, show } = await inspectedShirts(1);
+  await shirts.changePrices({ L: 3600 });
+  const request = await confirm();
+  const next = await shop.staff("orders.exchange", request, manager);
+  const input = { id, for: { kind: "goodwill", payment: deposit, amount: pounds(3000) } } as const;
+  const review = () => shop.staff("orders.review_refund", input, manager);
+  await shop.advance(31 * day);
+  await shop.settle();
+  expect(await shop.staff("orders.get", { order: next.id })).toMatchObject({
+    status: "unpaid",
+    funding: { due: pounds(600) },
+  });
+  await expect(review()).rejects.toMatchObject({ code: "invalid" });
+  await shop.staff("orders.cancel", next, manager);
+  const { seen, parts } = await review();
+  expect(parts).toMatchObject([{ payment: deposit, amount: pounds(3000) }]);
+  const approval = { ...input, seen, once: "cancelled-upgrade" };
+  await shop.staff("orders.approve_refund", approval, manager);
+  await shop.staff("orders.cancel", next, manager);
+  await shop.staff("orders.approve_refund", approval, manager);
+  await expect(review()).rejects.toMatchObject({ code: "invalid" });
+  await shop.settle();
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 3000 }]);
+  expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
+    { kind: "invoice" },
+    { kind: "credit_note", gross: pounds(3000), net: pounds(2500) },
+  ]);
+  expect((await show()).returns).toMatchObject([{ resolution: "exchange" }]);
+  expect(await shop.staff("orders.exchange", request, manager)).toEqual(next);
+});
+
+it("keeps an earlier £6 goodwill refund deducted when the upgrade is cancelled", async () => {
+  const { shop, id, shirts, deposit, confirm } = await inspectedShirts(1);
+  const goodwill = (amount: number) =>
+    ({ id, for: { kind: "goodwill", payment: deposit, amount: pounds(amount) } }) as const;
+  const input = goodwill(600);
+  const { seen } = await shop.staff("orders.review_refund", input, manager);
+  await shop.staff("orders.approve_refund", { ...input, seen, once: "adjustment" }, manager);
+  await shirts.changePrices({ L: 3600 });
+  const next = await shop.staff("orders.exchange", await confirm(), manager);
+  await shop.staff("orders.cancel", next, manager);
+  await expect(shop.staff("orders.review_refund", goodwill(2401), manager)).rejects.toMatchObject({
+    code: "invalid",
+  });
+  expect(await shop.staff("orders.review_refund", goodwill(2400), manager)).toMatchObject({
+    amount: pounds(2400),
+    tax: pounds(400),
+    parts: [{ payment: deposit, amount: pounds(2400) }],
+  });
 });
 
 it("preserves the exchange decision when an unpaid upgrade is cancelled and old drafts expire", async () => {

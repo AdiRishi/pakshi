@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { LineRow, OrderRow } from "./rows.ts";
+import { countsAsFundingUse } from "./sales.ts";
 
 const readAllocations = rowsOf(
   Schema.Struct({
@@ -27,7 +28,7 @@ export const allocationsFor = Effect.fnUntraced(function* (orders: readonly stri
     SELECT a.order_id,a.payment,a.line,sum(u.amount) AS amount,
       sum(u.amount) FILTER (WHERE u.destination IS NOT NULL) AS transferred
     FROM shop_order_allocations a JOIN shop_funding_uses u ON u.allocation=a.id
-    WHERE ${selected} GROUP BY a.order_id,a.payment,a.line
+    WHERE ${selected} AND ${sql.literal(countsAsFundingUse)} GROUP BY a.order_id,a.payment,a.line
   )
   SELECT a.id,a.payment,a.line,a.amount,a.amount-coalesce(u.amount,0) AS remaining,
     coalesce(u.transferred,0) AS transferred
