@@ -1,13 +1,24 @@
+import { invoiceAuthority } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Database, Jobs, Refusal, rowsOf, tell, transaction } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  Jobs,
+  Refusal,
+  RetryJob,
+  rowsOf,
+  tell,
+  transaction,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 
 import { type Fiscalisation, invoices } from "../contract/index.ts";
 import type { Kept } from "../issuing/kept.ts";
-import { keepJob, resumeJob } from "../jobs.ts";
+import { keepJob, registerJob, resumeJob } from "../jobs.ts";
 import { archive, findStored } from "./keep.ts";
+import { askAuthority } from "./provider.ts";
 import { isHeld } from "./restores.ts";
 
 type Submission = InputOf<typeof invoices, "begin_registration">;
@@ -30,7 +41,17 @@ export const notifyAuthority = Effect.fnUntraced(function* ({
     document,
   });
   const authorities = answers.flatMap(({ authority }) => authority ?? []);
+  const provider = (yield* Call).release.definition.payments?.invoiceProvider;
+  if (provider) authorities.push(invoiceAuthority(provider));
   if (authorities.length > 1) return yield* refused("Only one authority can register a document.");
+  if (provider) {
+    const work = yield* (yield* Jobs).save(
+      registerJob,
+      { id, number: document.number },
+      { key: id },
+    );
+    yield* work;
+  }
   return authorities[0];
 });
 
@@ -109,3 +130,22 @@ export const recordRegistration = Effect.fn("invoices.recordRegistration")(funct
   }
   yield* save(id, content.document.number, { ...answer, at: yield* Clock.currentTimeMillis });
 }, transaction);
+
+export const registerDocument = Effect.fn("invoices.register")(function* ({
+  id,
+}: typeof registerJob.payloadSchema.Type) {
+  const provider = (yield* Call).release.definition.payments?.invoiceProvider;
+  if (!provider) return yield* new RetryJob({ message: "Reconnect the invoice provider." });
+  const input = { id, authority: invoiceAuthority(provider) };
+  const { action, submission } = yield* beginRegistration(input);
+  if (action === "done") return;
+  let result = action === "reconcile" ? yield* askAuthority(provider, { submission }) : null;
+  if (!result || result.status === "absent") {
+    const { content, fiscal } = yield* read(input);
+    if (fiscal.status !== "unknown") return;
+    result = yield* askAuthority(provider, { submission, document: content.document });
+  }
+  if (result.status === "pending" || result.status === "absent")
+    return yield* new RetryJob({ message: "The authority has not confirmed registration." });
+  yield* recordRegistration({ ...input, result });
+});

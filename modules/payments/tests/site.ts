@@ -19,6 +19,7 @@ import {
   defineModule,
   type Module,
   Refusal,
+  Settings,
   type Staff,
 } from "@repo/module/runtime";
 import { isolatedBucket } from "@repo/testing/bucket";
@@ -310,6 +311,7 @@ export async function openSite({
           inbox,
           people,
           pretendPrinter,
+          Settings.layer({}),
           Layer.succeed(Bucket, isolatedBucket(env.FILES)),
         ),
       ),

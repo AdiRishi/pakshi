@@ -11,6 +11,7 @@ import {
   doing,
   Jobs,
   Refusal,
+  Settings,
   type Staff,
 } from "@repo/module/runtime";
 import { isolatedBucket } from "@repo/testing/bucket";
@@ -228,12 +229,19 @@ function archive(real: R2Bucket) {
 
 interface Options {
   readonly definition?: SiteDefinition;
+  readonly send?: (request: Request) => Promise<Response>;
+  readonly settings?: Readonly<Record<string, string>>;
   /** With an add-on that registers documents. */
   readonly registers?: boolean | "queued";
 }
 
 /** Starts the module with a real database and bucket, a clock, and a browser that can be down. */
-export async function openSite({ registers = false, definition: site = definition }: Options = {}) {
+export async function openSite({
+  registers = false,
+  definition: site = definition,
+  send,
+  settings = {},
+}: Options = {}) {
   const clock = { now: Date.parse("2026-12-26T09:00:00Z") };
   const browser = { isDown: false };
   const { files, state: bucket } = archive(env.FILES);
@@ -252,7 +260,8 @@ export async function openSite({ registers = false, definition: site = definitio
     address: "https://rangrez.example",
     clock,
     modules: [...all, attentionModule(all)],
-    layer: Layer.mergeAll(printer, Layer.succeed(Bucket, files)),
+    ...(send && { site: { send } }),
+    layer: Layer.mergeAll(printer, Layer.succeed(Bucket, files), Settings.layer(settings)),
     onFailedJob: ({ name }) => {
       if (!browser.isDown && !bucket.isDown && !bucket.stopCopy)
         throw new Error(`The job ${name} failed.`);
@@ -274,7 +283,9 @@ export async function openSite({ registers = false, definition: site = definitio
     office,
     /** A message already in transit can arrive after a restore. Acknowledging it ends retries. */
     inTransit: () => {
-      const message = opened.queue.find(({ name }) => name === register._tag);
+      const message = opened.queue.find(
+        ({ name }) => name === register._tag || name === "invoices.register",
+      );
       if (!message) throw new Error("No registration is queued.");
       opened.queue.splice(opened.queue.indexOf(message), 1);
       return () => opened.deliver(message);

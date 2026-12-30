@@ -6,7 +6,8 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { assert, expect, it } from "vitest";
 
-import type { invoices } from "../../src/contract/index.ts";
+import type { Document, invoices, Registration } from "../../src/contract/index.ts";
+import { filingSite, withRegistry } from "../registry.ts";
 import { businessOrder, creditOf, definition, openSite, orderOf } from "../site.ts";
 
 type Question = InputOf<typeof invoices, "download">;
@@ -772,4 +773,165 @@ it("can credit a recovered invoice whose issuer did not exist at backup time", a
   expect(await site.attach("old")).toMatchObject({ number: "RJ/26-27/I00001" });
   expect(await site.issue(creditOf("old"))).toMatchObject({ number: "RJ/26-27/C00001" });
   expect((await site.ask("invoices.issuers", {}, site.asStaff)).issuers).toEqual([]);
+});
+
+it("recovers one registration per invoice and credit after losing both replies and restoring", async () => {
+  const records = new Map<string, Registration>();
+  const received: Document[] = [];
+  const site = await withRegistry((submission, document) => {
+    if (document) {
+      received.push(document);
+      records.set(submission, {
+        number: `IRN-${document.number}`,
+        ...(document.kind === "invoice" && { code: "signed" }),
+      });
+      throw new Error("Reply lost");
+    }
+    const registration = records.get(submission);
+    return registration ? { status: "accepted", registration } : { status: "absent" };
+  });
+  await site.saveIssuer();
+  await site.tick();
+  const restore = await site.backUp();
+  site.clock.now += 60_000;
+  const invoice = await site.issue(orderOf("returned"));
+  site.clock.now += 60_000;
+  const credit = await site.issue(creditOf("returned"));
+  assert.isNotNull(invoice);
+  assert.isNotNull(credit);
+  for (const entry of [invoice, credit]) {
+    expect(await site.inTransit()()).toBe(false);
+    expect(await site.ask("invoices.get", { id: entry.id }, site.asStaff)).toMatchObject({
+      isReady: false,
+      fiscalisation: { submission: entry.id, authority: "invoice.registry", status: "unknown" },
+    });
+  }
+  await site.settle();
+  expect(await site.available("returned")).toEqual([]);
+  await restore();
+  site.clock.now += 86_400_000;
+  await site.tick();
+  expect(await site.available("returned")).toEqual([invoice, credit]);
+  expect(received).toMatchObject([
+    { kind: "invoice", number: "RJ/26-27/I00001", gross: 134_910 },
+    { kind: "credit_note", number: "RJ/26-27/C00001", corrects: [{ number: invoice.number }] },
+  ]);
+  for (const entry of [invoice, credit]) {
+    const copy = await site.ask("invoices.get", { id: entry.id }, site.asStaff);
+    expect(copy.registration).toEqual(records.get(entry.id));
+    expect(copy.html).toContain(`IRN-${entry.number}`);
+  }
+});
+
+it("keeps the rejected invoice and registers both documents that correct it", async () => {
+  const documents = new Map<string, Document>();
+  const site = await withRegistry((submission, document) => {
+    assert.isDefined(document);
+    documents.set(submission, document);
+    return document.number === "RJ/26-27/I00001"
+      ? { status: "rejected", reason: "Wrong buyer" }
+      : { status: "accepted", registration: { number: `IRN-${document.number}` } };
+  });
+  await site.saveIssuer();
+  const original = await site.issue(orderOf("wrong"));
+  assert.isNotNull(original);
+  await site.settle();
+  expect(await site.attach("wrong")).toBeNull();
+  const { credit_note, invoice } = await site.correct("wrong", original.number);
+  await site.settle();
+  expect(await site.ask("invoices.get", { id: original.id }, site.asStaff)).toMatchObject({
+    isReady: false,
+    fiscalisation: { status: "rejected", reason: "Wrong buyer" },
+    document: { buyer: { name: "Meera Sharma" } },
+  });
+  expect(documents.get(credit_note.id)).toMatchObject({
+    kind: "credit_note",
+    buyer: { name: "Meera Sharma" },
+    replacedBy: invoice.number,
+  });
+  expect(documents.get(invoice.id)).toMatchObject({
+    kind: "invoice",
+    buyer: { name: "Meera Kapoor" },
+    corrects: [{ number: original.number }, { number: credit_note.number }],
+  });
+  expect(await site.available("wrong")).toEqual([credit_note, invoice]);
+});
+
+it("holds copies across an archive outage and an uncertain lookup until absence is confirmed", async () => {
+  let absent = false;
+  const submitted: string[] = [];
+  const site = await withRegistry((submission, document) => {
+    if (!document) return { status: absent ? "absent" : "pending" };
+    submitted.push(submission);
+    return { status: "accepted", registration: { number: "IRN-14" } };
+  });
+  await site.saveIssuer();
+  const invoice = await site.issue(orderOf("held"));
+  assert.isNotNull(invoice);
+  const deliver = site.inTransit();
+  site.bucket.isDown = true;
+  expect(await deliver()).toBe(false);
+  site.bucket.isDown = false;
+  expect(await deliver()).toBe(false);
+  await site.settle();
+  expect(submitted).toEqual([]);
+  expect(await site.available("held")).toEqual([]);
+  absent = true;
+  expect(await deliver()).toBe(true);
+  await site.settle();
+  expect(await deliver()).toBe(true);
+  expect(submitted).toEqual([invoice.id]);
+  expect(await site.available("held")).toEqual([invoice]);
+});
+
+it("blocks unregistered copies and a change of authority while a connection is missing", async () => {
+  const site = await withRegistry((_, document) =>
+    document ? { status: "accepted", registration: { number: "IRN-18" } } : { status: "absent" },
+  );
+  await site.saveIssuer();
+  site.settings.REGISTRY_KEY = "";
+  const invoice = await site.issue(orderOf("missing"));
+  assert.isNotNull(invoice);
+  const deliver = site.inTransit();
+  expect(await deliver()).toBe(false);
+  await site.settle();
+  expect(await site.available("missing")).toEqual([]);
+  const payments = filingSite.payments;
+  await expect(
+    site.release({
+      ...filingSite,
+      payments: { ...payments, invoiceProvider: { id: "other", title: "Other", secrets: {} } },
+    }),
+  ).rejects.toMatchObject({ code: "condition" });
+  site.settings.REGISTRY_KEY = "sample";
+  expect(await deliver()).toBe(true);
+  await site.settle();
+  expect(await site.available("missing")).toEqual([invoice]);
+  await expect(
+    site.release({ ...definition, payments: { currencies: payments.currencies } }),
+  ).rejects.toMatchObject({ code: "condition" });
+});
+
+it("refuses a second authority claim before the document gets a number", async () => {
+  const site = await openSite({ definition: filingSite, registers: true });
+  await site.saveIssuer();
+  await expect(site.issue(orderOf("two"))).rejects.toMatchObject({ code: "condition" });
+  expect(await site.copies("two")).toEqual([]);
+});
+
+it("keeps an unusable registration out of buyer copies and looks up the original submission", async () => {
+  const site = await withRegistry((submission, document) => ({
+    status: "accepted",
+    registration: { number: document ? " " : `IRN-${submission}` },
+  }));
+  await site.saveIssuer();
+  const invoice = await site.issue(orderOf("blank"));
+  assert.isNotNull(invoice);
+  const deliver = site.inTransit();
+  expect(await deliver()).toBe(false);
+  await site.settle();
+  expect(await site.attach("blank")).toBeNull();
+  expect(await deliver()).toBe(true);
+  await site.settle();
+  expect(await (await site.open(invoice.url)).text()).toContain(`IRN-${invoice.id}`);
 });
