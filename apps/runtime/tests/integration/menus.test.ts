@@ -6,6 +6,7 @@ import {
   openAsColleague,
   openAsOwner,
   openSite,
+  signInAgain,
   siteOf,
 } from "../support/studio.ts";
 import { openDeployer } from "./deployer.ts";
@@ -114,11 +115,11 @@ it("shows what staff arranged, with the pages that are online, until they go bac
   expect(kept.menus[0]?.entries.map(({ id }) => id)).toEqual(["a", "b"]);
   expect(kept.pages).toContainEqual(expect.objectContaining({ ...storm, isDeleted: true }));
   await advanceTo(Date.now() + 31 * 86_400_000);
-  const later = await openAsOwner("Oscar");
-  const left = await later.call("menus.list", {});
+  await signInAgain(olga);
+  const left = await olga.call("menus.list", {});
   expect(left.menus[0]?.entries.map(({ id }) => id)).toEqual(["b"]);
 
-  await later.call("menus.reset", { name: "main", revision: first.revision });
+  await olga.call("menus.reset", { name: "main", revision: first.revision });
   expect(await menuIn("en")).toEqual(asSiteHasIt);
 });
 

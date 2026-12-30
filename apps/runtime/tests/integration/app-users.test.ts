@@ -7,6 +7,7 @@ import {
   askAsSite,
   listing,
   onSite,
+  openAsColleague,
   openAsOwner,
   openSite,
   siteOf,
@@ -399,7 +400,7 @@ it("prices a staff draft for its buyer and records who reserved and released the
   expect(await ask("orders.draft", { id }, asha)).toMatchObject({ refused: { code: "invalid" } });
   const updated = await staff.call("orders.save_draft", { ...input, revision });
   expect(await stock()).toMatchObject([{ variant: variant.id, held: 2, sellable: 3 }]);
-  const ravi = await openAsOwner("Ravi");
+  const ravi = await openAsColleague(staff, "Ravi", "manager");
   await ravi.call("orders.cancel_draft", { id, revision: updated.revision });
   expect(await stock()).toMatchObject([{ variant: variant.id, held: 0, sellable: 5 }]);
   const log = await staff.call("activity.list", {
