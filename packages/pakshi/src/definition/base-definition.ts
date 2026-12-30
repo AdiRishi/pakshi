@@ -43,6 +43,13 @@ export function baseDefinition(
     events,
     webhooks,
   } = site;
+  for (const part of ["accounts", "shop"] as const) {
+    const options = site[part];
+    if (options && "staffScope" in options)
+      throw new Error(
+        `${part}.staffScope is not supported. Declare staffScope on records() in data.`,
+      );
+  }
   const shop = site.shop && shopDefinition(site.shop);
   const payments = site.payments && paymentsDefinition(site.payments);
   const currency = shopCurrency(payments);

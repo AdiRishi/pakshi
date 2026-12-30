@@ -100,7 +100,9 @@ export const defineExtension =
         "accounts" extends NoInfer<N> ? true : false,
         never,
         true,
-        "shop" extends NoInfer<N> ? true : false
+        "shop" extends NoInfer<N> ? true : false,
+        string,
+        true
       >;
     /** Features that the site must have. You get `own.system.accounts` and `own.payments`, which work with your own data. With `"shop"`, a field can point at `"shop/products"`. A sale in a currency that the site doesn't collect is refused as "invalid", before anything is held. */
     needs?: readonly N[];

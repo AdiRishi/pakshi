@@ -62,6 +62,7 @@ export interface CollectionOptions {
   readonly capacity?: WrittenRule | readonly WrittenRule[];
   readonly unique?: readonly Rule[];
   readonly indexes?: readonly Rule[];
+  readonly staffScope?: string;
   readonly owned?: boolean;
   readonly whenAccountDeleted?: WhenAccountDeleted;
   readonly readers?: readonly string[];
@@ -318,6 +319,11 @@ export function single(options: Written) {
   return { ...options, made: "single" } as const;
 }
 
+type ScopeName<F extends Fields> = {
+  [K in keyof F]: F[K] extends ReferenceField<string, false, false, "edit" | "read"> ? K : never;
+}[keyof F] &
+  string;
+
 /** YOUR CODE writes these: bookings, replies, votes. Staff can see them in Studio, and change them unless you say no. */
 export function records<
   const F extends Fields,
@@ -332,9 +338,12 @@ export function records<
   const A extends WhenAccountDeleted = never,
   const R extends readonly AccountName<F>[] = [],
   const D extends boolean | { readonly except: readonly (keyof F & string)[] } = false,
+  const K extends ScopeName<NoInfer<F>> = never,
 >(options: {
   label?: string;
   fields: FieldsOf<"records", F, false, V>;
+  /** The required reference that determines staff assignments. Scoped releases cannot go live yet. */
+  staffScope?: [O, D, V] extends [false, false, "edit" | "read"] ? K : never;
   /**
    * Each record belongs to an account. It gets `accountId`, and `site.data.<name>` reads and
    * writes only the records of the visitor. `whenAccountDeleted` says what happens to them when the
@@ -465,7 +474,8 @@ export function records<
   [A] extends ["keep"] ? true : false,
   R extends readonly [] ? false : true,
   D extends false ? false : true
->;
+> &
+  ([K] extends [never] ? {} : { readonly staffScope: K });
 export function records(options: Written) {
   return { ...options, made: "records" } as const;
 }

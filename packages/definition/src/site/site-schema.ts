@@ -70,6 +70,7 @@ export const Collection = Schema.Struct({
    */
   moderated: optional(Schema.Union([Schema.Boolean, Schema.Struct({ except: Names })])),
   staff: optional(May),
+  staffScope: optional(Name),
   /** Which records staff still have to do something with. */
   todo: optional(Where),
   /** The first one opens. A table is always there, and the last one if it isn't named. */

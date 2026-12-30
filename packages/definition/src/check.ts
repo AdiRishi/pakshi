@@ -14,6 +14,7 @@ import { checkRetain } from "./check/retain.ts";
 import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
+import { checkStaffScopes } from "./check/staff-scope.ts";
 import { checkStudio } from "./check/studio.ts";
 import { checkTodo } from "./check/todo.ts";
 import { checkViews } from "./check/views.ts";
@@ -46,6 +47,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkLanguages(site),
     ...checkSecrets(site),
     ...checkJoin(site),
+    ...checkStaffScopes(site),
     ...written.flatMap(([name, collection]) => [
       ...checkNames(name, collection),
       ...checkOwner(name, collection, site),

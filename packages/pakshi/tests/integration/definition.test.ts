@@ -141,3 +141,47 @@ it("passes through the email provider's acceptance, refusal and retry request", 
     ok: { refused: "No such address." },
   });
 });
+
+it("writes the scope and the reference's original storage name into a release", async () => {
+  const site = defineSite({
+    ...basics,
+    data: {
+      branches: records({ fields: { name: field.text() } }),
+      requests: records({
+        fields: { branchId: field.reference({ to: "branches", renamedFrom: "officeId" }) },
+        staffScope: "branchId",
+      }),
+    },
+  });
+  expect((await openSite(site).readDefinition()).collections.requests).toMatchObject({
+    staffScope: "branchId",
+    fields: { branchId: { kind: "reference", to: "branches", renamedFrom: "officeId" } },
+  });
+});
+
+it("refuses a scope supplied by an extension", () => {
+  const data = {
+    branches: records({ fields: { name: field.text() } }),
+    requests: records({
+      fields: { branchId: field.reference({ to: "branches" }) },
+      staffScope: "branchId",
+    }),
+  };
+  const parts = { id: "desk", data, needs: [], events: {}, setup: () => ({}) };
+  expect(() =>
+    defineSite({ ...basics, data: {}, extensions: { desk: extensionFrom(parts) } }),
+  ).toThrow(/desk\/requests\.staffScope/u);
+});
+
+it("refuses a misplaced staffScope before building the account fields", () => {
+  const options = { join: "anyone", staffScope: "branchId" } as const;
+  expect(() =>
+    defineSite({
+      ...basics,
+      data: {},
+      email: { from: "owner@example.com" },
+      // @ts-expect-error Accounts do not support staffScope.
+      accounts: { ...options },
+    }),
+  ).toThrow(/accounts.staffScope/u);
+});
