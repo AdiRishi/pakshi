@@ -1,4 +1,4 @@
-import { chooseLanguage } from "@repo/definition/texts";
+import { chooseLanguage, pickLanguage } from "@repo/definition/texts";
 import { signInPage } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import { Call, Database, Site } from "@repo/module/runtime";
@@ -20,9 +20,11 @@ export interface Inviting {
 
 /** The page where people sign in, which can be one of the site, in the language of whoever gets the link. */
 export const signInLink = Effect.fnUntraced(function* ({ language }: Pick<AccountRow, "language">) {
-  const { pages } = (yield* Call).release.definition;
+  const { pages, languages } = (yield* Call).release.definition;
   const page = new URL(pages.signIn ?? signInPage, (yield* Site).address);
-  return language === null ? page.href : (yield* inLanguage(page, language)).href;
+  return language === null
+    ? page.href
+    : (yield* inLanguage(page, pickLanguage(language, languages))).href;
 });
 
 const textOf = (text: string | undefined) => text?.trim() || undefined;

@@ -18,7 +18,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { accounts } from "../contract/index.ts";
-import { aboutFields, accountFields, splitAbout, type AccountFields } from "../fields/kinds.ts";
+import {
+  aboutFields,
+  accountFields,
+  allOf,
+  splitAbout,
+  type AccountFields,
+} from "../fields/kinds.ts";
 import { checkRequired } from "../fields/required.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import {
@@ -195,7 +201,7 @@ export const updatePerson = Effect.fnUntraced(function* (
   const { added, given } = splitChanges(own, changes);
   yield* refuseUnseenAmounts(own, given);
   // Before the transaction, because this saves the files.
-  const { stored, problems } = yield* readGiven(fields, given);
+  const { stored, problems, recheck } = yield* readGiven(fields, given, "edit");
   return yield* savePerson(
     id,
     Effect.fnUntraced(function* (before) {
@@ -220,7 +226,9 @@ export const updatePerson = Effect.fnUntraced(function* (
       const hasAccount = before.may_sign_in || letIn;
       yield* refuseProblems(
         "accounts",
-        problems.filter(({ reason }) => hasAccount || reason.is !== "required"),
+        (recheck?.(allOf(before)) ?? problems).filter(
+          ({ reason }) => hasAccount || reason.is !== "required",
+        ),
       );
       const sums = yield* readGiven(own, addTo(own, before.fields, added));
       yield* refuseProblems("accounts", sums.problems);
