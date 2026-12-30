@@ -53,7 +53,7 @@ const words = (language: string, title: string) => ({
 });
 const denied = { code: "not_allowed" };
 
-it("refuses publication by an older import command before it saves a file", async () => {
+it("allows import preflight for drafts and refuses a request to publish", async () => {
   const client = await importing("import");
   const entries = [{ id: "lake", languages: [words("en", "Summer")] }];
   const check = (publish: boolean) =>
