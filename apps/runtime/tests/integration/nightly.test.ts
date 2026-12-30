@@ -2,20 +2,28 @@ import { shopCollections } from "@repo/definition";
 import { copyNight, nights, erasedAccounts } from "@repo/definition/hosting";
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { copyPage, discardSnapshot, startSnapshot } from "../../src/backup/snapshot.ts";
 import { sendBackup } from "../../src/backup/workflow.ts";
 import { rows } from "../support/database.ts";
-import { advanceTo, openSite, openAsOwner, readEmails, siteOf } from "../support/studio.ts";
+import { advanceTo, onSite, openSite, openAsOwner, readEmails, siteOf } from "../support/studio.ts";
 import { backupInfo, openDeployer } from "./deployer.ts";
+
+const day = 86_400_000;
+
+async function backup(date: string, id: string) {
+  await copyNight((_, action) => sendBackup(env, { day: date, id }, action));
+  const marker = await env.FILES.get(nights + date + ".json");
+  expect(await marker?.json()).toMatchObject({ id });
+  return `${nights}${date}/${id}/`;
+}
 
 it("keeps the original backup requirements when a site opens and later removes a shop", async () => {
   const { supported } = await backupInfo();
   const school = siteOf({ payments: { currencies: { GBP: "stripe" } } });
   const first = await openSite(school);
-  const night = { day: "2026-12-23", id: "school" };
-  await copyNight((_, action) => sendBackup(env, night, action));
+  const folder = await backup("2026-12-23", "school");
 
   const shop = { deliverTo: ["GB"], fields: {} };
   await openSite({ ...school, shop, collections: shopCollections(shop) });
@@ -25,9 +33,7 @@ it("keeps the original backup requirements when a site opens and later removes a
   expect(current.migrations.shop).toBe(supported.migrations.shop);
 
   const { get } = await openDeployer();
-  const header = await get(
-    `/deploy/file?key=${encodeURIComponent(nights + night.day + "/" + night.id + "/database.json")}`,
-  );
+  const header = await get(`/deploy/file?key=${encodeURIComponent(folder + "database.json")}`);
   const saved = await header.json<{ release: number; migrations: Record<string, number> }>();
   expect(saved.release).toBe(first);
   expect(saved.migrations.payments).toBeGreaterThan(0);
@@ -69,7 +75,22 @@ it("keeps one moment across pages while visitors add, edit and delete rows", asy
   });
 });
 
-it("keeps seven nights and reports a missing object once without stopping backups", async () => {
+it("keeps seven nights of snapshots and removes older incomplete copies too", async () => {
+  await openSite(siteOf({}));
+  await backup("2026-12-19", "expired");
+  await env.FILES.put(nights + "2026-12-19/incomplete", "partial");
+  const oldest = await backup("2026-12-20", "oldest");
+  await backup("2026-12-26", "latest");
+
+  expect((await env.FILES.list({ prefix: nights + "2026-12-19" })).objects).toEqual([]);
+  expect(await (await env.FILES.get(nights + "2026-12-20.json"))?.json()).toMatchObject({
+    id: "oldest",
+  });
+  expect(await env.FILES.head(oldest + "database.json")).not.toBeNull();
+  expect(await env.FILES.head(oldest + "records/0")).not.toBeNull();
+});
+
+it("warns staff when backups are overdue and clears the warning after a backup", async () => {
   await openSite(siteOf({}));
   const owner = await openAsOwner();
   const warning = expect.objectContaining({
@@ -78,41 +99,69 @@ it("keeps seven nights and reports a missing object once without stopping backup
   });
   const home = () => owner.call("attention.list", {});
   expect(await home()).not.toContainEqual(warning);
-  await rows(
-    "INSERT INTO pakshi_backups (began,completed) VALUES (?,NULL)",
-    Date.now() - 3 * 86400000,
-  );
+  await rows("INSERT INTO pakshi_backups (began,completed) VALUES (?,NULL)", Date.now() - 3 * day);
   expect(await home()).toContainEqual(warning);
-  await advanceTo(Date.now() + 86400000);
+  await advanceTo(Date.now() + day);
   expect((await readEmails()).some((message) => message.text.includes("no complete backup"))).toBe(
     true,
   );
-  await rows(`INSERT INTO files (id,public_id,name,type,bytes,width,height,object,added_at,uploaded_at)
-    VALUES ('first','id','Photo','text/plain',5,0,0,'original',1,1)`);
-  await env.FILES.put(nights + "2026-12-19/incomplete", "partial");
-  await env.FILES.put(nights + "2026-12-20.json", "previous");
-  const night = { day: "2026-12-26", id: "one" };
-  const run = () => copyNight((_, action) => sendBackup(env, night, action));
-  await run();
-  expect(await env.FILES.head(nights + "2026-12-26.json")).not.toBeNull();
-  expect(
-    await (await env.FILES.get(nights + "2026-12-26/one/database.json"))?.json(),
-  ).toMatchObject({ missing: ["files/original"] });
+  await backup("2026-12-26", "first");
   expect(await home()).not.toContainEqual(warning);
-  const lost = expect.objectContaining({ title: "Some files are missing from the site." });
-  expect(await home()).toContainEqual(lost);
-  await advanceTo(Date.now() + 2 * 86400000);
-  await run();
-  await advanceTo(Date.now() + 3 * 86400000);
+});
+
+it("reports a missing file once, keeps backing up and clears the warning after repair", async () => {
+  const pages = { made: "content", fields: { menu: { kind: "file" } } } as const;
+  await openSite(siteOf({ collections: { pages } }));
+  const owner = await openAsOwner();
+  await rows("INSERT INTO pakshi_backups (began) VALUES (?)", Date.now());
+  const menu = new File(["Lunch at noon"], "menu.txt", { type: "text/plain" });
+  const { id } = await owner.upload(menu, { accepts: { image: false, types: null, maxMb: null } });
+  await owner.call("content.save_draft", {
+    collection: "pages",
+    id: "lunch",
+    language: "en",
+    seo: null,
+    revision: null,
+    values: { menu: { $stored: { id } } },
+  });
+  const { get, put } = await openDeployer();
+  const [file] = await (await get("/deploy/backup/files")).json<{ key: string }[]>();
+  assert.isDefined(file);
+  const path = "/deploy/file?key=" + encodeURIComponent(file.key);
+  const saved = await (await get(path)).text();
+  expect(saved).toBe("Lunch at noon");
+  await env.FILES.delete(file.key);
+
+  const incomplete = await backup("2026-12-26", "one");
+  expect(await (await env.FILES.get(incomplete + "database.json"))?.json()).toMatchObject({
+    missing: [file.key],
+  });
+  const missing = async () =>
+    (await owner.call("attention.list", {})).find(
+      (item) => item.title === "Some files are missing from the site.",
+    );
+  const first = await missing();
+  assert.isDefined(first);
+  await advanceTo(Date.now() + day);
+  await backup("2026-12-27", "two");
+  await advanceTo(Date.now() + 2 * day);
   expect(
     (await readEmails()).filter((message) => message.text.includes("Some files are missing")),
   ).toHaveLength(1);
-  expect(await env.FILES.head(nights + "2026-12-19/incomplete")).toBeNull();
-  expect(await env.FILES.head(nights + "2026-12-20.json")).not.toBeNull();
-  await env.FILES.put("files/original", "photo");
-  await run();
-  expect((await env.FILES.list({ prefix: nights + "2026-12-26/one/files/" })).objects).toEqual([]);
-  expect(await home()).not.toContainEqual(lost);
+  expect((await missing())?.at).toBe(first.at);
+
+  const digest = "8855a76aba6d2fa7802816fa62cbc154c0f3244be438a016e313e6ccdd18fc52";
+  expect((await put(path + "&sha256=" + digest, saved)).status).toBe(200);
+  const folder = await backup("2026-12-28", "three");
+  expect(await (await env.FILES.get(folder + "database.json"))?.json()).toMatchObject({
+    files: [{ key: file.key, bytes: 13 }],
+    missing: [],
+  });
+  expect((await env.FILES.list({ prefix: folder + "files/" })).objects).toEqual([]);
+  expect(await missing()).toBeUndefined();
+  const { medium } = await owner.call("media.open", { id });
+  const restored = await onSite(medium.url);
+  expect(new TextDecoder().decode(await restored.arrayBuffer())).toBe("Lunch at noon");
 });
 
 it("keeps a person erased when their old account is restored and the address is reused", async () => {
@@ -128,10 +177,15 @@ it("keeps a person erased when their old account is restored and the address is 
     accounts: [id],
   });
   await rows("INSERT INTO accounts SELECT * FROM earlier");
+  expect(await owner.call("accounts.open", { id })).toMatchObject({ email: person.email });
   await rows("CREATE TABLE pakshi_restored (id TEXT)");
   await openSite(definition);
   const replacement = await owner.call("accounts.create", { person, invite: false });
   expect(replacement.id).not.toBe(id);
+  await expect(owner.call("accounts.open", { id })).rejects.toMatchObject({ code: "not_found" });
+  expect(await owner.call("accounts.open", { id: replacement.id })).toMatchObject({
+    email: person.email,
+  });
 });
 
 it("still reports erasures when only the source bucket survives", async () => {

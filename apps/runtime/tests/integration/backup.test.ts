@@ -5,7 +5,7 @@ import { assert, expect, it } from "vitest";
 
 import type { Door } from "../../src/door.ts";
 import { inDatabase, rows } from "../support/database.ts";
-import { askAsSite, handlersSeen, openAsOwner, openSite, settle } from "../support/studio.ts";
+import { advanceTo, askAsSite, openAsOwner, openSite, settle } from "../support/studio.ts";
 import { backupInfo, openDeployer, withKey } from "./deployer.ts";
 
 const definition: SiteDefinition = {
@@ -46,7 +46,9 @@ it("only has rules for a backup that fit the tables of the modules", async () =>
 });
 
 it("holds a staff retry and an accepted shipment for separate decisions after restore", async () => {
-  await openSite(definition);
+  await openSite({ ...definition, timeZone: "UTC" });
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  await advanceTo(tomorrow.setUTCHours(9, 15, 0, 0));
   const owner = await openAsOwner();
   const unresolved = async () =>
     (await owner.call("attention.list", {})).filter((item) => item.failedJobs);
@@ -65,6 +67,7 @@ it("holds a staff retry and an accepted shipment for separate decisions after re
     expect(response.status).toBe(200);
   };
   await receive("tea", "Unknown parcel");
+  await advanceTo(tomorrow.setUTCHours(11, 45));
   const [rejected] = await unresolved();
   assert.isDefined(rejected?.failedJobs);
   const tea = rejected.failedJobs.ids;
@@ -81,25 +84,28 @@ it("holds a staff retry and an accepted shipment for separate decisions after re
     ...rules.afterwards.map((sql) => ({ sql })),
   ];
   expect((await post("/deploy/database", JSON.stringify({ batch }))).status).toBe(200);
-  const delivered = async () => (await handlersSeen()).filter((name) => name === "webhook:arrived");
+  const delivered = async () => (await env.SITE.fetch("https://site/arrivals")).json();
   await receive("tea");
   await settle();
   expect(await delivered()).toEqual([]);
   const notices = await unresolved();
   expect(notices).toHaveLength(2);
-  const [first, second] = notices;
-  assert.isDefined(first?.failedJobs);
-  assert.isDefined(second?.failedJobs);
-  expect(first.title).not.toBe(second.title);
+  const retry = notices.find((item) => item.detail.includes("9:15"));
+  const accepted = notices.find((item) => item.detail.includes("11:45"));
+  assert.isDefined(retry?.failedJobs);
+  assert.isDefined(accepted?.failedJobs);
+  expect(retry.title).not.toBe(accepted.title);
   await expect(owner.call("jobs.dismiss", { ids: tea })).rejects.toMatchObject({
     code: "not_found",
   });
-  await owner.call("jobs.dismiss", { ids: first.failedJobs.ids });
-  await owner.call("jobs.run_again", { ids: second.failedJobs.ids });
+  await owner.call("jobs.dismiss", { ids: retry.failedJobs.ids });
+  await owner.call("jobs.run_again", { ids: accepted.failedJobs.ids });
+  await settle();
+  expect(await delivered()).toEqual(["rice"]);
   await receive("tea");
   await receive("rice");
   await settle();
-  expect(await delivered()).toEqual(["webhook:arrived"]);
+  expect(await delivered()).toEqual(["rice"]);
   expect(await unresolved()).toEqual([]);
 });
 
