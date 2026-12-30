@@ -9,6 +9,7 @@ import { access, mkdir, mkdtempDisposable, readFile, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as wait } from "node:timers/promises";
 
 import type { CloudflareOpContext } from "@distilled.cloud/cloudflare";
 import * as Dns from "@distilled.cloud/cloudflare/dns";
@@ -32,7 +33,7 @@ import {
   Hostname,
   listLiveVersions,
 } from "@repo/deploy";
-import { call, deleteBucket, orNull } from "@repo/deploy/shared";
+import { call, CloudflareError, deleteBucket, orNull } from "@repo/deploy/shared";
 import { createStaffClient } from "@repo/staff-client";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -502,4 +503,13 @@ try {
   process.exitCode = 1;
 }
 
-await clean();
+for (let attempt = 0; ; attempt++) {
+  try {
+    await clean();
+    break;
+  } catch (error) {
+    if (!(error instanceof CloudflareError) || error.status !== 429 || attempt >= 5) throw error;
+    console.info("Cloudflare limited requests. Trying cleanup again in a minute.");
+    await wait(60_000);
+  }
+}
