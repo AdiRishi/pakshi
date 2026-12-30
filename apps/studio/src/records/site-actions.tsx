@@ -1,3 +1,4 @@
+import { StaffRefusal } from "@repo/staff-client";
 import { FormDialog, toast, type Action } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -29,7 +30,7 @@ interface SiteActions {
 export const actionFits = (record: SavedRecord, action: SiteAction) =>
   record.deletedAt === null && record.actions.includes(action.name);
 
-function useRun({ collection, record }: Options, onSuccess?: () => void) {
+function useRun({ collection, record }: Options, onClose?: () => void) {
   const { actionDone } = useWords(words);
   const [language] = useSite().languages;
   const client = useQueryClient();
@@ -43,8 +44,12 @@ function useRun({ collection, record }: Options, onSuccess?: () => void) {
         language,
         input,
       });
-      onSuccess?.();
+      onClose?.();
       toast.success(message ?? actionDone(action.label));
+    } catch (error) {
+      if (!(error instanceof StaffRefusal) || error.code !== "not_allowed") throw error;
+      onClose?.();
+      toast.error(error.message);
     } finally {
       // The record may have changed, and then another button fits it.
       await refreshRecords(client);

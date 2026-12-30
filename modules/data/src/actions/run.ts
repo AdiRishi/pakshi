@@ -53,7 +53,7 @@ const run = Effect.fnUntraced(function* (
   const inLanguage = isContent(collection.definition) ? "e.language = ?" : "1";
   const [row] = yield* readSaved(
     sql.unsafe(
-      `SELECT ${columnsOf(collection, "e", true)}, ${fittingColumn(collection, handlers, "e")} AS fitting,
+      `SELECT ${columnsOf(collection, "e", true)}, ${fittingColumn(collection, [action], "e")} AS fitting,
         ${isContent(collection.definition) ? "(SELECT revision FROM pakshi_entries WHERE collection = ? AND id = e.id)" : "e.version"} AS seen
       FROM ${identifier(collection.table)} e
       WHERE e.id = ? AND ${visible(collection, "e")} AND ${inLanguage}`,

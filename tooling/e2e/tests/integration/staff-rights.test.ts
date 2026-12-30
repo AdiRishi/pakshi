@@ -1,43 +1,22 @@
 import { defineExtension } from "@pakshi/module";
-import { connectToRuntime } from "@repo/local/runtime-client";
-import { createStaffClient } from "@repo/staff-client";
-import { env } from "cloudflare:workers";
 import { defineSite, field, money, records } from "pakshi";
+import { createStaffClient } from "pakshi/staff";
 import { startTestSite } from "pakshi/testing";
-import { afterAll, expect, it } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
 
-const rehearsals = defineExtension({
-  id: "rehearsals",
-  data: { bookings: records({ fields: { singer: field.text() } }) },
+import { openAs, owner, rehearsals } from "./rehearsals.ts";
+
+const auditions = defineExtension({
+  id: "auditions",
+  permissions: { "bookings.approve": "Approve auditions" },
+  data: {},
   setup(own) {
-    own.action("bookings", "cancel", {
-      label: "Cancel rehearsal",
-      needs: "bookings.edit",
-      input: { singer: field.text() },
-      async run({ record, input, refuse }) {
-        if (input.singer !== record.singer) refuse("Check the singer on this booking.");
-        await own.system.data.bookings.delete(record.id);
-        return "Rehearsal cancelled.";
-      },
+    own.tile("pending", {
+      label: "Pending auditions",
+      needs: "bookings.approve",
+      run: () => ({ value: 1 }),
     });
-    own.report("seats", {
-      label: "Rehearsal seats",
-      needs: "any staff",
-      columns: {
-        reader: field.text(),
-        singer: field.text(),
-        fee: field.money({ currency: "GBP" }),
-      },
-      async rows({ staff }) {
-        const bookings = await own.system.data.bookings.all();
-        return bookings.map(({ singer }) => ({
-          reader: staff.email,
-          singer: staff.can("bookings.read") ? singer : "Reserved",
-          fee: money(12.5, "GBP"),
-        }));
-      },
-    });
-    return { book: (singer: string) => own.system.data.bookings.create({ singer }) };
+    return {};
   },
 });
 
@@ -48,7 +27,7 @@ const site = defineSite({
   email: { from: "hello@choir.example" },
   payments: { currencies: { GBP: "stripe" } },
   roles: { helper: { label: "Helper", can: ["bookings.edit"] } },
-  extensions: { practice: rehearsals({}) },
+  extensions: { practice: rehearsals({}), auditions: auditions({}) },
   data: {
     bookings: records({ fields: { name: field.text() } }),
     debts: records({ fields: { name: field.text() } }),
@@ -126,33 +105,6 @@ site.tile("money", {
 
 const local = await startTestSite(site);
 afterAll(() => local.stop());
-
-const address = "http://127.0.0.1";
-const send = (request: Request) => env.RUNTIME.fetch(request);
-const runtime = connectToRuntime({ send, address, leave: async () => null });
-const owner = createStaffClient({ send: runtime.askAsStaff });
-
-/** Studio in the browser of a colleague who has no authenticator app. */
-async function openAs(role: "helper" | "manager", called: string = role) {
-  const { url } = await owner.call("staff.invite", { email: `${called}@choir.example`, role });
-  let cookie = "";
-  const studio = createStaffClient({
-    async send(path, init) {
-      const headers = { Origin: address, Cookie: cookie };
-      const response = await send(new Request(address + path, { ...init, headers }));
-      const cookies = response.headers.getSetCookie().map((one) => one.split(";")[0]);
-      if (cookies.length) cookie = cookies.join("; ");
-      return response;
-    },
-  });
-  await studio.signIn("sign_in.accept_invitation", {
-    token: new URL(url).hash.slice(1),
-    name: role,
-    password: "correct horse battery",
-    getsEmails: false,
-  });
-  return studio;
-}
 
 async function sellBooking() {
   const visitor = await local.visitor();
@@ -308,4 +260,73 @@ it("writes down what the code of a button changes, also in a workflow that it st
     { together: { count: 2 } },
     { says: 'Pressed "Confirm" on Asha, seen', together: null },
   ]);
+});
+
+it("checks the rehearsal grant again when a reviewer submits an open confirmation", async () => {
+  const visitor = await local.visitor();
+  const { id } = await visitor.run(() => site.extensions.practice.book("Mira"));
+  const collection = "rehearsals/bookings";
+  const booking = { collection, id };
+  const role = { id: "conductor", label: "Conductor", can: ["rehearsals/bookings.read"] } as const;
+  const approve = "rehearsals/bookings.approve";
+  const { permissions, roles } = await owner.call("staff.roles", {});
+  expect(permissions).toContainEqual({ name: approve, label: "Approve rehearsals", comesWith: [] });
+  expect(roles.find((one) => one.id === "manager")?.can).not.toContain(approve);
+  await owner.call("staff.save_role", role);
+  const studio = await openAs(role.id);
+  const open = async () => (await studio.call("records.open", booking)).record;
+  const { version, actions } = await open();
+  expect(actions).toEqual([]);
+  const input = { ...booking, action: "rehearsals/approve", version, language: "en-GB", input: {} };
+  const denied = { code: "not_allowed" };
+  await expect(studio.call("records.run_action", input)).rejects.toMatchObject(denied);
+
+  await expect(
+    owner.call("records.change", { ...booking, version, values: { approved: true } }),
+  ).rejects.toMatchObject({ code: "invalid", fields: ["approved"] });
+
+  await owner.call("staff.save_role", { ...role, can: [approve] });
+  const report = { name: "rehearsals/decisions" };
+  await expect(studio.call("records.run_action", input)).rejects.toMatchObject(denied);
+  await expect(studio.call("reports.run", report)).rejects.toMatchObject(denied);
+
+  await owner.call("staff.save_role", { ...role, can: [...role.can, approve] });
+  const { collections } = await studio.call("studio.open", {});
+  expect(collections.find((one) => one.name === collection)?.actions).toMatchObject([
+    { name: input.action, confirm: "Reserve the room for this singer." },
+  ]);
+  expect((await open()).actions).toEqual([input.action]);
+  expect(await studio.call("reports.run", report)).toMatchObject({
+    rows: [{ reviewer: "conductor" }],
+  });
+  const tile = { name: "rehearsals/pending" };
+  expect(await studio.call("tiles.run", tile)).toMatchObject({ value: expect.any(Number) });
+  await expect(studio.call("tiles.run", { name: "auditions/pending" })).rejects.toMatchObject(
+    denied,
+  );
+
+  vi.stubGlobal("fetch", studio.sendAsMember);
+  try {
+    const desk = createStaffClient();
+    const list = () =>
+      desk.call("records.list", {
+        collection,
+        show: "all",
+        search: "Mira",
+        where: {},
+        orderBy: [],
+        limit: 10,
+        cursor: null,
+      });
+    expect((await list()).items).toMatchObject([{ id, version, actions: [input.action] }]);
+    await owner.call("staff.save_role", role);
+    await expect(studio.call("records.run_action", input)).rejects.toMatchObject(denied);
+    await expect(desk.call("records.run_action", input)).rejects.toMatchObject(denied);
+    expect((await list()).items).toMatchObject([{ id, version, actions: [] }]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(await open()).toMatchObject({ version, values: { approved: false }, actions: [] });
+  await expect(studio.call("reports.run", report)).rejects.toMatchObject(denied);
+  await expect(studio.call("tiles.run", tile)).rejects.toMatchObject(denied);
 });

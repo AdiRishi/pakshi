@@ -1,4 +1,5 @@
-import type { Handlers } from "@repo/definition";
+import type { Handlers, StaffRights } from "@repo/definition";
+import { mayDo } from "@repo/module/runtime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -12,9 +13,14 @@ type Action = Handlers["actions"][number];
 export const actionsOn = ({ name }: Collection, { actions }: Handlers): readonly Action[] =>
   actions.filter(({ collection }) => collection === name);
 
+export const allowedActions = (
+  collection: Collection,
+  handlers: Handlers,
+  staff: StaffRights | null,
+) => actionsOn(collection, handlers).filter(({ needs }) => mayDo(staff, needs));
+
 /** Selects which of the actions fit a row of the collection. `alias` is that row. */
-export function fittingColumn(collection: Collection, handlers: Handlers, alias: string) {
-  const actions = actionsOn(collection, handlers);
+export function fittingColumn(collection: Collection, actions: readonly Action[], alias: string) {
   const conditions = actions.flatMap(({ name, when }) =>
     when ? [`WHEN ${literal(name)} THEN ${conditionOf(collection, when, alias)}`] : [],
   );

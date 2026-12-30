@@ -277,3 +277,67 @@ it("requires a new choice after a colleague moves the published event", async ()
   expect(screen.getByRole("button", { name: /20.*2027/u })).toBeTruthy();
   expect(screen.getByRole("textbox", { name: /Visit day/u })).toHaveProperty("value", "");
 });
+
+it("dismisses the confirmation when a reviewer loses approval without a booking change", async () => {
+  const collection = "rehearsals/bookings";
+  const approve = { ...confirm, label: "Approve rehearsal", name: "rehearsals/approve", input: {} };
+  const grant = "rehearsals/bookings.approve";
+  let granted = true;
+  const submitted = Promise.withResolvers<Question<"records.run_action">>();
+  renderStudio(`records/${encodeURIComponent(collection)}/class`, ({ call, input }) => {
+    if (call === "staff.me") {
+      const permissions = ["rehearsals/bookings.read", ...(granted ? [grant] : [])];
+      return Response.json({ ok: { ...member, permissions } });
+    }
+    if (call === "studio.open") {
+      const rooms: Collection = {
+        ...bookings,
+        name: collection,
+        can: { ...bookings.can, change: false, create: false, delete: false },
+        actions: granted ? [approve] : [],
+      };
+      return Response.json({ ok: { ...site, collections: [rooms] } });
+    }
+    if (call === "records.open") {
+      const ok: Answer<"records.open"> = {
+        record: {
+          id: "class",
+          version: "one",
+          title: "Choir",
+          values: { title: "Choir" },
+          actions: granted ? [approve.name] : [],
+          account: null,
+          moderation: null,
+          paymentId: null,
+          createdAt: 1,
+          updatedAt: 2,
+          deletedAt: null,
+          isWaiting: false,
+        },
+        titles: [],
+        approved: null,
+      };
+      return Response.json({ ok });
+    }
+    if (call === "records.run_action") {
+      submitted.resolve(input);
+      return Response.json({
+        refused: { code: "not_allowed", message: "Your role doesn't include this." },
+      });
+    }
+    return Response.json({ ok: [] });
+  });
+  fireEvent.click(await screen.findByRole("button", { name: approve.label }, { timeout: 4000 }));
+  const dialog = await screen.findByRole("alertdialog");
+  granted = false;
+  fireEvent.click(within(dialog).getByRole("button", { name: approve.label }));
+  expect(await submitted.promise).toMatchObject({
+    collection,
+    id: "class",
+    action: approve.name,
+    version: "one",
+  });
+  await screen.findByText("Your role doesn't include this.");
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(screen.queryByRole("button", { name: approve.label })).toBeNull();
+});
