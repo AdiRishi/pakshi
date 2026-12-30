@@ -43,6 +43,7 @@
     "postcss": "catalog:"
   },
   "devDependencies": {
+    "@distilled.cloud/cloudflare": "catalog:",
     "@effect/platform-node": "catalog:",
     "@repo/cloud-contract": "workspace:*",
     "@repo/data": "workspace:*",

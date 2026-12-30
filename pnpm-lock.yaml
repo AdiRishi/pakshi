@@ -201,6 +201,9 @@ catalogs:
     '@cloudflare/workers-types':
       specifier: 5.20261217.1
       version: 5.20261217.1
+    '@distilled.cloud/cloudflare':
+      specifier: 1.0.0-rc.25
+      version: 1.0.0-rc.25
     '@effect/tsgo':
       specifier: 0.79.0
       version: 0.79.0
@@ -387,6 +390,9 @@ overrides:
   htmlparser2>domutils: ^4.1.0
   svgo>css-what: ^8.1.0
 
+patchedDependencies:
+  '@distilled.cloud/cloudflare@1.0.0-rc.25': 115e18209605e20014ac680f4fd2637e0cf4cacaca65d8144a7369451d491e51
+
 importers:
 
   .:
@@ -452,6 +458,9 @@ importers:
         specifier: 'catalog:'
         version: 8.5.35
     devDependencies:
+      '@distilled.cloud/cloudflare':
+        specifier: 'catalog:'
+        version: 1.0.0-rc.25(patch_hash=115e18209605e20014ac680f4fd2637e0cf4cacaca65d8144a7369451d491e51)(effect@4.2.1)
       '@effect/platform-node':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(redis@6.4.0)
@@ -947,6 +956,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@distilled.cloud/cloudflare':
+        specifier: 'catalog:'
+        version: 1.0.0-rc.25(patch_hash=115e18209605e20014ac680f4fd2637e0cf4cacaca65d8144a7369451d491e51)(effect@4.2.1)
       '@repo/cloud-contract':
         specifier: workspace:*
         version: link:../contract
@@ -2263,6 +2275,9 @@ importers:
 
   packages/deploy:
     dependencies:
+      '@distilled.cloud/cloudflare':
+        specifier: 'catalog:'
+        version: 1.0.0-rc.25(patch_hash=115e18209605e20014ac680f4fd2637e0cf4cacaca65d8144a7369451d491e51)(effect@4.2.1)
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
@@ -3612,6 +3627,31 @@ packages:
   '@cspotcode/source-map-support@0.8.1':
     resolution: {integrity: sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==}
     engines: {node: '>=12'}
+
+  '@distilled.cloud/aws4signer@1.0.0-rc.25':
+    resolution: {integrity: sha512-lUDF9uuZKbmCP0KiXn0RAzl5QWcXvA09HNw8pvhR5K7dNoMwR9LnaFdDU7eJzZ6Iejfn+POSkmO/R23Gb5LIvA==}
+    peerDependencies:
+      effect: 4.2.1
+
+  '@distilled.cloud/cloudflare@1.0.0-rc.25':
+    resolution: {integrity: sha512-km6VakPc0XYPFRfcM5u04KggJpp3ggURnDzYY8JqQmCre5V88BAQa8QL+X0UGJTNOCUNqhcYIGULryfLPC4mRQ==}
+    peerDependencies:
+      effect: 4.2.1
+
+  '@distilled.cloud/core@1.0.0-rc.25':
+    resolution: {integrity: sha512-fL5ZYtoMivN2BXeRSJrlNVuMfksqO/35t+r1JC0Fki4p2Csf4nChI72Dz8SFrSAk9qtAb3ceCGJvW5PE4uS40w==}
+    peerDependencies:
+      effect: 4.2.1
+
+  '@distilled.cloud/s3@1.0.0-rc.25':
+    resolution: {integrity: sha512-GgAxbksVvzBajIMq9FPqIkEGrzzO56i0I2WLZx5jnR5z6MNfuc5lVVz0pwQnHg+NXayM7VNfFGf+kNdHeEX5Ag==}
+    peerDependencies:
+      effect: 4.2.1
+
+  '@distilled.cloud/upload@1.0.0-rc.25':
+    resolution: {integrity: sha512-Sl7zwjd0bAoP7G8mjYIqeYpofreY2J61+e3KhGxbshGLaOvVYbUjJbhGtv9RCRIu8e1XErPUDdkJeJCAVND2GQ==}
+    peerDependencies:
+      effect: 4.2.1
 
   '@effect/platform-cloudflare@4.2.1':
     resolution: {integrity: sha512-8prl3MPeI9rhCS3/7qagfcsV5+MOV/D42lRR5sckTzoQ5byoU++0W6ZK1LqhBwVYOB2xhbYj5wbOJmfIOOjeGw==}
@@ -10760,6 +10800,32 @@ snapshots:
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.9
+
+  '@distilled.cloud/aws4signer@1.0.0-rc.25(effect@4.2.1)':
+    dependencies:
+      '@distilled.cloud/core': 1.0.0-rc.25(effect@4.2.1)
+      effect: 4.2.1
+
+  '@distilled.cloud/cloudflare@1.0.0-rc.25(patch_hash=115e18209605e20014ac680f4fd2637e0cf4cacaca65d8144a7369451d491e51)(effect@4.2.1)':
+    dependencies:
+      '@distilled.cloud/core': 1.0.0-rc.25(effect@4.2.1)
+      '@distilled.cloud/s3': 1.0.0-rc.25(effect@4.2.1)
+      effect: 4.2.1
+
+  '@distilled.cloud/core@1.0.0-rc.25(effect@4.2.1)':
+    dependencies:
+      effect: 4.2.1
+
+  '@distilled.cloud/s3@1.0.0-rc.25(effect@4.2.1)':
+    dependencies:
+      '@distilled.cloud/aws4signer': 1.0.0-rc.25(effect@4.2.1)
+      '@distilled.cloud/core': 1.0.0-rc.25(effect@4.2.1)
+      '@distilled.cloud/upload': 1.0.0-rc.25(effect@4.2.1)
+      effect: 4.2.1
+
+  '@distilled.cloud/upload@1.0.0-rc.25(effect@4.2.1)':
+    dependencies:
+      effect: 4.2.1
 
   '@effect/platform-cloudflare@4.2.1(effect@4.2.1)':
     dependencies:
