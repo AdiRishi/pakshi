@@ -194,11 +194,11 @@ export const goBack = action({
 
 export const keepCurrent = action({
   signedIn: true,
-  input: { ...one, build: field.text() },
+  input: { ...one, build: field.text(), commit: field.text({ optional: true }) },
   refusals,
-  run: ({ input: { name, build }, account, refuse }) =>
+  run: ({ input: { name, build, commit }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      dropRefused(await openProjectFor(account, name, "releases.discard"), build),
+      dropRefused(await openProjectFor(account, name, "releases.discard"), build, commit),
     ),
 });
 

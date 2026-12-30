@@ -75,7 +75,10 @@ it("keeps production apart from a refused build, and forgets that build when ask
 
   expect((await draw(elm.visitor, address)).text).toContain("Refused");
   const name = elm.params.project;
-  expect(await elm.visitor.run(() => keepCurrent({ name, build }))).toMatchObject({ ok: true });
+  const commit = (await elm.status()).refused?.commit ?? null;
+  expect(await elm.visitor.run(() => keepCurrent({ name, build, commit }))).toMatchObject({
+    ok: true,
+  });
   const secrets = [{ name: "WEATHER_KEY", value: "sunny", reader: "site" }] as const;
   await elm.visitor.run(() => saveSecret({ name, secrets }));
   await local.advance("0 minutes");
@@ -204,4 +207,23 @@ it("distinguishes an unavailable saved data report from a release with nothing t
   expect(await plan()).toMatch(/Nobody can say.+saved values/u);
   recover();
   expect(await plan()).not.toMatch(/Nobody can say|permanently deletes/u);
+});
+
+it("keeps a newer revision waiting for its secret when a reviewer discards the earlier one", async () => {
+  const shop = await invite("two-revisions");
+  const { ask, params, visitor } = shop;
+  const name = params.project;
+  const build = await shop.deploy("shop");
+  const { refused } = await shop.status();
+  if (!refused) throw new Error("Expected a deployment waiting for WEATHER_KEY.");
+  const next = shop.saved(build, "c".repeat(40));
+  await ask((cloud) => cloud.project.deploy({ params, payload: next }));
+  await local.advance("0 minutes");
+  expect(
+    await visitor.run(() => keepCurrent({ name, build, commit: refused.commit })),
+  ).toMatchObject({ ok: false });
+  const secrets = [{ name: "WEATHER_KEY", value: "sunny", reader: "site" }] as const;
+  await visitor.run(() => saveSecret({ name, secrets }));
+  await local.advance("0 minutes");
+  expect((await shop.status()).live).toMatchObject({ release: 1, ...next });
 });

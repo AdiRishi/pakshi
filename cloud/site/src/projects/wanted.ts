@@ -397,9 +397,9 @@ export async function resumeDeployment(project: OpenProject, refusedBuildId: str
 }
 
 /** Visitors keep what they have, and a build that was refused doesn't go on once its secrets are there. */
-export async function dropRefused(asked: Asked, build: string) {
+export async function dropRefused(asked: Asked, build: string, commit: string | null) {
   const { id, refusedBuildId, refusedBuild } = await openToChange(asked);
-  if (refusedBuild?.hash !== build) throw hasChanged();
+  if (refusedBuild?.hash !== build || commitOf(refusedBuild) !== commit) throw hasChanged();
   await save(asked, (data) => {
     data.projects.update(
       id,
