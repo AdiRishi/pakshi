@@ -92,7 +92,7 @@ async function school() {
     return Response.json({ ok: rows });
   });
   const { desk, definition } = session;
-  await desk.release({
+  const schoolSite: typeof definition = {
     ...definition,
     handlers: {
       ...definition.handlers,
@@ -111,9 +111,11 @@ async function school() {
         { name: "directories", label: "Branches", needs: "any staff" },
       ],
     },
-  });
+  };
+  await desk.release(schoolSite);
   return {
     ...session,
+    definition: schoolSite,
     beforeReply: (work: () => Promise<void>) => {
       beforeReply = work;
     },
@@ -159,11 +161,26 @@ it.each(["reports.run", "reports.export", "tiles.run"])(
   },
 );
 
-it("discards a report if a request moves out of the member's branches during the handler", async () => {
-  const { ask, desk, beforeReply } = await school();
+it("discards a report when a request moves through a renamed branch field", async () => {
+  const { ask, desk, definition, beforeReply } = await school();
+  const requests = definition.collections.requests;
+  assert(requests);
+  const { branchId, ...rest } = requests.fields;
+  assert(branchId?.kind === "reference");
+  await desk.release({
+    ...definition,
+    collections: {
+      ...definition.collections,
+      requests: {
+        ...requests,
+        fields: { ...rest, officeId: { ...branchId, renamedFrom: "branchId" } },
+        staffScope: "officeId",
+      },
+    },
+  });
   beforeReply(async () => {
     await desk.write(
-      [{ change: "update", collection, id: "dance", if: null, values: { branchId: "mel" } }],
+      [{ change: "update", collection, id: "dance", if: null, values: { officeId: "mel" } }],
       business,
     );
   });
