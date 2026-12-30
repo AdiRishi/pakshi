@@ -1,9 +1,10 @@
+import { refuseProblems } from "@repo/fields";
 import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { present } from "../reading/present.ts";
-import { columnsOf, parseMore, readSaved, type SavedRow } from "../reading/rows.ts";
+import { columnsOf, parseMore, readSaved, storedIn, type SavedRow } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { Change, NewRecord } from "../writing/changes.ts";
@@ -29,16 +30,19 @@ const rowsFor = Effect.fnUntraced(function* (collection: Collection, change: Cha
   const isDeleted = change.change === "bringBack";
   const { sql } = yield* Database;
   const { text, values } = (isDeleted ? deleted : targeted)(change.target);
+  const condition = change.change === "update" && change.condition;
   const [row] = yield* readSaved(
     sql.unsafe(
       `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
-        WHERE ${text}`,
-      values,
+        WHERE ${text}${condition ? ` AND ${condition.text}` : ""}`,
+      condition ? [...values, ...condition.values] : values,
     ),
   );
   if (!row) return undefined;
   // Nobody sees a deleted one, so it is new to them.
   if (change.change === "bringBack") return { before: undefined, after: row };
+  if (change.recheck)
+    yield* refuseProblems(collection.name, change.recheck(storedIn(collection, row)));
   const { columns, more } = divide(collection.fields.values(), change.edit.values);
   const after: SavedRow = {
     ...row,

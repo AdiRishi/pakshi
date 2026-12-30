@@ -25,14 +25,14 @@ import {
   expireHolds,
   releaseHold,
 } from "./deleting.ts";
-import { refuseLostPrivate } from "./lost-private.ts";
 import { afterLosing, afterSaving, isModerated } from "./moderation.ts";
 import { finish, refuseNeeded } from "./needed.ts";
 import { type Part, toPart } from "./parts.ts";
 import { followPeople } from "./people.ts";
+import { checkReplacement } from "./replacement.ts";
 import { deletingRules, referenceRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
-import { targeted, type Step } from "./steps.ts";
+import { mustExist, targeted, type Step } from "./steps.ts";
 
 export const partsFor = Effect.fnUntraced(function* (
   collections: SiteCollections,
@@ -71,12 +71,15 @@ export const partsFor = Effect.fnUntraced(function* (
     switch (change.change) {
       case "create":
         return [...createRecord(change, now).map(run), ...change.files];
-      case "update":
+      case "update": {
+        const { collection, target, condition, given, recheck, edit } = change;
         return [
-          { look: refuseLostPrivate(change.collection, change.target, change.given) },
-          ...updateRecord(change, now).map(run),
+          ...mustExist(collection, targeted(target), condition).map(run),
+          { look: checkReplacement(collection, target, given, recheck) },
+          ...updateRecord(collection, target, edit, now).map(run),
           ...change.files,
         ];
+      }
       case "upsert":
         return [{ look: upsertRecord(change, now) }];
       case "delete":

@@ -13,9 +13,9 @@ import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Change, Edit, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
-import { readStored } from "./lost-private.ts";
 import { editOf, readEdit, readNew } from "./read-values.ts";
 import { checkReaders } from "./readers.ts";
+import { readStored } from "./replacement.ts";
 
 /** Takes `accountId` out of the values, where the site writes it for a record of an account. */
 const ownerIn = Effect.fnUntraced(function* (
@@ -106,7 +106,7 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
     case "update": {
       const before = (yield* Call).staff ? yield* readStored(collection, target) : {};
       const values = yield* withHiddenAmounts(fields, asked.values, before);
-      const read = yield* readEdit(collection, values, account);
+      const { edit: read, recheck } = yield* readEdit(collection, values, account);
       const { owner } = asked;
       const edit: Edit =
         owner === undefined
@@ -124,6 +124,7 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
           collection,
           target,
           condition,
+          recheck,
           edit,
           given: asked.values,
           files: yield* useFiles(collection, asked.id, edit.values),

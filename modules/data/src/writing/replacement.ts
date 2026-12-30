@@ -1,4 +1,4 @@
-import { privateLeftOut } from "@repo/fields";
+import { privateLeftOut, refuseProblems } from "@repo/fields";
 import { Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -6,7 +6,7 @@ import type { Row } from "../contract/index.ts";
 import { columnsOf, readSaved, storedIn } from "../reading/rows.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
-import type { Target } from "./changes.ts";
+import type { ChangeOf, Target } from "./changes.ts";
 import { targeted } from "./steps.ts";
 
 /** What a record holds now, to compare it with what somebody sends. */
@@ -23,18 +23,18 @@ export const readStored = Effect.fnUntraced(function* (collection: Collection, t
   return row ? storedIn(collection, row) : {};
 });
 
-/**
- * A group and an item of a list change as a whole, and nobody should lose a private value in it without knowing. It looks
- * at the record right before the change, because another one of the same batch can have written it.
- */
-export const refuseLostPrivate = Effect.fnUntraced(function* (
+/** Compare just before replacing whole values, after earlier changes in the same batch. */
+export const checkReplacement = Effect.fnUntraced(function* (
   collection: Collection,
   target: Target,
   given: Row,
+  recheck?: ChangeOf<"update">["recheck"],
 ) {
   const fields = fieldsOf(collection.definition);
-  if (!privateLeftOut(fields, given).length) return;
-  const [lost] = privateLeftOut(fields, given, yield* readStored(collection, target));
+  if (!recheck && !privateLeftOut(fields, given).length) return;
+  const before = yield* readStored(collection, target);
+  if (recheck) yield* refuseProblems(collection.name, recheck(before));
+  const [lost] = privateLeftOut(fields, given, before);
   if (lost === undefined) return;
   const { path, canBeEmpty } = lost;
   const [group = path] = path.split(".");

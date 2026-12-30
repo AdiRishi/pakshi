@@ -8,12 +8,22 @@ import type { Stored, StoredValue, Values } from "../stored/values.ts";
 import { problemsIn } from "./check.ts";
 
 /** Reads and checks the values that somebody changes. The other fields stay as they are. */
-export const readGiven = Effect.fnUntraced(function* (fields: Fields, values: Values) {
-  const { stored, uploads, problems } = yield* encode(fields, values);
+export const readGiven = Effect.fnUntraced(function* (
+  fields: Fields,
+  values: Values,
+  mode?: "edit",
+) {
+  const { stored, uploads, problems } = yield* encode(fields, values, mode);
   const given: Fields = Object.fromEntries(
     Object.entries(fields).filter(([name, field]) => keyOf(name, field) in stored),
   );
-  return { stored, uploads, problems: [...problems, ...problemsIn(given, stored)] };
+  const assigned = problemsIn(given, stored);
+  // Only a failed assignment needs the saved row. Encoding errors still stand.
+  const recheck =
+    mode === "edit" && assigned.length
+      ? (before: Stored) => [...problems, ...problemsIn(given, stored, before)]
+      : undefined;
+  return { stored, uploads, problems: [...problems, ...assigned], recheck };
 });
 
 /** Reads and checks the values of something new, with the defaults of what is left out. */
