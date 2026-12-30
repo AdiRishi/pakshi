@@ -1,6 +1,7 @@
 import { access } from "@repo/access/contract";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
+import { permissionOn } from "@repo/definition";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { files } from "@repo/files/contract";
@@ -13,6 +14,7 @@ import {
   doing,
   type Database,
   type Events,
+  type ExplainJob,
   type Jobs,
   type Limits,
   type Module,
@@ -24,6 +26,8 @@ import { team } from "@repo/staff/contract";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { left } from "./capacity/left.ts";
 import { data, drafts, events, forms, menus, published } from "./contract/index.ts";
@@ -62,7 +66,7 @@ import { prepare, rememberOutgoingPaths } from "./schema/prepare.ts";
 import { checkReleaseData } from "./schema/saved-entries.ts";
 import { dataMigrations } from "./schema/tables.ts";
 import { sitemapRoutes } from "./sitemap/routes.ts";
-import { dataAttention, explainDataJob, findWaiting } from "./studio/attention.ts";
+import { dataAttention, findWaiting } from "./studio/attention.ts";
 import { chooseDeleted } from "./studio/entries/deleted.ts";
 import { chooseEntries } from "./studio/entries/list.ts";
 import { findCollections } from "./studio/finds.ts";
@@ -77,6 +81,7 @@ import {
   reportThing,
   recordsThing,
 } from "./studio/thing.ts";
+import { forStaff } from "./texts/staff/index.ts";
 import { tidy } from "./tidy.ts";
 import {
   claimRecords,
@@ -104,6 +109,38 @@ type Services =
   | Email
   | Site
   | Studio;
+
+type Work = NonNullable<Module<Services>["work"]>[number];
+type Explain = (collection: string) => ReturnType<ExplainJob>;
+
+const readPlace = Schema.decodeUnknownOption(Schema.Struct({ collection: Schema.String }));
+const publicationFailure =
+  (title: "job.publish" | "job.unpublish"): Explain =>
+  (collection) => ({
+    needs: permissionOn(collection, "publish"),
+    title: forStaff.said(title),
+  });
+const formFailure =
+  (title: "job.notify" | "job.reply"): Explain =>
+  (collection) => ({
+    needs: permissionOn(collection, "read"),
+    title: forStaff.said(title),
+    advice: forStaff.said("job.notifyAdvice"),
+  });
+const cleanupFailure: Explain = () => ({
+  needs: "settings.edit",
+  title: forStaff.said("job.tidy"),
+});
+
+const jobs: [Work, Explain][] = [
+  [doing(publishJob, publishDue), publicationFailure("job.publish")],
+  [doing(unpublishJob, unpublishDue), publicationFailure("job.unpublish")],
+  [doing(notifyJob, notify), formFailure("job.notify")],
+  [doing(replyJob, reply), formFailure("job.reply")],
+  [doing(tidyJob, tidy), cleanupFailure],
+  [doing(forgetJob, forgetSome), cleanupFailure],
+];
+const explanations = new Map(jobs.map(([work, explain]) => [work.name, explain]));
 
 /** Only what the site reads shows a preview. Whatever it writes is about what is published. */
 const reading =
@@ -153,14 +190,12 @@ export const dataModule: Module<Services> = {
   operations: [...siteModules, ...staffModules, recordsModule, publishedModule].flatMap(
     (one): NonNullable<Module<Services>["operations"]> => one.operations,
   ),
-  work: [
-    doing(publishJob, publishDue),
-    doing(unpublishJob, unpublishDue),
-    doing(notifyJob, notify),
-    doing(replyJob, reply),
-    doing(tidyJob, tidy),
-    doing(forgetJob, forgetSome),
-  ],
+  work: jobs.map(([work]) => work),
+  explainJob: (name, payload) => {
+    const { collection } = Option.getOrElse(readPlace(payload), () => ({ collection: "" }));
+    // The kernel matches the job name and payload version before asking.
+    return explanations.get(name)!(collection);
+  },
   answers: [
     answerTo(accounts, "claimed", claimRecords),
     answerTo(published, "changed", () => Effect.map(OnPublish, (notify) => notify())),
@@ -192,7 +227,6 @@ export const dataModule: Module<Services> = {
   waits: findWaiting,
   attention: dataAttention,
   emails: [formEmail],
-  explainJob: explainDataJob,
   things: {
     entry: entryThing,
     draft: draftThing,

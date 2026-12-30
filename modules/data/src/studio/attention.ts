@@ -1,14 +1,6 @@
 import { type Fields, labelOf, permissionOn, type Where } from "@repo/definition";
-import {
-  Call,
-  Database,
-  type ExplainJob,
-  type Noticed,
-  rowsOf,
-  type Waiting,
-} from "@repo/module/runtime";
+import { Call, Database, type Noticed, rowsOf, type Waiting } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -298,24 +290,3 @@ export const dataAttention = Effect.map(
   Effect.all([needed, arrived, entries, overdue, settings], { concurrency: 4 }),
   (all) => all.flat(),
 );
-
-const readPlace = Schema.decodeUnknownOption(Schema.Struct({ collection: Schema.String }));
-
-export const explainDataJob: ExplainJob = (name, payload) => {
-  const { collection } = Option.getOrElse(readPlace(payload), () => ({ collection: "" }));
-  return name === "data.notify" || name === "data.reply"
-    ? {
-        needs: permissionOn(collection, "read"),
-        title: forStaff.said(name === "data.notify" ? "job.notify" : "job.reply"),
-        advice: forStaff.said("job.notifyAdvice"),
-      }
-    : name === "data.publish"
-      ? {
-          needs: permissionOn(collection, "publish"),
-          title: forStaff.said("job.publish"),
-        }
-      : {
-          needs: "settings.edit",
-          title: forStaff.said("job.tidy"),
-        };
-};

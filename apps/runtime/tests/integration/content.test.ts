@@ -1,7 +1,7 @@
 import { shopCollections, type SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { rows, countRowsRead } from "../support/database.ts";
 import {
@@ -522,6 +522,70 @@ it("takes an offer offline when its time is over, and brings it back as planned"
   await advanceTo(now + 3 * hour + 60_000);
   expect(await published()).toEqual(["en"]);
 });
+
+it.each(["jobs.run_again", "jobs.dismiss"] as const)(
+  "lets only publishers of the affected collection use %s when an entry stays online",
+  async (action) => {
+    await openSite({
+      ...newspaper,
+      timeZone: "UTC",
+      roles: {
+        news: { label: "News", can: ["articles.publish"] },
+        front: { label: "Front page", can: ["home.publish", "articles.edit"] },
+        technician: { label: "Technician", can: ["settings.edit"] },
+      },
+    });
+    const hour = 3_600_000;
+    const noon = new Date().setUTCHours(36, 0, 0, 0);
+    await advanceTo(noon);
+    const owner = await openAsOwner();
+    const publisher = await openAsColleague(owner, "Wes", "news");
+    const other = await openAsColleague(owner, "Ravi", "front");
+    const technician = await openAsColleague(owner, "Edda", "technician");
+    const entry = { collection: "articles", id: "offer" };
+    const { revision } = await write(publisher, "Two for one", entry.id);
+    await publisher.call("content.preview", { ...entry, language: "en" });
+    const live = await publisher.call("content.publish", { ...entry, languages: ["en"], revision });
+    await publisher.call("content.take_offline_at", {
+      ...entry,
+      revision: live.revision,
+      at: noon + hour,
+    });
+
+    // Keep both the offer and the expired preview until the automatic retries run out.
+    await rows(`CREATE TRIGGER keep_offer BEFORE UPDATE OF live ON pakshi_entries
+      BEGIN SELECT RAISE(ABORT, 'Offer is locked'); END`);
+    await rows(`CREATE TRIGGER keep_preview BEFORE DELETE ON pakshi_previews
+      BEGIN SELECT RAISE(ABORT, 'Preview is locked'); END`);
+    await advanceTo(noon + 17 * hour);
+    await advanceTo(noon + 24 * hour);
+    await rows("DROP TRIGGER keep_offer");
+    await rows("DROP TRIGGER keep_preview");
+
+    const failures = async (staff: Pick<Studio, "call">) =>
+      (await staff.call("attention.list", {})).filter((item) => item.failedJobs);
+    const french = createStaffClient({ send: publisher.send, language: () => "fr" });
+    const problems = await failures(publisher);
+    expect(problems).toMatchObject([{ title: "An entry didn't go offline as planned" }]);
+    expect(await failures(french)).toMatchObject([
+      { title: "Un contenu n'a pas été retiré du site comme prévu" },
+    ]);
+    expect(await failures(technician)).toMatchObject([{ title: "The nightly clean-up failed" }]);
+    expect(await failures(other)).toEqual([]);
+    const job = problems[0]?.failedJobs;
+    assert.isDefined(job);
+    for (const staff of [other, technician]) {
+      await expect(staff.call(action, { ids: job.ids })).rejects.toMatchObject({
+        code: "not_found",
+      });
+    }
+    await publisher.call(action, { ids: job.ids });
+    await settle();
+    expect(await failures(publisher)).toEqual([]);
+    const { state } = await publisher.call("content.open", entry);
+    expect(state?.published).toHaveLength(action === "jobs.run_again" ? 0 : 1);
+  },
+);
 
 it("takes a product out of the search and the shop when its time is over", async () => {
   const shop = { deliverTo: ["GB"] as const, fields: {} };
