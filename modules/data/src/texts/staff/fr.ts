@@ -93,7 +93,7 @@ export const fr = translation<typeof en>()({
   "form.stray":
     "« {sign} » n'est pas une réponse de ce formulaire. Choisissez parmi celles ci-dessous.",
   gone: "Ce n'est plus là.",
-  "job.notify": "Personne n'a reçu d'e-mail pour ce qu'un visiteur a envoyé",
+  "job.notify": "L'envoi a échoué pour au moins une notification de formulaire",
   "job.reply": "Un visiteur n'a pas reçu la réponse automatique à un formulaire",
   "job.notifyAdvice": "Vous le trouvez avec les nouveaux.",
   "job.publish": "Quelque chose de prévu n'a pas été mis en ligne",

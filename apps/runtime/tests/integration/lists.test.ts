@@ -13,6 +13,7 @@ import {
   withApp,
 } from "../support/studio.ts";
 
+const roomReference = { kind: "reference", to: "rooms" } as const;
 const site: SiteDefinition = siteOf({
   accounts: {
     join: "anyone",
@@ -35,7 +36,7 @@ const site: SiteDefinition = siteOf({
       todo: { state: "New" },
       fields: {
         state: { kind: "select", options: ["New", "Done"] },
-        roomId: { kind: "reference", to: "rooms" },
+        roomId: roomReference,
       },
     },
   },
@@ -69,51 +70,60 @@ async function everythingIn(
   return { list, total: total ?? 0, seen: seen ?? "", except };
 }
 
-it("does something to all that match but a few, and says why one stayed", async () => {
+it("continues a room search without repeating results and rejects a cursor for another search", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  await addRooms(olga, 3);
+  const list = { ...allRooms, search: "room" };
+  const first = await olga.call("records.list", { ...list, cursor: null, limit: 1, total: true });
+  expect(first.total).toBe(3);
+  expect(first.items).toHaveLength(1);
+  const next = await olga.call("records.list", { ...list, cursor: first.nextCursor, limit: 3 });
+  expect(next.total).toBeNull();
+  expect([...first.items, ...next.items].map(({ id }) => id).sort()).toEqual([
+    "room0",
+    "room1",
+    "room2",
+  ]);
+  await expect(
+    olga.call("records.list", { ...list, search: "Attic", cursor: first.nextCursor }),
+  ).rejects.toMatchObject({ code: "invalid" });
+});
+
+const removeRooms = { collection: "rooms", forever: false };
+const booking = { collection: "bookings", id: "asha" };
+const bookRoom = (studio: Studio, roomId: string) =>
+  studio.call("records.create", { ...booking, values: { state: "New", roomId } });
+
+it("logs bulk deletion and spares booked, excluded and unmatched rooms", async () => {
   await openSite(site);
   const olga = await openAsOwner();
   const names = Array.from({ length: 45 }, (_, index) => `Room ${index + 10}`);
-  for (const name of names)
+  for (const name of [...names, "Attic"])
     await olga.call("records.create", { collection: "rooms", id: name, values: { name } });
-  const booking = { collection: "bookings", id: "asha" };
-  const booked = await olga.call("records.create", {
-    ...booking,
-    values: { state: "New", roomId: "Room 12" },
-  });
+  const booked = await bookRoom(olga, "Room 12");
   expect(booked.isWaiting).toBe(true);
 
-  const list = { collection: "rooms", show: "all", ...listing, search: "Room" } as const;
-  const { items, total, nextCursor } = await olga.call("records.list", {
-    ...list,
-    limit: 10,
-    total: true,
-  });
-  expect({ items: items.length, total }).toEqual({ items: 10, total: 45 });
-  const next = await olga.call("records.list", { ...list, limit: 40, cursor: nextCursor });
-  expect({ items: next.items.length, total: next.total }).toEqual({ items: 35, total: null });
-  // A cursor only goes on with the question that it came from.
-  await expect(
-    olga.call("records.list", { ...list, search: "Attic", cursor: nextCursor }),
-  ).rejects.toMatchObject({ code: "invalid" });
-
-  const { limit: _, cursor: __, ...asked } = list;
   const id = crypto.randomUUID();
-  const chosen = await everythingIn(olga, asked, ["Room 20", "Room 21"]);
+  const chosen = await everythingIn(olga, { ...allRooms, search: "Room" }, ["Room 20", "Room 21"]);
   const desk = await openAsColleague(olga, "Dora", "desk");
-  const remove = { collection: "rooms", forever: false };
-  // Somebody added one while Dora was looking at the list.
   await expect(
-    desk.callMany("records.delete", remove, { ...chosen, total: 44 }, { id }),
-  ).rejects.toThrow("one more in this list");
+    desk.callMany("records.delete", removeRooms, { ...chosen, total: 44 }, { id }),
+  ).rejects.toMatchObject({ code: "condition", message: expect.stringContaining("one more") });
   const progress: number[] = [];
-  const done = await desk.callMany("records.delete", remove, chosen, {
+  const done = await desk.callMany("records.delete", removeRooms, chosen, {
     id,
     onProgress: (count) => progress.push(count),
   });
   expect(done).toMatchObject({ done: 42, refused: [{ id: "Room 12", name: "Room 12" }] });
   expect(progress.at(-1)).toBe(42);
-  const left = await olga.call("records.list", { ...list, limit: 50 });
-  expect(left.items.map(({ title }) => title).sort()).toEqual(["Room 12", "Room 20", "Room 21"]);
+  const left = await olga.call("records.list", { ...allRooms, cursor: null, limit: 50 });
+  expect(left.items.map(({ title }) => title).sort()).toEqual([
+    "Attic",
+    "Room 12",
+    "Room 20",
+    "Room 21",
+  ]);
 
   // One line for all of it, and each room still has its own.
   const log = await olga.call("activity.list", { search: null, cursor: null, limit: 1 });
@@ -123,24 +133,50 @@ it("does something to all that match but a few, and says why one stayed", async 
   const room = { kind: "entry", collection: "rooms", id: "Room 30" };
   const own = await olga.call("activity.list", { thing: room, search: null, cursor: null });
   expect(own.items.map(({ operation }) => operation)).toEqual(["records.delete", "records.create"]);
+});
 
-  // The rights are those of one at a time.
-  const bookings = { list: { ...asked, collection: "bookings" }, ids: ["asha"] } as const;
-  const another = { id: crypto.randomUUID() };
+it("enforces collection permissions and rejects a bulk selection from another collection", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  await addRooms(olga, 1);
+  await bookRoom(olga, "room0");
+  await olga.call("records.create", { collection: "rooms", id: "asha", values: { name: "Attic" } });
+  const desk = await openAsColleague(olga, "Dora", "desk");
+  const bookings = { list: { ...allRooms, collection: "bookings" }, ids: ["asha"] } as const;
   await expect(
-    desk.callMany("records.delete", { collection: "bookings", forever: false }, bookings, another),
+    desk.callMany("records.delete", { collection: "bookings", forever: false }, bookings, {
+      id: crypto.randomUUID(),
+    }),
   ).rejects.toMatchObject({ code: "not_allowed" });
-  // An ID of one collection means nothing in another.
-  await expect(desk.callMany("records.delete", remove, bookings, another)).rejects.toMatchObject({
-    code: "invalid",
-  });
+  await expect(
+    desk.callMany("records.delete", removeRooms, bookings, { id: crypto.randomUUID() }),
+  ).rejects.toMatchObject({ code: "invalid" });
+  for (const collection of ["rooms", "bookings"]) {
+    const { record } = await olga.call("records.open", { collection, id: "asha" });
+    expect(record.deletedAt).toBeNull();
+  }
+});
 
-  // An erase takes the name out of the answer too, which stays for a day.
+it("redacts a bulk refusal on replay after staff erase the booked room", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  const room = { collection: "rooms", id: "a" };
+  await olga.call("records.create", { ...room, values: { name: "Attic" } });
+  await bookRoom(olga, room.id);
+  await addRooms(olga, 1);
+  const desk = await openAsColleague(olga, "Dora", "desk");
+  const chosen = await everythingIn(desk, allRooms);
+  const id = crypto.randomUUID();
+  const remove = () => desk.callMany("records.delete", removeRooms, chosen, { id });
+  const before = await remove();
+  expect(before).toMatchObject({ done: 1, refused: [{ id: room.id, name: "Attic" }] });
+
   await olga.call("records.delete", { ...booking, forever: true });
-  await olga.call("records.delete", { collection: "rooms", id: "Room 12", forever: true });
-  const again = await desk.callMany("records.delete", remove, chosen, { id });
-  expect(again).toMatchObject({ done: 42, refused: [{ id: "Room 12", name: null }] });
-  expect(again.refused[0]?.message).not.toContain("Room");
+  await olga.call("records.delete", { ...room, forever: true });
+  const again = await remove();
+  expect(again).toMatchObject({ done: 1, refused: [{ id: room.id, name: null }] });
+  expect(again.refused[0]?.message).not.toContain("Attic");
+  expect(again.refused[0]?.message).not.toBe(before.refused[0]?.message);
 });
 
 it("goes on after a broken connection, and leaves alone what a colleague changed", async () => {
@@ -364,55 +400,67 @@ it("pauses a bulk action after a role change and resumes only the remaining room
   );
 });
 
-it("keeps a view for everybody who may see all that it names", async () => {
+const bookingList = { operation: "records.list", collection: "bookings" };
+const allBookings = { collection: "bookings", show: "all", search: null, where: {}, orderBy: [] };
+const newBookings = {
+  id: "new-bookings",
+  list: bookingList,
+  name: "New",
+  asked: { ...allBookings, where: { state: "New" } },
+  view: { search: "", filters: { state: { choices: ["New"] } } },
+  isCounted: true,
+};
+const inTheAttic = {
+  ...newBookings,
+  id: "attic",
+  name: "Attic",
+  asked: { ...allBookings, where: { roomId: "a" } },
+  view: { search: "", filters: { roomId: { choices: ["a"] } } },
+};
+const views = (studio: Studio) => studio.call("staff.views", { list: bookingList });
+
+async function shareBookingViews() {
   await openSite(site);
   const olga = await openAsOwner();
   await olga.call("records.create", { collection: "rooms", id: "a", values: { name: "Attic" } });
-  const list = { operation: "records.list", collection: "bookings" };
-  const asked = { collection: "bookings", show: "all", search: null, where: {}, orderBy: [] };
-  const newOnes = {
-    id: crypto.randomUUID(),
-    list,
-    name: "New",
-    asked: { ...asked, where: { state: "New" } },
-    view: { search: "", filters: { state: { choices: ["New"] } } },
-    isCounted: true,
-  };
-  const inTheAttic = {
-    ...newOnes,
-    id: crypto.randomUUID(),
-    name: "Attic",
-    asked: { ...asked, where: { roomId: "a" } },
-    view: { search: "", filters: { roomId: { choices: ["a"] } } },
-  };
-  await olga.call("staff.save_view", newOnes);
+  await olga.call("staff.save_view", newBookings);
   await olga.call("staff.save_view", inTheAttic);
-  const taken = { ...newOnes, id: crypto.randomUUID(), name: "new" };
-  await expect(olga.call("staff.save_view", taken)).rejects.toMatchObject({ code: "duplicate" });
+  return olga;
+}
 
-  const names = async (studio: Studio) =>
-    (await studio.call("staff.views", { list })).map(({ name, asked: question }) => [
-      name,
-      question,
-    ]);
-  const all = [
-    ["Attic", inTheAttic.asked],
-    ["New", newOnes.asked],
-  ];
-  expect(await names(olga)).toEqual(all);
-  // Wren sees bookings, and not the rooms that one of the views names.
+it("hides a shared booking view and its activity from staff who cannot see its room", async () => {
+  const olga = await shareBookingViews();
   const wren = await openAsColleague(olga, "Wren", "door");
-  expect(await names(wren)).toEqual([["New", newOnes.asked]]);
+  const dora = await openAsColleague(olga, "Dora", "desk");
+  const visible = [
+    { name: "Attic", asked: inTheAttic.asked },
+    { name: "New", asked: newBookings.asked },
+  ];
+  expect(await views(olga)).toMatchObject(visible);
+  expect(await views(wren)).toMatchObject([{ name: "New", asked: newBookings.asked }]);
   const rooms = { operation: "records.list", collection: "rooms" };
   await expect(wren.call("staff.views", { list: rooms })).rejects.toMatchObject({
     code: "not_allowed",
   });
-  const dora = await openAsColleague(olga, "Dora", "desk");
-  expect(await names(dora)).toEqual(all);
+  const hidden = { id: inTheAttic.id, list: bookingList };
+  await expect(wren.call("staff.delete_view", hidden)).rejects.toMatchObject({ code: "not_found" });
+  await expect(
+    wren.call("staff.save_view", { ...newBookings, ...hidden, name: "Mine" }),
+  ).rejects.toMatchObject({ code: "not_found" });
+  expect(await views(dora)).toMatchObject(visible);
+  const search = { search: "attic", cursor: null };
+  expect((await dora.call("activity.list", search)).items).toContainEqual(
+    expect.objectContaining({
+      operation: "staff.save_view",
+      thing: expect.objectContaining({ name: "Attic" }),
+    }),
+  );
+  expect((await wren.call("activity.list", search)).items).toEqual([]);
+});
 
-  // Staff don't see the state any more, and without its filter the view would show everything.
-  const { bookings } = site.collections;
-  const { roomId } = bookings?.fields ?? {};
+it("requires staff to repair a shared view after a release hides its filter", async () => {
+  const olga = await shareBookingViews();
+  const dora = await openAsColleague(olga, "Dora", "desk");
   await openSite({
     ...site,
     collections: {
@@ -421,32 +469,41 @@ it("keeps a view for everybody who may see all that it names", async () => {
         made: "records",
         fields: {
           state: { kind: "select", options: ["New", "Done"], staff: "hidden", default: "New" },
-          ...(roomId && { roomId }),
+          roomId: roomReference,
         },
       },
     },
   });
-  const found = await dora.call("staff.views", { list });
-  expect(found).toMatchObject([
-    { name: "Attic", problem: null },
-    { name: "New", asked: null, view: null, problem: expect.stringContaining("any more") },
+  expect(await views(dora)).toMatchObject([
+    { name: "Attic", asked: inTheAttic.asked, problem: null },
+    { name: "New", asked: null, view: null, problem: expect.stringMatching(/\S/u) },
   ]);
-  await dora.call("staff.save_view", { ...newOnes, asked });
-  expect(await names(dora)).toEqual([
-    ["Attic", inTheAttic.asked],
-    ["New", asked],
+  const view = { search: "", filters: {} };
+  await dora.call("staff.save_view", { ...newBookings, asked: allBookings, view });
+  const repaired = await views(olga);
+  expect(repaired).toMatchObject([
+    { name: "Attic", asked: inTheAttic.asked },
+    { name: "New", problem: null },
   ]);
-  // For Wren the other view doesn't exist, whatever Wren tries with its ID.
-  for (const work of [
-    wren.call("staff.delete_view", { id: inTheAttic.id, list }),
-    wren.call("staff.save_view", { ...newOnes, id: inTheAttic.id, name: "Mine", asked }),
-  ])
-    await expect(work).rejects.toMatchObject({ code: "not_found" });
-  const log = await wren.call("activity.list", { search: "attic", cursor: null });
-  expect(log.items).toEqual([]);
-  await dora.call("staff.delete_view", { id: newOnes.id, list });
-  const again = dora.call("staff.delete_view", { id: newOnes.id, list });
-  await expect(again).rejects.toMatchObject({ code: "not_found" });
+  expect(repaired[1]?.asked).toEqual(allBookings);
+  expect(repaired[1]?.view).toEqual(view);
+  await dora.call("staff.delete_view", { id: newBookings.id, list: bookingList });
+  expect(await views(olga)).toMatchObject([{ name: "Attic" }]);
+  await expect(
+    dora.call("staff.delete_view", { id: newBookings.id, list: bookingList }),
+  ).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("rejects a second view with the same name in a different case", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  await olga.call("staff.save_view", newBookings);
+  const taken = { ...newBookings, id: "another", name: "new" };
+  await expect(olga.call("staff.save_view", taken)).rejects.toMatchObject({
+    code: "duplicate",
+    fields: ["name"],
+  });
+  expect(await views(olga)).toMatchObject([{ id: newBookings.id, name: "New" }]);
 });
 
 it("finds a person by the end of their number, and nothing that somebody may not see", async () => {
