@@ -275,3 +275,41 @@ it("keeps a queued nomination when a simultaneous move cannot acquire the projec
     value: { status: "pending", id: sent.value.id },
   });
 });
+
+it("lets a current owner resume the same offer after the first recipient loses authority during the move", async () => {
+  const sender = await invite("press");
+  const recipient = await invite("library");
+  const colleague = await join(recipient, "librarian@example.com", "owner");
+  const { visitor, organizationId: organization } = recipient;
+  const { members } = await visitor.run(() => openOrganization({ id: organization }));
+  const owner = members.find(({ accountId }) => accountId === recipient.accountId);
+  expect.assert(owner);
+  await sender.deploy("mail");
+  expect(await nominate(sender.visitor, await setup(sender), first)).toMatchObject({
+    value: { status: "queued" },
+  });
+  await sender.ask((cloud) =>
+    cloud.transfer.start({
+      params: sender.params,
+      payload: { organization: "Organization of library" },
+    }),
+  );
+  const offer = await reviewOffer(recipient, sender);
+  before("/deploy/studio-ownership", async () => {
+    expect(
+      await colleague.visitor.run(() => setRole({ organization, id: owner.id, role: "member" })),
+    ).toMatchObject({ ok: true });
+  });
+  expect(await visitor.run(() => takeSite(offer))).toMatchObject({ ok: false });
+  expect(await sender.status()).toMatchObject({ name: offer.name });
+  const resume = () => colleague.visitor.run(() => takeSite(offer));
+  expect(await resume()).toMatchObject({ ok: true });
+  const target = await colleague.visitor.run(() => openStudioSetup({ name: offer.name }));
+  expect(target.ownership).toBe(1);
+  const sent = await nominate(colleague.visitor, target, second);
+  expect.assert(sent.ok && sent.value.status === "queued");
+  expect(await resume()).toMatchObject({ ok: false });
+  expect(await nominate(colleague.visitor, target, first)).toMatchObject({
+    value: { status: "pending", id: sent.value.id },
+  });
+});
