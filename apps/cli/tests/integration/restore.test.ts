@@ -15,7 +15,12 @@ import {
 import { deploymentCalls, runtimeAsker } from "@repo/deploy/shared";
 import { freePort, runtimeWorker, simulatedRuntime } from "@repo/local";
 import { connectToRuntime } from "@repo/local/runtime-client";
-import { createStaffClient, type StaffClient } from "@repo/staff-client";
+import {
+  createStaffClient,
+  type Input,
+  type StaffCall,
+  type StaffClient,
+} from "@repo/staff-client";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import type * as Layer from "effect/Layer";
@@ -754,4 +759,67 @@ it("restores a delivered cash order and stock without bringing back the erased g
   expect(await copy.staff.call("stock.list", list)).toMatchObject({
     items: [{ variant: tea.variant, onShelf: 2, available: 2, promised: 0 }],
   });
+});
+
+it("restores individual and All assignments and refuses later revocation or role changes", async ({
+  onTestFinished,
+}) => {
+  const source = await registeredSchool(onTestFinished, classes);
+  const { staff } = source;
+  const { id } = await staff.call("staff.me", {});
+  const role = { id: "guide", label: "Guide" };
+  await staff.call("staff.save_role", { ...role, can: ["courses.edit"] });
+  await staff.call("records.create", { collection: "courses", id: "art", values: { name: "Art" } });
+  const list = (from: StaffClient) => from.call("staff.assignments", { id });
+  const assign = async (
+    directory: string,
+    assignments: Input<StaffCall, "staff.save_assignments">["assignments"],
+  ) =>
+    staff.call("staff.save_assignments", {
+      id,
+      directory,
+      assignments,
+      revision: (await list(staff)).revision,
+    });
+  await assign("courses", [{ target: "art", role: "guide" }]);
+  await assign("families", [{ target: null, role: "manager" }]);
+  const backup = await downloadNight(onTestFinished, source, await source.night());
+  const verified = await run(checkRestoreSource(backup.about, () => source.deploy.restoreSource));
+  const copy = await openSchool(onTestFinished, classes);
+  await run(fillSite(copy.deploy, backup, verified.erased));
+  await run(verified.recheck);
+  await copy.activate();
+  expect((await list(copy.staff)).assignments).toEqual([
+    { directory: "courses", target: "art", role: "guide" },
+    { directory: "families", target: null, role: "manager" },
+  ]);
+  await staff.call("staff.save_role", { ...role, can: ["courses.read"] });
+  await expect(run(verified.recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+  await staff.call("staff.save_role", { ...role, can: ["courses.edit"] });
+  await run(verified.recheck);
+  await assign("families", []);
+  await expect(run(verified.recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
+});
+
+it("refuses a restore after the site downgrades a role used only by assignments", async ({
+  onTestFinished,
+}) => {
+  const withRole = (can: "courses.edit" | "courses.read") => ({
+    ...classes,
+    roles: { tutor: { label: "Tutor", can: [can] } },
+  });
+  const source = await registeredSchool(onTestFinished, withRole("courses.edit"));
+  const { staff } = source;
+  const { id } = await staff.call("staff.me", {});
+  const { revision } = await staff.call("staff.assignments", { id });
+  await staff.call("staff.save_assignments", {
+    id,
+    revision,
+    directory: "courses",
+    assignments: [{ target: null, role: "tutor" }],
+  });
+  const backup = await downloadNight(onTestFinished, source, await source.night());
+  const verified = await run(checkRestoreSource(backup.about, () => source.deploy.restoreSource));
+  await source.runtime.use(withRole("courses.read"));
+  await expect(run(verified.recheck)).rejects.toMatchObject({ _tag: "RestoreRefused" });
 });
