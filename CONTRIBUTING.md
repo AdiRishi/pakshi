@@ -22,7 +22,7 @@ Run `pnpm changeset` for a change that ships to users. Pick the package that del
 
 All four packages share a version. Internal changes that don't affect the published packages need no changeset.
 
-After a merge to `main`, [the release workflow](.github/workflows/release.yml) opens or updates one version PR. Approve its CI run if GitHub asks. Merge that PR when ready to release. The workflow builds the packages and publishes them under `alpha`. It publishes the starter last because new sites pin the CLI and SDK. To resume a partial release, run the workflow again on `main`. Changesets skips versions already on npm.
+After a merge to `main`, [the release workflow](.github/workflows/release.yml) opens or updates one version PR. Approve its CI run if GitHub asks. Merge that PR when ready to release. The workflow builds the packages and publishes them under `alpha`. It waits up to 20 minutes for npm to serve the CLI and SDK before publishing the starter. New sites pin both versions. To resume a partial release, run the workflow again on `main`. Changesets skips versions already on npm.
 
 Each package trusts `AdiRishi/pakshi`, workflow `release.yml`, environment `npm`. Only `main` can deploy to that environment. GitHub supplies a short-lived identity for the publish job. No npm token is needed.
 
