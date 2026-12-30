@@ -87,6 +87,7 @@ export class Email extends Context.Service<
       account: string,
       from: { readonly address: string } | { readonly account: string },
     ) => readonly Statement<object>[];
+    /** Erasing a record by address leaves mail linked to other records. Account erasure covers both. */
     readonly forgetRecipients: (
       addresses: Statement<object>,
       account?: string,

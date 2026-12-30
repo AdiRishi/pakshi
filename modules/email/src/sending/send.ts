@@ -165,7 +165,12 @@ const make = Effect.gen(function* () {
         WHERE ${"address" in from ? sql`address = ${from.address}` : sql`account_id = ${from.account}`}`,
     ],
     forgetRecipients: (addresses, account) => {
-      const recipients = sql`address IN (${addresses}) OR account_id = ${account ?? null}`;
+      if (account === undefined)
+        return [
+          sql<object>`DELETE FROM email_recipients WHERE address IN (${addresses})
+            AND delivery NOT IN (SELECT delivery FROM email_sources)`,
+        ];
+      const recipients = sql`address IN (${addresses}) OR account_id = ${account}`;
       return [
         sql<object>`DELETE FROM email_sources WHERE delivery IN (
           SELECT delivery FROM email_recipients WHERE ${recipients})`,
