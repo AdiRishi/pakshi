@@ -11,6 +11,7 @@ import type { Attempt, Refund } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
 import type { money } from "../contract/staff.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
+import { paymentLinks } from "../reading/links.ts";
 import { announceRefund } from "../receipts/announce.ts";
 import { savedRefund } from "../refunding/approval.ts";
 import { askFirst, refundRoute } from "../refunding/ask-first.ts";
@@ -60,6 +61,7 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   const memberships = all.ends.flatMap((one) => facts.rows.subscriptions.get(one)?.title ?? []);
   const order =
     payment.goods !== null && !isOver && !(yield* sharesOrder(payment)) ? payment.title : null;
+  const links = yield* paymentLinks([{ record: null, opens: ownOpens }], all.removes);
   const canCancel =
     all.removes.length > 0 || memberships.length > 0 || ownOpens !== null || order !== null;
   const paidWith = yield* (yield* Books).attempts.one(payment.paidBy);
@@ -70,10 +72,10 @@ export const prepareRefund = Effect.fnUntraced(function* ({
     left: money(leftOf(facts, id)),
     cancels: canCancel
       ? {
-          records: all.removes,
+          records: all.removes.filter(links.visible),
           order,
           memberships,
-          opens: ownOpens,
+          opens: links.opens(ownOpens),
           most: money(totalOf(all.parts)),
           others: [...others].map(([other, parts]) => ({
             title: facts.rows.payments.get(other)?.title ?? "",

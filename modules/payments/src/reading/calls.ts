@@ -1,3 +1,4 @@
+import { visibleRecords } from "@repo/accounts";
 import { wireDate, wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { afterPosition, Call, isOneOf, Refusal, takePage } from "@repo/module/runtime";
@@ -38,6 +39,7 @@ export const listPayments = Effect.fnUntraced(function* ({
   const mine = yield* mayAsk;
   const { visitor } = yield* Call;
   const name = nameOf(record);
+  if (!(yield* visibleRecords([name]))(name)) return [];
   const found = yield* all.find(sql`state IN ('processing', 'paid') AND ${moneyOf(sql, name)}`);
   const payments = (yield* owns(name)) ? found : found.filter(mine);
   const presented = yield* presentPayments(payments);
@@ -100,7 +102,9 @@ export const listBills = Effect.fnUntraced(function* ({
   record,
 }: InputOf<typeof payments, "bills">) {
   const { sql, payments: all } = yield* Books;
-  const { collection, id } = nameOf(record);
+  const link = nameOf(record);
+  if (!(yield* visibleRecords([link]))(link)) return [];
+  const { collection, id } = link;
   const found = yield* all.find(sql`state = 'open' AND every IS NULL
     AND (once IS NOT NULL OR bill IS NOT NULL)
     AND for_collection = ${collection} AND for_id = ${id}`);

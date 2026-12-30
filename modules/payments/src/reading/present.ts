@@ -10,6 +10,7 @@ import { shownRenewal } from "../renewing/calendar.ts";
 import { isGivenBack } from "../rules/money.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { manageUrl } from "../starting/addresses.ts";
+import { paymentLinks } from "./links.ts";
 
 const oneRecord = (record: RecordName | null) => record && { [record.collection]: record.id };
 
@@ -29,13 +30,14 @@ function statusOf(payment: Payment): Contract.Payment["status"] {
 }
 
 export const presentSubscription = Effect.fnUntraced(function* (one: Subscription) {
+  const links = yield* paymentLinks([{ record: recordOf(one), opens: one.opens }]);
   const renewal = yield* shownRenewal(one);
   return {
     id: one.id,
     title: one.title,
     amount: wireMoney(one.price, one.currency),
-    opens: one.opens,
-    for: oneRecord(recordOf(one)),
+    opens: links.opens(one.opens),
+    for: oneRecord(links.record(recordOf(one))),
     every: one.every,
     paidUntil: wireDate(new Date(one.paidUntil)),
     pausedUntil: one.pausedUntil === null ? null : wireDate(new Date(one.pausedUntil)),
@@ -65,10 +67,18 @@ const readPlans = Effect.fnUntraced(function* (payments: readonly Payment[]) {
   return new Map(shown.map((one) => [one.id, one]));
 });
 
+const describePayments = Effect.fnUntraced(function* (payments: readonly Payment[]) {
+  const plans = yield* readPlans(payments);
+  const links = yield* paymentLinks(
+    payments.map((one) => ({ record: recordFor(one), opens: one.opens })),
+  );
+  return (payment: Payment) => describe(payment, plans, links);
+});
+
 export const presentPayments = (payments: readonly Payment[]) =>
-  Effect.map(readPlans(payments), (plans) => payments.map((payment) => describe(payment, plans)));
+  Effect.map(describePayments(payments), (show) => payments.map(show));
 export const presentPayment = (payment: Payment) =>
-  Effect.map(readPlans([payment]), (plans) => describe(payment, plans));
+  Effect.map(describePayments([payment]), (show) => show(payment));
 
 function soldBy({ extension, goods, bill }: Payment): Contract.Payment["source"] {
   if (extension !== null) return `extension:${extension}`;
@@ -76,7 +86,11 @@ function soldBy({ extension, goods, bill }: Payment): Contract.Payment["source"]
   return bill !== null ? "staff" : "site";
 }
 
-function describe(payment: Payment, plans: ReadonlyMap<string, Contract.Subscription>) {
+function describe(
+  payment: Payment,
+  plans: ReadonlyMap<string, Contract.Subscription>,
+  links: Effect.Success<ReturnType<typeof paymentLinks>>,
+) {
   const { id, title, amount, currency, refunded, paidAt, accountId, opens, once } = payment;
   const { metadata, subscriptionId, renewal } = payment;
   const status = statusOf(payment);
@@ -91,9 +105,9 @@ function describe(payment: Payment, plans: ReadonlyMap<string, Contract.Subscrip
     paidAt: paidAt === null ? null : wireDate(new Date(paidAt)),
     buyer: buyerOfRow(payment),
     accountId,
-    opens,
+    opens: links.opens(opens),
     once,
-    for: oneRecord(recordFor(payment)),
+    for: oneRecord(links.record(recordFor(payment))),
     metadata,
     subscription: plans.get(subscriptionId ?? "") ?? null,
     renewal,
