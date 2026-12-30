@@ -1,6 +1,8 @@
 import type { CourierAddress, SiteCourier } from "./courier.ts";
 
-export type SiteTaxProvider = Pick<SiteCourier, "title" | "secrets">;
+export type SiteTaxProvider = Pick<SiteCourier, "title" | "secrets"> & {
+  readonly recording?: true;
+};
 type Place = Omit<CourierAddress, "name" | "phone" | "email">;
 
 /** Tax-inclusive prices in the smallest unit of the currency. */
@@ -50,3 +52,41 @@ export type TaxQuote = {
     readonly noTax: "exempt" | "export" | "reverse_charge" | null;
   }[];
 };
+
+/** The issued amounts, in minor units. A credit can take back just part of a line. */
+export type TaxSale = {
+  /** Use this as the idempotency key, including after a retry or restore. */
+  readonly operation: string;
+  /** The original calculation's reference. */
+  readonly quote: string;
+  readonly number: string;
+  readonly issuedOn: string;
+  readonly currency: string;
+  readonly lines: readonly {
+    /** The line on the sale. Credits use the same ID. */
+    readonly source: string;
+    readonly quantity: number;
+    readonly gross: number;
+    readonly net: number;
+    readonly taxes: readonly {
+      readonly name: string;
+      /** Parts per million. */
+      readonly rate: number;
+      readonly taxable: number;
+      readonly amount: number;
+    }[];
+  }[];
+};
+
+export type TaxReversal = TaxSale & {
+  /** The provider's reference for the recorded sale. */
+  readonly sale: string;
+};
+
+export type TaxReceipt = { readonly reference: string } | { readonly pending: true };
+export type TaxLookup = TaxReceipt | { readonly absent: true };
+
+export type TaxAction =
+  | { readonly action: "record"; readonly input: TaxSale }
+  | { readonly action: "reverse"; readonly input: TaxReversal }
+  | { readonly action: "lookup"; readonly input: Pick<TaxSale, "operation"> };

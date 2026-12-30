@@ -88,6 +88,18 @@ it("loads a separately packed tax calculator into a shop", async () => {
       };
       results.push(await ask(request, "sample"));
     }
+    const sale = {
+      operation: "one", quote: "SW1A 1AA", number: "INV1", issuedOn: "2027-03-10", currency: "GBP",
+      lines: [{ source: "jumper", quantity: 1, gross: 12000, net: 10000,
+        taxes: [{ name: "VAT", rate: 200000, taxable: 10000, amount: 2000 }] }],
+    };
+    const lookup = { action: "lookup", input: { operation: sale.operation } };
+    results.push(await ask(lookup, "sample"));
+    results.push(await ask({ action: "record", input: sale }, "sample"));
+    results.push(await ask(lookup, "sample"));
+    const credit = { ...sale, operation: "two", number: "CN1", sale: "SW1A 1AA/INV1" };
+    results.push(await ask({ action: "reverse", input: credit }, "sample"));
+    results.push(await ask(lookup, "wrong"));
     console.log(JSON.stringify(results));
   `,
   );
@@ -98,5 +110,10 @@ it("loads a separately packed tax calculator into a shop", async () => {
     { ok: "refused" },
     { ok: { reference: "SW1A 1AA", total: 2000 } },
     { ok: { reference: "W1A 1AA", total: 1000 } },
+    { ok: { absent: true } },
+    { ok: { reference: "SW1A 1AA/INV1" } },
+    { ok: { reference: "SW1A 1AA/INV1" } },
+    { ok: { reference: "SW1A 1AA/INV1/12000" } },
+    { ok: { refused: "Connection refused." } },
   ]);
 }, 30_000);

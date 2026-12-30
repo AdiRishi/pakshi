@@ -256,7 +256,11 @@ const PaymentProvider = structOf<SitePaymentProvider>()({
   notices: optional(Schema.Struct({ thanks: Schema.String })),
 });
 
-const TaxProvider = structOf<SiteTaxProvider>()({ title: Name, secrets: ByName });
+const TaxProvider = structOf<SiteTaxProvider>()({
+  title: Name,
+  secrets: ByName,
+  recording: optional(Schema.Literal(true)),
+});
 
 const Courier = structOf<SiteCourier>()({
   title: Name,
