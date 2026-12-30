@@ -359,6 +359,23 @@ it("blocks a pre-setup backup after acceptance and keeps setup closed on an owne
   expect(await run(copy.deploy.inviteFirstOwner(nomination))).toEqual({ status: "initialized" });
 });
 
+it("invites the first Studio owner after a transferred project moves to standalone", async ({
+  onTestFinished,
+}) => {
+  const source = await registeredSchool(onTestFinished);
+  // The simulated Runtime has no hosting console to perform the transfer.
+  await run(source.deploy.askDatabase([{ sql: "UPDATE staff_setup SET ownership = 1" }]));
+  const backup = await downloadNight(onTestFinished, source, await source.night());
+  const verified = await run(checkRestoreSource(backup.about, () => source.deploy.restoreSource));
+  const copy = await openSchool(onTestFinished);
+  await run(fillSite(copy.deploy, backup, verified.erased));
+  await run(verified.recheck);
+  await copy.activate();
+
+  const nomination = { email: "olga@school.example", hosted: null, replace: null };
+  expect(await run(copy.deploy.inviteFirstOwner(nomination))).toMatchObject({ status: "handoff" });
+});
+
 it("expires outstanding invitations on a restored site", async ({ onTestFinished }) => {
   const source = await staffedSchool(onTestFinished);
   const invitation = await source.staff.call("staff.invite", {

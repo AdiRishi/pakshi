@@ -385,6 +385,10 @@ export const fillSite = Effect.fn("fillSite")(
       const { id } = backup.about;
       yield* ask([
         ...last,
+        // The ownership counter belongs to the source project. A new project starts at zero.
+        ...("staff" in backup.about.migrations
+          ? [{ sql: "UPDATE staff_setup SET ownership = 0" }]
+          : []),
         {
           // By the clock of the site's object, which also dates its payments.
           sql: `UPDATE pakshi_restores SET restored_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
