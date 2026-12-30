@@ -138,7 +138,6 @@ export const createSearchInstance = (name: string, mark: string) =>
   Effect.asVoid(
     provision({
       doing: `create the AI Search instance ${name}`,
-      permission,
       resource: Index("Search", { name, mark }),
       provider,
     }),
@@ -147,7 +146,6 @@ export const createSearchInstance = (name: string, mark: string) =>
 export const deleteSearchInstance = (name: string, mark: string) =>
   removeResource({
     doing: `delete the AI Search instance ${name}`,
-    permission,
     resource: Index("Search", { name, mark }),
     provider,
   });

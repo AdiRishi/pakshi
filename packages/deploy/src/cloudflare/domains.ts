@@ -89,7 +89,6 @@ const provider = Provider.succeed(WorkerDomain, {
 export const connectDomain = (hostname: string, worker: string) =>
   provision({
     doing: `connect ${hostname}`,
-    permission,
     resource: WorkerDomain("Domain", { hostname, worker }),
     provider,
   });
@@ -97,7 +96,6 @@ export const connectDomain = (hostname: string, worker: string) =>
 export const disconnectDomain = ({ hostname, service }: Domain) =>
   removeResource({
     doing: `disconnect ${hostname}`,
-    permission,
     resource: WorkerDomain("Domain", { hostname, worker: service }),
     provider,
   });

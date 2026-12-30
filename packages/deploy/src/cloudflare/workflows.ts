@@ -1,9 +1,11 @@
-import { ProviderLive, WorkflowResource } from "@alchemy.run/cloudflare/Workflows/Workflow";
-import { getWorkflow } from "@distilled.cloud/cloudflare/workflows";
-import { stripUnowned } from "alchemy/AdoptPolicy";
+import {
+  getWorkflow,
+  updateWorkflow,
+  deleteWorkflow as removeWorkflow,
+} from "@distilled.cloud/cloudflare/workflows";
 import * as Provider from "alchemy/Provider";
+import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
@@ -29,8 +31,8 @@ const checkTarget = (name: string, found: Target, expected: Target) =>
         }),
       );
 
-export const findWorkflow = Effect.fn("findWorkflow")(function* (expected: string | Workflow) {
-  const name = typeof expected === "string" ? expected : expected.workflowName;
+export const findWorkflow = Effect.fn("findWorkflow")(function* (expected: Workflow) {
+  const name = expected.workflowName;
   const { id } = yield* Account;
   const found = yield* orNull(
     call({
@@ -40,27 +42,38 @@ export const findWorkflow = Effect.fn("findWorkflow")(function* (expected: strin
       answer: Target,
     }),
   );
-  if (found && typeof expected !== "string") yield* checkTarget(name, found, expected);
+  if (found) yield* checkTarget(name, found, expected);
   return found !== null;
 });
 
-const provider = (expected: Workflow) =>
-  Provider.effect(
-    WorkflowResource,
-    Effect.gen(function* () {
-      const live = yield* WorkflowResource.Provider;
-      return {
-        ...live,
-        // Explicit workflow names have no Alchemy tag. Only claim the class of the checked Worker.
-        read: Effect.fnUntraced(function* (input) {
-          const found = yield* live.read!(input);
-          if (!found) return;
-          yield* checkTarget(expected.workflowName, found, expected);
-          return stripUnowned(found);
-        }),
-      };
-    }),
-  ).pipe(Layer.provide(ProviderLive()));
+type Registration = Resource<"Pakshi.Workflow", Workflow, Workflow>;
+const Registration = Resource<Registration>("Pakshi.Workflow");
+const provider = Provider.succeed(Registration, {
+  read: Effect.fnUntraced(function* ({ olds }) {
+    return (yield* findWorkflow(olds)) ? olds : undefined;
+  }),
+  reconcile: Effect.fnUntraced(function* ({ news }) {
+    const { id } = yield* Account;
+    yield* call({
+      doing: `create the workflow ${news.workflowName}`,
+      permission,
+      operation: updateWorkflow({ accountId: id, ...news }),
+      answer: Schema.Unknown,
+    });
+    return news;
+  }),
+  delete: Effect.fnUntraced(function* ({ output: { workflowName } }) {
+    const { id } = yield* Account;
+    yield* orNull(
+      call({
+        doing: `delete the workflow ${workflowName}`,
+        permission,
+        operation: removeWorkflow({ accountId: id, workflowName }),
+        answer: Schema.Unknown,
+      }),
+    );
+  }),
+});
 
 /**
  * Lets Cloudflare Workflows run a class of a Worker. A version with the class must be deployed by
@@ -70,9 +83,8 @@ export const createWorkflow = (workflow: Workflow) =>
   Effect.asVoid(
     provision({
       doing: `create the workflow ${workflow.workflowName}`,
-      permission,
-      resource: Effect.flatMap(WorkflowResource, (make) => make("Workflow", workflow)),
-      provider: provider(workflow),
+      resource: Registration("Workflow", workflow),
+      provider,
     }),
   );
 
@@ -80,7 +92,6 @@ export const createWorkflow = (workflow: Workflow) =>
 export const deleteWorkflow = (workflow: Workflow) =>
   removeResource({
     doing: `delete the workflow ${workflow.workflowName}`,
-    permission,
-    resource: Effect.flatMap(WorkflowResource, (make) => make("Workflow", workflow)),
-    provider: provider(workflow),
+    resource: Registration("Workflow", workflow),
+    provider,
   });

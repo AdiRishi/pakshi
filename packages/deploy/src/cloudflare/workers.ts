@@ -215,7 +215,6 @@ export const createWorker = (
 ) =>
   provision({
     doing: `create the Worker ${name}`,
-    permission,
     resource: Shell("Worker", { name, mark, workersDev }),
     provider: shellProvider,
   });
@@ -224,7 +223,6 @@ export const createWorker = (
 export const deleteWorker = (name: string, mark: string) =>
   removeResource({
     doing: `delete the Worker ${name}`,
-    permission,
     resource: Shell("Worker", { name, mark, workersDev: true }),
     provider: shellProvider,
   });

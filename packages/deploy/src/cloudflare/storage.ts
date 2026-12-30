@@ -63,7 +63,6 @@ export const createBucket = (name: string) =>
       resource: Bucket("Files", { name }),
       provider,
       doing: `create the bucket ${name}`,
-      permission: filePermission,
     }),
   );
 
@@ -160,7 +159,6 @@ export const deleteBucket = Effect.fn("deleteBucket")(function* (
     resource: Bucket("Files", { name }),
     provider,
     doing: `delete the bucket ${name}`,
-    permission: filePermission,
   });
   return true;
 });
