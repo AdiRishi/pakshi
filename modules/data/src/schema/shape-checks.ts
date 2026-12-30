@@ -17,7 +17,7 @@ import { readSaved, storedIn } from "../reading/rows.ts";
 import { pointsInto, referencesIn } from "../titles/references.ts";
 import type { SiteCollections } from "./collections.ts";
 import { collectionOf, isContent, type Collection } from "./layout.ts";
-import { childrenOf } from "./paths.ts";
+import { childrenOf, storageKeys, type NestedPath } from "./paths.ts";
 import { checkReferences, deadReferences, type SavedReference } from "./pointable.ts";
 import { identifier, literal } from "./text.ts";
 
@@ -60,6 +60,7 @@ export interface ShapeCheck {
   readonly languages: readonly string[];
   readonly onlyLanguage?: string;
   readonly resumesModeration?: boolean;
+  readonly checkReference?: (to: string, path: NestedPath) => boolean;
 }
 
 /** A change inside a list needs the whole list, but never a neighbouring field or its history. */
@@ -72,22 +73,27 @@ export function shapeCheck(
 ): ShapeCheck[] {
   const content = isContent(collection.definition);
   const previous = new Map([...(prior?.fields.values() ?? [])].map((field) => [field.key, field]));
+  const changedVisibility = new Set<string>();
   const changed = [...collection.fields.values()].filter(({ name, field, key, place }) => {
     if (field.kind === "slug" || field.kind === "privateLink") return false;
     if (place === "nowhere") return needsValue(field);
     const old = previous.get(key);
+    if (!old || !prior) return true;
+    if (visibility(collection, name) !== visibility(prior, old.name)) {
+      changedVisibility.add(key);
+      return true;
+    }
     return (
-      !old ||
-      !prior ||
       old.place !== place ||
       !sameShape(old.field, field) ||
-      (moved.size > 0 && pointsInto({ [name]: field }, (to) => moved.has(to))) ||
-      visibility(collection, name) !== visibility(prior, old.name)
+      (moved.size > 0 && pointsInto({ [name]: field }, (to) => moved.has(to)))
     );
   });
   const added = content && prior ? addedLanguages : [];
   if (!changed.length && !added.length) return [];
   const fields = Object.fromEntries(changed.map(({ name, field }) => [name, field]));
+  // An unchanged reference can outlive publication of its target.
+  const known = new Set(prior && storageKeys(prior).map(([, key]) => key));
   const needed = new Set<string>();
   function include(name: string) {
     if (needed.has(name)) return;
@@ -102,6 +108,10 @@ export function shapeCheck(
     checks.push({
       collection: { ...collection, fields: selected },
       fields,
+      checkReference: (to, path) =>
+        moved.has(to) ||
+        changedVisibility.has(path[0]) ||
+        !known.has(path.length === 1 ? path[0] : JSON.stringify(path)),
       languages: content ? kept : [],
       resumesModeration: !prior && collectionOf(collection.table).isApproved,
     });
@@ -231,7 +241,7 @@ const checkTable = Effect.fnUntraced(function* (
       const id = textOf(row.id);
       const stored = storedIn(collection, row);
       for (const [name, field] of pointers)
-        for (const ref of referencesIn({ [name]: field }, stored))
+        for (const ref of referencesIn({ [name]: field }, stored, check.checkReference))
           references.push({ ...ref, field: name, held: row.held_until != null });
       for (const problem of shapeProblems(active, stored, "definition")) {
         const key = `${problem.path} ${forDeveloper(problem.reason)}`;

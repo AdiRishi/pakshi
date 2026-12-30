@@ -2,6 +2,8 @@ import type { Fields } from "@repo/definition";
 import { linkedPage } from "@repo/definition/wire";
 import { fieldsWithin, itemsIn, keyOf, linksWithin, type Stored, textOf } from "@repo/fields";
 
+import type { NestedPath } from "../schema/paths.ts";
+
 export interface Reference {
   readonly to: string;
   readonly id: string;
@@ -13,18 +15,37 @@ export interface Reference {
 export const people = "accounts";
 
 /** What some values point at, also inside lists, blocks and texts. */
-export const referencesIn = (fields: Fields, stored: Stored): readonly Reference[] =>
-  Object.entries(fields).flatMap(([name, field]): readonly Reference[] => {
-    const value = stored[keyOf(name, field)] ?? null;
-    if (value === null) return [];
-    if (field.kind === "reference")
-      return (Array.isArray(value) ? value : [value]).map((id) => ({
-        to: field.to,
-        id: textOf(id),
-      }));
-    if (field.kind === "account") return [{ to: people, id: textOf(value) }];
-    return itemsIn(field, value).flatMap((item) => referencesIn(item.fields, item.values));
-  });
+export function referencesIn(
+  fields: Fields,
+  stored: Stored,
+  include?: (to: string, path: NestedPath) => boolean,
+): readonly Reference[] {
+  function visit(
+    children: Fields,
+    values: Stored,
+    parent?: NestedPath,
+    type: string | null = null,
+  ): readonly Reference[] {
+    return Object.entries(children).flatMap(([name, field]): readonly Reference[] => {
+      const key = keyOf(name, field);
+      const value = values[key] ?? null;
+      if (value === null) return [];
+      const path: NestedPath = parent ? [...parent, { type, key }] : [key];
+      if (field.kind === "reference") {
+        if (include && !include(field.to, path)) return [];
+        return (Array.isArray(value) ? value : [value]).map((id) => ({
+          to: field.to,
+          id: textOf(id),
+        }));
+      }
+      if (field.kind === "account") return [{ to: people, id: textOf(value) }];
+      return itemsIn(field, value).flatMap((item) =>
+        visit(item.fields, item.values, path, item.type),
+      );
+    });
+  }
+  return visit(fields, stored);
+}
 
 /** The same with the pages that its links lead to, for whoever shows all of them by their titles. */
 export const namedBy = (fields: Fields, stored: Stored): readonly Reference[] => [

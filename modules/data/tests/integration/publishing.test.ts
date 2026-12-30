@@ -1035,3 +1035,43 @@ it("checks a hidden block when a new default makes its section visible", async (
   expect(await page.read()).toMatchObject({ sections: [] });
   await expect(studio.prepareRelease(pages(true))).rejects.toThrow("pages.sections");
 });
+
+it("lets staff take down a page after its other language leaves the site", async () => {
+  const pages = { pages: collection("content", { title: { kind: "text", translated } }) };
+  const site = await openStudio(siteOf(pages, { languages: ["en", "fr"] }));
+  const page = site.entry("pages", "home");
+  await page.save({ title: "Home" }, "en");
+  await page.save({ title: "Accueil" }, "fr");
+  await page.publish();
+  await site.release(siteOf(pages));
+  await page.unpublish(["en"]);
+  expect(await page.read()).toBeNull();
+});
+
+it("lets a site make an offline reference optional and add a note beside it", async () => {
+  const pages = (editable: boolean) => {
+    const article = { kind: "reference", to: "articles" } as const;
+    return siteOf({
+      articles: collection("content", { title: text }),
+      reviews: collection("records", {
+        article: { ...article, optional: editable },
+        sources: {
+          kind: "list",
+          fields: {
+            article,
+            ...(editable && { note: { kind: "text" as const, optional: true } }),
+          },
+        },
+      }),
+    });
+  };
+  const site = await openStudio(pages(false));
+  const article = site.entry("articles", "pottery");
+  await article.save({ title: "Pottery" });
+  await article.publish();
+  const sources = [{ id: "original", article: "pottery" }];
+  const { id } = await site.create("reviews", { article: "pottery", sources });
+  await article.unpublish(["en"]);
+  await site.release(pages(true));
+  expect(await site.get("reviews", id)).toMatchObject({ article: "pottery", sources });
+});
