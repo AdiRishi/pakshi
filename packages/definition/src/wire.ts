@@ -130,3 +130,4 @@ export const maxAvailabilityPlaces = 32;
 /** The site may keep the answer to this call near the visitor. */
 export const publicReadHeader = "Pakshi-Public-Read";
 export const publicReadSeconds = 2;
+export type { SiteTaxProvider, TaxRequest, TaxQuote } from "./wire/tax-provider.ts";

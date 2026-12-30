@@ -4,6 +4,7 @@ import type { ValueObject } from "@repo/module/site";
 import { readSecret } from "../calling/secrets.ts";
 import type { CourierParts } from "../definition/courier.ts";
 import type { PaymentProviderParts } from "../definition/payment-provider.ts";
+import type { TaxProvider } from "../definition/tax-provider.ts";
 import type { HandlerRegistry } from "./registry.ts";
 
 /** One thing that a provider by another author does for Pakshi, such as sending an email. */
@@ -25,12 +26,12 @@ export function addProvider(registry: HandlerRegistry, { name, secrets, run }: P
   });
 }
 
-/** Lets the Runtime ask a payment provider or a courier by another author. It sends the owner's keys along. */
+/** Lets the Runtime ask a provider by another author. It sends the owner's keys along. */
 export function addCompany(
   registry: HandlerRegistry,
   /** Such as "payments.kitepay". */
   name: string,
-  answer: PaymentProviderParts["answer"] | CourierParts["answer"],
+  answer: PaymentProviderParts["answer"] | CourierParts["answer"] | TaxProvider["answer"],
 ) {
   // SAFETY: The Runtime sends a question and the keys, which is what `@pakshi/module` takes.
   const call = answer as (input: ValueObject) => ReturnType<typeof answer>;

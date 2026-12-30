@@ -4,10 +4,10 @@ import type { SiteDefinition } from "../site/site.ts";
 import type { SiteCourier } from "../wire/courier.ts";
 import { checkSecrets } from "./basics.ts";
 
-type Kind = "payment provider" | "courier";
+type Kind = "payment provider" | "courier" | "tax provider";
 
 /**
- * What is wrong with the names of a payment provider or a courier by another author. It gets the values of its
+ * What is wrong with the names of a provider by another author. It gets the values of its
  * secrets, so they begin with its own name: it can't ask for the key of another company, or for one
  * of Pakshi's.
  */
@@ -78,6 +78,13 @@ export function checkProviders({
   return [
     ...check("payment provider", payments?.providers),
     ...check("courier", shop?.couriers),
+    ...check("tax provider", shop?.taxProviders),
+    ...Object.keys(shop?.taxProviders ?? {})
+      .filter(
+        (id) =>
+          Object.hasOwn(payments?.providers ?? {}, id) || Object.hasOwn(shop?.couriers ?? {}, id),
+      )
+      .map((id) => `The tax provider "${id}" needs a name of its own.`),
     ...Object.keys(shop?.couriers ?? {})
       .filter((id) => Object.hasOwn(payments?.providers ?? {}, id))
       .map((id) => `"${id}" is a payment provider and a courier. Each needs a name of its own.`),

@@ -43,3 +43,5 @@ export {
   type TakenBack,
 } from "./payment-provider.ts";
 export { siteModule } from "./site-module.ts";
+export type { TaxRequest, TaxQuote } from "@repo/definition/wire";
+export { defineTaxProvider, type NewTaxProvider, type TaxProvider } from "pakshi/extension";
