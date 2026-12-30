@@ -1,13 +1,16 @@
 import { CurrentAccount } from "@repo/accounts";
 import { describeValue, type Scalar, toScalar } from "@repo/fields";
-import { Call, Refusal } from "@repo/module/runtime";
+import { Call, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
+import { mayShowReferences } from "../reading/references.ts";
+import { canReadAt, isStaffWork } from "../reading/scope.ts";
 import { Collections, findCollection, type SiteCollections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { remaining } from "./remaining.ts";
 import { capacitiesOf, type Capacity } from "./rules.ts";
 
@@ -89,7 +92,27 @@ export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) 
   const counted = rules.filter(
     ({ place: needed }) => !needed.some((field) => place.get(field) === null),
   );
-  const { visitor } = yield* Call;
+  const call = yield* Call;
+  const { visitor } = call;
+  if (isStaffWork(call)) {
+    // A shared limit minus only the visible bookings would overstate availability.
+    const scope = collection.staffScope;
+    if (scope) {
+      const target = place.get(scope.name);
+      const local =
+        typeof target === "string" && counted.every((one) => one.place.includes(scope.name));
+      if (!(yield* canReadAt(collection, local ? [target] : "all")))
+        return yield* staffRefusal("not_allowed", forStaff.said("report.limited"));
+    }
+    const references = [...place].flatMap(([name, id]) => {
+      const field = collection.fields.get(name)?.field;
+      return typeof id === "string" && field?.kind === "reference" && name !== scope?.name
+        ? [{ to: field.to, id }]
+        : [];
+    });
+    if (!(yield* mayShowReferences(references, collection)))
+      return yield* staffRefusal("not_allowed", forStaff.said("report.limited"));
+  }
   const account = visitor ? yield* (yield* CurrentAccount).id : null;
   const mine = JSON.stringify([account, visitor?.guest ?? null].filter((one) => one !== null));
   const now = yield* Clock.currentTimeMillis;

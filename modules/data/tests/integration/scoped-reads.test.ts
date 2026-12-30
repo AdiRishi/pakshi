@@ -53,7 +53,6 @@ it("requires an assignment for this collection even for the owner and denies uns
   expect(
     await ask("records.delete", { collection: "requests", id: "art", forever: false }),
   ).toMatchObject(denied);
-  expect(await ask("records.export", asked)).toMatchObject(denied);
   expect(
     await ask(
       "staff.delete_view",

@@ -193,6 +193,8 @@ export const fr = translation<typeof en>()({
     "Cette page n’est pas disponible. Elle a été supprimée ou votre rôle ne vous y donne pas accès.",
   "tile.gone": "Le site n'a plus ce chiffre.",
   "tile.slow": "Le site a mis trop de temps à calculer ce chiffre.",
+  "report.limited":
+    "Vous n'avez pas accès à tous les enregistrements nécessaires pour ce résultat.",
   "report.gone": "Ce rapport n'existe plus.",
   savedBefore: "C'est déjà enregistré.",
   "version.gone": "Cette version n'est plus là.",

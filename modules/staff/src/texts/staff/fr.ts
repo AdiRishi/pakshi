@@ -3,6 +3,7 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "access.changed": "Les accès de l'équipe ont changé. Actualisez la page et réessayez.",
   "assignments.all": "Tous les enregistrements de {directory}",
   "assignments.changed": "Les accès de l'équipe ont changé. Vérifiez à nouveau les affectations.",
   "assignments.duplicate": "Choisissez un seul rôle par enregistrement.",

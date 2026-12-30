@@ -1,13 +1,15 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, permissionOn } from "@repo/definition";
 import { changesHiddenLinks, projectedReference, type Scalar, type Stored } from "@repo/fields";
-import { Call, staffRefusal } from "@repo/module/runtime";
+import { Call, mayDo, staffRefusal } from "@repo/module/runtime";
+import { directoriesOf } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 
-import type { SiteCollections } from "../schema/collections.ts";
+import { findCollection, type SiteCollections } from "../schema/collections.ts";
+import type { Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { pointsInto, referencesIn } from "../titles/references.ts";
+import { pointsInto, type Reference, referencesIn } from "../titles/references.ts";
 import { findTargets } from "./missing.ts";
-import { isStaffWork, linkedIds } from "./scope.ts";
+import { canReadAt, isStaffWork, linkedIds } from "./scope.ts";
 
 export function visibleLinks(
   collections: SiteCollections,
@@ -16,6 +18,36 @@ export function visibleLinks(
   const visible = new Set(rows.map(({ collection, id }) => `${collection}/${id}`));
   return (to: string, id: string) => !collections.get(to)?.staffScope || visible.has(`${to}/${id}`);
 }
+
+/** A report can name a directory label without permission to open the directory itself. */
+export const mayShowReferences = Effect.fnUntraced(function* (
+  references: readonly Reference[],
+  from?: Collection,
+) {
+  if (!references.length) return true;
+  const call = yield* Call;
+  const directories = directoriesOf(call.release.definition);
+  if (!directories.size) return true;
+  const scoped = references.filter(({ to }) => call.release.definition.collections[to]?.staffScope);
+  const status = yield* findTargets(scoped, call);
+  if (scoped.some((one) => status(one) !== "readable")) return false;
+  for (const [to, some] of Map.groupBy(references, (one) => one.to)) {
+    const sources = directories.get(to);
+    if (!sources) continue;
+    const ids = some.map(({ id }) => id);
+    if (from?.staffScope?.directory === to) {
+      if (!(yield* canReadAt(from, ids))) return false;
+    } else if (!mayDo(call.staff ?? call.initiator ?? null, permissionOn(to, "read"))) {
+      let allowed = false;
+      for (const name of sources) {
+        allowed = yield* canReadAt(yield* findCollection(name), ids);
+        if (allowed) break;
+      }
+      if (!allowed) return false;
+    }
+  }
+  return true;
+});
 
 const protectedLinks = Effect.fnUntraced(function* (fields: Fields, rows: readonly Stored[]) {
   const call = yield* Call;

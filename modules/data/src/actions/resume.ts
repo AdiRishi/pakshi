@@ -10,7 +10,7 @@ import {
   staffRefusal,
   type StaffAccess,
 } from "@repo/module/runtime";
-import { actionInitiator } from "@repo/staff/runtime";
+import { actionInitiator, directoriesOf } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 
 import { visible } from "../reading/rows.ts";
@@ -73,8 +73,9 @@ export const actionCaller = Effect.fnUntraced(function* (operation: string, read
   const call = yield* Call;
   const { pressedBy } = call;
   const record = pressedBy?.record;
-  if (!pressedBy || !record || operation === "workflows.failed") return call;
-  if (!record.action) {
+  if (!pressedBy || operation === "workflows.failed") return call;
+  if (!record && (!reads || !directoriesOf(call.release.definition).size)) return call;
+  if (record && !record.action) {
     if (record.scope || call.release.definition.collections[record.collection]?.staffScope)
       return yield* gone();
     return call;
@@ -84,9 +85,9 @@ export const actionCaller = Effect.fnUntraced(function* (operation: string, read
     passedSecondStep: pressedBy.passedSecondStep,
     hasAuthenticator: pressedBy.hasAuthenticator,
   };
-  yield* checkAction(record, initiator, reads);
+  if (record) yield* checkAction(record, initiator, reads);
   // A scoped action can commit durable intent with its conditional write.
-  if (record.scope && !reads && operation !== "data.write")
+  if (record?.scope && !reads && operation !== "data.write")
     return yield* staffRefusal("not_allowed", forStaff.said("onlySite"));
   const permissions = pressedBy.permissions.filter((one) => initiator.permissions.includes(one));
   return { ...call, initiator, pressedBy: { ...pressedBy, permissions } };

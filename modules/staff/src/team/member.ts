@@ -33,6 +33,7 @@ export class Member extends Context.Service<
     readonly role: { readonly id: string; readonly label: string };
     readonly permissions: readonly Permission[];
     readonly assignments: NonNullable<Staff["assignments"]>;
+    readonly accessRevision: string | undefined;
     readonly getsEmails: boolean;
     /** `null` until they have chosen one, and Studio then follows their browser. */
     readonly language: TextLanguage | null;
@@ -48,8 +49,8 @@ export class Member extends Context.Service<
 
 const readAssigned = rowsOf(
   Schema.Struct({
-    directory: Schema.String,
-    role: Schema.String,
+    directory: Schema.NullOr(Schema.String),
+    role: Schema.NullOr(Schema.String),
     revision: Schema.String,
     all: Schema.BooleanFromBit,
   }),
@@ -61,18 +62,22 @@ const accessOf = Effect.fnUntraced(function* (id: string) {
   const { release } = yield* Call;
   const directories = directoriesOf(release.definition);
   if (!directories.size || (yield* releaseIdentity("live"))?.number !== release.number)
-    return { roles, assignments: [] };
+    return { roles, assignments: [], accessRevision: undefined };
   const { sql } = yield* Database;
   const assigned =
     yield* readAssigned(sql`SELECT DISTINCT directory, role, access_revision AS revision,
-    target IS NULL AS "all" FROM staff_assignments CROSS JOIN staff_setup WHERE staff_id = ${id}`);
+    target IS NULL AS "all" FROM staff_setup LEFT JOIN staff_assignments ON staff_id = ${id}`);
   const assignments = yield* Effect.forEach(
-    assigned.filter((one) => directories.has(one.directory)),
+    assigned.flatMap(({ directory, role, ...one }) =>
+      directory !== null && role !== null && directories.has(directory)
+        ? [{ directory, role, ...one }]
+        : [],
+    ),
     Effect.fnUntraced(function* (one) {
       return { ...one, permissions: yield* permissionsOfRole(roles, one.role) };
     }),
   );
-  return { roles, assignments };
+  return { roles, assignments, accessRevision: assigned[0]?.revision };
 }, transaction);
 
 const readRole = rowsOf(Schema.Struct({ role: Schema.String }));
@@ -95,12 +100,13 @@ export const readMember = Effect.gen(function* () {
   );
   if (!found) return null;
   const { user, session } = found;
-  const { roles, assignments } = yield* accessOf(user.id);
+  const { roles, assignments, accessRevision } = yield* accessOf(user.id);
   const hasAuthenticator = user.twoFactorEnabled ?? false;
   const isSafe = hasAuthenticator || session.forDeveloper;
   return Member.of({
     id: user.id,
     session: session.id,
+    accessRevision,
     name: user.name,
     email: user.email,
     role: nameRole(roles, user.role, yield* readerFor(language)),
@@ -114,6 +120,19 @@ export const readMember = Effect.gen(function* () {
     isLooking: false,
   });
 }).pipe(onlyRefusals);
+
+/** A handler or a download can yield after it has read the last authorized row. */
+export const checkDelivery = Effect.fnUntraced(function* (member: Member["Service"]) {
+  const { id, session, accessRevision, role } = member;
+  if (accessRevision === undefined) return;
+  const { sql } = yield* Database;
+  const sameRole = member.isLooking ? sql`1` : sql`u.role = ${role.id}`;
+  const [current] = yield* sql`SELECT 1 FROM staff_setup
+    JOIN staff_sessions s ON s.id = ${session}
+    JOIN staff_users u ON u.id = s.userId
+    WHERE access_revision = ${accessRevision} AND u.id = ${id} AND ${sameRole}`;
+  if (!current) return yield* staffRefusal("condition", forStaff.said("access.changed"));
+}, onlyRefusals);
 
 /** The same person with the rights of another role, for an owner who wants to know what it sees. */
 export const lookAs = Effect.fnUntraced(function* (member: Member["Service"], id: string) {

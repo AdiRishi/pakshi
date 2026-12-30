@@ -46,7 +46,7 @@ import { ModuleAction, moduleAction } from "./module-action.ts";
 import { checkCode } from "./sign-in/codes.ts";
 import { askForKeys, mostWithPassword, type WantedKey } from "./sign-in/made-keys.ts";
 import { keysForMember, keysForSignIn } from "./sign-in/wanted-keys.ts";
-import { lookAs, Member, readMember, staffOf } from "./team/member.ts";
+import { checkDelivery, lookAs, Member, readMember, staffOf } from "./team/member.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { Doors } from "./views/doors.ts";
 import { viewThing } from "./views/thing.ts";
@@ -165,6 +165,7 @@ type OwnServices =
 
 const scopedOperations = new Set([
   "records.list",
+  "records.export",
   "records.open",
   "records.choices",
   "records.run_action",
@@ -333,7 +334,10 @@ export const answerStaff = <Services, Version>(
         return yield* staffRefusal("not_allowed", forStaff.said("partGone"));
     }
     if (!ofOwnAccount.has(call)) yield* checkConnected(member);
-    if (member.isLooking && !reading.has(call)) return yield* onlyLooks(member);
+    const custom = call === "reports.run" || call === "reports.export" || call === "tiles.run";
+    // Nested site calls authenticate the member, not the role being previewed.
+    if (member.isLooking && (!reading.has(call) || (custom && member.accessRevision !== undefined)))
+      return yield* onlyLooks(member);
     // Without an app there is no code that could be right.
     const sent = member.hasAuthenticator ? code : undefined;
     // The next code comes only after half a minute, so one is enough for all of a piece of work.
@@ -360,7 +364,9 @@ export const answerStaff = <Services, Version>(
         return yield* doOne(call, input, result);
       }
       if (many) return yield* Effect.tap(doToMany(call, input, many), () => remember);
-      return yield* doOne(call, input);
+      const result = yield* doOne(call, input);
+      if (custom || call === "records.export") yield* checkDelivery(member);
+      return result;
     });
     return yield* work.pipe(
       Effect.provideServiceEffect(Doors, doors),

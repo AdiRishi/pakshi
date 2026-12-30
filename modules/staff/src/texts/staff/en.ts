@@ -1,4 +1,5 @@
 export const en = {
+  "access.changed": "Staff access changed. Refresh and try again.",
   "assignments.all": "All {directory}",
   "assignments.changed": "Staff access changed. Review the assignments again.",
   "assignments.duplicate": "Choose one role per record.",

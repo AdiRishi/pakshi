@@ -117,9 +117,9 @@ export const write = Effect.fnUntraced(function* (
           return namedFiles(change.change === "update" ? change.edit.values : change.record.values);
         });
   const destinations = Effect.gen(function* () {
-    yield* links;
     if (attachments.length && (yield* (yield* Files).hiddenFromStaff(attachments)).size)
       return yield* staffRefusal("invalid", forStaff.said("gone"));
+    yield* links;
   });
   yield* destinations;
   if (checkIn !== undefined)

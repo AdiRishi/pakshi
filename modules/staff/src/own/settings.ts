@@ -17,6 +17,7 @@ export const me = Effect.map(Member, (member) => ({
   email: member.email,
   role: member.role,
   permissions: member.permissions,
+  ...(member.accessRevision !== undefined && { accessRevision: member.accessRevision }),
   getsEmails: member.getsEmails,
   language: member.language,
   hasAuthenticator: member.hasAuthenticator,

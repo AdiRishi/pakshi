@@ -175,6 +175,7 @@ export const en = {
   "page.gone": "This page isn't here. It was deleted, or your role doesn't include it.",
   "tile.gone": "The site doesn't have this number any more.",
   "tile.slow": "The site took too long to work this number out.",
+  "report.limited": "You don't have access to all the records needed for this result.",
   "report.gone": "This report isn't there any more.",
   savedBefore: "This was saved before.",
   "version.gone": "This version isn't there any more.",

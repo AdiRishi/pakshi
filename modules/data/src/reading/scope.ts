@@ -4,11 +4,13 @@ import type { Scalar } from "@repo/fields";
 import {
   assignedRoles,
   Call,
+  Database,
   mayDo,
   Refusal,
   seesAmounts,
   type StaffAccess,
 } from "@repo/module/runtime";
+import { directoriesOf } from "@repo/staff/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
@@ -96,6 +98,26 @@ export function staffCondition(
   return `${value} IN (
       SELECT d.id ${eligible})`;
 }
+
+/** A total spanning several assignments needs explicit All unless every target is named. */
+export const canReadAt = Effect.fnUntraced(function* (
+  collection: Collection,
+  targets: readonly string[] | "all",
+) {
+  const { staff, initiator } = yield* Call;
+  const { sql } = yield* Database;
+  const access = staffSelection(
+    collection,
+    targets === "all" ? { all: true } : { directoryId: "asked.value" },
+    staff ?? initiator ?? null,
+  );
+  const allowed = sql.unsafe(access.text, access.values);
+  const [found] = yield* targets === "all"
+    ? sql`SELECT 1 WHERE ${allowed}`
+    : sql`SELECT 1 WHERE NOT EXISTS (
+        SELECT 1 FROM json_each(${JSON.stringify(targets)}) asked WHERE NOT (${allowed}))`;
+  return !!found;
+});
 
 export function selectionFor(
   collection: Collection,
@@ -186,8 +208,11 @@ export const readableTo = Effect.fnUntraced(function* (
   const { definition } = collection;
   const call = yield* Call;
   if (
-    from?.staffScope?.directory === collection.name &&
     isStaffWork(call) &&
+    (from?.staffScope?.directory === collection.name ||
+      (call.initiator &&
+        !call.pressedBy?.record &&
+        directoriesOf(call.release.definition).has(collection.name))) &&
     !mayDo(call.staff ?? call.initiator ?? null, permissionOn(collection.name, "read"))
   )
     return none;

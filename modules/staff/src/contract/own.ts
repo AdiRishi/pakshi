@@ -22,6 +22,8 @@ export const own = contract("staff", {
         role: RoleName,
         /** All that they have, also what comes with another permission. */
         permissions: Schema.Array(PermissionSchema),
+        /** Changes when assignments, roles or the scope of a saved record change. */
+        accessRevision: Schema.optionalKey(Schema.String),
         getsEmails: Schema.Boolean,
         /** The one that they want Studio in. `null` until they have chosen. */
         language: Schema.NullOr(Language),
