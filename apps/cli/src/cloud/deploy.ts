@@ -64,6 +64,8 @@ export const upload = Effect.fnUntraced(function* (
 ) {
   const { build: expected } = yield* encodeBuild(site.manifest);
   const snapshot = yield* Effect.result(readSnapshot(project, expected));
+  if (Result.isFailure(snapshot) && snapshot.failure._tag === "Refused")
+    return yield* snapshot.failure;
   const build = yield* uploadFiles(project, site);
   if (build !== expected) return yield* notArrived;
   if (Result.isFailure(snapshot))

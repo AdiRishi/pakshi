@@ -48,7 +48,7 @@ With the owner's approval, open **Previews** and choose **Publish this build** o
 
 The console promotes the reviewed files. Orders, staff, products and emails stay in the preview. A first release starts empty. Later releases use the live data. [Verify the release](#verify-the-release-and-give-staff-access) before opening sales.
 
-For a separate direct deployment with production access, `npx pakshi deploy --dry-run` checks a local build. After review, `npx pakshi deploy --prebuilt` uses local output. This path doesn't select a hosted preview. Use the console for that.
+For a separate direct deployment with production access, `npx pakshi deploy --dry-run` checks a local build. After review, `npx pakshi deploy --prebuilt` uses local output. If you change consoles or projects, rebuild before uploading. Pakshi refuses a source snapshot that names another destination. This path doesn't select a hosted preview. Use the console for that.
 
 ## Deploy standalone
 

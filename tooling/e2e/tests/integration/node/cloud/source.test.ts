@@ -209,3 +209,16 @@ it("keeps the downloaded commit but stops when it has no hosted destination", as
   expect((await git("-C", copy, "rev-parse", "HEAD")).trim()).toBe(deployed.commit);
   expect(await git("-C", copy, "status", "--porcelain")).toBe("");
 }, 120_000);
+
+it("refuses a prebuilt snapshot of the same project name on another console", async () => {
+  const { folder, write, pakshi, cloud } = await starterInWorkspace("cliffs", ["See previews"]);
+  await write(
+    "pakshi.json",
+    JSON.stringify({ origin: "https://elsewhere.example", cloud: "cliffs" }),
+  );
+  await run(process.execPath, ["--run", "build"], { cwd: folder, env: siteEnv });
+  await write("pakshi.json", JSON.stringify({ origin: cloud.address, cloud: "cliffs" }));
+  await expect(pakshi("preview", "--prebuilt")).rejects.toThrow("Rebuild for cliffs");
+  const previews = await pakshi("preview", "--list", "--json");
+  expect(JSON.parse(previews.answer)).toEqual({ previews: [] });
+}, 120_000);
