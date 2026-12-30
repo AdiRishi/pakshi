@@ -250,6 +250,7 @@ export const answerStaff = <Services, Version>(
       ? yield* checkCollection(operation, input, neededFor(needed, input))
       : undefined;
     if (staff) yield* checkNeeds(staff, { operation, needs: needed, input }, directory);
+    return directory;
   });
 
   /** What a list finds for a question, if they may ask it. */
