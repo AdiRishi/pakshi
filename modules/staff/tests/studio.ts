@@ -65,6 +65,11 @@ const site: SiteDefinition = {
   collections: {
     walks: { made: "content", fields: { title: { kind: "text" } } },
     sightings: { made: "records", fields: { bird: { kind: "text" } } },
+    notes: {
+      made: "records",
+      fields: { sightingId: { kind: "reference", to: "sightings" } },
+      staffScope: "sightingId",
+    },
   },
   pages: {},
   secrets: [],

@@ -1,5 +1,4 @@
 import type { SiteDefinition } from "@repo/definition";
-import { ownerOf } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Database, releaseIdentity, rowsOf, staffRefusal, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -11,15 +10,18 @@ import { forStaff } from "../texts/staff/index.ts";
 import { accessChanged, readRoles } from "./roles.ts";
 import { signedInStaff } from "./team.ts";
 
-export const directoriesOf = (site: SiteDefinition) =>
-  Object.entries(site.collections).flatMap(([name, collection]) =>
-    collection.made === "records" &&
-    !collection.moderated &&
-    collection.staff !== "hidden" &&
-    ownerOf(name).extension === null
-      ? [name]
-      : [],
-  );
+export function directoriesOf(site: SiteDefinition) {
+  const directories = new Map<string, string[]>();
+  for (const [name, { staffScope, fields }] of Object.entries(site.collections)) {
+    if (staffScope === undefined) continue;
+    const field = fields[staffScope];
+    if (field?.kind !== "reference") continue;
+    const collections = directories.get(field.to) ?? [];
+    collections.push(name);
+    directories.set(field.to, collections);
+  }
+  return directories;
+}
 
 const readRevision = rowsOf(Schema.Struct({ revision: Schema.String }));
 const readAssignments = rowsOf(StoredAssignment);
@@ -36,17 +38,21 @@ const currentAccess = Effect.fnUntraced(function* (id: string) {
   const [access] = yield* readRevision(sql`SELECT access_revision AS revision FROM staff_setup
     WHERE EXISTS (SELECT 1 FROM staff_users WHERE id = ${id})`);
   if (!access) return yield* staffRefusal("not_found", forStaff.said("member.gone"));
-  return access.revision;
+  return { revision: access.revision, directories: directoriesOf(release.definition) };
 });
 
 export const listAssignments = Effect.fnUntraced(function* ({
   id,
 }: InputOf<typeof team, "assignments">) {
   const { sql } = yield* Database;
-  const revision = yield* currentAccess(id);
+  const { revision, directories } = yield* currentAccess(id);
   const assignments = yield* readAssignments(sql`SELECT directory, target, role
     FROM staff_assignments WHERE staff_id = ${id} ORDER BY directory, target`);
-  return { revision, assignments };
+  return {
+    revision,
+    directories: [...directories].map(([directory, collections]) => ({ directory, collections })),
+    assignments: assignments.filter(({ directory }) => directories.has(directory)),
+  };
 });
 
 export const saveAssignments = Effect.fnUntraced(function* ({
@@ -55,8 +61,9 @@ export const saveAssignments = Effect.fnUntraced(function* ({
   directory,
   assignments,
 }: InputOf<typeof team, "save_assignments">) {
-  if ((yield* currentAccess(id)) !== revision) return yield* stale();
-  if (!directoriesOf((yield* Call).release.definition).includes(directory))
+  const current = yield* currentAccess(id);
+  if (current.revision !== revision) return yield* stale();
+  if (!current.directories.has(directory))
     return yield* staffRefusal("not_found", forStaff.said("partGone"));
   const roles = yield* readRoles;
   const ids = new Set<string>();

@@ -16,7 +16,9 @@ export const forgetPermissions = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const known = isOneOf(sql, "value", [...permissionsIn(site).keys()]);
-  const directories = isOneOf(sql, "directory", directoriesOf(site));
+  const previous = before && directoriesOf(before);
+  const kept = [...directoriesOf(site).keys()].filter((name) => previous?.has(name));
+  const directories = isOneOf(sql, "directory", kept);
   const roles = isOneOf(sql, "role", [...(yield* Effect.orDie(readRoles)).keys()]);
   // A site role can hide a more powerful starter role with the same ID.
   const removed = Object.keys(before?.roles ?? {}).filter(
