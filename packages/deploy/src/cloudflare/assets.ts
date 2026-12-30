@@ -1,11 +1,12 @@
+import { createAssetUpload, createAssetUploadSession } from "@distilled.cloud/cloudflare/workers";
+import { createDispatchNamespaceScriptAssetUploadSession } from "@distilled.cloud/cloudflare/workers-for-platforms";
 import * as Effect from "effect/Effect";
 import * as Mime from "effect/http/Mime";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { type ApiPath, at, call } from "./client.ts";
+import { call } from "./client.ts";
 
 const permission = "Workers Scripts: Edit";
 
@@ -21,21 +22,16 @@ export interface NewAsset<E, R> extends Asset {
 }
 
 const Session = Schema.Struct({
-  jwt: Schema.String,
+  jwt: Schema.Redacted(Schema.String),
   buckets: Schema.optionalKey(Schema.Array(Schema.Array(Schema.String))),
 });
-const Uploaded = Schema.Struct({ jwt: Schema.optionalKey(Schema.String) });
+const Uploaded = Schema.Struct({ jwt: Schema.optionalKey(Schema.Redacted(Schema.String)) });
 
 /** Whose files they are. */
 export interface AssetsOwner {
   readonly name: string;
-  /** The Worker in Cloudflare's API, below the account. */
-  readonly path: ApiPath;
+  readonly namespace?: string;
 }
-export const ownAssets = (worker: string): AssetsOwner => ({
-  name: worker,
-  path: at`/workers/scripts/${worker}`,
-});
 
 /** On Pakshi Cloud this runs in a Worker, which has 128 MB of memory. */
 const bytesAtOnce = 10_000_000;
@@ -61,23 +57,31 @@ function splitGroup<File extends Asset>(files: readonly File[]) {
  * are files of an earlier version, and those that Cloudflare no longer has are left out.
  */
 export const uploadAssets = Effect.fn("uploadAssets")(function* <E = never, R = never>(
-  { name: worker, path: owner }: AssetsOwner,
+  { name: worker, namespace }: AssetsOwner,
   files: readonly NewAsset<E, R>[],
   earlier: readonly Asset[] = [],
 ) {
   const { id } = yield* Account;
   const known = new Map(files.map((file) => [file.hash, file]));
-  const open = (assets: readonly Asset[]) =>
-    call({
+  const open = (assets: readonly Asset[]) => {
+    const upload = {
+      accountId: id,
+      scriptName: worker,
+      manifest: Object.fromEntries(assets.map(({ path, hash, size }) => [path, { hash, size }])),
+    };
+    return call({
       doing: `take the files of ${worker}`,
       permission,
-      method: "POST",
-      path: at`/accounts/${id}${owner}/assets-upload-session`,
-      body: {
-        manifest: Object.fromEntries(assets.map(({ path, hash, size }) => [path, { hash, size }])),
-      },
+      operation:
+        namespace === undefined
+          ? createAssetUploadSession(upload)
+          : createDispatchNamespaceScriptAssetUploadSession({
+              ...upload,
+              dispatchNamespace: namespace,
+            }),
       answer: Session,
     });
+  };
 
   let kept = earlier;
   let session = yield* open([...files, ...kept]);
@@ -88,28 +92,27 @@ export const uploadAssets = Effect.fn("uploadAssets")(function* <E = never, R = 
   }
 
   const { jwt, buckets = [] } = session;
-  const token = Redacted.make(jwt);
   const answers = yield* Effect.forEach(
     buckets.flatMap((hashes) => splitGroup(hashes.flatMap((hash) => known.get(hash) ?? []))),
     Effect.fnUntraced(function* (wanted) {
-      const form = new FormData();
-      yield* Effect.forEach(
+      const parts = yield* Effect.forEach(
         wanted,
         Effect.fnUntraced(function* ({ hash, path, read }) {
           const type = Option.getOrElse(Mime.getType(path), () => "application/octet-stream");
           const text = Buffer.from(yield* read).toString("base64");
-          form.append(hash, new File([text], hash, { type }));
+          return [hash, new File([text], hash, { type })] as const;
         }),
-        { concurrency: 6, discard: true },
+        { concurrency: 6 },
       );
       return yield* call({
         doing: `take the files of ${worker}`,
         permission,
-        method: "POST",
-        path: at`/accounts/${id}/workers/assets/upload`,
-        query: { base64: "true" },
-        body: form,
-        token,
+        operation: createAssetUpload({
+          accountId: id,
+          base64: true,
+          body: Object.fromEntries(parts),
+        }),
+        token: jwt,
         answer: Uploaded,
       });
     }),
@@ -117,5 +120,5 @@ export const uploadAssets = Effect.fn("uploadAssets")(function* <E = never, R = 
   );
   // The answer to the last file has the proof that all are there.
   const proof = answers.find((answer) => answer.jwt !== undefined)?.jwt ?? jwt;
-  return { proof: Redacted.make(proof), kept };
+  return { proof, kept };
 });

@@ -1,8 +1,9 @@
+import { exportNamespace } from "@distilled.cloud/cloudflare/unstable/durable_objects";
 import { siteObjectName } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import { Account } from "./account.ts";
-import { at, Cloudflare } from "./client.ts";
+import { Cloudflare } from "./client.ts";
 
 /** Cloudflare says so for a moment that its own copy doesn't have yet. */
 const notYet = 409;
@@ -26,9 +27,13 @@ export const exportObject = Effect.fn("exportObject")(function* (
   return yield* open({
     doing: "copy the site's database",
     permission: "Workers Scripts: Edit",
-    method: "GET",
-    path: at`/accounts/${id}/workers/durable_objects/namespaces/${namespace}/export`,
-    query: { durable_object_name: siteObjectName, jurisdiction: "none", bookmark },
+    operation: exportNamespace({
+      accountId: id,
+      id: namespace,
+      durableObjectName: siteObjectName,
+      jurisdiction: "none",
+      bookmark,
+    }),
     once: true,
   }).pipe(
     Effect.catchIf(

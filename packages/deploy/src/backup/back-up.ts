@@ -211,7 +211,7 @@ export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
     exportTo: (path: string, bookmark: string) =>
       Effect.flatMap(exportObject(namespace, bookmark), (copy) =>
         copy
-          ? Effect.as(Stream.run(copy.stream, fs.sink(path, { mode: 0o600 })), true)
+          ? Effect.as(Stream.run(copy, fs.sink(path, { mode: 0o600 })), true)
           : Effect.succeed(false),
       ).pipe(
         Effect.catchTag("HttpClientError", ({ message }) =>

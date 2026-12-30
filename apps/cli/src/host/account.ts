@@ -1,3 +1,8 @@
+import { createNamespace, listKeys, listNamespaces } from "@distilled.cloud/cloudflare/kv";
+import { listNamespaces as listArtifactNamespaces } from "@distilled.cloud/cloudflare/unstable/artifacts";
+import { getLegacyScriptAndVersionSettings } from "@distilled.cloud/cloudflare/workers";
+import { listDispatchNamespaces } from "@distilled.cloud/cloudflare/workers-for-platforms";
+import { listZones } from "@distilled.cloud/cloudflare/zones";
 import { Installation } from "@repo/cloud-contract/installation";
 import {
   Account,
@@ -8,7 +13,7 @@ import {
   Hostname,
   lookAtSite,
 } from "@repo/deploy";
-import { at, call, findBucket, listSearchInstances, orNull, requestIn } from "@repo/deploy/shared";
+import { call, findBucket, listSearchInstances, orNull, requestIn } from "@repo/deploy/shared";
 import { Prompt } from "effect/cli";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -30,14 +35,10 @@ export const zonesOfToken = Effect.fnUntraced(function* (interactive: boolean) {
     const found = yield* call({
       doing: "find the active zone for Pakshi",
       permission: "Zone: Read",
-      method: "GET",
-      path: at`/zones`,
-      query: {
-        status: "active",
-        page: String(page),
-        per_page: "50",
-        ...(id && { "account.id": id }),
-      },
+      operation: Effect.map(
+        listZones({ status: "active", page, perPage: 50, ...(id && { account: { id } }) }),
+        (response) => response.result,
+      ),
       answer: Schema.Array(Zone),
     });
     zones.push(...found);
@@ -87,8 +88,7 @@ const settings = Effect.fnUntraced(function* (name: string) {
     call({
       doing: `read the settings of ${name}`,
       permission: "Workers Scripts: Edit",
-      method: "GET",
-      path: at`/accounts/${id}/workers/scripts/${name}/settings`,
+      operation: getLegacyScriptAndVersionSettings({ accountId: id, scriptName: name }),
       answer: Schema.Struct({ bindings: Schema.Array(Binding) }),
     }),
   );
@@ -117,9 +117,7 @@ export const createDirectory = Effect.fnUntraced(function* (name: string) {
   return (yield* call({
     doing: "make the directory of sites",
     permission: "Workers KV Storage: Edit",
-    method: "POST",
-    path: at`/accounts/${id}/storage/kv/namespaces`,
-    body: { title: `${name}-directory` },
+    operation: createNamespace({ accountId: id, title: `${name}-directory` }),
     answer: Directory,
   })).id;
 });
@@ -149,9 +147,8 @@ export const checkAccount = Effect.fnUntraced(function* (
       spaces: call({
         doing: "check Workers for Platforms",
         permission: "Workers Scripts: Edit",
-        method: "GET",
-        path: at`/accounts/${id}/workers/dispatch/namespaces`,
-        answer: Schema.Array(Schema.Struct({ namespace_name: Schema.String })),
+        operation: Effect.map(listDispatchNamespaces({ accountId: id }), (page) => page.result),
+        answer: Schema.Array(Schema.Struct({ namespaceName: Schema.String })),
       }),
       bucket: findBucket(builds),
       backups: findWorkflow(`${prefix}-backups`),
@@ -159,9 +156,10 @@ export const checkAccount = Effect.fnUntraced(function* (
       directories: call({
         doing: "look for the directory of sites",
         permission: "Workers KV Storage: Edit",
-        method: "GET",
-        path: at`/accounts/${id}/storage/kv/namespaces`,
-        query: { per_page: "1000" },
+        operation: Effect.map(
+          listNamespaces({ accountId: id, perPage: 1000 }),
+          (page) => page.result,
+        ),
         answer: Schema.Array(Directory),
       }),
       search: listSearchInstances,
@@ -169,8 +167,7 @@ export const checkAccount = Effect.fnUntraced(function* (
       source: call({
         doing: "check access to the source of projects",
         permission: "Artifacts: Edit",
-        method: "GET",
-        path: at`/accounts/${id}/artifacts/namespaces`,
+        operation: listArtifactNamespaces({ accountId: id }),
         answer: Schema.Unknown,
       }),
     },
@@ -190,9 +187,10 @@ export const checkAccount = Effect.fnUntraced(function* (
     const keys = yield* call({
       doing: "check whether the directory already has sites",
       permission: "Workers KV Storage: Edit",
-      method: "GET",
-      path: at`/accounts/${id}/storage/kv/namespaces/${directory}/keys`,
-      query: { limit: "10" },
+      operation: Effect.map(
+        listKeys({ accountId: id, namespaceId: directory, limit: 10 }),
+        (page) => page.result,
+      ),
       answer: Schema.Array(Schema.Unknown),
     });
     if (keys.length) return yield* occupied(`${prefix}-directory`);
@@ -200,9 +198,9 @@ export const checkAccount = Effect.fnUntraced(function* (
   if (!directory) {
     if (bucket) return yield* occupied(builds);
     const conflict = spaces.find((space) =>
-      [sites, runtimes, siteCandidates, previews].includes(space.namespace_name),
+      [sites, runtimes, siteCandidates, previews].includes(space.namespaceName),
     );
-    if (conflict) return yield* occupied(conflict.namespace_name);
+    if (conflict) return yield* occupied(conflict.namespaceName);
   }
   return { directory, edge: worker };
 });

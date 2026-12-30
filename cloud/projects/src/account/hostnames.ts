@@ -1,4 +1,10 @@
-import { at, call, orNull } from "@repo/deploy/shared";
+import {
+  createCustomHostname,
+  deleteCustomHostname,
+  editCustomHostname,
+  listCustomHostnames,
+} from "@distilled.cloud/cloudflare/custom-hostnames";
+import { call, orNull } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -19,22 +25,23 @@ const CustomHostname = Schema.Struct({
         validation_errors: Schema.optional(
           Schema.NullOr(Schema.Array(Schema.Struct({ message: Schema.String }))),
         ),
-      }),
+      }).pipe(Schema.encodeKeys({ validation_errors: "validationErrors" })),
     ),
   ),
-});
+}).pipe(Schema.encodeKeys({ verification_errors: "verificationErrors" }));
 export type CustomHostname = typeof CustomHostname.Type;
 
 /** Cloudflare proves to the certificate authority over HTTP that the hostname leads here. */
-const ssl = { method: "http", type: "dv", settings: { min_tls_version: "1.2" } };
+const ssl = { method: "http", type: "dv", settings: { minTlsVersion: "1.2" } };
 
 export const findHostname = Effect.fn("findHostname")(function* (zone: string, hostname: string) {
   const [found] = yield* call({
     doing: `look for the domain ${hostname}`,
     permission,
-    method: "GET",
-    path: at`/zones/${zone}/custom_hostnames`,
-    query: { "hostname.exact": hostname },
+    operation: Effect.map(
+      listCustomHostnames({ zoneId: zone, hostname: { exact: hostname } }),
+      (page) => page.result,
+    ),
     answer: Schema.Array(CustomHostname),
   });
   return found ?? null;
@@ -49,9 +56,10 @@ export const listHostnames = Effect.fn("listHostnames")(function* (zone: string)
     const found = yield* call({
       doing: "list the domains of customers",
       permission,
-      method: "GET",
-      path: at`/zones/${zone}/custom_hostnames`,
-      query: { page: String(page), per_page: String(hostnamesAtOnce) },
+      operation: Effect.map(
+        listCustomHostnames({ zoneId: zone, page, perPage: hostnamesAtOnce }),
+        (response) => response.result,
+      ),
       answer: Schema.Array(CustomHostname),
     });
     all.push(...found.map(({ hostname }) => hostname));
@@ -63,9 +71,7 @@ export const createHostname = (zone: string, hostname: string) =>
   call({
     doing: `add the domain ${hostname}`,
     permission,
-    method: "POST",
-    path: at`/zones/${zone}/custom_hostnames`,
-    body: { hostname, ssl },
+    operation: createCustomHostname({ zoneId: zone, hostname, ssl }),
     answer: CustomHostname,
   });
 
@@ -74,9 +80,7 @@ export const checkHostnameAgain = (zone: string, { id, hostname }: CustomHostnam
   call({
     doing: `look at the domain ${hostname} again`,
     permission,
-    method: "PATCH",
-    path: at`/zones/${zone}/custom_hostnames/${id}`,
-    body: { ssl },
+    operation: editCustomHostname({ zoneId: zone, customHostnameId: id, ssl }),
     answer: CustomHostname,
   });
 
@@ -85,8 +89,7 @@ export const deleteHostname = (zone: string, { id, hostname }: CustomHostname) =
     call({
       doing: `delete the domain ${hostname}`,
       permission,
-      method: "DELETE",
-      path: at`/zones/${zone}/custom_hostnames/${id}`,
+      operation: deleteCustomHostname({ zoneId: zone, customHostnameId: id }),
       answer: Schema.Unknown,
     }),
   );

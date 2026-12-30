@@ -5,6 +5,7 @@ import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
+import { updateSecret } from "@distilled.cloud/cloudflare/workers";
 import { isEmailDomain } from "@repo/definition/values";
 import {
   Account,
@@ -19,7 +20,7 @@ import {
   readBuild,
   setSecret,
 } from "@repo/deploy";
-import { at, call, FileHash, WorkerName } from "@repo/deploy/shared";
+import { call, FileHash, WorkerName } from "@repo/deploy/shared";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -197,9 +198,13 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
       yield* call({
         doing: "replace the engine's token",
         permission: "Workers Scripts: Edit",
-        method: "PUT",
-        path: at`/accounts/${account}/workers/scripts/${engine}/secrets`,
-        body: { type: "secret_text", name: "TOKEN", text: Redacted.value(token) },
+        operation: updateSecret({
+          accountId: account,
+          scriptName: engine,
+          type: "secret_text",
+          name: "TOKEN",
+          text: token,
+        }),
         once: true,
         answer: Schema.Struct({
           name: Schema.Literal("TOKEN"),

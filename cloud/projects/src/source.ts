@@ -1,5 +1,14 @@
+import {
+  createNamespaceRepo,
+  createNamespaceToken,
+  deleteNamespaceRepo,
+  getNamespaceRepoCommit,
+  listNamespaceRepoRefs,
+  listNamespaceRepos,
+  listNamespaceRepoTrees,
+} from "@distilled.cloud/cloudflare/unstable/artifacts";
 import { type GitUse, textOfCommit } from "@repo/cloud-contract";
-import { Account, at, call, Cloudflare, ensure, orNull } from "@repo/deploy/shared";
+import { Account, call, Cloudflare, ensure, orNull } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import { Fetch } from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
@@ -20,10 +29,10 @@ const branch = "refs/heads/main";
  * Cloudflare makes the namespace with the first repository, but not again if somebody has deleted one
  * with this name. It then says "Namespace is not active", and the operator has to make it.
  */
-const namespacePath = Effect.gen(function* () {
+const sourceNamespace = Effect.gen(function* () {
   const { id } = yield* Account;
   const { prefix } = yield* Platform;
-  return at`/accounts/${id}/artifacts/namespaces/${prefix}`;
+  return { accountId: id, namespace: prefix };
 });
 
 const Refs = Schema.Struct({
@@ -38,19 +47,18 @@ const Commit = Schema.Struct({
 });
 
 const findNewest = Effect.fnUntraced(function* ({ id, name }: Project) {
-  const read = { doing: `look for the source of ${name}`, permission, method: "GET" } as const;
-  const repository = at`${yield* namespacePath}/repos/${id}`;
+  const read = { doing: `look for the source of ${name}`, permission } as const;
+  const repository = { ...(yield* sourceNamespace), name: id };
   const { refs } = yield* call({
     ...read,
-    path: at`${repository}/refs`,
-    query: { prefix: branch },
+    operation: listNamespaceRepoRefs({ ...repository, prefix: branch }),
     answer: Refs,
   });
   const commit = refs.find((ref) => ref.name === branch)?.hash;
   if (commit === undefined) return { newest: null };
   const { treeHash, parents, committedAt, message } = yield* call({
     ...read,
-    path: at`${repository}/commit/${commit}`,
+    operation: getNamespaceRepoCommit({ ...repository, hash: commit }),
     answer: Commit,
   });
   const [parent = null] = parents;
@@ -68,9 +76,11 @@ export const openSource = Effect.fn("openSource")(function* (project: Project) {
   const create = call({
     doing: `make a place for the source of ${project.name}`,
     permission,
-    method: "POST",
-    path: at`${yield* namespacePath}/repos`,
-    body: { name: project.id, default_branch: "main" },
+    operation: createNamespaceRepo({
+      ...(yield* sourceNamespace),
+      name: project.id,
+      defaultBranch: "main",
+    }),
     answer: Schema.Unknown,
   });
   return yield* ensure(Effect.as(create, { newest: null }), findNewest(project), 10201);
@@ -81,8 +91,7 @@ export const deleteSource = Effect.fn("deleteSource")(function* ({ id, name }: P
     call({
       doing: `delete the source of ${name}`,
       permission,
-      method: "DELETE",
-      path: at`${yield* namespacePath}/repos/${id}`,
+      operation: deleteNamespaceRepo({ ...(yield* sourceNamespace), name: id }),
       answer: Schema.Unknown,
     }),
   );
@@ -102,9 +111,13 @@ const readFiles = Effect.fnUntraced(function* ({ id, name }: Project, commit: st
   const { truncated, entries } = yield* call({
     doing: `look for what has changed in ${name}`,
     permission,
-    method: "GET",
-    path: at`${yield* namespacePath}/repos/${id}/tree`,
-    query: { ref: commit, recursive: "true", limit: String(mostFiles) },
+    operation: listNamespaceRepoTrees({
+      ...(yield* sourceNamespace),
+      name: id,
+      ref: commit,
+      recursive: "true",
+      limit: mostFiles,
+    }),
     answer: Tree,
   });
   if (truncated) return null;
@@ -142,13 +155,12 @@ export const findChanges = Effect.fn("findChanges")(function* (
 /** The IDs of all projects whose source is there. */
 export const listSourceOwners = Effect.gen(function* () {
   const { list } = yield* Cloudflare;
+  const source = yield* sourceNamespace;
   const found = yield* orNull(
     list({
       doing: "list the sources",
       permission,
-      method: "GET",
-      path: at`${yield* namespacePath}/repos`,
-      query: { limit: "200" },
+      operation: (cursor) => listNamespaceRepos({ ...source, limit: 200, cursor }),
       answer: Schema.Array(Schema.Struct({ name: Schema.String })),
     }),
   );
@@ -180,16 +192,13 @@ export const askGit = Effect.fn("askGit")(function* (
     return yield* new ProjectRefused({
       reason: "A push can only save one commit, in the branch main.",
     });
-  const account = yield* Account;
-  const { prefix } = yield* Platform;
+  const source = yield* sourceNamespace;
   const token = yield* orNull(
     call({
       doing: `open the source of ${name}`,
       permission,
-      method: "POST",
-      path: at`${yield* namespacePath}/tokens`,
-      body: { repo: id, scope, ttl: 15 * 60 },
-      answer: Schema.Struct({ plaintext: Schema.RedactedFromValue(Schema.String) }),
+      operation: createNamespaceToken({ ...source, repo: id, scope, ttl: 15 * 60 }),
+      answer: Schema.Struct({ plaintext: Schema.Redacted(Schema.String) }),
     }),
   );
   if (!token)
@@ -199,7 +208,7 @@ export const askGit = Effect.fn("askGit")(function* (
           ? `The source of ${name} was never saved.`
           : `The source of ${name} has no place yet. \`npx pakshi deploy\` makes one.`,
     });
-  const repository = `https://${account.id}.artifacts.cloudflare.net/git/${prefix}/${encodeURIComponent(id)}.git`;
+  const repository = `https://${source.accountId}.artifacts.cloudflare.net/git/${source.namespace}/${encodeURIComponent(id)}.git`;
   const headers = new Headers({ Authorization: `Bearer ${Redacted.value(token.plaintext)}` });
   for (const header of passedOn) {
     const value = request.headers.get(header);

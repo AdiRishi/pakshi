@@ -102,3 +102,15 @@ it("names the permission that the sign-in needs to read the log", async () => {
     permission: "Workers Observability: Read",
   });
 });
+
+it("keeps distinct field names in a site's own error log", async () => {
+  const shop = shopWithLogs();
+  shop.account.logs.push({
+    at: now - minute,
+    worker: "shop",
+    source: { level: "error", script_name: "old", scriptName: "new" },
+  });
+  const { failures } = await shop.failures();
+  expect(failures[0]?.what).toContain('"script_name":"old"');
+  expect(failures[0]?.what).toContain('"scriptName":"new"');
+});

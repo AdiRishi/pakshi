@@ -1,8 +1,13 @@
+import {
+  deleteWorkflow as removeWorkflow,
+  getWorkflow,
+  updateWorkflow,
+} from "@distilled.cloud/cloudflare/workflows";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { at, call, orNull } from "./client.ts";
+import { call, orNull } from "./client.ts";
 
 const permission = "Workers Scripts: Edit";
 
@@ -12,8 +17,7 @@ export const findWorkflow = Effect.fn("findWorkflow")(function* (name: string) {
     call({
       doing: `look for the workflow ${name}`,
       permission,
-      method: "GET",
-      path: at`/accounts/${id}/workflows/${name}`,
+      operation: getWorkflow({ accountId: id, workflowName: name }),
       answer: Schema.Struct({ name: Schema.String }),
     }),
   );
@@ -33,9 +37,7 @@ export const createWorkflow = Effect.fn("createWorkflow")(function* (
   yield* call({
     doing: `create the workflow ${name}`,
     permission,
-    method: "PUT",
-    path: at`/accounts/${id}/workflows/${name}`,
-    body: { script_name: worker, class_name: className },
+    operation: updateWorkflow({ accountId: id, workflowName: name, scriptName: worker, className }),
     answer: Schema.Unknown,
   });
 });
@@ -47,8 +49,7 @@ export const deleteWorkflow = Effect.fn("deleteWorkflow")(function* (name: strin
     call({
       doing: `delete the workflow ${name}`,
       permission,
-      method: "DELETE",
-      path: at`/accounts/${id}/workflows/${name}`,
+      operation: removeWorkflow({ accountId: id, workflowName: name }),
       answer: Schema.Unknown,
     }),
   );

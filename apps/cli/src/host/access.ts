@@ -1,5 +1,6 @@
+import { createToken } from "@distilled.cloud/cloudflare/accounts";
 import { Account, AccountId } from "@repo/deploy";
-import { at, call } from "@repo/deploy/shared";
+import { call } from "@repo/deploy/shared";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -64,7 +65,7 @@ export type HostAccess = Effect.Success<ReturnType<typeof hostAccess>>;
 
 const Policy = Schema.Struct({
   effect: Schema.String,
-  permission_groups: Schema.Array(Schema.Struct({ id: Schema.String })),
+  permissionGroups: Schema.Array(Schema.Struct({ id: Schema.String })),
   resources: Schema.JsonObject,
 });
 const Created = Schema.Struct({
@@ -72,21 +73,21 @@ const Created = Schema.Struct({
   name: Schema.String,
   status: Schema.String,
   policies: Schema.Array(Policy),
-  value: Schema.RedactedFromValue(Schema.NonEmptyString),
+  value: Schema.Redacted(Schema.NonEmptyString),
 });
 
 const policy = (resource: string, permissions: Record<string, string>) => ({
   effect: "allow",
   resources: { [resource]: "*" },
-  permission_groups: Object.values(permissions).map((id) => ({ id })),
+  permissionGroups: Object.values(permissions).map((id) => ({ id })),
 });
 
 const grants = (policies: readonly (typeof Policy.Type)[]) =>
   new Set(
-    policies.map(({ effect, resources, permission_groups }) => ({
+    policies.map(({ effect, resources, permissionGroups }) => ({
       effect,
       resources,
-      permissions: new Set(permission_groups.map(({ id }) => id)),
+      permissions: new Set(permissionGroups.map(({ id }) => id)),
     })),
   );
 
@@ -105,9 +106,7 @@ export const engineToken = Effect.fnUntraced(function* (
   const created = yield* call({
     doing: "create the engine's account token",
     permission: "Account API Tokens: Edit",
-    method: "POST",
-    path: at`/accounts/${id}/tokens`,
-    body: { name, policies },
+    operation: createToken({ accountId: id, name, policies }),
     once: true,
     answer: Created,
   }).pipe(

@@ -1,8 +1,8 @@
+import { listBuckets } from "@distilled.cloud/cloudflare/r2";
 import { isPreviewName, nameInScript } from "@repo/cloud-edge/names";
-import { Account, at, Cloudflare, listSearchInstances } from "@repo/deploy/shared";
+import { Account, Cloudflare, listSearchInstances } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { listOnline, listDomains } from "./account/directory.ts";
 import { listHostnames } from "./account/hostnames.ts";
@@ -16,27 +16,18 @@ import type { Wanted } from "./deploy/step.ts";
 import { nameInMark, Platform, type Project, siteAddress } from "./platform.ts";
 import { listSourceOwners } from "./source.ts";
 
-const Named = Schema.Struct({ name: Schema.String });
-const Buckets = Schema.Struct({ buckets: Schema.Array(Named) }).pipe(
-  Schema.decodeTo(
-    Schema.Array(Named),
-    SchemaTransformation.transform({
-      decode: ({ buckets }) => buckets,
-      encode: (buckets) => ({ buckets }),
-    }),
-  ),
-);
-
-const listBuckets = Effect.fnUntraced(function* (prefix: string) {
+const listBucketNames = Effect.fnUntraced(function* (prefix: string) {
   const { id } = yield* Account;
   const { list } = yield* Cloudflare;
   const found = yield* list({
     doing: "list the buckets",
     permission: "Workers R2 Storage: Edit",
-    method: "GET",
-    path: at`/accounts/${id}/r2/buckets`,
-    query: { name_contains: prefix, per_page: "1000" },
-    answer: Buckets,
+    operation: (cursor) =>
+      Effect.map(
+        listBuckets({ accountId: id, nameContains: prefix, perPage: 1000, cursor }),
+        ({ buckets, resultInfo }) => ({ result: buckets, resultInfo }),
+      ),
+    answer: Schema.Array(Schema.Struct({ name: Schema.String })),
   });
   return found.map(({ name }) => name);
 });
@@ -134,7 +125,7 @@ const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
       {
         runtimes: listScripts(platform.runtimes),
         candidates: listScripts(platform.siteCandidates),
-        buckets: listBuckets(start),
+        buckets: listBucketNames(start),
         indexes: listSearchInstances,
         online: listOnline,
         builds: listFolderOwners,

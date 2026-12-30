@@ -1,7 +1,9 @@
+import { listAccounts as listCloudflareAccounts } from "@distilled.cloud/cloudflare/accounts";
 import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { at, call } from "./client.ts";
+import { call } from "./client.ts";
 
 export const AccountId = Schema.String.check(
   Schema.isPattern(/^[0-9a-f]{32}$/u, { message: "Expected a Cloudflare account ID" }),
@@ -16,8 +18,6 @@ export class Account extends Context.Service<Account, { readonly id: string }>()
 export const listAccounts = call({
   doing: "list your accounts",
   permission: "Account Settings: Read",
-  method: "GET",
-  path: at`/accounts`,
-  query: { per_page: "50" },
+  operation: Effect.map(listCloudflareAccounts({ perPage: 50 }), (page) => page.result),
   answer: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 });

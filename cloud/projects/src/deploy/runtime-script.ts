@@ -11,7 +11,7 @@ import {
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { type NewScript, pathOf, type Script } from "../account/scripts.ts";
+import type { NewScript, Script } from "../account/scripts.ts";
 import type { ProjectRuntime } from "../builds/runtimes.ts";
 import { folderOf } from "../builds/store.ts";
 import { namesOf, Platform, type Project, siteAddress, studioAddress } from "../platform.ts";
@@ -106,7 +106,7 @@ export const readyToUpload = Effect.fnUntraced(function* (
   const script = runtimeScript(keptModules.flat(), runtime.version, files.modules);
   const keeps = kept.map(({ version }) => version).join("|");
   const { proof } = yield* uploadAssets(
-    { name: target.name, path: pathOf(target) },
+    target,
     files.studio.map(({ bytes, ...file }) => ({ ...file, read: Effect.succeed(bytes) })),
     earlier,
   );

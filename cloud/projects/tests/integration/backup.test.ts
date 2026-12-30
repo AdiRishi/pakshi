@@ -139,6 +139,26 @@ const databaseOf = (
   return database.sql;
 };
 
+it("streams a database export before Cloudflare finishes sending the ZIP", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  const zip = new TransformStream<Uint8Array, Uint8Array>();
+  const writer = zip.writable.getWriter();
+  const cloud = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    return new URL(request.url).pathname.endsWith("/export")
+      ? new Response(zip.readable, { headers: { "Content-Type": "application/zip" } })
+      : walks.account.fetch(request);
+  });
+  const { body } = foundBy(await cloud.exportDatabase(walks.project, "bookmark"));
+  const reader = body.getReader();
+  const first = reader.read();
+  await writer.write(new Uint8Array([80, 75, 3, 4]));
+  expect((await first).value).toEqual(new Uint8Array([80, 75, 3, 4]));
+  await writer.close();
+  expect((await reader.read()).done).toBe(true);
+});
+
 it("moves a site from its owner's account to Pakshi Cloud and back", async () => {
   const shop = openOwnSite("shop");
   const build = siteOf("shop");

@@ -6,6 +6,16 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
 
+import type { CloudflareOpContext } from "@distilled.cloud/cloudflare";
+import * as Dns from "@distilled.cloud/cloudflare/dns";
+import * as Email from "@distilled.cloud/cloudflare/email-sending";
+import * as Kv from "@distilled.cloud/cloudflare/kv";
+import { listBuckets } from "@distilled.cloud/cloudflare/r2";
+import * as Artifacts from "@distilled.cloud/cloudflare/unstable/artifacts";
+import * as Workers from "@distilled.cloud/cloudflare/workers";
+import * as Platforms from "@distilled.cloud/cloudflare/workers-for-platforms";
+import { deleteWorkflow } from "@distilled.cloud/cloudflare/workflows";
+import { listZones } from "@distilled.cloud/cloudflare/zones";
 import { chromium, expect, type Page } from "@playwright/test";
 import {
   Account,
@@ -16,7 +26,7 @@ import {
   Hostname,
   listLiveVersions,
 } from "@repo/deploy";
-import { at, call, CloudflareError, deleteBucket, orNull, type ApiPath } from "@repo/deploy/shared";
+import { call, CloudflareError, deleteBucket, orNull } from "@repo/deploy/shared";
 import { createStaffClient } from "@repo/staff-client";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -27,7 +37,7 @@ import * as Schema from "effect/Schema";
 
 import { installStarter } from "./copy-site.ts";
 
-const account = Schema.decodeUnknownSync(AccountId)(process.env.CLOUDFLARE_ACCOUNT_ID);
+const accountId = Schema.decodeUnknownSync(AccountId)(process.env.CLOUDFLARE_ACCOUNT_ID);
 const token = process.env.CLOUDFLARE_API_TOKEN;
 const zone = Schema.decodeUnknownSync(Hostname)(process.argv[2]);
 const previous = Schema.decodeUnknownSync(Schema.NonEmptyString)(process.argv[3]);
@@ -47,64 +57,54 @@ await using runtime = ManagedRuntime.make(
   Cloudflare.layer.pipe(
     Layer.provide(Layer.succeed(Credentials, { token: Effect.succeed(Redacted.make(token)) })),
     Layer.provide(FetchHttpClient.layer),
-    Layer.merge(Layer.succeed(Account, { id: account })),
+    Layer.merge(Layer.succeed(Account, { id: accountId })),
   ),
 );
-const base = at`/accounts/${account}`;
 const Id = Schema.Struct({ id: Schema.String });
 const list = <A>(
-  path: ApiPath,
+  operation: Effect.Effect<{ readonly result: unknown }, Error, CloudflareOpContext>,
   item: Schema.Codec<A, unknown>,
-  query: Record<string, string> = {},
 ) =>
   runtime
     .runPromise(
       orNull(
         call({
-          method: "GET",
           doing: "list trial resources",
           permission: "Workers Scripts: Edit",
-          path,
-          query,
+          operation: Effect.map(operation, (page) => page.result),
           answer: Schema.Array(item),
         }),
       ),
     )
     .then((items) => items ?? []);
-const remove = (path: ApiPath, query: Record<string, string> = {}) =>
+const remove = (operation: Effect.Effect<unknown, Error, CloudflareOpContext>) =>
   runtime.runPromise(
     orNull(
       call({
-        method: "DELETE",
-        doing: `delete ${path.text}`,
+        operation,
+        doing: "delete trial resources",
         permission: "Workers Scripts: Edit",
-        path,
-        query,
         answer: Schema.Unknown,
       }),
     ),
   );
-const [found] = await list(at`/zones`, Id, { name: zone, "account.id": account });
+const [found] = await list(listZones({ name: zone, account: { id: accountId } }), Id);
 assert(found, "The zone must belong to the account.");
-const z = at`/zones/${found.id}`;
+const zoneId = found.id;
 const edge = `${prefix}-edge`;
 const outbound = `${prefix}-outbound`;
 const web = `${prefix}-website`;
-const routes = at`${z}/workers/routes`;
-const domains = at`${base}/workers/domains`;
-const mail = at`${z}/email/sending/subdomains`;
-const dns = at`${z}/dns_records`;
-const directory = at`${base}/storage/kv/namespaces`;
 const named = Schema.Struct({ id: Schema.String, name: Schema.String });
+const mail = () => list(Email.listSubdomains({ zoneId }), named);
+const dns = () =>
+  list(Dns.listRecords({ zoneId, name: { endswith: domain }, perPage: 1000 }), named);
 const bucketNames = async () =>
   (
     await runtime.runPromise(
       call({
-        method: "GET",
-        path: at`${base}/r2/buckets`,
+        operation: listBuckets({ accountId, nameContains: prefix }),
         doing: "list trial buckets",
         permission: "Workers R2 Storage: Edit",
-        query: { name_contains: prefix },
         answer: Schema.Struct({ buckets: Schema.Array(Schema.Struct({ name: Schema.String })) }),
       }),
     )
@@ -113,63 +113,64 @@ const bucketNames = async () =>
 async function clean() {
   console.info("Removing", prefix);
   for (const { id, pattern } of await list(
-    routes,
+    Workers.listRoutes({ zoneId }),
     Schema.Struct({ id: Schema.String, pattern: Schema.String }),
   ))
-    if (pattern.endsWith(`.${domain}/*`)) await remove(at`${routes}/${id}`);
+    if (pattern.endsWith(`.${domain}/*`))
+      await remove(Workers.deleteRoute({ zoneId, routeId: id }));
   for (const service of [web, edge])
     for (const { id, hostname } of await list(
-      domains,
+      Workers.listDomains({ accountId, service }),
       Schema.Struct({ id: Schema.String, hostname: Schema.String }),
-      { service },
     ))
-      if (hostname.endsWith(`.${domain}`)) await remove(at`${domains}/${id}`);
-  for (const { id, name } of await list(mail, named))
-    if (name === `mail.${domain}`) await remove(at`${mail}/${id}`);
-  for (const { id, name } of await list(dns, named, { "name.endswith": domain, per_page: "1000" }))
-    if (name.endsWith(`.${domain}`)) await remove(at`${dns}/${id}`);
-  for (const name of [
+      if (hostname.endsWith(`.${domain}`))
+        await remove(Workers.deleteDomain({ accountId, domainId: id }));
+  for (const { id, name } of await mail())
+    if (name === `mail.${domain}`) await remove(Email.deleteSubdomain({ zoneId, subdomainId: id }));
+  for (const { id, name } of await dns())
+    if (name.endsWith(`.${domain}`)) await remove(Dns.deleteRecord({ zoneId, dnsRecordId: id }));
+  for (const workflowName of [
     web + "-workflows",
     web + "-backups",
     prefix + "-workflows",
     prefix + "-backups",
   ])
-    await remove(at`${base}/workflows/${name}`);
-  for (const name of [web, web + "-runtime", edge, prefix + "-engine"])
-    await remove(at`${base}/workers/workers/${name}`, { force: "true" });
+    await remove(deleteWorkflow({ accountId, workflowName }));
+  for (const workerId of [web, web + "-runtime", edge, prefix + "-engine"])
+    await remove(Workers.deleteWorker({ accountId, workerId, force: true }));
   for (const suffix of ["sites", "site-candidates", "previews", "runtimes"]) {
-    const space = at`${base}/workers/dispatch/namespaces/${prefix + "-" + suffix}`;
-    for (const { id } of await list(at`${space}/scripts`, Id))
-      await remove(at`${space}/scripts/${id}`, { force: "true" });
-    await remove(space);
+    const space = { accountId, dispatchNamespace: prefix + "-" + suffix };
+    for (const { id } of await list(Platforms.listDispatchNamespaceScripts(space), Id))
+      await remove(
+        Platforms.deleteDispatchNamespaceScript({ ...space, scriptName: id, force: true }),
+      );
+    await remove(Platforms.deleteDispatchNamespace(space));
   }
-  const source = at`${base}/artifacts/namespaces/${prefix}`;
-  for (const { name } of await list(at`${source}/repos`, Schema.Struct({ name: Schema.String })))
-    await remove(at`${source}/repos/${name}`);
-  await remove(source);
+  const source = { accountId, namespace: prefix };
+  for (const { name } of await list(
+    Artifacts.listNamespaceRepos(source),
+    Schema.Struct({ name: Schema.String }),
+  ))
+    await remove(Artifacts.deleteNamespaceRepo({ ...source, name }));
+  await remove(Artifacts.deleteNamespace(source));
   for (const { name } of await bucketNames())
     assert(await runtime.runPromise(deleteBucket(name, "2 minutes")));
   for (const { id, title } of await list(
-    directory,
+    Kv.listNamespaces({ accountId, perPage: 1000 }),
     Schema.Struct({ id: Schema.String, title: Schema.String }),
-    { per_page: "1000" },
   ))
     if (title === prefix + "-directory") {
       const worker = await runtime.runPromise(findWorker(outbound));
       if (worker) {
         assert(worker.tags.includes(`pakshi:outbound:${id}`));
-        await remove(at`${base}/workers/workers/${outbound}`);
+        await remove(Workers.deleteWorker({ accountId, workerId: outbound }));
       }
-      await remove(at`${directory}/${id}`);
+      await remove(Kv.deleteNamespace({ accountId, namespaceId: id }));
     }
   assert.equal(await runtime.runPromise(findWorker(outbound)), null);
   assert.equal((await bucketNames()).length, 0);
-  assert(!(await list(mail, named)).some((record) => record.name.endsWith("." + domain)));
-  assert(
-    !(await list(dns, named, { "name.endswith": domain })).some((record) =>
-      record.name.endsWith("." + domain),
-    ),
-  );
+  assert(!(await mail()).some((record) => record.name.endsWith("." + domain)));
+  assert(!(await dns()).some((record) => record.name.endsWith("." + domain)));
 }
 
 await using temp = await mkdtempDisposable(join(tmpdir(), "host-"));
@@ -215,7 +216,7 @@ const command = async (args: string[], input = "", program = cli, interrupt = fa
 const host = ["host", "--name", prefix];
 
 async function check() {
-  console.info("Installing", prefix, "in", account);
+  console.info("Installing", prefix, "in", accountId);
   const installed = await command(
     host,
     [domain, "Lake House", "example.org", email, prefix, ""].join("\n"),
@@ -229,9 +230,12 @@ async function check() {
         call({
           doing: "request a certificate for the trial",
           permission: "Workers Scripts: Edit",
-          method: "PUT",
-          path: domains,
-          body: { hostname: `${name}.${domain}`, service: edge, environment: "production" },
+          operation: Workers.updateDomain({
+            accountId,
+            hostname: `${name}.${domain}`,
+            service: edge,
+            environment: "production",
+          }),
           answer: Id,
         }),
       );

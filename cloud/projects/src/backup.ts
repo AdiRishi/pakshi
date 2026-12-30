@@ -43,5 +43,5 @@ export const exportDatabase = Effect.fn("exportDatabase")(function* (
   const copy = yield* exportObject(namespace, bookmark);
   if (!copy)
     return yield* new Later({ reason: "Cloudflare doesn't have this moment in its own copy yet." });
-  return { body: Stream.toReadableStream(copy.stream) };
+  return { body: Stream.toReadableStream(copy) };
 });

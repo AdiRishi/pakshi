@@ -1,8 +1,9 @@
+import { queryTelemetry } from "@distilled.cloud/cloudflare/observability";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { at, call } from "./client.ts";
+import { call } from "./client.ts";
 
 /** One of these names has this value. A comma stands between several values. */
 export interface LogFilter {
@@ -30,7 +31,7 @@ const LogEvent = Schema.Struct({
     message: Schema.optional(Schema.String),
   }),
   $workers: Schema.optional(Schema.Struct({ dispatchNamespace: Schema.optional(Schema.String) })),
-});
+}).pipe(Schema.encodeKeys({ $metadata: "metadata", $workers: "workers" }));
 export type LogEvent = typeof LogEvent.Type;
 
 const Answer = Schema.Struct({
@@ -78,9 +79,8 @@ export const readLogs = Effect.fn("readLogs")(function* (question: LogQuestion) 
   const { events } = yield* call({
     doing: "read the logs of the site",
     permission: "Workers Observability: Read",
-    method: "POST",
-    path: at`/accounts/${id}/workers/observability/telemetry/query`,
-    body: {
+    operation: queryTelemetry({
+      accountId: id,
       // It wants a name, also for a question that nobody saved.
       queryId: "pakshi",
       view: "events",
@@ -106,7 +106,7 @@ export const readLogs = Effect.fn("readLogs")(function* (question: LogQuestion) 
           { key, operation: "eq", type: "string", value },
         ],
       },
-    },
+    }),
     answer: Answer,
   });
   const found = (events?.events ?? []).filter(isAskedFor(question));

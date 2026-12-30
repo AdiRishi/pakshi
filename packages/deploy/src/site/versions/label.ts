@@ -24,4 +24,4 @@ export const writeLabel = (label: Label) => writePairs(encode(label)).join(" ");
 
 /** `null` for a placeholder, and for a version that somebody made without Pakshi. */
 export const readLabel = ({ annotations }: Version) =>
-  Option.getOrNull(decode(readPairs(annotations?.["workers/tag"]?.split(" ") ?? [])));
+  Option.getOrNull(decode(readPairs(annotations?.workersTag?.split(" ") ?? [])));

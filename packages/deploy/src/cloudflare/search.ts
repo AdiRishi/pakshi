@@ -1,20 +1,29 @@
+import {
+  createNamespaceInstance,
+  deleteNamespaceInstance,
+  getNamespaceInstance,
+  listNamespaceInstances,
+} from "@distilled.cloud/cloudflare/unstable/ai_search";
 import { embedding } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { at, call, orNull } from "./client.ts";
+import { call, orNull } from "./client.ts";
 import { CloudflareError } from "./errors.ts";
 
 const permission = "AI Search: Edit";
-const Metadata = Schema.Struct({ worker_domain: Schema.optionalKey(Schema.NullOr(Schema.String)) });
+const namespace = "default";
+const Metadata = Schema.Struct({
+  worker_domain: Schema.optionalKey(Schema.NullOr(Schema.String)),
+}).pipe(Schema.encodeKeys({ worker_domain: "workerDomain" }));
 const ListedInstance = Schema.Struct({
   id: Schema.String,
   metadata: Schema.optionalKey(Schema.NullOr(Metadata)),
 });
 const Instance = Schema.Struct({
   ...ListedInstance.fields,
-  public_endpoint_params: Schema.NullishOr(
+  publicEndpointParams: Schema.NullishOr(
     Schema.Struct({ enabled: Schema.optionalKey(Schema.Boolean) }),
   ),
 });
@@ -27,9 +36,10 @@ export const listSearchInstances = Effect.gen(function* () {
     const found = yield* call({
       doing: "list the AI Search instances",
       permission,
-      method: "GET",
-      path: at`/accounts/${id}/ai-search/namespaces/default/instances`,
-      query: { page: String(page), per_page: String(pageSize) },
+      operation: Effect.map(
+        listNamespaceInstances({ accountId: id, namespace, page, perPage: pageSize }),
+        (response) => response.result,
+      ),
       answer: Schema.Array(ListedInstance),
     });
     instances.push(...found);
@@ -52,13 +62,12 @@ export const hasSearchInstance = Effect.fn("hasSearchInstance")(function* (
     call({
       doing,
       permission,
-      method: "GET",
-      path: at`/accounts/${id}/ai-search/namespaces/default/instances/${name}`,
+      operation: getNamespaceInstance({ accountId: id, namespace, id: name }),
       answer: Instance,
     }),
   );
   if (!found) return false;
-  if (found.metadata?.worker_domain !== mark || found.public_endpoint_params?.enabled)
+  if (found.metadata?.worker_domain !== mark || found.publicEndpointParams?.enabled)
     return yield* new CloudflareError({
       doing,
       status: 409,
@@ -78,22 +87,22 @@ export const createSearchInstance = Effect.fn("createSearchInstance")(function* 
   yield* call({
     doing: `create the AI Search instance ${name}`,
     permission,
-    method: "POST",
-    path: at`/accounts/${id}/ai-search/namespaces/default/instances`,
-    body: {
+    operation: createNamespaceInstance({
+      accountId: id,
+      namespace,
       id: name,
-      metadata: { worker_domain: mark },
-      embedding_model: embedding.model,
-      index_method: { keyword: true, vector: true },
-      custom_metadata: ["collection", "entry", "language"].map((field_name) => ({
-        field_name,
-        data_type: "text",
+      metadata: { workerDomain: mark },
+      embeddingModel: embedding.model,
+      indexMethod: { keyword: true, vector: true },
+      customMetadata: ["collection", "entry", "language"].map((fieldName) => ({
+        fieldName,
+        dataType: "text",
       })),
       cache: false,
-      public_endpoint_params: { enabled: false },
-      rewrite_query: false,
+      publicEndpointParams: { enabled: false },
+      rewriteQuery: false,
       reranking: false,
-    },
+    }),
     answer: Schema.Unknown,
   }).pipe(
     Effect.catchTag(
@@ -111,8 +120,7 @@ export const deleteSearchInstance = Effect.fn("deleteSearchInstance")(function* 
     call({
       doing: `delete the AI Search instance ${name}`,
       permission,
-      method: "DELETE",
-      path: at`/accounts/${id}/ai-search/namespaces/default/instances/${name}`,
+      operation: deleteNamespaceInstance({ accountId: id, namespace, id: name }),
       answer: Schema.Unknown,
     }),
   );

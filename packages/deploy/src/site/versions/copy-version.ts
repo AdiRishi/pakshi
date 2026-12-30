@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 
-import { ownAssets, uploadAssets } from "../../cloudflare/assets.ts";
+import { uploadAssets } from "../../cloudflare/assets.ts";
 import {
   type NewBinding,
   readVersion,
@@ -47,7 +47,7 @@ export const copyVersion = Effect.fn("copyVersion")(function* (
 
   const { own, earlier } = readAssetsRecord({ ...version, modules });
   const wanted = [...own, ...earlier];
-  const uploaded = wanted.length ? yield* uploadAssets(ownAssets(worker), [], wanted) : null;
+  const uploaded = wanted.length ? yield* uploadAssets({ name: worker }, [], wanted) : null;
   const kept = new Set(uploaded?.kept.map(({ path }) => path));
   if (own.some(({ path }) => !kept.has(path))) return yield* new FilesGone({ worker });
 

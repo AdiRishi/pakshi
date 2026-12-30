@@ -13,6 +13,7 @@
     "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p tests"
   },
   "dependencies": {
+    "@distilled.cloud/cloudflare": "catalog:",
     "@repo/definition": "workspace:*",
     "effect": "catalog:"
   },
