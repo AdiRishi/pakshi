@@ -6,7 +6,7 @@ import { assert, expect, it } from "vitest";
 
 import { openDeployer, withKey } from "../integration/deployer.ts";
 import { rows } from "../support/database.ts";
-import { openSite } from "../support/studio.ts";
+import { openSite, studioAddress } from "../support/studio.ts";
 
 const definition: SiteDefinition = {
   format: siteFormat,
@@ -170,6 +170,31 @@ it("refuses preview invitations on a live site", async () => {
   expect(
     (await post("/deploy/preview-studio", JSON.stringify({ email: "me@example.com" }))).status,
   ).toBe(422);
+});
+
+it("checks the Studio address even before the first release is prepared", async () => {
+  const { post } = await openDeployer();
+  const transfer = (studio: string) =>
+    post("/deploy/studio-ownership", JSON.stringify({ studio, ownership: 1 }));
+  expect((await transfer("https://another.example")).status).toBe(422);
+  expect((await transfer(studioAddress)).status).toBe(204);
+});
+
+it("keeps the new ownership generation when a prepared site changes hands before going live", async () => {
+  const { post } = await openDeployer();
+  const hosted = (ownership: number) => ({ studio: studioAddress, ownership });
+  expect((await post("/deploy/prepare", JSON.stringify(definition))).status).toBe(200);
+  expect((await post("/deploy/studio-ownership", JSON.stringify(hosted(1)))).status).toBe(204);
+  expect((await post("/deploy/studio-ownership", JSON.stringify(hosted(0)))).status).toBe(422);
+
+  await openSite(definition);
+  const invite = (ownership: number) =>
+    post(
+      "/deploy/first-owner",
+      JSON.stringify({ email: "olga@example.com", hosted: hosted(ownership), replace: null }),
+    );
+  expect((await invite(0)).status).toBe(422);
+  expect(await (await invite(1)).json()).toMatchObject({ status: "queued" });
 });
 
 it("accepts only the current hosted site and generation and never hands out its invitation", async () => {
