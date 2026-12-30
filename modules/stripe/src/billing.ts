@@ -118,7 +118,7 @@ const paymentFor = Effect.fnUntraced(function* (
   const invoice = found.value;
   const stopped = ended(sub);
   const line =
-    stopped && invoice.status === "void"
+    invoice.status === "paid" || (stopped && invoice.status === "void")
       ? invoice.lines.data.find(matches)
       : cycleLine(invoice, subscription);
   if (!line) return yield* unclear("Stripe returned an unexpected renewal invoice.");

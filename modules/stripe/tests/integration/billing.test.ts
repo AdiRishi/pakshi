@@ -330,6 +330,36 @@ it("finds the paid cycle after cancellation even when a newer invoice is retryin
   });
 });
 
+it("reports a paid renewal with prorations after the subscription stops", async () => {
+  const { stripe, connection, schedules, reference, current, first, starts } = await firstCycle();
+  const adjustment = (id: string) => ({
+    id,
+    parent: {
+      type: "subscription_item_details",
+      subscription_item_details: { subscription: reference, proration: true },
+    },
+    period: { start: starts - 86400, end: starts },
+  });
+  first.lines.data.unshift(adjustment("il_credit"), adjustment("il_debit"));
+  stripe.invoices.push({ ...first, status: "paid", amount_paid: 2100 });
+  stripe.invoicePayments.push({ ...renewalPayment(first.id, starts + 600), amount_paid: 2100 });
+  await connection.run(schedules.stop(reference));
+  expect(await connection.run(schedules.read(current))).toMatchObject({
+    state: "stopped",
+    payment: {
+      state: "paid",
+      reference: "pi_renewal",
+      invoice: {
+        reference: "in_first",
+        url: "https://dashboard.stripe.com/test/invoices/in_first",
+      },
+      amount: { currency: "GBP", minorUnits: 2100 },
+      starts: new Date("2027-01-25T10:00:00Z"),
+      until: new Date("2027-02-25T10:00:00Z"),
+    },
+  });
+});
+
 function renewalPayment(invoice: string, paidAt: number) {
   return {
     id: "inpay_1",
