@@ -18,7 +18,7 @@ import {
 import { currentContext } from "../calling/context.ts";
 import { encodeFields, encodeFilter } from "../data/encode.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
-import type { Everything, Page, Paged } from "../data/reads.ts";
+import type { Everything, Flag, ListOptions, Page, Paged } from "../data/reads.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import { whoIsHere } from "../page/who-is-here.ts";
 import type { Scope } from "../scope.ts";
@@ -169,17 +169,15 @@ interface Directory<S extends SiteDefinition> {
    * One page of accounts with all required details, the newest first. For who may open something, use
    * `site.system.access.holders`.
    */
-  list<
-    const W extends AccountWhere<S>,
-    T extends boolean = false,
-    Many extends number = number,
-    Keys extends string = string,
-  >(
-    options: Paged<T, Many, Keys> & {
-      /** As in `{ city: "Leeds", name: { contains: "ann" }, wantsLetters: true }`. Every line must match. */
-      where?: W & Checked<W, AccountWhere<S>>;
-    },
-  ): Promise<Page<AccountOf<S>, T>>;
+  list<const W extends AccountWhere<S>, const O>(
+    options: ListOptions<
+      O,
+      Paged<O> & {
+        /** As in `{ city: "Leeds", name: { contains: "ann" }, wantsLetters: true }`. Every line must match. */
+        where?: W & Checked<W, AccountWhere<S>>;
+      }
+    >,
+  ): Promise<Page<AccountOf<S>, Flag<O, "total">>>;
   /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
   all<const W extends AccountWhere<S>>(options?: {
     where?: W & Checked<W, AccountWhere<S>>;

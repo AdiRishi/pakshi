@@ -31,13 +31,14 @@ import type {
   Everything,
   FieldsOf,
   Find,
-  HiddenIn,
   InLanguage,
+  Flag,
+  ListOptions,
   One,
   Page,
   Paged,
   PricedIn,
-  ReadIn,
+  ReadArgs,
   Reads,
   reads,
   With,
@@ -60,45 +61,44 @@ interface DraftsClient<D extends Collections, N extends keyof D, F extends Field
    * the same draft, as in `{ key: `press:${id}` }`, also in another language. Refusals: "invalid",
    * and "condition" once staff have written in the draft of that key, or deleted it.
    */
-  create<P extends boolean = false>(
+  create<const Options extends object | undefined = object>(
     values: DraftValues<F>,
-    options?: InLanguage<L> & { key?: string } & AlsoPrivate<P>,
-  ): Promise<Draft<F, P>>;
+    ...args: ReadArgs<Options, InLanguage<L> & { key?: string } & AlsoPrivate>
+  ): Promise<Draft<F, Flag<Options, "withPrivate">>>;
   /**
    * Changes a draft in one language, also one that staff wrote. Studio keeps theirs as an earlier
    * version. What is online stays as it is. Refusals: "invalid" and "not_found".
    */
-  update<P extends boolean = false>(
+  update<const Options extends object | undefined = object>(
     id: string,
     changes: DraftValues<F>,
-    options?: InLanguage<L> & AlsoPrivate<P>,
-  ): Promise<Draft<F, P>>;
+    ...args: ReadArgs<Options, InLanguage<L> & AlsoPrivate>
+  ): Promise<Draft<F, Flag<Options, "withPrivate">>>;
   /** One draft, by its ID or by the `key` that your code gave it. */
-  get<P extends boolean = false>(
+  get<const Options extends object | undefined = object>(
     by: { readonly id: string } | { readonly key: string },
-    options?: InLanguage<L> & AlsoPrivate<P>,
-  ): Promise<Draft<F, P> | null>;
+    ...args: ReadArgs<Options, InLanguage<L> & AlsoPrivate>
+  ): Promise<Draft<F, Flag<Options, "withPrivate">> | null>;
   /** The ones that staff or your code changed last come first. A long text comes without its end. */
-  list<
-    const W extends Filters<D, D[N], "business">,
-    Many extends number = number,
-    P extends boolean = false,
-    T extends boolean = false,
-    Keys extends string = string,
-  >(
-    options: InLanguage<L> &
-      Find<D[N], Filters<D, D[N], "business">, W, Keys> &
-      Paged<T, Many, Keys> &
-      AlsoPrivate<P>,
-  ): Promise<Page<Draft<F, P>, T>>;
+  list<const W extends Filters<D, D[N], "business">, const Options>(
+    options: ListOptions<
+      Options,
+      InLanguage<L> &
+        Find<D[N], Filters<D, D[N], "business">, W, Options> &
+        Paged<Options> &
+        AlsoPrivate
+    >,
+  ): Promise<Page<Draft<F, Flag<Options, "withPrivate">>, Flag<Options, "total">>>;
   /** All of them: `await` it for a list, or loop over it with `for await`. */
   all<
     const W extends Filters<D, D[N], "business">,
-    P extends boolean = false,
-    Keys extends string = string,
+    const Options extends object | undefined = object,
   >(
-    options?: InLanguage<L> & Find<D[N], Filters<D, D[N], "business">, W, Keys> & AlsoPrivate<P>,
-  ): Everything<Draft<F, P>>;
+    ...args: ReadArgs<
+      Options,
+      InLanguage<L> & Find<D[N], Filters<D, D[N], "business">, W, Options> & AlsoPrivate
+    >
+  ): Everything<Draft<F, Flag<Options, "withPrivate">>>;
   /**
    * Deletes a draft that isn't online or planned. Staff can bring it back for 30 days. Refusals:
    * "not_found", and "condition" if visitors see it.
@@ -108,14 +108,14 @@ interface DraftsClient<D extends Collections, N extends keyof D, F extends Field
 /** The same for a single, which always exists. */
 interface DraftClient<F extends Fields, L> {
   /** Changes the draft in one language. Studio keeps the one of somebody else as an earlier version. */
-  update<P extends boolean = false>(
+  update<const Options extends object | undefined = object>(
     changes: DraftValues<F>,
-    options?: InLanguage<L> & AlsoPrivate<P>,
-  ): Promise<Draft<F, P>>;
+    ...args: ReadArgs<Options, InLanguage<L> & AlsoPrivate>
+  ): Promise<Draft<F, Flag<Options, "withPrivate">>>;
   /** `null` until somebody writes the first word. */
-  get<P extends boolean = false>(
-    options?: InLanguage<L> & AlsoPrivate<P>,
-  ): Promise<Draft<F, P> | null>;
+  get<const Options extends object | undefined = object>(
+    ...args: ReadArgs<Options, InLanguage<L> & AlsoPrivate>
+  ): Promise<Draft<F, Flag<Options, "withPrivate">> | null>;
 }
 
 interface ContentClient<D extends Collections, N extends keyof D, A, All, L, Cur> extends Reads<
@@ -147,20 +147,17 @@ interface SingleClient<C, A, All, L, Cur> {
    * shows nothing for what is `null`, or says that it comes soon. Published in one language, it has
    * the fields that aren't translated in every language.
    */
-  get<
-    I extends keyof All = never,
-    P extends boolean = false,
-    S extends keyof ReadOne<C, true, L> = never,
-    Keys extends string = string,
-  >(
-    options?: ReadIn<L> &
-      One<I, P, Cur, S, HiddenIn<C, P>, Keys> &
-      (A extends "visitor"
-        ? {
-            withPrivate?: Problem<"Nobody gets access to a single(), so a page never has its private fields. Read them with site.system.data.">;
-          }
-        : unknown),
-  ): Promise<With<C, A, All, I, P, L, true, S>>;
+  get<P extends boolean = false, const Options extends object | undefined = object>(
+    ...args: ReadArgs<
+      Options,
+      One<C, All, P, Cur, L, Options, true> &
+        (A extends "visitor"
+          ? {
+              withPrivate?: Problem<"Nobody gets access to a single(), so a page never has its private fields. Read them with site.system.data.">;
+            }
+          : unknown)
+    >
+  ): Promise<With<C, A, All, Options, L, true>>;
 }
 
 export type Condition<C, W> = {
@@ -193,43 +190,43 @@ type NewOf<F extends Fields, O, A> = Simplify<
       : unknown)
 >;
 
-type AlsoPrivate<P> = {
+type AlsoPrivate = {
   /** Adds the fields marked `private` to the answer, such as the private link of a new record. */
-  withPrivate?: P;
+  withPrivate?: boolean | undefined;
 };
 
 /** Each of these returns the saved record. If nothing was saved, it throws a `Refusal`, so you can't miss it. */
 interface Writes<C, F extends Fields, O, A, L> {
   /** Refusals: "invalid", "out_of_range", "duplicate", "full". */
-  create<P extends boolean = false>(
+  create<const Options extends object | undefined = object>(
     values: NewOf<F, O, A>,
-    options?: GivenId & AlsoPrivate<P>,
-  ): Promise<ReadOne<C, P, L>>;
+    ...args: ReadArgs<Options, GivenId & AlsoPrivate>
+  ): Promise<ReadOne<C, Flag<Options, "withPrivate">, L>>;
   /**
    * Pass the record or its `{ id, version }` to keep saved choices and amounts in a replacement.
    * New values must still be available. On a "condition" refusal, reload and reconcile the changes.
    */
-  update<P extends boolean = false>(
+  update<const Options extends object | undefined = object>(
     record: Revision,
     changes: Changes<F, "edit">,
-    options?: AlsoPrivate<P> & { if?: never },
-  ): Promise<ReadOne<C, P, L>>;
+    ...args: ReadArgs<Options, AlsoPrivate & { if?: never }>
+  ): Promise<ReadOne<C, Flag<Options, "withPrivate">, L>>;
   /** Fields that you leave out stay as they are. Refusals: those of `create`, "not_found" and "condition". */
-  update<const W extends WhereOf<C>, P extends boolean = false>(
+  update<const W extends WhereOf<C>, const Options extends object | undefined = object>(
     id: string,
     changes: Changes<F>,
-    options?: Condition<C, W> & AlsoPrivate<P>,
-  ): Promise<ReadOne<C, P, L>>;
+    ...args: ReadArgs<Options, Condition<C, W> & AlsoPrivate>
+  ): Promise<ReadOne<C, Flag<Options, "withPrivate">, L>>;
   /**
    * Changes the record that has this key, or creates it. In a page it never touches anyone else's: that
    * is "duplicate". Safe to repeat. Refusals: "invalid", "out_of_range", "duplicate" on
    * another rule or if someone is paying for this one, "full".
    */
-  upsert<const K extends UpsertKey<C, A>, P extends boolean = false>(
+  upsert<const K extends UpsertKey<C, A>, const Options extends object | undefined = object>(
     key: K & ExactKey<K, UpsertKey<C, A>>,
     values: Omit<NewOf<F, O, A>, keyof K>,
-    options?: AlsoPrivate<P>,
-  ): Promise<ReadOne<C, P, L>>;
+    ...args: ReadArgs<Options, AlsoPrivate>
+  ): Promise<ReadOne<C, Flag<Options, "withPrivate">, L>>;
   /**
    * Frees its place. Staff still find it in Studio for 30 days, unless you say `forever: true`. It
    * gives no money back: `site.payments.refund({ bookings: id })` does both. Open bills for it

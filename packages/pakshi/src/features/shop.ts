@@ -18,7 +18,7 @@ import { type Context, currentContext, noteHeadOf } from "../calling/context.ts"
 import { leadOn } from "../calling/redirect.ts";
 import { encodeFilter } from "../data/encode.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
-import type { Everything, InLanguage, Page, Paged } from "../data/reads.ts";
+import type { Everything, Flag, InLanguage, ListOptions, Page, Paged } from "../data/reads.ts";
 import type { SiteDefinition, Language } from "../definition/site-definition.ts";
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
@@ -429,9 +429,9 @@ interface Goods<S extends SiteDefinition> {
       options?: InLanguage<Language<S>>,
     ): Promise<ProductOf<S> | null>;
     /** One page of them, at most `limit`, the newest first. */
-    list<T extends boolean = false, Many extends number = number, Keys extends string = string>(
-      options: Paged<T, Many, Keys> & Among & InLanguage<Language<S>>,
-    ): Promise<Page<ProductOf<S>, T>>;
+    list<const O>(
+      options: ListOptions<O, Paged<O> & Among & InLanguage<Language<S>>>,
+    ): Promise<Page<ProductOf<S>, Flag<O, "total">>>;
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: InLanguage<Language<S>> & Among): Everything<ProductOf<S>>;
   };
@@ -589,9 +589,9 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** Any order. */
     get(which: { readonly id: string }): Promise<Order | null>;
     /** One page of the orders, at most `limit`, the newest first. Some may still wait for their money. */
-    list<T extends boolean = false, Many extends number = number, Keys extends string = string>(
-      options: Paged<T, Many, Keys> & WithStatus,
-    ): Promise<Page<Order, T>>;
+    list<const O>(
+      options: ListOptions<O, Paged<O> & WithStatus>,
+    ): Promise<Page<Order, Flag<O, "total">>>;
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: WithStatus): Everything<Order>;
     /**
