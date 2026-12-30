@@ -29,7 +29,7 @@ export { addDomain, readDomains, removeDomain } from "./domains.ts";
 export { type LogLine, readFailures, readRequest } from "./failures.ts";
 export { describeLeftBehind } from "./left-behind.ts";
 export { checkLiveFormat, openLiveRuntime } from "./live-runtime.ts";
-export { linkForAccount, linkForOwner } from "./links.ts";
+export { inviteFirstOwner, linkForAccount } from "./links.ts";
 export {
   type Deployment,
   describePlan,

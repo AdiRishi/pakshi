@@ -131,7 +131,11 @@ it("limits hosted backup operations to the purpose of the deploy key", async () 
   expect((await known.put(path, "a photo")).status).toBe(200);
   expect((await withKey(key).get(path)).status).toBe(404);
 
-  const email = JSON.stringify({ email: "me@example.com" });
+  const email = JSON.stringify({
+    email: "me@example.com",
+    replace: null,
+    hosted: { studio: "https://studio.example", ownership: 0 },
+  });
   const statusesFor = async (
     purpose: DeployerPurpose,
     now = Date.now(),
@@ -143,7 +147,7 @@ it("limits hosted backup operations to the purpose of the deploy key", async () 
     const answers = [
       await get(path),
       await put(path, "a photo"),
-      await post("/deploy/owner", email),
+      await post("/deploy/first-owner", email),
     ];
     return answers.map(({ status }) => status);
   };
@@ -166,4 +170,25 @@ it("refuses preview invitations on a live site", async () => {
   expect(
     (await post("/deploy/preview-studio", JSON.stringify({ email: "me@example.com" }))).status,
   ).toBe(422);
+});
+
+it("accepts only the current hosted site and generation and never hands out its invitation", async () => {
+  await openSite(definition);
+  const { post } = await openDeployer();
+  const studio = "https://studio.example";
+  const invite = (hosted: { studio: string; ownership: number } | null) =>
+    post(
+      "/deploy/first-owner",
+      JSON.stringify({ email: "olga@example.com", hosted, replace: null }),
+    );
+  expect((await invite(null)).status).toBe(422);
+  expect((await invite({ studio: "https://another.example", ownership: 0 })).status).toBe(422);
+  const result = await (await invite({ studio, ownership: 0 })).json();
+  expect(result).toMatchObject({ status: "queued" });
+  expect(result).not.toHaveProperty("url");
+  expect(
+    (await post("/deploy/studio-ownership", JSON.stringify({ studio, ownership: 1 }))).status,
+  ).toBe(204);
+  expect((await invite({ studio, ownership: 0 })).status).toBe(422);
+  expect(await (await invite({ studio, ownership: 1 })).json()).toMatchObject({ status: "queued" });
 });

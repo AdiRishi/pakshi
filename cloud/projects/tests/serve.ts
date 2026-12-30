@@ -74,7 +74,7 @@ export async function serveFakeCloud() {
     if (webhooks) for (const database of account.databases.values()) database.webhooks = webhooks;
     if (staff)
       for (const [key, database] of account.databases)
-        if (key === scriptOf.runtime(staff.project)) database.staff = staff.emails;
+        if (key === scriptOf.runtime(staff.project)) database.owners = staff.emails;
     if (history)
       for (const database of account.databases.values()) {
         const { sql, past, releases } = database;

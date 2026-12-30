@@ -4,8 +4,9 @@ import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { openDeployer } from "../integration/deployer.ts";
 import { rows } from "../support/database.ts";
-import { handlersSeen, onSite, siteOf } from "../support/studio.ts";
+import { handlersSeen, onSite, openAsOwner, siteOf } from "../support/studio.ts";
 
 beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2040-01-01T00:00:00Z") }));
 afterEach(() => vi.useRealTimers());
@@ -267,4 +268,23 @@ it("asks for the version of the site that has a handler", async () => {
   await vi.waitFor(async () => {
     expect(await handlersSeen()).toContain("event:form.submitted:Thank them");
   });
+});
+
+it("keeps standalone setup closed after removing the only owner", async () => {
+  const withoutMail = { ...one };
+  delete withoutMail.email;
+  await deploy(withoutMail);
+  await askAs(withoutMail, "rooms");
+  const owner = await openAsOwner();
+  const { post } = await openDeployer();
+  const email = "olga@site.example";
+  const ask = async () =>
+    (
+      await post("/deploy/first-owner", JSON.stringify({ email, hosted: null, replace: null }))
+    ).json();
+  expect(await ask()).toEqual({ status: "initialized" });
+  expect(await owner.call("staff.me", {})).toMatchObject({ email });
+  const removed = await post("/deploy/staff/remove", JSON.stringify({ emails: [email] }));
+  expect(await removed.json()).toMatchObject({ removed: [email], hasOwner: false });
+  expect(await ask()).toEqual({ status: "initialized" });
 });

@@ -79,12 +79,15 @@ export function describeLive(
 ) {
   return {
     texts: [
-      ...(before.live ? [] : [`Studio is at ${studio}.`]),
+      ...(before.live
+        ? []
+        : [`Studio is at ${studio}. Ask a Studio owner for a staff invitation.`]),
       ...describeMissingKeys(missingKeys),
     ],
     data: {
       release,
       address,
+      studio,
       changed: before.live?.release !== release,
       missingSecrets: missingKeys.map(({ name }) => name),
     },

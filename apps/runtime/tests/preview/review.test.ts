@@ -162,3 +162,15 @@ it("reopens the reviewer's own Studio without changing their password", async ()
   expect(await response.json()).toEqual({ url: "https://studio.example/studio/" });
   expect(await reviewer.call("staff.me", {})).toMatchObject({ email: "olga@site.example" });
 });
+
+it("refuses production owner setup in a preview", async () => {
+  await openSite(school);
+  const { post } = await openDeployer();
+  for (const hosted of [null, { studio: "https://studio.example", ownership: 0 }]) {
+    const result = await post(
+      "/deploy/first-owner",
+      JSON.stringify({ email, hosted, replace: null }),
+    );
+    expect(result.status).toBe(422);
+  }
+});

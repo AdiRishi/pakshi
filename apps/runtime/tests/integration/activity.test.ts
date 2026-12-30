@@ -19,6 +19,7 @@ import {
   openSite,
   readEmails,
   settle,
+  signInAgain,
   siteOf,
   type Studio,
 } from "../support/studio.ts";
@@ -188,9 +189,9 @@ it("keeps who did what, also from somebody who deletes or erases what they chang
   await dora.call("records.delete", { ...second, forever: true });
   // The nightly tidying has forgotten the booking itself by then.
   await advanceTo(Date.now() + 32 * 86_400_000);
-  const zed = await openAsOwner("Zed");
+  await signInAgain(olga);
   const about = (id: string) =>
-    linesFor(zed, { thing: { kind: "entry", collection: "bookings", id } });
+    linesFor(olga, { thing: { kind: "entry", collection: "bookings", id } });
   const by = { name: "Dora" };
   // It can still be brought back, so its page opens.
   expect(await about("asha")).toMatchObject([
@@ -221,7 +222,7 @@ it("forgets who somebody was together with their account", async () => {
     "records.change",
     "records.create",
     "accounts.create",
-    "staff.link_for_owner",
+    "staff.invite_first_owner",
   ]);
   expect(lines[1]?.changes).toMatchObject([
     { label: "Name", before: null, after: null, isForgotten: true },

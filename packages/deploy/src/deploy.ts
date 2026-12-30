@@ -258,7 +258,13 @@ export const deploySite = Effect.fn("deploySite")(function* <
     yield* connectWorkflows(plan);
     if (unchanged.activate)
       yield* activateLive(site, yield* openRuntime(runtime, names.bucket), unchanged.release);
-    return { release: unchanged.release, address, changed: false, isEverywhere: true };
+    return {
+      release: unchanged.release,
+      address,
+      studio: runtime.url,
+      changed: false,
+      isEverywhere: true,
+    };
   }
 
   const [{ client, release, runtime: ours }, { proof, kept }] = yield* Effect.all(
@@ -310,5 +316,5 @@ export const deploySite = Effect.fn("deploySite")(function* <
       Effect.andThen(restore?.beforeSwitch ?? Effect.void),
     ),
   );
-  return { release, address, changed: true, isEverywhere };
+  return { release, address, studio: runtime.url, changed: true, isEverywhere };
 });

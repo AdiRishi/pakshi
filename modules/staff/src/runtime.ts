@@ -8,7 +8,7 @@ export {
 } from "./sign-in/made-keys.ts";
 export { signInDeveloper } from "./sign-in/developer.ts";
 export { previewStudio } from "./team/invitations.ts";
-export { linkForOwner } from "./team/link-for-owner.ts";
+export { advanceOwnership, inviteFirstOwner } from "./team/first-owner.ts";
 export { readStaff } from "./team/member.ts";
 export { removeAddresses } from "./team/remove-addresses.ts";
 export { staffAddressesServiceLayer } from "./team/staff-addresses.ts";

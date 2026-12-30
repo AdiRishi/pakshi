@@ -2,6 +2,7 @@ import { hash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
+import { FirstOwner, StudioOwnership } from "@repo/definition/deployment-api";
 import {
   activatePath,
   addedModulesFile,
@@ -46,7 +47,9 @@ export interface FakeDatabase {
   /** The version of the Runtime that connected the site's payment providers last. */
   activatedBy?: string;
   /** The addresses of its owners. A test sets them. */
-  staff?: readonly string[];
+  owners?: readonly string[];
+  ownership?: number;
+  nomination?: { id: string; email: string; expiresAt: number };
   /** What `disconnect` answers. */
   webhooks?: readonly { provider: string; account: string; url: string }[];
   /** Whether the site's work for later waits, as it does for a project that is offline. */
@@ -409,19 +412,55 @@ export async function fakeRuntime(
         url: new URL("/studio/invitation#" + randomUUID(), request.url).href,
       });
     }
-    case "/deploy/owner": {
-      const url = new URL("/studio/new-password#only-once", request.url).href;
-      return Response.json({ url, expiresAt: Date.now() + 86_400_000 });
+    case "/deploy/studio-ownership": {
+      const { studio, ownership } = Schema.decodeUnknownSync(StudioOwnership)(await request.json());
+      if (
+        !bindingOf(version, "DEPLOYERS") ||
+        bindingOf(version, "SIMULATED") ||
+        bindingOf(version, "STUDIO_ADDRESS")?.text !== studio ||
+        ownership < (database.ownership ?? 0)
+      )
+        return refuse("Wrong Studio ownership.");
+      if (ownership > (database.ownership ?? 0)) delete database.nomination;
+      database.ownership = ownership;
+      return new Response(null, { status: 204 });
+    }
+    case "/deploy/first-owner": {
+      const { email, replace, hosted } = Schema.decodeUnknownSync(FirstOwner)(await request.json());
+      if (
+        bindingOf(version, "SIMULATED") ||
+        Boolean(bindingOf(version, "DEPLOYERS")) !== Boolean(hosted) ||
+        (hosted &&
+          (bindingOf(version, "STUDIO_ADDRESS")?.text !== hosted.studio ||
+            hosted.ownership !== (database.ownership ?? 0)))
+      )
+        return refuse("Wrong Studio ownership.");
+      if (database.owners !== undefined) return Response.json({ status: "initialized" });
+      const before = database.nomination;
+      if (before && before.expiresAt > Date.now() && replace === null)
+        return Response.json({ status: "pending", id: before.id, expiresAt: before.expiresAt });
+      if (replace !== null && (before?.id !== replace || before.expiresAt <= Date.now()))
+        return refuse("That invitation is no longer pending.");
+      const mail = database.live && database.releases[database.live - 1]?.email;
+      if (hosted && !mail) return refuse("This site needs email.");
+      const id = randomUUID();
+      const expiresAt = Date.now() + 7 * 86_400_000;
+      database.nomination = { email, id, expiresAt };
+      if (mail) return Response.json({ status: "queued", id, expiresAt });
+      const url = new URL("/studio/invitation#" + randomUUID(), request.url).href;
+      return Response.json({ status: "handoff", id, url, expiresAt });
     }
     case "/deploy/staff/remove": {
       const { emails } = await Schema.decodeUnknownPromise(
         Schema.Struct({ emails: Schema.Array(Schema.String) }),
       )(await request.json());
-      const staff = database.staff ?? [];
-      database.staff = staff.filter((email) => !emails.includes(email));
+      if (database.nomination && emails.includes(database.nomination.email))
+        delete database.nomination;
+      const staff = database.owners ?? [];
+      if (database.owners) database.owners = staff.filter((email) => !emails.includes(email));
       return Response.json({
         removed: staff.filter((email) => emails.includes(email)),
-        hasOwner: database.staff.length > 0,
+        hasOwner: (database.owners?.length ?? 0) > 0,
         staying: [],
       });
     }

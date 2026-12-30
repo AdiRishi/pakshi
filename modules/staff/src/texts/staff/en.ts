@@ -39,8 +39,7 @@ export const en = {
   "did.staff.delete_view": "Deleted the list {thing}",
   "did.staff.disconnect_authenticator": "Disconnected their authenticator app",
   "did.staff.invite": "Invited {thing} to the team",
-  "did.staff.link_for_owner":
-    "Somebody who can deploy the website made a link into Studio for {thing}",
+  "did.staff.invite_first_owner": "Invited {thing} to be the first Studio owner",
   "did.staff.make_password_link": "Made a link for a new password for {thing}",
   "did.staff.remove": "Took {thing} off the team",
   "did.staff.remove_from_outside": "Whoever runs the hosting took {thing} off the team",
@@ -65,11 +64,8 @@ export const en = {
   "mail.choose": "Choose a password",
   "mail.invitedCare":
     "This works once, for seven days. If you didn't expect this email, you can ignore it.",
-  "mail.ownerHeading": "Somebody made a link into Studio",
   "mail.ownerText":
-    "{what} It was made with `pakshi owner`, by somebody who can deploy the website.",
-  "mail.ownerDo":
-    'If you didn\'t expect this, ask whoever looks after your website, and look under "Team" in Studio who is in it.',
+    "Choose a password to accept the invitation. As owner you can manage staff, settings and all site data.",
   "mail.passwordHeading": "Choose a new password",
   "mail.passwordText":
     "Somebody asked for a new password for your account at {site}. If it was you, choose one within an hour.",
@@ -78,18 +74,15 @@ export const en = {
   "email.guessedWhen": "After ten wrong codes in a row.",
   "email.invited": "Invitation to Studio",
   "email.invitedWhen": "When an owner invites a colleague.",
-  "email.owner": "A link for an owner",
-  "email.ownerWhen": "When somebody who can deploy the website makes a link for an owner.",
+  "email.owner": "First Studio owner",
+  "email.ownerWhen": "When someone invites the first owner.",
   "email.password": "New password",
   "email.passwordWhen": "When a colleague asks for a new password.",
   "value.site": "Name of the site",
   "value.minutes": "Minutes",
   "value.name": "Who invited",
-  "value.what": "What the link does",
   "mail.invited": "{name} invited you to {site}",
-  "mail.owner": "Somebody made a link into the Studio of {site}",
-  "mail.ownerNew": "With this link, {email} becomes an owner of {site} in Studio.",
-  "mail.ownerPassword": "With this link, {email} chooses a new password for Studio.",
+  "mail.owner": "Set up Studio for {site}",
   "looking.changesNothing":
     "You see Studio as {role}, so nothing can be changed. Go back to your own first.",
   "looking.notAllowed": "Only an owner can see Studio as somebody else.",

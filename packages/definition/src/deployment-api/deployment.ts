@@ -25,6 +25,24 @@ export const LeftBehindSchema: Schema.Codec<LeftBehind> = Schema.Struct({
   keptUntil: Schema.Int,
 });
 
+export const StudioOwnership = Schema.Struct({
+  studio: Schema.String,
+  ownership: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
+
+export const FirstOwner = Schema.Struct({
+  email: Schema.String,
+  replace: Schema.NullOr(Schema.String),
+  hosted: Schema.NullOr(StudioOwnership),
+});
+const invitation = { id: Schema.String, expiresAt: Schema.Int };
+export const FirstOwnerResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("initialized") }),
+  Schema.Struct({ status: Schema.Literal("pending"), ...invitation }),
+  Schema.Struct({ status: Schema.Literal("queued"), ...invitation }),
+  Schema.Struct({ status: Schema.Literal("handoff"), ...invitation, url: Schema.String }),
+]);
+
 const Link = Schema.Struct({ url: Schema.String, expiresAt: Schema.Int });
 
 /**
@@ -112,19 +130,14 @@ const deployment = HttpApiGroup.make("deployment")
       payload: Schema.Struct({ email: Schema.String }),
       success: Schema.Struct({ url: Schema.String }),
     }),
-    /** A link with which somebody becomes the first owner, or gets back into their account. */
-    HttpApiEndpoint.post("linkForOwner", "/owner", {
-      payload: Schema.Struct({
-        email: Schema.String,
-        /** The address of whoever asked for it on Pakshi Cloud. */
-        askedBy: Schema.optionalKey(Schema.String),
-      }),
-      success: Link,
+    HttpApiEndpoint.post("inviteFirstOwner", "/first-owner", {
+      payload: FirstOwner,
+      success: FirstOwnerResult,
     }),
-    /**
-     * Takes people off the staff who were removed from Pakshi Cloud, and ends the links to Studio that
-     * they asked for. Without an owner, the site goes on, and somebody needs a link to become one.
-     */
+    HttpApiEndpoint.post("advanceOwnership", "/studio-ownership", {
+      payload: StudioOwnership,
+    }),
+    /** Removes staff from this site. Removing the final owner leaves setup closed. */
     HttpApiEndpoint.post("removeStaff", "/staff/remove", {
       payload: Schema.Struct({ emails: Schema.Array(Schema.String) }),
       success: Schema.Struct({

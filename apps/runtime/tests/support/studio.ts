@@ -1,11 +1,16 @@
 import { type PressedBy, type SiteDefinition, siteFormat } from "@repo/definition";
+import { FirstOwnerResult } from "@repo/definition/deployment-api";
 import { appUserHeader, type AppUser, type Json } from "@repo/definition/wire";
+import { hash } from "@repo/module/runtime";
 import { createStaffClient } from "@repo/staff-client";
 import { codeFrom } from "@repo/testing/authenticator";
 import { env, exports } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { onTestFinished } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
+import { rows } from "./database.ts";
 
 export const studioAddress = "https://studio.example";
 const siteAddress = "https://site.example";
@@ -117,13 +122,33 @@ async function join(url: string, name: string) {
   return studio;
 }
 
+export async function signInAgain(studio: Studio) {
+  await studio.signIn("sign_in.start", {
+    email: "olga@site.example",
+    password: "correct horse battery",
+  });
+}
+
 /** Opens Studio as the first owner. */
 export async function openAsOwner(name = "Olga") {
   const email = `${name.toLowerCase()}@site.example`;
-  const { url } = await (
-    await post(env.SIMULATED === "preview" ? "/deploy/preview-studio" : "/deploy/owner", { email })
-  ).json<{ url: string }>();
-  return join(url, name);
+  if (env.SIMULATED === "preview") {
+    const { url } = await (await post("/deploy/preview-studio", { email })).json<{ url: string }>();
+    return join(url, name);
+  }
+  const hosted = env.DEPLOYERS ? { studio: studioAddress, ownership: 0 } : null;
+  const response = await post("/deploy/first-owner", { email, hosted, replace: null });
+  const result = Schema.decodeUnknownSync(FirstOwnerResult)(await response.json());
+  if (result.status === "handoff") return join(result.url, name);
+  if (result.status !== "queued") throw new Error("Studio already has an owner or invitation.");
+  // The deployed Worker fixtures have no mailbox. Substitute a known token for the mailed one.
+  const token = crypto.randomUUID();
+  await rows(
+    "UPDATE staff_invitations SET token_hash = ? WHERE id = ?",
+    Effect.runSync(hash(token)),
+    result.id,
+  );
+  return join(studioAddress + "/studio/invitation#" + token, name);
 }
 
 /** Opens Studio as a colleague with this role, in a browser of their own. */

@@ -27,7 +27,7 @@ const readMembers = rowsOf(
 /**
  * For whoever runs the hosting: takes the people with exactly these addresses off the staff, with their
  * sessions and every link that could bring them back. It is safe to repeat. The last owner goes too,
- * and then somebody has to make another one from outside. Whoever may be the same person with another
+ * and then somebody has to make a succession request. Whoever may be the same person with another
  * address stays, and is named: one whom they invited, or one in the same mailbox.
  */
 export const removeAddresses = Effect.fn("removeAddresses")(function* (written: readonly string[]) {
@@ -49,12 +49,11 @@ export const removeAddresses = Effect.fn("removeAddresses")(function* (written: 
           thing: yield* onlyRefusals(memberThing({ id })),
         });
         yield* statement;
+        yield* sql`DELETE FROM staff_verifications WHERE value = ${id}`;
         yield* sql`DELETE FROM staff_users WHERE id = ${id}`;
         yield* tell(team, "left", { email });
       }
-      yield* sql`DELETE FROM staff_invitations
-        WHERE ${isOneOf(sql, "email", emails)} OR ${isOneOf(sql, "asked_by", emails)}`;
-      yield* sql`DELETE FROM staff_password_links WHERE ${isOneOf(sql, "asked_by", emails)}`;
+      yield* sql`DELETE FROM staff_invitations WHERE ${isOneOf(sql, "email", emails)}`;
       const [owner] = yield* sql`SELECT 1 FROM staff_users WHERE role = ${ownerRole} LIMIT 1`;
       return {
         removed: gone.map(({ email }) => email),

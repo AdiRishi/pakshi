@@ -3,7 +3,14 @@ import type { Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
 import { assert, expect, it } from "vitest";
 
-import { advanceTo, askAsSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import {
+  advanceTo,
+  askAsSite,
+  openAsOwner,
+  openSite,
+  signInAgain,
+  siteOf,
+} from "../support/studio.ts";
 import { openDeployer } from "./deployer.ts";
 
 const optional = true;
@@ -94,14 +101,14 @@ it("keeps removed fields for rollback and deletes their private files after back
   expect(await contents()).toEqual(["letter", "passport", "plan"]);
   const restored = await openSite(original);
   expect(await account(restored)).toMatchObject({ ok: { mobile: null, scan: null } });
-  const ravi = await openAsOwner("Ravi");
-  expect(await ravi.call("records.open", { collection: "visits", id: "a" })).toMatchObject({
+  await signInAgain(olga);
+  expect(await olga.call("records.open", { collection: "visits", id: "a" })).toMatchObject({
     record: { values: { name: "Asha", scan: null } },
   });
-  expect(await ravi.call("content.open", page)).toMatchObject({
+  expect(await olga.call("content.open", page)).toMatchObject({
     languages: [{ values: { title: "About", scan: null } }],
   });
-  const unused = await ravi.call("media.list", {
+  const unused = await olga.call("media.list", {
     search: null,
     kind: "all",
     show: "unused",
@@ -146,19 +153,19 @@ it("clears a retired version title after 30 days unless another field keeps the 
   await openSite(articles(retained));
   const deployed = Date.now();
   await advanceTo(deployed + 29 * day);
-  const ravi = await openAsOwner("Ravi");
-  expect(await ravi.call("content.versions", article)).toMatchObject([
+  await signInAgain(olga);
+  expect(await olga.call("content.versions", article)).toMatchObject([
     { languages: ["fr"], title: "Festival d'été" },
     { languages: ["en"], title: "Summer festival" },
   ]);
 
   await advanceTo(deployed + 33 * day);
-  const asha = await openAsOwner("Asha");
-  expect(await asha.call("content.versions", article)).toMatchObject([
+  await signInAgain(olga);
+  expect(await olga.call("content.versions", article)).toMatchObject([
     { languages: ["fr"], title: "Festival d'été" },
     { languages: ["en"], title: "" },
   ]);
-  expect(await asha.call("content.open_version", { ...article, number: 2 })).toMatchObject({
+  expect(await olga.call("content.open_version", { ...article, number: 2 })).toMatchObject({
     languages: [
       { language: "en", values: { heading: "What's on" } },
       { language: "fr", values: { heading: "Festival d'été" } },

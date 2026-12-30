@@ -80,12 +80,17 @@ export const deploy = ({
       }
       yield* confirmLeftBehind({ confirm, prebuilt, reviewed }, name, leftBehind);
       const started = yield* Clock.currentTimeMillis;
-      const { release, address, changed, isEverywhere } = yield* deploySite(plan);
+      const { release, address, studio, changed, isEverywhere } = yield* deploySite(plan);
       const seconds = ((yield* Clock.currentTimeMillis) - started) / 1000;
       const text = describeDeployed({ name, release, address, changed, seconds });
-      return answer(changed && !isEverywhere ? `${text} ${isSpreading}` : text, {
+      const live = changed && !isEverywhere ? `${text} ${isSpreading}` : text;
+      const setup = plan.isNew
+        ? `\n\nStudio is at ${studio}. Invite the first owner with \`npx pakshi owner <email>\`.`
+        : "";
+      return answer(live + setup, {
         release,
         address,
+        studio,
         changed,
         isEverywhere,
         seconds,

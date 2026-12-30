@@ -93,6 +93,7 @@ export const changeRole = Effect.fnUntraced(function* ({
 export const remove = Effect.fnUntraced(function* ({ id }: InputOf<typeof team, "remove">) {
   yield* signedInStaff;
   const { sql } = yield* Database;
+  yield* sql`DELETE FROM staff_verifications WHERE value = ${id}`;
   const [gone] = yield* readGone(sql`DELETE FROM staff_users WHERE id = ${id} RETURNING email`);
   yield* checkChange(gone !== undefined);
   if (gone) yield* tell(team, "left", gone);

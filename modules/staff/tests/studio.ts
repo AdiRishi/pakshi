@@ -27,7 +27,8 @@ import type { own, team } from "../src/contract/index.ts";
 import {
   answerSignIn,
   answerStaff,
-  linkForOwner,
+  advanceOwnership,
+  inviteFirstOwner,
   removeAddresses,
   staffAddressesServiceLayer,
   staffLayer,
@@ -180,10 +181,9 @@ export async function openStaffSite({ sendsEmails = true, losesEmails = false } 
   return { modules, clock, definition };
 }
 
-/** A new site whose owner has signed in at `owner@birds.example`. */
-export async function openStudio(options?: Parameters<typeof openStaffSite>[0]) {
+export async function beforeSetup(options?: Parameters<typeof openStaffSite>[0]) {
   const { modules, clock, definition } = await openStaffSite(options);
-  const { context, run, during, serve, settle, release, prepare, activate } = modules;
+  const { context, run, during, serve, settle } = modules;
   const web = HttpRouter.toWebHandler(
     Layer.mergeAll(
       HttpRouter.add("POST", "/staff/sign-in", answerSignIn),
@@ -207,11 +207,39 @@ export async function openStudio(options?: Parameters<typeof openStaffSite>[0]) 
   };
   const openBrowser = ({ address = "203.0.113.5" } = {}) => browserAt(address, answer);
 
+  const nominate = (email: string, replace: string | null = null, ownership?: number) =>
+    during(
+      inviteFirstOwner(
+        { email, replace },
+        ownership === undefined ? { kind: "standalone" } : { kind: "hosted", ownership },
+      ),
+    );
+  return {
+    modules,
+    definition,
+    clock,
+    openBrowser,
+    nominate,
+    advance: (ownership: number) => during(advanceOwnership(ownership)),
+    removeOutside: (emails: readonly string[]) => during(removeAddresses(emails)),
+    emails: async () => {
+      await settle();
+      return run(simulatedEmails(0));
+    },
+  };
+}
+
+/** A new site whose owner has signed in at `owner@birds.example`. */
+export async function openStudio(options?: Parameters<typeof openStaffSite>[0]) {
+  const { modules, clock, definition, openBrowser, nominate, removeOutside, emails } =
+    await beforeSetup(options);
+  const { during, release, prepare, activate, settle } = modules;
   const owner = openBrowser();
-  /** What `pakshi owner` prints. */
-  const linkFor = async (email: string, askedBy?: string) =>
-    (await during(linkForOwner(email, askedBy))).url;
-  expect(await owner.accept(await linkFor("owner@birds.example"), "Olga")).toEqual({ ok: null });
+  const invitation = await during(
+    inviteFirstOwner({ email: "owner@birds.example", replace: null }, { kind: "local" }),
+  );
+  assert(invitation.status === "handoff");
+  expect(await owner.accept(invitation.url, "Olga")).toEqual({ ok: null });
   // Recovery codes let each owner approve several changes without moving Better Auth's global clock.
   let codes: string[] | undefined;
   const ownersCode = async () => {
@@ -228,16 +256,12 @@ export async function openStudio(options?: Parameters<typeof openStaffSite>[0]) 
     prepare,
     activate,
     site: definition,
-    linkFor,
-    /** What Pakshi Cloud asks once somebody was removed there. */
-    removeOutside: async (emails: readonly string[]) => during(removeAddresses(emails)),
+    nominate,
+    removeOutside,
     openBrowser,
     settle,
     queue: modules.queue,
-    emails: async () => {
-      await settle();
-      return run(simulatedEmails(0));
-    },
+    emails,
     /** Invites somebody, who accepts in a browser of their own. */
     hire: async (role: string, name: string) => {
       const email = `${name.toLowerCase()}@birds.example`;
