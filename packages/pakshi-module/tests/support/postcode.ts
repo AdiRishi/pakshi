@@ -4,9 +4,10 @@ export const postcode = defineTaxProvider({
   id: "postcode",
   title: "Postcode Tax",
   secrets: { POSTCODE_KEY: "Use the key for the shop." },
-  async calculate({ currency, to, lines }, keys) {
-    if (keys.POSTCODE_KEY !== "sample" || Object.keys(keys).length !== 1)
-      return { refused: "Wrong account" };
+  async check(keys) {
+    return keys.POSTCODE_KEY === "sample" && Object.keys(keys).length === 1 ? "test" : "refused";
+  },
+  async calculate({ currency, to, lines }) {
     const london = to.postcode === "SW1A 1AA";
     const total = london ? 2000 : 1000;
     const ppm = london ? 200_000 : 90_909;
