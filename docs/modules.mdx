@@ -46,7 +46,9 @@ This query answers a question on a page. To change the delivery choices at check
 
 Reuse a built-in permission when it covers the work. If a reviewer can approve a rehearsal without editing the booking, declare a separate permission in `defineExtension`. Give it the label that owners should see under **Settings**, **Roles**.
 
-```ts
+Install the same version of `@pakshi/module` as the site's `pakshi` package. Create `src/rehearsals.ts`.
+
+```ts title="src/rehearsals.ts"
 import { defineExtension } from "@pakshi/module";
 import { field, records } from "pakshi";
 
