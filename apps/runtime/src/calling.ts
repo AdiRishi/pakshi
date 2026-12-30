@@ -1,16 +1,13 @@
 import type { DurableObjectState } from "@cloudflare/workers-types";
 import { syncUser, tokenIn } from "@repo/accounts/runtime";
 import { onlyLooks } from "@repo/data/runtime";
-import { hasStaffScope, type PressedBy } from "@repo/definition";
+import type { PressedBy } from "@repo/definition";
 import { AppUserSchema } from "@repo/definition/schema";
-import { findRelease, nameRelease } from "@repo/kernel";
 import {
   Call,
   CurrentWork,
   type Database,
   note,
-  Refusal,
-  type Release,
   type Staff,
   type Visitor,
 } from "@repo/module/runtime";
@@ -19,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { modeOf, Bindings, SiteObject } from "./bindings.ts";
+import { checkDispatch, selectRelease, type Selection } from "./release-access.ts";
 import { atSimulatedTime } from "./simulation/clock.ts";
 
 /** What Cloudflare says about this one event. */
@@ -49,29 +47,6 @@ interface Caller {
   readonly rememberGuest?: () => void;
 }
 
-/** The releases that this object has read, by their number. Reading one again takes a while. */
-export class Releases extends Context.Service<
-  Releases,
-  Map<number, { readonly release: Release; readonly preparedAt: number }>
->()("@repo/runtime/Releases") {}
-
-const readRelease = Effect.fnUntraced(function* (asked: number | "live") {
-  const releases = yield* Releases;
-  const { number, prepared_at: preparedAt } = yield* nameRelease(asked);
-  const known = releases.get(number);
-  if (known?.preparedAt === preparedAt) return known.release;
-  const release = yield* findRelease(number);
-  // A prepared release can already receive calls through its own binding, before activation.
-  if (hasStaffScope(release.definition))
-    return yield* new Refusal({
-      code: "invalid",
-      message:
-        "This Runtime cannot serve or activate staffScope until it enforces assignments and supports staff review.",
-    });
-  releases.set(number, { release, preparedAt });
-  return release;
-});
-
 const inTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
   Effect.flatMap(Bindings, (bound) =>
     LOCAL_BUILD && modeOf(bound) === "local" ? atSimulatedTime(work) : work,
@@ -91,7 +66,17 @@ const readSession = Effect.fnUntraced(function* (visitor: Visitor, onlyReads: bo
  * Runs something for one caller, with the release that they see. What it leaves for `after` starts
  * once it is done, and Cloudflare keeps the Worker alive for it.
  */
-export const calling = <A, E, R>(
+export const calling = <A, E, R>(caller: Caller, work: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const selection = yield* selectRelease((yield* Host).release);
+    return yield* withRelease(selection, caller, work);
+  });
+
+export const checkingRelease = <A, E, R>(selection: Selection, work: Effect.Effect<A, E, R>) =>
+  withRelease(selection, { actor: "business" }, work, true);
+
+const withRelease = <A, E, R>(
+  selection: Selection,
   {
     appUser,
     visitor = null,
@@ -105,10 +90,11 @@ export const calling = <A, E, R>(
     rememberGuest = () => {},
   }: Caller,
   work: Effect.Effect<A, E, R>,
+  checking = false,
 ) =>
   Effect.gen(function* () {
-    const { context, release: asked, onlyReads } = yield* Host;
-    const release = yield* readRelease(asked ?? "live");
+    const { release } = selection;
+    const { context, onlyReads } = yield* Host;
     yield* note({ release: release.number });
     const later: Effect.Effect<void>[] = [];
     const inApp = release.definition.accounts?.join === "app";
@@ -128,6 +114,8 @@ export const calling = <A, E, R>(
       onlyReads,
       rememberGuest,
     };
+    const attributed = actor === "staff" || !!staff || !!pressedBy;
+    if (!checking) yield* Effect.provideService(checkDispatch(selection, attributed), Call, call);
     let signedIn = here;
     if (
       inApp &&
@@ -140,6 +128,7 @@ export const calling = <A, E, R>(
       const user = readUser(decodeURIComponent(appUser));
       const person = yield* Effect.provideService(syncUser(user), Call, call);
       signedIn = { ...here, session: person.id };
+      if (attributed || selection.pending) yield* selection.confirm;
     }
     const result = yield* work.pipe(
       Effect.provideService(Call, { ...call, visitor: visitor && signedIn, browser: signedIn }),

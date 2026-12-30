@@ -1,7 +1,7 @@
 import { countPasskeyOwners, linkForAccount } from "@repo/accounts/runtime";
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { DeploymentApi, type StudioOwnership } from "@repo/definition/deployment-api";
-import { listGivenUp } from "@repo/kernel";
+import { listGivenUp, nameRelease } from "@repo/kernel";
 import { keepReleases } from "@repo/module/host";
 import { Refusal } from "@repo/module/runtime";
 import { disconnectProviders } from "@repo/payments/runtime";
@@ -38,7 +38,9 @@ const status = Effect.gen(function* () {
   const capable = scope
     ? yield* Effect.filter(versions.all, (version) => Effect.promise(() => scope.capable(version)))
     : [];
-  const live = yield* liveRelease;
+  const live = (yield* hasTable("pakshi_releases"))
+    ? yield* nameRelease("live").pipe(Effect.catchTag("Refusal", () => Effect.succeed(null)))
+    : null;
   return {
     ...(scope && { staffScope: { required: scope.required(), capable } }),
     version: versions.own,
@@ -152,7 +154,6 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     .handle("activate", ({ payload: { release } }) =>
       Effect.gen(function* () {
         yield* goLive(release);
-        (yield* Versions).activate(release);
         return { live: release };
       }).pipe(orRefuse),
     )

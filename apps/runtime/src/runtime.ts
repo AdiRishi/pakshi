@@ -11,6 +11,7 @@ import {
   restoredTable,
   restoringTable,
   rewindingTable,
+  whichReleasePath,
 } from "@repo/definition/hosting";
 import {
   appUserHeader,
@@ -120,13 +121,7 @@ export function open(host: ObjectHost<Bound>) {
     closedPath,
     HttpServerResponse.redirect("/", { status: 303 }),
   );
-  const visitorRoutes = Layer.mergeAll(
-    modulePages,
-    accountPages,
-    releaseRoute,
-    addressRoute,
-    openAgain,
-  );
+  const visitorRoutes = Layer.mergeAll(modulePages, accountPages, addressRoute, openAgain);
   const pages = HttpRouter.toWebHandler(
     Layer.mergeAll(
       visitorRoutes,
@@ -140,7 +135,6 @@ export function open(host: ObjectHost<Bound>) {
     Layer.mergeAll(
       pagesInPreview,
       addressRoute,
-      releaseRoute,
       openAgain,
       HttpRouter.add("*", "/*", HttpServerResponse.redirect(onlyPreviewPath, { status: 303 })),
     ).pipe(Layer.provideMerge(base)),
@@ -302,6 +296,8 @@ export function open(host: ObjectHost<Bound>) {
       if (found === null) return answerUnknownRelease();
       const onlyReads = door.door === "preview";
       const host = hostFor(work, door.release ?? found, onlyReads);
+      if (pathname === whichReleasePath && (request.method === "GET" || request.method === "HEAD"))
+        return run(releaseRoute, host);
       if (pathname === "/call") {
         if (request.headers.has(publicReadHeader)) keptUntil = Date.now() + lifetime;
         return calls.handler(request, host);

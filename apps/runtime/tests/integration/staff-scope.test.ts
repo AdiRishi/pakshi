@@ -33,7 +33,7 @@ it("refuses to activate or serve a scoped candidate and keeps the previous relea
       null,
       number,
     );
-  expect(await (await read(release)).text()).toContain("staffScope");
+  expect((await read(release)).status).toBe(503);
   expect(await (await read(current)).json()).toEqual({ ok: null });
   expect(await (await deployer.get("/deploy/status")).json()).toMatchObject({ live: current });
 });

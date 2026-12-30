@@ -93,6 +93,8 @@ export interface Host<Bound> {
     /** Only a shell that checks each version before dispatch provides this. */
     readonly staffScope?: {
       readonly required: () => boolean;
+      /** Only enforcing versions receive this check for outstanding work in older modules. */
+      readonly drained?: () => boolean;
       readonly capable: (version: string) => Promise<boolean>;
     };
     /** All that the script has. */
@@ -128,6 +130,7 @@ export interface Versions<Bound> {
 }
 
 interface ShellBound {
+  readonly FOLLOWS_SITE?: string;
   /** The site's object. */
   readonly OBJECT: DurableObjectNamespace;
   /** Where Cloudflare should make the object. It only counts for the first request to it. */
@@ -361,6 +364,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
     readonly #modules = new Map<string, RuntimeModule<Bound>>();
     readonly #open = new Map<string, Promise<Runtime>>();
     #live: string | undefined;
+    #olderWork = 0;
     /** What somebody asked for, and no alarm has rung for yet. */
     #wakesAt = Infinity;
     /** Whether the bucket has said what the object left there for itself. */
@@ -517,6 +521,8 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     /** See `Releases`. */
     #versionFor(release: number) {
+      // A follower ships one module. Every definition follows it across Worker replacements.
+      if (this.env.FOLLOWS_SITE && all.length === 1) return first;
       const { listed, others } = this.#releases;
       const own = listed.find((one) => one.release === release)?.version ?? others;
       return Object.hasOwn(versions, own) ? own : null;
@@ -527,7 +533,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       // The Runtime reads it again, and asks who sends it.
       try {
         const asked: { readonly release?: number } = JSON.parse(await request.clone().text());
-        return asked.release;
+        return typeof asked.release === "number" ? asked.release : undefined;
       } catch {
         return undefined;
       }
@@ -546,7 +552,8 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     #switchTo(version: string) {
       this.ctx.storage.kv.put(liveKey, version);
-      this.#live = version;
+      // A later check in the same storage transaction can still undo the switch.
+      this.#live = undefined;
     }
 
     async #module(version: string) {
@@ -565,26 +572,39 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
         const pinned = this.#versionFor(release);
         if (pinned !== null && this.#modules.get(pinned)?.enforcesStaffScope === true) return;
       }
-      if (this.#requiresStaffScope()) throw new IncompatibleRuntime({ message: staffScopeNeeded });
+      if (this.#requiresStaffScope(release))
+        throw new IncompatibleRuntime({ message: staffScopeNeeded });
     }
 
     async #use<A>(version: string, run: (runtime: Runtime) => Promise<A>, release?: number) {
-      let opened = this.#open.get(version);
-      if (!opened) {
-        const { open } = await this.#module(version);
+      const module = this.#modules.get(version) ?? (await this.#module(version));
+      return this.#track(version, async () => {
+        let opened = this.#open.get(version);
+        if (!opened) {
+          this.#checkVersion(version, release);
+          opened = Promise.resolve(module.open(this.#host(version)));
+          this.#open.set(version, opened);
+        }
+        const runtime = await opened;
         this.#checkVersion(version, release);
-        opened = this.#open.get(version) ?? Promise.resolve(open(this.#host(version)));
-        this.#open.set(version, opened);
+        return run(runtime);
+      });
+    }
+
+    async #track<A>(version: string, work: () => Promise<A>) {
+      if (this.#modules.get(version)?.enforcesStaffScope === true) return work();
+      this.#olderWork++;
+      try {
+        return await work();
+      } finally {
+        this.#olderWork--;
       }
-      const runtime = await opened;
-      this.#checkVersion(version, release);
-      return run(runtime);
     }
 
     #host(version: string): Host<Bound> {
       return {
         storage: this.ctx.storage,
-        waitUntil: (work) => this.ctx.waitUntil(work),
+        waitUntil: (work) => this.ctx.waitUntil(this.#track(version, () => work)),
         goTo: (moment) => this.#goTo(moment),
         wakeAt: (time) => this.#wakeAt(time),
         knowsItself: () => this.#knowsItself(),
@@ -603,6 +623,9 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
           all,
           staffScope: {
             required: this.#requiresStaffScope,
+            ...(this.#modules.get(version)?.enforcesStaffScope === true && {
+              drained: () => this.#olderWork === 0,
+            }),
             capable: async (name) =>
               all.includes(name) && (await this.#module(name)).enforcesStaffScope === true,
           },
@@ -647,7 +670,8 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       if (!Object.hasOwn(versions, version))
         return new Response("This Runtime has no such version.", { status: 404 });
       try {
-        if (own !== null && own !== version && this.#requiresStaffScope()) await this.#module(own);
+        if (own !== null && own !== version && this.#requiresStaffScope(release))
+          await this.#module(own);
         return await this.#use(version, (runtime) => runtime.fetch(request), release);
       } catch (error) {
         if (error instanceof Error && wasCutOff(error)) throw error;
