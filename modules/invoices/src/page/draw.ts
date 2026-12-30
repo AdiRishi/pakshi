@@ -75,7 +75,7 @@ const totals = ({ totals: all, gross: [label, value] }: Written) =>
 /** The square code holds what the tax office signed, so that anybody can check the document. */
 const registered = ({ number, code }: Registration, words: Written["registered"]) =>
   html`<div class="registered">
-    <div role="img" aria-label="${words.code}">${new Html(renderSVG(code, { border: 0 }))}</div>
+    ${code && html`<div role="img" aria-label="${words.code}">${new Html(renderSVG(code, { border: 0 }))}</div>`}
     <p>${words.label}<br /><bdi class="code">${number}</bdi></p>
   </div>`;
 

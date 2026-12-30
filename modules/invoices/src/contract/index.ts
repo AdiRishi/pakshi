@@ -97,8 +97,8 @@ export const narrowing = {
 export const Registration = Schema.Struct({
   /** Such as India's invoice reference number. */
   number: Schema.String,
-  /** What stands in the square code on the document. */
-  code: Schema.String,
+  /** The QR payload, if the authority supplied one. */
+  code: Schema.optionalKey(Schema.String),
 });
 export type Registration = typeof Registration.Type;
 
