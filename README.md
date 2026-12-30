@@ -25,7 +25,7 @@ https://adirishi.github.io/pakshi/agents.md
 
 > We run a sailing club. Let visitors book a trip with us. Limit each trip to eight people and give the crew a list of who's coming.
 
-Pakshi isn't on public npm yet. Your agent needs an existing Pakshi installation or access to a registry with the packages.
+To try Pakshi yourself, use Node 26 and run `npm create pakshi my-site`.
 
 ## What Pakshi gives you
 

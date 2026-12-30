@@ -1,6 +1,6 @@
 # create-pakshi
 
-Create a [Pakshi site](https://adirishi.github.io/pakshi/agents.md) with Node 26. Until the packages are public, use a registry with `create-pakshi`, `pakshi` and `@pakshi/cli`.
+Create a [Pakshi site](https://adirishi.github.io/pakshi/agents.md) with Node 26.
 
 ```sh
 npm create pakshi my-site

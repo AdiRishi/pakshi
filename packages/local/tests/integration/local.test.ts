@@ -1,4 +1,4 @@
-import { runtimeWorker, startLocalRuntime, studioFiles } from "@repo/local";
+import { freePort, runtimeWorker, startLocalRuntime, studioFiles } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
 import { expect, it, type TestContext } from "vitest";
 
@@ -9,7 +9,9 @@ const address = "http://localhost:3000";
 
 async function start(
   { onTestFinished }: TestContext,
-  options: Partial<Pick<Parameters<typeof startLocalRuntime>[0], "site" | "studioFiles">> = {},
+  options: Partial<
+    Pick<Parameters<typeof startLocalRuntime>[0], "address" | "port" | "site" | "studioFiles">
+  > = {},
 ) {
   const runtime = await startLocalRuntime({
     worker,
@@ -20,6 +22,12 @@ async function start(
   onTestFinished(() => runtime.stop());
   return runtime;
 }
+
+it("leaves the site's port available when Studio used it on the last run", async (context) => {
+  const port = await freePort();
+  const runtime = await start(context, { address: `http://localhost:${port}`, port });
+  expect(new URL(runtime.studio).port).not.toBe(String(port));
+});
 
 it("accepts sign-in only after activation and delivers branded mail locally", async (context) => {
   const runtime = await start(context);

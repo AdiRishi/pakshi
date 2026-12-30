@@ -7,10 +7,10 @@ Start in a working Pakshi starter with the author's `kiln-pickups-1.1.0.tgz` in 
 
 ## Install the package
 
-Use the same release of `@pakshi/module` as the site's `pakshi` and `@pakshi/cli`. Configure the registry that supplied your starter. If you received a module kit archive, substitute its path for `@pakshi/module@0.0.0`.
+Use the same release of `@pakshi/module` as the site's `pakshi` and `@pakshi/cli`. For an existing site, append its exact version to `@pakshi/module`, for example `@pakshi/module@0.1.0-alpha.0`.
 
 ```sh
-npm install ./kiln-pickups-1.1.0.tgz @pakshi/module@0.0.0 effect@4.2.1
+npm install --save-exact ./kiln-pickups-1.1.0.tgz @pakshi/module effect@4.2.1
 ```
 
 Replace the starter's `src/site.ts`. Keep the home page, its query, and its test. In an existing site, merge the import, module, roles, and menu item into your own definition instead.

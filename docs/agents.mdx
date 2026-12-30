@@ -12,8 +12,7 @@ Check the app's `package.json` first. **If it already lists `pakshi`, keep the i
 ## Start a new project
 
 1. Choose an empty folder for the site. Preserve the owner's text and brand files.
-2. Check that your registry supplies `create-pakshi`, `pakshi` and `@pakshi/cli`. They aren't on public npm yet. If a package is missing, stop and ask the owner for access to it.
-3. Create the site and start the development server. The starter uses React and TanStack Start.
+2. Create the site and start the development server. The starter uses React and TanStack Start and pins matching SDK and CLI versions.
 
 ```sh
 npm create pakshi my-site
@@ -26,7 +25,7 @@ Open the website and Studio at the two addresses in the terminal. Continue with 
 ## Work on an existing project
 
 1. Check where the app runs. If it runs outside Cloudflare Workers, ask the owner whether to move it or run Pakshi at a separate address. Wait for that decision before changing the app.
-2. For a Worker, save the response from an existing route so you can check it later. Keep the Worker name, router, login and release process. Confirm access to `pakshi` and `@pakshi/cli` before installing. If you only have public npm, ask for a registry or matching package archives.
+2. For a Worker, save the response from an existing route so you can check it later. Keep the Worker name, router, login and release process. Install matching versions of `pakshi` and `@pakshi/cli`.
 3. Follow the guide for the tool that runs the Worker. If Wrangler runs it, use [Wrangler and Hono](./worker.mdx) even if Vite builds the browser assets. If Vite runs the Worker, follow [the Vite setup](./existing-app.mdx). For an app with its own accounts, [connect the existing login](./app-users.mdx).
 
 ## Build what the owner asked for

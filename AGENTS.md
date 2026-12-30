@@ -8,3 +8,4 @@ Read nested `AGENTS.md` files along the path you edit. Treat the [generator temp
 - Leave released [migrations](packages/module/src/database/migrations.ts) intact. Existing sites verify their checksums on upgrade. Check [what backups include](packages/module/src/backup.ts) when adding tables.
 - When changing the protocol for sites, CLI commands or added modules, run `pnpm test:files promise.test.ts` from the root to check compatibility across packages.
 - Use [the root test commands](CONTRIBUTING.md#choose-tests) for focused runs. Turbo's `--only` can test a stale build.
+- For changes that ship to site builders, [add a changeset](CONTRIBUTING.md#release-an-alpha). Changesets manages the versions.

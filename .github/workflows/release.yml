@@ -1,0 +1,161 @@
+name: Release npm alpha
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+
+jobs:
+  select:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.release.outputs.mode }}
+      plan: ${{ steps.release.outputs.publish-plan-artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Require alpha mode
+        run: jq -e '.mode == "pre" and .tag == "alpha"' .changeset/pre.json
+      - id: release
+        uses: changesets/action/select-mode@v2.2.0
+
+  version:
+    needs: select
+    if: needs.select.outputs.mode == 'version'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: changesets/action/version@v2.2.0
+        with:
+          pr-title: "chore(release): version Pakshi packages"
+          commit-message: "chore(release): version Pakshi packages"
+
+  pack:
+    needs: select
+    if: needs.select.outputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.pack.outputs.pack-dir-artifact-id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm compile
+      - id: pack
+        uses: changesets/action/pack@v2.2.0
+        with:
+          publish-plan-artifact-id: ${{ needs.select.outputs.plan }}
+
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          save-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.pack.outputs.packages }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/release
+      - name: Check the alpha packages and separate the starter
+        id: plan
+        working-directory: ${{ runner.temp }}/release
+        run: |
+          # The starter pins the SDK and CLI in its template, outside the package dependency graph.
+          jq -e '
+            (.plan | flatten) as $packages |
+            ($packages | length > 0) and
+            ($packages | map(.version) | unique | length == 1) and
+            all($packages[];
+              .kind == "publish" and .access == "public" and .tag == "alpha" and
+              (.version | test("^[0-9]+[.][0-9]+[.][0-9]+-alpha[.][0-9]+$")) and
+              (.name | IN("@pakshi/cli", "pakshi", "@pakshi/module", "create-pakshi")))
+          ' publish-plan.json
+          jq -r '"version=" + .plan[0][0].version' publish-plan.json >> "$GITHUB_OUTPUT"
+          for group in packages starter; do
+            mkdir "../$group"
+            ln -s "$PWD/packages" "../$group/packages"
+            jq --arg group "$group" '
+              .plan |= map(map(select((.name == "create-pakshi") == ($group == "starter"))) | select(length > 0))
+            ' publish-plan.json > "../$group/publish-plan.json"
+            echo "$group=$(jq '.plan | length' "../$group/publish-plan.json")" >> "$GITHUB_OUTPUT"
+          done
+      - uses: changesets/action/publish@v2.2.0
+        if: steps.plan.outputs.packages != '0'
+        with:
+          script: pnpm changeset publish --from-pack-dir ${{ runner.temp }}/packages
+      - name: Wait for npm to make both pinned versions available
+        if: steps.plan.outputs.starter != '0'
+        timeout-minutes: 20
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          for package in @pakshi/cli pakshi; do
+            until npm pack "$package@$VERSION" --ignore-scripts --pack-destination "$RUNNER_TEMP" --prefer-online --fetch-retries=0 --loglevel=error; do
+              sleep 20
+            done
+          done
+      - uses: changesets/action/publish@v2.2.0
+        if: steps.plan.outputs.starter != '0'
+        with:
+          script: pnpm changeset publish --from-pack-dir ${{ runner.temp }}/starter
+
+  latest:
+    needs: [select, publish]
+    if: >-
+      !cancelled() &&
+      (needs.publish.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && needs.select.outputs.mode == 'none'))
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Make the complete alpha the default install
+        timeout-minutes: 20
+        run: |
+          version=$(jq -r .version packages/pakshi/package.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          packages=(@pakshi/cli pakshi @pakshi/module create-pakshi)
+          for package in "${packages[@]}"; do
+            until [[ "$(npm view "$package@alpha" version --prefer-online --fetch-retries=0)" == "$version" ]]; do
+              sleep 20
+            done
+          done
+          for package in "${packages[@]}"; do
+            npm dist-tag add "$package@$version" latest
+          done
