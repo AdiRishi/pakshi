@@ -13,6 +13,12 @@ type Only<Kind extends FieldDefinition["kind"]> = Extract<FieldDefinition, { kin
 /** Nobody has written anything. Spaces are nothing. */
 export const isBlankText = (text: string) => !text.trim();
 
+/** Like a submitted selection, a default counts each choice once. */
+export function defaultSelection({ many, default: value }: Only<"select">) {
+  if (many) return typeof value === "string" ? undefined : [...new Set(value)];
+  return typeof value === "string" ? value : undefined;
+}
+
 export type WrongText =
   | { readonly is: "too long"; readonly most: number; readonly has: number }
   | { readonly is: "badly written"; readonly format: "email" | "phone" | "url" };

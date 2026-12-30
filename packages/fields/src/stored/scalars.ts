@@ -1,4 +1,5 @@
 import {
+  defaultSelection,
   type FieldDefinition,
   hasOneText,
   isMinorUnits,
@@ -154,7 +155,7 @@ export function fallbackOf(field: FieldDefinition): StoredValue | undefined {
     case "amount":
       return field.default && [...field.default.$money];
     case "select":
-      return field.default ?? (field.many ? [] : undefined);
+      return defaultSelection(field);
     case "reference":
       return field.many ? [] : undefined;
     case "list":

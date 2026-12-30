@@ -22,6 +22,7 @@ export {
 } from "./site/format.ts";
 export { isGallery } from "./fields/gallery.ts";
 export {
+  defaultSelection,
   isBlankText,
   isMinorUnits,
   readFileType,

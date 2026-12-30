@@ -14,29 +14,20 @@ import { type Currency, fromMinor, type Value, type ValueObject } from "@repo/mo
 
 import { isObject } from "./loosen.ts";
 
-/** What a field holds that was left out, or `undefined` if somebody has to fill it in. */
-function leftOut(field: FieldDefinition): Value {
-  if (field.kind === "boolean") return field.default ?? false;
-  if (isOptional(field)) return field.kind === "list" ? [] : null;
-  switch (field.kind) {
-    case "number":
-    case "date":
-    case "time":
-    case "select":
-      return field.default;
-    case "text":
-      return typeof field.default === "string" ? field.default : undefined;
-    default:
-      return undefined;
-  }
-}
-
 /**
  * The value if it is certainly right, by the same rules as the Runtime's. `undefined` means that only the
  * Runtime can say.
  */
-function checkOne(field: FieldDefinition, value: Value): Value {
-  if (value === null) return isOptional(field) ? null : undefined;
+function checkOne(field: FieldDefinition, given: Value): Value {
+  if (given === undefined || given === null) {
+    if (isOptional(field)) return field.kind === "list" ? [] : null;
+    if (given === null) return undefined;
+    if (field.kind === "boolean") return field.default ?? false;
+  }
+  const value =
+    given === undefined && "default" in field && typeof field.default !== "object"
+      ? field.default
+      : given;
   switch (field.kind) {
     case "text": {
       const text = typeof value === "string" ? readPlain(field, value) : undefined;
@@ -57,7 +48,10 @@ function checkOne(field: FieldDefinition, value: Value): Value {
     case "datetime":
       return value instanceof Date && !Number.isNaN(value.getTime()) ? value : undefined;
     case "select":
-      return !field.many && typeof value === "string" && field.options.includes(value)
+      return !field.many &&
+        typeof value === "string" &&
+        !isBlankText(value) &&
+        field.options.includes(value)
         ? value
         : undefined;
     case "reference":
@@ -93,7 +87,7 @@ export function checkSimple(fields: Fields, values: ValueObject): ValueObject | 
   const known = Object.keys(values).every((name) => Object.hasOwn(fields, name));
   const checked = Object.entries(fields).map(([name, field]): [string, Value] => {
     const value = Object.hasOwn(values, name) ? values[name] : undefined;
-    return [name, value === undefined ? leftOut(field) : checkOne(field, value)];
+    return [name, checkOne(field, value)];
   });
   const isRight = known && checked.every(([, value]) => value !== undefined);
   return isRight ? Object.fromEntries(checked) : undefined;
