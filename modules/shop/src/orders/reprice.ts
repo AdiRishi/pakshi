@@ -5,8 +5,8 @@ import * as Effect from "effect/Effect";
 import type { Offered } from "../catalogue/product.ts";
 import type { Revision } from "../contract/revisions.ts";
 import { taxPlaceOf } from "../rules/tax-area.ts";
-import { taxIn, taxInputs } from "../rules/tax.ts";
-import { taxFactsOf } from "../tax/at-checkout.ts";
+import { taxInputs } from "../rules/tax.ts";
+import { quoteTax, taxFactsOf } from "../tax/at-checkout.ts";
 import { rateFor, readOwnRates } from "../tax/rates.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { itemsIn, type LineRow, type OrderRow } from "./rows.ts";
@@ -24,7 +24,8 @@ export const reprice = Effect.fnUntraced(function* (
   const taxClass = facts?.kind ?? null;
   const code = facts?.hsCode ?? null;
   const item = { ...before, variant, title, sku, options, price, list, taxClass, code };
-  if (price === before.price && taxClass === before.taxClass) return { item, tax: null };
+  if (price === before.price && taxClass === before.taxClass && code === before.code)
+    return { item, tax: null };
 
   // The original discount belongs to this line. Shipping and other lines are already agreed.
   const amount = price * before.quantity;
@@ -38,10 +39,40 @@ export const reprice = Effect.fnUntraced(function* (
   const terms = order.tax_terms;
   if (!terms?.registration || !terms.seller || !terms.on || !order.issuer_id)
     return { item: revised, tax: null };
-  const { seller, registration, destination, on } = terms;
+  const { seller, registration, destination, on, calculator, quotedAddress } = terms;
   const goods = itemsIn(lines);
+  const changed = {
+    position: goods.findIndex((line) => line.id === lineId),
+    exports: goods.map((line) => line.no_tax === "export"),
+  };
+  if (calculator.kind === "provider") {
+    if (!quotedAddress) return yield* cannotReprice;
+    const inputs = {
+      kind: "provider" as const,
+      provider: calculator.id,
+      seller,
+      registration,
+      on,
+      to: quotedAddress,
+      currency: order.currency,
+      lines: goods.map((line) => ({
+        id: `item-${line.position}`,
+        isGoods: true,
+        quantity: line.quantity,
+        ...(line.id === lineId
+          ? { taxClass, code, amount, value }
+          : {
+              taxClass: line.tax_class,
+              code: line.hs_code,
+              amount: line.amount,
+              value: line.value,
+            }),
+      })),
+    };
+    return { item: revised, tax: { ...changed, inputs } };
+  }
   const rates = yield* readOwnRates;
-  const inputs = taxInputs({
+  const local = taxInputs({
     from: { id: order.issuer_id, place: taxPlaceOf(seller.place), collects: [registration] },
     to: destination,
     currency: order.currency,
@@ -54,14 +85,8 @@ export const reprice = Effect.fnUntraced(function* (
     })),
     rateFor: (kind, of, to) => rateFor(rates, kind, of, to, on),
   });
-  return {
-    item: revised,
-    tax: {
-      inputs,
-      position: goods.findIndex((line) => line.id === lineId),
-      exports: goods.map((line) => line.no_tax === "export"),
-    },
-  };
+  const inputs = { kind: "pakshi" as const, seller, on, destination, order: local };
+  return { item: revised, tax: { ...changed, inputs } };
 });
 
 export const taxedReplacement = Effect.fnUntraced(function* ({
@@ -70,11 +95,11 @@ export const taxedReplacement = Effect.fnUntraced(function* ({
 }: Effect.Success<ReturnType<typeof reprice>>) {
   if (!calculation) return item;
   const { inputs, position, exports } = calculation;
-  const result = taxIn(inputs);
-  const tax = result?.lines[position];
+  const result = yield* quoteTax(inputs);
+  const tax = result?.taxes[position];
   if (
     !tax ||
-    result.lines.some(
+    result.taxes.some(
       ({ noTax }, index) => index !== position && (noTax === "export") !== exports[index],
     )
   )
@@ -83,7 +108,7 @@ export const taxedReplacement = Effect.fnUntraced(function* ({
   return {
     ...item,
     ...tax,
-    calculator: result.calculator,
+    calculator: result.terms.calculator,
     tax: item.tax - taxTotal(item.taxes) + taxTotal(tax.taxes),
   };
 });

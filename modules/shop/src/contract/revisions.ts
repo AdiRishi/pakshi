@@ -97,6 +97,7 @@ export const revisionOperations = {
     says: "Review a replacement variant for an outstanding line. Amounts use minor units. Positive stock is released, negative stock is reserved.",
     input: change,
     output: Schema.Struct(review),
+    waits: true,
     who,
     reads: true,
   }),

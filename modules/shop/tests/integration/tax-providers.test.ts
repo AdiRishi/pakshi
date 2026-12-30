@@ -2,7 +2,7 @@ import type { TaxRequest } from "@repo/definition/wire";
 import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, allowCash, browserOf, stockOf } from "../buyer.ts";
-import { openShop, pounds } from "../site.ts";
+import { mira, openShop, pounds } from "../site.ts";
 
 const select = { country: "GB", provider: "postcode", expected: null };
 
@@ -299,5 +299,148 @@ it("uses the current provider only on the extra charge for an exchange", async (
   expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
     calculator: { kind: "pakshi" },
     lines: [{ taxes: [{ amount: 2000 }] }, {}],
+  });
+});
+
+it("keeps the original service and jurisdiction for a code-only edit after a switch", async () => {
+  const { shop, requests, service } = await installed();
+  await addDeliveries(shop);
+  const { issuer } = await shop.staff("taxes.places", {});
+  const berlin = {
+    line1: "Torstraße 1",
+    line2: "",
+    city: "Berlin",
+    region: "",
+    postcode: "10119",
+    country: "DE",
+  };
+  await shop.saveSeller(
+    {
+      keepsFor: 10,
+      place: berlin,
+      taxNumber: "DE123456789",
+      collects: [
+        { place: "DE", ratesOf: { country: "DE", region: "" }, goodsUpTo: null, taxNumber: null },
+      ],
+    },
+    issuer,
+  );
+  await shop.staff("taxes.set_provider", { ...select, country: "IE" });
+  const { id: product } = await shop.publishProduct(
+    {},
+    {
+      title: "Moor tales",
+      variants: [
+        { id: "audio", options: [{ name: "Edition", value: "Audio" }], price: pounds(6000) },
+        {
+          id: "paper",
+          options: [{ name: "Edition", value: "Paper" }],
+          price: pounds(6000),
+          hsCode: "4901.99",
+        },
+      ],
+    },
+  );
+  await shop.staff("stock.count", {
+    once: product,
+    changes: ["audio", "paper"].map((variant) => ({
+      product,
+      variant,
+      revision: 0,
+      from: 0,
+      to: 3,
+    })),
+  });
+  const buyer = browserOf(shop, "asha");
+  await buyer.add("audio");
+  await buyer.add("audio", 1, "Gift");
+  const dublin = { delivery: "ireland", country: "IE", city: "Dublin", postcode: "D02 X285" };
+  const url = await buyer.checkout();
+  const first = await buyer.fill(url, await buyer.get(url), { ...dublin, looks: "yes" });
+  const page = await buyer.fill(url, first, { ...dublin, looks: "yes" });
+  const payment = await buyer.pressPay(url, page, dublin);
+  assert.isNotNull(payment.bank);
+  await shop.pay(payment.bank);
+  const id = await buyer.orderAt(await buyer.comeBack(payment.url));
+  const sale = await shop.staff("taxes.of_order", { order: id });
+  expect(sale).toMatchObject({
+    calculator: { kind: "provider", id: "postcode" },
+    quotedAddress: { country: "IE", city: "Dublin" },
+    registration: { ratesOf: { country: "DE", region: "" } },
+    lines: [
+      { taxes: [{ amount: 1200 }] },
+      { taxes: [{ amount: 1200 }] },
+      { taxes: [{ amount: 180 }] },
+    ],
+  });
+  await shop.staff("taxes.set_provider", { ...reset, country: "IE" });
+  await shop.saveSeller({}, issuer);
+  const { revision } = await shop.staff("orders.get", { order: id });
+  const change = { id, revision, line: sale.lines[0]!.line, variant: "paper" };
+  const review = await shop.staff("orders.review_revision", change);
+  expect(review).toMatchObject({
+    requiresApproval: true,
+    difference: 0,
+    taxDifference: -1200,
+    after: { code: "4901.99", taxes: [{ amount: 0 }] },
+  });
+  const apply = (buyerApproved: boolean) =>
+    shop.staff("orders.apply_revision", {
+      ...change,
+      reviewed: review.reviewed,
+      buyerApproved,
+    });
+  await expect(apply(false)).rejects.toMatchObject({ code: "condition" });
+  service.available = false;
+  await expect(apply(true)).rejects.toMatchObject({ code: "condition" });
+  expect((await shop.staff("orders.revisions", { id })).history).toEqual([]);
+  service.available = true;
+  const { reviewed } = await apply(true);
+  expect(requests.at(-1)).toMatchObject({
+    seller: { place: berlin },
+    on: "2027-03-10",
+    ratesOf: { country: "DE", region: "" },
+    to: { country: "IE", city: "Dublin" },
+  });
+  expect(await shop.staff("taxes.of_order", { order: id, calculation: reviewed })).toMatchObject({
+    calculator: { kind: "provider", id: "postcode" },
+    registration: { ratesOf: { country: "DE", region: "" } },
+    lines: [{ variant: "paper", taxes: [{ amount: 0 }] }, sale.lines[1], sale.lines[2]],
+  });
+  expect(await shop.staff("taxes.of_order", { order: id })).toEqual(sale);
+});
+
+it("credits the original tax after a reset and erases the quoted street with the buyer", async () => {
+  const { shop, buyer, url } = await basket();
+  await shop.staff("taxes.set_provider", select);
+  const page = await buyer.fill(url, await buyer.get(url), { ...post, looks: "yes" });
+  const paying = await buyer.pressPay(url, page, post);
+  assert.isNotNull(paying.bank);
+  await shop.pay(paying.bank);
+  const id = await buyer.orderAt(await buyer.comeBack(paying.url));
+  const { payment } = await shop.staff("orders.get", { order: id });
+  assert.isNotNull(payment);
+  await shop.staff("taxes.set_provider", reset);
+  await shop.removeTaxProviders();
+  const manager = { staff: { ...mira, passedSecondStep: true } };
+  const input = { id, for: { kind: "goodwill", payment, amount: pounds(3000) } } as const;
+  const review = await shop.staff("orders.review_refund", input, manager);
+  expect(review).toMatchObject({ amount: pounds(3000), tax: pounds(600) });
+  await shop.staff(
+    "orders.approve_refund",
+    { ...input, once: "credit", seen: review.seen },
+    manager,
+  );
+  await shop.settle();
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 3000 }]);
+  await shop.staff("orders.send", { id, tracking: null });
+  await shop.settle();
+  await shop.erase("asha");
+  const sale = await shop.staff("taxes.of_order", { order: id });
+  expect(sale).not.toHaveProperty("quotedAddress");
+  expect(sale).toMatchObject({
+    calculator: { kind: "provider", id: "postcode" },
+    destination: { country: "GB", region: "" },
+    lines: [{ taxes: [{ amount: 2400 }] }, {}],
   });
 });

@@ -36,6 +36,7 @@ import {
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { marketById } from "../prices/markets.ts";
 import { reviewStock, swapStock } from "../stock/revision.ts";
+import { agreedCalculator, unexpired } from "../tax/at-checkout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { placedOrder } from "./refuse.ts";
 
@@ -197,7 +198,12 @@ const quote = Effect.fnUntraced(function* (input: Change) {
   const { before } = sale;
   const after = yield* taxedReplacement(pricing);
   const requiresApproval =
-    before.price !== after.price || before.taxClass !== after.taxClass || difference !== 0;
+    before.price !== after.price ||
+    before.taxClass !== after.taxClass ||
+    before.code !== after.code ||
+    difference !== 0 ||
+    before.noTax !== after.noTax ||
+    !Equal.equals(before.taxes, after.taxes);
   const invoice = requiresApproval ? yield* replacementInvoice(replace, after, credits) : null;
   const detail = {
     ...sale,
@@ -210,8 +216,9 @@ const quote = Effect.fnUntraced(function* (input: Change) {
     requiresApproval,
     notifyBuyer: inputs.notifyBuyer,
   };
+  const agreed = { ...detail, after: { ...after, calculator: agreedCalculator(after.calculator) } };
   const reviewed = yield* hash(
-    JSON.stringify([detail, inputs.reserve, inputs.paid, inputs.refunded, credits]),
+    JSON.stringify([agreed, inputs.reserve, inputs.paid, inputs.refunded, credits]),
   );
   return {
     order,
@@ -237,6 +244,7 @@ const save = Effect.fnUntraced(function* (
   if (!Equal.equals(inputs, latest)) return yield* changed;
   const { id, line, after, number } = current;
   const at = yield* Clock.currentTimeMillis;
+  if (inputs.pricing.tax && !unexpired(after.calculator, at)) return yield* changed;
   const saved: Revision = {
     ...current,
     at,
