@@ -17,7 +17,8 @@ const registration = `declare module "pakshi" {
   }
 }
 `;
-const forSite = `// Pakshi writes this file, so that \`action\` and \`<Form>\` know your site. Don't edit it.
+const siteHeader = `// Pakshi writes this file, so that \`action\` and \`<Form>\` know your site. Don't edit it.`;
+const forSite = `${siteHeader}
 import type { site } from "./site";
 
 ${registration}`;
@@ -94,8 +95,8 @@ export async function readRegistration(root: string) {
   const code = existsSync(file) ? await readFile(file, "utf8") : null;
   const text = code?.replaceAll("\r\n", "\n");
   const conflict =
-    text !== undefined && text !== forSite && !text.startsWith(appHeader)
-      ? `Pakshi can't identify ${generatedFile} as a generated file. Move it before generating the app wrapper.`
+    text !== undefined && !text.startsWith(siteHeader) && !text.startsWith(appHeader)
+      ? `Pakshi can't identify ${generatedFile} as a generated file. Move it before Pakshi writes a new one.`
       : null;
   return { code, conflict };
 }
