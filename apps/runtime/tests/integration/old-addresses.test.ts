@@ -32,7 +32,7 @@ async function follow(path: string) {
   return (await answer.json<{ ok: string | null }>()).ok;
 }
 
-it("leads an old address to a page, and nowhere while that page is offline", async () => {
+async function openNewspaper() {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");
   const { revision } = await olga.call("content.save_draft", {
@@ -49,40 +49,16 @@ it("leads an old address to a page, and nowhere while that page is offline", asy
   ) => olga.call("old_addresses.save", { path, was: null, to });
   await save("https://old.example/2019/05/storm.html/", toStorm);
   await save("/tickets", { address: "https://tickets.example/fair" });
+  return { olga, online, save };
+}
+
+it("leads an old address to a page, and nowhere while that page is offline", async () => {
+  const { olga, online } = await openNewspaper();
   expect(await follow("/2019/05/storm.html?utm_source=letter")).toBe("/en/news/storm");
   expect(await follow("/tickets")).toBe("https://tickets.example/fair");
   // The router of the site finds a page only in small letters, and has no page at the second one.
   expect(await follow("/EN/News/Storm?from=letter")).toBe("/en/news/storm?from=letter");
   expect(await follow("/en/news/storm")).toBeNull();
-
-  // An address that a page has or had, one that is taken, and two that lead to each other.
-  for (const [path, to] of [
-    ["/en/news/storm", { address: "/visit" }],
-    ["/about", { address: "/visit" }],
-    ["/tickets", toStorm],
-    ["/", toStorm],
-    ["/fair", { address: "/tickets" }],
-    ["/fair", { address: "javascript:alert(1)" }],
-    ["/fair", { address: "https://tickets.example:80800/" }],
-    ["/fair", { address: String.raw`/\other.example` }],
-    ["/robots.txt", toStorm],
-    // The domain of the site, a query, capitals and an accent don't hide where it leads.
-    ["/fair", { address: "/Fair?from=letter" }],
-    ["/fair", { address: "https://site.example/fair" }],
-    ["/fair", { address: "http://site.example/fair" }],
-    ["/caf\u00e9", { address: "/cafe\u0301#menu" }],
-  ] as const)
-    await expect(save(path, to)).rejects.toMatchObject({
-      code: expect.stringMatching(/duplicate|invalid/u),
-    });
-
-  const wes = await openAsColleague(olga, "Wes", "writer");
-  await expect(
-    wes.call("old_addresses.save", { path: "/w", was: null, to: toStorm }),
-  ).rejects.toMatchObject({ code: "not_allowed" });
-  await expect(wes.call("old_addresses.delete", { path: "/tickets" })).rejects.toMatchObject({
-    code: "not_allowed",
-  });
 
   // The page gets another address, and Pakshi keeps the one before.
   const renamed = await olga.call("content.save_draft", {
@@ -98,6 +74,7 @@ it("leads an old address to a page, and nowhere while that page is offline", asy
     revision: renamed.revision,
   });
   expect(await follow("/2019/05/storm.html")).toBe("/en/news/the-storm");
+  expect(await follow("/en/news/storm")).toBe("/en/news/the-storm");
   const changed = await olga.call("old_addresses.list", { ...asked, show: "changed" });
   expect(changed.items).toMatchObject([
     { path: "/en/news/storm", leadsTo: { title: "Storm", path: "/en/news/the-storm" } },
@@ -105,6 +82,7 @@ it("leads an old address to a page, and nowhere while that page is offline", asy
 
   await olga.call("content.unpublish", { ...storm, languages: ["en"], revision: moved.revision });
   expect(await follow("/2019/05/storm.html")).toBeNull();
+  expect(await follow("/en/news/storm")).toBeNull();
   const kept = await olga.call("old_addresses.list", { ...asked, show: "staff", total: true });
   expect(kept).toMatchObject({
     total: 2,
@@ -115,6 +93,53 @@ it("leads an old address to a page, and nowhere while that page is offline", asy
   });
   await olga.call("old_addresses.delete", { path: "/tickets" });
   expect(await follow("/tickets")).toBeNull();
+});
+
+it("keeps current pages, existing redirects and reserved paths off limits", async () => {
+  const { save } = await openNewspaper();
+  for (const path of ["/en/news/storm", "/about", "/tickets"]) {
+    await expect(save(path, { address: "/visit" })).rejects.toMatchObject({
+      code: "duplicate",
+      fields: ["path"],
+    });
+  }
+  for (const path of ["/", "/robots.txt"]) {
+    await expect(save(path, toStorm)).rejects.toMatchObject({ code: "invalid", fields: ["path"] });
+  }
+  expect(await follow("/tickets")).toBe("https://tickets.example/fair");
+});
+
+it("rejects unsafe destinations, redirect chains and loops after normalising addresses", async () => {
+  const { save } = await openNewspaper();
+  for (const [path, address] of [
+    ["/fair", "/tickets"],
+    ["/fair", "javascript:alert(1)"],
+    ["/fair", "https://tickets.example:80800/"],
+    ["/fair", String.raw`/\other.example`],
+    ["/fair", "/Fair?from=letter"],
+    ["/fair", "https://site.example/fair"],
+    ["/fair", "http://site.example/fair"],
+    ["/caf\u00e9", "/cafe\u0301#menu"],
+  ] as const) {
+    await expect(save(path, { address })).rejects.toMatchObject({
+      code: "invalid",
+      fields: ["to"],
+    });
+  }
+  expect(await follow("/fair")).toBeNull();
+});
+
+it("prevents writers from adding or deleting old addresses", async () => {
+  const { olga } = await openNewspaper();
+  const wes = await openAsColleague(olga, "Wes", "writer");
+  await expect(
+    wes.call("old_addresses.save", { path: "/w", was: null, to: toStorm }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  await expect(wes.call("old_addresses.delete", { path: "/tickets" })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  expect(await follow("/w")).toBeNull();
+  expect(await follow("/tickets")).toBe("https://tickets.example/fair");
 });
 
 it("finds a page by its label and by its texts in every language, the single ones first", async () => {

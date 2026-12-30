@@ -1,8 +1,7 @@
 import type { Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
-import { rows } from "../support/database.ts";
 import {
   advanceTo,
   onSite,
@@ -71,7 +70,11 @@ const open = async (url: string, { session = "", guest = "" }: Browser = {}, des
   const headers = { Cookie, "Sec-Fetch-Dest": dest };
   const answer = await onSite(url, { headers, redirect: "manual" });
   const location = answer.headers.get("Location");
-  return { status: answer.status, text: await answer.text(), ...(location && { location }) };
+  return {
+    status: answer.status,
+    text: new TextDecoder().decode(await answer.bytes()),
+    ...(location && { location }),
+  };
 };
 
 const reading = { language: null, include: [], withPrivate: true } as const;
@@ -234,7 +237,7 @@ it("opens a file for everybody once staff have approved it, also while another o
   expect(await open(await urlFor({}))).toEqual({ status: 200, text: "Second" });
 });
 
-it("keeps the files that a record has now, whatever a release takes away", async () => {
+it("keeps approved and pending downloads and retires unused files after a release", async () => {
   const file = { kind: "file", optional: true } as const;
   const shopAs = (isModerated: boolean, hasScan: boolean) =>
     siteOf({
@@ -257,57 +260,91 @@ it("keeps the files that a record has now, whatever a release takes away", async
         },
         notes: {
           made: "records",
-          fields: { photo: file, web: { kind: "text", format: "url", optional: true } },
+          fields: { web: { kind: "text", format: "url" } },
           ...(!isModerated && { moderated: true }),
         },
       },
     });
-  const write = (record: Readonly<Record<string, Json>>, field: string, name: string) =>
+  const write = (record: Readonly<Record<string, Json>>, field: string, words: string) =>
     ask(
       {},
       "business",
       "data.write",
       { changes: [{ ...record, values: { [field]: { $file: 0 } } }] },
-      new File([name], name, { type: "application/pdf" }),
+      pdf(words),
     );
+  const guest = { guest: "customer" };
+  type Download = { $stored: { url: string } };
+  const photoOf = async (
+    { collection, id }: { collection: string; id: string },
+    latest = false,
+  ) => {
+    const input = { ...reading, collection, by: { id }, latest };
+    const { photo } = await ask<{ photo: Download | null }>(guest, "business", "data.get", input);
+    assert.isNotNull(photo, collection);
+    return photo.$stored.url;
+  };
+
   await openSite(shopAs(true, true));
   const olga = await openAsOwner("Olga");
   const review = { collection: "reviews", id: "a" };
-  const listing = { collection: "listings", id: "b" };
-  await write({ ...review, change: "create" }, "photo", "approved.pdf");
-  await write({ ...listing, change: "create" }, "photo", "listing.pdf");
-  await write({ ...listing, change: "update", if: null }, "scan", "scan.pdf");
+  await write({ ...review, change: "create" }, "photo", "Approved review");
   await olga.call("records.approve", review);
-  await olga.call("records.approve", listing);
-  await write({ ...review, change: "update", if: null }, "photo", "latest.pdf");
-  const offer = { collection: "offers", id: "c" };
-  await write({ ...offer, change: "create" }, "photo", "offer 1.pdf");
-  await olga.call("records.approve", offer);
-  await write({ ...offer, change: "update", if: null }, "photo", "offer 2.pdf");
+  const approved = await photoOf(review);
+  await write({ ...review, change: "update", if: null }, "photo", "Revised review");
 
+  const offer = { collection: "offers", id: "c" };
+  await write({ ...offer, change: "create" }, "photo", "Opening offer");
+  await olga.call("records.approve", offer);
+  const firstOffer = await photoOf(offer);
+  await write({ ...offer, change: "update", if: null }, "photo", "Current offer");
+
+  const listing = { collection: "listings", id: "b" };
+  await write({ ...listing, change: "create" }, "photo", "Sale leaflet");
+  await olga.call("records.approve", listing);
+  const leaflet = await photoOf(listing);
   const note = { collection: "notes", id: "d" };
-  await write({ ...note, change: "create" }, "photo", "leaflet.pdf");
-  const [leaflet] = await rows("SELECT public_id FROM files WHERE name = 'leaflet.pdf'");
-  const say = (web: string) =>
-    ask({}, "business", "data.write", {
-      changes: [{ ...note, change: "update", if: null, values: { photo: null, web } }],
-    });
-  await say(`https://site.example/pakshi/files/${String(leaflet?.["public_id"])}/leaflet.pdf`);
+  const web = `https://site.example${leaflet}`;
+  await ask({}, "business", "data.write", {
+    changes: [{ ...note, change: "create", values: { web } }],
+  });
+  await write({ ...listing, change: "update", if: null }, "photo", "Listing details");
+  await write({ ...listing, change: "update", if: null }, "scan", "Withdrawn scan");
+  await olga.call("records.approve", listing);
+  const { scan } = await ask<{ scan: Download }>({}, "visitor", "data.get", {
+    ...reading,
+    collection: listing.collection,
+    by: { id: listing.id },
+  });
+  expect(await open(approved)).toEqual({ status: 200, text: "Approved review" });
+  expect(await open(firstOffer)).toEqual({ status: 200, text: "Opening offer" });
+  expect(await open(scan.$stored.url)).toEqual({ status: 200, text: "Withdrawn scan" });
 
   await openSite(shopAs(false, false));
-  // It waits, and everybody still reads the address of the leaflet.
-  await say("https://other.example");
-  await write({ ...offer, change: "update", if: null }, "photo", "offer 3.pdf");
+  await ask({}, "business", "data.write", {
+    changes: [{ ...note, change: "update", if: null, values: { web: "https://other.example" } }],
+  });
+  await write({ ...offer, change: "update", if: null }, "photo", "Pending offer");
+
   const start = Date.now();
-  for (const days of [32, 34, 36]) await advanceTo(start + days * day);
-  expect(await rows("SELECT name FROM files ORDER BY name")).toEqual([
-    { name: "latest.pdf" },
-    { name: "leaflet.pdf" },
-    { name: "listing.pdf" },
-    // Everybody still sees this one, and the next one waits.
-    { name: "offer 2.pdf" },
-    { name: "offer 3.pdf" },
-  ]);
+  // Cleanup releases old fields first. Backups keep their file objects for another eight nights.
+  for (const days of [32, 34, 36, 46]) await advanceTo(start + days * day);
+  expect(await open(await photoOf(review), guest)).toEqual({ status: 200, text: "Revised review" });
+  expect(await open(await photoOf(listing))).toEqual({ status: 200, text: "Listing details" });
+  expect(await open(await photoOf(offer))).toEqual({ status: 200, text: "Current offer" });
+  expect(await open(await photoOf(offer, true), guest)).toEqual({
+    status: 200,
+    text: "Pending offer",
+  });
+  const readNote = { ...reading, collection: note.collection, by: { id: note.id } };
+  expect(await ask({}, "visitor", "data.get", readNote)).toMatchObject({ web });
+  expect(await ask({}, "business", "data.get", { ...readNote, latest: true })).toMatchObject({
+    web: "https://other.example",
+  });
+  expect(await open(leaflet)).toEqual({ status: 200, text: "Sale leaflet" });
+  for (const retired of [approved, firstOffer, scan.$stored.url])
+    expect((await open(retired)).status).toBe(404);
+  expect((await env.FILES.list({ prefix: "files/" })).objects).toHaveLength(5);
 });
 
 it("removes an erased person's upload without waiting for the nights to expire", async () => {

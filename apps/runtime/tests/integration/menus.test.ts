@@ -107,24 +107,6 @@ it("shows what staff arranged, with the pages that are online, until they go bac
     ["Read on", "About us", "Tickets"],
   ]);
 
-  const save = async (sent: Parameters<typeof olga.call<"menus.save">>[1]["entries"]) =>
-    olga.call("menus.save", { name: "main", revision: first.revision, entries: sent });
-  const third = { id: "e", label: { en: "Too deep" }, to: about };
-  for (const wrong of [
-    [{ id: "a", label: null, to: null, items: [{ ...third, items: [third] }] }],
-    [{ id: "a", label: null, to: null, items: [] }],
-    [{ id: "a", label: { en: "X" }, to: { address: { en: "javascript:alert(1)" } }, items: [] }],
-    [{ id: "a", label: null, to: { collection: "articles", id: "never" }, items: [] }],
-  ])
-    await expect(save(wrong)).rejects.toMatchObject({ code: "invalid" });
-  await expect(
-    olga.call("menus.save", { name: "main", revision: null, entries: [] }),
-  ).rejects.toMatchObject({ code: "condition" });
-  const wes = await openAsColleague(olga, "Wes", "writer");
-  await expect(
-    wes.call("menus.reset", { name: "main", revision: first.revision }),
-  ).rejects.toMatchObject({ code: "not_allowed" });
-
   // A page that is gone keeps its place for as long as somebody can bring it back.
   await olga.call("content.delete", { ...storm, revision: online.revision });
   expect(await menuIn("en")).toEqual([["Read on", "About us", "Tickets"]]);
@@ -138,6 +120,56 @@ it("shows what staff arranged, with the pages that are online, until they go bac
 
   await later.call("menus.reset", { name: "main", revision: first.revision });
   expect(await menuIn("en")).toEqual(asSiteHasIt);
+});
+
+it("rejects menu entries with a third level, a missing label or an invalid destination", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner();
+  const heading = { id: "a", label: { en: "More" }, to: null, items: [] };
+  const visit = { id: "b", label: { en: "Visit" }, to: { address: { en: "/visit" } } };
+  for (const entry of [
+    { ...heading, items: [{ ...visit, items: [{ ...visit, id: "c" }] }] },
+    { ...heading, label: null },
+    { ...heading, to: { address: { en: "javascript:alert(1)" } } },
+    { ...heading, to: { collection: "articles", id: "never" } },
+  ]) {
+    await expect(
+      olga.call("menus.save", { name: "main", revision: null, entries: [entry] }),
+    ).rejects.toMatchObject({ code: "invalid" });
+  }
+  expect(await menuIn("en")).toEqual([["News /en/news"]]);
+});
+
+const tickets = {
+  id: "tickets",
+  label: { en: "Tickets" },
+  to: { address: { en: "/tickets" } },
+  items: [],
+};
+
+it("keeps the published menu when an editor saves a stale revision", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner();
+  await olga.call("menus.save", { name: "main", revision: null, entries: [tickets] });
+  await expect(
+    olga.call("menus.save", { name: "main", revision: null, entries: [] }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await menuIn("en")).toEqual([["Tickets /tickets"]]);
+});
+
+it("prevents a writer from resetting a published menu", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner();
+  const { revision } = await olga.call("menus.save", {
+    name: "main",
+    revision: null,
+    entries: [tickets],
+  });
+  const wes = await openAsColleague(olga, "Wes", "writer");
+  await expect(wes.call("menus.reset", { name: "main", revision })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  expect(await menuIn("en")).toEqual([["Tickets /tickets"]]);
 });
 
 it("keeps every entry readable when the languages of the site change", async () => {
