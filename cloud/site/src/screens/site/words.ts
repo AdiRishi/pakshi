@@ -47,7 +47,7 @@ export const words = inLanguages({
     paused: {
       now: (by: string | null) =>
         by ? `${by} paused deployments` : "Deployments of this site are paused",
-      why: "Nobody can preview or deploy this site until a lead allows it. The site isn't online.",
+      why: "Nobody can preview or deploy this site until an owner allows it. The site isn't online.",
       end: "Allow deployments",
       endAsk: (site: string) => `Allow deployments of ${site} again?`,
       endWhy: "The organization can preview and deploy it again. This doesn't put anything online.",
@@ -99,7 +99,7 @@ export const words = inLanguages({
     needsOwnerWhy:
       "Visitors can use the site, but nobody can change its content. This message stays until somebody opens the owner link.",
     needsOwnerFor:
-      "Nobody can change its content. Ask a lead of the organization to choose an owner.",
+      "Nobody can change its content. Ask an organization owner to choose a Studio owner.",
     domainWaits: (domain: string) => `${domain} isn't ready yet`,
     domainWaitsWhy:
       "Its DNS records or its certificate aren't ready. Visitors can't open the site there yet.",
@@ -111,7 +111,7 @@ export const words = inLanguages({
     toDomains: "Check the domain",
     offered: (organization: string) => `Offered to ${organization}`,
     offeredWhy: (to: string, from: string) =>
-      `A lead of ${to} can accept or decline it. Until then it stays in ${from}, and you can withdraw the offer.`,
+      `An owner of ${to} can accept or decline it. Until then it stays in ${from}, and you can withdraw the offer.`,
     keepIt: "Withdraw the offer",
     restoring: "This site is waiting for the rest of a backup",
     restoringWhy:
@@ -144,7 +144,7 @@ export const words = inLanguages({
       "The agent runs this in the folder of the website. Give it a workspace with a home directory of its own, without another login or a deploy key.",
     agentAccess:
       "The command prints a link for your browser. There you choose whether the agent may only build and preview this site, or also deploy it to production. Each build that it previews comes to this page, with a link of its own.",
-    ownerLater: "After the first release, a lead can make the link for the owner of Studio here.",
+    ownerLater: "After the first release, an owner can make the link for the owner of Studio here.",
     start: "Deploy it yourself",
     startSummary: "From a terminal, in the folder of the website",
     reviewStep: "Review a preview",
@@ -229,7 +229,7 @@ export const words = inLanguages({
       `It stays in ${organization} as it is. ${by} gets an email about it.`,
     noOffer: "Nobody offers you this site",
     noOfferWhy:
-      "Only a lead of the organization that gets it can accept it. The offer is also gone once somebody accepted it, declined it or took it back.",
+      "Only an owner of the organization that gets it can accept it. The offer is also gone once somebody accepted it, declined it or took it back.",
   },
   fr: {
     production: "Production",
@@ -276,7 +276,7 @@ export const words = inLanguages({
     paused: {
       now: (by) =>
         by ? `${by} a mis les déploiements en pause` : "Les déploiements de ce site sont en pause",
-      why: "Personne ne peut prévisualiser ni déployer ce site tant qu'un responsable ne l'autorise pas. Le site n'est pas en ligne.",
+      why: "Personne ne peut prévisualiser ni déployer ce site tant qu'un propriétaire ne l'autorise pas. Le site n'est pas en ligne.",
       end: "Autoriser les déploiements",
       endAsk: (site) => `Autoriser de nouveau les déploiements de ${site} ?`,
       endWhy:
@@ -332,7 +332,7 @@ export const words = inLanguages({
     needsOwnerWhy:
       "Les visiteurs peuvent utiliser le site, mais personne ne peut changer son contenu. Ceci reste ici tant que personne n'a ouvert le lien.",
     needsOwnerFor:
-      "Personne ne peut changer son contenu. Demandez à un responsable de l'organisation de choisir un propriétaire.",
+      "Personne ne peut changer son contenu. Demandez à un propriétaire de l'organisation de choisir un propriétaire de Studio.",
     domainWaits: (domain) => `${domain} n'est pas encore prêt`,
     domainWaitsWhy:
       "Ses enregistrements DNS ou son certificat manquent. Les visiteurs n'y trouvent pas le site.",
@@ -344,7 +344,7 @@ export const words = inLanguages({
     toDomains: "Voir le domaine",
     offered: (organization) => `Proposé à ${organization}`,
     offeredWhy: (to, from) =>
-      `Un responsable de ${to} peut l'accepter ou le refuser. D'ici là, il reste dans ${from}, et vous pouvez retirer l'offre.`,
+      `Un propriétaire de ${to} peut l'accepter ou le refuser. D'ici là, il reste dans ${from}, et vous pouvez retirer l'offre.`,
     keepIt: "Retirer l'offre",
     restoring: "Ce site attend le reste d'une sauvegarde",
     restoringWhy:
@@ -377,7 +377,7 @@ export const words = inLanguages({
     agentAccess:
       "La commande affiche un lien pour votre navigateur. Vous y choisissez si l'agent peut seulement construire et prévisualiser ce site, ou aussi le mettre en production. Chaque build qu'il prévisualise arrive sur cette page, avec son propre lien.",
     ownerLater:
-      "Après la première version, un responsable peut créer ici le lien pour le propriétaire de Studio.",
+      "Après la première version, un propriétaire peut créer ici le lien pour le propriétaire de Studio.",
     start: "Le déployer vous-même",
     startSummary: "Depuis un terminal, dans le dossier du site",
     reviewStep: "Examiner un aperçu",
@@ -462,6 +462,6 @@ export const words = inLanguages({
       `Il reste dans ${organization} comme il est. ${by} reçoit un e-mail.`,
     noOffer: "Personne ne vous propose ce site",
     noOfferWhy:
-      "Seul un responsable de l'organisation qui le reçoit peut l'accepter. La proposition disparaît aussi quand quelqu'un l'a acceptée, refusée ou retirée.",
+      "Seul un propriétaire de l'organisation qui le reçoit peut l'accepter. La proposition disparaît aussi quand quelqu'un l'a acceptée, refusée ou retirée.",
   },
 });

@@ -124,10 +124,10 @@ export const words = inLanguages({
       "It moves at once. Its deploy keys and its previews end, and only the other organization can open and deploy it then.",
     moveIt: "Move it now",
     offerWhy: (organization: string) =>
-      `A lead of ${organization} has to accept it first, and gets an email about it. Until then nothing changes, and you can take the offer back.`,
+      `An owner of ${organization} has to accept it first, and gets an email about it. Until then nothing changes, and you can take the offer back.`,
     offerIt: (organization: string) => `Offer it to ${organization}`,
     moved: (organization: string) => `It is in ${organization} now`,
-    movesLater: (organization: string) => `The leads of ${organization} have an email about it`,
+    movesLater: (organization: string) => `The owners of ${organization} have an email about it`,
 
     offline: {
       title: "Take the site offline",
@@ -138,27 +138,27 @@ export const words = inLanguages({
     },
     pause: {
       title: "Pause deployments",
-      why: "Nobody can preview or deploy this site until a lead allows it again. Its previews end for good. Nothing of it is online yet, so visitors notice nothing.",
+      why: "Nobody can preview or deploy this site until an owner allows it again. Its previews end for good. Nothing of it is online yet, so visitors notice nothing.",
       start: "Pause…",
       doIt: "Pause deployments",
       done: "Deployments are paused",
     },
-    stopReason: "The reason, for the other leads",
+    stopReason: "The reason, for the other owners",
     delete: "Delete the site",
     deleteIt: "Delete…",
     deleteWhy:
-      "It goes offline at once, and its previews end for good. Its records, files and Studio go in a week, and until then a lead can bring it back. Nobody can use its name again.",
+      "It goes offline at once, and its previews end for good. Its records, files and Studio go in a week, and until then an owner can bring it back. Nobody can use its name again.",
     deleteAsk: (name: string) => `Delete ${name}?`,
 
     general: "General",
     ending: "Pause or delete",
-    onlyLeads: "A lead of the organization can change this.",
-    afterItIsAllowed: "This works again once a lead allows deployments.",
+    onlyOwners: "An owner of the organization can change this.",
+    afterItIsAllowed: "This works again once an owner allows deployments.",
     noRecordsYet: "No records yet",
     noRecordsYetWhy:
       "The site has records from its first release on. Here you can then copy them or take them back to an earlier time.",
     afterItIsOnline: "This works again once the site is online.",
-    afterItIsBack: "Its settings are here again once a lead has brought it back.",
+    afterItIsBack: "Its settings are here again once an owner has brought it back.",
   },
   fr: {
     domains: "Domaines",
@@ -284,10 +284,10 @@ export const words = inLanguages({
       "Le changement est immédiat. Ses clés de déploiement et ses aperçus prennent fin, et seule l'autre organisation peut alors l'ouvrir et le déployer.",
     moveIt: "Le donner maintenant",
     offerWhy: (organization) =>
-      `Un responsable de ${organization} doit d'abord l'accepter, et reçoit un e-mail. D'ici là rien ne change, et vous pouvez retirer l'offre.`,
+      `Un propriétaire de ${organization} doit d'abord l'accepter, et reçoit un e-mail. D'ici là rien ne change, et vous pouvez retirer l'offre.`,
     offerIt: (organization) => `Le proposer à ${organization}`,
     moved: (organization) => `Il est maintenant dans ${organization}`,
-    movesLater: (organization) => `Les responsables de ${organization} ont reçu un e-mail`,
+    movesLater: (organization) => `Les propriétaires de ${organization} ont reçu un e-mail`,
 
     offline: {
       title: "Mettre le site hors ligne",
@@ -298,26 +298,26 @@ export const words = inLanguages({
     },
     pause: {
       title: "Mettre les déploiements en pause",
-      why: "Personne ne peut prévisualiser ni déployer ce site tant qu'un responsable ne l'autorise pas de nouveau. Ses aperçus prennent fin pour de bon. Rien n'est encore en ligne, donc les visiteurs ne remarquent rien.",
+      why: "Personne ne peut prévisualiser ni déployer ce site tant qu'un propriétaire ne l'autorise pas de nouveau. Ses aperçus prennent fin pour de bon. Rien n'est encore en ligne, donc les visiteurs ne remarquent rien.",
       start: "Mettre en pause…",
       doIt: "Mettre en pause",
       done: "Les déploiements sont en pause",
     },
-    stopReason: "La raison, pour les autres responsables",
+    stopReason: "La raison, pour les autres propriétaires",
     delete: "Supprimer le site",
     deleteIt: "Supprimer…",
     deleteWhy:
-      "Il est hors ligne tout de suite, et ses aperçus prennent fin pour de bon. Ses données, ses fichiers et son Studio partent dans une semaine, et d'ici là un responsable peut le faire revenir. Personne ne peut réutiliser son nom.",
+      "Il est hors ligne tout de suite, et ses aperçus prennent fin pour de bon. Ses données, ses fichiers et son Studio partent dans une semaine, et d'ici là un propriétaire peut le faire revenir. Personne ne peut réutiliser son nom.",
     deleteAsk: (name) => `Supprimer ${name} ?`,
 
     general: "Général",
     ending: "Mettre en pause ou supprimer",
-    onlyLeads: "Un responsable de l'organisation peut changer ceci.",
-    afterItIsAllowed: "Ceci fonctionne de nouveau quand un responsable autorise les déploiements.",
+    onlyOwners: "Un propriétaire de l'organisation peut changer ceci.",
+    afterItIsAllowed: "Ceci fonctionne de nouveau quand un propriétaire autorise les déploiements.",
     noRecordsYet: "Pas encore de données",
     noRecordsYetWhy:
       "Le site a des données dès sa première version. Vous pouvez alors les copier ici, ou les ramener à un moment passé.",
     afterItIsOnline: "Ceci fonctionne de nouveau une fois que le site est en ligne.",
-    afterItIsBack: "Ses réglages reviennent quand un responsable l'a fait revenir.",
+    afterItIsBack: "Ses réglages reviennent quand un propriétaire l'a fait revenir.",
   },
 });

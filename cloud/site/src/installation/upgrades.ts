@@ -3,7 +3,7 @@ import { type RecordOf, refused } from "pakshi";
 
 import { ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
-import { listLeads } from "../people/members";
+import { listOwners } from "../people/members";
 import type { By } from "../people/save";
 import type { Project } from "../projects/projects";
 import { atRest } from "../projects/record";
@@ -130,7 +130,7 @@ async function currentRelease() {
   return site.system.data.runtimes.update(id, { resetPending: false }, { if: { releaseDeedId } });
 }
 
-/** Its leads hear of it once, and not again with each version. */
+/** Its owners hear of it once, and not again with each version. */
 async function skip(
   project: Project,
   { name: version, oldestFormat }: Runtime,
@@ -142,7 +142,7 @@ async function skip(
   });
   if (format == null || format >= oldestFormat) return;
   const { id, name } = project;
-  for (const to of await listLeads(project.organizationId))
+  for (const to of await listOwners(project.organizationId))
     await site.system.email.send({
       to,
       subject: `${name} needs a newer version of Pakshi`,

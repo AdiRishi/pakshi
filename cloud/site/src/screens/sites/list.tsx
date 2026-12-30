@@ -37,7 +37,7 @@ export function Sites() {
   const { organizations, hasOrganizations, waiting, isAdministrator } = useMe();
   const people = useWords(peopleWords);
   const { offers } = route.useLoaderData();
-  const isLead = organizations.some((organization) => organization.isLead);
+  const canManage = organizations.some((organization) => organization.canManage);
 
   const views: readonly SavedView[] = [
     {
@@ -168,7 +168,7 @@ export function Sites() {
       </Page>
     );
   return (
-    <Page title={text.title} {...(isLead && { mainAction: add })}>
+    <Page title={text.title} {...(canManage && { mainAction: add })}>
       {offers.map(({ name, from, organization, by }) => (
         <Notice
           key={name}
@@ -212,8 +212,8 @@ export function Sites() {
         error={error}
         empty={{
           title: text.none,
-          text: isLead ? text.noneLead : text.noneDeveloper,
-          ...(isLead && { action: add }),
+          text: canManage ? text.noneOwner : text.noneMember,
+          ...(canManage && { action: add }),
         }}
       />
     </Page>

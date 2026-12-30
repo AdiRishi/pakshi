@@ -156,7 +156,7 @@ function Invite({ onClose }: { readonly onClose: () => void }) {
     required: ({ role }) => [
       "email",
       "role",
-      ...(role === "developer" || role === "lead" ? (["organization"] as const) : []),
+      ...(role === "member" || role === "owner" ? (["organization"] as const) : []),
     ],
     save: async ({ email, organization, role }) =>
       orRefuseForm(run)({ email: email.trim(), organization, role: role ?? "none" }),
@@ -182,7 +182,7 @@ function Invite({ onClose }: { readonly onClose: () => void }) {
         }))}
         {...form.field("role")}
       />
-      {organizations.length > 1 && (role === "developer" || role === "lead") && (
+      {organizations.length > 1 && (role === "member" || role === "owner") && (
         <SelectField
           label={text.organization}
           choices={organizations.map(({ id, name }) => ({ value: id, label: name }))}

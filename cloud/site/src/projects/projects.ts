@@ -1,4 +1,10 @@
-import { LeadNeeded, NoProject, NotNow, type ProjectStatus, Refused } from "@repo/cloud-contract";
+import {
+  OrganizationOwnerNeeded,
+  NoProject,
+  NotNow,
+  type ProjectStatus,
+  Refused,
+} from "@repo/cloud-contract";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { placeNames, type Place } from "@repo/definition/hosting";
 import type { BuildManifest } from "@repo/deploy/shared";
@@ -27,7 +33,7 @@ const isTaken = (name: string) =>
     reason: `The name "${name}" is taken, or a deleted project had it. Choose another one.`,
   });
 
-/** The caller has checked that this person leads the organization. */
+/** The caller has checked that this person owns the organization. */
 export async function addProject(
   { id: organizationId, actor, right }: { readonly id: string } & By,
   name: string,
@@ -51,7 +57,7 @@ export async function addProject(
       return id;
     })
     .catch(failWith(() => isTaken(name), "duplicate"))
-    .catch(failWith(() => new LeadNeeded(), "condition", "not_found"));
+    .catch(failWith(() => new OrganizationOwnerNeeded(), "condition", "not_found"));
 }
 
 /** Those of all organizations that somebody is in. An administrator sees every one. */
@@ -154,14 +160,14 @@ export async function openToChange({ id, name }: Project) {
   if (!project) throw new NoProject({ project: name });
   if (project.dataGoesAt)
     throw new Refused({
-      reason: `${name} is deleted, and its data goes soon. A lead can bring it back at ${site.url(`/sites/${name}`)}.`,
+      reason: `${name} is deleted, and its data goes soon. An owner can bring it back at ${site.url(`/sites/${name}`)}.`,
     });
   if (project.takenOffline)
     throw new Refused({
       reason:
         project.liveBuildId === null
-          ? `Deployments of ${name} are paused, so nothing in it can be changed. A lead can allow them again at ${site.url(`/sites/${name}`)}.`
-          : `${name} was taken offline, so nothing in it can be changed. A lead can put it online again at ${site.url(`/sites/${name}`)}.`,
+          ? `Deployments of ${name} are paused, so nothing in it can be changed. An owner can allow them again at ${site.url(`/sites/${name}`)}.`
+          : `${name} was taken offline, so nothing in it can be changed. An owner can put it online again at ${site.url(`/sites/${name}`)}.`,
     });
   return project;
 }

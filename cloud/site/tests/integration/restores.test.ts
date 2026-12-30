@@ -133,10 +133,10 @@ async function expectRepairs(
 
 it("finishes an interrupted restore without cancelling a replacement transfer", async () => {
   const { visitor: ada } = await openInstallation();
-  const [tea, coffee, lead] = [await invite("tea"), await invite("coffee"), await invite("lead")];
+  const [tea, coffee, owner] = [await invite("tea"), await invite("coffee"), await invite("owner")];
   const offer = ({ ask, params }: Invited) =>
     ask((cloud) =>
-      cloud.transfer.start({ params, payload: { organization: "Organization of lead" } }),
+      cloud.transfer.start({ params, payload: { organization: "Organization of owner" } }),
     );
   await tea.deploy("one");
   const old = await recordOf(tea);
@@ -157,17 +157,17 @@ it("finishes an interrupted restore without cancelling a replacement transfer", 
   });
   await expect(ada.run(lookForRestore)).rejects.toThrow(lost);
   await offer(coffee);
-  const replacement = await reviewOffer(lead, coffee);
+  const replacement = await reviewOffer(owner, coffee);
 
   const unavailable = new Error("Inventory unavailable");
   using inventory = vi.spyOn(env.ENGINE, "reconcile");
   inventory.mockRejectedValue(unavailable);
   await expect(ada.run(lookForRestore)).rejects.toThrow(unavailable);
   expect((await ada.run(() => openSite({ name: "tea-site" }))).offer).toBeNull();
-  expect(await reviewOffer(lead, coffee)).toEqual(replacement);
+  expect(await reviewOffer(owner, coffee)).toEqual(replacement);
 
   await offer(tea);
-  const fresh = await reviewOffer(lead, tea);
+  const fresh = await reviewOffer(owner, tea);
   await local.advance("6 minutes");
   inventory.mockRestore();
   expect(await ada.run(() => compareNow())).toMatchObject({
@@ -182,8 +182,8 @@ it("finishes an interrupted restore without cancelling a replacement transfer", 
   const { restores, troubled } = await ada.run(() => overview());
   expect(restores.filter((restore) => restore.from?.getTime() === from.getTime())).toHaveLength(1);
   expect(troubled.map(({ name }) => name)).toContain("tea-site");
-  expect(await reviewOffer(lead, tea)).toEqual(fresh);
-  expect(await reviewOffer(lead, coffee)).toEqual(replacement);
+  expect(await reviewOffer(owner, tea)).toEqual(fresh);
+  expect(await reviewOffer(owner, coffee)).toEqual(replacement);
 });
 
 it("recovers a missing site and a newer release after an installation restore", async () => {

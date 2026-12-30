@@ -9,6 +9,7 @@
     "./installation": "./dist/installation.js",
     "./installation-settings": "./dist/installation-settings.js",
     "./limits": "./dist/limits.js",
+    "./organization-roles": "./dist/organization-roles.js",
     "./runtime": "./dist/runtime.js",
     "./preview": "./dist/preview.js",
     "./project-name": "./dist/project-name.js"

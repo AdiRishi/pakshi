@@ -12,7 +12,15 @@ import {
   takeSite,
 } from "../../src/pages/site";
 import { site } from "../../src/site";
-import { commandOf, invite, type Invited, local, openInstallation, reviewOffer } from "../cloud";
+import {
+  commandOf,
+  invite,
+  type Invited,
+  join,
+  local,
+  openInstallation,
+  reviewOffer,
+} from "../cloud";
 
 const moveTo = ({ ask, params }: Invited, name: string) =>
   ask((cloud) =>
@@ -21,7 +29,7 @@ const moveTo = ({ ask, params }: Invited, name: string) =>
 const status = ({ ask }: Pick<Invited, "ask">, { params }: Invited) =>
   ask((cloud) => cloud.project.status({ params }));
 
-it("keeps the live site and ends the old organization's access when the receiving lead accepts", async () => {
+it("keeps the live site and ends the old organization's access when the receiving owner accepts", async () => {
   const [carl, emma, ben] = [await invite("carl"), await invite("emma"), await invite("ben")];
   await carl.deploy("one");
   const build = await carl.upload("two");
@@ -86,17 +94,17 @@ it("keeps an offer with its recipient when another organization takes its old na
   );
 });
 
-it("moves a project at once for whoever leads both organizations", async () => {
+it("moves a project at once for whoever owns both organizations", async () => {
   const [fay, gus] = [await invite("fay"), await invite("gus")];
   await gus.visitor.run(() =>
-    addMember({ organization: gus.organizationId, email: "fay@example.com", role: "lead" }),
+    addMember({ organization: gus.organizationId, email: "fay@example.com", role: "owner" }),
   );
   expect(await moveTo(fay, "gus")).toMatchObject({ hasMoved: true });
   expect(await status(gus, fay)).toMatchObject({ name: "fay-site" });
   await expect(moveTo(fay, "nobody")).rejects.toThrow("no organization called");
 });
 
-it("rejects a withdrawn offer even when the same lead offers it to the same organization again", async () => {
+it("rejects a withdrawn offer even when the same owner offers it to the same organization again", async () => {
   const [hal, ivy] = [await invite("hal"), await invite("ivy")];
   await moveTo(hal, "ivy");
   const original = await reviewOffer(ivy, hal);
@@ -114,7 +122,7 @@ it("rejects a withdrawn offer even when the same lead offers it to the same orga
   expect(await status(ivy, hal)).toMatchObject({ name: "hal-site" });
 });
 
-it("leaves the site with its organization when the receiving lead declines, and tells the sender", async () => {
+it("leaves the site with its organization when the receiving owner declines, and tells the sender", async () => {
   const [ida, leo, zed] = [await invite("ida"), await invite("leo"), await invite("zed")];
   await moveTo(ida, "leo");
   const { by, from, organization } =
@@ -134,7 +142,7 @@ it("leaves the site with its organization when the receiving lead declines, and 
   expect(told?.subject).toBe("Organization of leo declined ida-site");
 });
 
-it("lets a lead replace the receiving organization and withdraw the replacement by command", async () => {
+it("lets an owner replace the receiving organization and withdraw the replacement by command", async () => {
   const [raj, eva, mei] = [await invite("raj"), await invite("eva"), await invite("mei")];
   await moveTo(raj, "eva");
   const first = await reviewOffer(eva, raj);
@@ -147,22 +155,24 @@ it("lets a lead replace the receiving organization and withdraw the replacement 
 });
 
 it.each(["sender", "recipient"] as const)(
-  "keeps the site with its organization if the %s loses the lead role during acceptance",
+  "keeps the site with its organization if the %s loses the owner role during acceptance",
   async (side) => {
     const sender = await invite(`from-${side}`);
     const recipient = await invite(`to-${side}`);
     await moveTo(sender, `to-${side}`);
     const reviewed = await reviewOffer(recipient, sender);
-    const { visitor, organizationId } = side === "sender" ? sender : recipient;
+    const departing = side === "sender" ? sender : recipient;
+    await join(departing, `remaining-${side}@example.com`, "owner");
+    const { visitor, organizationId } = departing;
     const { members } = await visitor.run(() => openOrganization({ id: organizationId }));
-    const [lead] = members;
-    if (!lead) throw new Error("No lead to demote.");
+    const owner = members.find(({ accountId }) => accountId === departing.accountId);
+    if (!owner) throw new Error("No owner to demote.");
 
     const batch = site.system.batch.bind(site.system);
     using pending = vi.spyOn(site.system, "batch");
     pending.mockImplementationOnce(async (write) => {
       const demoted = await visitor.run(() =>
-        setRole({ organization: organizationId, id: lead.id, role: "developer" }),
+        setRole({ organization: organizationId, id: owner.id, role: "member" }),
       );
       expect(demoted).toMatchObject({ ok: true });
       return batch(write);

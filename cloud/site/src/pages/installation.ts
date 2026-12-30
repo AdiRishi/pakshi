@@ -7,7 +7,7 @@ import { deedAreas, kindsIn } from "../deeds/kinds";
 import { listDeeds } from "../deeds/list";
 import { limitAll, readLimits } from "../installation/limits";
 import { findDifferences, writeDownAll } from "../installation/reconcile";
-import { tellLeads } from "../installation/restores";
+import { tellOwners } from "../installation/restores";
 import { giveRuntime, tryRuntime } from "../installation/upgrades";
 import { addFromCloudflare, writeDown } from "../installation/write-down";
 import { openAsAdministrator, openProjectFor } from "../people/people";
@@ -137,7 +137,7 @@ export const tellAll = action({
     orRefuse(refuse, async () => {
       await openAsAdministrator(account);
       const restore = await site.system.data.restores.get({ id: input.id });
-      return restore ? { told: await tellLeads(restore) } : { told: 0 };
+      return restore ? { told: await tellOwners(restore) } : { told: 0 };
     }),
 });
 

@@ -17,7 +17,7 @@ export const emailOffer = ({
   site.system.email.send({
     to,
     subject: `${by} wants to give ${project} to ${organization}`,
-    text: `${by} wants to move the website ${project} to ${organization}. The website stays as it is, with its data, its domains and its Studio. After the move, the previous organization loses access.\n\nNothing changes before a lead of ${organization} accepts it here:\n\n${url}`,
+    text: `${by} wants to move the website ${project} to ${organization}. The website stays as it is, with its data, its domains and its Studio. After the move, the previous organization loses access.\n\nNothing changes before an owner of ${organization} accepts it here:\n\n${url}`,
   });
 
 export const emailDeclined = ({ to, by, project, organization }: Moving) =>

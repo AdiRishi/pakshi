@@ -9,6 +9,7 @@ import { closePreviews } from "../projects/previews";
 import { site } from "../site";
 import { emailInvitation } from "./emails";
 import { invitation, isExpected } from "./invitations";
+import { keepOwner, membershipChange } from "./ownership";
 import { AdministratorNeeded, holds, NoOrganization } from "./people";
 import { block, endRemoval, findOwnRemoval, giveAway, isKeptOut, type Removal } from "./removal";
 import { hasOrganizationRole } from "./roles";
@@ -60,7 +61,7 @@ export async function listMembers(organizationId: string) {
   return members.filter(hasOrganizationRole).flatMap(describe);
 }
 
-/** Whether everybody at this address may sign in anyway, so that a lead can add them. */
+/** Whether everybody at this address may sign in anyway, so that an owner can add them. */
 const hasAllowedDomain = (email: string) =>
   installationSettings.domains.some((domain) => email.endsWith(`@${domain}`));
 
@@ -112,13 +113,27 @@ export async function invitePerson(
     throw new Refused({
       reason: `${email} can sign in already. Add them to an organization on their page.`,
     });
+  const keep =
+    membership && organization?.role !== membership.role ? await keepOwner(membership) : null;
+  const change = organization ? await membershipChange(accountId, removal?.id) : null;
   await save(by, (data) => {
     if (isAdministrator && !known) data.administrators.upsert({ accountId }, { since: site.now() });
-    if (organization)
-      data.memberships.upsert(
-        { accountId, organizationId: organization.id },
-        { role: organization.role },
-      );
+    if (organization) {
+      keep?.(data);
+      change?.(data);
+      if (membership)
+        data.memberships.update(
+          membership.id,
+          { role: organization.role },
+          { if: { role: membership.role } },
+        );
+      else
+        data.memberships.create({
+          accountId,
+          organizationId: organization.id,
+          role: organization.role,
+        });
+    }
     if (!by) return;
     const place = found && organization ? { organization: found, role: organization.role } : {};
     if (organization && before !== undefined && before !== organization.role)
@@ -131,7 +146,7 @@ export async function invitePerson(
   });
   if (removal) await endRemoval(removal);
   if (isNew) await site.system.accounts.update(accountId, invitation(by?.actor.email ?? null));
-  if (before === "lead" && organization?.role !== "lead") await endKeysOf(accountId);
+  if (before === "owner" && organization?.role !== "owner") await endKeysOf(accountId);
   await emailInvitation({
     email,
     role: isAdministrator ? "administrator" : (organization?.role ?? null),
@@ -153,7 +168,7 @@ export async function inviteAgain(by: By, accountId: string) {
   ]);
   const memberships = saved.filter(hasOrganizationRole);
   const [first] = memberships;
-  const isLead = memberships.some(({ role }) => role === "lead");
+  const canManage = memberships.some(({ role }) => role === "owner");
   await save(by, (data) => {
     noteIn(data, by.actor, {
       what: "person.invited",
@@ -165,7 +180,7 @@ export async function inviteAgain(by: By, accountId: string) {
   await site.system.accounts.update(accountId, invitation(by.actor.email));
   await emailInvitation({
     email,
-    role: administrator ? "administrator" : isLead ? "lead" : first ? "developer" : null,
+    role: administrator ? "administrator" : canManage ? "owner" : first ? "member" : null,
     organization:
       !administrator && memberships.length === 1 && first?.organization
         ? await nameInEmail(first.organization)
@@ -193,9 +208,11 @@ export async function addToOrganization(
     });
   const isNew = !known || isExpected(known);
   const { id: accountId } = known ?? (await site.system.accounts.add({ email }));
+  const change = await membershipChange(accountId);
   await save(
     by,
     (data) => {
+      change(data);
       data.memberships.create({ accountId, organizationId: organization.id, role });
       const what = isNew ? "person.invited" : "person.added";
       noteIn(data, by.actor, { what, about: email, organization, role });
@@ -223,9 +240,14 @@ export async function changeRole(
   id: string,
   role: OrganizationRole,
 ) {
-  const { accountId, account, role: before } = await findMember(organization.id, id);
+  const member = await findMember(organization.id, id);
+  const { accountId, account, role: before } = member;
   if (role === before) return;
+  const keep = await keepOwner(member);
+  const change = role === "owner" ? await membershipChange(accountId) : null;
   await save(by, (data) => {
+    keep?.(data);
+    change?.(data);
     data.memberships.update(id, { role }, { if: { role: before } });
     noteIn(data, by.actor, {
       what: "person.role",
@@ -234,14 +256,17 @@ export async function changeRole(
       role,
     });
   });
-  if (role !== "lead") await endKeysOf(accountId);
+  if (role !== "owner") await endKeysOf(accountId);
 }
 
 /** Takes somebody out of one organization. They keep their console account and other organizations. */
 export async function leaveOrganization(by: By, organization: Organization, id: string) {
-  const { accountId, account } = await findMember(organization.id, id);
+  const member = await findMember(organization.id, id);
+  const { accountId, account, role } = member;
+  const keep = await keepOwner(member);
   await save(by, (data) => {
-    data.memberships.delete(id, { forever: true });
+    keep?.(data);
+    data.memberships.delete(id, { forever: true, if: { role } });
     noteIn(data, by.actor, {
       what: "person.left_organization",
       about: account?.email ?? "",
@@ -276,10 +301,10 @@ export async function setAdministrator(by: By, accountId: string, isOne: boolean
 }
 
 /** Everybody who can change something about a project of an organization. */
-export async function listLeads(organizationId: string) {
+export async function listOwners(organizationId: string) {
   const members = await listMembers(organizationId);
-  const leads = members.flatMap(({ role, email }) => (role === "lead" ? [email] : []));
-  return leads.length ? leads : listAdministrators();
+  const owners = members.flatMap(({ role, email }) => (role === "owner" ? [email] : []));
+  return owners.length ? owners : listAdministrators();
 }
 
 async function listAdministrators() {
@@ -287,11 +312,11 @@ async function listAdministrators() {
   return all.flatMap(({ account }) => account?.email ?? []);
 }
 
-/** The addresses of everybody who leads an organization or looks after the installation. */
-export async function listAllLeads() {
-  const leads = { where: { role: "lead" }, include: { account: true } } as const;
+/** The addresses of everybody who owns an organization or looks after the installation. */
+export async function listAllOwners() {
+  const owners = { where: { role: "owner" }, include: { account: true } } as const;
   const emails = new Set(await listAdministrators());
-  for await (const { account } of site.system.data.memberships.all(leads))
+  for await (const { account } of site.system.data.memberships.all(owners))
     if (account?.email) emails.add(account.email);
   return [...emails];
 }

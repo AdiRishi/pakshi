@@ -1,4 +1,5 @@
 import { installationSettings } from "@repo/cloud-contract/installation-settings";
+import { organizationRoles } from "@repo/cloud-contract/organization-roles";
 import { action, field, go, query } from "pakshi";
 
 import { orNotFound, orRefuse, refusals } from "../command/answers";
@@ -15,12 +16,12 @@ import {
 import { addOrganization, deleteOrganization, renameOrganization } from "../people/organizations";
 import { listOrganizations, openAsAdministrator, openOrganizationFor } from "../people/people";
 import { removeAddress, removePerson } from "../people/removal";
-import { invitationRoles, organizationRoles } from "../people/roles";
+import { invitationRoles } from "../people/roles";
 import { listSites } from "../projects/list";
 import { listOffers } from "../projects/transfer";
 import { longestName, site } from "../site";
 
-const role = field.select({ options: organizationRoles, default: "developer" });
+const role = field.select({ options: organizationRoles, default: "member" });
 const address = field.text({ format: "email" });
 const mostSites = 8;
 
@@ -28,19 +29,19 @@ export const openOrganization = query({
   signedIn: true,
   input: { id: field.text() },
   run: async ({ input, account }) => {
-    const organization = await orNotFound(openOrganizationFor(account.id, input.id, "developer"));
-    const isLead = organization.role !== "developer";
+    const organization = await orNotFound(openOrganizationFor(account.id, input.id, "member"));
+    const canManage = organization.role !== "member";
     const all = { isWaiting: false, search: null, organization: null, state: null, cursor: null };
     const [members, { newcomers }, { items, total }, offers] = await Promise.all([
       listMembers(organization.id),
-      isLead ? listPeople() : { newcomers: [] },
+      canManage ? listPeople() : { newcomers: [] },
       listSites([organization], all),
       listOffers([organization]),
     ]);
     return {
       id: organization.id,
       name: organization.name,
-      isLead,
+      canManage,
       isAdministrator: organization.role === "administrator",
       members,
       /** Console accounts without an organization. */
@@ -73,9 +74,9 @@ export const openOrganizations = query({
           role,
           people: members.length,
           sites,
-          /** Without whoever reads it, because their role says that they lead it. */
-          otherLeads: members.flatMap((member) =>
-            member.role === "lead" && (role !== "lead" || member.accountId !== account.id)
+          /** Without whoever reads it, because their role says that they own it. */
+          otherOwners: members.flatMap((member) =>
+            member.role === "owner" && (role !== "owner" || member.accountId !== account.id)
               ? [member.name ?? member.email]
               : [],
           ),
@@ -91,7 +92,7 @@ export const addMember = action({
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
-      const organization = await openOrganizationFor(account.id, input.organization, "lead");
+      const organization = await openOrganizationFor(account.id, input.organization, "owner");
       await addToOrganization(organization, organization, input.email.toLowerCase(), input.role);
     }),
 });
@@ -104,12 +105,12 @@ export const setRole = action({
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
-      const organization = await openOrganizationFor(account.id, input.organization, "lead");
+      const organization = await openOrganizationFor(account.id, input.organization, "owner");
       await changeRole(organization, organization, input.id, input.role);
     }),
 });
 
-/** Leads take others out, and everybody can leave. */
+/** Owners take others out, and everybody can leave. */
 export const takeOut = action({
   signedIn: true,
   input: member,
@@ -120,7 +121,7 @@ export const takeOut = action({
       const organization = await openOrganizationFor(
         account.id,
         input.organization,
-        own ? "developer" : "lead",
+        own ? "member" : "owner",
       );
       await leaveOrganization(organization, organization, input.id);
     });
@@ -180,7 +181,7 @@ export const inviteAnybody = action({
   },
   refusals,
   run: ({ input: { email, organization, role }, account, refuse }) => {
-    const isInOrganization = role === "developer" || role === "lead";
+    const isInOrganization = role === "member" || role === "owner";
     if (isInOrganization && organization === null)
       return refuse("refused", "Choose the organization that they work in.");
     return orRefuse(refuse, async () =>

@@ -54,7 +54,7 @@ export const openSites = query({
   run: async ({ account }) => {
     const { organizations } = await listOrganizations(account.id);
     return {
-      /** Sites that other organizations want to give to one that this person leads. */
+      /** Sites that other organizations want to give to one that this person owns. */
       offers: await listOffers(organizations),
     };
   },
@@ -65,7 +65,7 @@ export const openNewSite = query({
   run: async ({ account }) => {
     const { organizations } = await listOrganizations(account.id);
     return {
-      organizations: organizations.filter(({ role }) => role !== "developer"),
+      organizations: organizations.filter(({ role }) => role !== "member"),
       sitesDomain: sitesDomain(),
       /** `null` if nobody knows. Then they choose one themselves. */
       place: guessPlace(),
@@ -85,7 +85,7 @@ export const createSite = action({
     const name = input.name.toLowerCase();
     await orRefuse(refuse, async () =>
       addProject(
-        await openOrganizationFor(account.id, input.organization, "lead"),
+        await openOrganizationFor(account.id, input.organization, "owner"),
         name,
         input.visitors,
       ),

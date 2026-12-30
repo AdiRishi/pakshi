@@ -47,7 +47,7 @@ it("takes a deleted project offline at once, and its data after a week", async (
     }),
   ]);
   const again = visitor.run(async () =>
-    addProject(await openOrganizationFor(accountId, organizationId, "lead"), "tom-site", "asia"),
+    addProject(await openOrganizationFor(accountId, organizationId, "owner"), "tom-site", "asia"),
   );
   await expect(again).rejects.toThrow("is taken");
 });

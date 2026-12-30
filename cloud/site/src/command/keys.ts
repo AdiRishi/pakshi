@@ -63,10 +63,10 @@ export async function endKey(project: Asked, id: string) {
 /** Whether deploy keys that somebody made go on. */
 const maySend = async (accountId: string, organizationId: string) => {
   const standing = await findStanding(accountId, organizationId);
-  return standing !== null && isAllowed(standing.role, "lead");
+  return standing !== null && isAllowed(standing.role, "owner");
 };
 
-/** Ends those of a project whose maker doesn't lead its organization any more. */
+/** Ends those of a project whose maker doesn't own its organization any more. */
 export async function endKeysLeftIn(project: Pick<Project, "id" | "organizationId">) {
   for (const { id, madeBy } of await listKeys(project.id))
     if (!(await maySend(madeBy, project.organizationId)))
@@ -74,7 +74,7 @@ export async function endKeysLeftIn(project: Pick<Project, "id" | "organizationI
 }
 
 /**
- * For somebody who may not be a lead any more. Whoever becomes one again gets none of their old
+ * For somebody who may not be an owner any more. Whoever becomes one again gets none of their old
  * keys back.
  */
 export async function endKeysOf(accountId: string) {

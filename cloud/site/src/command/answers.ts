@@ -1,4 +1,4 @@
-import { LeadNeeded, NoProject, NotNow, Refused } from "@repo/cloud-contract";
+import { OrganizationOwnerNeeded, NoProject, NotNow, Refused } from "@repo/cloud-contract";
 import { notFound } from "@tanstack/react-router";
 
 import { AdministratorNeeded, NoOrganization } from "../people/people";
@@ -8,7 +8,7 @@ import { sentenceOnPage } from "./on-page";
 const saysNo = <Thrown>(error: Thrown) =>
   error instanceof Refused ||
   error instanceof NotNow ||
-  error instanceof LeadNeeded ||
+  error instanceof OrganizationOwnerNeeded ||
   error instanceof AdministratorNeeded ||
   error instanceof NoProject ||
   error instanceof NoOrganization;

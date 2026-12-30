@@ -42,7 +42,7 @@ export const transfer = ({
       return {
         text: moved.hasMoved
           ? `${name} now belongs to ${moved.organization}. Its address and data stay the same.`
-          : `Pakshi emailed the leads of ${moved.organization}. A lead can accept ${name} at ${moved.url}. Until then, nothing changes. \`npx pakshi transfer --cancel\` takes that back.`,
+          : `Pakshi emailed the owners of ${moved.organization}. An owner can accept ${name} at ${moved.url}. Until then, nothing changes. \`npx pakshi transfer --cancel\` takes that back.`,
         data: moved,
       };
     }),

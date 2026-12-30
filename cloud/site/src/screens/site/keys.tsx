@@ -16,7 +16,7 @@ const route = getRouteApi("/_app/sites/$name/keys");
 
 export function Keys() {
   const { address } = useMe();
-  const { name, isLead, canChange } = useSite();
+  const { name, canManage, canChange } = useSite();
   const keys = route.useLoaderData();
   const text = useWords(words);
   const { momentInside } = useFormat();
@@ -38,7 +38,7 @@ export function Keys() {
         title={text.keys}
         description={text.keysWhy}
         action={
-          isLead && canChange
+          canManage && canChange
             ? { label: text.newKey, onAction: () => setIsMaking(true) }
             : undefined
         }
@@ -54,7 +54,7 @@ export function Keys() {
                 end={usedAt ? text.usedAt(momentInside(usedAt.getTime())) : text.neverUsed}
                 state={madeBy === null ? { tone: "bad", label: text.keyEnded } : undefined}
                 actions={
-                  isLead
+                  canManage
                     ? [
                         {
                           label: text.endKey,
@@ -77,7 +77,7 @@ export function Keys() {
           </Rows>
         ) : (
           <p className="text-muted-foreground">
-            {isLead ? text.noKeys : `${text.noKeys} ${text.onlyLeads}`}
+            {canManage ? text.noKeys : `${text.noKeys} ${text.onlyOwners}`}
           </p>
         )}
       </Section>

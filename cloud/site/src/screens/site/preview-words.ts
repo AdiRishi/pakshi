@@ -9,7 +9,7 @@ export const words = inLanguages({
     toReview: "To review",
     stopped: "Nobody can make a preview now",
     stoppedWhy:
-      "The previews ended when the site was stopped. New ones are possible once a lead allows it again on the overview.",
+      "The previews ended when the site was stopped. New ones are possible once an owner allows it again on the overview.",
     why: "Each preview keeps its build and has its own data, Studio and test inbox. Payments are simulated, and emails go to that inbox instead of people. Anybody with the link can open it.",
     noneWhy:
       "This command, in the folder of the website, makes one with a link, data, Studio and test inbox of its own. The site itself stays as it is.",
@@ -94,7 +94,7 @@ export const words = inLanguages({
     toReview: "À examiner",
     stopped: "Personne ne peut créer d'aperçu maintenant",
     stoppedWhy:
-      "Les aperçus ont pris fin quand le site a été arrêté. De nouveaux seront possibles quand un responsable l'autorise sur la page de résumé.",
+      "Les aperçus ont pris fin quand le site a été arrêté. De nouveaux seront possibles quand un propriétaire l'autorise sur la page de résumé.",
     why: "Chaque aperçu garde son build et a ses propres données, son Studio et sa boîte de test. Les paiements sont simulés, et les e-mails vont dans cette boîte et à personne d'autre. Toute personne qui a le lien peut l'ouvrir.",
     noneWhy:
       "Cette commande, dans le dossier du site, en crée un avec son propre lien, ses données, son Studio et sa boîte de test. Le site lui-même ne change pas.",

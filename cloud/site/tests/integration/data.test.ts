@@ -1,4 +1,4 @@
-import { LeadNeeded, Refused } from "@repo/cloud-contract";
+import { OrganizationOwnerNeeded, Refused } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { openPerson } from "../../src/people/list";
@@ -19,10 +19,10 @@ async function fill({ ask, params }: Invited, ...statements: readonly string[]) 
   return response.ok ? response.json() : response.status;
 }
 
-it("lets a developer import into a project, and only a lead copy or replace its data", async () => {
+it("lets a member import into a project, and only an owner copy or replace its data", async () => {
   const zahra = await invite("zahra");
   const { params } = zahra;
-  const yusuf = await join(zahra, "yusuf@example.com", "developer");
+  const yusuf = await join(zahra, "yusuf@example.com", "member");
   await zahra.deploy("one");
   expect(await zahra.ask((cloud) => cloud.data.planBackup({ params }))).toMatchObject({
     release: 1,
@@ -34,14 +34,14 @@ it("lets a developer import into a project, and only a lead copy or replace its 
   expect((await yusuf.ask((cloud) => cloud.data.signInLink({ params, payload }))).url).toContain(
     "zahra-site",
   );
-  const forLeads = [
+  const forOwners = [
     yusuf.ask((cloud) => cloud.data.planBackup({ params })),
     // It opens the sign-ins and passwords of staff.
     yusuf.ask((cloud) => cloud.data.openBackupDoor({ params })),
     yusuf.ask((cloud) => cloud.data.openRestoreDoor({ params })),
     yusuf.ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) })),
   ];
-  for (const call of forLeads) await expect(call).rejects.toThrow(LeadNeeded);
+  for (const call of forOwners) await expect(call).rejects.toThrow(OrganizationOwnerNeeded);
 });
 
 it("keeps a project offline until all data of a backup is there", async () => {
@@ -108,15 +108,15 @@ it("never puts a site online with half of a backup", async () => {
 });
 
 it("keeps a filled project private if the restore stopped before authorizing launch", async () => {
-  const lead = await invite("teashop");
-  const { params, ask } = lead;
-  const build = await lead.upload("one");
+  const owner = await invite("teashop");
+  const { params, ask } = owner;
+  const build = await owner.upload("one");
   const start = () =>
     ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup } }));
   await start();
   await local.advance("0 minutes");
   await fill(
-    lead,
+    owner,
     "CREATE TABLE guests (id TEXT)",
     "INSERT INTO guests VALUES ('ines')",
     "CREATE TABLE pakshi_restores (id TEXT PRIMARY KEY, taken_at INTEGER, restored_at INTEGER)",
@@ -126,28 +126,28 @@ it("keeps a filled project private if the restore stopped before authorizing lau
 
   const finish = () =>
     ask((cloud) => cloud.data.finishRestore({ params, payload: { build, backup } }));
-  await lead.deploy("two");
-  expect(await lead.page()).toBeNull();
+  await owner.deploy("two");
+  expect(await owner.page()).toBeNull();
 
   await start();
   await local.advance("0 minutes");
   await finish();
   // Another deploy replaces the requested release before the project can put it online.
-  await lead.deploy("two");
-  expect(await lead.page()).toBeNull();
+  await owner.deploy("two");
+  expect(await owner.page()).toBeNull();
 
   await start();
   await local.advance("0 minutes");
   await finish();
   await local.advance("0 minutes");
-  expect(await lead.page()).toBe("one");
+  expect(await owner.page()).toBe("one");
 });
 
 it("does not let an earlier finish request launch another restore or build", async () => {
-  const lead = await invite("bakery");
-  const { params, ask } = lead;
-  const first = { build: await lead.upload("one"), backup };
-  const next = { build: await lead.upload("two"), backup: crypto.randomUUID() };
+  const owner = await invite("bakery");
+  const { params, ask } = owner;
+  const first = { build: await owner.upload("one"), backup };
+  const next = { build: await owner.upload("two"), backup: crypto.randomUUID() };
   const start = (payload: typeof first) =>
     ask((cloud) => cloud.data.startRestore({ params, payload }));
   const finish = (payload: typeof first) =>
@@ -160,15 +160,15 @@ it("does not let an earlier finish request launch another restore or build", asy
   await expect(finish({ ...next, backup: first.backup })).rejects.toThrow(Refused);
   await expect(finish({ ...next, build: first.build })).rejects.toThrow(Refused);
   await local.advance("0 minutes");
-  expect(await lead.page()).toBeNull();
-  expect(await lead.status()).toMatchObject({ restoring: true });
+  expect(await owner.page()).toBeNull();
+  expect(await owner.status()).toMatchObject({ restoring: true });
 
   await finish(next);
   await local.advance("0 minutes");
   await finish(next);
   await local.advance("0 minutes");
-  expect(await lead.page()).toBe("two");
-  expect(await lead.status()).toMatchObject({ live: { release: 1 }, restoring: false });
+  expect(await owner.page()).toBe("two");
+  expect(await owner.status()).toMatchObject({ live: { release: 1 }, restoring: false });
 });
 
 it("lets a deployment take the place of a restore of which no data came", async () => {
@@ -309,16 +309,16 @@ it("ends a rewind that fails only when today's records are back", async () => {
   expect(await pablo.page()).toBe("two");
 });
 
-it("lists a granted nightly download among the copies a lead took, but not an erasure check", async () => {
-  const lead = await invite("nia");
-  await lead.deploy("one");
-  const { params } = lead;
+it("lists a granted nightly download among the copies an owner took, but not an erasure check", async () => {
+  const owner = await invite("nia");
+  await owner.deploy("one");
+  const { params } = owner;
   const copies = async () =>
-    (await lead.visitor.run(() => openPerson(lead.accountId))).known.filter(
+    (await owner.visitor.run(() => openPerson(owner.accountId))).known.filter(
       (one) => one.what === "data.exported",
     );
-  await lead.ask((cloud) => cloud.data.openErasureDoor({ params }));
+  await owner.ask((cloud) => cloud.data.openErasureDoor({ params }));
   expect(await copies()).toEqual([]);
-  await lead.ask((cloud) => cloud.data.openBackupDoor({ params }));
+  await owner.ask((cloud) => cloud.data.openBackupDoor({ params }));
   expect(await copies()).toMatchObject([{ project: params.project, state: "done" }]);
 });

@@ -30,7 +30,7 @@ const hasSecret = async ({ ask, params }: Invited) =>
 
 it("leaves the production secret alone when a colleague has published since the review", async () => {
   const tea = await invite("stale-value");
-  const colleague = await join(tea, "colleague@example.com", "developer");
+  const colleague = await join(tea, "colleague@example.com", "member");
   const { id } = await review(tea, "shop");
   const asked = { name: tea.params.project, id, replaces: null };
   const first = await colleague.visitor.run(() =>
@@ -45,7 +45,7 @@ it("leaves the production secret alone when a colleague has published since the 
 
 it("saves only the value of the approval that wins when two arrive together", async () => {
   const tea = await invite("two-values");
-  const colleague = await join(tea, "second@example.com", "developer");
+  const colleague = await join(tea, "second@example.com", "member");
   const { id } = await review(tea, "shop");
   const asked = { name: tea.params.project, id, replaces: null };
   const [mine, theirs] = await Promise.all([

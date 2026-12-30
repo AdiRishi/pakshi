@@ -11,7 +11,7 @@ import { words } from "./words";
 
 const route = getRouteApi("/_app/sites/$name_/take");
 
-/** Where a lead decides whether their organization takes over a site of another one. */
+/** Where an owner decides whether their organization takes over a site of another one. */
 export function Take() {
   const { name } = route.useParams();
   const offer = route.useLoaderData();

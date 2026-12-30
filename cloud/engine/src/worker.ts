@@ -29,8 +29,8 @@ const methods = guard({
  * Only the Cloud site can call the methods. The engine knows no people, and believes the Cloud
  * site about who may do what. If somebody takes the Cloud site over:
  *
- * - They could do to every project of this installation what a lead can: deploy code that reads its
- *   secrets, delete it, change its domains, and get a way into its data and its Studio.
+ * - They could deploy code that reads the secrets of any project in this installation, delete the
+ *   project, change its domains, and gain access to its data and Studio.
  * - They couldn't read the token, so they can do nothing any more once the binding is cut.
  * - They couldn't reach anything else in the account. `door.ts` only lets in what has the form of an ID,
  *   a name or a hash, and Distilled makes each of them one part of a path.

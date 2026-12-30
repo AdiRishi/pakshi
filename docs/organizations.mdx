@@ -7,16 +7,16 @@ Each hosted site belongs to one organization on a [Pakshi Cloud installation](./
 
 ## Decide who can launch
 
-A **Developer** can release any site in the organization. A **Lead** can also manage membership and transfer sites.
+A **Member** can release any site in the organization. An **Owner** can also manage membership and transfer sites.
 
-If only leads may launch, keep draft authors out of both organization roles and the administrator role. Have a lead authorize **Build and preview** for one project in the author's separate workspace. This grant limits that session only. It leaves existing organization permissions intact.
+If only owners may launch, keep draft authors out of both organization roles and the administrator role. Have an owner authorize **Build and preview** for one project in the author's separate workspace. This grant limits that session only. It leaves existing organization permissions intact.
 
 ## Create the project
 
 1. As an administrator, check **Installation** for the email domains allowed to sign in. Signing in does not add anyone to an organization.
-2. Open **Organizations**, choose **New organization**, enter a unique name and choose **Create organization**. A new installation starts with no organizations.
+2. Open **Organizations**, choose **New organization**, enter a unique name and choose **Create organization**. A new installation starts with no organizations. You become the first owner of each organization you create. Organization ownership gives you no Studio account.
 3. On the organization page, choose **Add somebody** for each person who may deploy. Access starts immediately. Anyone who can deploy can run code that reads the site's private data. Only administrators can invite people outside the allowed domains.
-4. As an administrator or lead, open **Sites** and choose **New site**. Select the organization if you have a choice. Enter a site name unique across the installation, such as `tea-shop`, and choose where most visitors live. The name and database location stay fixed. Avoid `new`, which opens the creation form.
+4. As an administrator or owner, open **Sites** and choose **New site**. Select the organization if you have a choice. Enter a site name unique across the installation, such as `tea-shop`, and choose where most visitors live. The name and database location stay fixed. Avoid `new`, which opens the creation form.
 5. Give the agent the project's console link, such as `https://pakshi.acme-sites.com/sites/tea-shop`. A hosted preview works before the first deployment.
 
 ## Let an agent preview one site
@@ -44,16 +44,24 @@ Use a separate, trusted workspace for tasks that need your full account. Replace
 PAKSHI_CLOUD=https://pakshi.acme-sites.com npx pakshi login
 ```
 
-- Developers can deploy and roll back, read source and logs, set secrets and import data on sites in their organizations.
-- Leads also manage membership, sites, domains, deploy keys, [backups](./backups.mdx) and [transfers](./move.mdx).
+- Members can deploy and roll back, read source and logs, set secrets and import data on sites in their organizations.
+- Owners also manage membership, sites, domains, deploy keys, [backups](./backups.mdx) and [transfers](./move.mdx).
 - Administrators manage all organizations, console accounts and Pakshi versions.
 
-After launch, a lead can choose **Make a link for an owner** on the site's menu or use the [owner command](./deploy.mdx). Verify that the owner can sign in to the live Studio. Staff decide what content to publish.
+After launch, an organization owner can choose **Make a link for an owner** on the site's menu or use the [owner command](./deploy.mdx). Verify that the owner can sign in to the live Studio. Staff decide what content to publish.
 
 ## Automate releases
 
-As a lead, open the site's **Deploy keys** page and choose **Make a key**. Save it once in the deployment service as `PAKSHI_DEPLOY_KEY`. Set `PAKSHI_CLOUD` to the console address and commit the site's `pakshi.json`. Build from tracked files. A key can preview, deploy, roll back and read status for that project. Choose **End** to revoke it.
+As an owner, open the site's **Deploy keys** page and choose **Make a key**. Save it once in the deployment service as `PAKSHI_DEPLOY_KEY`. Set `PAKSHI_CLOUD` to the console address and commit the site's `pakshi.json`. Build from tracked files. A key can preview, deploy, roll back and read status for that project. Choose **End** to revoke it.
+
+## Hand over an organization
+
+An organization can have several owners. On the organization page, choose **Make an owner** for a member who has signed in. An outstanding invitation alone is insufficient. Check that the new owner can manage the organization before you choose **Leave organization** or change your own role.
+
+Every organization needs at least one owner. An administrator can delete the last organization once it has no sites. A deleted site still belongs to its organization during the one-week recovery period.
 
 ## Remove access
 
 Removing someone from one organization leaves their other memberships intact. To revoke access across the installation, open their entry in **People** and choose **Remove from** followed by the console name. Check **Removed** for Studios still waiting to confirm removal and sites that need a new owner. Replace affected deploy keys.
+
+Before deleting your console account, leave every organization. If you are an administrator, ask another administrator to remove that role too.

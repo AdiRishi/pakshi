@@ -57,11 +57,11 @@ export const ProjectStatus = Schema.Struct({
   studio: Schema.String,
   /** Where most of its visitors are. The database is made near them once. */
   visitors: Schema.NullOr(Schema.Literals(placeNames)),
-  /** Somebody took it offline, and a lead can put it online again. */
+  /** Somebody took it offline, and an owner can put it online again. */
   takenOffline: Schema.NullOr(
     Schema.Struct({ by: Schema.NullOr(Schema.String), why: Schema.NullOr(Schema.String) }),
   ),
-  /** A lead deleted it. The site is offline, and at this time its data goes. */
+  /** An owner deleted it. The site is offline, and at this time its data goes. */
   dataGoesAt: Schema.NullOr(Schema.Date),
   /** What visitors get, or got before it was taken offline. `null` before the first deployment. */
   live: Schema.NullOr(
@@ -152,13 +152,13 @@ const project = HttpApiGroup.make("project")
       query: { limit: Schema.FiniteFromString },
       success: Failures,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "developer"),
+    }).annotate(NeedsRole, "member"),
     /** All lines of the log about one request or one job, the first one first. */
     HttpApiEndpoint.get("request", "/failures/:request", {
       params: { ...params, request: Schema.String },
       success: Schema.Struct({ lines: Schema.Array(LogLine) }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "developer"),
+    }).annotate(NeedsRole, "member"),
     /** `offerBuild` in `cloud/projects`. */
     HttpApiEndpoint.post("offer", "/builds", {
       params,
@@ -247,7 +247,7 @@ const project = HttpApiGroup.make("project")
       payload: Schema.Struct({ email: Schema.String }),
       success: Schema.Struct({ url: Schema.String, expiresAt: Schema.Date }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "lead"),
+    }).annotate(NeedsRole, "owner"),
   )
   .prefix(projectPath)
   .middleware(OnProject)

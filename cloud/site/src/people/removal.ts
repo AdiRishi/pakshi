@@ -10,6 +10,7 @@ import { clearStudios } from "../handlers/clear-studios";
 import { closePreviews, listOpenPreviews } from "../projects/previews";
 import { stopDeploymentsOf } from "../projects/wanted";
 import { site } from "../site";
+import { keepOwner, membershipChange } from "./ownership";
 import { type By, hasChanged, save } from "./save";
 import { listOpenStudios } from "./studios";
 
@@ -34,8 +35,8 @@ export async function isRemoved(accountId: string) {
   return removals.some(({ accounts }) => accounts.some(({ account }) => account === accountId));
 }
 
-/** Below what one batch takes. Whoever is in more organizations loses the others right after it. */
-const mostInBatch = 90;
+// Reserve five of the 100 writes for both administrators, the revision, the removal and its deed.
+const membershipWrites = 95;
 
 /**
  * Ends everything that somebody can do here and in every Studio, and keeps them out. It is about one
@@ -96,14 +97,29 @@ async function remove(
 ) {
   if (accountId === by.actor.accountId)
     throw new Refused({ reason: "You can't remove yourself. Ask another administrator." });
-  const [administrator, { items: memberships }] = await Promise.all([
+  const change = await membershipChange(accountId);
+  const [administrator, memberships] = await Promise.all([
     site.system.data.administrators.get({ accountId }),
-    site.system.data.memberships.list({ where: { accountId }, limit: mostInBatch }),
+    Array.fromAsync(site.system.data.memberships.all({ where: { accountId } })),
   ]);
+  const owners = memberships.filter(({ role }) => role === "owner");
+  if (owners.length * 2 > membershipWrites)
+    throw new Refused({
+      reason:
+        "This person owns too many organizations to remove at once. Hand over some of their organizations first.",
+    });
+  const members = memberships.filter(({ role }) => role === "member");
+  const keep = await Promise.all(owners.map(keepOwner));
   const id = crypto.randomUUID();
   await save(by, (data) => {
+    change(data, id);
     if (administrator) data.administrators.delete(administrator.id, { forever: true });
-    for (const { id } of memberships) data.memberships.delete(id, { forever: true });
+    for (const check of keep) check?.(data);
+    for (const { id, role } of [
+      ...owners,
+      ...members.slice(0, membershipWrites - 2 * owners.length),
+    ])
+      data.memberships.delete(id, { forever: true, if: { role } });
     data.removals.create(
       {
         person: accountId,
@@ -198,7 +214,8 @@ async function endAll(accountId: string) {
   const forGood = { forever: true };
   const { administrators, memberships, logins, loginRequests } = site.system.data;
   for (const one of await administrators.all(theirs)) await administrators.delete(one.id, forGood);
-  for await (const { id } of memberships.all(theirs)) await memberships.delete(id, forGood);
+  for await (const { id } of memberships.all(theirs))
+    await memberships.delete(id, { forever: true, if: { role: "member" } });
   for await (const { id } of logins.all(theirs)) await logins.delete(id, forGood);
   for await (const { id } of loginRequests.all(theirs)) await loginRequests.delete(id, forGood);
   await endKeysOf(accountId);

@@ -154,7 +154,7 @@ export async function finishLogin({
       : "build and preview";
   const scope = grant
     ? `It can ${permission} for ${grant.project} only.`
-    : "It can deploy your organizations' sites. In organizations you lead, it can also change domains and delete sites.";
+    : "It can deploy your organizations' sites. In organizations you own, it can also change domains and delete sites.";
   await site.system.email.send({
     to: email,
     subject: grant

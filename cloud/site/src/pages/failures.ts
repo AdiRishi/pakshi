@@ -13,7 +13,7 @@ export const openFailures = query({
   signedIn: true,
   input: { name: field.text() },
   run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const project = await orNotFound(openProjectFor(account, input.name, "member"));
     const [found, { problems }] = await Promise.all([
       answerOf(() => readFailures(project, mostRead)),
       findProblems(project),
@@ -47,7 +47,7 @@ export const openRequest = query({
   signedIn: true,
   input: { name: field.text(), request: field.text() },
   run: async ({ input, account }) => {
-    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const project = await orNotFound(openProjectFor(account, input.name, "member"));
     return answerOf(async () => {
       const { lines } = await readRequest(project, input.request);
       return { lines: lines.map(({ at, ...line }) => ({ ...line, at: new Date(at) })) };

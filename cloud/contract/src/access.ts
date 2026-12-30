@@ -6,12 +6,13 @@ import * as Schema from "effect/Schema";
 import {
   CommandTooOld,
   DeployKeyRefused,
-  LeadNeeded,
+  OrganizationOwnerNeeded,
   LoginNeeded,
   NoProject,
   Refused,
 } from "./errors.ts";
-import type { Role, OrganizationRole } from "./roles.ts";
+import type { OrganizationRole } from "./organization-roles.ts";
+import type { Role } from "./roles.ts";
 
 /** Every call. One from a command that is too old is refused, and one that has a mistake in it. */
 export class FromCommand extends HttpApiMiddleware.Service<FromCommand>()(
@@ -49,7 +50,7 @@ export interface DeployKey {
   readonly keyId: string;
   readonly name: string;
   readonly projectId: string;
-  /** The account of the lead who made it. */
+  /** The account of the owner who made it. */
   readonly madeBy: string;
   readonly usedAt: Date | null;
 }
@@ -112,7 +113,9 @@ export class CurrentProject extends Context.Service<
 export class OnProject extends HttpApiMiddleware.Service<
   OnProject,
   { requires: CurrentCaller; provides: CurrentProject }
->()("@repo/cloud-contract/OnProject", { error: [NoProject, LeadNeeded, DeployKeyRefused] }) {}
+>()("@repo/cloud-contract/OnProject", {
+  error: [NoProject, OrganizationOwnerNeeded, DeployKeyRefused],
+}) {}
 
 /** The start of the address of every call. */
 export const apiPath = "/api";

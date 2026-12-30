@@ -1,13 +1,13 @@
 import { projectAccess, ProjectDomain } from "@repo/cloud-contract";
 import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
+import { organizationRoles } from "@repo/cloud-contract/organization-roles";
 import { mostPreviews } from "@repo/cloud-projects/rules";
 import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
 
 import { beforeRequest } from "./before-request";
 import { deedStates, deeds } from "./deeds/kinds";
-import { organizationRoles } from "./people/roles";
 
 export const longestName = 60;
 export const consoleTitle = `Pakshi at ${installationSettings.name}`;
@@ -62,7 +62,7 @@ export const site = defineSite({
     memberships: records({
       staff: "hidden",
       owned: true,
-      whenAccountDeleted: "delete",
+      whenAccountDeleted: "refuse",
       fields: {
         organizationId: field.reference({ to: "organizations", whenDeleted: "delete" }),
         role: field.select({ options: organizationRoles }),
@@ -70,12 +70,22 @@ export const site = defineSite({
       unique: [["accountId", "organizationId"]],
       indexes: ["organizationId"],
     }),
-    /** They look after the installation, and may do in each organization what its leads do. */
+    membershipRevisions: records({
+      staff: "hidden",
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: {
+        revision: field.text(),
+        removalId: field.reference({ to: "removals", optional: true, whenDeleted: "delete" }),
+      },
+      unique: ["accountId"],
+    }),
+    /** They look after the installation, and may do in each organization what its owners do. */
     administrators: records({
       staff: "hidden",
       owned: true,
       // Only another one can take this away, so there always is one.
-      whenAccountDeleted: "refuseIfUsed",
+      whenAccountDeleted: "refuse",
       fields: { since: field.datetime() },
       unique: ["accountId"],
     }),
@@ -151,7 +161,7 @@ export const site = defineSite({
         // The last line of `deeds` about it, for the list of all.
         changedAt: field.datetime({ optional: true }),
         lastDeedId: field.reference({ to: "deeds", optional: true, whenDeleted: "clear" }),
-        /** When its data goes. A lead deleted the project. Until then, one can bring it back. */
+        /** When its data goes. An owner deleted the project. Until then, one can bring it back. */
         dataGoesAt: field.datetime({ optional: true }),
         /** Account of who deleted it. */
         deletedBy: field.text({ optional: true }),
@@ -375,7 +385,7 @@ export const site = defineSite({
         /** Projects for which it didn't work. */
         refusedBy: field.text({ optional: true }),
         /**
-         * Projects that can't get it yet. Each says why. Its leads know if they have to deploy with
+         * Projects that can't get it yet. Each says why. Its owners know if they have to deploy with
          * a newer Pakshi first.
          */
         projectsSkipped: field.number({ default: 0 }),
@@ -400,7 +410,7 @@ export const site = defineSite({
         until: field.datetime(),
         retryAt: field.datetime({ optional: true }),
         comparedAt: field.datetime({ optional: true }),
-        /** The leads were told. */
+        /** The owners were told. */
         toldAt: field.datetime({ optional: true }),
       },
     }),
@@ -430,7 +440,7 @@ export const site = defineSite({
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         name: field.text({ maxLength: 60 }),
         hash: field.text(),
-        // It works as long as this person leads the organization.
+        // It works as long as this person owns the organization.
         madeBy: field.text(),
         usedAt: field.datetime({ optional: true }),
       },

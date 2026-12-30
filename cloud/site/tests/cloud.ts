@@ -21,6 +21,7 @@ import { allowComputer } from "../src/command/logins";
 import { findNewRuntimes } from "../src/installation/runtimes";
 import { tryRuntime } from "../src/installation/upgrades";
 import { lookAndWriteDown } from "../src/installation/write-down";
+import { openDoor } from "../src/pages/frame";
 import { openOffer, readReleases, readSiteDeeds } from "../src/pages/site";
 import { readSites } from "../src/pages/sites";
 import { begin } from "../src/people/beginning";
@@ -147,7 +148,7 @@ export async function login(visitor: TestVisitor, computer: string) {
   return { token, ask: commandOf(visitor, token) };
 }
 
-/** The lead of an organization of their own, with a project and the login of their command. */
+/** The owner of an organization of their own, with a project and the login of their command. */
 export async function invite(name: string) {
   const visitor = await local.visitor({ email: `${name}@example.com`, name });
   const accountId = visitor.accountId ?? "";
@@ -156,8 +157,8 @@ export async function invite(name: string) {
     const { id: organizationId } = await site.system.data.organizations.create({
       name: `Organization of ${name}`,
     });
-    await site.system.data.memberships.create({ accountId, organizationId, role: "lead" });
-    const organization = await openOrganizationFor(accountId, organizationId, "lead");
+    await site.system.data.memberships.create({ accountId, organizationId, role: "owner" });
+    const organization = await openOrganizationFor(accountId, organizationId, "owner");
     return { organizationId, projectId: await addProject(organization, `${name}-site`, "asia") };
   });
   const { token, ask } = await login(visitor, `${name}'s laptop`);
@@ -165,7 +166,7 @@ export async function invite(name: string) {
   const want = (build: string) =>
     ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
   const openAs = () =>
-    visitor.run(async () => openProjectFor({ id: accountId }, params.project, "lead"));
+    visitor.run(async () => openProjectFor({ id: accountId }, params.project, "owner"));
   return {
     visitor,
     accountId,
@@ -198,7 +199,7 @@ export async function invite(name: string) {
       const { removed } = foundIn(await openPlatform().removePeople(project, asked));
       return removed.some((one) => one === email);
     },
-    /** What a lead does on its page. */
+    /** What an owner does on its page. */
     async takeOffline(why = "") {
       const project = await openAs();
       await visitor.run(() => takeOffline(project, why));
@@ -388,11 +389,12 @@ export async function changeAddress(visitor: TestVisitor, email: string) {
 export async function join(
   { visitor, accountId, organizationId }: Invited,
   email: string,
-  role: "developer" | "lead",
+  role: "member" | "owner",
 ) {
   const newcomer = await local.visitor({ email });
+  await newcomer.run(() => openDoor());
   await visitor.run(async () => {
-    const organization = await openOrganizationFor(accountId, organizationId, "lead");
+    const organization = await openOrganizationFor(accountId, organizationId, "owner");
     await addToOrganization(organization, organization, email, role);
   });
   return {

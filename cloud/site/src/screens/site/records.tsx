@@ -12,7 +12,7 @@ import { words } from "./settings-words";
 
 /** What brings back data. To go back to earlier code is on the page of the releases. */
 export function Records() {
-  const { name, live, isLead, canChange } = useSite();
+  const { name, live, canManage, canChange } = useSite();
   const text = useWords(words);
   const { run } = useAction(rewindSite);
   const [isOpen, setIsOpen] = useState(false);
@@ -33,15 +33,17 @@ export function Records() {
           <Row
             icon={<History />}
             title={text.rewind}
-            detail={isLead ? (canChange ? text.rewindShort : text.afterItIsOnline) : text.onlyLeads}
+            detail={
+              canManage ? (canChange ? text.rewindShort : text.afterItIsOnline) : text.onlyOwners
+            }
             actions={
-              isLead && canChange
+              canManage && canChange
                 ? [{ label: text.rewindChoose, onAction: () => setIsOpen(true) }]
                 : []
             }
           />
           <Row icon={<DatabaseBackup />} title={text.backup} detail={text.backupWhy}>
-            {isLead && (
+            {canManage && (
               <CopyText text={`npx pakshi backup ../${name}-backup`} label={text.copyCommand} />
             )}
           </Row>

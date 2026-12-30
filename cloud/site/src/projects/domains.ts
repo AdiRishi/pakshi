@@ -4,7 +4,7 @@ import { currentOption, type RecordOf } from "pakshi";
 import { refusedOnPage } from "../command/on-page";
 import { failWith } from "../data/refusals";
 import { asLongAsAllowed, noted } from "../deeds/note";
-import { listLeads } from "../people/members";
+import { listOwners } from "../people/members";
 import type { Asked } from "../people/people";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
@@ -205,7 +205,7 @@ async function lookAtMain(project: Project, main: Domain) {
   const next = await findNextMain(project.id, main.hostname);
   await useAsMain(project.id, next, { stopped: main.hostname });
   const address = mainAddressOf(project.name, next);
-  for (const to of await listLeads(project.organizationId))
+  for (const to of await listOwners(project.organizationId))
     await site.system.email.send({
       to,
       subject: `${main.hostname} doesn't show ${project.name} any more`,

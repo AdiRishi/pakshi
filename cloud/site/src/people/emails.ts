@@ -5,8 +5,9 @@ import { consoleTitle, site } from "../site";
 const abilities = {
   administrator:
     "As an administrator, you look after everything: people and organizations, every website, and the versions of Pakshi.",
-  lead: "As a lead, you can make and delete websites, connect domains, and choose who works in the organization.",
-  developer: "You can deploy, go back to an earlier release, and see what is online.",
+  owner:
+    "As an owner, you can make and delete websites, connect domains, and choose who works in the organization.",
+  member: "You can deploy, go back to an earlier release, and see what is online.",
 } satisfies Record<OrganizationRole | "administrator", string>;
 const noAbility = "You can see sites once somebody adds you to an organization.";
 

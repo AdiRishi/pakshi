@@ -1,3 +1,4 @@
+import { organizationRoles, type OrganizationRole } from "@repo/cloud-contract/organization-roles";
 import {
   type Action,
   FormDialog,
@@ -14,7 +15,6 @@ import { useAction } from "pakshi/react";
 import { useState } from "react";
 
 import { addMember, endOrganization, type openOrganization, rename } from "../../pages/people";
-import { organizationRoles } from "../../people/roles";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
@@ -31,7 +31,7 @@ type Member = Awaited<ReturnType<typeof openOrganization>>["members"][number];
 const other = "other";
 
 export function Organization() {
-  const { id, name, isLead, isAdministrator, members, offers, allSites } = route.useLoaderData();
+  const { id, name, canManage, isAdministrator, members, offers, allSites } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
   const { hasOrganizations } = useMe();
@@ -82,7 +82,7 @@ export function Organization() {
         back: { label: text.organizations, link: <Link to="/organizations" /> },
       })}
       more={more}
-      {...(isLead && {
+      {...(canManage && {
         mainAction: {
           label: text.addToOrganization,
           icon: <UserPlus aria-hidden />,
@@ -114,15 +114,11 @@ export function Organization() {
         </Section>
       )}
       <Section title={text.people} description={text.administratorsToo}>
-        {members.length ? (
-          <Rows label={text.people}>
-            {members.map((member) => (
-              <MemberRow key={member.id} member={member} />
-            ))}
-          </Rows>
-        ) : (
-          <p className="text-muted-foreground">{text.noMembers}</p>
-        )}
+        <Rows label={text.people}>
+          {members.map((member) => (
+            <MemberRow key={member.id} member={member} />
+          ))}
+        </Rows>
       </Section>
       {isAdding && <Add onClose={() => setIsAdding(false)} />}
       <FormDialog
@@ -140,7 +136,7 @@ export function Organization() {
 }
 
 function MemberRow({ member }: { readonly member: Member }) {
-  const { id, name, isLead, isAdministrator } = route.useLoaderData();
+  const { id, name, canManage, isAdministrator } = route.useLoaderData();
   const text = useWords(words);
   const { id: me } = useMe();
   const actionsFor = useRoleActions();
@@ -162,10 +158,10 @@ function MemberRow({ member }: { readonly member: Member }) {
       detail={member.name === null ? undefined : email}
       end={text.roles[role]}
       state={isInvited ? { tone: "waiting", label: text.notYet } : undefined}
-      {...((isLead || isMe) && {
+      {...((canManage || isMe) && {
         more: {
           label: text.actionsFor(who),
-          groups: [isLead ? [change] : [], [leave]],
+          groups: [canManage ? [change] : [], [leave]],
         },
       })}
     />
@@ -174,7 +170,7 @@ function MemberRow({ member }: { readonly member: Member }) {
 
 /** What the organization works on, whichever changed last is first. */
 function OrganizationSites() {
-  const { id, sites, allSites, isLead } = route.useLoaderData();
+  const { id, sites, allSites, canManage } = route.useLoaderData();
   const text = useWords(words);
   const { title } = useWords(siteWords);
   return (
@@ -192,7 +188,7 @@ function OrganizationSites() {
       ) : (
         <p className="text-muted-foreground">
           {text.noSites}{" "}
-          {isLead && <TextLink link={<Link to="/sites/new" />}>{text.newSite}</TextLink>}
+          {canManage && <TextLink link={<Link to="/sites/new" />}>{text.newSite}</TextLink>}
         </p>
       )}
       {sites.length > 0 && (
@@ -216,15 +212,15 @@ function Add({ onClose }: { readonly onClose: () => void }) {
   const form = useForm<{
     who: string | null;
     email: string;
-    role: "developer" | "lead" | null;
+    role: OrganizationRole | null;
   }>({
-    saved: { who: newcomers.length ? null : other, email: "", role: "developer" },
+    saved: { who: newcomers.length ? null : other, email: "", role: "member" },
     required: ({ who }) => ["who", "role", ...(who === other ? (["email"] as const) : [])],
     save: async ({ who, email, role }) => {
       return orRefuseForm(run)({
         organization: id,
         email: who === other || who === null ? email.trim() : who,
-        role: role ?? "developer",
+        role: role ?? "member",
       });
     },
   });

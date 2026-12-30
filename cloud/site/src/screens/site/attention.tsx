@@ -55,7 +55,7 @@ type Item = ComponentProps<typeof Row> & { readonly key: string };
 
 function useItems(): readonly Item[] {
   const site = useSite();
-  const { name, isLead, isAdministrator, live, offer, rewind, canChange, upgrade } = site;
+  const { name, canManage, isAdministrator, live, offer, rewind, canChange, upgrade } = site;
   const text = useWords(words);
   const { momentInside } = useFormat();
   const inside = (date: Date) => momentInside(date.getTime());
@@ -149,9 +149,9 @@ function useItems(): readonly Item[] {
         "owner",
         <KeyRound />,
         text.needsOwner,
-        isLead ? text.needsOwnerWhy : text.needsOwnerFor,
+        canManage ? text.needsOwnerWhy : text.needsOwnerFor,
         "waiting",
-        isLead
+        canManage
           ? [
               {
                 label: text.becomeOwner,
@@ -182,7 +182,7 @@ function useItems(): readonly Item[] {
         text.offered(offer.organization),
         text.offeredWhy(offer.organization, site.organization.name),
         "waiting",
-        isLead
+        canManage
           ? [
               {
                 label: text.keepIt,
@@ -233,7 +233,7 @@ function useItems(): readonly Item[] {
           text.rewound,
           text.rewoundWhy(inside(rewind.doneAt), inside(rewind.to)),
           "waiting",
-          isLead ? [undoOf(rewind.undo)] : [],
+          canManage ? [undoOf(rewind.undo)] : [],
         ),
         state: undefined,
       },

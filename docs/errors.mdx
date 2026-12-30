@@ -79,7 +79,7 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `Keep project logins separate`            | Use [a separate workspace](./organizations.mdx) with no other login or deploy key.                    |
 | `This project login has ended`            | Log out there. Request a fresh grant for the current organization and site.                           |
-| `This login can only build and preview`   | Give the reviewer the build ID. A developer can [publish the selected preview](./deploy.mdx).         |
+| `This login can only build and preview`   | Give the reviewer the build ID. A member can [publish the selected preview](./deploy.mdx).            |
 | `isn't available with a project login`    | Ask a [member](./organizations.mdx) with the required role to run the command in their own workspace. |
 | `The operator has not approved`           | Have the operator [review the exact Runtime file](./host.mdx).                                        |
 | `The preview used Runtime`                | Ask the administrator to align preview and production versions. Make and review a new preview.        |
@@ -104,10 +104,10 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 
 ## Running Pakshi Cloud
 
-| Message                                      | Action                                                                                         |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `Your Cloudflare sign-in has no active zone` | Check account ID, zone read access and the [dedicated zone](./host.mdx).                       |
-| `is already in use`                          | Check the installation name and domain for conflicts.                                          |
-| `Keep both tokens`                           | [Verify the replacement](./host.mdx) before revoking either token.                             |
-| `Cloudflare is still connecting`             | Wait for the certificate and repeat [host](./host.mdx).                                        |
-| `You have no site on Pakshi Cloud yet`       | Ask a lead or administrator for [access](./organizations.mdx), or create a site if authorized. |
+| Message                                      | Action                                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `Your Cloudflare sign-in has no active zone` | Check account ID, zone read access and the [dedicated zone](./host.mdx).                         |
+| `is already in use`                          | Check the installation name and domain for conflicts.                                            |
+| `Keep both tokens`                           | [Verify the replacement](./host.mdx) before revoking either token.                               |
+| `Cloudflare is still connecting`             | Wait for the certificate and repeat [host](./host.mdx).                                          |
+| `You have no site on Pakshi Cloud yet`       | Ask an owner or administrator for [access](./organizations.mdx), or create a site if authorized. |

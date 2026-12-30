@@ -83,7 +83,7 @@ const openStudio = ({ cloud, params }: CloudProject, studio: string) =>
     // The site is live whatever happens here, and the command that is named says what is wrong.
     Effect.catch(({ _tag }) =>
       Effect.succeed({
-        text: `Studio is at ${studio}. ${_tag === "LeadNeeded" || _tag === "DeployKeyRefused" ? "For a lead of the organization, " : ""}\`npx pakshi owner <email>\` makes the link with which somebody becomes its owner.`,
+        text: `Studio is at ${studio}. ${_tag === "OrganizationOwnerNeeded" || _tag === "DeployKeyRefused" ? "For an owner of the organization, " : ""}\`npx pakshi owner <email>\` makes the link with which somebody becomes its owner.`,
         ownerLink: null,
       }),
     ),
@@ -122,7 +122,7 @@ function describeSource(
       ],
     };
   const texts = [
-    `The source is on Pakshi Cloud for every developer of ${name}. On another computer, \`npx @pakshi/cli pull ${name}\` gets it. These stay on this computer: ${whatStaysHere}, and what \`.gitignore\` names.`,
+    `The source is on Pakshi Cloud for every member of ${name}. On another computer, \`npx @pakshi/cli pull ${name}\` gets it. These stay on this computer: ${whatStaysHere}, and what \`.gitignore\` names.`,
   ];
   return { short: "Its source is saved.", texts: isFirst ? texts : [] };
 }
