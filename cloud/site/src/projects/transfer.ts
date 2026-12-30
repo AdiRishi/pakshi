@@ -155,6 +155,7 @@ export async function takeOver(accountId: string, name: string, offerId: string)
   if (found?.offer.id !== offerId) throw hasChanged();
   const { project, offer, standing } = found;
   await moveProject(project, offer.to, offer.by, standing);
+  return offer.to.id;
 }
 
 /**

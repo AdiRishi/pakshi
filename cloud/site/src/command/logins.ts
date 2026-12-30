@@ -166,7 +166,7 @@ export async function finishLogin({
     to: email,
     subject: grant
       ? `${computer} can now work on ${grant.project}`
-      : `${computer} can now deploy your websites`,
+      : `${computer} is now connected to your account`,
     text: `Somebody signed in with the \`pakshi\` command on ${computer}. ${scope}\n\nIf that wasn't you, disconnect it here: ${site.url("/account")}`,
   });
   return { token, email, grant: describeGrant(grant) };

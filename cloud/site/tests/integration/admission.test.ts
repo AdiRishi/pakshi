@@ -8,7 +8,7 @@ import { createSite, findAnything } from "../../src/pages/sites";
 import { accept, local, login, named, openInstallation, signInCode, sitesOf } from "../cloud";
 import { draw } from "../draw";
 
-it("keeps the only organization's site private until a colleague accepts the invitation", async () => {
+it("keeps the only organization's site private after a colleague accepts the invitation", async () => {
   const { visitor: ada } = await openInstallation();
   await ada.run(() => newOrganization({ name: "Design" }));
   const organizations = await ada.run(() => openOrganizations());

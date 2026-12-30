@@ -309,8 +309,8 @@ export const takeSite = action({
   input: reviewedOffer,
   refusals,
   run: async ({ input: { name, offerId }, account, refuse }) => {
-    await orRefuse(refuse, () => takeOver(account.id, name, offerId));
-    return go(`/sites/${name}`);
+    const id = await orRefuse(refuse, () => takeOver(account.id, name, offerId));
+    return go(`/organizations/${id}`);
   },
 });
 

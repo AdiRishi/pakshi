@@ -38,8 +38,17 @@ type Member = Awaited<ReturnType<typeof openOrganization>>["members"][number];
 const other = "other";
 
 export function Organization() {
-  const { id, name, canManage, isAdministrator, members, offers, invitations, allSites } =
-    route.useLoaderData();
+  const {
+    id,
+    name,
+    canManage,
+    isAdministrator,
+    members,
+    offers,
+    invitations,
+    allSites,
+    managedSites,
+  } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
   const { hasOrganizations } = useMe();
@@ -87,7 +96,7 @@ export function Organization() {
   return (
     <Page
       title={name}
-      facts={`${text.members(members.length)}, ${text.sites(allSites)}`}
+      facts={`${text.members(members.length)}, ${text.sites(managedSites.length || allSites)}`}
       {...((isAdministrator || hasOrganizations) && {
         back: { label: text.organizations, link: <Link to="/organizations" /> },
       })}
@@ -218,11 +227,16 @@ function MemberRow({ member }: { readonly member: Member }) {
 
 /** What the organization works on, whichever changed last is first. */
 function OrganizationSites() {
-  const { id, sites, allSites, canManage } = route.useLoaderData();
+  const { id, sites, allSites, managedSites, canManage } = route.useLoaderData();
   const text = useWords(words);
   const { title } = useWords(siteWords);
   return (
     <Section title={title}>
+      {managedSites
+        .filter(({ name }) => !sites.some((site) => site.name === name))
+        .map(({ name }) => (
+          <p key={name}>{name}</p>
+        ))}
       {sites.length ? (
         <LinkList
           label={title}
@@ -235,7 +249,7 @@ function OrganizationSites() {
         />
       ) : (
         <p className="text-muted-foreground">
-          {text.noSites}{" "}
+          {!managedSites.length && text.noSites}{" "}
           {canManage && <TextLink link={<Link to="/sites/new" />}>{text.newSite}</TextLink>}
         </p>
       )}

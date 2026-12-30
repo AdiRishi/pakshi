@@ -361,7 +361,7 @@ const owner = Command.make(
     ),
   },
   answerWith(() => import("./commands/owner.ts").then(({ owner }) => owner)),
-).pipe(Command.withDescription("Make a link with which an owner of the site opens Studio"));
+).pipe(Command.withDescription("Make a Studio owner link for a standalone site"));
 
 const signIn = Command.make(
   "sign-in",

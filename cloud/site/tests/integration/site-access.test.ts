@@ -18,6 +18,7 @@ import {
   sitesOf,
   upload,
 } from "../cloud";
+import { draw } from "../draw";
 
 it("reserves hosting work for explicit grants, even for owners and operators", async () => {
   const owner = await invite("orchard", []);
@@ -35,6 +36,9 @@ it("reserves hosting work for explicit grants, even for owners and operators", a
     expect(await sitesOf(visitor)).not.toContain(name);
     expect(await ask((cloud) => cloud.account.projects())).not.toContainEqual({ name });
   }
+  const organization = await draw(owner.visitor, `/organizations/${id}`);
+  expect(organization.text).toContain(name);
+  expect(organization.html).not.toContain(`href="/sites/${name}"`);
   expect((await owner.visitor.run(() => openOrganization({ id }))).managedSites).toEqual([
     { name },
   ]);
