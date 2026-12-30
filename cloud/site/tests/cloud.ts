@@ -51,7 +51,7 @@ import { site } from "../src/site";
 import type { Cloud } from "./fake-cloud";
 
 const Answer = z.object({ page: z.string() });
-type Page = "one" | "two" | "broken" | "shop";
+type Page = "mail" | "one" | "two" | "broken" | "shop";
 
 const account = new URL(crypto.randomUUID(), inject("accounts"));
 const response = await fetch(account, { method: "POST" });

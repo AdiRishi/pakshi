@@ -185,6 +185,7 @@ export const site = defineSite({
         /** Organization that had the project then, or that somebody came into or left. */
         organization: field.text({ optional: true }),
         organizationName: field.text({ optional: true }),
+        destination: field.text({ optional: true }),
         /** What somebody may do in that organization since. */
         role: field.select({ options: organizationRoles, optional: true }),
         about: field.text({ optional: true }),
@@ -201,6 +202,10 @@ export const site = defineSite({
         organizationId: field.reference({ to: "organizations" }),
         /** A move back to the same organization must not revive an earlier login. */
         ownership: field.number({ default: 0 }),
+        /** Reserved before a move. Runtime may have accepted it even if its reply was lost. */
+        nextOwnership: field.number({ optional: true }),
+        /** A new nomination after an interrupted move consumes its reservation without ending site grants. */
+        studioOwnership: field.number({ optional: true }),
         /** Its database was made near there, and stays there. */
         visitors: field.select({
           options: placeNames,
@@ -320,6 +325,13 @@ export const site = defineSite({
         "refusedRuntime",
         "skippedRuntime",
       ],
+    }),
+    transferCleanups: records({
+      staff: "hidden",
+      fields: {
+        projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
+        ownership: field.number(),
+      },
     }),
     /** A short claim while provisioning, then a week to review the exact build. */
     previews: records({

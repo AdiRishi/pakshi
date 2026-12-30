@@ -65,7 +65,7 @@ export async function orNotFound<Shown>(work: Promise<Shown>) {
 export function readProject<A>(
   account: { readonly id: string },
   name: string,
-  permission: SitePermission,
+  permission: SitePermission | "studio.setup",
   read: (project: Awaited<ReturnType<typeof openProjectFor>>) => Promise<A>,
 ) {
   return orNotFound(

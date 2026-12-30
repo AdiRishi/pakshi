@@ -40,7 +40,10 @@ export const deeds = [
   /** The time to which the records went back. */
   "data.rewound",
   "data.imported",
-  /** The address of whoever becomes an owner. */
+  /** The proposed first owner. Only a queued invitation counts as a nomination. */
+  "studio.nominated",
+  "studio.pending",
+  "studio.initialized",
   /** The address of the account. */
   "site.sign_in_link",
   "computer.connected",
@@ -101,6 +104,9 @@ const areaOf: Record<DeedKind, DeedArea> = {
   "data.restored": "data",
   "data.rewound": "data",
   "data.imported": "data",
+  "studio.nominated": "access",
+  "studio.pending": "access",
+  "studio.initialized": "access",
   "site.sign_in_link": "access",
   "computer.connected": "access",
   "person.invited": "people",

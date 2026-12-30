@@ -1,12 +1,13 @@
 import { Refused } from "@repo/cloud-contract";
-import type { RecordOf } from "pakshi";
+import type { BatchOf, RecordOf } from "pakshi";
 
 import { listKeys } from "../command/keys";
+import { ignore } from "../data/refusals";
 import { noteIn } from "../deeds/note";
 import { clearSiteGrants } from "../people/grants";
 import { listOwners } from "../people/members";
 import { type Asked, findStanding, onlyWhileConnected, onlyWith } from "../people/people";
-import { type By, hasChanged, save } from "../people/save";
+import { authorize, type By, hasChanged, save } from "../people/save";
 import { foundIn, openPlatform, limitTo } from "../platform";
 import { site } from "../site";
 import { retiringPreviews } from "./previews";
@@ -31,7 +32,8 @@ const takeAddress = (name: string) => site.url(`/sites/${name}/take`);
  * to accept it, and until then nothing changes.
  */
 export async function transferProject(project: Asked, name: string) {
-  const { version } = await openToChange(project);
+  const current = await openToChange(project);
+  if (current.ownership !== project.ownership) throw hasChanged();
   const { actor, organizationId, right } = project;
   if (right.from !== "memberships" || right.role !== "owner") throw hasChanged();
   const organization = await site.system.data.organizations.get({ name: name.trim() });
@@ -42,7 +44,7 @@ export async function transferProject(project: Asked, name: string) {
   const url = takeAddress(project.name);
   const there = await findStanding(actor.accountId, organization.id);
   if (there && there.role === "owner") {
-    await moveProject({ ...project, version }, organization, project, there);
+    await moveProject(current, organization, project, there);
     return { organization: organization.name, hasMoved: true, url };
   }
   await save(project, (data) => {
@@ -162,33 +164,107 @@ export async function takeOver(accountId: string, name: string, offerId: string)
  * Moving the project ends the previous organization's grants, deploy keys and previews.
  */
 async function moveProject(
-  project: Pick<Offered, "id" | "name" | "organizationId" | "version" | "offerId" | "ownership">,
+  project: Offered,
   organization: { readonly id: string; readonly name: string },
   sender: By | Asked,
   recipient: By,
 ) {
-  const { id, name, organizationId: from, version } = project;
+  const { id, name, organizationId: from, ownership, version, offerId } = project;
   const { actor } = recipient;
+  const saveMove = (write: (data: BatchOf<typeof site.system>) => void) =>
+    save(
+      recipient,
+      (data) => {
+        onlyWith(data, sender.right);
+        if ("credential" in sender) onlyWhileConnected(data, sender.credential);
+        write(data);
+      },
+      { ifAccountsActive: [{ id: sender.actor.accountId }, { id: actor.accountId }] },
+    );
+
+  const nextOwnership = project.nextOwnership ?? (project.studioOwnership ?? ownership) + 1;
+  const unchanged = {
+    version,
+    organizationId: from,
+    ownership,
+    offerId,
+    takenOffline: false,
+    dataGoesAt: null,
+    rewindId: null,
+    restoring: null,
+  };
+  const reserve = authorize(() =>
+    saveMove((data) => data.projects.update(id, { nextOwnership }, { if: unchanged })),
+  );
+  const outcome = await openPlatform().advanceOwnership({ id, name }, nextOwnership, reserve);
+  if (outcome.status === "later")
+    throw new Refused({ reason: "Studio could not confirm the transfer. Try again in a minute." });
+  const { synchronized } = foundIn(outcome);
+  if (!synchronized && project.newestRelease > 0)
+    throw new Refused({
+      reason: "Studio did not confirm the ownership change. Check the site before moving it.",
+    });
+
+  const reserved = await site.system.data.projects.get({ id });
+  if (
+    reserved?.nextOwnership !== nextOwnership ||
+    reserved.ownership !== ownership ||
+    reserved.offerId !== offerId ||
+    reserved.takenOffline ||
+    reserved.dataGoesAt ||
+    reserved.rewindId ||
+    reserved.restoring
+  )
+    throw hasChanged();
+
   const [keys, owners, previews] = await Promise.all([
     listKeys(id),
     listOwners(from),
-    retiringPreviews(project, version),
+    retiringPreviews(project, reserved.version),
   ]);
-  await save(
-    recipient,
-    (data) => {
-      onlyWith(data, sender.right);
-      if ("credential" in sender) onlyWhileConnected(data, sender.credential);
-      previews.save(data, { organizationId: organization.id, ownership: { add: 1 }, ...noOffer });
-      for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
-      noteIn(data, actor, { what: "site.moved", project, about: organization.name });
-    },
-    { ifAccountsActive: [{ id: sender.actor.accountId }, { id: recipient.actor.accountId }] },
-  );
-  foundIn(await openPlatform().closeDoors(project, String(project.ownership)));
+  const cleanup = crypto.randomUUID();
+  await saveMove((data) => {
+    previews.save(data, {
+      organizationId: organization.id,
+      ownership: nextOwnership,
+      nextOwnership: null,
+      studioOwnership: null,
+      ...noOffer,
+    });
+    for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
+    data.transferCleanups.create({ projectId: id, ownership }, { id: cleanup });
+    noteIn(data, actor, {
+      what: "site.moved",
+      project,
+      destination: organization.id,
+      about: organization.name,
+    });
+  });
+  await finishTransfer(cleanup, project, ownership);
   await previews.clear();
-  await clearSiteGrants(project);
   for (const to of new Set([...owners, ...(await listOwners(organization.id))]))
     if (to !== actor.email)
       await emailMoved({ to, by: actor.email, project: name, organization: organization.name });
+}
+
+async function finishTransfer(
+  cleanup: string,
+  { id, name }: Pick<Offered, "id" | "name">,
+  ownership: number,
+) {
+  try {
+    foundIn(await openPlatform().closeDoors({ id, name }, String(ownership)));
+    await clearSiteGrants({ id, ownership });
+    await site.system.data.transferCleanups
+      .delete(cleanup, { forever: true })
+      .catch(ignore("not_found"));
+  } catch (error) {
+    console.error(`Could not finish withdrawing access to ${name}. Cleanup will retry.`, error);
+  }
+}
+
+export async function finishTransfers() {
+  const pending = site.system.data.transferCleanups.all({ include: { project: true } });
+  for await (const { id, project, ownership } of pending)
+    if (project) await finishTransfer(id, project, ownership);
 }

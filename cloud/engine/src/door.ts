@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 
 const PreviewId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u));
 const Id = Schema.String.check(Schema.isUUID());
+const Ownership = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const Name = Schema.String.check(Schema.makeFilter((name) => refuseProjectName(name) ?? true));
 const Project = Schema.Struct({ id: Id, name: Name });
 /** A version of the Runtime, as `runtimeBuildOf` names it. */
@@ -84,6 +85,16 @@ const door = {
   domainRecords: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   setDomain: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   removeDomain: [Project, Hostname],
+  advanceOwnership: [Project, Ownership, Callback],
+  inviteFirstOwner: [
+    Project,
+    Schema.Struct({
+      ownership: Ownership,
+      email: Schema.String,
+      replace: Schema.NullOr(Schema.String),
+    }),
+    Callback,
+  ],
   openDoor: [
     Project,
     Schema.Literals(["import", "backup", "erasures", "restore"]),

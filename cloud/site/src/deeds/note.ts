@@ -21,6 +21,7 @@ interface Deed {
   };
   /** The organization that somebody came into or left, or whose own name this is about. */
   readonly organization?: { readonly id: string; readonly name: string };
+  readonly destination?: string;
   readonly role?: OrganizationRole;
   /** See `kinds.ts`. Never the value of a secret. */
   readonly about?: string;
@@ -33,7 +34,7 @@ interface Deed {
 export function noteIn(
   data: BatchOf<typeof site.system>,
   { accountId, email, deployKey }: Actor,
-  { what, project, organization, role, about, state, id = crypto.randomUUID() }: Deed,
+  { what, project, organization, destination, role, about, state, id = crypto.randomUUID() }: Deed,
 ) {
   const line = {
     what,
@@ -44,6 +45,7 @@ export function noteIn(
     projectName: project?.name ?? null,
     organization: project?.organizationId ?? organization?.id ?? null,
     organizationName: organization?.name ?? null,
+    destination: destination ?? null,
     role: role ?? null,
     about: about ?? null,
     state: state ?? "done",

@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import { readBuild } from "./builds/store.ts";
 import { lookAt } from "./deploy/look.ts";
 import { closeDoors, keyFor, openRuntime } from "./deploy/runtime-client.ts";
+import { checkLease, holding } from "./lease.ts";
 import { ProjectRefused } from "./outcome.ts";
 import { type Project, studioAddress } from "./platform.ts";
 
@@ -23,6 +24,62 @@ export const openLive = Effect.fn("openLive")(function* (project: Project) {
   const open = yield* openRuntime(project);
   return { site, runtime: open(), open };
 });
+
+const confirmAccess = Effect.fnUntraced(function* (
+  project: Project,
+  authorize: () => Promise<boolean>,
+) {
+  yield* checkLease(project);
+  if (!(yield* Effect.promise(() => authorize())))
+    return yield* new ProjectRefused({ reason: "Site access changed. Load the page again." });
+});
+
+/** A project can change hands before its first deployment. */
+export const advanceOwnership = (
+  project: Project,
+  ownership: number,
+  reserve: () => Promise<boolean>,
+) =>
+  holding(
+    project,
+    Effect.gen(function* () {
+      const { runtime, mark } = yield* lookAt(project);
+      yield* confirmAccess(project, reserve);
+      if (runtime) {
+        const open = yield* openRuntime(project);
+        yield* open().advanceOwnership({ studio: yield* studioAddress(project), ownership });
+      } else if (mark?.release) return yield* notDeployed();
+      return { synchronized: !!runtime };
+    }),
+  );
+
+export const inviteFirstOwner = (
+  project: Project,
+  {
+    ownership,
+    email,
+    replace,
+  }: {
+    readonly ownership: number;
+    readonly email: string;
+    readonly replace: string | null;
+  },
+  authorize: () => Promise<boolean>,
+) =>
+  holding(
+    project,
+    Effect.gen(function* () {
+      const { runtime, site } = yield* openLive(project);
+      if (!site) return yield* notDeployed();
+      const hosted = { studio: yield* studioAddress(project), ownership };
+      yield* runtime.advanceOwnership(hosted);
+      yield* confirmAccess(project, authorize);
+      const invitation = yield* runtime.inviteFirstOwner({ hosted, email, replace });
+      if (invitation.status === "handoff")
+        return yield* new ProjectRefused({ reason: "Hosted Studio invitations require email." });
+      return { invitation };
+    }),
+  );
 
 /** A link with which somebody signs in on the project's site without a code. */
 export const linkForAccount = Effect.fn("linkForAccount")(function* (

@@ -14,6 +14,7 @@ import {
 } from "../projects/previews";
 import { readState, siteStatus } from "../projects/projects";
 import { compareLeft, findKept, findNewest, isLeft, listReleases } from "../projects/releases";
+import { nominate } from "../projects/studio";
 import {
   cancelOffer,
   declineOffer,
@@ -258,6 +259,31 @@ export const publishPreview = action({
       if (secrets?.length) project.required.push(requireGrant(project, "secrets.set"));
       await deploy(project, { preview: id, replaces, secrets: secrets ?? [] });
     }),
+});
+
+export const openStudioSetup = query({
+  signedIn: true,
+  input: one,
+  run: ({ account, input: { name } }) =>
+    readProject(account, name, "studio.setup", async ({ id, ownership }) => ({
+      name,
+      projectId: id,
+      ownership,
+      studio: addressesOf(name).studio,
+    })),
+});
+
+export const nominateStudioOwner = action({
+  signedIn: true,
+  input: {
+    ...one,
+    projectId: field.text(),
+    ownership: field.number({ min: 0 }),
+    email: field.text({ format: "email" }),
+    replace: field.text({ optional: true }),
+  },
+  refusals,
+  run: ({ account, input, refuse }) => orRefuse(refuse, () => nominate(account, input)),
 });
 
 /** Gives the site to another organization at once, or asks its owners. */

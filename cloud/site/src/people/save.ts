@@ -37,3 +37,14 @@ export async function save(
     .catch(failWith(isThere, "duplicate"))
     .catch(failWith(hasChanged, "condition", "not_found"));
 }
+
+/** Worker callbacks cannot transport the console's refusal classes. */
+export const authorize = (write: () => Promise<void>) => async () => {
+  try {
+    await write();
+    return true;
+  } catch (error) {
+    if (error instanceof Refused) return false;
+    throw error;
+  }
+};
