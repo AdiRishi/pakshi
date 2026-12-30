@@ -86,7 +86,7 @@ connect([withJobs]);
 
 const attention: FindAttention<never> = Effect.succeed([]);
 
-const installed = connect([
+connect([
   defineModule(booking, {
     ...parts,
     attention,
@@ -105,9 +105,6 @@ const installed = connect([
     ],
   }),
 ]);
-export const quiet: true | undefined = installed.modules[0]?.explainJob?.(notify._tag, {
-  seat: 3,
-}).isQuiet;
 
 const seatsPage = pageRoutes([
   {

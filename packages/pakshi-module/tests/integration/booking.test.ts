@@ -128,7 +128,7 @@ const bookingModule = defineModule(bookings, {
   explainJob: (name) =>
     name === confirm._tag
       ? { needs: "settings.edit", title: "Booking not confirmed", isQuiet: true }
-      : { needs: "settings.edit", title: "Booking not cancelled" },
+      : { needs: "settings.edit", title: "Booking not cancelled", isQuiet: undefined },
 });
 
 const added = connect([bookingModule]);

@@ -59,7 +59,7 @@ export const FailedWork = Schema.Struct({
   /** What they can do about it. If the job said why it failed, staff read that instead. */
   advice: Schema.optionalKey(SaidSchema),
   /** Staff only see it in Studio, and get no email about it. */
-  isQuiet: Schema.optionalKey(Schema.Literal(true)),
+  isQuiet: Schema.optional(Schema.Literal(true)),
 });
 export type FailedWork = typeof FailedWork.Type;
 export type ExplainJob = (name: string, payload: Json) => FailedWork;
