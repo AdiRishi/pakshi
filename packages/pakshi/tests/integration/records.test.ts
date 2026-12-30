@@ -276,8 +276,10 @@ test("reopens a saved image and formatted report after a browser copies both", a
   expect(await saved.bytes()).toEqual(await photo.bytes());
 });
 
-it("writes a referral only for an active account with the verified address", async (context) => {
-  const { visit, runtime } = await localSite(context, food);
+test("writes a referral only for an active account with the verified address", async ({
+  local,
+}) => {
+  const { visit, runtime } = await local.site(food);
   const email = "desk@school.example";
   const {
     result: { id },
