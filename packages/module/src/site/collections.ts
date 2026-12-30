@@ -164,8 +164,8 @@ type SpecialIn<V> =
           : never);
 /** The same as a sentence, for a `field.json`. */
 type NotJson<K, X> =
-  X extends Field<"json", infer V, unknown>
-    ? [NotPlain<V>] extends [never]
+  X extends Field<"json", unknown, infer Input>
+    ? [NotPlain<Input>] extends [never]
       ? never
       : `${K & string} keeps plain data, and a Date or a File in it would come back as something else. Write a day as a text, or use field.datetime() or field.file().`
     : never;

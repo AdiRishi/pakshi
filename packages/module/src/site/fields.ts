@@ -198,10 +198,10 @@ interface JsonOptions extends Named {
   /** "read" is the default. */
   staff?: "read" | "hidden";
 }
-type JsonField<Value, O extends boolean, P extends boolean> = Field<
+type JsonField<Input, O extends boolean, P extends boolean> = Field<
   "json",
-  Value,
-  Value,
+  Json,
+  Input,
   O,
   false,
   P,
@@ -557,8 +557,9 @@ interface FieldFunctions {
   ): Field<"address", Address, NewAddress, O, false, P, S, V>;
 
   /**
-   * What only your code reads and writes, such as the answer of another service. Say what it is, as
-   * in `field.json<{ score: number }>()`. Staff see it as text, or not at all with
+   * Store plain JSON. In `field.json<{ score: number }>()`, TypeScript checks the score when
+   * your code writes it. Reads and handler inputs give you `Json`. Check the shape before use,
+   * or use `field.group` for known fields. Staff see the JSON as text unless you set
    * `staff: "hidden"`. Nothing filters or sorts by it.
    */
   json: JsonFunction;

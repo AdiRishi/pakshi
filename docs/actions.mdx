@@ -119,3 +119,24 @@ With `useAction(save)`, call `run({ title })` and show `pending` or `refused.mes
 To leave the page on success, import `go` from `pakshi` and `return go("/thanks")` if your site has a thank-you page.
 
 When you call an action directly or await `run`, check `answer.ok` first. If it is false, read [the refusal code](./errors.mdx). If the action can return either data or a redirect, check `answer.go === null` before using `answer.value`. A redirect returns the destination in `answer.go` and leaves `answer.value` undefined.
+
+## Check a JSON value before using it
+
+Suppose a book recommendation service sends a score. With `field.json<{ score: number }>()`, TypeScript checks the score when your code writes a record or calls an action. An older record can still hold a different shape, and a browser can send a string in place of a number.
+
+Record reads, including the result of `create`, now give you `Json`. So do query and action inputs in `run`, webhooks, events and workflows. If you used to read `result.score` directly, use the same check for saved and incoming values.
+
+```ts title="src/scores.ts"
+import type { Json } from "pakshi";
+
+export function scoreOf(value: Json) {
+  if (value && typeof value === "object" && "score" in value && typeof value.score === "number") {
+    return value.score;
+  }
+  return undefined;
+}
+```
+
+For a saved book, call `scoreOf(book.result)` and omit the score if it returns `undefined`. In an action, call `const score = scoreOf(input.result)`. Refuse the submission if `score === undefined`. Otherwise you can write `{ result: { score } }`, even when the score is zero.
+
+If you only need the score, declare `result: field.group({ fields: { score: field.number() } })` on a new collection or action. Pakshi checks the number and you can read `result.score` directly.
