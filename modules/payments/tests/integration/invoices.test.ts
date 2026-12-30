@@ -9,6 +9,170 @@ import { documentsOf, jaipur, openSchool, saveIssuer, school, vat, withTax } fro
 import { day, definition, mira, money, openSite, type TestSite } from "../site.ts";
 import { at, charged, club, gold, linkIn, silver, warnsFirst } from "../subscriptions.ts";
 
+const employer = {
+  kind: "business",
+  name: "Lagoon Textiles Ltd",
+  place: {
+    line1: "8 Royal Road",
+    line2: "Suite 4",
+    city: "Port Louis",
+    region: "",
+    postcode: "11328",
+    country: "MU",
+  },
+  taxNumber: { name: "VAT", number: "20456789" },
+  otherNumbers: [{ name: "BRN", number: "C07012345" }],
+} as const;
+const employee = { name: "Asha Verma", email: "asha@home.example", place: null };
+
+it("invoices the employer on the winning checkout and gives the employee the workshop", async () => {
+  const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
+  await saveIssuer(site, jaipur);
+  await site.bank.feel({ closes: false });
+  const asha = browserOf(site, "asha");
+  const workshop = {
+    title: "Voice workshop",
+    amount: 50_000,
+    currency: "INR",
+    taxCode: "999293",
+    opens: { workshops: "all" },
+  } as const;
+  const { id, url } = await asha.start({ ...workshop, buyer: { ...employee, billing: employer } });
+  const state = { country: "IN", region: "MH" };
+  const first = asha.checkoutIn(await asha.agree(url, state));
+  assert.isNotNull(first);
+  expect(asha.checkoutIn(await asha.agree(url, state))).toBe(first);
+
+  // The bank can still take the first payment after she switches to a personal purchase.
+  expect(await asha.start({ ...workshop, buyer: employee })).toEqual({ id, url });
+  const second = asha.checkoutIn(await asha.agree(url, { ...state, region: "RJ" }));
+  assert.isNotNull(second);
+  expect(second).not.toBe(first);
+  expect(await site.bank.pay(first, { days: 2 })).toBe(true);
+  await site.release(definition);
+  await site.advance(3 * day);
+
+  expect(await site.has("asha", "workshops")).toBe(true);
+  expect(await asha.payment(id)).toMatchObject({
+    status: "paid",
+    accountId: "asha",
+    buyer: { name: "Asha Verma", email: employee.email },
+  });
+  expect(site.emails).toMatchObject([
+    { to: employee.email, subject: "Your receipt: Voice workshop", attached: ["INV-0001.pdf"] },
+  ]);
+  expect(await documentsOf(site, id)).toMatchObject([
+    {
+      buyer: employer,
+      place: state,
+      lines: [{ code: "999293" }],
+      taxes: [{ name: "IGST", amount: 7627 }],
+    },
+  ]);
+  await site.call("payments.refund", {
+    payment: id,
+    record: null,
+    amount: money(10_000, "INR"),
+    keep: true,
+    once: "part",
+  });
+  await site.settleDown();
+  expect((await documentsOf(site, id)).at(-1)).toMatchObject({
+    kind: "credit_note",
+    buyer: employer,
+    place: state,
+    gross: 10_000,
+  });
+});
+
+it("leaves a guest's checkout personal when they start again without the company", async () => {
+  const site = await openSchool();
+  const guest = browserOf(site, null, "guest-1");
+  const sale = { title: "Workshop", amount: 1200 };
+  const { id, url } = await guest.start({ ...sale, buyer: { ...employee, billing: employer } });
+  const page = await guest.get(url);
+  expect(page.html).not.toContain(employer.name);
+  expect(await guest.start({ ...sale, buyer: employee })).toEqual({ id, url });
+  expect(guest.checkoutIn(await guest.press(url, page))).toBeNull();
+  await guest.payAt(url);
+  expect(await documentsOf(site, id)).toMatchObject([
+    { buyer: { kind: "individual", name: "Asha Verma", place: null } },
+  ]);
+});
+
+it("bills the current buyer when staff take cash after an abandoned business checkout", async () => {
+  const site = await openSchool();
+  const asha = browserOf(site, "asha");
+  const { id, url } = await asha.start({ buyer: { ...employee, billing: employer } });
+  await asha.agree(url);
+  await asha.start({ buyer: employee });
+  await site.staff("money.record", { payment: id, way: "cash", day: "2027-03-10", buyer: null });
+  await site.settleDown();
+  expect(await documentsOf(site, id)).toMatchObject([
+    { buyer: { kind: "individual", name: "Asha Verma" } },
+  ]);
+});
+
+it("uses the company's address and registrations on a guest's invoice", async () => {
+  const site = await openSchool();
+  const guest = browserOf(site, null, "guest-1");
+  const billing = {
+    ...employer,
+    name: " Lagoon Textiles Ltd ",
+    place: { ...employer.place, city: " Port Louis " },
+  };
+  const id = await guest.buy({ buyer: { ...employee, billing } });
+  expect(await documentsOf(site, id)).toMatchObject([
+    { buyer: employer, place: { country: "GB" } },
+  ]);
+  expect(site.emails[0]?.to).toBe(employee.email);
+});
+
+it("keeps billing on the plan even when the first period has no invoice", async () => {
+  const site = await openSchool();
+  const asha = browserOf(site, "asha");
+  const id = await asha.buy({
+    ...club,
+    first: money(0),
+    buyer: { ...employee, billing: employer },
+  });
+  expect(await documentsOf(site, id)).toEqual([]);
+  await site.advance(32 * day);
+  const { items } = await site.call("payments.all", {
+    from: null,
+    until: null,
+    accountId: "asha",
+    cursor: null,
+  });
+  const renewal = items.find(({ renewal }) => renewal);
+  assert.isDefined(renewal);
+  expect(await documentsOf(site, renewal.id)).toMatchObject([
+    { buyer: employer, gross: 1200, taxes: [{ name: "VAT", amount: 200 }] },
+  ]);
+  expect(site.emails.at(-1)?.to).toBe(employee.email);
+});
+
+it.each([
+  ["a blank legal name", { name: "  " }],
+  ["a missing city", { place: { ...employer.place, city: "" } }],
+  ["an invalid postcode", { place: { ...employer.place, postcode: "LS1 4AB" } }],
+  ["the wrong tax label", { taxNumber: { name: "GSTIN", number: "20456789" } }],
+  ["a blank tax number", { taxNumber: { name: "VAT", number: " " } }],
+  ["an unrelated number", { otherNumbers: [{ name: "SIREN", number: "123 456 824" }] }],
+  [
+    "a duplicate registration",
+    { otherNumbers: [...employer.otherNumbers, ...employer.otherNumbers] },
+  ],
+] as const)("rejects business billing with %s", async (_, change) => {
+  const site = await openSchool();
+  const guest = browserOf(site, null, "guest-1");
+  await expect(
+    guest.start({ buyer: { ...employee, billing: { ...employer, ...change } } }),
+  ).rejects.toMatchObject({
+    code: "invalid",
+  });
+});
+
 it("sends an invoice with the receipt, and a credit note for what goes back", async () => {
   const site = await openSchool();
   const asha = browserOf(site, "asha");

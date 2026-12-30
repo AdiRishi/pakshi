@@ -26,7 +26,7 @@ export const takeCash = Effect.fnUntraced(function* (input: InputOf<typeof order
   const payment = newPayment(
     { buyer: { ...buyer, place: null }, returnTo, cameFrom, metadata: {}, ...spoken },
     sale,
-    { ...buyer, place: null, emailIsGiven: true, nameIsGiven: true },
+    { ...buyer, place: null, billing: null, emailIsGiven: true, nameIsGiven: true },
     { purchase, extension: null, createdAt: now, ...spoken },
   );
   yield* payments.insert(payment);

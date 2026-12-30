@@ -64,6 +64,7 @@ export const findKnown = Effect.fnUntraced(function* (sale: Sale) {
 const orderBuyer = (buyer: ForOrder["buyer"]) => ({
   ...buyer,
   place: null,
+  billing: null,
   emailIsGiven: true,
   nameIsGiven: true,
 });

@@ -95,7 +95,7 @@ export const forgetBuyer = Effect.fnUntraced(function* (who: Subject) {
     asked = CASE WHEN state = 'paid' OR asked = 'null' THEN 'null'
       ELSE json_set(asked, '$.buyer.name', NULL, '$.buyer.email', NULL) END,
     payer = CASE WHEN ${payer} THEN NULL
-      WHEN ${theirs} THEN json_set(payer, '$.name', NULL, '$.place', NULL)
+      WHEN ${theirs} THEN json_set(payer, '$.name', NULL, '$.place', NULL, '$.billing', NULL)
       ELSE payer END
     WHERE ${theirs} OR ${payer} OR lower(asked ->> '$.buyer.email') IN (${addresses})`;
   yield* sql`UPDATE payments_news SET details = json_remove(details, '$.to')
@@ -106,6 +106,7 @@ export const forgetBuyer = Effect.fnUntraced(function* (who: Subject) {
     buyerName: null,
     buyerEmail: null,
     buyerPlace: null,
+    billing: null,
     accountId: null,
     guest: null,
     metadata: {},

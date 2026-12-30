@@ -17,7 +17,7 @@ import { Providers } from "../providers.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
 import { checkoutOf } from "../settling/asked.ts";
 import { settle, type Outcome } from "../settling/settle.ts";
-import { asPaidBy, isSamePerson } from "../settling/whose.ts";
+import { asPaidBy, isSamePerson, sameCheckoutBuyer } from "../settling/whose.ts";
 import { siteAddress } from "../site.ts";
 import { payUrl, returnUrl } from "../starting/addresses.ts";
 import { needsAccount, needsSignIn } from "../starting/buyer.ts";
@@ -205,6 +205,7 @@ const paidFromHere = Effect.fnUntraced(function* (payment: Payment, language: st
     email: person ? person.email : payment.guest === guest ? payment.buyerEmail : null,
     name: null,
     place: null,
+    billing: payment.billing,
     language,
   };
   const theirs = asPaidBy(payment, payer);
@@ -435,7 +436,7 @@ const openEntrance = Effect.fnUntraced(function* (payment: Payment, payer: Payer
   const now = yield* Clock.currentTimeMillis;
   const [attempt] = yield* attempts.find(sql`payment_id = ${payment.id} AND state = 'open'`);
   if (!attempt || attempt.kind !== "checkout" || (attempt.expiresAt ?? 0) <= now) return null;
-  if (attempt.terms !== payment.terms || !isSamePerson(attempt.payer, payer)) return null;
+  if (attempt.terms !== payment.terms || !sameCheckoutBuyer(attempt.payer, payer)) return null;
   if (attempt.page) return attempt.page;
   // Pakshi doesn't keep a form that counts down. The provider gives the same one for the time that is left.
   const provider = yield* (yield* Providers).get(attempt.provider);

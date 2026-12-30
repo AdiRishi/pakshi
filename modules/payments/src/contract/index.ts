@@ -2,6 +2,7 @@ import { Opens, OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireMoney } from "@repo/definition/schema";
 import { subscriptionRenewals } from "@repo/definition/wire";
+import { BusinessBuyer } from "@repo/invoices/contract";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -95,6 +96,7 @@ export const payments = contract("payments", {
           email: Text,
           /** What the site knows of it. A country and a region are enough for the tax. */
           place: Schema.NullOr(PlaceSchema),
+          billing: Schema.optionalKey(BusinessBuyer),
         }),
         metadata: Metadata,
         creates: Schema.NullOr(Schema.Record(Schema.String, Schema.Array(Values))),

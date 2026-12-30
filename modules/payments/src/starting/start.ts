@@ -196,7 +196,7 @@ const open = Effect.fnUntraced(function* (input: Started, sale: Sale, buyer: Kno
   });
   const row = kept
     ? isOthers
-      ? nextTerms(kept, kept, sale, nobodyNew)
+      ? nextTerms(kept, kept, sale, nobodyNew(kept))
       : nextTerms(kept, { ...input, ...spoken }, sale, buyer)
     : newPayment(
         input,
@@ -262,7 +262,8 @@ const memberFor = Effect.fnUntraced(function* (
 });
 
 /** Says nothing about who buys, so that what is known stays. */
-const nobodyNew: KnownBuyer = {
+const nobodyNew = ({ billing }: Payment): KnownBuyer => ({
+  billing,
   accountId: null,
   guest: null,
   email: null,
@@ -270,7 +271,7 @@ const nobodyNew: KnownBuyer = {
   place: null,
   emailIsGiven: false,
   nameIsGiven: false,
-};
+});
 
 /** Whether an open payment is theirs, or nobody's yet. The business can have sent it to their address. */
 const mayTakeOver = Effect.fnUntraced(function* (payment: Payment, buyer: KnownBuyer) {

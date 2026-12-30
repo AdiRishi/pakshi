@@ -134,6 +134,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     nameIsGiven: payment.nameIsGiven,
     buyerEmail: payment.buyerEmail,
     buyerPlace: payment.buyerPlace,
+    billing: payment.billing,
     accountId: payment.accountId,
     guest: payment.guest,
     metadata: payment.metadata,

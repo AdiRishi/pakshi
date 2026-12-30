@@ -1,6 +1,7 @@
 import { OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
+import { BusinessBuyer } from "@repo/invoices/contract";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
 
@@ -161,6 +162,7 @@ export const Payment = Schema.Struct({
   buyerEmail: Text,
   /** For the tax and the invoice. It can be a country and a region alone. */
   buyerPlace: Schema.NullOr(json(PlaceSchema)),
+  billing: Schema.NullOr(json(BusinessBuyer)),
   accountId: Text,
   guest: Text,
   metadata: json(Metadata),
@@ -214,6 +216,7 @@ export const Subscription = Schema.Struct({
   buyerEmail: Text,
   /** For the tax and the invoice. It can be a country and a region alone. */
   buyerPlace: Schema.NullOr(json(PlaceSchema)),
+  billing: Schema.NullOr(json(BusinessBuyer)),
   accountId: Text,
   guest: Text,
   metadata: json(Metadata),
@@ -282,6 +285,7 @@ export const Payer = Schema.Struct({
   name: Text,
   /** For the tax and the invoice. */
   place: Schema.NullOr(PlaceSchema),
+  billing: Schema.NullOr(BusinessBuyer),
   language: Schema.String,
 });
 export type Payer = typeof Payer.Type;

@@ -18,7 +18,7 @@ import { deliver } from "../settling/arrive.ts";
 import { checkoutOf } from "../settling/asked.ts";
 import { holdLonger } from "../settling/places.ts";
 import { close, type Outcome, settle } from "../settling/settle.ts";
-import { asPaidBy, isSamePerson } from "../settling/whose.ts";
+import { asPaidBy, sameCheckoutBuyer } from "../settling/whose.ts";
 import { checkoutFor, pageStaysFor } from "./checkout.ts";
 import { needsOwner, offerFor, textOf, type Offer } from "./offer.ts";
 
@@ -103,6 +103,7 @@ const agree = Effect.fnUntraced(function* (
   if (found.state !== "open" || (yield* uncountedOf([id])).has(id))
     return { next: "wait" } as const;
   if (yield* orderOnHold(found)) return { next: "held" } as const;
+  if (!Equal.equals(found.billing, payer.billing)) return { next: "look_again" } as const;
   const payment = asPaidBy(found, payer);
   if (at > now || at < now - offerHolds || isNoLongerKept(found, now))
     return { next: "look_again" } as const;
@@ -149,7 +150,7 @@ const prepare = Effect.fnUntraced(function* (
   const older = before.find(canBePaid);
   if (older) {
     const isHere = older.provider === name && older.account === provider.account;
-    const isTheirs = isSamePerson(older.payer, payer);
+    const isTheirs = sameCheckoutBuyer(older.payer, payer);
     const isOver =
       !isHere ||
       !isTheirs ||

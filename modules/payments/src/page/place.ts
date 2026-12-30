@@ -32,7 +32,8 @@ export const missingOf = Effect.fnUntraced(function* ({
   price,
   buyerName,
   buyerPlace,
-}: Pick<Payment, "tax" | "price" | "buyerName" | "buyerPlace">) {
+  billing,
+}: Pick<Payment, "tax" | "price" | "buyerName" | "buyerPlace" | "billing">) {
   if (!tax || price === 0) return null;
   const asked = yield* ask(invoices, "needs_place", {});
   if (!asked) return null;
@@ -41,8 +42,8 @@ export const missingOf = Effect.fnUntraced(function* ({
   const missing: Missing = {
     country,
     region: asked.region && !isElsewhere && !buyerPlace?.region,
-    address: asked.address && !buyerPlace?.line1,
-    name: asked.address && !buyerName,
+    address: asked.address && !billing && !buyerPlace?.line1,
+    name: asked.address && !billing && !buyerName,
   };
   return missing.region || missing.address || missing.name ? missing : null;
 });

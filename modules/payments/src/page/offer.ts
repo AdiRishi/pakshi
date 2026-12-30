@@ -1,4 +1,5 @@
 import { Access } from "@repo/access";
+import { hash } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
@@ -72,7 +73,10 @@ export const offerFor = Effect.fnUntraced(function* (
   const isAutomatic = alone !== null;
   const once: Offer = {
     at,
-    terms: payment.terms,
+    // A previous form cannot approve a different invoice. Never put company details in the page.
+    terms: payment.billing
+      ? yield* hash(payment.terms, JSON.stringify(payment.billing))
+      : payment.terms,
     due: payment.amount,
     credit: 0,
     deal: null,

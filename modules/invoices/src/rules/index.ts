@@ -1,4 +1,5 @@
 export type { WhyNoTax } from "../contract/document.ts";
+export { readBusinessBuyer } from "./billing.ts";
 export { rulesOf } from "./countries.ts";
 export {
   creditFits,
