@@ -79,20 +79,7 @@ export function modeOf({ SIMULATED }: Bound) {
 /** The versions of the Runtime that the site's object has, as this one sees them. */
 export class Versions extends Context.Service<
   Versions,
-  {
-    /** This one: Pakshi's version with a hash of the Runtime's files. */
-    readonly own: string;
-    readonly all: readonly string[];
-    /** The one that visitors get. */
-    readonly live: () => string;
-    readonly switchTo: (version: string) => void;
-    /** The version of a release, or `null` if it isn't there any more. */
-    readonly versionOf: (release: number) => string | null;
-    /** Gives this one to a release that it has prepared. `known` are all that Pakshi keeps. */
-    readonly prepare: (release: number, known: readonly number[]) => void;
-    /** Makes this one live, together with a release. */
-    readonly activate: (release: number) => void;
-  }
+  ObjectHost<Bound>["versions"] & { readonly own: string }
 >()("@repo/runtime/Versions") {}
 
 /** What only the object itself can do with its database. */

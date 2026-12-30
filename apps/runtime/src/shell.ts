@@ -30,9 +30,11 @@ import {
   withMadeKeys,
 } from "@repo/staff/runtime";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
+import * as Data from "effect/Data";
 
 import { sendBackup } from "./backup/workflow.ts";
 import { againHeader, doorHeader, type Door } from "./door.ts";
+import { staffScopeNeeded, staffScopeRequired } from "./staff-scope.ts";
 import { studioFile } from "./studio-files.ts";
 
 /*
@@ -88,6 +90,11 @@ export interface Host<Bound> {
   /** Pakshi's version with a hash of this Runtime's files. */
   readonly version: string;
   readonly versions: {
+    /** Only a shell that checks each version before dispatch provides this. */
+    readonly staffScope?: {
+      readonly required: () => boolean;
+      readonly capable: (version: string) => Promise<boolean>;
+    };
     /** All that the script has. */
     readonly all: readonly string[];
     /** The one that visitors get. */
@@ -111,6 +118,7 @@ interface Runtime {
 
 /** What the module of a version exports. */
 interface RuntimeModule<Bound> {
+  readonly enforcesStaffScope?: boolean;
   readonly open: (host: Host<Bound>) => Runtime | Promise<Runtime>;
 }
 
@@ -255,6 +263,10 @@ interface Sending {
   readonly madeKeys?: string;
 }
 
+class IncompatibleRuntime extends Data.TaggedError("IncompatibleRuntime")<{
+  readonly message: string;
+}> {}
+
 export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
   const all = Object.keys(versions);
   const [first = ""] = all;
@@ -345,6 +357,8 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
   /** The site's object: its database, and the Runtime that runs beside it. */
   class SiteObject extends DurableObject<Bound> {
+    readonly #requiresStaffScope = staffScopeRequired(this.ctx.storage);
+    readonly #modules = new Map<string, RuntimeModule<Bound>>();
     readonly #open = new Map<string, Promise<Runtime>>();
     #live: string | undefined;
     /** What somebody asked for, and no alarm has rung for yet. */
@@ -453,8 +467,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       await this.#comeAgain();
       try {
         if (!(await this.#knowsItself())) return;
-        const load = versions[this.#liveVersion];
-        const next = load ? await (await this.#runtime(this.#liveVersion, load)).wake() : Infinity;
+        const next = await this.#use(this.#liveVersion, (runtime) => runtime.wake());
         // Somebody can have asked for an earlier time meanwhile.
         this.#wakesAt = Math.min(this.#wakesAt, next);
         if (this.#wakesAt === Infinity) await storage.deleteAlarm();
@@ -509,12 +522,8 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       return Object.hasOwn(versions, own) ? own : null;
     }
 
-    /** The release with which somebody comes: that of the site, or the one that they make live. */
-    async #releaseOf(request: Request) {
-      const door: Door = JSON.parse(request.headers.get(doorHeader) ?? "{}");
-      if (door.door === "site") return door.release;
-      if (door.door !== undefined || new URL(request.url).pathname !== activatePath)
-        return undefined;
+    async #activation(request: Request) {
+      if (new URL(request.url).pathname !== activatePath) return undefined;
       // The Runtime reads it again, and asks who sends it.
       try {
         const asked: { readonly release?: number } = JSON.parse(await request.clone().text());
@@ -540,69 +549,114 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       this.#live = version;
     }
 
-    #runtime(version: string, load: Versions<Bound>[string]) {
-      const known = this.#open.get(version);
+    async #module(version: string) {
+      const known = this.#modules.get(version);
       if (known) return known;
-      const opened = load().then(({ open }) =>
-        open({
-          storage: this.ctx.storage,
-          waitUntil: (work) => this.ctx.waitUntil(work),
-          goTo: (moment) => this.#goTo(moment),
-          wakeAt: (time) => this.#wakeAt(time),
-          knowsItself: () => this.#knowsItself(),
-          key: this.#key,
-          renewKey: () => {
-            this.#makeKey();
-            this.#open.clear();
+      const load = versions[version];
+      if (!load) throw new Error("This Runtime has no such version.");
+      const module = await load();
+      this.#modules.set(version, module);
+      return module;
+    }
+
+    #checkVersion(version: string, release?: number) {
+      if (this.#modules.get(version)?.enforcesStaffScope === true) {
+        if (release === undefined) return;
+        const pinned = this.#versionFor(release);
+        if (pinned !== null && this.#modules.get(pinned)?.enforcesStaffScope === true) return;
+      }
+      if (this.#requiresStaffScope()) throw new IncompatibleRuntime({ message: staffScopeNeeded });
+    }
+
+    async #use<A>(version: string, run: (runtime: Runtime) => Promise<A>, release?: number) {
+      let opened = this.#open.get(version);
+      if (!opened) {
+        const { open } = await this.#module(version);
+        this.#checkVersion(version, release);
+        opened = this.#open.get(version) ?? Promise.resolve(open(this.#host(version)));
+        this.#open.set(version, opened);
+      }
+      const runtime = await opened;
+      this.#checkVersion(version, release);
+      return run(runtime);
+    }
+
+    #host(version: string): Host<Bound> {
+      return {
+        storage: this.ctx.storage,
+        waitUntil: (work) => this.ctx.waitUntil(work),
+        goTo: (moment) => this.#goTo(moment),
+        wakeAt: (time) => this.#wakeAt(time),
+        knowsItself: () => this.#knowsItself(),
+        key: this.#key,
+        renewKey: () => {
+          this.#makeKey();
+          this.#open.clear();
+        },
+        resting: {
+          get: () => this.ctx.storage.kv.get<boolean>(restingKey) ?? false,
+          set: (isResting) => this.ctx.storage.kv.put(restingKey, isResting),
+        },
+        env: this.env,
+        version,
+        versions: {
+          all,
+          staffScope: {
+            required: this.#requiresStaffScope,
+            capable: async (name) =>
+              all.includes(name) && (await this.#module(name)).enforcesStaffScope === true,
           },
-          resting: {
-            get: () => this.ctx.storage.kv.get<boolean>(restingKey) ?? false,
-            set: (isResting) => this.ctx.storage.kv.put(restingKey, isResting),
+          live: () => this.#liveVersion,
+          // A rewind says it, whose releases were never listed or are from another time.
+          switchTo: (wanted) => {
+            this.#checkVersion(wanted);
+            this.#switchTo(wanted);
+            this.ctx.storage.kv.put(releasesKey, {
+              listed: [],
+              others: wanted,
+            } satisfies Releases);
           },
-          env: this.env,
-          version,
-          versions: {
-            all,
-            live: () => this.#liveVersion,
-            // A rewind says it, whose releases were never listed or are from another time.
-            switchTo: (wanted) => {
-              this.#switchTo(wanted);
-              this.ctx.storage.kv.put(releasesKey, {
-                listed: [],
-                others: wanted,
-              } satisfies Releases);
-            },
-            versionOf: (release) => this.#versionFor(release),
-            prepare: (release, known) =>
-              this.#list(release, version, (other) => known.includes(other)),
-            activate: (release) => {
-              this.#list(release, version, () => true);
-              this.#switchTo(version);
-            },
+          versionOf: (release) => this.#versionFor(release),
+          prepare: (release, known) =>
+            this.#list(release, version, (other) => known.includes(other)),
+          activate: (release) => {
+            this.#checkVersion(version, release);
+            this.#list(release, version, () => true);
+            this.#switchTo(version);
           },
-        }),
-      );
-      this.#open.set(version, opened);
-      return opened;
+        },
+      };
     }
 
     async backup(night: Night, action: BackupAction) {
-      const load = versions[this.#liveVersion];
-      if (!load || !(await this.#knowsItself())) throw new Error("The site is not ready.");
-      const { backup } = await this.#runtime(this.#liveVersion, load);
-      if (!backup) throw new Error("The live Runtime cannot make a backup.");
-      return backup(night, action);
+      if (!(await this.#knowsItself())) throw new Error("The site is not ready.");
+      return this.#use(this.#liveVersion, ({ backup }) => {
+        if (!backup) throw new Error("The live Runtime cannot make a backup.");
+        return backup(night, action);
+      });
     }
 
     override async fetch(request: Request) {
       const named = namesVersion(request) ? request.headers.get(versionHeaderName) : null;
-      const release = named === null ? await this.#releaseOf(request) : undefined;
+      const door: Door = JSON.parse(request.headers.get(doorHeader) ?? "{}");
+      const release = door.door === undefined ? await this.#activation(request) : door.release;
       const own = release === undefined ? null : this.#versionFor(release);
-      const version = named ?? own ?? this.#liveVersion;
+      // A preview uses the live Runtime but must still check its release's version.
+      const version = named ?? (door.door === "preview" ? null : own) ?? this.#liveVersion;
       // Anybody can send the header, and an object has more names than its versions.
-      const load = Object.hasOwn(versions, version) ? versions[version] : undefined;
-      if (!load) return new Response("This Runtime has no such version.", { status: 404 });
-      return (await this.#runtime(version, load)).fetch(request);
+      if (!Object.hasOwn(versions, version))
+        return new Response("This Runtime has no such version.", { status: 404 });
+      try {
+        if (own !== null && own !== version && this.#requiresStaffScope()) await this.#module(own);
+        return await this.#use(version, (runtime) => runtime.fetch(request), release);
+      } catch (error) {
+        if (error instanceof Error && wasCutOff(error)) throw error;
+        if (!(error instanceof IncompatibleRuntime))
+          return failed(request, "The site's object couldn't run this Runtime", 500, error);
+        return namesVersion(request)
+          ? Response.json({ refused: error.message }, { status: 422 })
+          : new Response("The site is unavailable.", { status: 503 });
+      }
     }
   }
 

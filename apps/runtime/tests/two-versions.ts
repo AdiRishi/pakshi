@@ -19,7 +19,10 @@ const load = async () => ({
 });
 
 /** A Runtime Worker as a deployment leaves it while it prepares the next version: with two. */
-const both = shell<Bound>({ before: load, next: load });
+const both = shell<Bound>({
+  before: load,
+  next: async () => ({ ...(await load()), enforcesStaffScope: true }),
+});
 
 export default both.Entrance;
 export const SiteObject = both.SiteObject;

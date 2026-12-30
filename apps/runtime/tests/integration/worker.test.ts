@@ -14,7 +14,11 @@ it("keeps the live release until the next one is activated", async () => {
   const { get, post } = await openDeployer();
   await post("/deploy/prepare", JSON.stringify(definition));
   const live = async () => (await get("/deploy/status")).json();
-  expect(await live()).toMatchObject({ version: "local", live: 1 });
+  expect(await live()).toMatchObject({
+    version: "local",
+    live: 1,
+    staffScope: { required: false, capable: [] },
+  });
   await post("/deploy/activate", JSON.stringify({ release: 2 }));
   expect(await live()).toMatchObject({ version: "local", live: 2 });
 });

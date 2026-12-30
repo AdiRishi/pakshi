@@ -20,6 +20,7 @@ import * as Schema from "effect/Schema";
 
 import { modeOf, Bindings, SiteObject } from "./bindings.ts";
 import { atSimulatedTime } from "./simulation/clock.ts";
+import { hasStaffScope } from "./staff-scope.ts";
 
 /** What Cloudflare says about this one event. */
 export class Host extends Context.Service<
@@ -62,7 +63,7 @@ const readRelease = Effect.fnUntraced(function* (asked: number | "live") {
   if (known?.preparedAt === preparedAt) return known.release;
   const release = yield* findRelease(number);
   // A prepared release can already receive calls through its own binding, before activation.
-  if (Object.values(release.definition.collections).some((one) => one.staffScope !== undefined))
+  if (hasStaffScope(release.definition))
     return yield* new Refusal({
       code: "invalid",
       message:
