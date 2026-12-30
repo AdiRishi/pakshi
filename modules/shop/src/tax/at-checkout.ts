@@ -8,8 +8,9 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import type { TaxTerms } from "../contract/taxes.ts";
 import { taxPlaceOf, type TaxPlace } from "../rules/tax-area.ts";
-import { rowFor, taxIn, type TaxedLine } from "../rules/tax.ts";
+import { rowFor, taxIn, taxInputs, type TaxedLine } from "../rules/tax.ts";
 import { rateFor, readOwnRates } from "./rates.ts";
 import { registrationNow } from "./registration.ts";
 import { quoteThroughSite } from "./through-site.ts";
@@ -43,33 +44,48 @@ const sellerNow = Effect.gen(function* () {
 export const taxNow = Effect.fnUntraced(function* (currency: string) {
   const { from, on } = yield* sellerNow;
   const own = yield* readOwnRates;
-  return {
-    issuer: from?.id ?? null,
-    /** Every place where the business collects tax. */
-    collects: from?.collects ?? [],
-    of: (lines: readonly TaxedLine[], to: TaxPlace | null) => {
-      const result = taxIn({
+  const inputs = (lines: readonly TaxedLine[], to: TaxPlace | null) => {
+    const place = to ?? from?.seller.place;
+    return {
+      seller: from?.seller ?? null,
+      on: on || null,
+      destination: place ? { country: place.country, region: place.region } : null,
+      order: taxInputs({
         from,
         to,
         currency,
         lines,
         rateFor: (kind, ratesOf, buyer) => rateFor(own, kind, ratesOf, buyer, on),
-      });
-      if (!result) return null;
-      const place = to ?? from?.seller.place;
-      return {
-        taxes: result.lines,
-        terms: {
-          calculator: result.calculator,
-          seller: from?.seller ?? null,
-          on: on || null,
-          registration: result.registration,
-          destination: place ? { country: place.country, region: place.region } : null,
-        },
-      };
-    },
+      }),
+    };
+  };
+  return {
+    issuer: from?.id ?? null,
+    /** Every place where the business collects tax. */
+    collects: from?.collects ?? [],
+    inputs,
+    of: (lines: readonly TaxedLine[], to: TaxPlace | null) => quoteTax(inputs(lines, to)),
   };
 });
+
+type TaxInputs = Pick<typeof TaxTerms.Type, "seller" | "on" | "destination"> & {
+  readonly order: ReturnType<typeof taxInputs>;
+};
+
+export function quoteTax({ seller, on, destination, order }: TaxInputs) {
+  const result = taxIn(order);
+  if (!result) return null;
+  return {
+    taxes: result.lines,
+    terms: {
+      calculator: result.calculator,
+      seller,
+      on,
+      registration: result.registration,
+      destination,
+    },
+  };
+}
 
 /** Only the delivery test can request an installed calculator. */
 export const taxForPreview = Effect.fnUntraced(function* (currency: string, calculator?: string) {

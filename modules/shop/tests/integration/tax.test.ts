@@ -1,6 +1,6 @@
 import { assert, expect, it } from "vitest";
 
-import { addDeliveries, addProduct, allowCash, browserOf, setDelivery } from "../buyer.ts";
+import { addDeliveries, addProduct, allowCash, browserOf, setDelivery, stockOf } from "../buyer.ts";
 import { mira, openShop, pounds, type Shop } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -101,6 +101,37 @@ it("requires a new review when staff replace a rate without changing the tax due
   await shop.staff("taxes.save_rate", { ...rate, cheaper: { upTo: pounds(500), parts: vat(5) } });
   expect((await asha.fill(url, before, post)).location).toBeNull();
 });
+
+it.each(["online", "cash"])(
+  "rechecks the delivery rate for %s while the bank closes the old payment",
+  async (payBy) => {
+    const shop = await openShop();
+    await addDeliveries(shop);
+    await allowCash(shop, { fee: 200 });
+    const jumper = await addProduct(shop, { sizes: { S: [1033, 5] } });
+    const variant = jumper.ids["S"] ?? "";
+    const buyer = browserOf(shop, "asha");
+    await buyer.add(variant);
+    const url = await buyer.checkout();
+    await buyer.goToPay(post);
+    await buyer.add(variant, 2);
+    const form = { ...post, payBy };
+    const page = await buyer.fill(url, await buyer.get(url), { ...form, looks: "yes" });
+    shop.duringNextBankRequest(async () => {
+      await shop.staff("taxes.save_rate", {
+        ...britain,
+        kind: "delivery",
+        from: "2027-01-01",
+        parts: vat(5),
+      });
+    });
+    const changed = await buyer.fill(url, page, form);
+    expect(changed.location).toBeNull();
+    expect(changed.text).toContain(payBy === "cash" ? "£5.30" : "£5.36");
+    expect(await shop.paymentsAtBank()).toEqual([]);
+    expect((await stockOf(shop, jumper.id))(variant)).toMatchObject({ held: 1, toSend: 0 });
+  },
+);
 
 it("taxes rounded cash prices and charges the delivery rate on the cash fee", async () => {
   const shop = await openShop();

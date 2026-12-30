@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import type { Offered } from "../catalogue/product.ts";
 import type { Revision } from "../contract/revisions.ts";
 import { taxPlaceOf } from "../rules/tax-area.ts";
-import { taxIn } from "../rules/tax.ts";
+import { taxIn, taxInputs } from "../rules/tax.ts";
 import { taxFactsOf } from "../tax/at-checkout.ts";
 import { rateFor, readOwnRates } from "../tax/rates.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -24,7 +24,7 @@ export const reprice = Effect.fnUntraced(function* (
   const taxClass = facts?.kind ?? null;
   const code = facts?.hsCode ?? null;
   const item = { ...before, variant, title, sku, options, price, list, taxClass, code };
-  if (price === before.price && taxClass === before.taxClass) return item;
+  if (price === before.price && taxClass === before.taxClass) return { item, tax: null };
 
   // The original discount belongs to this line. Shipping and other lines are already agreed.
   const amount = price * before.quantity;
@@ -36,11 +36,12 @@ export const reprice = Effect.fnUntraced(function* (
     before.exchangeValue === null ? null : before.exchangeValue + value - before.value;
   const revised = { ...item, exchangeValue, value, discount: amount - value, total: rest + value };
   const terms = order.tax_terms;
-  if (!terms?.registration || !terms.seller || !terms.on || !order.issuer_id) return revised;
+  if (!terms?.registration || !terms.seller || !terms.on || !order.issuer_id)
+    return { item: revised, tax: null };
   const { seller, registration, destination, on } = terms;
   const goods = itemsIn(lines);
   const rates = yield* readOwnRates;
-  const result = taxIn({
+  const inputs = taxInputs({
     from: { id: order.issuer_id, place: taxPlaceOf(seller.place), collects: [registration] },
     to: destination,
     currency: order.currency,
@@ -53,20 +54,36 @@ export const reprice = Effect.fnUntraced(function* (
     })),
     rateFor: (kind, of, to) => rateFor(rates, kind, of, to, on),
   });
-  const tax = result?.lines[goods.findIndex((line) => line.id === lineId)];
+  return {
+    item: revised,
+    tax: {
+      inputs,
+      position: goods.findIndex((line) => line.id === lineId),
+      exports: goods.map((line) => line.no_tax === "export"),
+    },
+  };
+});
+
+export const taxedReplacement = Effect.fnUntraced(function* ({
+  item,
+  tax: calculation,
+}: Effect.Success<ReturnType<typeof reprice>>) {
+  if (!calculation) return item;
+  const { inputs, position, exports } = calculation;
+  const result = taxIn(inputs);
+  const tax = result?.lines[position];
   if (
     !tax ||
     result.lines.some(
-      ({ noTax }, index) =>
-        goods[index]?.id !== lineId && (noTax === "export") !== (goods[index]?.no_tax === "export"),
+      ({ noTax }, index) => index !== position && (noTax === "export") !== exports[index],
     )
   )
     return yield* cannotReprice;
 
   return {
-    ...revised,
+    ...item,
     ...tax,
     calculator: result.calculator,
-    tax: before.tax - taxTotal(before.taxes) + taxTotal(tax.taxes),
+    tax: item.tax - taxTotal(item.taxes) + taxTotal(tax.taxes),
   };
 });

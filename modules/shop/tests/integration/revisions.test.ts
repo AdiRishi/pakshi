@@ -243,6 +243,38 @@ it("checks the seller's limit with the shipped rate and the reviewed replacement
   });
 });
 
+it("keeps the coat and its balance when the replacement rate changes during payment closure", async () => {
+  const { shop, buyer, id, change, get, coats } = await shippedBeforeIncrease();
+  const link = (await buyer.order(id))?.toPay;
+  assert.isOk(link);
+  expect((await buyer.agree(link.url)).bank).not.toBeNull();
+  const edit = { ...change, revision: (await get()).revision };
+  const input = await review(shop, edit);
+  shop.duringNextBankRequest(async () => {
+    await shop.staff("taxes.save_rate", {
+      country: "GB",
+      region: "",
+      kind: null,
+      from: "2027-01-01",
+      parts: [{ name: "VAT", percent: 20 }],
+      cheaper: null,
+    });
+  });
+  await expect(
+    shop.staff("orders.apply_revision", { ...input, buyerApproved: true }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await get()).toMatchObject({
+    total: pounds(13800),
+    funding: { due: pounds(1800) },
+    things: [{ options: { Size: "XL" } }],
+  });
+  expect((await stockOf(shop, coats.id))(edit.variant)).toEqual({ stock: 1, held: 0, toSend: 0 });
+  expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 12000 }]);
+  expect((await shop.staff("orders.review_revision", edit)).after.source).toMatchObject({
+    from: "2027-01-01",
+  });
+});
+
 it("binds approval to the quoted price and collects only the increase when the buyer pays", async () => {
   const { shop, coats, xl, place } = await clothingShop();
   const { id, buyer, change, get } = await place("sophie");

@@ -124,6 +124,31 @@ it("requires fresh approval of a £4 increase and sends just one link at the acc
   expect(await buyer.cart()).toMatchObject({ count: 1 });
 });
 
+it("requires a fresh cash draft review when a new delivery rate leaves the amounts unchanged", async () => {
+  const { shop, input, id, inventory } = await outfit();
+  await allowCash(shop, { fee: 200 });
+  const { revision } = await shop.staff("orders.save_draft", { ...input, payBy: "cash" });
+  const key = { id, revision };
+  const review = await shop.staff("orders.review_draft", key);
+  await shop.staff("taxes.save_rate", {
+    country: "GB",
+    region: "",
+    kind: "delivery",
+    from: "2027-01-01",
+    parts: [{ name: "VAT", percent: 20 }],
+    cheaper: null,
+  });
+  await expect(
+    shop.staff("orders.submit_draft", { ...key, confirmation: review.confirmation }),
+  ).rejects.toMatchObject({ code: "condition" });
+  expect(await inventory()).toMatchObject({ held: 2, toSend: 0 });
+  expect(await shop.staff("orders.draft", { id })).toMatchObject({ state: "held", payment: null });
+  const fresh = await shop.staff("orders.review_draft", key);
+  expect(fresh).toMatchObject({ changed: true, current: review.current });
+  await shop.staff("orders.submit_draft", { ...key, confirmation: fresh.confirmation });
+  expect(await inventory()).toMatchObject({ held: 0, toSend: 2 });
+});
+
 it("keeps the winning edit and its hold when a colleague saves or submits an older revision", async () => {
   const { shop, input, id, inventory, shirt } = await outfit();
   const { revision } = await shop.staff("orders.save_draft", input);
