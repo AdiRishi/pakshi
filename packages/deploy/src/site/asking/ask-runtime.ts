@@ -226,6 +226,10 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
     disconnect: ask("delete the webhooks at the payment providers", ({ deployment }) =>
       Effect.map(deployment.disconnect(), ({ webhooks }) => webhooks),
     ).pipe(Effect.timeout(patienceWithProviders)),
+    previewStudio: (email: string) =>
+      ask("open Studio on a preview", ({ deployment }) =>
+        deployment.previewStudio({ payload: { email } }),
+      ),
     /** Lets somebody become the first owner, or gives an owner a new password. */
     linkForOwner: (email: string, askedBy?: string) =>
       ask("make a link for the owner", ({ deployment }) =>

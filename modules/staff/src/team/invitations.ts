@@ -10,6 +10,7 @@ import {
   hash,
   readerFor,
   staffRefusal,
+  Studio,
   transaction,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -70,6 +71,13 @@ export const cleanAddress = (text: string) => {
     ? Effect.succeed(email)
     : staffRefusal("invalid", forStaff.said("member.noAddress"), { fields: ["email"] });
 };
+
+export const previewStudio = Effect.fnUntraced(function* (text: string) {
+  const email = yield* cleanAddress(text);
+  if (yield* findMember(email)) return { url: (yield* Studio).linkTo("/") };
+  const { url } = yield* addInvitation({ email, role: ownerRole, invitedBy: null });
+  return { url };
+}, transaction);
 
 export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "invite">) {
   const inviter = yield* signedInStaff;

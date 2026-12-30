@@ -402,6 +402,13 @@ export async function fakeRuntime(
     case "/deploy/key":
       database.key = randomUUID();
       return new Response(null, { status: 204 });
+    case "/deploy/preview-studio": {
+      if (bindingOf(version, "SIMULATED")?.text !== "preview")
+        return Response.json({ refused: "This is not a preview." }, { status: 422 });
+      return Response.json({
+        url: new URL("/studio/invitation#" + randomUUID(), request.url).href,
+      });
+    }
     case "/deploy/owner": {
       const url = new URL("/studio/new-password#only-once", request.url).href;
       return Response.json({ url, expiresAt: Date.now() + 86_400_000 });

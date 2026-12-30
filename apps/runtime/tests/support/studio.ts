@@ -120,7 +120,9 @@ async function join(url: string, name: string) {
 /** Opens Studio as the first owner. */
 export async function openAsOwner(name = "Olga") {
   const email = `${name.toLowerCase()}@site.example`;
-  const { url } = await (await post("/deploy/owner", { email })).json<{ url: string }>();
+  const { url } = await (
+    await post(env.SIMULATED === "preview" ? "/deploy/preview-studio" : "/deploy/owner", { email })
+  ).json<{ url: string }>();
   return join(url, name);
 }
 

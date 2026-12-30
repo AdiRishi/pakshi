@@ -159,3 +159,11 @@ it("limits hosted backup operations to the purpose of the deploy key", async () 
   const widen = (key: string) => key.replace("backup", "everything");
   expect(await statusesFor("backup", Date.now(), widen)).toEqual(nothing);
 });
+
+it("refuses preview invitations on a live site", async () => {
+  await openSite(definition);
+  const { post } = await openDeployer();
+  expect(
+    (await post("/deploy/preview-studio", JSON.stringify({ email: "me@example.com" }))).status,
+  ).toBe(422);
+});

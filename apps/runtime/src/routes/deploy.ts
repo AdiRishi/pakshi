@@ -5,7 +5,7 @@ import { listGivenUp } from "@repo/kernel";
 import { keepReleases } from "@repo/module/host";
 import { Refusal } from "@repo/module/runtime";
 import { disconnectProviders } from "@repo/payments/runtime";
-import { linkForOwner, removeAddresses } from "@repo/staff/runtime";
+import { linkForOwner, previewStudio, removeAddresses } from "@repo/staff/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -139,6 +139,13 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     )
     .handle("rest", () => Effect.map(SiteObject, ({ resting }) => resting.set(true)))
     .handle("renewKey", ({ payload }) => renewKey(payload.duringRewind))
+    .handle("previewStudio", ({ payload }) =>
+      Effect.gen(function* () {
+        if (modeOf(yield* Bindings) !== "preview")
+          return yield* new Refusal({ code: "not_allowed", message: "This is not a preview." });
+        return yield* calling({ actor: "business" }, previewStudio(payload.email));
+      }).pipe(orRefuse),
+    )
     .handle("linkForOwner", ({ payload }) =>
       orRefuse(calling({ actor: "business" }, linkForOwner(payload.email, payload.askedBy))),
     )

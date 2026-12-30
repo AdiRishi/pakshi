@@ -225,7 +225,7 @@ export const putPreview = Effect.fn("putPreview")(function* (
 const reviewing = Effect.fnUntraced(function* <A, E, R>(
   project: Project,
   id: string,
-  read: (preview: Project) => Effect.Effect<A, E, R>,
+  read: (preview: Project, expiresAt: number) => Effect.Effect<A, E, R>,
 ) {
   const preview = environment(id);
   const ended = new ProjectRefused({ reason: "This preview is no longer available." });
@@ -233,12 +233,13 @@ const reviewing = Effect.fnUntraced(function* <A, E, R>(
   const checkActive = Effect.gen(function* () {
     const until = yield* expires(preview).read;
     if (!until || until <= (yield* Clock.currentTimeMillis)) return yield* ended;
+    return until;
   });
   return yield* holding(
     preview,
     Effect.gen(function* () {
-      yield* checkActive;
-      const result = yield* read(preview);
+      const until = yield* checkActive;
+      const result = yield* read(preview, until);
       // Withdrawal closes access before cleanup can acquire the lease.
       yield* checkActive;
       return result;
@@ -251,9 +252,10 @@ export const previewLink = (project: Project, id: string, email: string) =>
   reviewing(
     project,
     id,
-    Effect.fnUntraced(function* (preview) {
+    Effect.fnUntraced(function* (preview, expiresAt) {
       const open = yield* openRuntime(preview);
-      return yield* open().linkForOwner(email);
+      const { url } = yield* open().previewStudio(email);
+      return { url, expiresAt };
     }),
   );
 

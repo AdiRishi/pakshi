@@ -150,3 +150,15 @@ it("keeps the inbox private and leaves development shortcuts unavailable even to
   for (const action of ["sign-in", "pay", "refund", "advance", "settle", "run-job"])
     expect((await host.post(`/simulation/${action}`, "{}")).status).toBe(404);
 });
+
+it("reopens the reviewer's own Studio without changing their password", async () => {
+  await openSite(school);
+  const reviewer = await openAsOwner("Olga");
+  const { post } = await openDeployer();
+  const response = await post(
+    "/deploy/preview-studio",
+    JSON.stringify({ email: "olga@site.example" }),
+  );
+  expect(await response.json()).toEqual({ url: "https://studio.example/studio/" });
+  expect(await reviewer.call("staff.me", {})).toMatchObject({ email: "olga@site.example" });
+});

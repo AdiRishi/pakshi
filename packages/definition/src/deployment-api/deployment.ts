@@ -108,6 +108,10 @@ const deployment = HttpApiGroup.make("deployment")
       /** Only the rewind itself renews it while the records are from an earlier time. */
       payload: Schema.Struct({ duringRewind: Schema.Boolean }),
     }),
+    HttpApiEndpoint.post("previewStudio", "/preview-studio", {
+      payload: Schema.Struct({ email: Schema.String }),
+      success: Schema.Struct({ url: Schema.String }),
+    }),
     /** A link with which somebody becomes the first owner, or gets back into their account. */
     HttpApiEndpoint.post("linkForOwner", "/owner", {
       payload: Schema.Struct({
