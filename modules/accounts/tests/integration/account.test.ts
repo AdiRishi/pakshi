@@ -414,6 +414,15 @@ it("never reads a value as another kind, and finds it again when its field comes
   expect(await read()).toMatchObject({ ok: { credit: null, joined: null } });
   await site.ask("accounts.update", { id, changes: { credit: { $money: [700, "GBP"] } } });
   expect(await read()).toMatchObject({ ok: { credit: { $money: [700, "GBP"] } } });
+
+  const { version } = await site.call("accounts.open", { id });
+  const copy = await site.call("accounts.copy", { id, version });
+  expect(copy.data).toHaveProperty("person.fields", {
+    credit: { $money: [700, "GBP"] },
+    joined: null,
+  });
+  expect(copy.files).toEqual([]);
+
   await site.deploy({ fields: first });
   expect(await read()).toMatchObject({
     ok: {
