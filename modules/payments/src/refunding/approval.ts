@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { keptOnce } from "../books/names.ts";
-import { Cause, type Payment, RecordName } from "../books/rows.ts";
+import { Cause, type Payment, RecordName, type Refund } from "../books/rows.ts";
 import { Amount } from "../provider/values.ts";
 import { totalOf } from "../rules/money.ts";
 
@@ -57,6 +57,19 @@ export const saveRequest = Effect.fnUntraced(function* (
   return { request, cause, target, once };
 });
 export type Asked = Effect.Success<ReturnType<typeof saveRequest>>;
+
+export const savePart = Effect.fnUntraced(function* ({
+  request,
+  paymentId,
+  source,
+  attemptId,
+  amount,
+  currency,
+}: Pick<Refund, "request" | "paymentId" | "source" | "attemptId" | "amount" | "currency">) {
+  const { sql } = yield* Books;
+  yield* sql`INSERT INTO payments_refund_parts (request, payment_id, source, attempt_id, amount, currency)
+    VALUES (${request}, ${paymentId}, ${source}, ${attemptId}, ${amount}, ${currency})`;
+});
 
 export const saveZero = Effect.fnUntraced(function* (request: string, payment: Payment) {
   const { sql } = yield* Books;

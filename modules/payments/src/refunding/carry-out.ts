@@ -23,7 +23,7 @@ import {
 } from "../rules/returns.ts";
 import { tellOrder } from "../settling/order-changed.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { saveZero, type Asked } from "./approval.ts";
+import { savePart, saveZero, type Asked } from "./approval.ts";
 import { takenIsDecided } from "./decide.ts";
 import type { ReadFacts } from "./facts.ts";
 
@@ -177,26 +177,23 @@ const writeRefunds = Effect.fnUntraced(function* (
     const id = yield* once === null
       ? nameFor("refund", source.paidBy, before.length)
       : nameOfOnce(source.paidBy, first.payment, target, once);
-    if (!isDone)
-      yield* sql`INSERT INTO payments_refund_parts (request, payment_id, source, attempt_id, amount, currency)
-        VALUES (${request}, ${first.payment}, ${source.id}, ${source.paidBy}, ${amount}, ${source.currency})`;
     yield* holdings.take(first.payment, source.id, amount);
     yield* payments.addRefunded(source.id, amount);
-    yield* refunds.insert(
-      newRefund({
-        id,
-        request,
-        paymentId: first.payment,
-        source: source.id,
-        attemptId: source.paidBy,
-        amount,
-        currency: source.currency,
-        kind: "asked",
-        cause,
-        createdAt: now,
-        ...(isDone ? { state: "done", doneAt: now, lookAt: null } : { lookAt: now }),
-      }),
-    );
+    const refund = newRefund({
+      id,
+      request,
+      paymentId: first.payment,
+      source: source.id,
+      attemptId: source.paidBy,
+      amount,
+      currency: source.currency,
+      kind: "asked",
+      cause,
+      createdAt: now,
+      ...(isDone ? { state: "done", doneAt: now, lookAt: null } : { lookAt: now }),
+    });
+    if (!isDone) yield* savePart(refund);
+    yield* refunds.insert(refund);
     if (!isDone) yield* doAt(sendRefundJob, id);
   }
 });
