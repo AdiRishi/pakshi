@@ -1,5 +1,5 @@
 import type { Json, TaxRequest } from "@repo/definition/wire";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { setDelivery } from "../buyer.ts";
 import { openShop, pounds } from "../site.ts";
@@ -221,6 +221,18 @@ it("preserves provider rounding but rejects inconsistent lines, rates, bases and
 
 it("withdraws an offer when its calculator times out", async () => {
   const { service, preview } = await shopWithTax();
-  service.answer = () => new Promise(() => {});
-  expect(await preview()).toEqual(unavailable);
-}, 10_000);
+  const started = Promise.withResolvers<void>();
+  service.answer = () => {
+    started.resolve();
+    return new Promise(() => {});
+  };
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const pending = preview();
+    await started.promise;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await pending).toEqual(unavailable);
+  } finally {
+    vi.useRealTimers();
+  }
+});
