@@ -1,10 +1,15 @@
 import { type PlaceForm, readPlace } from "@repo/addresses";
+import type { Reader } from "@repo/definition/texts";
 import { isEmailAddress } from "@repo/definition/values";
-import { checkBusinessBuyer } from "@repo/invoices/rules";
+import {
+  billingIn,
+  type BillingMistakes,
+  checkBilling,
+  checkoutFieldLimit,
+} from "@repo/invoices/checkout";
 import { textIn } from "@repo/pages";
 
-import type { SayToBuyers } from "../texts/index.ts";
-import { billingIn, type BillingMistakes, billingMistakes, longest } from "./billing.ts";
+import { forVisitors } from "../texts/index.ts";
 import type { Answers } from "./pay.ts";
 import { deliveryOf, payByOf, type Quote } from "./quote.ts";
 
@@ -40,7 +45,8 @@ export function typedIn(form: FormData): Partial<Typed> {
 
 /** What somebody typed, or what is known about them for what they didn't. */
 export const completed = (typed: Partial<Typed>, known: Partial<Typed>): Typed => {
-  const read = (name: Field) => (typed[name] ?? known[name] ?? "").trim().slice(0, longest);
+  const read = (name: Field) =>
+    (typed[name] ?? known[name] ?? "").trim().slice(0, checkoutFieldLimit);
   return {
     email: read("email"),
     recipient: read("recipient"),
@@ -78,18 +84,19 @@ export function check(
   form: PlaceForm,
   /** The form of the billing address, for a company. */
   billTo: PlaceForm | null,
-  say: SayToBuyers,
+  reader: Reader,
 ): { readonly answers: Answers } | { readonly mistakes: Mistakes } {
+  const say = forVisitors.in(reader);
   const delivery = deliveryOf(quote, typed.delivery);
   const isDelivered = delivery?.collects !== true;
   const { place, mistakes: inPlace } = readPlace(form, typed);
-  const company = typed.billing && billTo && checkBusinessBuyer(typed.billing, billTo);
+  const company = typed.billing && billTo && checkBilling(typed.billing, billTo, reader);
   const mistakes: Mistakes = {
     ...(isDelivered && inPlace),
     ...(isDelivered && form.needsPhone && !typed.phone && { phone: form.mistakes.missing }),
     ...(!typed.name && { name: form.mistakes.missing }),
     ...(!isEmailAddress(typed.email) && { email: say("emailWrong") }),
-    ...(company && billTo && billingMistakes(company.mistakes, billTo, say)),
+    ...company?.mistakes,
   };
   if (!delivery || Object.keys(mistakes).length > 0) return { mistakes };
   const { email, name, phone } = typed;

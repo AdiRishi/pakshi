@@ -3,6 +3,20 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  showFields: "Afficher les champs pour ce pays",
+  invoice: "Facture",
+  forCompany: "J'achète pour une entreprise",
+  forCompanyHelp: "Son nom, son adresse et ses numéros figureront sur la facture.",
+  showCompany: "Afficher les champs de l'entreprise",
+  company: "Coordonnées de l'entreprise",
+  companyName: "Raison sociale",
+  billingCountry: "Pays de l'adresse de facturation",
+  ofBilling: "{field} (adresse de facturation)",
+  numberExample: "Par exemple {example}.",
+  numberWrong: "Ce numéro ({name}) n'est pas valable. Vérifiez chaque caractère.",
+  numberElsewhere: "Ce numéro ({name}) est celui d'une autre région que l'adresse de facturation.",
+  checkCompany:
+    "Vérifiez les coordonnées de l'entreprise, puis appuyez encore une fois sur le bouton.",
   allGross: "Total",
   allNet: "Total hors taxe",
   cantPrint:

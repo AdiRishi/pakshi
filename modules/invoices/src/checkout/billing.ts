@@ -1,9 +1,12 @@
 import type { PlaceForm, PlacePart } from "@repo/addresses";
-import { type checkBusinessBuyer, rulesOf } from "@repo/invoices/rules";
+import type { Reader } from "@repo/definition/texts";
 import { textIn } from "@repo/pages";
 
-import type { SayToBuyers } from "../texts/index.ts";
-import type { Answers } from "./pay.ts";
+import type { BusinessBuyer } from "../contract/index.ts";
+import { checkBusinessBuyer, rulesOf } from "../rules/index.ts";
+import { forVisitors } from "../texts/index.ts";
+
+type Billing = typeof BusinessBuyer.Type;
 
 /** What each part of the billing address is called in the form. */
 export const billingPlace = {
@@ -37,16 +40,16 @@ export function numbersOf(country: string) {
 }
 
 /** Nobody types more than this into one field. */
-export const longest = 200;
+export const checkoutFieldLimit = 200;
 
 /**
  * The company as somebody typed it, `null` if they buy for themselves, and `undefined` if the page
  * didn't ask. A state, a postcode and a registration count only for the country they were asked for.
  */
-export function billingIn(form: FormData): Answers["billing"] | undefined {
+export function billingIn(form: FormData): Billing | null | undefined {
   if (!form.has(billingFieldsOf)) return undefined;
   if (!form.has("forCompany")) return null;
-  const read = (name: BillingField) => textIn(form, name).trim().slice(0, longest);
+  const read = (name: BillingField) => textIn(form, name).trim().slice(0, checkoutFieldLimit);
   const country = textIn(form, "billingCountry");
   const isSame = textIn(form, billingFieldsOf) === country;
   const numbers = numbersOf(country).flatMap(({ name, field }) => {
@@ -70,12 +73,25 @@ export function billingIn(form: FormData): Answers["billing"] | undefined {
   };
 }
 
-/** What to say beside each field of the company. */
-export function billingMistakes(
-  { name, place, numbers }: ReturnType<typeof checkBusinessBuyer>["mistakes"],
-  { country, rows, mistakes: { missing } }: PlaceForm,
-  say: SayToBuyers,
-): BillingMistakes {
+/** Without scripts, a buyer can submit before seeing the fields for the chosen country. */
+export function billingReview(form: FormData, billTo: PlaceForm | null) {
+  return form.has(billingFieldsOf) && billTo && form.get(billingFieldsOf) !== billTo.country
+    ? forVisitors.said("checkCompany")
+    : null;
+}
+
+/** The company as it appears on the invoice, with mistakes beside the fields of its country. */
+export function checkBilling(billing: Billing, form: PlaceForm, language: Reader) {
+  const say = forVisitors.in(language);
+  const {
+    country,
+    rows,
+    mistakes: { missing },
+  } = form;
+  const {
+    buyer,
+    mistakes: { name, place, numbers },
+  } = checkBusinessBuyer(billing, form);
   const inPlace = rows.flat().flatMap((part) => {
     const mistake = place[part];
     return mistake === undefined ? [] : [[billingPlace[part], mistake]];
@@ -86,8 +102,9 @@ export function billingMistakes(
     if (why === "missing") return [[field, missing]];
     return [[field, say(why === "elsewhere" ? "numberElsewhere" : "numberWrong", { name })]];
   });
-  return {
+  const mistakes: BillingMistakes = {
     ...(name && { companyName: missing }),
     ...Object.fromEntries([...inPlace, ...inNumbers]),
   };
+  return { buyer, mistakes };
 }

@@ -1,19 +1,4 @@
-/** The parts of the page that another country can change, by their ID. */
-export const ofCountry = {
-  sums: "country-sums",
-  changes: "country-changes",
-  payment: "country-payment",
-  seen: "country-seen",
-  phone: "country-phone",
-  place: "country-place",
-} as const;
-/** The part of the page with the fields of a company, by its ID. */
-export const ofCompany = "company-fields";
-/** The buttons for a browser without scripts. */
-export const showFields = "show-fields";
-export const showCompany = "show-company";
-
-interface Group {
+export interface CountryFields {
   /** The select with the country. */
   readonly country: string;
   /** A checkbox that shows the parts. */
@@ -33,16 +18,16 @@ interface Group {
  * Brings the parts of the chosen country from the server, and leaves the rest of the page alone. What
  * somebody typed stays, except for what means something else there, such as the state.
  */
-function follow(groups: readonly Group[]) {
+function follow(groups: readonly CountryFields[]) {
   const form = document.querySelector<HTMLInputElement>('[name="seen"]')?.form;
   if (!form) return;
   const typed = new Map<string, string>();
-  const last = new Map<Group, AbortController>();
+  const last = new Map<CountryFields, AbortController>();
   /** Those whose parts belong to another country than the chosen one. */
-  const waiting = new Set<Group>();
+  const waiting = new Set<CountryFields>();
   const buttons = new Map(groups.map((group) => [group, document.getElementById(group.button)]));
   for (const button of buttons.values()) button?.remove();
-  const settle = (group: Group) => {
+  const settle = (group: CountryFields) => {
     waiting.delete(group);
     if (!waiting.size) form.removeAttribute("aria-busy");
     form.dispatchEvent(new Event("change"));
@@ -51,7 +36,7 @@ function follow(groups: readonly Group[]) {
     for (const [name, value] of new FormData(form))
       if (typeof value === "string") typed.set(name, value);
   };
-  const refresh = async (group: Group, signal: AbortSignal) => {
+  const refresh = async (group: CountryFields, signal: AbortSignal) => {
     remember();
     // A browser that fills in a saved address goes on below right after this, so it can't wait.
     for (const name of [group.region, group.postcode]) {
@@ -95,6 +80,14 @@ function follow(groups: readonly Group[]) {
     const field = name && isInside && form.elements.namedItem(name);
     if (field instanceof HTMLElement) field.focus();
   };
+  form.addEventListener("submit", (event) => {
+    if (event.submitter?.getAttribute("name") === "looks") return;
+    if (form.hasAttribute("aria-busy")) {
+      event.preventDefault();
+      document.querySelector<HTMLButtonElement>('[name="looks"]')?.focus();
+      return;
+    }
+  });
   form.addEventListener("change", ({ target }) => {
     if (!(target instanceof HTMLInputElement || target instanceof HTMLSelectElement)) return;
     const group = groups.find(({ country, choice }) => [country, choice].includes(target.name));
@@ -124,23 +117,5 @@ function follow(groups: readonly Group[]) {
   });
 }
 
-const delivery: Group = {
-  country: "country",
-  button: showFields,
-  looks: "yes",
-  parts: Object.values(ofCountry),
-  region: "region",
-  postcode: "postcode",
-};
-const company: Group = {
-  country: "billingCountry",
-  choice: "forCompany",
-  button: showCompany,
-  looks: "billing",
-  parts: [ofCompany],
-  region: "billingRegion",
-  postcode: "billingPostcode",
-  numbers: "billingNumber",
-};
-
-export const followCountry = `(${follow.toString()})(${JSON.stringify([delivery, company])});`;
+export const followCountry = (...groups: readonly CountryFields[]) =>
+  `(${follow.toString()})(${JSON.stringify(groups)});`;

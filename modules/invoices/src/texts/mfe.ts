@@ -3,6 +3,19 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
+  showFields: "Montre bann detay pou sa pei-la",
+  invoice: "Faktir",
+  forCompany: "Mo pe aste pou enn konpagni",
+  forCompanyHelp: "So nom, so ladres ek so bann nimero pou lor faktir.",
+  showCompany: "Montre bann detay konpagni",
+  company: "Detay konpagni",
+  companyName: "Nom legal",
+  billingCountry: "Pei ladres faktirasion",
+  ofBilling: "{field} (ladres faktirasion)",
+  numberExample: "Kouma {example}.",
+  numberWrong: "Sa {name} la pa bon. Verifie sak karakter.",
+  numberElsewhere: "Sa {name} la pou enn lot rezion ki ladres faktirasion.",
+  checkCompany: "Verifie detay konpagni, apre peze bouton la ankor enn fwa.",
   allGross: "Total",
   allNet: "Total avan taks",
   cantPrint:

@@ -1,18 +1,42 @@
-import type { PlaceForm } from "@repo/addresses";
+import { followCountry, type PlaceForm } from "@repo/addresses";
 import { type Reader, write } from "@repo/definition/texts";
 import { describeThing, moneyText, nameOfThing } from "@repo/definition/values";
+import {
+  billingSection,
+  companyFields,
+  companyLabels,
+  placeInputs,
+  showCountryFields,
+} from "@repo/invoices/checkout";
 import { attributes, form, formParts, hidden, html, notice, type Html } from "@repo/pages";
 
 import { buyerStyles } from "../buyer-styles.ts";
 import { expectedOn, forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { fieldsOf, type Mistakes, type Typed } from "./answers.ts";
-import { billingSection, companyLabels } from "./billing-section.ts";
 import { tellDifference } from "./differences.ts";
-import { followCountry, ofCountry, showFields } from "./follow-country.ts";
 import { followDelivery } from "./follow-delivery.ts";
 import { nameOfCountry, sayNone, whyNone } from "./no-delivery.ts";
-import { placeInputs } from "./place-inputs.ts";
 import { deliveryOf, payByOf, type Quote } from "./quote.ts";
+
+/** The parts of the page that another country can change, by their ID. */
+const ofCountry = {
+  sums: "country-sums",
+  changes: "country-changes",
+  payment: "country-payment",
+  seen: "country-seen",
+  phone: "country-phone",
+  place: "country-place",
+} as const;
+const showFields = "show-fields";
+
+const delivery = {
+  country: "country",
+  button: showFields,
+  looks: "yes",
+  parts: Object.values(ofCountry),
+  region: "region",
+  postcode: "postcode",
+};
 
 export interface Shown {
   readonly path: string;
@@ -219,7 +243,7 @@ export function checkoutForm(shown: Shown) {
       )}
     </select>
     <p id="${showFields}">
-      <button class="second" name="looks" value="yes">${say("showFields")}</button>
+      <button class="second" name="looks" value="yes">${write(showCountryFields, language)}</button>
     </p>
   </div>`;
   /** In the order of the page. */
@@ -258,7 +282,7 @@ export function checkoutForm(shown: Shown) {
   return {
     title: say("title"),
     styles: buyerStyles,
-    script: `${followDelivery}${followCountry}`,
+    script: `${followDelivery}${followCountry(delivery, companyFields)}`,
     body: html`<p class="lead">${say("lead")} <a href="${back}" target="_top">${say("back")}</a></p>
       ${parts.mistakes(wrong)}
       <div id="${ofCountry.changes}">${changes || (trouble && notice(trouble, true))}</div>

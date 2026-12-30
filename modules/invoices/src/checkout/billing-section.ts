@@ -1,14 +1,37 @@
+import type { CountryFields, PlaceForm } from "@repo/addresses";
 import { countries } from "@repo/addresses/world";
+import type { Reader } from "@repo/definition/texts";
 import { attributes, formParts, hidden, html } from "@repo/pages";
 
+import type { BusinessBuyer } from "../contract/index.ts";
 import { forVisitors } from "../texts/index.ts";
-import { billingFieldsOf, billingPlace, numbersOf } from "./billing.ts";
-import { ofCompany, showCompany } from "./follow-country.ts";
-import type { Shown } from "./form.ts";
-import { nameOfCountry } from "./no-delivery.ts";
+import { billingFieldsOf, type BillingMistakes, billingPlace, numbersOf } from "./billing.ts";
 import { placeInputs } from "./place-inputs.ts";
 
-type Look = Pick<Shown, "billTo" | "typed" | "mistakes" | "language">;
+/** The part of the page with the fields of a company, by its ID. */
+const ofCompany = "company-fields";
+/** The buttons for a browser without scripts. */
+const showCompany = "show-company";
+
+export const companyFields: CountryFields = {
+  country: "billingCountry",
+  choice: "forCompany",
+  button: showCompany,
+  looks: "billing",
+  parts: [ofCompany],
+  region: "billingRegion",
+  postcode: "billingPostcode",
+  numbers: "billingNumber",
+};
+
+interface Look {
+  readonly language: Reader;
+  readonly billTo: PlaceForm | null;
+  readonly typed: { readonly billing: typeof BusinessBuyer.Type | null };
+  readonly mistakes: BillingMistakes;
+}
+
+export const showCountryFields = forVisitors.said("showFields");
 
 /** The fields of a company by name, for the mistakes at the top of the page. */
 export function companyLabels({ billTo, language }: Look) {
@@ -29,7 +52,6 @@ export function companyLabels({ billTo, language }: Look) {
 export function billingSection({ billTo, typed: { billing }, mistakes, language }: Look) {
   const say = forVisitors.in(language);
   const { checkbox, input } = formParts(language);
-  const { compare } = new Intl.Collator(language.locale);
   const company = billTo && billing && { billTo, billing };
   /** For a browser without scripts. */
   const show = (words: string) =>
@@ -40,8 +62,10 @@ export function billingSection({ billTo, typed: { billing }, mistakes, language 
     const known = billing.taxNumber
       ? [billing.taxNumber, ...billing.otherNumbers]
       : billing.otherNumbers;
+    const { compare } = new Intl.Collator(language.locale);
+    const names = new Intl.DisplayNames(language.locale, { type: "region" });
     const choices = countries
-      .map((value) => ({ value, label: nameOfCountry(value, language) }))
+      .map((value) => ({ value, label: names.of(value) ?? value }))
       .toSorted((one, other) => compare(one.label, other.label));
     return html`<fieldset class="field">
       <legend>${say("company")}</legend>

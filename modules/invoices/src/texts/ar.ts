@@ -3,6 +3,19 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const ar = translation<typeof en>()({
+  showFields: "اعرض حقول هذا البلد",
+  invoice: "الفاتورة",
+  forCompany: "أشتري لصالح شركة",
+  forCompanyHelp: "سنكتب اسمها وعنوانها وأرقام تسجيلها على الفاتورة.",
+  showCompany: "عرض حقول الشركة",
+  company: "بيانات الشركة",
+  companyName: "الاسم القانوني",
+  billingCountry: "بلد عنوان الفوترة",
+  ofBilling: "{field} (عنوان الفوترة)",
+  numberExample: "مثل {example}.",
+  numberWrong: "رقم {name} هذا غير صحيح. تحقق من كل حرف ورقم.",
+  numberElsewhere: "رقم {name} هذا يخص منطقة غير منطقة عنوان الفوترة.",
+  checkCompany: "تحقق من بيانات الشركة، ثم اضغط على الزر مرة أخرى.",
   allGross: "الإجمالي",
   allNet: "الإجمالي قبل الضريبة",
   cantPrint:

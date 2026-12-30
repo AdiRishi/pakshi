@@ -1,4 +1,5 @@
 import { type Said, write } from "@repo/definition/texts";
+import { billingReview } from "@repo/invoices/checkout";
 import { readerFor } from "@repo/module/runtime";
 import { goOn, html, leave, show, textIn, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
@@ -7,7 +8,6 @@ import { explainCode } from "../cart/explain-code.ts";
 import type { OrderRow } from "../orders/rows.ts";
 import { forVisitors } from "../texts/index.ts";
 import { fieldsOf, type Mistakes, typedIn } from "./answers.ts";
-import { billingFieldsOf } from "./billing.ts";
 import { type Draft, findCheckout, lookAt } from "./draft.ts";
 import { checkoutForm } from "./form.ts";
 import { displayQuote, needsReview } from "./quote.ts";
@@ -105,11 +105,8 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
   const seen = yield* look(visit, draft, form);
   if (form.has("looks") || !seen.quote.things.length)
     return yield* showForm(visit, draft.order, seen);
-  // Without scripts, they have chosen a country whose fields the page didn't have.
-  if (form.has(billingFieldsOf) && seen.billTo && form.get(billingFieldsOf) !== seen.billTo.country)
-    return yield* showForm(visit, draft.order, seen, {
-      trouble: forVisitors.said("checkCompany"),
-    });
+  const trouble = billingReview(form, seen.billTo);
+  if (trouble) return yield* showForm(visit, draft.order, seen, { trouble });
   const submitted = yield* submitCheckout(
     draft.order,
     seen,
