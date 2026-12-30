@@ -378,7 +378,9 @@ it("sends only the nominee a setup link and invalidates it across ownership chan
   expect(sent).not.toHaveProperty("url");
   const letters = await emails();
   expect(letters.map((one) => one.to)).toEqual([email]);
-  const url = /https:\/\/studio.example\/studio\/invitation#\S+/u.exec(letters[0]?.text ?? "")?.[0];
+  const url = /https:\/\/studio\.example\/studio\/invitation#\S+/u.exec(
+    letters[0]?.text ?? "",
+  )?.[0];
   assert.isDefined(url);
   const browser = openBrowser();
   expect(await browser.signIn("sign_in.read_invitation", { token: tokenOf(url) })).toMatchObject({
@@ -391,7 +393,7 @@ it("sends only the nominee a setup link and invalidates it across ownership chan
   expect(await browser.accept(url)).toEqual(refused("not_found"));
   expect(await nominate(email, null, 2)).toMatchObject({ status: "queued" });
   await advance(2);
-  const replacement = /https:\/\/studio.example\/studio\/invitation#\S+/u.exec(
+  const replacement = /https:\/\/studio\.example\/studio\/invitation#\S+/u.exec(
     (await emails()).at(-1)?.text ?? "",
   )?.[0];
   assert.isDefined(replacement);
@@ -399,6 +401,27 @@ it("sends only the nominee a setup link and invalidates it across ownership chan
   await advance(3);
   expect(await browser.get("staff.me")).toMatchObject({ email, role: { id: "owner" } });
   expect(await nominate("next@birds.example", null, 3)).toEqual({ status: "initialized" });
+});
+
+it("queues one standalone invitation without handing the deployer its link", async () => {
+  const { nominate, emails } = await beforeSetup();
+  const email = "olga@birds.example";
+  const first = await nominate(email);
+  assert(first.status === "queued");
+  expect(first).not.toHaveProperty("url");
+  expect(await nominate(email)).toEqual({
+    status: "pending",
+    id: first.id,
+    expiresAt: first.expiresAt,
+  });
+  expect((await emails()).map((letter) => letter.to)).toEqual([email]);
+});
+
+it("refuses a hosted nomination when the site cannot deliver email", async () => {
+  const { nominate } = await beforeSetup({ sendsEmails: false });
+  await expect(nominate("olga@birds.example", null, 0)).rejects.toMatchObject({
+    code: "condition",
+  });
 });
 
 it("ends the departing owner's sessions and reports possible aliases", async () => {
