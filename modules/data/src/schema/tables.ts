@@ -170,7 +170,8 @@ export const dataMigrations: Migrations = [
   [
     /* A reference uses its stored key. The directory itself uses its primary key, id. */
     `CREATE TABLE pakshi_scope_membership (
-      collection TEXT NOT NULL, key TEXT NOT NULL, revision TEXT NOT NULL, wanted_at INTEGER NOT NULL,
+      collection TEXT NOT NULL, key TEXT NOT NULL, revision TEXT NOT NULL,
+      review_revision TEXT NOT NULL, wanted_at INTEGER NOT NULL,
       PRIMARY KEY (collection, key)) STRICT, WITHOUT ROWID`,
   ],
 ];

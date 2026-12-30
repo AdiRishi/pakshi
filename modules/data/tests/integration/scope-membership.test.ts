@@ -1,7 +1,9 @@
+import { ask } from "@repo/module/runtime";
 import { staffModule } from "@repo/staff/runtime";
 import { watched } from "@repo/testing/watched-storage";
 import { expect, it } from "vitest";
 
+import { records } from "../../src/contract/index.ts";
 import { scopeMembership } from "../../src/runtime.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
 
@@ -48,6 +50,7 @@ it("keeps the review through an exact retry and unrelated edits beside a renamed
   });
   const first = await site.prepareRelease(renamed);
   const before = await site.during(scopeMembership(ordinary, renamed));
+  await site.create("requests", { branchId: syd.id, subject: "Music" });
   await site.update("requests", art.id, { subject: "Drawing" });
   await site.update("branches", syd.id, { name: "Central" });
   expect(await site.prepareRelease(renamed)).not.toBe(first);
@@ -213,9 +216,103 @@ it("reads prepared evidence without scanning records or writing to the database"
   reads = 0;
   writes = false;
   const after = await site.during(scopeMembership(ordinary, scoped));
-  expect(after).not.toEqual(before);
+  expect(after).toEqual(before);
   expect(reads).toBeLessThan(32);
   expect(writes).toBe(false);
   await site.rows("UPDATE records_requests SET deleted_at = 1");
   expect(await site.during(scopeMembership(ordinary, scoped))).not.toEqual(after);
+});
+
+it("keeps approval for a new booking but requires review when it also becomes a directory entry", async () => {
+  const site = await openSite(ordinary);
+  const branch = await site.create("branches", { name: "Sydney" });
+  const tickets = siteOf({
+    branches,
+    requests,
+    tickets: collection(
+      "records",
+      { request: { kind: "reference", to: "requests" } },
+      { staffScope: "request" },
+    ),
+  });
+  await site.prepareRelease(scoped);
+  await site.prepareRelease(tickets);
+  const bookings = () => site.during(scopeMembership(ordinary, scoped));
+  const directory = () => site.during(scopeMembership(ordinary, tickets));
+  const previous = await bookings();
+  const targets = await directory();
+  await site.create("requests", { branchId: branch.id, subject: "Dance" });
+  expect(await bookings()).toEqual(previous);
+  const afterFreeBooking = await directory();
+  expect(afterFreeBooking).not.toEqual(targets);
+
+  const booking = { collection: "requests", id: "one" };
+  const values = { branchId: branch.id, subject: "Music" };
+  await site.hold(
+    [{ ...booking, values, accountId: null, paymentId: "payment" }],
+    site.clock.now + 60_000,
+    "guest",
+  );
+  expect(await directory()).toEqual(afterFreeBooking);
+  await site.during(ask(records, "keep", { records: [booking], hold: null }));
+  expect(await bookings()).toEqual(previous);
+  expect(await directory()).not.toEqual(afterFreeBooking);
+});
+
+it("keeps approval through hold replacement and release until a confirmed booking is removed", async () => {
+  const site = await openSite(ordinary);
+  const branch = await site.create("branches", { name: "Sydney" });
+  await site.prepareRelease(scoped);
+  const evidence = () => site.during(scopeMembership(ordinary, scoped));
+  const before = await evidence();
+  const booking = { collection: "requests", id: "one" };
+  const reserve = (subject: string) =>
+    site.hold(
+      [
+        {
+          ...booking,
+          values: { branchId: branch.id, subject },
+          accountId: null,
+          paymentId: "payment",
+        },
+      ],
+      site.clock.now + 60_000,
+      "guest",
+    );
+  await reserve("Art");
+  await reserve("Music");
+  expect(await evidence()).toEqual(before);
+  await site.during(ask(records, "release", { records: [booking] }));
+  expect(await evidence()).toEqual(before);
+  await site.during(ask(records, "keep", { records: [booking], hold: null }));
+  expect(await site.get("requests", "one")).toMatchObject({ subject: "Music" });
+  expect(await evidence()).toEqual(before);
+  await site.during(ask(records, "remove", { records: [booking] }));
+  expect(await evidence()).not.toEqual(before);
+});
+
+it("invalidates approval if a live checkout holds a booking and its destination together", async () => {
+  const site = await openSite(ordinary);
+  const release = await site.prepareRelease(scoped);
+  const evidence = () => site.during(scopeMembership(ordinary, scoped));
+  const before = await evidence();
+  const payment = { accountId: null, paymentId: "checkout" };
+  await site.hold(
+    [
+      { ...payment, collection: "branches", id: "syd", values: { name: "Sydney" } },
+      {
+        ...payment,
+        collection: "requests",
+        id: "one",
+        values: { branchId: "syd", subject: "Art" },
+      },
+    ],
+    site.clock.now + 10000,
+    "guest",
+  );
+  expect(await evidence()).not.toEqual(before);
+  await expect(site.activate(release)).rejects.toMatchObject({
+    code: "invalid",
+    fields: ["branchId"],
+  });
 });

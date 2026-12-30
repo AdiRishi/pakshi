@@ -8,11 +8,14 @@ import type { SiteCollections } from "./collections.ts";
 import { isContent, storedValue, type Collection } from "./layout.ts";
 import { identifier, literal } from "./text.ts";
 
+export const liveTarget = (table: string, id: string) =>
+  `EXISTS (SELECT 1 FROM ${identifier(table)} WHERE id = ${id}
+    AND deleted_at IS NULL AND held_until IS NULL)`;
+
 export const hasLiveTargets = Effect.fnUntraced(function* (table: string, ids: readonly string[]) {
   const { sql } = yield* Database;
   const [missing] = yield* sql`SELECT 1 FROM json_each(${JSON.stringify(ids)}) asked
-    WHERE NOT EXISTS (SELECT 1 FROM ${sql(table)} WHERE id = asked.value
-      AND deleted_at IS NULL AND held_until IS NULL) LIMIT 1`;
+    WHERE NOT ${sql.literal(liveTarget(table, "asked.value"))} LIMIT 1`;
   return !missing;
 });
 
