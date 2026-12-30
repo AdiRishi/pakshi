@@ -304,7 +304,8 @@ type CheckoutData = Extract<
 >;
 type DeliveryQuote = CheckoutData["deliveries"][number];
 
-type CheckoutChoice = CheckoutTyped & {
+export type CheckoutChoice = CheckoutTyped & {
+  /** The quote the buyer submitted. Pass it back after a price or availability change. */
   readonly previousSeen?: string;
   /** Ask for the address fields and identifier names for this billing country, independent of delivery. */
   readonly billingCountry?: string;

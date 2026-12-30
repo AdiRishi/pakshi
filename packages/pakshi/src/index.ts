@@ -30,6 +30,7 @@ export type { BusinessBilling } from "./features/billing.ts";
 export type { Payment, Subscription } from "./features/payments.ts";
 export type {
   Cart,
+  CheckoutChoice,
   CheckoutTyped,
   OpenedCheckout,
   OpenedOrder,
