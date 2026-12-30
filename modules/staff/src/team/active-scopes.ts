@@ -10,10 +10,17 @@ const readScopes = rowsOf(ScopeBinding);
 export const checkActiveScopes = Effect.fnUntraced(
   function* (live: SiteDefinition | undefined) {
     const { sql } = yield* Database;
+    const expected = live && scopeBindings(live);
+    if (!expected?.size) {
+      // SQLite counts an empty table without reading a row on every staff request.
+      const [count] = yield* sql<{
+        total: number;
+      }>`SELECT count(*) AS total FROM staff_active_scopes`;
+      if (count?.total === 0) return;
+    }
     const active = yield* readScopes(
       sql`SELECT collection, key, directory FROM staff_active_scopes`,
     );
-    const expected = live && scopeBindings(live);
     if (
       active.length !== (expected?.size ?? 0) ||
       active.some((binding) => !Equal.equals(binding, expected?.get(binding.collection)))
