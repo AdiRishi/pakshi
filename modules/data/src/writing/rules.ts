@@ -334,10 +334,6 @@ export function deletingRules(
   ];
 }
 
-// Lists and conditional fields have no index on the stored reference. A stale caller
-// must retry on the live site if checking a new dependency would take a long scan.
-const mostWithoutIndex = 100;
-
 export function liveDeletionRules(
   writer: SiteCollections,
   live: SiteCollections,
@@ -348,13 +344,12 @@ export function liveDeletionRules(
     tablesOf(writer.values()).map((collection) => [collection.table, collection]),
   );
   return tablesOf(live.values()).flatMap((collection) => {
-    const { table, definition, fields, source } = collection;
+    const { table, fields, source } = collection;
     const previous = [...(known.get(table)?.fields.values() ?? [])];
     const keys = new Set(previous.map(({ key }) => key));
     const checkedInside = (to: string) =>
       previous.some(({ field }) => fieldsWithin(field).some((inside) => pointsInto(inside, to)));
     const checks: Step[] = [];
-    let needsScan = false;
     for (const stored of fields.values()) {
       const direct = stored.field.kind === "reference";
       if (direct && keys.has(stored.key)) continue;
@@ -364,7 +359,6 @@ export function liveDeletionRules(
         if (!direct && checkedInside(to)) continue;
         const many = holdsMany(place.reference);
         const value = direct ? storedValue(stored, "me") : place.value;
-        needsScan ||= !direct || many || !!definition.showIf?.[stored.name];
         const from = many ? `${place.from}, json_each(${value}) one` : place.from;
         const tests = [
           ...place.tests,
@@ -377,16 +371,6 @@ export function liveDeletionRules(
         });
       }
     }
-    if (needsScan)
-      checks.unshift({
-        refusal: new Refusal({
-          code: "too_many",
-          message: `The live site has new references in ${collection.name} that this release cannot check in one batch.`,
-          fix: "Retry the deletion on the live site.",
-          collection: collection.name,
-        }),
-        text: `SELECT 1 FROM ${source} LIMIT 1 OFFSET ${mostWithoutIndex}`,
-      });
     return checks;
   });
 }

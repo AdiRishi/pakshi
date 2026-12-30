@@ -245,7 +245,7 @@ it("checks live ticket codes and venue references without reading unrelated tick
   expect(await site.get("tickets", { code: "G7" })).toMatchObject({ code: "G7" });
 });
 
-it("asks for the live release before a stale delete would scan a large list of references", async () => {
+it("lets an older release delete only unused venues after a large event list gains references", async () => {
   const venues = collection("records", { name: text });
   const site = await openSite(siteOf({ venues }));
   const hall = await site.create("venues", { name: "Hall" });
@@ -260,13 +260,12 @@ it("asks for the live release before a stale delete would scan a large list of r
   await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
     INSERT INTO records_events (id, version, created_at, updated_at)
     SELECT 'id' || i, 'v', i, i FROM n`);
+  const unused = await site.create("venues", { name: "Garden" });
   await site.create("events", { venueIds: [hall.id] });
-  await expect(
-    site.write([{ change: "delete", collection: "venues", id: hall.id, if: null }], { release: 1 }),
-  ).rejects.toMatchObject({ code: "too_many", collection: "events" });
+  const remove = (id: string) =>
+    site.write([{ change: "delete", collection: "venues", id, if: null }], { release: 1 });
+  await remove(unused.id);
+  expect(await site.get("venues", unused.id)).toBeNull();
+  await expect(remove(hall.id)).rejects.toMatchObject({ code: "in_use", fields: ["venueIds"] });
   expect(await site.get("venues", hall.id)).toEqual(hall);
-  await expect(site.delete("venues", hall.id)).rejects.toMatchObject({
-    code: "in_use",
-    fields: ["venueIds"],
-  });
 });

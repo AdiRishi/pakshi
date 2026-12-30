@@ -6,4 +6,4 @@ Pakshi checks the live site's required fields, block types and references before
 
 Publishing checks every translation affected by a shared edit. Taking down a translation cannot leave a page online only in languages the live site no longer uses.
 
-Deleting an entry fails if clearing a reference would reveal a block the site cannot display. If a previous release cannot check a new reference without scanning a large collection, retry the deletion on the live site.
+Deleting an entry fails if clearing a reference would reveal a block the site cannot display.
