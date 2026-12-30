@@ -15,6 +15,7 @@ import { Database } from "../database/database.ts";
 import { forgetFailures } from "../jobs/forget.ts";
 import { log as failures } from "../log/work.ts";
 import { alongside, Pending } from "./alongside.ts";
+import { forHistory } from "./records.ts";
 import { KeptValue, type Logging, type ReadThing, type Thing } from "./thing.ts";
 
 /** One field that somebody changed. A `null` was empty. */
@@ -179,8 +180,8 @@ export const withLine = <Services, R>(
   const look = (done?: Json): Effect.Effect<readonly (Thing | null)[], Failure, Services | Call> =>
     read && Predicate.isObject(input) && !Array.isArray(input)
       ? // SAFETY: An object in JSON has a value of JSON under each key.
-        Effect.map(read(input as { readonly [key: string]: Json }, done), (found) =>
-          isSeveral(found) ? found : [found],
+        Effect.flatMap(read(input as { readonly [key: string]: Json }, done), (found) =>
+          forHistory(isSeveral(found) ? found : [found]),
         )
       : Effect.succeed([null]);
 

@@ -10,7 +10,7 @@ import { chooseLanguage } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { clockOf, titleOf, titleOfValues, titlesOfValues } from "../titles/title.ts";
+import { clockOf, inheritsScopedTitle, titleOfValues, titlesOfValues } from "../titles/title.ts";
 import {
   Draft,
   type EntryName,
@@ -180,8 +180,7 @@ export const listVersions = Effect.fn("data.listVersions")(function* (name: Entr
   const isIts = sql`collection = ${name.collection} AND entry = ${name.id}`;
   const collections = yield* Collections.forStaff;
   const collection = collections.get(name.collection);
-  let source = collection && titleOf(collections, collection)?.of;
-  while (source && !source.collection.staffScope) source = source.title.of;
+  const source = collection && inheritsScopedTitle(collections, collection);
   // Another staff member may have saved this title with access to a different target.
   const versions =
     yield* readVersions(sql`SELECT number, title, languages, made_at, made_by, published_at,

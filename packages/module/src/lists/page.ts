@@ -90,6 +90,8 @@ export interface HowMuch {
 }
 
 export interface PageAsked extends HowMuch {
+  /** Common table expressions shared by the page and its count. */
+  readonly with?: Condition;
   readonly columns: string | Condition;
   /** A list with a revision per row can compare snapshots without relying on the read time. */
   readonly selectionRevision?: string;
@@ -123,6 +125,7 @@ export const inOrder = (order: readonly Order[]) =>
  * its rows with `checkRows`.
  */
 export const readPage = ({
+  with: tables,
   columns: selected,
   selectionRevision,
   from,
@@ -139,8 +142,11 @@ export const readPage = ({
 }: PageAsked) =>
   Effect.gen(function* () {
     const { sql, batch } = yield* Database;
-    const { text: columns, values: bound } =
+    const { text: columns, values: columnValues } =
       typeof selected === "string" ? { text: selected, values: [] } : selected;
+    const prefix = tables ? `WITH ${tables.text} ` : "";
+    const bindings = tables?.values ?? [];
+    const bound = tables ? [...bindings, ...columnValues] : columnValues;
     const query = yield* fingerprint(list);
     const whole: Part = { text: "1", values: [], order };
     const after =
@@ -153,7 +159,10 @@ export const readPage = ({
             ),
           );
     const parts = after
-      ? partsAfter(order, after, { scanOnce, filterBindings: bound.length + where.values.length })
+      ? partsAfter(order, after, {
+          scanOnce,
+          filterBindings: bound.length + where.values.length,
+        })
       : [whole];
     const keys = order.map(({ value }, index) => `${value} AS key${index}`).join(", ");
     const reading = parts.map((part) => {
@@ -161,7 +170,7 @@ export const readPage = ({
       const values = [...where.values, ...part.values];
       const ordered = `ORDER BY ${inOrder(part.order)}`;
       const some = `LIMIT ${limit + 1} OFFSET ${skip}`;
-      const select = `SELECT ${columns}, ${keys} FROM ${from} WHERE ${wanted}`;
+      const select = `${prefix}SELECT ${columns}, ${keys} FROM ${from} WHERE ${wanted}`;
       if (!skip) return sql.unsafe<object>(`${select} ${ordered} ${some}`, [...bound, ...values]);
       // Anybody can ask for page 1,000,000, and SQLite would read each whole row before it.
       const last = order.at(-1)?.value ?? "NULL";
@@ -175,15 +184,15 @@ export const readPage = ({
     const key = selectionRevision ? `json_array(${identity}, ${selectionRevision})` : identity;
     const counted = total
       ? // Few enough to choose are counted by their keys, and only a longer list is read once more.
-        `WITH some AS MATERIALIZED (
+        `WITH ${tables ? `${tables.text}, ` : ""}some AS MATERIALIZED (
             SELECT ${key} AS key FROM ${from} WHERE ${where.text} LIMIT ${mostChosen + 1})
           SELECT iif(count(*) > ${mostChosen}, (SELECT count(*) FROM ${from} WHERE ${where.text}),
             count(*)) AS total, json_group_array(key) AS keys FROM some`
       : onlyCounts
-        ? `SELECT count(*) AS total, '[]' AS keys FROM ${from} WHERE ${where.text}`
+        ? `${prefix}SELECT count(*) AS total, '[]' AS keys FROM ${from} WHERE ${where.text}`
         : "SELECT NULL AS total, '[]' AS keys";
     const counting = sql.unsafe<object>(counted, [
-      ...(total || onlyCounts ? where.values : []),
+      ...(total || onlyCounts ? [...bindings, ...where.values] : []),
       ...(total ? where.values : []),
     ]);
     // Together, so that the number and the rows are of the same moment.

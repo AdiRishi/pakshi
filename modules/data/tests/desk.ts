@@ -1,7 +1,7 @@
 import { accessModule } from "@repo/access/runtime";
 import { accountsModule } from "@repo/accounts/runtime";
 import type { Json } from "@repo/definition/wire";
-import { attentionModule, findModule } from "@repo/kernel";
+import { activityModule, attentionModule, findModule, notesModule } from "@repo/kernel";
 import type { InputOf, ManyAsked, OperationsOf } from "@repo/module/contract";
 import type { Answer } from "@repo/module/host";
 import type { ServicesOf } from "@repo/module/runtime";
@@ -111,6 +111,8 @@ export async function openDesk(
     accessModule,
     dataModule,
     staffModule,
+    activityModule,
+    notesModule([dataModule]),
     findModule([dataModule]),
     attentionModule([dataModule]),
   ];
