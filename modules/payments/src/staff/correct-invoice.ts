@@ -106,7 +106,7 @@ export const correctInvoice = Effect.fnUntraced(function* ({
     reason,
     source: "payments",
     sourceId: id,
-    buyer: { name, place, taxNumber: null },
+    buyer: { kind: "individual", name, place },
   });
   const about = { payment: id };
   yield* note(about, {

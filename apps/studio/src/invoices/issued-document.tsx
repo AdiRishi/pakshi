@@ -1,3 +1,4 @@
+import { buyerNumbers } from "@repo/invoices/rules";
 import { Facts, useFormat } from "@repo/ui";
 import type { ReactNode } from "react";
 
@@ -44,7 +45,7 @@ export function IssuedDocument({ invoice }: { invoice: Invoice }) {
             name={buyer.name || text.nobodyNamed}
             lines={buyer.place ? placeLines(buyer.place, countryName) : []}
           >
-            {buyer.taxNumber}
+            {buyerNumbers(buyer)}
           </Party>
         </div>
         <Facts

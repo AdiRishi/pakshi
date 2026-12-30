@@ -127,7 +127,7 @@ const invoice = {
     currency: "GBP",
     language: "en",
     seller,
-    buyer: { name: "Asha", place: null, taxNumber: null },
+    buyer: { kind: "individual", name: "Asha", place: null },
     place: { country: "GB", region: "" },
     corrects: [],
     lines: [],

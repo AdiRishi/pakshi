@@ -96,13 +96,28 @@ export const Seller = Schema.Struct({
   footer: Schema.String,
 });
 
-export const Buyer = Schema.Struct({
+const Individual = Schema.Struct({
+  kind: Schema.Literal("individual"),
   name: Schema.String,
   /** It can be a country and a region without a street. */
   place: Schema.NullOr(PlaceSchema),
-  /** Only of a business that gave one. */
-  taxNumber: Schema.NullOr(Schema.String),
 });
+
+export const BusinessBuyer = Schema.Struct({
+  kind: Schema.Literal("business"),
+  /** The legal name and billing address, independent of the place of supply. */
+  name: Schema.NonEmptyString,
+  place: Schema.Struct({
+    ...PlaceSchema.fields,
+    line1: Schema.NonEmptyString,
+    country: Schema.NonEmptyString,
+  }),
+  /** The names of the numbers come from the buyer's country. */
+  taxNumber: Schema.NullOr(NamedNumber),
+  otherNumbers: Schema.Array(NamedNumber),
+});
+
+export const Buyer = Schema.Union([Individual, BusinessBuyer]);
 
 /** Where the tax is due. */
 export const SupplyPlace = Schema.Struct({ country: Schema.String, region: Schema.String });

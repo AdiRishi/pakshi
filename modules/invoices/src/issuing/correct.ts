@@ -85,7 +85,8 @@ export const correct = Effect.fn("invoices.correct")(function* ({
     { replacedBy: next.number },
   );
   const { country, region } =
-    (rulesOf(seller.place.country).byRegion && buyer.place) || document.place;
+    (buyer.kind === "individual" && rulesOf(seller.place.country).byRegion && buyer.place) ||
+    document.place;
   const destination = { country, region };
   const moved =
     destination.country !== document.place.country || destination.region !== document.place.region;

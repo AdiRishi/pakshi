@@ -7,7 +7,7 @@ import * as Stream from "effect/Stream";
 import { assert, expect, it } from "vitest";
 
 import type { invoices } from "../../src/contract/index.ts";
-import { creditOf, definition, openSite, orderOf } from "../site.ts";
+import { businessOrder, creditOf, definition, openSite, orderOf } from "../site.ts";
 
 type Question = InputOf<typeof invoices, "download">;
 
@@ -55,7 +55,9 @@ it("exports only the selected invoices and expires the link after one hour", asy
   const site = await openSite();
   await site.saveIssuer();
   await site.issue(orderOf("one"));
-  await site.issue(orderOf("two", { buyer: { name: "Arjun Rao", place: null, taxNumber: null } }));
+  await site.issue(
+    orderOf("two", { buyer: { kind: "individual", name: "Arjun Rao", place: null } }),
+  );
   await site.settle();
   const { items, total } = await site.ask(
     "invoices.list",
@@ -349,6 +351,49 @@ it("doesn't hold up an email while the bucket is down, and gives no number twice
   await site.issue(orderOf("two"));
   await site.settle();
   expect(await site.issue(orderOf("two"))).toMatchObject({ number: "RJ/26-27/I00002" });
+});
+
+it("restores the business billing address and buyer-country numbers on the private copy", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const restore = await site.backUp();
+  await site.request(businessOrder(id));
+  await site.settle();
+  const invoice = await site.attach("company");
+  assert.isNotNull(invoice);
+  const checkCopy = (page: string) => {
+    expect(page).toContain("Lagoon Textiles Ltd");
+    expect(page).toContain("8 Royal Road");
+    expect(page).toContain("Suite 4");
+    expect(page).toContain("Port Louis");
+    expect(page).toContain("Rajasthan, India");
+    expect(page).toContain("VAT 20456789");
+    expect(page).toContain("BRN C07012345");
+    expect(page).toContain("GSTIN 08AABCR1234M1Z5");
+    expect(page).not.toContain("GSTIN 20456789");
+    expect(page).toContain("Mauritius");
+    expect(page).toContain("₹1,349.10");
+  };
+  checkCopy(await (await site.open(invoice.url)).text());
+  await restore();
+  expect(await site.attach("company")).toMatchObject({ id: invoice.id, number: invoice.number });
+  checkCopy(await (await site.open(invoice.url)).text());
+  const pdf = await site.open(`${invoice.url}/pdf`);
+  checkCopy(new TextDecoder().decode(await pdf.bytes()));
+  expect(await site.copies("company")).toMatchObject([
+    {
+      currency: "INR",
+      place: { country: "IN", region: "RJ" },
+      buyer: {
+        kind: "business",
+        name: "Lagoon Textiles Ltd",
+        place: { country: "MU" },
+        taxNumber: { name: "VAT", number: "20456789" },
+        otherNumbers: [{ name: "BRN", number: "C07012345" }],
+      },
+      lines: [{ net: 128486, gross: 134910 }],
+    },
+  ]);
 });
 
 it("keeps the legal heading and registration labels on buyer copies across a release", async () => {

@@ -51,7 +51,7 @@ export function tableOf(documents: readonly Document[], reader: Reader) {
         issuer: seller.legalName,
         issuerNumber: seller.taxNumber,
         buyer: buyer.name,
-        taxNumber: buyer.taxNumber ?? "",
+        taxNumber: buyer.kind === "business" ? (buyer.taxNumber?.number ?? "") : "",
         place: placeInWords(place, reader),
         currency,
         rate: `${rate / (million / 100)}%`,

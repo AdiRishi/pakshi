@@ -103,7 +103,7 @@ export const saleOf = Effect.fnUntraced(function* (order: OrderRow, suppliedAt: 
     },
     currency: order.currency,
     language: order.language,
-    buyer: { name: order.name ?? "", place: order.address, taxNumber: null },
+    buyer: { kind: "individual" as const, name: order.name ?? "", place: order.address },
     place: terms.destination,
     suppliedAt,
   };

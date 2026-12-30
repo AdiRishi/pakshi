@@ -35,7 +35,8 @@ const yearsLater = (day: string, years: number) => {
 
 const usualPlace = ({ buyer }: Asked, issuer: Issuer) => {
   const { country, region } =
-    (rulesOf(issuer.place.country).byRegion && buyer.place) || issuer.place;
+    (buyer.kind === "individual" && rulesOf(issuer.place.country).byRegion && buyer.place) ||
+    issuer.place;
   return { country, region };
 };
 

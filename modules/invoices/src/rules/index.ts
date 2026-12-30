@@ -8,6 +8,7 @@ export {
   type Moved,
   totalsOf,
 } from "./documents.ts";
+export { buyerNumbers } from "./numbers.ts";
 export { regionalNames } from "./regions.ts";
 export { partOf, shares } from "./shares.ts";
 export { byRate, type DocumentTax, type TaxEntry, taxTotal } from "./taxes.ts";
