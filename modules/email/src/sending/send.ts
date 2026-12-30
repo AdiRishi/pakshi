@@ -20,6 +20,7 @@ import { currentBrand } from "../changing/brand.ts";
 import { readOwnTexts } from "../changing/texts.ts";
 import { remember } from "../delivery/history.ts";
 import { deliverJob } from "../delivery/jobs.ts";
+import { expiredClaim } from "../delivery/tidy.ts";
 import { Email, type NewEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -76,11 +77,14 @@ const make = Effect.gen(function* () {
   });
 
   /** Takes the name, unless an email has it already. */
-  const claim = Effect.fnUntraced(function* ({ key, forgetAt, destination = null }: Name) {
-    const taken =
-      yield* sql`INSERT INTO email_once (key, forget_at, destination) VALUES (${key}, ${forgetAt}, ${destination})
-      ON CONFLICT (key) DO UPDATE SET forget_at = excluded.forget_at
-      WHERE email_once.forget_at < ${yield* Clock.currentTimeMillis} RETURNING key`;
+  const claim = Effect.fnUntraced(function* (
+    { key, forgetAt, destination = null }: Name,
+    communication: string,
+  ) {
+    const taken = yield* sql`INSERT INTO email_once (key, communication, forget_at, destination)
+      VALUES (${key}, ${communication}, ${forgetAt}, ${destination})
+      ON CONFLICT (key) DO UPDATE SET communication = excluded.communication, forget_at = excluded.forget_at
+      WHERE ${expiredClaim(sql, yield* Clock.currentTimeMillis)} RETURNING key`;
     if (taken.length) return true;
     if (destination !== null) {
       const changed =
@@ -120,10 +124,10 @@ const make = Effect.gen(function* () {
       }));
       const saved = yield* transaction(
         Effect.gen(function* () {
-          if (name && !(yield* claim(name))) return [];
+          const communication = sending.communication ?? crypto.randomUUID();
+          if (name && !(yield* claim(name, communication))) return [];
           const queued = yield* Clock.currentTimeMillis;
           const snapshot = JSON.stringify(yield* brand);
-          const communication = sending.communication ?? crypto.randomUUID();
           const record = (yield* Call).pressedBy?.record;
           const source = sending.source ?? (record && { ...record, field: null });
           const saved = [];

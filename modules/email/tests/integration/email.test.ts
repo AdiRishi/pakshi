@@ -104,7 +104,9 @@ it("expires quiet history after 31 days without losing active mail or permanent 
   const receipt = { to: "ash@school.example", once: "receipt:4" };
   await site.send(receipt);
   await site.deliverAll();
-  await site.send({ to: "jo@school.example" });
+  const reminder = { to: "jo@school.example" };
+  const run = { run: "class-reminder" };
+  await site.send(reminder, run);
   clock.now += 31 * 86_400_000;
   await site.runJob("email.tidy", {});
   expect(await site.asStaff("email.history", {}, asEditor)).toMatchObject([
@@ -117,6 +119,7 @@ it("expires quiet history after 31 days without losing active mail or permanent 
   expect(await site.asStaff("email.summary", {}, asEditor)).toEqual([]);
   expect(await site.asStaff("email.standing", {}, asEditor)).toMatchObject({ state: "unused" });
   await site.send(receipt);
+  await site.send(reminder, run);
   await site.deliverAll();
   expect(sent.map(({ to }) => to)).toEqual(["ash@school.example", "jo@school.example"]);
 });

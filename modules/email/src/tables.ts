@@ -4,7 +4,8 @@ export const migrations: Migrations = [
   [
     /* Emails that may not be sent a second time. Those with a name of their own are never
        forgotten, and only the hash of that is here, because it can have a person in it. */
-    `CREATE TABLE email_once (key TEXT PRIMARY KEY, forget_at INTEGER, destination TEXT) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE email_once (key TEXT PRIMARY KEY, communication TEXT NOT NULL,
+      forget_at INTEGER, destination TEXT) STRICT, WITHOUT ROWID`,
     `CREATE INDEX email_once_forget_at ON email_once (forget_at) WHERE forget_at IS NOT NULL`,
     `CREATE TABLE email_deliveries (
       sequence INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, communication TEXT NOT NULL,
