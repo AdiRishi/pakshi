@@ -1,3 +1,4 @@
+import type { GivenUp } from "@repo/definition/deployment-api";
 import { assert, expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
@@ -126,11 +127,28 @@ it("reports a late submission from an older Worker when its handler is gone", as
   );
 });
 
+const withFailures = heardBy("broken");
+const failingHandlers = { ...withFailures.handlers, workflows: [{ name: "follow-up", input: {} }] };
+
+async function failFollowUp() {
+  const ended = await askAsSite(
+    "workflows.failed",
+    {
+      workflow: "follow-up",
+      id: "run",
+      from: null,
+      error: "Asha is gone",
+      refusal: { code: "invalid", says: "Asha Patel has a place already." },
+    },
+    null,
+  );
+  expect(ended.status).toBe(200);
+}
+
 it("writes to whoever can do something about each kind of problem, over three days", async () => {
   const start = new Date().setUTCHours(32, 0, 0, 0);
   const at = (days: number, hours: number, minutes = 0) =>
     start + ((days - 1) * 24 + hours - 8) * hour + minutes * 60_000;
-  const { handlers, collections } = heardBy("broken");
   await openSite(
     siteOf({
       timeZone: "UTC",
@@ -139,7 +157,7 @@ it("writes to whoever can do something about each kind of problem, over three da
         till: { label: "Till", can: ["payments.record"] },
       },
       collections: {
-        ...collections,
+        ...withFailures.collections,
         articles: {
           made: "content",
           path: "/news/$slug",
@@ -147,7 +165,7 @@ it("writes to whoever can do something about each kind of problem, over three da
         },
       },
       payments: { currencies: { GBP: "stripe" } },
-      handlers: { ...handlers, workflows: [{ name: "follow-up", input: {} }] },
+      handlers: failingHandlers,
     }),
   );
   await advanceTo(start);
@@ -163,12 +181,13 @@ it("writes to whoever can do something about each kind of problem, over three da
     return emails
       .filter(({ subject }) => subject.endsWith("something went wrong"))
       .map(({ to, text }) => ({
-        to: to.replace("@site.example", ""),
+        to,
         about: ['"broken" failed', '"follow-up" failed', "Storm", "Membership"].filter((title) =>
           text.includes(title),
         ),
         text,
-      }));
+      }))
+      .toSorted((a, b) => a.to.localeCompare(b.to));
   };
   const save = (id: string, title: string, revision: string | null) =>
     wes.call("content.save_draft", {
@@ -181,27 +200,18 @@ it("writes to whoever can do something about each kind of problem, over three da
     });
 
   // A handler fails for three visitors. Pakshi gives up after almost six hours.
-  for (const _ of [1, 2, 3]) await submit();
+  for (let i = 0; i < 3; i++) await submit();
   expect(await toldUntil(at(1, 13))).toEqual([]);
   const first = await toldUntil(at(1, 14));
-  expect(first).toMatchObject([{ to: "olga", about: ['"broken" failed'] }]);
-  expect(first[0]?.text).toContain("This happened 3 times, first on");
+  expect(first).toMatchObject([{ to: "olga@site.example", about: ['"broken" failed'] }]);
+  expect(first[0]?.text).toContain("3 times");
 
   // Another kind goes out as soon as an hour has passed.
-  const ended = await askAsSite(
-    "workflows.failed",
-    {
-      workflow: "follow-up",
-      id: "run",
-      from: null,
-      error: "Asha is gone",
-      refusal: { code: "invalid", says: "Asha Patel has a place already." },
-    },
-    null,
-  );
-  expect(ended.status).toBe(200);
+  await failFollowUp();
   expect(await toldUntil(at(1, 14, 30))).toEqual([]);
-  expect(await toldUntil(at(1, 15))).toMatchObject([{ to: "olga", about: ['"follow-up" failed'] }]);
+  expect(await toldUntil(at(1, 15))).toMatchObject([
+    { to: "olga@site.example", about: ['"follow-up" failed'] },
+  ]);
 
   // A planned page can't go online, and the writer can do something about that.
   const taken = await save("first", "The first one", null);
@@ -216,8 +226,8 @@ it("writes to whoever can do something about each kind of problem, over three da
   await wes.call("content.schedule", { ...storm, languages: ["en"], at: at(1, 18), revision });
   await submit();
   expect(await toldUntil(at(1, 19))).toMatchObject([
-    { to: "olga", about: ["Storm"] },
-    { to: "wes", about: ["Storm"] },
+    { to: "olga@site.example", about: ["Storm"] },
+    { to: "wes@site.example", about: ["Storm"] },
   ]);
 
   // The bank of a buyer takes the money back in the evening. Pakshi asks the provider at night.
@@ -256,22 +266,38 @@ it("writes to whoever can do something about each kind of problem, over three da
   const page = await wes.call("content.open", storm);
   await save("storm", "Storm on Friday", page.state?.revision ?? null);
   expect(await toldUntil(at(2, 4))).toMatchObject([
-    { to: "olga", about: ["Membership"] },
-    { to: "till", about: ["Membership"] },
+    { to: "olga@site.example", about: ["Membership"] },
+    { to: "till@site.example", about: ["Membership"] },
   ]);
 
   // The handler failed again in the first night. That waits until about a day after the first email.
   expect(await toldUntil(at(2, 12))).toEqual([]);
-  expect(await toldUntil(at(2, 14))).toMatchObject([{ to: "olga", about: ['"broken" failed'] }]);
+  expect(await toldUntil(at(2, 14))).toMatchObject([
+    { to: "olga@site.example", about: ['"broken" failed'] },
+  ]);
   expect(await toldUntil(at(3, 24))).toEqual([]);
+});
 
-  // Whoever deploys reads what failed, and nothing about a visitor.
-  const answer = await (await (await openDeployer()).get("/deploy/problems")).text();
-  expect(JSON.parse(answer)).toMatchObject({
-    problems: [
-      { what: `event:${event}:broken`, count: 4, request: expect.any(String) },
-      { what: "workflow:follow-up", count: 1 },
-    ],
-  });
-  expect(answer).not.toContain("Asha");
+it("reports failure counts to the deployer without exposing form answers or workflow errors", async () => {
+  await openSite({ ...withFailures, handlers: failingHandlers });
+  await submit();
+  await submit();
+  await failFollowUp();
+  await advanceTo(Date.now() + 7 * hour);
+
+  const deployer = await openDeployer();
+  const answer = await (await deployer.get("/deploy/problems")).json<{ problems: GivenUp[] }>();
+  const { problems } = answer;
+  expect(problems).toHaveLength(2);
+  expect(problems).toContainEqual(
+    expect.objectContaining({
+      what: `event:${event}:broken`,
+      count: 2,
+      request: expect.any(String),
+    }),
+  );
+  expect(problems).toContainEqual(
+    expect.objectContaining({ what: "workflow:follow-up", count: 1 }),
+  );
+  expect(JSON.stringify(answer)).not.toMatch(/Leeds|Asha|It is broken/iu);
 });

@@ -1,10 +1,10 @@
 import { shopCollections } from "@repo/definition";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
+import { orderSongbook, payForSongbook, stockSongbooks } from "../support/orders.ts";
 import {
   advanceTo,
-  settle,
   openAsColleague,
   openAsOwner,
   openSite,
@@ -92,93 +92,96 @@ it("shows notes to whoever may see what they are about, and lets them delete the
   expect(JSON.stringify(log)).not.toContain("wheelchair");
 });
 
-it("keeps no note about what is deleted for good, in whichever way that happens", async () => {
-  const { olga, accountId: asha, book } = await openDesk();
-  const add = (collection: string, id: string) =>
-    olga.call("records.create", { collection, id, values: { name: id } });
-  const ask = async (name: string) => {
-    const { id } = await olga.call("money.ask", {
-      title: "Hay",
-      amount: { $money: [1000, "GBP"] },
-      buyer: { name, email: `${name.toLowerCase()}@home.example` },
-      language: null,
-      due: null,
-      sends: false,
-      once: name,
-    });
-    return id;
-  };
-  const order = async (id: string, status: string, email: string) => {
-    await rows(
-      `INSERT INTO shop_orders (id, secret, status, language, return_to, came_from, email,
-        currency, updated_at) VALUES (?, ?, ?, 'en', '', '', ?, 'GBP', ?)`,
-      id,
-      id,
-      status,
-      email,
-      Date.now(),
-    );
-    return id;
-  };
-  const { id: ines } = await olga.call("accounts.create", {
-    person: { name: "Ines", email: "ines@home.example" },
-    invite: false,
-  });
+const day = 86_400_000;
 
+// A missing subject already makes notes.list refuse, even if its private notes survived.
+const keptNotes = async () =>
+  (await rows("SELECT text FROM pakshi_notes ORDER BY text")).map((row) => row["text"]);
+
+it("erases notes with a booking or account and keeps unrelated visits", async () => {
+  const { olga, accountId, book } = await openDesk();
   await book("cleared");
   await book("of-asha");
-  await add("visits", "in-the-bin");
-  await add("visits", "stays");
-  await add("calls", "too-old");
-  const page = "fair";
+  const stays = { kind: "entry", collection: "visits", id: "stays" } as const;
+  await olga.call("records.create", {
+    collection: "visits",
+    id: stays.id,
+    values: { name: "Ravi" },
+  });
+  await olga.call("notes.write", { about: stays, text: "Ring twice." });
+  const asha = { kind: "person", collection: null, id: accountId } as const;
+  await olga.call("notes.write", { about: asha, text: "Call Asha." });
+  await olga.call("notes.write", { about: booking("cleared"), text: "Tuesday." });
+  await olga.call("notes.write", { about: booking("of-asha"), text: "Wednesday." });
+
+  expect(await textsOf(olga, booking("cleared"))).toEqual(["Tuesday."]);
+  await olga.call("records.delete", { collection: "bookings", id: "cleared", forever: true });
+  expect(await keptNotes()).toEqual(["Call Asha.", "Ring twice.", "Wednesday."]);
+  await olga.call("accounts.delete", { id: accountId });
+  expect(await keptNotes()).toEqual(["Ring twice."]);
+  expect(await olga.call("notes.list", { about: stays })).toMatchObject([{ text: "Ring twice." }]);
+});
+
+it("removes notes on expired calls before notes on visits and pages in the bin", async () => {
+  const { olga } = await openDesk();
+  const start = Date.now();
+  const call = { kind: "entry", collection: "calls", id: "call" } as const;
+  const visit = { kind: "entry", collection: "visits", id: "visit" } as const;
+  const page = { kind: "entry", collection: "pages", id: "fair" } as const;
+  const stays = { ...visit, id: "stays" };
+  for (const { collection, id } of [call, visit, stays])
+    await olga.call("records.create", { collection, id, values: { name: id } });
   const { revision } = await olga.call("content.save_draft", {
-    collection: "pages",
-    id: page,
+    collection: page.collection,
+    id: page.id,
     revision: null,
     language: "en",
     values: { title: "Fair" },
-    seo: { title: null, description: null, image: null },
+    seo: null,
   });
-  const unpaid = await order("left", "draft", "nobody@home.example");
-  const asGuest = await order("as-guest", "placed", "ines@home.example");
-  await rows(
-    "UPDATE shop_orders SET person_id = ?, number = 1, paid_at = 1, released_at = 1, paid_once = 1, fulfilment_state = 'sent' WHERE id = ?",
-    ines,
-    asGuest,
-  );
-  const forgotten = await ask("Nobody");
-  await rows(
-    "UPDATE payments SET goods = ?, state = 'closed', closed_because = 'other_buyer' WHERE id = ?",
-    unpaid,
-    forgotten,
-  );
-  const things = [
-    { kind: "person", collection: null, id: asha },
-    { kind: "entry", collection: "bookings", id: "cleared" },
-    { kind: "entry", collection: "bookings", id: "of-asha" },
-    { kind: "entry", collection: "visits", id: "in-the-bin" },
-    { kind: "entry", collection: "calls", id: "too-old" },
-    { kind: "entry", collection: "pages", id: page },
-    { kind: "order", collection: null, id: unpaid },
-    { kind: "payment", collection: null, id: forgotten },
-    // What somebody bought before they had an account, with the address that it has now.
-    { kind: "order", collection: null, id: asGuest },
-    { kind: "payment", collection: null, id: await ask("Ines") },
-  ] as const;
-  for (const about of things) await olga.call("notes.write", { about, text: "Pays in cash." });
-  const stays = { kind: "entry", collection: "visits", id: "stays" } as const;
-  await olga.call("notes.write", { about: stays, text: "Ring twice." });
+  for (const about of [call, visit, page, stays])
+    await olga.call("notes.write", { about, text: about.id });
+  await olga.call("records.delete", { collection: visit.collection, id: visit.id, forever: false });
+  await olga.call("content.delete", { collection: page.collection, id: page.id, revision });
+  await advanceTo(start + 8 * day);
+  expect(await keptNotes()).toEqual(["call", "fair", "stays", "visit"]);
+  await advanceTo(start + 11 * day);
+  expect(await keptNotes()).toEqual(["fair", "stays", "visit"]);
+  await advanceTo(start + 28 * day);
+  expect(await keptNotes()).toEqual(["fair", "stays", "visit"]);
+  await advanceTo(start + 32 * day);
+  expect(await keptNotes()).toEqual(["stays"]);
+});
 
-  await olga.call("records.delete", { collection: "bookings", id: "cleared", forever: true });
-  await olga.call("records.delete", { collection: "visits", id: "in-the-bin", forever: false });
-  await olga.call("content.delete", { collection: "pages", id: page, revision });
-  for (const id of [asha, ines]) await olga.call("accounts.delete", { id });
-  // What is too old goes in the first night, and what is in the bin after 30 days.
-  for (const days of [11, 45]) {
-    await advanceTo(Date.now() + days * 86_400_000);
-    await settle();
+it("erases a guest's order and payment notes separately from abandoned orders", async () => {
+  const { olga } = await openDesk();
+  await stockSongbooks(olga);
+  const paid = await orderSongbook(olga, "Ines");
+  await payForSongbook(paid.url);
+  await olga.call("orders.send", { id: paid.id, tracking: null });
+  const unpaid = await orderSongbook(olga, "Ravi");
+  const start = Date.now();
+  for (const [order, name] of [
+    [paid, "Ines"],
+    [unpaid, "Ravi"],
+  ] as const) {
+    await olga.call("notes.write", {
+      about: { kind: "order", collection: null, id: order.id },
+      text: `${name} order`,
+    });
+    await olga.call("notes.write", {
+      about: { kind: "payment", collection: null, id: order.payment },
+      text: `${name} payment`,
+    });
   }
-  expect(await rows("SELECT thing_id, text FROM pakshi_notes")).toEqual([
-    { thing_id: "stays", text: "Ring twice." },
-  ]);
+  expect(await keptNotes()).toEqual(["Ines order", "Ines payment", "Ravi order", "Ravi payment"]);
+  const [ines] = (await olga.call("accounts.list", { search: "ines@home.example", cursor: null }))
+    .items;
+  assert.isDefined(ines);
+  await olga.call("accounts.delete", { id: ines.id });
+  expect(await keptNotes()).toEqual(["Ravi order", "Ravi payment"]);
+  await advanceTo(start + 28 * day);
+  expect(await keptNotes()).toEqual(["Ravi order", "Ravi payment"]);
+  await advanceTo(start + 35 * day);
+  expect(await keptNotes()).toEqual([]);
 });
