@@ -45,6 +45,7 @@ export const hostAccess = Effect.fnUntraced(function* (action: "host" | "token" 
   if (action === "host")
     scopes.push(
       "workers-kv-storage.write",
+      "secrets-store.write",
       "email-sending.write",
       "workers-routes.write",
       "dns.write",

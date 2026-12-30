@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import { openFolder } from "../run-command.ts";
 
-const fixture = new URL("../basin-cloudflare.ts", import.meta.url).href;
+const fixture = new URL("../infrastructure-cloudflare.ts", import.meta.url).href;
 const account = "1".repeat(32);
 const worker = "pakshi-host-club-state";
 
@@ -48,8 +48,26 @@ it("previews independent Basin installations for a host and a standalone site wi
   });
 });
 
+it("asks for a readable installation name when a state Worker would exceed Cloudflare's limit", async ({
+  onTestFinished,
+}) => {
+  const { pakshi } = await openFolder(onTestFinished);
+  const result = await pakshi(
+    "basin",
+    "plan",
+    "--account",
+    account,
+    "--site",
+    "harbour-clinic-professional-training-programme",
+  );
+  expect(result).toMatchObject({
+    code: 1,
+    stderr: expect.stringContaining("shorter installation name"),
+  });
+});
+
 it.for([
-  ["older", "apply", "pakshi basin upgrade"],
+  ["older", "apply", "pakshi infra upgrade"],
   ["newer", "upgrade", "Update @pakshi/cli"],
   ["unrelated", "upgrade", "already in use"],
   ["missing", "destroy", "no state Worker"],
@@ -62,7 +80,7 @@ it.for([
       SCENARIO: scenario,
     });
     const result = await folder.pakshi(
-      "basin",
+      operation === "upgrade" ? "infra" : "basin",
       operation,
       "--account",
       account,

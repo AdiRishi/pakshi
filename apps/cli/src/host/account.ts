@@ -1,18 +1,11 @@
-import { createNamespace, listKeys, listNamespaces } from "@distilled.cloud/cloudflare/kv";
+import { listKeys, listNamespaces } from "@distilled.cloud/cloudflare/kv";
 import { listNamespaces as listArtifactNamespaces } from "@distilled.cloud/cloudflare/unstable/artifacts";
 import { getLegacyScriptAndVersionSettings } from "@distilled.cloud/cloudflare/workers";
 import { listDispatchNamespaces } from "@distilled.cloud/cloudflare/workers-for-platforms";
+import { getWorkflow } from "@distilled.cloud/cloudflare/workflows";
 import { listZones } from "@distilled.cloud/cloudflare/zones";
 import { Installation } from "@repo/cloud-contract/installation";
-import {
-  Account,
-  AccountId,
-  addressBinding,
-  checkOwner,
-  findWorkflow,
-  Hostname,
-  lookAtSite,
-} from "@repo/deploy";
+import { Account, AccountId, addressBinding, checkOwner, Hostname, lookAtSite } from "@repo/deploy";
 import { call, findBucket, listSearchInstances, orNull, requestIn } from "@repo/deploy/shared";
 import { Prompt } from "effect/cli";
 import * as Config from "effect/Config";
@@ -112,16 +105,6 @@ export const installed = Effect.fnUntraced(function* (prefix: string) {
 });
 
 const Directory = Schema.Struct({ id: Schema.String, title: Schema.String });
-export const createDirectory = Effect.fnUntraced(function* (name: string) {
-  const { id } = yield* Account;
-  return (yield* call({
-    doing: "make the directory of sites",
-    permission: "Workers KV Storage: Edit",
-    operation: createNamespace({ accountId: id, title: `${name}-directory` }),
-    answer: Directory,
-  })).id;
-});
-
 export const checkWebsite = Effect.fnUntraced(function* (prefix: string, updating: boolean) {
   const website = `${prefix}-website`;
   const site = yield* lookAtSite(website);
@@ -132,6 +115,25 @@ export const checkWebsite = Effect.fnUntraced(function* (prefix: string, updatin
     live: !!site.site?.label,
     main: site.runtime?.live?.bindings?.find((binding) => binding.name === addressBinding)?.text,
   };
+});
+
+const edgeWorkflow = Effect.fnUntraced(function* (
+  accountId: string,
+  workflowName: string,
+  edge: string,
+  className: string,
+) {
+  const workflow = yield* orNull(
+    call({
+      doing: `check the workflow ${workflowName}`,
+      permission: "Workers Scripts: Edit",
+      operation: getWorkflow({ accountId, workflowName }),
+      answer: Schema.Struct({ scriptName: Schema.String, className: Schema.String }),
+    }),
+  );
+  if (workflow && (workflow.scriptName !== edge || workflow.className !== className))
+    return yield* occupied(workflowName);
+  return workflow;
 });
 
 export const checkAccount = Effect.fnUntraced(function* (
@@ -151,8 +153,8 @@ export const checkAccount = Effect.fnUntraced(function* (
         answer: Schema.Array(Schema.Struct({ namespaceName: Schema.String })),
       }),
       bucket: findBucket(builds),
-      backups: findWorkflow(`${prefix}-backups`),
-      workflows: findWorkflow(`${prefix}-workflows`),
+      backups: edgeWorkflow(id, `${prefix}-backups`, edge, "NightlyBackup"),
+      workflows: edgeWorkflow(id, `${prefix}-workflows`, edge, "ProjectWorkflow"),
       directories: call({
         doing: "look for the directory of sites",
         permission: "Workers KV Storage: Edit",
@@ -202,5 +204,5 @@ export const checkAccount = Effect.fnUntraced(function* (
     );
     if (conflict) return yield* occupied(conflict.namespaceName);
   }
-  return { directory, edge: worker };
+  return { directory, hasBuilds: bucket !== null, edge: worker };
 });

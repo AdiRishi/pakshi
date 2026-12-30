@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { organization } from "@repo/cloud-contract/organization";
 import { accountId, fakeAccount } from "@repo/testing/cloudflare";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Console from "effect/Console";
@@ -16,7 +15,6 @@ import { TestTerminal } from "effect/testing";
 import { expect, it } from "vitest";
 
 import { host, replaceToken } from "../../src/commands/host.ts";
-import { hostedWorkers } from "../../src/hosted-workers.ts";
 import { browserLogin } from "../../src/sign-in.ts";
 
 const token = "only-for-the-engine";
@@ -188,16 +186,26 @@ const tokenRequest = Schema.Struct({
 });
 
 function rotation(sitesDomain = "club.example", domainsZone: string | null = zone) {
-  const { engine } = hostedWorkers(
-    {
-      account,
-      sitesDomain,
-      directory: "directory",
-      prefix: "club",
-      domainsZone,
-    },
-    organization,
-  );
+  const installation = {
+    prefix: "club",
+    edge: "club-edge",
+    sites: "club-sites",
+    runtimes: "club-runtimes",
+    siteCandidates: "club-site-candidates",
+    previews: "club-previews",
+    builds: "club-builds",
+    directory: "d".repeat(32),
+    sitesDomain,
+    domainsZone,
+    visitsWorker: null,
+    approvedRuntimeAdditions: [],
+  };
+  const organization = {
+    name: "Lake House",
+    domains: ["example.org"],
+    email: `pakshi@mail.${sitesDomain}`,
+    look: { accent: "#14569b", background: "#fefdfb", text: "#201f1d" },
+  };
   const issued: (typeof tokenRequest.Type)[] = [];
   let secret: Schema.Json = "previous";
   const ok = (result: Schema.Json) => Response.json({ success: true, errors: [], result });
@@ -213,8 +221,8 @@ function rotation(sitesDomain = "club.example", domainsZone: string | null = zon
         return ok({
           bindings: [
             { name: "ACCOUNT", type: "plain_text", text: account },
-            { name: "INSTALLATION", type: "json", json: engine.env.INSTALLATION.value },
-            { name: "ORGANIZATION", type: "json", json: engine.env.ORGANIZATION.value },
+            { name: "INSTALLATION", type: "json", json: installation },
+            { name: "ORGANIZATION", type: "json", json: organization },
             { name: "TOKEN", type: "secret_text" },
           ],
         });

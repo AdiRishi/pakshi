@@ -12,6 +12,7 @@ import * as Email from "@distilled.cloud/cloudflare/email-sending";
 import * as Kv from "@distilled.cloud/cloudflare/kv";
 import { listBuckets } from "@distilled.cloud/cloudflare/r2";
 import * as Artifacts from "@distilled.cloud/cloudflare/unstable/artifacts";
+import * as Secrets from "@distilled.cloud/cloudflare/unstable/secrets_store";
 import * as Workers from "@distilled.cloud/cloudflare/workers";
 import * as Platforms from "@distilled.cloud/cloudflare/workers-for-platforms";
 import { deleteWorkflow } from "@distilled.cloud/cloudflare/workflows";
@@ -110,6 +111,29 @@ const bucketNames = async () =>
     )
   ).buckets.filter(({ name }) => name.startsWith(prefix + "-"));
 
+const stateWorker = `pakshi-host-${prefix}-state`;
+const secretSuffix = stateWorker.replaceAll("-", "_");
+
+async function stateSecrets() {
+  const [store] = await list(Secrets.listStores({ accountId }), Id);
+  if (!store) return [];
+  const storeId = store.id;
+  const secrets = await list(
+    Secrets.listSecrets({ accountId, storeId, search: secretSuffix }),
+    named,
+  );
+  return secrets
+    .filter(
+      ({ name }) =>
+        name === `AlchemyStateStoreToken_${secretSuffix}` ||
+        name === `AlchemyStateStoreEncryptionKey_${secretSuffix}`,
+    )
+    .map(({ id }) => ({ accountId, storeId, secretId: id }));
+}
+
+assert.equal(await runtime.runPromise(findWorker(stateWorker)), null);
+assert.deepEqual(await stateSecrets(), []);
+
 async function clean() {
   console.info("Removing", prefix);
   for (const { id, pattern } of await list(
@@ -167,6 +191,8 @@ async function clean() {
       }
       await remove(Kv.deleteNamespace({ accountId, namespaceId: id }));
     }
+  await remove(Workers.deleteWorker({ accountId, workerId: stateWorker, force: true }));
+  for (const secret of await stateSecrets()) await remove(Secrets.deleteSecret(secret));
   assert.equal(await runtime.runPromise(findWorker(outbound)), null);
   assert.equal((await bucketNames()).length, 0);
   assert(!(await mail()).some((record) => record.name.endsWith("." + domain)));

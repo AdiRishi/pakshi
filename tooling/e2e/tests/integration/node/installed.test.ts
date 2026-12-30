@@ -14,7 +14,6 @@ import { promisify } from "node:util";
 
 import { chromium, devices, expect } from "@playwright/test";
 import { staffCallPath, workerCompatibility } from "@repo/definition/hosting";
-import { builtWorker } from "@repo/local";
 import type { Output, StaffCall } from "@repo/staff-client";
 import { Miniflare } from "miniflare";
 import { aroundAll, assert, it } from "vitest";
@@ -226,6 +225,15 @@ order.lines.map(line => line.toSend.trim());
   expect(result.status, result.stdout + result.stderr).toBe(0);
 });
 
+async function hostedWorker(path: string) {
+  const contents = await readFile(path, "utf8");
+  expect(contents.includes(canary), path).toBe(false);
+  return {
+    mainModule: "index.js",
+    modules: { "index.js": { type: "esm" as const, contents } },
+  };
+}
+
 it.for([
   {
     prefix: "acme",
@@ -256,7 +264,13 @@ it.for([
       domainsZone: null,
     };
     const { prepareHosted } = await import(`${cli}/hosted.js`);
-    const prepared: { site: string; engine: string; edge: string } = await prepareHosted(
+    const {
+      site: output,
+      input,
+    }: {
+      site: string;
+      input: { engine: string; edge: string; assets: string };
+    } = await prepareHosted(
       join(site, prefix),
       { ...organization, administrator: canary },
       { ...settings, token: canary },
@@ -269,7 +283,6 @@ it.for([
       const path = join(file.parentPath, file.name);
       expect((await readFile(path)).includes(canary)).toBe(false);
     }
-    const output = prepared.site;
     const { definition, address, runtime } = await openBuiltSite({
       output,
       onCleanup: onTestFinished,
@@ -299,20 +312,6 @@ it.for([
       }),
     );
 
-    const build = ".cloudflare/output/v1";
-    const cf = join(workspace, "apps/cli/node_modules/cf/bin/cf");
-    for (const cwd of [prepared.engine, prepared.edge])
-      await run(process.execPath, [cf, "deploy", "--prebuilt", "--dry-run"], {
-        cwd,
-        env: { ...env, CLOUDFLARE_ACCOUNT_ID: settings.account },
-      });
-    const edgeConfig = join(prepared.edge, build, "workers/default/worker.config.json");
-    expect(JSON.parse(await readFile(edgeConfig, "utf8"))).toMatchObject({
-      env: {
-        PREVIEWS: { namespace: `${prefix}-previews`, outbound: { worker: `${prefix}-outbound` } },
-      },
-    });
-    const engine = join(prepared.engine, build);
     const workers = new Miniflare({
       cf: false,
       workers: [
@@ -320,9 +319,9 @@ it.for([
           config: {
             name: "engine",
             ...workerCompatibility,
-            manifest: await builtWorker(engine),
+            manifest: await hostedWorker(input.engine),
             assets: {
-              directory: join(engine, "workers/default/assets"),
+              directory: input.assets,
               hasUserWorker: true,
               runWorkerFirst: true,
             },
@@ -339,7 +338,7 @@ it.for([
           config: {
             name: "edge",
             ...workerCompatibility,
-            manifest: await builtWorker(join(prepared.edge, build)),
+            manifest: await hostedWorker(input.edge),
             env: { SITES_DOMAIN: { type: "text", value: settings.sitesDomain } },
           },
         },
