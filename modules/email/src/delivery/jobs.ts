@@ -24,6 +24,7 @@ import type { Attachment } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { composeEmail } from "../writing/compose.tsx";
+import { archive } from "./archive.ts";
 import {
   Delivery,
   type DeliveryFailed,
@@ -154,14 +155,16 @@ export const deliver = Effect.fn("email.deliver")(
       }
     }
     // A lost response or an interrupted worker cannot prove that the provider rejected this attempt.
+    const at = yield* Clock.currentTimeMillis;
     const [attempt] = yield* readAttempt(sql`INSERT INTO email_attempts
       (delivery, sender, updated_at, state, missing_files)
-      SELECT ${id}, ${from.address}, ${yield* Clock.currentTimeMillis}, 'sending',
+      SELECT ${id}, ${from.address}, ${at}, 'sending',
         ${attached.length - attachments.length}
       WHERE NOT EXISTS (SELECT 1 FROM email_attempts WHERE delivery = ${id}
         AND state IN ('accepted', 'captured', 'sending', 'uncertain')) RETURNING number`);
     if (!attempt) return;
     const sending = { id, purpose, from, to, replyTo, unsubscribe, ...composed, attachments };
+    const copy = archive(id, attempt.number, at, composed);
     const reference = yield* delivery.deliver(sending).pipe(
       Effect.withSpan("email.send"),
       Effect.timeoutOrElse({
@@ -172,6 +175,7 @@ export const deliver = Effect.fn("email.deliver")(
           ),
       }),
       Effect.tapError((error) => markTrouble(error, attempt.number)),
+      Effect.tapError(() => copy),
       Effect.catchTags({
         DeliveryUncertain: () => hold,
         DeliveryRefused: ({ message, says }) =>
@@ -185,6 +189,7 @@ export const deliver = Effect.fn("email.deliver")(
       Effect.retry({ times: 2 }),
       Effect.catch((error) => log.error("An email is sent, but not marked", error)),
     );
+    yield* copy;
   },
   Effect.catchTag("SqlError", Effect.die),
 );

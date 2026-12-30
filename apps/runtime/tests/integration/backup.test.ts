@@ -45,6 +45,34 @@ it("only has rules for a backup that fit the tables of the modules", async () =>
   await expect(run).resolves.toBeUndefined();
 });
 
+it("leaves private copies out of the file inventory and restored history", async () => {
+  await openSite({ ...definition, email: { from: "desk@site.example" } });
+  const letter = {
+    to: "asha@home.example",
+    subject: "Your booking",
+    parts: [{ text: "See you at noon." }],
+    replyTo: null,
+    unsubscribe: null,
+    once: "booking",
+    secret: false,
+  };
+  await askAsSite("email.send", letter, null);
+  await settle();
+  const [copy] = await rows("SELECT key FROM email_copies WHERE state = 'available'");
+  const key = copy?.key;
+  assert(typeof key === "string");
+  const { rules } = await backupInfo();
+  for (const query of rules.files)
+    expect(await rows(query)).not.toContainEqual(expect.objectContaining({ key }));
+  for (const table of rules.without) await rows(`DELETE FROM "${table}"`);
+  expect(await rows("SELECT * FROM email_recipients")).toEqual([]);
+  expect(await rows("SELECT * FROM email_copies")).toEqual([]);
+  expect(await rows("SELECT * FROM email_discard")).toEqual([]);
+  expect(await rows("SELECT state FROM email_attempts")).toEqual([{ state: "captured" }]);
+  await advanceTo(Date.now() + 2 * 86_400_000);
+  expect(await env.FILES.head(key)).toBeNull();
+});
+
 it("holds a staff retry and an accepted shipment for separate decisions after restore", async () => {
   await openSite({ ...definition, timeZone: "UTC" });
   const tomorrow = new Date(Date.now() + 86_400_000);

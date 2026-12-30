@@ -60,6 +60,7 @@ type EmailOperation = OperationsOf<typeof contract>;
 export const asEditor = { staff: editor };
 
 interface Options {
+  readonly bucket?: R2Bucket;
   /** Stands for Cloudflare. Without it, and without `answer`, nothing leaves the site. */
   readonly binding?: Parameters<typeof cloudflareDelivery>[0];
   /** Stands for the site, with a provider that it brings. */
@@ -127,7 +128,13 @@ const scheduled = Effect.gen(function* () {
 });
 
 /** Starts the module, and the list of problems that staff see. */
-export async function openSite({ binding, answer, staff = [], clock }: Options = {}) {
+export async function openSite({
+  binding,
+  answer,
+  staff = [],
+  clock,
+  bucket = env.FILES,
+}: Options = {}) {
   const outside = answer
     ? siteDelivery.pipe(
         Layer.provide(Site.layer({ send: answer, address: "https://site.example" })),
@@ -135,7 +142,7 @@ export async function openSite({ binding, answer, staff = [], clock }: Options =
     : binding
       ? cloudflareDelivery(binding)
       : simulatedDelivery;
-  const { queue, during, ask, asking, deliver, release, runJob } = await openModules({
+  const { queue, during, ask, asking, deliver, release, runJob, rows } = await openModules({
     definition,
     ...(clock && { clock, beforeSending: () => false as const }),
     modules: [
@@ -166,7 +173,7 @@ export async function openSite({ binding, answer, staff = [], clock }: Options =
               ),
           }),
           noFiles,
-          Layer.succeed(Bucket, env.FILES),
+          Layer.succeed(Bucket, bucket),
         ),
       ),
     ),
@@ -179,6 +186,9 @@ export async function openSite({ binding, answer, staff = [], clock }: Options =
 
   return {
     queue,
+    rows,
+    retainFor: (archiveDays: number) =>
+      release({ ...definition, email: { from: "hello@school.example", archiveDays } }),
     runJob,
     changeLanguages: (languages: SiteDefinition["languages"]) =>
       release({ ...definition, languages }),

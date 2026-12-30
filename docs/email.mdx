@@ -114,3 +114,11 @@ it("confirms the enquiry once and alerts reception", async () => {
 Run `npm run dev`. In Studio, staff with `settings.edit` can open **Settings**, **Emails**, then **Enquiry received**. Change **Subject** or **First sentences**. Preview with Jo and choose **Send a test** before **Publish**. The heading and name in the details stay fixed. Published wording applies to future confirmations.
 
 Before [launch](./deploy.mdx), use a verified sender domain. Check **Delivery history** for failures. **Accepted** means the service took the message. It cannot confirm arrival in the reader's inbox.
+
+## Keep private copies of ordinary email
+
+Pakshi saves the subject, HTML and plain text it submitted for each eligible delivery attempt. The compressed copy lives in the site's private bucket. It excludes attachments, headers and the contents of remote images. A missing copy does not trigger another send.
+
+Copies expire after 31 days by default. Set `email.archiveDays` in `defineSite` to a whole number of days. A shorter period also shortens existing copies. A longer period applies to new messages. Set it to `0` to remove the references and disable new copies. Nightly cleanup removes the objects. Delivery history has its own 31-day window.
+
+Pakshi skips copies of account and staff security messages, including invitations. It also skips messages with codes or links it cannot identify as safe. Use `secret: true` for your own codes and private access messages. Backups omit the copies and their private references.

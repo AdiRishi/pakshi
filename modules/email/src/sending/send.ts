@@ -18,6 +18,7 @@ import * as Layer from "effect/Layer";
 
 import { currentBrand } from "../changing/brand.ts";
 import { readOwnTexts } from "../changing/texts.ts";
+import { rememberRecipient } from "../delivery/archive.ts";
 import { remember } from "../delivery/history.ts";
 import { deliverJob } from "../delivery/jobs.ts";
 import { expiredClaim } from "../delivery/tidy.ts";
@@ -142,6 +143,7 @@ const make = Effect.gen(function* () {
             if (source)
               yield* sql`INSERT INTO email_sources (delivery, collection, record, field)
                 VALUES (${one.id}, ${source.collection}, ${source.id}, ${source.field})`;
+            yield* rememberRecipient(sql, one, sending.template);
             saved.push(job);
           }
           return saved;
