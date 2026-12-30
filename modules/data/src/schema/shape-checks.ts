@@ -76,6 +76,16 @@ export function shapeCheck(
   const changedVisibility = new Set<string>();
   const changed = [...collection.fields.values()].filter(({ name, field, key, place }) => {
     if (field.kind === "slug" || field.kind === "privateLink") return false;
+    // An optional scalar has no required value, children, renderer or target to check.
+    if (
+      isOptional(field) &&
+      field.kind !== "reference" &&
+      field.kind !== "richText" &&
+      field.kind !== "blocks" &&
+      field.kind !== "list" &&
+      field.kind !== "group"
+    )
+      return false;
     if (place === "nowhere") return needsValue(field);
     const old = previous.get(key);
     if (!old || !prior) return true;

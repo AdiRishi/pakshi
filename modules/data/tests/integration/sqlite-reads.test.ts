@@ -445,3 +445,23 @@ it("activates an options edit without reviewing unchanged approvals or email add
   expect(reads.rows).toBeLessThan(800);
   expect(await site.get("reviews", "0001")).toMatchObject({ venue: "Hall" });
 });
+
+it("adds an optional contact field without reading every booking at activation", async () => {
+  const reads = countReads();
+  const site = await openSite(
+    siteOf({ bookings: collection("records", { name: text }) }),
+    reads.observe,
+  );
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_bookings (id, version, created_at, updated_at, "name:text")
+    SELECT printf('%04d', i), 'v', i, i, 'Guest ' || i FROM n`);
+  const candidate = await site.prepareRelease(
+    siteOf({
+      bookings: collection("records", { name: text, phone: { kind: "text", optional: true } }),
+    }),
+  );
+  reads.rows = 0;
+  await site.activate(candidate);
+  expect(reads.rows).toBeLessThan(800);
+  expect(await site.get("bookings", "0001")).toMatchObject({ name: "Guest 1", phone: null });
+});
