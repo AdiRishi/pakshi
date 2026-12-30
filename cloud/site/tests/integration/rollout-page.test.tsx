@@ -1,18 +1,21 @@
 import { siteFormat } from "@repo/definition";
-import { expect, it } from "vitest";
+import { beforeEach, expect, it } from "vitest";
 
 import { chooseLanguage } from "../../src/pages/frame";
 import { giveVersion, tryVersion } from "../../src/pages/installation";
 import { chooseAdministrator } from "../../src/pages/people";
+import { forgetSecret, saveSecret } from "../../src/pages/settings";
 import { runtimeDiffers } from "../../src/projects/trouble";
 import { site } from "../../src/site";
 import { intercept, invite, local, openInstallation, openRuntime, publish } from "../cloud";
 import { draw } from "../draw";
 
-const { visitor: ada } = await openInstallation();
+const { visitor: ada, resetRollout } = await openInstallation();
 const { accountId } = await local.visitor({ email: "kai@pakshi-installation.example" });
 expect.assert(accountId);
 await ada.run(() => chooseAdministrator({ id: accountId, isOne: true }));
+
+beforeEach(resetRollout);
 
 const page = async () => (await draw(ada, "/installation")).text;
 
@@ -85,6 +88,29 @@ it("says in French which site is too old for the version that all sites get", as
   await local.advance("4 minutes");
   expect(await page()).toContain("Rien à faire");
   await ada.run(() => chooseLanguage({ language: "en" }));
+});
+
+it("shows why a trial could not start even when the site kept the default Runtime", async () => {
+  const shop = await invite("weather");
+  const name = shop.params.project;
+  await shop.deploy("one");
+  const secrets = [{ name: "WEATHER_KEY", value: "sunny", reader: "site" }] as const;
+  await shop.visitor.run(() => saveSecret({ name, secrets }));
+  await shop.deploy("shop");
+  await shop.visitor.run(() => forgetSecret({ name, secret: "WEATHER_KEY" }));
+  await local.advance("1 minute");
+
+  const target = "3.1.0-trial";
+  await publish(shop, target);
+  await local.advance("1 minute");
+  const { id } = await openRuntime(shop, target);
+  await ada.run(() => tryVersion({ id, site: name }));
+  await local.advance("2 minutes");
+
+  const text = await page();
+  expect(text).toContain(`1 site couldn&#x27;t be updated to ${target}`);
+  expect(text).toContain("The site needs WEATHER_KEY");
+  expect(text).not.toContain("No action needed");
 });
 
 it("asks for attention when a refused build ends a trial", async () => {

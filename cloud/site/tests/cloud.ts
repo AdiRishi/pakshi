@@ -26,7 +26,7 @@ import { z } from "zod";
 import { sendCode } from "../src/blocks/sign-in-actions";
 import { allowComputer } from "../src/command/logins";
 import { findNewRuntimes } from "../src/installation/runtimes";
-import { tryRuntime } from "../src/installation/upgrades";
+import { giveRuntime, tryRuntime } from "../src/installation/upgrades";
 import { lookAndWriteDown } from "../src/installation/write-down";
 import { openDoor } from "../src/pages/frame";
 import {
@@ -408,6 +408,18 @@ export async function openInstallation() {
     visitor,
     id,
     by,
+    /** A rollout covers every online project, including ones from previous tests. */
+    resetRollout: async () => {
+      const own = await visitor.run(async () => {
+        const { projects, runtimes } = site.system.data;
+        for (const { id } of await projects.all({ where: { takenOffline: false } }))
+          await projects.update(id, { takenOffline: true, trouble: null });
+        return runtimes.get({ name: cloud.engine.version });
+      });
+      expect.assert(own);
+      const actor = await by();
+      await visitor.run(() => giveRuntime(actor, own.id));
+    },
     remove: async (person: string) => {
       const actor = await by();
       await visitor.run(() => removePerson(actor, person));

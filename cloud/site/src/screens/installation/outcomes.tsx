@@ -11,9 +11,9 @@ import { words } from "./words";
 export type Version = Awaited<ReturnType<typeof openInstallation>>["versions"][number];
 type Site = Version["sites"][number];
 
-/** The sites that still need somebody. A skip is over once the site belongs to the version for all again. */
-export function missedIn({ isForAll, sites }: Version, versions: readonly Version[]) {
-  const others = isForAll ? [] : (versions.find((one) => one.isForAll)?.sites ?? []);
+/** Rolling back a rollout resolves skips for sites back on the default. A failed trial still needs attention. */
+export function missedIn({ wasForAll, sites }: Version, versions: readonly Version[]) {
+  const others = wasForAll ? (versions.find((one) => one.isForAll)?.sites ?? []) : [];
   return sites.filter(
     ({ name, status }) =>
       status === "reverted" ||

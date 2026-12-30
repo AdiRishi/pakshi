@@ -103,6 +103,7 @@ export async function readRollouts() {
       name: version.name,
       storedAt: version.storedAt,
       isForAll: version.id === current?.id,
+      wasForAll: version.releasedAt !== null && version.id !== current?.id,
       sites: sites.get(version.name) ?? [],
       isOlder: version.isOlder,
       isStopped: version.stopped,
