@@ -37,6 +37,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { installStarter } from "./copy-site.ts";
+import { createOrganization } from "./organization.ts";
 
 const accountId = Schema.decodeUnknownSync(AccountId)(process.env.CLOUDFLARE_ACCOUNT_ID);
 const token = process.env.CLOUDFLARE_API_TOKEN;
@@ -282,8 +283,8 @@ async function check() {
     await page.getByRole("link").click();
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("link", { name: "Installation" })).toBeVisible({ timeout: 30000 });
-    await page.goto(website + "/teams");
-    await expect(page.getByText("Lake House", { exact: true })).toBeVisible();
+    await page.goto(website + "/organizations");
+    await createOrganization(page, "Lake House");
     await make(site);
     const login = await command(["login"]);
     await page.goto(Schema.decodeUnknownSync(Schema.String)(login.url));

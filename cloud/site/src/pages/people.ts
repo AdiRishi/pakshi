@@ -4,68 +4,68 @@ import { action, field, go, query } from "pakshi";
 import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { listPeople, listRemoved, openPerson } from "../people/list";
 import {
-  addToTeam,
+  addToOrganization,
   changeRole,
   inviteAgain,
   invitePerson,
-  leaveTeam,
+  leaveOrganization,
   listMembers,
   setAdministrator,
 } from "../people/members";
-import { listTeams, openAsAdministrator, openTeamFor } from "../people/people";
+import { addOrganization, deleteOrganization, renameOrganization } from "../people/organizations";
+import { listOrganizations, openAsAdministrator, openOrganizationFor } from "../people/people";
 import { removeAddress, removePerson } from "../people/removal";
-import { invitationRoles, teamRoles } from "../people/roles";
-import { addTeam, deleteTeam, renameTeam } from "../people/teams";
+import { invitationRoles, organizationRoles } from "../people/roles";
 import { listSites } from "../projects/list";
 import { listOffers } from "../projects/transfer";
 import { longestName, site } from "../site";
 
-const role = field.select({ options: teamRoles, default: "developer" });
+const role = field.select({ options: organizationRoles, default: "developer" });
 const address = field.text({ format: "email" });
 const mostSites = 8;
 
-export const openTeam = query({
+export const openOrganization = query({
   signedIn: true,
   input: { id: field.text() },
   run: async ({ input, account }) => {
-    const team = await orNotFound(openTeamFor(account.id, input.id, "developer"));
-    const isLead = team.role !== "developer";
-    const all = { isWaiting: false, search: null, team: null, state: null, cursor: null };
+    const organization = await orNotFound(openOrganizationFor(account.id, input.id, "developer"));
+    const isLead = organization.role !== "developer";
+    const all = { isWaiting: false, search: null, organization: null, state: null, cursor: null };
     const [members, { newcomers }, { items, total }, offers] = await Promise.all([
-      listMembers(team.id),
+      listMembers(organization.id),
       isLead ? listPeople() : { newcomers: [] },
-      listSites([team], all),
-      listOffers([team]),
+      listSites([organization], all),
+      listOffers([organization]),
     ]);
     return {
-      id: team.id,
-      name: team.name,
+      id: organization.id,
+      name: organization.name,
       isLead,
-      isAdministrator: team.role === "administrator",
+      isAdministrator: organization.role === "administrator",
       members,
-      /** Console accounts without a team. */
+      /** Console accounts without an organization. */
       newcomers,
       /** Those that changed last, and how many there are. */
       sites: items
         .slice(0, mostSites)
         .map(({ name, state, attempt }) => ({ name, state, attempt })),
       allSites: total,
-      /** Sites of other teams that this one can take over. */
+      /** Sites of other organizations that this one can take over. */
       offers,
     };
   },
 });
 
-/** The teams that somebody is in, or all of them for an administrator, with who and what is in each. */
-export const openTeams = query({
+/** The organizations that somebody is in, or all of them for an administrator, with who and what is in each. */
+export const openOrganizations = query({
   signedIn: true,
   run: async ({ account }) => {
-    const { teams } = await listTeams(account.id);
+    const { organizations } = await listOrganizations(account.id);
     return Promise.all(
-      teams.map(async ({ id, name, role }) => {
+      organizations.map(async ({ id, name, role }) => {
         const [members, sites] = await Promise.all([
           listMembers(id),
-          site.system.data.projects.count({ where: { teamId: id } }),
+          site.system.data.projects.count({ where: { organizationId: id } }),
         ]);
         return {
           id,
@@ -87,16 +87,16 @@ export const openTeams = query({
 
 export const addMember = action({
   signedIn: true,
-  input: { team: field.text(), email: address, role },
+  input: { organization: field.text(), email: address, role },
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
-      const team = await openTeamFor(account.id, input.team, "lead");
-      await addToTeam(team, team, input.email.toLowerCase(), input.role);
+      const organization = await openOrganizationFor(account.id, input.organization, "lead");
+      await addToOrganization(organization, organization, input.email.toLowerCase(), input.role);
     }),
 });
 
-const member = { team: field.text(), id: field.text() };
+const member = { organization: field.text(), id: field.text() };
 
 export const setRole = action({
   signedIn: true,
@@ -104,8 +104,8 @@ export const setRole = action({
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
-      const team = await openTeamFor(account.id, input.team, "lead");
-      await changeRole(team, team, input.id, input.role);
+      const organization = await openOrganizationFor(account.id, input.organization, "lead");
+      await changeRole(organization, organization, input.id, input.role);
     }),
 });
 
@@ -117,8 +117,12 @@ export const takeOut = action({
   run: async ({ input, account, refuse }) => {
     const own = await site.data.memberships.get({ id: input.id });
     await orRefuse(refuse, async () => {
-      const team = await openTeamFor(account.id, input.team, own ? "developer" : "lead");
-      await leaveTeam(team, team, input.id);
+      const organization = await openOrganizationFor(
+        account.id,
+        input.organization,
+        own ? "developer" : "lead",
+      );
+      await leaveOrganization(organization, organization, input.id);
     });
     if (own) return go("/sites");
   },
@@ -130,17 +134,17 @@ export const openPeople = query({
   signedIn: true,
   run: async ({ account }) => {
     await orNotFound(openAsAdministrator(account));
-    const [{ people }, removed, teams] = await Promise.all([
+    const [{ people }, removed, organizations] = await Promise.all([
       listPeople(),
       listRemoved(),
-      site.system.data.teams.all({ orderBy: { name: "asc" } }),
+      site.system.data.organizations.all({ orderBy: { name: "asc" } }),
     ]);
     return {
       domains: installationSettings.domains,
       hasGoogle: installationSettings.signInWith.some((way) => way !== "email"),
       people,
       removed,
-      teams: teams.map(({ id, name }) => ({ id, name })),
+      organizations: organizations.map(({ id, name }) => ({ id, name })),
     };
   },
 });
@@ -151,16 +155,16 @@ export const openOne = query({
   input: { id: field.text() },
   run: async ({ input, account }) => {
     await orNotFound(openAsAdministrator(account));
-    const [person, teams] = await Promise.all([
+    const [person, organizations] = await Promise.all([
       openPerson(input.id),
-      site.system.data.teams.all({ orderBy: { name: "asc" } }),
+      site.system.data.organizations.all({ orderBy: { name: "asc" } }),
     ]);
     return {
       isMe: input.id === account.id,
       ...person,
       /** Where they can still be added. */
-      otherTeams: teams
-        .filter(({ id }) => !person.teams.some((team) => team.id === id))
+      otherOrganizations: organizations
+        .filter(({ id }) => !person.organizations.some((organization) => organization.id === id))
         .map(({ id, name }) => ({ id, name })),
     };
   },
@@ -170,19 +174,20 @@ export const inviteAnybody = action({
   signedIn: true,
   input: {
     email: address,
-    team: field.text({ optional: true }),
-    /** `none` lets them sign in, and somebody adds them to a team later. */
+    organization: field.text({ optional: true }),
+    /** `none` lets them sign in, and somebody adds them to an organization later. */
     role: field.select({ options: invitationRoles }),
   },
   refusals,
-  run: ({ input: { email, team, role }, account, refuse }) => {
-    const isInTeam = role === "developer" || role === "lead";
-    if (isInTeam && team === null) return refuse("refused", "Choose the team that they work in.");
+  run: ({ input: { email, organization, role }, account, refuse }) => {
+    const isInOrganization = role === "developer" || role === "lead";
+    if (isInOrganization && organization === null)
+      return refuse("refused", "Choose the organization that they work in.");
     return orRefuse(refuse, async () =>
       invitePerson(await openAsAdministrator(account), {
         email: email.toLowerCase(),
         isAdministrator: role === "administrator",
-        team: isInTeam && team !== null ? { id: team, role } : null,
+        organization: isInOrganization && organization !== null ? { id: organization, role } : null,
       }),
     );
   },
@@ -227,15 +232,15 @@ export const removeByAddress = action({
 
 const name = field.text({ maxLength: longestName });
 
-export const newTeam = action({
+export const newOrganization = action({
   signedIn: true,
   input: { name },
   refusals,
   run: async ({ input, account, refuse }) => {
     const id = await orRefuse(refuse, async () =>
-      addTeam(await openAsAdministrator(account), input.name),
+      addOrganization(await openAsAdministrator(account), input.name),
     );
-    return go(`/teams/${id}`);
+    return go(`/organizations/${id}`);
   },
 });
 
@@ -245,16 +250,18 @@ export const rename = action({
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () =>
-      renameTeam(await openAsAdministrator(account), input.id, input.name),
+      renameOrganization(await openAsAdministrator(account), input.id, input.name),
     ),
 });
 
-export const endTeam = action({
+export const endOrganization = action({
   signedIn: true,
   input: { id: field.text() },
   refusals,
   run: async ({ input, account, refuse }) => {
-    await orRefuse(refuse, async () => deleteTeam(await openAsAdministrator(account), input.id));
-    return go("/teams");
+    await orRefuse(refuse, async () =>
+      deleteOrganization(await openAsAdministrator(account), input.id),
+    );
+    return go("/organizations");
   },
 });

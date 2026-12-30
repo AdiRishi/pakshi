@@ -118,14 +118,14 @@ export const repairAll = action({
     orRefuse(refuse, async () => writeDownAll(await openAsAdministrator(account))),
 });
 
-/** Gives a site that Cloudflare has without a record to a team. */
+/** Gives a site that Cloudflare has without a record to an organization. */
 export const adoptSite = action({
   signedIn: true,
-  input: { team: field.text(), name: field.text(), id: field.text() },
+  input: { organization: field.text(), name: field.text(), id: field.text() },
   refusals,
-  run: ({ input: { team, ...found }, account, refuse }) =>
+  run: ({ input: { organization, ...found }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      addFromCloudflare(await openAsAdministrator(account), team, found),
+      addFromCloudflare(await openAsAdministrator(account), organization, found),
     ),
 });
 
@@ -173,15 +173,15 @@ export const readDeeds = query({
   input: {
     search: field.text({ optional: true }),
     area: field.select({ options: deedAreas, optional: true }),
-    team: field.text({ optional: true }),
+    organization: field.text({ optional: true }),
     cursor: field.text({ optional: true }),
   },
-  run: async ({ input: { search, area, team, cursor }, account }) => {
+  run: async ({ input: { search, area, organization, cursor }, account }) => {
     await orNotFound(openAsAdministrator(account));
     return listDeeds(
       {
         ...(area !== null && { what: { in: kindsIn(area) } }),
-        ...(team !== null && { team }),
+        ...(organization !== null && { organization }),
       },
       cursor,
       search,

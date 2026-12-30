@@ -14,7 +14,7 @@ import { useAction } from "pakshi/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 import { bringInLine, keepLive } from "../../pages/installation";
-import { keepCurrent, keepInTeam, openOwnerLink, rewindSite } from "../../pages/site";
+import { keepCurrent, keepInOrganization, openOwnerLink, rewindSite } from "../../pages/site";
 import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
@@ -59,7 +59,7 @@ function useItems(): readonly Item[] {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const inside = (date: Date) => momentInside(date.getTime());
-  const keeping = useAction(keepInTeam);
+  const keeping = useAction(keepInOrganization);
   const keepingLive = useAction(keepLive);
   const making = useAction(bringInLine);
   const rewinding = useAction(rewindSite);
@@ -179,8 +179,8 @@ function useItems(): readonly Item[] {
       ...item(
         "offer",
         <ArrowRightLeft />,
-        text.offered(offer.team),
-        text.offeredWhy(offer.team, site.team.name),
+        text.offered(offer.organization),
+        text.offeredWhy(offer.organization, site.organization.name),
         "waiting",
         isLead
           ? [

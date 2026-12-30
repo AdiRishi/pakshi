@@ -5,20 +5,23 @@ import { onlyWorking } from "../command/logins";
 import { listOpenPreviews } from "../projects/previews";
 import { site } from "../site";
 import { describeInvitation } from "./invitations";
-import { type Removal, teamsOf } from "./removal";
-import { hasTeamRole } from "./roles";
+import { type Removal, organizationsOf } from "./removal";
+import { hasOrganizationRole } from "./roles";
 import { listOpenStudios } from "./studios";
 
-/** Everybody who may be here, and those of them who are in no team yet. */
+/** Everybody who may be here, and those of them who are in no organization yet. */
 export async function listPeople() {
   const [accounts, removals, administrators, memberships] = await Promise.all([
     Array.fromAsync(site.system.accounts.all()),
     site.system.data.removals.all(),
     site.system.data.administrators.all(),
-    Array.fromAsync(site.system.data.memberships.all({ include: { team: true } })),
+    Array.fromAsync(site.system.data.memberships.all({ include: { organization: true } })),
   ]);
   const looksAfterAll = new Set(administrators.map(({ accountId }) => accountId));
-  const teamsOf = Map.groupBy(memberships.filter(hasTeamRole), ({ accountId }) => accountId);
+  const byAccount = Map.groupBy(
+    memberships.filter(hasOrganizationRole),
+    ({ accountId }) => accountId,
+  );
   // Their account can still be open for a moment.
   const removed = new Set(
     removals.flatMap(({ accounts }) => accounts.map(({ account }) => account)),
@@ -31,15 +34,15 @@ export async function listPeople() {
       name,
       isInvited: invitedAt !== null,
       isAdministrator: looksAfterAll.has(id),
-      teams: (teamsOf.get(id) ?? []).flatMap(({ team, role }) =>
-        team ? [{ id: team.id, name: team.name, role }] : [],
+      organizations: (byAccount.get(id) ?? []).flatMap(({ organization, role }) =>
+        organization ? [{ id: organization.id, name: organization.name, role }] : [],
       ),
     }))
     .toSorted((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email));
   return {
     people,
     newcomers: people
-      .filter(({ teams, isAdministrator }) => !teams.length && !isAdministrator)
+      .filter(({ organizations, isAdministrator }) => !organizations.length && !isAdministrator)
       .map(({ email, name }) => ({ email, name })),
   };
 }
@@ -63,7 +66,7 @@ async function whatIsOpen(
   const { blockedAt, stoppedAt, at } = removal;
   const studios = studiosFor(blockedAt);
   if (blockedAt && stoppedAt && !studios.length) return null;
-  const previews = stoppedAt ? [] : await listOpenPreviews(teamsOf(removal), at);
+  const previews = stoppedAt ? [] : await listOpenPreviews(organizationsOf(removal), at);
   return {
     account: !blockedAt,
     deployments: !stoppedAt && !previews.length,
@@ -122,13 +125,13 @@ async function listSameMailbox(id: string, addresses: readonly string[]) {
   );
 }
 
-/** The sites that each of these teams has, by name. */
-async function sitesOf(teams: readonly string[]) {
+/** The sites that each of these organizations has, by name. */
+async function sitesOf(organizations: readonly string[]) {
   const projects = await site.system.data.projects.all({
-    where: { teamId: { in: [...teams] }, dataGoesAt: null },
+    where: { organizationId: { in: [...organizations] }, dataGoesAt: null },
     orderBy: { name: "asc" },
   });
-  return Map.groupBy(projects, ({ teamId }) => teamId);
+  return Map.groupBy(projects, ({ organizationId }) => organizationId);
 }
 
 /**
@@ -147,7 +150,7 @@ export async function openPerson(id: string) {
   ];
   const [administrator, memberships, logins, keys, deeds] = await Promise.all([
     site.system.data.administrators.get({ accountId: id }),
-    site.system.data.memberships.all({ where: { accountId: id }, include: { team: true } }),
+    site.system.data.memberships.all({ where: { accountId: id }, include: { organization: true } }),
     site.system.data.logins.all({ where: { accountId: id }, orderBy: { usedAt: "desc" } }),
     site.system.data.deployKeys.all({ where: { madeBy: id }, include: { project: true } }),
     Array.fromAsync(
@@ -160,11 +163,11 @@ export async function openPerson(id: string) {
   const known = new Map(
     deeds.map(({ id, what, projectName: project, about, state }) => [
       JSON.stringify([what, project, about]),
-      { id, what, project, about, state, teamName: null, role: null },
+      { id, what, project, about, state, organizationName: null, role: null },
     ]),
   );
   const [sites, allSites] = await Promise.all([
-    sitesOf(memberships.map(({ teamId }) => teamId)),
+    sitesOf(memberships.map(({ organizationId }) => organizationId)),
     site.system.data.projects.count({ where: { dataGoesAt: null } }),
   ]);
   return {
@@ -175,17 +178,17 @@ export async function openPerson(id: string) {
     invited: account && describeInvitation(account),
     /** Every site of the installation, which an administrator can work on. */
     allSites,
-    teams: memberships
-      .filter(hasTeamRole)
-      .flatMap(({ id, team, role }) =>
-        team
+    organizations: memberships
+      .filter(hasOrganizationRole)
+      .flatMap(({ id, organization, role }) =>
+        organization
           ? [
               {
                 membership: id,
-                id: team.id,
-                name: team.name,
+                id: organization.id,
+                name: organization.name,
                 role,
-                sites: (sites.get(team.id) ?? []).map(({ name }) => name),
+                sites: (sites.get(organization.id) ?? []).map(({ name }) => name),
               },
             ]
           : [],

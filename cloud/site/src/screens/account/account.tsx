@@ -32,10 +32,12 @@ const route = getRouteApi("/_app/account");
 export function Account() {
   const text = useWords(words);
   const { roles, roleIn } = useWords(peopleWords);
-  const { isAdministrator, teams } = useMe();
+  const { isAdministrator, organizations } = useMe();
   const role = isAdministrator
     ? roles.administrator
-    : teams.map(({ name, isLead }) => roleIn[isLead ? "lead" : "developer"](name)).join(", ");
+    : organizations
+        .map(({ name, isLead }) => roleIn[isLead ? "lead" : "developer"](name))
+        .join(", ");
   return (
     <Page title={text.title} facts={role || undefined}>
       <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4">

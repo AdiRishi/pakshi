@@ -11,7 +11,7 @@ import {
   NoProject,
   Refused,
 } from "./errors.ts";
-import type { Role, TeamRole } from "./roles.ts";
+import type { Role, OrganizationRole } from "./roles.ts";
 
 /** Every call. One from a command that is too old is refused, and one that has a mistake in it. */
 export class FromCommand extends HttpApiMiddleware.Service<FromCommand>()(
@@ -89,7 +89,7 @@ export interface Actor {
 
 /** The record that gives somebody their role, so that a change can be saved only while it is there. */
 export type Right =
-  | { readonly from: "memberships"; readonly id: string; readonly role: TeamRole }
+  | { readonly from: "memberships"; readonly id: string; readonly role: OrganizationRole }
   | { readonly from: "administrators"; readonly id: string; readonly since: Date };
 
 /** The project in the address of a call, once this caller may do with it what the call does. */
@@ -98,7 +98,7 @@ export class CurrentProject extends Context.Service<
   {
     readonly id: string;
     readonly name: string;
-    readonly teamId: string;
+    readonly organizationId: string;
     readonly offerId: string | null;
     readonly actor: Actor;
     readonly right: Right;

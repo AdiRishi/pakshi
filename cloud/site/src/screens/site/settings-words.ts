@@ -115,18 +115,19 @@ export const words = inLanguages({
     signOutAllAsk: "Sign everybody out of this site?",
     signedOut: "Everybody is signed out",
 
-    move: "Move to another team",
-    moveShort: (team: string) => `It is in ${team} now. It keeps its data, domains and secrets.`,
+    move: "Move to another organization",
+    moveShort: (organization: string) =>
+      `It is in ${organization} now. It keeps its data, domains and secrets.`,
     moveChoose: "Move…",
-    moveTo: "Team",
+    moveTo: "Organization",
     moveNow:
-      "It moves at once. Its deploy keys and its previews end, and only the other team can open and deploy it then.",
+      "It moves at once. Its deploy keys and its previews end, and only the other organization can open and deploy it then.",
     moveIt: "Move it now",
-    offerWhy: (team: string) =>
-      `A lead of ${team} has to accept it first, and gets an email about it. Until then nothing changes, and you can take the offer back.`,
-    offerIt: (team: string) => `Offer it to ${team}`,
-    moved: (team: string) => `It is in ${team} now`,
-    movesLater: (team: string) => `The leads of ${team} have an email about it`,
+    offerWhy: (organization: string) =>
+      `A lead of ${organization} has to accept it first, and gets an email about it. Until then nothing changes, and you can take the offer back.`,
+    offerIt: (organization: string) => `Offer it to ${organization}`,
+    moved: (organization: string) => `It is in ${organization} now`,
+    movesLater: (organization: string) => `The leads of ${organization} have an email about it`,
 
     offline: {
       title: "Take the site offline",
@@ -151,7 +152,7 @@ export const words = inLanguages({
 
     general: "General",
     ending: "Pause or delete",
-    onlyLeads: "A lead of the team can change this.",
+    onlyLeads: "A lead of the organization can change this.",
     afterItIsAllowed: "This works again once a lead allows deployments.",
     noRecordsYet: "No records yet",
     noRecordsYetWhy:
@@ -274,18 +275,19 @@ export const words = inLanguages({
     signOutAllAsk: "Déconnecter tout le monde de ce site ?",
     signedOut: "Tout le monde est déconnecté",
 
-    move: "Donner à une autre équipe",
-    moveShort: (team) => `Il est dans ${team}. Il garde ses données, ses domaines et ses secrets.`,
+    move: "Donner à une autre organisation",
+    moveShort: (organization) =>
+      `Il est dans ${organization}. Il garde ses données, ses domaines et ses secrets.`,
     moveChoose: "Donner…",
-    moveTo: "Équipe",
+    moveTo: "Organisation",
     moveNow:
-      "Le changement est immédiat. Ses clés de déploiement et ses aperçus prennent fin, et seule l'autre équipe peut alors l'ouvrir et le déployer.",
+      "Le changement est immédiat. Ses clés de déploiement et ses aperçus prennent fin, et seule l'autre organisation peut alors l'ouvrir et le déployer.",
     moveIt: "Le donner maintenant",
-    offerWhy: (team) =>
-      `Un responsable de ${team} doit d'abord l'accepter, et reçoit un e-mail. D'ici là rien ne change, et vous pouvez retirer l'offre.`,
-    offerIt: (team) => `Le proposer à ${team}`,
-    moved: (team) => `Il est maintenant dans ${team}`,
-    movesLater: (team) => `Les responsables de ${team} ont reçu un e-mail`,
+    offerWhy: (organization) =>
+      `Un responsable de ${organization} doit d'abord l'accepter, et reçoit un e-mail. D'ici là rien ne change, et vous pouvez retirer l'offre.`,
+    offerIt: (organization) => `Le proposer à ${organization}`,
+    moved: (organization) => `Il est maintenant dans ${organization}`,
+    movesLater: (organization) => `Les responsables de ${organization} ont reçu un e-mail`,
 
     offline: {
       title: "Mettre le site hors ligne",
@@ -310,7 +312,7 @@ export const words = inLanguages({
 
     general: "Général",
     ending: "Mettre en pause ou supprimer",
-    onlyLeads: "Un responsable de l'équipe peut changer ceci.",
+    onlyLeads: "Un responsable de l'organisation peut changer ceci.",
     afterItIsAllowed: "Ceci fonctionne de nouveau quand un responsable autorise les déploiements.",
     noRecordsYet: "Pas encore de données",
     noRecordsYetWhy:

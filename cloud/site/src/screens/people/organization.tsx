@@ -13,8 +13,8 @@ import { ArrowRightLeft, Pencil, Trash2, UserPlus, UserRound } from "lucide-reac
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
-import { addMember, endTeam, type openTeam, rename } from "../../pages/people";
-import { teamRoles } from "../../people/roles";
+import { addMember, endOrganization, type openOrganization, rename } from "../../pages/people";
+import { organizationRoles } from "../../people/roles";
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
@@ -25,17 +25,17 @@ import { orRefuseForm, orSay } from "../use-do";
 import { useRoleActions } from "./roles";
 import { words } from "./words";
 
-const route = getRouteApi("/_app/teams/$id");
-type Member = Awaited<ReturnType<typeof openTeam>>["members"][number];
+const route = getRouteApi("/_app/organizations/$id");
+type Member = Awaited<ReturnType<typeof openOrganization>>["members"][number];
 /** Stands for an address that somebody types. */
 const other = "other";
 
-export function Team() {
+export function Organization() {
   const { id, name, isLead, isAdministrator, members, offers, allSites } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
-  const { hasTeams } = useMe();
-  const deleting = useAction(endTeam);
+  const { hasOrganizations } = useMe();
+  const deleting = useAction(endOrganization);
   const [isAdding, setIsAdding] = useState(false);
   const [isRenaming, setIsRenaming] = useState(false);
   const naming = useAction(rename);
@@ -54,21 +54,21 @@ export function Team() {
           },
           {
             label: text.activity,
-            link: <Link to="/activity" search={{ filters: { team: id } }} />,
+            link: <Link to="/activity" search={{ filters: { organization: id } }} />,
           },
         ],
         [
           {
-            label: text.deleteTeam,
+            label: text.deleteOrganization,
             icon: <Trash2 aria-hidden />,
             onAction: async () => {
               await orSay(deleting.run)({ id });
             },
             asks: {
               kind: "delete",
-              question: text.deleteTeamAsk(name),
-              consequence: text.deleteTeamWhy,
-              confirm: text.deleteTeam,
+              question: text.deleteOrganizationAsk(name),
+              consequence: text.deleteOrganizationWhy,
+              confirm: text.deleteOrganization,
             },
           },
         ],
@@ -78,18 +78,18 @@ export function Team() {
     <Page
       title={name}
       facts={`${text.members(members.length)}, ${text.sites(allSites)}`}
-      {...((isAdministrator || hasTeams) && {
-        back: { label: text.teams, link: <Link to="/teams" /> },
+      {...((isAdministrator || hasOrganizations) && {
+        back: { label: text.organizations, link: <Link to="/organizations" /> },
       })}
       more={more}
       {...(isLead && {
         mainAction: {
-          label: text.addToTeam,
+          label: text.addToOrganization,
           icon: <UserPlus aria-hidden />,
           onAction: () => setIsAdding(true),
         },
       })}
-      aside={<TeamSites />}
+      aside={<OrganizationSites />}
     >
       {offers.length > 0 && (
         <Section title={text.offers}>
@@ -133,7 +133,7 @@ export function Team() {
         isOpen={isRenaming}
         onOpenChange={setIsRenaming}
       >
-        <TextField label={text.teamName} maxLength={60} {...nameForm.field("name")} />
+        <TextField label={text.organizationName} maxLength={60} {...nameForm.field("name")} />
       </FormDialog>
     </Page>
   );
@@ -151,7 +151,7 @@ function MemberRow({ member }: { readonly member: Member }) {
     id: member.id,
     who,
     role,
-    team: { id, name },
+    organization: { id, name },
     isMe,
   });
   return (
@@ -172,8 +172,8 @@ function MemberRow({ member }: { readonly member: Member }) {
   );
 }
 
-/** What the team works on, whichever changed last is first. */
-function TeamSites() {
+/** What the organization works on, whichever changed last is first. */
+function OrganizationSites() {
   const { id, sites, allSites, isLead } = route.useLoaderData();
   const text = useWords(words);
   const { title } = useWords(siteWords);
@@ -197,7 +197,9 @@ function TeamSites() {
       )}
       {sites.length > 0 && (
         <p>
-          <TextLink link={<Link to="/sites" search={{ list: "all", filters: { team: id } }} />}>
+          <TextLink
+            link={<Link to="/sites" search={{ list: "all", filters: { organization: id } }} />}
+          >
             {text.allOfThem(allSites)}
           </TextLink>
         </p>
@@ -220,7 +222,7 @@ function Add({ onClose }: { readonly onClose: () => void }) {
     required: ({ who }) => ["who", "role", ...(who === other ? (["email"] as const) : [])],
     save: async ({ who, email, role }) => {
       return orRefuseForm(run)({
-        team: id,
+        organization: id,
         email: who === other || who === null ? email.trim() : who,
         role: role ?? "developer",
       });
@@ -229,7 +231,7 @@ function Add({ onClose }: { readonly onClose: () => void }) {
   return (
     <FormDialog
       form={form}
-      title={text.addToTeam}
+      title={text.addToOrganization}
       submit={text.add}
       done={text.added}
       isOpen
@@ -258,7 +260,7 @@ function Add({ onClose }: { readonly onClose: () => void }) {
       )}
       <RadioField
         label={text.roleThere}
-        choices={teamRoles.map((value) => ({
+        choices={organizationRoles.map((value) => ({
           value,
           label: text.roles[value],
           hint: text.roleHints[value],

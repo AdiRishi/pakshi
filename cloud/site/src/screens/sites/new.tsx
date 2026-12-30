@@ -15,23 +15,27 @@ const route = getRouteApi("/_app/sites/new");
 export function NewSite() {
   const text = useWords(words);
   const placeText = useWords(places);
-  const { sitesDomain, place, teams } = route.useLoaderData();
+  const { sitesDomain, place, organizations } = route.useLoaderData();
   const { run } = useAction(createSite);
   const navigate = useNavigate();
   const form = useForm({
-    saved: { name: "", visitors: place, team: teams.length === 1 ? (teams[0]?.id ?? null) : null },
-    required: ["name", "visitors", "team"],
-    save: async ({ name, visitors, team }) => {
+    saved: {
+      name: "",
+      visitors: place,
+      organization: organizations.length === 1 ? (organizations[0]?.id ?? null) : null,
+    },
+    required: ["name", "visitors", "organization"],
+    save: async ({ name, visitors, organization }) => {
       // `required` has asked for both.
-      if (visitors === null || team === null) return undefined;
-      const made = await run({ name: name.trim(), visitors, team });
+      if (visitors === null || organization === null) return undefined;
+      const made = await run({ name: name.trim(), visitors, organization });
       if (!made.ok) return refusedForm(made);
       // The form still counts as one with changes.
       await navigate({ to: "/sites/$name", params: made.value, ignoreBlocker: true });
       return undefined;
     },
   });
-  if (!teams.length) return <Navigate to="/sites" replace />;
+  if (!organizations.length) return <Navigate to="/sites" replace />;
   const typed = form.values.name.trim().toLowerCase();
   return (
     <Page
@@ -57,11 +61,11 @@ export function NewSite() {
             choices={placeNames.map((value) => ({ value, label: placeText[value] }))}
             {...form.field("visitors")}
           />
-          {teams.length > 1 && (
+          {organizations.length > 1 && (
             <SelectField
-              label={text.team}
-              choices={teams.map(({ id, name }) => ({ value: id, label: name }))}
-              {...form.field("team")}
+              label={text.organization}
+              choices={organizations.map(({ id, name }) => ({ value: id, label: name }))}
+              {...form.field("organization")}
             />
           )}
         </Form>

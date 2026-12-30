@@ -1,4 +1,10 @@
-import { type Actor, NoProject, NotNow, Refused, type TeamRole } from "@repo/cloud-contract";
+import {
+  type Actor,
+  NoProject,
+  NotNow,
+  Refused,
+  type OrganizationRole,
+} from "@repo/cloud-contract";
 import type { BatchOf } from "pakshi";
 
 import { failWith, ignore } from "../data/refusals";
@@ -8,10 +14,14 @@ import type { DeedKind, deedStates } from "./kinds";
 
 interface Deed {
   readonly what: DeedKind;
-  readonly project?: { readonly id: string; readonly name: string; readonly teamId: string };
-  /** The team that somebody came into or left, or whose own name this is about. */
-  readonly team?: { readonly id: string; readonly name: string };
-  readonly role?: TeamRole;
+  readonly project?: {
+    readonly id: string;
+    readonly name: string;
+    readonly organizationId: string;
+  };
+  /** The organization that somebody came into or left, or whose own name this is about. */
+  readonly organization?: { readonly id: string; readonly name: string };
+  readonly role?: OrganizationRole;
   /** See `kinds.ts`. Never the value of a secret. */
   readonly about?: string;
   /** `began` for what goes on afterwards. `endDeed` then says how it ended. */
@@ -23,7 +33,7 @@ interface Deed {
 export function noteIn(
   data: BatchOf<typeof site.system>,
   { accountId, email, deployKey }: Actor,
-  { what, project, team, role, about, state, id = crypto.randomUUID() }: Deed,
+  { what, project, organization, role, about, state, id = crypto.randomUUID() }: Deed,
 ) {
   const line = {
     what,
@@ -32,8 +42,8 @@ export function noteIn(
     deployKey,
     project: project?.id ?? null,
     projectName: project?.name ?? null,
-    team: project?.teamId ?? team?.id ?? null,
-    teamName: team?.name ?? null,
+    organization: project?.organizationId ?? organization?.id ?? null,
+    organizationName: organization?.name ?? null,
     role: role ?? null,
     about: about ?? null,
     state: state ?? "done",

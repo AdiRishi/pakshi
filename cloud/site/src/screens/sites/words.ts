@@ -12,7 +12,7 @@ export const words = inLanguages({
     name: "Name",
     state: "Production",
     address: "Address",
-    team: "Team",
+    organization: "Organization",
     lastChange: "Last activity",
     states: {
       online: "Online",
@@ -33,10 +33,11 @@ export const words = inLanguages({
     restoring: "Waits for a backup",
     none: "No site here yet",
     noneLead: "A site is one website, with its own data and its own Studio.",
-    noneDeveloper: "A lead of your team can make one.",
-    offer: (site: string, team: string) => `${site} is offered to your team ${team}`,
+    noneDeveloper: "A lead of your organization can make one.",
+    offer: (site: string, organization: string) =>
+      `${site} is offered to your organization ${organization}`,
     offerWhy: (by: string, from: string) =>
-      `${by} offers it. You lead that team, so you can accept or decline. Until then it stays in ${from}.`,
+      `${by} offers it. You lead that organization, so you can accept or decline. Until then it stays in ${from}.`,
     look: "Accept or decline…",
     setUp: "This installation is new",
     setUpWhy: "The page Installation lists what is left to do.",
@@ -63,7 +64,7 @@ export const words = inLanguages({
     name: "Nom",
     state: "Production",
     address: "Adresse",
-    team: "Équipe",
+    organization: "Organisation",
     lastChange: "Dernière activité",
     states: {
       online: "En ligne",
@@ -84,10 +85,10 @@ export const words = inLanguages({
     restoring: "Attend une sauvegarde",
     none: "Aucun site ici pour l'instant",
     noneLead: "Un site est un site web, avec ses propres données et son propre Studio.",
-    noneDeveloper: "Un responsable de votre équipe peut en créer un.",
-    offer: (site, team) => `${site} est proposé à votre équipe ${team}`,
+    noneDeveloper: "Un responsable de votre organisation peut en créer un.",
+    offer: (site, organization) => `${site} est proposé à votre organisation ${organization}`,
     offerWhy: (by, from) =>
-      `${by} le propose. Vous êtes responsable de cette équipe, donc vous pouvez accepter ou refuser. D'ici là, il reste dans ${from}.`,
+      `${by} le propose. Vous êtes responsable de cette organisation, donc vous pouvez accepter ou refuser. D'ici là, il reste dans ${from}.`,
     look: "Accepter ou refuser…",
     setUp: "Cette installation est nouvelle",
     setUpWhy: "La page Installation dit ce qu'il reste à faire.",

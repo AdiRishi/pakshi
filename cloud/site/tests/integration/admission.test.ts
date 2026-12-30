@@ -3,21 +3,23 @@ import { expect, it } from "vitest";
 
 import { checkCode } from "../../src/blocks/sign-in-actions";
 import { openDoor } from "../../src/pages/frame";
-import { addMember, newTeam, openTeams } from "../../src/pages/people";
+import { addMember, newOrganization, openOrganizations } from "../../src/pages/people";
 import { createSite, findAnything } from "../../src/pages/sites";
 import { local, login, named, openInstallation, signInCode, sitesOf } from "../cloud";
 import { draw } from "../draw";
 
-it("keeps the only team's site private until a colleague is added to the team", async () => {
+it("keeps the only organization's site private until a colleague is added to the organization", async () => {
   const { visitor: ada } = await openInstallation();
-  await ada.run(() => newTeam({ name: "Design" }));
-  const teams = await ada.run(() => openTeams());
-  expect(teams).toMatchObject([{ name: "Design", people: 0 }]);
-  const [team] = teams;
-  expect.assert(team);
+  await ada.run(() => newOrganization({ name: "Design" }));
+  const organizations = await ada.run(() => openOrganizations());
+  expect(organizations).toMatchObject([{ name: "Design", people: 0 }]);
+  const [organization] = organizations;
+  expect.assert(organization);
   const project = "gallery";
   expect(
-    await ada.run(() => createSite({ team: team.id, name: project, visitors: "asia" })),
+    await ada.run(() =>
+      createSite({ organization: organization.id, name: project, visitors: "asia" }),
+    ),
   ).toMatchObject({ ok: true });
 
   const email = "reader@pakshi-installation.example";
@@ -27,7 +29,7 @@ it("keeps the only team's site private until a colleague is added to the team", 
   await visitor.run(() => checkCode({ code, returnTo: "/sites" }));
   for (let visit = 0; visit < 2; visit++) {
     expect(await visitor.run(() => openDoor())).toMatchObject({ signedIn: true });
-    expect(await visitor.run(() => openTeams())).toEqual([]);
+    expect(await visitor.run(() => openOrganizations())).toEqual([]);
     expect(await sitesOf(visitor)).toEqual([]);
   }
   expect(await visitor.run(() => findAnything({ search: project }))).toEqual({
@@ -43,9 +45,9 @@ it("keeps the only team's site private until a colleague is added to the team", 
   expect(await ask((cloud) => cloud.account.projects())).toEqual([]);
   await expect(status()).rejects.toThrow(NoProject);
 
-  expect(await ada.run(() => addMember({ team: team.id, email, role: "developer" }))).toMatchObject(
-    { ok: true },
-  );
+  expect(
+    await ada.run(() => addMember({ organization: organization.id, email, role: "developer" })),
+  ).toMatchObject({ ok: true });
   expect(await sitesOf(visitor)).toEqual(["gallery"]);
   expect(await status()).toMatchObject({ name: "gallery" });
 });

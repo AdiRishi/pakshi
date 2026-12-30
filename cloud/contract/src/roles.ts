@@ -7,8 +7,8 @@ const roles = ["deployer", "developer", "lead", "administrator"] as const;
  * project, because their code can. An `administrator` looks after the whole installation.
  */
 export type Role = (typeof roles)[number];
-/** What somebody is in a team. */
-export type TeamRole = "developer" | "lead";
+/** What somebody is in an organization. */
+export type OrganizationRole = "developer" | "lead";
 
 export const isAllowed = (role: Role, needed: Role) => roles.indexOf(role) >= roles.indexOf(needed);
 

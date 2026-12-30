@@ -13,7 +13,7 @@ import type { BatchOf, RecordOf } from "pakshi";
 
 import { site } from "../site";
 import { keepOut } from "./removal";
-import { hasTeamRole } from "./roles";
+import { hasOrganizationRole } from "./roles";
 
 type Batch = BatchOf<typeof site.system>;
 
@@ -24,14 +24,17 @@ interface Standing {
 }
 
 /**
- * What somebody may do with what a team has, or `null` for nothing. It asks for their account and their
+ * What somebody may do with what an organization has, or `null` for nothing. It asks for their account and their
  * roles each time, so whoever is removed can do nothing from that moment on.
  */
-export async function findStanding(accountId: string, teamId: string): Promise<Standing | null> {
+export async function findStanding(
+  accountId: string,
+  organizationId: string,
+): Promise<Standing | null> {
   const [account, administrator, membership] = await Promise.all([
     site.system.accounts.get({ id: accountId }),
     site.system.data.administrators.get({ accountId }),
-    site.system.data.memberships.get({ accountId, teamId }),
+    site.system.data.memberships.get({ accountId, organizationId }),
   ]);
   if (!account) return null;
   const actor = { accountId, email: account.email, deployKey: null };
@@ -39,7 +42,7 @@ export async function findStanding(accountId: string, teamId: string): Promise<S
     const { id, since } = administrator;
     return { actor, role: "administrator", right: { from: "administrators", id, since } };
   }
-  if (!membership || !hasTeamRole(membership)) return null;
+  if (!membership || !hasOrganizationRole(membership)) return null;
   const { id, role } = membership;
   return { actor, role, right: { from: "memberships", id, role } };
 }
@@ -82,7 +85,7 @@ async function checkKey(
 ) {
   if (projectId !== project.id) return null;
   // Whoever made it may have kept a copy.
-  const maker = await findStanding(madeBy, project.teamId);
+  const maker = await findStanding(madeBy, project.organizationId);
   if (!maker || !isAllowed(maker.role, "lead")) throw new DeployKeyRefused({ reason: "ended" });
   const { right, actor } = maker;
   return { role: "deployer", right, actor: { ...actor, deployKey: name } } as const;
@@ -97,7 +100,8 @@ export async function openProjectFor(
   const project = await site.system.data.projects.get({ name });
   const isKey = "keyId" in who;
   const standing =
-    project && (await (isKey ? checkKey(who, project) : findStanding(who.id, project.teamId)));
+    project &&
+    (await (isKey ? checkKey(who, project) : findStanding(who.id, project.organizationId)));
   if (!project || !standing) throw new NoProject({ project: name });
   if (!isAllowed(standing.role, needed))
     throw isKey ? new DeployKeyRefused({ reason: "only deploys" }) : new LeadNeeded();
@@ -109,11 +113,11 @@ export async function openProjectFor(
  * can take seconds, and they can have been removed meanwhile.
  */
 export async function handOut<Made>(
-  { name, teamId, actor, right }: Asked,
+  { name, organizationId, actor, right }: Asked,
   work: () => Promise<Made>,
 ) {
   const made = await work();
-  const now = await findStanding(actor.accountId, teamId);
+  const now = await findStanding(actor.accountId, organizationId);
   const isSame =
     now?.right.id === right.id &&
     (right.from === "administrators" ||
@@ -122,23 +126,27 @@ export async function handOut<Made>(
   return made;
 }
 
-/** It sounds the same for a team that doesn't exist. */
-export class NoTeam extends Error {
-  override readonly message = "You aren't in this team. Load the page again.";
+/** It sounds the same for an organization that doesn't exist. */
+export class NoOrganization extends Error {
+  override readonly message = "You aren't in this organization. Load the page again.";
 }
 /** For what only looks after the whole installation. */
 export class AdministratorNeeded extends Error {
   override readonly message = "Only an administrator can do this.";
 }
 
-export async function openTeamFor(accountId: string, id: string, needed: "developer" | "lead") {
-  const [team, standing] = await Promise.all([
-    site.system.data.teams.get({ id }),
+export async function openOrganizationFor(
+  accountId: string,
+  id: string,
+  needed: "developer" | "lead",
+) {
+  const [organization, standing] = await Promise.all([
+    site.system.data.organizations.get({ id }),
     findStanding(accountId, id),
   ]);
-  if (!team || !standing) throw new NoTeam();
+  if (!organization || !standing) throw new NoOrganization();
   if (!isAllowed(standing.role, needed)) throw new LeadNeeded();
-  return { ...team, ...standing };
+  return { ...organization, ...standing };
 }
 
 /** Whoever asks, if they are an administrator. */
@@ -157,22 +165,24 @@ export async function openAsAdministrator({ id }: { readonly id: string }) {
   return { actor, right };
 }
 
-/** The teams that somebody is in, or all of them for an administrator, each with their role. */
-export async function listTeams(accountId: string) {
+/** The organizations that somebody is in, or all of them for an administrator, each with their role. */
+export async function listOrganizations(accountId: string) {
   const [administrator, memberships] = await Promise.all([
     site.system.data.administrators.get({ accountId }),
-    site.system.data.memberships.all({ where: { accountId }, include: { team: true } }),
+    site.system.data.memberships.all({ where: { accountId }, include: { organization: true } }),
   ]);
   if (administrator) {
-    const all = await site.system.data.teams.all({ orderBy: { name: "asc" } });
-    const teams = all.map(({ id, name }) => ({ id, name, role: "administrator" as const }));
-    return { teams, isAdministrator: true };
+    const all = await site.system.data.organizations.all({ orderBy: { name: "asc" } });
+    const organizations = all.map(({ id, name }) => ({ id, name, role: "administrator" as const }));
+    return { organizations, isAdministrator: true };
   }
-  const teams = memberships
-    .filter(hasTeamRole)
-    .flatMap(({ team, role }) => (team ? [{ id: team.id, name: team.name, role }] : []))
+  const organizations = memberships
+    .filter(hasOrganizationRole)
+    .flatMap(({ organization, role }) =>
+      organization ? [{ id: organization.id, name: organization.name, role }] : [],
+    )
     .toSorted((a, b) => a.name.localeCompare(b.name));
-  return { teams, isAdministrator: false };
+  return { organizations, isAdministrator: false };
 }
 
 export async function arrive({ id: accountId }: { readonly id: string }) {

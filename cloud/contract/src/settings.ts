@@ -101,22 +101,22 @@ export const domains = HttpApiGroup.make("domains")
 export const transfer = HttpApiGroup.make("transfer")
   .add(
     /**
-     * Moves the project to another team, or asks its leads if this person doesn't lead it. It replaces
+     * Moves the project to another organization, or asks its leads if this person doesn't lead it. It replaces
      * an earlier question.
      */
-    HttpApiEndpoint.put("start", "/team", {
+    HttpApiEndpoint.put("start", "/organization", {
       params,
-      payload: Schema.Struct({ team: Schema.String }),
+      payload: Schema.Struct({ organization: Schema.String }),
       success: Schema.Struct({
-        team: Schema.String,
-        /** `false` until a lead of the other team accepts it. */
+        organization: Schema.String,
+        /** `false` until a lead of the other organization accepts it. */
         hasMoved: Schema.Boolean,
         /** Where they do that. */
         url: Schema.String,
       }),
       error: Refused,
     }).annotate(NeedsRole, "lead"),
-    HttpApiEndpoint.delete("cancel", "/team", { params }).annotate(NeedsRole, "lead"),
+    HttpApiEndpoint.delete("cancel", "/organization", { params }).annotate(NeedsRole, "lead"),
   )
   .prefix(projectPath)
   .middleware(OnProject)

@@ -1,7 +1,7 @@
 import { NoProject } from "@repo/cloud-contract";
 import { expect, it, vi } from "vitest";
 
-import { openTeamFor } from "../../src/people/people";
+import { openOrganizationFor } from "../../src/people/people";
 import { addProject } from "../../src/projects/projects";
 import { cancelDeletion, deleteProject, start, takeOffline } from "../../src/projects/wanted";
 import { site } from "../../src/site";
@@ -9,7 +9,7 @@ import { invite, local, outside } from "../cloud";
 
 it("takes a deleted project offline at once, and its data after a week", async () => {
   const tom = await invite("tom");
-  const { params, ask, visitor, projectId, teamId, accountId } = tom;
+  const { params, ask, visitor, projectId, organizationId, accountId } = tom;
   const remove = async () => {
     const { dataGoesAt } = await ask((cloud) => cloud.deletion.start({ params }));
     await local.advance("0 minutes");
@@ -47,7 +47,7 @@ it("takes a deleted project offline at once, and its data after a week", async (
     }),
   ]);
   const again = visitor.run(async () =>
-    addProject(await openTeamFor(accountId, teamId, "lead"), "tom-site", "asia"),
+    addProject(await openOrganizationFor(accountId, organizationId, "lead"), "tom-site", "asia"),
   );
   await expect(again).rejects.toThrow("is taken");
 });

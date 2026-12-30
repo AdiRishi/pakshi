@@ -8,11 +8,11 @@ export async function listDeeds(
   where: {
     readonly project?: string;
     readonly person?: string;
-    readonly team?: string;
+    readonly organization?: string;
     readonly what?: { readonly in: readonly DeedKind[] };
   },
   cursor: string | null = null,
-  /** Finds who did something, and also the person, team or site that it was done to. */
+  /** Finds who did something, and also the person, organization or site that it was done to. */
   search: string | null = null,
 ) {
   const typed = search?.trim() ? { contains: search.trim().toLowerCase() } : null;
@@ -20,7 +20,7 @@ export async function listDeeds(
     where: {
       ...where,
       ...(typed && {
-        or: [{ by: typed }, { about: typed }, { projectName: typed }, { teamName: typed }],
+        or: [{ by: typed }, { about: typed }, { projectName: typed }, { organizationName: typed }],
       }),
     },
     orderBy: { createdAt: "desc" },
@@ -29,13 +29,24 @@ export async function listDeeds(
   });
   return {
     items: items.map(
-      ({ id, what, by, deployKey, projectName, teamName, role, about, state, createdAt }) => ({
+      ({
+        id,
+        what,
+        by,
+        deployKey,
+        projectName,
+        organizationName,
+        role,
+        about,
+        state,
+        createdAt,
+      }) => ({
         id,
         what,
         by,
         deployKey,
         project: projectName,
-        teamName,
+        organizationName,
         role,
         about,
         state,

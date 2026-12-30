@@ -27,7 +27,7 @@ import { Fragment, useState } from "react";
 
 import { useDeeds } from "../../deeds/words";
 import { addMember, chooseAdministrator, remind, removeFromAll } from "../../pages/people";
-import { teamRoles } from "../../people/roles";
+import { organizationRoles } from "../../people/roles";
 import { translationOf, useWords } from "../../words";
 import { useGrantWords } from "../account/grants";
 import { useMe } from "../frame/frame";
@@ -155,27 +155,30 @@ function Invited({
 
 /** The roles that somebody has, each with what it lets them do and with the sites that it is for. */
 function Access() {
-  const { teams, isAdministrator, isMe, invited, allSites, otherTeams } = route.useLoaderData();
+  const { organizations, isAdministrator, isMe, invited, allSites, otherOrganizations } =
+    route.useLoaderData();
   const text = useWords(words);
   const name = useName();
   const actionsFor = useRoleActions();
   const [isAdding, setIsAdding] = useState(false);
   const sites = isAdministrator
     ? allSites
-    : teams.reduce((count, team) => count + team.sites.length, 0);
+    : organizations.reduce((count, organization) => count + organization.sites.length, 0);
   return (
     <Section
       title={text.access}
       description={
-        isAdministrator || teams.length
+        isAdministrator || organizations.length
           ? (invited ? text.willReach : text.canReach)(sites)
           : text.canReachNothing
       }
       action={
-        otherTeams.length ? { label: text.addTo, onAction: () => setIsAdding(true) } : undefined
+        otherOrganizations.length
+          ? { label: text.addTo, onAction: () => setIsAdding(true) }
+          : undefined
       }
     >
-      {(isAdministrator || teams.length > 0) && (
+      {(isAdministrator || organizations.length > 0) && (
         <Rows label={text.access}>
           {isAdministrator && (
             <Row
@@ -185,20 +188,20 @@ function Access() {
               end={text.everySite}
             />
           )}
-          {teams.map(({ membership, id, name: team, role, sites }) => {
+          {organizations.map(({ membership, id, name: organization, role, sites }) => {
             const { change, leave } = actionsFor({
               id: membership,
               who: name,
               role,
-              team: { id, name: team },
+              organization: { id, name: organization },
               isMe,
             });
             return (
               <Row
                 key={id}
                 icon={<UsersRound />}
-                title={team}
-                link={<Link to="/teams/$id" params={{ id }} />}
+                title={organization}
+                link={<Link to="/organizations/$id" params={{ id }} />}
                 detail={
                   <>
                     <p>{text.may[role]}</p>
@@ -206,7 +209,7 @@ function Access() {
                   </>
                 }
                 end={text.roles[role]}
-                more={{ label: text.actionsFor(team), groups: [[change], [leave]] }}
+                more={{ label: text.actionsFor(organization), groups: [[change], [leave]] }}
               />
             );
           })}
@@ -235,15 +238,18 @@ function SiteLinks({ names }: { readonly names: readonly string[] }) {
 }
 
 function AddTo({ onClose }: { readonly onClose: () => void }) {
-  const { email, otherTeams } = route.useLoaderData();
+  const { email, otherOrganizations } = route.useLoaderData();
   const text = useWords(words);
   const { run } = useAction(addMember);
-  const [only] = otherTeams;
-  const form = useForm<{ team: string | null; role: "developer" | "lead" | null }>({
-    saved: { team: otherTeams.length === 1 ? (only?.id ?? null) : null, role: "developer" },
-    required: ["team", "role"],
-    save: async ({ team, role }) =>
-      orRefuseForm(run)({ team: team ?? "", email, role: role ?? "developer" }),
+  const [only] = otherOrganizations;
+  const form = useForm<{ organization: string | null; role: "developer" | "lead" | null }>({
+    saved: {
+      organization: otherOrganizations.length === 1 ? (only?.id ?? null) : null,
+      role: "developer",
+    },
+    required: ["organization", "role"],
+    save: async ({ organization, role }) =>
+      orRefuseForm(run)({ organization: organization ?? "", email, role: role ?? "developer" }),
   });
   return (
     <FormDialog
@@ -256,13 +262,13 @@ function AddTo({ onClose }: { readonly onClose: () => void }) {
       needsPerson={{ kind: "allow", consequence: text.addToWhy }}
     >
       <SelectField
-        label={text.team}
-        choices={otherTeams.map(({ id, name }) => ({ value: id, label: name }))}
-        {...form.field("team")}
+        label={text.organization}
+        choices={otherOrganizations.map(({ id, name }) => ({ value: id, label: name }))}
+        {...form.field("organization")}
       />
       <RadioField
         label={text.roleThere}
-        choices={teamRoles.map((value) => ({
+        choices={organizationRoles.map((value) => ({
           value,
           label: text.roles[value],
           hint: text.roleHints[value],
@@ -404,7 +410,7 @@ function Others() {
 }
 
 function Remove({ onClose }: { readonly onClose: () => void }) {
-  const { id, teams, isAdministrator, computers, keys, known } = route.useLoaderData();
+  const { id, organizations, isAdministrator, computers, keys, known } = route.useLoaderData();
   const { consoleName } = useMe();
   const text = useWords(words);
   const describe = useDeeds();
@@ -436,7 +442,9 @@ function Remove({ onClose }: { readonly onClose: () => void }) {
             text.ends,
             list([
               ...(isAdministrator ? [text.roles.administrator] : []),
-              ...teams.map((team) => text.roleIn[team.role](team.name)),
+              ...organizations.map((organization) =>
+                text.roleIn[organization.role](organization.name),
+              ),
               ...computers.map(({ computer }) => text.computerOf(computer)),
               ...keys.map((key) => text.keyCalled(key.name, key.project)),
             ]) || text.endsNothing,

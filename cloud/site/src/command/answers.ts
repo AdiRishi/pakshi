@@ -1,7 +1,7 @@
 import { LeadNeeded, NoProject, NotNow, Refused } from "@repo/cloud-contract";
 import { notFound } from "@tanstack/react-router";
 
-import { AdministratorNeeded, NoTeam } from "../people/people";
+import { AdministratorNeeded, NoOrganization } from "../people/people";
 import { sentenceOnPage } from "./on-page";
 
 /** Whether it says no to whoever asked. Everything else is our mistake. */
@@ -11,7 +11,7 @@ const saysNo = <Thrown>(error: Thrown) =>
   error instanceof LeadNeeded ||
   error instanceof AdministratorNeeded ||
   error instanceof NoProject ||
-  error instanceof NoTeam;
+  error instanceof NoOrganization;
 
 /** What stops the buttons and forms of this site. Each time there is a better sentence. */
 export const refusals = { refused: "This doesn't work now." };
@@ -48,7 +48,7 @@ export async function orNotFound<Shown>(work: Promise<Shown>) {
     return await work;
   } catch (error) {
     throw error instanceof NoProject ||
-      error instanceof NoTeam ||
+      error instanceof NoOrganization ||
       error instanceof AdministratorNeeded
       ? notFound()
       : error;

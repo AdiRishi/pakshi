@@ -25,8 +25,8 @@ import { openOffer, readReleases, readSiteDeeds } from "../src/pages/site";
 import { readSites } from "../src/pages/sites";
 import { begin } from "../src/people/beginning";
 import { listRemoved } from "../src/people/list";
-import { addToTeam } from "../src/people/members";
-import { openAsAdministrator, openProjectFor, openTeamFor } from "../src/people/people";
+import { addToOrganization } from "../src/people/members";
+import { openAsAdministrator, openProjectFor, openOrganizationFor } from "../src/people/people";
 import { removePerson } from "../src/people/removal";
 import { foundIn, openPlatform } from "../src/platform";
 import { addProject } from "../src/projects/projects";
@@ -147,16 +147,18 @@ export async function login(visitor: TestVisitor, computer: string) {
   return { token, ask: commandOf(visitor, token) };
 }
 
-/** The lead of a team of their own, with a project and the login of their command. */
+/** The lead of an organization of their own, with a project and the login of their command. */
 export async function invite(name: string) {
   const visitor = await local.visitor({ email: `${name}@example.com`, name });
   const accountId = visitor.accountId ?? "";
-  const { teamId, projectId } = await visitor.run(async () => {
+  const { organizationId, projectId } = await visitor.run(async () => {
     await site.system.accounts.update(accountId, { hasArrived: true });
-    const { id: teamId } = await site.system.data.teams.create({ name: `Team of ${name}` });
-    await site.system.data.memberships.create({ accountId, teamId, role: "lead" });
-    const team = await openTeamFor(accountId, teamId, "lead");
-    return { teamId, projectId: await addProject(team, `${name}-site`, "asia") };
+    const { id: organizationId } = await site.system.data.organizations.create({
+      name: `Organization of ${name}`,
+    });
+    await site.system.data.memberships.create({ accountId, organizationId, role: "lead" });
+    const organization = await openOrganizationFor(accountId, organizationId, "lead");
+    return { organizationId, projectId: await addProject(organization, `${name}-site`, "asia") };
   });
   const { token, ask } = await login(visitor, `${name}'s laptop`);
   const params = { project: `${name}-site` };
@@ -167,7 +169,7 @@ export async function invite(name: string) {
   return {
     visitor,
     accountId,
-    teamId,
+    organizationId,
     projectId,
     token,
     params,
@@ -238,7 +240,7 @@ export async function upload(
 
 /** The names of the sites that somebody finds in the list. */
 export const sitesOf = async (visitor: TestVisitor) => {
-  const all = { isWaiting: false, search: null, team: null, state: null, cursor: null };
+  const all = { isWaiting: false, search: null, organization: null, state: null, cursor: null };
   const { items } = await visitor.run(() => readSites(all));
   return items.map(({ name }) => name);
 };
@@ -382,16 +384,16 @@ export async function changeAddress(visitor: TestVisitor, email: string) {
   await post("/pakshi/account/email/code", { email, code });
 }
 
-/** Puts somebody new into the team of somebody else, and connects their computer. */
+/** Puts somebody new into the organization of somebody else, and connects their computer. */
 export async function join(
-  { visitor, accountId, teamId }: Invited,
+  { visitor, accountId, organizationId }: Invited,
   email: string,
   role: "developer" | "lead",
 ) {
   const newcomer = await local.visitor({ email });
   await visitor.run(async () => {
-    const team = await openTeamFor(accountId, teamId, "lead");
-    await addToTeam(team, team, email, role);
+    const organization = await openOrganizationFor(accountId, organizationId, "lead");
+    await addToOrganization(organization, organization, email, role);
   });
   return {
     visitor: newcomer,

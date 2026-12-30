@@ -35,7 +35,8 @@ export function People() {
   const navigate = route.useNavigate();
   const view = toView(route.useSearch(), "all");
   const isOutsider = ({ email }: Person) => !domains.some((domain) => email.endsWith(`@${domain}`));
-  const isNew = ({ teams, isAdministrator }: Person) => !teams.length && !isAdministrator;
+  const isNew = ({ organizations, isAdministrator }: Person) =>
+    !organizations.length && !isAdministrator;
 
   const typed = view.search.trim().toLowerCase();
   const rows = people.filter(
@@ -69,11 +70,11 @@ export function People() {
       label: text.access,
       onPhone: "below",
       isText: true,
-      cell: ({ isAdministrator, teams }) =>
+      cell: ({ isAdministrator, organizations }) =>
         [
           ...(isAdministrator ? [text.roles.administrator] : []),
-          ...teams.map(({ name, role }) => text.roleIn[role](name)),
-        ].join(", ") || <span className="text-muted-foreground">{text.noTeam}</span>,
+          ...organizations.map(({ name, role }) => text.roleIn[role](name)),
+        ].join(", ") || <span className="text-muted-foreground">{text.noOrganization}</span>,
     },
     {
       name: "email",
@@ -139,22 +140,26 @@ export function People() {
 
 function Invite({ onClose }: { readonly onClose: () => void }) {
   const text = useWords(words);
-  const { teams } = route.useLoaderData();
+  const { organizations } = route.useLoaderData();
   const { run } = useAction(inviteAnybody);
-  const roles = teams.length ? invitationRoles : (["none", "administrator"] as const);
+  const roles = organizations.length ? invitationRoles : (["none", "administrator"] as const);
   const form = useForm<{
     email: string;
-    team: string | null;
+    organization: string | null;
     role: (typeof roles)[number] | null;
   }>({
-    saved: { email: "", team: teams.length === 1 ? (teams[0]?.id ?? null) : null, role: roles[0] },
+    saved: {
+      email: "",
+      organization: organizations.length === 1 ? (organizations[0]?.id ?? null) : null,
+      role: roles[0],
+    },
     required: ({ role }) => [
       "email",
       "role",
-      ...(role === "developer" || role === "lead" ? (["team"] as const) : []),
+      ...(role === "developer" || role === "lead" ? (["organization"] as const) : []),
     ],
-    save: async ({ email, team, role }) =>
-      orRefuseForm(run)({ email: email.trim(), team, role: role ?? "none" }),
+    save: async ({ email, organization, role }) =>
+      orRefuseForm(run)({ email: email.trim(), organization, role: role ?? "none" }),
   });
   const { role } = form.values;
   return (
@@ -177,11 +182,11 @@ function Invite({ onClose }: { readonly onClose: () => void }) {
         }))}
         {...form.field("role")}
       />
-      {teams.length > 1 && (role === "developer" || role === "lead") && (
+      {organizations.length > 1 && (role === "developer" || role === "lead") && (
         <SelectField
-          label={text.team}
-          choices={teams.map(({ id, name }) => ({ value: id, label: name }))}
-          {...form.field("team")}
+          label={text.organization}
+          choices={organizations.map(({ id, name }) => ({ value: id, label: name }))}
+          {...form.field("organization")}
         />
       )}
     </FormDialog>

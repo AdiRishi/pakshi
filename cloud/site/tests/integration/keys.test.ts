@@ -3,7 +3,7 @@ import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
 import { endKey, listKeys, addKey } from "../../src/command/keys";
-import { openTeam, setRole } from "../../src/pages/people";
+import { openOrganization, setRole } from "../../src/pages/people";
 import { commandOf, invite, join, local, upload } from "../cloud";
 
 it("lets a deploy key deploy its own project and read the status, and nothing else", async () => {
@@ -46,17 +46,17 @@ it("lets a deploy key deploy its own project and read the status, and nothing el
 it("ends a deploy key when whoever made it isn't a lead any more", async () => {
   const pia = await invite("pia");
   const boss = await join(pia, "boss@example.com", "lead");
-  const { params, teamId, accountId, visitor } = pia;
+  const { params, organizationId, accountId, visitor } = pia;
   const project = await pia.opened();
   const key = await visitor.run(() => addKey(project, "CI"));
   const ci = commandOf(await local.visitor(), key);
   expect(await ci((cloud) => cloud.project.status({ params }))).toMatchObject({ name: "pia-site" });
 
-  const { members } = await boss.visitor.run(() => openTeam({ id: teamId }));
+  const { members } = await boss.visitor.run(() => openOrganization({ id: organizationId }));
   const own = members.find((member) => member.accountId === accountId);
   expect.assert(own);
   const change = (role: "developer" | "lead") =>
-    boss.visitor.run(() => setRole({ team: teamId, id: own.id, role }));
+    boss.visitor.run(() => setRole({ organization: organizationId, id: own.id, role }));
   expect(await change("developer")).toMatchObject({ ok: true });
   const isRefused = () =>
     expect(ci((cloud) => cloud.project.status({ params }))).rejects.toThrow(DeployKeyRefused);

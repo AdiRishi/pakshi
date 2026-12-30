@@ -17,14 +17,14 @@ import { Route as AppActivityRouteImport } from './routes/_app/activity'
 import { Route as AppConnectRouteImport } from './routes/_app/connect'
 import { Route as AppInstallationRouteImport } from './routes/_app/installation'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
+import { Route as AppOrganizationsIndexRouteImport } from './routes/_app/organizations.index'
+import { Route as AppOrganizationsIdRouteImport } from './routes/_app/organizations.$id'
 import { Route as AppPeopleIndexRouteImport } from './routes/_app/people.index'
 import { Route as AppPeopleIdRouteImport } from './routes/_app/people.$id'
 import { Route as AppPeopleRemovedRouteImport } from './routes/_app/people.removed'
 import { Route as AppSitesIndexRouteImport } from './routes/_app/sites.index'
 import { Route as AppSitesNameRouteImport } from './routes/_app/sites.$name'
 import { Route as AppSitesNewRouteImport } from './routes/_app/sites.new'
-import { Route as AppTeamsIndexRouteImport } from './routes/_app/teams.index'
-import { Route as AppTeamsIdRouteImport } from './routes/_app/teams.$id'
 import { Route as AppSitesNameIndexRouteImport } from './routes/_app/sites.$name.index'
 import { Route as AppSitesNameDomainsRouteImport } from './routes/_app/sites.$name.domains'
 import { Route as AppSitesNameFailuresRouteImport } from './routes/_app/sites.$name.failures'
@@ -75,6 +75,16 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
   path: '/api/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppOrganizationsIndexRoute = AppOrganizationsIndexRouteImport.update({
+  id: '/organizations/',
+  path: '/organizations/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrganizationsIdRoute = AppOrganizationsIdRouteImport.update({
+  id: '/organizations/$id',
+  path: '/organizations/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPeopleIndexRoute = AppPeopleIndexRouteImport.update({
   id: '/people/',
   path: '/people/',
@@ -103,16 +113,6 @@ const AppSitesNameRoute = AppSitesNameRouteImport.update({
 const AppSitesNewRoute = AppSitesNewRouteImport.update({
   id: '/sites/new',
   path: '/sites/new',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppTeamsIndexRoute = AppTeamsIndexRouteImport.update({
-  id: '/teams/',
-  path: '/teams/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppTeamsIdRoute = AppTeamsIdRouteImport.update({
-  id: '/teams/$id',
-  path: '/teams/$id',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSitesNameIndexRoute = AppSitesNameIndexRouteImport.update({
@@ -174,14 +174,14 @@ export interface FileRoutesByFullPath {
   '/connect': typeof AppConnectRoute
   '/installation': typeof AppInstallationRoute
   '/api/$': typeof ApiSplatRoute
+  '/organizations/$id': typeof AppOrganizationsIdRoute
   '/people/$id': typeof AppPeopleIdRoute
   '/people/removed': typeof AppPeopleRemovedRoute
   '/sites/$name': typeof AppSitesNameRouteWithChildren
   '/sites/new': typeof AppSitesNewRoute
-  '/teams/$id': typeof AppTeamsIdRoute
+  '/organizations/': typeof AppOrganizationsIndexRoute
   '/people/': typeof AppPeopleIndexRoute
   '/sites/': typeof AppSitesIndexRoute
-  '/teams/': typeof AppTeamsIndexRoute
   '/sites/$name/domains': typeof AppSitesNameDomainsRoute
   '/sites/$name/failures': typeof AppSitesNameFailuresRoute
   '/sites/$name/keys': typeof AppSitesNameKeysRoute
@@ -201,13 +201,13 @@ export interface FileRoutesByTo {
   '/connect': typeof AppConnectRoute
   '/installation': typeof AppInstallationRoute
   '/api/$': typeof ApiSplatRoute
+  '/organizations/$id': typeof AppOrganizationsIdRoute
   '/people/$id': typeof AppPeopleIdRoute
   '/people/removed': typeof AppPeopleRemovedRoute
   '/sites/new': typeof AppSitesNewRoute
-  '/teams/$id': typeof AppTeamsIdRoute
+  '/organizations': typeof AppOrganizationsIndexRoute
   '/people': typeof AppPeopleIndexRoute
   '/sites': typeof AppSitesIndexRoute
-  '/teams': typeof AppTeamsIndexRoute
   '/sites/$name/domains': typeof AppSitesNameDomainsRoute
   '/sites/$name/failures': typeof AppSitesNameFailuresRoute
   '/sites/$name/keys': typeof AppSitesNameKeysRoute
@@ -229,14 +229,14 @@ export interface FileRoutesById {
   '/_app/connect': typeof AppConnectRoute
   '/_app/installation': typeof AppInstallationRoute
   '/api/$': typeof ApiSplatRoute
+  '/_app/organizations/$id': typeof AppOrganizationsIdRoute
   '/_app/people/$id': typeof AppPeopleIdRoute
   '/_app/people/removed': typeof AppPeopleRemovedRoute
   '/_app/sites/$name': typeof AppSitesNameRouteWithChildren
   '/_app/sites/new': typeof AppSitesNewRoute
-  '/_app/teams/$id': typeof AppTeamsIdRoute
+  '/_app/organizations/': typeof AppOrganizationsIndexRoute
   '/_app/people/': typeof AppPeopleIndexRoute
   '/_app/sites/': typeof AppSitesIndexRoute
-  '/_app/teams/': typeof AppTeamsIndexRoute
   '/_app/sites/$name/domains': typeof AppSitesNameDomainsRoute
   '/_app/sites/$name/failures': typeof AppSitesNameFailuresRoute
   '/_app/sites/$name/keys': typeof AppSitesNameKeysRoute
@@ -258,14 +258,14 @@ export interface FileRouteTypes {
     | '/connect'
     | '/installation'
     | '/api/$'
+    | '/organizations/$id'
     | '/people/$id'
     | '/people/removed'
     | '/sites/$name'
     | '/sites/new'
-    | '/teams/$id'
+    | '/organizations/'
     | '/people/'
     | '/sites/'
-    | '/teams/'
     | '/sites/$name/domains'
     | '/sites/$name/failures'
     | '/sites/$name/keys'
@@ -285,13 +285,13 @@ export interface FileRouteTypes {
     | '/connect'
     | '/installation'
     | '/api/$'
+    | '/organizations/$id'
     | '/people/$id'
     | '/people/removed'
     | '/sites/new'
-    | '/teams/$id'
+    | '/organizations'
     | '/people'
     | '/sites'
-    | '/teams'
     | '/sites/$name/domains'
     | '/sites/$name/failures'
     | '/sites/$name/keys'
@@ -312,14 +312,14 @@ export interface FileRouteTypes {
     | '/_app/connect'
     | '/_app/installation'
     | '/api/$'
+    | '/_app/organizations/$id'
     | '/_app/people/$id'
     | '/_app/people/removed'
     | '/_app/sites/$name'
     | '/_app/sites/new'
-    | '/_app/teams/$id'
+    | '/_app/organizations/'
     | '/_app/people/'
     | '/_app/sites/'
-    | '/_app/teams/'
     | '/_app/sites/$name/domains'
     | '/_app/sites/$name/failures'
     | '/_app/sites/$name/keys'
@@ -397,6 +397,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/organizations/': {
+      id: '/_app/organizations/'
+      path: '/organizations'
+      fullPath: '/organizations/'
+      preLoaderRoute: typeof AppOrganizationsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/organizations/$id': {
+      id: '/_app/organizations/$id'
+      path: '/organizations/$id'
+      fullPath: '/organizations/$id'
+      preLoaderRoute: typeof AppOrganizationsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/people/': {
       id: '/_app/people/'
       path: '/people'
@@ -437,20 +451,6 @@ declare module '@tanstack/react-router' {
       path: '/sites/new'
       fullPath: '/sites/new'
       preLoaderRoute: typeof AppSitesNewRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/teams/': {
-      id: '/_app/teams/'
-      path: '/teams'
-      fullPath: '/teams/'
-      preLoaderRoute: typeof AppTeamsIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/teams/$id': {
-      id: '/_app/teams/$id'
-      path: '/teams/$id'
-      fullPath: '/teams/$id'
-      preLoaderRoute: typeof AppTeamsIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/sites/$name/': {
@@ -559,14 +559,14 @@ interface AppRouteChildren {
   AppActivityRoute: typeof AppActivityRoute
   AppConnectRoute: typeof AppConnectRoute
   AppInstallationRoute: typeof AppInstallationRoute
+  AppOrganizationsIdRoute: typeof AppOrganizationsIdRoute
   AppPeopleIdRoute: typeof AppPeopleIdRoute
   AppPeopleRemovedRoute: typeof AppPeopleRemovedRoute
   AppSitesNameRoute: typeof AppSitesNameRouteWithChildren
   AppSitesNewRoute: typeof AppSitesNewRoute
-  AppTeamsIdRoute: typeof AppTeamsIdRoute
+  AppOrganizationsIndexRoute: typeof AppOrganizationsIndexRoute
   AppPeopleIndexRoute: typeof AppPeopleIndexRoute
   AppSitesIndexRoute: typeof AppSitesIndexRoute
-  AppTeamsIndexRoute: typeof AppTeamsIndexRoute
   AppSitesNameTakeRoute: typeof AppSitesNameTakeRoute
 }
 
@@ -575,14 +575,14 @@ const AppRouteChildren: AppRouteChildren = {
   AppActivityRoute: AppActivityRoute,
   AppConnectRoute: AppConnectRoute,
   AppInstallationRoute: AppInstallationRoute,
+  AppOrganizationsIdRoute: AppOrganizationsIdRoute,
   AppPeopleIdRoute: AppPeopleIdRoute,
   AppPeopleRemovedRoute: AppPeopleRemovedRoute,
   AppSitesNameRoute: AppSitesNameRouteWithChildren,
   AppSitesNewRoute: AppSitesNewRoute,
-  AppTeamsIdRoute: AppTeamsIdRoute,
+  AppOrganizationsIndexRoute: AppOrganizationsIndexRoute,
   AppPeopleIndexRoute: AppPeopleIndexRoute,
   AppSitesIndexRoute: AppSitesIndexRoute,
-  AppTeamsIndexRoute: AppTeamsIndexRoute,
   AppSitesNameTakeRoute: AppSitesNameTakeRoute,
 }
 

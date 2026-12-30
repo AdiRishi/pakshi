@@ -554,19 +554,19 @@ const rewind = Command.make(
 const transfer = Command.make(
   "transfer",
   {
-    team: Argument.String("team").pipe(
+    organization: Argument.String("organization").pipe(
       Argument.optional,
       Argument.map(Option.getOrNull),
-      Argument.withDescription("The team that gets the project"),
+      Argument.withDescription("Name of the receiving organization"),
     ),
     cancel: Flag.Boolean("cancel").pipe(
       Flag.withDefault(false),
-      Flag.withDescription("Keep it, while the other team hasn't taken it"),
+      Flag.withDescription("Withdraw a pending transfer offer"),
     ),
     confirm,
   },
   answerWith(() => import("./commands/transfer.ts").then(({ transfer }) => transfer)),
-).pipe(Command.withDescription("Move a project on Pakshi Cloud to another team"));
+).pipe(Command.withDescription("Move a project on Pakshi Cloud to another organization"));
 
 const destroy = Command.make(
   "destroy",

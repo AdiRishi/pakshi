@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 import { addKey, endKey, listKeys } from "../../src/command/keys";
 import { findDifferences } from "../../src/installation/reconcile";
 import { tryRuntime } from "../../src/installation/upgrades";
-import { openTeam, takeOut } from "../../src/pages/people";
+import { openOrganization, takeOut } from "../../src/pages/people";
 import {
   openPreviewLink,
   openSite,
@@ -84,7 +84,7 @@ it("keeps two reviews open before launch and publishes exactly the selected one"
   ]);
 });
 
-it("gives a signed-in teammate the selected Studio and inbox only while the review is open", async () => {
+it("gives a signed-in member the selected Studio and inbox only while the review is open", async () => {
   const tea = await invite("reviewer-tea");
   const { visitor } = await join(tea, "reviewer@example.com", "developer");
   const other = await invite("another-shop");
@@ -308,7 +308,7 @@ it("withdraws review access during a production deployment and reports pending c
   expect([await tea.page(), await read(active.address)]).toEqual(["one", "two"]);
 });
 
-it("retries a handoff during provisioning without ending the new team's review", async () => {
+it("retries a handoff during provisioning without ending the new organization's review", async () => {
   const tea = await invite("handoff");
   const next = await invite("new-owners");
   const { params, ask } = tea;
@@ -317,7 +317,9 @@ it("retries a handoff during provisioning without ending the new team's review",
   const first = await showBuild(tea, "two");
   const build = await tea.upload("one");
   before("/deploy/activate", async () => {
-    await ask((cloud) => cloud.transfer.start({ params, payload: { team: "Team of new-owners" } }));
+    await ask((cloud) =>
+      cloud.transfer.start({ params, payload: { organization: "Organization of new-owners" } }),
+    );
   });
   await expect(
     ask((cloud) => cloud.project.preview({ params, payload: { build } })),
@@ -368,13 +370,13 @@ it("reports a page that failed to load without losing its review", async () => {
   expect((await zak.status()).previews).toMatchObject([{ address }]);
 });
 
-it("retires every affected review when team removal stalls at the host", async () => {
-  const school = await invite("school-team");
-  const { visitor, teamId: team } = school;
+it("retires every affected review when organization removal stalls at the host", async () => {
+  const school = await invite("school-organization");
+  const { visitor, organizationId: organization } = school;
   const tutor = await join(school, "tutor@example.com", "developer");
-  const { members } = await visitor.run(() => openTeam({ id: team }));
+  const { members } = await visitor.run(() => openOrganization({ id: organization }));
   const member = members.find(({ accountId }) => accountId === tutor.id);
-  if (!member) throw new Error("Missing team member");
+  if (!member) throw new Error("Missing organization member");
   const first = await showBuild(school, "one");
   const second = await showBuild(school, "two");
   const other = await showBuild(await invite("separate-tea"), "one");
@@ -388,7 +390,9 @@ it("retires every affected review when team removal stalls at the host", async (
       await read(other.address),
     ];
   });
-  expect(await visitor.run(() => takeOut({ team, id: member.id }))).toMatchObject({ ok: true });
+  expect(await visitor.run(() => takeOut({ organization, id: member.id }))).toMatchObject({
+    ok: true,
+  });
   expect(duringRemoval).toEqual([null, null, "one"]);
 });
 

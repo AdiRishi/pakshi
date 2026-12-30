@@ -17,7 +17,7 @@ import {
   openComputers,
   openProjectConnection,
 } from "../../src/pages/frame";
-import { addMember, openTeam, setRole, takeOut } from "../../src/pages/people";
+import { addMember, openOrganization, setRole, takeOut } from "../../src/pages/people";
 import { openPerson } from "../../src/people/list";
 import { site } from "../../src/site";
 import { commandOf, invite, join, local, upload } from "../cloud";
@@ -27,12 +27,12 @@ async function requestLogin(visitor: TestVisitor, project: string) {
   const link = connectAddress("https://site.test", { secret, project, hostname: "Workshop" });
   const request = connection.parse(Object.fromEntries(new URL(link).searchParams));
   if (request.project !== project) throw new Error("Missing project on approval page");
-  const { team, ...target } = await visitor.run(() => openProjectConnection({ project }));
+  const { organization, ...target } = await visitor.run(() => openProjectConnection({ project }));
   const approve = (access?: ProjectGrant["access"]) =>
     visitor.run(() => connectProject({ ...request, ...target, ...(access && { access }) }));
   const finish = commandOf(await local.visitor());
   return {
-    team,
+    organization,
     approve,
     finish: (code: string, name?: string) =>
       finish((cloud) =>
@@ -161,23 +161,23 @@ it("finishes a project request only for the name on its approval page", async ()
   await expect(ask((cloud) => cloud.account.me())).rejects.toThrow(LoginNeeded);
 });
 
-it("ends outstanding approvals and logins even when a project moves back to the same team", async () => {
+it("ends outstanding approvals and logins even when a project moves back to the same organization", async () => {
   const { visitor, params, ask } = await invite("jasmine");
   const other = await invite("orchard");
   await join(other, "jasmine@example.com", "lead");
   const review = await requestLogin(visitor, params.project);
-  expect(review.team).toBe("Team of jasmine");
+  expect(review.organization).toBe("Organization of jasmine");
   const pending = await requestLogin(visitor, params.project);
   const code = await pending.approve("production");
   if (!code.ok) throw new Error(code.message);
   const login = await connect(visitor, params.project, "production");
   expect(await computersOf(visitor)).toEqual(only("Workshop", "a laptop", "jasmine's laptop"));
-  const move = (team: string) =>
-    ask((cloud) => cloud.transfer.start({ params, payload: { team } }));
-  expect((await move("Team of orchard")).hasMoved).toBe(true);
+  const move = (organization: string) =>
+    ask((cloud) => cloud.transfer.start({ params, payload: { organization } }));
+  expect((await move("Organization of orchard")).hasMoved).toBe(true);
   await expect(login.ask((cloud) => cloud.project.status({ params }))).rejects.toThrow(LoginNeeded);
   expect(await computersOf(visitor)).toEqual(only("a laptop", "jasmine's laptop"));
-  expect((await move("Team of jasmine")).hasMoved).toBe(true);
+  expect((await move("Organization of jasmine")).hasMoved).toBe(true);
   expect(await computersOf(visitor)).toEqual(only("a laptop", "jasmine's laptop"));
   expect((await review.approve()).ok).toBe(false);
   await expect(pending.finish(code.value, params.project)).rejects.toThrow(Refused);
@@ -187,24 +187,26 @@ it("ends outstanding approvals and logins even when a project moves back to the 
 
 it("does not restore a project login when a former member rejoins", async () => {
   const tea = await invite("verbena");
-  const { visitor, teamId: team, params } = tea;
+  const { visitor, organizationId: organization, params } = tea;
   const email = "sam@example.com";
   const developer = await join(tea, email, "developer");
   const login = await connect(developer.visitor, params.project);
-  const { members } = await visitor.run(() => openTeam({ id: team }));
+  const { members } = await visitor.run(() => openOrganization({ id: organization }));
   const member = members.find((one) => one.email === email);
-  if (!member) throw new Error("Missing team member");
-  // Another role in the same team ends no login, so the pages still show it.
+  if (!member) throw new Error("Missing organization member");
+  // Another role in the same organization ends no login, so the pages still show it.
   for (const role of ["lead", "developer"] as const) {
-    await visitor.run(() => setRole({ team, id: member.id, role }));
+    await visitor.run(() => setRole({ organization, id: member.id, role }));
     expect(await login.ask((cloud) => cloud.account.me())).toMatchObject({ email });
     expect(await computersOf(developer.visitor)).toEqual(only("Workshop", "a laptop"));
   }
-  expect((await visitor.run(() => takeOut({ team, id: member.id }))).ok).toBe(true);
+  expect((await visitor.run(() => takeOut({ organization, id: member.id }))).ok).toBe(true);
   const me = () => login.ask((cloud) => cloud.account.me());
   await expect(me()).rejects.toThrow(LoginNeeded);
   expect(await computersOf(developer.visitor)).toEqual(only("a laptop"));
-  expect((await visitor.run(() => addMember({ team, email, role: "developer" }))).ok).toBe(true);
+  expect((await visitor.run(() => addMember({ organization, email, role: "developer" }))).ok).toBe(
+    true,
+  );
   await expect(me()).rejects.toThrow(LoginNeeded);
   expect(await computersOf(developer.visitor)).toEqual(only("a laptop"));
   expect(await developer.ask((cloud) => cloud.account.projects())).toEqual([

@@ -193,7 +193,7 @@ function FirstSteps() {
   const text = useWords(words);
   const { versions } = route.useLoaderData();
   const people = useWords(peopleWords);
-  const { teams } = useMe();
+  const { organizations } = useMe();
   const steps = useOpenSteps();
   if (!steps.length) return null;
   const hasPeople = !steps.includes("people");
@@ -220,14 +220,14 @@ function FirstSteps() {
         <Row
           icon={<Globe />}
           title={text.firstSite}
-          detail={teams.length ? text.firstSiteWhy : people.firstTeam}
+          detail={organizations.length ? text.firstSiteWhy : people.firstOrganization}
           state={hasSite ? done : open}
           actions={
             hasSite
               ? []
-              : teams.length
+              : organizations.length
                 ? [{ label: text.toNewSite, link: <Link to="/sites/new" /> }]
-                : [{ label: people.toTeams, link: <Link to="/teams" /> }]
+                : [{ label: people.toOrganizations, link: <Link to="/organizations" /> }]
           }
         />
       </Rows>
@@ -527,12 +527,13 @@ function Adopt({
   readonly onClose: () => void;
 }) {
   const text = useWords(words);
-  const { teams } = useMe();
+  const { organizations } = useMe();
   const { run } = useAction(adoptSite);
-  const form = useForm<{ team: string | null }>({
-    saved: { team: teams.length === 1 ? (teams[0]?.id ?? null) : null },
-    required: ["team"],
-    save: async ({ team }) => orRefuseForm(run)({ ...found, team: team ?? "" }),
+  const form = useForm<{ organization: string | null }>({
+    saved: { organization: organizations.length === 1 ? (organizations[0]?.id ?? null) : null },
+    required: ["organization"],
+    save: async ({ organization }) =>
+      orRefuseForm(run)({ ...found, organization: organization ?? "" }),
   });
   return (
     <FormDialog
@@ -544,9 +545,9 @@ function Adopt({
       onOpenChange={onClose}
     >
       <SelectField
-        label={text.team}
-        choices={teams.map(({ id, name }) => ({ value: id, label: name }))}
-        {...form.field("team")}
+        label={text.organization}
+        choices={organizations.map(({ id, name }) => ({ value: id, label: name }))}
+        {...form.field("organization")}
       />
     </FormDialog>
   );

@@ -272,7 +272,7 @@ it("leaves no public address or private data when a handoff cancels publication"
   const { project, account, cloud } = walks;
   foundBy(await walks.deploy(buildOf("live")));
   const { build } = await walks.upload(buildOf("bookings"));
-  const handoff = new Error("The team changed.");
+  const handoff = new Error("The organization changed.");
   let address = "";
   await expect(
     cloud.putPreview(project, await order(walks, build), {

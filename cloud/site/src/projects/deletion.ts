@@ -8,9 +8,9 @@ import { site } from "../site";
 import type { Project } from "./projects";
 
 /** Whoever deleted it, or the leads if that person has left. */
-async function findReaders({ teamId }: Project, deletedBy: string | null) {
+async function findReaders({ organizationId }: Project, deletedBy: string | null) {
   const account = deletedBy === null ? null : await site.system.accounts.get({ id: deletedBy });
-  return account ? [account.email] : listLeads(teamId);
+  return account ? [account.email] : listLeads(organizationId);
 }
 
 /**

@@ -1,11 +1,11 @@
-import type { TeamRole } from "@repo/cloud-contract";
+import type { OrganizationRole } from "@repo/cloud-contract";
 
-export const teamRoles = ["developer", "lead"] as const satisfies readonly TeamRole[];
+export const organizationRoles = ["developer", "lead"] as const satisfies readonly OrganizationRole[];
 
-export const invitationRoles = [...teamRoles, "administrator", "none"] as const;
+export const invitationRoles = [...organizationRoles, "administrator", "none"] as const;
 
-export function hasTeamRole<M extends { role: string }>(
+export function hasOrganizationRole<M extends { role: string }>(
   member: M,
-): member is M & { role: TeamRole } {
-  return teamRoles.some((role) => role === member.role);
+): member is M & { role: OrganizationRole } {
+  return organizationRoles.some((role) => role === member.role);
 }

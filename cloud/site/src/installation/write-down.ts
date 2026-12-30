@@ -52,18 +52,18 @@ export async function lookAndWriteDown({ id, name }: Pick<Project, "id" | "name"
   return seen;
 }
 
-/** Gives a project that Cloudflare has, and no record, to the team that it belongs to. */
+/** Gives a project that Cloudflare has, and no record, to the organization that it belongs to. */
 export async function addFromCloudflare(
   { actor }: By,
-  teamId: string,
+  organizationId: string,
   { id, name }: { readonly id: string; readonly name: string },
 ) {
   const seen = foundIn(await openPlatform().findLive({ id, name }));
   if (!seen.known) throw new Refused({ reason: `Cloudflare has no site ${name} with this ID.` });
   await site.system
     .batch((data) => {
-      data.projects.create({ teamId, name, staffCheckedAt: neverChecked }, { id });
-      noteIn(data, actor, { what: "records.repaired", project: { id, name, teamId } });
+      data.projects.create({ organizationId, name, staffCheckedAt: neverChecked }, { id });
+      noteIn(data, actor, { what: "records.repaired", project: { id, name, organizationId } });
     })
     .catch(failWith("There is a record with this name or this ID already.", "duplicate"));
   await writeDown({ id, name }, seen);

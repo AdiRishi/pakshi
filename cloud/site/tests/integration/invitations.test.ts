@@ -80,15 +80,15 @@ it("lets nobody in with an invitation that is refused, and everybody with one th
   const ivy = await join(lead, "ivy@example.com", "developer");
   await remove(ivy.id);
   const by = await asAdministrator();
-  const inviteTo = (teamId: string) =>
+  const inviteTo = (organizationId: string) =>
     ada.run(() =>
       invitePerson(by, {
         email: "ivy@example.com",
         isAdministrator: false,
-        team: { id: teamId, role: "developer" },
+        organization: { id: organizationId, role: "developer" },
       }),
     );
-  await expect(inviteTo(crypto.randomUUID())).rejects.toThrow("aren't in this team");
+  await expect(inviteTo(crypto.randomUUID())).rejects.toThrow("aren't in this organization");
   expect(await findRemoved("ivy@example.com")).toBeDefined();
   await expect(local.visitor({ email: "ivy@example.com" })).rejects.toThrow("blocked");
 
@@ -96,12 +96,12 @@ it("lets nobody in with an invitation that is refused, and everybody with one th
   await ada.run(() => setAdministrator(by, kai.accountId ?? "", true));
   const kais = await kai.run(() => openAsAdministrator({ id: kai.accountId ?? "" }));
   await ada.run(() => setAdministrator(by, kai.accountId ?? "", false));
-  const stranger = { email: "private@home.example", isAdministrator: true, team: null };
+  const stranger = { email: "private@home.example", isAdministrator: true, organization: null };
   await expect(kai.run(() => invitePerson(kais, stranger))).rejects.toThrow("Only an admin");
   const outsider = await local.visitor({ email: stranger.email });
   expect(await sitesOf(outsider)).toEqual([]);
 
-  await inviteTo(lead.teamId);
+  await inviteTo(lead.organizationId);
   expect(await findRemoved("ivy@example.com")).toBeUndefined();
   const back = await local.visitor({ email: "ivy@example.com" });
   expect(await sitesOf(back)).toEqual(["invites-site"]);
@@ -115,8 +115,10 @@ it("invites whoever has the address now, and leaves a removed person out who had
   await remove(max.id);
 
   const by = await asAdministrator();
-  const team = { id: lead.teamId, role: "lead" } as const;
-  await ada.run(() => invitePerson(by, { email: "web@example.com", isAdministrator: false, team }));
+  const organization = { id: lead.organizationId, role: "lead" } as const;
+  await ada.run(() =>
+    invitePerson(by, { email: "web@example.com", isAdministrator: false, organization }),
+  );
   const nia = await local.visitor({ email: "web@example.com" });
   expect(nia.accountId).not.toBe(max.id);
   expect(await sitesOf(nia)).toEqual(["desk-site"]);
@@ -153,7 +155,7 @@ it("lets in whoever was in the mailbox before, also if they open the website lat
   await ada.run(() =>
     site.system.data.memberships.create({
       accountId: ben.accountId ?? "",
-      teamId: lead.teamId,
+      organizationId: lead.organizationId,
       role: "lead",
     }),
   );
@@ -181,7 +183,7 @@ it("gives an address to nobody else while the earlier account can still open a S
       invitePerson(by, {
         email: "info@example.com",
         isAdministrator: false,
-        team: { id: lead.teamId, role: "developer" },
+        organization: { id: lead.organizationId, role: "developer" },
       }),
     );
   await expect(inviteNew()).rejects.toThrow("on the staff of silent-site");
@@ -255,7 +257,7 @@ it("records a role change separately from the original invitation and administra
       invitePerson(by, {
         email: "lea.w@acme.example",
         isAdministrator: true,
-        team: { id: lead.teamId, role },
+        organization: { id: lead.organizationId, role },
       }),
     );
   await place("lead");

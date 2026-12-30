@@ -33,8 +33,9 @@ export const useSite = () => route.useLoaderData();
 /** What stands above every page of a site: what visitors get, whatever was tried last. */
 export function SiteFrame() {
   const site = useSite();
-  const { name, state, live, address, studio, isLead, canChange, working, change, team } = site;
-  const { hasTeams } = useMe();
+  const { name, state, live, address, studio, isLead, canChange, working, change, organization } =
+    site;
+  const { hasOrganizations } = useMe();
   const text = useWords(words);
   const { title: allSites } = useWords(listWords);
   // Somebody may deploy from a terminal while this page is open.
@@ -88,9 +89,9 @@ export function SiteFrame() {
       facts={
         <span className="flex flex-wrap gap-x-4">
           <span className="wrap-anywhere">{new URL(address).host}</span>
-          {hasTeams && (
-            <TextLink link={<Link to="/teams/$id" params={{ id: team.id }} />}>
-              {team.name}
+          {hasOrganizations && (
+            <TextLink link={<Link to="/organizations/$id" params={{ id: organization.id }} />}>
+              {organization.name}
             </TextLink>
           )}
           {isOld && <output>{text.isOld}</output>}

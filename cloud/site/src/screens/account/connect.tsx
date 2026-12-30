@@ -69,7 +69,7 @@ function ForOneSite({ request, computer, target, hasAccountLogin }: ForOneSitePr
   const { email } = useMe();
   const { run, value: code } = useAction(connectProject);
   const [access, setAccess] = useState<ProjectGrant["access"]>("preview");
-  const { team, ...site } = target;
+  const { organization, ...site } = target;
   if (code)
     return (
       <Code
@@ -99,7 +99,7 @@ function ForOneSite({ request, computer, target, hasAccountLogin }: ForOneSitePr
                   {site.project}
                 </TextLink>,
               ],
-              [text.team, team],
+              [text.organization, organization],
               [text.signedInAs, email],
             ]}
           />
