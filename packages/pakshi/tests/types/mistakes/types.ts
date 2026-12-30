@@ -1,5 +1,5 @@
 // What the inferred types must be, exactly.
-import type { ChangesOf, FileValue, ImageValue, Money, RecordOf } from "pakshi";
+import type { ChangesOf, FileValue, ImageValue, Json, Money, RecordOf } from "pakshi";
 
 import { site as food } from "../sites/foodbank/src/site";
 import { site as paper } from "../sites/newspaper/src/site";
@@ -696,7 +696,7 @@ priced.action("courses", "reprice", {
   },
 });
 
-// A group reads as one object, an address has its lines, and JSON is what the site says it is.
+// A group reads as one object, an address has its lines, and JSON needs a check before use.
 const shops = defineSite({
   name: "x",
   timeZone: "Asia/Kolkata",
@@ -721,7 +721,9 @@ const shop = await shops.create({
 });
 is<Same<typeof shop.hours, { readonly id: string; readonly opens: string }>>();
 is<Same<NonNullable<typeof shop.address>["lines"], readonly string[]>>();
-is<Same<typeof shop.answer, readonly { score: number }[]>>();
+is<Same<typeof shop.answer, Json>>();
+// @ts-expect-error An unchecked value cannot be written back as a list of scores.
+await shops.update(shop, { answer: shop.answer });
 await shops.update(shop.id, { address: shop.address, hours: { ...shop.hours, code: "5678" } });
 
 // What another service answers often has something that can be missing.
@@ -751,7 +753,12 @@ const said = await answers.create({
   said: { id: answerId, text: "Yes" },
   table: [[1, 2]],
 });
-is<Same<(typeof said)["said"]["note"], string | undefined>>();
+is<Same<typeof said.said, Json>>();
+is<Same<typeof said.table, Json>>();
+type Reply = NonNullable<ChangesOf<typeof answers>["said"]>;
+is<Same<Reply["note"], string | undefined>>();
+// @ts-expect-error The JSON type argument still checks the element type.
+await answers.update(said.id, { table: [["two"]] });
 
 // A text in a list can be translated.
 const home = defineSite({

@@ -1,5 +1,3 @@
-import type { Json } from "@repo/definition/wire";
-
 import type { Problem } from "./advice.ts";
 import type { BlocksField, Field, Fields, GroupField, ListField } from "./fields.ts";
 import type { Currency, Money } from "./money.ts";
@@ -21,15 +19,13 @@ type Historical<X, V, From extends Source> = X extends { kind: "price" }
     : Money
   : X extends { kind: "amount" }
     ? Money
-    : X extends { kind: "json" }
-      ? Json
-      : X extends { kind: "transcript"; from: infer Name }
-        ? [Name] extends [never]
-          ? V
-          : V | null
-        : X extends { kind: "richText"; blocks: infer B extends Record<string, Fields> }
-          ? RichTextValue<BlockValues<B, From>>
-          : V;
+    : X extends { kind: "transcript"; from: infer Name }
+      ? [Name] extends [never]
+        ? V
+        : V | null
+      : X extends { kind: "richText"; blocks: infer B extends Record<string, Fields> }
+        ? RichTextValue<BlockValues<B, From>>
+        : V;
 
 type ValueOf<X, P extends boolean, From extends Source> =
   X extends ListField<infer F>
