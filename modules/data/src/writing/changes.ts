@@ -1,7 +1,6 @@
 import type { Problem, Stored } from "@repo/fields";
 import type { Statement } from "effect/sql/Statement";
 
-import type { Row } from "../contract/index.ts";
 import type { Condition } from "../reading/scope.ts";
 import type { Collection } from "../schema/layout.ts";
 
@@ -52,8 +51,6 @@ export type Change = { readonly collection: Collection } & (
       readonly condition: Condition | null;
       readonly edit: Edit;
       readonly recheck: ((before: Stored) => readonly Problem[]) | undefined;
-      /** The values as somebody sent them, which can leave out a private one. */
-      readonly given: Row;
     }
   | {
       readonly change: "upsert";
@@ -63,7 +60,6 @@ export type Change = { readonly collection: Collection } & (
       readonly target: Target;
       readonly record: NewRecord;
       readonly edit: Edit;
-      readonly given: Row;
     }
   | {
       readonly change: "delete";

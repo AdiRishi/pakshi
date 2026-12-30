@@ -126,7 +126,6 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
           condition,
           recheck,
           edit,
-          given: asked.values,
           files: yield* useFiles(collection, asked.id, edit.values),
         } satisfies Change,
         saved: target,
@@ -162,7 +161,6 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
           saved,
           record,
           edit,
-          given: asked.values,
         } satisfies Change,
         saved,
       };

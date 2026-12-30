@@ -238,7 +238,7 @@ export const createRecord = ({ collection, record, mine }: ChangeOf<"create">, n
 const readId = rowsOf(Schema.Struct({ id: Schema.String }));
 
 export const upsertRecord = Effect.fnUntraced(function* (
-  { collection, target, keyFields, record, edit, given, saved }: ChangeOf<"upsert">,
+  { collection, target, keyFields, record, edit, saved }: ChangeOf<"upsert">,
   now: number,
 ) {
   const { sql } = yield* Database;
@@ -255,7 +255,7 @@ export const upsertRecord = Effect.fnUntraced(function* (
   }
   const existing = { where: { text: "e.id = ?", values: [found.id] }, account: target.account };
   saved.where = existing.where;
-  yield* checkReplacement(collection, existing, given);
+  yield* checkReplacement(collection, existing, edit.values);
   const steps = updateRecord(collection, existing, edit, now);
   const files = yield* useFiles(collection, found.id, edit.values);
   yield* carryOut([...steps.map(run), ...files]);
