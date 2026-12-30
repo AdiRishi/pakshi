@@ -57,8 +57,8 @@ const lookAt = Effect.fnUntraced(function* (
   );
   const found: Looked = { references, values: new Map(), draft, problems: [] };
   if (!willBePublished) return found;
-  return yield* finished(collection, draft, languages).pipe(
-    Effect.map((values): Looked => ({ ...found, values })),
+  return yield* finished(collection, draft, languages, entry).pipe(
+    Effect.map(({ values }): Looked => ({ ...found, values })),
     Effect.catchTag("Refusal", (refusal) =>
       Effect.succeed<Looked>({ ...found, problems: problemsOf(refusal) }),
     ),

@@ -4,8 +4,7 @@ import { fromScalar, type Stored } from "@repo/fields";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 
 /**
- * Empties the values that `showIf` hides. They stay in the draft and in what is published, so they
- * come back when the field is shown again.
+ * Empties the values that `showIf` hides. Only valid hidden answers can reappear on the site.
  */
 export function withoutHidden(
   { definition, fields }: Collection,

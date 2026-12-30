@@ -34,7 +34,7 @@ export const startPreview = Effect.fn("content.preview")(function* (
   const rows = yield* rowsOfDraft(collection, input.id, draft);
   const row = rows.find((one) => one.language === language);
   if (!row) {
-    yield* finished(collection, draft, [language]);
+    yield* finished(collection, draft, [language], input);
     return yield* Effect.die(new Error("A finished draft has no row."));
   }
   const path = pathOfRow(collection, row);
@@ -61,13 +61,13 @@ export const findUnfinished = Effect.fn("content.unfinished")(function* (
   const language = yield* chooseLanguage(input.language);
   const { draft } = yield* findEntry(input);
   const reader = yield* staffReader;
-  const refusal = yield* finished(collection, draft, [language]).pipe(
+  const refusal = yield* finished(collection, draft, [language], input).pipe(
     Effect.as(undefined),
     Effect.catchTag("Refusal", Effect.succeed),
   );
   if (!refusal) return { isShown: true, missing: [], paths: [] };
   return {
-    isShown: (yield* showable(collection, draft)).has(language),
+    isShown: (yield* showable(collection, draft, input.id)).has(language),
     missing: write(saidTo(refusal), reader).split("\n"),
     paths: (refusal.problems ?? []).map(({ path }) => path),
   };
@@ -82,8 +82,8 @@ export const findLeftOut = Effect.fn("content.left_out")(function* (
   const { languages } = (yield* Call).release.definition;
   const chosen = yield* languagesWith(collection, input.languages);
   const online = languages.filter((one) => one in live);
-  const says = yield* finished(collection, draft, chosen).pipe(
-    Effect.flatMap((values) =>
+  const says = yield* finished(collection, draft, chosen, input).pipe(
+    Effect.flatMap(({ values }) =>
       Effect.all([
         Effect.map(changesElsewhere(collection, { ...input, draft, values }), (elsewhere) =>
           sayLeftOut(collection, draft, elsewhere, languages),
@@ -153,7 +153,7 @@ export const currentPreview = Effect.gen(function* () {
   const { collection: name, entry: id, rows } = found;
   const languages = rows.map(({ language }) => language);
   const isWhole = yield* Effect.all([findContent(name), findEntry({ collection: name, id })]).pipe(
-    Effect.flatMap(([collection, { draft }]) => finished(collection, draft, languages)),
+    Effect.flatMap(([collection, { draft }]) => finished(collection, draft, languages, { id })),
     Effect.as(true),
     // Without `problems`, the entry or its collection is gone.
     Effect.catchTag("Refusal", ({ problems }) => Effect.succeed(!problems)),

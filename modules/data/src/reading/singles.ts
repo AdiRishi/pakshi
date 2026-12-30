@@ -6,7 +6,7 @@ import {
   isTranslated,
   isOptional,
 } from "@repo/definition";
-import { keyOf, needsValue, problemsIn, type Stored, withoutUnfinished } from "@repo/fields";
+import { keyOf, needsValue, shapeProblems, type Stored, withoutUnfinished } from "@repo/fields";
 
 import { showIfOf } from "../conditions/tests.ts";
 import type { Collection } from "../schema/layout.ts";
@@ -23,7 +23,11 @@ export function withoutWords({ fields }: Collection, stored: Stored, language: s
   const parted = [...fields.values()].filter(({ field }) => hasOwnWords(field));
   const parts = parted.map(({ name, key, field }) => {
     const { shared } = divideWords(field, stored[key] ?? null, keyOf);
-    const cleaned = withoutUnfinished({ [name]: fieldIn(field, language) }, { [key]: shared });
+    const cleaned = withoutUnfinished(
+      { [name]: fieldIn(field, language) },
+      { [key]: shared },
+      stored,
+    );
     return [key, cleaned[key] ?? null] as const;
   });
   return { ...stored, ...Object.fromEntries(parts) };
@@ -37,7 +41,7 @@ export const unfinishedGroups = ({ fields }: Collection, stored: Stored): readon
   [...fields.values()].flatMap(({ name, key, field }) => {
     if (field.kind !== "group") return [];
     const kept = stored[key] == null ? {} : { [key]: stored[key] };
-    return problemsIn({ [name]: field }, kept).length ? [name] : [];
+    return shapeProblems({ [name]: field }, kept).length ? [name] : [];
   });
 
 /** Whether staff still have to write something before a page finds it there. */

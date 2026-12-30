@@ -144,17 +144,21 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
     const leavesOut = new Map(
       [...leftOut].map(([language, ids]) => [language, new Set([...ids].map(idOf))]),
     );
-    return Effect.map(finished(collection, draft, online, leavesOut), (values): Ready => ({
-      collection: name,
-      id,
-      languages: online,
-      revision,
-      entry: { draft, live: {}, draft_revision: revision, plan: null, planned: null },
-      out: draft,
-      values,
-      lacking,
-      isNew: true,
-    }));
+    return Effect.map(
+      finished(collection, draft, online, { leavesOut }),
+      ({ values, guards }): Ready => ({
+        collection: name,
+        id,
+        languages: online,
+        revision,
+        entry: { draft, live: {}, draft_revision: revision, plan: null, planned: null },
+        out: draft,
+        values,
+        guards,
+        lacking,
+        isNew: true,
+      }),
+    );
   });
   for (const one of ready) yield* checkContent(collection, one);
   return yield* publishReady(collection, ready, [isUnchanged, ...parts]).pipe(

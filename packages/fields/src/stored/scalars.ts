@@ -26,9 +26,11 @@ const readMoney = Schema.decodeUnknownOption(
 const readDate = Schema.decodeUnknownOption(WireDate);
 
 /** An amount of the wire in one of these currencies, as it is stored beside its currency. */
-export function toAmount(currencies: readonly string[], value: Json) {
+export function toAmount(currencies: readonly string[] | undefined, value: Json) {
   const [minor, currency] = Option.getOrUndefined(readMoney(value))?.$money ?? [];
-  return minor !== undefined && currency !== undefined && currencies.includes(currency)
+  return minor !== undefined &&
+    currency !== undefined &&
+    (!currencies || currencies.includes(currency))
     ? ([minor, currency] as const)
     : undefined;
 }

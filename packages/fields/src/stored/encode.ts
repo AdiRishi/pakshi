@@ -9,6 +9,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { toAddress } from "../address.ts";
+import { countProblem, problemsIn } from "../checking/check.ts";
 import {
   checkId,
   inside,
@@ -158,7 +159,11 @@ function fileEncoder(problems: Problem[]) {
  * `problemsIn` looks at the rest, so that staff can save a draft that isn't finished. `uploads` are
  * the files that came with these values. Whatever else they name was there before.
  */
-export const encode = Effect.fnUntraced(function* (fields: Fields, values: Values) {
+export const encode = Effect.fnUntraced(function* (
+  fields: Fields,
+  values: Values,
+  draft?: { readonly aligned: ReadonlyMap<string, Stored> | undefined },
+) {
   const [language] = (yield* Call).release.definition.languages;
   const problems: Problem[] = [];
   const { uploads, named, encodeFile, encodeTranscript } = fileEncoder(problems);
@@ -192,24 +197,35 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     const items = Option.getOrUndefined(readList(value));
     if (!items) return undefined;
     const encoded: Json[] = [];
+    const outsideLimits = countProblem(field, items.length);
     const ids = new Set<string>();
     for (const [index, row] of items.entries()) {
       const { id: given, ...values } = row;
       const details = itemDetails(field, row);
       const item = itemOf(place, field, index, details.type);
-      const id = Predicate.isString(given) ? given : crypto.randomUUID();
-      checkId(ids, id, item, problems);
-      if (field.kind === "list") {
-        encoded.push({ id, ...(yield* encodeFields(field.fields, values, item)) });
-        continue;
-      }
       const { type, ...rest } = values;
-      if (!Predicate.isString(type) || !details.fields) {
-        const what = `needs a type: ${Object.keys(field.types).join(", ")}.`;
-        problems.push(problemAt(item, { is: "other", what }));
-        continue;
+      let fields: Fields;
+      if (field.kind === "list") fields = field.fields;
+      else {
+        if (!Predicate.isString(type) || !details.fields) {
+          const what = `needs a type: ${Object.keys(field.types).join(", ")}.`;
+          problems.push(problemAt(item, { is: "other", what }));
+          continue;
+        }
+        fields = details.fields;
       }
-      encoded.push({ id, type, ...(yield* encodeFields(details.fields, rest, item)) });
+      const body = yield* encodeFields(fields, field.kind === "list" ? values : rest, item);
+      const aligned = draft?.aligned?.get(item.map(({ name }) => name).join("."));
+      // Untranslated items can lack words. Neither side can claim an exception by position.
+      const needsId =
+        aligned &&
+        (outsideLimits ||
+          [aligned, body].some((values) =>
+            problemsIn(fields, values).some(({ reason }) => reason.is !== "required"),
+          ));
+      const id = Predicate.isString(given) && !needsId ? given : crypto.randomUUID();
+      checkId(ids, id, item, problems);
+      encoded.push({ id, ...(field.kind === "blocks" && { type }), ...body });
     }
     return encoded;
   });
@@ -278,7 +294,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         return [document, wordsIn(document)];
       }
       case "amount": {
-        const amount = toAmount(field.currencies, value);
+        const amount = toAmount(draft ? undefined : field.currencies, value);
         return amount && [...amount];
       }
       case "price": {

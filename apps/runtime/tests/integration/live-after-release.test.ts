@@ -173,7 +173,7 @@ it.each(behind)(
 it.each(behind)(
   "copies what visitors see in $stays to another day, once only $published is published (poster $later)",
   async ({ published, stays, later }) => {
-    const { olga } = await publishOnly(published, later);
+    const { olga, poster } = await publishOnly(published, later);
     const { revision, online } = await olga.call("content.before_repeat", event);
     expect(online).toEqual(["en", "fr"]);
     await olga.call("content.repeat", {
@@ -183,7 +183,11 @@ it.each(behind)(
       moving: ["day"],
       copies: [{ id: "next-week", day: "2027-05-08" }],
     });
-    expect(await seenIn(stays, "next-week")).toMatchObject({ title: "Open day" });
+    expect(await seenIn(stays, "next-week")).toMatchObject({
+      title: "Open day",
+      day: "2027-05-08",
+      posters: [{ image: { $image: { id: poster } } }],
+    });
     expect(await seenIn(published, "next-week")).toMatchObject({
       title: written[published].title,
       day: "2027-05-08",

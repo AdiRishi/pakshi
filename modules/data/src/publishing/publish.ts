@@ -84,6 +84,7 @@ export interface Ready extends ToPublish {
   readonly lacking?: readonly string[];
   /** The same batch makes the entry. */
   readonly isNew?: boolean;
+  readonly guards: readonly Part[];
 }
 
 /** Nobody else gets an answer from the site's object while a batch runs. */
@@ -132,11 +133,17 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
         input.scheduled?.draft ?? (yield* withPages(entry.draft)),
       );
       const draft = input.scheduled ? entry.draft : out;
-      const values = yield* finished(collection, out, languages);
+      const { values, guards } = yield* finished(
+        collection,
+        out,
+        languages,
+        input.scheduled ?? { id: input.id },
+      );
       const ready: Ready = {
         ...input,
         languages,
         entry: { ...entry, draft },
+        guards,
         out,
         values,
       };
@@ -231,8 +238,8 @@ const publishValues = Effect.fnUntraced(function* (
   const limits = capacitiesOf(collections, collection).map((capacity) => ({ capacity, targets }));
   const before = [
     ...first,
-    ...ready.flatMap(({ id, revision, isNew }) =>
-      isNew ? [] : [isUnchanged({ collection: name, id }, revision)],
+    ...ready.flatMap(({ id, revision, isNew, guards }) =>
+      isNew ? [] : [isUnchanged({ collection: name, id }, revision), ...guards],
     ),
   ];
   const writes: readonly Part[] = [

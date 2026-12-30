@@ -22,12 +22,25 @@ const shared = "";
 const Version = Schema.Struct({ entry: Schema.Int, language: Schema.String, draft: DraftText });
 const readVersions = rowsOf(Version);
 
+export const publishedRows = Effect.fnUntraced(function* (
+  collection: Collection,
+  ids: readonly string[],
+) {
+  const { sql } = yield* Database;
+  return yield* readSaved(
+    sql.unsafe(
+      `SELECT ${columnsOf(collection, "e", true, () => false)} FROM ${identifier(collection.table)} e
+            WHERE e.id IN (SELECT value FROM json_each(?))`,
+      [JSON.stringify(ids)],
+    ),
+  );
+});
+
 /** What visitors read of these entries, with one query for each collection. */
 const readSeen = Effect.fnUntraced(function* (
   entries: readonly OnlineIn[],
   collections: ReadonlyMap<string, Collection>,
 ) {
-  const { sql } = yield* Database;
   const keyOf = ({ collection, id }: EntryName, language: string) =>
     JSON.stringify([collection, id, language]);
   const found = yield* Effect.forEach(
@@ -36,13 +49,7 @@ const readSeen = Effect.fnUntraced(function* (
       const collection = collections.get(name);
       if (!collection || isSameEverywhere(collection.definition)) return [];
       const ids = those.map(({ id }) => id);
-      const rows = yield* readSaved(
-        sql.unsafe(
-          `SELECT ${columnsOf(collection, "e", true, () => false)} FROM ${identifier(collection.table)} e
-            WHERE e.id IN (SELECT value FROM json_each(?))`,
-          [JSON.stringify(ids)],
-        ),
-      );
+      const rows = yield* publishedRows(collection, ids);
       return rows.map((row) => {
         const entry = { collection: name, id: textOf(row["id"] ?? null) };
         return [

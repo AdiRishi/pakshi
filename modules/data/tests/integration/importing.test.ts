@@ -214,3 +214,77 @@ it("publishes only drafts owned by the import, even in a mixed batch", async () 
   });
   expect(result).toMatchObject([null, { isStaffs: true }]);
 });
+
+it("checks and publishes an imported correction against the same live course", async () => {
+  const classes = (options: string[]) =>
+    siteOf({ courses: collection("content", { title: text, venue: { kind: "select", options } }) });
+  const site = await openSite(classes(["Hall", "Garden"]));
+  const collectionName = "courses";
+  const course = (title: string) => row("wheel", { title, venue: "Hall" });
+  const publish = async (title: string) => {
+    const run = crypto.randomUUID();
+    const batch = { collection: collectionName, run };
+    expect(await site.importing("import.save", { ...batch, entries: [course(title)] })).toEqual([
+      null,
+    ]);
+    expect(
+      await site.importing("import.publish", {
+        ...batch,
+        entries: [{ id: "wheel", languages: ["en"], publishedAt: null }],
+      }),
+    ).toEqual([null]);
+  };
+  await publish("Throwing");
+  await site.release(classes(["Garden"]));
+  const { entry } = course("Wheel throwing");
+  const [edit, copy] = await site.importing("import.check", {
+    collection: collectionName,
+    publish: true,
+    files: [],
+    entries: [entry, { ...entry, id: "copy" }],
+  });
+  expect(edit?.problems).toEqual([]);
+  expect(copy?.problems).toMatchObject([{ field: "venue" }]);
+  await publish("Wheel throwing");
+  expect(await site.get(collectionName, "wheel", {}, visitor)).toMatchObject({
+    title: "Wheel throwing",
+    venue: "Hall",
+  });
+});
+
+it("keeps both translations when an imported draft needs a shorter session title", async () => {
+  const site = await openSite(
+    siteOf(
+      {
+        courses: collection("content", {
+          sessions: {
+            kind: "list",
+            fields: { title: { kind: "text", translated: true, maxLength: 8 } },
+          },
+        }),
+      },
+      { languages: ["en", "fr"] },
+    ),
+  );
+  const course = { collection: "courses", id: "wheel" };
+  const languages = [
+    { language: "en", title: "Morning" },
+    { language: "fr", title: "Cours du matin" },
+  ].map(({ language, title }) => ({
+    language,
+    values: { sessions: [{ title }] },
+    seo: { title: null, description: null },
+    oldPaths: [],
+  }));
+  expect(
+    await site.importing("import.save", {
+      collection: course.collection,
+      run: crypto.randomUUID(),
+      entries: [{ entry: { id: course.id, languages }, source: JSON.stringify(languages) }],
+    }),
+  ).toEqual([null]);
+  expect((await site.staff("content.open", course)).languages).toMatchObject([
+    { values: { sessions: [{ title: "Morning" }] } },
+    { values: { sessions: [{ title: "Cours du matin" }] } },
+  ]);
+});

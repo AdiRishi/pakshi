@@ -72,7 +72,7 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
   const { id, revision } = input;
   const entry = revision === null ? undefined : yield* findRevision({ ...input, revision });
   const before = entry?.draft ?? emptyDraft;
-  const draft = yield* writeInto(collection, before, input);
+  const draft = yield* writeInto(collection, before, input, entry);
   if (revision !== null && writeDraft(draft) === writeDraft(before)) {
     // Another editor can save while we compare uploaded files.
     const isUnchanged = yield* unchanged;
