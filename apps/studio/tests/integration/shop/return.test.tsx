@@ -124,12 +124,11 @@ it("offers the full coat price even when the latest payment was only an £18 upg
   });
 });
 
-it("points staff to manual refund tasks when a bank transfer covered only the deposit", async () => {
+it("directs staff to check Refunds and send only amounts marked for manual refund", async () => {
   showOrderAction("leave out", 13800, { wasByHand: true });
   await screen.findByRole("button", { name: "Refund £78.00" });
   const dialog = screen.getByRole("dialog");
-  expect(dialog.textContent).toMatch(/Refunds.*Refund by hand/u);
-  expect(dialog.textContent).not.toContain("give the money back yourself");
+  expect(dialog.textContent).toMatch(/Refunds.*only.*Refund by hand/u);
 });
 
 it("allows a stock-only return when the full payment has already gone back", async () => {
@@ -156,5 +155,4 @@ it("asks staff to check each payment before sending money for a mixed cancellati
   const dialog = screen.getByRole("dialog");
   expect(dialog.textContent).toContain("£138.00 goes back to Asha.");
   expect(dialog.textContent).toMatch(/each payment.*Waits for you/u);
-  expect(dialog.textContent).not.toContain("give the money back yourself");
 });

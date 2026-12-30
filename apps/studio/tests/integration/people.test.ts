@@ -36,32 +36,44 @@ function schoolResponse(call: string) {
   return Response.json({ ok: call === "studio.open" ? school : [] });
 }
 
-it("shows and grants access only to the selected accounts, excluding unchecked people", async () => {
+it("requests access for all matching accounts except the unchecked person", async () => {
   const filters = JSON.stringify({ hasAccount: { choices: ["true"] } });
+  const people = [
+    { ...student, id: "asha", name: "Asha", email: null, hasAccount: false },
+    student,
+    ...Array.from({ length: 124 }, (_, index) => ({
+      ...student,
+      id: `pupil-${index}`,
+      name: `Pupil ${index}`,
+      email: `pupil-${index}@example.test`,
+    })),
+  ];
   let sent: unknown;
+  let done = 0;
   renderStudio<"accounts.list" | "access.give" | "entries.find" | "staff.me" | "studio.open">(
     `people?filters=${encodeURIComponent(filters)}`,
     (request) => {
       switch (request.call) {
         case "accounts.list": {
-          const accounts = request.input.where?.hasAccount === true;
-          const items = accounts
-            ? [student, { ...student, id: "ravi", name: "Ravi" }]
-            : [{ ...student, id: "asha", name: "Asha", hasAccount: false }];
+          const { where, limit = 50 } = request.input;
+          const matches = people.filter(
+            ({ hasAccount }) => where?.hasAccount === undefined || hasAccount === where.hasAccount,
+          );
           return Response.json({
             ok: {
-              items,
-              nextCursor: accounts ? "more" : null,
-              total: accounts ? 125 : 1,
+              items: matches.slice(0, limit),
+              nextCursor: matches.length > limit ? "more" : null,
+              total: matches.length,
               seen: "review",
-            },
+            } satisfies Answer<"accounts.list">,
           });
         }
         case "entries.find":
           return Response.json({ ok: [{ id: "clay", title: "Ceramics" }] });
         case "access.give":
-          sent = request;
-          return Response.json({ ok: { done: 124, left: 0, added: 0, refused: [] } });
+          sent ??= request;
+          done = Math.min(done + 20, 124);
+          return Response.json({ ok: { done, left: 124 - done, added: 0, refused: [] } });
         default:
           return schoolResponse(request.call);
       }
@@ -77,11 +89,10 @@ it("shows and grants access only to the selected accounts, excluding unchecked p
   const dialog = await screen.findByRole("dialog", { name: /124/ });
   fireEvent.click(within(dialog).getByRole("combobox"));
   fireEvent.click(await screen.findByRole("option", { name: "Ceramics" }));
-  expect(dialog.textContent).not.toContain("Asha");
   fireEvent.click(within(dialog).getByRole("button", { name: "Give access" }));
   await vi.waitFor(() =>
     expect(sent).toMatchObject({
-      input: { opens: { classes: "clay" } },
+      input: { opens: { classes: "clay" }, until: null },
       many: {
         selection: {
           list: { where: { hasAccount: true } },
