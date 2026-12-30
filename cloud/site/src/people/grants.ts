@@ -73,7 +73,10 @@ export async function changeSiteGrant(account: Caller, change: Change) {
         noteIn(data, actor, { what: "permission.granted", project, about });
       }
     },
-    { ifAccountsActive: [{ id: account.id }, { id: member.accountId }] },
+    {
+      ifAccountsActive:
+        "grantId" in change ? [{ id: account.id }] : [{ id: account.id }, { id: member.accountId }],
+    },
   );
 }
 

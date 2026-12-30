@@ -12,6 +12,7 @@ import {
 } from "../../src/pages/people";
 import { moveToOrganization, takeSite } from "../../src/pages/site";
 import { createSite } from "../../src/pages/sites";
+import { site } from "../../src/site";
 import { invite, type Invited, join, openInstallation, reviewOffer } from "../cloud";
 
 const { visitor: operator } = await openInstallation();
@@ -220,4 +221,26 @@ it("never carries a concurrent grant to the receiving organization", async () =>
   expect(completed).toMatchObject({ ok: true });
   expect(await give()).toMatchObject({ ok: false, code: "refused" });
   expect((await recipient.visitor.run(() => openSiteGrants({ name }))).grants).toEqual([]);
+});
+
+it("lets the owner revoke a blocked member's access without granting new permissions", async () => {
+  const owner = await invite("greenhouse");
+  const member = await join(owner, "grower@example.com", "member");
+  const membershipId = await membershipOf(owner, member.id);
+  const { projectId, ownership } = await open(owner);
+  const target = { projectId, ownership, membershipId };
+  const give = () =>
+    owner.visitor.run(() => grantSitePermission({ ...target, permission: "data.export" }));
+  expect(await give()).toMatchObject({ ok: true });
+  const [grant] = (await open(owner)).grants;
+  expect.assert(grant);
+
+  await operator.run(() => site.system.accounts.block(member.id));
+  expect(
+    await owner.visitor.run(() =>
+      revokeSitePermission({ projectId, ownership, grantId: grant.id }),
+    ),
+  ).toMatchObject({ ok: true });
+  expect(await give()).toMatchObject({ ok: false, code: "refused" });
+  expect((await open(owner)).grants).toEqual([]);
 });
