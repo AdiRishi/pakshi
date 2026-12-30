@@ -93,6 +93,28 @@ it("rolls back a batch and its event when an older site omits a newly required v
   expect((await site.list("bookings")).items).toMatchObject([{ name: "Mina", venue: "Hall" }]);
 });
 
+it("requires a venue until the release that makes it optional goes live", async () => {
+  const site = await openSite(
+    siteOf({ bookings: collection("records", { name: text, venue: text }) }),
+  );
+  const release = await site.prepareRelease(
+    siteOf({
+      bookings: collection("records", {
+        name: text,
+        venue: { kind: "text", optional: true },
+      }),
+    }),
+  );
+  const book = () => site.create("bookings", { name: "Asha" }, { release });
+  await expect(book()).rejects.toMatchObject({ code: "invalid", fields: ["venue"] });
+  await site.create("bookings", { name: "Mira", venue: "Hall" }, { release });
+  expect((await site.list("bookings")).items).toMatchObject([{ name: "Mira", venue: "Hall" }]);
+
+  await site.activate(release);
+  await book();
+  expect((await site.list("bookings")).items).toHaveLength(2);
+});
+
 it("checks the final venue and uses live defaults when an older site saves a booking", async () => {
   const site = await openSite(
     siteOf({

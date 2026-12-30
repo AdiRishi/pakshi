@@ -12,6 +12,12 @@ Check `pakshi.json` in the site folder and confirm the destination with the owne
 
 Run `npm run check` in the starter. Fix failures before building. Once you've set the target, commit `pakshi.json` so the next deployment targets the same site.
 
+## Change required fields across releases
+
+Two versions can take bookings at the same time. Even a new Worker can receive requests before the Runtime activates its definition. A write that omits a value the live release still requires fails the whole batch.
+
+To retire a required venue, first make it optional in the definition and keep sending it. Check that the Runtime has activated that release before removing the venue input in the next build. To add a required field, start collecting it while it is optional, fill existing records and let older versions finish serving visitors before requiring it.
+
 ## Review a build on Pakshi Cloud
 
 For `https://pakshi.acme-sites.com/sites/tea-shop`, the file contains `{ "cloud": "tea-shop" }`. Install Git so Pakshi can save the build's source for [handover](./move.mdx). Keep secrets and private files out of the project. The snapshot can include uncommitted files. Have the operator [approve any Runtime additions](./host.mdx) before preview.

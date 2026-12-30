@@ -114,6 +114,8 @@ Run `npx pakshi check` for configuration and site definition errors. Run the app
 
 ## Launch with the app
 
+If two Worker versions can serve visitors during a rollout, [stage changes to required fields](./deploy.mdx#change-required-fields-across-releases).
+
 With the owner's permission, confirm the Cloudflare account, Worker name, and site address in `pakshi.json`. Keep `ownTool: true`. Run `npx pakshi runtime` and follow the printed upload instructions for your deployment tool. Upload the Runtime first, then deploy the app as usual.
 
 Use the printed Studio address and [give the first owner access](./deploy.mdx). Repeat the route checks on the live site. Staff publish live content separately. Rebuild and upload the Runtime after Pakshi upgrades or changes to Studio pages or their dependencies.
