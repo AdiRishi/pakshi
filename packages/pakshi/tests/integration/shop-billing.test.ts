@@ -44,15 +44,30 @@ it("asks for an Australian company's ABN on a guest's British pickup", async (co
   }, cookie);
   const checkout = new URL(result.url).pathname.split("/").at(-1);
   const path = `/checkout?checkout=${checkout}`;
+  const billing = {
+    name: "Coast Textiles",
+    address: {
+      line1: "4 George St",
+      city: "Sydney",
+      region: "NSW",
+      postcode: "2000",
+      country: "AU",
+    },
+    taxNumber: { name: "ABN", number: "51 824 753 556" },
+  };
   const { result: page } = await visit(
-    () => site.shop.checkout.open({ billingCountry: "AU" }),
+    () => site.shop.checkout.open({ billingCountry: "AU", billing }),
     cookie,
     path,
   );
   expect(page?.billing).toMatchObject({ country: "AU", taxNumber: "ABN" });
+  const saved = page?.typed.billing;
+  assert.isDefined(saved);
+  assert.isNotNull(saved);
+  expect(saved).toMatchObject(billing);
   const seen = page?.deliveries[0]?.seen;
   assert.isDefined(seen);
-  const place = (number: string) =>
+  const place = (company: typeof saved) =>
     visit(
       () =>
         site.shop.checkout.place({
@@ -60,24 +75,13 @@ it("asks for an Australian company's ABN on a guest's British pickup", async (co
           name: "Asha Verma",
           email: "asha@home.example",
           delivery: "collect",
-          billing: {
-            kind: "business",
-            name: "Coast Textiles",
-            place: {
-              line1: "4 George St",
-              line2: "",
-              city: "Sydney",
-              region: "NSW",
-              postcode: "2000",
-              country: "AU",
-            },
-            taxNumber: { name: "ABN", number },
-            otherNumbers: [],
-          },
+          billing: company,
         }),
       cookie,
       path,
     );
-  await expect(place("123")).rejects.toMatchObject({ code: "invalid" });
-  expect((await place("51 824 753 556")).result.url).toContain("/go");
+  await expect(
+    place({ ...saved, taxNumber: { name: "ABN", number: "123" } }),
+  ).rejects.toMatchObject({ code: "invalid" });
+  expect((await place(saved)).result.url).toContain("/go");
 });

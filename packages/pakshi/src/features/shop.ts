@@ -24,6 +24,7 @@ import type { SiteDefinition, Language } from "../definition/site-definition.ts"
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
+import { type BusinessBilling, readBilling, wireBilling } from "./billing.ts";
 import type { Calls, Method } from "./commerce-calls.ts";
 import { deliveryClient, type Delivery } from "./delivery.ts";
 import { draftsClient, type Drafts } from "./drafts.ts";
@@ -276,12 +277,8 @@ export interface OpenedOrder extends SharedOrderDetails {
 export interface CheckoutTyped {
   /** The name for the parcel if somebody else receives it. */
   readonly recipient?: string | null;
-  /**
-   * Use kind "business", the legal name and the billing address in place. Use the number names
-   * from checkout.open for that country. Set taxNumber to null and otherNumbers to [] when absent.
-   * Pass billing: null to switch back to personal billing.
-   */
-  readonly billing?: CheckoutData["typed"]["billing"];
+  /** Use the number names from checkout.open for the billing country. Pass null for personal billing. */
+  readonly billing?: BusinessBilling | null;
   readonly email?: string | null;
   readonly name?: string | null;
   readonly phone?: string | null;
@@ -415,7 +412,9 @@ export interface OpenedCheckout {
   /** Pakshi's page for the same order. Link to it for browsers without JavaScript. */
   readonly pakshiPage: string;
   /** Saved contact, delivery and business details. Personal purchases have null billing. */
-  readonly typed: CheckoutData["typed"];
+  readonly typed: Omit<CheckoutData["typed"], "billing"> & {
+    readonly billing: BusinessBilling | null;
+  };
 }
 export type ProductOf<S extends SiteDefinition, Whole extends boolean> = Simplify<
   ProductBase & OnShopPage<S> & Read<ProductFields<S>, false, Whole>
@@ -821,12 +820,17 @@ export function shopClient(scope: Scope) {
           ...(billingCountry !== undefined && { billingCountry }),
           chosen: {
             ...Object.fromEntries(Object.entries(chosen).filter(([, value]) => value != null)),
-            ...(billing !== undefined && { billing }),
+            ...(billing !== undefined && { billing: billing && wireBilling(billing) }),
           },
           from: context.country,
         });
-        if (opened && "ended" in opened) throw leadOn(context, opened.ended);
-        return opened;
+        if (!opened) return null;
+        if ("ended" in opened) throw leadOn(context, opened.ended);
+        const { typed } = opened;
+        return {
+          ...opened,
+          typed: { ...typed, billing: typed.billing && readBilling(typed.billing) },
+        };
       },
       place: async ({
         seen,
@@ -844,7 +848,7 @@ export function shopClient(scope: Scope) {
               ...Object.fromEntries(
                 Object.entries(typed).map(([name, value]) => [name, value ?? ""]),
               ),
-              ...(billing !== undefined && { billing }),
+              ...(billing !== undefined && { billing: billing && wireBilling(billing) }),
             },
           }),
         ),
