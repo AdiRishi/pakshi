@@ -545,6 +545,18 @@ it("keeps a handled receipt off the list without changing access or hiding a new
   ]);
 });
 
+it("shows the access deadline while the provider has yet to confirm cancellation", async () => {
+  const { site, asha, id, bank, membership } = await disputedRenewal();
+  bank.unreadableInvoice = true;
+  await site.call("payments.cancel", { id }, { visitor: asha.visitor });
+  await site.settleDown();
+  const plan = await membership();
+  expect(plan).toMatchObject({ renewal: "stopping", access: { state: "closed" } });
+  const dispute = plan.alerts.find((alert) => alert.invoice?.reference === "in_april");
+  expect(dispute?.words).toContain("April 10, 2027");
+  expect(dispute?.words).not.toContain("stopped billing");
+});
+
 it.each(["buyer", "staff"] as const)(
   "keeps a confirmed cancellation by %s even while the disputed invoice stays paid",
   async (who) => {

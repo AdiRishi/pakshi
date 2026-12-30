@@ -77,7 +77,9 @@ const findLostSales = Effect.fnUntraced(function* (lost: ReadonlySet<string>) {
 export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
   const { sql } = yield* Database;
   const alerts = yield* read(sql`SELECT a.about, a.payment_id AS payment,
-      s.schedule_check IS NULL AS stopped, coalesce(s.ended_at, s.paid_until) AS accessEnd,
+      s.schedule_check IS NULL AS stopped,
+      CASE WHEN s.renews = 0 OR s.schedule_check IS NULL
+        THEN coalesce(s.ended_at, s.paid_until) END AS accessEnd,
       a.subscription_id AS subscription, coalesce(p.title, s.title) AS title,
       EXISTS (SELECT 1 FROM payments_refunds r WHERE r.id IN (a.alert ->> 'refund', a.alert ->> '$.owed.refund', a.alert ->> '$.marked.refund')
         AND r.generation <> (${restoreGeneration(sql)})) AS restored,
@@ -91,13 +93,13 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
     .toSorted((one, other) => other.at - one.at)
     .map(({ stopped, accessEnd, ...row }) => {
       const alert = Option.getOrNull(readAlert(row.alert));
-      if (stopped && alert?._tag === "schedule_mismatch")
+      if (alert?._tag === "schedule_mismatch")
         return {
           ...row,
           alert: {
             ...alert,
-            billing: "stopped" as const,
-            accessUntil: alert.accessUntil === null ? null : accessEnd,
+            billing: stopped ? ("stopped" as const) : alert.billing,
+            accessUntil: alert.accessUntil === null ? null : (accessEnd ?? alert.accessUntil),
           },
         };
       if (row.restored && alert && "refund" in alert)
