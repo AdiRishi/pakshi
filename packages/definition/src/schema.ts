@@ -89,6 +89,7 @@ export const PressedBySchema = Schema.Struct({
       collection: Schema.String,
       id: Schema.String,
       action: Schema.optionalKey(Schema.String),
+      needs: Schema.optionalKey(Schema.Array(PermissionSchema)),
       scope: Schema.optionalKey(
         Schema.Struct({
           directory: Schema.String,

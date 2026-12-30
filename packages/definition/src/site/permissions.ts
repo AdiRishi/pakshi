@@ -88,6 +88,8 @@ export interface PressedBy extends StaffRights {
     readonly id: string;
     /** The stable name, independent of the label. Older handlers only sent attribution. */
     readonly action?: string;
+    /** An unscoped workflow still requires these permissions if its button changes or disappears. */
+    readonly needs?: readonly Permission[];
     /** The saved target of a scoped action, before sending the record to the site. */
     readonly scope?: {
       readonly directory: string;

@@ -34,14 +34,18 @@ export const checkAction = Effect.fnUntraced(function* (
   if (!collection) return yield* gone();
   const { handlers } = (yield* Call).release.definition;
   const action = actionsOn(collection, handlers).find((one) => one.name === record.action);
-  if (!action) return yield* gone();
   const { staffScope } = collection;
   const { scope } = record;
   if (!staffScope && !scope) {
-    yield* checkRights(member, permissionOn(collection.name, "read"));
-    return yield* checkRights(member, action.needs);
+    if (!record.needs && !action) return yield* gone();
+    return yield* checkRights(member, [
+      permissionOn(collection.name, "read"),
+      ...(record.needs ?? []),
+      ...permissionsOf(action?.needs ?? []),
+    ]);
   }
   if (
+    !action ||
     !scope ||
     !staffScope ||
     scope.directory !== staffScope.directory ||

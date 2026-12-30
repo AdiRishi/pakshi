@@ -1,3 +1,4 @@
+import type { Needs } from "@repo/definition";
 import { PressedBySchema } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
 import { answerRefusal, dispatcherOf } from "@repo/module/host";
@@ -377,3 +378,72 @@ it("can read after its own approval until the original assignment is revoked", a
   await desk.settle();
   expect(desk.events).toMatchObject([{ name: "request.saved" }]);
 });
+
+async function noticeWorkflow() {
+  const pending: Press[] = [];
+  const { desk, ask, admin, definition } = await reviewer(async (press) => {
+    pending.push(press);
+  });
+  const role = { id: "desk", label: "Desk" };
+  await admin("staff.save_role", {
+    ...role,
+    can: ["notices.read", "requests.approve", "appointments.read"],
+  });
+  const notice = { collection: "notices", id: "reminder" };
+  const release = (name: string, needs: Needs) =>
+    desk.release({
+      ...definition,
+      handlers: {
+        ...definition.handlers,
+        actions: [
+          { collection: notice.collection, name, label: "Schedule announcement", needs, input: {} },
+        ],
+      },
+    });
+  await release("announce", "requests.approve");
+  expect(
+    await ask("records.run_action", {
+      ...notice,
+      action: "announce",
+      language: "en",
+      input: {},
+    }),
+  ).toHaveProperty("ok");
+  const [press] = pending;
+  assert.isDefined(press);
+  const { call } = returnToRuntime(desk, press, "announcement/publish/1");
+  const resume = () =>
+    call("data.write", {
+      changes: [{ ...notice, change: "update", if: null, values: { subject: "Published" } }],
+    });
+  return { admin, role, release, resume, read: () => desk.get("notices", notice.id, {}, business) };
+}
+
+it("continues an unscoped workflow after renaming its button and losing an unrelated grant", async () => {
+  const { release, resume, admin, role, read } = await noticeWorkflow();
+  await release("publish", "requests.approve");
+  await admin("staff.save_role", { ...role, can: ["notices.read", "requests.approve"] });
+  expect(await resume()).toMatchObject({ ok: [{ subject: "Published" }] });
+  expect(await read()).toMatchObject({ subject: "Published" });
+});
+
+it.each([
+  { change: "lost read", button: "publish", needs: "requests.approve", can: ["requests.approve"] },
+  { change: "lost approval", button: "publish", needs: "requests.approve", can: ["notices.read"] },
+  { change: "relaxed needs", button: "announce", needs: "any staff", can: ["notices.read"] },
+  {
+    change: "stricter needs",
+    button: "announce",
+    needs: "notices.edit",
+    can: ["notices.read", "requests.approve"],
+  },
+] as const)(
+  "rechecks original and current permissions for unscoped work after $change",
+  async ({ button, needs, can }) => {
+    const { release, resume, admin, role, read } = await noticeWorkflow();
+    await release(button, needs);
+    await admin("staff.save_role", { ...role, can });
+    expect(await resume()).toMatchObject({ refused: { code: "not_allowed" } });
+    expect(await read()).toMatchObject({ subject: "Reminder" });
+  },
+);

@@ -1,6 +1,7 @@
 import type { Said } from "@repo/definition/texts";
 import { handlerName, ownerOf } from "@repo/definition/wire";
 import { saidTo, textOf } from "@repo/fields";
+import { permissionsOf } from "@repo/module/contract";
 import {
   Call,
   checkRights,
@@ -82,14 +83,16 @@ const run = Effect.fnUntraced(function* (
     collection: collection.name,
     id,
     action: name,
-    ...(staffScope && {
-      scope: {
-        directory: staffScope.directory,
-        key: staffScope.key,
-        target: textOf(storedIn(collection, row)[staffScope.key]),
-        version: textOf(row.seen),
-      },
-    }),
+    ...(staffScope
+      ? {
+          scope: {
+            directory: staffScope.directory,
+            key: staffScope.key,
+            target: textOf(storedIn(collection, row)[staffScope.key]),
+            version: textOf(row.seen),
+          },
+        }
+      : { needs: permissionsOf(action.needs) }),
   };
   const shown = staffScope ? forStaffOf(collection, seesAmounts({ staff, release })) : collection;
   const [record = null] = yield* present(shown, [row], { withPrivate: true, whole: true });
