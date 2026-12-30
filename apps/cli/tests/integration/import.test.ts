@@ -639,6 +639,32 @@ it("fills in a single in all of its languages, until staff have changed it", asy
   expect(await listContent("front")).toMatchObject([{ title: "By staff" }]);
 });
 
+it.for([
+  { collection: "supplies", file: "supplies.csv", header: "name,fresh,left" },
+  { collection: "shop/products", file: "products.csv", header: "Product,Stock,Price" },
+])(
+  "rejects extra values in $file before saving any rows",
+  async ({ collection, file, header }, { onTestFinished }) => {
+    const { folder, run, listStock, listContent } = await openImport(onTestFinished);
+    const write = (...rows: string[]) =>
+      folder.write(`sheets/${file}`, [header, '"Rice, brown",1,1000,,', "", ...rows].join("\n"));
+    await write('"Beans,\nred",0,1,000', "Peas,1,50,,extra");
+    for (const dryRun of [true, false]) {
+      await expect(run(collection, "sheets", { dryRun })).rejects.toMatchObject({
+        _tag: "MistakesFound",
+        mistakes: [
+          expect.stringContaining(`${file} line 4: has more cells than the header`),
+          expect.stringContaining(`${file} line 6: has more cells than the header`),
+        ],
+      });
+    }
+    expect(await (collection === "supplies" ? listStock() : listContent(collection))).toEqual([]);
+
+    await write("Beans,0,1000");
+    expect(await run(collection, "sheets")).toMatchObject({ new: ["Rice, brown", "Beans"] });
+  },
+);
+
 it("preserves staff counts and regional prices when a spreadsheet is imported again", async ({
   onTestFinished,
 }) => {

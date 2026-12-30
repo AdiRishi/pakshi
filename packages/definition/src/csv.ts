@@ -7,6 +7,10 @@ export interface CsvRow {
   readonly cells: readonly string[];
 }
 
+/** Empty cells after the last column are harmless. */
+export const hasExtraCells = (cells: readonly string[], width: number) =>
+  cells.findLastIndex(Boolean) >= width;
+
 /** The rows of a CSV file. Empty ones are left out. */
 export function readCsv(file: string) {
   const text = file.replace(/^\uFEFF/u, "");
