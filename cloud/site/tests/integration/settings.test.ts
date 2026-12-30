@@ -48,27 +48,39 @@ it("makes a domain the main address once it works, and gives that up when it goe
     return found;
   };
   const hostname = "www.max.example";
-
+  const original = "https://max-site.sites.example";
   const first = await add(hostname);
-  expect(first).toMatchObject({ state: "unproven", main: false });
+  expect(first).toMatchObject({ state: "unproven", main: false, mainAddress: original });
   await outside({ records: first.records.filter(({ type }) => type === "TXT") });
   expect(await add(hostname)).toMatchObject({ state: "waiting", main: false });
-  expect((await max.status()).address).toBe("https://max-site.sites.example");
+  expect((await max.status()).address).toBe(original);
   await outside({ hostnames: "active" });
-  expect(await add(hostname)).toMatchObject({ state: "ready", main: true });
+  expect(await add(hostname)).toMatchObject({
+    state: "ready",
+    main: true,
+    mainAddress: `https://${hostname}`,
+  });
   expect(await max.status()).toMatchObject({ address: `https://${hostname}`, working: null });
+
+  const other = "shop.max.example";
+  expect(await add(other)).toMatchObject({ main: false, mainAddress: `https://${hostname}` });
+  await ask((cloud) => cloud.domains.remove({ params: { ...params, hostname: other } }));
 
   await outside({ hostnames: "renewing" });
   expect(await add(hostname)).toMatchObject({ state: "ready", main: true });
   await outside({ hostnames: "pending" });
-  expect(await add(hostname)).toMatchObject({ state: "waiting", main: false });
-  expect((await max.status()).address).toBe("https://max-site.sites.example");
+  expect(await add(hostname)).toMatchObject({
+    state: "waiting",
+    main: false,
+    mainAddress: original,
+  });
+  expect((await max.status()).address).toBe(original);
   await outside({ hostnames: "active" });
   expect(await add(hostname)).toMatchObject({ state: "ready", main: true });
 
   const { main } = await ask((cloud) => cloud.domains.remove({ params: { ...params, hostname } }));
   await local.advance("0 minutes");
-  expect(main).toBe("https://max-site.sites.example");
+  expect(main).toBe(original);
   expect(await max.status()).toMatchObject({ address: main, working: null, refused: null });
   expect((await ask((cloud) => cloud.domains.list({ params }))).domains).toEqual([]);
 });

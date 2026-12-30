@@ -83,7 +83,10 @@ export const domains = HttpApiGroup.make("domains")
     HttpApiEndpoint.put("connect", "/domains/:hostname", {
       params: domainParams,
       payload: Schema.Struct({ main: Schema.Boolean }),
-      success: ProjectDomain,
+      success: Schema.Struct({
+        ...ProjectDomain.fields,
+        mainAddress: Schema.String,
+      }),
       error: [Refused, NotNow],
     }).annotate(NeedsPermission, "domains.manage"),
     HttpApiEndpoint.delete("remove", "/domains/:hostname", {

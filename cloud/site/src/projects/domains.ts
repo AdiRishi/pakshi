@@ -55,6 +55,9 @@ export async function listDomains(project: Project) {
   };
 }
 
+const currentMain = (id: string | null) =>
+  id === null ? null : site.system.data.domains.get({ id });
+
 /** What to use as the main domain without this one. `null` is the address that every project has. */
 async function findNextMain(projectId: string, without: string) {
   const { items } = await site.system.data.domains.list({
@@ -145,9 +148,13 @@ export async function connectDomain(project: Asked, typed: string, asMain: boole
     : await noted(project, { what: "domain.connected", about: hostname }, connect);
   const isMain = domain.id === mainDomainId;
   const isReady = domain.state === "ready";
+  const connected = async (main: Domain | null) => ({
+    ...(await describe(project, domain, main?.id ?? null)),
+    mainAddress: mainAddressOf(project.name, main),
+  });
   if (isReady) await forgetStopped(project, hostname);
   if (isMain === isReady || (isReady && !asMain && mainDomainId !== null))
-    return describe(project, domain, mainDomainId);
+    return connected(isMain ? domain : await currentMain(mainDomainId));
   const main = isReady ? domain : await findNextMain(project.id, domain.hostname);
   await asLongAsAllowed(project, () =>
     useAsMain(project, main, {
@@ -157,7 +164,7 @@ export async function connectDomain(project: Asked, typed: string, asMain: boole
       }),
     }),
   );
-  return describe(project, domain, main?.id ?? null);
+  return connected(main);
 }
 
 /** Gives the main address from now on. */
@@ -180,10 +187,7 @@ export async function removeDomain(project: Asked, typed: string) {
     await useAsMain(project, next);
     return mainAddressOf(project.name, next);
   }
-  return mainAddressOf(
-    project.name,
-    mainDomainId === null ? null : await site.system.data.domains.get({ id: mainDomainId }),
-  );
+  return mainAddressOf(project.name, await currentMain(mainDomainId));
 }
 
 const day = 24 * 60 * 60 * 1000;

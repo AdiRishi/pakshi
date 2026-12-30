@@ -84,6 +84,26 @@ it("deploys the built site and hands its live release and source to the client o
   const pulled = join(client.computer, "client-copy");
   await expect(client.pakshi("pull", "walks", pulled)).rejects.toThrow(denied);
   await openMyPermissions(ravi, "walks");
+  const manageDomains = "Add, change and remove domains";
+  await grantPermissions(ravi, [manageDomains]);
+  const hostname = "www.walks.example";
+  const main = "https://walks.sites.example";
+  const added = await client.pakshi("domain", "add", hostname, "--json");
+  expect(JSON.parse(added.answer)).toMatchObject({
+    hostname,
+    main,
+    ready: false,
+    state: "unproven",
+    records: expect.arrayContaining([
+      expect.objectContaining({ name: "_pakshi.www.walks.example" }),
+    ]),
+  });
+  await expect(client.pakshi("domain", "list")).rejects.toThrow(denied);
+  const removed = await client.pakshi("domain", "remove", hostname, "--json");
+  expect(JSON.parse(removed.answer)).toEqual({ hostname, main });
+  await expect(client.pakshi("status")).rejects.toThrow(denied);
+
+  await ravi.getByRole("checkbox", { name: manageDomains }).uncheck();
   await grantPermissions(ravi, ["Download the source code"]);
   const source = await client.pakshi("pull", "walks", pulled, "--json");
   expect(JSON.parse(source.answer)).toMatchObject({

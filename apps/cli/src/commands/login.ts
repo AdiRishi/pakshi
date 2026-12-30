@@ -49,9 +49,11 @@ const finishLogin = Effect.fnUntraced(function* ({ site, ...request }: LoginRequ
   yield* requestFile.remove;
   const access = grant
     ? [
-        `${email} approved ${grant.access === "production" ? "builds, previews and production deployments" : "builds and previews"} for ${grant.project} only.`,
+        `${email} approved ${grant.access === "production" ? "builds and production deployments" : "builds and previews"} for ${grant.project} only.`,
         `Use {"cloud":"${grant.project}"} in pakshi.json.`,
-        "Run `npx pakshi preview` to build and test the site before launch.",
+        ...(grant.access === "preview"
+          ? ["Run `npx pakshi preview` to build and test the site before launch."]
+          : []),
       ].join(" ")
     : `This computer now has the Pakshi Cloud permissions of ${email}.`;
   return {
