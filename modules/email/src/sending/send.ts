@@ -33,7 +33,10 @@ const notNow = new Refusal({
   says: forVisitors.said("notNow"),
 });
 
-type Sending = Pick<NewEmail, "once" | "secret" | "attachments" | "template" | "test">;
+type Sending = Pick<
+  NewEmail,
+  "once" | "secret" | "attachments" | "template" | "test" | "source"
+> & { readonly communication?: string };
 interface Name {
   readonly key: string;
   readonly forgetAt: number | null;
@@ -120,7 +123,9 @@ const make = Effect.gen(function* () {
           if (name && !(yield* claim(name))) return [];
           const queued = yield* Clock.currentTimeMillis;
           const snapshot = JSON.stringify(yield* brand);
-          const communication = crypto.randomUUID();
+          const communication = sending.communication ?? crypto.randomUUID();
+          const record = (yield* Call).pressedBy?.record;
+          const source = sending.source ?? (record && { ...record, field: null });
           const saved = [];
           for (const one of deliveries) {
             const job = secret
@@ -130,6 +135,9 @@ const make = Effect.gen(function* () {
             yield* sql`INSERT INTO email_deliveries (id, communication, job, template, language, test, queued_at, brand)
               VALUES (${one.id}, ${communication}, ${job}, ${sending.template ?? null}, ${one.language},
                 ${Number(sending.test ?? false)}, ${queued}, ${snapshot})`;
+            if (source)
+              yield* sql`INSERT INTO email_sources (delivery, collection, record, field)
+                VALUES (${one.id}, ${source.collection}, ${source.id}, ${source.field})`;
             saved.push(job);
           }
           return saved;
@@ -146,6 +154,9 @@ const make = Effect.gen(function* () {
   );
 
   return Email.of({
+    forgetSources: (collection, ids) => [
+      sql<object>`DELETE FROM email_sources WHERE collection = ${collection} AND record IN (${ids})`,
+    ],
     send: Effect.fn("Email.send")(function* (email) {
       yield* checkSite;
       const { to } = email;

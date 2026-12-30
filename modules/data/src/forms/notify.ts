@@ -42,7 +42,11 @@ import { addressField } from "./reply-values.ts";
 import { settingsOf, toldAbout } from "./settings.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
-export const notifyJob = job("data.notify", { collection: Schema.String, id: Schema.String });
+export const notifyJob = job("data.notify", {
+  collection: Schema.String,
+  id: Schema.String,
+  communication: Schema.String,
+});
 
 /** The statement that starts it, for the batch that saves the entry. */
 export const notifyAbout = Effect.fnUntraced(function* (collection: Collection, id: string) {
@@ -50,7 +54,8 @@ export const notifyAbout = Effect.fnUntraced(function* (collection: Collection, 
   const { release } = yield* Call;
   const to = toldAbout(collection, yield* settingsOf(name));
   if (!to.length || !release.definition.email) return [];
-  return [yield* (yield* Jobs).save(notifyJob, { collection: name, id }, { key: id })];
+  const payload = { collection: name, id, communication: crypto.randomUUID() };
+  return [yield* (yield* Jobs).save(notifyJob, payload, { key: id })];
 });
 
 /** The fields that an email may have, also inside a list. */
@@ -167,6 +172,7 @@ function replyAddress(form: Collection, stored: Stored) {
 export const notify = Effect.fn("data.notify")(function* ({
   collection: name,
   id,
+  communication,
 }: typeof notifyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
   yield* findForm(name);
@@ -209,6 +215,8 @@ export const notify = Effect.fn("data.notify")(function* ({
     Effect.exit(
       tellStaff(formEmail, noticesFor, {
         to: address,
+        communication,
+        source: { collection: name, id, field: null },
         needs: permissionOn(name, "read"),
         replyTo,
         secret: false,

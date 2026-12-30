@@ -1,4 +1,5 @@
 import { access } from "@repo/access/contract";
+import { Email } from "@repo/email";
 import { Files } from "@repo/files";
 import {
   ask,
@@ -43,7 +44,10 @@ const recordTables = Effect.gen(function* () {
 const forgetEntriesOf = Effect.fnUntraced(function* (collection: string, ids: readonly string[]) {
   const { sql } = yield* Database;
   const listed = sql<object>`SELECT value FROM json_each(${JSON.stringify(ids)})`;
-  return yield* forgetThings({ kind: "entry", collection, ids: listed, staysInLog: true });
+  return [
+    ...(yield* forgetThings({ kind: "entry", collection, ids: listed, staysInLog: true })),
+    ...(yield* Email).forgetSources(collection, listed),
+  ];
 });
 
 const forgetRecords = Effect.fnUntraced(function* (table: string, now: number) {

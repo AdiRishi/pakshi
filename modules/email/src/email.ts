@@ -4,11 +4,14 @@ import type { EmailPart } from "@repo/definition/wire";
 import type { Call, EmailKind, Refusal, TextLanguage } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type { Statement } from "effect/sql/Statement";
 
+import type { EmailSource } from "./delivery/source.ts";
 import type { StaffReader } from "./staff-addresses.ts";
 
 interface Sending<To = string, Once = string> {
   readonly to: To;
+  readonly source?: EmailSource;
   readonly template?: string;
   readonly test?: boolean;
   readonly replyTo?: string | undefined;
@@ -61,6 +64,8 @@ interface ToVisitor extends Sending {
   readonly reader: Reader;
 }
 interface ToStaff extends Sending {
+  /** Shared by the separate calls that notify staff about one event. */
+  readonly communication?: string;
   /** For an email to "staff" that says what only some of them may see: the permission that they need. */
   readonly needs?: Permission;
   /** For somebody who has chosen no language yet. Without it, it is the main one of the site. */
@@ -77,6 +82,11 @@ type Kind<Facts> = Pick<EmailKind<Facts>, "id" | "labels" | "texts" | "write" | 
 export class Email extends Context.Service<
   Email,
   {
+    /** Run with a permanent deletion so a reused record ID cannot reopen an old link. */
+    readonly forgetSources: (
+      collection: string,
+      ids: Statement<object>,
+    ) => readonly Statement<object>[];
     /**
      * Saves the email, and a job sends it. In a job or an event that runs again, the same email
      * isn't sent a second time.

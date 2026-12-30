@@ -1,5 +1,5 @@
 import type { Fields } from "@repo/definition";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import {
   onSite,
@@ -9,6 +9,7 @@ import {
   readEmails,
   settle,
   siteOf,
+  withApp,
 } from "../support/studio.ts";
 
 const family = { kind: "text", optional: true } as const;
@@ -79,6 +80,83 @@ it("notifies the chosen desk and falls back to English only for the missing Fren
   // Staff chose this address, and it isn't of anybody who may see amounts.
   // The link has an ID, which can have any digits.
   expect(desk[0]?.text.replaceAll(/https:\S+/gu, "")).not.toContain("120");
+});
+
+it("groups the desk notices separately from the reply and rechecks access to the enquiry", async () => {
+  await openSite({
+    ...site,
+    roles: {
+      desk: { label: "Desk", can: ["settings.edit", "enquiries.read"] },
+      technician: { label: "Technician", can: ["settings.edit"] },
+    },
+  });
+  const owner = await openAsOwner();
+  const desk = await openAsColleague(owner, "Hal", "desk");
+  await owner.call("forms.save_settings", {
+    ...settings,
+    notify: ["day@site.example", "night@site.example"],
+  });
+  await send({ name: "Asha", email: "asha@home.example" });
+  const notices = await desk.call("email.history", { id: "data.form" });
+  expect(notices).toHaveLength(2);
+  const [day, night] = notices;
+  assert.isDefined(day);
+  assert.isDefined(night);
+  expect(day.communication).toEqual(expect.any(String));
+  expect(night.communication).toBe(day.communication);
+  const history = await desk.call("email.history", {});
+  const answer = history.find(({ template }) => template === null);
+  assert.isDefined(answer);
+  expect(answer.communication).not.toBe(day.communication);
+  const source = await desk.call("email.source", { delivery: answer.id });
+  assert.isNotNull(source);
+  expect(source.collection).toBe(collection);
+  expect(await desk.call("records.open", source)).toMatchObject({
+    record: { values: { name: "Asha" } },
+  });
+  expect(await desk.call("email.source", { delivery: day.id })).toEqual(source);
+  expect(await desk.call("email.source", { delivery: night.id })).toEqual(source);
+  const { id } = await desk.call("staff.me", {});
+  const change = await withApp(owner);
+  await change.call("staff.change_role", { id, role: "technician" });
+  expect(await desk.call("email.source", { delivery: answer.id })).toBeNull();
+  expect(await desk.call("email.source", { delivery: day.id })).toBeNull();
+  const visible = await desk.call("email.history", { communication: day.communication });
+  expect(visible).toHaveLength(2);
+  expect(JSON.stringify(visible)).not.toContain(source.id);
+  expect(JSON.stringify(visible)).not.toMatch(/Asha|@/u);
+  await owner.call("records.delete", { ...source, forever: false });
+  expect(await owner.call("email.source", { delivery: answer.id })).toBeNull();
+});
+
+it("withholds a reply source when the form hides the original address field", async () => {
+  await openSite(site);
+  const owner = await openAsOwner();
+  await owner.call("forms.save_settings", settings);
+  await send({ name: "Asha", email: "asha@home.example" });
+  const [answer] = await owner.call("email.history", {});
+  assert.isDefined(answer);
+  const delivery = { delivery: answer.id };
+  const source = await owner.call("email.source", delivery);
+  assert.isNotNull(source);
+  await openSite(siteWith({ family, email: { kind: "text", format: "email", staff: "hidden" } }));
+  expect(await owner.call("records.open", source)).toMatchObject({
+    record: { values: { name: "Asha" } },
+  });
+  expect(await owner.call("email.source", delivery)).toBeNull();
+});
+
+it("keeps email history and follow-up links private from enquiry editors without settings access", async () => {
+  await openSite(site);
+  const owner = await openAsOwner();
+  const editor = await openAsColleague(owner, "Hal", "helper");
+  await send({ name: "Asha", email: "asha@home.example" });
+  const [notice] = await owner.call("email.history", { id: "data.form" });
+  assert.isDefined(notice);
+  const denied = { code: "not_allowed" };
+  await expect(editor.call("email.history", {})).rejects.toMatchObject(denied);
+  await expect(editor.call("email.summary", {})).rejects.toMatchObject(denied);
+  await expect(editor.call("email.source", { delivery: notice.id })).rejects.toMatchObject(denied);
 });
 
 it("keeps form settings private from staff who can only edit enquiries", async () => {

@@ -13,6 +13,10 @@ export const migrations: Migrations = [
     `CREATE INDEX email_deliveries_time ON email_deliveries (queued_at, sequence)`,
     `CREATE INDEX email_deliveries_template ON email_deliveries (template, queued_at, sequence)`,
     `CREATE INDEX email_deliveries_communication ON email_deliveries (communication, queued_at, sequence)`,
+    `CREATE TABLE email_sources (
+      delivery TEXT PRIMARY KEY REFERENCES email_deliveries (id) ON DELETE CASCADE,
+      collection TEXT NOT NULL, record TEXT NOT NULL, field TEXT) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX email_sources_record ON email_sources (collection, record)`,
     `CREATE TABLE email_attempts (
       number INTEGER PRIMARY KEY, delivery TEXT NOT NULL REFERENCES email_deliveries (id) ON DELETE CASCADE,
       sender TEXT NOT NULL, updated_at INTEGER NOT NULL, state TEXT NOT NULL,

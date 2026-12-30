@@ -27,6 +27,7 @@ import { email } from "./contract/index.ts";
 import type { Delivery } from "./delivery/delivery.ts";
 import { history, summary } from "./delivery/history.ts";
 import { deliver, deliverJob, ShownEmail, uncertainDelivery } from "./delivery/jobs.ts";
+import { type CanReadSource, sourceFor } from "./delivery/source.ts";
 import { standing } from "./delivery/standing.ts";
 import { tidy, tidyJob } from "./delivery/tidy.ts";
 import { Email } from "./email.ts";
@@ -105,6 +106,7 @@ type Needed = Bucket | Database | Delivery | Email | Files | Limits | Site | Sta
 /** `emails` are those of all modules, for the page on which staff change their words. */
 export const emailModule = <Services>(
   emails: () => readonly ShownKind<Services>[],
+  canReadSource: CanReadSource<Services> = () => Effect.succeed(false),
 ): Module<Needed | Services> =>
   defineModule(email, {
     migrations,
@@ -113,6 +115,7 @@ export const emailModule = <Services>(
       send_named: send,
       history,
       summary,
+      source: sourceFor(canReadSource),
       standing: () => standing,
       ...changing(emails),
       logo: () => readLogo,

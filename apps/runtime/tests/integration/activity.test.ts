@@ -266,6 +266,32 @@ const plain = {
   secret: false,
 };
 
+it("does not link a past email to a new booking that reuses an erased ID", async () => {
+  const { olga, accountId } = await openDesk();
+  await askAsSite(
+    "email.send",
+    { ...plain, to: "asha@home.example", subject: "Tomorrow" },
+    {
+      ...pressedBy,
+      record: booking,
+    },
+  );
+  await settle();
+  const [letter] = await olga.call("email.history", {});
+  assert.isDefined(letter);
+  const delivery = { delivery: letter.id };
+  expect(await olga.call("email.source", delivery)).toEqual(booking);
+  await olga.call("records.delete", { ...booking, forever: true });
+  await olga.call("records.create", {
+    ...booking,
+    values: { name: "Another booking", price: pounds(15), accountId },
+  });
+  expect(await olga.call("email.source", delivery)).toBeNull();
+  expect(await olga.call("email.summary", { communication: letter.communication })).toEqual([
+    { state: "captured", count: 1 },
+  ]);
+});
+
 it("forgets an email to somebody without an account with their record, or an account of later", async () => {
   const { olga, accountId } = await openDesk();
   const evening = { collection: "bookings", id: "evening" };

@@ -133,6 +133,13 @@ export const email = contract("email", {
       who: settings,
       reads: true,
     }),
+    source: operation({
+      says: "The source record of a delivery, or null if it is unavailable to this reader.",
+      input: { delivery: Schema.String },
+      output: Schema.NullOr(Schema.Struct({ collection: Schema.String, id: Schema.String })),
+      who: settings,
+      reads: true,
+    }),
     standing: operation({
       says: "Whether the emails of the site go out, and how the last one went.",
       input: {},
