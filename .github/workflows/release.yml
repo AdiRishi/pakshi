@@ -125,3 +125,37 @@ jobs:
         if: steps.plan.outputs.starter != '0'
         with:
           script: pnpm changeset publish --from-pack-dir ${{ runner.temp }}/starter
+
+  latest:
+    needs: [select, publish]
+    if: >-
+      !cancelled() &&
+      (needs.publish.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && needs.select.outputs.mode == 'none'))
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Make the complete alpha the default install
+        timeout-minutes: 20
+        run: |
+          version=$(jq -r .version packages/pakshi/package.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-alpha\.[0-9]+$ ]]
+          packages=(@pakshi/cli pakshi @pakshi/module create-pakshi)
+          for package in "${packages[@]}"; do
+            until [[ "$(npm view "$package@alpha" version --prefer-online --fetch-retries=0)" == "$version" ]]; do
+              sleep 20
+            done
+          done
+          for package in "${packages[@]}"; do
+            npm dist-tag add "$package@$version" latest
+          done

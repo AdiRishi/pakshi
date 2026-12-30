@@ -15,11 +15,11 @@ Pakshi needs an object with a `fetch` handler as the default export. Reserve `/p
 
 ## Connect the Worker
 
-Use Node 26. Run the commands beside the app's `package.json` and `cloudflare.config.ts` or Wrangler file. For a new integration, install the matching alpha packages. If you already have one, use its exact version for the other. If the Worker already uses `withPakshi`, keep that setup and skip `add` too.
+Use Node 26. Run the commands beside the app's `package.json` and `cloudflare.config.ts` or Wrangler file. For a new integration, install both packages together. If you already have one, use its exact version for the other. If the Worker already uses `withPakshi`, keep that setup and skip `add` too.
 
 ```sh
-npm install --save-exact pakshi@alpha
-npm install -D --save-exact @pakshi/cli@alpha
+npm install --save-exact pakshi
+npm install -D --save-exact @pakshi/cli
 npx pakshi add
 ```
 

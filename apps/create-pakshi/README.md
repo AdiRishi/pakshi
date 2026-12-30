@@ -3,7 +3,7 @@
 Create a [Pakshi site](https://adirishi.github.io/pakshi/agents.md) with Node 26.
 
 ```sh
-npm create pakshi@alpha my-site
+npm create pakshi my-site
 cd my-site
 npm run dev
 ```

@@ -19,8 +19,8 @@ Once the project moves, check the team on the project's page. The live site keep
 As a developer on the receiving team, use a full account login and Git. Outside an existing project, use Node 26 and the matching CLI. Substitute your console and project. Skip login if you're already connected to that console.
 
 ```sh
-PAKSHI_CLOUD=https://pakshi.acme-sites.com npx @pakshi/cli@alpha login
-npx @pakshi/cli@alpha pull tea-shop tea-copy
+PAKSHI_CLOUD=https://pakshi.acme-sites.com npx @pakshi/cli login
+npx @pakshi/cli pull tea-shop tea-copy
 ```
 
 Choose a new folder. The default is the live release. Add `--release 3` to request a specific saved release. Compare the reported release and `git -C tea-copy rev-parse HEAD` with **Releases**. Review any links outside the folder before installing dependencies. Pull retrieves source. Production records and secret settings stay on the site.

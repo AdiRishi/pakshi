@@ -25,7 +25,7 @@ https://adirishi.github.io/pakshi/agents.md
 
 > We run a sailing club. Let visitors book a trip with us. Limit each trip to eight people and give the crew a list of who's coming.
 
-To try the alpha yourself, use Node 26 and run `npm create pakshi@alpha my-site`.
+To try Pakshi yourself, use Node 26 and run `npm create pakshi my-site`.
 
 ## What Pakshi gives you
 
