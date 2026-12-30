@@ -36,6 +36,7 @@ import { Route as AppSitesNameSecretsRouteImport } from './routes/_app/sites.$na
 import { Route as AppSitesNameSettingsRouteImport } from './routes/_app/sites.$name.settings'
 import { Route as AppSitesNameTakeRouteImport } from './routes/_app/sites.$name_.take'
 import { Route as AppOrganizationsIdPermissionsNameRouteImport } from './routes/_app/organizations.$id_.permissions.$name'
+import { Route as AppOrganizationsIdStudioNameRouteImport } from './routes/_app/organizations.$id_.studio.$name'
 import { Route as AppOrganizationsIdPermissionsNameMemberRouteImport } from './routes/_app/organizations.$id_.permissions.$name_.$member'
 
 const IndexRoute = IndexRouteImport.update({
@@ -173,6 +174,12 @@ const AppOrganizationsIdPermissionsNameRoute =
     path: '/organizations/$id/permissions/$name',
     getParentRoute: () => AppRoute,
   } as any)
+const AppOrganizationsIdStudioNameRoute =
+  AppOrganizationsIdStudioNameRouteImport.update({
+    id: '/organizations/$id_/studio/$name',
+    path: '/organizations/$id/studio/$name',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppOrganizationsIdPermissionsNameMemberRoute =
   AppOrganizationsIdPermissionsNameMemberRouteImport.update({
     id: '/organizations/$id_/permissions/$name_/$member',
@@ -207,6 +214,7 @@ export interface FileRoutesByFullPath {
   '/sites/$name/take': typeof AppSitesNameTakeRoute
   '/sites/$name/': typeof AppSitesNameIndexRoute
   '/organizations/$id/permissions/$name': typeof AppOrganizationsIdPermissionsNameRoute
+  '/organizations/$id/studio/$name': typeof AppOrganizationsIdStudioNameRoute
   '/organizations/$id/permissions/$name/$member': typeof AppOrganizationsIdPermissionsNameMemberRoute
 }
 export interface FileRoutesByTo {
@@ -235,6 +243,7 @@ export interface FileRoutesByTo {
   '/sites/$name/take': typeof AppSitesNameTakeRoute
   '/sites/$name': typeof AppSitesNameIndexRoute
   '/organizations/$id/permissions/$name': typeof AppOrganizationsIdPermissionsNameRoute
+  '/organizations/$id/studio/$name': typeof AppOrganizationsIdStudioNameRoute
   '/organizations/$id/permissions/$name/$member': typeof AppOrganizationsIdPermissionsNameMemberRoute
 }
 export interface FileRoutesById {
@@ -266,6 +275,7 @@ export interface FileRoutesById {
   '/_app/sites/$name_/take': typeof AppSitesNameTakeRoute
   '/_app/sites/$name/': typeof AppSitesNameIndexRoute
   '/_app/organizations/$id_/permissions/$name': typeof AppOrganizationsIdPermissionsNameRoute
+  '/_app/organizations/$id_/studio/$name': typeof AppOrganizationsIdStudioNameRoute
   '/_app/organizations/$id_/permissions/$name_/$member': typeof AppOrganizationsIdPermissionsNameMemberRoute
 }
 export interface FileRouteTypes {
@@ -297,6 +307,7 @@ export interface FileRouteTypes {
     | '/sites/$name/take'
     | '/sites/$name/'
     | '/organizations/$id/permissions/$name'
+    | '/organizations/$id/studio/$name'
     | '/organizations/$id/permissions/$name/$member'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -325,6 +336,7 @@ export interface FileRouteTypes {
     | '/sites/$name/take'
     | '/sites/$name'
     | '/organizations/$id/permissions/$name'
+    | '/organizations/$id/studio/$name'
     | '/organizations/$id/permissions/$name/$member'
   id:
     | '__root__'
@@ -355,6 +367,7 @@ export interface FileRouteTypes {
     | '/_app/sites/$name_/take'
     | '/_app/sites/$name/'
     | '/_app/organizations/$id_/permissions/$name'
+    | '/_app/organizations/$id_/studio/$name'
     | '/_app/organizations/$id_/permissions/$name_/$member'
   fileRoutesById: FileRoutesById
 }
@@ -556,6 +569,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrganizationsIdPermissionsNameRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/organizations/$id_/studio/$name': {
+      id: '/_app/organizations/$id_/studio/$name'
+      path: '/organizations/$id/studio/$name'
+      fullPath: '/organizations/$id/studio/$name'
+      preLoaderRoute: typeof AppOrganizationsIdStudioNameRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/organizations/$id_/permissions/$name_/$member': {
       id: '/_app/organizations/$id_/permissions/$name_/$member'
       path: '/organizations/$id/permissions/$name/$member'
@@ -609,6 +629,7 @@ interface AppRouteChildren {
   AppSitesIndexRoute: typeof AppSitesIndexRoute
   AppSitesNameTakeRoute: typeof AppSitesNameTakeRoute
   AppOrganizationsIdPermissionsNameRoute: typeof AppOrganizationsIdPermissionsNameRoute
+  AppOrganizationsIdStudioNameRoute: typeof AppOrganizationsIdStudioNameRoute
   AppOrganizationsIdPermissionsNameMemberRoute: typeof AppOrganizationsIdPermissionsNameMemberRoute
 }
 
@@ -628,6 +649,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSitesNameTakeRoute: AppSitesNameTakeRoute,
   AppOrganizationsIdPermissionsNameRoute:
     AppOrganizationsIdPermissionsNameRoute,
+  AppOrganizationsIdStudioNameRoute: AppOrganizationsIdStudioNameRoute,
   AppOrganizationsIdPermissionsNameMemberRoute:
     AppOrganizationsIdPermissionsNameMemberRoute,
 }

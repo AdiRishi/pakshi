@@ -6,6 +6,7 @@ import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Page } from "../frame/page";
 import { Row, Rows } from "../frame/rows";
+import { words as firstOwnerWords } from "./first-owner-words";
 import { words as permissionWords } from "./permission-words";
 import { words } from "./words";
 
@@ -18,6 +19,7 @@ export function SiteAccess() {
   const { id: me, organizations } = useMe();
   const people = useWords(words);
   const text = useWords(permissionWords);
+  const { firstOwner } = useWords(firstOwnerWords);
   return (
     <Page
       title={text.title(name)}
@@ -27,7 +29,17 @@ export function SiteAccess() {
       }}
     >
       <div className="grid max-w-4xl grid-cols-[minmax(0,1fr)] gap-4">
-        <Notice title={text.studio}>{text.studioWhy}</Notice>
+        <Notice
+          title={text.studio}
+          actions={[
+            {
+              label: firstOwner,
+              link: <Link to="/organizations/$id/studio/$name" params={{ id, name }} />,
+            },
+          ]}
+        >
+          {text.studioWhy}
+        </Notice>
         <Section title={text.people} description={text.peopleWhy}>
           <Rows label={text.people}>
             {members.map(({ id: member, accountId, name: called, email, role, isBlocked }) => {
