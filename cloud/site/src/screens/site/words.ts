@@ -17,15 +17,6 @@ export const words = inLanguages({
 
     openSite: "Open the site",
     openStudio: "Open Studio",
-    becomeOwner: "Become an owner in Studio",
-    ownerLink: "Make a link for an owner…",
-    ownerTitle: "A link for an owner",
-    ownerWhy:
-      "With it, somebody becomes an owner in the site's Studio, or chooses a new password there. It works once. The owners who are there already get an email about it.",
-    ownerEmail: "Their email address",
-    ownerMake: "Make the link",
-    ownerDone: "Give this link only to them",
-    copyLink: "Copy the link",
 
     address: "Address",
     studio: "Studio",
@@ -96,8 +87,6 @@ export const words = inLanguages({
     makeAgainWhy:
       "The recorded release replaces any newer one. If the record says offline or has no release, the site goes offline. If it says deleted, the site goes offline and Pakshi schedules its data for permanent deletion. Pakshi recreates missing resources on Cloudflare but cannot recover lost data.",
     needsOwner: "Studio needs an owner",
-    needsOwnerWhy:
-      "Visitors can use the site, but nobody can change its content. This message stays until somebody opens the owner link.",
     needsOwnerFor:
       "Nobody can change its content. Ask an organization owner to choose a Studio owner.",
     domainWaits: (domain: string) => `${domain} isn't ready yet`,
@@ -144,7 +133,6 @@ export const words = inLanguages({
       "The agent runs this in the folder of the website. Give it a workspace with a home directory of its own, without another login or a deploy key.",
     agentAccess:
       "The command prints a link for your browser. There you choose whether the agent may only build and preview this site, or also deploy it to production. Each build that it previews comes to this page, with a link of its own.",
-    ownerLater: "After the first release, an owner can make the link for the owner of Studio here.",
     start: "Deploy it yourself",
     startSummary: "From a terminal, in the folder of the website",
     reviewStep: "Review a preview",
@@ -153,12 +141,9 @@ export const words = inLanguages({
     publishStep: "Publish the build that you reviewed",
     publishStepWhy:
       "Visitors get exactly the files of that preview. Missing secrets are asked for first.",
-    ownerStep: "Take over its Studio",
     startLogin: "Let this computer work on all your sites. You need this once.",
     startDeploy: (site: string) =>
       `Deploy. When it asks where the site should run, choose Pakshi Cloud and ${site}.`,
-    startOwner:
-      "After the first release, you become the owner of Studio with a link on this page. A deployment from your terminal ends with the same link.",
     elsewhere: "Go on with it on another computer",
     elsewhereWhy: "This gets the source of the live release, without secrets.",
 
@@ -247,15 +232,6 @@ export const words = inLanguages({
 
     openSite: "Ouvrir le site",
     openStudio: "Ouvrir Studio",
-    becomeOwner: "Devenir propriétaire dans Studio",
-    ownerLink: "Créer un lien pour un propriétaire…",
-    ownerTitle: "Un lien pour un propriétaire",
-    ownerWhy:
-      "Avec ce lien, quelqu'un devient propriétaire dans le Studio du site, ou y choisit un nouveau mot de passe. Il fonctionne une fois. Les propriétaires déjà présents reçoivent un e-mail.",
-    ownerEmail: "Son adresse e-mail",
-    ownerMake: "Créer le lien",
-    ownerDone: "Ne donnez ce lien qu'à cette personne",
-    copyLink: "Copier le lien",
 
     address: "Adresse",
     studio: "Studio",
@@ -329,8 +305,6 @@ export const words = inLanguages({
     makeAgainWhy:
       "La version de la fiche remplace toute version plus récente. Si la fiche indique que le site est hors ligne ou ne contient aucune version, le site est mis hors ligne. Si elle indique que le site a été supprimé, Pakshi le met hors ligne et programme la suppression définitive de ses données. Pakshi recrée les ressources manquantes chez Cloudflare sans récupérer les données perdues.",
     needsOwner: "Studio a besoin d'un propriétaire",
-    needsOwnerWhy:
-      "Les visiteurs peuvent utiliser le site, mais personne ne peut changer son contenu. Ceci reste ici tant que personne n'a ouvert le lien.",
     needsOwnerFor:
       "Personne ne peut changer son contenu. Demandez à un propriétaire de l'organisation de choisir un propriétaire de Studio.",
     domainWaits: (domain) => `${domain} n'est pas encore prêt`,
@@ -376,8 +350,6 @@ export const words = inLanguages({
       "L'agent lance ceci dans le dossier du site. Donnez-lui un espace de travail avec son propre dossier personnel, sans autre connexion ni clé de déploiement.",
     agentAccess:
       "La commande affiche un lien pour votre navigateur. Vous y choisissez si l'agent peut seulement construire et prévisualiser ce site, ou aussi le mettre en production. Chaque build qu'il prévisualise arrive sur cette page, avec son propre lien.",
-    ownerLater:
-      "Après la première version, un propriétaire peut créer ici le lien pour le propriétaire de Studio.",
     start: "Le déployer vous-même",
     startSummary: "Depuis un terminal, dans le dossier du site",
     reviewStep: "Examiner un aperçu",
@@ -386,12 +358,9 @@ export const words = inLanguages({
     publishStep: "Publier le build que vous avez examiné",
     publishStepWhy:
       "Les visiteurs reçoivent exactement les fichiers de cet aperçu. Les secrets manquants sont demandés d'abord.",
-    ownerStep: "Reprendre son Studio",
     startLogin: "Autorisez cet ordinateur à travailler sur tous vos sites. Une seule fois suffit.",
     startDeploy: (site) =>
       `Déployez. Quand la commande demande où mettre le site, choisissez Pakshi Cloud et ${site}.`,
-    startOwner:
-      "Après la première version, vous devenez propriétaire de Studio avec un lien sur cette page. Un déploiement depuis votre terminal se termine par le même lien.",
     elsewhere: "Continuer sur un autre ordinateur",
     elsewhereWhy: "Ceci donne le code source de la version en ligne, sans les secrets.",
 

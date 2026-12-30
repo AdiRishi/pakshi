@@ -43,7 +43,6 @@ import { endPreview, listPreviews, putPreview } from "../projects/previews";
 import {
   findProblems,
   linkForAccount,
-  linkForOwner,
   listProjects,
   offerBuild,
   planDeployment,
@@ -230,9 +229,6 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
               "Pakshi withdrew this preview. Its URL may still work until the host removes it. Pakshi will retry automatically.",
           });
       }),
-    )
-    .handle("ownerLink", ({ payload }) =>
-      onPlatform((project) => linkForOwner(project, payload.email)),
     ),
 );
 

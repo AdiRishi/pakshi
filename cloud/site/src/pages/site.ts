@@ -13,7 +13,7 @@ import {
   previewEmails,
   previewLink,
 } from "../projects/previews";
-import { linkForOwner, readState } from "../projects/projects";
+import { readState } from "../projects/projects";
 import { compareLeft, findKept, findNewest, isLeft, listReleases } from "../projects/releases";
 import {
   cancelOffer,
@@ -240,17 +240,6 @@ export const publishPreview = action({
       const project = await openProjectFor(account, name, "member");
       await deploy(project, { preview: id, replaces, secrets: secrets ?? [] });
     }),
-});
-
-/** A link with which somebody becomes an owner in Studio. Without an address, it is for this person. */
-export const openOwnerLink = action({
-  signedIn: true,
-  input: { ...one, email: field.text({ format: "email", optional: true }) },
-  refusals,
-  run: ({ input: { name, email }, account, refuse }) =>
-    orRefuse(refuse, async () =>
-      linkForOwner(await openProjectFor(account, name, "owner"), email ?? account.email),
-    ),
 });
 
 /** Gives the site to another organization at once, or asks its owners. */

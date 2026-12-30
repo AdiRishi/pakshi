@@ -411,7 +411,6 @@ it("leaves the last requests of Cloudflare's limit to others, whatever is asked"
     cloud.setSecret(project, { name: "CRM_KEY", value: "a", reader: "site" }),
     cloud.isNameTaken("songs"),
     cloud.listSecrets(project),
-    cloud.linkForOwner(project, { email: "ada@walks.example", askedBy: "tom@walks.example" }),
     cloud.reconcile([]),
   ]);
   expect(new Set(answers.map(({ status }) => status))).toEqual(new Set(["later"]));

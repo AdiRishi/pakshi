@@ -81,7 +81,7 @@ export const setSecret = Effect.fnUntraced(function* ({ name }: Named) {
         return { text: `${text}\n\nThe deployment was refused: ${after.refused.reason}`, data };
       if (after.live?.build !== waiting.build) return { text, data };
       const { release } = after.live;
-      const live = yield* describeLive(project, before, after, release);
+      const live = describeLive(before, after, release);
       return {
         text: [
           text,

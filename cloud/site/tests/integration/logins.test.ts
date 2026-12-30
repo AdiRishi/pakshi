@@ -134,9 +134,6 @@ it("keeps the rest of an owner's work out of a production login", async () => {
     NoProject,
   );
   await expect(
-    ask((cloud) => cloud.project.ownerLink({ params, payload: { email: "oolong@example.com" } })),
-  ).rejects.toThrow(Refused);
-  await expect(
     ask((cloud) => cloud.project.rollBack({ params, payload: { release: null } })),
   ).rejects.toThrow(Refused);
   await expect(ask((cloud) => cloud.data.planBackup({ params }))).rejects.toThrow(Refused);

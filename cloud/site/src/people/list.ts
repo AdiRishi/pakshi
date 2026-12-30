@@ -100,7 +100,7 @@ export async function listRemoved() {
 }
 
 /** What stays known to somebody who is removed. */
-const taken = ["secret.set", "data.exported", "studio.owner_link", "site.sign_in_link"] as const;
+const taken = ["secret.set", "data.exported", "site.sign_in_link"] as const;
 
 /** Who is still on the staff of a site, and may be the same person with another address. */
 async function listStaying({ addresses }: Removal) {

@@ -20,7 +20,6 @@ import {
   invite,
   join,
   local,
-  login,
   named,
   openInstallation,
   signInCode,
@@ -54,21 +53,14 @@ it("lets a member deploy, an owner do everything in the organization, and nobody
   await ravi.ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
   await local.advance("0 minutes");
   expect(await asha.page()).toBe("one");
-  const { visitor } = await openInstallation();
-  const administrator = await login(visitor, "a desktop");
   type Someone = Pick<typeof ravi, "ask">;
   const statusFor = ({ ask }: Someone) => ask((cloud) => cloud.project.status({ params }));
-  const linkFor = ({ ask }: Someone) =>
-    ask((cloud) => cloud.project.ownerLink({ params, payload: { email: "me@example.com" } }));
 
   expect((await statusFor(ravi)).live?.release).toBe(1);
-  await expect(linkFor(ravi)).rejects.toThrow(OrganizationOwnerNeeded);
   await expect(ravi.ask((cloud) => cloud.deletion.start({ params }))).rejects.toThrow(
     OrganizationOwnerNeeded,
   );
   await expect(statusFor(jon)).rejects.toThrow(NoProject);
-  for (const one of [asha, administrator])
-    expect((await linkFor(one)).url).toMatch(/^https:\/\/asha-site--studio\.sites\.example\//u);
   expect(await ravi.ask((cloud) => cloud.account.projects())).toEqual([{ name: "asha-site" }]);
 });
 

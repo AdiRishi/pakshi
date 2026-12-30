@@ -14,7 +14,7 @@ import { useAction } from "pakshi/react";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 
 import { bringInLine, keepLive } from "../../pages/installation";
-import { keepCurrent, keepInOrganization, openOwnerLink, rewindSite } from "../../pages/site";
+import { keepCurrent, keepInOrganization, rewindSite } from "../../pages/site";
 import { sayTrouble } from "../../projects/trouble";
 import { useWords } from "../../words";
 import { Row, Rows } from "../frame/rows";
@@ -63,7 +63,6 @@ function useItems(): readonly Item[] {
   const keepingLive = useAction(keepLive);
   const making = useAction(bringInLine);
   const rewinding = useAction(rewindSite);
-  const owning = useAction(openOwnerLink);
   const params = { name };
   const allow = (
     label: string,
@@ -145,24 +144,7 @@ function useItems(): readonly Item[] {
       ),
     site.needsOwner &&
       canChange &&
-      item(
-        "owner",
-        <KeyRound />,
-        text.needsOwner,
-        canManage ? text.needsOwnerWhy : text.needsOwnerFor,
-        "waiting",
-        canManage
-          ? [
-              {
-                label: text.becomeOwner,
-                onAction: async () => {
-                  const { url } = await orSay(owning.run)({ name, email: null });
-                  window.location.assign(url);
-                },
-              },
-            ]
-          : [],
-      ),
+      item("owner", <KeyRound />, text.needsOwner, text.needsOwnerFor, "waiting", []),
     ...site.waitingDomains.map((domain) =>
       canChange
         ? item(

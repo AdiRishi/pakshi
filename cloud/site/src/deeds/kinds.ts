@@ -41,7 +41,6 @@ export const deeds = [
   "data.rewound",
   "data.imported",
   /** The address of whoever becomes an owner. */
-  "studio.owner_link",
   /** The address of the account. */
   "site.sign_in_link",
   "computer.connected",
@@ -102,7 +101,6 @@ const areaOf: Record<DeedKind, DeedArea> = {
   "data.restored": "data",
   "data.rewound": "data",
   "data.imported": "data",
-  "studio.owner_link": "access",
   "site.sign_in_link": "access",
   "computer.connected": "access",
   "person.invited": "people",

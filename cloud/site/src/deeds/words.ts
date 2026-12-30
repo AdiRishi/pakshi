@@ -58,8 +58,6 @@ const words = inLanguages<Words>({
       "data.restored": (site) => `Restored a backup into ${site}`,
       "data.rewound": (site) => `Took the records of ${site} back to an earlier time`,
       "data.imported": (site) => `Got a key with which to import into ${site}`,
-      "studio.owner_link": (site, about) =>
-        `Made a link with which ${about} becomes an owner in the Studio of ${site}`,
       "site.sign_in_link": (site, about) => `Made a link that signs in as ${about} on ${site}`,
       "computer.connected": (_, about) => `Connected the computer ${about}`,
       "person.invited": (_, about, more) => `Invited ${about}${enPlace(more)}`,
@@ -106,8 +104,6 @@ const words = inLanguages<Words>({
       "data.restored": (site) => `Began to restore a backup into ${site}`,
       "data.rewound": (site) => `Began to take the records of ${site} back to an earlier time`,
       "data.imported": (site) => `Asked for a key with which to import into ${site}`,
-      "studio.owner_link": (site, about) =>
-        `Asked for a link with which ${about} becomes an owner in the Studio of ${site}`,
       "site.sign_in_link": (site, about) => `Asked for a link that signs in as ${about} on ${site}`,
     },
     failed: (line) => `${line}, and it wasn't finished`,
@@ -144,8 +140,6 @@ const words = inLanguages<Words>({
       "data.restored": (site) => `A restauré une sauvegarde dans ${site}`,
       "data.rewound": (site) => `A ramené les données de ${site} à un moment passé`,
       "data.imported": (site) => `A reçu une clé pour importer dans ${site}`,
-      "studio.owner_link": (site, about) =>
-        `A créé un lien avec lequel ${about} devient propriétaire dans le Studio de ${site}`,
       "site.sign_in_link": (site, about) =>
         `A créé un lien pour se connecter comme ${about} sur ${site}`,
       "computer.connected": (_, about) => `A connecté l'ordinateur ${about}`,
@@ -195,8 +189,6 @@ const words = inLanguages<Words>({
       "data.restored": (site) => `A commencé à restaurer une sauvegarde dans ${site}`,
       "data.rewound": (site) => `A commencé à ramener les données de ${site} à un moment passé`,
       "data.imported": (site) => `A demandé une clé pour importer dans ${site}`,
-      "studio.owner_link": (site, about) =>
-        `A demandé un lien avec lequel ${about} devient propriétaire dans le Studio de ${site}`,
       "site.sign_in_link": (site, about) =>
         `A demandé un lien pour se connecter comme ${about} sur ${site}`,
     },

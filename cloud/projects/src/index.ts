@@ -38,7 +38,6 @@ import {
   findGivenUp,
   findLeftBehind,
   linkForAccount,
-  linkForOwner,
   openDoor,
   removePeople,
   renewKey,
@@ -215,8 +214,6 @@ const callsWith = (runtime: OwnRuntime) => ({
   /** See `live-runtime.ts`. */
   openDoor: (project: Project, purpose: DoorPurpose, holder: string) =>
     outcomeOf(openDoor(project, purpose, holder)),
-  linkForOwner: (project: Project, asked: Parameters<typeof linkForOwner>[1]) =>
-    outcomeOf(linkForOwner(project, asked)),
   findGivenUp: (project: Project) => outcomeOf(findGivenUp(project)),
   linkForAccount: (project: Project, email: string) => outcomeOf(linkForAccount(project, email)),
   removePeople: (project: Project, people: Parameters<typeof removePeople>[1]) =>

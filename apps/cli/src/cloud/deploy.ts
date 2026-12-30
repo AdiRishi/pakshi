@@ -72,42 +72,24 @@ export const upload = Effect.fnUntraced(function* (
   return { build, source: yield* saveSource(project, build, snapshot.success) };
 }, Effect.scoped);
 
-/** Whoever puts a project online for the first time also needs a way into its Studio. */
-const openStudio = ({ cloud, params }: CloudProject, studio: string) =>
-  cloud.account.me().pipe(
-    Effect.flatMap(({ email }) => cloud.project.ownerLink({ params, payload: { email } })),
-    Effect.map(({ url }) => ({
-      text: `Become the owner of its Studio with this link, which works once:\n${url}`,
-      ownerLink: url,
-    })),
-    // The site is live whatever happens here, and the command that is named says what is wrong.
-    Effect.catch(({ _tag }) =>
-      Effect.succeed({
-        text: `Studio is at ${studio}. ${_tag === "OrganizationOwnerNeeded" || _tag === "DeployKeyRefused" ? "For an owner of the organization, " : ""}\`npx pakshi owner <email>\` makes the link with which somebody becomes its owner.`,
-        ownerLink: null,
-      }),
-    ),
-  );
-
-/** What somebody reads once a build is live: with the first one also the way into Studio. */
-export const describeLive = Effect.fnUntraced(function* (
-  project: CloudProject,
+export function describeLive(
   before: ProjectStatus,
   { address, studio, missingKeys }: ProjectStatus,
   release: number,
 ) {
-  const way = before.live || project.grant ? null : yield* openStudio(project, studio);
   return {
-    texts: [...(way ? [way.text] : []), ...describeMissingKeys(missingKeys)],
+    texts: [
+      ...(before.live ? [] : [`Studio is at ${studio}.`]),
+      ...describeMissingKeys(missingKeys),
+    ],
     data: {
       release,
       address,
       changed: before.live?.release !== release,
       missingSecrets: missingKeys.map(({ name }) => name),
-      ...(way && { ownerLink: way.ownerLink }),
     },
   };
-});
+}
 
 /** What somebody reads about the source, once in every detail and later in a few words. */
 function describeSource(
@@ -147,7 +129,7 @@ export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   yield* cloud.project.deploy({ params, payload: { build, ...(commit !== null && { commit }) } });
   const { release, ...after } = yield* waitUntilLive(project, build);
   const seconds = ((yield* Clock.currentTimeMillis) - started) / 1000;
-  const { texts, data } = yield* describeLive(project, before, after, release);
+  const { texts, data } = describeLive(before, after, release);
   const { short, texts: about } = describeSource(source, { name, isFirst: before.live === null });
   const { address, changed } = data;
   const text = describeDeployed({ name, release, address, changed, seconds });

@@ -1,21 +1,8 @@
-import {
-  type Action,
-  ActionMenu,
-  CopyText,
-  Dialog,
-  FormDialog,
-  Notice,
-  PageTabs,
-  TextField,
-  TextLink,
-  useForm,
-} from "@repo/ui";
+import { type Action, ActionMenu, Notice, PageTabs, TextLink } from "@repo/ui";
 import { getRouteApi, Link, Outlet } from "@tanstack/react-router";
-import { ChevronDown, ExternalLink, KeyRound } from "lucide-react";
-import { useAction, useFreshPage } from "pakshi/react";
-import { useState } from "react";
+import { ChevronDown, ExternalLink } from "lucide-react";
+import { useFreshPage } from "pakshi/react";
 
-import { openOwnerLink } from "../../pages/site";
 import { useWords } from "../../words";
 import { Outside } from "../anchor";
 import { useMe } from "../frame/frame";
@@ -24,7 +11,6 @@ import { useSitePages } from "../frame/site-pages";
 import { words as frameWords } from "../frame/words";
 import { State } from "../sites/state";
 import { words as listWords } from "../sites/words";
-import { orSay } from "../use-do";
 import { words } from "./words";
 
 const route = getRouteApi("/_app/sites/$name");
@@ -33,26 +19,12 @@ export const useSite = () => route.useLoaderData();
 /** What stands above every page of a site: what visitors get, whatever was tried last. */
 export function SiteFrame() {
   const site = useSite();
-  const {
-    name,
-    state,
-    live,
-    address,
-    studio,
-    canManage,
-    canChange,
-    working,
-    change,
-    organization,
-  } = site;
+  const { name, state, live, address, studio, canChange, working, change, organization } = site;
   const { hasOrganizations } = useMe();
   const text = useWords(words);
   const { title: allSites } = useWords(listWords);
   // Somebody may deploy from a terminal while this page is open.
   const { isOld } = useFreshPage({ seconds: working === null ? 30 : 1.5 });
-  const [link, setLink] = useState<string>();
-  const [isAsking, setIsAsking] = useState(false);
-  const { run } = useAction(openOwnerLink);
   const isOpen = live !== null && canChange;
   const actions: readonly Action[] = isOpen
     ? [
@@ -68,29 +40,6 @@ export function SiteFrame() {
         },
       ]
     : [];
-  const owner: readonly Action[] =
-    canManage && live
-      ? [
-          {
-            label: text.becomeOwner,
-            icon: <KeyRound aria-hidden />,
-            onAction: async () => {
-              const { url } = await orSay(run)({ name, email: null });
-              window.location.assign(url);
-            },
-          },
-          { label: text.ownerLink, onAction: () => setIsAsking(true) },
-        ]
-      : [];
-  const form = useForm({
-    saved: { email: "" },
-    required: ["email"],
-    save: async ({ email }) => {
-      const { url } = await orSay(run)({ name, email });
-      setIsAsking(false);
-      setLink(url);
-    },
-  });
   return (
     <Page
       title={name}
@@ -108,7 +57,6 @@ export function SiteFrame() {
         </span>
       }
       actions={actions}
-      more={[owner]}
       tabs={<PhoneTabs name={name} />}
     >
       {/* On every page, and nowhere a second time. A refusal takes its place as soon as it is known. */}
@@ -120,24 +68,6 @@ export function SiteFrame() {
         )}
       </div>
       <Outlet />
-      <FormDialog
-        form={form}
-        title={text.ownerTitle}
-        description={text.ownerWhy}
-        submit={text.ownerMake}
-        isOpen={isAsking}
-        onOpenChange={setIsAsking}
-        needsPerson={{ kind: "allow", consequence: text.ownerDone }}
-      >
-        <TextField label={text.ownerEmail} {...form.field("email")} />
-      </FormDialog>
-      <Dialog
-        title={text.ownerDone}
-        isOpen={link !== undefined}
-        onOpenChange={() => setLink(undefined)}
-      >
-        <CopyText text={link ?? ""} label={text.copyLink} />
-      </Dialog>
     </Page>
   );
 }

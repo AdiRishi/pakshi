@@ -241,13 +241,6 @@ const project = HttpApiGroup.make("project")
     })
       .annotate(NeedsRole, "deployer")
       .annotate(AllowsProjectLogin, "preview"),
-    /** A link with which somebody becomes an owner in Studio, or gets a new password. */
-    HttpApiEndpoint.post("ownerLink", "/owner", {
-      params,
-      payload: Schema.Struct({ email: Schema.String }),
-      success: Schema.Struct({ url: Schema.String, expiresAt: Schema.Date }),
-      error: [Refused, NotNow],
-    }).annotate(NeedsRole, "owner"),
   )
   .prefix(projectPath)
   .middleware(OnProject)

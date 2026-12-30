@@ -244,18 +244,6 @@ export async function findProblems(project: Project) {
   }
 }
 
-/** For whoever becomes an owner in the project's Studio. The link ends if whoever asked is removed. */
-export async function linkForOwner(project: Asked, email: string) {
-  await limitTo(20, "owner-link", project.id);
-  const { actor } = project;
-  const { url, expiresAt } = await noted(project, { what: "studio.owner_link", about: email }, () =>
-    handOut(project, async () =>
-      foundIn(await openPlatform().linkForOwner(project, { email, askedBy: actor.email })),
-    ),
-  );
-  return { url, expiresAt: new Date(expiresAt) };
-}
-
 /** For somebody who tries the project's site with an account, before its emails can bring a code. */
 export async function linkForAccount(project: Asked, email: string) {
   await openToChange(project);

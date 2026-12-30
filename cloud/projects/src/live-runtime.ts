@@ -24,14 +24,6 @@ export const openLive = Effect.fn("openLive")(function* (project: Project) {
   return { site, runtime: open(), open };
 });
 
-/** A link with which somebody becomes an owner in the project's Studio. */
-export const linkForOwner = Effect.fn("linkForOwner")(function* (
-  project: Project,
-  { email, askedBy }: { readonly email: string; readonly askedBy: string },
-) {
-  return yield* (yield* openLive(project)).runtime.linkForOwner(email, askedBy);
-});
-
 /** A link with which somebody signs in on the project's site without a code. */
 export const linkForAccount = Effect.fn("linkForAccount")(function* (
   project: Project,

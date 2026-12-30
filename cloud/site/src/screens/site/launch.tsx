@@ -1,6 +1,6 @@
 import { CopyText, Disclosure, Section } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
-import { Bot, Eye, KeyRound, Rocket } from "lucide-react";
+import { Bot, Eye, Rocket } from "lucide-react";
 import { useState } from "react";
 
 import { useWords } from "../../words";
@@ -11,7 +11,7 @@ import { words } from "./words";
 
 /** The way to a first release. Each step says from the records of the site whether it is done. */
 export function Launch() {
-  const { name, canManage, previews, refused, change } = useSite();
+  const { name, previews, refused, change } = useSite();
   const { address } = useMe();
   const text = useWords(words);
   const [isByHand, setIsByHand] = useState(false);
@@ -71,11 +71,6 @@ export function Launch() {
           }
         />
         <Row icon={<Rocket />} title={text.publishStep} detail={text.publishStepWhy} />
-        <Row
-          icon={<KeyRound />}
-          title={text.ownerStep}
-          detail={canManage ? text.startOwner : text.ownerLater}
-        />
       </Rows>
     </Section>
   );
