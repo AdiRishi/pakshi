@@ -2,15 +2,14 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 
 import { expect } from "@playwright/test";
-import { noteState } from "@repo/testing/cloudflare";
-import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
+import { contentOf } from "@repo/testing/cloudflare/shop-data";
 import { it } from "vitest";
 
 import { installStarter } from "../../../../scripts/copy-site.ts";
 import { createSite } from "../../../../scripts/organization.ts";
 import { workspace } from "../dev-server";
 import { openPage } from "../hosted";
-import { definition, prebuiltProject, pressAndConfirm, productionOn } from "./project";
+import { prebuiltProject, pressAndConfirm, productionOn, shopHistory } from "./project";
 
 it("recovers an offline site and restores its earlier records in another project", async () => {
   const {
@@ -63,32 +62,19 @@ it("recovers an offline site and restores its earlier records in another project
     "https://www.walks.example (doesn't show the site yet)",
   );
 
-  expect((await pakshi("destroy", "--confirm", "walks")).answer).toContain("walks is offline");
-  expect(account.visit("walks").ok).toBe(false);
+  expect((await pakshi("destroy", "--confirm", "walks")).answer).toContain(
+    "walks is going offline",
+  );
+  await expect.poll(() => account.visit("walks").ok, { timeout: 20_000 }).toBe(false);
   await openPage(page, "Overview");
   await pressAndConfirm(page, "Bring it back");
   await expect(productionOn(page)).toContainText(/Release\s*1/u);
-  const databaseOf = (id: number) => {
-    const found = [...account.databases.values()][id];
-    if (!found) throw new Error(`There is no database ${id}.`);
-    return found;
-  };
   await expect
     .poll(async () => (await pakshi("status")).answer, { timeout: 20_000 })
     .not.toContain("happening now");
   const renewed = await pakshi("secret", "renew", "--confirm", "walks");
   expect(renewed.answer).toContain("Everybody has to sign in again");
-  const database = databaseOf(0);
-  const { sql, live } = database;
-  fillShop(sql, account.files, 20, definition, [...account.buckets].at(-1));
-  // As the Runtime writes down the live release. The fake one has no table for it.
-  sql
-    .prepare("INSERT INTO pakshi_releases VALUES (?, ?, 0, 0, NULL)")
-    .run(live, JSON.stringify(definition));
-  const records = contentOf(sql);
-  const earlier = "2026-12-25T09:00:00.000Z";
-  noteState(database, Date.parse(earlier));
-  doBusiness(sql, 1);
+  const { sql, records, earlier } = shopHistory(account);
   const rewound = await pakshi("rewind", earlier, "--confirm", "walks");
   expect(contentOf(sql)).toBe(records);
   expect(rewound.answer).toMatch(/npx pakshi rewind 20\S+Z/u);
@@ -109,7 +95,9 @@ it("recovers an offline site and restores its earlier records in another project
   expect((await pakshi("restore", copy)).answer).toContain(
     "https://hills.sites.example has the records and files",
   );
-  expect(contentOf(databaseOf(1).sql)).toBe(records);
+  const [, restored] = account.databases.values();
+  if (!restored) throw new Error("Missing hills database");
+  expect(contentOf(restored.sql)).toBe(records);
   const pulled = join(computer, "hills");
   await pakshi("pull", "hills", pulled);
   await expect(stat(join(pulled, "copy"))).rejects.toThrow("ENOENT");

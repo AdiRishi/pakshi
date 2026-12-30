@@ -17,6 +17,8 @@ To let someone draft without launching, give them **Create previews** and leave 
 2. Choose a person, including yourself.
 3. Select or clear each permission, then choose **Save permissions**. Each one stands alone. To open the site's pages in the console, a person needs **See the site and its status** as well as the permission for that page.
 
+The CLI also needs **See the site and its status** to check the result of `deploy`, `rollback`, `restore`, `rewind` and `secret set`. For `secret delete` or `destroy`, the corresponding delete permission is enough.
+
 If somebody else changed a permission meanwhile, the page names the one it couldn't save and shows the current permissions. You can still remove permissions from a person whose console account is blocked.
 
 These permissions cover hosting. They never give access to Studio, which has its own [staff roles](./roles.mdx).

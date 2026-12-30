@@ -9,6 +9,7 @@ import { waitUntilDone } from "./wait.ts";
 /** Takes the records of a project back. Gives the moment that brings today's again. */
 export const rewindOnCloud = Effect.fnUntraced(function* (project: CloudProject, to: Date) {
   const { cloud, params, name } = project;
+  yield* cloud.project.status({ params });
   const id = randomUUID();
   yield* cloud.data.rewind({ params, payload: { id, to } });
   const { rewind } = yield* waitUntilDone(project);

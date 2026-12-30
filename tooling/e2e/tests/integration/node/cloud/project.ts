@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
+import { type FakeAccount, noteState } from "@repo/testing/cloudflare";
+import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 
 import { createProject } from "../hosted";
 
@@ -36,6 +38,22 @@ export async function prebuiltProject(permissions: readonly string[]) {
     writeDefinition: (site: SiteDefinition) =>
       write(`${build}/definition.json`, JSON.stringify(site)),
   };
+}
+
+export function shopHistory(account: Pick<FakeAccount, "databases" | "files" | "buckets">) {
+  const [database] = account.databases.values();
+  if (!database) throw new Error("Missing walks database");
+  const { sql, live } = database;
+  fillShop(sql, account.files, 20, definition, [...account.buckets].at(-1));
+  // As the Runtime writes down the live release. The fake one has no table for it.
+  sql
+    .prepare("INSERT INTO pakshi_releases VALUES (?, ?, 0, 0, NULL)")
+    .run(live, JSON.stringify(definition));
+  const records = contentOf(sql);
+  const earlier = "2026-12-25T09:00:00.000Z";
+  noteState(database, Date.parse(earlier));
+  doBusiness(sql, 1);
+  return { sql, records, earlier };
 }
 
 export async function pressAndConfirm(

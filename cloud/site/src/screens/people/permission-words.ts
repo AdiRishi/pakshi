@@ -10,7 +10,7 @@ export const tasks = inLanguages({
   en: {
     "site.read": {
       label: "See the site and its status",
-      hint: "Required to open the site in the console and run npx pakshi deploy.",
+      hint: "Required to open the site in the console and to run deploy, rollback, restore, rewind or secret set with the CLI.",
     },
     "activity.read": { label: "See activity", hint: "Who changed what on this site." },
     "failures.read": { label: "See problems", hint: "Errors from the site's code and Pakshi." },
@@ -38,7 +38,10 @@ export const tasks = inLanguages({
       label: "Publish previews to production",
       hint: "To add secrets while publishing, a person also needs “Save and replace secrets”.",
     },
-    "releases.rollback": { label: "Roll back to an earlier release" },
+    "releases.rollback": {
+      label: "Roll back to an earlier release",
+      hint: "For npx pakshi rollback, also grant “See the site and its status”.",
+    },
     "releases.discard": { label: "Discard a build that was refused" },
     "domains.read": { label: "See domains", hint: "Needed here to add, change or remove domains." },
     "domains.manage": { label: "Add, change and remove domains" },
@@ -64,7 +67,7 @@ export const tasks = inLanguages({
     "data.restore": { label: "Restore a backup" },
     "data.rewind": {
       label: "Take the records back to an earlier time",
-      hint: "Everything that was saved since then goes away.",
+      hint: "Everything that was saved since then goes away. For npx pakshi rewind, also grant “See the site and its status”.",
     },
     "accounts.signInLink": {
       label: "Sign in to the site as any visitor",
@@ -79,7 +82,7 @@ export const tasks = inLanguages({
   fr: {
     "site.read": {
       label: "Voir le site et son état",
-      hint: "Nécessaire pour ouvrir le site dans la console et lancer npx pakshi deploy.",
+      hint: "Nécessaire pour ouvrir le site dans la console et exécuter les commandes deploy, rollback, restore, rewind ou secret set.",
     },
     "activity.read": { label: "Voir l'activité", hint: "Qui a changé quoi sur ce site." },
     "failures.read": {
@@ -110,7 +113,10 @@ export const tasks = inLanguages({
       label: "Publier les aperçus en production",
       hint: "Pour ajouter des secrets en publiant, il faut aussi « Enregistrer et remplacer les secrets ».",
     },
-    "releases.rollback": { label: "Revenir à une version précédente" },
+    "releases.rollback": {
+      label: "Revenir à une version précédente",
+      hint: "Pour npx pakshi rollback, accordez aussi « Voir le site et son état ».",
+    },
     "releases.discard": { label: "Écarter un build refusé" },
     "domains.read": {
       label: "Voir les domaines",
@@ -139,7 +145,7 @@ export const tasks = inLanguages({
     "data.restore": { label: "Restaurer une sauvegarde" },
     "data.rewind": {
       label: "Ramener les données à un moment passé",
-      hint: "Tout ce qui a été enregistré depuis disparaît.",
+      hint: "Tout ce qui a été enregistré depuis disparaît. Pour npx pakshi rewind, accordez aussi « Voir le site et son état ».",
     },
     "accounts.signInLink": {
       label: "Se connecter au site comme n'importe quel visiteur",

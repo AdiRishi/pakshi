@@ -118,10 +118,7 @@ export const deleteSecret = Effect.fnUntraced(function* ({ name }: Named) {
           message: `${site.name} has no secret called ${name}. See them with \`npx pakshi secret list\`.`,
         });
     }),
-    Effect.fnUntraced(function* (project) {
-      yield* project.cloud.secrets.delete({ params: { ...project.params, name } });
-      yield* waitUntilDone(project);
-    }),
+    ({ cloud, params }) => cloud.secrets.delete({ params: { ...params, name } }),
   );
   return { text: `Deleted ${name}.`, data: { name } };
 });
