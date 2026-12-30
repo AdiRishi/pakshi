@@ -4,9 +4,9 @@ import { RichText } from "pakshi/react";
 import { startHandlers, endHandlers } from "pakshi/worker";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { assert, expect, it } from "vitest";
+import { assert, expect } from "vitest";
 
-import { localSite } from "../support/local.ts";
+import { test } from "../support/local.ts";
 import { site as lodge } from "../types/sites/bunkhouse/src/site.ts";
 import { pack } from "../types/sites/foodbank/src/packing.ts";
 import { site as food } from "../types/sites/foodbank/src/site.ts";
@@ -21,8 +21,10 @@ try {
 
 const staff = { id: "1", name: "Mira", email: "mira@x.example", permissions: [] };
 
-it("emails the school only when the collection succeeds against the current referral", async (context) => {
-  const { visit, handle, runtime } = await localSite(context, food);
+test("emails the school only when the collection succeeds against the current referral", async ({
+  local,
+}) => {
+  const { visit, handle, runtime } = await local.site(food);
   const { referrals } = food.system.data;
   const { result: record } = await visit(async () => {
     const { id: accountId } = await food.system.accounts.add({
@@ -49,8 +51,10 @@ it("emails the school only when the collection succeeds against the current refe
   ]);
 });
 
-it("charges two guests the published nightly rates when staff book by phone", async (context) => {
-  const { visit, handle, runtime } = await localSite(context, lodge);
+test("charges two guests the published nightly rates when staff book by phone", async ({
+  local,
+}) => {
+  const { visit, handle, runtime } = await local.site(lodge);
   const studio = createStaffClient({ send: runtime.askAsStaff });
   const publish = async (
     collection: string,
@@ -96,8 +100,10 @@ it("charges two guests the published nightly rates when staff book by phone", as
   ]);
 });
 
-it("rolls back a short parcel and takes stock once when two volunteers retry", async (context) => {
-  const { visit } = await localSite(context, food);
+test("rolls back a short parcel and takes stock once when two volunteers retry", async ({
+  local,
+}) => {
+  const { visit } = await local.site(food);
   await visit(async () => {
     const { accounts, data } = food.system;
     const { id: accountId } = await accounts.add({
@@ -139,8 +145,8 @@ it("rolls back a short parcel and takes stock once when two volunteers retry", a
   });
 });
 
-it("keeps the original record when an import repeats its external ID", async (context) => {
-  const { visit } = await localSite(context, food);
+test("keeps the original record when an import repeats its external ID", async ({ local }) => {
+  const { visit } = await local.site(food);
   await visit(async () => {
     const { lots } = food.system.data;
     const key = { id: "warehouse-27" };
@@ -156,7 +162,9 @@ it("keeps the original record when an import repeats its external ID", async (co
   });
 });
 
-it("reopens a saved image and formatted report after a browser copies both", async (context) => {
+test("reopens a saved image and formatted report after a browser copies both", async ({
+  local,
+}) => {
   const site = defineSite({
     name: "School",
     timeZone: "Asia/Kolkata",
@@ -176,7 +184,7 @@ it("reopens a saved image and formatted report after a browser copies both", asy
       }),
     },
   });
-  const { visit, open, runtime } = await localSite(context, site);
+  const { visit, open, runtime } = await local.site(site);
   const { result: owner } = await visit(() =>
     site.system.accounts.add({ email: "asha@school.example" }),
   );

@@ -3,9 +3,9 @@ import { readHtml } from "@repo/formatted-text";
 import { createStaffClient } from "@repo/staff-client";
 import { action, defineSite, field, query } from "pakshi";
 import { serve } from "pakshi/worker";
-import { assert, expect, expectTypeOf, it } from "vitest";
+import { assert, expect, expectTypeOf } from "vitest";
 
-import { localSite } from "../support/local.ts";
+import { test } from "../support/local.ts";
 import { buyMembership, cancelMembership, openAccount } from "../types/sites/school/src/buying.ts";
 import { site as school } from "../types/sites/school/src/site.ts";
 
@@ -18,8 +18,10 @@ const site = defineSite({
   data: {},
 });
 
-it("keeps each visitor's account and page number during overlapping queries", async (context) => {
-  const { visit, runtime } = await localSite(context, site);
+test("keeps each visitor's account and page number during overlapping queries", async ({
+  local,
+}) => {
+  const { visit, runtime } = await local.site(site);
   const session = async (email: string) => {
     const { result } = await visit(() => site.system.accounts.add({ email }));
     return `__Host-pakshi-session=${await runtime.signIn(result.id)}`;
@@ -49,8 +51,8 @@ it("keeps each visitor's account and page number during overlapping queries", as
   });
 });
 
-it("lets a student see and cancel their paid school membership", async (context) => {
-  const { visit, runtime } = await localSite(context, school);
+test("lets a student see and cancel their paid school membership", async ({ local }) => {
+  const { visit, runtime } = await local.site(school);
   const studio = createStaffClient({ send: runtime.askAsStaff });
   const entry = { collection: "membership", id: "membership" };
   const pitch = "Take every course for a year.";
@@ -85,8 +87,10 @@ it("lets a student see and cancel their paid school membership", async (context)
   expect(updated.membership?.renewal).toBe("off");
 });
 
-it("signs in with the emailed code and invalidates the browser session on sign-out", async (context) => {
-  const { visit, runtime } = await localSite(context, site);
+test("signs in with the emailed code and invalidates the browser session on sign-out", async ({
+  local,
+}) => {
+  const { visit, runtime } = await local.site(site);
   const email = "asha@school.example";
   const send = action(() => site.accounts.signIn.send(email));
   const verify = action({
@@ -123,8 +127,10 @@ it("signs in with the emailed code and invalidates the browser session on sign-o
   expect((await current()).result).toBeNull();
 });
 
-it("prevents a link or a nested action from sending a sign-in code or signing a visitor out", async (context) => {
-  const { visit, runtime } = await localSite(context, site);
+test("prevents a link or a nested action from sending a sign-in code or signing a visitor out", async ({
+  local,
+}) => {
+  const { visit, runtime } = await local.site(site);
   const email = "asha@school.example";
   const { result: account } = await visit(() => site.system.accounts.add({ email }));
   const cookie = `__Host-pakshi-session=${await runtime.signIn(account.id)}`;
@@ -143,7 +149,9 @@ it("prevents a link or a nested action from sending a sign-in code or signing a 
   expect(await runtime.emails()).toEqual([]);
 });
 
-it("syncs an app user with extra session fields and finds the account by app ID", async (context) => {
+test("syncs an app user with extra session fields and finds the account by app ID", async ({
+  local,
+}) => {
   const app = defineSite({
     name: "Harbour",
     timeZone: "Europe/London",
@@ -152,7 +160,7 @@ it("syncs an app user with extra session fields and finds the account by app ID"
     accounts: {},
     pages: { signIn: "/enter" },
   });
-  const { visit } = await localSite(context, app);
+  const { visit } = await local.site(app);
   const user = {
     id: "user_asha",
     email: "asha@school.example",
@@ -166,14 +174,14 @@ it("syncs an app user with extra session fields and finds the account by app ID"
   expect(result).toMatchObject({ userId: "user_asha", email: "asha@school.example", name: "Asha" });
 });
 
-it("lets nothing private wait in the browser while somebody signs in", async (context) => {
+test("lets nothing private wait in the browser while somebody signs in", async ({ local }) => {
   const code = field.text({ private: true, optional: true });
   const open = action({
     signedIn: true,
     input: { name: field.text(), door: field.group({ optional: true, fields: { code } }) },
     run: () => null,
   });
-  const { visit } = await localSite(context, site);
+  const { visit } = await local.site(site);
   const waits = async (input: Parameters<typeof serve>[1]) => {
     // SAFETY: It is an action of this site.
     const { result } = await visit(() => serve(open as never, input));
@@ -189,7 +197,9 @@ it("lets nothing private wait in the browser while somebody signs in", async (co
   });
 });
 
-it("accepts typed and fixed fields, browser line endings and a complete UK address", async (context) => {
+test("accepts typed and fixed fields, browser line endings and a complete UK address", async ({
+  local,
+}) => {
   const order = action({
     input: {
       name: field.text(),
@@ -199,7 +209,7 @@ it("accepts typed and fixed fields, browser line endings and a complete UK addre
     },
     run: ({ input }) => input,
   });
-  const { visit } = await localSite(context, site);
+  const { visit } = await local.site(site);
   const form = new FormData();
   form.set(formInputs.trap, "");
   form.set(formInputs.waited, "60000");
