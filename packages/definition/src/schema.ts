@@ -1,8 +1,10 @@
 import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 
 import { Name, Names, PermissionSchema } from "./shared-schema.ts";
 import { SiteDefinitionSchema } from "./site/site-schema.ts";
 import type { SiteDefinition } from "./site/site.ts";
+import { describeIssue } from "./strictly.ts";
 import type { Said, Value } from "./texts/said.ts";
 import type { AppUser } from "./wire.ts";
 import type { EmailPart, EmailPurpose, OutgoingEmail, SiteEmailPart } from "./wire/email.ts";
@@ -19,7 +21,7 @@ export {
   StudioReplacement,
   StudioSchema,
 } from "./site/site-schema.ts";
-export { describeIssue, strictly } from "./strictly.ts";
+export { strictly } from "./strictly.ts";
 export {
   StaffMoney,
   TranscriptLines,
@@ -29,13 +31,19 @@ export {
   WireText,
 } from "./wire/wire-schema.ts";
 
-export { SiteDefinitionSchema };
+export { describeIssue, SiteDefinitionSchema };
 
 /** The release name depends on the order of the keys the site sent. */
 export function parseSiteDefinition(text: string): SiteDefinition {
   const definition: unknown = JSON.parse(text);
-  Schema.asserts(SiteDefinitionSchema, definition);
-  return definition;
+  try {
+    Schema.asserts(SiteDefinitionSchema, definition);
+    return definition;
+  } catch (error) {
+    if (error instanceof Error && SchemaIssue.isIssue(error.cause))
+      throw new Error(describeIssue(error.cause), { cause: error.cause });
+    throw error;
+  }
 }
 
 const optional = Schema.optionalKey;
