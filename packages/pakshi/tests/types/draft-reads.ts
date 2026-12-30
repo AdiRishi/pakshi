@@ -41,11 +41,21 @@ if (draft.story) {
     },
   });
 }
+await shows.drafts.update(draft.id, {
+  host: { ...draft.host, name: "Kim" },
+  guests: [...draft.guests, { name: "Pat", topic: null }],
+  schedule: draft.schedule,
+  story: draft.story,
+});
+// @ts-expect-error A draft may omit a topic, but it must still be text.
+await shows.drafts.update(draft.id, { host: { topic: 42 } });
+
 const page = await home.drafts.get();
 if (page) expectTypeOf(page.host.name).toEqualTypeOf<string | null>();
 
 const published = await shows.get({ id: draft.id });
 if (published) {
+  await shows.drafts.update(draft.id, { story: published.story });
   expectTypeOf(published.host.topic).toEqualTypeOf<string>();
   for (const guest of published.guests) expectTypeOf(guest.name).toEqualTypeOf<string>();
   for (const slot of published.schedule) {

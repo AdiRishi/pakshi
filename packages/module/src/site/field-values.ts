@@ -114,13 +114,19 @@ type Empty<X, From extends Source> = X extends { kind: "list" | "blocks" }
       ? DraftEmpty<X>
       : never;
 
-type Use = "write" | "test" | "report" | "edit";
+type Use = "write" | "test" | "report" | "edit" | "draft";
 type EditInput<Kind, Input> = Kind extends "amount"
   ? Money
   : Kind extends "select"
     ? Input extends readonly (infer T)[]
       ? readonly Choice<T, true>[]
       : Choice<Input, true>
+    : Input;
+
+type FieldInput<X, For extends Use, Kind, Input> = For extends "edit"
+  ? EditInput<Kind, Input>
+  : [For, Kind] extends ["draft", "richText"]
+    ? Input | SavedValue<X, Input, "draft">
     : Input;
 
 type InputOf<X, For extends Use = "write"> =
@@ -133,8 +139,7 @@ type InputOf<X, For extends Use = "write"> =
         : X extends Field<infer Kind, infer V, infer Input>
           ? [For, Kind] extends ["report", "select"]
             ? V
-            : | (For extends "edit" ? EditInput<Kind, Input> : Input)
-              | (For extends "test" ? TextInTest<X> : NotAString<X>)
+            : FieldInput<X, For, Kind, Input> | (For extends "test" ? TextInTest<X> : NotAString<X>)
           : never;
 /** Nothing has this type. It is what the compiler says about a text in the place of a formatted one. */
 type NotAString<X> = X extends { kind: "richText" }
@@ -166,17 +171,19 @@ export type New<F extends Fields, InTest extends boolean = false> = Inputs<
 >;
 /** A report can display choices that are no longer available. */
 export type ReportRow<F extends Fields> = Inputs<F, "report">;
-type Inputs<F extends Fields, For extends Use> = Simplify<
-  { readonly [K in Needed<F>]: InputOf<F[K], For> } & {
-    readonly [K in Exclude<keyof F, Needed<F>>]?:
-      | InputOf<F[K], For>
-      | (F[K] extends { optional: true } ? null : never);
-  }
->;
+type Inputs<F extends Fields, For extends Use> = For extends "draft"
+  ? DraftValues<F>
+  : Simplify<
+      { readonly [K in Needed<F>]: InputOf<F[K], For> } & {
+        readonly [K in Exclude<keyof F, Needed<F>>]?:
+          | InputOf<F[K], For>
+          | (F[K] extends { optional: true } ? null : never);
+      }
+    >;
 
 /** What code writes into a draft. It may be unfinished, and `null` clears a field. */
 export type DraftValues<F extends Fields> = {
-  readonly [K in keyof F]?: InputOf<F[K]> | null;
+  readonly [K in keyof F]?: InputOf<F[K], "draft"> | null;
 };
 
 /** `{ add: -2 }` changes the stored number in one step, so people who save at once all count. */
