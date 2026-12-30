@@ -4,6 +4,8 @@ import * as Schema from "effect/Schema";
 
 import { version } from "../package.json" with { type: "json" };
 
+export const InstallationName = Schema.String.check(Schema.isPattern(/^[a-z0-9]{1,17}$/u));
+
 const color = Schema.TemplateLiteral(["#", Schema.String]).check(
   Schema.isPattern(/^#[0-9a-f]{6}$/iu),
 );

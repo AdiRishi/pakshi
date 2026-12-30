@@ -13,6 +13,9 @@
   },
   "type": "module",
   "imports": {
+    "#basin-installer": {
+      "default": "./dist/basin-installer.js"
+    },
     "#hosted": {
       "default": "./dist/hosted.js"
     }
@@ -33,10 +36,14 @@
     "typecheck": "effect-tsgo tsrs --noEmit && effect-tsgo tsrs -p tests"
   },
   "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@cloudflare/config": "catalog:",
     "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "alchemy": "2.0.0-beta.88",
     "cf": "catalog:",
+    "effect": "catalog:",
     "lightningcss": "catalog:",
     "miniflare": "catalog:",
     "oxc-resolver": "catalog:",
@@ -44,7 +51,6 @@
   },
   "devDependencies": {
     "@distilled.cloud/cloudflare": "catalog:",
-    "@effect/platform-node": "catalog:",
     "@repo/cloud-contract": "workspace:*",
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
@@ -61,11 +67,11 @@
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
-    "effect": "catalog:",
     "node-diff3": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "workerd": "catalog:"
   },
   "peerDependencies": {
     "vite": "^8.0.0",

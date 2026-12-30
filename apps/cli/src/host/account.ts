@@ -82,7 +82,7 @@ const Binding = Schema.Struct({
     Schema.NullOr(Schema.Struct({ worker: Schema.Struct({ service: Schema.String }) })),
   ),
 });
-const settings = Effect.fnUntraced(function* (name: string) {
+export const settings = Effect.fnUntraced(function* (name: string) {
   const { id } = yield* Account;
   const found = yield* orNull(
     call({

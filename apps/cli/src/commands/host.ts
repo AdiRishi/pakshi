@@ -48,7 +48,7 @@ import {
   HostError,
   questions,
 } from "../host/questions.ts";
-import { outboundName } from "../hosted-workers.ts";
+import { InstallationName, outboundName } from "../hosted-workers.ts";
 import { prepareHosted } from "../hosted.ts";
 import type { Answer } from "../output.ts";
 import { readRuntime } from "../runtime.ts";
@@ -366,7 +366,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
 });
 
 const command = Effect.fnUntraced(function* (name: string, action: Action) {
-  if (!/^[a-z0-9]{1,17}$/u.test(name))
+  if (!Schema.is(InstallationName)(name))
     return yield* new HostError({
       message: "Use 1 to 17 lowercase letters or digits for the installation name.",
     });

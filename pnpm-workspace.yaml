@@ -47,6 +47,7 @@ catalog:
   "@effect/platform-cloudflare": 4.2.1
   "@effect/platform-node": 4.2.1
   "@effect/platform-node-shared": 4.2.1
+  "@effect/sql-d1": 4.2.1
   "@effect/sql-sqlite-do": 4.2.1
   "@effect/tsgo": 0.79.0
   "@effect/vitest": 4.2.1
@@ -106,6 +107,7 @@ overrides:
   "@effect/platform-cloudflare": "catalog:"
   "@effect/platform-node": "catalog:"
   "@effect/platform-node-shared": "catalog:"
+  "@effect/sql-d1": "catalog:"
   "@effect/sql-sqlite-do": "catalog:"
   "@effect/vitest": "catalog:"
   effect: "catalog:"
