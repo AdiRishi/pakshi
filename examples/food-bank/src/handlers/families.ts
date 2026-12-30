@@ -47,7 +47,7 @@ site.action("referrals", "unpack", {
   when: { status: { in: ["Packed", "Nobody home", "Didn't come"] } },
   confirm: "Everything in this parcel counts as stock again.",
   async run({ record }) {
-    await unpack(record, record.status === "Packed" ? "To pack" : record.status);
+    await unpack(record);
     return "The food is back in the stock.";
   },
 });

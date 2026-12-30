@@ -1,8 +1,12 @@
 import { longDay } from "./dates";
 import { site } from "./site";
+import { parts } from "./wedding";
 import { words } from "./words";
 
-export const languageOf = { English: "en", Polish: "pl" } as const;
+export const languageOf = (name: string) => (name === "Polish" ? "pl" : "en");
+
+export const invitedParts = (invitedTo: readonly string[]) =>
+  parts.filter((part) => invitedTo.includes(part));
 
 export async function readGuests(householdId: string) {
   return await site.system.data.guests.all({
@@ -22,7 +26,7 @@ export async function listSilent() {
     .map((household) => ({
       household,
       names: (byHousehold.get(household.id) ?? [])
-        .filter((guest) => household.invitedTo.some((part) => guest[part] === null))
+        .filter((guest) => invitedParts(household.invitedTo).some((part) => guest[part] === null))
         .map(({ name }) => name),
     }))
     .filter(({ names }) => names.length > 0);
@@ -39,7 +43,7 @@ export async function sendLink(
     { withPrivate: true },
   );
   if (!household?.email) return;
-  const language = languageOf[household.language];
+  const language = languageOf(household.language);
   const [{ invitation }, { replyUntil }] = await Promise.all([
     site.system.data.home.get({ language }),
     site.system.data.details.get(),

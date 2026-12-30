@@ -1,7 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { refused, type RecordOf } from "pakshi";
 
-import { outcomes, type Status, type Van } from "../rules";
+import { outcomes, type Van } from "../rules";
 import { site } from "../site";
 import { readStock, takeOldest, type Food } from "./stock";
 
@@ -147,12 +147,22 @@ export async function packParcel(
 }
 
 /** Puts the food of a parcel back on the shelves. */
-export async function unpack(
-  { id, items, version }: Pick<Referral, "id" | "items" | "version">,
-  status: Status,
-) {
+export async function unpack({
+  id,
+  items,
+  version,
+  status,
+}: Pick<Referral, "id" | "items" | "version" | "status">) {
   await site.system.batch((data) => {
-    data.referrals.update(id, { status, items: [], packedBy: null }, { if: { version } });
+    data.referrals.update(
+      id,
+      {
+        ...(status === "Packed" && { status: "To pack" }),
+        items: [],
+        packedBy: null,
+      },
+      { if: { version } },
+    );
     for (const { lotId, quantity } of items ?? [])
       data.lots.update(lotId, { left: { add: quantity } });
   });
@@ -160,7 +170,7 @@ export async function unpack(
 
 export async function unpackToday(id: string) {
   const referral = await findToday(id);
-  if (referral.status === "Packed") await unpack(referral, "To pack");
+  if (referral.status === "Packed") await unpack(referral);
 }
 
 /** What happened to a packed parcel. "Packed" takes a wrong tap back. */

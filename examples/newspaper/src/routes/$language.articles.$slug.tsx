@@ -28,7 +28,7 @@ function StoryPage() {
   const translation = story.seo.languages.find((one) => one.language === other);
   return (
     <>
-      <article className="story" data-paper={sectionOf(story.section).paper}>
+      <article className="story" data-paper={sectionOf(story.section)?.paper}>
         <div className="story-top">
           <header>
             <p className="about">

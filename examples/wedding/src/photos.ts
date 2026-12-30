@@ -11,7 +11,7 @@ export async function readPhotos(
   cursor: string | null = null,
 ) {
   const household = await findHousehold(token);
-  const language = chosen ?? languageOf[household.language];
+  const language = chosen ?? languageOf(household.language);
   const [{ photosFrom }, { items, nextCursor }] = await Promise.all([
     site.data.details.get(),
     site.system.data.photos.list({

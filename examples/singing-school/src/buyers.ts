@@ -1,8 +1,9 @@
 import { getRequestHeader } from "@tanstack/react-start/server";
+import { currentOption } from "pakshi";
 
-import { site } from "./site";
+import { currencies, site } from "./site";
 
-export type Pays = "INR" | "GBP";
+export type Pays = (typeof currencies)[number];
 
 /**
  * What somebody pays in who has never bought anything. The country of the first purchase decides for
@@ -19,7 +20,11 @@ export interface Buyer {
 export async function settleCurrency({ id }: Buyer): Promise<Pays> {
   // Asha decides about it, so an account that a page gets doesn’t have it.
   const account = await site.system.accounts.get({ id });
-  if (account?.paysIn) return account.paysIn;
+  if (account?.paysIn) {
+    const currency = currentOption(currencies, account.paysIn);
+    if (!currency) throw new Error("Ask the school to update the currency on this account.");
+    return currency;
+  }
   const paysIn = currencyOfCountry();
   await site.system.accounts.update(id, { paysIn });
   return paysIn;

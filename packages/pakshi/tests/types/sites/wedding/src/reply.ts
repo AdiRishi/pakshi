@@ -39,7 +39,10 @@ export const reply = action({
       },
     }),
   },
-  refusals: { closed: "It is too late to answer here. Please call us." },
+  refusals: {
+    closed: "It is too late to answer here. Please call us.",
+    incomplete: "Reload the invitation and answer for everyone.",
+  },
   run: async ({ input, refuse }) => {
     const found = await findHousehold(input.token);
     if (!found) return refuse("not_found");
@@ -47,7 +50,8 @@ export const reply = action({
     // The names come from the couple's list, so a guest can't add people.
     const guests = found.household.guests.map((guest) => {
       const answer = input.answers.find(({ guestId }) => guestId === guest.id);
-      return answer ? { ...guest, comesTo: answer.comesTo, eats: answer.eats } : guest;
+      if (!answer) return refuse("incomplete");
+      return { ...guest, comesTo: answer.comesTo, eats: answer.eats };
     });
     await site.system.data.households.update(found.household.id, {
       guests,

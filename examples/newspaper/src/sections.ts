@@ -10,5 +10,4 @@ export const sections = [
 /** Stories keep the French name of their section. */
 export type SectionName = (typeof sections)[number]["names"]["fr"];
 
-export const sectionOf = (name: SectionName) =>
-  sections.find(({ names }) => names.fr === name) ?? sections[0];
+export const sectionOf = (name: string) => sections.find(({ names }) => names.fr === name);

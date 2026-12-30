@@ -6,7 +6,7 @@ import { CHENNAI, weekdays } from "./when";
 export const FREE_CLASSES_A_MONTH = 2;
 
 /** Rupees for India and pounds for everybody else. Staff set every price in both. */
-const currencies = ["INR", "GBP"] as const;
+export const currencies = ["INR", "GBP"] as const;
 
 const recordings = [
   "audio/mpeg",
@@ -31,7 +31,7 @@ export const site = defineSite({
     join: "anyone",
     fields: {
       paysIn: field.select({
-        options: ["INR", "GBP"],
+        options: currencies,
         optional: true,
         visitor: "hidden",
         label: "Pays in",

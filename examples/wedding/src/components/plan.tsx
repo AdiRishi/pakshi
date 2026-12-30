@@ -42,13 +42,15 @@ export function PlanOf({ plan: { days, notes }, language }: { plan: Plan; langua
   return (
     <>
       {days.map(({ id, part, title, when, from, until, place, map, wear, words: story }) => (
-        <section key={id} className={`cut-edge ${looks[part].paper}`}>
+        <section key={id} className={`cut-edge ${part ? looks[part].paper : ""}`}>
           <div className="mx-auto grid max-w-7xl gap-x-20 px-5 sm:px-8 lg:grid-cols-2">
-            <div
-              className={`row-start-2 flex justify-center lg:row-start-1 ${looks[part].side} ${looks[part].stands}`}
-            >
-              {looks[part].picture}
-            </div>
+            {part && (
+              <div
+                className={`row-start-2 flex justify-center lg:row-start-1 ${looks[part].side} ${looks[part].stands}`}
+              >
+                {looks[part].picture}
+              </div>
+            )}
             <div className="pt-20 pb-14 lg:row-start-1 lg:pt-28 lg:pb-28">
               <h2 className="text-5xl sm:text-6xl lg:text-7xl">{title}</h2>
               <p className="font-display mt-5 text-2xl sm:text-3xl">

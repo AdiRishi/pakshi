@@ -1,13 +1,15 @@
 import { Link } from "@tanstack/react-router";
 
 import { type Language, type TextLanguage, words } from "../languages";
-import { type SectionName, sectionOf } from "../sections";
+import { sectionOf } from "../sections";
 import type { Teaser } from "../stories";
 import { Headline } from "./headline";
 import { Photo } from "./photo";
 
-export function SectionLink({ name, edition }: { name: SectionName; edition: Language }) {
-  const { slug, names, paper } = sectionOf(name);
+export function SectionLink({ name, edition }: { name: string; edition: Language }) {
+  const section = sectionOf(name);
+  if (!section) return name;
+  const { slug, names, paper } = section;
   return (
     <Link
       className="section-link"
@@ -37,7 +39,7 @@ export function Bill({
 }) {
   const sizes = lead ? "(min-width: 60rem) 60vw, 100vw" : "(min-width: 40rem) 28rem, 100vw";
   return (
-    <article className={lead ? "bill lead" : "bill"} data-paper={sectionOf(story.section).paper}>
+    <article className={lead ? "bill lead" : "bill"} data-paper={sectionOf(story.section)?.paper}>
       <div className="bill-text">
         <p className="about">
           <SectionLink name={story.section} edition={edition} />

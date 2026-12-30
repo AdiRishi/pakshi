@@ -1,11 +1,11 @@
 import { notFound } from "@tanstack/react-router";
-import { refused } from "pakshi";
+import { currentOption, refused } from "pakshi";
 
 import { longDay } from "./dates";
-import { languageOf, readGuests } from "./households";
+import { invitedParts, languageOf, readGuests } from "./households";
 import { readPlan } from "./plan";
 import { site } from "./site";
-import { type ages, type mains, parts, type Language, type Part } from "./wedding";
+import { ages, type mains, type Language, type Part } from "./wedding";
 import type { problems } from "./words";
 
 export async function findHousehold(token: string) {
@@ -20,18 +20,19 @@ const dinnerFor = (age: (typeof ages)[number], main: Reply["main"]) =>
 export async function readInvitation(token: string, chosen: Language | null = null) {
   const household = await findHousehold(token);
   const { name, invitedTo, song } = household;
-  const language = chosen ?? languageOf[household.language];
+  const language = chosen ?? languageOf(household.language);
+  const parts = invitedParts(invitedTo);
   const [guests, settings, plan, busSeatsLeft] = await Promise.all([
     readGuests(household.id),
     site.data.details.get(),
-    readPlan(language, invitedTo),
+    readPlan(language, parts),
     site.data.guests.left("bus"),
   ]);
   return {
     language,
     name,
     song,
-    parts: parts.filter((part) => invitedTo.includes(part)),
+    parts,
     guests: guests.map((guest) => ({
       id: guest.id,
       name: guest.name,
@@ -81,13 +82,14 @@ export async function saveAnswers({
   ]);
   if (site.today() > replyUntil) return "closed";
 
-  const { invitedTo } = household;
+  const invitedTo = invitedParts(household.invitedTo);
   const replies = guests.flatMap(({ id, age, tableId }) => {
     const reply = given.find(({ guestId }) => guestId === id);
     if (!reply || invitedTo.some((part) => !reply[part])) return [];
     const said = (part: Part) => (invitedTo.includes(part) ? reply[part] : null);
     const comes = said("wedding") === "Yes";
-    const dinner = comes ? dinnerFor(age, reply.main) : null;
+    const group = currentOption(ages, age);
+    const dinner = comes && group ? dinnerFor(group, reply.main) : null;
     if (comes && !dinner) return [];
     const changes = {
       mehndi: said("mehndi"),
