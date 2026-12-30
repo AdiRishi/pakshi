@@ -1,11 +1,24 @@
 import { nameOfThing } from "@repo/definition/values";
-import { staffRefusal } from "@repo/module/runtime";
+import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { ParcelItems } from "../contract/orders.ts";
+import { add, drop } from "../rules/books.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { hereOf, itemsIn, type LineRow } from "./rows.ts";
+import { ridesAlong } from "./cash.ts";
+import { coverageLeft, writeCoverage } from "./coverage.ts";
+import type { ParcelRow } from "./parcels.ts";
+import {
+  hereOf,
+  itemsIn,
+  type LineRow,
+  poolHere,
+  poolOut,
+  writeHere,
+  writeOut,
+  writeTaxes,
+} from "./rows.ts";
 
 type Pieces = typeof ParcelItems.Type;
 
@@ -41,4 +54,33 @@ export const checkChosen = Effect.fnUntraced(function* (
     if (units > packable(line))
       return yield* staffRefusal("condition", forStaff.said("stock.notHere"));
   }
+});
+
+export const assignParcelLines = Effect.fnUntraced(function* (
+  { id, order_id, collect }: Pick<ParcelRow, "id" | "order_id" | "collect">,
+  lines: readonly LineRow[],
+  pieces: Pieces,
+) {
+  if (!pieces.length) return [];
+  const { sql } = yield* Database;
+  const coverage = collect === null ? yield* coverageLeft(order_id) : null;
+  return lines.flatMap((line) => {
+    const units = ridesAlong(line) ? line.quantity : unitsOf(pieces, line.id);
+    if (units === 0 || units > hereOf(line)) return [];
+    const { gone, left } = drop(poolHere(line), units);
+    const { value } = gone;
+    const row = {
+      parcel_id: id,
+      line_id: line.id,
+      units,
+      coverage: writeCoverage(coverage ? coverage(line, value) : [[0, value]]),
+      value,
+      taxes: writeTaxes(gone.taxes),
+    };
+    const now = { ...writeHere(left), ...writeOut(add(poolOut(line), gone)) };
+    return [
+      sql<object>`INSERT INTO shop_parcel_lines ${sql.insert(row)}`,
+      sql<object>`UPDATE shop_order_lines SET ${sql.update(now)} WHERE id = ${line.id}`,
+    ];
+  });
 });
