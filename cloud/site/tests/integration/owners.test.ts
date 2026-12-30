@@ -30,7 +30,7 @@ it("records the creator as the first owner once and keeps the history after dele
     ok: false,
     message: expect.stringContaining("already exists"),
   });
-  const [print] = await ada.run(() => openOrganizations());
+  const print = (await ada.run(() => openOrganizations())).find(({ name }) => name === "Print");
   expect.assert(print);
   const { id } = print;
   expect((await ada.run(() => openOrganization({ id }))).members).toMatchObject([
