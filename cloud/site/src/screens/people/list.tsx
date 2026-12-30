@@ -37,7 +37,6 @@ export function People() {
   const isOutsider = ({ email }: Person) => !domains.some((domain) => email.endsWith(`@${domain}`));
   const isNew = ({ teams, isAdministrator }: Person) => !teams.length && !isAdministrator;
 
-  // An organization has some hundred people at most, so all of them are here.
   const typed = view.search.trim().toLowerCase();
   const rows = people.filter(
     (person) =>

@@ -1,6 +1,6 @@
 import { projectAccess, ProjectDomain } from "@repo/cloud-contract";
+import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { mostEmailsADay } from "@repo/cloud-contract/limits";
-import { organization } from "@repo/cloud-contract/organization";
 import { mostPreviews } from "@repo/cloud-projects/rules";
 import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
@@ -10,6 +10,7 @@ import { deedStates, deeds } from "./deeds/kinds";
 import { teamRoles } from "./people/roles";
 
 export const longestName = 60;
+export const consoleTitle = `Pakshi at ${installationSettings.name}`;
 
 const grant = field.group({
   optional: true,
@@ -25,13 +26,13 @@ const grant = field.group({
 
 export const site = defineSite({
   beforeRequest,
-  name: `Pakshi at ${organization.name}`,
+  name: consoleTitle,
   timeZone: "UTC",
   languages: ["en", "fr"],
-  email: { from: `Pakshi at ${organization.name} <${organization.email}>` },
+  email: { from: `${consoleTitle} <${installationSettings.email}>` },
   accounts: {
-    join: { domains: organization.domains },
-    signInWith: organization.signInWith,
+    join: { domains: installationSettings.domains },
+    signInWith: installationSettings.signInWith,
     fields: {
       hasArrived: field.boolean({ visitor: "hidden" }),
       /** Somebody let them in, and they haven't opened this website since. */
@@ -41,7 +42,7 @@ export const site = defineSite({
     },
   },
   pages: {
-    look: organization.look,
+    look: installationSettings.look,
     signIn: "/sign-in",
     afterSignIn: "/sites",
     account: "/account",

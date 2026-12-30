@@ -1,5 +1,5 @@
 import { Refused, type TeamRole } from "@repo/cloud-contract";
-import { organization } from "@repo/cloud-contract/organization";
+import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import type { RecordOf } from "pakshi";
 
 import { endKeysOf } from "../command/keys";
@@ -61,8 +61,8 @@ export async function listMembers(teamId: string) {
 }
 
 /** Whether everybody at this address may sign in anyway, so that a lead can add them. */
-const isOurs = (email: string) =>
-  organization.domains.some((domain) => email.endsWith(`@${domain}`));
+const hasAllowedDomain = (email: string) =>
+  installationSettings.domains.some((domain) => email.endsWith(`@${domain}`));
 
 /** The team's name, unless there is only one. Then nobody has heard of teams. */
 async function nameInEmail({ name }: Team) {
@@ -171,11 +171,11 @@ export async function addToTeam(by: By, team: Team, email: string, role: TeamRol
   const known = await site.system.accounts.get({ email });
   if (!known && (await isKeptOut(email)))
     throw new Refused({
-      reason: `An administrator removed ${email} from ${organization.name}. Ask one of them.`,
+      reason: `An administrator removed ${email} from ${installationSettings.name}. Ask one of them.`,
     });
-  if (!known && !isOurs(email) && by.right.from !== "administrators")
+  if (!known && !hasAllowedDomain(email) && by.right.from !== "administrators")
     throw new Refused({
-      reason: `${email} isn't an address of ${organization.name}. Only an administrator can invite somebody from outside.`,
+      reason: `${email} is outside the sign-in domains for ${installationSettings.name}. Only an administrator can invite somebody from outside.`,
     });
   const isNew = !known || isExpected(known);
   const { id: accountId } = known ?? (await site.system.accounts.add({ email }));
@@ -213,7 +213,7 @@ export async function changeRole(by: By, team: Team, id: string, role: TeamRole)
   if (role !== "lead") await endKeysOf(accountId);
 }
 
-/** Takes somebody out of one team. They stay in the organization, and in their other teams. */
+/** Takes somebody out of one team. They keep their console account and other teams. */
 export async function leaveTeam(by: By, team: Team, id: string) {
   const { accountId, account } = await findMember(team.id, id);
   await save(by, (data) => {

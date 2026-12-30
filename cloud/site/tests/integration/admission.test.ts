@@ -20,7 +20,7 @@ it("keeps the only team's site private until a colleague is added to the team", 
     await ada.run(() => createSite({ team: team.id, name: project, visitors: "asia" })),
   ).toMatchObject({ ok: true });
 
-  const email = "reader@pakshi-organization.example";
+  const email = "reader@pakshi-installation.example";
   const visitor = await local.visitor();
   const code = await signInCode(visitor, email);
   expect.assert(code);

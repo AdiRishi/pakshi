@@ -25,7 +25,7 @@ it("appoints the administrator once without a team when the first request and sc
 });
 
 it("lets only administrators find people before the first team exists", async () => {
-  const email = "guest@pakshi-organization.example";
+  const email = "guest@pakshi-installation.example";
   const guest = await local.visitor({ email });
   expect(await guest.run(() => openDoor())).toMatchObject({ signedIn: true });
   expect(await guest.run(() => openTeams())).toEqual([]);

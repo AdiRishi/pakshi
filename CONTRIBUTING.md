@@ -8,7 +8,7 @@ A site runs on two Cloudflare Workers. The site Worker serves the pages and runs
 
 - Find Runtime features such as accounts and payments in [modules](modules).
 - Find the staff interface in [apps/studio](apps/studio).
-- See [cloud](cloud) for the code that hosts an organization's sites on Pakshi Cloud.
+- See [cloud](cloud) for the code that runs a Pakshi Cloud installation.
 
 [Choose an example](examples/README.md) to find the site code and tests for a particular task. Run `pnpm docs:dev` to read the [guides](docs/what-to-use.mdx) locally.
 

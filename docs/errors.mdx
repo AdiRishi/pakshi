@@ -81,7 +81,7 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | `This project login has ended`            | Log out there. Request a fresh grant for the current team and site.                                |
 | `This login can only build and preview`   | Give the reviewer the build ID. A developer can [publish the selected preview](./deploy.mdx).      |
 | `isn't available with a project login`    | Ask a [team member](./teams.mdx) with the required role to run the command in their own workspace. |
-| `The organization has not approved`       | Have the operator [review the exact Runtime file](./host.mdx).                                     |
+| `The operator has not approved`           | Have the operator [review the exact Runtime file](./host.mdx).                                     |
 | `The preview used Runtime`                | Ask the administrator to align preview and production versions. Make and review a new preview.     |
 | `differs from the reviewed files`         | Restore the standalone output and CLI version or [review the new files](./deploy.mdx).             |
 | `This release cannot run unfinished work` | Let the current release finish the work or [deploy compatible code](./faults.mdx).                 |
@@ -102,7 +102,7 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | `isn't a time in the past`                                              | Specify a past time including its zone.                                     |
 | `There is no team called`                                               | Check the [receiving team](./move.mdx) and installation.                    |
 
-## Hosting an organization
+## Running Pakshi Cloud
 
 | Message                                      | Action                                                                   |
 | -------------------------------------------- | ------------------------------------------------------------------------ |

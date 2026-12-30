@@ -301,11 +301,11 @@ it.for([
 ])(
   "starts the hosted Workers for $prefix from the installed command",
   { timeout: 60_000 },
-  async (organization, { onTestFinished }) => {
+  async ({ prefix, ...installationSettings }, { onTestFinished }) => {
     const site = await newSite(onTestFinished);
     const cli = join(site, "node_modules/@pakshi/cli");
-    const { prefix, name, domains, email, look } = organization;
-    const settings = {
+    const { name, domains, email, look } = installationSettings;
+    const resources = {
       prefix,
       account: "0123456789abcdef0123456789abcdef",
       directory: "0123456789abcdef0123456789abcdef",
@@ -318,12 +318,18 @@ it.for([
       input,
     }: {
       site: string;
-      input: { engine: string; edge: string; assets: string };
+      input: {
+        engine: string;
+        edge: string;
+        assets: string;
+        installationSettings: typeof installationSettings;
+      };
     } = await prepareHosted(
       join(site, prefix),
-      { ...organization, administrator: canary },
-      { ...settings, token: canary },
+      { ...installationSettings, administrator: canary },
+      { ...resources, token: canary },
     );
+    expect(input.installationSettings).toEqual(installationSettings);
     const entries = await readdir(join(site, prefix), {
       recursive: true,
       withFileTypes: true,
@@ -339,19 +345,19 @@ it.for([
       worker: await readFile(join(cli, "local-worker.js"), "utf8"),
       secrets: {
         ADMINISTRATOR: `ada@${prefix}.example`,
-        SITES_DOMAIN: settings.sitesDomain,
+        SITES_DOMAIN: resources.sitesDomain,
       },
     });
     expect(definition).toEqual(JSON.parse(await readFile(join(output, "definition.json"), "utf8")));
     expect(definition).toMatchObject({
       name: `Pakshi at ${name}`,
-      accounts: { join: { domains } },
+      accounts: { join: { domains }, signInWith: ["email"] },
       email: { from: `Pakshi at ${name} <${email}>` },
       pages: { look },
     });
     const page = await fetch(`${address}/sign-in`, { headers: { Origin: address } });
     expect(await page.text()).toContain(
-      `The sites of ${name.replaceAll("'", "&#x27;").replaceAll('"', "&quot;")}`,
+      `Sign in to ${name.replaceAll("'", "&#x27;").replaceAll('"', "&quot;")}`,
     );
     await runtime.settle();
     expect(await runtime.emails()).toContainEqual(
@@ -377,7 +383,7 @@ it.for([
             env: {
               ASSETS: { type: "assets" },
               BUILDS: { type: "r2", name: "builds" },
-              ACCOUNT: { type: "text", value: settings.account },
+              ACCOUNT: { type: "text", value: resources.account },
               TOKEN: { type: "text", value: "local" },
               INSTALLATION: { type: "json", value: { prefix } },
             },
@@ -388,7 +394,7 @@ it.for([
             name: "edge",
             ...workerCompatibility,
             manifest: await hostedWorker(input.edge),
-            env: { SITES_DOMAIN: { type: "text", value: settings.sitesDomain } },
+            env: { SITES_DOMAIN: { type: "text", value: resources.sitesDomain } },
           },
         },
         {
@@ -415,7 +421,7 @@ it.for([
     const versions = await caller.fetch("https://local/");
     expect(await versions.json()).toMatchObject([{ version: expect.stringMatching(/^\d+\./u) }]);
     const edge = await workers.getWorker("edge");
-    const absent = await edge.fetch(`https://admin.${settings.sitesDomain}/`);
+    const absent = await edge.fetch(`https://admin.${resources.sitesDomain}/`);
     expect(absent.status).toBe(404);
   },
 );

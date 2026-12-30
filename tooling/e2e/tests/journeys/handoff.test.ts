@@ -49,11 +49,9 @@ it("deploys the built site and hands its live release and source to the client t
   await page.goto(`${address}/people`);
   await page.getByRole("link", { name: "ravi@elsewhere.example" }).click();
   await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: "Remove from Example Organization" }).click();
-  await page.getByRole("button", { name: "Remove from Example Organization" }).click();
+  await page.getByRole("menuitem", { name: "Remove from Example Console" }).click();
+  await page.getByRole("button", { name: "Remove from Example Console" }).click();
   await expect(page.getByText("By ada@acme.example")).toBeVisible();
   await ravi.reload();
-  await expect(
-    ravi.getByRole("heading", { name: "The sites of Example Organization" }),
-  ).toBeVisible();
+  await expect(ravi.getByRole("heading", { name: "Sign in to Example Console" })).toBeVisible();
 }, 120_000);

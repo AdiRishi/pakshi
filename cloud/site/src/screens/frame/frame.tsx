@@ -40,14 +40,14 @@ export function LoginCommand({ label }: { readonly label: string }) {
 }
 
 export function Frame({ children }: { readonly children: ReactNode }) {
-  const { organization } = useMe();
+  const { consoleName } = useMe();
   const text = useWords(words);
   useFocusOnNewPage();
   const places = usePlaces();
   const inside = useSitePlaces();
   return (
     <Shell
-      brand={text.of(organization)}
+      brand={text.of(consoleName)}
       home={<Link to="/sites" />}
       search={<Search places={places} />}
       menu={inside ?? [{ places }]}

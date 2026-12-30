@@ -7,7 +7,7 @@ it("keeps one administrator in charge when the last two remove each other", asyn
   const { visitor: ada, id } = await openInstallation();
   expect(await ada.run(() => removeFromAll({ id }))).toMatchObject({ ok: false, code: "refused" });
 
-  const email = "kai@pakshi-organization.example";
+  const email = "kai@pakshi-installation.example";
   const kai = await local.visitor({ email });
   const kaiId = kai.accountId;
   expect.assert(kaiId);

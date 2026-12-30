@@ -124,6 +124,6 @@ Stop the server. Keep the same project and its `.pakshi` directory. Install the 
 
 ## Approve the hosted build
 
-For a hosted preview or deployment, give the operator the exact `.cloudflare/output/v1/added-modules.js` from the site build. The operator reviews the code and independently verifies the file's full SHA-256 hash. The `npx @pakshi/cli host` [operator option](./host.mdx) `--approved-runtime-additions` replaces the organization's list with the supplied comma-separated hashes. Keep previous hashes needed by other sites, active releases, and rollback. A changed bundle needs another review.
+For a hosted preview or deployment, give the operator the exact `.cloudflare/output/v1/added-modules.js` from the site build. The operator reviews the code and independently verifies the file's full SHA-256 hash. The `npx @pakshi/cli host` [operator option](./host.mdx) `--approved-runtime-additions` replaces the installation's list with the supplied comma-separated hashes. Keep previous hashes needed by other sites, active releases, and rollback. A changed bundle needs another review.
 
-A standalone owner chooses the code without a hosting organization. Both forms still require the tutor's staff grants. Follow the [deployment guide](./deploy.mdx) for the chosen destination.
+For a standalone site, the owner approves the code. Both forms still require the tutor's staff grants. Follow the [deployment guide](./deploy.mdx) for the chosen destination.

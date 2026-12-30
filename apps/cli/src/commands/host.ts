@@ -34,7 +34,7 @@ import { ensureOutbound } from "../host/outbound.ts";
 import {
   administrator,
   askDomains,
-  askOrganization,
+  askInstallationSettings,
   confirm,
   HostError,
   questions,
@@ -138,12 +138,12 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
         message: `This account has no installation called ${prefix}.`,
       });
     const ask = yield* questions;
-    const answers = saved ?? (yield* askOrganization(ask));
+    const answers = saved ?? (yield* askInstallationSettings(ask));
     const { sitesDomain } = answers;
-    let values = answers.values;
-    if (action.kind === "host" && saved && !values.domains.every(isEmailDomain)) {
+    let { installationSettings } = answers;
+    if (action.kind === "host" && saved && !installationSettings.domains.every(isEmailDomain)) {
       yield* Console.error("The saved sign-in domains include an invalid email domain.");
-      values = { ...values, domains: yield* askDomains(ask) };
+      installationSettings = { ...installationSettings, domains: yield* askDomains(ask) };
     }
     const optOut = action.kind === "host" && action.withoutCustomerDomains;
     if (saved?.domainsZone && optOut)
@@ -219,7 +219,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
     if (!saved) {
       yield* approve(
         [
-          `Install Pakshi for ${values.name} at ${address}. ${admin} will be an administrator.`,
+          `Install the ${installationSettings.name} console at ${address}. ${admin} will be an administrator.`,
           tokenUse,
           `Cloudflare will host the sites, Studio, storage and email under ${sitesDomain}. Pakshi will store installation state in a dedicated Worker with a Durable Object and two secrets. Charges can apply.`,
           domain.domainsZone
@@ -253,7 +253,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
       const folder = yield* (yield* FileSystem.FileSystem).makeTempDirectoryScoped();
       const prepared = yield* Effect.tryPromise({
         try: () =>
-          prepareHosted(folder, values, {
+          prepareHosted(folder, installationSettings, {
             account,
             prefix,
             visitsWorker:
@@ -281,7 +281,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
       yield* installHost({ ...worker, stack: "edge" });
       yield* Console.error(`Connecting the addresses and enabling email from mail.${sitesDomain}.`);
       yield* installHost({ ...host, stack: "network", ...setup.domain });
-      yield* Console.error(`Publishing the website for ${values.name}.`);
+      yield* Console.error(`Publishing the ${installationSettings.name} console.`);
       if (!live && admin) {
         for (const [name, value] of Object.entries({
           SITES_DOMAIN: sitesDomain,
@@ -320,7 +320,7 @@ const run = Effect.fnUntraced(function* (prefix: string, action: Action, access:
       : null;
     return {
       text: [
-        `Pakshi for ${values.name} is online at ${address}.`,
+        `The ${installationSettings.name} console is online at ${address}.`,
         ...(link ? [link.text] : []),
       ].join("\n"),
       data: { address, ...link?.data },

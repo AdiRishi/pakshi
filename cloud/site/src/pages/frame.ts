@@ -1,5 +1,5 @@
 import { projectAccess } from "@repo/cloud-contract";
-import { organization } from "@repo/cloud-contract/organization";
+import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { getRequest } from "@tanstack/react-start/server";
 import { action, field, query } from "pakshi";
 
@@ -27,7 +27,7 @@ export const openDoor = query(async () => {
   const account = await site.accounts.current();
   const signedIn = account !== null && (await arrive(account));
   return {
-    organization: organization.name,
+    consoleName: installationSettings.name,
     signedIn,
     language: languageOf(account?.language ?? null),
   };
@@ -44,7 +44,7 @@ export const openFrame = query({
       listOffers(teams),
     ]);
     return {
-      organization: organization.name,
+      consoleName: installationSettings.name,
       address: new URL(site.url("/")).origin,
       id: account.id,
       email: account.email,

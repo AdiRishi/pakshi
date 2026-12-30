@@ -1,4 +1,4 @@
-import { organization } from "@repo/cloud-contract/organization";
+import { installationSettings as template } from "@repo/cloud-contract/installation-settings";
 import { isEmailAddress, isEmailDomain } from "@repo/definition/values";
 import { Hostname } from "@repo/deploy";
 import { Prompt } from "effect/cli";
@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 
-import { Organization } from "../hosted-workers.ts";
+import { InstallationSettings } from "../hosted-workers.ts";
 
 export class HostError extends Schema.TaggedError<HostError, { readonly brand: unique symbol }>(
   "@pakshi/cli/HostError",
@@ -52,21 +52,28 @@ export const askDomains = Effect.fnUntraced(function* (ask: Effect.Success<typeo
   return domains;
 });
 
-export const askOrganization = Effect.fnUntraced(function* (ask: Effect.Success<typeof questions>) {
+export const askInstallationSettings = Effect.fnUntraced(function* (
+  ask: Effect.Success<typeof questions>,
+) {
   const sitesDomain = (yield* ask("Which domain will you use just for Pakshi?")).toLowerCase();
   if (!Schema.is(Hostname)(sitesDomain))
     return yield* new HostError({
       message: "Give a domain such as acme-sites.com, without https://.",
     });
-  const name = yield* ask("What is your organization's name?");
-  if (!Schema.is(Organization.fields.name)(name))
+  const name = yield* ask("What name should appear on the console and its emails?");
+  if (!Schema.is(InstallationSettings.fields.name)(name))
     return yield* new HostError({
       message: "Use 1 to 60 characters for the name, without < or >.",
     });
   const domains = yield* askDomains(ask);
   return {
     sitesDomain,
-    values: { name, domains, email: `pakshi@mail.${sitesDomain}`, look: organization.look },
+    installationSettings: {
+      name,
+      domains,
+      email: `pakshi@mail.${sitesDomain}`,
+      look: template.look,
+    },
   };
 });
 
