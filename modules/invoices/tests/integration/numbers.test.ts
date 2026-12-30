@@ -333,6 +333,7 @@ it("bills the business when the seller changes before numbering", async () => {
       place: { country: "IN", region: "RJ" },
       currency: "INR",
       payment: "deposit",
+      calculation: "review-42",
       lines: [
         {
           source: "kurta",
@@ -668,6 +669,30 @@ it("reserves a credit before the invoice has a number and carries the same remai
   expect(await site.remaining("one")).toEqual([]);
 });
 
+it("does not print one calculation for a document covering different calculations", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  const order = businessOrder(id);
+  await site.request(order);
+  await site.request({
+    ...order,
+    once: "shop:company:revision",
+    sale: { ...order.sale, calculation: "review-43" },
+    lines: [{ ...kurta, source: "second" }],
+  });
+  await site.settle();
+  const credit = await site.issue({ ...creditOf("company"), lines: { back: 269_820 } });
+  assert.isNotNull(credit);
+  await site.settle();
+  const { document, html } = await site.ask("invoices.get", { id: credit.id }, site.asStaff);
+  expect(document.calculation).toBeUndefined();
+  expect(html).not.toContain("Tax calculation");
+  expect(document.lines).toMatchObject([
+    { invoice: "RJ/26-27/I00001", source: "kurta" },
+    { invoice: "RJ/26-27/I00002", source: "second" },
+  ]);
+});
+
 it("groups queued and issued credits by the original buyer and seller registration", async () => {
   const site = await openSite();
   const { id } = await site.saveIssuer();
@@ -684,6 +709,7 @@ it("groups queued and issued credits by the original buyer and seller registrati
         seller: { ...seller, taxNumber },
         registration: null,
         payment: source,
+        calculation: "shared-quote",
         taxOn: "2026-12-26",
       },
       lines: [{ ...kurta, source }],
@@ -724,7 +750,13 @@ it("replays a queued refund once against the correct buyer after issuance and re
     issuer: id,
     place: { country: "IN", region: "RJ" },
     buyer: { kind: "individual" as const, name: "Arjun Rao", place: null },
-    sale: { seller, registration: null, payment: "cash-2", taxOn: "2026-12-26" },
+    sale: {
+      seller,
+      registration: null,
+      calculation: "pair-quote",
+      payment: "cash-2",
+      taxOn: "2026-12-26",
+    },
     lines: [{ ...kurta, source: "late" }] as const,
   };
   await site.request(late);

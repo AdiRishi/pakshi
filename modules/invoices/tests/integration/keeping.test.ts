@@ -373,6 +373,7 @@ it("restores the business billing address and buyer-country numbers on the priva
     expect(page).not.toContain("GSTIN 20456789");
     expect(page).toContain("Mauritius");
     expect(page).toContain("₹1,349.10");
+    expect(page).toContain("review-42");
   };
   checkCopy(await (await site.open(invoice.url)).text());
   await restore();
@@ -382,6 +383,7 @@ it("restores the business billing address and buyer-country numbers on the priva
   checkCopy(new TextDecoder().decode(await pdf.bytes()));
   expect(await site.copies("company")).toMatchObject([
     {
+      calculation: "review-42",
       currency: "INR",
       place: { country: "IN", region: "RJ" },
       buyer: {

@@ -21,6 +21,7 @@ export const mfe = translation<typeof en>()({
   missingWhy: "Lien-la pa konple, ouswa nou nepli gard sa dokiman-la.",
   net: "Avan taks",
   number: "Nimero",
+  calculation: "Kalkil tax",
   place: "Plas livrezon",
   price: "Pri",
   print: "Inprime",

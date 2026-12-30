@@ -6,10 +6,11 @@ import { Buyer, Document, DocumentLine, Kind, Sale, Seller, SupplyPlace } from "
 import { Issuer, IssuerForm } from "./issuer.ts";
 
 export {
+  AppliedRate,
   BusinessBuyer,
   Buyer,
+  Cheaper,
   Collects,
-  RateSource,
   type Document,
   DocumentLine,
   type Kind,

@@ -152,6 +152,7 @@ export const businessOrder = (issuer: string): InputOf<typeof invoices, "request
     seller,
     registration: rangrez.collects[0]!,
     payment: "deposit",
+    calculation: "review-42",
     taxOn: "2026-12-26",
   },
   lines: [kurta],

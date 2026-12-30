@@ -55,28 +55,6 @@ it("credits the first invoiced size when the order changed before payment", asyn
     cheaper: { upTo: pounds(1000), parts: [{ name: "VAT", percent: 5 }] },
   });
   await change("L");
-  const documents = await Promise.all(
-    (await bills()).map(async ({ id }) => (await shop.staff("invoices.get", { id })).document),
-  );
-  expect(documents).toMatchObject([
-    {
-      number: "INV-0001",
-      kind: "invoice",
-      gross: 3000,
-      lines: [{ source: line, detail: "M", taxes: [{ amount: 500 }] }, { gross: 0 }],
-    },
-    {
-      kind: "credit_note",
-      corrects: [{ number: "INV-0001" }],
-      gross: 3000,
-      lines: [{ source: line, detail: "M", taxes: [{ amount: 500 }] }],
-    },
-    { kind: "invoice", gross: 13500, lines: [{ source: line, detail: "L" }] },
-  ]);
-  expect(await shop.staff("pricing.quote", { order: id })).toEqual(original);
-  expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
-    lines: [{ line, value: 12000, taxes: [{ amount: 2000 }] }, { kind: "delivery" }],
-  });
   const { history } = await shop.staff("orders.revisions", { id });
   expect(history).toMatchObject([
     { number: 2, difference: -9000 },
@@ -85,6 +63,45 @@ it("credits the first invoiced size when the order changed before payment", asyn
   const [medium, large] = history;
   assert.isDefined(medium);
   assert.isDefined(large);
+  const documents = await Promise.all(
+    (await bills()).map(async ({ id }) => (await shop.staff("invoices.get", { id })).document),
+  );
+  expect(documents).toMatchObject([
+    {
+      number: "INV-0001",
+      kind: "invoice",
+      gross: 3000,
+      calculation: medium.reviewed,
+      lines: [{ source: line, detail: "M", taxes: [{ amount: 500 }] }, { gross: 0 }],
+    },
+    {
+      kind: "credit_note",
+      corrects: [{ number: "INV-0001" }],
+      gross: 3000,
+      calculation: medium.reviewed,
+      lines: [{ source: line, detail: "M", taxes: [{ amount: 500 }] }],
+    },
+    {
+      kind: "invoice",
+      gross: 13500,
+      calculation: large.reviewed,
+      lines: [
+        {
+          source: line,
+          detail: "L",
+          rateSource: {
+            parts: [{ name: "VAT", ppm: 80000 }],
+            cheaper: { upTo: 1000, currency: "GBP", parts: [{ name: "VAT", ppm: 50000 }] },
+          },
+          taxes: [{ amount: 1000 }],
+        },
+      ],
+    },
+  ]);
+  expect(await shop.staff("pricing.quote", { order: id })).toEqual(original);
+  expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
+    lines: [{ line, value: 12000, taxes: [{ amount: 2000 }] }, { kind: "delivery" }],
+  });
   const read = (calculation: string) => shop.staff("taxes.of_order", { order: id, calculation });
   expect(await read(original.id)).toMatchObject({
     calculation: original.id,

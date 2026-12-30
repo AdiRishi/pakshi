@@ -21,6 +21,7 @@ export const fr = translation<typeof en>()({
   missingWhy: "Le lien est incomplet, ou le document n'est plus conservé.",
   net: "Hors taxe",
   number: "Numéro",
+  calculation: "Calcul de la taxe",
   place: "Lieu de livraison",
   price: "Prix",
   print: "Imprimer",

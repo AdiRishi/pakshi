@@ -1,4 +1,4 @@
-import type { Collects } from "@repo/invoices/contract";
+import type { AppliedRate, Collects } from "@repo/invoices/contract";
 import {
   partOf,
   regionalNames,
@@ -8,7 +8,6 @@ import {
   type WhyNoTax,
 } from "@repo/invoices/rules";
 
-import type { AppliedRate } from "../contract/taxes.ts";
 import { areaOf, isLeftOut, placeKey, type TaxPlace, taxPlaceOf } from "./tax-area.ts";
 
 export type Rate = Pick<AppliedRate, "parts" | "cheaper">;

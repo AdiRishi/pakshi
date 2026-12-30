@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { addDeliveries, addProduct, allowCash, browserOf, setDelivery } from "../buyer.ts";
 import { mira, openShop, pounds, type Shop } from "../site.ts";
@@ -219,6 +219,13 @@ it("keeps the rate used to test the limit when the buyer pays tax at the border"
       { source: null, taxes: [], noTax: "export" },
     ],
   });
+  const [invoice] = await shop.staff("invoices.about", { source: "shop", sourceId: order });
+  assert.isDefined(invoice);
+  const { document } = await shop.staff("invoices.get", { id: invoice.id });
+  expect(document.lines).toMatchObject([
+    { rateSource: { parts: [{ ppm: 200000 }] }, taxes: [], noTax: "export" },
+    { rateSource: null, taxes: [], noTax: "export" },
+  ]);
 });
 
 it("charges the whole rate for food until staff write a lower one", async () => {

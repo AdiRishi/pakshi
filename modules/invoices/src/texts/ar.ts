@@ -21,6 +21,7 @@ export const ar = translation<typeof en>()({
   missingWhy: "الرابط غير مكتمل، أو لم يعد المستند محفوظًا.",
   net: "قبل الضريبة",
   number: "الرقم",
+  calculation: "حساب الضريبة",
   place: "مكان التوريد",
   price: "السعر",
   print: "طباعة",

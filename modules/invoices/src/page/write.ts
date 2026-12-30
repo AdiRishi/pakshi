@@ -93,6 +93,7 @@ export function writeDocument(document: Document): Written {
       ),
       ...(replacedBy === undefined ? [] : [[say("replacedBy"), replacedBy] as const]),
       [say("place"), placeInWords(place, reader)],
+      ...(document.calculation ? [[say("calculation"), document.calculation] as const] : []),
     ],
     buyer:
       buyer.name || buyerLines.length

@@ -53,6 +53,7 @@ export function IssuedDocument({ invoice }: { invoice: Invoice }) {
             [text.issued, day(issuedOn)],
             [text.supplied, day(suppliedOn)],
             [text.place, place],
+            [text.calculation, document.calculation],
             [text.why, reason],
           ]}
         />
