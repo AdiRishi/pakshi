@@ -45,7 +45,17 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
+      # An older run can get here last, and would take the newer changesets out of the PR.
+      - name: Look for a newer commit
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
       - name: Open or update the version PR
+        if: steps.newest.outputs.sha == github.sha
         uses: changesets/action/version@v2.2.0
         with:
           github-token: ${{ steps.app.outputs.token }}
