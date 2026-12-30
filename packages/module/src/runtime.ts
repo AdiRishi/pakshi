@@ -31,6 +31,7 @@ export {
 export { forEachStudioLanguage, readerFor, staffReader, studioLanguage } from "./calls/reader.ts";
 export {
   assignedRoles,
+  recordActionNeeds,
   mayWork,
   checkNeeds,
   checkPerson,

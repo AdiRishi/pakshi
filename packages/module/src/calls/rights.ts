@@ -1,4 +1,4 @@
-import type { Needs, StaffRights } from "@repo/definition";
+import { type Handlers, type Needs, permissionOn, type StaffRights } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 
@@ -17,6 +17,11 @@ export const rightsBehind = Effect.map(Call, ({ staff, pressedBy }) => staff ?? 
 /** Whether they have all of this. `null` is a visitor or a job, which has nothing. */
 export const mayDo = (rights: Pick<StaffRights, "permissions"> | null, needs: Needs) =>
   rights !== null && permissionsOf(needs).every((one) => rights.permissions.includes(one));
+
+export const recordActionNeeds = ({ collection, needs }: Handlers["actions"][number]) => [
+  permissionOn(collection, "read"),
+  ...permissionsOf(needs),
+];
 
 /** A single assignment must carry every permission required on its target. */
 export const assignedRoles = (staff: StaffAccess | null, directory: string, needs: Needs) =>
