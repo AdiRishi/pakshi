@@ -251,3 +251,40 @@ it("checks and publishes an imported correction against the same live course", a
     venue: "Hall",
   });
 });
+
+it("keeps both translations when an imported draft needs a shorter session title", async () => {
+  const site = await openSite(
+    siteOf(
+      {
+        courses: collection("content", {
+          sessions: {
+            kind: "list",
+            fields: { title: { kind: "text", translated: true, maxLength: 8 } },
+          },
+        }),
+      },
+      { languages: ["en", "fr"] },
+    ),
+  );
+  const course = { collection: "courses", id: "wheel" };
+  const languages = [
+    { language: "en", title: "Morning" },
+    { language: "fr", title: "Cours du matin" },
+  ].map(({ language, title }) => ({
+    language,
+    values: { sessions: [{ title }] },
+    seo: { title: null, description: null },
+    oldPaths: [],
+  }));
+  expect(
+    await site.importing("import.save", {
+      collection: course.collection,
+      run: crypto.randomUUID(),
+      entries: [{ entry: { id: course.id, languages }, source: JSON.stringify(languages) }],
+    }),
+  ).toEqual([null]);
+  expect((await site.staff("content.open", course)).languages).toMatchObject([
+    { values: { sessions: [{ title: "Morning" }] } },
+    { values: { sessions: [{ title: "Cours du matin" }] } },
+  ]);
+});

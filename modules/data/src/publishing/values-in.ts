@@ -132,7 +132,7 @@ export const withKnown = (
   was: Stored,
   /** For each file that came along, those that are there from the same upload. */
   same: readonly (readonly string[])[],
-  aligned: Map<string, Stored>,
+  aligned: Map<string, Stored> | undefined,
   path = "",
 ): Row =>
   Object.fromEntries(
@@ -167,7 +167,7 @@ export const withKnown = (
           const item = areUnnamed ? known[index] : known.find(({ id }) => id === row["id"]);
           if (!item || (item.values["type"] ?? null) !== (row["type"] ?? null)) return row;
           const here = path + name + "." + (index + 1);
-          if (areUnnamed) aligned.set(here, item.values);
+          if (areUnnamed) aligned?.set(here, item.values);
           return {
             id: item.id,
             ...withKnown(item.fields, row, item.values, same, aligned, here + "."),

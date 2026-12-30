@@ -162,7 +162,7 @@ function fileEncoder(problems: Problem[]) {
 export const encode = Effect.fnUntraced(function* (
   fields: Fields,
   values: Values,
-  draft?: { readonly aligned: ReadonlyMap<string, Stored> },
+  draft?: { readonly aligned: ReadonlyMap<string, Stored> | undefined },
 ) {
   const [language] = (yield* Call).release.definition.languages;
   const problems: Problem[] = [];
@@ -215,7 +215,7 @@ export const encode = Effect.fnUntraced(function* (
         fields = details.fields;
       }
       const body = yield* encodeFields(fields, field.kind === "list" ? values : rest, item);
-      const aligned = draft?.aligned.get(item.map(({ name }) => name).join("."));
+      const aligned = draft?.aligned?.get(item.map(({ name }) => name).join("."));
       // Untranslated items can lack words. Neither side can claim an exception by position.
       const needsId =
         aligned &&

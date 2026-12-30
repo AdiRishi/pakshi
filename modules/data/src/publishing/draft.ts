@@ -216,6 +216,7 @@ export const writeInto = Effect.fnUntraced(function* (
   collection: Collection,
   before: Draft,
   written: Writing,
+  entry?: Pick<Entry, "live" | "planned">,
 ) {
   const { name, definition } = collection;
   const language = yield* chooseLanguage(written.language);
@@ -233,7 +234,9 @@ export const writeInto = Effect.fnUntraced(function* (
   const same = known.length
     ? yield* Effect.forEach(sent, (file) => files.findSame(file, known))
     : [];
-  const aligned = new Map<string, Stored>();
+  // A fresh draft has no approvals to inherit by matching items in translation order.
+  const approved = entry && (entry.planned !== null || Object.keys(entry.live).length > 0);
+  const aligned = approved ? new Map<string, Stored>() : undefined;
   const values = yield* withHiddenAmounts(
     fields,
     withKnown(fields, written.values, was, same, aligned),
