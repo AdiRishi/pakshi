@@ -167,7 +167,7 @@ const account = HttpApiBuilder.group(CloudApi, "account", (calls) =>
 );
 
 /**
- * Does something with the project in the address, for whoever may do that. Their role can end in the
+ * Does something with the project in the address, for whoever may do that. Their permission can end in the
  * moment between, which is `NoProject` as well.
  */
 const forProject = <A, const Refusals extends readonly AnyError[]>(

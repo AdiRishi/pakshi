@@ -110,6 +110,12 @@ export async function finishRestore(asked: Asked, { backup, build, commit }: Res
       decision: decisionOf(asked),
     },
     { if: { restoring, wantedBuildId } },
-  ).catch(failWith("The project changed. Check its status and retry the restore.", "condition"));
+  ).catch(
+    failWith(
+      "The project changed. Check its status and retry the restore.",
+      "condition",
+      "not_found",
+    ),
+  );
   await clearStudios.start({}, { id: crypto.randomUUID() });
 }

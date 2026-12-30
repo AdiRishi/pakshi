@@ -65,10 +65,11 @@ export async function addProject(
 
 export async function listProjects(accountId: string) {
   const sites = await visibleSites(accountId);
-  return site.system.data.projects.all({
+  const projects = site.system.data.projects.all({
     where: { id: { in: [...sites.keys()] } },
     orderBy: { name: "asc" },
   });
+  return Array.fromAsync(projects, ({ name }) => ({ name }));
 }
 
 /** So many earlier ones does the command show. */
@@ -120,21 +121,20 @@ export async function readStatus(project: Asked): Promise<ProjectStatus> {
 }
 
 export async function siteStatus(project: Asked) {
-  const status = await readState(project);
+  const status = await readState(project, can(project, "data.rewind"));
   return {
     ...status,
     missingKeys: can(project, "secrets.read") ? status.missingKeys : [],
-    rewind: can(project, "data.rewind") ? status.rewind : null,
     takenOffline: can(project, "activity.read")
       ? status.takenOffline
       : status.takenOffline && { by: null, why: null },
   };
 }
 
-export async function readState({ id, name }: Pick<Project, "id" | "name">) {
+export async function readState({ id, name }: Pick<Project, "id" | "name">, showRewind = false) {
   const [project, rewind, { items: releases }] = await Promise.all([
     site.system.data.projects.get({ id }, { include: { refusedBuild: true, mainDomain: true } }),
-    readLastRewind(id),
+    showRewind ? readLastRewind(id) : null,
     listReleases(id),
   ]);
   if (!project) throw new NoProject({ project: name });
@@ -177,14 +177,14 @@ export async function openToChange({ id, name }: Project) {
   if (!project) throw new NoProject({ project: name });
   if (project.dataGoesAt)
     throw new Refused({
-      reason: `${name} is deleted, and its data goes soon. An owner can bring it back at ${site.url(`/sites/${name}`)}.`,
+      reason: `${name} is deleted, and its data goes soon. Someone with permission to delete the site can restore it at ${site.url(`/sites/${name}`)}.`,
     });
   if (project.takenOffline)
     throw new Refused({
       reason:
         project.liveBuildId === null
-          ? `Deployments of ${name} are paused, so nothing in it can be changed. An owner can allow them again at ${site.url(`/sites/${name}`)}.`
-          : `${name} was taken offline, so nothing in it can be changed. An owner can put it online again at ${site.url(`/sites/${name}`)}.`,
+          ? `Deployments of ${name} are paused, so nothing in it can be changed. Someone with permission to manage availability can resume them at ${site.url(`/sites/${name}`)}.`
+          : `${name} was taken offline, so nothing in it can be changed. Someone with permission to manage availability can put it online again at ${site.url(`/sites/${name}`)}.`,
     });
   return project;
 }

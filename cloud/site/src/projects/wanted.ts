@@ -179,7 +179,7 @@ const wantRelease = (
 /**
  * A change that withdraws the previews is only saved if nobody wrote to the project since it was read,
  * and a look at its domain can do that in the same moment. So it reads everything once more. Whoever has
- * lost their role is refused again.
+ * lost permission is refused again.
  */
 async function onceMoreIfChanged<Saved>(work: () => Promise<Saved>) {
   try {
@@ -309,11 +309,12 @@ export async function cancelDeletion(asked: Asked) {
       { if: { dataGoesAt: { gt: site.now() } }, alsoSave: by(asked, "site.kept") },
     );
   } catch (error) {
+    if (refused(error, "not_found")) throw new NoProject({ project: name });
     if (!refused(error, "condition")) throw error;
     const { dataGoesAt } = (await site.system.data.projects.get({ id })) ?? {};
     // Somebody else has just brought it back.
     if (dataGoesAt === null) return;
-    // Then it was the role of whoever asks that has ended.
+    // Then it was the permission of whoever asks that has ended.
     if (dataGoesAt && dataGoesAt > site.now()) throw new NoProject({ project: name });
     throw new Refused({ reason: `The data of ${name} is gone, so it can't come back.` });
   }
@@ -691,6 +692,7 @@ export async function rewind(asked: Asked, { id, to }: { readonly id: string; re
   } catch (error) {
     // The same call has come a second time in this moment.
     if (refused(error, "duplicate")) return;
+    if (refused(error, "not_found")) throw new NoProject({ project: asked.name });
     throw refused(error, "condition") ? isTakenBack(asked) : error;
   }
 }

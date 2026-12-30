@@ -2,7 +2,7 @@ import { refused } from "pakshi";
 
 import { endDeed } from "../deeds/note";
 import { clearStudios } from "../handlers/clear-studios";
-import { pendingCaller, onlyForCaller } from "../people/people";
+import { pendingCaller, saveForCaller } from "../people/people";
 import { neverChecked } from "../people/studios";
 import { foundIn, openPlatform } from "../platform";
 import type { Project } from "../projects/projects";
@@ -15,7 +15,7 @@ import { site } from "../site";
  */
 async function drop({ id, rewindId }: { readonly id: string; readonly rewindId: string }) {
   const problem =
-    "Whoever asked for it was removed before it began, so the records stay as they are.";
+    "The person who requested this rewind lost access before it began. The records stay as they are.";
   try {
     await site.system.batch((data) => {
       data.rewinds.update(rewindId, { doneAt: site.now(), problem }, { if: { wayBack: null } });
@@ -66,17 +66,13 @@ export async function takeBack(project: RunningProject, report: (step: string) =
     report,
     async note(before) {
       if (caller)
-        await site.system.batch(
-          (data) => {
-            onlyForCaller(data, caller);
-            data.rewinds.update(
-              id,
-              { wayBack: before, startedAt: site.now() },
-              { if: { doneAt: null } },
-            );
-          },
-          { ifAccountsActive: [{ id: askedBy }] },
-        );
+        await saveForCaller(caller, (data) => {
+          data.rewinds.update(
+            id,
+            { wayBack: before, startedAt: site.now() },
+            { if: { doneAt: null } },
+          );
+        });
     },
   });
   if (outcome.status === "later") return outcome;

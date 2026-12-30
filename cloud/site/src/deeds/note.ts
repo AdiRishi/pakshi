@@ -62,7 +62,7 @@ export async function endDeed(
   await site.system.data.deeds.update(id, { state }).catch(ignore("not_found"));
 }
 
-/** Lets nobody change something whose role has just ended. */
+/** Lets nobody change something whose permission has just ended. */
 export async function asLongAsAllowed<Saved>(
   { name }: Pick<Asked, "name">,
   work: () => Promise<Saved>,
@@ -74,7 +74,7 @@ export async function asLongAsAllowed<Saved>(
 
 /**
  * For what somebody does with a project outside of our records. The line is there first, so that nothing
- * happens without one, and only while they still have the role. It goes if nothing happened, and it
+ * happens without one, and only while they still have permission. It goes if nothing happened, and it
  * keeps saying that this began if nobody can know.
  */
 export async function noted<Done>(
