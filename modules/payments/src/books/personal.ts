@@ -36,10 +36,10 @@ export const copyBooks = Effect.fnUntraced(function* (who: Subject) {
   const documents = mineToRead.length
     ? yield* ask(invoices, "copies", { source: "payments", ids: mineToRead.map(({ id }) => id) })
     : [];
-  const contact = (one: Pick<Payment, "buyerEmail" | "buyerName" | "buyerPlace">) =>
+  const contact = (one: Pick<Payment, "buyerEmail" | "buyerName" | "buyerPlace" | "billing">) =>
     one.buyerEmail && !who.addresses.includes(one.buyerEmail.toLowerCase())
       ? {}
-      : Struct.pick(one, ["buyerEmail", "buyerName", "buyerPlace"]);
+      : Struct.pick(one, ["buyerEmail", "buyerName", "buyerPlace", "billing"]);
   return {
     data: {
       payments: paid.map((payment) => ({
