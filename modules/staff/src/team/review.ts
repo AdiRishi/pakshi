@@ -7,6 +7,7 @@ import {
   Database,
   hash,
   isOneOf,
+  lineFor,
   onlyRefusals,
   Refusal,
   releaseIdentity,
@@ -25,7 +26,8 @@ import { team } from "../contract/team.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { checkActiveScopes } from "./active-scopes.ts";
 import { scopeImpact } from "./impact.ts";
-import { signedInOwner } from "./team.ts";
+import { isOwner, signedInOwner } from "./team.ts";
+import { scopeThing } from "./things.ts";
 
 /** Only a signed-in Studio request outside role preview receives this lookup. */
 export const ReviewRuntime = Context.Reference<((release: number) => string | null) | null>(
@@ -35,6 +37,7 @@ export const ReviewRuntime = Context.Reference<((release: number) => string | nu
 
 const readStored = rowsOf(Schema.Struct({ preparedAt: Schema.Int, definition: Schema.String }));
 const decode = Schema.decodeEffect(StoredDefinition);
+const readReviewer = rowsOf(Schema.Struct({ reviewer: Schema.String }));
 const readRevision = rowsOf(Schema.Struct({ revision: Schema.String }));
 const readNames = rowsOf(Schema.Struct({ id: Schema.String, name: Schema.String }));
 const changed = () => staffRefusal("condition", forStaff.said("review.changed"));
@@ -52,13 +55,13 @@ const storedRelease = Effect.fnUntraced(function* (number: number) {
 type Stored = Effect.Success<ReturnType<typeof storedRelease>>;
 type Impact = Effect.Success<ReturnType<typeof scopeImpact>>;
 
-function assignments({ people }: Impact) {
+function assignments({ people }: Impact, side: "after" | "both") {
   const affected = new Set<string>();
   const targets = new Map<string, { directory: string; target: string | null }>();
   for (const person of people) {
     for (const { collection, before, after } of person.collections) {
       affected.add(collection);
-      for (const access of [...before, ...after]) {
+      for (const access of side === "after" ? after : [...before, ...after]) {
         if (access.kind === "assignment") {
           const { directory, target } = access;
           targets.set(JSON.stringify([directory, target]), { directory, target });
@@ -74,7 +77,7 @@ const membershipOf = Effect.fnUntraced(function* (
   next: SiteDefinition,
   impact: Impact,
 ) {
-  const { affected, targets } = assignments(impact);
+  const { affected, targets } = assignments(impact, "after");
   const answers = yield* tell(team, "scope_membership", { live, next, affected, targets });
   const [membership] = answers;
   if (answers.length !== 1 || !membership?.length) return yield* unavailable();
@@ -111,9 +114,10 @@ const proposal = Effect.fnUntraced(function* (
       evidence,
     }),
   );
-  const [approval] = yield* sql`SELECT 1 FROM staff_scope_reviews r
-    JOIN staff_users u ON u.id = r.reviewer AND u.role = ${ownerRole} WHERE r.digest = ${digest}`;
+  const [approval] = yield* readReviewer(sql`SELECT reviewer FROM staff_scope_reviews r
+    JOIN staff_users u ON u.id = r.reviewer AND u.role = ${ownerRole} WHERE r.digest = ${digest}`);
   const recheck = Effect.gen(function* () {
+    if (!approval || !(yield* isOwner(approval.reviewer))) return yield* changed();
     if (!Equal.equals(evidence, yield* membership)) return yield* changed();
   });
   return { impact, approved: approval !== undefined, digest, recheck };
@@ -146,7 +150,7 @@ export const scopeReview = Effect.fnUntraced(function* ({
     next: candidate.definition,
   });
   if (!changes) return yield* unavailable();
-  const references = assignments(impact).targets.flatMap(({ directory, target }) =>
+  const references = assignments(impact, "both").targets.flatMap(({ directory, target }) =>
     target === null ? [] : [{ to: directory, id: target }],
   );
   const [targets = []] = references.length ? yield* tell(team, "scope_titles", { references }) : [];
@@ -158,7 +162,7 @@ export const scopeReview = Effect.fnUntraced(function* ({
   const byId = new Map(names.map(({ id, name }) => [id, name]));
   const people = impact.people.map((person) => ({
     ...person,
-    name: byId.get(person.id) ?? person.id,
+    name: byId.get(person.id)!,
   }));
   return {
     release,
@@ -182,8 +186,15 @@ export const approveScope = Effect.fnUntraced(function* ({
   if (!current.digest || current.revision !== revision) return yield* changed();
   if (current.approved) return;
   const { sql } = yield* Database;
-  yield* sql`INSERT OR REPLACE INTO staff_scope_reviews (digest, reviewer, release, revision)
-    VALUES (${current.digest}, ${current.owner.id}, ${release}, ${revision})`;
+  yield* sql`INSERT OR REPLACE INTO staff_scope_reviews (digest, reviewer)
+    VALUES (${current.digest}, ${current.owner.id})`;
+  const { statement } = yield* lineFor({
+    operation: "staff.approve_scope",
+    did: "staff.staff.did.staff.approve_scope",
+    before: scopeThing(release, false),
+    thing: scopeThing(release, true),
+  });
+  yield* statement;
 });
 
 /**

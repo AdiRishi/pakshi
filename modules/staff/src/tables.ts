@@ -97,8 +97,8 @@ export const migrations: Migrations = [
     `CREATE TABLE staff_active_scopes (
       collection TEXT PRIMARY KEY, key TEXT NOT NULL, directory TEXT NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE TABLE staff_scope_reviews (
-      digest TEXT PRIMARY KEY, reviewer TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE,
-      release INTEGER NOT NULL, revision TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+      digest TEXT PRIMARY KEY, reviewer TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE)
+      STRICT, WITHOUT ROWID`,
     `CREATE TRIGGER staff_joined AFTER INSERT ON staff_users BEGIN
       UPDATE staff_setup SET access_revision = lower(hex(randomblob(16)));
     END`,

@@ -178,7 +178,8 @@ export const team = contract("staff", {
       input: { release: Schema.Int, revision: Schema.NonEmptyString },
       output: Schema.Void,
       who: owners,
-      thing: "scope",
+      // Identical retries keep the first decision and its activity line.
+      log: "never",
     }),
     change_role: operation({
       says: "Gives somebody on the staff another role. It counts at once.",
