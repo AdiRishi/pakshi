@@ -45,25 +45,27 @@ async function send(answers: Readonly<Record<string, string>>, page = "/contact"
 }
 const emailsTo = async (address: string) => (await readEmails()).filter(({ to }) => to === address);
 
-it("follows staff in who hears about a form, and in what it says to visitors", async () => {
+const reply = {
+  en: { subject: "{name}", text: "Hello {name}, we have it.\n{family}, write to us." },
+};
+const settings = { collection, revision: null, notify: [], thanks: {}, reply };
+
+it("notifies the chosen desk and falls back to English only for the missing French thanks", async () => {
   await openSite(site);
   const olga = await openAsOwner("Olga");
   const opened = await olga.call("forms.settings", { collection });
   expect(opened).toMatchObject({ notify: null, sitesNotify: "staff", repliesTo: "Email" });
-  const settings = {
-    collection,
-    revision: null,
+  await olga.call("forms.save_settings", {
+    ...settings,
     notify: ["desk@site.example"],
     thanks: { en: "Thank you.\n\nWe write today.", fr: " " },
     reply: {
       en: { subject: "Your question", text: "Hello {name}, we have it." },
       fr: { subject: "Votre question", text: "Bonjour {name}, elle est arrivée." },
     },
-  };
-  await olga.call("forms.save_settings", settings);
+  });
 
   const asha = { name: "Asha", email: "asha@home.example", budget: "120" };
-  // The page says in which language they are, and nobody has thanked in French.
   expect(await send(asha, "/fr/contact")).toEqual({
     sent: true,
     thanks: "Thank you.\n\nWe write today.",
@@ -72,20 +74,40 @@ it("follows staff in who hears about a form, and in what it says to visitors", a
     { subject: "Votre question", text: expect.stringContaining("Bonjour Asha, elle est arrivée.") },
   ]);
   expect(await emailsTo("olga@site.example")).toEqual([]);
-  const [told] = await emailsTo("desk@site.example");
-  expect(told?.text).toContain("Asha");
+  const desk = await emailsTo("desk@site.example");
+  expect(desk).toMatchObject([{ text: expect.stringContaining("Asha") }]);
   // Staff chose this address, and it isn't of anybody who may see amounts.
   // The link has an ID, which can have any digits.
-  expect(told?.text.replaceAll(/https:\S+/gu, "")).not.toContain("120");
+  expect(desk[0]?.text.replaceAll(/https:\S+/gu, "")).not.toContain("120");
+});
 
+it("keeps form settings private from staff who can only edit enquiries", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
   const hal = await openAsColleague(olga, "Hal", "helper");
   await expect(hal.call("forms.settings", { collection })).rejects.toMatchObject({
     code: "not_allowed",
   });
+  await expect(hal.call("forms.save_settings", settings)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+});
+
+it("keeps the new recipients when a stale settings save tries to turn off notifications", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  const notify = ["desk@site.example"];
+  const { revision } = await olga.call("forms.save_settings", { ...settings, notify });
   await expect(olga.call("forms.save_settings", settings)).rejects.toMatchObject({
     code: "condition",
   });
-  const { revision } = await olga.call("forms.settings", { collection });
+  expect(await olga.call("forms.settings", { collection })).toMatchObject({ revision, notify });
+});
+
+it("identifies invalid recipients, unknown reply fields and missing default translations", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  const { revision } = await olga.call("forms.save_settings", settings);
   for (const [wrong, fields] of [
     [{ notify: ["desk"] }, ["notify"]],
     [{ reply: { en: { subject: "Hi", text: "Hello {nme}" } } }, ["reply/en/text"]],
@@ -95,11 +117,6 @@ it("follows staff in who hears about a form, and in what it says to visitors", a
       olga.call("forms.save_settings", { ...settings, revision, ...wrong }),
     ).rejects.toMatchObject({ code: "invalid", fields });
 });
-
-const reply = {
-  en: { subject: "{name}", text: "Hello {name}, we have it.\n{family}, write to us." },
-};
-const settings = { collection, revision: null, notify: [], thanks: {}, reply };
 
 it("answers, names and quotes only what the visitor sent, whatever staff keep beside it", async () => {
   const forStaff = { visitor: "hidden" } as const;
@@ -144,7 +161,7 @@ it("answers, names and quotes only what the visitor sent, whatever staff keep be
   expect(told?.text).not.toMatch(/Time waster|lead@|Score|Since|New|Is done/u);
 });
 
-it("lets nobody use the automatic reply to write to others", async () => {
+it("omits links and promotions from replies while keeping names in different scripts", async () => {
   await openSite(site);
   const olga = await openAsOwner("Olga");
   await olga.call("forms.save_settings", {
@@ -159,23 +176,34 @@ it("lets nobody use the automatic reply to write to others", async () => {
     { name: "You won 5000. Call +44 20 7946 0000" },
     { name: "evil.", family: "com" },
   ];
-  for (const [at, answers] of wrong.entries())
-    await send({ ...answers, email: `victim${at}@home.example` });
-  for (const at of wrong.keys())
-    expect(await emailsTo(`victim${at}@home.example`)).toMatchObject([
+  for (const [at, answers] of wrong.entries()) {
+    const email = `victim${at}@home.example`;
+    await send({ ...answers, email });
+    expect(await emailsTo(email)).toMatchObject([
       // Without the name nothing is left of the subject.
       { subject: "A site", text: expect.stringContaining("Hello, we have it.") },
     ]);
+  }
   await send({ name: "Dr. Zoë O'Neill-Rao", email: "zoe@home.example" });
   await send({ name: "நிலா", email: "nila@home.example" });
   expect(await emailsTo("zoe@home.example")).toMatchObject([{ subject: "Dr. Zoë O'Neill-Rao" }]);
   expect(await emailsTo("nila@home.example")).toMatchObject([{ subject: "நிலா" }]);
+});
 
-  // Three a day are enough for anybody who asks something, and these are one inbox.
-  const inbox = ["vic.tim@gmail.com", "victim+1@gmail.com", "Victim@googlemail.com"];
-  for (const email of [...inbox, "v.i.c.t.i.m@gmail.com", "victim+2@gmail.com"])
-    await send({ name: "Asha", email });
-  expect((await readEmails()).filter(({ to }) => /g(?:oogle)?mail/u.test(to))).toHaveLength(3);
+it("limits daily replies to three per inbox across Gmail aliases without blocking other inboxes", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  await olga.call("forms.save_settings", settings);
+  const first = ["vic.tim@gmail.com", "victim+1@gmail.com", "Victim@googlemail.com"];
+  const other = "asha@gmail.com";
+  for (const email of [...first, "v.i.c.t.i.m@gmail.com", "victim+2@gmail.com", other])
+    expect(await send({ name: "Asha", email })).toMatchObject({ sent: true });
+  expect((await readEmails()).map(({ to }) => to).sort()).toEqual([
+    "asha@gmail.com",
+    "vic.tim@gmail.com",
+    "victim+1@gmail.com",
+    "victim@googlemail.com",
+  ]);
 });
 
 it("goes on with a reply that asks for a question of before, and says so to staff", async () => {
