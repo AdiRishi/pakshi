@@ -357,3 +357,101 @@ it("keeps an oversized list through a reorder but checks unnamed replacements ag
   await expect(page.publish("en")).rejects.toMatchObject({ problems: [{ path: "sessions" }] });
   expect(await page.read()).toMatchObject({ sessions: [second, first] });
 });
+
+it("keeps a shared venue when an existing translation catches up with a new session", async () => {
+  const page = await open(sessions(venues, 12));
+  const soir = { ...evening, title: "Soir" };
+  await page.save({ sessions: [evening] });
+  await page.save({ sessions: [soir] }, "fr");
+  await page.publish("en", "fr");
+  await page.save({ sessions: [evening, morning] });
+  await page.publish("en");
+  expect(await page.read("fr")).toMatchObject({ sessions: [soir] });
+
+  await page.release(sessions(["Garden"], 5));
+  await page.save({ sessions: [soir, morning] }, "fr");
+  expect(
+    await page.site.staff("content.unfinished", { ...page.entry, language: "fr" }),
+  ).toMatchObject({
+    paths: ["sessions.2.title"],
+  });
+  const matin = { ...morning, title: "Matin" };
+  await page.save({ sessions: [soir, matin] }, "fr");
+  await page.publish("fr");
+  expect(await page.read("fr")).toMatchObject({ sessions: [soir, matin] });
+});
+
+function importedSessions(page: Awaited<ReturnType<typeof open>>, english: Row, french?: Row) {
+  const { collection, id } = page.entry;
+  const part = (language: string, session: Row) => ({
+    language,
+    values: { sessions: [session] },
+    seo: { title: null, description: null },
+    oldPaths: [],
+  });
+  const languages = [part("en", english), ...(french ? [part("fr", french)] : [])];
+  const entry = { id, languages };
+  const batch = { collection, run: crypto.randomUUID() };
+  return {
+    save: () =>
+      page.site.importing("import.save", {
+        ...batch,
+        entries: [{ entry, source: JSON.stringify(entry) }],
+      }),
+    check: () =>
+      page.site.importing("import.check", {
+        collection,
+        entries: [entry],
+        files: [],
+        publish: true,
+      }),
+    publish: () =>
+      page.site.importing("import.publish", {
+        ...batch,
+        entries: [{ id, languages: languages.map(({ language }) => language), publishedAt: null }],
+      }),
+  };
+}
+
+it("flags a replacement that would empty a published translation during review and import", async () => {
+  const page = await open(sessions(venues, 12));
+  const matin = { ...morning, title: "Matin" };
+  const both = importedSessions(page, morning, matin);
+  expect(await both.save()).toEqual([null]);
+  expect(await both.publish()).toEqual([null]);
+  const replacement = importedSessions(page, evening);
+  expect(await replacement.check()).toMatchObject([{ problems: [{ field: "sessions" }] }]);
+  expect(await replacement.save()).toEqual([null]);
+  await expect(
+    page.site.staff("content.ask_review", await page.command("en")),
+  ).rejects.toMatchObject({
+    problems: [{ path: "sessions.1.title", language: "fr" }],
+  });
+  expect(await replacement.publish()).toMatchObject([{ isStaffs: false }]);
+  expect(await page.read("fr")).toMatchObject({ sessions: [matin] });
+});
+
+it("requires the item ID when a reimported translation claims a retired choice", async () => {
+  const page = await open(sessions(venues, 12));
+  const matin = { ...morning, title: "Matin" };
+  const first = importedSessions(page, morning, matin);
+  expect(await first.save()).toEqual([null]);
+  expect(await first.publish()).toEqual([null]);
+  await page.release(sessions(["Garden"], 12));
+
+  const anonymous = importedSessions(
+    page,
+    { ...morning, venue: "Garden" },
+    { title: "Midi", venue: "Hall" },
+  );
+  expect(await anonymous.check()).toMatchObject([{ problems: [{ field: "sessions" }] }]);
+  expect(await anonymous.save()).toMatchObject([{ message: expect.stringContaining("ID") }]);
+  expect(await page.read("fr")).toMatchObject({ sessions: [matin] });
+
+  const midi = { ...morning, title: "Midi" };
+  const named = importedSessions(page, morning, midi);
+  expect(await named.check()).toMatchObject([{ problems: [] }]);
+  expect(await named.save()).toEqual([null]);
+  expect(await named.publish()).toEqual([null]);
+  expect(await page.read("fr")).toMatchObject({ sessions: [midi] });
+});

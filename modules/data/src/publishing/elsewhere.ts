@@ -169,6 +169,7 @@ export const changesElsewhere = Effect.fnUntraced(function* (
   const { languages } = (yield* Call).release.definition;
   // A language that the site has dropped stays as it was. Nobody can write in it any more.
   const others = languages.filter((language) => !values.has(language));
+  if (!others.length) return [];
   const rows = yield* readPages(sql`SELECT language, more FROM ${sql(collection.table)}
     WHERE id = ${id} AND ${isOneOf(sql, "language", others)}`);
   return yield* Effect.forEach(

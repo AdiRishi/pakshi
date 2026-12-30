@@ -4,10 +4,10 @@ import { Call, type Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { hadNoAnswer, refusalOf } from "../checks/ask-site.ts";
-import { findRefused } from "../checks/content.ts";
+import { checkContent } from "../checks/content.ts";
 import type { ImportedEntry, ImportInput, ImportOutput } from "../contract/importing.ts";
 import { chooseAddresses } from "../publishing/addresses.ts";
-import { type Draft, emptyDraft } from "../publishing/draft.ts";
+import { type Draft, emptyDraft, languagesWith } from "../publishing/draft.ts";
 import { finished } from "../publishing/finished.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { findOwners } from "../publishing/who-has-it.ts";
@@ -33,6 +33,9 @@ const problemsOf = ({ message, problems = [] }: Refusal) =>
     ? problems.map(({ field, wrong = message }): Problem => ({ field, text: wrong }))
     : [alone(message)];
 
+const siteRefusal = (refusal: Refusal) =>
+  hadNoAnswer(refusal) ? Effect.fail(refusal) : Effect.succeed(problemsOf(refusal));
+
 const nothingFound: Checked = { problems: [], remarks: [], missing: [] };
 
 interface Looked {
@@ -57,7 +60,8 @@ const lookAt = Effect.fnUntraced(function* (
   );
   const found: Looked = { references, values: new Map(), draft, problems: [] };
   if (!willBePublished) return found;
-  return yield* finished(collection, draft, languages, entry).pipe(
+  const chosen = yield* languagesWith(collection, languages);
+  return yield* finished(collection, draft, chosen, entry).pipe(
     Effect.map(({ values }): Looked => ({ ...found, values })),
     Effect.catchTag("Refusal", (refusal) =>
       Effect.succeed<Looked>({ ...found, problems: problemsOf(refusal) }),
@@ -98,8 +102,11 @@ const checkEntries = Effect.fnUntraced(function* (
   const refused = new Map<string, readonly Problem[]>();
   for (const { entry, values, draft } of ready) {
     const { id } = entry;
-    const found = yield* findRefused(collection, { id, values, out: draft });
-    if (found.length) refused.set(id, problemsOf(yield* refusalOf(collection, found)));
+    const found = yield* checkContent(collection, { id, values, out: draft }).pipe(
+      Effect.as<readonly Problem[]>([]),
+      Effect.catchTag("Refusal", siteRefusal),
+    );
+    if (found.length) refused.set(id, found);
   }
   return looked.map(({ entry, references, problems }): Checked => ({
     remarks: checkPaths(entry).remarks,
@@ -156,9 +163,7 @@ const askAbout = Effect.fnUntraced(
     const [refused = []] = yield* findRefusedRows(collection, [entry]);
     return refused.length ? problemsOf(yield* refusalOf(collection, refused)) : [];
   },
-  Effect.catchTag("Refusal", (refusal) =>
-    hadNoAnswer(refusal) ? Effect.fail(refusal) : Effect.succeed(problemsOf(refusal)),
-  ),
+  Effect.catchTag("Refusal", siteRefusal),
 );
 
 const checkRows = Effect.fnUntraced(function* (

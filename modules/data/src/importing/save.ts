@@ -35,6 +35,7 @@ export const draftOf = Effect.fnUntraced(function* (
   const { languages: known } = (yield* Call).release.definition;
   const fields = fieldsOf(collection.definition);
   const [first] = languages;
+  const generated = new Set<string>();
   let draft: Draft = emptyDraft;
   for (const { language, values, seo } of languages) {
     const { title, description } = seo;
@@ -46,14 +47,19 @@ export const draftOf = Effect.fnUntraced(function* (
         collection: collection.name,
         fields: short.path.split(".", 1),
       });
-    draft = yield* writeInto(collection, draft, {
-      language,
-      values,
-      seo: {
-        ...(title === null ? undefined : { title }),
-        ...(description === null ? undefined : { description }),
+    draft = yield* writeInto(
+      collection,
+      draft,
+      {
+        language,
+        values,
+        seo: {
+          ...(title === null ? undefined : { title }),
+          ...(description === null ? undefined : { description }),
+        },
       },
-    });
+      { generated },
+    );
   }
   return draft;
 });

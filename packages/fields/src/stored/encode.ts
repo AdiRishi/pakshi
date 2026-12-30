@@ -162,8 +162,15 @@ function fileEncoder(problems: Problem[]) {
 export const encode = Effect.fnUntraced(function* (
   fields: Fields,
   values: Values,
-  mode?: "edit" | { readonly aligned: ReadonlyMap<string, Stored> | undefined },
+  mode?:
+    | "edit"
+    | {
+        readonly aligned: ReadonlyMap<string, Stored> | undefined;
+        /** IDs created for this import can be shared by unfinished translations. */
+        readonly generated: Set<string> | undefined;
+      },
 ) {
+  const draft = mode === "edit" ? undefined : mode;
   const [language] = (yield* Call).release.definition.languages;
   const problems: Problem[] = [];
   const { uploads, named, encodeFile, encodeTranscript } = fileEncoder(problems);
@@ -215,15 +222,26 @@ export const encode = Effect.fnUntraced(function* (
         fields = details.fields;
       }
       const body = yield* encodeFields(fields, field.kind === "list" ? values : rest, item);
-      const aligned = mode !== "edit" && mode?.aligned?.get(item.map(({ name }) => name).join("."));
+      const aligned = draft?.aligned?.get(item.map(({ name }) => name).join("."));
       // Untranslated items can lack words. Neither side can claim an exception by position.
+      const generated = draft?.generated;
       const needsId =
         aligned &&
+        !generated?.has(details.id) &&
         (outsideLimits ||
           [aligned, body].some((values) =>
             problemsIn(fields, values).some(({ reason }) => reason.is !== "required"),
           ));
+      // A different ID here would discard words already supplied in this import.
+      if (needsId && generated)
+        problems.push(
+          problemAt(item, {
+            is: "other",
+            what: "needs its item ID in every translation to keep an earlier value.",
+          }),
+        );
       const id = Predicate.isString(given) && !needsId ? given : crypto.randomUUID();
+      if (given === undefined) generated?.add(id);
       checkId(ids, id, item, problems);
       encoded.push({ id, ...(field.kind === "blocks" && { type }), ...body });
     }
