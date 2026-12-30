@@ -1,10 +1,10 @@
-import { privateLeftOut, refuseProblems } from "@repo/fields";
+import type { Fields } from "@repo/definition";
+import { privateLeftOut, refuseProblems, type Stored } from "@repo/fields";
 import { Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import type { Row } from "../contract/index.ts";
 import { columnsOf, readSaved, storedIn } from "../reading/rows.ts";
-import { fieldsOf, type Collection } from "../schema/layout.ts";
+import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { ChangeOf, Target } from "./changes.ts";
 import { targeted } from "./steps.ts";
@@ -27,22 +27,33 @@ export const readStored = Effect.fnUntraced(function* (collection: Collection, t
 export const checkReplacement = Effect.fnUntraced(function* (
   collection: Collection,
   target: Target,
-  given: Row,
+  after: Stored,
   recheck?: ChangeOf<"update">["recheck"],
 ) {
   const fields = fieldsOf(collection.definition);
-  if (!recheck && !privateLeftOut(fields, given).length) return;
+  if (!recheck && !privateLeftOut(fields, after).length) return;
   const before = yield* readStored(collection, target);
   if (recheck) yield* refuseProblems(collection.name, recheck(before));
-  const [lost] = privateLeftOut(fields, given, before);
+  yield* refusePrivateLoss(collection, fields, before, after);
+});
+
+export const refusePrivateLoss = Effect.fnUntraced(function* (
+  collection: Collection,
+  fields: Fields,
+  before: Stored,
+  after: Stored,
+) {
+  const [lost] = privateLeftOut(fields, after, before);
   if (lost === undefined) return;
   const { path, canBeEmpty } = lost;
   const [group = path] = path.split(".");
-  const orEmpty = canBeEmpty ? `, or send ${path.split(".").at(-1)}: null to empty it` : "";
+  const draft = isContent(collection.definition);
+  const orEmpty =
+    draft || canBeEmpty ? `, or send ${path.split(".").at(-1)}: null to empty it` : "";
   return yield* new Refusal({
     code: "invalid",
-    message: `${collection.name}.${path} is private and has a value, and this write leaves it out. A group and an item of a list change as a whole.`,
-    fix: `Read the record with withPrivate: true and send all of ${group}${orEmpty}.`,
+    message: `${collection.name}.${path} is private. Replacing ${group} without it would erase its saved value.`,
+    fix: `Read the ${draft ? "draft" : "record"} with withPrivate: true and send all of ${group}${orEmpty}.`,
     collection: collection.name,
     fields: [group],
   });

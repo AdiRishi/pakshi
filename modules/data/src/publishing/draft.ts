@@ -1,4 +1,4 @@
-import { isSameEverywhere } from "@repo/definition";
+import { fieldsIn, isSameEverywhere } from "@repo/definition";
 import { SaidSchema } from "@repo/definition/schema";
 import { checkLocked, encode, refuseProblems, Stored, withHiddenAmounts } from "@repo/fields";
 import { Files } from "@repo/files";
@@ -15,6 +15,7 @@ import { findCollection } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { type Part, saveAll } from "../writing/parts.ts";
+import { refusePrivateLoss } from "../writing/replacement.ts";
 import { compareWithLive, isSameIn, Live } from "./changed.ts";
 import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
 import { summaryOf } from "./summary.ts";
@@ -227,7 +228,7 @@ export const writeInto = Effect.fnUntraced(function* (
   // Whoever copies a text from another language brings the amounts in it, also those that they
   // don't see.
   const others = languages.filter((one) => one !== language).map(saysIn);
-  const { files: sent } = yield* Call;
+  const { actor, files: sent } = yield* Call;
   const known = sent.length ? filesOfDraft(before) : [];
   const files = yield* Files;
   // What stands in a place already isn't stored again there, so a job doesn't fill the library.
@@ -251,9 +252,15 @@ export const writeInto = Effect.fnUntraced(function* (
     ...withChanges(collection, before, stored, { language, languages }),
     seo: written.seo ? { ...before.seo, [language]: written.seo } : before.seo,
   };
-  yield* checkLocked(fields, was, valuesIn(collection, draft, language, languages), {
-    mayBring: true,
-  });
+  const after = valuesIn(collection, draft, language, languages);
+  yield* checkLocked(fields, was, after, { mayBring: true });
+  if (source && !importing && actor === "business") {
+    // A cleared group can read back as an empty group with defaults.
+    const replaced = Object.fromEntries(
+      Object.entries(fields).filter(([name]) => (values[name] ?? null) !== null),
+    );
+    yield* refusePrivateLoss(collection, fieldsIn(replaced, language), was, after);
+  }
   return yield* withPages(draft);
 });
 

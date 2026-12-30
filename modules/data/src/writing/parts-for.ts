@@ -72,10 +72,10 @@ export const partsFor = Effect.fnUntraced(function* (
       case "create":
         return [...createRecord(change, now).map(run), ...change.files];
       case "update": {
-        const { collection, target, condition, given, recheck, edit } = change;
+        const { collection, target, condition, recheck, edit } = change;
         return [
           ...mustExist(collection, targeted(target), condition).map(run),
-          { look: checkReplacement(collection, target, given, recheck) },
+          { look: checkReplacement(collection, target, edit.values, recheck) },
           ...updateRecord(collection, target, edit, now).map(run),
           ...change.files,
         ];
