@@ -12,7 +12,7 @@ Use Node 26 and an empty folder. Check charges and confirm the account ID with t
 1. Choose an active zone such as `acme-sites.com`. Dedicate it to Pakshi. The installer adds wildcard routing. Have a workers.dev subdomain and enable Workers Paid, Workers for Platforms, R2 and Email Service.
 2. Decide whether organizations need their own customer domains. The default requires Cloudflare for SaaS on the dedicated zone. For addresses only under `acme-sites.com`, use `--without-customer-domains`. You can't change this choice on upgrade. A subdomain installation always excludes customer domains and needs wildcard certificate coverage below that subdomain.
 3. Choose an installation name. The default is `pakshi`. For another name, append `--name acme` to every host command. Use 1 to 17 lowercase letters or digits. Record the name, account ID, zone and installed package version.
-4. Choose the first administrator and allowed email domains. People with an allowed address can sign in. An owner or administrator can then add them to an organization.
+4. Choose the first administrator and allowed email domains. People with an allowed address can sign in. An organization owner or administrator can then invite them. After they accept, an organization owner grants permissions for each site.
 
 The installation name determines which resources Pakshi manages. For example, `--name acme` creates `acme-engine`, `acme-edge`, `acme-directory` and `acme-builds`. Pakshi records the installation in `pakshi-host-acme-state`, a Worker with a Durable Object and two named secrets. Its state is shared with this host's optional reporting resources. Other installations have separate state Workers.
 

@@ -4,6 +4,7 @@ import { notFound } from "@tanstack/react-router";
 import { onlyWorking } from "../command/logins";
 import { listOpenPreviews } from "../projects/previews";
 import { site } from "../site";
+import { visibleSites } from "./people";
 import { type Removal, organizationsOf } from "./removal";
 import { hasOrganizationRole } from "./roles";
 import { listOpenStudios } from "./studios";
@@ -126,10 +127,10 @@ async function listSameMailbox(id: string, addresses: readonly string[]) {
   );
 }
 
-/** The sites that each of these organizations has, by name. */
-async function sitesOf(organizations: readonly string[]) {
+/** The sites where this account has a hosting permission. */
+async function sitesOf(accountId: string) {
   const projects = await site.system.data.projects.all({
-    where: { organizationId: { in: [...organizations] }, dataGoesAt: null },
+    where: { id: { in: [...(await visibleSites(accountId)).keys()] }, dataGoesAt: null },
     orderBy: { name: "asc" },
   });
   return Map.groupBy(projects, ({ organizationId }) => organizationId);
@@ -168,18 +169,13 @@ export async function openPerson(id: string) {
       { id, what, project, about, state, organizationName: null, role: null },
     ]),
   );
-  const [sites, allSites] = await Promise.all([
-    sitesOf(memberships.map(({ organizationId }) => organizationId)),
-    site.system.data.projects.count({ where: { dataGoesAt: null } }),
-  ]);
+  const sites = await sitesOf(id);
   return {
     id,
     email: account?.email ?? removal?.addresses[0]?.email ?? "",
     name: account?.name ?? removal?.name ?? null,
     isAdministrator: administrator !== null,
     invited: account && admission && { by: admission.by, at: admission.at },
-    /** Every site of the installation, which an administrator can work on. */
-    allSites,
     organizations: memberships
       .filter(hasOrganizationRole)
       .flatMap(({ id, organization, role }) =>

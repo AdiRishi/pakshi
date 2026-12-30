@@ -43,9 +43,11 @@ it("tracks installation invitations until arrival, including after a removal", a
 
 it("shows which sites somebody can work on through each organization, before what a removal does", async () => {
   const [fern, moss] = [await invite("fern"), await invite("moss")];
-  const { id } = await join(fern, "robin@example.com", "member");
+  const { id } = await join(fern, "robin@example.com", "member", ["site.read"]);
   const page = await draw(ada, `/people/${id}`);
-  expect(page.text).toMatch(/They can deploy 1 site.+Organization of fern.+fern-site.+Member/u);
+  expect(page.text).toMatch(
+    /They have permissions for 1 site.+Organization of fern.+fern-site.+Member/u,
+  );
   expect(page.text).not.toMatch(/moss|Remove from/u);
   expect((await draw(fern.visitor, `/people/${id}`)).text).toContain("This page isn&#x27;t here");
   await expect(

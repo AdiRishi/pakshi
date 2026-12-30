@@ -155,23 +155,16 @@ function Invited({
 
 /** The roles that somebody has, each with what it lets them do and with the sites that it is for. */
 function Access() {
-  const { organizations, isAdministrator, isMe, invited, allSites, otherOrganizations } =
-    route.useLoaderData();
+  const { organizations, isAdministrator, isMe, otherOrganizations } = route.useLoaderData();
   const text = useWords(words);
   const name = useName();
   const actionsFor = useRoleActions();
   const [isAdding, setIsAdding] = useState(false);
-  const sites = isAdministrator
-    ? allSites
-    : organizations.reduce((count, organization) => count + organization.sites.length, 0);
+  const sites = organizations.reduce((count, organization) => count + organization.sites.length, 0);
   return (
     <Section
       title={text.access}
-      description={
-        isAdministrator || organizations.length
-          ? (invited ? text.willReach : text.canReach)(sites)
-          : text.canReachNothing
-      }
+      description={text.canReach(sites)}
       action={
         otherOrganizations.length
           ? { label: text.addTo, onAction: () => setIsAdding(true) }
@@ -185,7 +178,6 @@ function Access() {
               icon={<ShieldCheck />}
               title={text.roles.administrator}
               detail={text.may.administrator}
-              end={text.everySite}
             />
           )}
           {organizations.map(({ membership, id, name: organization, role, sites }) => {

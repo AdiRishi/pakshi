@@ -39,20 +39,16 @@ export const words = inLanguages({
       owner: (organization: string) => `Owner of ${organization}`,
     },
     roleHints: {
-      member:
-        "Can deploy sites, roll back releases and set secrets. Code they deploy can read and change all data of a site.",
+      member: "Needs separate permissions for each site, including permission to deploy.",
       owner:
-        "Can do everything a member can. Can also create, move and delete sites, change domains and deploy keys, and manage the organization.",
-      administrator:
-        "Can work on every site of every organization, manage people and organizations, and manage Pakshi versions.",
-      none: "Can sign in, but sees no sites until they accept an organization invitation.",
+        "Can manage the organization, create and transfer sites, and grant permissions for each site.",
+      administrator: "Can manage people, organizations, installation settings and Pakshi versions.",
+      none: "Can sign in without joining an organization.",
     },
     may: {
-      member: "Can deploy, roll back releases and set secrets.",
-      owner:
-        "Can deploy, roll back releases and set secrets, and manage sites, domains, deploy keys and the organization.",
-      administrator:
-        "Can work on every site of every organization, manage people and organizations, and manage Pakshi versions.",
+      member: "Can work on sites with the permissions an owner grants.",
+      owner: "Can manage the organization, create and transfer sites, and grant site permissions.",
+      administrator: "Can manage people, organizations, installation settings and Pakshi versions.",
     },
     noOrganization: "No organization yet",
     outsider: "External",
@@ -76,16 +72,9 @@ export const words = inLanguages({
     inviteAgainWhy: "The email explains how to sign in and what they can do now.",
 
     canReach: (sites: number) =>
-      sites === 0
-        ? "They have a role, but there are no sites yet."
-        : `They can deploy ${sites === 1 ? "1 site" : `${sites} sites`}. Code they deploy can read and change all data of a site.`,
-    willReach: (sites: number) =>
-      sites === 0
-        ? "They have a role, but there are no sites yet."
-        : `Once they sign in, they can deploy ${sites === 1 ? "1 site" : `${sites} sites`}. Code they deploy can read and change all data of a site.`,
-    canReachNothing:
-      "They can sign in, but see no sites until they accept an organization invitation.",
-    everySite: "All sites",
+      sites
+        ? `They have permissions for ${sites === 1 ? "1 site" : `${sites} sites`}.`
+        : "They have no site permissions.",
     addTo: "Invite to an organization…",
     addToTitle: (who: string) => `Invite ${who} to an organization`,
     addToWhy: "They can work on the organization's sites once they accept the invitation in Sites.",
@@ -121,7 +110,7 @@ export const words = inLanguages({
     noneRemovedWhy:
       "To remove someone, open their page under People. They then appear here, with anything that is still to do.",
     ownerless: "Sites without a Studio owner",
-    ownerlessWhy: "An organization owner can choose a Studio owner on the site's page.",
+    ownerlessWhy: "Hosting permissions do not give access to Studio.",
 
     remove: (consoleName: string) => `Remove from ${consoleName}`,
     removeAsk: (who: string, consoleName: string) => `Remove ${who} from ${consoleName}?`,
@@ -211,9 +200,8 @@ export const words = inLanguages({
     },
     makeRoleWhy: {
       owner:
-        "They can then also create, move and delete sites, change domains and deploy keys, and manage the organization.",
-      member:
-        "They can still deploy, but can't manage sites, domains, deploy keys or the organization any more. Deploy keys they created for this organization's sites stop working.",
+        "They can manage the organization, create and transfer sites, and grant site permissions.",
+      member: "They keep their site permissions and lose the ability to manage the organization.",
     },
     takeOut: "Remove from organization",
     leave: "Leave organization",
@@ -264,20 +252,19 @@ export const words = inLanguages({
       owner: (organization) => `Propriétaire ${de(organization)}`,
     },
     roleHints: {
-      member:
-        "Peut déployer des sites, revenir à une version précédente et enregistrer des secrets. Le code déployé peut lire et changer toutes les données d'un site.",
+      member: "A besoin de permissions pour chaque site, notamment pour déployer.",
       owner:
-        "Peut faire tout ce que fait un membre. Peut aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'organisation.",
+        "Peut gérer l'organisation, créer et transférer des sites et accorder des permissions pour chaque site.",
       administrator:
-        "Peut travailler sur tous les sites de toutes les organisations, gérer les personnes et les organisations, et gérer les versions de Pakshi.",
-      none: "Peut se connecter, mais ne voit aucun site avant d'accepter une invitation dans une organisation.",
+        "Peut gérer les personnes, les organisations, les paramètres de l'installation et les versions de Pakshi.",
+      none: "Peut se connecter sans rejoindre d'organisation.",
     },
     may: {
-      member: "Peut déployer, revenir à une version précédente et enregistrer des secrets.",
+      member: "Peut travailler sur les sites selon les permissions accordées par un propriétaire.",
       owner:
-        "Peut déployer, revenir à une version précédente et enregistrer des secrets, et gérer les sites, les domaines, les clés de déploiement et l'organisation.",
+        "Peut gérer l'organisation, créer et transférer des sites et accorder des permissions pour chaque site.",
       administrator:
-        "Peut travailler sur tous les sites de toutes les organisations, gérer les personnes et les organisations, et gérer les versions de Pakshi.",
+        "Peut gérer les personnes, les organisations, les paramètres de l'installation et les versions de Pakshi.",
     },
     noOrganization: "Pas encore d'organisation",
     outsider: "Externe",
@@ -302,16 +289,9 @@ export const words = inLanguages({
       "L'e-mail explique comment se connecter et ce que la personne peut faire maintenant.",
 
     canReach: (sites) =>
-      sites === 0
-        ? "La personne a un rôle, mais il n'y a pas encore de site."
-        : `La personne peut déployer ${sites === 1 ? "1 site" : `${sites} sites`}. Le code qu'elle déploie peut lire et changer toutes les données d'un site.`,
-    willReach: (sites) =>
-      sites === 0
-        ? "La personne a un rôle, mais il n'y a pas encore de site."
-        : `Une fois connectée, la personne peut déployer ${sites === 1 ? "1 site" : `${sites} sites`}. Le code qu'elle déploie peut lire et changer toutes les données d'un site.`,
-    canReachNothing:
-      "La personne peut se connecter, mais ne voit aucun site avant d'accepter une invitation dans une organisation.",
-    everySite: "Tous les sites",
+      sites
+        ? `Cette personne a des permissions pour ${sites === 1 ? "1 site" : `${sites} sites`}.`
+        : "Cette personne n'a aucune permission sur les sites.",
     addTo: "Inviter dans une organisation…",
     addToTitle: (who) => `Inviter ${who} dans une organisation`,
     addToWhy:
@@ -348,8 +328,7 @@ export const words = inLanguages({
     noneRemovedWhy:
       "Pour retirer quelqu'un, ouvrez sa page sous Personnes. La personne apparaît ensuite ici, avec ce qui reste à faire.",
     ownerless: "Sites sans propriétaire dans Studio",
-    ownerlessWhy:
-      "Un propriétaire de l'organisation peut choisir un propriétaire de Studio sur la page du site.",
+    ownerlessWhy: "Les permissions d'hébergement ne donnent pas accès à Studio.",
 
     remove: (consoleName) => `Retirer ${de(consoleName)}`,
     removeAsk: (who, consoleName) => `Retirer ${who} ${de(consoleName)} ?`,
@@ -440,9 +419,9 @@ export const words = inLanguages({
     },
     makeRoleWhy: {
       owner:
-        "Cette personne peut alors aussi créer, déplacer et supprimer des sites, changer les domaines et les clés de déploiement, et gérer l'organisation.",
+        "Cette personne peut gérer l'organisation, créer et transférer des sites et accorder des permissions pour chaque site.",
       member:
-        "Cette personne peut encore déployer, mais ne peut plus gérer les sites, les domaines, les clés de déploiement ni l'organisation. Les clés de déploiement qu'elle a créées pour les sites de cette organisation ne fonctionnent plus.",
+        "Cette personne garde ses permissions sur les sites et ne peut plus gérer l'organisation.",
     },
     takeOut: "Retirer de l'organisation",
     leave: "Quitter l'organisation",

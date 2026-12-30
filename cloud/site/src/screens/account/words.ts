@@ -70,11 +70,12 @@ export const words = inLanguages({
 
     connect: (computer: string) => `Let ${computer} access all your sites?`,
     access: "Access",
-    asYou: "The pakshi command on this computer will have the same access as you.",
+    asYou:
+      "The pakshi command on this computer can use all your site permissions. Depending on those permissions, it can:",
     can: [
-      "Deploy your organizations' sites and roll back releases",
+      "Deploy sites and roll back releases",
       "Change site secrets, import content, and sign in to a site as a visitor",
-      "For organizations you own: copy all data, change domains, create Studio owners, and delete sites",
+      "Copy site data, change domains and delete sites",
     ],
     ratherOneSite: "Is this for an agent that builds one site?",
     ratherOneSiteWhy:
@@ -222,11 +223,12 @@ export const words = inLanguages({
 
     connect: (computer) => `Donner à ${computer} accès à tous vos sites ?`,
     access: "Accès",
-    asYou: "La commande pakshi sur cet ordinateur aura le même accès que vous.",
+    asYou:
+      "La commande pakshi sur cet ordinateur peut utiliser toutes vos permissions. Selon les permissions accordées, elle peut :",
     can: [
-      "Déployer les sites de vos organisations et revenir à une version précédente",
+      "Déployer des sites et revenir à une version précédente",
       "Changer les secrets d'un site, importer du contenu, et s'y connecter comme visiteur",
-      "Pour les organisations dont vous êtes propriétaire : copier toutes les données, changer les domaines, nommer des propriétaires dans Studio, et supprimer des sites",
+      "Copier les données des sites, changer les domaines et supprimer des sites",
     ],
     ratherOneSite: "Est-ce pour un agent qui construit un seul site ?",
     ratherOneSiteWhy:
