@@ -360,6 +360,8 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
   /** The site's object: its database, and the Runtime that runs beside it. */
   class SiteObject extends DurableObject<Bound> {
+    // A follower ships one module. Every definition follows it across Worker replacements.
+    readonly #followsSite = this.env.FOLLOWS_SITE && all.length === 1;
     readonly #requiresStaffScope = staffScopeRequired(this.ctx.storage);
     readonly #modules = new Map<string, RuntimeModule<Bound>>();
     readonly #open = new Map<string, Promise<Runtime>>();
@@ -513,6 +515,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     /** Lists this version for a release, and says which of the others stay in the list. */
     #list(release: number, version: string, isKnown: (release: number) => boolean) {
+      if (this.#followsSite) return;
       const { listed, others } = this.#releases;
       const before = listed.filter((one) => one.release !== release && isKnown(one.release));
       const next: Releases = { listed: [{ release, version }, ...before], others };
@@ -521,8 +524,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     /** See `Releases`. */
     #versionFor(release: number) {
-      // A follower ships one module. Every definition follows it across Worker replacements.
-      if (this.env.FOLLOWS_SITE && all.length === 1) return first;
+      if (this.#followsSite) return first;
       const { listed, others } = this.#releases;
       const own = listed.find((one) => one.release === release)?.version ?? others;
       return Object.hasOwn(versions, own) ? own : null;
