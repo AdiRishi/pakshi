@@ -1,3 +1,4 @@
+import { wireMoney } from "@repo/definition/wire";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Zip from "effect/encoding/Zip";
@@ -416,6 +417,20 @@ it("identifies invalid Indian tax registrations and incomplete addresses", async
     code: "invalid",
     fields: ["place"],
   });
+  expect((await site.ask("invoices.issuers", {}, site.asStaff)).issuers).toEqual([]);
+});
+
+it("rejects nonpositive goods limits and unknown currencies before saving the issuer", async () => {
+  const site = await openSite();
+  for (const goodsUpTo of [wireMoney(0, "GBP"), wireMoney(-1, "GBP"), wireMoney(13500, "ZZZ")]) {
+    const collects = [
+      { place: "GB", ratesOf: { country: "GB", region: "" }, goodsUpTo, taxNumber: null },
+    ];
+    await expect(site.saveIssuer({ collects })).rejects.toMatchObject({
+      code: "invalid",
+      fields: ["collects"],
+    });
+  }
   expect((await site.ask("invoices.issuers", {}, site.asStaff)).issuers).toEqual([]);
 });
 

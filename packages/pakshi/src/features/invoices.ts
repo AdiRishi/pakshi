@@ -1,3 +1,5 @@
+import { wireMoney } from "@repo/definition/wire";
+
 import type { Scope } from "../scope.ts";
 import type { Calls, Method } from "./commerce-calls.ts";
 
@@ -20,12 +22,22 @@ export interface Invoices {
   ): Promise<Calls["invoices.download"]["output"]>;
 }
 
+const wireIssuer = ({ collects, ...issuer }: Calls["invoices.save_issuer"]["input"]["issuer"]) => ({
+  ...issuer,
+  collects: collects.map(({ goodsUpTo, ...place }) => ({
+    ...place,
+    goodsUpTo: goodsUpTo && wireMoney(goodsUpTo.minorUnits, goodsUpTo.currency),
+  })),
+});
+
 export const invoiceClient = ({ ask }: Scope): Invoices => ({
   issuers: () => ask("invoices.issuers", {}),
   issuerHistory: (id) => ask("invoices.issuer_history", { id }),
   country: (country) => ask("invoices.country", { country }),
-  preview: (draft) => ask("invoices.preview", draft),
-  saveIssuer: (change) => ask("invoices.save_issuer", change),
+  preview: ({ issuer, ...draft }) =>
+    ask("invoices.preview", { ...draft, issuer: wireIssuer(issuer) }),
+  saveIssuer: ({ issuer, ...change }) =>
+    ask("invoices.save_issuer", { ...change, issuer: wireIssuer(issuer) }),
   removeIssuer: (id) => ask("invoices.remove_issuer", { id }),
   confirmNumbers: (issuers) => ask("invoices.confirm_numbers", { issuers }),
   list: (filters) => ask("invoices.list", filters),

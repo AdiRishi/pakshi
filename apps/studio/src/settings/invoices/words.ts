@@ -21,6 +21,9 @@ export const words = inLanguages({
     numbersRule: "They go up by one and none is given twice.",
     rules: "Tax and keeping",
     collectsNowhere: "Nowhere, so nothing it sells has tax",
+    hiddenLimit: "goods limit hidden",
+    noAmounts:
+      "Your role hides the goods limit. Ask someone who can see amounts to edit this business.",
     upTo: (amount: string) => `goods up to ${amount}`,
     yearCount: (count: number) => (count === 1 ? "1 year" : `${count} years`),
     paymentsToo: "Used for payments",
@@ -126,7 +129,8 @@ export const words = inLanguages({
     theirRates: "The rates of that place",
     ownRates: (country: string) => `The rates of ${country}`,
     goodsUpTo: "Only for goods worth up to",
-    goodsUpToHint: "Above it, the buyer pays the tax at the border. Empty for any amount.",
+    goodsUpToHint:
+      "Exclude tax and delivery. Above the limit, buyers pay tax at the border. A limit blocks orders in other currencies. Leave blank for no limit.",
     numberThere: "Number there",
     numberThereHint: "If the business has another one there.",
     placeTwice: "This place is in the list twice.",
@@ -193,6 +197,9 @@ export const words = inLanguages({
     numbersRule: "Ils augmentent de un et aucun n'est donné deux fois.",
     rules: "Taxe et conservation",
     collectsNowhere: "Nulle part, donc rien de ce qu'elle vend n'a de taxe",
+    hiddenLimit: "limite masquée",
+    noAmounts:
+      "Votre rôle masque la limite des articles. Demandez à une personne qui voit les montants de modifier cette entreprise.",
     upTo: (amount) => `articles jusqu'à ${amount}`,
     yearCount: (count) => (count === 1 ? "1 an" : `${count} ans`),
     paymentsToo: "Utilisée pour les paiements",
@@ -303,7 +310,8 @@ export const words = inLanguages({
     theirRates: "Les taux de ce lieu",
     ownRates: (country) => `Les taux de : ${country}`,
     goodsUpTo: "Seulement pour des articles jusqu'à",
-    goodsUpToHint: "Au-delà, l'acheteur paie la taxe à la frontière. Vide pour tout montant.",
+    goodsUpToHint:
+      "Hors taxe et livraison. Au-delà de la limite, les acheteurs paient la taxe à la frontière. Une limite bloque les commandes dans les autres devises. Laissez vide pour ne pas fixer de limite.",
     numberThere: "Numéro là-bas",
     numberThereHint: "Si l'entreprise y a un autre numéro.",
     placeTwice: "Ce lieu est deux fois dans la liste.",

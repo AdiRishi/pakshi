@@ -17,6 +17,7 @@ import { useState, type ComponentProps } from "react";
 
 import { useHistoryOf } from "../../activity/use-history.tsx";
 import { api, ask } from "../../api.ts";
+import { hidesAmounts } from "../../fields/values.ts";
 import { useWords } from "../../i18n/words.ts";
 import { Paper } from "../../invoices/paper.tsx";
 import { useCan } from "../../shell/me.ts";
@@ -44,6 +45,7 @@ export function IssuerOverview({ issuer, others, waiting, back }: OverviewProps)
   const { shop } = useSite();
   const can = useCan();
   const { id, legalName, isMain, next } = issuer;
+  const hidden = hidesAmounts(issuer.collects);
   const { identity, numbers, rest } = useIssuerFacts()(issuer);
   const history = useHistoryOf({ kind: "issuer", collection: null, id, name: legalName });
   return (
@@ -52,13 +54,17 @@ export function IssuerOverview({ issuer, others, waiting, back }: OverviewProps)
       {...(back && { back })}
       state={<Mark tone="good">{text.issuing}</Mark>}
       facts={isMain ? text.why : text.whyOther}
-      actions={[
-        {
-          label: text.edit,
-          icon: <Pencil aria-hidden />,
-          link: <Link to="/settings/invoices/$id/edit" params={{ id }} />,
-        },
-      ]}
+      actions={
+        hidden
+          ? []
+          : [
+              {
+                label: text.edit,
+                icon: <Pencil aria-hidden />,
+                link: <Link to="/settings/invoices/$id/edit" params={{ id }} />,
+              },
+            ]
+      }
       more={[
         [
           ...(can("payments.read") ? [seeInvoices(id, text.seeInvoices)] : []),
@@ -87,8 +93,9 @@ export function IssuerOverview({ issuer, others, waiting, back }: OverviewProps)
           },
         ],
       ]}
-      aside={<Preview issuer={issuer} />}
+      aside={hidden ? null : <Preview issuer={issuer} />}
     >
+      {hidden && <Notice>{text.noAmounts}</Notice>}
       {waiting > 0 && <Notice title={text.beingIssued(waiting)}>{text.beingIssuedWhy}</Notice>}
       <Section title={text.onNew} description={text.onNewWhy}>
         <Facts items={identity} />

@@ -51,6 +51,8 @@ export const fr = translation<typeof en>()({
   "correct.later":
     "D'autres factures attendent encore leur numéro. Réessayez quand elles seront émises.",
   "correct.wentBack": "Tout cet argent a été rendu, il ne reste donc rien à facturer.",
+  "issuer.goodsUpTo":
+    "Saisissez une limite supérieure à zéro pour les articles et choisissez une devise valide.",
   "issuer.gone": "Cet émetteur n'existe plus.",
   "issuer.keeps": {
     one: "La loi de ce pays vous demande de conserver les factures au moins {count} an.",

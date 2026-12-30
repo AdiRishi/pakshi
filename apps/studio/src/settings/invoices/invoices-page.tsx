@@ -5,6 +5,7 @@ import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { ask } from "../../api.ts";
+import { hidesAmounts } from "../../fields/values.ts";
 import { useWords } from "../../i18n/words.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useCountryName } from "../../shop/countries.ts";
@@ -105,20 +106,25 @@ export function OneIssuer() {
 
 export function EditIssuer() {
   const { id } = getRouteApi("/studio/settings/invoices/$id/edit").useParams();
+  const back = useBackToInvoices();
   return (
     <Issuing id={id}>
-      {(issuer, { others }) => (
-        <IssuerPage
-          key={id}
-          issuer={issuer}
-          others={others}
-          waiting={0}
-          back={{
-            label: issuer.legalName,
-            link: <Link to="/settings/invoices/$id" params={{ id }} />,
-          }}
-        />
-      )}
+      {(issuer, { others, waiting }) =>
+        hidesAmounts(issuer.collects) ? (
+          <IssuerOverview key={id} issuer={issuer} others={others} waiting={waiting} back={back} />
+        ) : (
+          <IssuerPage
+            key={id}
+            issuer={issuer}
+            others={others}
+            waiting={0}
+            back={{
+              label: issuer.legalName,
+              link: <Link to="/settings/invoices/$id" params={{ id }} />,
+            }}
+          />
+        )
+      }
     </Issuing>
   );
 }

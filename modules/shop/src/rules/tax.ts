@@ -121,7 +121,7 @@ const sameParts = (parts: readonly TaxPart[]) =>
 
 /**
  * The tax in each line of an order, in the same order. This is the only place that works one out. `null`
- * if the business collects tax there and nobody has said how much, because then nothing can be sold.
+ * if the business collects tax there but the rate is missing or a limit uses another currency.
  *
  * - The business collects tax where it is registered. Elsewhere there is none, and only what leaves the
  *   area of its tax is an export.
@@ -163,11 +163,13 @@ export function taxIn({ from, to: buyer, currency, lines, rateFor }: Order) {
     goods.push({ line, parts: partsOf(rate, line), source: rate.source });
   }
   if (goodsUpTo !== null) {
+    const [limit, limitCurrency] = goodsUpTo.$money;
+    if (limitCurrency !== currency) return null;
     const net = goods.reduce(
       (sum, { line, parts }) => sum + line.value - taxTotal(taxInside(line.value, parts)),
       0,
     );
-    if (net > goodsUpTo) return without("export");
+    if (net > limit) return without("export");
   }
 
   const groups = [...Map.groupBy(goods, ({ parts }) => sameParts(parts)).values()];

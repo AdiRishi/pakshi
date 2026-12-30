@@ -1,4 +1,4 @@
-import { wireMoney } from "@repo/definition/wire";
+import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
 import { addProduct, browserOf, setDelivery, setZone } from "../buyer.ts";
@@ -14,15 +14,13 @@ const address = {
   region: "",
 };
 
-async function retailer() {
+async function retailer(goodsUpTo: WireMoney | null = null) {
   const shop = await openShop({ seller: false, currencies: ["GBP", "MUR"] });
   await shop.saveSeller({
     place: address,
     timeZone: "Indian/Mauritius",
     taxNumber: "20456789",
-    collects: [
-      { place: "MU", ratesOf: { country: "MU", region: "" }, goodsUpTo: null, taxNumber: null },
-    ],
+    collects: [{ place: "MU", ratesOf: { country: "MU", region: "" }, goodsUpTo, taxNumber: null }],
   });
   await shop.staff("taxes.save_rate", {
     country: "MU",
@@ -272,8 +270,8 @@ it("keeps the chosen store and pickup instructions after the store closes", asyn
   });
 });
 
-it("accepts a per-piece tax threshold in an additional market's currency", async () => {
-  const { shop, open, method } = await retailer();
+async function localDelivery(goodsUpTo: WireMoney | null) {
+  const { shop, open, method } = await retailer(goodsUpTo);
   await setDelivery(shop, {
     ...method,
     id: "local",
@@ -282,6 +280,41 @@ it("accepts a per-piece tax threshold in an additional market's currency", async
     goesTo: ["MU"],
     price: { by: "order", price: rs(0) },
   });
+  return { shop, open };
+}
+
+it("withholds delivery when the seller's goods limit is in another currency", async () => {
+  const { shop, open } = await localDelivery(wireMoney(100000, "GBP"));
+  const { issuers } = await shop.staff("invoices.issuers", {});
+  expect(issuers).toMatchObject([{ collects: [{ goodsUpTo: wireMoney(100000, "GBP") }] }]);
+  const market = (await shop.staff("pricing.readiness", {})).find(({ id }) => id === "mu");
+  expect(market).toMatchObject({
+    countries: [{ country: "MU", tax: null, isServed: false }],
+  });
+  expect(await open("11328")).toMatchObject({
+    deliveries: [],
+    taxProblem: expect.stringMatching(/tax/u),
+  });
+});
+
+it("compares the seller's MUR limit to the goods without VAT", async () => {
+  const { shop, open } = await localDelivery(rs(100000));
+  const market = (await shop.staff("pricing.readiness", {})).find(({ id }) => id === "mu");
+  expect(market).toMatchObject({
+    countries: [{ country: "MU", tax: [{ name: "VAT", percent: 15 }], isServed: true }],
+  });
+  expect(await open("11328")).toMatchObject({ deliveries: [{ tax: rs(15000) }] });
+});
+
+it("leaves tax to the border above the seller's MUR limit", async () => {
+  const { open } = await localDelivery(rs(99999));
+  expect(await open("11328")).toMatchObject({
+    deliveries: [{ tax: null, taxLines: [{ noTax: "export" }, { noTax: "export" }] }],
+  });
+});
+
+it("accepts a per-piece tax threshold in an additional market's currency", async () => {
+  const { shop, open } = await localDelivery(null);
   const rate = {
     country: "MU",
     region: "",

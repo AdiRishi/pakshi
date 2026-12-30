@@ -55,8 +55,7 @@ export function readMoment(value: Json | undefined) {
   return Number.isNaN(time) ? undefined : time;
 }
 
-const readMoneyValue = reader(z.object({ $money: z.tuple([z.number(), z.string()]) }));
-export const readMoney = (value: Json | undefined) => readMoneyValue(value)?.$money;
+export const readMoney = reader(z.object({ $money: z.tuple([z.number(), z.string()]) }));
 const readPriceValue = reader(
   z.record(z.string(), z.object({ $money: z.tuple([z.number(), z.string()]) })),
 );

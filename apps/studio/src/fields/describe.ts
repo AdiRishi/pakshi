@@ -80,7 +80,7 @@ export function useDescribe() {
         return readNumber(value)?.toLocaleString(locale) ?? "";
       case "money":
       case "amount": {
-        const money = readMoney(value);
+        const money = readMoney(value)?.$money;
         return money ? moneyText(...money, locale) : "";
       }
       case "price":

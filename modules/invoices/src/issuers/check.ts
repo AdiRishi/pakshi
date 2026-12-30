@@ -116,6 +116,13 @@ export const checkIssuer = Effect.fnUntraced(function* (issuer: Issuer, others: 
   if (!collects.every((one) => isCountry(one.place.slice(0, 2)) && isCountry(one.ratesOf.country)))
     return yield* wrong("collects", forStaff.said("issuer.placeUnknown"));
 
+  for (const { goodsUpTo } of collects) {
+    if (!goodsUpTo) continue;
+    const [amount, currency] = goodsUpTo.$money;
+    if (amount <= 0 || !Intl.supportedValuesOf("currency").includes(currency))
+      return yield* wrong("collects", forStaff.said("issuer.goodsUpTo"));
+  }
+
   const theirs = others.flatMap((one) => [one.invoiceFormat, one.creditFormat]);
   const isTaken = (format: string) => theirs.some((one) => canMeet(one, format));
   if (canMeet(issuer.creditFormat, issuer.invoiceFormat) || isTaken(issuer.creditFormat))

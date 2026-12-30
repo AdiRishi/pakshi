@@ -5,7 +5,6 @@ import {
   CountryField,
   FieldRow,
   Fields,
-  MoneyField,
   SelectField,
   TextField,
   type FormField,
@@ -14,7 +13,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 
 import { loadPlaceForm } from "../../api.ts";
+import { AmountField } from "../../fields/amount-field.tsx";
 import { useWords } from "../../i18n/words.ts";
+import { useCan } from "../../shell/me.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import type { Collects } from "./data.ts";
 import { everywhereIn, type Registrations } from "./registrations.ts";
@@ -27,13 +28,13 @@ interface CollectsFieldProps {
   field: FormField<Registrations>;
   /** Where the business is. */
   home: string;
-  currency: string;
+  currencies: readonly string[];
   /** Pakshi knows no rate where the business is, so the shop can't begin to charge one by itself. */
   isUnknown: boolean;
 }
 
 /** The places where a business is registered for the tax. */
-export function CollectsField({ field, home, currency, isUnknown }: CollectsFieldProps) {
+export function CollectsField({ field, home, currencies, isUnknown }: CollectsFieldProps) {
   const text = useWords(words);
   const countryName = useCountryName();
   const { places, oneStopShop } = field.value;
@@ -54,7 +55,7 @@ export function CollectsField({ field, home, currency, isUnknown }: CollectsFiel
             <OnePlace
               place={one}
               home={home}
-              currency={currency}
+              currencies={currencies}
               onChange={(next) => change(places.map((old) => (old === one ? next : old)))}
               onRemove={() => change(places.filter((other) => other !== one))}
             />
@@ -80,15 +81,16 @@ export function CollectsField({ field, home, currency, isUnknown }: CollectsFiel
   );
 }
 
-interface OnePlaceProps extends Pick<CollectsFieldProps, "home" | "currency"> {
+interface OnePlaceProps extends Pick<CollectsFieldProps, "home" | "currencies"> {
   place: Collects;
   onChange: (place: Collects) => void;
   onRemove: () => void;
 }
 
-function OnePlace({ place, home, currency, onChange, onRemove }: OnePlaceProps) {
+function OnePlace({ place, home, currencies, onChange, onRemove }: OnePlaceProps) {
   const text = useWords(words);
   const countryName = useCountryName();
+  const seesAmounts = useCan()("payments.read");
   const { country, region } = partsOf(place.place);
   const { data } = useQuery({
     queryKey: ["addresses", country],
@@ -156,13 +158,15 @@ function OnePlace({ place, home, currency, onChange, onRemove }: OnePlaceProps) 
       )}
       {(!isOwn || hasDetails) && (
         <FieldRow>
-          <MoneyField
-            label={text.goodsUpTo}
-            hint={text.goodsUpToHint}
-            currency={currency}
-            value={place.goodsUpTo}
-            onChange={(goodsUpTo) => onChange({ ...place, goodsUpTo })}
-          />
+          {seesAmounts && (
+            <AmountField
+              label={text.goodsUpTo}
+              hint={text.goodsUpToHint}
+              currencies={currencies}
+              value={place.goodsUpTo}
+              onChange={(goodsUpTo) => onChange({ ...place, goodsUpTo })}
+            />
+          )}
           <TextField
             label={text.numberThere}
             hint={text.numberThereHint}
