@@ -13,6 +13,7 @@ import {
   storedValue,
   tableColumns,
 } from "../schema/layout.ts";
+import { checkApproved } from "../schema/saved-entries.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { useFiles } from "./files.ts";
 import { divide } from "./saving.ts";
@@ -194,6 +195,7 @@ export const approve = Effect.fnUntraced(function* (collection: Moderated, ids: 
     `m.id IN (SELECT value FROM json_each(${literal(JSON.stringify(ids))}))`,
     rules.approve,
   );
+  yield* checkApproved(collection, ids);
 });
 
 /**

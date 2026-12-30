@@ -1109,3 +1109,18 @@ it("keeps the private value of an item whose list somebody sends back as they re
     doors: [{ name: "Side" }, { id: "back", name: "Yard" }],
   });
 });
+
+it("keeps a deleted booking out of circulation until its required venue has a default", async () => {
+  const bookings = (fields: Fields) =>
+    siteOf({ bookings: collection("records", { name: text, ...fields }) });
+  const site = await openSite(bookings({}));
+  const { id } = await site.create("bookings", { name: "Asha" });
+  await site.delete("bookings", id);
+  const restore = () => site.staff("records.bring_back", { collection: "bookings", id });
+  await site.release(bookings({ venue: text }));
+  await expect(restore()).rejects.toMatchObject({ code: "invalid", fields: ["venue"] });
+  expect(await site.get("bookings", id)).toBeNull();
+  await site.release(bookings({ venue: { kind: "text", default: "Hall" } }));
+  await restore();
+  expect(await site.get("bookings", id)).toMatchObject({ name: "Asha", venue: "Hall" });
+});

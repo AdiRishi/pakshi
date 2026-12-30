@@ -59,21 +59,41 @@ export const refuseBrokenPromises = Effect.fnUntraced(function* (
   ]);
 });
 
-/** Check the final rows because the writer may not know every required field. */
-export const checkTouched = Effect.fnUntraced(function* (saved: readonly Collection[]) {
+const checkRows = Effect.fnUntraced(function* (collection: Collection, ids?: readonly string[]) {
+  const { sql } = yield* Database;
+  const { name, table, definition } = collection;
+  const wanted = ids
+    ? sql`SELECT value AS id FROM json_each(${JSON.stringify(ids)})`
+    : sql`SELECT DISTINCT id FROM pakshi_touched WHERE collection = ${name} AND change = 'saved'`;
+  const rows = yield* readSaved(sql`SELECT e.* FROM (${wanted}) t
+    CROSS JOIN ${sql(table)} e ON e.id = t.id WHERE e.deleted_at IS NULL`);
+  const fields = fieldsOf(definition);
+  for (const row of rows)
+    yield* refuseProblems(name, shapeProblems(fields, valuesIn(collection, row)));
+});
+
+/** Approval copies only the fields the reviewer saw. The latest record can have more. */
+export const checkApproved = Effect.fnUntraced(function* (
+  collection: Collection,
+  ids: readonly string[],
+) {
+  const live = yield* Collections.liveForWrite;
+  const target = live ? live.get(collection.name) : collection;
+  if (target?.approved) yield* checkRows(target.approved, ids);
+});
+
+/** Restores and kept holds can predate even the release that makes them visible. */
+export const checkTouched = Effect.fnUntraced(function* (
+  saved: readonly Collection[],
+  recheck: readonly Collection[],
+) {
   if (!saved.length) return;
   const live = yield* Collections.liveForWrite;
-  if (!live) return;
-  const { sql } = yield* Database;
-  for (const { name, table } of saved) {
-    const collection = live.get(name);
-    if (collection?.table !== table) continue;
-    const rows = yield* readSaved(sql`SELECT e.* FROM
-      (SELECT DISTINCT id FROM pakshi_touched WHERE collection = ${name} AND change = 'saved') t
-      CROSS JOIN ${sql(table)} e ON e.id = t.id WHERE e.deleted_at IS NULL`);
-    const fields = fieldsOf(collection.definition);
-    for (const row of rows)
-      yield* refuseProblems(name, shapeProblems(fields, valuesIn(collection, row)));
+  for (const writer of live ? saved : recheck) {
+    const collection = live ? live.get(writer.name) : writer;
+    if (collection?.table !== writer.table) continue;
+    yield* checkRows(collection);
+    if (writer.approved && collection.approved) yield* checkRows(collection.approved);
   }
 });
 

@@ -56,6 +56,9 @@ export const partsFor = Effect.fnUntraced(function* (
   const since = deletions.flatMap(({ unlessNeededSince }) => unlessNeededSince ?? []);
   const stoppable = deletions.filter(({ evenIfUsed }) => !evenIfUsed);
   const saved = collectionsOf(changes.filter(isSaving));
+  const returning = collectionsOf(
+    changes.filter(({ change }) => change === "bringBack" || change === "keep"),
+  );
   const limits = saved.flatMap((collection) => {
     const rules = capacitiesOf(collections, collection);
     if (!rules.length) return [];
@@ -145,7 +148,7 @@ export const partsFor = Effect.fnUntraced(function* (
     ...after.map(run),
     ...saved.filter(isModerated).map((collection) => ({ look: afterSaving(collection, now) })),
     ...(yield* erase),
-    { look: checkTouched(saved) },
+    { look: checkTouched(saved, returning) },
     { look: finish(collections, people.cleared) },
   ];
   return parts;
