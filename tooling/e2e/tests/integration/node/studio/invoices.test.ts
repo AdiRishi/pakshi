@@ -6,11 +6,13 @@ import {
   invoicePayments,
   messagesOn,
   millStreet,
+  openBrowser,
   openStudio,
   order,
   sell,
   settle,
   staff,
+  startSale,
 } from "./school";
 
 it("saves a shop without registration and collects only after staff choose Yes", async () => {
@@ -243,4 +245,69 @@ it("bills a company for the jumper that the buyer of an order kept", async () =>
   const { document } = await staff.call("invoices.get", { id: issued[3]?.id ?? "" });
   expect(document).toMatchObject({ buyer: lindMusic, gross: 2195 });
   expect(await staff.call("orders.get", { order: id })).toMatchObject({ buyer, address });
+});
+
+it("corrects a guest's company from the payment page and credits the replacement", async () => {
+  await invoicePayments();
+  const buyer = { name: "Nora Lind", email: "nora@example.com" };
+  const { id, url } = await startSale({ title: "Voice workshop", amount: 4500, buyer });
+  const guest = await openBrowser({ width: 390, height: 844 });
+  await guest.goto(url);
+  const company = guest.getByRole("group", { name: "Company details" });
+  await expect(company).toHaveCount(0);
+  await guest.getByRole("checkbox", { name: "I'm buying for a company" }).check();
+  await company.getByLabel("Legal name").fill("Lagoon Textiles Ltd");
+  await company.getByLabel("Street and number").fill("8 Royal Road");
+  await company.getByLabel("Country").selectOption({ label: "Mauritius" });
+  await company.getByLabel("BRN").fill("C07012345");
+  await company.getByLabel("Town or city").fill("Port Louis");
+  await company.getByLabel("VAT").fill("20456789");
+  await guest.getByRole("button", { name: "Pay £45.00" }).click();
+  await guest.getByRole("button", { name: "Pay", exact: true }).click();
+  const documents = () => staff.call("invoices.about", { source: "payments", sourceId: id });
+  await expect
+    .poll(async () => {
+      await settle();
+      return documents();
+    })
+    .toHaveLength(1);
+  const [invoice] = await documents();
+  if (!invoice) throw new Error("Missing invoice");
+  const page = await openStudio();
+  await page.goto(new URL(`/studio/payments/invoices/${invoice.id}`, page.url()).href);
+  await correct(page);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Legal name")).toHaveValue("Lagoon Textiles Ltd");
+  await expect(dialog.getByLabel("Street and number")).toHaveValue("8 Royal Road");
+  await expect(dialog.getByLabel("BRN")).toHaveValue("C07012345");
+  await dialog.getByLabel("VAT", { exact: true }).fill("20456790");
+  await dialog.getByLabel("What was wrong?").fill("Wrong VAT number");
+  await issue(page).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("MS-0002");
+  await settle();
+
+  await page.goto(new URL(`/studio/payments/${id}`, page.url()).href);
+  await page.getByRole("button", { name: "Refund…" }).click();
+  await dialog.getByLabel("How much?").fill("7.50");
+  await dialog.getByRole("button", { name: "Refund £7.50" }).click();
+  await expect(dialog).toBeHidden();
+  await settle();
+  const issued = await documents();
+  expect(issued.map(({ number }) => number)).toEqual([
+    "MS-0001",
+    "MSC-0001",
+    "MS-0002",
+    "MSC-0002",
+  ]);
+  const credit = await staff.call("invoices.get", { id: issued[3]?.id ?? "" });
+  expect(credit.document).toMatchObject({
+    gross: 750,
+    corrects: [{ number: "MS-0002" }],
+    buyer: { name: "Lagoon Textiles Ltd", taxNumber: { name: "VAT", number: "20456790" } },
+  });
+  expect((await staff.call("money.payment", { id })).buyer).toEqual(buyer);
+  await guest.goto(invoice.url);
+  await expect(guest.locator("body")).toContainText("20456789");
+  await guest.goto(issued[2]?.url ?? "");
+  await expect(guest.locator("body")).toContainText("20456790");
 });
