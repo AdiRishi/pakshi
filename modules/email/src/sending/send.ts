@@ -74,10 +74,10 @@ const make = Effect.gen(function* () {
 
   /** Takes the name, unless an email has it already. */
   const claim = Effect.fnUntraced(function* ({ key, forgetAt, destination = null }: Name) {
-    yield* sql`DELETE FROM email_once WHERE forget_at < ${yield* Clock.currentTimeMillis}`;
     const taken =
       yield* sql`INSERT INTO email_once (key, forget_at, destination) VALUES (${key}, ${forgetAt}, ${destination})
-      ON CONFLICT DO NOTHING RETURNING key`;
+      ON CONFLICT (key) DO UPDATE SET forget_at = excluded.forget_at
+      WHERE email_once.forget_at < ${yield* Clock.currentTimeMillis} RETURNING key`;
     if (taken.length) return true;
     if (destination !== null) {
       const changed =
@@ -120,16 +120,15 @@ const make = Effect.gen(function* () {
           if (name && !(yield* claim(name))) return [];
           const queued = yield* Clock.currentTimeMillis;
           const snapshot = JSON.stringify(yield* brand);
-          yield* sql`DELETE FROM email_deliveries WHERE queued_at < ${queued - remember}
-            AND NOT EXISTS (SELECT 1 FROM pakshi_jobs WHERE id = email_deliveries.job)`;
+          const communication = crypto.randomUUID();
           const saved = [];
           for (const one of deliveries) {
             const job = secret
               ? yield* jobs.saveSecret(deliverJob, one, { to: one.to })
               : jobId(deliverJob, one.id);
             if (!secret) yield* yield* jobs.save(deliverJob, one, { key: one.id });
-            yield* sql`INSERT INTO email_deliveries (id, job, template, language, test, queued_at, brand)
-              VALUES (${one.id}, ${job}, ${sending.template ?? null}, ${one.language},
+            yield* sql`INSERT INTO email_deliveries (id, communication, job, template, language, test, queued_at, brand)
+              VALUES (${one.id}, ${communication}, ${job}, ${sending.template ?? null}, ${one.language},
                 ${Number(sending.test ?? false)}, ${queued}, ${snapshot})`;
             saved.push(job);
           }

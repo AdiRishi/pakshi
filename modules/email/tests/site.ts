@@ -135,7 +135,7 @@ export async function openSite({ binding, answer, staff = [], clock }: Options =
     : binding
       ? cloudflareDelivery(binding)
       : simulatedDelivery;
-  const { queue, during, ask, asking, deliver, release } = await openModules({
+  const { queue, during, ask, asking, deliver, release, runJob } = await openModules({
     definition,
     ...(clock && { clock, beforeSending: () => false as const }),
     modules: [
@@ -179,6 +179,7 @@ export async function openSite({ binding, answer, staff = [], clock }: Options =
 
   return {
     queue,
+    runJob,
     changeLanguages: (languages: SiteDefinition["languages"]) =>
       release({ ...definition, languages }),
     changeSender: (from: string) => release({ ...definition, email: { from } }),

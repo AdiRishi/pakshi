@@ -6,6 +6,7 @@ export const en = {
   "log.file": "File",
   "did.email.send": 'Sent the email "{thing}"',
   "did.email.send_named": 'Sent the email "{thing}"',
+  "job.tidy": "The nightly email cleanup failed",
   "job.staff": "Problem sending a staff email to {to}",
   "job.one": 'Problem sending "{subject}" to {to}',
   "job.secret": "Problem sending a private code or link to {to}",

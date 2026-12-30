@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import { asEditor, openSite } from "../site.ts";
 
@@ -122,7 +122,14 @@ it("keeps the original confirmation through a failed delivery and a new release"
   expect(await history()).toMatchObject([
     { template: id, state: "queued", language: "fr", attempts: 0 },
   ]);
+  const [queued] = await history();
+  assert.isDefined(queued);
+  expect(queued.communication).toEqual(expect.any(String));
+  const selection = { id, communication: queued.communication };
   await site.deliverAll();
+  expect(await site.asStaff("email.summary", selection, asEditor)).toEqual([
+    { state: "retrying", count: 1 },
+  ]);
   expect(received).toEqual([]);
   expect(await history()).toMatchObject([{ state: "retrying", trouble: "service", attempts: 1 }]);
   await site.publishMessages(
@@ -148,7 +155,18 @@ it("keeps the original confirmation through a failed delivery and a new release"
       html: expect.stringContaining("Tom &amp; Asha"),
     },
   ]);
-  expect(await history()).toMatchObject([{ template: id, state: "accepted", attempts: 2 }]);
+  expect(await history()).toMatchObject([
+    {
+      communication: queued.communication,
+      id: queued.id,
+      template: id,
+      state: "accepted",
+      attempts: 2,
+    },
+  ]);
+  expect(await site.asStaff("email.summary", selection, asEditor)).toEqual([
+    { state: "accepted", count: 1 },
+  ]);
   const next = await confirmationId(site);
   expect(await site.asStaff("email.history", { id: next }, asEditor)).toEqual([]);
 });
