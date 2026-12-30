@@ -35,7 +35,9 @@ export const valuesOf = (issuer: Issuer | undefined, timeZone: string): Values =
   yearStarts: issuer?.yearStarts ?? 1,
   keepsFor: issuer?.keepsFor ?? null,
   isMain: issuer?.isMain ?? false,
-  collects: editRegistrations(issuer?.place.country ?? "", issuer?.collects ?? []),
+  collects: issuer
+    ? editRegistrations(issuer.place.country, issuer.collects, [issuer.place.country])
+    : { places: [], oneStopShop: false, answered: [] },
   nextInvoice: issuer?.next.invoice.count ?? 1,
   nextCredit: issuer?.next.credit_note.count ?? 1,
 });

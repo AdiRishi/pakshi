@@ -5,6 +5,7 @@ import {
   CountryField,
   FieldRow,
   Fields,
+  RadioField,
   SelectField,
   TextField,
   type FormField,
@@ -18,7 +19,12 @@ import { useWords } from "../../i18n/words.ts";
 import { useCan } from "../../shell/me.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import type { Collects } from "./data.ts";
-import { everywhereIn, type Registrations } from "./registrations.ts";
+import {
+  answerAt,
+  changeRegistrations,
+  everywhereIn,
+  type Registrations,
+} from "./registrations.ts";
 import { words } from "./words.ts";
 
 /** "US-WA" is Washington, and "FR" is all of France. */
@@ -26,6 +32,7 @@ const partsOf = (place: string) => ({ country: place.slice(0, 2), region: place.
 
 interface CollectsFieldProps {
   field: FormField<Registrations>;
+  answerError: string | undefined;
   /** Where the business is. */
   home: string;
   currencies: readonly string[];
@@ -34,13 +41,33 @@ interface CollectsFieldProps {
 }
 
 /** The places where a business is registered for the tax. */
-export function CollectsField({ field, home, currencies, isUnknown }: CollectsFieldProps) {
+export function CollectsField({
+  field,
+  answerError,
+  home,
+  currencies,
+  isUnknown,
+}: CollectsFieldProps) {
   const text = useWords(words);
   const countryName = useCountryName();
   const { places, oneStopShop } = field.value;
-  const change = (next: readonly Collects[]) => field.onChange({ places: next, oneStopShop });
+  const change = (next: "yes" | "no" | readonly Collects[]) =>
+    field.onChange(changeRegistrations(home, field.value, next));
   return (
     <Fields title={text.collects} description={text.collectsWhy}>
+      <RadioField
+        label={text.collectsAtHome(countryName(home))}
+        choices={[
+          { value: "yes", label: text.yes },
+          { value: "no", label: text.no },
+        ]}
+        value={answerAt(home, field.value)}
+        onChange={(choice) => {
+          if (choice) change(choice);
+        }}
+        isRequired
+        error={answerError}
+      />
       {isUnknown && <p>{text.unknownRates(countryName(home))}</p>}
       {field.error !== undefined && (
         <p role="alert" className="text-destructive">
@@ -74,7 +101,7 @@ export function CollectsField({ field, home, currencies, isUnknown }: CollectsFi
           label={text.oneStopShop}
           hint={text.oneStopShopHint}
           value={oneStopShop}
-          onChange={(checked) => field.onChange({ places, oneStopShop: checked })}
+          onChange={(checked) => field.onChange({ ...field.value, oneStopShop: checked })}
         />
       )}
     </Fields>

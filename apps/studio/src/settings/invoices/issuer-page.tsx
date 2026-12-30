@@ -38,8 +38,7 @@ import { Clash } from "./clash.tsx";
 import { CollectsField } from "./collects-field.tsx";
 import { countryQuery, issuersQuery, refreshIssuers, type Issuer, type Law } from "./data.ts";
 import {
-  everywhereIn,
-  isDefaultRegistration,
+  answerAt,
   expandRegistrations,
   editRegistrations,
   type Registrations,
@@ -48,9 +47,8 @@ import { changesBetween, useIssuerFacts, type IssuerFact } from "./use-issuer-fa
 import { inputOf, valuesOf, type Values } from "./values.ts";
 import { words } from "./words.ts";
 
-/** A business that isn't registered for the tax collects it nowhere, and has no number. */
 const needsNumber = ({ taxNumber }: Law, { places, oneStopShop }: Registrations) =>
-  taxNumber.isNeeded && (oneStopShop || places.length > 0);
+  taxNumber.neededForPayments || (taxNumber.isNeeded && (oneStopShop || places.length > 0));
 
 interface IssuerPageProps {
   /** A new one if it is left out. */
@@ -72,7 +70,7 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   /** Whose page opens after saving. A new one gets its ID then. */
   const saved = useRef(issuer?.id);
   const { texts, explain } = useUi();
-  const { timeZone } = useSite();
+  const { timeZone, shop } = useSite();
   const factsOf = useIssuerFacts();
   const allFactsOf = (one: Issuer): readonly IssuerFact[] => {
     const { identity, numbers, rest } = factsOf(one);
@@ -111,10 +109,14 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
       const places = collects.places.map((one) => one.place);
       return {
         taxNumber:
-          asks && needsNumber(asks, collects) && !taxNumber ? texts.form.missing : undefined,
+          asks && needsNumber(asks, collects) && !taxNumber.trim() ? texts.form.missing : undefined,
         otherNumbers: asks?.otherNumbers.some((one) => one.isNeeded && !otherNumbers[one.name])
           ? texts.form.missing
           : undefined,
+        "collects.home":
+          shop && place.country && answerAt(place.country, collects) === null
+            ? texts.form.missing
+            : undefined,
         collects: new Set(places).size < places.length ? text.placeTwice : undefined,
       };
     },
@@ -170,7 +172,6 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   const { country } = values.place;
   const rules = useQuery({ ...countryQuery(country), enabled: country !== "" });
   const law = rules.data;
-  const { shop } = useSite();
   // A shop sells nothing where it collects a tax that nobody knows the rate of.
   const tax = useQuery({
     ...taxCountryQuery(country),
@@ -178,62 +179,34 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
   });
   const isUnknown = shop !== null && tax.data?.isKnown === false;
 
-  const move = useRef<{
-    country: string;
-    register: boolean;
-    status: "loading" | "unknownRates";
-  } | null>(null);
-  const registeredAtHome = values.collects.places.some(
-    (row) => row.place === country || row.place === `${country}-${values.place.region}`,
-  );
+  const movedTo = useRef<string | null>(null);
   const pending = !law ? rules : shop && !tax.data ? tax : undefined;
   const waitingForCountry = country !== "" && country !== issuer?.place.country && !!pending;
 
   function changeAddress(place: Values["place"]) {
     if (place.country !== country) {
-      const { places, oneStopShop } = values.collects;
-      move.current = {
-        country: place.country,
-        register: country === "" || registeredAtHome || move.current?.register === true,
-        status: "loading",
-      };
+      movedTo.current = place.country;
       form.change("taxNumber", "");
       form.change("otherNumbers", {});
-      if (oneStopShop) {
-        form.change(
-          "collects",
-          editRegistrations(place.country, expandRegistrations(country, values.collects)),
-        );
-      } else if (!issuer?.collects.some((row) => row.place === country)) {
-        const kept = places.filter((row) => row.place !== country || !isDefaultRegistration(row));
-        form.change("collects", { places: kept, oneStopShop: false });
+      if (values.collects.oneStopShop) {
+        const all = expandRegistrations(country, values.collects);
+        form.change("collects", editRegistrations(place.country, all, values.collects.answered));
       }
     }
     form.change("place", place);
   }
 
   useLayoutEffect(() => {
-    if (move.current?.country !== country) {
-      move.current = null;
+    if (movedTo.current !== country) {
+      movedTo.current = null;
       return;
     }
-    if (move.current.status === "unknownRates") {
-      if (registeredAtHome) move.current = null;
-      return;
-    }
-    if (!law || pending) return;
-    const { register } = move.current;
-    move.current =
-      register && isUnknown && !registeredAtHome
-        ? { country, register, status: "unknownRates" }
-        : null;
+    if (!law) return;
+    movedTo.current = null;
     form.change("taxNumberName", law.taxNumber.name);
     form.change("otherNumbers", Object.fromEntries(law.otherNumbers.map(({ name }) => [name, ""])));
     form.change("yearStarts", law.yearStarts);
     form.change("keepsFor", law.keepsFor);
-    const { places } = values.collects;
-    if (register && !isUnknown && !places.some((row) => row.place.slice(0, 2) === country))
-      form.change("collects", { ...values.collects, places: [...places, everywhereIn(country)] });
     if (!values.invoiceFormat) form.change("invoiceFormat", law.invoiceFormat);
     if (!values.creditFormat) form.change("creditFormat", law.creditFormat);
   });
@@ -518,6 +491,7 @@ function Collecting({ form, home, isUnknown }: CollectingProps) {
   return (
     <CollectsField
       field={form.field("collects")}
+      answerError={form.mistakeAt("collects.home")}
       currencies={[shop.currency, ...markets.map(({ currency }) => currency)]}
       home={home}
       isUnknown={isUnknown}

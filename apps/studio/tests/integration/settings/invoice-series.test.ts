@@ -5,7 +5,7 @@ import type { Answer, Question } from "../../../src/api.ts";
 import { member, renderStudio, site } from "../studio.tsx";
 
 const country = {
-  taxNumber: { name: "VAT", example: "GB123456789", isNeeded: false },
+  taxNumber: { name: "VAT", example: "GB123456789", isNeeded: false, neededForPayments: false },
   otherNumbers: [],
   legalForm: null,
   yearStarts: 1,

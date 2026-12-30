@@ -345,6 +345,8 @@ export const invoices = contract("invoices", {
           example: Schema.NullOr(Schema.String),
           /** Nobody without one may collect the tax there. */
           isNeeded: Schema.Boolean,
+          /** Direct payments require it even if the shop collects nowhere. */
+          neededForPayments: Schema.Boolean,
         }),
         otherNumbers: Schema.Array(
           Schema.Struct({ name: Schema.String, example: Schema.String, isNeeded: Schema.Boolean }),

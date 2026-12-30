@@ -13,6 +13,38 @@ import {
   staff,
 } from "./school";
 
+it("saves a shop without registration and collects only after staff choose Yes", async () => {
+  const page = await openStudio();
+  await page.goto(new URL("/studio/settings/invoices", page.url()).href);
+  await page.getByRole("combobox", { name: "Country" }).click();
+  await page.getByRole("option", { name: "United Kingdom" }).click();
+  await page.getByLabel("Street and number").fill("1 Mill Street");
+  await page.getByLabel("Town or city").fill("Leeds");
+  await page.getByLabel("Postcode").fill("LS1 1AA");
+  await page.getByLabel("Legal name").fill("Mill Street Ltd");
+
+  const question = page.getByRole("radiogroup", { name: /United Kingdom/u });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(question).toHaveAttribute("aria-invalid", "true");
+  await expect(question.getByRole("radio", { checked: true })).toHaveCount(0);
+  await question.getByRole("radio", { name: "No" }).click();
+  await save.click();
+  await page.getByRole("button", { name: "Use these numbers" }).click();
+  const edit = page.getByRole("link", { name: "Edit", exact: true });
+  await edit.click();
+  const no = question.getByRole("radio", { name: "No" });
+  await expect(no).toBeChecked();
+  const read = async () => (await staff.call("invoices.issuers", {})).issuers;
+  expect(await read()).toMatchObject([{ collects: [], taxNumber: "" }]);
+
+  await no.press("ArrowLeft");
+  await expect(question.getByRole("radio", { name: "Yes" })).toBeChecked();
+  await save.click();
+  await expect(edit).toBeVisible();
+  expect(await read()).toMatchObject([{ collects: millStreet.collects, taxNumber: "" }]);
+});
+
 it("leads from an order to its invoice and issuer, and keeps what a colleague saved meanwhile", async () => {
   const save = { issuer: millStreet, next: { invoice: null, credit_note: null } };
   const { id } = await staff.call("invoices.save_issuer", { id: null, ...save });
