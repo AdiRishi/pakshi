@@ -1,7 +1,7 @@
 import { partsOfPlace } from "@repo/addresses";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireImage, WireMoney, WireText } from "@repo/definition/schema";
-import { Named, WhyNoTax } from "@repo/invoices/contract";
+import { BusinessBuyer, Named, WhyNoTax } from "@repo/invoices/contract";
 import { call, calls, siteListing, sitePageOf } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -291,6 +291,8 @@ const cartEdit = { language, revision: Schema.optionalKey(Schema.String) };
 
 /** What a buyer types or chooses at the checkout. What is missing is as it was, or as their account says. */
 const Typed = Schema.Struct({
+  recipient: Schema.optionalKey(Schema.String),
+  billing: Schema.optionalKey(Schema.NullOr(BusinessBuyer)),
   email: Schema.optionalKey(Schema.String),
   name: Schema.optionalKey(Schema.String),
   phone: Schema.optionalKey(Schema.String),
@@ -323,6 +325,23 @@ const IncludedTax = {
   ),
 };
 
+const AddressFields = Schema.Array(
+  Schema.Struct({
+    name: Schema.Literals(partsOfPlace),
+    label: Schema.String,
+    required: Schema.Boolean,
+    /** What is wrong with what the buyer has typed, such as a postcode that no place there has. */
+    problem: Text,
+    /** It shares its row with the next one or the one before. */
+    isShort: Schema.Boolean,
+    /** For the attributes of an input. */
+    autoComplete: Schema.String,
+    inputMode: Schema.Literals(["text", "numeric"]),
+    /** The states of the country. Empty for whatever is typed. */
+    choices: Schema.Array(Choice),
+  }),
+);
+
 /** Everything that a page of the site shows of a checkout. */
 const OpenedCheckout = Schema.Struct({
   /** What can be bought now. Empty if everything is sold out or gone. */
@@ -347,20 +366,13 @@ const OpenedCheckout = Schema.Struct({
   countries: Schema.Array(Choice),
   country: Schema.String,
   /** The parts of an address there, in the order of the post. */
-  address: Schema.Array(
+  address: AddressFields,
+  billing: Schema.NullOr(
     Schema.Struct({
-      name: Schema.Literals(partsOfPlace),
-      label: Schema.String,
-      required: Schema.Boolean,
-      /** What is wrong with what the buyer has typed, such as a postcode that no place there has. */
-      problem: Text,
-      /** It shares its row with the next one or the one before. */
-      isShort: Schema.Boolean,
-      /** For the attributes of an input. */
-      autoComplete: Schema.String,
-      inputMode: Schema.Literals(["text", "numeric"]),
-      /** The states of the country. Empty for whatever is typed. */
-      choices: Schema.Array(Choice),
+      country: Schema.String,
+      address: AddressFields,
+      taxNumber: Schema.String,
+      otherNumbers: Schema.Array(Schema.Struct({ name: Schema.String, required: Schema.Boolean })),
     }),
   ),
   phoneRequired: Schema.Boolean,
@@ -410,8 +422,10 @@ const OpenedCheckout = Schema.Struct({
   notTaken: Schema.Array(Schema.String),
   /** Pakshi's page for the same order, which works without scripts. */
   pakshiPage: Schema.String,
-  /** What is known of the buyer. What isn't is empty. */
+  /** The buyer's contact and delivery details. Billing is null for a personal purchase. */
   typed: Schema.Struct({
+    recipient: Schema.String,
+    billing: Schema.NullOr(BusinessBuyer),
     email: Schema.String,
     name: Schema.String,
     phone: Schema.String,
@@ -490,6 +504,7 @@ export const ShopCalls = calls(
       /** The secret in the address of the checkout. */
       checkout: Schema.String,
       chosen: Typed,
+      billingCountry: Schema.optionalKey(Schema.String),
       previousSeen: Schema.optionalKey(Schema.String),
       /** The country of the visitor as Cloudflare says it, such as "IN". */
       from: Text,

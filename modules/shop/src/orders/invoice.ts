@@ -20,7 +20,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { allocationsFor } from "./allocations.ts";
 import { parcelPieces, type ParcelRow } from "./parcels.ts";
 import { saleFields } from "./revisions.ts";
-import type { LineRow, OrderRow, SaleLine } from "./rows.ts";
+import { BillingText, type LineRow, type OrderRow, type SaleLine } from "./rows.ts";
 import { testPurchase } from "./sales.ts";
 
 export function sold(line: SaleLine): DocumentLine {
@@ -78,7 +78,7 @@ export const invoiceOrder = Effect.fn("shop.invoiceOrder")(function* (
   });
 });
 
-const readCalculation = rowsOf(Schema.Struct({ calculation: Schema.String }));
+const readCalculation = rowsOf(Schema.Struct({ calculation: Schema.String, billing: BillingText }));
 
 export const saleOf = Effect.fnUntraced(function* (order: OrderRow, suppliedAt: number) {
   const terms = order.tax_terms;
@@ -87,8 +87,9 @@ export const saleOf = Effect.fnUntraced(function* (order: OrderRow, suppliedAt: 
   const [sale] = yield* readCalculation(sql`SELECT coalesce(
       (SELECT change ->> 'reviewed' FROM shop_order_revisions
         WHERE order_id = shop_orders.id ORDER BY number DESC LIMIT 1),
-      quote_id) AS calculation
-    FROM shop_orders WHERE id = ${order.id} AND (pay_by = 'cash' OR NOT ${sql.literal(testPurchase)})`);
+      s.quote_id) AS calculation, s.billing
+    FROM shop_orders JOIN shop_order_sales s ON s.order_id = shop_orders.id
+    WHERE shop_orders.id = ${order.id} AND (pay_by = 'cash' OR NOT ${sql.literal(testPurchase)})`);
   if (!sale) return null;
   return {
     source: "shop",
@@ -104,7 +105,11 @@ export const saleOf = Effect.fnUntraced(function* (order: OrderRow, suppliedAt: 
     },
     currency: order.currency,
     language: order.language,
-    buyer: { kind: "individual" as const, name: order.name ?? "", place: order.address },
+    buyer: sale.billing ?? {
+      kind: "individual" as const,
+      name: order.name ?? "",
+      place: order.address,
+    },
     place: terms.destination,
     suppliedAt,
   };
@@ -204,7 +209,10 @@ export const invoiceLateCash = Effect.fnUntraced(function* (
     ...sale,
     once: `shop:${order.id}:late:${payment}`,
     sale: { ...sale.sale, payment },
-    buyer: { ...sale.buyer, name: parcel.recipient ?? "", place: parcel.address },
+    buyer:
+      sale.buyer.kind === "business"
+        ? sale.buyer
+        : { ...sale.buyer, name: parcel.recipient ?? "", place: parcel.address },
     lines: [first, ...rest],
   });
 });

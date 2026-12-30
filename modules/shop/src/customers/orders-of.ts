@@ -93,7 +93,7 @@ export const eraseOrders = Effect.fnUntraced(function* (
     sql`UPDATE shop_order_lines SET note = '' WHERE order_id IN (${theirs})`,
     sql`UPDATE shop_parcels SET tracking = NULL, tracking_url = NULL, tracking_history = '[]',
       recipient = NULL, address = NULL WHERE order_id IN (${theirs})`,
-    sql`UPDATE shop_orders SET return_to = '/', came_from = '/', name = NULL, email = NULL, phone = NULL, address = NULL,
+    sql`UPDATE shop_orders SET return_to = '/', came_from = '/', name = NULL, email = NULL, phone = NULL, recipient = NULL, address = NULL,
       guest = NULL, account_id = NULL, person_id = NULL, link = ${newLink(sql)}
       WHERE person_id = ${account}`,
   ]);

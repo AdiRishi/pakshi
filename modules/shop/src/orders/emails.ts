@@ -23,6 +23,7 @@ import {
   type LineRow,
   linesOf,
   namedItems,
+  recipientOf,
   type OrderRow,
   stillTheirs,
 } from "./rows.ts";
@@ -43,6 +44,7 @@ interface ParcelNews extends OrderNews {
   /** What comes in another parcel. */
   readonly later: OrderNews["things"];
   readonly address: Place | null;
+  readonly recipient: string | null;
   readonly tracking: string | null;
   readonly trackingUrl: string | null;
   /** What the courier asks for at the door. */
@@ -91,6 +93,7 @@ export const sentNews = Effect.fnUntraced(function* (order: OrderRow, parcel: Pa
         .filter(({ quantity }) => quantity > 0),
     ),
     address: parcel.address,
+    recipient: parcel.recipient,
     tracking: parcel.tracking,
     trackingUrl: parcel.tracking_url,
     due: parcel.collect ? amountOf(parcel.collect, order) : null,
@@ -166,6 +169,7 @@ const asha: OrderNews = {
 
 const ashasParcel: ParcelNews = {
   ...asha,
+  recipient: asha.name,
   parcel: 1,
   courier: null,
   address: {
@@ -184,6 +188,7 @@ const ashasParcel: ParcelNews = {
 
 interface PlacedNews extends OrderNews {
   readonly address: Place | null;
+  readonly recipient: string | null;
   readonly due: { readonly minorUnits: number; readonly currency: string };
 }
 
@@ -195,6 +200,7 @@ export const placedNews = Effect.fnUntraced(function* (order: OrderRow) {
   return {
     ...(yield* newsOf(order, lines)),
     address: order.address,
+    recipient: recipientOf(order),
     due: amountOf(dueAtDoor(order, lines, parcels) ?? 0, order),
   };
 });
@@ -215,11 +221,16 @@ export const orderPlaced = defineEmail({
   write: ({ number, name, url, address, due, ...order }: PlacedNews, reader) => ({
     values: { number, name },
     url,
-    parts: [thingsOf(order), toPay(due, reader), ...whereItGoes(address, name, reader)],
+    parts: [
+      thingsOf(order),
+      toPay(due, reader),
+      ...whereItGoes(address, order.recipient ?? name, reader),
+    ],
   }),
   example: Effect.succeed({
     ...asha,
     address: ashasParcel.address,
+    recipient: asha.name,
     due: { minorUnits: 187_600, currency: "INR" },
   }),
   real: lastOrder((sql) => sql`pay_by = 'cash'`, placedNews),
@@ -254,7 +265,7 @@ export const orderSent = defineEmail({
         ...(tracking === null ? [] : [{ facts: [[say("mail.tracking"), tracking] as const] }]),
         ...(due ? [toPay(due, reader)] : []),
         ...(later.length ? [{ text: say("mail.later") }, thingsOf({ things: later })] : []),
-        ...whereItGoes(address, name, reader),
+        ...whereItGoes(address, order.recipient ?? name, reader),
       ],
     };
   },
@@ -271,6 +282,7 @@ export const orderSent = defineEmail({
         parcel: 1,
         courier: null,
         address: order.address,
+        recipient: recipientOf(order),
         later: [],
         tracking: null,
         trackingUrl: null,

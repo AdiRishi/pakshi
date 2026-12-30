@@ -1,7 +1,7 @@
 import type { Place } from "@repo/addresses";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { addressLines } from "@repo/addresses/world";
-import { AppliedRate, WhyNoTax } from "@repo/invoices/contract";
+import { AppliedRate, BusinessBuyer, WhyNoTax } from "@repo/invoices/contract";
 import { taxTotal } from "@repo/invoices/rules";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -20,6 +20,9 @@ import { fulfilmentStates } from "../rules/order.ts";
 
 const Text = Schema.NullOr(Schema.String);
 const Time = Schema.NullOr(Schema.Int);
+
+export const BillingText = Schema.NullOr(Schema.fromJsonString(BusinessBuyer));
+export const writeBilling = Schema.encodeSync(BillingText);
 
 const AddressText = Schema.fromJsonString(PlaceSchema);
 export const writeAddress = Schema.encodeSync(AddressText);
@@ -66,6 +69,8 @@ export const OrderRow = Schema.Struct({
   email: Text,
   name: Text,
   phone: Text,
+  recipient: Text,
+  draft_billing: BillingText,
   address: Schema.NullOr(AddressText),
   country: Text,
   issuer_id: Text,
@@ -96,6 +101,9 @@ export const OrderRow = Schema.Struct({
   cancellation_approval: Text,
 });
 export type OrderRow = typeof OrderRow.Type;
+
+export const recipientOf = ({ recipient, name }: Pick<OrderRow, "recipient" | "name">) =>
+  recipient ?? name;
 
 export const SaleLine = Schema.Struct({
   id: Schema.String,

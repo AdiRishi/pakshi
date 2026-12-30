@@ -49,6 +49,8 @@ const knownAbout = Effect.fnUntraced(function* (order: OrderRow) {
       email,
       name,
       payBy: order.pay_by,
+      recipient: order.recipient ?? "",
+      billing: order.draft_billing,
       ...(delivery !== null && { delivery }),
     } satisfies Partial<Typed>;
   const accountId = yield* (yield* CurrentAccount).id;

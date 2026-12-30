@@ -7,7 +7,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { bookingStates, Box, Boxes, SaidByCourier, Sender } from "../contract/couriers.ts";
 import { ParcelItems } from "../contract/orders.ts";
-import type { OrderRow } from "../orders/rows.ts";
+import { recipientOf, type OrderRow } from "../orders/rows.ts";
 
 const Text = Schema.NullOr(Schema.String);
 
@@ -71,9 +71,10 @@ export const bookingById = Effect.fnUntraced(function* (id: string) {
 });
 
 /** Tells one address of an order from the next, without keeping another copy of it. */
-export const markOf = ({ name, phone, address }: Pick<OrderRow, "name" | "phone" | "address">) => {
+export const markOf = (order: OrderRow) => {
+  const { phone, address } = order;
   const { line1, line2, city, region, postcode, country }: Place = address ?? nowhere;
-  return hash(name ?? "", phone ?? "", line1, line2, city, region, postcode, country);
+  return hash(recipientOf(order) ?? "", phone ?? "", line1, line2, city, region, postcode, country);
 };
 const nowhere: Place = { line1: "", line2: "", city: "", region: "", postcode: "", country: "" };
 

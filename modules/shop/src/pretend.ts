@@ -43,6 +43,8 @@ export const checkOutAsBuyer = Effect.fnUntraced(function* (address: string) {
     email: order.email ?? "buyer@home.example",
     name: order.name ?? "Asha Verma",
     phone: null,
+    recipient: order.recipient,
+    billing: order.draft_billing,
     address: delivery.collects ? null : place,
     delivery,
     payBy: "online",

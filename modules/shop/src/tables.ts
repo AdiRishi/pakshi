@@ -134,7 +134,7 @@ export const migrations: Migrations = [
       account_id TEXT, guest TEXT, language TEXT NOT NULL,
       follows_browser INTEGER NOT NULL DEFAULT 0,
       return_to TEXT NOT NULL, came_from TEXT NOT NULL,
-      email TEXT, name TEXT, phone TEXT, address TEXT, country TEXT,
+      email TEXT, name TEXT, phone TEXT, recipient TEXT, address TEXT, country TEXT, draft_billing TEXT,
       delivery_id TEXT, collects INTEGER NOT NULL DEFAULT 0, delivery_location TEXT, delivery_help TEXT, postage TEXT,
       staff_draft INTEGER NOT NULL DEFAULT 0, draft_deposit INTEGER CHECK (draft_deposit > 0),
       draft_confirmation TEXT, draft_previous TEXT,
@@ -188,7 +188,7 @@ export const migrations: Migrations = [
       order_id TEXT PRIMARY KEY REFERENCES shop_orders(id) ON DELETE CASCADE,
       quote_id TEXT NOT NULL, quoted_at INTEGER NOT NULL, market TEXT NOT NULL, currency TEXT NOT NULL,
       promotion_id TEXT, code TEXT, promotion_discount INTEGER NOT NULL,
-      delivery_id TEXT, issuer_id TEXT, tax_terms TEXT NOT NULL, lines TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+      delivery_id TEXT, issuer_id TEXT, tax_terms TEXT NOT NULL, billing TEXT, lines TEXT NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_order_revisions (
       order_id TEXT NOT NULL REFERENCES shop_orders(id), number INTEGER NOT NULL CHECK (number >= 2),
       change TEXT NOT NULL, PRIMARY KEY (order_id, number)) STRICT, WITHOUT ROWID`,

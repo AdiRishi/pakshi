@@ -18,7 +18,7 @@ import { funding, openBalance } from "./funding.ts";
 import { endHolds, holdLonger } from "./holds.ts";
 import { creditOrderBalance, issuingOrderCredit } from "./invoice.ts";
 import { parcelsOf } from "./parcels.ts";
-import { costOf, itemsIn, linesOf, orderById } from "./rows.ts";
+import { costOf, itemsIn, linesOf, orderById, recipientOf } from "./rows.ts";
 import { awaitMoney, cancelOrder, type Described, payOrder, placeOrder } from "./steps.ts";
 import { stockNotices } from "./stock-notice.ts";
 
@@ -257,7 +257,7 @@ export const describeOnReceipt = Effect.fnUntraced(function* ({
   };
   const where = order.collects
     ? whereToCollect(placeOf(order, delivery.title), reader)
-    : whereItGoes(order.address, order.name ?? "", reader);
+    : whereItGoes(order.address, recipientOf(order) ?? "", reader);
   const tax: readonly EmailPart[] = included.length
     ? [{ small: say("mail.taxes", { taxes: { all: included } }) }]
     : [];

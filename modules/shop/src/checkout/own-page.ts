@@ -1,7 +1,9 @@
 import { autoComplete, isNumber, type PlaceForm } from "@repo/addresses";
+import { placeForm } from "@repo/addresses/world";
 import { chooseLanguage } from "@repo/data";
 import { inEnglish, type Said, write } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
+import { readBusinessBuyer, rulesOf } from "@repo/invoices/rules";
 import { readerFor, Refusal, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Struct from "effect/Struct";
@@ -47,6 +49,7 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
   checkout,
   language,
   chosen,
+  billingCountry,
   previousSeen,
   from,
 }: ShopInput<"shop.open_checkout">) {
@@ -68,6 +71,9 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
   });
   const quote = yield* displayQuote(current);
   const { things, code, currency, country } = quote;
+  const billTo = billingCountry ?? typed.billing?.place.country;
+  const form = billTo && placeForm(billTo, reader);
+  const rules = form && rulesOf(form.country);
   const noDelivery = whyNone(quote);
   const selected = deliveryOf(quote, typed.delivery);
   const money = (amount: number) => wireMoney(amount, currency);
@@ -103,6 +109,18 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
     countries: countries.map((one) => ({ value: one, label: nameOfCountry(one, reader) })),
     country,
     address: partsOf(place, mistakes),
+    billing:
+      form && rules
+        ? {
+            country: form.country,
+            address: partsOf(form, {}),
+            taxNumber: rules.taxNumber.name,
+            otherNumbers: rules.otherNumbers.map(({ name, isNeeded }) => ({
+              name,
+              required: !!isNeeded,
+            })),
+          }
+        : null,
     phoneRequired: place.needsPhone,
     online: quote.online,
     deliveries: quote.deliveries.map((way) => ({
@@ -151,7 +169,18 @@ export const placeFromSite = Effect.fn("shop.place_order")(function* ({
   const { ended, draft } = yield* open(checkout, language);
   if (ended) return { url: ended.href };
   if (!draft) return yield* refuse("not_found", forVisitors.said("lost"));
-  const shown = yield* lookAt(draft, { typed, from: null, fieldsOf: typed.country });
+  const billing = typed.billing && readBusinessBuyer(typed.billing);
+  if (typeof billing === "string")
+    return yield* new Refusal({
+      code: "invalid",
+      message: billing,
+      problems: [{ field: "billing", path: "billing", label: "billing", message: billing }],
+    });
+  const shown = yield* lookAt(draft, {
+    typed: billing ? { ...typed, billing } : typed,
+    from: null,
+    fieldsOf: typed.country,
+  });
   if (!shown.quote.things.length) return yield* refuse("condition", forVisitors.said("nothing"));
   const submitted = yield* submitCheckout(draft.order, shown, seen, acceptedChanges);
   if ("trouble" in submitted) return yield* refuse("condition", submitted.trouble);

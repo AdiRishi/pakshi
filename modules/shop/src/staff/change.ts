@@ -19,7 +19,7 @@ import { reaches } from "../rules/zones.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
 import { prepareCancellation, reserveCancellation } from "./refunds.ts";
-import { onlyIf, releasedOrder, placedOrder, saveOnce } from "./refuse.ts";
+import { onlyIf, placedOrder, saveOnce } from "./refuse.ts";
 
 /** The address as the post writes it, or a sentence for each part that can't be right. */
 export const placeOf = Effect.fnUntraced(function* (typed: Place | null, phone: string | null) {
@@ -62,7 +62,7 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
   address,
 }: InputOf<typeof orders, "change_buyer">) {
   const { sql, payments } = yield* Books;
-  const order = yield* releasedOrder(id);
+  const order = yield* placedOrder(id);
   const name = typed.trim();
   if (!isEmailAddress(email))
     return yield* staffRefusal("invalid", forStaff.said("order.email"), { fields: ["email"] });
@@ -72,6 +72,21 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
     return yield* staffRefusal("invalid", forStaff.said("order.name"), { fields: ["name"] });
   const place = order.collects ? null : yield* placeOf(address, phone);
   if (place) yield* checkRoute(order, place);
+  if (order.released_at === null) {
+    if (
+      !place ||
+      order.deposit === null ||
+      order.paid_once ||
+      name !== order.name ||
+      email !== order.email ||
+      (phone?.trim() || null) !== order.phone
+    )
+      return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
+    return yield* saveOnce([
+      yield* onlyIf(id, sql`${hasStatus(sql, "unpaid")} AND revision = ${order.revision}`),
+      sql`UPDATE shop_orders SET address = ${writeAddress(place)} WHERE id = ${id}`,
+    ]);
+  }
   const isReaddressed = email.toLowerCase() !== order.email?.toLowerCase();
   const person = isReaddressed
     ? yield* personOf({ ...order, email, name, phone: phone?.trim() || null })

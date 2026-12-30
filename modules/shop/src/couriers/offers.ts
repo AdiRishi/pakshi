@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 
 import { Connection, type couriers } from "../contract/couriers.ts";
 import { checkChosen, packableFor } from "../orders/pieces.ts";
-import { itemsIn, linesOf } from "../orders/rows.ts";
+import { itemsIn, linesOf, recipientOf } from "../orders/rows.ts";
 import { orderAccess } from "../staff/lines.ts";
 import { releasedOrder } from "../staff/refuse.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -84,12 +84,13 @@ export const showOffers = Effect.fn("couriers.offers")(function* ({
   const { sql } = yield* Database;
   const before = yield* bookingById(id);
   if (before && before.state !== "offered") return yield* refused(forStaff.said("courier.waits"));
-  const { name, phone, email, address, delivery_location: location } = yield* orderToBook(orderId);
+  const order = yield* orderToBook(orderId);
+  const { phone, email, address, delivery_location: location } = order;
   const { sender } = yield* findSender;
   if (!sender || !address) return yield* refused(forStaff.said("courier.sender"));
   const offers = yield* parcelRates(courier, {
     from: location?.address ? { ...location.address, email: sender.email } : sender,
-    to: { ...address, name: name ?? "", phone: phone ?? "", email: email ?? "" },
+    to: { ...address, name: recipientOf(order) ?? "", phone: phone ?? "", email: email ?? "" },
     grams,
     box,
   });
@@ -98,7 +99,7 @@ export const showOffers = Effect.fn("couriers.offers")(function* ({
     courier,
     state: "offered",
     offers: writeOffers(offers),
-    address: yield* markOf({ name, phone, address }),
+    address: yield* markOf(order),
     box: writeBox(box),
     at: yield* Clock.currentTimeMillis,
   };
