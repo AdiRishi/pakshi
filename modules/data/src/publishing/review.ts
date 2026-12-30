@@ -53,7 +53,7 @@ export const askForReview = Effect.fn("data.askForReview")(function* (input: ToP
   const collection = yield* findContent(input.collection);
   const { draft, draft_revision } = yield* findRevision(input);
   const languages = yield* languagesWith(collection, input.languages);
-  const values = yield* finished(collection, draft, languages);
+  const { values, guards } = yield* finished(collection, draft, languages, input);
   yield* checkContent(collection, { id: input.id, out: draft, values });
   const { collection: name, id, revision } = input;
   const at = yield* Clock.currentTimeMillis;
@@ -66,6 +66,7 @@ export const askForReview = Effect.fn("data.askForReview")(function* (input: ToP
   });
   yield* saveAll([
     isUnchanged({ collection: name, id }, revision),
+    ...guards,
     sql`UPDATE pakshi_entries SET review = ${review}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name} AND id = ${id}`,
   ]);

@@ -12,6 +12,7 @@ import { checkContent } from "../checks/content.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { saveAll } from "../writing/parts.ts";
+import { checkedFields } from "./approval.ts";
 import {
   findContent,
   findEntry,
@@ -53,7 +54,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
   const entry = yield* findRevision(input);
   const languages = yield* languagesWith(collection, input.languages);
   const draft = yield* withPages(entry.draft);
-  const values = yield* finished(collection, draft, languages);
+  const { values, guards } = yield* finished(collection, draft, languages, input);
   yield* changesElsewhere(collection, { ...input, draft, values });
   yield* checkContent(collection, { id: input.id, out: draft, values });
   const at = input.at.getTime();
@@ -72,6 +73,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
   const plan = writePlan({
     at,
     languages,
+    checked: checkedFields(collection, values, release.definition.languages),
     timeZone: release.definition.timeZone,
     revision: entry.draft_revision,
     by: staff?.name ?? null,
@@ -79,6 +81,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
   });
   yield* saveAll([
     isUnchanged({ collection: name, id }, revision),
+    ...guards,
     sql`UPDATE pakshi_entries SET plan = ${plan}, publish_problem = NULL, review = NULL,
       draft = ${text}, planned = ${text}, plan_is_old = 0,
       last_step = ${yield* stepOf("schedule")}, revision = ${crypto.randomUUID()}

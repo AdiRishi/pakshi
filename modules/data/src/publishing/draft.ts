@@ -37,6 +37,12 @@ export const Plan = Schema.fromJsonString(
     timeZone: Schema.String,
     revision: Schema.String,
     languages: Schema.Array(Schema.String),
+    checked: Schema.optionalKey(
+      Schema.Struct({
+        order: Schema.NonEmptyArray(Schema.String),
+        keys: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+      }),
+    ),
     by: Schema.NullOr(Schema.String),
     byId: Schema.NullOr(Schema.String),
   }),
@@ -74,7 +80,13 @@ export const remainingPlan = Effect.fnUntraced(function* (
   if (!languages.length) return null;
   const { sql } = yield* Database;
   const isOld = !isSameIn(languages, planned, draft);
-  return sql`plan = json_set(plan, '$.languages', json(${JSON.stringify(languages)})),
+  const checked = plan.checked && {
+    ...plan.checked,
+    keys: Object.fromEntries(
+      Object.entries(plan.checked.keys).filter(([language]) => languages.includes(language)),
+    ),
+  };
+  return sql`plan = ${JSON.stringify({ ...plan, languages, checked })},
     plan_is_old = ${Number(isOld)}`;
 });
 
@@ -221,13 +233,14 @@ export const writeInto = Effect.fnUntraced(function* (
   const same = known.length
     ? yield* Effect.forEach(sent, (file) => files.findSame(file, known))
     : [];
+  const aligned = new Map<string, Stored>();
   const values = yield* withHiddenAmounts(
     fields,
-    withKnown(fields, written.values, was, same),
+    withKnown(fields, written.values, was, same, aligned),
     was,
     others,
   );
-  const { stored, problems } = yield* encode(fields, values);
+  const { stored, problems } = yield* encode(fields, values, { aligned });
   yield* refuseProblems(name, problems);
   const draft: Draft = {
     ...withChanges(collection, before, stored, { language, languages }),

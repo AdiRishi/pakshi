@@ -69,10 +69,12 @@ export const holdsMoney = (field: FieldDefinition): boolean =>
 /** The same field with other fields inside, for each of what `fieldsWithin` gives. */
 export function changeWithin(
   field: FieldDefinition,
-  change: (fields: Fields) => Fields,
+  change: (fields: Fields, type?: string) => Fields,
 ): FieldDefinition {
   const each = (inside: { readonly [name: string]: Fields }) =>
-    Object.fromEntries(Object.entries(inside).map(([type, fields]) => [type, change(fields)]));
+    Object.fromEntries(
+      Object.entries(inside).map(([type, fields]) => [type, change(fields, type)]),
+    );
   switch (field.kind) {
     case "list":
     case "group":

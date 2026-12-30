@@ -56,12 +56,17 @@ export function valuesIn(
   draft: Draft,
   language: string,
   languages: Languages,
+  read: "effective" | "written" = "effective",
 ): Stored {
   const kept = inLanguage(draft, language, languages);
   const values = Object.entries(fieldsOf(definition)).map(([name, field]) => {
     const key = keyOf(name, field);
     // A value that staff cleared is there, as `null`. Only one that nobody wrote isn't.
-    return [key, valueIn(field, key, kept, keyOf) ?? storedOr(name, fieldIn(field, language), {})];
+    return [
+      key,
+      valueIn(field, key, kept, keyOf) ??
+        (read === "effective" ? storedOr(name, fieldIn(field, language), {}) : null),
+    ];
   });
   return Object.fromEntries(values);
 }
@@ -126,7 +131,9 @@ export const withKnown = (
   given: Row,
   was: Stored,
   /** For each file that came along, those that are there from the same upload. */
-  same: readonly (readonly string[])[] = [],
+  same: readonly (readonly string[])[],
+  aligned: Map<string, Stored>,
+  path = "",
 ): Row =>
   Object.fromEntries(
     Object.entries(given).map(([name, value]) => {
@@ -137,7 +144,19 @@ export const withKnown = (
       const known = itemsIn(field, there);
       if (field.kind === "group") {
         const group = Option.getOrUndefined(readObject(value));
-        return [name, group ? withKnown(field.fields, group, known[0]?.values ?? {}, same) : value];
+        return [
+          name,
+          group
+            ? withKnown(
+                field.fields,
+                group,
+                known[0]?.values ?? {},
+                same,
+                aligned,
+                path + name + ".",
+              )
+            : value,
+        ];
       }
       const rows = Option.getOrUndefined(readRows(value));
       if (!rows) return [name, value];
@@ -147,7 +166,12 @@ export const withKnown = (
         rows.map((row, index) => {
           const item = areUnnamed ? known[index] : known.find(({ id }) => id === row["id"]);
           if (!item || (item.values["type"] ?? null) !== (row["type"] ?? null)) return row;
-          return { id: item.id, ...withKnown(item.fields, row, item.values, same) };
+          const here = path + name + "." + (index + 1);
+          if (areUnnamed) aligned.set(here, item.values);
+          return {
+            id: item.id,
+            ...withKnown(item.fields, row, item.values, same, aligned, here + "."),
+          };
         }),
       ];
     }),

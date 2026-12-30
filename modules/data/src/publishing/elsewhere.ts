@@ -17,6 +17,7 @@ import {
   keyOf,
   problemsIn,
   refuseProblems,
+  shapeProblems,
   Stored,
   type StoredValue,
   textOf,
@@ -106,13 +107,12 @@ function showIn(field: FieldDefinition, { next, now, inOther }: Sides, place: Pl
   if (next === null) return { shown: null, left, gone, emptied: [] };
   const emptied: Place[] = [];
   const others = itemsIn(field, inOther);
-  const items = itemsIn(field, next).flatMap(({ id, fields, values }, index): Stored[] => {
+  const items = itemsIn(field, next).flatMap(({ id, fields, values, type }, index): Stored[] => {
     const isOne = field.kind === "group";
     const path = isOne ? place.path : `${place.path}.${index + 1}`;
-    const type = textOf(values["type"] ?? null);
     const label = isOne ? place.label : `${place.label}, ${itemLabel(field, index, type)}`;
-    const before = known.find((one) => one.id === id);
-    const other = others.find((one) => one.id === id);
+    const before = known.find((one) => one.id === id && one.type === type);
+    const other = others.find((one) => one.id === id && one.type === type);
     const inside = Object.entries(fields).flatMap(([name, one]) => {
       if (!hasOwnWords(one)) return [];
       const key = keyOf(name, one);
@@ -125,7 +125,7 @@ function showIn(field: FieldDefinition, { next, now, inOther }: Sides, place: Pl
       return [{ key, ...showIn(one, sides, here) }];
     });
     const item = { ...values, ...Object.fromEntries(inside.map(({ key, shown }) => [key, shown])) };
-    if (before || !problemsIn(fields, item).length) {
+    if (before || !shapeProblems(fields, item).length) {
       left.push(...inside.flatMap((one) => one.left));
       gone.push(...inside.flatMap((one) => one.gone));
       emptied.push(...inside.flatMap((one) => one.emptied));

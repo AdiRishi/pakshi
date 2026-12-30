@@ -1,10 +1,10 @@
-import { onlyItems } from "@repo/definition";
+import { fieldsIn, onlyItems } from "@repo/definition";
 import {
   keyOf,
   problemsIn,
   refuseProblems,
   withoutUnfinished,
-  type Problem,
+  shapeProblems,
   type Stored,
 } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
@@ -13,7 +13,9 @@ import * as Effect from "effect/Effect";
 
 import { withoutHidden } from "../conditions/hidden.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
-import { chosenLanguages, type Draft } from "./draft.ts";
+import type { Part } from "../writing/parts.ts";
+import { plannedValues, publishedValues, stillPublished } from "./approval.ts";
+import { chosenLanguages, type Draft, type Plan } from "./draft.ts";
 import { withoutDeleted } from "./existing.ts";
 import { valuesIn } from "./values-in.ts";
 
@@ -30,36 +32,61 @@ const valuesOf = Effect.fnUntraced(function* (
   );
 });
 
-/** What is missing or wrong in one language. A field that `showIf` hides needs nothing. */
-const problemsOf = (collection: Collection, stored: Stored, language: string): readonly Problem[] =>
-  problemsIn(fieldsOf(collection.definition), withoutHidden(collection, stored, language));
+/** Hidden fields stay in the draft. Only valid answers may reappear without another publication. */
+function checkLanguage(collection: Collection, language: string, stored: Stored, before?: Stored) {
+  const fields = fieldsIn(fieldsOf(collection.definition), language);
+  const visible = withoutHidden(collection, stored, language);
+  const problems = problemsIn(fields, visible, before);
+  if (!problems.length) problems.push(...shapeProblems(fields, visible));
+  if (visible === stored) return { stored, problems };
+  const omitted = [...collection.fields.values()].flatMap(({ name, key }) => {
+    const field = fields[name];
+    if (!field || visible[key] !== null || stored[key] == null) return [];
+    const one = { [name]: field };
+    return problemsIn(one, stored).length || shapeProblems(one, stored).length ? [[key, null]] : [];
+  });
+  return { stored: { ...stored, ...Object.fromEntries(omitted) }, problems };
+}
 
-/** The IDs of the items that a language leaves out of its page. */
-type LeavesOut = ReadonlyMap<string, ReadonlySet<string>>;
+type Source =
+  | { readonly id: string }
+  | { readonly plan: Plan; readonly draft: Draft }
+  | { readonly leavesOut: ReadonlyMap<string, ReadonlySet<string>> };
 
-/** The finished values of each language, or a refusal that lists what is missing. */
+/** Check new assignments first. Only a correction that needs an exception depends on a prior row. */
 export const finished = Effect.fnUntraced(function* (
   collection: Collection,
   draft: Draft,
   languages: readonly string[],
-  leavesOut: LeavesOut = new Map(),
+  source: Source,
 ) {
   const { name } = collection;
   const { known, chosen } = yield* chosenLanguages(collection, languages);
-  const values = new Map(
-    [...(yield* valuesOf(collection, draft, chosen))].map(([language, stored]) => [
-      language,
-      withoutItems(collection, stored, leavesOut.get(language)),
-    ]),
-  );
-  const problems = [...values].flatMap(([language, stored]) =>
-    problemsOf(collection, stored, language).map((problem) =>
-      known.length > 1 && problem.isOwn ? { ...problem, language } : problem,
-    ),
-  );
+  const values = new Map<string, Stored>();
+  const guards: Part[] = [];
+  const problems = [];
+  let before: ReadonlyMap<string, Stored> | undefined;
+  for (const [language, stored] of yield* valuesOf(collection, draft, chosen)) {
+    const kept =
+      "leavesOut" in source
+        ? withoutItems(collection, stored, source.leavesOut.get(language))
+        : stored;
+    let checked = checkLanguage(collection, language, kept, before?.get(language));
+    if (checked.problems.length && !before && !("leavesOut" in source)) {
+      if ("plan" in source) before = plannedValues(collection, source);
+      else {
+        before = yield* publishedValues(collection, source.id);
+        guards.push(stillPublished(collection, source.id, before));
+      }
+      checked = checkLanguage(collection, language, kept, before.get(language));
+    }
+    values.set(language, checked.stored);
+    for (const problem of checked.problems)
+      problems.push(known.length > 1 && problem.isOwn ? { ...problem, language } : problem);
+  }
   // What all languages share is missing in each of them, and somebody fills it in once.
   yield* refuseProblems(name, Arr.dedupe(problems));
-  return values;
+  return { values, guards };
 });
 
 function withoutItems(
@@ -82,14 +109,23 @@ function withoutItems(
  * What a preview shows: the draft without the items and blocks that aren't finished. A language
  * isn't there if one of its own fields isn't finished, because the site's code can't show that.
  */
-export const showable = Effect.fnUntraced(function* (collection: Collection, draft: Draft) {
+export const showable = Effect.fnUntraced(function* (
+  collection: Collection,
+  draft: Draft,
+  id: string,
+) {
+  const before = yield* publishedValues(collection, id);
   const { languages } = (yield* Call).release.definition;
-  const values = yield* valuesOf(collection, draft, languages);
-  const cleaned = [...values].map(
-    ([language, stored]) =>
-      [language, withoutUnfinished(fieldsOf(collection.definition), stored)] as const,
-  );
-  return new Map(
-    cleaned.filter(([language, stored]) => !problemsOf(collection, stored, language).length),
-  );
+  const shown = new Map<string, Stored>();
+  for (const [language, stored] of yield* valuesOf(collection, draft, languages)) {
+    const prior = before.get(language);
+    const cleaned = withoutUnfinished(
+      fieldsIn(fieldsOf(collection.definition), language),
+      stored,
+      prior,
+    );
+    const checked = checkLanguage(collection, language, cleaned, prior);
+    if (!checked.problems.length) shown.set(language, checked.stored);
+  }
+  return shown;
 });

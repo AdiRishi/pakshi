@@ -32,7 +32,7 @@ export const rowsOfDraft = Effect.fnUntraced(function* (
   draft: Draft,
 ) {
   const { sql } = yield* Database;
-  const values = yield* showable(collection, draft);
+  const values = yield* showable(collection, draft, id);
   const addresses = yield* chooseAddresses(collection, [{ id, values }]);
   const live = yield* readLive(sql`SELECT language, published_at FROM ${sql(collection.table)}
     WHERE id = ${id}`);

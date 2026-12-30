@@ -214,3 +214,40 @@ it("publishes only drafts owned by the import, even in a mixed batch", async () 
   });
   expect(result).toMatchObject([null, { isStaffs: true }]);
 });
+
+it("checks and publishes an imported correction against the same live course", async () => {
+  const classes = (options: string[]) =>
+    siteOf({ courses: collection("content", { title: text, venue: { kind: "select", options } }) });
+  const site = await openSite(classes(["Hall", "Garden"]));
+  const collectionName = "courses";
+  const course = (title: string) => row("wheel", { title, venue: "Hall" });
+  const publish = async (title: string) => {
+    const run = crypto.randomUUID();
+    const batch = { collection: collectionName, run };
+    expect(await site.importing("import.save", { ...batch, entries: [course(title)] })).toEqual([
+      null,
+    ]);
+    expect(
+      await site.importing("import.publish", {
+        ...batch,
+        entries: [{ id: "wheel", languages: ["en"], publishedAt: null }],
+      }),
+    ).toEqual([null]);
+  };
+  await publish("Throwing");
+  await site.release(classes(["Garden"]));
+  const { entry } = course("Wheel throwing");
+  const [edit, copy] = await site.importing("import.check", {
+    collection: collectionName,
+    publish: true,
+    files: [],
+    entries: [entry, { ...entry, id: "copy" }],
+  });
+  expect(edit?.problems).toEqual([]);
+  expect(copy?.problems).toMatchObject([{ field: "venue" }]);
+  await publish("Wheel throwing");
+  expect(await site.get(collectionName, "wheel", {}, visitor)).toMatchObject({
+    title: "Wheel throwing",
+    venue: "Hall",
+  });
+});
