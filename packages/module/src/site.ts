@@ -52,6 +52,7 @@ export type {
   RenderedBlock,
   Read,
   Filled,
+  WorkflowValues,
   ReportRow,
   New,
   Changes,

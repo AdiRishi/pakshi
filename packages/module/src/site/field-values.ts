@@ -4,7 +4,13 @@ import type { Money } from "./money.ts";
 
 export type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
-type ValueOf<X, P extends boolean, Source extends "saved" | "input"> =
+type InputKinds = {
+  saved: never;
+  input: "price" | "select";
+  workflow: "price" | "select" | "address";
+};
+
+type ValueOf<X, P extends boolean, Source extends keyof InputKinds> =
   X extends ListField<infer F>
     ? readonly Simplify<{ readonly id: string } & Values<F, P, Source>>[]
     : X extends GroupField<infer F>
@@ -16,10 +22,8 @@ type ValueOf<X, P extends boolean, Source extends "saved" | "input"> =
             >;
           }[keyof B][]
         : X extends Field<infer Kind, infer V, infer Input>
-          ? Source extends "input"
-            ? Kind extends "price" | "select"
-              ? Input
-              : V
+          ? Kind extends InputKinds[Source]
+            ? Input
             : V
           : never;
 
@@ -42,11 +46,13 @@ export type Read<F extends Fields, P extends boolean, Whole extends boolean = tr
 >;
 /** Checked inputs have current choices and the full price in each currency. */
 export type Filled<F extends Fields> = Values<F, true, "input">;
+/** A workflow receives the address as entered, before the Runtime formats it. */
+export type WorkflowValues<F extends Fields> = Values<F, true, "workflow">;
 
 type Values<
   F extends Fields,
   P extends boolean,
-  Source extends "saved" | "input",
+  Source extends keyof InputKinds,
   Whole extends boolean = true,
 > = Simplify<{
   readonly [

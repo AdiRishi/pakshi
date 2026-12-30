@@ -109,3 +109,21 @@ site.on("lesson.moved", {
 });
 // @ts-expect-error A new event must use a current venue.
 await site.emit("lesson.moved", { venue: saved.venue });
+
+const shipment = site.workflow("shipment", {
+  input: {
+    venue,
+    parcels: field.list({ fields: { address: field.address() } }),
+  },
+  async run({ input }) {
+    expectTypeOf(input.venue).toEqualTypeOf<"Hall" | "Garden">();
+    for (const { address } of input.parcels) {
+      expectTypeOf(address.city).toEqualTypeOf<string>();
+      expectTypeOf(address.lines).toEqualTypeOf<readonly string[] | undefined>();
+    }
+  },
+});
+const parcels = [{ address: { line1: "10 The Street", city: "York", country: "GB" } }];
+await shipment.start({ venue: "Hall", parcels }, { id: "parcel" });
+// @ts-expect-error Only a current venue can receive a new shipment.
+await shipment.start({ venue: saved.venue, parcels }, { id: "parcel" });

@@ -18,9 +18,8 @@ const makeSite = () =>
     },
   });
 
-it("holds a reminder when the upgraded workflow would send it to the tutor instead of the student", async () => {
+function workflowQueue() {
   const pending: WorkflowEvent[] = [];
-  const reminders: string[] = [];
   const workflows: NonNullable<SiteBindings["WORKFLOWS"]> = {
     async createBatch({ instances }) {
       for (const { id, params } of instances) pending.push({ instanceId: id, payload: params });
@@ -30,6 +29,79 @@ it("holds a reminder when the upgraded workflow would send it to the tutor inste
       return { status: async () => ({ status: "running" }), restart: async () => {} };
     },
   };
+  return { workflows, pending };
+}
+
+it.each([
+  { venue: "Pier", sessions: ["Morning"], field: "venue" },
+  { venue: "Hall", sessions: ["Lunch"], field: "sessions" },
+  { venue: "Hall", sessions: [], field: "sessions" },
+  { venue: "Hall", sessions: ["Morning", "Evening"], field: "sessions" },
+])(
+  "refuses a reminder for $venue and $sessions before scheduling it",
+  async ({ venue, sessions, field: wrong }) => {
+    const site = makeSite();
+    const { workflows, pending } = workflowQueue();
+    const venues: readonly string[] = ["Hall", "Garden"];
+    const times: readonly string[] = ["Morning", "Evening"];
+    const reminder = inHandlers(() =>
+      site.workflow("reminder", {
+        input: {
+          lessons: field.list({
+            fields: {
+              venue: field.select({ options: venues }),
+              sessions: field.select({ options: times, many: true, max: 1 }),
+            },
+          }),
+        },
+        async run() {},
+      }),
+    );
+    const { visit } = openSite(site, { workflows });
+    await expect(
+      visit(() => reminder.start({ lessons: [{ venue, sessions }] }, { id: "cello" })),
+    ).rejects.toMatchObject({
+      code: "invalid",
+      message: expect.stringContaining(`lessons.${wrong}`),
+    });
+    expect(pending).toEqual([]);
+  },
+);
+
+it("delivers the supplied address and one copy of each selected parcel insert", async () => {
+  const site = makeSite();
+  const { workflows, pending } = workflowQueue();
+  const parcels: unknown[] = [];
+  const shipment = inHandlers(() =>
+    site.workflow("shipment", {
+      input: {
+        destination: field.group({
+          fields: {
+            address: field.address(),
+            copies: field.list({ optional: true, fields: { name: field.text() } }),
+          },
+        }),
+        inserts: field.select({ options: ["Programme", "Map"], many: true, max: 1 }),
+      },
+      async run({ input }) {
+        parcels.push(input);
+      },
+    }),
+  );
+  const { visit, runWorkflow } = openSite(site, { workflows });
+  const address = { line1: "10 The Street", city: "York", country: "GB", postcode: "YO1 6GA" };
+  await visit(() =>
+    shipment.start({ destination: { address }, inserts: ["Map", "Map"] }, { id: "parcel" }),
+  );
+  const [event] = pending;
+  assert.isDefined(event);
+  await runWorkflow(event);
+  expect(parcels).toEqual([{ destination: { address, copies: [] }, inserts: ["Map"] }]);
+});
+
+it("holds a reminder when the upgraded workflow would send it to the tutor instead of the student", async () => {
+  const { workflows, pending } = workflowQueue();
+  const reminders: string[] = [];
   function school(student: string, label: string) {
     const site = makeSite();
     const reminder = inHandlers(() =>
