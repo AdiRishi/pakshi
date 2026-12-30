@@ -82,7 +82,10 @@ export async function readRollouts() {
     for (const name of new Set([target, project.refusedRuntime, project.skippedRuntime])) {
       if (name == null) continue;
       const rows = sites.get(name) ?? [];
-      const trialProblem = name === trial ? (project.refusedBuild?.problem ?? null) : null;
+      const trialProblem =
+        name === trial
+          ? (project.refusedBuild?.problem ?? "The site kept its current Runtime.")
+          : null;
       rows.push(outcome(project, name, trialProblem));
       sites.set(name, rows);
     }

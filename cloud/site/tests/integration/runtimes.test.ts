@@ -4,7 +4,7 @@ import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 
 import { giveRuntime, tryRuntime } from "../../src/installation/upgrades";
 import { openInstallation as overview } from "../../src/pages/installation";
-import { openSite } from "../../src/pages/site";
+import { keepCurrent, openSite } from "../../src/pages/site";
 import { openPlatform } from "../../src/platform";
 import { site } from "../../src/site";
 import {
@@ -294,6 +294,15 @@ it("explains a skipped trial when the owner's deployment takes over and is refus
     },
   ]);
   expect(await club.page()).toBe("one");
+  const name = club.params.project;
+  expect(await club.visitor.run(() => keepCurrent({ name, build }))).toMatchObject({ ok: true });
+  expect((await release(target))?.sites).toMatchObject([
+    {
+      current: cloud.engine.version,
+      status: "skipped",
+      reason: "The site kept its current Runtime.",
+    },
+  ]);
   await club.deploy("two");
   expect((await release(target))?.sites).toMatchObject([
     { current: target, status: "updated", reason: null, trouble: null },
