@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Collections, leftApproved } from "../schema/collections.ts";
+import { checkTouched } from "../writing/check-touched.ts";
 import { cascade } from "../writing/deleting.ts";
 import { afterLosing } from "../writing/moderation.ts";
 import { finish } from "../writing/needed.ts";
@@ -41,6 +42,7 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
       ...[...followed.steps, ...people.steps].map(run),
       ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
       ...[...deletingRules(collections, followed, "record"), ...people.rules].map(run),
+      { look: checkTouched({ recheck: [...followed.cleared], stoppable: names, goes: "record" }) },
       { look: finish(collections, people.cleared) },
     ],
   );

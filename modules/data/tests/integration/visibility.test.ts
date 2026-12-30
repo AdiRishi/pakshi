@@ -2,7 +2,7 @@ import type { CollectionDefinition } from "@repo/definition";
 import { assert, expect, it } from "vitest";
 
 import type { Row } from "../../src/contract/index.ts";
-import { collection, openSite, signedInAs, siteOf } from "../site.ts";
+import { collection, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 const languages = ["en", "fr"] as const;
 const visitor = signedInAs(null);
@@ -220,5 +220,62 @@ it("keeps a club change in the draft while a course is scheduled", async () => {
   expect(await waiting()).toEqual([]);
   expect((await site.staff("content.open", page)).languages[0]?.values).toMatchObject({
     clubIds: null,
+  });
+});
+
+it("keeps the last club if clearing it would reveal a retired waitlist block", async () => {
+  const courses = (legacy: boolean) =>
+    siteOf({
+      clubs: collection("records", { name: text }),
+      courses: collection(
+        "content",
+        {
+          clubIds: {
+            kind: "reference",
+            to: "clubs",
+            many: true,
+            optional: true,
+            whenDeleted: "clear",
+          },
+          waitlist: {
+            kind: "blocks",
+            optional: true,
+            types: {
+              note: { message: text },
+              ...(legacy && { form: { message: text } }),
+            },
+          },
+        },
+        { showIf: { waitlist: { clubIds: null } } },
+      ),
+    });
+  const site = await openSite(courses(true));
+  const club = await site.create("clubs", { name: "Pottery" });
+  const page = { collection: "courses", id: "weekends" };
+  const waitlist = [{ id: "join", type: "form", message: "Join" }];
+  const draft = await site.staff("content.save_draft", {
+    ...page,
+    language: "en",
+    seo: null,
+    revision: null,
+    values: { clubIds: [club.id], waitlist },
+  });
+  await site.staff("content.publish", { ...page, revision: draft.revision, languages: ["en"] });
+  await site.release(courses(false));
+  await expect(site.delete("clubs", club.id)).rejects.toMatchObject({
+    code: "invalid",
+    collection: "courses",
+    problems: [{ path: "waitlist.1" }],
+  });
+  expect(await site.get("clubs", club.id)).toEqual(club);
+  expect(await site.get("courses", page.id, {}, visitor)).toMatchObject({
+    clubIds: [club.id],
+    waitlist: [],
+  });
+  await site.release(courses(true));
+  await site.delete("clubs", club.id);
+  expect(await site.get("courses", page.id, {}, visitor)).toMatchObject({
+    clubIds: null,
+    waitlist,
   });
 });

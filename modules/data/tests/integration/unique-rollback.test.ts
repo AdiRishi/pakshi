@@ -109,13 +109,61 @@ it("lets two compatible releases assign the same ticket without creating another
   expect(await site.count("tickets")).toBe(1);
 });
 
-it("keeps the live release open for repair when an older writer reuses a code", async () => {
+it("refuses an older writer's duplicate without making the live ticket ambiguous", async () => {
   const site = await openSite(shared);
   await site.release(original);
   const asha = await site.create("tickets", { code: "G7", receiver: "Asha" });
-  const tom = await site.create("tickets", { code: "G7", receiver: "Tom" }, first);
-  await site.prepareRelease(original);
-  await expect(site.get("tickets", { code: "G7" })).rejects.toMatchObject(ambiguous);
-  await site.update("tickets", tom.id, { code: "G8" });
+  await expect(
+    site.create("tickets", { code: "G7", receiver: "Tom" }, first),
+  ).rejects.toMatchObject(ambiguous);
   expect(await site.get("tickets", { code: "G7" })).toEqual(asha);
+  expect(await site.count("tickets")).toBe(1);
+});
+
+it("checks a renamed unique key after the whole batch and lets two tickets trade codes", async () => {
+  const site = await openSite(shared);
+  const asha = await site.create("tickets", { code: "G7", receiver: "Asha" });
+  const tom = await site.create("tickets", { code: "H8", receiver: "Tom" });
+  await site.release(
+    siteOf({
+      tickets: collection(
+        "records",
+        {
+          seat: { kind: "text", renamedFrom: "code" },
+          receiver: text,
+        },
+        { unique: [["seat"]] },
+      ),
+    }),
+  );
+  const move = (id: string, code: string): Change => ({
+    change: "update",
+    collection: "tickets",
+    id,
+    values: { code },
+    if: null,
+  });
+  await expect(site.write([move(tom.id, "G7")], first)).rejects.toMatchObject({
+    code: "duplicate",
+    fields: ["seat"],
+  });
+  await site.write([move(tom.id, "G7"), move(asha.id, "H8")], first);
+  expect(await site.get("tickets", { seat: "G7" })).toMatchObject({ id: tom.id });
+  expect(await site.get("tickets", { seat: "H8" })).toMatchObject({ id: asha.id });
+});
+
+it("checks a unique default that the older writer cannot supply", async () => {
+  const site = await openSite(siteOf({ tickets: collection("records", { receiver: text }) }));
+  await site.release(
+    siteOf({
+      tickets: collection(
+        "records",
+        { receiver: text, code: { kind: "text", default: "G7" } },
+        { unique: [["code"]] },
+      ),
+    }),
+  );
+  const asha = await site.create("tickets", { receiver: "Asha" }, first);
+  await expect(site.create("tickets", { receiver: "Tom" }, first)).rejects.toMatchObject(ambiguous);
+  expect(await site.get("tickets", { code: "G7" })).toMatchObject({ id: asha.id });
 });

@@ -1109,3 +1109,94 @@ it("keeps the private value of an item whose list somebody sends back as they re
     doors: [{ name: "Side" }, { id: "back", name: "Yard" }],
   });
 });
+
+it("keeps a deleted booking out of circulation until its required venue has a default", async () => {
+  const bookings = (fields: Fields) =>
+    siteOf({ bookings: collection("records", { name: text, ...fields }) });
+  const site = await openSite(bookings({}));
+  const { id } = await site.create("bookings", { name: "Asha" });
+  await site.delete("bookings", id);
+  const restore = () => site.staff("records.bring_back", { collection: "bookings", id });
+  await site.release(bookings({ venue: text }));
+  await expect(restore()).rejects.toMatchObject({ code: "invalid", fields: ["venue"] });
+  expect(await site.get("bookings", id)).toBeNull();
+  await site.release(bookings({ venue: { kind: "text", default: "Hall" } }));
+  await restore();
+  expect(await site.get("bookings", id)).toMatchObject({ name: "Asha", venue: "Hall" });
+});
+
+it("rejects a renamed reference to a record when the live target is now published content", async () => {
+  const site = await openSite(
+    siteOf({
+      venues: collection("records", { name: text }),
+      bookings: collection("records", { venueId: { kind: "reference", to: "venues" } }),
+    }),
+  );
+  const venue = await site.create("venues", { name: "Town Hall" });
+  await site.release(
+    siteOf({
+      venues: collection("content", { name: text }),
+      bookings: collection("records", {
+        hallId: { kind: "reference", to: "venues", renamedFrom: "venueId" },
+      }),
+    }),
+  );
+  await expect(
+    site.create("bookings", { venueId: venue.id }, { release: 1 }),
+  ).rejects.toMatchObject({
+    code: "invalid",
+    collection: "bookings",
+    fields: ["hallId"],
+  });
+  expect(await site.count("bookings")).toBe(0);
+});
+
+it("stops an older release deleting a venue still in use through a new reference", async () => {
+  const venues = collection("records", { name: text });
+  const site = await openSite(siteOf({ venues }));
+  const hall = await site.create("venues", { name: "Hall" });
+  const garden = await site.create("venues", { name: "Garden" });
+  await site.release(
+    siteOf({
+      venues,
+      bookings: collection("records", { venueId: { kind: "reference", to: "venues" } }),
+    }),
+  );
+  const booking = await site.create("bookings", { venueId: hall.id });
+  const remove = (id: string) =>
+    site.write([{ change: "delete", collection: "venues", id, if: null }], { release: 1 });
+  await expect(remove(hall.id)).rejects.toMatchObject({
+    code: "in_use",
+    collection: "bookings",
+    fields: ["venueId"],
+  });
+  expect(await site.get("venues", hall.id)).toEqual(hall);
+  await remove(garden.id);
+  expect(await site.get("venues", garden.id)).toBeNull();
+  await site.delete("bookings", booking.id);
+  await remove(hall.id);
+  expect(await site.get("venues", hall.id)).toBeNull();
+});
+
+it("checks a new list of references before an older site deletes a venue", async () => {
+  const venues = collection("records", { name: text });
+  const site = await openSite(siteOf({ venues }));
+  const hall = await site.create("venues", { name: "Hall" });
+  await site.release(
+    siteOf({
+      venues,
+      events: collection("records", {
+        stops: { kind: "list", fields: { venueId: { kind: "reference", to: "venues" } } },
+      }),
+    }),
+  );
+  await site.create("events", { stops: [{ venueId: hall.id }] });
+  await expect(
+    site.write([{ change: "delete", collection: "venues", id: hall.id, if: null }], { release: 1 }),
+  ).rejects.toMatchObject({
+    code: "in_use",
+    collection: "events",
+    fields: ["stops"],
+  });
+  expect(await site.get("venues", hall.id)).toEqual(hall);
+});

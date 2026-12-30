@@ -643,3 +643,27 @@ it("lets staff annotate an old same-day stay after the hotel starts counting nig
     code: "invalid",
   });
 });
+
+it("checks a late payment against the fields required since its hold expired", async () => {
+  const bookings = (venue: FieldDefinition) =>
+    siteOf({ bookings: collection("records", { name: text, venue }) });
+  const site = await openSite(bookings({ kind: "text", optional: true }));
+  const held = { collection: "bookings", id: "paid" };
+  await site.hold(
+    [{ ...held, values: { name: "Asha" }, accountId: null, paymentId: "payment" }],
+    site.clock.now - 1,
+    "asha",
+  );
+  await site.create("bookings", { name: "Tom", venue: "Garden" });
+  const confirm = () => site.during(ask(records, "keep", { records: [held], hold: null }));
+  await site.release(bookings(text));
+  await expect(confirm()).rejects.toMatchObject({ code: "invalid", fields: ["venue"] });
+  expect(await site.get("bookings", held.id)).toBeNull();
+  await site.release(bookings({ kind: "text", default: "Hall" }));
+  await confirm();
+  expect(await site.get("bookings", held.id)).toMatchObject({
+    name: "Asha",
+    venue: "Hall",
+    paymentId: "payment",
+  });
+});

@@ -20,7 +20,7 @@ import type { ChangeOf, Edit, NewRecord, Target } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { refuseLostPrivate } from "./lost-private.ts";
 import { carryOut, toPart } from "./parts.ts";
-import { deleted, mustExist, targeted, type Bound, type Step } from "./steps.ts";
+import { deleted, mustExist, targeted, touchedKeys, type Bound, type Step } from "./steps.ts";
 
 const toColumn = (value: Json | undefined): Bound =>
   value === undefined || value === null
@@ -54,16 +54,16 @@ export function savedAs({ fields }: Collection, values: Stored) {
   return { ...Object.fromEntries(columns), folded, more: more ?? "{}" };
 }
 
-/** Lists what was saved, for the rules that look at it when the batch is done. */
+/** A patch names stored keys across renames. JSON null marks a whole row, including live defaults. */
 const touch = (
-  { name, table }: Collection,
+  collection: Collection,
   { text, values }: Condition,
-  fields: readonly string[],
+  changed: readonly string[] | null,
   mine: string | null = null,
 ): Step => ({
   text: `INSERT INTO pakshi_touched (collection, id, change, fields, mine)
-    SELECT ${literal(name)}, e.id, 'saved', ?, ? FROM ${identifier(table)} e WHERE ${text}`,
-  values: [JSON.stringify(fields), mine, ...values],
+    SELECT ${literal(collection.name)}, e.id, 'saved', ?, ? FROM ${identifier(collection.table)} e WHERE ${text}`,
+  values: [JSON.stringify(changed && touchedKeys(collection, changed)), mine, ...values],
 });
 
 function update(collection: Collection, target: Target, edit: Edit, now: number): readonly Step[] {
@@ -126,7 +126,7 @@ export function bringBackRecord(
 ): readonly Step[] {
   const { text, values } = deleted(target);
   return [
-    touch(collection, { text, values }, ["accountId", ...collection.fields.keys()]),
+    touch(collection, { text, values }, null),
     {
       text: `UPDATE ${identifier(collection.table)} AS e
         SET deleted_at = NULL, version = ?, updated_at = ? WHERE ${text}`,
@@ -174,12 +174,7 @@ function insert(
       values: all.map(([, value]) => value),
     },
     ...slugs.flatMap((slug) => numberSlug(collection, slug, record)),
-    touch(
-      collection,
-      { text: "e.id = ?", values: [record.id] },
-      ["accountId", ...collection.fields.keys()],
-      mine,
-    ),
+    touch(collection, { text: "e.id = ?", values: [record.id] }, null, mine),
   ];
 }
 
@@ -188,7 +183,7 @@ export function keepRecord(
   { collection, id, hold }: ChangeOf<"keep">,
   now: number,
 ): readonly Step[] {
-  const { name, table, fields } = collection;
+  const { name, table } = collection;
   const there: Condition = { text: "e.id = ? AND e.deleted_at IS NULL", values: [id] };
   return [
     {
@@ -206,7 +201,7 @@ export function keepRecord(
       text: `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM ${identifier(table)} e WHERE ${there.text})`,
       values: there.values,
     },
-    touch(collection, there, ["accountId", ...fields.keys()]),
+    touch(collection, there, null),
   ];
 }
 

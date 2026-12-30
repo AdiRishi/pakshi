@@ -13,7 +13,7 @@ import { withoutPlan } from "../schema/tables.ts";
 import { identifier, literal } from "../schema/text.ts";
 import type { ChangeOf } from "./changes.ts";
 import { isModerated, type Moderated, withdraw, withdrawApproved } from "./moderation.ts";
-import { everSaved, held, mustExist, targeted, type Step } from "./steps.ts";
+import { deletedOf, everSaved, held, isThere, mustExist, targeted, type Step } from "./steps.ts";
 
 /** A field that points at entries of a collection, and what happens to its entry when they go. */
 export interface Pointer {
@@ -32,15 +32,9 @@ export const pointersOf = (collections: SiteCollections): readonly Pointer[] =>
     ),
   );
 
-/** What the batch takes away, as a query for its IDs. */
-export const deletedOf = (name: string) =>
-  `(SELECT id FROM pakshi_touched WHERE collection = ${literal(name)} AND change = 'deleted')`;
 /** What the batch takes out for good. */
 export const erasedOf = (name: string) =>
   `(SELECT id FROM pakshi_erased WHERE collection = ${literal(name)})`;
-
-const isThere = ({ definition }: Collection, alias: string) =>
-  isContent(definition) ? "1" : `${alias}.deleted_at IS NULL`;
 
 /** Finds the entries of `from` that point at one of these. */
 function pointingAt({ field }: Pointer, ids: string) {
@@ -150,7 +144,7 @@ function followOwn({ from, field, to }: Pointer): Step {
   };
 }
 
-function clear(pointer: Pointer, now: number): Step {
+function clear(pointer: Pointer, now: number): readonly Step[] {
   const { from, field, to } = pointer;
   const remaining = isOptional(field.field)
     ? "nullif(json_group_array(value), '[]')"
@@ -162,10 +156,19 @@ function clear(pointer: Pointer, now: number): Step {
   const saved = isContent(from.definition)
     ? ""
     : `, version = lower(hex(randomblob(16))), updated_at = ${now}`;
-  return {
-    text: `UPDATE ${identifier(from.table)} AS e SET ${assignment(field, value)}${saved}
-      WHERE ${pointing(pointer)}`,
-  };
+  const table = identifier(from.table);
+  const name = literal(from.name);
+  return [
+    {
+      text: `INSERT INTO pakshi_touched (collection, id, change)
+        SELECT ${name}, e.id, 'saved' FROM ${table} e WHERE ${pointing(pointer)}`,
+    },
+    {
+      text: `UPDATE ${table} AS e SET ${assignment(field, value)}${saved}
+        WHERE e.id IN (SELECT id FROM pakshi_touched WHERE collection = ${name} AND change = 'saved')
+          AND ${pointing(pointer)}`,
+    },
+  ];
 }
 
 /** Without what it points at, nobody reads the approved version any more, and the latest one waits. */
@@ -201,6 +204,9 @@ export function cascade(
   const approved = pointers.flatMap(({ from, ...pointer }) =>
     isModerated(from) ? [{ ...pointer, from: from.approved, latest: from }] : [],
   );
+  const clearing = pointers.filter(
+    ({ whenDeleted, to }) => whenDeleted === "clear" && order.includes(to),
+  );
   const steps = order.flatMap((name): readonly Step[] => {
     const collection = collections.get(name);
     if (!collection) return [];
@@ -215,13 +221,11 @@ export function cascade(
       })),
       ...(own ?? []).map(followOwn),
       ...remove(collection, now, left),
-      ...pointers
-        .filter(({ whenDeleted, to }) => whenDeleted === "clear" && to === name)
-        .map((pointer) => clear(pointer, now)),
+      ...clearing.filter(({ to }) => to === name).flatMap((pointer) => clear(pointer, now)),
       ...approved
         .filter(({ to }) => to === name)
         .flatMap((pointer) =>
-          pointer.whenDeleted === "clear" ? [clear(pointer, now)] : lose(pointer, now),
+          pointer.whenDeleted === "clear" ? clear(pointer, now) : lose(pointer, now),
         ),
     ];
   });
@@ -236,6 +240,7 @@ export function cascade(
       text: `SELECT 1 FROM ${identifier(pointer.from.table)} e WHERE ${pointing(pointer)}`,
     })),
     names: order,
+    cleared: new Set(clearing.map(({ from }) => from)),
     /** The collections in which something may say less now. `afterLosing` looks at them. */
     changed: new Set(approved.flatMap(({ to, latest }) => (order.includes(to) ? [latest] : []))),
   };
@@ -279,8 +284,3 @@ export function eraseRecords(
     ];
   });
 }
-
-/** Finds an entry that names a deleted one inside a list, where only "refuse" is allowed. */
-export const usedInside = (from: Collection, to: string) =>
-  `SELECT 1 FROM ${identifier(from.table)} e, json_tree(e.more) inside
-    WHERE inside.atom IN ${deletedOf(to)} AND ${isThere(from, "e")}`;

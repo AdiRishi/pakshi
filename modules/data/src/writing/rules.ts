@@ -10,19 +10,28 @@ import { valueOf } from "../conditions/sql.ts";
 import { readersOf } from "../reading/scope.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { contentsIn, type Objects } from "../schema/contents.ts";
-import { isContent, type Collection, type StoredField } from "../schema/layout.ts";
+import {
+  isContent,
+  storedValue,
+  tablesOf,
+  type Collection,
+  type StoredField,
+} from "../schema/layout.ts";
 import { allOf, identifier, literal } from "../schema/text.ts";
 import { forVisitors } from "../texts/index.ts";
 import { pointsInto } from "../titles/references.ts";
-import { usedInside, type cascade } from "./deleting.ts";
-import { targeted, type Step } from "./steps.ts";
+import type { cascade } from "./deleting.ts";
+import { deletedOf, isThere, targeted, touchedKeys, type Step } from "./steps.ts";
 
-/** Joins what the batch saved in a collection with its rows, if one of these fields changed. */
-const saved = ({ name, table, definition }: Collection, fields: readonly string[]) =>
-  `pakshi_touched t CROSS JOIN ${identifier(table)} me ON me.id = t.id
-    AND ${isContent(definition) ? "1" : "me.deleted_at IS NULL"}
+/** Full saves and patches to these stored keys, in the final state of the batch. */
+function saved(collection: Collection, changed: readonly string[]) {
+  const { name, table } = collection;
+  const keys = touchedKeys(collection, changed).map(literal);
+  return `pakshi_touched t CROSS JOIN ${identifier(table)} me ON me.id = t.id
+    AND ${isThere(collection, "me")}
     AND t.collection = ${literal(name)} AND t.change = 'saved'
-    AND EXISTS (SELECT 1 FROM json_each(t.fields) WHERE value IN (${fields.map(literal).join(", ")}))`;
+    AND (t.fields = 'null' OR EXISTS (SELECT 1 FROM json_each(t.fields) WHERE value IN (${keys.join(", ")})))`;
+}
 
 const names = (fields: readonly string[]) => fields.join(" and ");
 const labelIn = ({ fields }: Collection, name: string) =>
@@ -76,7 +85,7 @@ function rangeRules(collection: Collection, added: ReadonlySet<string>): Step[] 
   });
 }
 
-function uniqueRules(collection: Collection): Step[] {
+export function uniqueRules(collection: Collection): Step[] {
   const { name, table, definition, fields } = collection;
   if (isContent(definition)) return [];
   const slugs = [...fields.values()].filter(({ field }) => field.kind === "slug");
@@ -96,7 +105,7 @@ function uniqueRules(collection: Collection): Step[] {
       }),
       text: `SELECT 1 FROM ${saved(collection, rule)}
         CROSS JOIN ${identifier(table)} other
-        ON ${same} AND other.id <> me.id AND other.deleted_at IS NULL`,
+        ON ${same} AND other.id <> me.id AND other.deleted_at IS NULL LIMIT 1`,
     };
   });
 }
@@ -174,8 +183,11 @@ interface Place {
 const entryOf = (name: string, field: FieldDefinition) => includedName(name, field) ?? "an entry";
 
 /** The references of a field, also those in its groups, lists and texts. */
-function referencesOf(collection: Collection, { name: field, key, field: options }: StoredField) {
-  const from = saved(collection, [field]);
+function referencesOf(
+  collection: Collection,
+  { name: field, key, field: options }: StoredField,
+  from: string,
+) {
   if (options.kind === "reference") {
     const value = valueOf(collection, field, "me");
     const label = labelIn(collection, field);
@@ -206,9 +218,18 @@ function referencesOf(collection: Collection, { name: field, key, field: options
   return inside(options, { source: from, item: "me.more", tests: [], depth: 0 }, key);
 }
 
-export const referenceRules = (collections: SiteCollections, collection: Collection): Step[] =>
-  [...collection.fields.values()]
-    .flatMap((stored) => referencesOf(collection, stored))
+export function referenceRules(
+  collections: SiteCollections,
+  collection: Collection,
+  approved?: readonly string[],
+): Step[] {
+  const rows =
+    approved &&
+    `(SELECT value AS id, NULL AS mine FROM json_each(?)) t
+    CROSS JOIN ${collection.source} me ON me.id = t.id`;
+  const values = approved ? [JSON.stringify(approved)] : [];
+  return [...collection.fields.values()]
+    .flatMap((stored) => referencesOf(collection, stored, rows ?? saved(collection, [stored.name])))
     .flatMap(({ field, reference, label, entry, value, from, tests }) => {
       const { name } = collection;
       const target = collections.get(reference.to);
@@ -235,10 +256,12 @@ export const referenceRules = (collections: SiteCollections, collection: Collect
             collection: name,
             fields: [field],
           }),
-          text: `SELECT 1 FROM ${source} WHERE ${allOf([...tests, `${id} IS NOT NULL`, missing])}`,
+          text: `SELECT 1 FROM ${source} WHERE ${allOf([...tests, `${id} IS NOT NULL`, missing])} LIMIT 1`,
+          values,
         },
       ];
     });
+}
 
 /** What a reference may point at. Staff can point at an entry that isn't published yet. */
 function pointable(from: Collection, target: Collection) {
@@ -269,38 +292,85 @@ export const accountRules = (owned: readonly Collection[], accountId: string): r
     }));
 };
 
+/** Finds an entry that names a deleted one inside a list, where only "refuse" is allowed. */
+const usedInside = (from: Collection, to: string) =>
+  `SELECT 1 FROM ${identifier(from.table)} e, json_tree(e.more) inside
+    WHERE inside.atom IN ${deletedOf(to)} AND ${isThere(from, "e")}`;
+
+function inUse(source: Collection, field: string, to: string, goes: "record" | "account") {
+  const from = source.name;
+  return new Refusal({
+    code: "in_use",
+    fix: `${from}.${field} points at what you delete from ${to}. Delete those of ${from} first, or set whenDeleted on ${from}.${field}.`,
+    ...saying(
+      goes === "account"
+        ? forVisitors.said("account.needed", { collection: called(source) })
+        : forVisitors.said("stillNeeded", { collection: called(source) }),
+    ),
+    collection: from,
+    fields: [field],
+  });
+}
+
 /** What must be true of the entries that a batch deleted: nothing needs them any more. */
 export function deletingRules(
   collections: SiteCollections,
   { stillUsed, names: deleted }: ReturnType<typeof cascade>,
   goes: "record" | "account",
 ): readonly Step[] {
-  const inUse = (source: Collection, field: string, to: string) => {
-    const from = source.name;
-    return new Refusal({
-      code: "in_use",
-      fix: `${from}.${field} points at what you delete from ${to}. Delete those of ${from} first, or set whenDeleted on ${from}.${field}.`,
-      ...saying(
-        goes === "account"
-          ? forVisitors.said("account.needed", { collection: called(source) })
-          : forVisitors.said("stillNeeded", { collection: called(source) }),
-      ),
-      collection: from,
-      fields: [field],
-    });
-  };
   const inLists = [...collections.values()].flatMap((from) =>
     [...from.fields.values()].flatMap(({ name, field }) =>
       deleted
         .filter((to) => fieldsWithin(field).some((fields) => pointsInto(fields, to)))
-        .map((to) => ({ refusal: inUse(from, name, to), text: usedInside(from, to) })),
+        .map((to) => ({ refusal: inUse(from, name, to, goes), text: usedInside(from, to) })),
     ),
   );
   return [
     ...stillUsed.map(({ pointer: { from, field, to }, text }) => ({
-      refusal: inUse(from, field.name, to),
+      refusal: inUse(from, field.name, to, goes),
       text,
     })),
     ...inLists,
   ];
+}
+
+export function liveDeletionRules(
+  writer: SiteCollections,
+  live: SiteCollections,
+  deleted: ReadonlySet<string>,
+  goes: "record" | "account",
+): Step[] {
+  const known = new Map(
+    tablesOf(writer.values()).map((collection) => [collection.table, collection]),
+  );
+  return tablesOf(live.values()).flatMap((collection) => {
+    const { table, fields, source } = collection;
+    const previous = [...(known.get(table)?.fields.values() ?? [])];
+    const keys = new Set(previous.map(({ key }) => key));
+    const checkedInside = (to: string) =>
+      previous.some(({ field }) => fieldsWithin(field).some((inside) => pointsInto(inside, to)));
+    const checks: Step[] = [];
+    for (const stored of fields.values()) {
+      const direct = stored.field.kind === "reference";
+      if (direct && keys.has(stored.key)) continue;
+      for (const place of referencesOf(collection, stored, `${source} me`)) {
+        const { to } = place.reference;
+        if (!deleted.has(to)) continue;
+        if (!direct && checkedInside(to)) continue;
+        const many = holdsMany(place.reference);
+        const value = direct ? storedValue(stored, "me") : place.value;
+        const from = many ? `${place.from}, json_each(${value}) one` : place.from;
+        const tests = [
+          ...place.tests,
+          isThere(collection, "me"),
+          `${many ? "one.value" : value} IN ${deletedOf(to)}`,
+        ];
+        checks.push({
+          refusal: inUse(collection, stored.name, to, goes),
+          text: `SELECT 1 FROM ${from} WHERE ${allOf(tests)} LIMIT 1`,
+        });
+      }
+    }
+    return checks;
+  });
 }

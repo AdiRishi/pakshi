@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { published } from "../contract/published.ts";
 import { staysOnline, withoutPlan } from "../schema/tables.ts";
+import { checkPublished } from "../writing/check-touched.ts";
 import {
   findContent,
   findRevision,
@@ -68,6 +69,7 @@ export const unpublish = Effect.fn("data.unpublish")(function* (input: ToUnpubli
         sql`SELECT ${ownerOf.online(input).id} AS owner, '' AS names FROM pakshi_entries
         WHERE collection = ${collection.name} AND id = ${input.id} AND live = '{}'`,
       ),
+      { look: checkPublished(collection, [input.id]) },
       {
         look: tell(published, "changed", {
           entries: [{ collection: collection.name, id: input.id }],

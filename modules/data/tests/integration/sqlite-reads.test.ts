@@ -210,3 +210,62 @@ it("reads what is near in time, and not the whole past of a hall", async () => {
   // Cloudflare bills every row that the database looks at, and long work holds everybody.
   expect(reads.rows).toBeLessThan(200);
 });
+
+it("checks live ticket codes and venue references without reading unrelated tickets", async () => {
+  const reads = countReads();
+  const venues = collection("records", { name: text });
+  const site = await openSite(
+    siteOf({ venues, tickets: collection("records", { code: text }) }),
+    reads.observe,
+  );
+  const hall = await site.create("venues", { name: "Hall" });
+  await site.release(
+    siteOf({
+      venues,
+      tickets: collection(
+        "records",
+        {
+          code: text,
+          venueId: { kind: "reference", to: "venues", optional: true },
+        },
+        { unique: [["code"]] },
+      ),
+    }),
+  );
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_tickets (id, version, created_at, updated_at, "code:text")
+    SELECT 'id' || i, 'v', i, i, 'old' || i FROM n`);
+  const older = { release: 1 };
+  reads.rows = 0;
+  await site.create("tickets", { code: "G7" }, older);
+  await site.write([{ change: "delete", collection: "venues", id: hall.id, if: null }], older);
+  expect(reads.rows).toBeGreaterThan(0);
+  expect(reads.rows).toBeLessThan(500);
+  expect(await site.get("venues", hall.id)).toBeNull();
+  expect(await site.get("tickets", { code: "G7" })).toMatchObject({ code: "G7" });
+});
+
+it("lets an older release delete only unused venues after a large event list gains references", async () => {
+  const venues = collection("records", { name: text });
+  const site = await openSite(siteOf({ venues }));
+  const hall = await site.create("venues", { name: "Hall" });
+  await site.release(
+    siteOf({
+      venues,
+      events: collection("records", {
+        venueIds: { kind: "reference", many: true, to: "venues", optional: true },
+      }),
+    }),
+  );
+  await site.rows(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)
+    INSERT INTO records_events (id, version, created_at, updated_at)
+    SELECT 'id' || i, 'v', i, i FROM n`);
+  const unused = await site.create("venues", { name: "Garden" });
+  await site.create("events", { venueIds: [hall.id] });
+  const remove = (id: string) =>
+    site.write([{ change: "delete", collection: "venues", id, if: null }], { release: 1 });
+  await remove(unused.id);
+  expect(await site.get("venues", unused.id)).toBeNull();
+  await expect(remove(hall.id)).rejects.toMatchObject({ code: "in_use", fields: ["venueIds"] });
+  expect(await site.get("venues", hall.id)).toEqual(hall);
+});

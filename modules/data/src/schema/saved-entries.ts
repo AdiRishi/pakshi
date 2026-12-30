@@ -1,4 +1,4 @@
-import type { FieldDefinition, SiteDefinition } from "@repo/definition";
+import { fieldsIn, type FieldDefinition, type SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import {
   adviceForMissing,
@@ -7,15 +7,16 @@ import {
   shapeProblems,
   needsValue,
   refuseProblems,
+  textOf,
 } from "@repo/fields";
-import { Database, Refusal, releasesThatWereLive, rowsOf } from "@repo/module/runtime";
+import { Call, Database, Refusal, releasesThatWereLive, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
-import { readSaved, valuesIn } from "../reading/rows.ts";
-import { Collections, type SiteCollections } from "./collections.ts";
+import { readSaved, storedIn, valuesIn } from "../reading/rows.ts";
+import { Collections, type LiveLayout, type SiteCollections } from "./collections.ts";
 import { contentsIn, type Objects } from "./contents.ts";
 import { isEmail, refuseSharedEmails } from "./emails.ts";
 import { fieldsOf, isContent, type Collection } from "./layout.ts";
@@ -59,21 +60,44 @@ export const refuseBrokenPromises = Effect.fnUntraced(function* (
   ]);
 });
 
-/** Check the final rows because the writer may not know every required field. */
-export const checkTouched = Effect.fnUntraced(function* (saved: readonly Collection[]) {
-  if (!saved.length) return;
-  const live = yield* Collections.liveForWrite;
-  if (!live) return;
+export const checkRows = Effect.fnUntraced(function* (
+  collection: Collection,
+  live: LiveLayout | undefined,
+  ids?: readonly string[],
+) {
   const { sql } = yield* Database;
-  for (const { name, table } of saved) {
-    const collection = live.get(name);
-    if (collection?.table !== table) continue;
-    const rows = yield* readSaved(sql`SELECT e.* FROM
-      (SELECT DISTINCT id FROM pakshi_touched WHERE collection = ${name} AND change = 'saved') t
-      CROSS JOIN ${sql(table)} e ON e.id = t.id WHERE e.deleted_at IS NULL`);
-    const fields = fieldsOf(collection.definition);
+  const { name, table, definition } = collection;
+  const wanted = ids
+    ? sql`SELECT value AS id FROM json_each(${JSON.stringify(ids)})`
+    : sql`SELECT DISTINCT id FROM pakshi_touched WHERE collection = ${name} AND change = 'saved'`;
+  const content = isContent(definition);
+  const rows = yield* readSaved(sql`SELECT e.* FROM (${wanted}) t
+    CROSS JOIN ${sql(table)} e ON e.id = t.id
+    WHERE ${sql.literal(content ? "1" : "e.deleted_at IS NULL")}`);
+  const fields = fieldsOf(definition);
+  if (!content) {
     for (const row of rows)
       yield* refuseProblems(name, shapeProblems(fields, valuesIn(collection, row)));
+    return;
+  }
+  const languages = live?.languages ?? (yield* Call).release.definition.languages;
+  for (const translations of Map.groupBy(rows, (row) => row.id).values()) {
+    const visible = translations.filter((row) => languages.includes(textOf(row.language)));
+    if (!visible.length)
+      return yield* new Refusal({
+        code: "invalid",
+        collection: name,
+        message: `This entry of ${name} would disappear from the live site.`,
+        fix: `Publish it in ${languages.join(" or ")} or unpublish it in all languages.`,
+      });
+    for (const row of visible) {
+      const language = textOf(row.language);
+      const problems = shapeProblems(fieldsIn(fields, language), storedIn(collection, row));
+      yield* refuseProblems(
+        name,
+        problems.map((problem) => ({ ...problem, language })),
+      );
+    }
   }
 });
 

@@ -19,6 +19,7 @@ import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { checkPublished } from "../writing/check-touched.ts";
 import { type Part, toPart } from "../writing/parts.ts";
 import { referenceRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
@@ -246,11 +247,12 @@ const publishValues = Effect.fnUntraced(function* (
       ),
     },
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
-      SELECT ${name}, value, 'saved', ${JSON.stringify([...collection.fields.keys()])}
+      SELECT ${name}, value, 'saved', 'null'
       FROM json_each(${ids})`,
   ];
   const after: readonly Part[] = [
     ...referenceRules(collections, collection).map(run),
+    { look: checkPublished(collection) },
     sql`DELETE FROM pakshi_touched`,
     {
       look: tell(published, "changed", {

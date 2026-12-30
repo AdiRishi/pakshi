@@ -15,8 +15,8 @@ import { refuseWithoutAccount } from "../refusals.ts";
 import { type LeftApproved, leftApproved, type SiteCollections } from "../schema/collections.ts";
 import { selectEmails } from "../schema/emails.ts";
 import type { Collection } from "../schema/layout.ts";
-import { checkTouched } from "../schema/saved-entries.ts";
 import type { Change } from "./changes.ts";
+import { checkTouched } from "./check-touched.ts";
 import {
   cascade,
   deleteRecords,
@@ -56,6 +56,9 @@ export const partsFor = Effect.fnUntraced(function* (
   const since = deletions.flatMap(({ unlessNeededSince }) => unlessNeededSince ?? []);
   const stoppable = deletions.filter(({ evenIfUsed }) => !evenIfUsed);
   const saved = collectionsOf(changes.filter(isSaving));
+  const returning = collectionsOf(
+    changes.filter(({ change }) => change === "bringBack" || change === "keep"),
+  );
   const limits = saved.flatMap((collection) => {
     const rules = capacitiesOf(collections, collection);
     if (!rules.length) return [];
@@ -145,7 +148,14 @@ export const partsFor = Effect.fnUntraced(function* (
     ...after.map(run),
     ...saved.filter(isModerated).map((collection) => ({ look: afterSaving(collection, now) })),
     ...(yield* erase),
-    { look: checkTouched(saved) },
+    {
+      look: checkTouched({
+        saved,
+        recheck: [...returning, ...followed.cleared],
+        stoppable: stopping.names,
+        goes,
+      }),
+    },
     { look: finish(collections, people.cleared) },
   ];
   return parts;
