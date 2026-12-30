@@ -71,6 +71,13 @@ export const problemAt = (place: Place, reason: Reason): Problem => ({
   reason,
 });
 
+/** IDs are unique within one list or document, including blocks in quotes. */
+export function checkId(ids: Set<string>, id: string, place: Place, problems: Problem[]) {
+  if (!id || ids.has(id))
+    problems.push(problemAt(place, { is: "other", what: "needs a unique item ID." }));
+  ids.add(id);
+}
+
 /** For the developer. A file is about one collection, so only the code needs its name. */
 function inWords({ path, reason, language }: Problem, collection = "") {
   const line = `${collection}${path} ${forDeveloper(reason)}`;

@@ -83,14 +83,29 @@ export function filesIn(fields: Fields, stored: Stored, isPrivate = false): read
 
 const documentIn = (value: Json) => readText(value)?.[0] ?? null;
 
-export const insideOf = (
-  field: Extract<FieldDefinition, { kind: "list" | "blocks" | "group" }>,
+/** An unknown type has no renderer. A known block may have no fields. */
+export const blockFields = (types: Readonly<Record<string, Fields>> | undefined, type: string) =>
+  types && Object.hasOwn(types, type) ? types[type] : undefined;
+
+export function itemDetails(
+  field: Extract<FieldDefinition, { kind: "list" | "blocks" | "group" | "richText" }>,
   item: Values,
-): Fields => (field.kind === "blocks" ? (field.types[textOf(item.type)] ?? {}) : field.fields);
+) {
+  if (field.kind === "group") return { id: "group", type: undefined, fields: field.fields };
+  const id = textOf(item.id);
+  if (field.kind === "list") return { id, type: undefined, fields: field.fields };
+  if (field.kind === "richText") {
+    const type = textOf(item.block);
+    return { id, type, fields: blockFields(field.blocks, type) };
+  }
+  const type = textOf(item.type);
+  return { id, type, fields: blockFields(field.types, type) };
+}
 
 interface Inside {
   /** What tells it from the others. It stays the same while staff move it or change what it has. */
   readonly id: string;
+  readonly type: string | undefined;
   readonly fields: Fields;
   readonly values: Stored;
 }
@@ -101,27 +116,29 @@ export function itemsIn(field: FieldDefinition, value: Json): readonly Inside[] 
     case "list":
     case "blocks":
     case "group":
-      return (readItems(value) ?? []).map((item) => ({
-        // There is only one in a group.
-        id: field.kind === "group" ? "group" : textOf(item.id),
-        fields: insideOf(field, item),
-        values: item,
-      }));
+      return (readItems(value) ?? []).map((values) => {
+        const { id, type, fields } = itemDetails(field, values);
+        return { id, type, fields: fields ?? {}, values };
+      });
     case "richText":
-      return partsIn(documentIn(value)).flatMap((part) =>
-        part.type === "block"
-          ? [
-              {
-                id: part.attrs.id,
-                fields: field.blocks?.[part.attrs.block] ?? {},
-                values: storedInside(part.attrs.values),
-              },
-            ]
-          : [],
-      );
+      return partsIn(documentIn(value)).flatMap(({ type, attrs }) => {
+        if (type !== "block") return [];
+        const item = itemDetails(field, attrs);
+        return [{ ...item, fields: item.fields ?? {}, values: storedInside(attrs.values) }];
+      });
     default:
       return [];
   }
+}
+
+/** Index one parent at a time. An ambiguous ID cannot identify an earlier item. */
+export function matchingItem(items: readonly Inside[]) {
+  const byId = new Map<string, Inside | undefined>();
+  for (const item of items) byId.set(item.id, byId.has(item.id) ? undefined : item);
+  return ({ id, type }: Pick<Inside, "id" | "type">) => {
+    const item = id ? byId.get(id) : undefined;
+    return item && item.type === type ? item.values : undefined;
+  };
 }
 
 /**
@@ -240,7 +257,11 @@ export function decode(
         ? { image: decodeImage(attrs.image, hidden) }
         : {
             ...attrs,
-            values: decodeInside(blocks[attrs.block] ?? {}, storedInside(attrs.values), hidden),
+            values: decodeInside(
+              blockFields(blocks, attrs.block) ?? {},
+              storedInside(attrs.values),
+              hidden,
+            ),
           },
     );
 
@@ -267,10 +288,9 @@ export function decode(
       }
       case "list":
       case "blocks":
-        return (readItems(value) ?? []).map((item) => {
-          const inside = decodeInside(insideOf(field, item), item, hidden);
-          const { id = "", type = "" } = item;
-          return field.kind === "list" ? { id, ...inside } : { id, type, ...inside };
+        return itemsIn(field, value).map(({ fields, values, id, type }) => {
+          const inside = decodeInside(fields, values, hidden);
+          return field.kind === "list" ? { id, ...inside } : { id, type: type ?? "", ...inside };
         });
       case "group":
         return decodeInside(field.fields, readItems(value)?.[0] ?? {}, hidden);

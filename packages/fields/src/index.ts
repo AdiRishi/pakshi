@@ -22,7 +22,7 @@ export {
   withoutDropped,
   withoutMoney,
 } from "./money.ts";
-export { missingScalars, problemsIn } from "./checking/check.ts";
+export { shapeProblems, problemsIn } from "./checking/check.ts";
 export { privateLeftOut } from "./checking/left-out.ts";
 export {
   type FileUse,

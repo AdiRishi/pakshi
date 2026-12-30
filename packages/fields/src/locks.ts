@@ -15,7 +15,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { amountsOf, holdsMoney, isMoney, keptAmounts } from "./money.ts";
-import { insideOf, itemsIn, storedOr } from "./stored/decode.ts";
+import { itemDetails, itemsIn, matchingItem, storedOr } from "./stored/decode.ts";
 import { keyOf } from "./stored/keys.ts";
 import type { Stored, Values } from "./stored/values.ts";
 import { changeParts } from "./text/rich-text.ts";
@@ -35,10 +35,6 @@ const readAmount = Schema.decodeUnknownOption(
 /** Whoever may not see an amount sends this back for one that they didn't touch. */
 const isHidden = (value: Json | undefined) =>
   Option.exists(readAmount(value), ({ $money }) => $money === null);
-
-/** What one item of a list, a section or a block had, by its ID. A new one had nothing. */
-const itemWith = (items: ReturnType<typeof itemsIn>, id: Json | undefined): Stored =>
-  items.find((item) => item.id !== "" && item.id === id)?.values ?? {};
 
 /** What somebody sent for amounts that they don't see, compared with what is there. */
 interface Asked {
@@ -104,37 +100,26 @@ export const withHiddenAmounts = Effect.fnUntraced(function* (
 
   function fillIn(name: string, field: FieldDefinition, value: Json, known: Asked["known"]): Json {
     if (isMoney(field)) return amountOf(name, field, value, known);
-    const items = known.map((stored) => itemsIn(field, stored[keyOf(name, field)] ?? null));
-    const before = (id: Json | undefined) => items.map((all) => itemWith(all, id));
+    const previous = known.map((stored) =>
+      matchingItem(itemsIn(field, stored[keyOf(name, field)] ?? null)),
+    );
+    const fillItem = (item: ReturnType<typeof itemDetails>, given: Values) =>
+      fill({ fields: item.fields ?? {}, given, known: previous.map((find) => find(item) ?? {}) });
     if (field.kind === "list" || field.kind === "blocks")
       return Option.match(readRows(value), {
         onNone: () => value,
-        onSome: (rows) =>
-          rows.map((row) =>
-            fill({ fields: insideOf(field, row), given: row, known: before(row["id"]) }),
-          ),
+        onSome: (rows) => rows.map((row) => fillItem(itemDetails(field, row), row)),
       });
     if (field.kind === "group")
       return Predicate.isObject(value) && !Array.isArray(value)
-        ? fill({
-            fields: field.fields,
-            given: value,
-            known: items.map(([group]) => group?.values ?? {}),
-          })
+        ? fillItem(itemDetails(field, value), value)
         : value;
     const text = Option.getOrUndefined(readText(value))?.$text;
     if (field.kind !== "richText" || !text) return value;
     const document = changeParts(text.document, ({ type, attrs }) =>
       type === "image"
         ? attrs
-        : {
-            ...attrs,
-            values: fill({
-              fields: field.blocks?.[attrs.block] ?? {},
-              given: attrs.values,
-              known: before(attrs.id),
-            }),
-          },
+        : { ...attrs, values: fillItem(itemDetails(field, attrs), attrs.values) },
     );
     return { $text: { ...text, document } };
   }
@@ -180,13 +165,13 @@ function findLocked(
     if (JSON.stringify(read(was)) !== JSON.stringify(read(is)) && isLocked(needs, amount))
       return { name, label: labelOf(name, field) };
     const [itemsBefore, itemsAfter] = [itemsIn(field, was), itemsIn(field, is)];
-    const kept = new Set(itemsAfter.map(({ id }) => id));
+    if (!itemsBefore.length && !itemsAfter.length) continue;
+    const previous = matchingItem(itemsBefore);
+    const kept = matchingItem(itemsAfter);
     const pairs = [
-      ...itemsAfter.map(
-        (item) => [item.fields, itemWith(itemsBefore, item.id), item.values] as const,
-      ),
+      ...itemsAfter.map((item) => [item.fields, previous(item) ?? {}, item.values] as const),
       ...itemsBefore
-        .filter(({ id }) => !kept.has(id))
+        .filter((item) => !kept(item))
         .map((item) => [item.fields, item.values, {}] as const),
     ];
     for (const [inside, had, has] of pairs) {

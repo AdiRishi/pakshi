@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 
 import { toAddress } from "../address.ts";
 import {
+  checkId,
   inside,
   itemOf,
   partOf,
@@ -29,6 +30,7 @@ import {
 import { toSlug } from "../text/slugs.ts";
 import { decodeSubtitles, readSubtitles, toWebVtt, writeSubtitles } from "../text/subtitles.ts";
 import { acceptsOf, anImage, anyFile, misfit } from "./accepts.ts";
+import { itemDetails } from "./decode.ts";
 import { keyOf } from "./keys.ts";
 import { toAmount, toScalar } from "./scalars.ts";
 import type { Stored, StoredValue, Values } from "./values.ts";
@@ -182,12 +184,6 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     return Object.fromEntries(stored);
   });
 
-  function checkId(ids: Set<string>, id: string, place: Place) {
-    if (!id || ids.has(id))
-      problems.push(problemAt(place, { is: "other", what: "needs a unique item ID." }));
-    ids.add(id);
-  }
-
   const encodeItems = Effect.fnUntraced(function* (
     field: Extract<FieldDefinition, { kind: "list" | "blocks" }>,
     value: Json,
@@ -197,35 +193,36 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     if (!items) return undefined;
     const encoded: Json[] = [];
     const ids = new Set<string>();
-    for (const [index, { id: given, ...values }] of items.entries()) {
-      const { type, ...rest } = values;
-      const kind = Predicate.isString(type) ? type : undefined;
-      const item = itemOf(place, field, index, kind);
+    for (const [index, row] of items.entries()) {
+      const { id: given, ...values } = row;
+      const details = itemDetails(field, row);
+      const item = itemOf(place, field, index, details.type);
       const id = Predicate.isString(given) ? given : crypto.randomUUID();
-      checkId(ids, id, item);
+      checkId(ids, id, item, problems);
       if (field.kind === "list") {
         encoded.push({ id, ...(yield* encodeFields(field.fields, values, item)) });
         continue;
       }
-      if (kind === undefined || !Object.hasOwn(field.types, kind) || !field.types[kind]) {
+      const { type, ...rest } = values;
+      if (!Predicate.isString(type) || !details.fields) {
         const what = `needs a type: ${Object.keys(field.types).join(", ")}.`;
         problems.push(problemAt(item, { is: "other", what }));
         continue;
       }
-      encoded.push({ id, type: kind, ...(yield* encodeFields(field.types[kind], rest, item)) });
+      encoded.push({ id, type, ...(yield* encodeFields(details.fields, rest, item)) });
     }
     return encoded;
   });
 
   /** A picture that nobody has chosen yet stays empty, and so does a block that the site dropped. */
   const encodePart = Effect.fnUntraced(function* (
-    { blocks = {} }: Extract<FieldDefinition, { kind: "richText" }>,
+    field: Extract<FieldDefinition, { kind: "richText" }>,
     { type, attrs }: Part,
     place: Place,
   ): Effect.fn.Return<Json, Refusal, Files | Call> {
     if (type === "image")
       return { image: (yield* encodeFile(attrs.image, place, anImage)) ?? null };
-    const fields = blocks[attrs.block];
+    const { fields } = itemDetails(field, attrs);
     return { ...attrs, values: fields ? yield* encodeFields(fields, attrs.values, place) : {} };
   });
 
@@ -268,7 +265,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         const ids = new Set<string>();
         const parts = yield* Effect.forEach(partsIn(text.document), (part, index) => {
           const here = partOf(place, index, field, part);
-          if (part.type === "block") checkId(ids, part.attrs.id, here);
+          if (part.type === "block") checkId(ids, part.attrs.id, here, problems);
           return encodePart(field, part, here);
         });
         // By its ID, a file counts as used here, and the link still opens it after a replacement.

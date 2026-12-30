@@ -4,7 +4,7 @@ import {
   adviceForMissing,
   isNothingInSql,
   keyOf,
-  missingScalars,
+  shapeProblems,
   needsValue,
   refuseProblems,
 } from "@repo/fields";
@@ -18,7 +18,7 @@ import { readSaved, valuesIn } from "../reading/rows.ts";
 import { Collections, type SiteCollections } from "./collections.ts";
 import { contentsIn, type Objects } from "./contents.ts";
 import { isEmail, refuseSharedEmails } from "./emails.ts";
-import { isContent, type Collection } from "./layout.ts";
+import { fieldsOf, isContent, type Collection } from "./layout.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
 /** Counts the entries that stand in the way of a definition. */
@@ -71,11 +71,9 @@ export const checkTouched = Effect.fnUntraced(function* (saved: readonly Collect
     const rows = yield* readSaved(sql`SELECT e.* FROM
       (SELECT DISTINCT id FROM pakshi_touched WHERE collection = ${name} AND change = 'saved') t
       CROSS JOIN ${sql(table)} e ON e.id = t.id WHERE e.deleted_at IS NULL`);
+    const fields = fieldsOf(collection.definition);
     for (const row of rows)
-      yield* refuseProblems(
-        name,
-        missingScalars(collection.definition.fields, valuesIn(collection, row)),
-      );
+      yield* refuseProblems(name, shapeProblems(fields, valuesIn(collection, row)));
   }
 });
 

@@ -11,52 +11,46 @@ import * as Predicate from "effect/Predicate";
 
 import { readAddress, wrongPartsOf } from "../address.ts";
 import { amountsOf } from "../money.ts";
-import { readItems, readText, storedOr } from "../stored/decode.ts";
+import { itemDetails, readItems, readText, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
-import { holdsMany, textOf } from "../stored/scalars.ts";
+import { isNothing, textOf } from "../stored/scalars.ts";
 import { type Stored, storedInside, type StoredValue } from "../stored/values.ts";
 import { linkedFile, partsIn } from "../text/rich-text.ts";
-import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
+import {
+  checkId,
+  inside,
+  itemOf,
+  partOf,
+  problemAt,
+  type Place,
+  type Problem,
+} from "./problems.ts";
 import type { Reason } from "./reasons.ts";
 
+type Check = "read" | "assign";
+
 /** Whether nobody has written anything. Spaces are nothing, and so is a text of empty paragraphs. */
-function isBlank(field: FieldDefinition, value: Json) {
+function isBlank(field: FieldDefinition, value: Json, mode: Check) {
+  if (mode === "read") {
+    if (field.kind === "price") return !amountsOf(field, value).length;
+    if (isNothing(value)) return true;
+  }
   if (value === null) return true;
   if (field.kind !== "richText") return Predicate.isString(value) && isBlankText(value);
   const [document = null, plain = ""] = readText(value) ?? [];
   return !plain.trim() && !partsIn(document).length;
 }
 
-const scalarKinds = new Set<FieldDefinition["kind"]>([
-  "text",
-  "number",
-  "money",
-  "boolean",
-  "date",
-  "datetime",
-  "time",
-  "select",
-  "file",
-  "link",
-  "reference",
-  "account",
-]);
-
-/** A retired option still counts. Check what a reader gets, including defaults. */
-export function missingScalars(fields: Fields, stored: Stored): Problem[] {
-  return Object.entries(fields).flatMap(([name, field]) => {
-    if (isOptional(field) || !scalarKinds.has(field.kind) || holdsMany(field)) return [];
-    return isBlank(field, storedOr(name, field, stored))
-      ? [problemAt(inside([], name, field), { is: "required" })]
-      : [];
-  });
-}
+/** Check what a reader gets, including defaults. A retired option still counts. */
+export const shapeProblems = (fields: Fields, stored: Stored) => check(fields, stored, "read");
 
 /**
  * Compares stored values with what their fields allow. Give it only the fields that somebody
  * changes: what was saved under older rules stays as it is until then.
  */
-export function problemsIn(fields: Fields, stored: Stored): Problem[] {
+export const problemsIn = (fields: Fields, stored: Stored) => check(fields, stored, "assign");
+
+function check(fields: Fields, stored: Stored, mode: Check): Problem[] {
   const problems: Problem[] = [];
 
   const visit = (fields: Fields, values: Stored, place: Place) => {
@@ -65,11 +59,17 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
       if (field.kind === "privateLink" || field.kind === "slug") continue;
       const here = inside(place, name, field);
       const report = (reason: Reason) => problems.push(problemAt(here, reason));
+      // An explicit null clears an assignment. Readers still see a required field's default.
       const key = keyOf(name, field);
-      // Whoever reads it gets the default of what nobody wrote. An emptied value stays empty.
-      const value = key in values ? (values[key] ?? null) : storedOr(name, field, values);
-      if (isBlank(field, value) && !isOptional(field)) report({ is: "required" });
-      else if (value !== null) checkValue(field, value, here, report);
+      const value =
+        mode === "assign" && key in values ? (values[key] ?? null) : storedOr(name, field, values);
+      if (!isOptional(field) && isBlank(field, value, mode)) {
+        report({ is: "required" });
+        continue;
+      }
+      if (value === null) continue;
+      if (mode === "assign") checkAssignment(field, value, here, report);
+      visitChildren(field, value, here);
     }
   };
 
@@ -88,13 +88,51 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
     if (items.length > max) report({ is: "too many", most: max, has: items.length });
   };
 
-  const checkValue = (
+  const visitItem = (
+    ids: Set<string>,
+    { id, fields }: ReturnType<typeof itemDetails>,
+    values: Stored,
+    place: Place,
+  ) => {
+    if (mode === "read") {
+      checkId(ids, id, place, problems);
+      if (!fields)
+        problems.push(
+          problemAt(place, {
+            is: "other",
+            what: "needs a block type this release can display. Migrate the block before removing its renderer.",
+          }),
+        );
+    }
+    if (fields) visit(fields, values, place);
+  };
+
+  const checkAssignment = (
     field: FieldDefinition,
     value: StoredValue,
     place: Place,
     report: (reason: Reason) => void,
   ) => {
     switch (field.kind) {
+      case "select": {
+        const chosen = Array.isArray(value) ? value : [value];
+        checkCount(field, chosen, report);
+        const wrong = chosen.find((option) => !field.options.includes(textOf(option)));
+        if (wrong !== undefined)
+          report({ is: "no option", chosen: textOf(wrong), options: field.options });
+        return;
+      }
+      case "price": {
+        const has = amountsOf(field, value).map(({ $money: [, currency] }) => currency);
+        const missing = field.currencies.filter((currency) => !has.includes(currency));
+        if (missing.length) report({ is: "no amount", currencies: missing });
+        return;
+      }
+      case "reference":
+      case "list":
+      case "blocks":
+        if (Array.isArray(value)) checkCount(field, value, report);
+        return;
       case "text":
         for (const reason of wrongInText(field, textOf(value))) report(reason);
         return;
@@ -105,26 +143,6 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         if (!linkedFile(textOf(value)) && !isSafeLink(textOf(value)))
           report({ is: "badly written", format: "url" });
         return;
-      case "select": {
-        const chosen = Array.isArray(value) ? value : [value];
-        checkCount(field, chosen, report);
-        const wrong = chosen.find((option) => !field.options.includes(textOf(option)));
-        if (wrong !== undefined)
-          report({ is: "no option", chosen: textOf(wrong), options: field.options });
-        return;
-      }
-      case "reference":
-        if (Array.isArray(value)) checkCount(field, value, report);
-        return;
-      case "price": {
-        const has = amountsOf(field, value).map(({ $money: [, currency] }) => currency);
-        const missing = field.currencies.filter((currency) => !has.includes(currency));
-        if (missing.length) report({ is: "no amount", currencies: missing });
-        return;
-      }
-      case "group":
-        visit(field.fields, readItems(value)?.[0] ?? {}, place);
-        return;
       case "address": {
         const address = readAddress(value);
         for (const { part, label, says, why } of address ? wrongPartsOf(address) : [])
@@ -133,24 +151,35 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
           );
         return;
       }
+      default:
+    }
+  };
+
+  const visitChildren = (field: FieldDefinition, value: StoredValue, place: Place) => {
+    switch (field.kind) {
+      case "group":
+        visit(field.fields, readItems(value)?.[0] ?? {}, place);
+        return;
       case "list":
       case "blocks": {
         const items = readItems(value) ?? [];
-        checkCount(field, items, report);
+        const ids = new Set<string>();
         for (const [index, item] of items.entries()) {
-          const itemFields = field.kind === "list" ? field.fields : field.types[textOf(item.type)];
-          visit(itemFields ?? {}, item, itemOf(place, field, index, textOf(item.type)));
+          const details = itemDetails(field, item);
+          visitItem(ids, details, item, itemOf(place, field, index, details.type));
         }
         return;
       }
-      case "richText":
+      case "richText": {
+        const ids = new Set<string>();
         for (const [index, part] of partsIn(readText(value)?.[0] ?? null).entries()) {
           const here = partOf(place, index, field, part);
           if (part.type === "block")
-            visit(field.blocks?.[part.attrs.block] ?? {}, storedInside(part.attrs.values), here);
+            visitItem(ids, itemDetails(field, part.attrs), storedInside(part.attrs.values), here);
           else if (part.attrs.image === null) problems.push(problemAt(here, { is: "no picture" }));
         }
         return;
+      }
       default:
     }
   };
