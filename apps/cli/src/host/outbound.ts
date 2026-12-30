@@ -34,7 +34,7 @@ export const ensureOutbound = Effect.fnUntraced(function* (
     message: `Pakshi couldn't verify the private preview outbound Worker ${name}.`,
     advice: "Check its deployment, code, bindings and workers.dev settings before continuing.",
   });
-  if (worker.subdomain.enabled !== false || worker.subdomain.previews_enabled !== false)
+  if (worker.subdomain.enabled !== false || worker.subdomain.previewsEnabled !== false)
     return yield* unsafe;
   let [deployment] = yield* listDeployments(name);
   if (!deployment) {
@@ -54,7 +54,7 @@ export const ensureOutbound = Effect.fnUntraced(function* (
   }
   const version = deployment?.versions[0];
   if (deployment?.versions.length !== 1 || version?.percentage !== 100) return yield* unsafe;
-  const live = yield* readVersion(name, version.version_id, { withCode: true });
+  const live = yield* readVersion(name, version.versionId, { withCode: true });
   if (
     live.bindings?.length ||
     live.modules?.length !== 1 ||

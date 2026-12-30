@@ -1,6 +1,13 @@
+import {
+  getFallbackOrigin,
+  updateFallbackOrigin,
+} from "@distilled.cloud/cloudflare/custom-hostnames";
+import { createRecord, listRecords } from "@distilled.cloud/cloudflare/dns";
+import { createSubdomain } from "@distilled.cloud/cloudflare/email-sending";
+import { createRoute, listRoutes } from "@distilled.cloud/cloudflare/workers";
 import { addressAt } from "@repo/cloud-contract/project-name";
 import { listSendingDomains } from "@repo/deploy";
-import { at, call, orNull } from "@repo/deploy/shared";
+import { call, orNull } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -42,10 +49,7 @@ export const checkDomain = Effect.fnUntraced(function* (
   prefix: string,
   updating: boolean,
 ) {
-  const root = at`/zones/${zone.id}`;
-  const routes = at`${root}/workers/routes`;
-  const records = at`${root}/dns_records`;
-  const fallback = at`${root}/custom_hostnames/fallback_origin`;
+  const zoneId = zone.id;
   const sender = `mail.${sitesDomain}`;
   const wildcard = `*.${sitesDomain}`;
   const edge = `${prefix}-edge`;
@@ -56,9 +60,7 @@ export const checkDomain = Effect.fnUntraced(function* (
     call({
       doing: `check the DNS records for ${name}`,
       permission: "DNS: Edit",
-      method: "GET",
-      path: records,
-      query: { name },
+      operation: Effect.map(listRecords({ zoneId, name: { exact: name } }), (page) => page.result),
       answer: Schema.Array(Record),
     });
   const { known, mail, origin } = yield* Effect.all(
@@ -66,18 +68,16 @@ export const checkDomain = Effect.fnUntraced(function* (
       known: call({
         doing: "check which Workers answer on this domain",
         permission: "Workers Routes: Edit",
-        method: "GET",
-        path: routes,
+        operation: Effect.map(listRoutes({ zoneId }), (page) => page.result),
         answer: Schema.Array(Route),
       }),
-      mail: listSendingDomains(zone.id),
+      mail: listSendingDomains(zoneId),
       origin: customerDomains
         ? orNull(
             call({
               doing: "check Cloudflare for SaaS",
               permission: "SSL and Certificates: Edit",
-              method: "GET",
-              path: fallback,
+              operation: getFallbackOrigin({ zoneId }),
               answer: Schema.NullOr(Schema.Struct({ origin: Schema.String })),
             }),
           ).pipe(
@@ -122,18 +122,14 @@ export const checkDomain = Effect.fnUntraced(function* (
       yield* call({
         doing: `add a DNS record for ${name}`,
         permission: "DNS: Edit",
-        method: "POST",
-        path: records,
-        body: { name, type: "AAAA", content: "100::", proxied: true },
+        operation: createRecord({ zoneId, name, type: "AAAA", content: "100::", proxied: true }),
         answer: Schema.Unknown,
       });
     if (customerDomains && !origin)
       yield* call({
         doing: "set the destination for customer domains",
         permission: "SSL and Certificates: Edit",
-        method: "PUT",
-        path: fallback,
-        body: { origin: customers },
+        operation: updateFallbackOrigin({ zoneId, origin: customers }),
         answer: Schema.Unknown,
       });
     // A route without a Worker gives the website's custom domain priority over the wildcard.
@@ -141,18 +137,14 @@ export const checkDomain = Effect.fnUntraced(function* (
       yield* call({
         doing: `connect ${route.pattern}`,
         permission: "Workers Routes: Edit",
-        method: "POST",
-        path: routes,
-        body: route,
+        operation: createRoute({ zoneId, ...route }),
         answer: Schema.Unknown,
       });
     if (!mail.includes(sender))
       yield* call({
         doing: `allow email from ${sender}`,
         permission: "Email Sending: Edit",
-        method: "POST",
-        path: at`${root}/email/sending/subdomains`,
-        body: { name: sender },
+        operation: createSubdomain({ zoneId, name: sender }),
         answer: Schema.Unknown,
       });
   });

@@ -1,9 +1,9 @@
-import { observability } from "@repo/definition/hosting";
+import * as Dispatch from "@distilled.cloud/cloudflare/workers-for-platforms";
 import {
   Account,
   type ApiCall,
-  type ApiPath,
-  at,
+  bindingForUpload,
+  workerObservability,
   call,
   Cloudflare,
   codeUpdate,
@@ -22,8 +22,11 @@ export interface Script {
   readonly namespace: string;
   readonly name: string;
 }
-export const pathOf = ({ namespace, name }: Script): ApiPath =>
-  at`/workers/dispatch/namespaces/${namespace}/scripts/${name}`;
+const target = (accountId: string, script: Script) => ({
+  accountId,
+  dispatchNamespace: script.namespace,
+  scriptName: script.name,
+});
 
 interface NewModule {
   readonly name: string;
@@ -52,7 +55,7 @@ export interface NewScript {
 const Found = Schema.Struct({
   id: Schema.String,
   tags: Schema.NullishOr(Schema.Array(Schema.String)),
-  migration_tag: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  migrationTag: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 
 /** Cloudflare makes a class once, and names the script's state after that. */
@@ -75,8 +78,7 @@ const find = Effect.fnUntraced(function* (script: Script) {
   const found = yield* call({
     doing: `look for ${script.name}`,
     permission,
-    method: "GET",
-    path: at`/accounts/${id}${pathOf(script)}`,
+    operation: Dispatch.getDispatchNamespaceScript(target(id, script)),
     answer: Schema.Struct({ script: Schema.NullOr(Found) }),
   });
   return found.script;
@@ -84,7 +86,7 @@ const find = Effect.fnUntraced(function* (script: Script) {
 
 /** Whether a script has its objects. One from before the databases moved into them has none. */
 export const hasObjects = Effect.fn("hasObjects")(function* (script: Script) {
-  return (yield* find(script))?.migration_tag === withObjects;
+  return (yield* find(script))?.migrationTag === withObjects;
 });
 
 /** The tags of a script, or `null` if there is none. */
@@ -106,45 +108,40 @@ export const uploadScript = Effect.fn("uploadScript")(function* (
   const { id } = yield* Account;
   // Cloudflare refuses a class that the script has already, so only the first upload names it.
   const before =
-    mode === "deploy" && objects.length ? (yield* find(script))?.migration_tag : withObjects;
-  const metadata = {
+    mode === "deploy" && objects.length ? (yield* find(script))?.migrationTag : withObjects;
+  const metadata: Dispatch.PutDispatchNamespaceScriptMetadata = {
     ...(before !== withObjects && {
       migrations: {
-        new_tag: withObjects,
-        new_sqlite_classes: objects,
-        ...(before && { old_tag: before }),
+        newTag: withObjects,
+        newSqliteClasses: [...objects],
+        ...(before && { oldTag: before }),
       },
     }),
-    main_module: main,
-    compatibility_date: compatibility.date,
-    compatibility_flags: compatibility.flags,
-    keep_bindings: ["secret_text"],
-    bindings: bindings.map((binding) =>
-      binding.type === "secret_text" ? { ...binding, text: Redacted.value(binding.text) } : binding,
-    ),
-    observability,
+    mainModule: main,
+    compatibilityDate: compatibility.date,
+    compatibilityFlags: [...compatibility.flags],
+    keepBindings: ["secret_text"],
+    bindings: bindings.map(bindingForUpload),
+    observability: workerObservability,
     // Cloudflare's guides only have it for a deployment, and a namespace has none. An upload took it on
     // 26 Dec 2026: without it, an object that never rested kept its old code for up to five minutes.
-    ...(objects.length > 0 && { code_update_strategy: codeUpdate }),
-    tags,
+    ...(objects.length > 0 && { codeUpdateStrategy: codeUpdate }),
+    tags: [...tags],
     ...(assets && {
       assets: {
         jwt: Redacted.value(assets.proof),
-        config: { run_worker_first: assets.workerFirst, ...assets.rules },
+        config: { runWorkerFirst: assets.workerFirst, ...assets.rules },
       },
     }),
   };
-  const body = new FormData();
-  for (const { name, type, bytes } of modules)
-    body.set(name, new File([new Uint8Array(bytes)], name, { type }));
-  // Last, so that no file of a site can take its place and choose its own bindings.
-  body.set("metadata", new Blob([JSON.stringify(metadata)], { type: "application/json" }));
+  // A module named metadata must never be able to choose its own bindings.
+  const files = modules
+    .filter(({ name }) => name !== "metadata")
+    .map(({ name, type, bytes }) => new File([new Uint8Array(bytes)], name, { type }));
   const request: ApiCall<unknown> = {
     doing: `accept a new version of ${script.name}`,
     permission,
-    method: "PUT",
-    path: at`/accounts/${id}${pathOf(script)}`,
-    body,
+    operation: Dispatch.updateDispatchNamespaceScript({ ...target(id, script), metadata, files }),
     answer: Schema.Unknown,
   };
   // A delayed retry could overwrite a newer deployment.
@@ -160,9 +157,7 @@ export const deleteScript = Effect.fn("deleteScript")(function* (script: Script)
     change({
       doing: `delete ${script.name}`,
       permission,
-      method: "DELETE",
-      path: at`/accounts/${id}${pathOf(script)}`,
-      query: { force: "true" },
+      operation: Dispatch.deleteDispatchNamespaceScript({ ...target(id, script), force: true }),
       answer: Schema.Unknown,
     }),
   );
@@ -175,8 +170,10 @@ export const listSecretNames = Effect.fn("listSecretNames")(function* (script: S
     call({
       doing: `list the secrets of ${script.name}`,
       permission,
-      method: "GET",
-      path: at`/accounts/${id}${pathOf(script)}/secrets`,
+      operation: Effect.map(
+        Dispatch.listDispatchNamespaceScriptSecrets(target(id, script)),
+        (page) => page.result,
+      ),
       answer: Schema.Array(Schema.Struct({ name: Schema.String })),
     }),
   );
@@ -193,17 +190,19 @@ export const findObjectNamespace = Effect.fn("findObjectNamespace")(function* (
     call({
       doing: `look at what ${script.name} is bound to`,
       permission,
-      method: "GET",
-      path: at`/accounts/${id}${pathOf(script)}/bindings`,
+      operation: Effect.map(
+        Dispatch.getDispatchNamespaceScriptBinding(target(id, script)),
+        (page) => page.result,
+      ),
       answer: Schema.Array(
         Schema.Struct({
-          class_name: Schema.optionalKey(Schema.String),
-          namespace_id: Schema.optionalKey(Schema.String),
+          className: Schema.optionalKey(Schema.String),
+          namespaceId: Schema.optionalKey(Schema.String),
         }),
       ),
     }),
   );
-  return bindings?.find((binding) => binding.class_name === className)?.namespace_id ?? null;
+  return bindings?.find((binding) => binding.className === className)?.namespaceId ?? null;
 });
 
 /** The script has it at once, and an upload keeps it. */
@@ -216,9 +215,12 @@ export const putSecret = Effect.fn("putSecret")(function* (
   yield* change({
     doing: `keep the secret ${name} of ${script.name}`,
     permission,
-    method: "PUT",
-    path: at`/accounts/${id}${pathOf(script)}/secrets`,
-    body: { name, text: Redacted.value(value), type: "secret_text" },
+    operation: Dispatch.updateDispatchNamespaceScriptSecret({
+      ...target(id, script),
+      name,
+      text: value,
+      type: "secret_text",
+    }),
     answer: Schema.Unknown,
   });
 });
@@ -230,8 +232,10 @@ export const deleteSecret = Effect.fn("deleteSecret")(function* (script: Script,
     change({
       doing: `delete the secret ${name} of ${script.name}`,
       permission,
-      method: "DELETE",
-      path: at`/accounts/${id}${pathOf(script)}/secrets/${name}`,
+      operation: Dispatch.deleteDispatchNamespaceScriptSecret({
+        ...target(id, script),
+        secretName: name,
+      }),
       answer: Schema.Unknown,
     }),
   );
@@ -244,8 +248,12 @@ export const listScripts = Effect.fn("listScripts")(function* (namespace: string
   const found = yield* list({
     doing: `list the Workers in ${namespace}`,
     permission,
-    method: "GET",
-    path: at`/accounts/${id}/workers/dispatch/namespaces/${namespace}/scripts`,
+    operation: (cursor) =>
+      Dispatch.listDispatchNamespaceScripts({
+        accountId: id,
+        dispatchNamespace: namespace,
+        cursor,
+      }),
     answer: Schema.Array(Found),
   });
   return found.map(({ id: name, tags }) => ({ name, tags: tags ?? [] }));

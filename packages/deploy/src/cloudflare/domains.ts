@@ -1,8 +1,14 @@
+import {
+  deleteDomain,
+  listDomains as listWorkerDomains,
+  updateDomain,
+} from "@distilled.cloud/cloudflare/workers";
+import { listZones } from "@distilled.cloud/cloudflare/zones";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { at, call, orNull } from "./client.ts";
+import { call, orNull } from "./client.ts";
 import { CloudflareError } from "./errors.ts";
 
 const permission = "Workers Scripts: Edit";
@@ -11,7 +17,7 @@ const Domain = Schema.Struct({
   hostname: Schema.String,
   service: Schema.String,
   zone_name: Schema.String,
-});
+}).pipe(Schema.encodeKeys({ zone_name: "zoneName" }));
 export type Domain = typeof Domain.Type;
 
 /** The hostnames of a Worker, also those that somebody connected in the dashboard. */
@@ -20,9 +26,10 @@ export const listDomains = Effect.fn("listDomains")(function* (worker: string) {
   return yield* call({
     doing: "list the domains",
     permission,
-    method: "GET",
-    path: at`/accounts/${id}/workers/domains`,
-    query: { service: worker },
+    operation: Effect.map(
+      listWorkerDomains({ accountId: id, service: worker }),
+      (page) => page.result,
+    ),
     answer: Schema.Array(Domain),
   });
 });
@@ -38,9 +45,12 @@ export const connectDomain = Effect.fn("connectDomain")(function* (
   return yield* call({
     doing: `connect ${hostname}`,
     permission,
-    method: "PUT",
-    path: at`/accounts/${id}/workers/domains`,
-    body: { hostname, service: worker, environment: "production" },
+    operation: updateDomain({
+      accountId: id,
+      hostname,
+      service: worker,
+      environment: "production",
+    }),
     answer: Domain,
   }).pipe(
     Effect.mapError((error) =>
@@ -63,8 +73,7 @@ export const disconnectDomain = Effect.fn("disconnectDomain")(function* (domain:
     call({
       doing: `disconnect ${domain.hostname}`,
       permission,
-      method: "DELETE",
-      path: at`/accounts/${id}/workers/domains/${domain.id}`,
+      operation: deleteDomain({ accountId: id, domainId: domain.id }),
       answer: Schema.Unknown,
     }),
   );
@@ -75,12 +84,10 @@ export const findNameServers = Effect.fn("findNameServers")(function* (zone: str
   const [found] = yield* call({
     doing: `look up the zone ${zone}`,
     permission: "Zone: Read",
-    method: "GET",
-    path: at`/zones`,
-    query: { name: zone, "account.id": id },
+    operation: Effect.map(listZones({ name: zone, account: { id } }), (page) => page.result),
     answer: Schema.Array(
-      Schema.Struct({ name_servers: Schema.optionalKey(Schema.Array(Schema.String)) }),
+      Schema.Struct({ nameServers: Schema.optionalKey(Schema.Array(Schema.String)) }),
     ),
   });
-  return found?.name_servers ?? [];
+  return found?.nameServers ?? [];
 });

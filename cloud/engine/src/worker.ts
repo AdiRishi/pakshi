@@ -33,7 +33,7 @@ const methods = guard({
  *   secrets, delete it, change its domains, and get a way into its data and its Studio.
  * - They couldn't read the token, so they can do nothing any more once the binding is cut.
  * - They couldn't reach anything else in the account. `door.ts` only lets in what has the form of an ID,
- *   a name or a hash, and `at` in `@repo/deploy` makes each of them one part of a path.
+ *   a name or a hash, and Distilled makes each of them one part of a path.
  * - They couldn't give a site a binding of their choice. The engine makes those from its own list.
  *
  * Another installation in the same account has namespaces, a bucket and a directory of its own. The

@@ -1,12 +1,20 @@
+import * as Workers from "@distilled.cloud/cloudflare/workers";
 import { observability } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
+import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { at, call, ensure, orNull } from "./client.ts";
+import { call, ensure, orNull } from "./client.ts";
 
 const permission = "Workers Scripts: Edit";
+
+export const workerObservability = {
+  enabled: observability.enabled,
+  redactQueryString: observability.redact_query_string,
+  logs: { enabled: observability.logs.enabled, invocationLogs: observability.logs.invocation_logs },
+  traces: observability.traces,
+};
 
 const Worker = Schema.Struct({
   name: Schema.String,
@@ -14,7 +22,7 @@ const Worker = Schema.Struct({
   subdomain: Schema.Struct({
     url: Schema.optionalKey(Schema.String),
     enabled: Schema.optionalKey(Schema.Boolean),
-    previews_enabled: Schema.optionalKey(Schema.Boolean),
+    previewsEnabled: Schema.optionalKey(Schema.Boolean),
   }),
 });
 export type Worker = typeof Worker.Type;
@@ -23,7 +31,7 @@ const Module = Schema.Struct({
   name: Schema.String,
   content_type: Schema.String,
   content_base64: Schema.String,
-});
+}).pipe(Schema.encodeKeys({ content_type: "contentType", content_base64: "contentBase64" }));
 export type Module = typeof Module.Type;
 
 /** Cloudflare never shows the value of a secret, or the props of a service binding. */
@@ -35,19 +43,29 @@ const Binding = Schema.Struct({
   class_name: Schema.optionalKey(Schema.String),
   /** Of a class of objects: where Cloudflare keeps them. */
   namespace_id: Schema.optionalKey(Schema.String),
-});
+}).pipe(
+  Schema.encodeKeys({
+    instance_name: "instanceName",
+    class_name: "className",
+    namespace_id: "namespaceId",
+  }),
+);
 
 const Version = Schema.Struct({
   id: Schema.String,
-  annotations: Schema.optionalKey(
-    Schema.Struct({ "workers/tag": Schema.optionalKey(Schema.String) }),
-  ),
+  annotations: Schema.optionalKey(Schema.Struct({ workersTag: Schema.optionalKey(Schema.String) })),
   main_module: Schema.String,
   compatibility_date: Schema.String,
   compatibility_flags: Schema.optionalKey(Schema.Array(Schema.String)),
   bindings: Schema.optionalKey(Schema.Array(Binding)),
   modules: Schema.optionalKey(Schema.Array(Module)),
-});
+}).pipe(
+  Schema.encodeKeys({
+    main_module: "mainModule",
+    compatibility_date: "compatibilityDate",
+    compatibility_flags: "compatibilityFlags",
+  }),
+);
 export type Version = typeof Version.Type;
 
 export type NewBinding =
@@ -82,6 +100,29 @@ export type NewBinding =
       readonly name: string;
     };
 
+export function bindingForUpload(binding: NewBinding) {
+  const { name } = binding;
+  switch (binding.type) {
+    case "inherit":
+      return { name, type: binding.type, versionId: binding.version_id };
+    case "durable_object_namespace":
+      return { name, type: binding.type, className: binding.class_name };
+    case "r2_bucket":
+      return { name, type: binding.type, bucketName: binding.bucket_name };
+    case "ai_search":
+      return { name, type: binding.type, instanceName: binding.instance_name };
+    case "workflow":
+      return {
+        name,
+        type: binding.type,
+        workflowName: binding.workflow_name,
+        className: binding.class_name,
+      };
+    default:
+      return binding;
+  }
+}
+
 export interface NewVersion {
   readonly main: string;
   readonly modules: readonly Module[];
@@ -104,8 +145,7 @@ export const findWorker = Effect.fn("findWorker")(function* (name: string) {
     call({
       doing: `look for the Worker ${name}`,
       permission,
-      method: "GET",
-      path: at`/accounts/${id}/workers/workers/${name}`,
+      operation: Workers.getWorker({ accountId: id, workerId: name }),
       answer: Worker,
     }),
   );
@@ -120,14 +160,15 @@ export const createWorker = Effect.fn("createWorker")(function* (
   const create = call({
     doing: `create the Worker ${name}`,
     permission,
-    method: "POST",
-    path: at`/accounts/${id}/workers/workers`,
-    body: {
+    operation: Workers.createWorker({
+      accountId: id,
       name,
       tags: [mark],
-      subdomain: { enabled: workersDev, previews_enabled: false },
-      observability,
-    },
+      subdomain: { enabled: workersDev, previewsEnabled: false },
+      observability: workerObservability,
+      logpush: false,
+      tailConsumers: [],
+    }),
     answer: Worker,
   });
   return yield* ensure(create, findWorker(name), 10040);
@@ -138,12 +179,10 @@ export const deleteWorker = Effect.fn("deleteWorker")(function* (name: string) {
   const { id } = yield* Account;
   yield* orNull(
     call({
+      // The site and Runtime are bound to each other, so neither can go first without force.
       doing: `delete the Worker ${name}`,
       permission,
-      method: "DELETE",
-      path: at`/accounts/${id}/workers/workers/${name}`,
-      // The site and its Runtime are bound to each other, so neither can go first without this.
-      query: { force: "true" },
+      operation: Workers.deleteWorker({ accountId: id, workerId: name, force: true }),
       answer: Schema.Unknown,
     }),
   );
@@ -162,33 +201,30 @@ export const uploadVersion = Effect.fn("uploadVersion")(function* (
   return yield* call({
     doing: `accept a new version of ${worker}`,
     permission,
-    method: "POST",
-    path: at`/accounts/${id}/workers/workers/${worker}/versions`,
-    ...(once && { once }),
-    ...(live && { query: { deploy: "true" } }),
-    body: {
-      main_module: main,
-      compatibility_date: compatibility.date,
-      compatibility_flags: [...compatibility.flags],
-      modules: modules.map((module) => ({ ...module })),
-      bindings: bindings.map((binding) =>
-        binding.type === "secret_text"
-          ? { ...binding, text: Redacted.value(binding.text) }
-          : binding,
-      ),
-      annotations: { "workers/tag": tag },
+    operation: Workers.createVersion({
+      accountId: id,
+      workerId: worker,
+      ...(live && { deploy: true }),
+      mainModule: main,
+      compatibilityDate: compatibility.date,
+      compatibilityFlags: [...compatibility.flags],
+      modules: modules.map(({ name, content_type, content_base64 }) => ({
+        name,
+        contentType: content_type,
+        contentBase64: content_base64,
+      })),
+      bindings: bindings.map(bindingForUpload),
+      annotations: { workersTag: tag },
       ...(objects.length > 0 && {
         exports: Object.fromEntries(
           objects.map((name) => [name, { type: "durable-object", storage: "sqlite" }]),
         ),
       }),
       ...(assets && {
-        assets: {
-          jwt: Redacted.value(assets.proof),
-          config: { run_worker_first: assets.workerFirst },
-        },
+        assets: { jwt: assets.proof, config: { runWorkerFirst: assets.workerFirst } },
       }),
-    },
+    }),
+    ...(once && { once }),
     answer: Version,
   });
 });
@@ -202,9 +238,12 @@ export const readVersion = Effect.fn("readVersion")(function* (
   return yield* call({
     doing: `show a version of ${worker}`,
     permission,
-    method: "GET",
-    path: at`/accounts/${id}/workers/workers/${worker}/versions/${version}`,
-    ...(withCode && { query: { include: "modules" } }),
+    operation: Workers.getVersion({
+      accountId: id,
+      workerId: worker,
+      versionId: version,
+      ...(withCode && { include: "modules" }),
+    }),
     answer: Version,
   });
 });
@@ -215,23 +254,22 @@ export const listVersions = Effect.fn("listVersions")(function* (worker: string)
   return yield* call({
     doing: `list the versions of ${worker}`,
     permission,
-    method: "GET",
-    path: at`/accounts/${id}/workers/workers/${worker}/versions`,
-    query: { per_page: "100" },
+    operation: Effect.map(
+      Workers.listVersions({ accountId: id, workerId: worker, perPage: 100 }),
+      (page) => page.result,
+    ),
     answer: Schema.Array(Version),
   });
 });
 
-const Share = Schema.Struct({ version_id: Schema.String, percentage: Schema.Finite });
+const Share = Schema.Struct({ versionId: Schema.String, percentage: Schema.Finite });
 
 export const listDeployments = Effect.fn("listDeployments")(function* (worker: string) {
   const { id } = yield* Account;
   const { deployments } = yield* call({
     doing: `show what is live on ${worker}`,
     permission,
-    method: "GET",
-    path: at`/accounts/${id}/workers/scripts/${worker}/deployments`,
-    query: { per_page: "100" },
+    operation: Workers.listDeployments({ accountId: id, scriptName: worker, perPage: 100 }),
     answer: Schema.Struct({
       deployments: Schema.Array(Schema.Struct({ versions: Schema.Array(Share) })),
     }),
@@ -246,7 +284,7 @@ export const listDeployments = Effect.fn("listDeployments")(function* (worker: s
 export const listLiveVersions = Effect.fn("listLiveVersions")(function* (worker: string) {
   const deployments = yield* listDeployments(worker);
   return deployments.flatMap(
-    ({ versions }) => versions.toSorted((a, b) => b.percentage - a.percentage)[0]?.version_id ?? [],
+    ({ versions }) => versions.toSorted((a, b) => b.percentage - a.percentage)[0]?.versionId ?? [],
   );
 });
 
@@ -254,7 +292,7 @@ export const listLiveVersions = Effect.fn("listLiveVersions")(function* (worker:
  * An object may finish what it does for this many seconds before it starts again with new code. One
  * that never rests would keep its old code for up to five minutes by default.
  */
-export const codeUpdate = { mode: "deferred", max_delay: 30 };
+export const codeUpdate = { mode: "deferred", maxDelay: 30 };
 
 /**
  * Gives all visitors one version. `candidate` gets none, and answers the requests that name it with
@@ -270,16 +308,16 @@ export const deployVersion = Effect.fn("deployVersion")(function* (
     doing: `switch ${worker} to another version`,
     ...(once && { once }),
     permission,
-    method: "POST",
-    path: at`/accounts/${id}/workers/scripts/${worker}/deployments`,
-    body: {
+    operation: Workers.createDeployment({
+      accountId: id,
+      scriptName: worker,
       strategy: "percentage",
       versions: [
-        { version_id: live, percentage: 100 },
-        ...(candidate === undefined ? [] : [{ version_id: candidate, percentage: 0 }]),
+        { versionId: live, percentage: 100 },
+        ...(candidate === undefined ? [] : [{ versionId: candidate, percentage: 0 }]),
       ],
-      code_update_strategy: codeUpdate,
-    },
+      codeUpdateStrategy: codeUpdate,
+    }),
     answer: Schema.Unknown,
   });
 });
@@ -295,8 +333,7 @@ export const workersAddress = Effect.fn("workersAddress")(function* (worker: str
   const { subdomain } = yield* call({
     doing: "read the account's address under workers.dev",
     permission,
-    method: "GET",
-    path: at`/accounts/${id}/workers/subdomain`,
+    operation: Workers.getSubdomain({ accountId: id }),
     answer: Schema.Struct({ subdomain: Schema.String }),
   });
   return `https://${worker}.${subdomain}.workers.dev`;

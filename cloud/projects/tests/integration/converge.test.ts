@@ -53,6 +53,23 @@ it.each([
   },
 );
 
+it("leaves a name check retryable when the script response breaks off", async () => {
+  const walks = await openWalks();
+  const cloud = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    if (!new URL(request.url).pathname.includes("/workers/dispatch/namespaces/"))
+      return walks.account.fetch(request);
+    return new Response(
+      new ReadableStream({
+        pull(controller) {
+          controller.error(new TypeError("Connection reset"));
+        },
+      }),
+    );
+  });
+  expect(await cloud.isNameTaken("walks")).toMatchObject({ status: "later" });
+});
+
 it("withdraws a sale script but keeps its hashed URL for open pages until the next release", async () => {
   const walks = await openWalks();
   const status = (path: string) => walks.account.visit("walks", path).status;

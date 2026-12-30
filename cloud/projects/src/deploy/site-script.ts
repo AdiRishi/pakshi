@@ -10,7 +10,7 @@ import {
 } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { type NewScript, pathOf, type Script } from "../account/scripts.ts";
+import type { NewScript, Script } from "../account/scripts.ts";
 import { readFile } from "../builds/store.ts";
 import type { Project } from "../platform.ts";
 import { type SiteLabel, writeSiteLabel } from "./labels.ts";
@@ -87,7 +87,7 @@ export const uploadFiles = Effect.fnUntraced(function* (
 ) {
   const kept = before ? filesToKeep("site", before.assets, assets) : [];
   const { proof } = yield* uploadAssets(
-    { name: script.name, path: pathOf(script) },
+    script,
     [...assets, ...kept].map(({ path, hash, size }) => ({
       path,
       size,

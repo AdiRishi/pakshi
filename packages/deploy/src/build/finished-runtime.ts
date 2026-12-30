@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
+import { workerObservability } from "../cloudflare/workers.ts";
 import { namesOf } from "../site/finding/names.ts";
 import { type RuntimeBuild, runtimeModules, runtimeScript } from "./runtime-build.ts";
 
@@ -48,12 +49,7 @@ function buildOutput(
     ...workerCompatibility,
     assets: { runWorkerFirst: true },
     ...(domain !== null && { domains: [domain], workersDev: false }),
-    observability: {
-      enabled: observability.enabled,
-      redactQueryString: observability.redact_query_string,
-      logs: { enabled: observability.logs.enabled, invocationLogs: false },
-      traces: observability.traces,
-    },
+    observability: workerObservability,
     env: {
       OBJECT: { type: "durable-object", worker: names.runtime, exportName: siteObject },
       FILES: { type: "r2", name: names.bucket },

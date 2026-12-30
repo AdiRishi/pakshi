@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import { checkRestoreLaunch } from "./backup/progress.ts";
 import type { AssetWithBytes } from "./build/files.ts";
 import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
-import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
+import { uploadAssets } from "./cloudflare/assets.ts";
 import { createSearchInstance } from "./cloudflare/search.ts";
 import { createBucket } from "./cloudflare/storage.ts";
 import { type NewBinding, readVersion, uploadVersion, type Version } from "./cloudflare/workers.ts";
@@ -80,7 +80,7 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
       )
     : [];
   return yield* uploadAssets(
-    ownAssets(name),
+    { name },
     files.map((file) => ({ ...file, read: Effect.succeed(file.bytes) })),
     earlier,
   );
@@ -138,7 +138,7 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   const replaced = new Set(code.studio.map(({ path }) => path));
   const record = liveCode && readAssetsRecord(liveCode);
   const studio = yield* uploadAssets(
-    ownAssets(runtime.name),
+    { name: runtime.name },
     code.studio.map((file) => ({ ...file, read: Effect.succeed(file.bytes) })),
     record && kept.length > 0
       ? inCharge === null
