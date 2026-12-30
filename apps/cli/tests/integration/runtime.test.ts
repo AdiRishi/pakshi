@@ -96,9 +96,13 @@ it("gives the existing app's Runtime the same private visits scope in both uploa
   expect(built.code).toBe(0);
   const config = ".pakshi/runtime/.cloudflare/output/v1/workers/default/worker.config.json";
   expect(JSON.parse(await read(config))).toMatchObject({
-    env: { VISITS: { type: "worker", worker: "reports", props: { site: "external-school" } } },
+    env: {
+      VISITS: { type: "worker", worker: "reports", props: { site: "external-school" } },
+      VISITS_SITE: { type: "text", value: "external-school" },
+    },
   });
   expect(JSON.parse(await read(".pakshi/runtime/wrangler/wrangler.jsonc"))).toMatchObject({
+    vars: { VISITS_SITE: "external-school" },
     services: expect.arrayContaining([
       { binding: "VISITS", service: "reports", props: { site: "external-school" } },
     ]),

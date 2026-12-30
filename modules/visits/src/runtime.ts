@@ -131,7 +131,13 @@ const beacons = HttpRouter.use(
 
 const check = job("visits.check", {});
 export const visitsModule = defineModule(visits, {
-  migrations: [],
+  migrations: [
+    [
+      `CREATE TABLE visits_gaps (
+        site TEXT NOT NULL, local_day TEXT NOT NULL, time_zone TEXT NOT NULL, observed_at INTEGER NOT NULL,
+        PRIMARY KEY (site, local_day, time_zone)) STRICT`,
+    ],
+  ],
   handlers: { count: send, look },
   pages: beacons,
   whenLive: () => send(null),

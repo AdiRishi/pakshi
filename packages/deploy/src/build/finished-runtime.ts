@@ -26,6 +26,7 @@ interface Settings {
   readonly visitsWorker: string | null;
 }
 
+const visitsSite = (name: string) => `external-${name}`;
 const siteObject = "SiteObject";
 const output = ".cloudflare/output/v1";
 const worker = `${output}/workers/default`;
@@ -66,7 +67,8 @@ function buildOutput(
       ASSETS: { type: "assets" },
       SITE: { type: "worker", worker: names.site, props: fromPakshi },
       ...(visitsWorker && {
-        VISITS: { type: "worker", worker: visitsWorker, props: { site: `external-${name}` } },
+        VISITS: { type: "worker", worker: visitsWorker, props: { site: visitsSite(name) } },
+        VISITS_SITE: text(visitsSite(name)),
       }),
       VERSION: { type: "version-metadata" },
       FOLLOWS_SITE: text("true"),
@@ -130,12 +132,13 @@ function wranglerConfig({
     services: [
       { binding: "SITE", service: names.site, props: fromPakshi },
       ...(visitsWorker
-        ? [{ binding: "VISITS", service: visitsWorker, props: { site: `external-${name}` } }]
+        ? [{ binding: "VISITS", service: visitsWorker, props: { site: visitsSite(name) } }]
         : []),
     ],
     version_metadata: { binding: "VERSION" },
     ...(hasSearch && { ai_search: [{ binding: "AI_SEARCH", instance_name: names.searchIndex }] }),
     vars: {
+      ...(visitsWorker && { VISITS_SITE: visitsSite(name) }),
       FOLLOWS_SITE: "true",
       SITE_ADDRESS: address,
       STUDIO_ADDRESS: studioAddress,
