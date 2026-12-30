@@ -1,9 +1,11 @@
+import { sitePermissions } from "@repo/cloud-contract";
 import { installationSettings } from "@repo/cloud-contract/installation-settings";
 import { organizationRoles } from "@repo/cloud-contract/organization-roles";
 import { action, field, go, query } from "pakshi";
 
 import { orNotFound, orRefuse, refusals } from "../command/answers";
 import { admit, inviteAgain } from "../people/admission";
+import { changeSiteGrant, listSiteGrants } from "../people/grants";
 import {
   answerInvitation,
   inviteToOrganization,
@@ -85,6 +87,32 @@ export const openOrganizations = query({
       }),
     );
   },
+});
+
+export const openSiteGrants = query({
+  signedIn: true,
+  input: { name: field.text() },
+  run: ({ account, input }) => orNotFound(listSiteGrants(account.id, input.name)),
+});
+
+const grantTarget = { projectId: field.text(), ownership: field.number() };
+
+export const grantSitePermission = action({
+  signedIn: true,
+  input: {
+    ...grantTarget,
+    membershipId: field.text(),
+    permission: field.select({ options: sitePermissions }),
+  },
+  refusals,
+  run: ({ account, input, refuse }) => orRefuse(refuse, () => changeSiteGrant(account, input)),
+});
+
+export const revokeSitePermission = action({
+  signedIn: true,
+  input: { ...grantTarget, grantId: field.text() },
+  refusals,
+  run: ({ account, input, refuse }) => orRefuse(refuse, () => changeSiteGrant(account, input)),
 });
 
 export const addMember = action({

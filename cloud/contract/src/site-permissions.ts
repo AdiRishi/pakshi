@@ -1,0 +1,33 @@
+/** Creating a preview and deploying a release each include uploading the build and saving its source. */
+export const sitePermissions = [
+  "site.read",
+  "activity.read",
+  "failures.read",
+  "releases.read",
+  "releases.deploy",
+  "releases.publish",
+  "releases.rollback",
+  "releases.discard",
+  "previews.create",
+  "previews.read",
+  "previews.review",
+  "previews.inbox",
+  "previews.end",
+  "source.read",
+  "domains.read",
+  "domains.manage",
+  "secrets.read",
+  "secrets.set",
+  "secrets.delete",
+  "site.renewKey",
+  "deployKeys.manage",
+  "data.import",
+  "accounts.signInLink",
+  "data.export",
+  "data.restore",
+  "data.rewind",
+  "site.availability",
+  "site.delete",
+] as const;
+
+export type SitePermission = (typeof sitePermissions)[number];
