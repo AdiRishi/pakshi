@@ -229,6 +229,14 @@ it("resumes a Runtime upgrade if the engine stops before answering", async () =>
   };
   Object.assign(env, { ENGINE: { ...ENGINE, converge } });
   await tryOn(id, livia);
+  await local.advance("0 minutes");
+  expect((await release("2.1.0-good"))?.sites).toMatchObject([
+    {
+      status: "waiting",
+      reason: expect.stringContaining("tries again"),
+      trouble: "The engine stopped.",
+    },
+  ]);
   await local.advance("2 minutes");
   expect(await view(livia)).toMatchObject({
     runtime: "2.1.0-good",
@@ -236,6 +244,60 @@ it("resumes a Runtime upgrade if the engine stops before answering", async () =>
     working: null,
   });
   expect(await livia.page()).toBe("one");
+});
+
+it("reports an outdated console record separately from rollout progress", async () => {
+  const store = await invite("market");
+  await store.deploy("one");
+  await store.deploy("two");
+  const target = "3.1.0-restore";
+  await publish(store, target);
+  await local.advance("1 minute");
+  await ada.run(() => site.system.data.projects.update(store.projectId, { newestRelease: 1 }));
+  await give((await openRuntime(store, target)).id);
+  await local.advance("2 minutes");
+  expect((await release(target))?.sites).toMatchObject([
+    { name: "market-site", status: "waiting", reason: null, trouble: "record-differs" },
+  ]);
+});
+
+it("explains a skipped trial when the owner's deployment takes over and is refused", async () => {
+  const club = await invite("club");
+  await club.deploy("one");
+  const build = await club.upload("two");
+  const target = "3.2.0-trial";
+  await publish(club, target);
+  await local.advance("1 minute");
+  const problem = "Two members have the same number.";
+  let unavailable = true;
+  const resume = intercept(({ url, headers }) => {
+    if (!url.endsWith("/deploy/prepare") || headers.get("Pakshi-Version") !== target)
+      return undefined;
+    return unavailable
+      ? new Response("Unavailable", { status: 503 })
+      : Response.json({ refused: problem }, { status: 422 });
+  });
+  await tryOn((await openRuntime(club, target)).id, club);
+  await local.advance("0 minutes");
+  expect((await release(target))?.sites).toMatchObject([{ status: "waiting" }]);
+  unavailable = false;
+  await club.want(build);
+  await local.advance("0 minutes");
+  resume();
+  expect((await release(target))?.sites).toMatchObject([
+    {
+      name: "club-site",
+      current: cloud.engine.version,
+      status: "skipped",
+      reason: expect.stringContaining(problem),
+      trouble: null,
+    },
+  ]);
+  expect(await club.page()).toBe("one");
+  await club.deploy("two");
+  expect((await release(target))?.sites).toMatchObject([
+    { current: target, status: "updated", reason: null, trouble: null },
+  ]);
 });
 
 it("keeps an unconfirmed trial switch pending until the platform confirms the Runtime", async () => {

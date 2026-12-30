@@ -48,14 +48,17 @@ function activeTrial(project: Pick<Project, "triedRuntime" | "trialFor">, curren
   return project.trialFor === rolloutOf(current) ? project.triedRuntime : null;
 }
 
-function outcome(project: Project, target: string) {
-  const { name, liveRuntime: current } = project;
-  if (current === target) return { name, current, status: "updated", reason: null } as const;
+function outcome(project: Project, target: string, trialProblem: string | null) {
+  const row = { name: project.name, current: project.liveRuntime, trouble: project.trouble };
+  if (row.current === target) return { ...row, status: "updated", reason: null } as const;
   if (project.refusedRuntime === target)
-    return { name, current, status: "reverted", reason: project.refusedRuntimeWhy } as const;
+    return { ...row, status: "reverted", reason: project.refusedRuntimeWhy } as const;
   if (project.skippedRuntime === target)
-    return { name, current, status: "skipped", reason: project.skippedRuntimeWhy } as const;
-  return { name, current, status: "waiting", reason: project.step ?? project.trouble } as const;
+    return { ...row, status: "skipped", reason: project.skippedRuntimeWhy } as const;
+  // A refused deployment can end a trial run while the site stays assigned to that trial.
+  if (trialProblem !== null && project.run === null && project.wantedRuntime === row.current)
+    return { ...row, status: "skipped", reason: trialProblem } as const;
+  return { ...row, status: "waiting", reason: project.step } as const;
 }
 
 /** The recent versions and any earlier ones that still have a rollout or trial. */
@@ -66,18 +69,21 @@ export async function readRollouts() {
     runtimes.list({ ...newestReleaseFirst, limit: 1 }),
     projects.all({
       where: { liveBuildId: { not: null }, takenOffline: false, dataGoesAt: null },
+      include: { refusedBuild: true },
       orderBy: { name: "asc" },
     }),
   ]);
   const [current] = released.items;
   const sites = new Map<string, ReturnType<typeof outcome>[]>();
   for (const project of live) {
-    const target = current && (activeTrial(project, current) ?? current.name);
+    const trial = current && activeTrial(project, current);
+    const target = trial ?? current?.name;
     // A failed trial can leave a site on the default version.
     for (const name of new Set([target, project.refusedRuntime, project.skippedRuntime])) {
       if (name == null) continue;
       const rows = sites.get(name) ?? [];
-      rows.push(outcome(project, name));
+      const trialProblem = name === trial ? (project.refusedBuild?.problem ?? null) : null;
+      rows.push(outcome(project, name, trialProblem));
       sites.set(name, rows);
     }
   }
