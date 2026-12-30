@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 
 import type { Document, DocumentLine } from "../contract/index.ts";
 import { findStored, type Stored } from "../keeping/keep.ts";
-import { component, creditPart, lessCredit } from "../rules/documents.ts";
+import { creditFits, creditPart, lessCredit } from "../rules/documents.ts";
 import { shares } from "../rules/shares.ts";
 import type { Asked } from "./issue.ts";
 import type { Kept } from "./kept.ts";
@@ -28,23 +28,6 @@ export function linesLeft(invoice: Kept, documents: readonly Stored[]) {
 }
 
 const refused = (message: string) => new Refusal({ code: "condition", message });
-
-const fits = (taken: DocumentLine, left: DocumentLine) =>
-  taken.gross > 0 &&
-  taken.gross <= left.gross &&
-  taken.net <= left.net &&
-  taken.quantity <= left.quantity &&
-  taken.noTax === left.noTax &&
-  taken.taxes.length === left.taxes.length &&
-  left.taxes.every((tax) => {
-    const used = taken.taxes.find(component(tax));
-    return (
-      used &&
-      used.amount <= tax.amount &&
-      used.taxable <= tax.taxable &&
-      (taken.gross < left.gross || (used.amount === tax.amount && used.taxable === tax.taxable))
-    );
-  });
 
 type Source = Pick<Asked, "source" | "sourceId">;
 
@@ -104,7 +87,7 @@ const creditParts = Effect.fnUntraced(function* <A extends Balance>(
           (!taken.invoice || taken.invoice === invoice?.document.number),
       );
       if (another) return yield* refused("Name the invoice of each credited line.");
-      if (!match || !fits(taken, match.line))
+      if (!match || !creditFits(taken, match.line))
         return yield* refused(
           `The credit note takes back more of "${taken.title}" than its invoices have, or uses different taxes.`,
         );

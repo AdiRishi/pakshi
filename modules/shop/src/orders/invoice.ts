@@ -1,5 +1,6 @@
 import { invoices, type DocumentLine } from "@repo/invoices/contract";
 import {
+  creditFits,
   creditPart,
   documentLine,
   lessCredit,
@@ -110,13 +111,12 @@ export const replacementInvoice = Effect.fnUntraced(function* (
   credits: readonly DocumentLine[],
 ) {
   // A goodwill credit stays with the item across both documents.
-  const replacement = credits.reduce(lessCredit, sold({ ...line, ...saleFields(after) }));
-  if (
-    replacement.net < 0 ||
-    replacement.taxes.some((tax) => tax.amount < 0 || tax.taxable < 0) ||
-    replacement.net + taxTotal(replacement.taxes) !== replacement.gross
-  )
-    return yield* staffRefusal("condition", forStaff.said("order.creditTaxChanged"));
+  let replacement = sold({ ...line, ...saleFields(after) });
+  for (const credit of credits) {
+    if (!creditFits(credit, replacement))
+      return yield* staffRefusal("condition", forStaff.said("order.creditTaxChanged"));
+    replacement = lessCredit(replacement, credit);
+  }
   return replacement;
 });
 

@@ -46,12 +46,29 @@ export const addsUp = ({ net, taxes, gross, noTax }: DocumentLine) =>
   net + taxTotal(taxes) === gross && taxes.length > 0 === (noTax === null);
 
 type Component = DocumentLine["taxes"][number];
-export const component =
+const component =
   ({ name, rate, of }: Component) =>
   (tax: Component) =>
     tax.name === name &&
     tax.rate === rate &&
     (of === undefined || tax.of === undefined || tax.of === of);
+
+export const creditFits = (taken: DocumentLine, left: DocumentLine) =>
+  taken.gross > 0 &&
+  taken.gross <= left.gross &&
+  taken.net <= left.net &&
+  taken.quantity <= left.quantity &&
+  taken.noTax === left.noTax &&
+  taken.taxes.length === left.taxes.length &&
+  left.taxes.every((tax) => {
+    const used = taken.taxes.find(component(tax));
+    return (
+      used &&
+      used.amount <= tax.amount &&
+      used.taxable <= tax.taxable &&
+      (taken.gross < left.gross || (used.amount === tax.amount && used.taxable === tax.taxable))
+    );
+  });
 
 export function lessCredit(line: DocumentLine, taken: DocumentLine): DocumentLine {
   const quantity = line.quantity - taken.quantity;
