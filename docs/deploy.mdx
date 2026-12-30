@@ -16,7 +16,11 @@ Run `npm run check` in the starter. Fix failures before building. Once you've se
 
 Two versions can take bookings at the same time. Even a new Worker can receive requests before the Runtime activates its definition. A write that omits a value the live release still requires fails the whole batch.
 
-To retire a required venue, first make it optional in the definition and keep sending it. Check that the Runtime has activated that release before removing the venue input in the next build. To add a required field, start collecting it while it is optional, fill existing records and let older versions finish serving visitors before requiring it.
+To retire a required venue, first make it optional in the definition and keep sending it. Run `npx pakshi status` and confirm that it shows the new release as live with no unfinished deployment. Then remove the venue input in the next build.
+
+If you deploy the app yourself, `/pakshi/release` identifies the version that answered the request. Wait for `npx pakshi status` to show that version as live.
+
+To add a required field, start collecting it while it is optional, fill existing records and let older versions finish serving visitors before requiring it.
 
 ## Review a build on Pakshi Cloud
 
