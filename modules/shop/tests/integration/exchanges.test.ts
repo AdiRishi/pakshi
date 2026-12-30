@@ -196,6 +196,49 @@ it("retries only the refused £6 upgrade after the deposit went back", async () 
   });
 });
 
+it("releases both payments when a second upgrade is cancelled before payment", async () => {
+  const { shop, shirts, id, next, returned, deposit } = await returnedShirt(3600);
+  await shirts.changePrices({ S: 4200 });
+  const input = {
+    ...next,
+    inspection: returned.for.inspection,
+    items: [{ line: returned.line, variant: shirts.ids["S"] ?? "" }],
+  };
+  const review = await shop.staff("orders.review_exchange", input, manager);
+  expect(review).toMatchObject({ returned: pounds(3600), difference: pounds(600) });
+  const last = await shop.staff(
+    "orders.exchange",
+    { ...input, seen: review.seen, once: "upgrade" },
+    manager,
+  );
+  await shop.staff("orders.cancel", last, manager);
+
+  assert.isDefined(returned.payment);
+  for (const [sale, payment, amount] of [
+    [next.id, returned.payment, 600],
+    [id, deposit, 3000],
+  ] as const) {
+    const refund = {
+      id: sale,
+      for: { kind: "goodwill", payment, amount: pounds(amount) },
+    } as const;
+    const approval = await shop.staff("orders.review_refund", refund, manager);
+    expect(approval.parts).toMatchObject([{ payment, amount: pounds(amount) }]);
+    await shop.staff(
+      "orders.approve_refund",
+      { ...refund, seen: approval.seen, once: crypto.randomUUID() },
+      manager,
+    );
+    await shop.settle();
+    await expect(shop.staff("orders.review_refund", refund, manager)).rejects.toMatchObject({
+      code: "invalid",
+    });
+  }
+  expect((await shop.refunds()).map((refund) => refund.minorUnits).sort((a, b) => a - b)).toEqual([
+    600, 3000,
+  ]);
+});
+
 it("leaves £24 on a second replacement after returning £12 of a £36 upgrade", async () => {
   const { shop, shirts, next, returned, deposit, receive, show, balance } =
     await returnedShirt(3600);
