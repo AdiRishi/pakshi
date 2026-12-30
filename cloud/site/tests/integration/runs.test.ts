@@ -203,7 +203,7 @@ it("keeps deployment progress and records one release when the workflow start re
   const tea = await invite("lost-reply");
   const build = await tea.upload("one");
   const recover = intercept(({ url }) =>
-    new URL(url).hostname === "api.cloudflare.com"
+    new URL(url).hostname === "api.cloudflare.com" && !url.includes("/artifacts/")
       ? Response.json(
           { success: false, errors: [{ code: 10000, message: "Unavailable" }] },
           { status: 503, headers: { "Retry-After": "120" } },
