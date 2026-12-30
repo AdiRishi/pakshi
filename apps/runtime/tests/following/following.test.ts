@@ -193,6 +193,20 @@ it("goes on with a release that fits, if a new Runtime can't read the live one",
   expect(await live()).toEqual({ release: 2 });
 });
 
+it("can replace a live definition whose default a newer Runtime would refuse", async () => {
+  await deploy(one);
+  await askAs(one, "rooms");
+  await rows(
+    "UPDATE pakshi_releases SET definition = json_set(definition, '$.collections.rooms.fields.name.default', '')",
+  );
+  await startAgain();
+  expect(await askAs(one, "rooms")).toEqual({ ok: 0 });
+  await deploy(two);
+  expect(await askAs(two, "halls")).toEqual({ ok: 0 });
+  await rest(1);
+  expect(await live()).toEqual({ release: 2 });
+});
+
 it("stays with the release before if a new one doesn't fit, and says why", async () => {
   await deploy(one);
   await askAs(one, "rooms");

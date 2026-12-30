@@ -94,10 +94,18 @@ const layout = Effect.gen(function* () {
 const start = Effect.fnUntraced(function* (next: SiteDefinition) {
   const base = yield* layout;
   const { known, tables, live } = base;
-  const before = live && (yield* loadRelease(live.number)).definition;
+  // A Runtime that cannot read the live definition must still let its replacement check every field.
+  const previous =
+    live &&
+    (yield* Effect.catchDefect(loadRelease(live.number), (error) =>
+      Schema.isSchemaError(error) ? Effect.undefined : Effect.die(error),
+    ));
+  const before = previous?.definition;
+  const isLive = Equal.equals(before, next);
   const current = openCollections(next, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
   for (const collection of current.values()) {
     yield* checkFilters(collection);
+    if (isLive) continue;
     const problems = invalidDefaults(collection.name, collection.definition.fields);
     if (problems.length)
       return yield* new Refusal({ code: "invalid", message: problems.join("\n") });
