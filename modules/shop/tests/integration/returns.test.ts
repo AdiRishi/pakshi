@@ -610,17 +610,87 @@ it("credits only the unrefunded price after goodwill on a returned shirt", async
   ]);
 });
 
-it("credits the tax that shipped with each parcel when the last penny went in the first", async () => {
+async function paidPair() {
   const shop = await openShop();
   await addDeliveries(shop);
+  await shop.staff("ways_to_pay.save_deposit", { from: null, rate: 5000 });
   const shirt = await addProduct(shop, { sizes: { S: [6003, 2] } });
   const buyer = browserOf(shop, "sophie");
   await buyer.add(shirt.ids["S"] ?? "", 2);
   const id = await buyer.buy({ delivery: "post" });
   const show = () => shop.staff("orders.get", { order: id });
-  const [item] = (await show()).lines;
+  const link = (await buyer.order(id))?.toPay;
+  assert.isOk(link);
+  const { bank } = await buyer.agree(link.url);
+  assert.isNotNull(bank);
+  await shop.pay(bank);
+  await buyer.comeBack(link.url);
+  const { lines, funding } = await show();
+  assert.isNotNull(funding);
+  const [deposit, balance] = funding.payments;
+  assert.isDefined(deposit);
+  assert.isDefined(balance);
+  const [item] = lines;
   assert.isDefined(item);
   const pieces = { line: item.id, quantity: 1 };
+  return { shop, id, show, pieces, deposit, balance };
+}
+
+it("leaves the balance for the shipped shirt after refunding the other one from the shelf", async () => {
+  const { shop, id, show, pieces, deposit, balance } = await paidPair();
+  const things = [{ ...pieces, restock: true }];
+  await shop.staff("orders.take_back_and_refund", {
+    id,
+    once: "shelf",
+    from: "shelf",
+    things,
+    amount: pounds(6003),
+  });
+  expect(await shop.staff("orders.refunds", { id })).toMatchObject([
+    { parts: [{ payment: deposit.id, amount: pounds(6003) }] },
+  ]);
+  await shop.staff("orders.send", { id, tracking: "only" });
+  const { id: inspection } = await shop.staff("orders.inspect_return", {
+    id,
+    revision: (await show()).revision,
+    once: "delivered",
+    parcel: 1,
+    from: "buyer",
+    things,
+  });
+  const review = await shop.staff(
+    "orders.review_refund",
+    { id, for: { kind: "return", inspection } },
+    verified,
+  );
+  expect(review.parts).toMatchObject([{ payment: balance.id, amount: pounds(6003) }]);
+});
+
+it("uses the first shirt's deposit when the courier has to send it again", async () => {
+  const { shop, id, show, pieces, deposit } = await paidPair();
+  await shop.staff("orders.send", { id, tracking: "first", items: [pieces] });
+  await shop.staff("orders.send", { id, tracking: "second" });
+  await shop.staff("orders.report", { id, parcel: 1, state: "back", unfit: [] });
+  await shop.staff("orders.send_again", { id, parcel: 1 });
+  await shop.staff("orders.send", { id, tracking: "again" });
+  const { id: inspection } = await shop.staff("orders.inspect_return", {
+    id,
+    revision: (await show()).revision,
+    once: "delivered",
+    parcel: 3,
+    from: "buyer",
+    things: [{ ...pieces, restock: true }],
+  });
+  const review = await shop.staff(
+    "orders.review_refund",
+    { id, for: { kind: "return", inspection } },
+    verified,
+  );
+  expect(review.parts).toMatchObject([{ payment: deposit.id, amount: pounds(6003) }]);
+});
+
+it("credits the receipt and tax that shipped with each shirt even when the second comes back first", async () => {
+  const { shop, id, show, pieces, deposit, balance } = await paidPair();
   await shop.staff("orders.send", { id, tracking: "first", items: [pieces] });
   await shop.staff("orders.send", { id, tracking: "second" });
   expect((await show()).tax).toEqual(pounds(2001));
@@ -640,6 +710,9 @@ it("credits the tax that shipped with each parcel when the last penny went in th
     const input = { id, for: { kind: "return", inspection: inspection.id } } as const;
     const review = await shop.staff("orders.review_refund", input, verified);
     expect(review.tax).toEqual(pounds(vat));
+    expect(review.parts).toMatchObject([
+      { payment: parcel === 2 ? balance.id : deposit.id, amount: pounds(6003) },
+    ]);
     await shop.staff(
       "orders.approve_refund",
       { ...input, seen: review.seen, once: "refund-" + parcel },

@@ -63,9 +63,10 @@ const reportFor = Effect.fnUntraced(function* ({
       SELECT source_id, issued_at, kind, gross, gross-net, number FROM (${sql.literal(issuedAmounts)})
         WHERE source='shop' AND currency=${currency} AND issued_at >= ${from} AND issued_at < ${until}
       UNION ALL
-      SELECT r.order_id, r.at, 'goodwill', l.value ->> 'gross', 0, NULL
-        FROM shop_refunds r JOIN json_each(r.lines) l
-        WHERE r.inspection IS NULL AND r.at >= ${from} AND r.at < ${until}
+      SELECT r.order_id, r.at, 'goodwill', u.amount, 0, NULL
+        FROM shop_refunds r JOIN shop_refund_parts p ON p.refund=r.id
+          JOIN shop_funding_uses u ON u.request=p.request
+        WHERE r.inspection IS NULL AND u.invoice_line IS NOT NULL AND r.at >= ${from} AND r.at < ${until}
     ) e JOIN shop_orders ON shop_orders.id = e.id WHERE ${where}`;
   return { sql, currency, activity, movements, where, contacts, details, from, until };
 });

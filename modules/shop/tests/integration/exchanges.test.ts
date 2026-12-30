@@ -29,6 +29,41 @@ async function inspectedShirts(count = 2) {
   return { ...original, select, confirm, variant };
 }
 
+it("keeps an exchanged shirt's deposit out of goodwill on the original order", async () => {
+  const { shop, id, deposit, balance, confirm } = await inspectedShirts(1);
+  await shop.staff("orders.exchange", await confirm(), manager);
+  const goodwill = (payment: string) =>
+    shop.staff(
+      "orders.review_refund",
+      {
+        id,
+        for: { kind: "goodwill", payment, amount: pounds(3000) },
+      },
+      manager,
+    );
+  await expect(goodwill(deposit)).rejects.toMatchObject({ code: "invalid" });
+  expect((await goodwill(balance)).parts).toMatchObject([
+    { payment: balance, amount: pounds(3000) },
+  ]);
+});
+
+it("leaves the coat's £60 available while a cheaper shirt exchange has a pending refund", async () => {
+  const { shop, id, balance, shirts, confirm } = await inspectedShirts();
+  await shirts.changePrices({ L: 2400 });
+  await shop.staff("orders.exchange", await confirm(), manager);
+  const review = (amount: number) =>
+    shop.staff(
+      "orders.review_refund",
+      {
+        id,
+        for: { kind: "goodwill", payment: balance, amount: pounds(amount) },
+      },
+      manager,
+    );
+  await expect(review(6001)).rejects.toMatchObject({ code: "invalid" });
+  expect((await review(6000)).parts).toMatchObject([{ payment: balance, amount: pounds(6000) }]);
+});
+
 it("exchanges both inspected shirts once without billing the buyer again", async () => {
   const { shop, id, buyer, show, select, shirts, variant, deposit, balance } =
     await inspectedShirts();

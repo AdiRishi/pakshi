@@ -55,8 +55,8 @@ export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (inpu
         (SELECT coalesce(sum(cancelled), 0) FROM shop_order_lines WHERE order_id = o.id
           AND kind = 'item') AS left_out,
         (SELECT coalesce(sum(returned), 0) FROM shop_order_lines WHERE order_id = o.id) AS returned,
-        (SELECT coalesce(sum(a.value->>'amount'), 0) FROM shop_refunds r,
-          json_each(r.parts) p, json_each(p.value->'allocations') a
+        (SELECT coalesce(sum(u.amount), 0) FROM shop_refunds r
+          JOIN shop_refund_parts p ON p.refund=r.id JOIN shop_funding_uses u ON u.request=p.request
           WHERE r.order_id = o.id) AS given_back
       FROM shop_orders o LEFT JOIN shop_parcels p ON p.order_id = o.id WHERE o.id = ${id}
       GROUP BY o.id`,

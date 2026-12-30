@@ -10,7 +10,7 @@ import { allocationsFor } from "../orders/allocations.ts";
 import { dueAtDoor } from "../orders/cash.ts";
 import { summarizeFunding } from "../orders/funding.ts";
 import { parcelsOf } from "../orders/parcels.ts";
-import { creditsFor, readRefunds } from "../orders/refunds.ts";
+import { creditsFor, readRefundHistory } from "../orders/refunds.ts";
 import { readReturns } from "../orders/returned.ts";
 import { findOrders, itemsIn, linesOf, namedItems, statusOf } from "../orders/rows.ts";
 import { salesActivity, testPurchase } from "../orders/sales.ts";
@@ -64,8 +64,8 @@ export const customerHistory = Effect.fn("orders.history")(function* ({
     sql`SELECT * FROM shop_returns WHERE ${selected} ORDER BY at DESC, id`,
   );
   const credits = yield* creditsFor(ids);
-  const refunds = yield* readRefunds(
-    sql`SELECT * FROM shop_refunds WHERE ${selected} ORDER BY at DESC, id`,
+  const refunds = yield* readRefundHistory(
+    sql`SELECT id,order_id,inspection,at FROM shop_refunds WHERE ${selected} ORDER BY at DESC, id`,
   );
   return {
     totals: totals.map(({ currency, first, orders, paid, refunded, disputed, goingBack }) => ({

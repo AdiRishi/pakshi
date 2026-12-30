@@ -193,11 +193,12 @@ export const migrations: Migrations = [
       order_id TEXT NOT NULL REFERENCES shop_orders(id), number INTEGER NOT NULL CHECK (number >= 2),
       change TEXT NOT NULL, PRIMARY KEY (order_id, number)) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_order_allocations (
-      order_id TEXT NOT NULL REFERENCES shop_orders(id) ON DELETE CASCADE,
+      id INTEGER PRIMARY KEY, order_id TEXT NOT NULL REFERENCES shop_orders(id) ON DELETE CASCADE,
       revision INTEGER NOT NULL, payment TEXT NOT NULL, line TEXT REFERENCES shop_order_lines(id),
       amount INTEGER NOT NULL CHECK (amount > 0)) STRICT`,
     `CREATE UNIQUE INDEX shop_order_tenders ON shop_order_allocations
       (order_id, payment, revision, coalesce(line,''))`,
+    `CREATE INDEX shop_allocations_line ON shop_order_allocations (line, payment)`,
     `CREATE TABLE shop_holds (
       order_id TEXT NOT NULL, kind TEXT NOT NULL,
       key TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
@@ -235,14 +236,21 @@ export const migrations: Migrations = [
       parcel_id TEXT NOT NULL, line_id TEXT NOT NULL, units INTEGER NOT NULL CHECK (units > 0),
       assigned INTEGER NOT NULL DEFAULT 0 CHECK (assigned BETWEEN 0 AND units),
       unfit INTEGER NOT NULL DEFAULT 0, recovered INTEGER NOT NULL DEFAULT 0 CHECK (recovered BETWEEN 0 AND units),
-      value INTEGER NOT NULL DEFAULT 0, taxes TEXT NOT NULL DEFAULT '[]',
+      coverage TEXT NOT NULL, value INTEGER NOT NULL, taxes TEXT NOT NULL,
       PRIMARY KEY (parcel_id, line_id)) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_returns (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES shop_orders(id) ON DELETE CASCADE,
-      things TEXT NOT NULL, pieces TEXT NOT NULL, amount INTEGER, at INTEGER NOT NULL, by TEXT,
+      things TEXT NOT NULL, amount INTEGER, at INTEGER NOT NULL, by TEXT,
       origin TEXT NOT NULL CHECK (origin IN ('buyer','carrier','shelf')), parcel INTEGER,
       revision INTEGER, resolution TEXT CHECK (resolution IN ('exchange','refund','cancelled'))) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_returns_order ON shop_returns (order_id, at)`,
+    `CREATE TABLE shop_return_pieces (
+      id INTEGER PRIMARY KEY, inspection TEXT NOT NULL REFERENCES shop_returns(id) ON DELETE CASCADE,
+      parcel_id TEXT REFERENCES shop_parcels(id), line TEXT NOT NULL REFERENCES shop_order_lines(id),
+      units INTEGER NOT NULL CHECK (units > 0), restocked INTEGER NOT NULL CHECK (restocked BETWEEN 0 AND units),
+      coverage TEXT NOT NULL, value INTEGER NOT NULL, taxes TEXT NOT NULL) STRICT`,
+    `CREATE INDEX shop_pieces_inspection ON shop_return_pieces (inspection)`,
+    `CREATE INDEX shop_pieces_parcel ON shop_return_pieces (parcel_id, line)`,
     `CREATE TABLE shop_claims (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES shop_orders(id),
       request TEXT NOT NULL, at INTEGER NOT NULL, by TEXT,
@@ -258,7 +266,20 @@ export const migrations: Migrations = [
     `CREATE TABLE shop_refunds (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES shop_orders(id),
       inspection TEXT UNIQUE REFERENCES shop_returns(id), intent TEXT NOT NULL,
-      approval TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, parts TEXT NOT NULL, lines TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+      approval TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, lines TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE shop_refund_parts (
+      request TEXT PRIMARY KEY, refund TEXT NOT NULL REFERENCES shop_refunds(id),
+      position INTEGER NOT NULL, UNIQUE(refund, position)) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE shop_funding_uses (
+      allocation INTEGER NOT NULL REFERENCES shop_order_allocations(id),
+      piece INTEGER REFERENCES shop_return_pieces(id), amount INTEGER NOT NULL CHECK (amount > 0),
+      invoice_line TEXT, request TEXT REFERENCES shop_refund_parts(request),
+      destination TEXT REFERENCES shop_order_lines(id),
+      CHECK ((request IS NOT NULL AND destination IS NULL) OR
+        (request IS NULL AND destination IS NOT NULL AND piece IS NOT NULL))) STRICT`,
+    `CREATE INDEX shop_uses_allocation ON shop_funding_uses (allocation)`,
+    `CREATE INDEX shop_uses_request ON shop_funding_uses (request) WHERE request IS NOT NULL`,
+    `CREATE INDEX shop_uses_destination ON shop_funding_uses (destination) WHERE destination IS NOT NULL`,
     `CREATE TABLE shop_refund_credits (
       refund TEXT NOT NULL REFERENCES shop_refunds(id), position INTEGER NOT NULL,
       once TEXT UNIQUE NOT NULL, amount INTEGER NOT NULL, tax INTEGER NOT NULL,

@@ -7,10 +7,12 @@ import type { LineRow, OrderRow } from "./rows.ts";
 
 const readAllocations = rowsOf(
   Schema.Struct({
+    id: Schema.Int,
     payment: Schema.String,
     line: Schema.NullOr(Schema.String),
     amount: Schema.Int,
     remaining: Schema.Int,
+    transferred: Schema.Int,
   }),
 );
 
@@ -21,16 +23,17 @@ export const allocationsFor = Effect.fnUntraced(function* (orders: readonly stri
   const rows = yield* readAllocations(sql`WITH latest AS (
     SELECT order_id, payment, max(revision) AS revision FROM shop_order_allocations
       WHERE ${selected} GROUP BY order_id,payment
-  ), approved AS (
-    SELECT r.order_id, p.value->>'payment' AS payment, x.value->>'line' AS line,
-      sum(x.value->>'amount') AS amount
-    FROM shop_refunds r, json_each(r.parts) p, json_each(p.value->'allocations') x
-    WHERE ${selected} GROUP BY r.order_id,payment,line
+  ), used AS (
+    SELECT a.order_id,a.payment,a.line,sum(u.amount) AS amount,
+      sum(u.amount) FILTER (WHERE u.destination IS NOT NULL) AS transferred
+    FROM shop_order_allocations a JOIN shop_funding_uses u ON u.allocation=a.id
+    WHERE ${selected} GROUP BY a.order_id,a.payment,a.line
   )
-  SELECT a.payment, a.line, a.amount, a.amount-coalesce(b.amount,0) AS remaining
+  SELECT a.id,a.payment,a.line,a.amount,a.amount-coalesce(u.amount,0) AS remaining,
+    coalesce(u.transferred,0) AS transferred
   FROM latest JOIN shop_order_allocations a USING(order_id,payment,revision)
-    LEFT JOIN approved b ON b.order_id=a.order_id AND b.payment=a.payment AND b.line IS a.line
-  ORDER BY a.rowid`);
+    LEFT JOIN used u ON u.order_id=a.order_id AND u.payment=a.payment AND u.line IS a.line
+  ORDER BY a.id`);
   return Map.groupBy(rows, (row) => row.payment);
 });
 
@@ -42,7 +45,10 @@ export function creditOn(payment: OrderPayment, allocations: Allocations) {
   const unused = parts.find((part) => part.line === null)?.remaining ?? 0;
   if (!unused) return 0;
   // Refunds outside Shop use this receipt's unapplied credit first.
-  const allocated = parts.reduce((sum, part) => sum + (part.amount - part.remaining), 0);
+  const allocated = parts.reduce(
+    (sum, part) => sum + part.amount - part.remaining - part.transferred,
+    0,
+  );
   const outside = Math.max(0, payment.refunded - allocated);
   return Math.max(0, Math.min(unused - outside, payment.amount - payment.refunded));
 }

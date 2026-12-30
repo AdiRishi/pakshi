@@ -15,6 +15,7 @@ import { isStranded, type ParcelRow, linesIn, parcelsOf } from "../orders/parcel
 import { unitsOf } from "../orders/pieces.ts";
 import {
   buyerUnits,
+  buyerReturns,
   afterLateDelivery,
   readReturns,
   recoveredParcels,
@@ -66,7 +67,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     sql`SELECT * FROM shop_returns
       WHERE order_id = ${id} ORDER BY at`,
   );
-  const received = returns.filter((row) => row.origin === "buyer").flatMap((row) => row.pieces);
+  const received = yield* buyerReturns(id);
   const back = Map.groupBy(received, (piece) => piece.parcel);
   const returned = (parcel: number, line: string) =>
     (back.get(parcel) ?? []).reduce(
