@@ -24,7 +24,6 @@ import {
   writeDraft,
   type SavedEntry,
 } from "./draft.ts";
-import { changesElsewhere } from "./elsewhere.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { publish, type ToPublish } from "./publish.ts";
@@ -55,7 +54,6 @@ export const schedule = Effect.fn("data.schedule")(function* (
   const languages = yield* languagesWith(collection, input.languages);
   const draft = yield* withPages(entry.draft);
   const { values, guards } = yield* finished(collection, draft, languages, input);
-  yield* changesElsewhere(collection, { ...input, draft, values });
   yield* checkContent(collection, { id: input.id, out: draft, values });
   const at = input.at.getTime();
   if (!(at > (yield* Clock.currentTimeMillis)))

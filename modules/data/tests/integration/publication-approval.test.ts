@@ -380,3 +380,55 @@ it("keeps a shared venue when an existing translation catches up with a new sess
   await page.publish("fr");
   expect(await page.read("fr")).toMatchObject({ sessions: [soir, matin] });
 });
+
+async function importedSessions(
+  page: Awaited<ReturnType<typeof open>>,
+  english: Row,
+  french?: Row,
+) {
+  const { collection, id } = page.entry;
+  const part = (language: string, session: Row) => ({
+    language,
+    values: { sessions: [session] },
+    seo: { title: null, description: null },
+    oldPaths: [],
+  });
+  const languages = [part("en", english), ...(french ? [part("fr", french)] : [])];
+  const entry = { id, languages };
+  const batch = { collection, run: crypto.randomUUID() };
+  const saved = await page.site.importing("import.save", {
+    ...batch,
+    entries: [{ entry, source: JSON.stringify(entry) }],
+  });
+  expect(saved).toEqual([null]);
+  return {
+    check: () =>
+      page.site.importing("import.check", {
+        collection,
+        entries: [entry],
+        files: [],
+        publish: true,
+      }),
+    publish: () =>
+      page.site.importing("import.publish", {
+        ...batch,
+        entries: [{ id, languages: languages.map(({ language }) => language), publishedAt: null }],
+      }),
+  };
+}
+
+it("flags a replacement that would empty a published translation during review and import", async () => {
+  const page = await open(sessions(venues, 12));
+  const matin = { ...morning, title: "Matin" };
+  const both = await importedSessions(page, morning, matin);
+  expect(await both.publish()).toEqual([null]);
+  const replacement = await importedSessions(page, evening);
+  expect(await replacement.check()).toMatchObject([{ problems: [{ field: "sessions" }] }]);
+  await expect(
+    page.site.staff("content.ask_review", await page.command("en")),
+  ).rejects.toMatchObject({
+    problems: [{ path: "sessions.1.title", language: "fr" }],
+  });
+  expect(await replacement.publish()).toMatchObject([{ isStaffs: false }]);
+  expect(await page.read("fr")).toMatchObject({ sessions: [matin] });
+});

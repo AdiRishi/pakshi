@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 
 import { chooseAddresses, withOthersOnline, withSlugs } from "../publishing/addresses.ts";
 import type { Draft } from "../publishing/draft.ts";
-import { changesElsewhere } from "../publishing/elsewhere.ts";
+import { changesElsewhere, type Elsewhere } from "../publishing/elsewhere.ts";
 import { writeSeo } from "../reading/pages.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, readSaved, type SavedRow, slugsInPath, storedIn } from "../reading/rows.ts";
@@ -15,7 +15,8 @@ import { savedAs } from "../writing/saving.ts";
 import { askSite, hasCheck, refusalOf, type ToCheck } from "./ask-site.ts";
 
 /** An entry that is finished, with what each language would show. */
-export interface GoingOut {
+interface GoingOut {
+  readonly isNew?: boolean;
   readonly id: string;
   readonly out: Draft;
   readonly values: ReadonlyMap<string, Stored>;
@@ -27,7 +28,8 @@ export interface GoingOut {
  */
 const alsoChanged = Effect.fnUntraced(function* (
   collection: Collection,
-  { id, out, values }: GoingOut,
+  { values }: GoingOut,
+  elsewhere: readonly Elsewhere[],
   online: readonly SavedRow[],
 ) {
   const { languages } = (yield* Call).release.definition;
@@ -37,12 +39,6 @@ const alsoChanged = Effect.fnUntraced(function* (
       differsByLanguage(field) || !(key in first) ? [] : [[key, first[key] ?? null] as const],
     ),
   );
-  const elsewhere = yield* changesElsewhere(collection, {
-    collection: collection.name,
-    id,
-    draft: out,
-    values,
-  });
   return online.flatMap((row): readonly (readonly [string, Stored])[] => {
     const language = textOf(row.language);
     if (values.has(language) || !languages.includes(language)) return [];
@@ -57,8 +53,11 @@ const alsoChanged = Effect.fnUntraced(function* (
 });
 
 /** What the site refuses of an entry, in each language that changes for visitors. */
-export const findRefused = Effect.fnUntraced(function* (collection: Collection, going: GoingOut) {
-  if (!(yield* hasCheck(collection.name))) return [];
+const findRefused = Effect.fnUntraced(function* (
+  collection: Collection,
+  going: GoingOut,
+  elsewhere: readonly Elsewhere[],
+) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const { id, out } = going;
@@ -70,7 +69,7 @@ export const findRefused = Effect.fnUntraced(function* (collection: Collection, 
     withOthersOnline(collection, going, others),
   ]);
   const slugs = slugsInPath(collection).map((name) => collection.fields.get(name)?.key ?? "");
-  const next = [...going.values, ...(yield* alsoChanged(collection, going, online))].map(
+  const next = [...going.values, ...(yield* alsoChanged(collection, going, elsewhere, online))].map(
     ([language, stored]) => [language, withSlugs(id, stored, language, addresses)] as const,
   );
   const there = new Map([
@@ -109,8 +108,20 @@ export const findRefused = Effect.fnUntraced(function* (collection: Collection, 
   );
 });
 
-/** Refuses an entry that the site doesn't want online like this. */
+/** Check all affected translations, including those that only receive shared changes. */
 export const checkContent = Effect.fnUntraced(function* (collection: Collection, going: GoingOut) {
-  const refused = yield* findRefused(collection, going);
-  if (refused.length) return yield* yield* refusalOf(collection, refused);
+  const { id, out, values } = going;
+  const elsewhere = going.isNew
+    ? []
+    : yield* changesElsewhere(collection, {
+        collection: collection.name,
+        id,
+        draft: out,
+        values,
+      });
+  if (yield* hasCheck(collection.name)) {
+    const refused = yield* findRefused(collection, going, elsewhere);
+    if (refused.length) return yield* yield* refusalOf(collection, refused);
+  }
+  return elsewhere;
 });

@@ -48,7 +48,7 @@ import {
   type EntryName,
   type Plan,
 } from "./draft.ts";
-import { changesElsewhere } from "./elsewhere.ts";
+import type { Elsewhere } from "./elsewhere.ts";
 import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
@@ -157,7 +157,6 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
 export const publish = Effect.fn("data.publish")(function* (input: ToPublish) {
   const collection = yield* findContent(input.collection);
   const ready = yield* prepare(collection, [input]);
-  for (const one of ready) yield* checkContent(collection, one);
   return yield* publishReady(collection, ready).pipe(
     Effect.catchTag("SlugTaken", ({ refusal, addresses }) =>
       Effect.flatMap(whoHasIt(input, addresses, refusal), Effect.fail),
@@ -179,7 +178,6 @@ export const publishTogether = Effect.fnUntraced(function* (
   inputs: readonly ToPublish[],
 ) {
   const ready = yield* prepare(collection, inputs);
-  for (const one of ready) yield* checkContent(collection, one);
   yield* publishReady(collection, ready).pipe(
     Effect.catchTag("SlugTaken", ({ refusal }) => Effect.fail(refusal)),
   );
@@ -203,19 +201,29 @@ class SlugTaken extends Schema.TaggedError<SlugTaken, { readonly brand: unique s
 }) {}
 
 /** Shows all of them or none. `first` comes before them in the same transaction. */
-export const publishReady = (
+export const publishReady = Effect.fnUntraced(function* (
   collection: Collection,
   ready: readonly Ready[],
   first: readonly Part[] = [],
-) =>
-  publishValues(collection, ready, first).pipe(
+) {
+  const checked = [];
+  for (const one of ready) {
+    const elsewhere = yield* checkContent(collection, one);
+    checked.push({ ...one, elsewhere });
+  }
+  return yield* publishValues(collection, checked, first).pipe(
     // Somebody took the slug that Pakshi was about to give, so it makes another.
     Effect.retry({ times: 3, while: (error) => error._tag === "SlugTaken" && error.isMade }),
   );
+});
+
+interface Checked extends Ready {
+  readonly elsewhere: readonly Elsewhere[];
+}
 
 const publishValues = Effect.fnUntraced(function* (
   collection: Collection,
-  ready: readonly Ready[],
+  ready: readonly Checked[],
   first: readonly Part[],
 ) {
   const { sql } = yield* Database;
@@ -304,7 +312,8 @@ const showEntry = Effect.fnUntraced(function* (
     out,
     lacking: lacksAlready = [],
     values: finishedValues,
-  }: Ready,
+    elsewhere: inOthers,
+  }: Checked,
   addresses: readonly Address[],
   now: number,
 ): Effect.fn.Return<
@@ -335,9 +344,6 @@ const showEntry = Effect.fnUntraced(function* (
   // Without what they share, which is the same in all languages from now on.
   const elsewhere = { ...online, shared: {} };
 
-  const inOthers = isNew
-    ? []
-    : yield* changesElsewhere(collection, { collection: name, id, draft: out, values });
   const { live, changed, rewritten } = yield* compareWithLive(collection, entry.draft, entry, {
     draft: out,
     languages,
