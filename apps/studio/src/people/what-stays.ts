@@ -11,18 +11,55 @@ export const useFormsByEmail = () =>
     return form.made === "form" && !form.owned && field !== undefined ? [{ form, field }] : [];
   });
 
-/** What is still there of a person whom somebody deletes, for the question before it. */
-export function useWhatStays(): readonly string[] {
+/** What staff need to know before deleting one person or a selection. */
+export function useDeletion() {
   const text = useWords(words);
   const { accounts, invoices, shop, collections } = useSite();
   const forms = useFormsByEmail();
-  const hasForms =
-    accounts?.join === "app" ? collections.some(({ made }) => made === "form") : forms.length > 0;
-  return [
-    text.eraseDelay,
-    ...(shop ? [text.openOrder] : []),
-    ...(accounts?.hasMemberships ? [text.transactionsStay] : []),
-    ...(invoices ? [text.invoicesStay] : []),
-    ...(hasForms ? [text.messagesStay] : []),
-  ];
+  const app = accounts?.join === "app";
+  const hasForms = app ? collections.some(({ made }) => made === "form") : forms.length > 0;
+  const consequence = (why: string, membership: string) =>
+    [
+      app ? text.deleteAppWhy : why,
+      ...(accounts?.hasMemberships ? [membership] : []),
+      text.eraseDelay,
+      ...(shop ? [text.openOrder] : []),
+      ...(accounts?.hasMemberships ? [text.transactionsStay] : []),
+      ...(invoices ? [text.invoicesStay] : []),
+      ...(hasForms ? [text.messagesStay] : []),
+    ].join(" ");
+  return {
+    one(name: string, hasAccount: boolean) {
+      const label = app ? text.deleteProfile : text.delete;
+      return {
+        label,
+        deleted: app ? text.profileDeleted(name) : text.deleted(name),
+        asks: {
+          kind: "delete" as const,
+          question: app ? text.deleteProfileTitle(name) : text.deleteTitle(name),
+          consequence: consequence(
+            hasAccount ? text.deleteWhy : text.deleteWhyNoAccount,
+            text.membershipEnds,
+          ),
+          confirm: label,
+        },
+      };
+    },
+    many(count: string) {
+      const label = app ? text.deleteProfiles(count) : text.delete;
+      const canSignIn = accounts !== null && accounts.join !== null;
+      return {
+        label,
+        asks: {
+          kind: "delete" as const,
+          question: app ? text.deleteProfilesTitle(label) : text.deleteManyTitle(count),
+          consequence: consequence(
+            canSignIn ? text.deleteManyWhy : text.deleteWhyNoAccount,
+            text.membershipsEnd,
+          ),
+          confirm: app ? label : text.deleteConfirm(count),
+        },
+      };
+    },
+  };
 }

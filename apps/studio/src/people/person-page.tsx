@@ -49,7 +49,7 @@ import {
 } from "./fields.ts";
 import { GroupsOf } from "./groups.tsx";
 import { PersonFields } from "./person-fields.tsx";
-import { useFormsByEmail, useWhatStays } from "./what-stays.ts";
+import { useDeletion, useFormsByEmail } from "./what-stays.ts";
 import { words } from "./words.ts";
 
 /** Leads back to the list as somebody left it. */
@@ -322,10 +322,10 @@ function useActions(person: Person): PersonActions {
   const navigate = useNavigate();
   const canEdit = useCan()("people.edit");
   const { accounts, collections } = useSite();
-  const whatStays = useWhatStays();
   const canSignIn = accounts !== null && accounts.join !== null && accounts.join !== "app";
   const [held, setHeld] = useState<PersonActions["held"]>();
   const name = nameOfPerson(person);
+  const removal = useDeletion().one(name, hasAccount);
   return {
     held,
     invite:
@@ -389,7 +389,8 @@ function useActions(person: Person): PersonActions {
             },
           },
     remove: {
-      label: text.delete,
+      label: removal.label,
+      asks: removal.asks,
       icon: <Trash2 aria-hidden />,
       onAction: async () => {
         try {
@@ -404,23 +405,13 @@ function useActions(person: Person): PersonActions {
           await refreshPeople(client);
           return;
         }
-        toast.success(text.deleted(name));
+        toast.success(removal.deleted);
         await navigate({
           to: "/people",
           search: wayOf("accounts")?.address ?? {},
           ignoreBlocker: true,
         });
         await refreshPeople(client);
-      },
-      asks: {
-        kind: "delete",
-        question: text.deleteTitle(name),
-        consequence: [
-          hasAccount ? text.deleteWhy : text.deleteWhyNoAccount,
-          ...(accounts?.hasMemberships ? [text.membershipEnds] : []),
-          ...whatStays,
-        ].join(" "),
-        confirm: text.delete,
       },
     },
   };
