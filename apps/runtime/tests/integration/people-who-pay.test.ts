@@ -178,6 +178,29 @@ it("refuses to remove payments while a riding membership renews in GBP", async (
   expect(await (await deployer.get("/deploy/status")).json()).toMatchObject({ live });
 });
 
+it("copies business billing for a member's payment and renewal plan without an invoice", async () => {
+  const billing = {
+    kind: "business",
+    name: "Valley Riding School",
+    place: {
+      line1: "4 Mill Street",
+      line2: "",
+      city: "Leeds",
+      country: "GB",
+      region: "",
+      postcode: "LS1 4AB",
+    },
+    taxNumber: { name: "VAT", number: "GB123456789" },
+    otherNumbers: [],
+  };
+  const { olga, accountId } = await payForPlace({
+    buyer: { email: "ines@home.example", name: "Ines", place: null, billing },
+  });
+  const { version } = await olga.call("accounts.open", { id: accountId });
+  const { data } = await olga.call("accounts.copy", { id: accountId, version });
+  expect(data).toMatchObject({ payments: [{ billing }], subscriptions: [{ billing }] });
+});
+
 it("exports a student's paid lesson after the riding school removes payments", async () => {
   const { olga, accountId, payment, deployer } = await payForPlace({
     every: null,

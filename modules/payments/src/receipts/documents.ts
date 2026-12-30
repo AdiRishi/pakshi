@@ -64,8 +64,10 @@ const buyerOf = Effect.fnUntraced(function* ({
   buyerName,
   buyerEmail,
   buyerPlace: place,
+  billing,
   accountId,
 }: Payment) {
+  if (billing) return billing;
   const person = accountId === null ? null : yield* personOf(accountId);
   return {
     kind: "individual" as const,
@@ -89,6 +91,10 @@ const issue = Effect.fnUntraced(function* (
     language,
     buyer: yield* buyerOf(payment),
     place: null,
+    ...(payment.billing &&
+      payment.buyerPlace && {
+        customerRegion: { country: payment.buyerPlace.country, region: payment.buyerPlace.region },
+      }),
   });
   yield* (yield* Database).transaction(issuing);
   return yield* ask(invoices, "attach", { once: document.once });

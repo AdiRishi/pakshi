@@ -4,6 +4,7 @@ import { placeForm } from "@repo/addresses/world";
 import { records } from "@repo/data/contract";
 import { readerOf } from "@repo/definition/texts";
 import { isEmailAddress } from "@repo/definition/values";
+import { readBusinessBuyer } from "@repo/invoices/rules";
 import { ask, Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -13,6 +14,7 @@ import type { RecordName } from "../rules/taking-over.ts";
 import { forVisitors } from "../texts/index.ts";
 import { currentPerson, personOf } from "./people.ts";
 import { saleOf } from "./sale.ts";
+import type { Asked } from "./terms.ts";
 
 /** Who buys, as far as anybody knows before they pay. */
 export interface KnownBuyer {
@@ -22,6 +24,7 @@ export interface KnownBuyer {
   readonly email: string | null;
   readonly name: string | null;
   readonly place: Place | null;
+  readonly billing: Payment["billing"];
   /** The site named this address itself, so another one means another buyer. */
   readonly emailIsGiven: boolean;
   /** Any other name is from their account. */
@@ -119,15 +122,11 @@ const readGivenPlace = (given: Place) => {
   });
 };
 
-export const readBuyer = Effect.fnUntraced(function* (
-  sale: Sale,
-  given: {
-    readonly name: string | null;
-    readonly email: string | null;
-    readonly place: Place | null;
-  },
-) {
+export const readBuyer = Effect.fnUntraced(function* (sale: Sale, given: Asked["buyer"]) {
   const { visitor, browser, rememberGuest } = yield* Call;
+  const billing = given.billing ? readBusinessBuyer(given.billing) : null;
+  if (typeof billing === "string")
+    return yield* new Refusal({ code: "invalid", message: billing, fields: ["buyer.billing"] });
   const email = given.email?.trim() || null;
   const name = given.name?.trim() || null;
   if (email !== null && !isEmailAddress(email))
@@ -158,6 +157,7 @@ export const readBuyer = Effect.fnUntraced(function* (
     guest: visitor?.guest ?? null,
     email: email ?? owner?.email ?? null,
     name: name ?? owner?.name ?? null,
+    billing,
     place: given.place && (yield* readGivenPlace(given.place)),
     emailIsGiven: email !== null,
     nameIsGiven: name !== null,

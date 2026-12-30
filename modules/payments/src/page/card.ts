@@ -55,6 +55,7 @@ export const changeCard = Effect.fnUntraced(function* (
         email: one.buyerEmail,
         name: null,
         place: null,
+        billing: null,
         language: language.tag,
       }
     : null;

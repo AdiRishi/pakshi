@@ -6,6 +6,7 @@ import type { InputOf } from "@repo/module/contract";
 import { ask, Call, rowsOf, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
@@ -55,7 +56,9 @@ const broughtFor = Effect.fnUntraced(function* (id: string) {
   );
   const payer = agreed.at(-1)?.payer;
   const isAlone = payer && agreed.every((one) => isSamePerson(one.payer, payer));
-  return isAlone && payment.state === "open" ? asPaidBy(payment, payer) : payment;
+  return isAlone && payment.state === "open" && Equal.equals(payer.billing, payment.billing)
+    ? asPaidBy(payment, payer)
+    : payment;
 });
 
 /** The attempt with which staff wrote this payment down, if they did. */

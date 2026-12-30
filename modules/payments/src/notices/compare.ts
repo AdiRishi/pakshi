@@ -372,6 +372,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
           email,
           name: null,
           place: null,
+          billing: found.billing,
           language,
         };
   const payment = asPaidBy(found, payer);

@@ -1,3 +1,5 @@
+import * as Equal from "effect/Equal";
+
 import type { Payer, Payment } from "../books/rows.ts";
 
 /** Whether this person pays a month or a year of a plan that somebody else has. `payment` is `asPaidBy` them. */
@@ -11,8 +13,9 @@ export const buyerIn = ({
   buyerEmail,
   buyerName,
   buyerPlace,
+  billing,
   language,
-}: Payment) => ({ accountId, guest, buyerEmail, buyerName, buyerPlace, language });
+}: Payment) => ({ accountId, guest, buyerEmail, buyerName, buyerPlace, billing, language });
 
 /**
  * A payment as it is once this person has paid it. If it names nobody, it is theirs. If it names an
@@ -36,6 +39,7 @@ export const asPaidBy = (payment: Payment, payer: Payer | null): Payment => {
     buyerEmail: buyerEmail ?? payer.email,
     buyerName: payment.buyerName ?? payer.name,
     buyerPlace: payer.place ?? payment.buyerPlace,
+    billing: payer.billing,
     language: payer.language,
     followsBrowser: false,
   };
@@ -47,3 +51,6 @@ export const isSamePerson = (one: Somebody | null, other: Somebody) =>
   one !== null &&
   one.accountId === other.accountId &&
   (one.accountId !== null || one.guest === other.guest);
+
+export const sameCheckoutBuyer = (one: Payer | null, other: Payer) =>
+  isSamePerson(one, other) && Equal.equals(one?.billing, other.billing);

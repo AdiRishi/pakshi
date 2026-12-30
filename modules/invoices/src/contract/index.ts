@@ -131,6 +131,8 @@ const issuance = {
    * place. A business billing address never determines supply. A credit uses its invoice's place.
    */
   place: Schema.NullOr(SupplyPlace),
+  /** Where the customer receives the service, used only when the issuer taxes by region. */
+  customerRegion: Schema.optionalKey(SupplyPlace),
   /** In milliseconds since 1970. The time zone of the issuer says which day that was. */
   suppliedAt: Schema.Int,
   /**
