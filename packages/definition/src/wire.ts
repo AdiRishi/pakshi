@@ -140,3 +140,4 @@ export type {
   TaxReceipt,
   TaxLookup,
 } from "./wire/tax-provider.ts";
+export { invoiceAuthority, type SiteInvoiceProvider } from "./wire/invoice-provider.ts";

@@ -4,7 +4,7 @@ import type { SiteDefinition } from "../site/site.ts";
 import type { SiteCourier } from "../wire/courier.ts";
 import { checkSecrets } from "./basics.ts";
 
-type Kind = "payment provider" | "courier" | "tax provider";
+type Kind = "payment provider" | "courier" | "tax provider" | "invoice provider";
 
 /**
  * What is wrong with the names of a provider by another author. It gets the values of its
@@ -78,15 +78,19 @@ export function checkProviders({
           ),
       ];
     });
+  const invoice = payments?.invoiceProvider;
+  const taken = (id: string) =>
+    Object.hasOwn(payments?.providers ?? {}, id) || Object.hasOwn(shop?.couriers ?? {}, id);
   return [
+    ...check("invoice provider", invoice && { [invoice.id]: invoice }),
+    ...(invoice && (taken(invoice.id) || Object.hasOwn(shop?.taxProviders ?? {}, invoice.id))
+      ? [`The invoice provider "${invoice.id}" needs a name of its own.`]
+      : []),
     ...check("payment provider", payments?.providers),
     ...check("courier", shop?.couriers),
     ...check("tax provider", shop?.taxProviders),
     ...Object.keys(shop?.taxProviders ?? {})
-      .filter(
-        (id) =>
-          Object.hasOwn(payments?.providers ?? {}, id) || Object.hasOwn(shop?.couriers ?? {}, id),
-      )
+      .filter(taken)
       .map((id) => `The tax provider "${id}" needs a name of its own.`),
     ...Object.keys(shop?.couriers ?? {})
       .filter((id) => Object.hasOwn(payments?.providers ?? {}, id))

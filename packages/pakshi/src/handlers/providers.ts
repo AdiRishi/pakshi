@@ -4,6 +4,7 @@ import type { ValueObject } from "@repo/module/site";
 import { readSecret } from "../calling/secrets.ts";
 import type { CourierParts } from "../definition/courier.ts";
 import type { PaymentProviderParts } from "../definition/payment-provider.ts";
+import type { InvoiceProvider } from "../definition/site-definition.ts";
 import type { TaxProvider } from "../definition/tax-provider.ts";
 import type { HandlerRegistry } from "./registry.ts";
 
@@ -31,7 +32,11 @@ export function addCompany(
   registry: HandlerRegistry,
   /** Such as "payments.kitepay". */
   name: string,
-  answer: PaymentProviderParts["answer"] | CourierParts["answer"] | TaxProvider["answer"],
+  answer:
+    | PaymentProviderParts["answer"]
+    | CourierParts["answer"]
+    | TaxProvider["answer"]
+    | InvoiceProvider["answer"],
 ) {
   // SAFETY: The Runtime sends a question and the keys, which is what `@pakshi/module` takes.
   const call = answer as (input: ValueObject) => ReturnType<typeof answer>;
