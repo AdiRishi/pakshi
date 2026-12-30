@@ -49,7 +49,7 @@ export class Files extends Context.Service<
      * What is in a file that somebody has just uploaded, such as subtitles. `undefined` for
      * one that something uses already, because whoever names it may not be allowed to read it.
      */
-    readonly readBytes: (id: string) => Effect.Effect<ArrayBuffer | undefined>;
+    readonly readBytes: (id: string) => Effect.Effect<ArrayBuffer | undefined, never, Call>;
     /**
      * A part of a file, for work on one that doesn't fit into memory, such as a video of hours.
      * `undefined` if it is gone. The caller has checked who may read it.
@@ -99,12 +99,16 @@ export class Files extends Context.Service<
     readonly usersOf: (
       ids: readonly string[],
     ) => Effect.Effect<readonly { readonly file: string; readonly owner: FileOwner }[], SqlError>;
+    /** Files used by scoped records that this caller can no longer read through any owner. */
+    readonly hiddenFromStaff: (
+      ids: readonly string[],
+    ) => Effect.Effect<ReadonlySet<string>, SqlError, Call>;
     /**
      * Looks files up to show them. A private one gets an address that works for a while, only in the
      * browser of the visitor or the member of staff who asked. With `byRight` it gets one that stays,
      * because whoever asks may read what has the file: each time that somebody opens it, the hook
-     * `opens` says whether they still may. In a job nobody asks, so it gets that one too. An unknown
-     * ID is left out.
+     * `opens` says whether they still may. In a job nobody asks, so it gets that one too. Unknown
+     * files and files hidden from staff are left out.
      */
     readonly describe: (
       ids: readonly string[],

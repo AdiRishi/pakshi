@@ -19,6 +19,7 @@ export const noFiles = Layer.succeed(Files, {
   erase: () => Effect.succeed([]),
   keep: () => nobody("Nobody uploads"),
   usersOf: () => Effect.succeed([]),
+  hiddenFromStaff: () => Effect.succeed(new Set<string>()),
   describe: () => Effect.succeed(new Map()),
   idsAt: () => Effect.succeed(new Map()),
 });

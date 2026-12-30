@@ -52,7 +52,7 @@ export const fileRoutes = HttpRouter.use(
     const { sql } = yield* Database;
     const storage = yield* Storage;
     const addresses = yield* Addresses;
-    const { usersOf } = yield* Files;
+    const { usersOf, hiddenFromStaff } = yield* Files;
     const services = yield* Effect.context<Database | Modules>();
 
     /** Emails and open pages can still have the address of what somebody replaced. */
@@ -84,15 +84,22 @@ export const fileRoutes = HttpRouter.use(
       return former;
     });
 
-    const mayOpen = Effect.fnUntraced(function* (id: string) {
+    const mayOpen = Effect.fnUntraced(function* (id: string, former: boolean) {
+      const { staff, visitor } = yield* Call;
+      if (staff) {
+        if (!former && !(yield* hasProof(id))) return false;
+        const hidden = yield* Effect.provideContext(hiddenFromStaff([id]), services);
+        return !hidden.has(id);
+      }
       if (yield* hasProof(id)) return true;
-      if (!(yield* Call).visitor?.session) return false;
-      const owners = (yield* usersOf([id])).map(({ owner }) => ({
-        collection: owner.collection,
-        id: owner.id,
+      if (!visitor?.session) return false;
+      const owners = (yield* usersOf([id])).map(({ file, owner: { collection, id } }) => ({
+        file,
+        collection,
+        id,
       }));
       const answers = yield* Effect.provideContext(tell(files, "opens", { owners }), services);
-      return answers.includes(true);
+      return answers.some((ids) => ids.includes(id));
     });
 
     const serve = Effect.gen(function* () {
@@ -104,7 +111,7 @@ export const fileRoutes = HttpRouter.use(
       const file = current ?? (yield* formerForStaff(id));
       if (!file) return yield* leadOn(id, url.split("?")[1]);
       const isPublic = current?.public_id === id;
-      if (current && !isPublic && !(yield* mayOpen(id))) {
+      if (!isPublic && !(yield* mayOpen(file.id, !current))) {
         const signIn = yield* signInFor(url, headers);
         if (signIn !== null) return goTo(signIn);
         return say(

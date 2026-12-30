@@ -1,14 +1,17 @@
 import { access } from "@repo/access/contract";
 import { CurrentAccount } from "@repo/accounts";
+import { permissionOn } from "@repo/definition";
 import { textOf } from "@repo/fields";
-import { ask, Database } from "@repo/module/runtime";
+import type { Owner } from "@repo/files/contract";
+import { ask, Call, Database, mayDo } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
+import { findTargets } from "./missing.ts";
 import { type SavedRow, storedIn, visible } from "./rows.ts";
-import { asksForThemselves, readersOf } from "./scope.ts";
+import { asksForThemselves, isStaffWork, readersOf } from "./scope.ts";
 
 const everything = () => true;
 const nothing = () => false;
@@ -66,11 +69,7 @@ export const rightsTo = Effect.fnUntraced(function* (
 });
 
 /** Whether somebody who is signed in may read one of these, which have a file. */
-export const opensFile = Effect.fnUntraced(function* ({
-  owners,
-}: {
-  readonly owners: readonly { readonly collection: string; readonly id: string }[];
-}) {
+const visitorOpens = Effect.fnUntraced(function* (owners: readonly Owner[]) {
   const accountId = yield* (yield* CurrentAccount).id;
   if (accountId === null) return false;
   const { sql } = yield* Database;
@@ -95,4 +94,40 @@ export const opensFile = Effect.fnUntraced(function* ({
     if (found) return true;
   }
   return false;
+});
+
+export const opensFile = Effect.fnUntraced(function* ({
+  owners,
+}: {
+  readonly owners: readonly Owner[];
+}) {
+  const call = yield* Call;
+  if (!isStaffWork(call)) {
+    const open: string[] = [];
+    for (const [file, uses] of Map.groupBy(owners, (one) => one.file))
+      if (yield* visitorOpens(uses)) open.push(file);
+    return open;
+  }
+
+  const collections = yield* Collections.forStaff;
+  const open = new Set<string>();
+  const records = owners.flatMap(({ collection: to, id: part, file }) => {
+    const collection = collections.get(to);
+    if (!collection) return [];
+    if (
+      !collection.staffScope &&
+      !mayDo(call.staff ?? call.initiator ?? null, permissionOn(to, "read"))
+    )
+      return [];
+    const [id = "", key] = part.split("/");
+    if (
+      collection.staffScope &&
+      ![...collection.fields.values()].some((field) => field.key === key)
+    )
+      return [];
+    return [{ to, id, file }];
+  });
+  const status = yield* findTargets(records, call);
+  for (const record of records) if (status(record) === "readable") open.add(record.file);
+  return [...open];
 });

@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { files } from "../contract/index.ts";
+import { Files } from "../files.ts";
 import { cleanName } from "../storing/checks.ts";
 import { cleanUpJob } from "../storing/clean-up.ts";
 import { forgetFiles, isUnused } from "../storing/forget.ts";
@@ -69,7 +70,8 @@ export const replace = Effect.fn("files.replace")(function* ({ id, by, alt }: In
   }
   const [upload] = yield* readStored(sql`SELECT id, ${sql.literal(columns)} FROM files
     WHERE id = ${by} AND NOT in_library AND ${isUnused(sql)}`);
-  if (!upload) return yield* staffRefusal("not_found", forStaff.said("media.noUpload"));
+  if (!upload || (yield* (yield* Files).hiddenFromStaff([by])).has(by))
+    return yield* staffRefusal("not_found", forStaff.said("media.noUpload"));
   const { id: _, ...next } = upload;
   yield* exchange(id, { ...next, alt }, sql`DELETE FROM files WHERE id = ${by}`);
 });

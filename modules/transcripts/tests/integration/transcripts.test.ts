@@ -314,3 +314,11 @@ it("reports transcription as unavailable and refuses to start without Workers AI
   });
   await expect(site.write(recording)).rejects.toMatchObject({ code: "condition" });
 });
+
+it("requires a school assignment to read or start a lesson transcript", async () => {
+  const site = await openSite(pretendModel().layer);
+  const recording = await site.lesson(tape(10));
+  const staff = { permissions: ["lessons.read"] } as const;
+  await expect(site.look(recording, staff)).rejects.toMatchObject({ code: "not_found" });
+  await expect(site.write(recording, staff)).rejects.toMatchObject({ code: "not_found" });
+});

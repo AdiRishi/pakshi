@@ -40,14 +40,20 @@ const stopped = forStaff.said("stoppedOnTheWay");
  */
 const findRecording = Effect.fnUntraced(function* (id: string) {
   const files = yield* Files;
-  const { actor, staff } = yield* Call;
-  const places = (yield* files.usersOf([id])).map(({ owner }) =>
-    permissionOn(owner.collection, "read"),
+  const { actor, staff, release } = yield* Call;
+  const file = (yield* files.describe([id], { private: true })).get(id);
+  if (!file) return yield* gone();
+  const places = yield* files.usersOf([id]);
+  // describe has checked scoped records. Their assignments never enter the site permission list.
+  const visible = places.find(
+    ({ owner }) =>
+      actor === "business" ||
+      release.definition.collections[owner.collection]?.staffScope ||
+      mayDo(staff, permissionOn(owner.collection, "read")),
   );
-  const needs = places.find((one) => actor === "business" || mayDo(staff, one));
-  const isTheirs = needs !== undefined || !places.length;
-  const file = isTheirs && (yield* files.describe([id], { private: true })).get(id);
-  return file ? { name: file.name, needs: needs ?? unseen } : yield* gone();
+  if (places.length && !visible) return yield* gone();
+  const needs = visible ? permissionOn(visible.owner.collection, "read") : unseen;
+  return { name: file.name, needs };
 });
 
 const show = Effect.fnUntraced(function* (recording: string) {
