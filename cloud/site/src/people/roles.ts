@@ -1,5 +1,5 @@
-import { sitePermissions, type SitePermission } from "@repo/cloud-contract";
 import { organizationRoles, type OrganizationRole } from "@repo/cloud-contract/organization-roles";
+import { sitePermissions, type SitePermission } from "@repo/cloud-contract/site-permissions";
 
 export const invitationRoles = [...organizationRoles, "administrator", "none"] as const;
 
