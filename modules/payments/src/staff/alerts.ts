@@ -33,6 +33,16 @@ import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { staffName, stillGoingBack } from "./lines.ts";
 
+/** A stop can cut access short. A later payment supersedes the disputed period's deadline. */
+function disputedAccessUntil(
+  { accessUntil, expected }: Extract<Alert, { _tag: "schedule_mismatch" }>,
+  paidUntil: number | null,
+  end: number | null,
+) {
+  if (accessUntil === null || end === null) return accessUntil;
+  return expected.from === paidUntil ? Math.min(accessUntil, end) : end;
+}
+
 const Row = Schema.Struct({
   about: Schema.String,
   payment: Schema.NullOr(Schema.String),
@@ -42,6 +52,7 @@ const Row = Schema.Struct({
   alert: Schema.String,
   restored: Schema.BooleanFromBit,
   stopped: Schema.BooleanFromBit,
+  paidUntil: Schema.NullOr(Schema.Int),
   accessEnd: Schema.NullOr(Schema.Int),
   at: Schema.Int,
 });
@@ -77,7 +88,7 @@ const findLostSales = Effect.fnUntraced(function* (lost: ReadonlySet<string>) {
 export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
   const { sql } = yield* Database;
   const alerts = yield* read(sql`SELECT a.about, a.payment_id AS payment,
-      s.schedule_check IS NULL AS stopped,
+      s.schedule_check IS NULL AS stopped, s.paid_until AS paidUntil,
       coalesce(s.ended_at, CASE WHEN s.renews = 0 OR s.schedule_check IS NULL THEN s.paid_until END) AS accessEnd,
       a.subscription_id AS subscription, coalesce(p.title, s.title) AS title,
       EXISTS (SELECT 1 FROM payments_refunds r WHERE r.id IN (a.alert ->> 'refund', a.alert ->> '$.owed.refund', a.alert ->> '$.marked.refund')
@@ -90,7 +101,7 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
     LIMIT ${limit}`);
   const all = alerts
     .toSorted((one, other) => other.at - one.at)
-    .map(({ stopped, accessEnd, ...row }) => {
+    .map(({ stopped, paidUntil, accessEnd, ...row }) => {
       const alert = Option.getOrNull(readAlert(row.alert));
       if (alert?._tag === "schedule_mismatch")
         return {
@@ -98,7 +109,7 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
           alert: {
             ...alert,
             billing: stopped ? ("stopped" as const) : alert.billing,
-            accessUntil: alert.accessUntil === null ? null : (accessEnd ?? alert.accessUntil),
+            accessUntil: disputedAccessUntil(alert, paidUntil, accessEnd),
           },
         };
       if (row.restored && alert && "refund" in alert)

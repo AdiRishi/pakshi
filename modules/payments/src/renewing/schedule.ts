@@ -204,7 +204,8 @@ const checkAgain = Effect.fnUntraced(function* (id: string, at: number) {
 
 const finishSchedule = Effect.fnUntraced(function* (one: Subscription, expired: boolean) {
   const { id } = one;
-  yield* (yield* Books).subscriptions.update(id, { scheduleCheck: null, scheduleUnsettled: false });
+  // The last renewal's status still determines when account access closed.
+  yield* (yield* Books).subscriptions.update(id, { scheduleCheck: null });
   if (one.state !== "active" || one.replacedBy !== null) return;
   if (expired) return yield* endNow(one, "payment_failed");
   if (one.renews) yield* stopRenewing(one);
@@ -245,7 +246,8 @@ const applyObservation = Effect.fnUntraced(function* (
     yield* matchPlan(id);
     return yield* checkAgain(id, now + hour);
   }
-  if (one.scheduleUnsettled && invoice?.state !== "processing")
+  const deadline = endsUnpaid(one);
+  if (!stopping && now < deadline && one.scheduleUnsettled && invoice?.state !== "processing")
     yield* subscriptions.update(id, { scheduleUnsettled: false });
   if (invoice?.state === "retrying" && one.failedAt === null && !stopping) {
     const about = { subscription: id };
@@ -258,7 +260,6 @@ const applyObservation = Effect.fnUntraced(function* (
   }
   yield* matchPlan(id);
   const unpaid = one.failedAt !== null || invoice?.state === "retrying";
-  const deadline = endsUnpaid(one);
   if (!stopping && unpaid && now < deadline)
     return yield* checkAgain(id, Math.min(now + hour, deadline));
 
@@ -292,8 +293,10 @@ export const reconcileSchedule = Effect.fn("payments.reconcileSchedule")(functio
             { subscription: id },
             { _tag: "schedule_unclear", said: error.message },
           );
-          yield* subscriptions.update(id, { scheduleUnsettled: true });
-          yield* matchPlan(id);
+          if (!mustStopSchedule(one)) {
+            yield* subscriptions.update(id, { scheduleUnsettled: true });
+            yield* matchPlan(id);
+          }
           yield* checkAgain(id, (yield* Clock.currentTimeMillis) + hour);
         }),
       ),
