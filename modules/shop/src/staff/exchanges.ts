@@ -4,7 +4,6 @@ import { partOf, shares } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
 import { Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
 import { checkOrderAmount, holdFor } from "@repo/payments";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { linesFor } from "../checkout/pay.ts";
@@ -194,6 +193,7 @@ export const reviewExchange = Effect.fn("orders.reviewExchange")(function* (inpu
 
 const createOrder = Effect.fnUntraced(function* (
   selection: Effect.Success<ReturnType<typeof quote>>,
+  seen: string,
   claim: Effect.Success<ReturnType<typeof claimFields>> & { inspection: string },
 ) {
   const { order, delivery, issuer, taxed, difference } = selection;
@@ -201,13 +201,13 @@ const createOrder = Effect.fnUntraced(function* (
   const id = crypto.randomUUID();
   const link = newSecret(20);
   const page = yield* orderUrl({ link, language: order.language });
-  const now = yield* Clock.currentTimeMillis;
+  const now = claim.at;
   yield* sql`INSERT INTO shop_orders (id,secret,link,status,staff_draft,updated_at,return_to,came_from,
     account_id,guest,language,email,name,phone,address,country,market,currency,delivery_id,collects,
-    delivery_location,delivery_help,issuer_id,tax_terms)
+    delivery_location,delivery_help,issuer_id,tax_terms,quote_id,quoted_at)
     SELECT ${id},${newSecret(20)},${link},'draft',1,${now},${page.pathname + page.search},'/',
       account_id,guest,language,email,name,phone,address,country,market,currency,delivery_id,collects,
-      delivery_location,delivery_help,${issuer},${writeTaxTerms(taxed.terms)}
+      delivery_location,delivery_help,${issuer},${writeTaxTerms(taxed.terms)},${seen},${now}
     FROM shop_orders WHERE id=${order.id}`;
   const rows = yield* linesFor({ id, language: order.language }, selection, {
     payBy: "online",
@@ -253,7 +253,7 @@ export const exchange = Effect.fn("orders.exchange")(function* (
       yield* claimReturn(id, inspection, "exchange");
       if (checked.refund)
         yield* reserveExchangeRefund(id, inspection, -current.difference, once, checked.refund);
-      const replacement = yield* createOrder(current, {
+      const replacement = yield* createOrder(current, seen, {
         ...(yield* claimFields(id, once, request)),
         inspection,
       });

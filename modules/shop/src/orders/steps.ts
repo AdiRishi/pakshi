@@ -17,6 +17,7 @@ import { creditOrderBalance, invoiceOrder } from "./invoice.ts";
 import { countParcels, isStranded, parcelsOf, type ParcelRow } from "./parcels.ts";
 import { presentOrder } from "./present.ts";
 import { deliveredInstead, replacementStock } from "./replacements.ts";
+import { writeSaleLines } from "./revisions.ts";
 import {
   linesOf,
   hereOf,
@@ -106,6 +107,10 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
     ...(order.staff_draft ? [] : yield* emptyCart(order)),
     ...(yield* endHolds(id)),
     ...(yield* takeStock(piecesHere(lines), { reason: "ordered", order: id })),
+    sql`INSERT INTO shop_order_sales (order_id, quote_id, quoted_at, market, currency,
+        promotion_id, code, promotion_discount, delivery_id, issuer_id, tax_terms, lines)
+      SELECT id, quote_id, quoted_at, market, currency, promotion_id, code, promotion_discount,
+        delivery_id, issuer_id, tax_terms, ${writeSaleLines(lines)} FROM shop_orders WHERE id = ${id}`,
     sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},
       person_id = ${person}, account_id = coalesce(account_id, ${account}), updated_at = ${now} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", phone, language }),

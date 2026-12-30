@@ -97,9 +97,8 @@ export const OrderRow = Schema.Struct({
 });
 export type OrderRow = typeof OrderRow.Type;
 
-export const LineRow = Schema.Struct({
+export const SaleLine = Schema.Struct({
   id: Schema.String,
-  order_id: Schema.String,
   position: Schema.Int,
   /** `fee` is for the way to pay. */
   kind: Schema.Literals(["item", "delivery", "fee"]),
@@ -114,8 +113,6 @@ export const LineRow = Schema.Struct({
   quoted_comes_on: Text,
   tax_class: Text,
   tax_rate: Schema.NullOr(RateText),
-  on_slip: Schema.NullOr(Schema.Int),
-  note: Schema.String,
   quantity: Schema.Int,
   price: Schema.Int,
   amount: Schema.Int,
@@ -126,6 +123,14 @@ export const LineRow = Schema.Struct({
   taxes: Taxes,
   /** Why it has no tax. `null` if it has one, and in orders from before anybody said why. */
   no_tax: Schema.NullOr(WhyNoTax),
+});
+export type SaleLine = typeof SaleLine.Type;
+
+export const LineRow = Schema.Struct({
+  ...SaleLine.fields,
+  order_id: Schema.String,
+  on_slip: Schema.NullOr(Schema.Int),
+  note: Schema.String,
   unbilled_value: Schema.Int,
   unbilled_taxes: Taxes,
   sent_value: Schema.Int,
@@ -158,14 +163,15 @@ export const writeOut = ({ value, taxes }: Pool) => ({
   sent_taxes: writeTaxes(taxes),
 });
 
-export const itemsIn = (lines: readonly LineRow[]) => lines.filter(({ kind }) => kind === "item");
+export const itemsIn = <Line extends SaleLine>(lines: readonly Line[]) =>
+  lines.filter(({ kind }) => kind === "item");
 
 export const namedItems = (lines: readonly LineRow[]): ListedOrder["things"] =>
   lines.map(({ title, options, quantity }) => ({ title, options, quantity }));
 
-/** What an order cost when it was placed. What came back since is in it too. */
-export function costOf(lines: readonly LineRow[]) {
-  const sum = (of: (line: LineRow) => number, some: readonly LineRow[] = lines) =>
+/** What the agreed lines cost, including anything that came back since. */
+export function costOf(lines: readonly SaleLine[]) {
+  const sum = (of: (line: SaleLine) => number, some: readonly SaleLine[] = lines) =>
     some.reduce((all, line) => all + of(line), 0);
   const items = itemsIn(lines);
   const delivery = lines.find(({ kind }) => kind === "delivery");

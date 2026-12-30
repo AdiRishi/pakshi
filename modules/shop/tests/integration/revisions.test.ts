@@ -1,8 +1,8 @@
 import { assert, expect, it } from "vitest";
 
-import { browserOf, stockOf } from "../buyer.ts";
+import { addDeliveries, browserOf, stockOf } from "../buyer.ts";
 import { clothingShop, shippedBeforeIncrease } from "../revised-order.ts";
-import { day, mira, pounds, type Shop } from "../site.ts";
+import { day, mira, openShop, pounds, type Shop } from "../site.ts";
 
 async function review(
   shop: Shop,
@@ -458,6 +458,63 @@ it("reverses only the unpaid coat upgrade after a shirt refund", async () => {
   expect(await shop.paymentsAtBank()).toMatchObject([{ minorUnits: 12000 }]);
   expect(await shop.refunds()).toMatchObject([{ minorUnits: 3000 }]);
 });
+
+it.each([
+  ["adult", "child"],
+  ["child", "adult"],
+])(
+  "refuses to switch sizes from %s to %s when the goodwill credit has different tax",
+  async (from, to) => {
+    const shop = await openShop();
+    await addDeliveries(shop);
+    const { id: product } = await shop.publishProduct(
+      {},
+      {
+        title: "Shoes",
+        variants: [
+          { id: "adult", options: [{ name: "Size", value: "4" }], price: pounds(3000) },
+          {
+            id: "child",
+            options: [{ name: "Size", value: "3" }],
+            price: pounds(3000),
+            taxClass: "childrens_clothes",
+          },
+        ],
+      },
+    );
+    await shop.staff("stock.count", {
+      once: "shoes",
+      changes: ["adult", "child"].map((variant) => ({
+        product,
+        variant,
+        revision: 0,
+        from: 0,
+        to: 5,
+      })),
+    });
+    const buyer = browserOf(shop, "sophie");
+    await buyer.add(from);
+    const id = await buyer.buy({ delivery: "collect" });
+    const { payment, lines } = await shop.staff("orders.get", { order: id });
+    assert.isNotNull(payment);
+    const verified = { staff: { ...mira, passedSecondStep: true } };
+    const gift = { id, for: { kind: "goodwill", payment, amount: pounds(500) } } as const;
+    const { seen } = await shop.staff("orders.review_refund", gift, verified);
+    await shop.staff("orders.approve_refund", { ...gift, seen, once: "goodwill" }, verified);
+    await shop.settle();
+
+    const { revision } = await shop.staff("orders.revisions", { id });
+    await expect(
+      review(shop, { id, revision, line: lines[0]!.id, variant: to }),
+    ).rejects.toMatchObject({
+      code: "condition",
+    });
+    expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toMatchObject([
+      { kind: "invoice", gross: pounds(3000) },
+      { kind: "credit_note", gross: pounds(500) },
+    ]);
+  },
+);
 
 it("preserves the goodwill already credited on the coat when the upgrade is reversed", async () => {
   const { shop, id, get, payment, verified, revert } = await declinedUpgrade();

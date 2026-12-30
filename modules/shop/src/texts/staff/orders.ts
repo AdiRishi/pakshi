@@ -15,6 +15,8 @@ const en = {
     "This change would affect tax on other items. Check the order before continuing.",
   "order.priceAfterReturn":
     "This order has a return, cancellation or refund. Choose a replacement at the same price or undo an unpaid upgrade.",
+  "order.creditTaxChanged":
+    "The replacement cannot keep the tax on an earlier credit. Choose a variant with the same tax treatment.",
   "order.claimOnHold": "This order is on hold. Check with a manager before sending a replacement.",
   "order.claimDisputed": "Resolve the payment dispute before arranging an exchange or replacement.",
   "order.checking": "Wait for the payment result before changing this order.",
@@ -176,6 +178,8 @@ const fr = translation<typeof en>()({
     "Cette modification changerait les taxes des autres articles. Vérifiez la commande.",
   "order.priceAfterReturn":
     "Cette commande a un retour, une annulation ou un remboursement. Choisissez un article au même prix ou annulez le changement impayé.",
+  "order.creditTaxChanged":
+    "Les taxes de l'avoir précédent ne correspondent pas à celles du nouvel article. Choisissez une variante soumise aux mêmes taxes.",
   "order.claimOnHold":
     "Cette commande est en attente. Consultez un responsable avant tout envoi de remplacement.",
   "order.claimDisputed":

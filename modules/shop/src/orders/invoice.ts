@@ -1,5 +1,6 @@
 import { invoices, type DocumentLine } from "@repo/invoices/contract";
 import {
+  creditFits,
   creditPart,
   documentLine,
   lessCredit,
@@ -18,10 +19,10 @@ import { forStaff } from "../texts/staff/index.ts";
 import { allocationsFor } from "./allocations.ts";
 import { parcelPieces, type ParcelRow } from "./parcels.ts";
 import { saleFields } from "./revisions.ts";
-import type { LineRow, OrderRow } from "./rows.ts";
+import type { LineRow, OrderRow, SaleLine } from "./rows.ts";
 import { testPurchase } from "./sales.ts";
 
-export function sold(line: LineRow): DocumentLine {
+export function sold(line: SaleLine): DocumentLine {
   const { price, quantity, value, taxes, discount } = line;
   const unitNet =
     discount > 0
@@ -49,7 +50,7 @@ export function sold(line: LineRow): DocumentLine {
   };
 }
 
-export function soldPart(line: LineRow, { units, value, taxes }: Pool) {
+export function soldPart(line: SaleLine, { units, value, taxes }: Pool) {
   return sold({
     ...line,
     quantity: units,
@@ -59,10 +60,10 @@ export function soldPart(line: LineRow, { units, value, taxes }: Pool) {
   });
 }
 
-/** The original order, including cash due at the door, is a single supply. */
+/** Cash is invoiced at placement. An online order can change before the balance is paid. */
 export const invoiceOrder = Effect.fn("shop.invoiceOrder")(function* (
   order: OrderRow,
-  lines: readonly LineRow[],
+  lines: readonly SaleLine[],
   suppliedAt: number,
 ) {
   const sale = yield* saleOf(order, suppliedAt);
@@ -104,33 +105,33 @@ export const saleOf = Effect.fnUntraced(function* (order: OrderRow, suppliedAt: 
   };
 });
 
-export const revisionDocuments = Effect.fnUntraced(function* (
-  original: LineRow,
+export const replacementInvoice = Effect.fnUntraced(function* (
+  line: SaleLine,
   after: Revision["after"],
   credits: readonly DocumentLine[],
 ) {
   // A goodwill credit stays with the item across both documents.
-  const before = credits.reduce(lessCredit, sold(original));
-  const replacement = credits.reduce(lessCredit, sold({ ...original, ...saleFields(after) }));
-  if (
-    replacement.net < 0 ||
-    replacement.taxes.some((tax) => tax.amount < 0 || tax.taxable < 0) ||
-    replacement.net + taxTotal(replacement.taxes) !== replacement.gross
-  )
-    return yield* staffRefusal("condition", forStaff.said("order.priceAfterReturn"));
-  return { before, replacement };
+  let replacement = sold({ ...line, ...saleFields(after) });
+  for (const credit of credits) {
+    if (!creditFits(credit, replacement))
+      return yield* staffRefusal("condition", forStaff.said("order.creditTaxChanged"));
+    replacement = lessCredit(replacement, credit);
+  }
+  return replacement;
 });
 
 export const adjustInvoice = Effect.fn("shop.adjustInvoice")(function* (
   order: OrderRow,
   { number, at }: Revision,
-  { before, replacement }: Effect.Success<ReturnType<typeof revisionDocuments>>,
+  replacement: DocumentLine,
 ) {
   if (!order.paid_once && order.pay_by !== "cash") return;
   const sale = yield* saleOf(order, at);
   if (!sale) return;
   const once = `shop:${order.id}:revision:${number}`;
-  if (before.gross > 0) {
+  const remaining = yield* ask(invoices, "remaining", { source: "shop", sourceId: order.id });
+  const before = remaining.find((line) => line.source === replacement.source);
+  if (before) {
     yield* ask(invoices, "issue", {
       ...sale,
       once: `${once}:credit`,

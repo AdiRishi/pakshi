@@ -290,6 +290,20 @@ const addOrders = (order: Order) =>
               1, 500, 500, 0, 500, '[]', 500, '[]', 1)`,
         },
         {
+          sql: `INSERT INTO shop_order_sales (order_id, quote_id, quoted_at, market, currency,
+              promotion_discount, issuer_id, tax_terms, lines)
+            SELECT o.id, o.quote_id, o.quoted_at, o.market, o.currency, o.promotion_discount,
+              o.issuer_id, o.tax_terms, json_array(json_object(
+                'id', l.id, 'position', l.position, 'kind', l.kind, 'product', l.product,
+                'variant', l.variant, 'title', l.title, 'options', json(l.options), 'sku', l.sku,
+                'hs_code', l.hs_code, 'list_id', l.list_id, 'quoted_waiting', l.quoted_waiting,
+                'quoted_comes_on', l.quoted_comes_on, 'tax_class', l.tax_class, 'tax_rate', l.tax_rate,
+                'quantity', l.quantity, 'price', l.price, 'amount', l.amount, 'discount', l.discount,
+                'value', l.value, 'exchange_value', l.exchange_value, 'taxes', json(l.taxes), 'no_tax', l.no_tax))
+            FROM shop_orders o JOIN shop_order_lines l ON l.order_id = o.id
+            WHERE o.id IN ('order', 'cash')`,
+        },
+        {
           sql: `INSERT INTO shop_order_components (order_id, variant, item, units)
             VALUES ('order', '1', '1', 1), ('cash', '1', '1', 1)`,
         },

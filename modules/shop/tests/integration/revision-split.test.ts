@@ -14,14 +14,18 @@ async function depositOrder() {
   const id = await buyer.buy({ delivery: "collect" });
   const link = (await buyer.order(id))?.toPay;
   assert.isOk(link);
-  const { lines, revision } = await shop.staff("orders.get", { order: id });
+  const {
+    lines: [coat],
+  } = await shop.staff("orders.get", { order: id });
+  assert.isDefined(coat);
   const change = async (size: string) => {
-    const input = { id, revision, line: lines[0]?.id ?? "", variant: coats.ids[size] ?? "" };
+    const { revision } = await shop.staff("orders.revisions", { id });
+    const input = { id, revision, line: coat.id, variant: coats.ids[size] ?? "" };
     const { reviewed } = await shop.staff("orders.review_revision", input);
     await shop.staff("orders.apply_revision", { ...input, reviewed, buyerApproved: true });
     await shop.settle();
   };
-  return { shop, id, buyer, change, link };
+  return { shop, id, buyer, change, link, line: coat.id };
 }
 
 it("charges nothing else when the paid deposit covers the revision", async () => {
@@ -31,6 +35,42 @@ it("charges nothing else when the paid deposit covers the revision", async () =>
   expect((await buyer.agree(link.url)).bank).toBeNull();
   expect(shop.heard.filter((e) => e.name === "order.paid")).toHaveLength(1);
   expect(await shop.staff("invoices.about", { source: "shop", sourceId: id })).toHaveLength(1);
+});
+
+it("credits the first invoiced size when the order changed before payment", async () => {
+  const { shop, id, change, line } = await depositOrder();
+  const bills = () => shop.staff("invoices.about", { source: "shop", sourceId: id });
+  expect(await bills()).toEqual([]);
+  await change("M");
+  const restore = await shop.backUp();
+  await restore();
+  await change("L");
+  const documents = await Promise.all(
+    (await bills()).map(async ({ id }) => (await shop.staff("invoices.get", { id })).document),
+  );
+  expect(documents).toMatchObject([
+    {
+      number: "INV-0001",
+      kind: "invoice",
+      gross: 3000,
+      lines: [{ source: line, detail: "M", taxes: [{ amount: 500 }] }, { gross: 0 }],
+    },
+    {
+      kind: "credit_note",
+      corrects: [{ number: "INV-0001" }],
+      gross: 3000,
+      lines: [{ source: line, detail: "M", taxes: [{ amount: 500 }] }],
+    },
+    { kind: "invoice", gross: 13500, lines: [{ source: line, detail: "L" }] },
+  ]);
+  expect(await shop.staff("pricing.quote", { order: id })).toMatchObject({ total: pounds(12000) });
+  expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
+    lines: [{ line, value: 12000, taxes: [{ amount: 2000 }] }, { kind: "delivery" }],
+  });
+  expect((await shop.staff("orders.revisions", { id })).history).toMatchObject([
+    { number: 2, difference: -9000 },
+    { number: 3, difference: 10500 },
+  ]);
 });
 
 it("replaces only an unpaid balance", async () => {
@@ -54,22 +94,24 @@ async function unpaidExchange(price: number) {
   const { id: inspection } = await shop.staff("orders.inspect_return", {
     id: original,
     revision: (await show()).revision,
-    once: crypto.randomUUID(),
+    once: "shirt-inspection",
     from: "buyer",
     parcel: 1,
     things: [shirt],
   });
   await shirts.changePrices({ L: 4200, M: price });
+  const variant = shirts.ids["L"];
+  assert.isDefined(variant);
   const exchange = {
     id: original,
     inspection,
-    items: [{ line: shirt.line, variant: shirts.ids["L"] ?? "" }],
+    items: [{ line: shirt.line, variant }],
   };
   const { seen } = await shop.staff("orders.review_exchange", exchange);
   const { id } = await shop.staff("orders.exchange", {
     ...exchange,
     seen,
-    once: crypto.randomUUID(),
+    once: "shirt-exchange",
   });
   await shop.settle();
   const link = (await buyer.order(id))?.toPay;
@@ -80,8 +122,26 @@ async function unpaidExchange(price: number) {
   const { reviewed } = await shop.staff("orders.review_revision", change);
   const apply = () =>
     shop.staff("orders.apply_revision", { ...change, reviewed, buyerApproved: true });
-  return { shop, buyer, id, link, apply };
+  return { shop, buyer, id, link, apply, seen, variant, line: change.line };
 }
+
+it("keeps the accepted £12 exchange quote and VAT after a £24 revision", async () => {
+  const { shop, id, buyer, apply, seen, variant, line } = await unpaidExchange(5400);
+  await apply();
+  expect(await shop.staff("pricing.quote", { order: id })).toMatchObject({
+    id: seen,
+    lines: [{ variant, quantity: 1, price: pounds(4200), total: pounds(1200) }],
+    total: pounds(1200),
+  });
+  expect(await shop.staff("taxes.of_order", { order: id })).toMatchObject({
+    currency: "GBP",
+    lines: [
+      { line, value: 1200, discount: 3000, taxes: [{ name: "VAT", amount: 200 }] },
+      { kind: "delivery", value: 0 },
+    ],
+  });
+  expect(await buyer.order(id)).toMatchObject({ total: pounds(2400) });
+});
 
 it.each([
   { price: 5400, due: 2400 },
