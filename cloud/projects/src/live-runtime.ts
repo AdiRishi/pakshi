@@ -35,7 +35,7 @@ export const advanceOwnership = (project: Project, ownership: number) =>
         const open = yield* openRuntime(project);
         yield* open().advanceOwnership({ studio: yield* studioAddress(project), ownership });
       } else if (mark?.release) return yield* notDeployed();
-      return {};
+      return { synchronized: !!runtime };
     }),
   );
 

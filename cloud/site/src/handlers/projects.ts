@@ -2,6 +2,7 @@ import { begin } from "../people/beginning";
 import { lookForOwners } from "../people/owners";
 import { lookAtMainDomains } from "../projects/domains";
 import { endOldPreviews } from "../projects/previews";
+import { finishTransfers } from "../projects/transfer";
 import { deleteForGood, start } from "../projects/wanted";
 import { site } from "../site";
 
@@ -28,3 +29,5 @@ site.job("look-for-owners", { cron: "*/2 * * * *", run: lookForOwners });
 site.job("end-old-previews", { cron: "*/5 * * * *", run: endOldPreviews });
 
 site.job("look-at-main-domains", { cron: "* * * * *", run: lookAtMainDomains });
+
+site.job("finish-transfers", { cron: "* * * * *", run: finishTransfers });
