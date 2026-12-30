@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { mkdir, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { ReadableStream, type ReadableStreamDefaultController } from "node:stream/web";
 
 import {
@@ -98,6 +100,7 @@ export const r2Buckets = { FILES: "files" };
 export function simulatedRuntime(
   options: Pick<Options, "worker" | "added" | "address"> & {
     readonly name: string;
+    readonly storageKey?: string;
     readonly studioAddress: string;
     readonly site: V4ServiceDesignator;
     readonly assets?: string;
@@ -113,7 +116,13 @@ export function simulatedRuntime(
       { type: "ESModule", path: addedModulesFile, contents: added },
     ],
     r2Buckets,
-    durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
+    durableObjects: {
+      OBJECT: {
+        className: "SiteObject",
+        useSQLite: true,
+        ...(options.storageKey && { unsafeUniqueKey: options.storageKey }),
+      },
+    },
     images: { binding: "IMAGES" },
     bindings: {
       // The local shell always calls itself "local", even when module code changes.
@@ -163,6 +172,27 @@ function buildChanges() {
   };
 }
 
+/**
+ * Miniflare uses this key for both the directory and the object IDs inside it. Older sites used
+ * the Worker's name, which changes with the checkout so running copies can find their own Worker.
+ */
+async function storageKey(storage: string, name: string) {
+  const current = `${name}-SiteObject`;
+  const legacy = /^pakshi-runtime-[a-f0-9]{8}-runtime-SiteObject$/u;
+  if (!legacy.test(current)) return current;
+  const directory = join(storage, "do");
+  await mkdir(directory, { recursive: true });
+  const entries = await readdir(directory);
+  if (entries.includes("pakshi-SiteObject")) return "pakshi-SiteObject";
+  const keys = entries.filter((key) => legacy.test(key));
+  if (keys.includes(current)) return current;
+  if (keys.length > 1)
+    throw new Error(
+      "More than one site database exists in .pakshi/data/do. Keep only the one you want in this copy and move the others somewhere safe.",
+    );
+  return keys[0] ?? "pakshi-SiteObject";
+}
+
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
   const { studioFiles, storage, address, sharedAs, site } = options;
@@ -188,6 +218,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       simulatedRuntime({
         ...options,
         name,
+        ...(storage && { storageKey: await storageKey(storage, name) }),
         studioAddress: url,
         studioChanges: changes.listen,
         site: siteBinding,

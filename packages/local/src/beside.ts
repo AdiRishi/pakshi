@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, realpath, writeFile } from "node:fs/promises";
 import { connect } from "node:net";
 import { join } from "node:path";
 
@@ -113,7 +113,13 @@ async function lastPort({ root, workersList, name }: Options) {
     // There is no file before the first start or while it is being written.
   }
   let port: number | undefined;
-  if (previous instanceof Object && "url" in previous && typeof previous.url === "string") {
+  if (
+    previous instanceof Object &&
+    "root" in previous &&
+    previous.root === root &&
+    "url" in previous &&
+    typeof previous.url === "string"
+  ) {
     port = Number(URL.parse(previous.url)?.port);
     if (
       port &&
@@ -193,7 +199,8 @@ async function beforeSelling(runtime: LocalRuntime, terminal: Terminal) {
  * Runs Pakshi beside a site in development: the Runtime with its data in `.pakshi`, Studio, and the
  * jobs that are due.
  */
-export async function runBeside(options: Options) {
+export async function runBeside(project: Options) {
+  const options = { ...project, root: await realpath(project.root) };
   const { terminal } = options;
   // Vite keeps the port it actually bound across restarts, even if the configured port was busy.
   let development = await (byRoot.get(options.root) ?? startAt(options, options.address));
@@ -204,7 +211,9 @@ export async function runBeside(options: Options) {
     const key = await deployerKey();
     if (key === current.keyBefore) return;
     const file = join(options.root, localKeyFile);
-    await writeFile(file, JSON.stringify({ url, key, pid: process.pid }), { mode: 0o600 });
+    await writeFile(file, JSON.stringify({ root: options.root, url, key, pid: process.pid }), {
+      mode: 0o600,
+    });
     current.keyBefore = key;
   }
 
