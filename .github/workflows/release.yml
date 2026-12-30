@@ -116,6 +116,7 @@ jobs:
       - uses: changesets/action/publish@v2.2.0
         if: steps.plan.outputs.packages != '0'
         with:
+          create-github-releases: false
           script: pnpm changeset publish --from-pack-dir ${{ runner.temp }}/packages
       - name: Wait for npm to make both pinned versions available
         if: steps.plan.outputs.starter != '0'
@@ -131,6 +132,7 @@ jobs:
       - uses: changesets/action/publish@v2.2.0
         if: steps.plan.outputs.starter != '0'
         with:
+          create-github-releases: false
           script: pnpm changeset publish --from-pack-dir ${{ runner.temp }}/starter
 
   latest:
@@ -166,3 +168,26 @@ jobs:
           for package in "${packages[@]}"; do
             npm dist-tag add "$package@$version" latest
           done
+
+  notes:
+    needs: latest
+    if: "!cancelled() && needs.latest.result == 'success'"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          save-cache: false
+      - name: Publish one GitHub release for the four packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version packages/pakshi/package.json)
+          if gh release view "pakshi@$version" > /dev/null; then exit 0; fi
+          node tooling/packaging/src/release-notes.ts > "$RUNNER_TEMP/notes.md"
+          gh release create "pakshi@$version" --verify-tag --prerelease \
+            --title "Pakshi $version" --notes-file "$RUNNER_TEMP/notes.md"
