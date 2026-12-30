@@ -1,7 +1,7 @@
 import { dayOf, nameOfThing } from "@repo/definition/values";
 import { download, Empty, Loaded, Section, SelectField, TextLink, useFormat } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { getRouteApi, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
 
 import { api, ask, type Answer } from "../../api.ts";
@@ -44,6 +44,7 @@ const save = ({ name, csv }: Answer<"shop.export_orders">) =>
   download({ name, type: "text/csv", content: csv });
 
 export function SalesPage() {
+  const jumpToPeriod = useLocation({ select: ({ hash }) => hash === "period" });
   const text = useWords(words);
   const navigate = useNavigate();
   const address = useSearch();
@@ -102,13 +103,14 @@ export function SalesPage() {
           : []),
       ]}
       aside={
-        sold && (
+        // An undefined aside changes the page layout and remounts the filters.
+        sold ? (
           <>
             {selected && address.period && (
               <div
                 id="period"
                 key={address.period}
-                ref={focusPeriod}
+                ref={jumpToPeriod ? focusPeriod : undefined}
                 tabIndex={-1}
                 className="scroll-mt-20 lg:scroll-mt-4"
               >
@@ -145,7 +147,7 @@ export function SalesPage() {
             {sold.recent.length > 0 && <Recent sold={sold} />}
             <Settlement sold={sold} />
           </>
-        )
+        ) : null
       }
     >
       <div className="flex flex-wrap items-end gap-4">
