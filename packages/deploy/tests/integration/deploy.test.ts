@@ -597,6 +597,19 @@ function withSearchList(account: FakeAccount, body: Json) {
   });
 }
 
+it("removes the site's own search index even if someone enabled its public endpoint", async () => {
+  const shop = openShop();
+  await shop.deploy(withSearch("one"));
+  shop.account.indexes.set("shop-search-1", {
+    mark: "pakshi:shop",
+    filters: new Set(),
+    public: true,
+  });
+  await shop.destroy();
+  expect(shop.account.indexes.has("shop-search-1")).toBe(false);
+  expect(shop.account.liveVersion("shop")).toBeUndefined();
+});
+
 it("keeps a search index that changed owners since the list was read", async () => {
   const account = fakeAccount();
   await openShop(account).deploy(withSearch("one"));
