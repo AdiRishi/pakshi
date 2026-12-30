@@ -1,6 +1,43 @@
 import { expect, it } from "vitest";
 
-import { askAsSite, openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import {
+  askAsSite,
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  settle,
+  siteOf,
+  withApp,
+} from "../support/studio.ts";
+
+const change = {
+  id: null,
+  issuer: {
+    legalName: "Mill Street School Ltd",
+    legalForm: "",
+    place: {
+      line1: "4 Mill Street",
+      line2: "",
+      city: "Leeds",
+      region: "",
+      postcode: "LS1 4AB",
+      country: "GB",
+    },
+    taxNumberName: "VAT",
+    taxNumber: "GB123456789",
+    otherNumbers: [],
+    footer: "",
+    timeZone: "Europe/London",
+    yearStarts: 4,
+    invoiceFormat: "INV-",
+    creditFormat: "CN-",
+    width: 4,
+    keepsFor: 6,
+    isMain: true,
+    collects: [],
+  },
+  next: { invoice: null, credit_note: null },
+};
 
 it("lets the business configure issuers without giving a payment reader or visitor that right", async () => {
   await openSite(
@@ -11,34 +48,6 @@ it("lets the business configure issuers without giving a payment reader or visit
   );
   const owner = await openAsOwner();
   const reader = await openAsColleague(owner, "Helen", "reader");
-  const change = {
-    id: null,
-    issuer: {
-      legalName: "Mill Street School Ltd",
-      legalForm: "",
-      place: {
-        line1: "4 Mill Street",
-        line2: "",
-        city: "Leeds",
-        region: "",
-        postcode: "LS1 4AB",
-        country: "GB",
-      },
-      taxNumberName: "VAT",
-      taxNumber: "GB123456789",
-      otherNumbers: [],
-      footer: "",
-      timeZone: "Europe/London",
-      yearStarts: 4,
-      invoiceFormat: "INV-",
-      creditFormat: "CN-",
-      width: 4,
-      keepsFor: 6,
-      isMain: true,
-      collects: [],
-    },
-    next: { invoice: null, credit_note: null },
-  };
   await expect(reader.call("invoices.save_issuer", change)).rejects.toMatchObject({
     code: "not_allowed",
   });
@@ -50,5 +59,62 @@ it("lets the business configure issuers without giving a payment reader or visit
   const list = await askAsSite("invoices.issuers", {}, null);
   expect(await list.json()).toMatchObject({
     ok: { issuers: [{ legalName: "Mill Street School Ltd" }] },
+  });
+});
+
+it("lets payment readers prepare corrections but requires recording permission and a code to issue them", async () => {
+  await openSite(
+    siteOf({
+      payments: { currencies: { GBP: "stripe" }, tax: { name: "VAT", percent: 20 } },
+      roles: {
+        reader: { label: "Bookkeeper", can: ["payments.read"] },
+        cashier: { label: "Cashier", can: ["payments.record"] },
+      },
+    }),
+  );
+  const owner = await openAsOwner();
+  const reader = await openAsColleague(owner, "Helen", "reader");
+  const cashier = await openAsColleague(owner, "Mira", "cashier");
+  await owner.call("invoices.save_issuer", change);
+  const { id: payment } = await owner.call("money.ask", {
+    title: "Voice workshop",
+    amount: { $money: [1200, "GBP"] },
+    buyer: { name: "Asha", email: null },
+    language: null,
+    due: null,
+    sends: false,
+    once: "workshop",
+  });
+  await owner.call("money.record", {
+    payment,
+    way: "cash",
+    day: new Date().toISOString().slice(0, 10),
+    buyer: null,
+  });
+  await settle();
+
+  const { number } = await reader.call("money.prepare_correction", { payment });
+  const buyer = {
+    kind: "business",
+    name: "Valley Riding School",
+    place: change.issuer.place,
+    taxNumber: null,
+    otherNumbers: [],
+  } as const;
+  const input = { payment, number, buyer, reason: "Bill the school", once: "employer" };
+  const verifiedReader = await withApp(reader);
+  await expect(verifiedReader.call("money.correct_invoice", input)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  expect(await reader.call("staff.me", {})).toMatchObject({ needsAuthenticator: false });
+  expect(await cashier.call("staff.me", {})).toMatchObject({ needsAuthenticator: true });
+  await expect(cashier.call("money.correct_invoice", input)).rejects.toMatchObject({
+    code: "second_step",
+  });
+  const verified = await withApp(cashier);
+  const fixed = await verified.call("money.correct_invoice", input);
+  expect(await reader.call("money.prepare_correction", { payment })).toMatchObject({
+    number: fixed.number,
+    buyer,
   });
 });

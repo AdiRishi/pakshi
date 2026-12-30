@@ -9,6 +9,7 @@ import { Anchor } from "../components/anchor.tsx";
 import { useFullDay } from "../format/dates.ts";
 import { useWords } from "../i18n/words.ts";
 import { backToList, wayOf } from "../lists/way.ts";
+import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { CorrectInvoice } from "./correct.tsx";
@@ -60,7 +61,9 @@ function OneInvoice({ invoice }: { invoice: Invoice }) {
   const standing = standingOfInvoice(invoice);
   // While a tax office may have it already, another one for the same sale could count twice.
   const canCorrect =
+    useCan()("payments.record") &&
     document.kind === "invoice" &&
+    document.buyer.kind === "individual" &&
     !isReplaced &&
     invoice.source === "payments" &&
     (isReady || standing === "rejected");

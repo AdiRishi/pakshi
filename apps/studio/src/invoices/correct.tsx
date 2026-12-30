@@ -16,7 +16,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { api, ask, type Answer, type Question } from "../api.ts";
+import { api, ask, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { refreshShopAndMoney } from "../money/data.ts";
 import { SecondStep } from "../money/second-step.tsx";
@@ -45,10 +45,11 @@ export function CorrectInvoice(props: CorrectProps) {
         <Loaded from={query}>{() => null}</Loaded>
       </Dialog>
     );
-  if (query.data.number !== invoice.number) return <Replacement {...props} />;
+  const { number, buyer, country, regions } = query.data;
+  if (number !== invoice.number || buyer.kind === "business") return <Replacement {...props} />;
   return (
     <SecondStep onClose={onClose}>
-      <Correction {...props} prepared={query.data} />
+      <Correction {...props} buyer={buyer} country={country} regions={regions} />
     </SecondStep>
   );
 }
@@ -77,25 +78,33 @@ function Replacement({ invoice, onClose }: CorrectProps) {
 
 const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "" };
 
+type Prepared = Answer<"money.prepare_correction">;
+
 function Correction({
   invoice,
-  prepared: { name, place, country, regions },
+  buyer: initial,
+  country,
+  regions,
   onClose,
-}: CorrectProps & { prepared: Answer<"money.prepare_correction"> }) {
+}: CorrectProps &
+  Pick<Prepared, "country" | "regions"> & {
+    buyer: Extract<Prepared["buyer"], { kind: "individual" }>;
+  }) {
   const text = useWords(words);
   const client = useQueryClient();
   const navigate = useNavigate();
   const { sourceId: payment, number } = invoice;
   const [submittedId, setSubmittedId] = useState<string>();
-  const form = useForm<Omit<Question<"money.correct_invoice">, "payment" | "number" | "once">>({
-    saved: { name, place, withheld: !place.line1, reason: "" },
+  const form = useForm({
+    saved: { ...initial, reason: "" },
     required: ["name", "reason"],
-    save: (values) =>
+    save: ({ reason, ...buyer }) =>
       atFields(async () => {
         const once = submittedId ?? crypto.randomUUID();
         setSubmittedId(once);
         const { id, ...issued } = await api.call("money.correct_invoice", {
-          ...values,
+          buyer,
+          reason,
           payment,
           number,
           once,
