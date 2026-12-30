@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { connectSiteDomain } from "../../src/pages/settings";
 import { startDeletion, takeSiteOffline } from "../../src/pages/site";
 import { grant, invite, join, showBuild } from "../cloud";
 import { draw } from "../draw";
@@ -93,9 +94,13 @@ it("lets a member manage domains, keys and backups without granting other settin
     "data.export",
   ]);
   const home = "/sites/cove-site";
+  const domain = { name: "cove-site", hostname: "www.cove.example", main: false };
+  const connect = () => visitor.run(() => connectSiteDomain(domain));
   expect((await draw(visitor, `${home}/domains`)).text).not.toContain("Add a domain");
+  expect(await connect()).toMatchObject({ ok: false, code: "refused" });
   await grant(owner, id, "domains.manage");
   expect((await draw(visitor, `${home}/domains`)).text).toContain("Add a domain");
+  expect(await connect()).toMatchObject({ ok: true, value: { state: "unproven" } });
   expect((await draw(visitor, `${home}/keys`)).text).toContain("Make a key");
   const records = await draw(visitor, `${home}/records`);
   expect(records.text).toContain("npx pakshi backup");

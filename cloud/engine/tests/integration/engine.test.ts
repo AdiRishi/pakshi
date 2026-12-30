@@ -49,6 +49,14 @@ it("keeps the Runtime assets private even on a direct request", async () => {
   expect(response.status).toBe(404);
 });
 
+it("refuses customer domains on an installation without a domain zone", async () => {
+  const domain = { hostname: "www.walks.example", proof: "of-walks" };
+  expect(await engine.setDomain(walks, domain)).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("takes no domains"),
+  });
+});
+
 it("keeps a missing build file retryable until its size and contents match", async () => {
   const offer = await engine.offerBuild(walks, build, []);
   if (offer.status !== "done") throw new Error(offer.reason);
