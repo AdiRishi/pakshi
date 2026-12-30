@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition/wire";
-import { expect, it } from "vitest";
+import { assert, expect, it } from "vitest";
 
 import {
   advanceTo,
@@ -46,8 +46,8 @@ const newspaper = siteOf({
 
 const pixel =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
-const upload = async (studio: Studio, name: string) =>
-  studio.upload(new File([Uint8Array.fromBase64(pixel)], name, { type: "image/png" }), {
+const upload = async (studio: Studio, name: string, png = pixel) =>
+  studio.upload(new File([Uint8Array.fromBase64(png)], name, { type: "image/png" }), {
     accepts: { image: true, types: null, maxMb: null },
   });
 
@@ -139,34 +139,76 @@ it("keeps a picture for a deleted entry that can still come back", async () => {
   expect((await later.call("media.list", wanted)).items).toEqual([]);
 });
 
-it("replaces a picture on every page, and gives each former one back that staff choose", async () => {
+it("serves each replacement and the restored picture on both pages with their own alt text", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");
   const { id: owl } = await upload(olga, "owl.png");
-  const photo = { $image: { id: owl, alt: "" } };
-  const { revision } = await save(olga, "birds", { title: "Birds", photo });
-  await olga.call("content.publish", { ...nameOf("birds"), languages: ["en"], revision });
-  const replace = async (name: string, alt: string) =>
-    olga.call("media.replace", { id: owl, by: (await upload(olga, name)).id, alt: { en: alt } });
+  const kite =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12P4z8AAAAMBAQAY3Y2wAAAAAElFTkSuQmCC";
+  const crow =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVQI12NgaGAAAAEEAIGh1dj6AAAAAElFTkSuQmCC";
+  const pages = [
+    { id: "birds", title: "Birds", alt: "" },
+    { id: "park", title: "Park", alt: "A bird in the park" },
+  ];
+  for (const { id, title, alt } of pages) {
+    const photo = { $image: { id: owl, alt } };
+    const { revision } = await save(olga, id, { title, photo });
+    await olga.call("content.publish", { ...nameOf(id), languages: ["en"], revision });
+  }
+  const checkPages = async (png: string, description: string) => {
+    for (const [id, alt] of [
+      ["birds", description],
+      ["park", "A bird in the park"],
+    ] as const) {
+      const read = {
+        collection: "articles",
+        by: { id },
+        language: "en",
+        withPrivate: false,
+        include: [],
+      };
+      const answer = await askAsSite("data.get", read, null, { guest: "reader" });
+      const { ok } = await answer.json<{
+        ok: { photo: { $image: { url: string; alt: string } } };
+      }>();
+      const image = ok.photo.$image;
+      expect(image.alt).toBe(alt);
+      const response = await onSite(image.url, { redirect: "manual" });
+      expect(response.status).toBe(200);
+      expect(await response.bytes()).toEqual(Uint8Array.fromBase64(png));
+    }
+  };
+  const replace = async (name: string, png: string, alt: string) => {
+    const { id: by } = await upload(olga, name, png);
+    await olga.call("media.replace", { id: owl, by, alt: { en: alt } });
+  };
   await olga.call("media.change", { id: owl, name: "owl.png", alt: { en: "An owl" }, focus });
-  await replace("kite.png", "A kite");
-  await replace("crow.png", "A crow");
+  await checkPages(pixel, "An owl");
+  await replace("kite.png", kite, "A kite");
+  await checkPages(kite, "A kite");
+  await replace("crow.png", crow, "A crow");
+  await checkPages(crow, "A crow");
   const now = await olga.call("media.open", { id: owl });
   expect(now).toMatchObject({
     medium: { name: "crow.png", alt: { en: "A crow" } },
     former: [{ name: "kite.png" }, { name: "owl.png" }],
-    // The page says nothing of its own, so it says what the library says.
-    uses: [{ title: "Birds", state: "online", alt: [], follows: true }],
+    uses: expect.arrayContaining([
+      expect.objectContaining({ title: "Birds", state: "online", alt: [], follows: true }),
+      expect.objectContaining({ title: "Park", state: "online", follows: false }),
+    ]),
   });
-  const preview = now.former.at(-1)?.url ?? "";
-  const shown = await olga.get(preview);
+  const original = now.former.at(-1);
+  assert.isDefined(original);
+  const shown = await olga.get(original.url);
+  expect(await shown.bytes()).toEqual(Uint8Array.fromBase64(pixel));
   expect(shown.headers.get("Content-Disposition")).toContain("owl.png");
   expect(shown.headers.get("Cache-Control")).toBe("private, no-cache");
-  expect((await onSite(preview, { redirect: "manual" })).headers.get("Location")).toBe(
+  expect((await onSite(original.url, { redirect: "manual" })).headers.get("Location")).toBe(
     now.medium.url,
   );
-  const former = now.former.at(-1)?.id ?? "";
-  await olga.call("media.bring_back", { id: owl, former });
+  await olga.call("media.bring_back", { id: owl, former: original.id });
+  await checkPages(pixel, "An owl");
   expect(await olga.call("media.open", { id: owl })).toMatchObject({
     medium: { name: "owl.png", alt: { en: "An owl" } },
     former: [{ name: "crow.png" }, { name: "kite.png" }],
@@ -383,16 +425,23 @@ it("takes the subtitles away with the recording that they are of, and brings the
   expect(await words()).toMatchObject({ $transcript: { lines } });
 });
 
-it("only takes a new file that fits each place, and names the one that it doesn't fit", async () => {
+it("names the page that requires a PDF and keeps its file when a replacement fails", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");
   const { id: menu } = await uploadPdf(olga, "menu.pdf");
-  await save(olga, "lunch", { title: "Lunch", letter: { $stored: { id: menu } } });
+  const file = { $stored: { id: menu } };
+  await save(olga, "breakfast", { title: "Breakfast", talk: file });
+  await save(olga, "lunch", { title: "Lunch", letter: file });
   const { id: owl } = await upload(olga, "owl.png");
-  await expect(olga.call("media.replace", { id: menu, by: owl, alt: {} })).rejects.toThrow(
-    'Only this kind of file fits in "Lunch": application/pdf.',
-  );
+  const replace = olga.call("media.replace", { id: menu, by: owl, alt: {} });
+  await expect(replace).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringContaining("Lunch"),
+  });
+  await expect(replace).rejects.toThrow("application/pdf");
   expect(await olga.call("media.open", { id: menu })).toMatchObject({
+    medium: { name: "menu.pdf" },
+    former: [],
     accepts: { image: false, types: ["application/pdf"], maxMb: null },
   });
 });

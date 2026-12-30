@@ -166,10 +166,11 @@ it("checks access to both the page and its lists and refuses writes", async () =
 it("refuses a release whose menu names something that the release no longer has", async () => {
   await openSite(school);
   const deployer = await openDeployer("https://studio.example");
-  const next = siteOf({ studio, collections: { lessons } });
+  const next = siteOf({ studio: { menu: studio.menu }, collections: { lessons } });
   const answer = await deployer.post("/deploy/prepare", JSON.stringify(next));
-  expect(answer.ok).toBe(false);
-  const said = await answer.text();
-  expect(said).toContain('studio.menu has the collection \\"visits\\". The site has lessons.');
-  expect(said).toContain('studio.menu has the report \\"months\\"');
+  expect(answer.status).toBe(422);
+  const { refused } = await answer.json<{ refused: string }>();
+  expect(refused).toContain("studio.menu");
+  for (const missing of ["visits", "months", "class", "news", "people", "payments"])
+    expect(refused).toContain(missing);
 });

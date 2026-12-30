@@ -8,6 +8,36 @@ import { openAsOwner, openSite, siteOf, studioAddress } from "../support/studio.
 it("gives other pages only Studio's public files and country forms on every route", async () => {
   await openSite(siteOf({}));
   const owner = await openAsOwner();
+  const request = async (url: string, method = "GET") => {
+    const answer = await owner.request(url, {
+      method,
+      redirect: "manual",
+      headers: { "Sec-Fetch-Site": "same-site" },
+    });
+    expect(answer.headers.getSetCookie()).toEqual([]);
+    return answer;
+  };
+  for (const path of ["/", "/studio"]) {
+    const redirect = await request(path);
+    expect(redirect.status).toBe(302);
+    expect(redirect.headers.get("Location")).toBe("/studio/");
+    expect(await redirect.text()).toBe("");
+  }
+
+  // The simulated Worker has no Studio assets.
+  const invitation = await request("/studio/invitation");
+  expect(invitation.status).toBe(404);
+  expect(await invitation.text()).toContain("Studio");
+  const frame = await request("/studio/page-frame");
+  expect(frame.status).toBe(200);
+  expect(frame.headers.get("Content-Type")).toContain("text/html");
+  expect(frame.headers.get("Content-Security-Policy")).toContain("sandbox");
+  expect(await frame.text()).toMatch(/<!doctype html>/iu);
+
+  const form = await request("/pakshi/addresses/GB");
+  expect(form.status).toBe(200);
+  expect(await form.json()).toMatchObject({ country: "GB", needs: ["line1", "city", "postcode"] });
+
   const publicPaths = new Set(["/", "/studio", "/studio/*", "/pakshi/addresses/:country"]);
   const commands = Object.values(DeploymentApi.groups).flatMap(({ endpoints }) =>
     Object.values(endpoints),
@@ -17,21 +47,16 @@ it("gives other pages only Studio's public files and country forms on every rout
     ...browserRoutes,
     { method: "GET", path: "/pakshi/files/one/a.pdf" },
   ]) {
-    const url = path.replaceAll(/:\w+/gu, "GB").replace("*", "invitation");
-    const answer = await owner.request(url, {
+    if (method === "GET" && publicPaths.has(path)) continue;
+    const answer = await request(
+      path.replaceAll(/:\w+/gu, "GB").replace("*", "invitation"),
       method,
-      redirect: "manual",
-      headers: { "Sec-Fetch-Site": "same-site" },
-    });
-    const expected =
-      method === "GET" && publicPaths.has(path)
-        ? await exports.default.fetch(new Request(studioAddress + url, { redirect: "manual" }))
-        : new Response(null, { status: 403 });
-    expect(answer.headers.getSetCookie()).toEqual([]);
-    expect({ path, status: answer.status, body: await answer.text() }).toEqual({
+    );
+    expect({ method, path, status: answer.status, body: await answer.text() }).toEqual({
+      method,
       path,
-      status: expected.status,
-      body: await expected.text(),
+      status: 403,
+      body: "",
     });
   }
 });

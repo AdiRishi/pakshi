@@ -107,10 +107,12 @@ it("puts a product into a category at once, unless something else in it waits", 
   expect(await count()).toEqual([{ category: "knits", products: 0, buyable: 0 }]);
 });
 
-it("finds products by what is left of one of their sizes, for whoever counts the stock", async () => {
+const asked = { ...listing, collection: "shop/products", language: "en", show: "all" } as const;
+
+async function openProducts() {
+  const { collection } = asked;
   await openSite(site);
   const olga = await openAsOwner("Olga");
-  const collection = "shop/products";
   const add = async (id: string, prices: Readonly<Record<string, number>>, left?: number[]) => {
     const variants = Object.keys(prices).map((size) => ({
       id: `${id}-${size}`,
@@ -140,12 +142,16 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     }));
     if (changes.length) await olga.call("stock.count", { once: id, changes });
   };
-  await add("jumper", { S: 1800, M: 2100 }, [0, 9]);
+  await add("jumper", { S: 1800, M: 2100, L: 2100 }, [0, 9, 4]);
   await add("scarf", { one: 900 }, [2]);
   await add("mug", { one: 700 }, []);
   await add("draft", { one: 500 });
 
-  const asked = { ...listing, collection, language: "en", show: "all" } as const;
+  return olga;
+}
+
+it("finds published products with a sold out, low or uncounted size", async () => {
+  const olga = await openProducts();
   const find = async (wanted: "sold_out" | "low" | "uncounted") => {
     const { items } = await olga.call("content.list", {
       ...asked,
@@ -162,18 +168,37 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     changes: [{ variant: "jumper-M", lowAt: 10 }],
   });
   expect(await find("low")).toEqual(["jumper"]);
+});
 
+it("shows the price range across sizes and the price of an unpublished product", async () => {
+  const olga = await openProducts();
+  const prices = await olga.call("shop.price_list", { products: ["draft", "jumper"] });
+  expect(prices).toHaveLength(2);
   const pounds = (amount: number) => ({ $money: [amount, "GBP"] });
-  expect(await olga.call("shop.price_list", { products: ["draft", "jumper"] })).toMatchObject([
-    { product: "jumper", from: pounds(1800), to: pounds(2100) },
-    { product: "draft", from: pounds(500), to: pounds(500) },
-  ]);
+  expect(prices).toContainEqual(
+    expect.objectContaining({ product: "jumper", from: pounds(1800), to: pounds(2100) }),
+  );
+  expect(prices).toContainEqual(
+    expect.objectContaining({ product: "draft", from: pounds(500), to: pounds(500) }),
+  );
+});
 
+it("lets product readers check availability but keeps stock filters for staff who count stock", async () => {
+  const olga = await openProducts();
   const rita = await openAsColleague(olga, "Rita", "reader");
   await expect(
     rita.call("content.list", { ...asked, where: { "shop.stock": "sold_out" } }),
   ).rejects.toMatchObject({ code: "not_allowed" });
+  const { items } = await rita.call("content.list", {
+    ...asked,
+    where: { "shop.availability": { is: "buyable" } },
+  });
+  expect(items.map(({ id }) => id).toSorted()).toEqual(["jumper", "scarf"]);
+});
 
+it("requires a price and stock on the same size in the buyer's market", async () => {
+  const olga = await openProducts();
+  const rita = await openAsColleague(olga, "Rita", "reader");
   const forBuyers = async (wanted: { is: "buyable" | "blocked" | "unpriced"; market?: string }) => {
     const { items } = await rita.call("content.list", {
       ...asked,
@@ -181,8 +206,7 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     });
     return items.map(({ id }) => id).toSorted();
   };
-  expect(await forBuyers({ is: "buyable" })).toEqual(["jumper", "scarf"]);
-  expect(await forBuyers({ is: "blocked" })).toEqual(["mug"]);
+
   await olga.call("pricing.save_market", {
     id: "ie",
     name: "Ireland",
@@ -195,13 +219,28 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     changes: [
       {
         product: "jumper",
-        variant: "jumper-M",
-        price: { from: null, to: { $money: [2300, "EUR"] } },
+        variant: "jumper-S",
+        price: { from: null, to: { $money: [2000, "EUR"] } },
       },
       {
         product: "scarf",
         variant: "scarf-one",
         price: { from: null, to: { $money: [1100, "EUR"] } },
+      },
+    ],
+  });
+  expect(await forBuyers({ is: "buyable" })).toEqual(["jumper", "scarf"]);
+  expect(await forBuyers({ is: "blocked" })).toEqual(["mug"]);
+  expect(await forBuyers({ is: "buyable", market: "ie" })).toEqual(["scarf"]);
+  expect(await forBuyers({ is: "blocked", market: "ie" })).toEqual(["jumper", "mug"]);
+  expect(await forBuyers({ is: "unpriced", market: "ie" })).toEqual(["jumper", "mug"]);
+  await olga.call("pricing.set_prices", {
+    market: "ie",
+    changes: [
+      {
+        product: "jumper",
+        variant: "jumper-M",
+        price: { from: null, to: { $money: [2300, "EUR"] } },
       },
     ],
   });

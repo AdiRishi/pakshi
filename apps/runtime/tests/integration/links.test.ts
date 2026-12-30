@@ -214,6 +214,7 @@ it("refuses a link that could run code, once somebody publishes it", async () =>
   await expect(
     olga.call("content.publish", { ...home, languages, revision }),
   ).rejects.toMatchObject({
-    problems: [{ path: "button", message: "Write a web address, such as https://example.com." }],
+    code: "invalid",
+    problems: [{ field: "button", path: "button" }],
   });
 });
