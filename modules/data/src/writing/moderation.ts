@@ -1,18 +1,13 @@
 import type { Fields, SiteDefinition } from "@repo/definition";
-import { addressesIn, asRead, holdsMany, namedFiles, type Stored, wordsAsRead } from "@repo/fields";
+import { addressesIn, asRead, namedFiles, type Stored, wordsAsRead } from "@repo/fields";
 import { Database, isOneOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { readSaved, type SavedRow, valuesIn } from "../reading/rows.ts";
 import { Collections, isForStaff, type SiteCollections } from "../schema/collections.ts";
-import {
-  type Collection,
-  isContent,
-  type StoredField,
-  storedValue,
-  tableColumns,
-} from "../schema/layout.ts";
+import { type Collection, type StoredField, tableColumns } from "../schema/layout.ts";
+import { deadReferences } from "../schema/pointable.ts";
 import { checkRows } from "../schema/saved-entries.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { useFiles } from "./files.ts";
@@ -259,24 +254,12 @@ export const withdrawApproved = (
 
 /** Takes out the approved versions of what waits that point at something which is gone. */
 const loseDead = (collections: SiteCollections, collection: Moderated): readonly Step[] =>
-  [...collection.approved.fields.values()].flatMap((stored): readonly Step[] => {
-    const { field } = stored;
-    const target = field.kind === "reference" ? collections.get(field.to) : undefined;
-    if (field.kind !== "reference" || !target) return [];
-    const there = isContent(target.definition)
-      ? `SELECT id FROM pakshi_entries WHERE ${marksOf(target)} AND deleted_at IS NULL`
-      : `SELECT id FROM ${identifier(target.table)} WHERE deleted_at IS NULL`;
-    const value = storedValue(stored, "e");
-    const isDead = holdsMany(field)
-      ? `EXISTS (SELECT 1 FROM json_each(${value}) one WHERE one.value NOT IN (${there}))`
-      : `${value} IS NOT NULL AND ${value} NOT IN (${there})`;
+  deadReferences(collections, collection.approved).map((isDead) => {
     const table = identifier(collection.approved.table);
-    return [
-      {
-        text: `DELETE FROM ${table} WHERE id IN (SELECT e.id FROM ${table} e
-          WHERE e.id IN ${markedIn(collection)} AND ${isDead})`,
-      },
-    ];
+    return {
+      text: `DELETE FROM ${table} WHERE id IN (SELECT e.id FROM ${table} e
+        WHERE e.id IN ${markedIn(collection)} AND ${isDead})`,
+    };
   });
 
 /** Records that are another row than their approved version. The same row always says the same. */

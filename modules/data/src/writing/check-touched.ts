@@ -14,6 +14,7 @@ export const checkPublished = Effect.fnUntraced(function* (
   ids?: readonly string[],
 ) {
   const live = yield* Collections.liveForWrite;
+  if (!live && ids) return;
   const collection = live ? live.collections.get(writer.name) : writer;
   if (collection?.table !== writer.table) return;
   yield* checkRows(collection, live, ids);

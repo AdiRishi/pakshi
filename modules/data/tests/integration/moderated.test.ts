@@ -319,7 +319,7 @@ it("keeps a required reference on the approved copy when only it still names the
   expect(await site.get("articles", first.id)).toEqual(first);
 });
 
-it("keeps a review private when the venue it names has no live page", async () => {
+it("protects the venue a waiting review still needs before staff approve it", async () => {
   const reviews = collection(
     "records",
     { venueId: { kind: "reference", to: "venues" } },
@@ -328,11 +328,67 @@ it("keeps a review private when the venue it names has no live page", async () =
   const site = await openSite(siteOf({ reviews, venues: collection("records", { name: text }) }));
   const venue = await site.create("venues", { name: "Hall" });
   const { id } = await site.create("reviews", { venueId: venue.id });
-  await site.release(siteOf({ reviews, venues: collection("content", { name: text }) }));
-  const review = { collection: "reviews", id };
-  await expect(site.staff("records.approve", review, { release: 1 })).rejects.toMatchObject({
+  const pages = siteOf({ reviews, venues: collection("content", { name: text }) });
+  await expect(site.prepareRelease(pages)).rejects.toMatchObject({
     code: "invalid",
+    collection: "reviews",
     fields: ["venueId"],
   });
   expect(await site.get("reviews", id, {}, nobody)).toBeNull();
+  await site.staff("records.approve", { collection: "reviews", id });
+  expect(await site.get("reviews", id, {}, nobody)).toMatchObject({ venueId: venue.id });
+});
+
+it("keeps a renderer that only the approved review still uses", async () => {
+  const reviews = (caption: boolean) =>
+    siteOf({
+      reviews: collection(
+        "records",
+        {
+          parts: {
+            kind: "blocks",
+            types: { byline: { words: text }, ...(caption && { caption: { words: text } }) },
+          },
+        },
+        { moderated: true },
+      ),
+    });
+  const site = await openSite(reviews(true));
+  const parts = (type: string) => [{ id: "a", type, words: "Warm" }];
+  const { id } = await site.create("reviews", { parts: parts("caption") });
+  const review = { collection: "reviews", id };
+  await site.staff("records.approve", review);
+  await site.update("reviews", id, { parts: parts("byline") });
+  await expect(site.prepareRelease(reviews(false))).rejects.toThrow("reviews.parts");
+  await site.staff("records.approve", review);
+  await site.release(reviews(false));
+  expect(await site.get("reviews", id, {}, nobody)).toMatchObject({ parts: parts("byline") });
+});
+
+it("keeps a waiting review when its reference was added while moderation was off", async () => {
+  const reviews = (moderated: boolean, withRoom: boolean) =>
+    siteOf({
+      rooms: collection("records", { name: text }),
+      reviews: collection(
+        "records",
+        {
+          words: text,
+          ...(withRoom && { roomId: { kind: "reference", to: "rooms", optional: true } }),
+        },
+        { moderated },
+      ),
+    });
+  const site = await openSite(reviews(true, false));
+  const room = await site.create("rooms", { name: "Suite" });
+  const { id } = await site.create("reviews", { words: "Warm" });
+  await site.staff("records.approve", { collection: "reviews", id });
+  await site.update("reviews", id, { words: "Itchy" });
+  await site.release(reviews(false, true));
+  await site.update("reviews", id, { roomId: room.id });
+  await site.release(reviews(true, true));
+  expect(await site.get("reviews", id, {}, nobody)).toMatchObject({ roomId: null, words: "Warm" });
+  expect(await site.get("reviews", id, { latest: true })).toMatchObject({
+    roomId: room.id,
+    words: "Itchy",
+  });
 });
