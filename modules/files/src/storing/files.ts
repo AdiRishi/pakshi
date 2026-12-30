@@ -65,7 +65,10 @@ const make = Effect.gen(function* () {
       (rows) => rows.map(({ file, ...owner }) => ({ file, owner })),
     );
 
-  const hiddenFromStaff = Effect.fnUntraced(function* (ids: readonly string[]) {
+  const hiddenFromStaff = Effect.fnUntraced(function* (
+    ids: readonly string[],
+    { former = false } = {},
+  ) {
     const hidden = new Set<string>();
     const { staff, pressedBy, actor, release } = yield* Call;
     if (!ids.length || (!staff && !pressedBy && actor !== "staff")) return hidden;
@@ -74,8 +77,10 @@ const make = Effect.gen(function* () {
     );
     if (!scoped.length) return hidden;
     // A detached file isn't a new upload, even before the nightly cleanup removes it.
-    const used = yield* readId(sql`SELECT DISTINCT file_id AS id FROM files_had
-      WHERE ${isOneOf(sql, "file_id", ids)} AND ${isOneOf(sql, "collection", scoped)}`);
+    const used =
+      yield* readId(sql`SELECT DISTINCT file_id AS id FROM files_had JOIN files f ON f.id = file_id
+      WHERE ${isOneOf(sql, "file_id", ids)} AND ${isOneOf(sql, "collection", scoped)}
+        AND (${Number(former)} OR NOT f.in_library)`);
     for (const { id } of used) hidden.add(id);
     if (!hidden.size) return hidden;
     const owners = (yield* usersOf([...hidden])).map(({ file, owner: { collection, id } }) => ({

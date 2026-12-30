@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import { Collections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
+import { people } from "../titles/references.ts";
 import { findTargets } from "./missing.ts";
 import { type SavedRow, storedIn, visible } from "./rows.ts";
 import { asksForThemselves, isStaffWork, readersOf } from "./scope.ts";
@@ -110,15 +111,16 @@ export const opensFile = Effect.fnUntraced(function* ({
   }
 
   const collections = yield* Collections.forStaff;
+  const staff = call.staff ?? call.initiator ?? null;
   const open = new Set<string>();
   const records = owners.flatMap(({ collection: to, id: part, file }) => {
+    if (to === people) {
+      if (mayDo(staff, "people.read")) open.add(file);
+      return [];
+    }
     const collection = collections.get(to);
     if (!collection) return [];
-    if (
-      !collection.staffScope &&
-      !mayDo(call.staff ?? call.initiator ?? null, permissionOn(to, "read"))
-    )
-      return [];
+    if (!collection.staffScope && !mayDo(staff, permissionOn(to, "read"))) return [];
     const [id = "", key] = part.split("/");
     if (
       collection.staffScope &&

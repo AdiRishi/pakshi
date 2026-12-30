@@ -99,9 +99,10 @@ export class Files extends Context.Service<
     readonly usersOf: (
       ids: readonly string[],
     ) => Effect.Effect<readonly { readonly file: string; readonly owner: FileOwner }[], SqlError>;
-    /** Files used by scoped records that this caller can no longer read through any owner. */
+    /** Only the current version of a library file is public. Other versions need a readable owner. */
     readonly hiddenFromStaff: (
       ids: readonly string[],
+      options?: { readonly former: boolean },
     ) => Effect.Effect<ReadonlySet<string>, SqlError, Call>;
     /**
      * Looks files up to show them. A private one gets an address that works for a while, only in the

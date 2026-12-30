@@ -154,19 +154,81 @@ it("does not read a detached private file as a fresh upload", async () => {
   expect(await read()).toBeUndefined();
 });
 
-it.each([
-  ["add", "in_use"],
-  ["replace", "not_found"],
-] as const)("cannot %s library media with a detached private file", async (operation, code) => {
-  const { desk, id, attach, definition, signInAs } = await pictures();
+async function withLibrary() {
+  const session = await pictures();
+  const { desk, definition, signInAs } = session;
   await desk.release({
     ...definition,
     collections: {
       ...definition.collections,
-      pages: { made: "content", fields: { title: { kind: "text" } } },
+      pages: { made: "content", fields: { photo: { kind: "image" } } },
     },
   });
+  return { ...session, owner: await signInAs("asha") };
+}
+
+it("keeps a library picture available for drafts after a scoped record releases it", async () => {
+  const { desk, id, photo, attach, owner } = await withLibrary();
+  await desk.staff("media.add", { ids: [id] }, owner);
+  await attach("drama");
+  await attach("drama", null);
+  const page = { collection: "pages", id: "front" };
+  await desk.staff(
+    "content.save_draft",
+    { ...page, language: "en", revision: null, values: { photo }, seo: null },
+    owner,
+  );
+  expect(await desk.staff("content.open", page, owner)).toMatchObject({
+    languages: [{ values: { photo } }],
+  });
+});
+
+it("lets an editor reuse a library picture held by a different branch", async () => {
+  const { desk, id, photo, attach, owner, assign, signInAs, ask } = await withLibrary();
+  await desk.staff("media.add", { ids: [id] }, owner);
+  await attach("drama");
+  await assign("ana", [{ ...sydney, role: "editor" }]);
+  await signInAs("ana");
+  const values = { branchId: "syd", subject: "Acting", seats: 3, photo };
+  expect(await ask("records.create", { collection, id: "new", values })).toMatchObject({
+    ok: { values: { photo } },
+  });
+});
+
+it("keeps a shared account photo available while the staff member can read people", async () => {
+  const { desk, definition, admin, signInAs, attach, photo, open } = await pictures();
+  await desk.release({
+    ...definition,
+    accounts: {
+      join: "app",
+      signInWith: [],
+      fields: { photo: { kind: "image", private: true, optional: true } },
+    },
+  });
+  const id = await desk.account("jo");
   const owner = await signInAs("asha");
+  const { version } = await desk.people("accounts.open", { id }, owner);
+  await desk.people("accounts.change", { id, version, values: { photo } }, owner);
+  await admin("staff.save_role", { id: "desk", label: "Desk", can: ["people.read"] });
+  const person = async () => desk.people("accounts.open", { id }, await signInAs("ana"));
+  const url = photoIn((await person()).values.photo).$image.url;
+  await attach("drama");
+  expect(await person()).toMatchObject({ values: { photo } });
+  expect((await open(url)).status).toBe(200);
+  await desk.write(
+    [{ change: "delete", collection, id: "drama", forever: true, if: null }],
+    business,
+  );
+  expect(await person()).toMatchObject({ values: { photo } });
+  await admin("staff.save_role", { id: "desk", label: "Desk", can: ["notices.read"] });
+  expect((await open(url)).status).toBe(403);
+});
+
+it.each([
+  ["add", "in_use"],
+  ["replace", "not_found"],
+] as const)("cannot %s library media with a detached private file", async (operation, code) => {
+  const { desk, id, attach, owner } = await withLibrary();
   const original = await desk.saveImage("page.png");
   await desk.staff("media.add", { ids: [original] }, owner);
   await attach("art");

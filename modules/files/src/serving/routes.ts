@@ -88,7 +88,7 @@ export const fileRoutes = HttpRouter.use(
       const { staff, visitor } = yield* Call;
       if (staff) {
         if (!former && !(yield* hasProof(id))) return false;
-        const hidden = yield* Effect.provideContext(hiddenFromStaff([id]), services);
+        const hidden = yield* Effect.provideContext(hiddenFromStaff([id], { former }), services);
         return !hidden.has(id);
       }
       if (yield* hasProof(id)) return true;
