@@ -366,9 +366,7 @@ it("leaves visitors with the Runtime that they have while it is too busy to answ
     return asksLive ? new Response("busy", { status: 503 }) : account.fetch(request);
   };
   const selling = buildOf("two", { payments: { currencies: { GBP: "strype" } } });
-  await expect(openShop({ ...account, fetch }).deploy(selling, "capable")).rejects.toThrow(
-    "strype",
-  );
+  await expect(openShop({ ...account, fetch }).deploy(selling, "new")).rejects.toThrow("strype");
   expect(await shop.status()).toMatchObject({
     runtime: shop.runtimeVersion("old"),
     unfinished: false,

@@ -56,19 +56,24 @@ it("requires a retained pin for rollback while staff access is restricted", asyn
   expect(await shop.page()).toMatchObject({ page: "second", release: 2 });
 });
 
+function withoutLiveStatus(account: ReturnType<typeof openShop>["account"]) {
+  return openShop({
+    ...account,
+    async fetch(input, init) {
+      const request = new Request(input, init);
+      if (request.url.endsWith("/deploy/status") && !request.headers.has("Pakshi-Version"))
+        return new Response("broken", { status: 500 });
+      return account.fetch(request);
+    },
+  });
+}
+
 it("keeps the protected Worker when the deployer cannot get status", async () => {
   const shop = openShop();
   const { account } = shop;
   await shop.deploy(buildOf("protected", scoped), "capable");
   const worker = account.liveVersion("shop-runtime")?.id;
-  const busy = openShop({
-    ...account,
-    async fetch(input, init) {
-      const request = new Request(input, init);
-      if (request.url.endsWith("/deploy/status")) return new Response("busy", { status: 500 });
-      return account.fetch(request);
-    },
-  });
+  const busy = withoutLiveStatus(account);
   await expect(busy.deploy(buildOf("old"))).rejects.toThrow(/staffScope/u);
   expect(account.liveVersion("shop-runtime")?.id).toBe(worker);
   expect(await shop.page()).toMatchObject({ page: "protected", release: 1 });
@@ -106,3 +111,39 @@ it("accepts legacy status for an ordinary site but never as proof for a scoped r
   );
   expect(await shop.page()).toMatchObject({ page: "ready", release: 2 });
 });
+
+it("recovers and repairs an ordinary site while its live Runtime cannot report status", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("original"), "old");
+  const { account } = shop;
+  const before = account.liveVersion("shop-runtime")?.id;
+  const busy = withoutLiveStatus(account);
+  await expect(busy.deploy(buildOf("new"), "broken shell")).rejects.toMatchObject({
+    _tag: "NoAnswer",
+  });
+  expect(account.liveVersion("shop-runtime")?.id).toBe(before);
+  expect(await shop.page()).toMatchObject({ page: "original" });
+  await busy.deploy(buildOf("new"), "fixed");
+  expect(await shop.page()).toMatchObject({ page: "new" });
+});
+
+it.each([5, 6])(
+  "checks an older installation without Runtime metadata at format %i",
+  async (format) => {
+    const shop = openShop();
+    const { account } = shop;
+    await shop.deploy(buildOf("original", { format }), "old");
+    const worker = account.liveVersion("shop-runtime");
+    if (!worker) throw new Error("Missing Runtime");
+    Object.assign(worker, { annotations: { "workers/tag": "build=old secrets=0" } });
+    const busy = withoutLiveStatus(account);
+    const deploy = busy.deploy(buildOf("new"), "fixed");
+    if (format === 5) {
+      await deploy;
+      expect(await shop.page()).toMatchObject({ page: "new" });
+    } else {
+      await expect(deploy).rejects.toThrow(/staffScope/u);
+      expect(account.liveVersion("shop-runtime")?.id).toBe(worker.id);
+    }
+  },
+);

@@ -4,6 +4,7 @@ import {
   checkScopePin,
   checkScopeReplacement,
   checkScopeSupport,
+  knownUnscoped,
   CloudflareError,
   createBucket,
   createSearchInstance,
@@ -59,7 +60,7 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
       reason: `${project.name} still has a database from an earlier version of Pakshi Cloud. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the project and make another one.`,
     });
   const status = found.runtime ? yield* open().liveStatus : null;
-  if (found.runtime) yield* checkScopeReplacement(runtime, status, found.site?.release);
+  if (found.runtime) yield* checkScopeReplacement(runtime, status, found.site, found.runtime);
   const inCharge = status?.runtimes.live ?? null;
   // It is another one if nobody could make the release live that visitors have.
   const forVisitors = status?.releases.find(
@@ -80,13 +81,13 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   yield* claimStorage(deployment);
   const upload = yield* readyToUpload(script, runtime, runtimeSettings, kept, versions[0] ?? null);
   yield* step("Uploading Pakshi's Runtime", uploadScript(script, upload));
+  const canRestore =
+    versions[0]?.enforcesStaffScope || knownUnscoped(status, found.site, found.runtime);
   yield* open(runtime.version)
     .runs({ id: uploadOf(runtimeSettings.label) })
     .pipe(
       Effect.tapError(() =>
-        (!status || status.staffScope?.required) && !versions[0]?.enforcesStaffScope
-          ? Effect.void
-          : uploadBefore(deployment, found, script, versions),
+        canRestore ? uploadBefore(deployment, found, script, versions) : Effect.void,
       ),
     );
   return status;
@@ -160,7 +161,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
   if (!upload && found.site?.worker !== uploadOf(runtimeSettings.label))
     yield* next.runs({ id: uploadOf(runtimeSettings.label) });
   const status = upload ? yield* uploadRuntime(deployment, found) : yield* open().liveStatus;
-  if (!upload) yield* checkScopeReplacement(runtime, status, found.site?.release);
+  if (!upload) yield* checkScopeReplacement(runtime, status, found.site, found.runtime);
   if (found.runtime && !found.site)
     yield* checkRestoreLaunch(next.askDatabase, deployment.want.restoredBackup);
   const release = yield* step("Preparing the database", next.prepare(manifest.definition));

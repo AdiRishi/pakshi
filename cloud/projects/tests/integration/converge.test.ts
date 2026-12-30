@@ -598,8 +598,7 @@ it("replaces a live Runtime that answers nothing any more", async () => {
       ? new Response("broken", { status: 500 })
       : walks.account.fetch(request);
   };
-  await walks.cloudWith(walks.account.fetch, "capable").listRuntimes();
-  await walks.wantBuild(buildOf("new"), "capable");
+  await walks.wantBuild(buildOf("new"), "second");
   await walks.cloudWith(fetch).converge(walks.project, walks.record);
   expect(await walks.page()).toMatchObject({ page: "new" });
   expect(walks.activated()).toBe(2);

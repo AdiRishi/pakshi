@@ -6,7 +6,7 @@ import { openKey, orderHeaders } from "./site/asking/ask-runtime.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
 import { LiveReleaseRefused } from "./site/errors.ts";
 import { findRuntime } from "./site/finding/look.ts";
-import { checkScopeSupport } from "./site/versions/staff-scope.ts";
+import { checkScopeReplacement, checkScopeSupport } from "./site/versions/staff-scope.ts";
 
 /** Where the Runtime of the live site is, and the headers with which it takes orders. */
 export const openLiveRuntime = Effect.fn("openLiveRuntime")(function* (name: string) {
@@ -32,10 +32,13 @@ export const checkLiveRuntime = Effect.fn("checkLiveRuntime")(function* (
   );
   if (!found) return;
   const client = yield* openRuntime(found.runtime, found.bucket);
-  if (!build.enforcesStaffScope) {
-    const status = yield* client.status;
-    yield* checkScopeSupport(build, status.staffScope?.required ?? false);
-  }
+  if (!build.enforcesStaffScope)
+    yield* checkScopeReplacement(
+      build,
+      yield* client.liveStatus,
+      found.site.label,
+      found.runtime.label,
+    );
   const [[live] = []] = yield* client.askDatabase([
     {
       sql: `SELECT json_extract(definition, '$.format') FROM pakshi_releases

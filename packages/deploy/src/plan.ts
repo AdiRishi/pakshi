@@ -123,7 +123,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   const same = !uploadRuntime && site?.label?.build === build.fingerprint;
   const client = runtime?.label && bucket !== null ? yield* openRuntime(runtime, bucket) : null;
   const status = !client ? null : same ? yield* client.status : yield* client.liveStatus;
-  if (client) yield* checkScopeReplacement(deployment.runtime, status, release);
+  if (client) yield* checkScopeReplacement(deployment.runtime, status, site?.label, runtime?.label);
   const current = same && status && release !== undefined ? releaseStatus(status, release) : null;
   if (status && current && hasStaffScope(build.definition))
     yield* checkScopePin(status, current.release, true);

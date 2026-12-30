@@ -42,7 +42,6 @@ const findRuntime = Effect.fn("findRuntime")(function* (version: string) {
   return {
     version,
     ...about,
-    enforcesStaffScope: about.enforcesStaffScope === true,
     readFiles: filesOf(version).read.pipe(
       Effect.flatMap((files) => Effect.fromNullishOr(files)),
       Effect.orDie,

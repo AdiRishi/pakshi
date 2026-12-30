@@ -41,7 +41,11 @@ import {
   uploadOverLive,
 } from "./site/versions/replace-live.ts";
 import { readText, runtimeFingerprint, runtimeVersion } from "./site/versions/runtime-version.ts";
-import { checkScopePin, checkScopeReplacement } from "./site/versions/staff-scope.ts";
+import {
+  checkScopePin,
+  checkScopeReplacement,
+  knownUnscoped,
+} from "./site/versions/staff-scope.ts";
 import { activateLive, switchTo } from "./site/versions/switch.ts";
 
 /**
@@ -136,6 +140,11 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
     inCharge === null
       ? others
       : others.filter((module) => [inCharge, forVisitors].includes(runtimeVersionOf(module)));
+  const keptIncapable =
+    kept.length === 0 ||
+    runtime.label?.enforcesStaffScope === "no" ||
+    status?.staffScope?.capable.length === 0;
+  const enforcesStaffScope = code.enforcesStaffScope ? "yes" : keptIncapable ? "no" : null;
   const replaced = new Set(code.studio.map(({ path }) => path));
   const record = liveCode && readAssetsRecord(liveCode);
   const studio = yield* uploadAssets(
@@ -161,6 +170,7 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
           visitsWorker,
           label: {
             build: runtimeFingerprint(code, visitsWorker),
+            ...(enforcesStaffScope && { enforcesStaffScope }),
             secrets: runtime.label?.secrets ?? 0,
           },
           studio,
@@ -171,15 +181,14 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
     ),
   );
   if (!isFirst) yield* replaceLive(runtime, version, { once: true });
+  const canRestore =
+    !isFirst &&
+    (runtime.label?.enforcesStaffScope === "yes" ||
+      knownUnscoped(status, site.label, runtime.label));
   yield* next
     .runs(version)
     .pipe(
-      Effect.tapError(() =>
-        isFirst ||
-        ((!status || status.staffScope?.required) && runtime.label?.enforcesStaffScope !== "yes")
-          ? Effect.void
-          : restoreRuntime(site, runtime, version),
-      ),
+      Effect.tapError(() => (canRestore ? restoreRuntime(site, runtime, version) : Effect.void)),
     );
   return version;
 });
@@ -216,7 +225,8 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   const client = yield* openRuntime(workers.runtime, found.names.bucket);
   const next = client.atVersion(code.version);
   const status = plan.isNew ? null : yield* finishLast(workers.site, client);
-  if (!plan.isNew) yield* checkScopeReplacement(code, status, workers.site.label?.release);
+  if (!plan.isNew)
+    yield* checkScopeReplacement(code, status, workers.site.label, workers.runtime.label);
   let { live: runtime } = workers.runtime;
   if (plan.uploadRuntime) {
     yield* report("Uploading Pakshi's Runtime");

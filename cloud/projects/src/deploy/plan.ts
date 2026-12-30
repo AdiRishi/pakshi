@@ -38,7 +38,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (
   const missing = filesMissing(manifest, files).length;
   const isLive = site?.build === build && site.runtime === version;
   const client = liveRuntime ? (yield* openRuntime(project))() : null;
-  if (client) yield* checkScopeReplacement(runtime, yield* client.liveStatus, site?.release);
+  if (client) yield* checkScopeReplacement(runtime, yield* client.liveStatus, site, liveRuntime);
   const leftBehind =
     client && !isLive
       ? yield* client.leftBehind(manifest.definition)

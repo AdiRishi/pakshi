@@ -68,6 +68,7 @@ export {
   checkScopePin,
   checkScopeReplacement,
   checkScopeSupport,
+  knownUnscoped,
 } from "./site/versions/staff-scope.ts";
 export { filesToKeep } from "./site/versions/assets-record.ts";
 export {

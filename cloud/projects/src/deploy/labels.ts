@@ -60,6 +60,8 @@ const RuntimeLabel = Schema.Struct({
   config: Schema.StringFromBase64Url.pipe(Schema.decodeTo(Schema.fromJsonString(RuntimeConfig))),
   /** The other versions that the script has. */
   keeps: Schema.optionalKey(Schema.String),
+  /** Only when every version explicitly declares that it cannot enforce staffScope. */
+  enforcesStaffScope: Schema.optionalKey(Schema.Literal("no")),
   /** Whether it is bound to a search index. A project keeps that, because an earlier build can come back. */
   search: Schema.optionalKey(Schema.Literal("yes")),
 });

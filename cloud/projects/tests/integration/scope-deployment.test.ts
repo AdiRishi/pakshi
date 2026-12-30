@@ -80,4 +80,34 @@ it("treats a stored Runtime without a capability declaration as incapable", asyn
   expect(await walks.deploy(buildOf("protected", scoped), "capable")).toMatchObject(refused);
   expect(walks.boundTo("VERSION")).toBeUndefined();
   expect(await walks.deploy(buildOf("ordinary"), "capable")).toMatchObject({ status: "done" });
+
+  const busy = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/deploy/status") && !request.headers.has("Pakshi-Version"))
+      return new Response("broken", { status: 500 });
+    return walks.account.fetch(request);
+  });
+  await walks.wantBuild(buildOf("downgrade"), "second");
+  expect(await busy.converge(walks.project, walks.record)).toMatchObject(refused);
+  expect(await walks.page()).toMatchObject({ page: "ordinary", release: 1 });
+});
+
+it("restores the ordinary Worker when live status and replacement readiness fail", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("original"));
+  const before = walks.boundTo("VERSION");
+  await walks.wantBuild(buildOf("new"), "second");
+  const cloud = walks.cloudWith(async (input, init) => {
+    const request = new Request(input, init);
+    if (
+      request.url.endsWith("/deploy/status") &&
+      (!request.headers.has("Pakshi-Version") ||
+        walks.boundTo("VERSION")?.json?.id !== before?.json?.id)
+    )
+      return new Response("busy", { status: 503 });
+    return walks.account.fetch(request);
+  });
+  expect(await cloud.converge(walks.project, walks.record)).toMatchObject({ status: "later" });
+  expect(walks.boundTo("VERSION")).toEqual(before);
+  expect(await walks.page()).toMatchObject({ page: "original" });
 });

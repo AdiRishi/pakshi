@@ -8,8 +8,8 @@ import { readPairs, writePairs } from "./pairs.ts";
 const Label = Schema.Struct({
   /** A hash of everything that was built. */
   build: Schema.String,
-  /** Whether the Runtime Worker can safely be restored on a restricted site. */
-  enforcesStaffScope: Schema.optionalKey(Schema.Literal("yes")),
+  /** "yes" identifies a capable shell. "no" requires every version to be incapable. */
+  enforcesStaffScope: Schema.optionalKey(Schema.Literals(["yes", "no"])),
   /** Only a version of the site is a release. */
   release: Schema.optionalKey(Schema.FiniteFromString),
   /** The format of a release's definition. */
