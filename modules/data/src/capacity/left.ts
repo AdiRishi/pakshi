@@ -83,56 +83,71 @@ const readPlace = Effect.fnUntraced(function* (
   return place;
 });
 
-/** How much one more record may take. */
-export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) {
+const availability = Effect.fnUntraced(function* (
+  input: Pick<DataInput<"data.left">, "collection" | "rule">,
+) {
   const collections = yield* Collections.all;
   const collection = yield* findCollection(input.collection);
   const rules = yield* chooseRules(collections, collection, input.rule);
-  const place = yield* readPlace(collection, rules, input.place);
-  const counted = rules.filter(
-    ({ place: needed }) => !needed.some((field) => place.get(field) === null),
-  );
   const call = yield* Call;
   const { visitor } = call;
-  if (isStaffWork(call)) {
-    // A shared limit minus only the visible bookings would overstate availability.
-    const scope = collection.staffScope;
-    if (scope) {
-      const target = place.get(scope.name);
-      const local =
-        typeof target === "string" && counted.every((one) => one.place.includes(scope.name));
-      const { sql } = yield* Database;
-      const access = staffSelection(
-        collection,
-        local ? { target } : { all: true },
-        call.staff ?? call.initiator ?? null,
-      );
-      if (!(yield* sql.unsafe(`SELECT 1 WHERE ${access.text}`, access.values)).length)
-        return yield* staffRefusal("not_allowed", forStaff.said("report.limited"));
-    }
-    const references = [...place].flatMap(([name, id]) => {
-      const field = collection.fields.get(name)?.field;
-      return typeof id === "string" && field?.kind === "reference" && name !== scope?.name
-        ? [{ to: field.to, id }]
-        : [];
-    });
-    if (!(yield* mayShowReferences(references, collection)))
-      return yield* staffRefusal("not_allowed", forStaff.said("report.limited"));
-  }
   const account = visitor ? yield* (yield* CurrentAccount).id : null;
   const mine = JSON.stringify([account, visitor?.guest ?? null].filter((one) => one !== null));
   const now = yield* Clock.currentTimeMillis;
-  const rooms = yield* Effect.forEach(counted, (capacity) => {
-    const fields = [...capacity.place, ...(capacity.rule.during ?? [])];
-    return remaining(
-      capacity,
-      fields.map((field) => place.get(field) ?? null),
-      { now, mine },
+  return Effect.fnUntraced(function* (given: DataInput<"data.left">["place"]) {
+    const place = yield* readPlace(collection, rules, given);
+    const counted = rules.filter(
+      ({ place: needed }) => !needed.some((field) => place.get(field) === null),
     );
+    if (isStaffWork(call)) {
+      // A shared limit minus only the visible bookings would overstate availability.
+      const scope = collection.staffScope;
+      if (scope) {
+        const target = place.get(scope.name);
+        const local =
+          typeof target === "string" && counted.every((one) => one.place.includes(scope.name));
+        const { sql } = yield* Database;
+        const access = staffSelection(
+          collection,
+          local ? { target } : { all: true },
+          call.staff ?? call.initiator ?? null,
+        );
+        if (!(yield* sql.unsafe(`SELECT 1 WHERE ${access.text}`, access.values)).length)
+          return yield* staffRefusal("not_allowed", forStaff.said("report.limited"));
+      }
+      const references = [...place].flatMap(([name, id]) => {
+        const field = collection.fields.get(name)?.field;
+        return typeof id === "string" && field?.kind === "reference" && name !== scope?.name
+          ? [{ to: field.to, id }]
+          : [];
+      });
+      if (!(yield* mayShowReferences(references, collection)))
+        return yield* staffRefusal("not_allowed", forStaff.said("report.limited"));
+    }
+    const rooms = yield* Effect.forEach(counted, (capacity) => {
+      const fields = [...capacity.place, ...(capacity.rule.during ?? [])];
+      return remaining(
+        capacity,
+        fields.map((field) => place.get(field) ?? null),
+        { now, mine },
+      );
+    });
+    if (rooms.some((room) => room <= 0)) return 0;
+    // One rule can count lessons and another the people in them. A record says how many people it
+    // brings, so that is the number that helps, once every rule has room for one more.
+    const byAmount = rooms.filter((_, index) => counted[index]?.rule.counts !== undefined);
+    return Math.floor(Math.min(...(byAmount.length ? byAmount : rooms), Number.MAX_SAFE_INTEGER));
   });
-  if (rooms.some((room) => room <= 0)) return 0;
-  // One rule can count lessons and another the people in them. A record says how many people it
-  // brings, so that is the number that helps, once every rule has room for one more.
-  const byAmount = rooms.filter((_, index) => counted[index]?.rule.counts !== undefined);
-  return Math.floor(Math.min(...(byAmount.length ? byAmount : rooms), Number.MAX_SAFE_INTEGER));
+});
+
+export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) {
+  const check = yield* availability(input);
+  return yield* check(input.place);
+});
+
+export const leftMany = Effect.fnUntraced(function* (input: DataInput<"data.left_many">) {
+  const check = yield* availability(input);
+  return yield* Effect.forEach(input.places, (place) =>
+    Effect.catchTag(check(place), "Refusal", Effect.succeed),
+  );
 });

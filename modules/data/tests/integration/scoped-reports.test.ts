@@ -250,6 +250,11 @@ it("checks the assigned branch for capacity without estimating a shared limit fr
   await expect(desk.left(collection, { branchId: "mel" }, ana)).rejects.toMatchObject({
     code: "not_allowed",
   });
+  const places = [{ branchId: "mel" }, { branchId: "syd" }];
+  expect(await desk.call("data.left_many", { collection, places }, ana)).toMatchObject([
+    { code: "not_allowed" },
+    3,
+  ]);
   expect(await desk.left(collection, { branchId: "mel" }, business)).toBe(4);
 });
 

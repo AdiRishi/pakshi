@@ -15,6 +15,7 @@ import type { AddedModuleParts } from "../definition/added-module.ts";
 import { RefusalError } from "../refusal.ts";
 import { ownName } from "../scope.ts";
 import { publicRead } from "../worker/public-reads.ts";
+import { sendAvailability } from "./availability.ts";
 import { currentContext, type Context, isInCheck, isInQuery } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
@@ -68,6 +69,8 @@ export function callerOf({ extension, actor, signInPath }: Caller) {
           `This runs without a visitor, so site has nobody to act for. Use ${onSystem(name, input, extension)}.`,
         ),
       );
+    // A write must not overtake a pending read or land between places in the same batch.
+    if (name !== "data.left_many") sendAvailability(context);
     const answer = await send(
       context,
       {

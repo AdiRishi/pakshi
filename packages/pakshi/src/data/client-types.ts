@@ -257,8 +257,11 @@ interface RecordsClient<
    * or the smallest number if none has `counts`. For a period it is the fewest at any moment in it.
    * Places that are held while someone pays are taken. `site.data` leaves out those that the visitor
    * holds, so somebody who goes back from the payment page can choose the same again. Use it in a
-   * page, and `site.system.data` in a handler. Many calls at once are one query. If a rule has a `name`, `left("bus")` and `left("tables", { tableId })` ask
-   * about that one alone.
+   * page, and `site.system.data` in a handler. If a rule has a `name`, `left("bus")` and
+   * `left("tables", { tableId })` ask about that one alone.
+   *
+   * Use `Promise.all` to check a calendar. Concurrent checks of the same collection and rule
+   * share a Runtime request in batches. A booking still checks capacity when it saves.
    */
   readonly left: LeftOf<D[N]>;
 }

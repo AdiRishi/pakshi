@@ -57,6 +57,7 @@ const inputs = (booking: string, account: string) => ({
   "data.find_moved": { path: "/old" },
   "data.get": { ...bookings, ...withFields, by: { id: booking } },
   "data.left": { collection: "bookings", place: {} },
+  "data.left_many": { collection: "bookings", places: [{}, {}] },
   "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], ...firstPage },
   "data.preview": {},
   "data.read_input": { fields: { name: { kind: "text" } }, values: { name: "Ana" }, files: {} },

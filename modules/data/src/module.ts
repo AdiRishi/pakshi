@@ -30,7 +30,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { left } from "./capacity/left.ts";
+import { left, leftMany } from "./capacity/left.ts";
 import { data, drafts, events, forms, menus, published } from "./contract/index.ts";
 import { DeletedAsked, EntriesAsked } from "./contract/staff/content.ts";
 import { RecordsAsked } from "./contract/staff/records.ts";
@@ -160,6 +160,7 @@ const siteModules = [
       count: reading(count),
       tally: reading(tally),
       left,
+      left_many: leftMany,
       write,
       preview: () => currentPreview,
       find_moved: findMoved,
