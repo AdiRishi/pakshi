@@ -1,5 +1,7 @@
-import { expect, it } from "vitest";
+import { shopCollections } from "@repo/definition";
+import { assert, expect, it } from "vitest";
 
+import { orderSongbook, payForSongbook, stockSongbooks } from "../support/orders.ts";
 import {
   askAsSite,
   openAsColleague,
@@ -38,6 +40,14 @@ const change = {
   },
   next: { invoice: null, credit_note: null },
 };
+
+const buyer = {
+  kind: "business",
+  name: "Valley Riding School",
+  place: change.issuer.place,
+  taxNumber: null,
+  otherNumbers: [],
+} as const;
 
 it("lets the business configure issuers without giving a payment reader or visitor that right", async () => {
   await openSite(
@@ -94,13 +104,6 @@ it("lets payment readers prepare corrections but requires recording permission a
   await settle();
 
   const { number } = await reader.call("money.prepare_correction", { payment });
-  const buyer = {
-    kind: "business",
-    name: "Valley Riding School",
-    place: change.issuer.place,
-    taxNumber: null,
-    otherNumbers: [],
-  } as const;
   const input = { payment, number, buyer, reason: "Bill the school", once: "employer" };
   const verifiedReader = await withApp(reader);
   await expect(verifiedReader.call("money.correct_invoice", input)).rejects.toMatchObject({
@@ -117,4 +120,32 @@ it("lets payment readers prepare corrections but requires recording permission a
     number: fixed.number,
     buyer,
   });
+});
+
+it("asks an order editor for a code before replacing a Shop invoice", async () => {
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite(
+    siteOf({
+      shop,
+      collections: shopCollections(shop),
+      payments: { currencies: { GBP: "stripe" } },
+      roles: { desk: { label: "Desk", can: ["orders.edit"] } },
+    }),
+  );
+  const owner = await openAsOwner();
+  const editor = await openAsColleague(owner, "Mira", "desk");
+  await owner.call("invoices.save_issuer", change);
+  await stockSongbooks(owner);
+  const { id, url } = await orderSongbook(owner, "Ines");
+  await payForSongbook(url);
+
+  const [original] = await editor.call("invoices.about", { source: "shop", sourceId: id });
+  assert.isDefined(original);
+  const input = { id, number: original.number, buyer, reason: "Bill the school", once: "school" };
+  await expect(editor.call("orders.correct_invoice", input)).rejects.toMatchObject({
+    code: "second_step",
+  });
+  const verified = await withApp(editor);
+  const { invoice } = await verified.call("orders.correct_invoice", input);
+  expect((await editor.call("invoices.get", { id: invoice.id })).document.buyer).toEqual(buyer);
 });

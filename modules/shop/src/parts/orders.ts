@@ -5,7 +5,13 @@ import { customerHistory } from "../customers/history.ts";
 import { countForPeople } from "../customers/orders-of.ts";
 import { orderFunding } from "../orders/funding.ts";
 import { oneOrder } from "../orders/present.ts";
-import { cancelOrder, changeBuyer, prepareCancel, replaceLink } from "../staff/change.ts";
+import {
+  cancelOrder,
+  changeBuyer,
+  correctInvoice,
+  prepareCancel,
+  replaceLink,
+} from "../staff/change.ts";
 import { claims, replace, sendAgain } from "../staff/claims.ts";
 import { draftChoices, getDraft, saveDraft, reviewDraft, cancelDraft } from "../staff/drafts.ts";
 import { exchange, exchangeChoices, reviewExchange } from "../staff/exchanges.ts";
@@ -64,6 +70,7 @@ const { operations, chooses } = defineModule(contract, {
     revisions,
     review_revision: reviewRevision,
     apply_revision: applyRevision,
+    correct_invoice: correctInvoice,
     change_buyer: changeBuyer,
     new_link: replaceLink,
     inspect_return: inspectReturn,

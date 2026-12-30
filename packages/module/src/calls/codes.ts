@@ -9,6 +9,7 @@ const asking: ReadonlyMap<string, Permission | "any staff"> = new Map([
   ["payments.refund", "payments.refund"],
   // It issues tax documents.
   ["money.correct_invoice", "payments.record"],
+  ["orders.correct_invoice", "orders.edit"],
   ["staff.change_role", "staff.edit"],
   ["staff.save_role", "staff.edit"],
   ["staff.delete_role", "staff.edit"],
