@@ -90,10 +90,11 @@ const issue = Effect.fnUntraced(function* (
     currency,
     language,
     buyer: yield* buyerOf(payment),
-    place:
-      payment.billing && payment.buyerPlace
-        ? { country: payment.buyerPlace.country, region: payment.buyerPlace.region }
-        : null,
+    place: null,
+    ...(payment.billing &&
+      payment.buyerPlace && {
+        customerRegion: { country: payment.buyerPlace.country, region: payment.buyerPlace.region },
+      }),
   });
   yield* (yield* Database).transaction(issuing);
   return yield* ask(invoices, "attach", { once: document.once });

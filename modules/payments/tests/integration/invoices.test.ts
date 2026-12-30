@@ -113,6 +113,40 @@ it("bills the current buyer when staff take cash after an abandoned business che
   ]);
 });
 
+it("keeps the fixed-rate seller's registration when the employee lives abroad", async () => {
+  const site = await openSite({ definition: vat });
+  await saveIssuer(site, {
+    ...school,
+    collects: [
+      {
+        place: "FR",
+        ratesOf: { country: "FR", region: "" },
+        taxNumber: "FR40123456824",
+        goodsUpTo: null,
+      },
+    ],
+  });
+  const place = {
+    line1: "4 rue de Lyon",
+    line2: "",
+    city: "Paris",
+    country: "FR",
+    region: "",
+    postcode: "75012",
+  };
+  const id = await browserOf(site, "asha").buy({
+    buyer: { ...employee, place, billing: employer },
+  });
+  expect(await documentsOf(site, id)).toMatchObject([
+    {
+      buyer: employer,
+      place: { country: "GB" },
+      seller: { taxNumber: "GB123456789" },
+      taxes: [{ name: "VAT", amount: 167 }],
+    },
+  ]);
+});
+
 it("uses the company's address and registrations on a guest's invoice", async () => {
   const site = await openSchool();
   const guest = browserOf(site, null, "guest-1");
