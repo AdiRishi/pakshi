@@ -9,16 +9,16 @@ const allowed = async () => true;
 it("synchronizes a first deployment after transfer and refuses an older generation", async () => {
   const walks = await openWalks();
   const { cloud, project } = walks;
-  foundBy(await cloud.advanceOwnership(project, 1));
+  foundBy(await cloud.advanceOwnership(project, 1, allowed));
   foundBy(await walks.deploy(buildOf("one", mail)));
   const { invitation } = foundBy(await cloud.inviteFirstOwner(project, input, allowed));
   expect(invitation.status).toBe("queued");
-  foundBy(await cloud.advanceOwnership(project, 1));
+  foundBy(await cloud.advanceOwnership(project, 1, allowed));
   expect(await cloud.inviteFirstOwner(project, input, allowed)).toEqual({
     status: "done",
     invitation: { ...invitation, status: "pending" },
   });
-  foundBy(await cloud.advanceOwnership(project, 2));
+  foundBy(await cloud.advanceOwnership(project, 2, allowed));
   expect(await cloud.inviteFirstOwner(project, input, allowed)).toMatchObject({
     status: "refused",
   });

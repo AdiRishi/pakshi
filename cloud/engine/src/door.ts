@@ -85,7 +85,7 @@ const door = {
   domainRecords: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   setDomain: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
   removeDomain: [Project, Hostname],
-  advanceOwnership: [Project, Ownership],
+  advanceOwnership: [Project, Ownership, Callback],
   inviteFirstOwner: [
     Project,
     Schema.Struct({

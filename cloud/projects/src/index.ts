@@ -37,9 +37,9 @@ import { lastTime, noteTime } from "./last-time.ts";
 import {
   advanceOwnership,
   type DoorPurpose,
-  inviteFirstOwner,
   findGivenUp,
   findLeftBehind,
+  inviteFirstOwner,
   linkForAccount,
   openDoor,
   removePeople,
@@ -215,8 +215,8 @@ const callsWith = (runtime: OwnRuntime) => ({
   setDomain: (project: Project, domain: ClaimedDomain) => outcomeOf(setDomain(project, domain)),
   removeDomain: (project: Project, hostname: string) => outcomeOf(removeDomain(project, hostname)),
   /** See `live-runtime.ts`. */
-  advanceOwnership: (project: Project, ownership: number) =>
-    outcomeOf(advanceOwnership(project, ownership)),
+  advanceOwnership: (project: Project, ownership: number, reserve: () => Promise<boolean>) =>
+    outcomeOf(advanceOwnership(project, ownership, reserve)),
   inviteFirstOwner: (
     project: Project,
     input: Parameters<typeof inviteFirstOwner>[1],

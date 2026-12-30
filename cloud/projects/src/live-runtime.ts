@@ -25,12 +25,26 @@ export const openLive = Effect.fn("openLive")(function* (project: Project) {
   return { site, runtime: open(), open };
 });
 
+const confirmAccess = Effect.fnUntraced(function* (
+  project: Project,
+  authorize: () => Promise<boolean>,
+) {
+  yield* checkLease(project);
+  if (!(yield* Effect.promise(() => authorize())))
+    return yield* new ProjectRefused({ reason: "Site access changed. Load the page again." });
+});
+
 /** A project can change hands before its first deployment. */
-export const advanceOwnership = (project: Project, ownership: number) =>
+export const advanceOwnership = (
+  project: Project,
+  ownership: number,
+  reserve: () => Promise<boolean>,
+) =>
   holding(
     project,
     Effect.gen(function* () {
       const { runtime, mark } = yield* lookAt(project);
+      yield* confirmAccess(project, reserve);
       if (runtime) {
         const open = yield* openRuntime(project);
         yield* open().advanceOwnership({ studio: yield* studioAddress(project), ownership });
@@ -59,9 +73,7 @@ export const inviteFirstOwner = (
       if (!site) return yield* notDeployed();
       const hosted = { studio: yield* studioAddress(project), ownership };
       yield* runtime.advanceOwnership(hosted);
-      yield* checkLease(project);
-      if (!(yield* Effect.promise(() => authorize())))
-        return yield* new ProjectRefused({ reason: "Site access changed. Load the page again." });
+      yield* confirmAccess(project, authorize);
       const invitation = yield* runtime.inviteFirstOwner({ hosted, email, replace });
       if (invitation.status === "handoff")
         return yield* new ProjectRefused({ reason: "Hosted Studio invitations require email." });

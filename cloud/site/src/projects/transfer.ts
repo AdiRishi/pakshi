@@ -7,7 +7,7 @@ import { noteIn } from "../deeds/note";
 import { clearSiteGrants } from "../people/grants";
 import { listOwners } from "../people/members";
 import { type Asked, findStanding, onlyWhileConnected, onlyWith } from "../people/people";
-import { type By, hasChanged, save } from "../people/save";
+import { authorize, type By, hasChanged, save } from "../people/save";
 import { foundIn, openPlatform, limitTo } from "../platform";
 import { site } from "../site";
 import { retiringPreviews } from "./previews";
@@ -183,24 +183,28 @@ async function moveProject(
     );
 
   const nextOwnership = project.nextOwnership ?? (project.studioOwnership ?? ownership) + 1;
-  await saveMove((data) =>
-    data.projects.update(
-      id,
-      { nextOwnership },
-      {
-        if: {
-          version,
-          organizationId: from,
-          ownership,
-          offerId,
-          takenOffline: false,
-          dataGoesAt: null,
-          rewindId: null,
-          restoring: null,
-        },
-      },
-    ),
+  const unchanged = {
+    version,
+    organizationId: from,
+    ownership,
+    offerId,
+    takenOffline: false,
+    dataGoesAt: null,
+    rewindId: null,
+    restoring: null,
+  };
+  const reserve = authorize(() =>
+    saveMove((data) => data.projects.update(id, { nextOwnership }, { if: unchanged })),
   );
+  const outcome = await openPlatform().advanceOwnership({ id, name }, nextOwnership, reserve);
+  if (outcome.status === "later")
+    throw new Refused({ reason: "Studio could not confirm the transfer. Try again in a minute." });
+  const { synchronized } = foundIn(outcome);
+  if (!synchronized && project.newestRelease > 0)
+    throw new Refused({
+      reason: "Studio did not confirm the ownership change. Check the site before moving it.",
+    });
+
   const reserved = await site.system.data.projects.get({ id });
   if (
     reserved?.nextOwnership !== nextOwnership ||
@@ -218,13 +222,6 @@ async function moveProject(
     listOwners(from),
     retiringPreviews(project, reserved.version),
   ]);
-  const { synchronized } = foundIn(
-    await openPlatform().advanceOwnership({ id, name }, nextOwnership),
-  );
-  if (!synchronized && reserved.newestRelease > 0)
-    throw new Refused({
-      reason: "Studio did not confirm the ownership change. Check the site before moving it.",
-    });
   const cleanup = crypto.randomUUID();
   await saveMove((data) => {
     previews.save(data, {
