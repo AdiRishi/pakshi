@@ -17,7 +17,7 @@ export function AmountField({ value, onChange, currencies, ...field }: AmountFie
   const [picked, setPicked] = useState(saved ?? currencies[0] ?? "");
   const currency = saved ?? picked;
   return (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="flex flex-wrap items-start gap-3">
       <div className="w-44">
         <MoneyField
           {...field}
