@@ -78,6 +78,9 @@ export function lessCredit(line: DocumentLine, taken: DocumentLine): DocumentLin
     quantity,
     net,
     discount: quantity > 0 ? Math.max(0, quantity * line.unitNet - net) : 0,
+    ...(line.grossDiscount !== undefined && {
+      grossDiscount: line.grossDiscount - (taken.grossDiscount ?? 0),
+    }),
     gross: line.gross - taken.gross,
     taxes: line.taxes.map((tax) => {
       const used = taken.taxes.find(component(tax));
@@ -117,5 +120,13 @@ export function creditPart(line: DocumentLine, gross: number): DocumentLine {
         : (taxable.get(tax.of) ?? net),
     amount: amounts[index] ?? 0,
   }));
-  return { ...line, quantity: 0, discount: 0, net, gross, taxes };
+  return {
+    ...line,
+    quantity: 0,
+    discount: 0,
+    ...(line.grossDiscount !== undefined && { grossDiscount: 0 }),
+    net,
+    gross,
+    taxes,
+  };
 }

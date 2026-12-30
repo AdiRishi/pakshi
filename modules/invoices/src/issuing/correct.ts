@@ -12,7 +12,7 @@ import { findNamed } from "../reading/named.ts";
 import { rulesOf } from "../rules/countries.ts";
 import { asOneTax } from "../rules/regions.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { linesLeft } from "./going-back.ts";
+import { creditHeader, creditLine, linesLeft } from "./going-back.ts";
 import { type Asked, write } from "./issue.ts";
 import { waitsForItsNumber } from "./owed.ts";
 
@@ -25,6 +25,7 @@ export const correct = Effect.fn("invoices.correct")(function* ({
   source,
   sourceId,
   buyer,
+  billingOnly,
   number,
   reason,
 }: InputOf<typeof invoices, "correct">) {
@@ -77,16 +78,17 @@ export const correct = Effect.fn("invoices.correct")(function* ({
     {
       issuer,
       credit: {
-        original: wrong,
-        calculation: document.calculation,
-        corrects: [{ number, issuedOn }],
-        lines: left.map((line) => ({ ...line, invoice: number })),
+        ...creditHeader(wrong),
+        lines: left.map((line) => creditLine(line, document)),
       },
     },
-    { replacedBy: next.number },
+    { replacedBy: next.number, suppliedOn },
   );
   const { country, region } =
-    (buyer.kind === "individual" && rulesOf(seller.place.country).byRegion && buyer.place) ||
+    (!billingOnly &&
+      buyer.kind === "individual" &&
+      rulesOf(seller.place.country).byRegion &&
+      buyer.place) ||
     document.place;
   const destination = { country, region };
   const moved =

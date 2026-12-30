@@ -174,7 +174,13 @@ export const Document = Schema.Struct({
   corrects: Schema.Array(Schema.Struct({ number: Schema.String, issuedOn: Schema.String })),
   /** For a credit note: the number of the invoice that takes the place of the one that was wrong. */
   replacedBy: Schema.optionalKey(Schema.String),
-  lines: Schema.Array(DocumentLine),
+  lines: Schema.Array(
+    Schema.Struct({
+      ...DocumentLine.fields,
+      /** A credit line keeps its invoice's calculation even when the note covers several. */
+      calculation: Schema.optionalKey(Sale.fields.calculation),
+    }),
+  ),
   net: Schema.Int,
   /** By name and rate. */
   taxes: Schema.Array(Tax),
