@@ -6,7 +6,7 @@ import { noteIn } from "../deeds/note";
 import type { By } from "../people/save";
 import { neverChecked } from "../people/studios";
 import { foundIn, openPlatform } from "../platform";
-import { beginOwnership, findOwnership } from "../projects/ownership";
+import { beginOwnership } from "../projects/ownership";
 import type { Project } from "../projects/projects";
 import { noteLive } from "../projects/record";
 import { site } from "../site";
@@ -61,14 +61,11 @@ export async function addFromCloudflare(
 ) {
   const seen = foundIn(await openPlatform().findLive({ id, name }));
   if (!seen.known) throw new Refused({ reason: `Cloudflare has no site ${name} with this ID.` });
-  const previous = await findOwnership(id, { at: site.now() });
-  if (previous && previous.organizationId !== organizationId)
-    throw new Refused({ reason: `Restore ${name} to its recorded organization before moving it.` });
-  const owner = { organizationId, ownership: previous?.ownership ?? 0 };
+  const owner = { organizationId, ownership: 0 };
   await site.system
     .batch((data) => {
       data.projects.create({ ...owner, name, staffCheckedAt: neverChecked }, { id });
-      if (!previous) beginOwnership(data, { id, ...owner }, site.now());
+      beginOwnership(data, { id, ...owner }, site.now());
       noteIn(data, actor, { what: "records.repaired", project: { id, name, organizationId } });
     })
     .catch(failWith("There is a record with this name or this ID already.", "duplicate"));

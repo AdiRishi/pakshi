@@ -224,6 +224,7 @@ it("recovers a missing site and a newer release after an installation restore", 
       refusedBuildId: null,
     });
     await site.system.data.projects.delete(projectId, { forever: true });
+    await site.system.data.projectOwnerships.delete(original.id, { forever: true });
     await site.system.data.lastTime.update("only", { time: new Date("2026-12-01T09:00Z") });
   });
 
@@ -251,19 +252,14 @@ it("recovers a missing site and a newer release after an installation restore", 
   expect(await vikram.status()).toMatchObject({ live: { release: 2 } });
   expect(
     await ada.run(() =>
-      adoptSite({ organization: vikram.organizationId, name: "wanda-site", id: projectId }),
-    ),
-  ).toMatchObject({ ok: false });
-  expect(
-    await ada.run(() =>
       adoptSite({ organization: wanda.organizationId, name: "wanda-site", id: projectId }),
     ),
   ).toMatchObject({ ok: true });
   expect(await wanda.assignment({ ownership: 0 })).toMatchObject({
     organizationId: wanda.organizationId,
-    since: original.since,
     until: null,
   });
+  expect(await wanda.assignment({ at: original.since })).toBeNull();
   await give(wanda.visitor, wanda.params.project, ["site.read", "releases.deploy"]);
   expect(await wanda.status()).toMatchObject({ live: { release: 1 } });
   await wanda.deploy("two");
