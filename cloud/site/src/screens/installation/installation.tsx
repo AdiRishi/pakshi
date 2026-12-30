@@ -23,7 +23,6 @@ import {
   compareNow,
   giveVersion,
   limitAllEmails,
-  type openInstallation,
   repairAll,
   tellAll,
   tryVersion,
@@ -40,17 +39,18 @@ import { useRepairs } from "../site/use-repairs";
 import { words as siteWords } from "../site/words";
 import { words as sitesWords } from "../sites/words";
 import { orRefuseForm, orSay } from "../use-do";
+import { missedIn, Outcomes, type Version } from "./outcomes";
 import { words } from "./words";
 
 const route = getRouteApi("/_app/installation");
-type Version = Awaited<ReturnType<typeof openInstallation>>["versions"][number];
 
 export function Installation() {
   const text = useWords(words);
-  const { sitesDomain, emailsFrom, signInWith, join } = route.useLoaderData();
+  const { sitesDomain, emailsFrom, signInWith, join, versions } = route.useLoaderData();
   const { items, count } = useAttention();
   const steps = useOpenSteps();
   const ways: readonly string[] = signInWith;
+  const isUpdating = versions.some(({ sites }) => sites.some(({ status }) => status === "waiting"));
   return (
     <Page
       title={text.title}
@@ -59,6 +59,8 @@ export function Installation() {
           <Mark tone="waiting">{text.needYou(count)}</Mark>
         ) : steps.length > 0 ? (
           <Mark tone="waiting">{text.stepsLeft(steps.length)}</Mark>
+        ) : isUpdating ? (
+          <Mark>{text.updating}</Mark>
         ) : (
           <Mark tone="good">{text.allWell}</Mark>
         )
@@ -107,7 +109,10 @@ function useAttention() {
   const giving = useAction(giveVersion);
   const untold = restores.filter(({ toldAt }) => toldAt === null);
   const stopped = versions.filter(({ isForAll, isStopped }) => isForAll && isStopped);
-  const count = untold.length + stopped.length + troubled.length;
+  const missed = versions.filter(
+    (version) => missedIn(version, versions).length > 0 && !stopped.includes(version),
+  );
+  const count = untold.length + stopped.length + missed.length + troubled.length;
   const waits = { tone: "waiting", label: text.waits } as const;
   const items = count > 0 && (
     <Section title={text.attention}>
@@ -168,6 +173,15 @@ function useAttention() {
                 },
               },
             ]}
+          />
+        ))}
+        {missed.map((version) => (
+          <Row
+            key={version.id}
+            icon={<Package />}
+            title={text.missed(missedIn(version, versions).length, version.name)}
+            detail={text.missedWhy}
+            state={{ tone: "bad", label: text.updateFailed }}
           />
         ))}
         {troubled.map(({ name, trouble, isWorking }) => {
@@ -395,9 +409,9 @@ function LimitOne({ names }: { readonly names: readonly string[] }) {
 }
 
 function VersionRow({ version }: { readonly version: Version }) {
-  const { id, name, storedAt, isForAll, isOlder, isStopped, waiting, problem } = version;
+  const { id, name, storedAt, isForAll, isOlder, isStopped, sites } = version;
   const text = useWords(words);
-  const { online } = route.useLoaderData();
+  const { online, versions } = route.useLoaderData();
   const { momentInside } = useFormat();
   const giving = useAction(giveVersion);
   const trying = useAction(tryVersion);
@@ -421,33 +435,28 @@ function VersionRow({ version }: { readonly version: Version }) {
     required: ["site"],
     save: async ({ site }) => orRefuseForm(trying.run)({ id, site: site ?? "" }),
   });
+  // A site on trial stands under the version it tries, and one that failed there under two.
+  const users = new Set(
+    versions
+      .flatMap((one) => one.sites.filter(({ current }) => current === name))
+      .map((one) => one.name),
+  );
+  const missed = missedIn(version, versions);
   const state = isStopped
     ? ({ tone: "bad", label: text.stopped } as const)
-    : isForAll
-      ? waiting
+    : !isForAll
+      ? undefined
+      : sites.some(({ status, trouble }) => status === "waiting" && trouble === null)
         ? ({ tone: "waiting", label: text.goesOut } as const)
-        : ({ tone: "good", label: text.forAll } as const)
-      : undefined;
+        : missed.length > 0 || sites.some(({ trouble }) => trouble !== null)
+          ? ({ tone: "waiting", label: text.attention } as const)
+          : ({ tone: "good", label: text.forAll } as const);
   return (
     <>
       <Row
         icon={<Package />}
         title={name}
-        detail={
-          <>
-            <p>
-              {[
-                text.published(momentInside(storedAt.getTime())),
-                text.withIt(version.withIt),
-                ...(waiting ? [text.waiting(waiting)] : []),
-                ...(version.skipped ? [text.skipped(version.skipped)] : []),
-              ].join(", ")}
-            </p>
-            {/* What stopped the one for all stands under what needs somebody. */}
-            {!isForAll && version.refusedBy !== null && <p>{text.refusedBy(version.refusedBy)}</p>}
-            {!isForAll && problem !== null && <p>{problem}</p>}
-          </>
-        }
+        detail={`${text.published(momentInside(storedAt.getTime()))}, ${text.withIt(users.size)}`}
         state={state}
         actions={
           isForAll
@@ -459,7 +468,9 @@ function VersionRow({ version }: { readonly version: Version }) {
                 give,
               ]
         }
-      />
+      >
+        <Outcomes version={version} missed={missed} />
+      </Row>
       <FormDialog
         form={form}
         title={text.tryTitle(name)}

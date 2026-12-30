@@ -12,9 +12,17 @@ export const words = inLanguages({
     stopped: "Stopped",
     goesOut: "Rolling out",
     withIt: (count: number) => (count === 1 ? "used by 1 site" : `used by ${count} sites`),
-    waiting: (count: number) => (count === 1 ? "1 site to update" : `${count} sites to update`),
-    skipped: (count: number) =>
-      count === 1 ? "1 site can't be updated yet" : `${count} sites can't be updated yet`,
+    sitesFor: (version: string) => `Sites for ${version}`,
+    sites: (count: number) => (count === 1 ? "1 site" : `${count} sites`),
+    outcomes: {
+      reverted: "Reverted",
+      skipped: "Skipped",
+      waiting: "Waiting",
+      updated: "Updated",
+    },
+    currentAndTarget: (current: string, target: string) =>
+      `Current version ${current}, target ${target}`,
+    notRecorded: "not recorded",
     refusedBy: (sites: string) => `The update failed for ${sites}.`,
     tryIt: "Try on one site…",
     tryTitle: (version: string) => `Try ${version} on one site`,
@@ -29,16 +37,22 @@ export const words = inLanguages({
     goBackAsk: (version: string) => `Roll all sites back to ${version}?`,
 
     allWell: "No action needed",
+    updating: "Updates in progress",
     needYou: (count: number) =>
       count === 1 ? "1 item needs attention" : `${count} items need attention`,
     stepsLeft: (count: number) => (count === 1 ? "1 step left" : `${count} steps left`),
     attention: "Needs attention",
     waits: "Waiting for you",
     stuck: "Stuck",
+    stuckSites: (count: number) => `${count} stuck`,
     versionStopped: (version: string) => `The rollout of ${version} has stopped`,
     versionStoppedWhy:
       "Several updates failed. Those sites keep their previous version, and Pakshi updates no more sites until you continue.",
     giveAgain: "Continue rollout",
+    missed: (count: number, version: string) =>
+      `${count === 1 ? "1 site" : `${count} sites`} couldn't be updated to ${version}`,
+    missedWhy: "The current version stays in place. The reasons are under Pakshi versions.",
+    updateFailed: "Not updated",
 
     first: "Next steps",
     firstWhy: "Complete these steps to set up the installation.",
@@ -150,11 +164,16 @@ export const words = inLanguages({
     stopped: "Arrêtée",
     goesOut: "Mise à jour en cours",
     withIt: (count) => (count === 1 ? "utilisée par 1 site" : `utilisée par ${count} sites`),
-    waiting: (count) => (count === 1 ? "1 site à mettre à jour" : `${count} sites à mettre à jour`),
-    skipped: (count) =>
-      count === 1
-        ? "1 site ne peut pas encore être mis à jour"
-        : `${count} sites ne peuvent pas encore être mis à jour`,
+    sitesFor: (version) => `Sites pour ${version}`,
+    sites: (count) => (count === 1 ? "1 site" : `${count} sites`),
+    outcomes: {
+      reverted: "Mise à jour annulée",
+      skipped: "Mise à jour impossible",
+      waiting: "En attente",
+      updated: "À jour",
+    },
+    currentAndTarget: (current, target) => `Version actuelle ${current}, version visée ${target}`,
+    notRecorded: "inconnue",
     refusedBy: (sites) => `La mise à jour a échoué pour ${sites}.`,
     tryIt: "Essayer sur un site…",
     tryTitle: (version) => `Essayer ${version} sur un site`,
@@ -169,6 +188,7 @@ export const words = inLanguages({
     goBackAsk: (version) => `Ramener tous les sites à ${version} ?`,
 
     allWell: "Rien à faire",
+    updating: "Mises à jour en cours",
     needYou: (count) =>
       count === 1
         ? "1 élément demande votre attention"
@@ -177,10 +197,17 @@ export const words = inLanguages({
     attention: "À voir",
     waits: "Vous attend",
     stuck: "Bloqué",
+    stuckSites: (count) => (count === 1 ? "1 bloqué" : `${count} bloqués`),
     versionStopped: (version) => `La mise à jour vers ${version} s'est arrêtée`,
     versionStoppedWhy:
       "Plusieurs mises à jour ont échoué. Ces sites gardent leur version précédente, et Pakshi ne met plus aucun site à jour avant que vous ne continuiez.",
     giveAgain: "Continuer la mise à jour",
+    missed: (count, version) =>
+      count === 1
+        ? `1 site n'a pas pu passer à ${version}`
+        : `${count} sites n'ont pas pu passer à ${version}`,
+    missedWhy: "La version actuelle reste en place. Les raisons sont sous Versions de Pakshi.",
+    updateFailed: "Pas à jour",
 
     first: "Prochaines étapes",
     firstWhy: "Suivez ces étapes pour préparer l'installation.",
