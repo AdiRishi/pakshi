@@ -64,7 +64,14 @@ PAKSHI_CLOUD=https://pakshi.acme-sites.com npx pakshi login
 - Owners also manage membership, site permissions and [transfers](./move.mdx).
 - Administrators manage all organizations, console accounts and Pakshi versions.
 
-After launch, an organization owner can choose **Make a link for an owner** on the site's menu or use the [owner command](./deploy.mdx). Verify that the owner can sign in to the live Studio. Staff decide what content to publish.
+After launch, an organization owner invites the first Studio owner. No site permission is needed, but the site must be online with [email set up](./email.mdx).
+
+1. On the organization page, find the site under **Site permissions** and choose **First Studio owner**.
+2. Choose **Invite the first owner**. Enter the person's email address and choose **Send invitation**. Studio queues the email. The console can't see whether it arrives or is accepted.
+3. If an earlier invitation is still open, Studio keeps it. It may be for another address. To withdraw it and invite someone else, choose **Replace the invitation**.
+4. Verify that the owner can sign in to the live Studio. Staff decide what content to publish.
+
+After someone accepts, the first setup stays closed, even if every owner leaves. The owners in Studio invite everyone else.
 
 ## Automate releases
 

@@ -29,6 +29,7 @@ import { Row, Rows } from "../frame/rows";
 import { State } from "../sites/state";
 import { words as siteWords } from "../sites/words";
 import { orRefuseForm, orSay } from "../use-do";
+import { words as firstOwnerWords } from "./first-owner-words";
 import { useRoleActions } from "./roles";
 import { words } from "./words";
 
@@ -51,6 +52,7 @@ export function Organization() {
   } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
+  const { firstOwner } = useWords(firstOwnerWords);
   const { hasOrganizations } = useMe();
   const deleting = useAction(endOrganization);
   const revise = useAction(reviseInvitation);
@@ -189,6 +191,15 @@ export function Organization() {
                 link={
                   <Link to="/organizations/$id/permissions/$name" params={{ id, name: managed }} />
                 }
+                actions={[
+                  {
+                    label: firstOwner,
+                    about: managed,
+                    link: (
+                      <Link to="/organizations/$id/studio/$name" params={{ id, name: managed }} />
+                    ),
+                  },
+                ]}
               />
             ))}
           </Rows>

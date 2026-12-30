@@ -8,8 +8,8 @@ import {
   useForm,
   useFormat,
 } from "@repo/ui";
-import { getRouteApi } from "@tanstack/react-router";
-import { ArrowRightLeft, CirclePause, LogOut, Mail, Trash2 } from "lucide-react";
+import { getRouteApi, Link } from "@tanstack/react-router";
+import { ArrowRightLeft, CirclePause, LogOut, Mail, Trash2, UserPlus } from "lucide-react";
 import { useAction } from "pakshi/react";
 import { useState } from "react";
 
@@ -18,6 +18,7 @@ import { moveToOrganization, startDeletion, takeSiteOffline } from "../../pages/
 import { useWords } from "../../words";
 import { useMe } from "../frame/frame";
 import { Row, Rows } from "../frame/rows";
+import { words as firstOwnerWords } from "../people/first-owner-words";
 import { orRefuseForm, orSay } from "../use-do";
 import { EmailLimit } from "./email-limit";
 import { useSite } from "./frame";
@@ -39,6 +40,7 @@ export function Settings() {
         <Rows>
           <Emails />
           {canManage && canChange && otherOrganizations.length > 0 && <Move />}
+          {canManage && canChange && live && <FirstOwner />}
           {permissions.includes("site.renewKey") && canChange && live && <SignOutAll />}
         </Rows>
       </Section>
@@ -83,6 +85,19 @@ function Emails() {
         onOpenChange={setIsOpen}
       />
     </>
+  );
+}
+
+function FirstOwner() {
+  const { name, organization } = useSite();
+  const { firstOwner, settingsWhy } = useWords(firstOwnerWords);
+  return (
+    <Row
+      icon={<UserPlus />}
+      title={firstOwner}
+      detail={settingsWhy}
+      link={<Link to="/organizations/$id/studio/$name" params={{ id: organization.id, name }} />}
+    />
   );
 }
 

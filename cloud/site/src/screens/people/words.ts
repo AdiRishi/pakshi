@@ -184,7 +184,7 @@ export const words = inLanguages({
       "A role covers the organization. Working on a site takes permissions that an owner chooses for each person.",
     sitePermissions: "Site permissions",
     sitePermissionsWhy:
-      "Choose a site to see and change what each person can do with it, including you.",
+      "Choose a site to see and change what each person can do with it, including you. First Studio owner is for a site whose Studio nobody has set up yet.",
     noneToOpen:
       "You have no permission to open a site here. Choose your own under Site permissions.",
     invitations: "Organization invitations",
@@ -406,7 +406,7 @@ export const words = inLanguages({
       "Un rôle concerne l'organisation. Pour travailler sur un site, il faut des permissions qu'un propriétaire choisit pour chaque personne.",
     sitePermissions: "Permissions par site",
     sitePermissionsWhy:
-      "Choisissez un site pour voir et changer ce que chaque personne peut y faire, vous aussi.",
+      "Choisissez un site pour voir et changer ce que chaque personne peut y faire, vous aussi. Premier propriétaire de Studio concerne un site dont personne n'a encore configuré le Studio.",
     noneToOpen:
       "Vous n'avez la permission d'ouvrir aucun site ici. Choisissez les vôtres sous Permissions par site.",
     invitations: "Invitations à l'organisation",
