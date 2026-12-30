@@ -1,3 +1,4 @@
+import { hostedUsage } from "@repo/module/usage";
 import type { BatchOf, RecordOf } from "pakshi";
 
 import { site } from "../site";
@@ -45,4 +46,9 @@ export async function findOwnership(
     limit: 2,
   });
   return items.length === 1 ? (items[0] ?? null) : null;
+}
+
+export async function projectUsage(stamp: Parameters<typeof hostedUsage>[0]) {
+  const assignment = await findOwnership(stamp.projectId, { ownership: stamp.ownership });
+  return hostedUsage(stamp, assignment);
 }

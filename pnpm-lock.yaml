@@ -1031,6 +1031,9 @@ importers:
       '@repo/deploy':
         specifier: workspace:*
         version: link:../../packages/deploy
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
       '@repo/ui':
         specifier: workspace:*
         version: link:../../packages/ui

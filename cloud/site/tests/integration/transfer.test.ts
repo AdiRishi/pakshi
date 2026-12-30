@@ -17,6 +17,7 @@ import {
   openSite,
   takeSite,
 } from "../../src/pages/site";
+import { projectUsage } from "../../src/projects/ownership";
 import { site } from "../../src/site";
 import {
   accept,
@@ -107,6 +108,40 @@ it("keeps both owners' usage periods after deleting the old organization and rol
   expect(await sender.assignment({ at: before })).toMatchObject({
     organizationId: sender.organizationId,
     ownership: 0,
+  });
+});
+
+it("checks a late usage stamp against the owner and the whole interval after a move", async () => {
+  const sender = await invite("clay");
+  const recipient = await invite("pots");
+  const { visitor } = await openInstallation();
+  const since = await visitor.run(async () => site.now().getTime());
+  await local.advance("1 minute");
+  await moveTo(sender, "pots");
+  const offer = await reviewOffer(recipient, sender);
+  expect(await recipient.visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
+  const assignment = await sender.assignment({ ownership: 0 });
+  expect.assert(assignment?.until);
+  const until = assignment.until.getTime();
+  const scope = {
+    installation: "public",
+    projectId: sender.projectId,
+    organizationId: sender.organizationId,
+    ownership: 0,
+    previewId: null,
+  };
+  const first = { ...scope, producer: "search", since, until } as const;
+  const check = (period: Parameters<typeof projectUsage>[0]) =>
+    visitor.run(() => projectUsage(period));
+  expect(await check(first)).toMatchObject({ scope, since, until });
+  expect(await check({ ...first, until: until + 1 })).toMatchObject({ scope: null });
+  expect(await check({ ...first, organizationId: recipient.organizationId })).toMatchObject({
+    scope: null,
+  });
+  const next = { ...scope, ownership: 1, organizationId: recipient.organizationId };
+  expect(await check({ ...first, ...next })).toMatchObject({ scope: null });
+  expect(await check({ ...first, ...next, since: until, until: until + 1 })).toMatchObject({
+    scope: next,
   });
 });
 
