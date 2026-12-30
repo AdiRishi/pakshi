@@ -4,8 +4,6 @@ import { definitionOf, hasSiteFile, inspectFramework } from "@repo/local";
 
 import { features, type Inspection } from "./inspection.ts";
 
-// Vite needs its native parser. Project code runs after we give up access to native addons.
-process.permission.drop("addons");
 const root = process.cwd();
 const build = await inspectFramework(root).catch(() => null);
 

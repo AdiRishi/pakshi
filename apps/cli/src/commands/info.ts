@@ -70,7 +70,7 @@ export const info = Effect.fnUntraced(function* () {
   const framework = inspection?.framework ?? null;
   const site = inspection?.site;
   const modules = site ? [...site.features, ...site.added] : null;
-  if (!inspection) issues.push("Couldn't finish local inspection. Use Node 26.3 or later.");
+  if (!inspection) issues.push("Couldn't finish local inspection.");
   else if (!framework)
     issues.push("Can't identify the framework from the local build configuration.");
   if (!site)
