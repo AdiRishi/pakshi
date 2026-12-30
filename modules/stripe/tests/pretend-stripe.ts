@@ -80,6 +80,7 @@ export class PretendStripe implements PretendCompany {
   readonly sessions: Session[] = [];
   readonly intents: Payment[] = [];
   readonly refunds: Refund[] = [];
+  refundStatus: "pending" | "succeeded" = "succeeded";
   readonly disputes: { id: string; [key: string]: Json }[] = [];
   pageSize = 100;
   loseSubscriptionReply = false;
@@ -386,7 +387,10 @@ export class PretendStripe implements PretendCompany {
       const payment = this.intents.find((one) => one.id === form.get("payment_intent"));
       const amount = Number(form.get("amount"));
       const returned = this.refunds
-        .filter((one) => one.payment_intent === payment?.id && one.status !== "failed")
+        .filter(
+          ({ payment_intent, status }) =>
+            payment_intent === payment?.id && status !== "failed" && status !== "canceled",
+        )
         .reduce((total, one) => total + one.amount, 0);
       if (!payment || amount + returned > payment.amount_received)
         return no(400, "invalid_request_error");
@@ -395,7 +399,7 @@ export class PretendStripe implements PretendCompany {
         payment_intent: payment.id,
         amount,
         currency: payment.currency,
-        status: "succeeded",
+        status: this.refundStatus,
       };
       this.refunds.push(refund);
       return Response.json(refund);
