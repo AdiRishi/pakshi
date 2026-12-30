@@ -162,7 +162,7 @@ export class RuntimeFailed extends Schema.TaggedError<
   }
 }
 
-/** Visitors have the new release, but activation failed or wasn't confirmed. */
+/** Activation failed or wasn't confirmed after the switch to this release. */
 export class NotActivated extends Schema.TaggedError<
   NotActivated,
   { readonly brand: unique symbol }
