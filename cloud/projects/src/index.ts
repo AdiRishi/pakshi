@@ -35,7 +35,9 @@ import { type ClaimedDomain, domainRecords, removeDomain, setDomain } from "./do
 import { findFailures, findRequest } from "./failures.ts";
 import { lastTime, noteTime } from "./last-time.ts";
 import {
+  advanceOwnership,
   type DoorPurpose,
+  inviteFirstOwner,
   findGivenUp,
   findLeftBehind,
   linkForAccount,
@@ -213,6 +215,13 @@ const callsWith = (runtime: OwnRuntime) => ({
   setDomain: (project: Project, domain: ClaimedDomain) => outcomeOf(setDomain(project, domain)),
   removeDomain: (project: Project, hostname: string) => outcomeOf(removeDomain(project, hostname)),
   /** See `live-runtime.ts`. */
+  advanceOwnership: (project: Project, ownership: number) =>
+    outcomeOf(advanceOwnership(project, ownership)),
+  inviteFirstOwner: (
+    project: Project,
+    input: Parameters<typeof inviteFirstOwner>[1],
+    authorize: () => Promise<boolean>,
+  ) => outcomeOf(inviteFirstOwner(project, input, authorize)),
   openDoor: (project: Project, purpose: DoorPurpose, holders: readonly string[]) =>
     outcomeOf(openDoor(project, purpose, holders)),
   closeDoors: (project: Project, id: string) => outcomeOf(Effect.as(closeDoors(project, [id]), {})),
