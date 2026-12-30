@@ -417,10 +417,11 @@ export async function fakeRuntime(
       if (
         !bindingOf(version, "DEPLOYERS") ||
         bindingOf(version, "SIMULATED") ||
-        bindingOf(version, "STUDIO_ADDRESS")?.text !== studio ||
-        ownership < (database.ownership ?? 0)
+        bindingOf(version, "STUDIO_ADDRESS")?.text !== studio
       )
         return refuse("Wrong Studio ownership.");
+      if (database.preparedBy === null) return new Response(null, { status: 204 });
+      if (ownership < (database.ownership ?? 0)) return refuse("Wrong Studio ownership.");
       if (ownership > (database.ownership ?? 0)) delete database.nomination;
       database.ownership = ownership;
       return new Response(null, { status: 204 });

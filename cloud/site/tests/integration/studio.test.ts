@@ -13,6 +13,7 @@ import {
   accept,
   activity,
   before,
+  give,
   intercept,
   invite,
   type Invited,
@@ -21,6 +22,7 @@ import {
   openInstallation,
   reviewOffer,
   showBuild,
+  upload,
 } from "../cloud";
 
 it("keeps a live site with the sender until Studio confirms the ownership change", async () => {
@@ -60,6 +62,33 @@ const nominate = (
 
 const first = "studio@example.org";
 const second = "curator@example.org";
+
+it("lets the receiving organization launch and nominate after a refused first deployment", async () => {
+  const sender = await invite("potter");
+  const recipient = await invite("guild");
+  const { params } = sender;
+  const broken = await sender.deploy("broken");
+  expect(await sender.status()).toMatchObject({ live: null, refused: { build: broken } });
+  const original = await setup(sender);
+  await sender.ask((cloud) =>
+    cloud.transfer.start({ params, payload: { organization: "Organization of guild" } }),
+  );
+  const offer = await reviewOffer(recipient, sender);
+  const { visitor, ask } = recipient;
+  expect(await visitor.run(() => takeSite(offer))).toMatchObject({ ok: true });
+
+  await give(visitor, offer.name, ["releases.deploy"]);
+  const build = await upload(ask, params, "mail");
+  await ask((cloud) => cloud.project.deploy({ params, payload: { build } }));
+  await local.advance("0 minutes");
+  expect(await nominate(sender.visitor, original, first)).toMatchObject({ ok: false });
+  const received = await visitor.run(() => openStudioSetup({ name: offer.name }));
+  expect(received.ownership).toBe(1);
+  expect(await nominate(visitor, received, second)).toMatchObject({
+    ok: true,
+    value: { status: "queued" },
+  });
+});
 
 it("lets an accepted owner without site grants nominate and replace exactly the pending invitation", async () => {
   const site = await invite("print");

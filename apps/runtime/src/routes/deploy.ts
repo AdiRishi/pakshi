@@ -175,7 +175,8 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     .handle("advanceOwnership", ({ payload }) =>
       Effect.gen(function* () {
         yield* setupAuthority(payload);
-        return yield* calling({ actor: "business" }, advanceOwnership(payload.ownership));
+        // Preparation creates the table. Cloud resends the generation before each nomination.
+        if (yield* hasTable("staff_setup")) yield* advanceOwnership(payload.ownership);
       }).pipe(orRefuse),
     )
     .handle("removeStaff", ({ payload }) => orRefuse(removeStaff(payload.emails)))
