@@ -7,7 +7,7 @@ import { add, drop } from "../rules/books.ts";
 import { missingOf, notHere } from "../stock/allocation.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { ridesAlong } from "./cash.ts";
-import { coverageLeft, writeCoverage } from "./coverage.ts";
+import { chargeOnly, coverageLeft, writeCoverage } from "./coverage.ts";
 import type { ParcelRow } from "./parcels.ts";
 import {
   hereOf,
@@ -73,7 +73,7 @@ export const assignParcelLines = Effect.fnUntraced(function* (
       parcel_id: id,
       line_id: line.id,
       units,
-      coverage: writeCoverage(coverage ? coverage(line, value) : [[0, value]]),
+      coverage: writeCoverage(coverage ? coverage(line, gone) : chargeOnly(value)),
       value,
       taxes: writeTaxes(gone.taxes),
     };

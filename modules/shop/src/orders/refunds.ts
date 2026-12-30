@@ -1,6 +1,6 @@
 import { wireMoney } from "@repo/definition/wire";
 import { DocumentLine, invoices } from "@repo/invoices/contract";
-import { creditPart, lessCredit, partOf, taxTotal } from "@repo/invoices/rules";
+import { creditFits, creditPart, lessCredit, partOf, taxTotal } from "@repo/invoices/rules";
 import { ask, Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -8,10 +8,11 @@ import * as Schema from "effect/Schema";
 import { add, drop, type Pool } from "../rules/books.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { outstandingCredit } from "./allocations.ts";
+import { pieceValue } from "./coverage.ts";
 import { lateCreditParts, lateSource, saleOf, sold, soldPart } from "./invoice.ts";
-import { refundSources, usesFor } from "./refund-sources.ts";
+import { refundSources, splitCredit, surrender, usesFor } from "./refund-sources.ts";
 import { type ReturnedPiece } from "./returned.ts";
-import { linesOf, type OrderRow } from "./rows.ts";
+import { findOrders, linesOf, type LineRow, type OrderRow } from "./rows.ts";
 
 const readParts = rowsOf(
   Schema.Struct({
@@ -54,6 +55,13 @@ export function showCredit(
   return { number, amount: wireMoney(amount, currency), tax: wireMoney(tax, currency) };
 }
 
+export const creditsOn = Effect.fnUntraced(function* (documents: readonly string[]) {
+  const { sql } = yield* Database;
+  return yield* readNotes(
+    sql`SELECT * FROM shop_refund_credits WHERE ${isOneOf(sql, "document", documents)}`,
+  );
+});
+
 export const creditsFor = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
   const notes = yield* readNotes(sql`SELECT c.* FROM shop_refund_credits c
@@ -61,7 +69,6 @@ export const creditsFor = Effect.fnUntraced(function* (orders: readonly string[]
     ORDER BY c.refund, c.position`);
   const grouped = Map.groupBy(notes, (note) => note.refund);
   return {
-    notes,
     forRefund: (refund: string, currency: string) =>
       (grouped.get(refund) ?? []).map((note) => showCredit(note, currency)),
   };
@@ -100,6 +107,99 @@ function creditTotals(lines: readonly DocumentLine[]) {
   };
 }
 
+const notesFor = Effect.fnUntraced(function* (sourceId: string, lines: readonly DocumentLine[]) {
+  if (!lines.length) return [];
+  const groups = yield* ask(invoices, "credit_groups", { source: "shop", sourceId, lines });
+  return groups.map((items) => {
+    const { creditAmount, tax } = creditTotals(items);
+    return { source: sourceId, lines: items, amount: creditAmount, tax, number: null };
+  });
+});
+
+function addCredit(line: DocumentLine, more: DocumentLine): DocumentLine {
+  return {
+    ...line,
+    gross: line.gross + more.gross,
+    net: line.net + more.net,
+    quantity: line.quantity + more.quantity,
+    discount: line.discount + more.discount,
+    grossDiscount: (line.grossDiscount ?? 0) + (more.grossDiscount ?? 0),
+    taxes: line.taxes.map((tax, index) => ({
+      ...tax,
+      amount: tax.amount + more.taxes[index]!.amount,
+      taxable: tax.taxable + more.taxes[index]!.taxable,
+    })),
+  };
+}
+
+type Uses = ReturnType<typeof usesFor>;
+
+// Attach the original parcel's tax once. Later exchanges split the credit carried by the transfer.
+function transferCredits(
+  transfers: Uses["transfers"],
+  pieces: readonly ReturnedPiece[],
+  current: readonly LineRow[],
+  balances: ReadonlyMap<string, DocumentLine> | null,
+  credits: readonly DocumentLine[],
+) {
+  const byPiece = new Map(pieces.map((piece) => [piece.id, piece]));
+  const byLine = new Map(current.map((line) => [line.id, line]));
+  const remaining = new Map(balances ?? current.map((line) => [line.id, sold(line)] as const));
+  for (const credit of credits) {
+    const left = remaining.get(credit.source);
+    if (left) remaining.set(credit.source, lessCredit(left, credit));
+  }
+  const pools = new Map<string, DocumentLine>();
+  return transfers.map((use) => {
+    if (use.inherited !== null || !use.source) return use;
+    const left = remaining.get(use.source);
+    if (!left?.gross) return { ...use, source: null };
+    const key = `${use.piece}:${use.source}`;
+    const piece = byPiece.get(use.piece!)!;
+    const original = { ...soldPart(byLine.get(piece.line)!, piece), source: use.source };
+    const pool = pools.get(key) ?? (creditFits(original, left) ? original : left);
+    const { taken, left: rest } = splitCredit(pool, use.amount);
+    pools.set(key, rest);
+    remaining.set(use.source, lessCredit(left, taken));
+    return { ...use, credit: taken };
+  });
+}
+
+const inheritedCredits = Effect.fnUntraced(function* (parts: Uses["parts"], exchange: boolean) {
+  const inherited = parts.flatMap((part) =>
+    part.uses.flatMap((use) => (use.credit ? [{ sale: use.sale, credit: use.credit }] : [])),
+  );
+  const bySale = Map.groupBy(inherited, (use) => use.sale);
+  const lines: DocumentLine[] = [];
+  const notes: Effect.Success<ReturnType<typeof notesFor>> = [];
+  if (!bySale.size) return { lines, notes };
+  const { sql } = yield* Database;
+  const orders = yield* findOrders(isOneOf(sql, "id", [...bySale.keys()]));
+  for (const [sourceId, uses] of bySale) {
+    const original = orders.find((item) => item.id === sourceId)!;
+    const invoiced = yield* saleOf(original, original.updated_at);
+    const balances = invoiced
+      ? yield* ask(invoices, "remaining", { source: "shop", sourceId })
+      : [];
+    const credits = [];
+    for (const [source, portions] of Map.groupBy(uses, (use) => use.credit.source)) {
+      const amount = portions.map((use) => use.credit).reduce(addCredit);
+      const left = balances.find((line) => line.source === source);
+      if (invoiced && !left) continue;
+      const selected =
+        left && !creditFits(amount, left)
+          ? creditPart(left, Math.min(left.gross, amount.gross))
+          : amount;
+      credits.push(
+        exchange ? { ...selected, quantity: 0, discount: 0, grossDiscount: 0 } : selected,
+      );
+    }
+    lines.push(...credits);
+    if (invoiced) notes.push(...(yield* notesFor(sourceId, credits)));
+  }
+  return { lines, notes };
+});
+
 type Inspected = {
   inspection: string;
   pieces: readonly ReturnedPiece[];
@@ -112,14 +212,18 @@ export type Reason =
   | { kind: "goodwill"; payment: string; amount: number };
 
 /** Reserve against the receipts that covered the selected lines, including earlier pending refunds. */
-export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: Reason) {
+export const refundPlan = Effect.fnUntraced(function* (
+  order: OrderRow,
+  reason: Reason,
+  exchange?: Effect.Success<ReturnType<typeof surrender>>,
+) {
   const { id, currency } = order;
   const current = (yield* linesOf([id])).get(id) ?? [];
   const previous = yield* refundsFor(id);
-  const { available, allocated, receipts, take, takePiece, recovered } = yield* refundSources(
-    id,
-    order.pay_by === "cash",
-  );
+  const { available, allocated, receipts, take, takePiece, recovered } =
+    reason.kind === "exchange"
+      ? (exchange ?? (yield* surrender(order, reason.pieces))).sources
+      : yield* refundSources(id, order.pay_by === "cash");
   const late = new Set(recovered.values());
   if (
     reason.kind === "goodwill" &&
@@ -148,19 +252,13 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
     for (const receipt of available)
       remaining -= take(receipt, null, Math.min(remaining, receipt.credit));
   }
-  if (reason.kind !== "goodwill") {
-    const limits =
-      reason.kind === "exchange"
-        ? new Map(reason.limits.map(({ line, value }) => [line, value]))
-        : null;
+  if (reason.kind === "return" || reason.kind === "combined") {
     for (const piece of reason.pieces) {
       // A payment-page refund after cancellation can have credited both goods and postage.
-      const limit =
-        limits?.get(piece.line) ??
-        (close && sale ? (bySource.get(piece.line)?.gross ?? 0) : piece.value);
-      const used = takePiece(piece, Math.min(remaining, piece.value, limit));
-      limits?.set(piece.line, limit - used);
-      remaining -= used;
+      const value = pieceValue(piece);
+      const credited =
+        close && sale ? Math.max(0, piece.value - (bySource.get(piece.line)?.gross ?? 0)) : 0;
+      remaining -= takePiece(piece, Math.min(remaining, value - credited));
     }
   }
   // The combined operation allows an explicit adjustment on top of the price of the goods.
@@ -168,7 +266,7 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
     reason.kind === "goodwill" ||
     (reason.kind === "combined" &&
       order.pay_by === "online" &&
-      reason.amount > reason.pieces.reduce((sum, piece) => sum + piece.value, 0))
+      reason.amount > reason.pieces.reduce((sum, piece) => sum + pieceValue(piece), 0))
   ) {
     const targets = available
       .toReversed()
@@ -185,15 +283,24 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
         if (share.line !== null) remaining -= take(receipt, share.line, remaining);
     }
   }
-  if (remaining && (reason.kind !== "return" || remaining === requested))
+  if (
+    reason.kind !== "exchange" &&
+    remaining &&
+    (reason.kind !== "return" || remaining === requested)
+  )
     return yield* staffRefusal("invalid", forStaff.said("return.unavailable"));
-  if (reason.kind === "exchange")
-    for (const piece of reason.pieces) takePiece(piece, piece.value, "transfers");
-
-  const { parts, transfers } = usesFor(available, recovered, bySource, order.issuer_id);
+  const { parts, transfers } = usesFor(
+    available,
+    recovered,
+    bySource,
+    order.issuer_id,
+    reason.kind === "exchange" ? reason.limits : null,
+  );
+  if (reason.kind === "exchange" && parts.reduce((sum, part) => sum + part.amount, 0) !== requested)
+    return yield* staffRefusal("condition", forStaff.said("order.changed"));
   const credits = parts.flatMap((part) =>
-    part.uses.flatMap(({ line, source, amount }) =>
-      line === null || source === null ? [] : [{ line, source, amount }],
+    part.uses.flatMap(({ line, source, amount, inherited }) =>
+      inherited !== null || line === null || source === null ? [] : [{ line, source, amount }],
     ),
   );
   const returns = reason.kind === "return" || reason.kind === "combined" ? reason.pieces : [];
@@ -236,22 +343,19 @@ export const refundPlan = Effect.fnUntraced(function* (order: OrderRow, reason: 
       };
     });
   });
-  const groups =
-    !lines.length || !sale
-      ? []
-      : lines.length === 1
-        ? [lines]
-        : yield* ask(invoices, "credit_groups", { source: "shop", sourceId: id, lines });
-  const notes = groups.map((items) => {
-    const { creditAmount, tax } = creditTotals(items);
-    return { lines: items, amount: creditAmount, tax, number: null };
-  });
+  const carried =
+    reason.kind === "exchange"
+      ? transferCredits(transfers, reason.pieces, current, sale ? bySource : null, lines)
+      : [];
+  const inherited = yield* inheritedCredits(parts, reason.kind === "exchange");
+  const notes = sale ? yield* notesFor(id, lines) : [];
+  const allLines = [...lines, ...inherited.lines];
   return {
     parts,
-    transfers,
-    lines,
-    notes,
-    ...refundTotals(parts, lines),
+    transfers: carried,
+    lines: allLines,
+    notes: [...notes, ...inherited.notes],
+    ...refundTotals(parts, allLines),
     revision: order.revision,
     currency,
   };

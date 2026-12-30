@@ -271,13 +271,15 @@ export const migrations: Migrations = [
       request TEXT PRIMARY KEY, refund TEXT NOT NULL REFERENCES shop_refunds(id),
       position INTEGER NOT NULL, UNIQUE(refund, position)) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_funding_uses (
+      id INTEGER PRIMARY KEY, inherited INTEGER REFERENCES shop_funding_uses(id),
       allocation INTEGER NOT NULL REFERENCES shop_order_allocations(id),
       piece INTEGER REFERENCES shop_return_pieces(id), amount INTEGER NOT NULL CHECK (amount > 0),
       invoice_line TEXT, request TEXT REFERENCES shop_refund_parts(request),
-      destination TEXT REFERENCES shop_order_lines(id),
+      destination TEXT REFERENCES shop_order_lines(id), credit TEXT,
       CHECK ((request IS NOT NULL AND destination IS NULL) OR
         (request IS NULL AND destination IS NOT NULL AND piece IS NOT NULL))) STRICT`,
     `CREATE INDEX shop_uses_allocation ON shop_funding_uses (allocation)`,
+    `CREATE INDEX shop_uses_inherited ON shop_funding_uses (inherited) WHERE inherited IS NOT NULL`,
     `CREATE INDEX shop_uses_request ON shop_funding_uses (request) WHERE request IS NOT NULL`,
     `CREATE INDEX shop_uses_destination ON shop_funding_uses (destination) WHERE destination IS NOT NULL`,
     `CREATE TABLE shop_refund_credits (

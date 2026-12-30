@@ -16,12 +16,12 @@ import type { Statement } from "effect/sql/Statement";
 
 import { type orders, type OrderShown, ReturnedThings } from "../contract/orders.ts";
 import { refuseWhileOut } from "../orders/cash.ts";
-import { coverageLeft, writeCoverage } from "../orders/coverage.ts";
+import { chargeOnly, coverageLeft, pieceValue, writeCoverage } from "../orders/coverage.ts";
 import { issueOrderCredit, soldPart } from "../orders/invoice.ts";
 import { countParcels, type ParcelRow, parcelsOf } from "../orders/parcels.ts";
 import { describe, followMoney } from "../orders/paying.ts";
 import { samePieces, unitsOf } from "../orders/pieces.ts";
-import { refundableUnsent } from "../orders/refund-sources.ts";
+import { refundablePieces } from "../orders/refund-sources.ts";
 import { deliveredInstead, ifStill } from "../orders/replacements.ts";
 import {
   readReturns,
@@ -87,6 +87,10 @@ export const priceThings = Effect.fnUntraced(function* ({
   const byId = new Map(lines.map((line) => [line.id, line]));
   const pieces = [];
   const coverage = from === "shelf" ? yield* coverageLeft(id, true) : null;
+  const receive =
+    from === "buyer" && lines.some((line) => line.exchange_value !== null)
+      ? yield* returnedPieces(id, null, false)
+      : null;
   for (const [lineId, selected] of Map.groupBy(things, (thing) => thing.line)) {
     const line = byId.get(lineId);
     if (!line) continue;
@@ -94,13 +98,20 @@ export const priceThings = Effect.fnUntraced(function* ({
     if (from === "shelf" && !isReleased(order) && quantity > line.stranded)
       return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
     const pool = from === "buyer" ? poolOut(line) : poolHere(line);
-    const { value } = drop(pool, Math.min(quantity, pool.units)).gone;
-    pieces.push({ line: lineId, coverage: coverage?.(line, value) ?? [], value });
+    const gone = drop(pool, Math.min(quantity, pool.units)).gone;
+    if (receive && gone.units) {
+      pieces.push(...(yield* receive(lineId, gone.units)));
+    } else
+      pieces.push({
+        line: lineId,
+        coverage: coverage?.(line, gone) ?? chargeOnly(gone.value),
+        value: gone.value,
+      });
   }
   const minorUnits =
-    from === "shelf"
-      ? yield* refundableUnsent(id, pieces)
-      : pieces.reduce((sum, piece) => sum + piece.value, 0);
+    coverage || receive
+      ? yield* refundablePieces(id, pieces)
+      : pieces.reduce((sum, piece) => sum + pieceValue(piece), 0);
   return wireMoney(minorUnits, currency);
 });
 
@@ -199,7 +210,7 @@ const takeIn = Effect.fnUntraced(function* (
     if (intake.receive) parts = yield* intake.receive(line, units);
     else {
       const { gone } = drop(pool, units);
-      parts = [{ line, parcel_id: null, coverage: intake.shelf(found, gone.value), ...gone }];
+      parts = [{ line, parcel_id: null, coverage: intake.shelf(found, gone), ...gone }];
     }
     const [first, ...rest] = parts;
     if (!first) return yield* staffRefusal("condition", forStaff.said("return.tooMany"));
@@ -258,7 +269,7 @@ const takeIn = Effect.fnUntraced(function* (
           line: charge.id,
           parcel_id: parcel.id,
           restocked: 0,
-          coverage: [[0, charge.unbilled_value]],
+          coverage: chargeOnly(charge.unbilled_value),
           ...poolHere(charge),
         });
     }

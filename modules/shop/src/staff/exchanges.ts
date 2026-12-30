@@ -1,6 +1,6 @@
 import { newSecret } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import { partOf, shares } from "@repo/invoices/rules";
+import { shares } from "@repo/invoices/rules";
 import type { InputOf } from "@repo/module/contract";
 import { Database, hash, staffRefusal, transaction } from "@repo/module/runtime";
 import { checkOrderAmount, holdFor } from "@repo/payments";
@@ -13,6 +13,7 @@ import { carryOut } from "../orders/carry-out.ts";
 import { openBalance, openFunding } from "../orders/funding.ts";
 import { holdOrder } from "../orders/holds.ts";
 import { describe } from "../orders/paying.ts";
+import { surrender, splitCredit } from "../orders/refund-sources.ts";
 import { refundPlan } from "../orders/refunds.ts";
 import { costOf, linesOf, writeTaxTerms } from "../orders/rows.ts";
 import { placeOrder } from "../orders/steps.ts";
@@ -60,8 +61,7 @@ const choices = Effect.fnUntraced(function* ({
   const items = selected.map((line) => {
     const pieces = returned.get(line.id) ?? [];
     const quantity = pieces.reduce((sum, piece) => sum + piece.units, 0);
-    const value = pieces.reduce((sum, piece) => sum + piece.value, 0);
-    return { line, quantity, value };
+    return { line, quantity };
   });
   return {
     order,
@@ -96,7 +96,9 @@ const quote = Effect.fnUntraced(function* (input: Selection) {
   let returned = 0;
   const changes = [];
   const merchandise = [];
-  for (const { line, quantity, value } of items) {
+  const funded = yield* surrender(order, pieces);
+  for (const { line, quantity } of items) {
+    const value = funded.values.get(line.id)!;
     const offer = offers.get(variants.get(line.id) ?? "");
     if (!offer || offer.product !== line.product || offer.variant === line.variant)
       return yield* unavailable;
@@ -113,9 +115,7 @@ const quote = Effect.fnUntraced(function* (input: Selection) {
     // The discount on the original pieces still applies to a change of size.
     const change = Math.max(-value, (offer.price - line.price) * quantity);
     changes.push(change);
-    const previous =
-      line.exchange_value === null ? value : partOf(line.exchange_value, quantity, line.quantity);
-    merchandise.push(previous + change);
+    merchandise.push(value + change);
   }
   const difference = changes.reduce((sum, change) => sum + change, 0);
   // Offset increases against decreases before charging or refunding the affected lines.
@@ -150,7 +150,7 @@ const quote = Effect.fnUntraced(function* (input: Selection) {
     limits: items.map(({ line }, index) => ({ line: line.id, value: credits[index] ?? 0 })),
   } as const;
   if (difference < 0) yield* canRefund;
-  const plan = yield* refundPlan(order, reason);
+  const plan = yield* refundPlan(order, reason, funded);
   const terms = yield* hash(
     JSON.stringify([
       order.id,
@@ -254,8 +254,11 @@ const createOrder = Effect.fnUntraced(function* (
         if (own && transfer.line !== destination.line) continue;
         const amount = Math.min(destination.left, transfer.amount);
         if (amount <= 0) continue;
+        const credit = transfer.credit && splitCredit(transfer.credit, amount);
         yield* sql`INSERT INTO shop_funding_uses ${sql.insert({
           allocation: transfer.allocation,
+          inherited: transfer.inherited,
+          credit: credit ? JSON.stringify(credit.taken) : null,
           piece: transfer.piece,
           invoice_line: transfer.source,
           destination: destination.id,
@@ -263,6 +266,7 @@ const createOrder = Effect.fnUntraced(function* (
         })}`;
         destination.left -= amount;
         transfer.amount -= amount;
+        transfer.credit = credit?.left.gross ? credit.left : null;
       }
     }
   }
