@@ -33,9 +33,10 @@ export function indexesOf(collection: Collection): readonly Index[] {
   const waiting = waitingIn(collection, identifier(table));
   const value = (name: string) => valueOf(collection, name, identifier(table));
   const make = (columns: readonly string[], where?: string): Index => {
-    const rows = `(${[...new Set(columns)].join(", ")})${where === undefined ? "" : ` WHERE ${where}`}`;
-    // SQLite wants plain column names here.
-    const text = rows.replaceAll(`${identifier(table)}.`, "");
+    // A requested createdAt and the implicit creation order name the same column.
+    const plain = (text: string) => text.replaceAll(`${identifier(table)}.`, "");
+    const rows = [...new Set(columns.map(plain))].join(", ");
+    const text = `(${rows})${where === undefined ? "" : ` WHERE ${plain(where)}`}`;
     const name = `${table} ${text}`;
     return {
       name,
@@ -76,7 +77,9 @@ export function indexesOf(collection: Collection): readonly Index[] {
     ...indexes.map((names) =>
       make([...(content ? ["language"] : []), ...names.map(value), ...newest]),
     ),
-    ...[...references, ...(content ? [] : found)].map(({ name }) => make([value(name)])),
+    ...[...references, ...(content ? [] : found)].map(({ name }) =>
+      make(name === collection.staffScope?.name ? [value(name), ...newest] : [value(name)]),
+    ),
     ...unique.filter((names) => names.length).map((names) => make(names.map(value))),
     ...places,
     ...(owned ? [make(["account_id", ...newest])] : []),

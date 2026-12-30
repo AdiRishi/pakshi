@@ -74,7 +74,10 @@ export function shapeCheck(
   const content = isContent(collection.definition);
   const previous = new Map([...(prior?.fields.values() ?? [])].map((field) => [field.key, field]));
   const changedVisibility = new Set<string>();
+  // A reference already in use can become a staff boundary without changing its shape.
+  const scopeKey = collection.staffScope?.key;
   const changed = [...collection.fields.values()].filter(({ name, field, key, place }) => {
+    if (key === scopeKey) return true;
     if (field.kind === "slug" || field.kind === "privateLink") return false;
     // An optional scalar has no required value, children, renderer or target to check.
     if (
@@ -119,6 +122,7 @@ export function shapeCheck(
       collection: { ...collection, fields: selected },
       fields,
       checkReference: (to, path) =>
+        path[0] === scopeKey ||
         moved.has(to) ||
         changedVisibility.has(path[0]) ||
         !known.has(path.length === 1 ? path[0] : JSON.stringify(path)),
