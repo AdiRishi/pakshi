@@ -17,7 +17,7 @@ import type { BatchOf, RecordOf } from "pakshi";
 import { ignore } from "../data/refusals";
 import { site } from "../site";
 import { keepOut } from "./removal";
-import { hasOrganizationRole } from "./roles";
+import { hasCurrentPermission, hasOrganizationRole } from "./roles";
 
 type Batch = BatchOf<typeof site.system>;
 export type Asked = typeof CurrentProject.Service;
@@ -110,7 +110,8 @@ export async function pendingCaller(
     !standing ||
     grant?.projectId !== project.id ||
     grant.ownership !== project.ownership ||
-    grant.membershipId !== standing.right.id
+    grant.membershipId !== standing.right.id ||
+    !hasCurrentPermission(grant)
   )
     return null;
   const credential = loginId ? { login: loginId, scoped: false } : keyId ? { keyId } : undefined;
@@ -181,9 +182,11 @@ export async function openProjectFor(
   const standing = await findStanding(accountId, project.organizationId);
   if (!standing) throw key ? new DeployKeyRefused({ reason: "ended" }) : missing;
   const { right, actor } = standing;
-  const grants = await site.system.data.siteGrants.all({
-    where: { projectId: project.id, ownership: project.ownership, membershipId: right.id },
-  });
+  const grants = (
+    await site.system.data.siteGrants.all({
+      where: { projectId: project.id, ownership: project.ownership, membershipId: right.id },
+    })
+  ).filter(hasCurrentPermission);
   const permissions = grants.flatMap(({ id, permission }) =>
     !limit || limit.permissions.some((one) => one.grantId === id) ? [{ id, permission }] : [],
   );
@@ -278,12 +281,16 @@ export async function visibleSites(accountId: string) {
   ]);
   const visible = new Map<string, Set<SitePermission>>();
   if (!account) return visible;
-  const organizations = new Map(memberships.map(({ id, organizationId }) => [id, organizationId]));
+  const organizations = new Map(
+    memberships.filter(hasOrganizationRole).map(({ id, organizationId }) => [id, organizationId]),
+  );
   const grants = site.system.data.siteGrants.all({
     where: { membershipId: { in: [...organizations.keys()] } },
     include: { project: true },
   });
-  for await (const { project, membershipId, ownership, permission } of grants) {
+  for await (const grant of grants) {
+    if (!hasCurrentPermission(grant)) continue;
+    const { project, membershipId, ownership, permission } = grant;
     if (
       !project ||
       project.organizationId !== organizations.get(membershipId) ||

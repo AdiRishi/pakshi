@@ -43,7 +43,7 @@ const loginHash = (token: string) =>
 type Login = RecordOf<typeof site.system.data.logins>;
 type Grant = NonNullable<ChangesOf<typeof site.system.data.logins>["grant"]> | null;
 
-const validGrant = (grant: Login["grant"]): grant is Grant =>
+const validGrant = (grant: Login["grant"]): grant is Login["grant"] & Grant =>
   grant === null || currentOption(projectAccess, grant.access) !== undefined;
 
 export const describeGrant = (grant: ProjectGrant | null) =>
