@@ -449,7 +449,10 @@ it("waits for a tax office before the buyer has the document", async () => {
   await site.settle();
   expect(await site.available("one")).toEqual([invoice]);
   expect(await site.copies("one")).toMatchObject([{ number: invoice.number, gross: 134_910 }]);
-  expect(await (await site.open(url)).text()).toContain("IRN-7781");
+  const registered = await (await site.open(url)).text();
+  expect(registered).toContain("IRN-7781");
+  expect(registered).toContain("Code of the tax office");
+  expect(registered).toContain("<svg");
   await restore();
   await site.attach("one");
   expect(await (await site.open(url)).text()).toContain("IRN-7781");
@@ -661,6 +664,53 @@ it("resumes an unanswered submission by its original reference after losing the 
     url: invoice.url,
   });
   expect(await (await site.open(invoice.url)).text()).toContain(`IRN-${invoice.id}`);
+});
+
+it("recovers a credit note's registration number without a QR code after a lost reply", async () => {
+  const site = await openSite({ registers: "queued" });
+  await site.saveIssuer();
+  const invoice = await site.issue(orderOf("returned"));
+  assert.isNotNull(invoice);
+  await site.settle();
+  const restore = await site.backUp();
+
+  site.office.withCode = false;
+  site.office.losesReply = true;
+  const credit = await site.issue(creditOf("returned"));
+  assert.isNotNull(credit);
+  const deliver = site.inTransit();
+  expect(await deliver()).toBe(false);
+  const number = `IRN-${credit.id}`;
+  expect(site.office.registered.get(credit.id)).toEqual({ number });
+  expect(await site.available("returned")).toEqual([invoice]);
+  expect(await site.ask("invoices.get", { id: credit.id }, site.asStaff)).toMatchObject({
+    fiscalisation: { status: "unknown", authority: "office", submission: credit.id },
+  });
+
+  site.office.losesReply = false;
+  site.office.withCode = true;
+  expect(await deliver()).toBe(true);
+  expect(await site.ask("invoices.get", { id: credit.id }, site.asStaff)).toMatchObject({
+    fiscalisation: { status: "accepted", authority: "office", submission: credit.id },
+    isArchived: false,
+  });
+  expect(await site.available("returned")).toEqual([invoice]);
+  await site.settle();
+  await restore();
+  await site.attach("returned");
+  expect(await site.available("returned")).toEqual([invoice, credit]);
+  expect(await site.begin(credit.id)).toEqual({ action: "done", submission: credit.id });
+  expect([...site.office.registered.keys()]).toEqual([invoice.id, credit.id]);
+  site.browser.isDown = true;
+  const pdf = await site.open(`${credit.url}/pdf`);
+  expect(pdf.headers.get("Content-Type")).toBe("application/pdf");
+  const printed = new TextDecoder().decode(await pdf.bytes());
+  for (const copy of [await (await site.open(credit.url)).text(), printed]) {
+    expect(copy).toContain(credit.number);
+    expect(copy).toContain(number);
+    expect(copy).not.toContain("Code of the tax office");
+    expect(copy).not.toContain("<svg");
+  }
 });
 
 it("resumes a pending registration only after staff confirm the restored numbers", async () => {

@@ -21,7 +21,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { invoices, type IssuerForm } from "../src/contract/index.ts";
+import { invoices, type IssuerForm, type Registration } from "../src/contract/index.ts";
 import { invoiceRoutes } from "../src/page/routes.ts";
 import { invoicesModule, Printer, PrintFailed } from "../src/runtime.ts";
 
@@ -165,8 +165,8 @@ export const creditOf = (sourceId: string): Asked =>
 const register = job("tax_office.register", { id: Schema.String });
 
 function taxOffice(automatic: boolean) {
-  const office = { losesReply: false };
-  const registered = new Map<string, string>();
+  const registered = new Map<string, Registration>();
+  const office = { losesReply: false, withCode: true, registered };
   const module = defineModule(contract("tax_office", { operations: {} }), {
     migrations: [],
     handlers: {},
@@ -193,12 +193,15 @@ function taxOffice(automatic: boolean) {
           const found = registered.get(submission);
           if (found && action === "submit")
             return yield* Effect.die(new Error("Duplicate submission"));
-          const number = found ?? `IRN-${submission}`;
-          if (!found) registered.set(submission, number);
+          const registration = found ?? {
+            number: `IRN-${submission}`,
+            ...(office.withCode && { code: "signed" }),
+          };
+          if (!found) registered.set(submission, registration);
           if (office.losesReply) return yield* Effect.die(new Error("The reply was lost."));
           yield* ask(invoices, "record_registration", {
             ...input,
-            result: { status: "accepted", registration: { number, code: "signed" } },
+            result: { status: "accepted", registration },
           });
         }),
       ),
