@@ -1,7 +1,7 @@
 import { placeIn } from "@repo/addresses";
 import { assert, expect, it } from "vitest";
 
-import { businessCheckout, employer } from "../business.ts";
+import { businessCheckout, destination, employer } from "../business.ts";
 import { addProduct, allowCash, browserOf, setDelivery, stockOf } from "../buyer.ts";
 import { brokenRules } from "../order-rules.ts";
 import { day, mira, openShop, pounds } from "../site.ts";
@@ -1818,26 +1818,32 @@ it("keeps the first inspected coat out of a later reassignment on the same line"
   expect(await brokenRules(shop)).toEqual({});
 });
 
-it("keeps the employer on the credit and late cash invoice when the lost parcel arrives", async () => {
-  const shop = await cashShop();
-  const coat = await addProduct(shop, { sizes: { S: [2000, 1] } });
-  const { buyer, place } = await businessCheckout(shop, coat.ids["S"] ?? "", "post");
-  const { url } = await place(employer, "cash");
-  const order = await buyer.openOrder(url);
-  assert.isNotNull(order);
-  const { id } = order;
-  await shop.staff("orders.send", { id, tracking: null });
-  await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
-  await shop.staff("orders.cancel", { id });
-  await shop.staff("orders.report", { id, parcel: 1, state: "delivered" });
-  await shop.settle();
-  const bills = await shop.staff("invoices.about", { source: "shop", sourceId: id });
-  expect(bills).toMatchObject([
-    { number: "INV-0001" },
-    { corrects: ["INV-0001"] },
-    { number: "INV-0002" },
-  ]);
-  for (const bill of bills) {
-    expect((await shop.staff("invoices.get", { id: bill.id })).document.buyer).toEqual(employer);
-  }
-});
+it.each([
+  { billing: employer, expected: employer },
+  { billing: null, expected: { kind: "individual", name: "Asha Verma", place: destination } },
+])(
+  "keeps $expected.name on the credit and late cash invoice when a lost gift arrives",
+  async ({ billing, expected }) => {
+    const shop = await cashShop();
+    const coat = await addProduct(shop, { sizes: { S: [2000, 1] } });
+    const { buyer, place } = await businessCheckout(shop, coat.ids["S"] ?? "", "post");
+    const { url } = await place(billing, "cash");
+    const order = await buyer.openOrder(url);
+    assert.isNotNull(order);
+    const { id } = order;
+    await shop.staff("orders.send", { id, tracking: null });
+    await shop.staff("orders.report", { id, parcel: 1, state: "lost" });
+    await shop.staff("orders.cancel", { id });
+    await shop.staff("orders.report", { id, parcel: 1, state: "delivered" });
+    await shop.settle();
+    const bills = await shop.staff("invoices.about", { source: "shop", sourceId: id });
+    expect(bills).toMatchObject([
+      { number: "INV-0001" },
+      { corrects: ["INV-0001"] },
+      { number: "INV-0002" },
+    ]);
+    for (const bill of bills) {
+      expect((await shop.staff("invoices.get", { id: bill.id })).document.buyer).toEqual(expected);
+    }
+  },
+);

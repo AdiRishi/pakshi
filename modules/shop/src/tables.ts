@@ -217,7 +217,7 @@ export const migrations: Migrations = [
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL, state TEXT NOT NULL,
       tracking_url TEXT, packed_at INTEGER, sent_at INTEGER, sent_revision INTEGER, tracking TEXT,
       number INTEGER NOT NULL DEFAULT 1, told_at INTEGER, once TEXT,
-      recipient TEXT, address TEXT, courier TEXT, tracking_history TEXT NOT NULL DEFAULT '[]',
+      buyer_name TEXT, recipient TEXT, address TEXT, courier TEXT, tracking_history TEXT NOT NULL DEFAULT '[]',
       decided TEXT, reported_at INTEGER, looked_at INTEGER, arrived_at INTEGER, late_delivery_at INTEGER,
       collect INTEGER, cash_payment TEXT, late_cash INTEGER NOT NULL DEFAULT 0,
       UNIQUE(order_id, number), UNIQUE(order_id, once)) STRICT, WITHOUT ROWID`,

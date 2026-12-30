@@ -212,7 +212,7 @@ export const invoiceLateCash = Effect.fnUntraced(function* (
     buyer:
       sale.buyer.kind === "business"
         ? sale.buyer
-        : { ...sale.buyer, name: parcel.recipient ?? "", place: parcel.address },
+        : { ...sale.buyer, name: parcel.buyer_name ?? "", place: parcel.address },
     lines: [first, ...rest],
   });
 });
