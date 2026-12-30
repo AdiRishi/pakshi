@@ -334,6 +334,8 @@ export const fr = translation<typeof en>()({
   "record.no_place":
     "Choisissez où se trouve l'acheteur, ou indiquez qu'il garde son adresse pour lui.",
   "invoice.none": "Ce paiement n'a pas de facture.",
+  "invoice.business":
+    "Pour corriger une facture d’entreprise, indiquez les coordonnées de facturation de l’entreprise.",
   "invoice.same": "Rien n'a changé. Indiquez ce qui est juste.",
   "invoice.place":
     "Cette adresse n'est pas complète. Si vous ne la connaissez pas, dites-le, et choisissez seulement le pays et la région.",

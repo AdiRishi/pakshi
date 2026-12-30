@@ -500,6 +500,168 @@ it("takes the tax of the buyer's state also for an invoice that had to wait", as
   ]);
 });
 
+const personal = {
+  kind: "individual" as const,
+  name: "Asha V.",
+  place: school.place,
+  withheld: false,
+};
+const correction = { reason: "Wrong buyer name", once: "dialog-1" };
+
+const registered = { ...employer, taxNumber: { name: "VAT", number: "20456790" } };
+
+it("corrects only the uncredited workshop billing and keeps the employee and agreed GST", async () => {
+  const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
+  await saveIssuer(site, jaipur);
+  const asha = browserOf(site, "asha");
+  const state = { country: "IN", region: "MH" };
+  const payment = await asha.buy(
+    {
+      title: "Voice workshop",
+      amount: 50_000,
+      currency: "INR",
+      buyer: { ...employee, billing: employer },
+      opens: { workshops: "all" },
+    },
+    { answers: state },
+  );
+  const refund = { payment, record: null, keep: true };
+  await site.call("payments.refund", { ...refund, amount: money(10_000, "INR"), once: "first" });
+  await site.settleDown();
+
+  const form = await site.staff("money.prepare_correction", { payment });
+  expect(form).toMatchObject({ number: "INV-0001", buyer: employer });
+  const input = {
+    payment,
+    number: form.number,
+    buyer: registered,
+    reason: "Correct VAT number",
+    once: "registration",
+  };
+  const fixed = await site.staff("money.correct_invoice", input);
+  expect(await site.staff("money.correct_invoice", input)).toEqual(fixed);
+  await site.settleDown();
+  expect(await site.staff("money.prepare_correction", { payment })).toMatchObject({
+    number: "INV-0002",
+    buyer: registered,
+  });
+  const paid = await site.staff("money.payment", { id: payment });
+  expect(paid).toMatchObject({
+    buyer: { name: employee.name, email: employee.email },
+    accountId: "asha",
+  });
+  expect(paid.story.filter(({ words }) => words.includes(input.reason))).toMatchObject([
+    { words: expect.stringContaining("Mira") },
+  ]);
+  expect(await site.has("asha", "workshops")).toBe(true);
+  expect(await site.bank.refunds()).toHaveLength(1);
+  expect(site.emails.slice(2)).toMatchObject([
+    { to: employee.email, attached: ["INV-0002.pdf", "CN-0002.pdf"] },
+  ]);
+
+  await site.call("payments.refund", { ...refund, amount: money(5000, "INR"), once: "later" });
+  await site.settleDown();
+  expect(await documentsOf(site, payment)).toMatchObject([
+    { number: "INV-0001", buyer: employer, gross: 50_000, place: state },
+    { number: "CN-0001", buyer: employer, gross: 10_000 },
+    { number: "CN-0002", buyer: employer, gross: 40_000, replacedBy: "INV-0002" },
+    {
+      number: "INV-0002",
+      buyer: registered,
+      gross: 40_000,
+      place: state,
+      taxes: [{ name: "IGST", amount: 6102 }],
+    },
+    {
+      number: "CN-0003",
+      buyer: registered,
+      gross: 5000,
+      place: state,
+      corrects: [{ number: "INV-0002" }],
+    },
+  ]);
+});
+
+it("rejects an inapplicable company identifier or an unchanged normalized buyer", async () => {
+  const site = await openSchool();
+  const payment = await browserOf(site, "asha").buy({ buyer: { ...employee, billing: employer } });
+  const input = { payment, number: "INV-0001", ...correction };
+  for (const buyer of [
+    { ...employer, taxNumber: { name: "GSTIN", number: "20456790" } },
+    { ...employer, name: " Lagoon Textiles Ltd " },
+  ]) {
+    await expect(site.staff("money.correct_invoice", { ...input, buyer })).rejects.toMatchObject({
+      code: "invalid",
+    });
+  }
+  expect(await documentsOf(site, payment)).toMatchObject([{ buyer: employer }]);
+});
+
+it("bills the company on future renewals without changing the member or their approval", async () => {
+  const site = await openSchool();
+  const asha = browserOf(site, "asha");
+  const payment = await asha.buy({ ...club, buyer: employee });
+  const { subscription } = await site.staff("money.payment", { id: payment });
+  assert.isNotNull(subscription);
+  const membership = () => site.staff("money.membership", { id: subscription });
+  const { consent } = await membership();
+  assert.isNotNull(consent);
+  await site.staff("money.correct_invoice", {
+    payment,
+    number: "INV-0001",
+    buyer: employer,
+    reason: "Bill the employer",
+    once: "company",
+  });
+  await site.advance(32 * day);
+  const plan = await membership();
+  expect(plan).toMatchObject({
+    accountId: "asha",
+    buyer: { name: employee.name, email: employee.email },
+    consent,
+  });
+  const [renewal] = plan.payments;
+  assert.isDefined(renewal);
+  expect(await documentsOf(site, renewal.id)).toMatchObject([
+    { number: "INV-0003", buyer: employer, gross: 1200, place: { country: "GB" } },
+  ]);
+  expect(site.emails.at(-1)).toMatchObject({ to: employee.email, attached: ["INV-0003.pdf"] });
+  expect(await site.has("asha", "videos")).toBe(true);
+});
+
+it("refuses to discard company registrations through a personal correction", async () => {
+  const site = await openSchool();
+  const payment = await browserOf(site, "asha").buy({ buyer: { ...employee, billing: employer } });
+  await expect(
+    site.staff("money.correct_invoice", {
+      payment,
+      number: "INV-0001",
+      buyer: personal,
+      ...correction,
+    }),
+  ).rejects.toMatchObject({ code: "invalid" });
+  expect(await documentsOf(site, payment)).toMatchObject([{ buyer: employer }]);
+});
+
+it("keeps replacements and their attachments separate when two payments reuse a request ID", async () => {
+  const site = await openSchool();
+  const first = await browserOf(site, "asha").buy({ buyer: employee });
+  const second = await browserOf(site, "ben").buy({});
+  const correct = async (payment: string, number: string, name: string) => {
+    const input = { payment, number, buyer: { ...personal, name }, ...correction };
+    const fixed = await site.staff("money.correct_invoice", input);
+    expect(await site.staff("money.correct_invoice", input)).toEqual(fixed);
+    await site.settleDown();
+    return fixed.number;
+  };
+  expect(await correct(first, "INV-0001", "Asha V.")).toBe("INV-0003");
+  expect(await correct(second, "INV-0002", "Ben T.")).toBe("INV-0004");
+  expect(site.emails.slice(2)).toMatchObject([
+    { to: employee.email, attached: ["INV-0003.pdf", "CN-0001.pdf"] },
+    { to: "ben@home.example", attached: ["INV-0004.pdf", "CN-0002.pdf"] },
+  ]);
+});
+
 it("corrects an invoice that has the tax of another state, without moving any money", async () => {
   const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
   await saveIssuer(site, jaipur);
@@ -513,13 +675,19 @@ it("corrects an invoice that has the tax of another state, without moving any mo
   const before = site.emails.length;
 
   const form = await site.staff("money.prepare_correction", { payment: id });
-  expect(form).toMatchObject({ number: "INV-0001", place: { country: "IN", region: "RJ" } });
+  expect(form).toMatchObject({
+    number: "INV-0001",
+    buyer: { kind: "individual", place: { country: "IN", region: "RJ" } },
+  });
   const right = {
     payment: id,
     number: form.number,
-    name: "Asha Verma",
-    place: { ...form.place, region: "MH" },
-    withheld: true,
+    buyer: {
+      kind: "individual" as const,
+      name: "Asha Verma",
+      place: { ...form.buyer.place, region: "MH" },
+      withheld: true,
+    },
     reason: "Asha lives in Pune",
     once: "dialog-1",
   };
@@ -528,13 +696,13 @@ it("corrects an invoice that has the tax of another state, without moving any mo
   expect(await site.staff("money.correct_invoice", right)).toEqual(fixed);
   // A colleague had the same dialog open.
   const ravi = { staff: { ...mira, id: "ravi", name: "Ravi" } };
-  const other = { ...right, name: "Asha V.", once: "dialog-2" };
+  const other = { ...right, buyer: { ...right.buyer, name: "Asha V." }, once: "dialog-2" };
   expect(await site.staff("money.correct_invoice", other, ravi)).toEqual({
     ...fixed,
     colleague: "Mira",
   });
   await expect(
-    site.staff("money.correct_invoice", { ...other, number: "INV-0002", name: right.name }),
+    site.staff("money.correct_invoice", { ...right, number: "INV-0002", once: "dialog-2" }),
   ).rejects.toMatchObject({ code: "invalid" });
   const { story } = await site.staff("money.payment", { id });
   expect(story.filter(({ words }) => words.includes("corrected the invoice"))).toHaveLength(1);
@@ -689,9 +857,7 @@ async function pendingCorrection() {
   const replacement = await site.staff("money.correct_invoice", {
     payment,
     number: original.number,
-    name: "Asha Verma",
-    place: school.place,
-    withheld: false,
+    buyer: { ...personal, name: "Asha Verma" },
     reason: "Buyer name",
     once: "new-name",
   });

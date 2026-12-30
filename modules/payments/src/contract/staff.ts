@@ -1,6 +1,7 @@
 import { OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireMoney } from "@repo/definition/schema";
+import { BusinessBuyer } from "@repo/invoices/contract";
 import { contract, operation, pageOf, sortedListing, Steps } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -250,6 +251,17 @@ const PayoutLine = Schema.Struct({
   payments: Schema.Int,
 });
 export type PayoutLine = typeof PayoutLine.Type;
+
+const CorrectedBuyer = Schema.Union([
+  BusinessBuyer,
+  Schema.Struct({
+    kind: Schema.Literal("individual"),
+    name: Schema.String,
+    place: PlaceSchema,
+    /** Only the country and, where needed for tax, the region are known. */
+    withheld: Schema.Boolean,
+  }),
+]);
 
 const reading = { staff: { can: "payments.read" } } as const;
 const recording = { staff: { can: "payments.record" } } as const;
@@ -723,9 +735,8 @@ export const money = contract("money", {
       output: Schema.Struct({
         /** Of the invoice that is wrong. */
         number: Schema.String,
-        name: Schema.String,
-        place: PlaceSchema,
-        /** Where the business is. */
+        buyer: CorrectedBuyer,
+        /** The seller's country. */
         country: Schema.String,
         /** The tax depends on them for buyers in that country. Empty elsewhere. */
         regions: Schema.Array(Schema.Struct({ code: Schema.String, name: Schema.String })),
@@ -739,17 +750,15 @@ export const money = contract("money", {
         payment: Schema.String,
         /** The invoice that is wrong, as they saw it. */
         number: Schema.String,
-        name: Schema.String,
-        place: PlaceSchema,
-        /** Nobody knows their address, only the country and the region. */
-        withheld: Schema.Boolean,
+        /** Business billing preserves the contact and the original place of supply. */
+        buyer: CorrectedBuyer,
         reason: Schema.NonEmptyString,
         /** Studio creates this ID on first submission and reuses it if the reply is lost. */
         once: Schema.NonEmptyString,
       },
       /** The invoice that counts now. If a colleague was faster, it is theirs, and nothing was done. */
       output: Schema.Struct({ id: Schema.String, number: Schema.String, colleague: Text }),
-      who: reading,
+      who: recording,
       thing: "payment",
     }),
     stop: operation({
