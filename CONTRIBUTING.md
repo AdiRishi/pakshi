@@ -26,7 +26,7 @@ In the PR, name the regression each new test catches. Start with a public operat
 
 ## Release an alpha
 
-Run `pnpm changeset` for a change that ships to users. Pick the package that delivers it and describe what changes for the user. Commit the generated Markdown file with the change.
+Run `pnpm changeset` for a change that ships to users. Pick the package that delivers it and describe what changes for the user. Its text becomes the release note, so include any upgrade steps. Commit the generated Markdown file with the change.
 
 - Choose `pakshi` for the site SDK and installed guides.
 - Choose `@pakshi/cli` for the CLI and the Runtime, Studio and hosting code it bundles.
@@ -36,7 +36,7 @@ All four packages share a version. Internal changes that don't affect the publis
 
 After a merge to `main`, [the release workflow](.github/workflows/release.yml) opens or updates one version PR. The Changesets Release App creates the PR so CI starts automatically. Merge that PR when ready to release.
 
-The workflow publishes prerelease versions such as `0.1.0-alpha.1` under `alpha`, then moves `latest` to the same version. It waits up to 20 minutes for npm to serve the CLI and SDK before publishing the starter. New sites pin both versions. To resume a partial release, run the workflow again on `main`. Changesets skips versions already on npm.
+The workflow publishes prerelease versions such as `0.1.0-alpha.1` under `alpha`, then moves `latest` to the same version. It waits up to 20 minutes for npm to serve the CLI and SDK before publishing the starter. New sites pin both versions. The last job publishes one [GitHub release](https://github.com/AdiRishi/pakshi/releases) with the changes from all four packages. To resume a partial release, run the workflow again on `main`. Changesets skips versions already on npm.
 
 The version job uses the `changesets` environment, which only allows runs on `main`. Keep the app's client ID in the `CHANGESETS_RELEASE_CLIENT_ID` variable and its private key in the `CHANGESETS_RELEASE_PRIVATE_KEY` secret. The job requests a short-lived token for this repository with write access to contents and pull requests.
 
